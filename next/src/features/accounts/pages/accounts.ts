@@ -1,6 +1,8 @@
 // The Accounts page: the saved accounts, and everything about them that the small window on Roblox can't do.
 // The worker decides and checks; this page asks, shows, and makes the user confirm what can't be undone. It never holds a saved login.
+import { hides } from "../../../core";
 import { saveSettings } from "../../../core/settings/save";
+import { settingsReady, watchSettings } from "../../../core/settings/store";
 import { button, enter, h, icon, iconButton, mask, mount } from "../../../ui";
 import { avatar, badge, collapse, disclosure, emptyState, reorder, skeleton, swap } from "../../../ui/flow.shared";
 import { colorField, textField } from "../../../ui/forms.shared";
@@ -9,7 +11,8 @@ import { sortable } from "../../../ui/list.shared";
 import { ownPage } from "../../../ui/own-page";
 import { toast } from "../../../ui/toast.shared";
 import { confirm, openDialog } from "../../../ui/window.shared";
-import { ask, type PublicAccount, type Question, type Refusal, type State, type Who } from "../link";
+import { maskOwnPage } from "../../look/public";
+import { ask, LEAVE, type PublicAccount, type Question, type Refusal, type State, type Who } from "../link";
 import { moderationLink } from "../moderationLink";
 import CSS from "./accounts.view.css";
 
@@ -17,6 +20,10 @@ ownPage();
 type Button = ReturnType<typeof button>;
 type Saved = { action: "added" | "updated"; account: PublicAccount };
 const who = (a: Who) => `${a.displayName || a.name} (@${a.name})`;
+/** Streamer mode: names on the page are masked, and stay so when it goes on or off. Messages, confirms and tooltips must be readable, so there
+ *  the name is left out instead. */
+const own = <E extends HTMLElement>(el: E): E => mask(el, "ownName");
+const named = (a: Who) => hides("ownName") ? "this account" : who(a);
 const host = h("div");
 document.body.append(host);
 const { box, signal } = mount(host, { css: CSS });
@@ -35,6 +42,7 @@ function problem(e: Refusal | null): void {
  *  when the login in the browser looks like another account than the one shown. */
 async function refresh(check: boolean): Promise<void> {
   try {
+    await settingsReady();
     const was = st, s = await ask<State>("state", { check: false });
     broken = "";
     const open = s.enabled && s.unlocked && s.locked && !s.recovery;
@@ -128,20 +136,20 @@ function askSave(cur: Who | null): Promise<"save" | "force" | null> {
     let answer: "save" | "force" | null = null;
     const pick = (a: typeof answer) => () => { answer = a; d.close(); };
     const d = openDialog({ title: "Save your current account first?", size: "s", closed: true, onClose: () => resolve(answer),
-      body: cur ? `You are signed in as ${who(cur)}, and that account is not saved here. If you switch now, you may need its password to get back.` : "ROXTRA could not tell which account is signed in. If you switch now, you may need its password to get back.",
+      body: cur ? h("p", null, "You are signed in as ", own(h("span", null, who(cur))), ", and that account is not saved here. If you switch now, you may need its password to get back.") : "ROXTRA could not tell which account is signed in. If you switch now, you may need its password to get back.",
       actions: [button({ label: "Switch without saving", onPress: pick("force") }).el, ...(cur ? [button({ label: "Save it, then switch", kind: "primary", onPress: pick("save") }).el] : [])] });
   });
 }
 async function switchTo(b: Button, a: PublicAccount, asked = false): Promise<void> {
   const cur = st?.current ?? null, unsaved = !!cur && !st!.accounts.some((x) => x.userId === cur.userId);
   const how = unsaved || asked ? await askSave(cur) : "";
-  if (how === null) return;
+  if (how === null || (how === "force" && !await confirm(LEAVE))) return;
   let ask2: Refusal | null = null;
   await act(b, async () => {
     if (how === "save") await ask("saveCurrent", { from: cur?.userId });
     try {
       const r = await ask<Who & { reloaded: number }>("switch", { id: a.id, force: how === "force", from: cur?.userId ?? null });
-      return `Switched to ${who(r)}. ${r.reloaded ? "Your Roblox tabs were reloaded." : "Opened Roblox."}`;
+      return `Switched to ${named(r)}. ${r.reloaded ? "Your Roblox tabs were reloaded." : "Opened Roblox."}`;
     } catch (e) { if ((e as Refusal).code !== "unsaved") throw e; ask2 = e as Refusal; }
     return undefined;
   }, { check: true });
@@ -161,8 +169,8 @@ function line(first: PublicAccount): Line {
   let wait = 0;
   const color = colorField({ label: "Colour", value: first.color, onChange: (hex) => { clearTimeout(wait); wait = window.setTimeout(() => save({ color: hex }), 300); } });
   const remove = button({ label: "Remove", icon: iTrash, kind: "danger", onPress: async () => {
-    if (!await confirm({ title: `Remove ${who(l.a)}?`, danger: true, confirm: "Remove it", body: "This erases the saved login of this account from this computer. It does not sign you out of Roblox and does not change the account. You can save it again later." })) return;
-    void act(remove, async () => { await ask("remove", { id: l.a.id }); return `Removed ${who(l.a)}.`; });
+    if (!await confirm({ title: `Remove ${named(l.a)}?`, danger: true, confirm: "Remove it", body: "This erases the saved login of this account from this computer. It does not sign you out of Roblox and does not change the account. You can save it again later." })) return;
+    void act(remove, async () => { await ask("remove", { id: l.a.id }); return `Removed ${named(l.a)}.`; });
   } });
   remove.el.classList.add("ax-remove");
   const fold = h("div", { class: "fold", hidden: true }, h("div", { class: "edit" }, label.el, h("div", null, h("div", { class: "cap" }, "Colour"), color.el), remove.el));
@@ -171,16 +179,16 @@ function line(first: PublicAccount): Line {
   let drawn = "", pic = "";
   const l: Line = { el, a: first, set(a, now) {
     l.a = a;
-    const next = JSON.stringify([a, now]);
+    const next = JSON.stringify([a, now, hides("ownName")]);
     if (next === drawn) return;
     drawn = next;
-    if (pic !== a.avatar + a.displayName) { pic = a.avatar + a.displayName; face.replaceChildren(avatar({ name: a.displayName || a.name, src: a.avatar || null, size: 44 })); }
+    if (pic !== a.avatar + a.displayName) { pic = a.avatar + a.displayName; face.replaceChildren(own(avatar({ name: a.displayName || a.name, src: a.avatar || null, size: 44 }))); }
     face.style.setProperty("--c", a.color);
-    name.replaceChildren(h("b", null, a.label || a.displayName || a.name), h("span", { class: "muted" }, a.label ? who(a) : "@" + a.name));
+    name.replaceChildren(own(h("b", null, a.label || a.displayName || a.name)), own(h("span", { class: "muted" }, a.label ? who(a) : "@" + a.name)));
     marks.replaceChildren(...(now ? [badge("Signed in now", { tone: "good", icon: iCheck })] : []), ...(a.unverified ? [badge("Not checked yet", { tone: "warn" })] : []));
     grip.setAttribute("aria-label", `Move ${who(a)}`); grip.title = "Drag to move. On the keyboard: Space, then the arrows";
     go.el.setAttribute("aria-label", `Switch to ${who(a)}`); go.el.hidden = now;
-    edit.set({ label: `Edit ${who(a)}` });
+    edit.set({ label: `Edit ${named(a)}` });
     // never under the user's fingers
     if (!label.input.matches(":focus")) label.set({ value: a.label });
     if (!color.el.contains((color.el.getRootNode() as ShadowRoot).activeElement)) color.set({ value: a.color });
@@ -191,7 +199,7 @@ function line(first: PublicAccount): Line {
 function mainView(): Main {
   // who is signed in, and Save while that account isn't saved: then it is the one filled button
   const now = h("div", { class: "now", id: "ax-current" }), nowText = h("div", { class: "who", id: "ax-cur" });
-  const keep = (b: Button) => void act(b, async () => { const r = await ask<Saved>("saveCurrent", { from: st?.current?.userId }); return `${r.action === "added" ? "Saved" : "Updated"} ${who(r.account)}.`; }, { check: true });
+  const keep = (b: Button) => void act(b, async () => { const r = await ask<Saved>("saveCurrent", { from: st?.current?.userId }); return `${r.action === "added" ? "Saved" : "Updated"} ${named(r.account)}.`; }, { check: true });
   const save = press("Save", "ax-save-cur", keep, { kind: "primary" }), renew = press("Update", "ax-update-cur", keep); // an imported login is never replaced without being asked; every other one follows by itself
   const recheck = iconButton({ icon: iRefresh, label: "Check again", onPress: () => void act(null, async () => {}, { check: true }) });
   recheck.el.id = "ax-refresh";
@@ -209,13 +217,13 @@ function mainView(): Main {
   let shown = "";
   function update(): void {
     const s = st!, cur = s.current ?? (checking ? s.accounts.find((a) => a.userId === s.likely) : undefined) ?? null, saved = cur && s.accounts.find((a) => a.userId === cur.userId);
-    const text = checking && !cur && s.signedIn ? null : cur ? [h("b", null, cur.displayName || cur.name), h("span", { class: "muted" }, saved ? `Signed in now as @${cur.name}${saved.unverified ? ". The saved login was never checked. Update replaces it with the one in use." : ""}` : `Signed in now as @${cur.name}. Save it before you switch, so you can come back.`)]
+    const text = checking && !cur && s.signedIn ? null : cur ? [own(h("b", null, cur.displayName || cur.name)), h("span", { class: "muted" }, "Signed in now as ", own(h("span", null, "@" + cur.name)), !saved ? ". Save it before you switch, so you can come back." : saved.unverified ? ". The saved login was never checked. Update replaces it with the one in use." : "")]
       : s.signedIn ? [h("b", null, "Not sure who is signed in"), h("span", { class: "muted" }, "Roblox did not say, or the login has expired. You can still switch to a saved account.")]
         : [h("b", null, "Nobody is signed in"), h("span", { class: "muted" }, "Switch to a saved account, or sign in on roblox.com and come back to save it.")];
     const key = JSON.stringify([cur, saved?.avatar, saved?.unverified, s.signedIn, checking && !cur]);
     if (key !== shown) {
       shown = key;
-      now.firstElementChild!.replaceChildren(cur ? avatar({ name: cur.displayName || cur.name, src: saved?.avatar || null, size: 56 }) : text ? avatar({ name: "?", size: 56 }) : skeleton("circle", { width: 56 }));
+      now.firstElementChild!.replaceChildren(cur ? own(avatar({ name: cur.displayName || cur.name, src: saved?.avatar || null, size: 56 })) : text ? avatar({ name: "?", size: 56 }) : skeleton("circle", { width: 56 }));
       nowText.replaceChildren(...(text ?? [skeleton("text", { count: 2, width: 180 })]));
       if (text) void enter(nowText, { from: "fade" });
     }
@@ -253,12 +261,12 @@ const addPart = () => part("ax-add", "Add by cookie", () => {
     const p = await ask<Preview>("preview", { cookie: field.input.value });
     field.set({ value: "" });
     const yes = press(p.full ? "The list is full" : "Save this account", "ax-confirm-add", async (b) => {
-      if (!await confirm({ title: `Save ${who(p.info)}?`, confirm: "It is my account. Save it", body: "This stores a login for this account on this computer. Only save an account that is yours. You can remove it again at any time." })) return;
-      await act(b, async () => { const r = await ask<Saved>("confirmAdd", { ticket: p.ticket }); return `${r.action === "added" ? "Saved" : "Updated"} ${who(r.account)}.`; });
+      if (!await confirm({ title: `Save ${named(p.info)}?`, confirm: "It is my account. Save it", body: "This stores a login for this account on this computer. Only save an account that is yours. You can remove it again at any time." })) return;
+      await act(b, async () => { const r = await ask<Saved>("confirmAdd", { ticket: p.ticket }); return `${r.action === "added" ? "Saved" : "Updated"} ${named(r.account)}.`; });
       clear();
     }, { kind: "primary", disabled: p.full });
     const no = press("Cancel", "ax-cancel-add", (b) => void act(b, async () => { await ask("cancelPending", { ticket: p.ticket }); clear(); }), { kind: "quiet" });
-    found.replaceChildren(h("div", { class: "found", id: "ax-preview" }, avatar({ name: p.info.displayName || p.info.name, src: p.info.avatar || null, size: 44 }), h("div", { class: "who" }, h("b", null, who(p.info)), h("span", { class: "muted" }, p.already ? "Already saved. This replaces its saved login." : "Roblox says this login belongs to this account.")), no.el, yes.el));
+    found.replaceChildren(h("div", { class: "found", id: "ax-preview" }, own(avatar({ name: p.info.displayName || p.info.name, src: p.info.avatar || null, size: 44 })), h("div", { class: "who" }, own(h("b", null, who(p.info))), h("span", { class: "muted" }, p.already ? "Already saved. This replaces its saved login." : "Roblox says this login belongs to this account.")), no.el, yes.el));
     found.hidden = true; void collapse(found, true);
   });
   found.hidden = true;
@@ -285,7 +293,7 @@ const backupPart = () => part("ax-backup", "Backup and erase", () => {
       const r = await ask<{ text: string; count: number; skipped: string[] }>("exportAll"), url = URL.createObjectURL(new Blob([r.text], { type: "application/json" }));
       h("a", { href: url, download: "roxtra-accounts.json" }).click();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
-      return `Exported ${count(r.count, "account")}.${r.skipped.length ? ` Not in the file, because the saved login can't be opened: ${r.skipped.join(", ")}.` : ""} Keep the file secret.`;
+      return `Exported ${count(r.count, "account")}.${r.skipped.length ? ` Not in the file, because the saved login can't be opened: ${hides("ownName") ? count(r.skipped.length, "account") : r.skipped.join(", ")}.` : ""} Keep the file secret.`;
     });
   });
   const into = press("Import accounts", "ax-import", async () => {
@@ -318,10 +326,11 @@ function draw(): void {
 }
 
 box.append(h("div", { class: "page" }, h("header", null, h("div", null, h("h1", null, "Accounts"), h("p", { class: "muted" }, "Your own Roblox accounts, saved on this computer only.")), button({ label: "All settings", kind: "quiet", href: "options.html#accounts" }).el),
-  alert, mask(view, "ownName"), h("p", { class: "muted small", id: "ax-safety", role: "note" }, "A saved login works like a password. Anyone who can use this browser while your accounts are unlocked can use them. Only save accounts that are yours, and never share an export.")));
+  alert, view, h("p", { class: "muted small", id: "ax-safety", role: "note" }, "A saved login works like a password. Anyone who can use this browser while your accounts are unlocked can use them. Only save accounts that are yours, and never share an export.")));
 alert.hidden = true;
 draw();
-void refresh(true);
+// no name is drawn before we know whether to mask it
+void settingsReady().then(() => { maskOwnPage(); watchSettings((changed) => { if (changed("streamer.preset") || changed("streamer.p.ownName")) draw(); }); return refresh(true); }, () => { broken = "ROXTRA could not read its settings. Reload this page."; draw(); });
 
 // Something changed elsewhere: another tab, the window on Roblox, MCP, a lock. Several at once count as one.
 const later = () => { clearTimeout(again); again = window.setTimeout(() => { if (busy) later(); else void refresh(false); }, 200); };

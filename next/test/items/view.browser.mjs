@@ -1,5 +1,5 @@
 // The 3D view on the item's picture: its switches, its failures and its end. The model itself is checked in test/e2e-view3d.mjs. See world.mjs.
-// Breaks if: the picture goes before 3D is there, a failure by itself shows an error, closing leaves a request running, or a script's click opens it.
+// Breaks if: the picture goes before 3D is there, a failure by itself shows an error, closing leaves a request running, a script's click opens it, or Test on avatar opens the tester without this item.
 import { itemPage, routes, run, until } from "./world.mjs";
 
 const look = { playerAvatarType: "R15", scales: { height: 1, width: 1, head: 1, depth: 1, proportion: 0, bodyType: 0 }, assets: [],
@@ -17,6 +17,12 @@ await run("view", { "item3d.enabled": true, "item3d.on": "click" }, async (b, ch
   check("on a click only: nothing is asked before it", w.sent.length === 0 && !(await state(page)).open);
   await pill(page).click(); await until(page, "it opens and asks", async () => (await state(page)).open && w.sent.length > 0);
   check("the view lies exactly on the picture", await page.evaluate(() => { const a = document.querySelector("#rx-item-3d").getBoundingClientRect(), p = document.querySelector(".item-details-thumbnail-container").getBoundingClientRect(); return Math.abs(a.width - p.width) < 1 && Math.abs(a.top - p.top) < 1; }));
+  const tester = page.locator("#rx-item-3d").getByRole("button", { name: "Test on avatar" });
+  await tester.waitFor(); await b.set({ "avatar.ugcTester": false }); await tester.waitFor({ state: "hidden" }); check("no try-on button while the UGC Tester is off", true);
+  await b.set({ "avatar.ugcTester": true }); await tester.waitFor(); await tester.evaluate((e) => e.click()); await page.waitForTimeout(500);
+  check("a script's click opens no tester", await page.locator("dialog").count() === 0);
+  await tester.click(); await page.locator("dialog li[data-id='5']").waitFor(); check("Test on avatar: the tester opens with this item", true);
+  await page.keyboard.press("Escape"); await page.locator("dialog").waitFor({ state: "detached" });
   await page.locator("#rx-item-3d").getByRole("button", { name: "2D" }).click();
   await until(page, "it closes", async () => !(await state(page)).open && (await state(page)).pill);
   const before = w.sent.length; await page.waitForTimeout(4000);

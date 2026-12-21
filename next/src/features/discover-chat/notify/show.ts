@@ -1,5 +1,5 @@
 // What every background check gets from the worker: requests, settings, storage and pop-ups.
-import { hides, type Part } from "../../../core/privacy"; // not core/worker: public.ts also names this file, and pages can load that
+import { hides, type Part } from "../../../core/privacy";
 import type { Snapshot } from "../../../core/worker";
 import { hidden, inQuietHours, limitNotes, type Note } from "./model";
 

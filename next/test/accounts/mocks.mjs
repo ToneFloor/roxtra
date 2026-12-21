@@ -60,7 +60,22 @@ export async function openAccounts(settings = {}) {
     async site(at = "/home") { const page = await ctx.newPage(); page.on("pageerror", (e) => b.errors.push(String(e))); await page.goto("https://www.roblox.com" + at); return page; } };
 }
 export const until = async (what, test, ms = 8000) => { for (const end = Date.now() + ms; ;) { if (await test()) return; if (Date.now() > end) throw new Error("never happened: " + what); await new Promise((r) => setTimeout(r, 50)); } };
-/** The kit's confirm: type its word if it has one, press. It takes neither before it is fully there. */
-export async function agree(page, button, word) { const win = page.locator("dialog[open]").last(); await page.waitForTimeout(700); if (word) { await win.locator(".k-word").fill(word); await page.waitForTimeout(400); } await win.getByRole("button", { name: button }).click(); }
+/** The kit's confirm, in a page or in our frame: type its word if it has one, wait until its button wakes up, press. On a busy computer
+ *  the kit may ignore a press (the page stood still just then) and wants another one. */
+export async function agree(where, button, word) { const win = where.locator("dialog[open]").last(); if (word) { await win.locator(".k-word").click(); await win.locator(".k-word").pressSequentially(word); } 
+  const el = await win.elementHandle(), ok = win.getByRole("button", { name: button }), gone = () => el.evaluate((e) => !e.isConnected).catch(() => true); // the frame may be gone with it
+  for (let i = 0; i < 3; i++) { await (i ? ok.click({ timeout: 3000 }).catch(() => {}) : ok.click()); for (let n = 0; n < 20; n++) { if (await gone()) return; await new Promise((r) => setTimeout(r, 75)); } } }
+/** For evaluate(): the texts and pictures of names that are NOT blurred, in a page or frame of ours. Empty while Streamer mode is on. */
+export const readable = (names) => {
+  const out = [], blurred = (e) => { for (let x = e; x; x = x.parentElement ?? x.getRootNode().host) if (getComputedStyle(x).filter.includes("blur")) return true; return false; };
+  const go = (root) => { for (const e of root.querySelectorAll("*")) {
+    if (e.shadowRoot) go(e.shadowRoot);
+    if (e.matches("style,script") || !e.checkVisibility()) continue;
+    const text = [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join("");
+    if ((e.tagName === "IMG" || names.some((n) => text.includes(n))) && !blurred(e)) out.push(e.tagName + " " + text);
+  } };
+  go(document); return out;
+};
+export const NAMES = Object.values(PEOPLE).flatMap((p) => [p.name, p.displayName]);
 /** Asks the worker directly from inside a page or frame, like a stranger's code there would. The answer is what worker/ops.ts said. */
 export const ask = (where, op, input = {}) => where.evaluate(async (data) => (await chrome.runtime.sendMessage({ type: "rx-acct", data }))?.value, { op, ...input });

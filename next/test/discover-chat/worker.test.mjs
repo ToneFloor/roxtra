@@ -37,7 +37,7 @@ t("DevForum: an answer that is no search answer is an error, nothing found is no
   assert.deepEqual(R.readDevforum({ posts: [], grouped_search_result: {} }), { topics: [], posts: [], categories: [] });
 });
 
-const CODE = `export { worker } from "./features/discover-chat/worker";`;
+const CODE = `export { worker } from "./features/discover-chat/worker"; export { friendRider } from "./features/discover-chat/notify/rider";`;
 const world = { count: 0, dev: () => ({ json: { topics: [topic({ id: 1 })], posts: [] } }) };
 const answer = (q) => {
   const u = new URL(q.url);
@@ -70,6 +70,24 @@ t("the alarm asks Roblox who is signed in, notes what is there, and shows only w
   assert.deepEqual([made.length, c.storage.local.data["rx.nt.msg@42"].ready, asked.every((q) => q.method === "GET")], [0, true, true]);
   world.count = 2; c.storage.local.data["rx.nt.meta"].lastMsgs -= 600_000; await run();
   assert.equal(made.length, 1); assert.match(made[0].title + made[0].message, /Ann/);
+});
+t("item alerts: no alarm while nothing is watched, none for another account's list, one check while the account is unknown", async () => {
+  const { c, w } = await start({ "roxtra.settings": { "notify.items": true }, "rx.nt.items@7": [{ id: 5, type: "Asset", name: "Theirs", target: null, added: 1 }] }), { worker } = w.mod, on = () => c.alarms.list.has("rx-notify");
+  w.api.login.mark = async () => "mock-login";
+  await worker.changed.run([]); assert.equal(on(), true, "nobody knows the account yet: one check finds out");
+  await worker.alarms["rx-notify"](); assert.equal(on(), false, "account 42 watches nothing");
+  c.storage.local.data["rx.nt.items@42"] = [{ id: 6, type: "Asset", name: "Mine", target: null, added: 1 }]; await worker.changed.run([]); assert.equal(on(), true);
+  delete c.storage.local.data["rx.nt.items@42"]; await worker.changed.run([]); assert.equal(on(), false);
+  c.storage.local.data["rx.nt.creators@42"] = [{ id: 8, type: "User", name: "Maker", added: 1 }]; await worker.changed.run([]); assert.equal(on(), true, "a watched creator is enough");
+  assert.ok(worker.changed.keys.includes("rx.nt.items") && worker.changed.keys.includes("rx.nt.creators"));
+});
+t("friends: chosen and pinned ones are asked about, and who starts a game is logged and shown", async () => {
+  const { c, w, made } = await start({ "rx.nt.friends@42": [5], "roxtra.friends.pins@42": [6] }), rider = w.mod.friendRider(() => async () => ({ data: [{ id: 5, name: "ann", displayName: "Ann" }] }));
+  const get = (id) => ({ "notify.friends": true, "notify.friendsPinned": true, "notify.friendEvents": "game", "streamer.preset": "off" })[id] ?? false, ids = await rider.ids(42, get);
+  assert.deepEqual([ids, rider.wants(get), rider.wants(() => false), [...rider.keys]], [[5, 6], true, false, ["rx.nt.friends", "roxtra.friends.pins"]]);
+  const seen = (type, now) => rider.handle({ answer: { userPresences: [{ userId: 5, userPresenceType: type, rootPlaceId: 9, placeId: 9, lastLocation: "Doors" }] }, ids, uid: 42, now, get });
+  const now = Date.now(); await seen(0, now); assert.equal(made.length, 0); await seen(2, now + 60_000);
+  assert.equal(made.length, 1); assert.match(made[0].title + made[0].message, /AnnPlaying Doors/); assert.equal(c.storage.local.data["rx.nt.log@42"].length, 1);
 });
 t("a click on our pop-up opens its page, a click on another one does nothing", async () => {
   const { c, cleared } = await start({}), { noteId } = await load("features/discover-chat/notify/model.ts");
