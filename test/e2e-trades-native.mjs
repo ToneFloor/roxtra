@@ -5,7 +5,8 @@
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs";
-import { soon } from "../next/test/trades-money/steps.mjs";
+import { inParts, soon } from "../next/test/trades-money/steps.mjs";
+import { closeWelcome } from "../next/test/discover-chat/world.mjs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
 const ctx = await launchTempContext("rx-tn-", { channel: "chromium", headless: true, viewport: { width: 1280, height: 900 },
@@ -75,36 +76,43 @@ await ctx.route(/^https:\/\/(?!www\.)[a-z0-9-]+\.(roblox|rbxcdn)\.com\//, (r) =>
   if (/\/v1\/trades\/Inbound\/count/.test(u.pathname)) return json(r, { count: 2 });
   calls.live.push(u.href); return json(r, {}, 404);
 });
+await closeWelcome(ctx); // a covered tab draws one frame a second
+const step = inParts(check);
 try {
-  for (let i = 0; i < 50 && !ctx.pages().some((p) => p.url().startsWith("chrome-extension:")); i++) await new Promise((r) => setTimeout(r, 100));
   const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
+  let bigText, res, card;
+  await step("the opened trade", async () => {
   await page.goto("https://www.roblox.com/trades", { waitUntil: "domcontentloaded" });
   // the card draws in its own layer, a moment after its box is there. The --test build leaves that layer open.
-  const bigText = (want, ms = 10000) => soon(() => page.$eval("[data-rx-tn=res]", (e) => e.shadowRoot?.querySelector(".big")?.textContent ?? ""), (t) => want.test(t), ms);
+  bigText = (want, ms = 10000) => soon(() => page.$eval("[data-rx-tn=res]", (e) => e.shadowRoot?.querySelector(".big")?.textContent ?? ""), (t) => want.test(t), ms);
   await bigText(/R\$/, 15000);
+  // RAP is Roblox's own, from the trade (1,000 and 800). 0.8.0 showed Rolimons' older copy here (1,100 and 900) while the row chips used Roblox's
   const items = await page.$$eval("[data-rx-tn=item]", (els) => els.map((e) => ({ t: e.textContent, title: e.title, href: e.getAttribute("href") })));
   check("each item card gets one line: Value + first flag/demand chip, a Rolimons link", items.length === 2 && /^Val 1,500Rare/.test(items[0].t) && /rolimons\.com\/item\/1/.test(items[0].href ?? "") && /^No value/.test(items[1].t), JSON.stringify(items));
-  check("the line's tooltip holds Value, RAP, demand, trend and flags", /Rolimons Value: R\$ 1,500\nRAP: R\$ 1,100\nDemand: High\nTrend: Stable\nFlags: Rare/.test(items[0].title) && /RAP: R\$ 900\nDemand: Low\nTrend: Lowering/.test(items[1].title), JSON.stringify(items.map((i) => i.title)));
+  check("the line's tooltip holds Value, RAP, demand, trend and flags", /Rolimons Value: R\$ 1,500\nRAP: R\$ 1,000\nDemand: High\nTrend: Stable\nFlags: Rare/.test(items[0].title) && /RAP: R\$ 800\nDemand: Low\nTrend: Lowering/.test(items[1].title), JSON.stringify(items.map((i) => i.title)));
   const clip = await page.$$eval(".x-card", (cs) => cs.map((c) => { const l = c.querySelector("[data-rx-tn=item]"), cr = c.getBoundingClientRect(), lr = l?.getBoundingClientRect();
     return { fitsCard: !c.style.minHeight && c.scrollHeight <= c.clientHeight && c.scrollWidth <= c.clientWidth, line: !!l && l.scrollWidth <= l.clientWidth && lr.bottom <= cr.bottom + 0.5 && lr.right <= cr.right + 0.5 && lr.height <= 17 }; }));
   check("item info fully visible in Roblox's fixed-size card (no clipping, one line)", clip.length === 2 && clip.every((c) => c.fitsCard && c.line), JSON.stringify(clip));
   const tots = await page.$$eval("[data-rx-tn=tot]", (els) => els.map((e) => e.textContent));
-  check("totals by Value and RAP per side, received Robux after the fee", tots.length === 2 && /Value R\$ 1,500.*RAP R\$ 1,100/.test(tots[0]) && /Value R\$ 1,110.*RAP R\$ 1,110.*R\$ 210 after Roblox's 30% fee/.test(tots[1]), JSON.stringify(tots));
-  const res = await page.$eval("[data-rx-tn=res]", (e) => ({ v: e.dataset.verdict, t: e.shadowRoot.querySelector(".res").textContent, c: getComputedStyle(e.shadowRoot.querySelector(".big")).color, under: e.previousElementSibling?.classList.contains("x-sides"), lvl: e.dataset.level }));
+  check("totals by Value and RAP per side, received Robux after the fee", tots.length === 2 && /Value R\$ 1,500.*RAP R\$ 1,000/.test(tots[0]) && /Value R\$ 1,110.*RAP R\$ 1,010.*R\$ 210 after Roblox's 30% fee/.test(tots[1]), JSON.stringify(tots));
+  res = await page.$eval("[data-rx-tn=res]", (e) => ({ v: e.dataset.verdict, t: e.shadowRoot.querySelector(".res").textContent, c: getComputedStyle(e.shadowRoot.querySelector(".big")).color, under: e.previousElementSibling?.classList.contains("x-sides"), lvl: e.dataset.level }));
   check("trade card: loss in Robux and %, under both sides (full width)", res.v === "loss" && /-R\$ 390 \(-26%\)/.test(res.t) && res.under && res.lvl === "advanced", JSON.stringify(res));
   const geo = await page.$eval("[data-rx-tn=res]", (e) => ["", ".top", ".two", ".bar", ".items"].map((s) => Math.round((s ? e.shadowRoot.querySelector(s) : e)?.getBoundingClientRect().width ?? 0)));
   check("trade card and its rows are laid out full width (live: width 0 beside a floated panel)", geo.every((w) => w > 300), JSON.stringify(geo));
-  const card = await page.$eval("[data-rx-tn=res]", (e) => { const r = e.shadowRoot; return { cols: [...r.querySelectorAll(".two > div")].map((c) => c.textContent), bar: [...r.querySelectorAll(".bar > i")].map((s) => Number(s.style.getPropertyValue("--w"))),
+  card = await page.$eval("[data-rx-tn=res]", (e) => { const r = e.shadowRoot; return { cols: [...r.querySelectorAll(".two > div")].map((c) => c.textContent), bar: [...r.querySelectorAll(".bar > i")].map((s) => Number(s.style.getPropertyValue("--w"))),
     links: [...r.querySelectorAll(".items a")].map((a) => a.href), names: [...r.querySelectorAll(".items .nm a")].map((n) => n.textContent),
     nums: getComputedStyle(r.querySelector(".two b")).fontVariantNumeric, foot: r.querySelector(".foot")?.textContent, w: e.getBoundingClientRect().width, sides: document.querySelector(".x-sides").getBoundingClientRect().width }; });
-  check("trade card: both sides with Value and RAP", card.cols.length === 2 && /You give.*Value R\$ 1,500.*RAP R\$ 1,100/.test(card.cols[0]) && /You get.*Value R\$ 1,110.*RAP R\$ 1,110.*after the 30% fee/.test(card.cols[1]), JSON.stringify(card.cols));
+  check("trade card: both sides with Value and RAP", card.cols.length === 2 && /You give.*Value R\$ 1,500.*RAP R\$ 1,000/.test(card.cols[0]) && /You get.*Value R\$ 1,110.*RAP R\$ 1,010.*after the 30% fee/.test(card.cols[1]), JSON.stringify(card.cols));
   check("trade card: give/get bar 57.5% / 42.5% with labels", card.bar[0] === 1 && Math.abs(card.bar[1] - 42.5 / 57.5) < 0.002 && /^You give 57\.5%/.test(card.cols[0]) && /^You get 42\.5%/.test(card.cols[1]), JSON.stringify(card));
   check("trade card: per-item rows with names and an Open on Rolimons link each (links only)", card.names.join("|") === "Item 1|Item 2" && card.links.length === 2 && card.links.every((l) => /^https:\/\/www\.rolimons\.com\/item\/\d+$/.test(l)), JSON.stringify(card));
   check("trade card: tabular figures, credit line, as wide as the sides", /tabular-nums/.test(card.nums) && /Values from Rolimons/.test(card.foot) && Math.abs(card.w - card.sides) < 2, JSON.stringify(card));
   check("loss is red (theme loss tone), not blue or purple", res.c === "rgb(168, 35, 27)", res.c);
+  });
+  let chips;
+  await step("the list", async () => {
   await page.waitForSelector("[data-rx-tn=chip]", { timeout: 8000 }).catch(() => {});
   await page.waitForFunction(() => document.querySelectorAll("[data-rx-tn=chip]").length === 5, null, { timeout: 12000 }).catch(() => {});
-  const chips = await page.$$eval("[data-rx-tn=chip]", (els) => els.map((e) => ({ t: e.textContent, v: e.dataset.verdict, row: e.closest(".x-row")?.dataset.id, c: getComputedStyle(e).color, bg: getComputedStyle(e).backgroundColor })));
+  chips = await page.$$eval("[data-rx-tn=chip]", (els) => els.map((e) => ({ t: e.textContent, v: e.dataset.verdict, row: e.closest(".x-row")?.dataset.id, c: getComputedStyle(e).color, bg: getComputedStyle(e).backgroundColor })));
   check("EVERY on-screen row gets its W/L chip (not only the selected one), matched by partner", chips.length === 5 && chips[0].row === "1" && chips[0].t === "L -26%" && chips[1].row === "2" && chips[1].t === "W +33%" && chips.slice(2).every((c) => c.t === "W +67%") && JSON.stringify(chips.map((c) => c.row)) === '["1","2","3","5","6"]', JSON.stringify(chips));
   check("a 429 on one trade is waited out and retried once (no other repeats)", throttled && calls.detail.filter((x) => x === 3).length === 2 && [1, 2, 5, 6].every((id) => calls.detail.filter((x) => x === id).length === 1), JSON.stringify(calls.detail));
   check("win chip is green", chips[1]?.c === "rgb(23, 112, 58)", chips[1]?.c);
@@ -112,6 +120,8 @@ try {
   await page.screenshot({ path: path.join(OUT, "trades-native.png") });
   const chipBox = await page.$eval("[data-rx-tn=chip]", (c) => { const r = c.getBoundingClientRect(), p = c.closest(".x-row").getBoundingClientRect(); return r.right <= p.right + 0.5 && r.left >= p.left; });
   check("chip stays inside its row", chipBox);
+  });
+  await step("another trade", async () => {
 
   await page.click(".x-row[data-id='2']");
   await bigText(/\+R\$ 300/, 8000);
@@ -120,6 +130,8 @@ try {
   check("Projected flag on a projected item", (await page.$$eval("[data-rx-tn=item] [data-flag=Projected]", (e) => e.length)) === 1);
   check("trade card warns about the projected item", /Projected: Item 4/.test(await page.$eval("[data-rx-tn=res] [data-rx-warn=projected]", (e) => e.textContent).catch(() => "")));
   check("no duplicate cards or lines after repaints", (await page.$$eval("[data-rx-tn=res]", (e) => e.length)) === 1 && (await page.$$eval("[data-rx-tn=tot]", (e) => e.length)) === 2 && (await page.$$eval(".x-card", (cs) => cs.every((c) => c.querySelectorAll("[data-rx-tn=item]").length === 1))));
+  });
+  await step("the Completed tab", async () => {
 
   await page.click(".x-tabs button:nth-child(3)");
   await page.waitForFunction(() => document.querySelector(".x-row[data-id='11'] [data-rx-tn=chip]"), null, { timeout: 8000 }).catch(() => {});
@@ -134,19 +146,23 @@ try {
   check("each trade detail read once (cached)", calls.detail.filter((x) => x === 1).length === 1, JSON.stringify(calls.detail));
   check("Rolimons table fetched once", rolCalls === 1, String(rolCalls));
   check("the Trade insights panel is still there", !!(await page.$("#rx-trades")));
+  });
+  await step("dark theme", async () => {
 
   // dark theme: semantic tones switch
   await page.evaluate(() => { document.body.classList.replace("light-theme", "dark-theme"); document.body.style.background = "#121215"; document.body.style.color = "#ddd"; });
   const dark = await soon(() => page.$eval("[data-rx-tn=res] .big", (e) => getComputedStyle(e).color), (c) => c === "rgb(76, 194, 116)", 3000);
   check("dark theme: gain tone for dark", dark === "rgb(76, 194, 116)", dark);
   await page.screenshot({ path: path.join(OUT, "trades-native-dark.png") });
+  });
+  await step("detail levels", async () => {
   // detail levels (trades.level) and display options (trades.showSerials, trades.robuxAfterTax)
   await setSettings({ "trades.level": "expert" });
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForSelector("[data-rx-tn=res][data-level=expert] table", { timeout: 10000 }).catch(() => {});
   const ex = await page.$eval("[data-rx-tn=res]", (e) => { const r = e.shadowRoot, w = r.querySelector(".wide"); return { th: [...r.querySelectorAll("th")].map((x) => x.textContent), rows: [...r.querySelectorAll("tbody tr")].map((t) => [...t.cells].map((c) => c.textContent)),
     links: [...r.querySelectorAll("tbody tr")].map((t) => t.querySelector("a")?.href), fits: w.scrollWidth <= w.clientWidth + 1 || getComputedStyle(w).overflowX === "auto" }; }).catch(() => null);
-  check("expert: item table with Value, RAP, demand, trend, flags, serial and a Rolimons link", !!ex && ex.th.join("|") === "Side|Item|Value|RAP|Demand|Trend|Flags|Serial" && ex.links.join() === "https://www.rolimons.com/item/1,https://www.rolimons.com/item/2" && ex.rows.length === 2 && ex.rows[0].slice(0, 8).join("|") === "Give|Item 1|1.5K|1.1K|High|Stable|Rare|#42" && ex.rows[1][0] === "Get" && ex.fits, JSON.stringify(ex));
+  check("expert: item table with Value, RAP, demand, trend, flags, serial and a Rolimons link", !!ex && ex.th.join("|") === "Side|Item|Value|RAP|Demand|Trend|Flags|Serial" && ex.links.join() === "https://www.rolimons.com/item/1,https://www.rolimons.com/item/2" && ex.rows.length === 2 && ex.rows[0].slice(0, 8).join("|") === "Give|Item 1|1.5K|1K|High|Stable|Rare|#42" && ex.rows[1][0] === "Get" && ex.fits, JSON.stringify(ex));
   await setSettings({ "trades.level": "beginner", "trades.robuxAfterTax": false });
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForSelector("[data-rx-tn=res][data-level=beginner]", { timeout: 10000 }).catch(() => {});
@@ -154,6 +170,7 @@ try {
   const bg = await page.$eval("[data-rx-tn=res]", (e) => { const r = e.shadowRoot; return { lines: document.querySelectorAll("[data-rx-tn=item]").length, bar: r.querySelector(".bar").getClientRects().length > 0, list: !!r.querySelector(".items, table"), big: r.querySelector(".big")?.textContent, get: r.querySelectorAll(".two > div")[1]?.textContent }; });
   check("beginner: verdict and totals only (no item lines, bar or item list)", bg.lines === 0 && !bg.bar && !bg.list && !!bg.big, JSON.stringify(bg));
   check("Robux after tax off: received Robux count in full (1,100 + 300)", /-R\$ 300 \(-20%\)/.test(bg.big) && /Value R\$ 1,200/.test(bg.get) && /with R\$ 300$/.test(bg.get), JSON.stringify(bg));
+  });
   await setSettings({ "trades.level": "advanced", "trades.robuxAfterTax": true });
   check("no page errors", errs.length === 0, errs.join(" | "));
   check("nothing unmocked was requested", calls.live.length === 0, calls.live.join(" "));

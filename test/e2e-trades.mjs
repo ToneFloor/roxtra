@@ -9,7 +9,8 @@
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs";
-import { choose, press, soon } from "../next/test/trades-money/steps.mjs";
+import { inParts, choose, press, soon } from "../next/test/trades-money/steps.mjs";
+import { closeWelcome } from "../next/test/discover-chat/world.mjs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
 const ctx = await launchTempContext("rx-prof-", { channel: "chromium", headless: true, viewport: { width: 1100, height: 900 },
@@ -73,6 +74,7 @@ await ctx.route("https://api.rolimons.com/**", (r) => {
 });
 const getAuto = () => sw.evaluate(async () => (await chrome.storage.local.get("roxtra.tradeRules@10"))["roxtra.tradeRules@10"]);
 
+await closeWelcome(ctx); // a covered tab draws one frame a second
 try {
   const page = await ctx.newPage(); const errs = [];
   page.on("pageerror", e => errs.push(e.message));
@@ -178,6 +180,8 @@ try {
   const pollAuto = async (pred, ms = 8000) => { const end = Date.now() + ms; let a; while (Date.now() < end) { a = await getAuto(); if (pred(a)) return a; await new Promise((r) => setTimeout(r, 150)); } return a; };
   const audit = () => P.locator(`[data-audit]${live}`);
   const credit = () => P.locator(".credit").textContent(), valuesHere = () => soon(credit, (t) => /^Values from/.test(t));
+  const step = inParts(check, async () => { await open(); await show(3); });
+  await step("A: defaults", async () => {
 
   // ── Phase A: defaults (Rolimons off here, see header) ──────────────────────
   await setSettings({ "trades.rolimons": false });
@@ -228,6 +232,9 @@ try {
   check("trade 3: stable prices, score 0.00", /No Risk \(score 0\.00\)/.test(box3a), box3a);
   check("scoring the rest looked up assets 3 and 6 only (asset 2 reused, 4 and 5 are items I give)", resaleCalls.slice().sort().join() === "2,3,6", resaleCalls.join());
   await page.screenshot({ path: path.join(OUT, "trades-risk.png") });
+  });
+  let back;
+  await step("A: search and filters", async () => {
 
   // search + filter (inbound: 1 fair "Fair Pal"/Items 1,2, 2 loss "sneaky"/Items 3,4, 3 win "gifter"/Items 5,6)
   await q.fill("sneaky"); check("search by player name", await seen("2"));
@@ -247,25 +254,31 @@ try {
   await filter(RISK, "Medium or higher"); await filter(RESULT, "Against you");
   check("risk + result combine (AND)", await seen("2"));
   await q.fill("sneaky"); await clear();
-  let back = false;
+  back = false;
   await filters(async () => { back = await count(pop.getByRole("button", { name: /^Result: Any result/ })) === 1 && await count(pop.getByRole("button", { name: /^Risk of what you receive: Any risk/ })) === 1; });
   check("Clear resets search, result and risk", await seen("1,2,3") && (await q.inputValue()) === "" && back);
+  });
+  let before;
+  await step("A: Outbound", async () => {
 
   await goTab("Outbound", 1);
   check("Outbound fetched lazily on first open", listCalls.length === 2 && listCalls[1].type === "Outbound");
   await goTab("Inbound", 3); await goTab("Outbound", 1);
   check("re-opening a tab does not refetch", listCalls.length === 2);
   // risk filter on a tab that is not scored yet scores it by itself (user action = choosing the filter)
-  const before = resaleCalls.length;
+  before = resaleCalls.length;
   check("Outbound not scored yet", await riskCount() === 0 && before === 3);
   await filter(RISK, "Medium or higher");
   const shown5 = await seen("5"), ob = await riskBox(5, "Medium Risk");
   check("risk filter scored Outbound on demand: trade 5 (price drop +0.30, RAP above the lowered stable price -0.15 = 0.15) is Medium and shown", resaleCalls.slice(before).join() === "8" && shown5 && /Medium Risk \(score 0\.15\)/.test(ob) && /Recent price drop detected \(-47% vs 30-day stable\)/.test(ob), `${resaleCalls.slice(before)} | ${await vis()} | ${ob}`);
   await clear();
   check("Outbound row visible again after Clear", await seen("5"));
+  });
+  let total, dates;
+  await step("A: Completed", async () => {
 
   await goTab("Completed", 3);
-  const total = () => P.locator("[data-total]").textContent();
+  total = () => P.locator("[data-total]").textContent();
   let sum = await soon(total, (t) => /3 loaded/.test(t));
   check("Completed P/L: total +R$ 220, 1 win 1 loss 1 fair", /^\+R\$ 220/.test(sum) && /1 in your favour, 1 against you, 1 fair/.test(sum), sum);
   check("Completed shows per-trade profit", /c1\|In your favour\|\+R\$ 500/.test((await rowsInfo())[0]) && /c2\|Against you\|-R\$ 300/.test((await rowsInfo())[1]));
@@ -280,13 +293,16 @@ try {
   await page.screenshot({ path: path.join(OUT, "trades-completed.png") });
 
   // completed dates + recent items (Completed tab, 4 trades loaded). Dates are only looked up on request.
-  const dates = () => texts(L().locator(".row[data-trade] .wide.muted"));
+  dates = () => texts(L().locator(".row[data-trade] .wide.muted"));
   check("completed dates are lazy: no inbox or Robux request yet", msgCalls === 0 && robuxCalls === 0);
   const dl0 = await dates();
   check("rows show the sent date only until looked up", dl0.length === 4 && dl0.every((x) => /^Created /.test(x) && !/Completed/.test(x)), dl0.join(" | "));
   check("recent items closed: no thumbnail request yet", thumbCalls === 0);
+  });
+  let recent;
+  await step("A: recent items", async () => {
   await press(btn("Recent trade items"));
-  const recent = P.locator("button[data-asset]");
+  recent = P.locator("button[data-asset]");
   await soon(() => count(recent), (n) => n === 8);
   const ritems = (await texts(recent)).map((t) => t.trim());
   check("recent items: gave = newest trade first (Items 16,14,12,10), got = (17,15,13,11)", ritems.join() === "Item 16,Item 14,Item 12,Item 10,Item 17,Item 15,Item 13,Item 11", ritems.join());
@@ -296,7 +312,10 @@ try {
   await press(P.locator('button[data-asset="15"]'));
   check("clicking a recent item filters the list to trades with it (c3)", await seen("13") && (await q.inputValue()) === "Item 15", await vis());
   await clear();
-  const find = btn(/^Find completed dates/);
+  });
+  let find;
+  await step("A: completed dates", async () => {
+  find = btn(/^Find completed dates/);
   check("Find completed dates button counts the 4 loaded trades", /Find completed dates \(4\)/.test(await find.innerText()));
   await press(find);
   const status = () => P.getByRole("status").filter({ hasText: /Found \d of/ }).textContent({ timeout: 500 });
@@ -316,6 +335,8 @@ try {
   await q.fill("item 15"); check("Completed: search by item", await seen("13"));
   await q.fill("c2"); check("Completed: search by player", await seen("12"));
   await clear();
+  });
+  await step("A: after a reload", async () => {
 
   // reopen: remembered dates show up without any inbox request
   msgCalls = 0; robuxCalls = 0;
@@ -324,6 +345,9 @@ try {
   const dl2 = await soon(dates, (l) => l.length === 3 && /Completed /.test(l[0]));
   check("after reload the remembered dates are shown, no inbox/Robux request", msgCalls === 0 && robuxCalls === 0 && dl2[0].includes("Completed ") && dl2[1].includes("Completed ") && !/Completed/.test(dl2[2]), dl2.join(" | "));
   check("Find completed dates now only counts the one still missing", /Find completed dates \(1\)/.test(await find.innerText()));
+  });
+  let line, side, item, basis;
+  await step("E: Rolimons values", async () => {
 
   // ── Phase E: Rolimons values, defaults (setting removed -> default ON, basis Value) ──
   check("Phase A: zero Rolimons requests while the setting is off", rolCalls.length === 0);
@@ -332,7 +356,7 @@ try {
   await open();
   check("Rolimons: loading the page with the panel closed fetched nothing (lazy)", rolCalls.length === 0);
   await show(3);
-  const line = await valuesHere();
+  line = await valuesHere();
   check("exactly one Rolimons request for the whole page of trades, no cookies, no If-None-Match yet", rolCalls.length === 1 && rolCalls[0].url === "https://api.rolimons.com/items/v2/itemdetails" && rolCalls[0].inm === null && !rolCalls[0].cookie, JSON.stringify(rolCalls));
   const creditHref = await P.locator(".credit a").getAttribute("href");
   check("credit line: 'Values from Rolimons, updated just now.' linking to rolimons.com", /^Values from Rolimons, updated just now\.$/.test(line) && creditHref === "https://www.rolimons.com/", line + " " + creditHref);
@@ -341,7 +365,7 @@ try {
   check("trade 2: I give Item 4 (Value 1200) for an unlisted item at RAP 100 -> -1,100", /sneaky\|Against you\|-R\$ 1,100 /.test(vinfo[1]), vinfo[1]);
   check("trade 3: Item 6 worth Value 1000 vs my unlisted Item 5 at RAP 500 -> +500 win", /gifter\|In your favour\|\+R\$ 500 /.test(vinfo[2]), vinfo[2]);
   await openRow(1);
-  const side = (id, s) => R(id).locator(`[data-side="${s}"] > div.num`).textContent(), item = (id, a) => R(id).locator(`.it[data-asset="${a}"]`), basis = (id) => R(id).locator("[data-basis]").textContent();
+  side = (id, s) => R(id).locator(`[data-side="${s}"] > div.num`).textContent(), item = (id, a) => R(id).locator(`.it[data-asset="${a}"]`), basis = (id) => R(id).locator("[data-basis]").textContent();
   const l1 = await side(1, "give"), l2 = await side(1, "get");
   check("per-side totals in RAP and Value (Robux taxed in both): give 1,000 / 1,500, get 1,010 / 1,110", /Value R\$ 1,500, RAP R\$ 1,000/.test(l1) && /Value R\$ 1,110, RAP R\$ 1,010/.test(l2) && /after the 30% fee/.test(l2), l1 + " | " + l2);
   const it1 = await item(1, 1).textContent(), it2 = await item(1, 2).textContent(), v1 = await item(1, 1).locator("b").textContent();
@@ -361,10 +385,15 @@ try {
   await goTab("Completed", 3);
   check("Outbound and Completed tabs asked the worker too, but there was still ONE network fetch", rolCalls.length === 1, String(rolCalls.length));
   check("Completed header says Value is used", /Rolimons Value/.test(await soon(total, (t) => /3 loaded/.test(t))));
+  });
+  let line2, again;
+  await step("E: after a reload", async () => {
   await open(); await show(3);
-  const line2 = await valuesHere(), again = await soon(rowsInfo, (l) => /Against/.test(l[0]));
+  line2 = await valuesHere(), again = await soon(rowsInfo, (l) => /Against/.test(l[0]));
   check("page reload: served from the cache, still ONE network fetch, verdicts on Value again", rolCalls.length === 1 && /Fair Pal\|Against you/.test(again[0]), String(rolCalls.length));
   check("credit line after reload: not 'just now' reset by a refetch", /^Values from Rolimons, updated (just now|\d+ min ago)\.$/.test(line2), line2);
+  });
+  await step("E: by RAP", async () => {
   // basis = RAP: verdict back on RAP, Value still shown
   await setSettings({ "trades.valueBasis": "rap" });
   await open(); await show(3);
@@ -374,7 +403,10 @@ try {
   check("projected warning is independent of the basis", await projectedRow(3));
   await clearSettings(["trades.valueBasis"]);
   check("Rolimons phase: nothing but the one mocked request left the sandbox", leaks.length === 0 && rolCalls.length === 1, leaks.join(" "));
+  });
   await setSettings({ "trades.rolimons": false });
+  let auto;
+  await step("B: dry run", async () => {
 
   // ── Phase B: rules on, dry run ─────────────────────────────────────────────
   await setSettings({ "trades.rules": true, "trades.live": false });
@@ -385,7 +417,7 @@ try {
   const w1 = await soon(would, (l) => l.length === 2);
   check("dry run flags exactly trades 2 and 3 with reasons", w1.length === 2 && /^2:.*below your minimum/.test(w1[0]) && /^3:.*blocked/.test(w1[1]), JSON.stringify(w1));
   check("fair trade 1 not flagged", !w1.some((x) => x.startsWith("1:")));
-  let auto = await pollAuto((a) => a?.audit?.length >= 2);
+  auto = await pollAuto((a) => a?.audit?.length >= 2);
   check("audit log written (dry-run, would-decline) for 2 and 3", auto.audit.length === 2 && auto.audit.every((e) => e.mode === "dry-run" && e.outcome === "would-decline") && auto.audit.map((e) => e.tradeId).sort().join() === "2,3", JSON.stringify(auto.audit.map((e) => [e.tradeId, e.mode, e.outcome])));
   check("no live decline button in dry run", await count(flagged) === 0);
   check("dry run: ZERO decline/accept requests", declines.length === 0 && accepts === 0 && csrfChallenges === 0);
@@ -404,6 +436,9 @@ try {
   check("still zero declines after editing rules", declines.length === 0);
   // put the rules back for the live phase
   await setRules({ minGainPct: 0, maxLossPct: null, minRap: null, blockedUserIds: [23], protectedAssetIds: [], maxRobuxDemanded: null });
+  });
+  let result, no;
+  await step("C: declining", async () => {
 
   // ── Phase C: live mode needs a confirmed batch ─────────────────────────────
   await setSettings({ "trades.rules": true, "trades.live": true });
@@ -419,8 +454,8 @@ try {
   await press(flagged);
   viewer = { id: 77 };
   await press(agree("Decline 2"));
-  const result = (re) => soon(() => win.innerText({ timeout: 500 }), (t) => re.test(t), 15000);
-  const no = await result(/Could not confirm that you are still signed in/);
+  result = (re) => soon(() => win.innerText({ timeout: 500 }), (t) => re.test(t), 15000);
+  no = await result(/Could not confirm that you are still signed in/);
   check("viewer changed between review and confirmation: no decline, and it says why", /Could not confirm that you are still signed in to the same account/.test(no) && /2 trades not touched/.test(no) && declines.length === 0 && declineAttempts.length === 0, no);
   viewer = me; await closeWin("Close");
   await press(flagged); await agree("Decline 2").waitFor();
@@ -437,10 +472,13 @@ try {
   auto = await getAuto();
   check("audit has live 'declined' for 2 and 3", auto.audit.filter((e) => e.mode === "live" && e.outcome === "declined").map((e) => e.tradeId).sort().join() === "2,3", JSON.stringify(auto.audit.map((e) => [e.tradeId, e.mode, e.outcome])));
   await page.screenshot({ path: path.join(OUT, "trades-live-done.png") });
+  });
+  let rulesBase, sw2, block;
+  await step("F: limits, whitelist, outgoing", async () => {
 
   // ── Phase F (RoGold port): Robux loss threshold, whitelist, outgoing cancel, judged-once, 429 backoff, audit details, Block ──
-  const rulesBase = { minGainPct: null, maxLossPct: null, minRap: null, blockedUserIds: [], protectedAssetIds: [], maxRobuxDemanded: null };
-  const sw2 = (fn, arg) => sw.evaluate(fn, arg);
+  rulesBase = { minGainPct: null, maxLossPct: null, minRap: null, blockedUserIds: [], protectedAssetIds: [], maxRobuxDemanded: null };
+  sw2 = (fn, arg) => sw.evaluate(fn, arg);
   await setSettings({ "trades.rules": true, "trades.live": true, "trades.rolimons": false, "trades.blockUser": false });
   await setRules({ ...rulesBase, maxLossRobux: 500, autoCancelOutbound: true });
   outIds = [5, 6]; declines.length = 0; declineAttempts.length = 0; listCalls.length = 0;
@@ -449,7 +487,7 @@ try {
   check("F: Robux threshold 500 flags only inbound trade 2 (-R$ 900), not the fair or winning ones", wouldF.length === 1 && /^2:Would decline: Loss R\$ 900 reaches your Robux threshold of R\$ 500/.test(wouldF[0]), JSON.stringify(wouldF));
   check("F: dry run/live pending: zero decline requests so far", declineAttempts.length === 0);
   for (const id of [1, 2, 3]) await openRow(id);
-  const block = (id) => R(id).getByRole("button", { name: /^Block / });
+  block = (id) => R(id).getByRole("button", { name: /^Block / });
   check("F: Block button is absent while trades.blockUser is off", await count(L().getByRole("button", { name: /^Block / })) === 0);
   let autoF = await pollAuto((a) => a?.audit?.length >= 1);
   const e2 = autoF.audit.find((e) => e.tradeId === 2);
@@ -491,9 +529,12 @@ try {
   check("F: still no extra decline requests after editing rules", declineAttempts.length === 2);
   // judged once: remove the whitelist, wipe the audit but keep the memory, reload -> the trade is not logged again
   await setRules({ ...rulesBase, maxLossRobux: 500, autoCancelOutbound: true });
+  });
+  let still;
+  await step("F: judged once, and the log", async () => {
   await sw2(async () => { const k = "roxtra.tradeRules@10"; const g = (await chrome.storage.local.get(k))[k]; await chrome.storage.local.set({ [k]: { ...g, audit: [], evaluated: [1, 2, 3] } }); });
   await open(); await show(3);
-  const still = await soon(would, (l) => l.length === 1);
+  still = await soon(would, (l) => l.length === 1);
   await new Promise((r) => setTimeout(r, 600));
   check("F: still flagged on screen, but already judged -> not written to the log again", still.length === 1 && (await getAuto()).audit.length === 0);
   // clearing the log asks first
@@ -508,6 +549,9 @@ try {
   await press(agree("Clear")); await goneNow(ask);
   const wiped = await pollAuto((a) => a.audit.length === 0);
   check("F: the confirm empties the log", wiped.audit.length === 0 && await goneNow(audit()));
+  });
+  let stopped, log;
+  await step("F: blocking", async () => {
   // Block (mock only)
   await setSettings({ "trades.blockUser": true });
   await open(); await show(3);
@@ -534,14 +578,16 @@ try {
   check("F: block + decline written to the audit log, newest first", bAudit === "declined:2,blocked:2", bAudit);
   await press(block(3)); await agree("Block").waitFor({ timeout: 8000 });
   await press(agree("Block"));
-  const stopped = await result(/Blocked @gifter/);
-  const log = (await getAuto()).audit.filter((e) => e.tradeId === 3);
+  stopped = await result(/Blocked @gifter/);
+  log = (await getAuto()).audit.filter((e) => e.tradeId === 3);
   check("F: viewer changed after block: one original-account block, no decline attempt",
     blockPosts.join() === "22,23" && !declineAttempts.includes(3) && log.length === 1 &&
     log[0].outcome === "blocked" && log[0].userId === 23 && log[0].mode === "live", JSON.stringify(log));
   check("F: explains why the decline stopped", /account.*decline/i.test(stopped), stopped);
   await closeWin("OK");
   viewer = me;
+  });
+  await step("G: rules on Value", async () => {
 
   // ── Phase G (RoGold port): rules on Rolimons Value, projected received items are left alone ──
   await setSettings({ "trades.blockUser": false, "trades.rolimons": true });
@@ -564,6 +610,8 @@ try {
   check("G: with 'leave projected alone' off, trade 7 is flagged too", all3 === "1,2,7", all3);
   check("G/F: no decline request in phase G without a confirm, nothing but mocks left the sandbox", declineAttempts.length === 0 && leaks.length === 0, leaks.join(" "));
   inIds = [1, 2, 3]; outIds = [5]; await setSettings({ "trades.rolimons": false });
+  });
+  await step("H: Stop", async () => {
 
   // ── Phase H: Stop during the pause between declines stops the batch, even while the window is still busy ──
   await setRules({ ...rulesBase, minGainPct: 0, blockedUserIds: [23] });
@@ -577,6 +625,8 @@ try {
   const halted = await result(/You stopped it/);
   await new Promise((r) => setTimeout(r, 1500)); slowRead = 0;
   check("H: Stop after the first decline: exactly 1 decline POSTed, the rest untouched, and it says so", declineAttempts.length === 1 && declines.length === 1 && /Declined 1 trade\. You stopped it\. 1 trade not touched\./.test(halted), `${declineAttempts} ${halted}`);
+  });
+  await step("D: extras off", async () => {
 
   // ── Phase D: every trade extra switched off -> the panel is as it was before ─────────
   await setSettings({ "trades.rules": false, "trades.live": false, "trades.filter": false, "trades.risk": false, "trades.pills": false, "trades.completedDate": false, "trades.recentItems": false });
@@ -596,6 +646,7 @@ try {
   const o77 = await sw.evaluate(async () => { const g = await chrome.storage.local.get(null); return { dates: g["roxtra.tradeDates@77"], rules: g["roxtra.tradeRules@77"], unscoped: ["roxtra.tradeDates", "roxtra.tradeRules"].filter((k) => k in g) }; });
   check("account 77's dates, rules and audit log are untouched; nothing stored unscoped; account 10's log never has trade 999", o77.dates?.[13]?.completed === "2026-11-22T00:00:00.000Z" && o77.rules?.audit?.length === 1 && o77.rules.audit[0].tradeId === 999 && o77.unscoped.length === 0 && !JSON.stringify((await getAuto())?.audit ?? []).includes("999"), JSON.stringify(o77));
   check("no page errors", errs.length === 0, errs.join("|"));
+  });
 } catch (e) { console.log("FAIL exception:", e.message); results.push(false); }
 finally { await ctx.close(); }
 console.log(results.every(Boolean) ? "\nALL PASS" : "\nSOME FAILED"); process.exit(results.every(Boolean) ? 0 : 1);

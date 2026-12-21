@@ -123,7 +123,7 @@ export function openInsights(ctx: View): Dialog {
   }
   type Row = { el: HTMLElement; paint(): void };
   function row(t: Trade): Row {
-    const top = h("button", { class: "top", type: "button" }), body = h("div", { class: "in" }), box = h("div", { hidden: true }, body), el = h("div", { class: "row", "data-trade": t.id }, top, box);
+    const top = h("button", { class: "top", type: "button" }), body = h("div", { class: "in" }), box = h("div", { hidden: !open.has(t.id) }, body), el = h("div", { class: "row", "data-trade": t.id }, top, box);
     let last = "";
     top.addEventListener("click", (e) => {
       if (!real(e)) return;
@@ -166,6 +166,8 @@ export function openInsights(ctx: View): Dialog {
       for (const r of rows.values()) r.paint();
       if (now !== order) {
         order = now;
+        // a row that leaves is still fading out, and can't be pressed any more: when it comes back it is a new one
+        for (const id of [...rows.keys()]) if (!show.some((t) => t.id === id)) rows.delete(id);
         void reorder(box, () => box.replaceChildren(...show.map((t) => { let r = rows.get(t.id); if (!r) rows.set(t.id, r = row(t)); return r.el; })));
       }
       const decisions = all.map(decide), waiting = all.filter((t) => !t.shown && !t.failed).length, unscored = spec.minRisk ? all.filter((t) => !riskFor(t)).length : 0;

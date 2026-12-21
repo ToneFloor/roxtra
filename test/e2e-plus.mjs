@@ -7,6 +7,7 @@
 //          and a synthetic /my/avatar page (the real one needs a login).
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
+import { closeWelcome } from "../next/test/discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -30,6 +31,7 @@ const noteErr = (pg, e) => {
 const n = (s) => Number(s.replace(/,/g, ""));
 const said = (e) => `${e.innerText.replace(/\s+/g, " ").trim()} [${e.title}]`; // the line, then its source
 const floor = (p, pct) => Math.floor(p * (100 - pct) / 100); // independent of src/shared/plus.ts
+await closeWelcome(ctx); // a covered tab draws one frame a second
 try {
   const page = await ctx.newPage();
   page.on("pageerror", e => noteErr(page, e));

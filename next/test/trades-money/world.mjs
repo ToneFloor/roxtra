@@ -1,8 +1,10 @@
 // A stand-in Roblox for this area's browser checks: signed in as 10, a top bar, and an answer for everything our pages ask. Only on the owner's PC:
 //   node next/build.mjs --test && RX_OUT=dist-next-test node next/test/trades-money/<name>.browser.mjs
 // The --test build opens the closed windows, so that a check can press Confirm the way a person would.
-import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
+import { closeWelcome, steps } from "../discover-chat/world.mjs";
+
+export { answer } from "../discover-chat/world.mjs";
 
 export const ME = 10, png = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
 export const html = (content, { me = ME, robux = "12K+", css = "" } = {}) => `<!doctype html><html><head><title>Roblox</title>${me ? `<meta name="user-data" data-userid="${me}" data-name="me" data-displayname="me">` : ""}<meta name="csrf-token" data-token="t">
@@ -23,15 +25,19 @@ export const until = async (page, what, test, ms = 10_000) => { const end = Date
 export const stored = (b, key) => b.worker.evaluate(async (k) => (await chrome.storage.local.get(k))[k], key);
 export const store = (b, items) => b.worker.evaluate((o) => chrome.storage.local.set(o), items);
 
-/** `rolimons`: false = it can't be reached. `b.rol.asked` counts the downloads. */
+/** A failed check, or a step that stops, does not end the script: `checks(b, check, step)`. `rolimons`: false = it can't be reached. `b.rol.asked` counts the downloads. */
 export async function run(name, { settings = {}, rolimons = true }, checks) {
   const b = await openBrowser({ settings });
+  b.ctx.setDefaultTimeout(20_000); await closeWelcome(b.ctx); // a covered tab draws one frame a second
   b.rol = { asked: 0, up: rolimons };
   await b.ctx.route("https://api.rolimons.com/**", (r) => { b.rol.asked++; return b.rol.up ? r.fulfill({ contentType: "application/json", body: JSON.stringify({ success: true, item_count: 3, items: ROLIMONS }) }) : r.fulfill({ status: 503, body: "" }); });
-  let n = 0;
+  let n = 0, bad = 0;
+  const check = (what, ok, more = "") => { n++; if (!ok) { bad++; process.exitCode = 1; } console.log(`${ok ? "PASS" : "FAIL"} ${what}${ok ? "" : ` ${typeof more === "string" ? more : JSON.stringify(more)}`}`); };
+  const step = steps(check, () => b.ctx.pages().at(-1));
   try {
-    await checks(b, (what, ok, more = "") => { n++; assert.ok(ok, `${what} ${typeof more === "string" ? more : JSON.stringify(more)}`); console.log(`PASS ${what}`); });
-    assert.deepEqual(b.leaks.filter((l) => !/^(GET|OPTIONS) /.test(l) && /trades|block|favorite|purchase/i.test(l)), [], "nothing was sent that no check answered");
-    console.log(`PASS ${name}: ${n} checks. Not mocked, so refused: ${b.leaks.length}`); for (const l of new Set(b.leaks)) console.log(`  ${l}`);
+    await step(name, () => checks(b, check, step));
+    const sent = b.leaks.filter((l) => !/^(GET|OPTIONS) /.test(l) && /trades|block|favorite|purchase/i.test(l));
+    check("nothing was sent that no check answered", !sent.length, sent);
+    console.log(`${bad ? "FAIL" : "PASS"} ${name}: ${n - bad} of ${n} checks. Not mocked, so refused: ${b.leaks.length}`); for (const l of new Set(b.leaks)) console.log(`  ${l}`);
   } finally { await b.close(); }
 }

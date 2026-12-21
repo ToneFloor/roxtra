@@ -3,7 +3,8 @@
 // one scan, totals from the public universe lists, expand shows earned / not earned, Stop, 7-day cache, setting off removes it.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { choose, press, soon, tick, whole } from "../next/test/trades-money/steps.mjs";
+import { inParts, choose, press, soon, tick, whole } from "../next/test/trades-money/steps.mjs";
+import { closeWelcome } from "../next/test/discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -28,6 +29,8 @@ const UNI = { 100: [b(1, 10), b(2, 10), b(3, 10), b(4, 10, 50, 0.04), b(5, 10, 1
 const counts = { owned: 0, uni: 0, places: 0, dates: 0 };
 let slowUni = false;
 
+await closeWelcome(ctx); // a covered tab draws one frame a second
+const step = inParts(check);
 try {
   const page = await ctx.newPage(); const errs = [];
   const box = page.locator("#rx-gc"), summary = box.locator(".sums"), button = (name) => box.getByRole("button", { name, exact: true });
@@ -53,6 +56,7 @@ try {
     return json(r, { data: UNI[u] ?? [], nextPageCursor: null });
   });
   await page.route(/thumbnails\.roblox\.com/, (r) => json(r, { data: [] }));
+  await step("the first scan", async () => {
 
   await setSettings(off);
   await page.goto("https://www.roblox.com/users/42/profile", { waitUntil: "load" });
@@ -82,6 +86,8 @@ try {
   const hits = await soon(rowsNow, (r) => r.length === 1);
   check("search filters games", hits?.length === 1 && hits[0].startsWith("Beta Tycoon|"), JSON.stringify(hits));
   await search.fill(""); await soon(rowsNow, (r) => r.length === 3);
+  });
+  await step("one game", async () => {
 
   const uniBefore = counts.uni;
   // a game opens in a window of its own now, not below its row
@@ -93,6 +99,8 @@ try {
   check("opening it reuses the lists read during the scan (no new universe request), one awarded-dates call", counts.uni === uniBefore && counts.dates === 1);
   check("the window is named after the game and says how far it is", await game.getByText("3 of 4 obtainable badges").isVisible());
   await page.screenshot({ path: path.join(OUT, "completion-light.png"), fullPage: true });
+  });
+  await step("the saved scan", async () => {
 
   // cache: a reload shows the saved scan without reading badges again
   const before = { ...counts };
@@ -100,6 +108,8 @@ try {
   await whole(summary, 10000);
   await page.waitForTimeout(500);
   check("reload: saved scan shown, no badge requests", counts.owned === before.owned && counts.uni === before.uni && /^Read .+\.$/.test(await box.locator(".note").textContent()));
+  });
+  await step("dark theme", async () => {
 
   // dark theme
   pageTheme = "dark";
@@ -109,6 +119,8 @@ try {
   const dark = await page.$$eval("#rx-gc h2, #rx-gc .g, #rx-gc .g b, #rx-gc .sums b, #rx-gc .k-in, #rx-gc .k-se", (l) => l.map((e) => { const c = getComputedStyle(e), rgb = (s) => (/^rgba?\(([^)]+)\)/.exec(s)?.[1] ?? "").split(",").map(Number); const [r, g, b] = rgb(c.color), [R, G, B, a = 1] = rgb(c.backgroundColor); return { words: r + g + b > 450, light: a > 0.5 && R + G + B > 500, seen: `${e.className || e.tagName} ${c.color} on ${c.backgroundColor}` }; }));
   check("dark theme: light words, no light surface", dark.length >= 8 && dark.every((x) => x.words && !x.light), JSON.stringify(dark.filter((x) => !x.words || x.light)));
   await page.screenshot({ path: path.join(OUT, "completion-dark.png"), fullPage: true });
+  });
+  await step("Stop", async () => {
 
   // Refresh + Stop: nothing saved over the old scan, old scan stays
   slowUni = true;
@@ -121,6 +133,8 @@ try {
   await page.waitForTimeout(2500);
   check("Stop ends the scan and keeps the earlier result", counts.uni <= uniAtStop + 3 && /^3 games, 5 badges/.test(await says()), await says());
   slowUni = false;
+  });
+  await step("switched off", async () => {
 
   // setting off: section removed live, and not added on the next visit
   await setSettings({ "completion.enabled": false });
@@ -129,6 +143,7 @@ try {
   await page.waitForTimeout(1200);
   check("setting off: no section", !(await page.$("#rx-gc")));
   check("no page errors", errs.length === 0, errs.join(" | "));
+  });
 } finally {
   await ctx.close();
 }

@@ -555,11 +555,12 @@ The lead's three requests are in: the bonus-banner switch, the price chart and v
 
 ### Old e2e checks that changed, and why
 
-No check was dropped. Fewer hits for `check(` in a file are old calls that ticked a box. Everywhere: new selectors, new wording, stubs that have Roblox's `#content`.
+No check was dropped. Each script is cut into parts: one that stops is a FAIL and the next still runs. All close the settings tab that opens on install, because a covered tab draws one frame a second. Fewer hits for `check(` in a file are old calls that ticked a box. Everywhere: new selectors, new wording, stubs that have Roblox's `#content`.
 
 - `navbal`: no longer "module not loaded". One small file holds balance and tips. It still proves no request and Roblox's own number.
 - `robuxconv`: the tip is one line. The kit's tip may be pointed at, so the check is "inside the window, never over the price".
 - `plus`: "About" instead of "~". The source of the tier is in the line's title.
+- `itemvalue`: "no purple or blue" looks at the colour as it is seen, so 12% navy on white (Roblox's own line colour) counts as grey.
 - `itemvalue`: item details are one shared request. The chart has three dates and its readout gives price and sales. Bad items cannot be ticked.
 - `limiteds`: one sideways row with none hidden, instead of two rows. "2 copies" instead of "x2". No box at all while nothing is loaded.
 - `completion`: a game opens in its own window, not in the row. An unknown total says so. Stop keeps the last full result.
@@ -567,6 +568,7 @@ No check was dropped. Fewer hits for `check(` in a file are old calls that ticke
 - `transactions`: one total and a line of facts instead of tiles. A server whose renewal is unknown says "Paid until".
 - `pending`: a tab instead of a section. Extra: a finished estimate survives closing the window.
 - `revenueload`: dollars are left out until the rate is known (was "-"). The earlier period is an exact amount.
+- `trades-native`: RAP is Roblox's own number from the trade (1,000), not Rolimons' older copy (1,100). In 0.8.0 the card and the row chips used different ones (known problem 11).
 - `trades-native`: the bar is drawn in proportion, shares are in the side titles. In the expert table the item's name is the Rolimons link, without a column of its own.
 - `trades`:
   - The sales stub answers the endpoint that is still updated. Trade stubs have a status, as Roblox's do: a trade that is not open is never declined.
@@ -621,7 +623,7 @@ Built, not tested and not seen in a browser:
 
 ### Needs from ui
 
-- `dock`: look at the chat again when something is added to or removed from `#chat-container`. Now it only watches the boxes that were there when the first thing docked. The container itself has no size, so an opened chat window goes unnoticed and covers the right column. `e2e-dock`, "the pill moved when the chat opened" needs it.
+- `reorder`: an element that left and comes back while it is still the same one stays `inert` and marked as leaving, so nobody can see or press it. The trade list hit this: after a search, trades that came back were dead. It now makes a new row. look noted the same for `dock`; other areas that keep their rows can fall into it.
 
 ### Size, last Cloud build, in KB (before the review fixes)
 

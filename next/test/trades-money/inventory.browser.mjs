@@ -1,7 +1,7 @@
 // The inventory and favorites panel. See world.mjs for how to run it.
 // Breaks if: a hidden item is lost or shows for another account, a favorite is removed without the confirm or twice, off sale reads as free, or a private
 // inventory looks empty.
-import { html, ME, run, stored, until, usual } from "./world.mjs";
+import { answer, html, ME, run, stored, until, usual } from "./world.mjs";
 
 const iso = (d) => `${d}T12:00:00.000Z`, things = [[101, "Zeta Hat", "2026-06-01", 100], [102, "alpha Cap", "2026-05-01", 50], [104, "Beta Red", "2024-03-01", null], [108, "Eta Free", "2020-01-01", 0]];
 const lims = [[1, "Item 1", 1000], [2, "Item 2", 800], [4, "Item 4", 900]].map(([id, name, rap]) => ({ userAssetId: 9000 + id, assetId: id, name, serialNumber: id === 1 ? 42 : null, recentAveragePrice: rap, assetStock: 5000, isOnHold: false }));
@@ -12,7 +12,8 @@ const routes = () => ({ "https://inventory.roblox.com/v1/users/*/can-view-invent
   "https://catalog.roblox.com/v1/catalog/items/details": details, ...usual });
 const page_ = (title) => html(`<h1>${title}</h1><p id="own">Roblox's list</p>`), names = (d) => d.locator(".card .nm").allTextContents();
 
-await run("inventory", { settings: { "inventory.unfavorite": true } }, async (b, check) => {
+await run("inventory", { settings: { "inventory.unfavorite": true } }, async (b, check, step) => {
+  await step("inventory", async () => {
   const page = await b.page(`/users/${ME}/inventory`, page_("me's Inventory"), routes()); await page.getByRole("button", { name: "Browse inventory" }).click();
   const d = page.getByRole("dialog", { name: "me's Inventory" }); await d.getByText(/2 of 2 loaded/).waitFor();
   await until(page, "values", async () => /Value 1\.5K/.test(await d.innerText())); check("totals cover what is loaded, and say so", /At least · Value/.test(await d.innerText()) && /Covers the 2 loaded/.test(await d.innerText()));
@@ -24,17 +25,26 @@ await run("inventory", { settings: { "inventory.unfavorite": true } }, async (b,
   check("hidden, and saved for this inventory only", JSON.stringify(await stored(b, "roxtra.inventory.archive")) === `{"${ME}":[101]}`, await stored(b, "roxtra.inventory.archive"));
   await d.getByRole("checkbox", { name: "Show hidden items" }).click(); await d.locator(".card", { hasText: "Zeta Hat" }).getByRole("button", { name: "Show again" }).click(); await until(page, "gone from the archive", async () => !(await stored(b, "roxtra.inventory.archive"))); check("shown again", true);
   await page.close();
+  });
 
+  await step("favorites", async () => {
   const deleted = [], fav = await b.page(`/users/${ME}/favorites`, page_("me's Favorites"), { "https://catalog.roblox.com/v1/favorites/users/10/assets/301/favorite": async (q) => { deleted.push(q.method()); return { json: {} }; },
     "https://catalog.roblox.com/v1/favorites/users/10/favorites/*": { data: [{ id: 301, itemType: "Asset", name: "Fav Hat", price: 30, itemRestrictions: [], creatorName: "Roblox", itemCreatedUtc: iso("2020-01-01") }], nextPageCursor: null }, ...usual });
-  await fav.getByRole("button", { name: "Browse favorites" }).click(); const f = fav.getByRole("dialog", { name: "me's Favorites" }), bin = f.getByRole("button", { name: "Remove from favorites" });
-  await bin.click(); await fav.getByRole("button", { name: "Cancel", exact: true }).click(); check("Cancel removes nothing", deleted.length === 0);
-  await bin.click(); await fav.getByRole("button", { name: "Remove", exact: true }).click(); await until(fav, "removed", async () => await f.getByText("Fav Hat", { exact: true }).count() === 0); check("one confirm, one request", deleted.join() === "DELETE", deleted); await fav.close();
+  await fav.getByRole("button", { name: "Browse favorites" }).click(); const f = fav.getByRole("dialog", { name: "me's Favorites" }), bin = f.getByRole("button", { name: "Remove from favorites" }), ask = fav.getByRole("alertdialog");
+  await bin.click(); await answer(ask, "Cancel"); check("Cancel removes nothing", deleted.length === 0);
+  await bin.click(); await answer(ask, "Remove"); await until(fav, "removed", async () => await f.getByText("Fav Hat", { exact: true }).count() === 0); check("one confirm, one request", deleted.join() === "DELETE", deleted); await fav.close();
+  });
+  await step("somebody else's favorites", async () => {
   const other = await b.page("/users/99/favorites", page_("other's Favorites"), { "https://catalog.roblox.com/v1/favorites/users/99/favorites/*": { data: [{ id: 301, name: "Fav Hat", price: 30 }], nextPageCursor: null }, ...usual });
   await other.getByRole("button", { name: "Browse favorites" }).click(); await other.getByText("Fav Hat").waitFor(); check("someone else's favorites have no bin", await other.getByRole("button", { name: "Remove from favorites" }).count() === 0); await other.close();
+  });
 
+  await step("a private inventory", async () => {
   const priv = await b.page("/users/11/inventory", page_("secret's Inventory"), { "https://inventory.roblox.com/v1/users/11/can-view-inventory": { canView: false }, "https://inventory.roblox.com/v1/users/11/assets/*": async () => ({ status: 403 }), ...usual });
   await priv.getByRole("button", { name: "Browse inventory" }).click(); await priv.getByText("This inventory is private").waitFor(); check("private is said, not shown as empty", true); await priv.close();
+  });
+  await step("in the page", async () => {
   await b.set({ "inventory.redesign": true }); const inline = await b.page(`/users/${ME}/inventory`, page_("me's Inventory"), routes()); await inline.locator("#rx-inv").getByText(/loaded items/).waitFor();
   check("in place of Roblox's list", !await inline.locator("#own").isVisible()); await inline.getByRole("button", { name: "ROXTRA view" }).click(); await inline.locator("#own").waitFor(); check("Roblox's list comes back", true);
+  });
 });
