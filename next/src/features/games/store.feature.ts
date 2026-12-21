@@ -1,13 +1,13 @@
-// A toolbar on top of Roblox's Store tab: search, sort and filter its passes, the ones it does not list, developer products, and what you
-// spent here. Starts when the tab is first shown; nothing is asked before that.
+// On top of Roblox's Store tab: search, sort and filter its passes, the ones it does not list, and developer products. The box around it is
+// storebar.feature.ts, what you spent here storespent.feature.ts: each switch starts and stops its own part.
 // Adapted from RoValra (GPL-3.0) content/features/games/gamePassViewer.js, storeSaleFilter.js, DeveloperProductsSection.js @284a706,
 // https://github.com/NotValra/RoValra. Modified for Roxtra.
 import { h, type Ctx, type Feature, type Start } from "../../core";
 import { thumb } from "../../core/lookups";
 import { ApiError, read, viewer } from "../../core/net";
-import { button, enter, mask, mount } from "../../ui";
+import { button, enter } from "../../ui";
 import { select } from "../../ui/float.shared";
-import { card, rollingNumber, skeleton, swap } from "../../ui/flow.shared";
+import { card, skeleton } from "../../ui/flow.shared";
 import { searchField } from "../../ui/forms.shared";
 import { list } from "../../ui/list.shared";
 import { plusTier, type Tier } from "../trades-money/public";
@@ -15,41 +15,27 @@ import { gameOf, type Game } from "./game.shared";
 import { countItems, filterItems, mergeItems, normalizePasses, normalizeProductDates, normalizeProducts, sortItems, type SaleMode, type StoreItem, type StoreSort } from "./logic/items";
 import { plusFor } from "./logic/plus";
 import { page, type Page } from "./logic/read";
-import { coverage, spentScan } from "./logic/spent";
-import { PIC, pic } from "./pic";
+import { pic } from "./pic";
 import { robloxCards } from "./robloxcards";
-import { date, plural, whole } from "./words";
+import { robux, storeBox } from "./storebox.shared";
+import { date, whole } from "./words";
 
-export const feature: Feature = { on: { any: ["store.passes", "store.spent"] }, pages: ["game"], when: { near: "#store, #rx-store-tools" } };
+export const feature: Feature = { on: "store.passes", pages: ["game"], when: { near: "#store, #rx-store-tools" } };
 
-const CSS = `:host{display:block;margin:0 0 16px;padding-bottom:16px;border-bottom:1px solid var(--rx-line)}
-.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.bar>.find{flex:1 1 200px;max-width:320px}.bar>.tools{display:flex;flex-wrap:wrap;margin-left:auto}
-.count{margin:8px 0!important}.k-cd{height:100%;padding:12px}.in{display:flex;align-items:center;gap:12px;min-width:0}.in>div{min-width:0}.in b,.in small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.price{font-variant-numeric:tabular-nums}.price s{color:var(--rx-text-muted);font-size:12px}.good{color:var(--rx-pos)}.bad{color:var(--rx-neg)}
-.part{margin-top:24px}.part h3{margin-bottom:12px}.more{display:flex;align-items:center;gap:12px;margin-top:12px}
-.sum{font:700 28px/36px var(--rx-font);color:var(--rx-text-strong)}.items{max-width:480px;margin-top:8px!important}.items li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--rx-line)}${PIC}`;
-
-const robux = (n: number): string => `R$ ${whole(Math.round(n))}`;
 const why = (e: unknown): string => !(e instanceof ApiError) || !e.status ? "Roblox didn't answer." : e.status === 429 ? "Roblox is rate limiting this. Try again in a minute."
   : e.status === 401 || e.status === 403 ? "Roblox says you are not allowed to read this. Are you signed in?" : `Roblox returned an error (${e.status}).`;
 
 export const start: Start = async (ctx) => {
-  const game = await gameOf(ctx), uid = viewer(), passes = ctx.get("store.passes"), spent = ctx.get("store.spent") && uid !== null;
-  const store = document.getElementById("store") ?? document.getElementById("rx-store-tools");
-  if (!game || !store || (!passes && !spent)) return;
-  const host = h("div", { id: "rx-store" }), box = mount(host, { signal: ctx.signal, css: CSS }).box, below = h("div"), tools = h("div", { class: "tools" });
-  ctx.place(host, { at: `#${store.id}`, where: "first" });
-  const tier = passes ? await plusTier(ctx).catch(() => null) : null;
+  const game = await gameOf(ctx), uid = viewer(), b = await storeBox(ctx);
+  if (!game || !b) return;
+  const tier = await plusTier(ctx).catch(() => null);
   if (ctx.signal.aborted) return;
-  if (passes) {
-    const products = button({ label: "Developer products", kind: "quiet", onPress: () => { products.set({ disabled: true }); below.prepend(shop(ctx, { kind: "product", game, uid, tier })); } });
-    tools.append(products.el);
-  }
-  if (spent) {
-    const b = button({ label: "Total I spent in this game", kind: "quiet", onPress: () => { b.set({ disabled: true }); const s = spending(ctx, game, uid); below.append(s); void enter(s); } });
-    tools.append(b.el);
-  }
-  box.append(passes ? shop(ctx, { kind: "pass", game, uid, tier, tools, native: store.id === "store" ? { store, host } : null }) : h("div", { class: "bar" }, tools), below);
+  let more: HTMLElement | null = null;
+  const products = button({ label: "Developer products", kind: "quiet", onPress: () => { products.set({ disabled: true }); b.below.prepend(more = shop(ctx, { kind: "product", game, uid, tier })); } });
+  b.tools.prepend(products.el);
+  const passes = shop(ctx, { kind: "pass", game, uid, tier, tools: b.tools, native: b.store.id === "store" ? { store: b.store, host: b.host } : null });
+  b.main.append(passes); b.fit();
+  ctx.undo(() => { b.home(); for (const el of [products.el, passes, more]) el?.remove(); b.fit(); }); // the buttons of the other part stay
 };
 
 // ── passes and developer products ──
@@ -125,28 +111,4 @@ function tile(ctx: Ctx, i: StoreItem, tier: Tier | null, dates: boolean): HTMLEl
   }
   const body = h("div", { class: "in", title: i.description || i.name }, pic(i.iconId ? thumb(ctx, "assets", i.iconId) : null, 60), h("div", null, h("b", null, i.name), h("div", { class: "price" }, price), extra));
   return i.kind === "pass" ? card({ label: i.name, href: `https://www.roblox.com/game-pass/${i.id}/-`, body }) : card({ body });
-}
-
-// ── what you spent ──
-function spending(ctx: Ctx, game: Game, uid: number): HTMLElement {
-  const total = rollingNumber(0, robux), sum = h("p", { class: "sum", hidden: true }, total.el), note = h("p", { class: "muted", role: "status" }), top = h("div"), box = mask(h("div", null, sum, top), "amounts");
-  const url = `https://apis.roblox.com/transaction-records/v1/users/${uid}/transactions?transactionType=Purchase&limit=100&sortOrder=Desc`; // without Desc the oldest come first
-  let fresh = false;
-  const scan = spentScan({
-    ctx: { universeId: game.universeId, placeIds: [game.placeId, game.rootPlaceId] }, account: uid, viewer, changed: () => draw(),
-    page: (cursor) => read(ctx, cursor ? `${url}&cursor=${encodeURIComponent(cursor)}` : url, { private: true, maxAge: 300_000, retry: false, fresh, parse: (r) => page(r) }),
-  });
-  const go = button({ label: "Read older purchases", onPress: () => void (scan.state === "done" || scan.state === "capped" ? (fresh = true, scan.again()) : scan.more()) });
-  function draw(): void {
-    const s = scan.state, t = scan.totals(), reading = s === "reading";
-    if (s === "idle") { sum.hidden = true; top.replaceChildren(); note.textContent = "The signed-in account changed. Reload the page to see its total."; go.el.hidden = true; return; }
-    note.textContent = reading ? `Reading your purchase history… ${plural(t.scanned, "purchase")} so far` : `${t.count ? `${plural(t.count, "purchase")} in this game${t.pending ? ` (${t.pending} still pending)` : ""}. ` : "No purchases in this game found. "}${coverage(s, t, date)}`;
-    sum.hidden = !t.count && s !== "done"; // R$ 0 only when the whole history was read
-    total.set({ value: t.total });
-    go.el.hidden = false;
-    go.set({ busy: reading, label: s === "failed" ? "Try again" : s === "done" || s === "capped" ? "Read again" : "Read older purchases" });
-    if (!reading) void swap(top, h("ul", { class: "items" }, t.byItem.slice(0, 8).map((x) => h("li", null, h("span", null, `${x.name}${x.count > 1 ? ` ×${x.count}` : ""}`), h("b", { class: "num" }, robux(x.total))))));
-  }
-  void scan.more();
-  return h("section", { class: "part", "aria-label": "Total I spent in this game" }, h("h3", null, "Total I spent in this game"), box, note, h("div", { class: "more" }, go.el));
 }
