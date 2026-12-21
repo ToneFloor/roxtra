@@ -3,8 +3,9 @@
 import { stepOp, GROUP_READS } from "../../worker/calls";
 import { type Fetch, request, requestError } from "../../worker/roblox";
 import { isObj, type Obj, pool, posInt, type Result } from "../../worker/value";
-import { run } from "./index";
+import { run } from "./community";
 import { roleCost } from "./role";
+export { use } from "../../worker/host";
 
 export type Change = { field: string; from: unknown; to: unknown };
 export type Preview = { title: string; target: string; changes: Change[]; request?: string; notes: string[]; undo: string };

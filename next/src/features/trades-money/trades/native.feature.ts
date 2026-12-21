@@ -25,8 +25,7 @@ type Both<T> = { give: T; get: T };
 const SIDES = ["give", "get"] as const;
 
 export const start: Start = async (ctx) => {
-  const tabs = tabsIn(document.querySelector("#content") ?? document) ?? await ctx.find("#content [role=tab],#content button").then(() => tabsIn(document.querySelector("#content") ?? document));
-  await who();
+  await who(ctx);
   pageCss(CSS);
   const queue = reader(ctx), host = h("div", { [MARK]: "res", style: "clear:both;margin:12px 0;min-height:120px" }), shown = new Map<Element, { trade: Trade; row: ListRow }>();
   let planned = false, listed: TradeList | null = null;
@@ -122,7 +121,7 @@ export const start: Start = async (ctx) => {
   ctx.watch(["trades.level", "trades.fairBand", "trades.valueBasis", "trades.showSerials", "trades.robuxAfterTax"], plan);
   onTrades(ctx, plan);
   ctx.undo(() => { for (const el of document.querySelectorAll(`[${MARK}]`)) el.remove(); });
-  if (tabs) plan();
+  plan();
 };
 
 /** Under Roblox's item card, whose height is fixed: one line, the rest in its tooltip. */
