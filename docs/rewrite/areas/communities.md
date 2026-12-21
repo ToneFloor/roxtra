@@ -505,8 +505,9 @@ Configure page markup, `/communities` for a member of several communities, real 
 - Configure: `configure.feature`, `config-tabs`, `config-members`, `config-bulk`, `config-roles`, `config-audit`, `config-revenue`.
 - Dashboard: `creator.feature`, `dashboard`, `dashboard-games`, `dashboard-money`.
 - Banned: `worker`, `messages`, `banned.feature`, `banned-page`, `banned-cards`, `banned-wearing`, `banned-api`, `banned-search.feature`.
-- Rules without a page, all unit-tested: `layout`, `folders`, `list`, `moves`, `games`, `members`, `roles`, `audit`, `suspects`, `outcome`, `leaving`, `runs`, `money`, `banned`, `visit`, `saved`, `pager`.
-- For others: `public.ts`. The hover card data (`loadGroup`, `groupIcon`) loads with the first card.
+- Rules without a page, all unit-tested: `layout`, `folders`, `list`, `moves`, `games`, `members`, `roles`, `audit`, `suspects`, `outcome`, `leaving`, `runs`, `money`, `banned`, `visit`, `saved`, `pager`, `format`, `parse`.
+- Small shared parts: `picture`, `event`, `settings`.
+- For others: `public.ts`. The hover card data (`hover`: `loadGroup`, `groupIcon`) loads with the first card.
 
 ### What works differently from 0.8.0, on purpose
 
@@ -530,7 +531,7 @@ Configure page markup, `/communities` for a member of several communities, real 
 ### Needs
 
 - Kit: `table` doesn't tell which column it is sorted by. The CSV reads that from the header's `aria-sort`.
-- Worker: `background.js` was 49 bytes under its limit after my part. The next area that adds to it will go over.
+- Worker: `background.js` is 13 bytes under its 60 KB limit (61,427 of 61,440). The next area that adds to it will go over.
 - `/my/account` is at its limit (34.9 of 34.9 KB). My part there is about 0.5 KB.
 
 ### FEATURES.md, to correct at cut-over

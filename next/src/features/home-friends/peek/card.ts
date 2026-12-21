@@ -144,6 +144,7 @@ export function makeCard(ctx: Ctx, NATIVE: string, ours: (el: Element) => boolea
       panel.setAttribute("aria-label", who.kind === "player" ? "Player preview" : "Community preview");
       host.dataset["kind"] = who.kind;
       if (!host.matches(":popover-open")) host.showPopover();
+      panel.hidden = false; // the last one left hidden, and a hidden card has no size to place
       settle();
       void enter(panel, { from: "scale" });
       size.observe(panel); page.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class", "hidden"] });
