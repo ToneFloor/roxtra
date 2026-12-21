@@ -33,8 +33,9 @@ export function makeDock({ box, root, list, signal, values, map, row, ask }: Env
     void swap(box, card, { from: "fade" });
   };
   /** Two columns need the room: the page's width, not the window's, because Roblox's sidebar takes some. */
+  const roomy = () => root.clientWidth >= 1000 && innerHeight >= 540;
   const fit = () => {
-    const now = root.clientWidth >= 1000 && innerHeight >= 540;
+    const now = roomy();
     if (now === wide) return;
     wide = now;
     settle();
@@ -65,7 +66,8 @@ export function makeDock({ box, root, list, signal, values, map, row, ask }: Env
 
   return {
     has: (id) => known.has(id),
-    show(next) { ids = next; settle(); },
+    // measured here too: the observer speaks after the first rows were painted, and they would jump. Width 0: the panel is hidden, keep what we know
+    show(next) { ids = next; if (root.clientWidth) wide = roomy(); settle(); },
     sync(cur) { art?.sync(cur); },
     inline(id, spot) { load().then((p) => { if (!signal.aborted) p.draw(id, spot, values()); }, () => toast({ text: "The preview could not be loaded.", kind: "bad" })); },
   };
