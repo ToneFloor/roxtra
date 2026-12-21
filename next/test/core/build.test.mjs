@@ -40,7 +40,7 @@ test("each piece of code is in its own file, once, and is loaded with what it ne
   for (const [mark, at] of [["SHARED_CODE", 2], ["BIG_CODE", 3], ["HELLO_CODE", 4], ["LATER_CODE", 5], ["HEAVY_CODE", 7], ["HEAVIER_CODE", 8]]) assert.deepEqual(files.filter((f) => b.read(f).includes(mark)), [files[at]], mark);
   assert.ok(b.read(files[1]).includes(`__rx.load("zz/big",["zz/s","format"])`) || b.read(files[1]).includes(`__rx.load("zz/big",["format","zz/s"])`), b.read(files[1]));
   assert.match(b.read("chrome/f/yy-later.js"), /__rx\.load\("zz\/public",\["yy\/public"\]\)/);
-  const row = JSON.parse(/ROWS:(.*)\}\);/.exec(b.read("chrome/f/page-game.js"))[1]).find((r) => r[0] === "zz/a");
+  const row = (0, eval)(/ROWS:(.*)\}\);/.exec(b.read("chrome/f/page-game.js"))[1]).find((r) => r[0] === "zz/a");
   assert.deepEqual(row[4].sort(), ["net", "yy/public", "zz/s"]);
   assert.ok(files.every((f) => !b.read(f).includes("rx-part:")));
   assert.ok(b.read(files[6]).includes(`__rxPart("zz/heavy")`) && b.read(files[7]).includes(`__rxPart("zz/heavier")`) && b.read(files[7]).startsWith(`__rxPut("zz/heavy",`));
