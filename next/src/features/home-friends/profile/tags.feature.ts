@@ -15,8 +15,8 @@ const NAME = ".user-profile-header .stylistic-alts-username", LINE = ".user-prof
 export const feature: Feature = { on: "tags.profile", pages: ["profile"], when: { near: NAME }, slot: { at: LINE, where: "after", height: 32 } };
 
 const CSS = `.row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:32px}
-.tag{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border-radius:var(--rx-r1);background:var(--rx-surface-3);color:var(--rx-text-strong);font-size:12px;font-weight:600;white-space:nowrap}
-.tag>i{width:8px;height:8px;border-radius:50%;background:var(--c)}.tag>.k-ic{color:var(--rx-neg);fill:currentColor}.tag.own{font-weight:400}`;
+.tag{display:inline-flex;align-items:center;gap:6px;box-sizing:border-box;height:28px;padding:0 10px;border-radius:var(--rx-r1);background:var(--rx-surface-3);color:var(--rx-text-strong);font-size:12px;font-weight:600;white-space:nowrap}
+.tag>i{width:8px;height:8px;border-radius:50%;background:var(--c)}.tag>.k-ic{color:var(--rx-neg);fill:currentColor}.tag.own{font-weight:400}.row>.k-btn{height:28px}`;
 
 export const start: Start = async (ctx) => {
   const user = target(), host = ctx.slot;
