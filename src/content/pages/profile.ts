@@ -13,3 +13,7 @@ lazyWhen("content/completion-ui.js", (s) => !!s["completion.enabled"]);
 lazyWhen("content/limiteds-ui.js", (s) => !!s["profile.limiteds"]);
 // social links, Follows you, ID verification, community roles (RoValra ports, profileMore.ts)
 lazyWhen("content/profilemore-ui.js", (s) => ["profile.socialLinks", "profile.followsYou", "profile.idVerified", "profile.communityRoles"].some((k) => !!s[k]));
+// RoValra ports: tools row, community sort, name colour (profileTools.ts), status bubble, friend origin
+lazyWhen("content/profiletools-ui.js", (s) => ["profile.avatarDownload", "profile.avatar3d", "profile.passes", "profile.hiddenGames", "profile.groupFilters", "profile.avatarCard", "profile.usernameColor"].some((k) => !!s[k]));
+lazyWhen("content/status-ui.js", (s) => !!s["profile.status"]);
+lazyWhen("content/friendorigin-ui.js", (s) => !!s["profile.friendedFrom"]);
