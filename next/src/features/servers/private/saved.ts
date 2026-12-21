@@ -1,7 +1,7 @@
 // The private servers block: Roblox's rows, plus what only this device knows (pins, hidden ones, links people gave you).
 // Storage shape is 0.8.0's: { pinned: [], hidden: [], links: [{ placeId, url, name, at }] }.
 // Adapted from RoValra (GPL-3.0) content/features/games/pinPrivateServers.js and hidePrivateServers.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
-import { isServerId, rows } from "../game/model";
+import { isServerId, rows } from "../game/model.shared";
 
 export const PRIVATE_KEY = "roxtra.servers.private", PRIVATE_CAP = 200, LINK_CAP = 100;
 /** `ownerId` null: Roblox did not say, so it is not treated as yours. */
@@ -74,4 +74,9 @@ export const toggleHide = (st: PrivateState, key: string): PrivateState => flip(
 export function arrangePrivate<T extends { id: string }>(list: readonly T[], st: Pick<PrivateState, "pinned" | "hidden">): { shown: T[]; hidden: T[] } {
   const pinned = st.pinned.map((k) => list.find((r) => r.id === k)).filter((r) => r !== undefined);
   return { shown: [...pinned, ...list.filter((r) => !st.pinned.includes(r.id) && !st.hidden.includes(r.id))], hidden: list.filter((r) => st.hidden.includes(r.id)) };
+}
+/** What is stored, for a change to it. Something we can't read is never saved over. */
+export function openPrivate(raw: unknown): PrivateState {
+  if (raw !== undefined && (raw === null || typeof raw !== "object" || Array.isArray(raw))) throw new Error("Your saved private servers can't be read");
+  return normalizePrivate(raw);
 }

@@ -1,7 +1,6 @@
-// Ported from test/unit/rolimons-bg.test.mjs: same assertions, new code. Its checks 10 and 12 (who may send the message, how often) belong to
-// the worker shell of the core and come back with worker.ts.
+// Ported from test/unit/rolimons-bg.test.mjs: same assertions, new code. Its checks 10 and 12 (who may ask, how often) are at the end.
 import assert from "node:assert/strict";
-import { fakeChrome, load } from "../kit.mjs";
+import { fakeChrome, load, startWorker } from "../kit.mjs";
 
 const d = fakeChrome().storage.local.data;
 const { rolimonsRows, rolimonsPlayer, forget, checkRolimonsItems } = await load("", { code: `export * from "./features/trades-money/rolimons/serve.ts"; export * from "./features/trades-money/rolimons/policy.ts";` });
@@ -146,4 +145,16 @@ wipe(); behave = () => res(304, null); assert.deepEqual(await run([1], T), { ok:
   wipe(); let sent = 0;
   behave = () => new Response(new ReadableStream({ pull(c) { sent++; c.enqueue(new Uint8Array(1024 * 1024)); } }));
   assert.deepEqual(await run([1], T), { ok: false }); assert.ok(sent < 20, `stopped after ${sent} MB`);
+}
+
+// 10 and 12: through the real worker shell. Only our script on www.roblox.com may ask, only for real ids, 20 at once.
+{
+  const c = fakeChrome({ local: { "rx.rol.items": table.items, "rx.rol.meta": { fetchedAt: Date.now(), lastAttempt: Date.now(), backoffUntil: 0, etag: "", failed: false } } });
+  globalThis.fetch = async () => { throw new Error("nothing may be downloaded here"); };
+  const w = await startWorker('export { worker } from "./features/trades-money/worker";'), page = { id: c.runtime.id, frameId: 0, url: "https://www.roblox.com/trades", tab: { id: 1 } };
+  const good = await w.send("rx-rolimons", { ids: [1] }, page); assert.equal(good.ok, true); assert.deepEqual(Object.keys(good.value.rows), ["1"]);
+  for (const bad of [{ ...page, url: "https://evil.example/" }, { ...page, id: "other" }, { ...page, frameId: 3 }]) assert.notEqual((await w.send("rx-rolimons", { ids: [1] }, bad))?.ok, true, "a stranger");
+  for (const ids of [["1"], "1", [-1], Array(401).fill(1)]) assert.notEqual((await w.send("rx-rolimons", { ids }, page))?.ok, true, "not ids");
+  const many = await Promise.all(Array.from({ length: 30 }, () => w.send("rx-rolimons", { ids: [1] }, { ...page, tab: { id: 2 } })));
+  assert.equal(many.filter((r) => r.ok).length, 20, "twenty at once per tab");
 }

@@ -3,7 +3,7 @@
 // fails no longer pauses the others, and the alarm follows the settings alone, not what is on the watch list (area file, "Changed checks").
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fakeChrome } from "../kit.mjs";
+import { fakeChrome, load } from "../kit.mjs";
 import { loadFaked } from "./fake.mjs";
 
 const DEFAULTS = { "notify.friendsPinned": true, "notify.friendEvents": "game", "notify.newReleases": true, "notify.quietFrom": 22, "notify.quietTo": 8, "streamer.preset": "off" };
@@ -39,7 +39,7 @@ async function ask(url, body) {
 }
 const who = async () => (await ask("https://users.roblox.com/v1/users/authenticated")).id;
 const ntick = async (now, { online = true } = {}) => { const s = await N.tick({ now, online, get, user: who, ask }); calls = calls.filter((c) => !c.url.includes("authenticated")); return s; };
-const ensureNotifyAlarm = async () => { await N.forget(get); await N.setAlarm(get); };
+const ensureNotifyAlarm = async () => { await N.forget(get); await setAlarm(N.ALARM, N.wanted(get) ? 5 : null); };
 /** The playtime check of `servers` with only the friends in it. */
 const tick = async (now) => {
   const user = await who(), ids = await N.friendIds({ user, get });
@@ -75,6 +75,7 @@ const asUser = (id, extra) => roblox((url, init) => (url.includes("users.roblox.
 const switchTo = async (id, extra) => { behave = asUser(id, extra); };
 
 
+const { setAlarm } = await load("core/worker/shell.ts");
 test.before(async () => { reset(); N = await loadFaked("notify/tick.ts", "notify/steps.ts", "notify/model.ts"); ApiError = globalThis.__net.ApiError; });
 
 test("friends: quiet hours, refused pop-ups, names, repeats, log limits", async () => {
@@ -112,7 +113,7 @@ test("trades", async () => {
 reset(); behave = roblox(tradesApi);
 tradeWorld.inbound = [trade(1, "Ann")]; tradeWorld.outbound = [trade(2, "Ben")]; tradeWorld.status = {}; tradeWorld.fail = null;
 await settings({ "notify.trades": true }); await ensureNotifyAlarm();
-assert.deepEqual(alarms.get("rx-notify"), { name: "rx-notify", delayInMinutes: 1, periodInMinutes: 5 }, "5-minute alarm");
+assert.deepEqual(alarms.get("rx-notify"), { name: "rx-notify", periodInMinutes: 5 }, "5-minute alarm");
 assert.equal(await ntick(at(0)), "ok");
 assert.deepEqual(calls.filter((c) => c.url.includes("trades.roblox.com")).map((c) => c.url.replace("https://trades.roblox.com/v1/trades", "")).sort(), ["/Inbound/count", "/Inbound?limit=25&sortOrder=Desc", "/Outbound?limit=25&sortOrder=Desc"], "first wake: inbound count + both lists (Roblox has no outbound count)");
 assert.ok(calls.every((c) => c.method === "GET" && c.cred === "include"), "read-only GETs with the user's own session");

@@ -33,8 +33,3 @@ export async function headshot(id: number, ms = 1000): Promise<string> {
     return res.ok ? cleanAvatar((await res.json() as { data?: { imageUrl?: unknown }[] }).data?.[0]?.imageUrl) : "";
   } catch { return ""; }
 }
-/** Another account may be signed in from here on: drop what the worker remembers about the last one. Never fails.
- *  Need (core): its viewer code owns these three keys and its alarms; this becomes a call to it. */
-export const forgetViewer = async (): Promise<void> => {
-  await Promise.allSettled([chrome.storage.session.remove("rx.pt.uid"), chrome.storage.local.remove(["rx.us.last", "rx.us.mark"])]);
-};
