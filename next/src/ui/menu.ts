@@ -1,11 +1,7 @@
 import type { Choice, Handle, MenuItem, OpenMenu, Select, SelectOptions, SelectState } from "./api";
-import { add, attr, focused, h, uid } from "./dom";
 import { float } from "./float";
-import { real } from "./guard";
-import { icon, iCheck, iDown } from "./icons";
-import { EASE, run } from "./motion/engine";
-import { glide } from "./motion/layout";
-import { use } from "./style";
+import { iCheck, iDown } from "./icons";
+import { add, attr, EASE, focused, glide, h, icon, real, run, uid, use } from "./index";
 
 const CSS = `
 .k-mn{min-width:180px}
