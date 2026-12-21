@@ -25,7 +25,7 @@ export function makeRenderer(read: Ask, now = Date.now, delay = pollDelay) {
         const { status = 0, retryAfter } = (e ?? {}) as { status?: number; retryAfter?: number | null };
         // one wrong field in an item's extras costs the whole picture: once more without them
         if (status === 400 && !plain && hasMeta(send)) { send = withoutMeta(send); plain = true; continue; }
-        if (status === 429) { const s = Math.min(Math.max(retryAfter || 30, 5), 300); blockedUntil = now() + s * 1000; return { fail: "rate", retryAfter: s }; }
+        if (status === 429) { const s = Math.min(retryAfter || 30, 300); blockedUntil = now() + s * 1000; return { fail: "rate", retryAfter: s }; }
         return { fail: status === 401 || status === 403 ? "login" : status === 400 ? "bad" : "error" };
       }
       if (r.state === "Completed" && r.url) return { url: r.url };

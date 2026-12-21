@@ -1,14 +1,15 @@
 // The only way this area changes the account. Every change goes through here, in this order:
 //   the account the user saw is still signed in -> what is worn is read again, and unreadable means stop -> the edit is made on that, so
 //   something changed elsewhere is never undone -> what would happen is still what the user agreed to -> each request is on the allow list and
-//   sent once -> what is worn now is read back and reported.
+//   sent once -> what is worn now is read back, and only a change that shows there is reported as done.
 // The press comes before: a kit button or confirm() (they only answer to the real thing). No requests of its own: `net` is handed in.
-import { diffLooks, describeDiff, type Diff } from "../look/diff";
+import { diffLooks, describeDiff, sorted, type Diff } from "../look/diff";
 import { parseEmoteResult } from "../look/emotes";
 import { readAvatar, UnreadableError } from "../look/read";
+import { refineOf } from "../look/refine";
 import { assertAllowedStep, AVATAR_URL, colorsStep, errorText, parseWearResult, scalesStep, wearOutfitSteps, wearStep, type Step } from "../look/steps";
 import { parseThumbResult } from "../look/thumbcam";
-import { isObj, type Look } from "../look/types";
+import { isObj, type Look, type WAsset } from "../look/types";
 import type { Life, Sent } from "../net";
 
 export type Net = {
@@ -46,6 +47,7 @@ export function failure(r: Exclude<Sent<unknown>, { state: "done" }>): Failure {
 }
 /** A 200 can still be a no. null: it worked. */
 export function refusal(step: Step, answer: unknown, nameOf: (id: number) => string): string | null {
+  if (isObj(answer) && Array.isArray(answer.errors) && answer.errors.length) return errorText(answer, "Roblox refused the change.");
   if (step.url.endsWith("/set-wearing-assets")) {
     const r = parseWearResult(answer);
     return r.ok ? null : `Roblox did not wear ${r.invalid.map(nameOf).join(", ") || "some items"} (not owned, off sale or not wearable).`;
@@ -69,8 +71,24 @@ export function stepsFor(p: Preview, label?: string): Step[] {
     ...(d.scales.length && out.scales ? [scalesStep(out.scales)] : []),
   ];
 }
-/** What the user agreed to, as one text. */
-const agreed = (p: Preview) => p.lines.join("\n") + p.diff.metaChanged.map((a) => JSON.stringify(a.meta)).join();
+/** What the user agreed to, as one text. Items by id: two can have the same name. */
+const agreed = ({ diff: d }: Preview): string => {
+  const ids = (xs: readonly WAsset[]) => xs.map((a) => a.id).sort((a, b) => a - b);
+  return sorted([ids(d.removed), ids(d.added), d.metaChanged.map((a) => [a.id, a.meta] as const).sort((a, b) => a[0] - b[0]), d.type, d.scales, d.colors]);
+};
+/** What Roblox said yes to and is still as it was. A value it rounds, or something else that changed meanwhile, is no failure. */
+function untaken({ cur, diff: d }: Preview, now: Look): string[] {
+  const was = new Map(cur.assets.map((a) => [a.id, a])), is = new Map(now.assets.map((a) => [a.id, a]));
+  const fit = (a: WAsset) => sorted([refineOf(a), a.meta?.order ?? null, a.meta?.puffiness ?? 1]);
+  const stuck = (a: WAsset) => { const n = is.get(a.id), old = fit(was.get(a.id)!); return !n || (fit(n) === old && fit(a) !== old); };
+  return [
+    ...d.added.filter((a) => !is.has(a.id)).map((a) => `${a.name} is not on`), ...d.removed.filter((a) => is.has(a.id)).map((a) => `${a.name} is still on`),
+    ...d.metaChanged.filter(stuck).map((a) => `${a.name} is not adjusted`),
+    ...(d.type && now.type === d.type.from ? [`the avatar is still ${d.type.from}`] : []),
+    ...(d.scales.some((s) => now.scales && Math.abs(now.scales[s.key] - s.from) < 0.005) ? ["the body scales are not all set"] : []),
+    ...(d.colors.some((c) => now.colors?.[c.key] === c.from) ? ["the body colours are not all set"] : []),
+  ];
+}
 
 export function makeChanger(net: Net, turn: <T>(uid: number, run: () => Promise<T>) => Promise<T>, after: (look: Look) => void = () => {}) {
   /** Always from Roblox, never from a cache. Rejects when it can't be read. */
@@ -108,13 +126,18 @@ export function makeChanger(net: Net, turn: <T>(uid: number, run: () => Promise<
       if (!await isSame(ctx, as)) return { state: "refused", why: SWITCHED };
       const p = await make(ctx, edit);
       if ("error" in p) return { state: "refused", why: p.error };
-      if (o.shown && agreed(o.shown) !== agreed(p)) return { state: "changed", preview: p };
+      if (o.shown && agreed(o.shown) !== agreed(p)) return { state: "changed", preview: o.shown.lines.join() === p.lines.join() ? { ...p, lines: describeDiff(p.diff, undefined, true) } : p };
       if (p.diff.noop) return { state: "done", look: p.cur };
       if (o.still && !await o.still().catch(() => false)) return { state: "refused", why: "Stopped before anything was sent." };
       const names = new Map([...p.cur.assets, ...p.out.assets].map((a) => [a.id, a.name]));
       const { sent, failed } = await sendAll(ctx, as, stepsFor(p, o.label), (id) => names.get(id) ?? `#${id}`);
       const look = await readBack(ctx);
-      if (!failed) return { state: "done", look };
+      if (!failed) {
+        const no = look ? untaken(p, look) : [];
+        if (!look || !no.length) return { state: "done", look };
+        const why = `Roblox said yes, but it did not take: ${no.join(", ")}.`;
+        return diffLooks(p.cur, look).noop ? { state: "refused", why } : { state: "partly", why, look, before: p.cur, target: p.out };
+      }
       // no answer, but the avatar is what we asked for: it worked
       if (failed.state === "unknown") return look && diffLooks(look, p.out).noop ? { state: "done", look } : { state: "unknown", why: failed.why, look };
       const moved = sent > 0 || !look || !diffLooks(p.cur, look).noop;

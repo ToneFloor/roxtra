@@ -82,6 +82,45 @@ test("a 200 that says no: refused, and the next step does not run", async () => 
   const back = await c.change(ctx, ME, () => r.before);
   assert.equal(back.state, "done"); assert.equal(net.raw.bodyColor3s.headColor3, "#111111", "gone back");
 });
+test("another item with the same name: asked again, by id, and nothing is sent", async () => {
+  const { net, c } = setup(), twin = (id) => ({ ...A(id), name: "Red Cap" }), noHats = (cur) => ({ ...cur, assets: cur.assets.filter((a) => a.assetType.id !== 8) });
+  net.raw.assets = [twin(1), A(2, 11)];
+  const shown = await c.preview(ctx, noHats);
+  net.raw.assets = [twin(4), A(2, 11)]; // swapped in another tab
+  const r = await c.change(ctx, ME, noHats, { shown });
+  assert.equal(r.state, "changed"); assert.equal(net.sent.length, 0); assert.match(r.preview.lines.join(), /Red Cap #4/, "the two questions do not read the same");
+  assert.equal((await c.change(ctx, ME, noHats, { shown: r.preview })).state, "done"); assert.deepEqual(net.raw.assets.map((a) => a.id), [2]);
+  // the same for an item that would be put on, and for one that would be adjusted
+  const wear = (id) => (cur) => ({ ...cur, assets: [...cur.assets, twin(id)] }), move = (id) => (cur) => ({ ...cur, assets: cur.assets.map((a) => (a.id === id ? { ...a, meta: { version: 1, position: { X: 0.1, Y: 0, Z: 0 } } } : a)) });
+  for (const [edit, worn] of [[wear, []], [move, [twin(1), twin(4)]]]) {
+    const s = setup(); s.net.raw.assets = worn;
+    assert.equal((await s.c.change(ctx, ME, edit(4), { shown: await s.c.preview(ctx, edit(1)) })).state, "changed"); assert.equal(s.net.sent.length, 0);
+  }
+});
+test("a 200 with an errors list is a no, for every kind of request", async () => {
+  const no = { success: true, errors: [{ code: 5, message: "Not today" }] }, { net, c } = setup(); net.answer = () => no;
+  const r = await c.change(ctx, ME, add(3)); assert.equal(r.state, "refused"); assert.equal(r.why, "Not today (code 5)");
+  const create = m.createOutfitStep("Look", await c.wornNow(ctx)), emotes = m.emoteStep(m.setEmoteSlot(m.emptyEmoteSlots(), 1, { assetId: 5, name: "Wave" }));
+  for (const s of [create, m.overwriteOutfitStep(9, "Look", await c.wornNow(ctx)), emotes]) assert.deepEqual(await c.send(ctx, ME, async () => s), { state: "refused", why: "Not today (code 5)" });
+  net.answer = () => ({ errors: [] }); assert.equal((await c.send(ctx, ME, async () => create)).state, "done", "an empty list is no error");
+});
+test("Roblox says yes but the avatar shows no change: said, never done", async () => {
+  const yes = () => ({ success: true, invalidAssetIds: [] }), moved = (cur) => ({ ...cur, assets: cur.assets.map((a) => (a.id === 1 ? { ...a, meta: { version: 1, position: { X: 0.1, Y: 0, Z: 0 } } } : a)) });
+  for (const [edit, why] of [[add(3), /n3 is not on/], [(cur) => ({ ...cur, assets: cur.assets.slice(1) }), /n1 is still on/], [moved, /n1 is not adjusted/], [(cur) => ({ ...cur, type: "R6" }), /still R15/],
+    [(cur) => ({ ...cur, scales: { ...SC, height: 0.95 } }), /body scales/], [(cur) => ({ ...cur, colors: { ...HEX, headColor3: "#222222" } }), /body colours/]]) {
+    const { net, c } = setup(); net.answer = yes;
+    const r = await c.change(ctx, ME, edit); assert.equal(r.state, "refused", String(why)); assert.match(r.why, why); assert.equal(net.sent.length, 1 + 3 * (edit({ ...net.raw, type: "R15" }).type === "R6"));
+  }
+  const { net, c } = setup(); net.answer = (_n, url) => (url.endsWith("set-scales") ? yes() : undefined);
+  const r = await c.change(ctx, ME, (cur) => ({ ...add(3)(cur), scales: { ...SC, height: 0.95 } }));
+  assert.equal(r.state, "partly"); assert.match(r.why, /body scales/); assert.deepEqual(ids(r.look), [1, 2, 3]); assert.deepEqual(ids(r.before), [1, 2]);
+});
+test("done stays done: rounded by Roblox, changed on the phone meanwhile, or not readable afterwards", async () => {
+  let s = setup(); s.net.answer = (_n, _u, o) => { s.net.raw.scales = { ...o.body, height: 0.9512 }; s.net.raw.assets.push(A(9, 42)); return { success: true }; };
+  assert.equal((await s.c.change(ctx, ME, (cur) => ({ ...cur, scales: { ...SC, height: 0.95 } }))).state, "done");
+  s = setup(); s.net.answer = () => { s.net.raw = null; return { success: true }; };
+  assert.deepEqual(await s.c.change(ctx, ME, add(3)), { state: "done", look: null });
+});
 test("4xx is a no; no answer is unknown and is never sent twice", async () => {
   const no = (why, s, body) => ({ state: "refused", why, status: s, retryAfter: null, body }), lost = (s) => ({ state: "unknown", status: s });
   for (const [e, state] of [[no("answer", 403), "refused"], [no("answer", 400, { errors: [{ code: 7, message: "Required meta" }] }), "refused"], [no("rate", 429), "refused"], [no("unchecked", 0), "refused"], [no("cancelled", 0), "refused"], [no("challenge", 403), "refused"], [lost(500), "unknown"], [lost(0), "unknown"], [lost(408), "unknown"]]) {
