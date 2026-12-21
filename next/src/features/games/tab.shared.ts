@@ -8,8 +8,9 @@ type Open = { close(giveBack: boolean): void };
 let current: Open | null = null;
 
 export type TabOptions = { /** The pane's id; the tab's is `tab-<id>` unless `tab` says otherwise. */ id: string; tab?: string; label: string; hash: string; /** Every time it opens. */ open(pane: HTMLElement): void; close?(): void };
+export type Tab = { /** Take the tab away for now, or bring it back. */ show(on: boolean): void };
 /** null when the page has no tabs. The pane is empty; fill it in `open`. */
-export async function addTab(ctx: Ctx, o: TabOptions): Promise<HTMLElement | null> {
+export async function addTab(ctx: Ctx, o: TabOptions): Promise<Tab | null> {
   const [tabs, panes] = await Promise.all([ctx.find(TABS, 20_000), ctx.find(PANES, 20_000)]);
   const name = tabName(o.hash), here = () => tabName(location.hash) === name;
   const tabId = o.tab ?? `tab-${o.id}`;
@@ -47,7 +48,8 @@ export async function addTab(ctx: Ctx, o: TabOptions): Promise<HTMLElement | nul
     for (const ms of [50, 300]) ctx.after(ms, hold);
     ctx.after(300, () => { if (current === me && here() && location.hash !== o.hash) history.replaceState(history.state, "", o.hash); }); // once, never a fight over the address
   };
-  const follow = () => { if (here()) open(); else me.close(true); };
+  let off = false;
+  const follow = () => { if (here() && !off) open(); else me.close(true); };
 
   ctx.on(li, "click", (e) => {
     e.preventDefault(); e.stopPropagation();
@@ -65,5 +67,5 @@ export async function addTab(ctx: Ctx, o: TabOptions): Promise<HTMLElement | nul
   ctx.on(window, "hashchange", follow); // and after Roblox's own code heard of it
   ctx.undo(() => me.close(true));
   follow();
-  return pane;
+  return { show(on) { off = !on; li.style.display = on ? "" : "none"; follow(); } };
 }

@@ -3,7 +3,7 @@
 // saved order loses a tab that is not on this page.
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
-import { badge, checks, gamePage, inside, record, ROUTES, until } from "./page.mjs";
+import { badge, checks, gamePage, inside, press, record, ROUTES, until } from "./page.mjs";
 
 const b = await openBrowser({ settings: { "games.tabOrder": true, "games.badgeTab": true } });
 const place = (id, name, updated) => ({ id, universeId: 7, name, isRootPlace: id === 500, created: "2025-01-01T00:00:00Z", updated });
@@ -27,7 +27,7 @@ await checks(b, {
   async "a link to the tab, and Retry"() {
     const places = record((q, n) => n === 1 ? { status: 500 } : { json: { data: [place(500, "Lobby", null)], nextPageCursor: null } });
     const p = await b.page("/games/500/x#!/subplaces", gamePage(), routes(places));
-    await p.getByRole("button", { name: "Retry" }).click(); await until(() => p.locator("#rx-subplaces b").allInnerTexts().then(String), "Lobby", "after Retry");
+    await press(p.getByRole("button", { name: "Retry" })); await until(async () => places.sent.length, 2, "asked again"); await until(() => p.locator("#rx-subplaces b").allInnerTexts().then(String), "Lobby", "after Retry");
   },
   async "tab order"() {
     const p = await b.page("/games/500/x", gamePage(), routes(list())); await p.waitForSelector("#tab-rx-subplaces");

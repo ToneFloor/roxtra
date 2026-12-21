@@ -43,7 +43,7 @@ body{font-family:system-ui;margin:0}.ci{width:150px;flex:none}.flex{display:flex
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "content-type": "application/json" };
 const json = (route, body, status = 200) => route.fulfill({ status, headers: cors, body: JSON.stringify(body) });
 const calls = { votes: [], sorts: 0 };
-await ctx.route(/.*/, (r) => { const u = r.request().url(); if (/^https:\/\/www\.roblox\.com\/charts/.test(u)) return r.fulfill({ status: 200, contentType: "text/html", body: HTML }); return r.abort(); });
+await ctx.route((u) => u.protocol !== "chrome-extension:", (r) => { const u = r.request().url(); if (/^https:\/\/www\.roblox\.com\/charts/.test(u)) return r.fulfill({ status: 200, contentType: "text/html", body: HTML }); return r.abort(); }); // not our own files: features load from them now
 await ctx.route(/games\.roblox\.com\/v1\/games\/votes/, (r) => { const ids = /universeIds=([\d,]+)/.exec(r.request().url())[1].split(",").map(Number); calls.votes.push(ids);
   const v = { 1001: [950, 50], 1002: [600, 400], 1003: [990, 10], 1004: [700, 300] };
   for (const id of ids) v[id] ??= [0, 0]; json(r, { data: ids.map((id) => ({ id, upVotes: v[id][0], downVotes: v[id][1] })) }); });
@@ -69,11 +69,13 @@ try {
   await sw.evaluate(async () => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), "discover.tileButtons": false } }); });
   await sw.evaluate(async () => { await chrome.storage.local.set({ "roxtra.hiddenGames@77": { version: 1, items: { 1002: { universeId: 1002, name: "Beta", at: 1 } } }, "roxtra.playlists@77": { version: 1, lists: [{ id: "l77", name: "Secret77", items: [] }] } }); });
   await a.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" });
-  await bar.getByRole("button", { name: /^Sort/ }).waitFor({ timeout: 20000 });
-  check("bar mounts after the header on the SDUI page", await a.evaluate(() => document.querySelector(".games-list-header").nextElementSibling.hasAttribute("data-rx-tools")));
+  const step = steps(check, () => a);
+  await step("the row of tools", async () => {
+    await bar.getByRole("button", { name: /^Sort/ }).waitFor({ timeout: 20000 });
+    check("bar mounts after the header on the SDUI page", await a.evaluate(() => document.querySelector(".games-list-header").nextElementSibling.hasAttribute("data-rx-tools")));
+  });
   const t1 = tiles("#c1").first();
   const press = async (t, name) => { await a.mouse.move(5, 5); await t.hover(); const b = t.getByRole("button", { name }); await whole(b); await b.click(); };
-  const step = steps(check, () => a);
   await step("cards and votes", async () => {
     const liked = '[data-testid="tile-footer-left"] span[title*="liked"]';
     await until("a rating on all 7", async () => (await a.locator(liked).count()) === 7).catch(() => {});
