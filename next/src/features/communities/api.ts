@@ -4,8 +4,10 @@ import { ApiError, pages, read, type Life } from "../../core/net";
 import { hiddenOnly, merge, noFavorites, parseList, type Game, type Listed } from "./games";
 import { parsePending, type Pending } from "./folders";
 import { parseMine, type Mine } from "./list";
-import { parseMe, parseRoles, type Me, type Role } from "./members";
-import { count, id, listed, obj, rows, str } from "./parse";
+import { parseMe, parseOnline, parseRoles, type Me, type Role } from "./members";
+import { count, id, isObj, listed, obj, rows, str } from "./parse";
+import { parseRevenue, type Revenue } from "./public";
+import { flatten, type Perms } from "./roles";
 
 const GROUPS = "https://groups.roblox.com/v1", GAMES = "https://games.roblox.com", ECONOMY = "https://economy.roblox.com/v1";
 const MINUTE = 60_000;
@@ -22,7 +24,7 @@ export const chunks = <T>(xs: readonly T[], n: number): T[][] => Array.from({ le
 export type Page = { readonly raw: unknown; readonly next: string | null };
 const page = (raw: unknown): Page => ({ raw: listed(raw), next: str(obj(raw)["nextPageCursor"]) || null });
 /** One page of a cursor list. */
-export const readPage = (life: Life, url: string, cursor: string, o: { maxAge?: number; private?: boolean } = {}): Promise<Page> =>
+export const readPage = (life: Life, url: string, cursor: string, o: { maxAge?: number; private?: boolean; retry?: boolean } = {}): Promise<Page> =>
   read(life, cursor ? `${url}&cursor=${encodeURIComponent(cursor)}` : url, { parse: page, maxAge: MINUTE, ...o });
 /** Up to `max` pages. `capped`: there may be more. A page that fails makes the whole list fail: half a list would look like all of it. */
 export async function readAll<T>(life: Life, url: string, parse: (raw: unknown) => T[], max: number, o: { maxAge?: number; private?: boolean; seen?(n: number): void } = {}): Promise<{ list: T[]; capped: boolean }> {
@@ -40,6 +42,17 @@ export const membership = async (life: Life, gid: number, me: number): Promise<M
 export const roles = (life: Life, gid: number): Promise<Role[]> => read(life, `${GROUPS}/groups/${gid}/roles`, { maxAge: 5 * MINUTE, parse: (r) => { const l = parseRoles(r); if (!l.length) throw new Error("No roles"); return l; } });
 export const usersUrl = (gid: number, role = 0): string => `${GROUPS}/groups/${gid}/${role ? `roles/${role}/` : ""}users?limit=100&sortOrder=Desc`;
 export const memberUrl = (gid: number, user: number): string => `${GROUPS}/groups/${gid}/users/${user}`;
+/** What a role may do. null: Roblox does not show it to this viewer, or there was nothing in it. */
+export const permissions = (life: Life, gid: number, role: number): Promise<Perms | null> => orHidden(read(life, `${GROUPS}/groups/${gid}/roles/${role}/permissions`, { private: true, maxAge: 5 * MINUTE, retry: false, parse: flatten })).then((p) => (p && Object.keys(p).length ? p : null));
+/** The audit log, newest first. `type`: one kind of action. */
+export const auditPage = (life: Life, gid: number, type: string, cursor: string): Promise<Page> => readPage(life, `${GROUPS}/groups/${gid}/audit-log?limit=100&sortOrder=Desc${type ? `&actionType=${encodeURIComponent(type)}` : ""}`, cursor, { private: true, retry: false });
+/** null: this role may not see it. */
+export const groupRevenue = (life: Life, gid: number, period: "Day" | "Week" | "Month" | "Year"): Promise<Revenue | null> => orHidden(read(life, `${ECONOMY}/groups/${gid}/revenue/summary/${period.toLowerCase()}`, { private: true, maxAge: MINUTE, parse: (r) => { if (!isObj(r)) throw new Error("No revenue in the answer"); return parseRevenue(r); } }));
+/** One page of the community's transactions, as Roblox sends it. null: this role may not see them. */
+export const groupTransactions = (life: Life, gid: number, type: string, cursor: string): Promise<Page | null> => orHidden(readPage(life, `https://apis.roblox.com/transaction-records/v1/groups/${gid}/transactions?transactionType=${encodeURIComponent(type)}&limit=100&sortOrder=Desc`, cursor, { private: true, retry: false }));
+/** User id to ISO time, for the ones Roblox tells. */
+export const lastOnline = async (life: Life, ids: readonly number[]): Promise<Map<number, string>> => new Map((await Promise.all(chunks(ids, 100).map((c) =>
+  read(life, "https://presence.roblox.com/v1/presence/users", { body: { userIds: c }, retry: false, parse: parseOnline })))).flatMap((m) => [...m]));
 /** null: this role may not see the funds. */
 export const funds = (life: Life, gid: number): Promise<number | null> => orHidden(read(life, `${ECONOMY}/groups/${gid}/currency`, { private: true, maxAge: MINUTE, parse: (r) => { const n = count(obj(r)["robux"]); if (n == null) throw new Error("No funds in the answer"); return n; } }));
 /** Are the funds shown to every member? null: unknown. */
