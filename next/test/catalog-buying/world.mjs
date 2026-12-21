@@ -12,6 +12,8 @@ export const closeWelcome = async (ctx) => { for (let i = 0; i < 50; i++) { cons
 export const deepQuery = () => { window.__qa = (sel, root = document) => { const out = []; const go = (r) => { for (const e of r.querySelectorAll("*")) { if (e.matches(sel)) out.push(e); if (e.shadowRoot) go(e.shadowRoot); } }; go(root); return out; }; window.__q = (sel) => window.__qa(sel)[0] ?? null; };
 /** Power Search for the old scripts: open it (a function that presses something), close it, and is it there. */
 export const searchBox = (p) => { const box = p.locator(".rx-ps-in"); return { open: async (press = () => p.keyboard.press("Control+K")) => { await press(); await box.waitFor({ timeout: 8000 }); }, gone: () => box.waitFor({ state: "detached", timeout: 5000 }), count: () => box.count() }; };
+/** For the old scripts: a part that stops is a failure, and the next part still runs. */
+export const partsOf = (results) => async (name, go) => { try { await go(); } catch (e) { results.push(false); console.log(`FAIL  ${name} (stopped): ${String(e?.stack ?? e).split("\n").filter((l) => !/node_modules|node:internal/.test(l)).slice(0, 6).join("\n      ")}`); } };
 /** No window left open by the step before. */
 export const noDialog = async (p) => { await p.bringToFront(); for (let i = 0; i < 6 && await p.locator("dialog").count(); i++) { await p.keyboard.press("Escape"); await still(450); } };
 /** The kit's confirm, for the old scripts too: its text, its two buttons, and gone. Its yes button sleeps for half a second; a click waits for that. */
