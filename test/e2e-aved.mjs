@@ -10,7 +10,7 @@
 // fallbacks (setting off, avatar unreadable) leave Roblox's editor (and the Advanced button) as they were.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, shown, until } from "../next/test/discover-chat/world.mjs";
+import { closeWelcome, shown, steps, until } from "../next/test/discover-chat/world.mjs";
 import { press } from "./fixtures/profile.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 import { makeAvatarFixture } from "./fixtures/avatar3d/fixture.mjs";
@@ -19,6 +19,7 @@ const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, {
 const ctx = await launchTempContext("rx-aved-", { channel: "chromium", headless: true, viewport: { width: 1280, height: 900 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };
+const step = steps(check, () => ctx.pages().at(-1)); // a step that stops is one FAIL, and the next one starts
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,PATCH,OPTIONS", "access-control-expose-headers": "x-csrf-token,retry-after", "content-type": "application/json" };
 const json = (route, body, status = 200, extra = {}) => route.fulfill({ status, headers: { ...cors, ...extra }, body: JSON.stringify(body) });
@@ -168,8 +169,10 @@ try {
   await setSettings({ "avatar.aved": true, "avatar.studio": false });
   await setup(page);
   await open(page);
+  let o0, r0, said, w, body, hat, n1, name;
 
   // ── A. mount ──
+  await step("A. mount", async () => {
   check("A mounts: Currently Wearing tiles appear", await mounted());
   await ok("tab icons", () => page.evaluate(() => document.querySelectorAll("ul#horizontal-tabs > li[data-rx-ico]").length === 8));
   const lay = await page.evaluate(() => {
@@ -198,8 +201,10 @@ try {
   check("A 3D preview drawn, both Handle parts mapped to the hat and the glasses", s1.frames > 0 && s1.parts === "2", JSON.stringify(s1));
   check("A opening wrote nothing; one 3D model built", real().length === 0 && st.writes.length === 0 && st.renders.length === 1, `${st.writes.length} writes, ${st.renders.length} renders`);
   check("A Save / Discard / Undo / Redo disabled while nothing changed", (await Promise.all([save, discard, undo, redo].map((b) => b.isDisabled()))).every(Boolean));
+  });
 
   // ── A2. inside Roblox's columns, Roblox's tabs + grid usable ──
+  await step("A2. inside Roblox's columns, Roblox's tabs + grid usable", async () => {
   const b0 = await page.evaluate(() => {
     const box = (s) => document.querySelector(s).getBoundingClientRect(), out = [], host = (id) => document.getElementById(id);
     const L = box(".left-wrapper"), R = box(".right-wrapper");
@@ -221,8 +226,10 @@ try {
   const gridHit = await page.evaluate(() => [...document.querySelectorAll("#recent li.item-card .item-card-thumb")].map((t) => { t.scrollIntoView({ block: "center" }); const r = t.getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.width > 60 && !!e && t.contains(e); }));
   await page.evaluate(() => scrollTo(0, 0));
   check("A2 Roblox's item grid cards visible and on top", gridHit.length === 4 && gridHit.every(Boolean), JSON.stringify(gridHit));
+  });
 
   // ── B. select an accessory: card + gizmo ──
+  await step("B. select an accessory: card + gizmo", async () => {
   await press(btn(left, "Adjust Cool Cap"));
   await ok("three handles", async () => (await axes.count()) === 3);
   const c0 = { name: await adjust.locator(".what b").innerText(), type: await adjust.locator(".what span").innerText(), giz: await axes.count(),
@@ -232,8 +239,10 @@ try {
 
   await stage.evaluate((e) => e.scrollIntoView()); await sleep(200);
   await page.screenshot({ path: path.join(OUT, "aved-gizmo.png") });
+  });
   // ── C. sliders: preview only ──
-  const o0 = await gizmoO(), r0 = st.renders.length;
+  await step("C. sliders: preview only", async () => {
+  o0 = await gizmoO(), r0 = st.renders.length;
   await fillNum("Up and down", 0.2);
   await sleep(900);
   const o1 = await gizmoO();
@@ -255,8 +264,10 @@ try {
   check("C Redo: 100 % again", (await val("Size")) === "100%", await val("Size"));
   await fillNum("Size", 110);
   await mode("Move");
+  });
 
   // ── D. gizmo drag (real mouse) ──
+  await step("D. gizmo drag (real mouse)", async () => {
   await stage.evaluate((e) => e.scrollIntoView({ block: "center" })); await sleep(200);
   const hit = await stage.evaluate((s) => { const l = s.querySelector("svg line[stroke^='#']"), r = s.querySelector("svg").getBoundingClientRect();
     const [x1, y1, x2, y2] = ["x1", "y1", "x2", "y2"].map((k) => Number(l.getAttribute(k))); const len = Math.hypot(x2 - x1, y2 - y1);
@@ -275,8 +286,10 @@ try {
   check("D Turn: three rings", (await stage.locator("svg polygon[data-axis]").count()) === 3);
   await mode("Move");
   check("D still nothing written", st.writes.length === 0);
+  });
 
   // ── E. staging from Roblox's grid and our list ──
+  await step("E. staging from Roblox's grid and our list", async () => {
   await page.click('#recent .item-card-thumb[data-thumbnail-target-id="201"] img');
   await ok("5 items", async () => (await count()) === 5, 5000);
   check("E Roblox grid card (2nd hat): staged (count 5), Roblox's own handler did not run, nothing written", (await count()) === 5 && (await page.evaluate(() => (window.__native ?? []).join())) === "" && st.writes.length === 0);
@@ -288,9 +301,11 @@ try {
   await page.click('#recent .item-card-thumb[data-thumbnail-target-id="9001"] img'); await sleep(300);
   check("E outfit card: still Roblox's (its handler ran)", (await page.evaluate(() => (window.__native ?? []).join())) === "9001");
   check("E Facial animation switch disabled without a dynamic head", await left.getByRole("switch", { name: "Facial animation" }).isDisabled());
+  });
 
   // ── F. light / dark contrast, chat ──
   // every visible text of ours (own text node, not disabled) against the colour actually behind it (alpha layers composited up the tree)
+  await step("F. light / dark contrast, chat", async () => {
   const contrast = () => page.evaluate(() => {
     const parse = (c) => { const m = c.match(/^rgba?\(([^)]+)\)/), n = c.match(/^color\(srgb ([^)]+)\)/);
       if (m) { const [r, g, b, a = 1] = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return [r, g, b, a]; }
@@ -330,22 +345,26 @@ try {
   for (const id of ["#rx-aved-right", "#rx-aved-left"]) { await page.$eval(id, (e) => { const r = e.getBoundingClientRect(); scrollBy(0, r.bottom - innerHeight + 10); }); await sleep(80); ch.push(await chat()); }
   await page.evaluate(() => scrollTo(0, 0));
   check("F in the page flow: no fixed layer of ours, the chat bar stays on top while our panels scroll under it, no blue/purple surfaces", ch.every((c) => c.n > 60 && c.fixed === 0 && c.chatOnTop && c.purple === 0), JSON.stringify(ch));
+  });
 
   // ── G. Save ──
+  await step("G. Save", async () => {
   const n0 = st.writes.length;
   await save.evaluate((b) => b.click()); await sleep(600);
   check("G an untrusted Save click (script) writes nothing", st.writes.length === n0);
   await press(save);
   await ok("saved", async () => /Saved/.test(await status()));
-  const said = await status(), w = real(), body = w[0]?.body, hat = body?.assets.find((a) => a.id === 101);
+  said = await status(), w = real(), body = w[0]?.body, hat = body?.assets.find((a) => a.id === 101);
   check("G Save: exactly ONE set-wearing-assets (after the CSRF handshake) with the whole list", w.length === 1 && body.assets.map((a) => a.id).sort((a, b) => a - b).join() === "101,104,106,201,203", JSON.stringify(body?.assets.map((a) => a.id)));
   check("G Save: hat meta = staged position / rotation / scale, clamped (rotation 90 -> 30)", hat && hat.meta.position.Y === 0.2 && hat.meta.rotation.Z === 30 && hat.meta.scale.X === 1.1 && hat.meta.scale.Z === 1.1 && hat.meta.position.X > 0 && hat.meta.position.X <= 0.25, JSON.stringify(hat?.meta));
   check("G Save: layered tee keeps its order meta; status says saved; Save disabled again", body?.assets.find((a) => a.id === 106)?.meta?.order === 10 && /Saved to your avatar/.test(said) && await save.isDisabled(), said);
   check("G Roblox's Redraw pressed once after the save", (await page.evaluate(() => window.__redraws ?? 0)) === 1);
   check("G no other write route was hit", st.otherWrites.length === 0 && st.outfits.length === 0, st.otherWrites.join(" "));
+  });
 
   // ── H. Discard sends nothing ──
-  const n1 = st.writes.length;
+  await step("H. Discard sends nothing", async () => {
+  n1 = st.writes.length;
   await press(btn(left, "Take off Round Glasses"));
   await ok("4 items", async () => (await count()) === 4, 3000);
   check("H take off (preview): count 4", (await count()) === 4);
@@ -354,19 +373,23 @@ try {
   check("H Recently Equipped item staged: count 5", (await count()) === 5);
   await press(discard); await sleep(300);
   check("H Discard: back to the saved list, nothing sent", (await worn()) === "101,104,106,201,203" && st.writes.length === n1 && await discard.isDisabled(), await worn());
+  });
 
   // ── I. Save as new outfit (menu) ──
+  await step("I. Save as new outfit (menu)", async () => {
   await press(btn(left, "Take off Red Fedora"));
   await press(btn(left, "More ways to save"));
-  const name = page.getByLabel("Save this look as a new outfit");
+  name = page.getByLabel("Save this look as a new outfit");
   await shown(name); await name.fill("Test look");
   await press(page.getByRole("button", { name: "Save outfit", exact: true }));
   await ok("outfit saved", async () => /Saved the outfit|refused|did not|could not/i.test(await status()), 10000);
   const of = st.outfits.filter((o) => o.csrf);
   check("I Save as new outfit: one v3/outfits/create with the preview's items; the avatar itself not written", of.length === 1 && of[0].body.name === "Test look" && of[0].body.assets.map((a) => a.id).sort().join() === "101,104,106,203" && st.writes.length === n1, `${JSON.stringify(of[0]?.body?.assets?.map((a) => a.id))} ${await status()}`);
   check("I it says the avatar itself is not saved yet", /Saved the outfit "Test look"\. Your avatar itself is not saved yet\./.test(await status()), await status());
+  });
 
   // ── J. views (still without the second hat: the stand-in model has parts for two accessories) ──
+  await step("J. views (still without the second hat: the stand-in model has parts f", async () => {
   await ok("handles", async () => (await axes.count()) === 3);
   check("J the handles are there before", (await axes.count()) === 3);
   await view("Saved 2D picture");
@@ -380,8 +403,10 @@ try {
   check("J Framed like the thumbnail sets the thumbnail camera on the viewer", await canvas.evaluate((c) => !!c.dataset.fov));
   await page.screenshot({ path: path.join(OUT, "aved-dark-views.png") });
   check("J still exactly one avatar write in the whole run", real().length === 1);
+  });
 
   // ── K. fallbacks ──
+  await step("K. fallbacks", async () => {
   const untouched = (p) => p.evaluate(() => ({ ed: !!document.querySelector("#rx-aved-view,#rx-aved-left,#rx-aved-right"), hid: document.querySelectorAll("[data-rx-aved-hide]").length,
     pic: !!document.querySelector(".thumbnail-holder") && getComputedStyle(document.querySelector(".thumbnail-holder")).display !== "none", adv: !!document.querySelector("#rx-adv, #rx-side") /* avatar.quick (default on) folds Advanced into the quick tools */,
     tabs: document.querySelector("ul#horizontal-tabs").getClientRects().length > 0 }));
@@ -405,6 +430,7 @@ try {
     check(`K no ${missing === "thumb" ? ".avatar-thumbnail" : ".tab-content"}: nothing mounted or hidden, Roblox's tabs as they were, Advanced offered instead`, !m.ed && m.hid === 0 && m.tabs && m.adv && (missing === "thumb" || m.pic), JSON.stringify(m));
   }
   pageOpts = {};
+  });
 
   check("no page errors", errs.length === 0, errs.join(" | "));
   console.log("other (stubbed, read-only) requests:", [...st.others].join(" ") || "none");

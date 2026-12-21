@@ -7,7 +7,7 @@
 // outfit rotator (timers: ~2 minutes of real waiting), outfit per game on a mocked game page. Every state-changing action: nothing before Confirm, exact payload after.
 import { launchTempContext } from "./temp-profile.mjs";
 import { press } from "./fixtures/profile.mjs";
-import { answer, closeWelcome, until } from "../next/test/discover-chat/world.mjs";
+import { answer, closeWelcome, steps, until } from "../next/test/discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs";
 import { makeAvatarFixture } from "./fixtures/avatar3d/fixture.mjs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
@@ -16,7 +16,9 @@ const FX = makeAvatarFixture(); // synthetic but realistic 3D-thumbnail fixture 
 // swiftshader gives headless Chromium a WebGL context so the live 3D preview actually draws (same as e2e-view3d.mjs)
 const ctx = await launchTempContext("rx-av-", { channel: "chromium", headless: true, viewport: { width: 1100, height: 1600 /* the lists draw only the rows in view */ },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+ctx.setDefaultTimeout(15_000); ctx.setDefaultNavigationTimeout(30_000);
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };
+const step = steps(check, () => ctx.pages().at(-1)); // a step that stops is one FAIL, and the next one starts
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,PATCH,OPTIONS", "access-control-expose-headers": "x-csrf-token" };
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
 const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);
@@ -178,8 +180,12 @@ try {
   page.on("pageerror", (e) => { if (!/rbxcdn\.com/.test(e.stack || "")) errs.push(e.message); });
   await setup(page);
   const preview = box(page).locator("[data-rx=preview] canvas[data-frames]"), clip = () => page.evaluate(() => navigator.clipboard.readText());
+  let rows, row, rowBtn, meta, wearBtns, find, items, itemBtn, q, by, item, type, fit1, off, added, toPlan, beforePlan, p4, field, review, radio, alerts,
+    sleep, rotState, setRot, gameMap, setGames, resetAvatar, shot, badge, badgeStop, seed, newTab, rp, wSwitch, plays, leakMark, gp, prompt, inPrompt, held,
+    gone, wG, gw, ownLeaks;
 
   // ── Phase A: defaults (read-only) ─────────────────────────────────────────
+  await step("Phase A: defaults (read-only)", async () => {
   await open(page);
   check("A: the studio module is not fetched before the pointer reaches the ROXTRA tab", !extFiles.some((u) => /avatar-(panel|pane-|preview|mount)/.test(u)), extFiles.join());
   check("A: nothing is requested before the button is clicked", thumbReads === 0 && userThumbReads === 0 && reads.avatar === 0 && reads.catalog === 0 && reads.outfitLists === 0 && reads.render.length === 0 && writes.length === 0);
@@ -205,8 +211,10 @@ try {
   check("A layout: the ROXTRA tab sits in Roblox's tab row and the studio opens in the page flow right under it (no fixed layer, nothing over the chat)", lay.tabInRow && lay.after && lay.pos === "static" && !lay.fixed.length && !lay.overChat && lay.expanded === "true", JSON.stringify(lay));
   check("A: native editor was not redrawn", (await page.evaluate(() => window.__redraws ?? 0)) === 0);
   await page.screenshot({ path: path.join(OUT, "avatared-summary.png") });
+  });
 
   // ── Avatar Studio: live 3D preview + copy tools + shareable look code (read-only) ──
+  await step("Avatar Studio: live 3D preview + copy tools + shareable look code (rea", async () => {
   await preview.waitFor({ timeout: 20000 });
   check("A studio: 'Preview only' is always shown", /Preview only/.test(await txt(box(page).locator("[data-rx=preview]"))));
   check("A studio: current avatar rendered once via the 3D route (one definition, 2 polls, no writes; CSRF token reused from the shared session)", distinctRenders() === 1 && reads.render.length === 2 && writes.length === 0, `defs=${distinctRenders()} posts=${reads.render.length} csrf=${renderCsrf}`);
@@ -232,8 +240,8 @@ try {
   await press(btn(page, "Back to my avatar")); await settle(page, 1400);
   check("A studio: 'Back to my avatar' returns from cache (no 3rd render definition)", distinctRenders() === 2 && /6 items/.test(await txt(body(page))), `defs=${distinctRenders()}`);
 
-  const rows = box(page).locator("[data-outfit]"), row = (id) => box(page).locator(`[data-outfit='${id}']`), rowBtn = (id, name) => row(id).getByRole("button", { name, exact: true }), meta = (id) => txt(row(id).locator("[data-rx=outfit-meta]"));
-  const wearBtns = (name) => rows.getByRole("button", { name, exact: true }).count(), find = box(page).getByRole("searchbox", { name: "Search outfits" });
+  rows = box(page).locator("[data-outfit]"), row = (id) => box(page).locator(`[data-outfit='${id}']`), rowBtn = (id, name) => row(id).getByRole("button", { name, exact: true }), meta = (id) => txt(row(id).locator("[data-rx=outfit-meta]"));
+  wearBtns = (name) => rows.getByRole("button", { name, exact: true }).count(), find = box(page).getByRole("searchbox", { name: "Search outfits" });
   await tab(page, "Outfits"); await rows.first().waitFor(); await settle(page);
   check("A outfits: 3 listed, one batched thumbnail request", await rows.count() === 3 && reads.outfitThumbs.length === 1 && reads.outfitThumbs[0].join() === "1,2,3", JSON.stringify(reads.outfitThumbs));
   check("A outfits: no details fetched yet", reads.details.length === 0 && /not loaded yet/.test(await meta(1)));
@@ -254,9 +262,9 @@ try {
   await press(btn(page, "Load more")); await settle(page, 600);
   check("A outfits: Load more adds page 2 (4 outfits), second list request only after the click", await rows.count() === 4 && reads.outfitLists === 2);
 
-  const items = box(page).locator("[data-item]"), itemBtn = (id, name) => box(page).locator(`[data-item='${id}']`).getByRole("button", { name, exact: true }), q = box(page).getByRole("searchbox", { name: "Name or id" }), by = box(page).getByRole("searchbox", { name: "Creator" });
-  const item = (id) => box(page).locator(`[data-item='${id}']`).waitFor({ timeout: 10000 });
-  const type = async (field, text) => { await field.fill(text); await settle(page, 350); };
+  items = box(page).locator("[data-item]"), itemBtn = (id, name) => box(page).locator(`[data-item='${id}']`).getByRole("button", { name, exact: true }), q = box(page).getByRole("searchbox", { name: "Name or id" }), by = box(page).getByRole("searchbox", { name: "Creator" });
+  item = (id) => box(page).locator(`[data-item='${id}']`).waitFor({ timeout: 10000 });
+  type = async (field, text) => { await field.fill(text); await settle(page, 350); };
   await tab(page, "Owned items");
   check("A items: nothing loaded until a category is picked", reads.inventory.length === 0);
   await pick(page, "Kind", "Hat"); await settle(page, 800);
@@ -280,20 +288,26 @@ try {
   await page.screenshot({ path: path.join(OUT, "avatared-items.png") });
   check("A items: no 'Wear plan' buttons with the setting off", await items.getByRole("button", { name: /plan/ }).count() === 0);
   check("A: ZERO state-changing requests in the read-only phase", writes.length === 0, JSON.stringify(writes));
+  });
 
   // ── Phase B: all state-changing settings ON ────────────────────────────────
+  await step("Phase B: all state-changing settings ON", async () => {
   await setSettings({ "avatar.wearOutfit": true, "avatar.multiEquip": true, "avatar.saveOutfit": true, "avatar.bodyAdvanced": true });
   await open(page); await openPanel(page); await settle(page, 700);
   check("B: extra tabs Wear plan, Roller and Body exist", (await box(page).getByRole("tab").allInnerTexts()).join() === "My avatar,Outfits,Owned items,Wear plan,Outfit roller,Body,Thumbnail");
   await tab(page, "Outfits"); await rows.first().waitFor(); await settle(page, 300);
   check("B: Wear / Replace / Save buttons present", await wearBtns("Wear") === 3 && await wearBtns("Replace") === 3 && await btn(page, "Save outfit").count() === 1);
+  });
 
   // a button whose avatar read fails must say so (guards: a dead button with no message)
+  await step("a button whose avatar read fails must say so (guards: a dead button wi", async () => {
   AV.__fail = true; await press(rowBtn(1, "Wear"));
   check("B: Wear with a failing avatar API shows why, no confirm card", await said(page, /Your avatar could not be read/) && await ask(page).count() === 0);
   AV.__fail = false;
+  });
 
   // B1 wear outfit 1: cancel, then confirm
+  await step("B1 wear outfit 1: cancel, then confirm", async () => {
   await press(rowBtn(1, "Wear")); await ask(page).waitFor();
   const c1 = await txt(ask(page));
   check("B1 wear: confirm card lists the exact changes; nothing sent yet", /Wear "Casual Day"\?/.test(c1) && /Take off \(4\)/.test(c1) && /Put on \(1\): Red Fedora/.test(c1) && /R15 to R6/.test(c1) && /height 1 to 0.95/.test(c1) && /Head #F8F8F8 to #FF0000/.test(c1) && writes.length === 0, c1);
@@ -308,14 +322,16 @@ try {
   check("B1 wear: exact requests in order (type, colours, items, scales)", w1.map((w) => w.url).join() === "/v1/avatar/set-player-avatar-type,/v2/avatar/set-body-colors,/v2/avatar/set-wearing-assets,/v1/avatar/set-scales", w1.map((w) => w.url).join());
   check("B1 wear: type payload is the documented integer", J(w1[0]?.body) === J({ playerAvatarType: 1 }));
   check("B1 wear: colours payload", J(w1[1]?.body) === J({ ...HEX, headColor3: "#FF0000" }), J(w1[1]?.body));
-  const fit1 = [101, 104, 201].map((id) => ({ id, assetType: id === 104 ? { id: 11, name: "Shirt" } : { id: 8, name: "Hat" }, currentVersionId: id * 10 }));
+  fit1 = [101, 104, 201].map((id) => ({ id, assetType: id === 104 ? { id: 11, name: "Shirt" } : { id: 8, name: "Hat" }, currentVersionId: id * 10 }));
   check("B1 wear: items payload = the outfit's three items with type + version id", J(w1[2]?.body) === J({ assets: fit1 }), J(w1[2]?.body));
   check("B1 wear: scales payload has all six keys", J(w1[3]?.body) === J({ height: 0.95, width: 0.9, head: 1, depth: 0.9, proportion: 0.2, bodyType: 0.1 }), J(w1[3]?.body));
   check("B1 wear: every write carried the CSRF token, native editor redrawn once", writes.every((w) => w.csrf) && (await page.evaluate(() => window.__redraws ?? 0)) === 1);
   await tab(page, "My avatar"); await settle(page, 600);
   check("B1 wear: summary refreshed to the new avatar (R6, 3 items)", /R6 · 3 items/.test(await txt(body(page))));
+  });
 
   // B2 save as new outfit
+  await step("B2 save as new outfit", async () => {
   const before2 = realWrites(), saveName = box(page).getByLabel("Save what you wear as");
   await tab(page, "Outfits"); await rows.first().waitFor();
   await saveName.fill("   "); await press(btn(page, "Save outfit")); await settle(page, 300);
@@ -327,8 +343,10 @@ try {
   const cr = lastWrites(1)[0];
   check("B2 save: exact create payload", realWrites() === before2 + 1 && cr.method === "POST" && cr.url === "/v3/outfits/create" && J(cr.body) === J({ name: "Roxtra Test", bodyColor3s: { ...HEX, headColor3: "#FF0000" }, assets: fit1, scale: { height: 0.95, width: 0.9, head: 1, depth: 0.9, proportion: 0.2, bodyType: 0.1 }, playerAvatarType: "R6", outfitType: 1 }), J(cr.body));
   check("B2 save: outfit list reloaded and shows the new outfit", await row(5).waitFor({ timeout: 5000 }).then(() => true, () => false));
+  });
 
   // B3 replace outfit 3 with current look (after more-load the list may need the button)
+  await step("B3 replace outfit 3 with current look (after more-load the list may ne", async () => {
   const before3 = realWrites();
   await press(rowBtn(3, "Replace")); await ask(page).waitFor();
   const c3 = await txt(ask(page));
@@ -337,23 +355,29 @@ try {
   await answer(ask(page), "Replace"); await said(page, /"Fancy" is now what you wear/); await settle(page, 600);
   const ow = lastWrites(1)[0];
   check("B3 replace: PATCH /v3/outfits/3 keeps the name, sends the current avatar", realWrites() === before3 + 1 && ow.method === "PATCH" && ow.url === "/v3/outfits/3" && ow.body.name === "Fancy" && ow.body.assets.map((a) => a.id).join() === "101,104,201" && ow.body.playerAvatarType === "R6" && ow.body.outfitType === 1, JSON.stringify(ow));
+  });
 
   // B4 wear plan: put the avatar into a known state first through the mock, then plan
+  await step("B4 wear plan: put the avatar into a known state first through the mock", async () => {
   AV.playerAvatarType = 3; AV.assets = [asset(102, 42, "Face Accessory", "Round Glasses"), asset(103, 46, "Back Accessory", "Free Cape"), asset(104, 11, "Shirt", "Old Shirt")];
-  const off = (name) => box(page).getByRole("checkbox", { name: `Take off ${name}`, exact: true }), added = box(page).locator("section.group", { has: page.getByRole("heading", { name: "To put on" }) }).locator("[data-asset]");
-  const toPlan = async (id) => { await item(id); await press(itemBtn(id, "Add to plan")); await settle(page, 200); };
+  off = (name) => box(page).getByRole("checkbox", { name: `Take off ${name}`, exact: true }), added = box(page).locator("section.group", { has: page.getByRole("heading", { name: "To put on" }) }).locator("[data-asset]");
+  toPlan = async (id) => { await item(id); await press(itemBtn(id, "Add to plan")); await settle(page, 200); };
   await open(page); await openPanel(page); await settle(page, 500); await tab(page, "Owned items");
   await pick(page, "Kind", "Waist Accessory"); await toPlan(401); await toPlan(402);
   await pick(page, "Kind", "Hair Accessory"); await toPlan(501);
   await tab(page, "Wear plan"); await preview.waitFor({ timeout: 20000 }); await settle(page, 900);
-  const beforePlan = realWrites(), p4 = await txt(body(page));
+  beforePlan = realWrites(), p4 = await txt(body(page));
   check("B4 plan: counts against the configurable cap (default 20), two Waist accessories flagged beyond the editor's per-type rule", /Accessories 5 of 20/.test(p4) && /2 × Waist Accessory: Roblox's editor allows 1/.test(p4), p4);
+  });
   // live 3D draft preview: SIX rapid edits must collapse (debounce) to far fewer renders than edits, never one render per edit
+  await step("live 3D draft preview: SIX rapid edits must collapse (debounce) to far", async () => {
   const rBefore = distinctRenders();
   for (const n of ["Round Glasses", "Free Cape", "Round Glasses", "Free Cape", "Round Glasses", "Free Cape"]) await off(n).click();
   await settle(page, 1800);
   check("B4 plan: a live draft preview exists and 6 rapid edits coalesce to <=2 renders (debounced, never one-per-edit)", await preview.count() > 0 && distinctRenders() - rBefore <= 2, `renders +${distinctRenders() - rBefore} for 6 edits`);
+  });
   // 6 toggles (102,103 x3 each) leaves both removed; restore them so the review below sees 102,103,104 worn
+  await step("6 toggles (102,103 x3 each) leaves both removed; restore them so the r", async () => {
   for (const n of ["Round Glasses", "Free Cape"]) if (await off(n).getAttribute("aria-checked") === "true") await off(n).click();
   await settle(page, 400);
   await press(off("Old Shirt")); await settle(page, 200);
@@ -367,8 +391,10 @@ try {
   check("B4 plan: ONE set-wearing-assets with the complete list (102,103,401,402,501), shirt gone", pw.url === "/v2/avatar/set-wearing-assets" && ids.join() === "102,103,401,402,501" && realWrites() === beforePlan + 1, JSON.stringify(pw.body));
   check("B4 plan: hair got the required layer order 13, version 1; others have no meta", pw.body.assets.find((a) => a.id === 501)?.meta?.order === 13 && pw.body.assets.find((a) => a.id === 501)?.meta?.version === 1 && !pw.body.assets.find((a) => a.id === 102)?.meta, JSON.stringify(pw.body));
   check("B4 plan: plan cleared after a successful apply", await added.count() === 0 && await btn(page, "Review and wear").isDisabled());
+  });
 
   // B4b plan: the configurable cap is enforced (set it to 10 here): 10 worn + 1 more is left out; a server refusal (invalidAssetIds) is reported
+  await step("B4b plan: the configurable cap is enforced (set it to 10 here): 10 wor", async () => {
   await setSettings({ "avatar.accessoryCap": 10 });
   AV.assets = Array.from({ length: 10 }, (_, i) => asset(700 + i, 8, "Hat", "H" + i));
   await open(page); await openPanel(page); await settle(page, 500); await tab(page, "Owned items");
@@ -384,12 +410,16 @@ try {
   check("B4b plan: swapping one off for the extra makes room (card: take off H0, put on Red Fedora, 10 items)", /Take off \(1\): H0/.test(cs) && /Put on \(1\): Red Fedora/.test(cs) && /You then wear 10 items/.test(cs) && realWrites() === beforeSwap, cs);
   await answer(ask(page), "Wear these 10 items"); const refused = await said(page, /did not wear (Red Fedora|H1)/); wearMode = "ok";
   check("B4b plan: Roblox refusing an item (invalidAssetIds) is shown as a failure naming it", refused, await txt(box(page).locator(".say")));
+  });
 
   // B5 body
+  await step("B5 body", async () => {
   AV.playerAvatarType = 3; AV.assets = [asset(102, 42, "Face Accessory", "Round Glasses")]; AV.bodyColor3s = { ...HEX }; AV.scales = { height: 1, width: 0.9, head: 1, depth: 0.9, proportion: 0.2, bodyType: 0.1 };
-  const field = (name) => box(page).getByRole("textbox", { name, exact: true }), review = btn(page, "Review and change"), radio = (name) => box(page).getByRole("radio", { name, exact: true }), alerts = async () => (await box(page).getByRole("alert").allInnerTexts()).join(" ");
+  field = (name) => box(page).getByRole("textbox", { name, exact: true }), review = btn(page, "Review and change"), radio = (name) => box(page).getByRole("radio", { name, exact: true }), alerts = async () => (await box(page).getByRole("alert").allInnerTexts()).join(" ");
   await open(page); await openPanel(page); await settle(page, 500); await tab(page, "Body"); await settle(page, 300);
+  });
   // body studio: live preview, R6/R15 toggle, scale sliders
+  await step("body studio: live preview, R6/R15 toggle, scale sliders", async () => {
   await preview.waitFor({ timeout: 20000 });
   check("B5 body: live preview + R6/R15 toggle + a slider per editable scale are present, R15 pressed", await radio("R6").count() === 1 && await radio("R15").getAttribute("aria-checked") === "true" && await box(page).getByRole("slider").count() >= 4);
   const wType = realWrites();
@@ -420,8 +450,10 @@ try {
   check("B5 colours: exact set-body-colors payload (six keys, hex)", lastWrites(1)[0].url === "/v2/avatar/set-body-colors" && J(lastWrites(1)[0].body) === J({ headColor3: "#A3A2A5", torsoColor3: "#FF8800", leftArmColor3: "#F8F8F8", rightArmColor3: "#F8F8F8", leftLegColor3: "#1B2A35", rightLegColor3: "#1B2A35" }), JSON.stringify(lastWrites(1)[0]));
   await field("All parts").fill("#123456"); await settle(page, 200); await press(review); await answer(ask(page), "Change it"); await until("all parts are sent", () => realWrites() === nb + 2); await settle(page, 600);
   check("B5 colours: 'all parts' sets all six to the hex", Object.values(lastWrites(1)[0].body).every((v) => v === "#123456") && Object.keys(lastWrites(1)[0].body).length === 6);
+  });
 
   // ── B6 Roller (RoGold-derived): spin loaded items per slot, lock, apply: preview-only until confirm ──
+  await step("B6 Roller (RoGold-derived): spin loaded items per slot, lock, apply: p", async () => {
   AV.playerAvatarType = 3; AV.assets = [asset(104, 11, "Shirt", "Keep Shirt")]; AV.bodyColor3s = { ...HEX }; AV.scales = { height: 1, width: 0.9, head: 1, depth: 0.9, proportion: 0.2, bodyType: 0.1 };
   await setSettings({ "avatar.accessoryCap": 20 });
   await open(page); await openPanel(page); await settle(page, 500);
@@ -447,26 +479,32 @@ try {
   const rw = lastWrites(1)[0];
   const rwIds = rw.body.assets.map((a) => a.id);
   check("B6 roller: exactly ONE set-wearing-assets, keeps the non-slot shirt (104) and both rolled slot winners", rw.url === "/v2/avatar/set-wearing-assets" && rwIds.includes(104) && rwIds.length === 3 && realWrites() === rBeforeApply + 1, JSON.stringify(rwIds));
+  });
 
   // every write we saw was one of the six allowed endpoints
+  await step("every write we saw was one of the six allowed endpoints", async () => {
   check("B: every state-changing request went to the six whitelisted endpoints", writes.every((w) => /^\/(v2\/avatar\/set-wearing-assets|v2\/avatar\/set-body-colors|v1\/avatar\/set-scales|v1\/avatar\/set-player-avatar-type|v3\/outfits\/create|v3\/outfits\/\d+)$/.test(w.url)));
   check("B: total confirmed writes = 4 (wear) + 1 (save) + 1 (replace) + 1 (plan) + 1 (swap) + 1 (scales) + 2 (colours) + 1 (roller) = 12", realWrites() === 12, String(realWrites()));
+  });
 
   // ── Phase D: RoGold-derived additions ───────────────────────────────────────
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const rotState = () => sw.evaluate(async () => (await chrome.storage.local.get("roxtra.outfitRotator@10"))["roxtra.outfitRotator@10"] ?? null);
-  const setRot = (v) => sw.evaluate(async (x) => { await chrome.storage.local.set({ "roxtra.outfitRotator@10": x }); }, v);
-  const gameMap = () => sw.evaluate(async () => (await chrome.storage.local.get("roxtra.gameOutfits@10"))["roxtra.gameOutfits@10"] ?? null);
-  const setGames = (v) => sw.evaluate(async (x) => { await chrome.storage.local.set({ "roxtra.gameOutfits@10": x }); }, v);
+  await step("Phase D: RoGold-derived additions", async () => {
+  sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  rotState = () => sw.evaluate(async () => (await chrome.storage.local.get("roxtra.outfitRotator@10"))["roxtra.outfitRotator@10"] ?? null);
+  setRot = (v) => sw.evaluate(async (x) => { await chrome.storage.local.set({ "roxtra.outfitRotator@10": x }); }, v);
+  gameMap = () => sw.evaluate(async () => (await chrome.storage.local.get("roxtra.gameOutfits@10"))["roxtra.gameOutfits@10"] ?? null);
+  setGames = (v) => sw.evaluate(async (x) => { await chrome.storage.local.set({ "roxtra.gameOutfits@10": x }); }, v);
   const LAYERED_AV = () => [asset(102, 42, "Face Accessory", "Round Glasses"), asset(103, 46, "Back Accessory", "Free Cape"),
     asset(106, 65, "Shirt Accessory", "Layered Tee", { meta: { order: 10, version: 1 } }), asset(107, 68, "Sweater Accessory", "Layered Sweater", { meta: { order: 11, version: 1 } }), asset(108, 67, "Jacket Accessory", "Layered Jacket", { meta: { order: 12, version: 1 } })];
-  const resetAvatar = () => { AV.playerAvatarType = 3; AV.assets = LAYERED_AV(); AV.bodyColor3s = { ...HEX }; AV.scales = { height: 1, width: 0.9, head: 1, depth: 0.9, proportion: 0.2, bodyType: 0.1 }; };
+  resetAvatar = () => { AV.playerAvatarType = 3; AV.assets = LAYERED_AV(); AV.bodyColor3s = { ...HEX }; AV.scales = { height: 1, width: 0.9, head: 1, depth: 0.9, proportion: 0.2, bodyType: 0.1 }; };
   RULES.wearableAssetTypes.push({ id: 67, name: "Jacket Accessory", maxNumber: 1 }, { id: 68, name: "Sweater Accessory", maxNumber: 1 });
   const dark = (pg, on) => pg.emulateMedia({ colorScheme: on ? "dark" : "light" });
-  const shot = async (pg, name) => { await dark(pg, false); await settle(pg, 350); await pg.screenshot({ path: path.join(OUT, `${name}-light.png`) }); await dark(pg, true); await settle(pg, 350); await pg.screenshot({ path: path.join(OUT, `${name}-dark.png`) }); await dark(pg, false); await settle(pg, 350); }; // the 350 ms lets the colour transitions finish, or the shot catches them half-way
+  shot = async (pg, name) => { await dark(pg, false); await settle(pg, 350); await pg.screenshot({ path: path.join(OUT, `${name}-light.png`) }); await dark(pg, true); await settle(pg, 350); await pg.screenshot({ path: path.join(OUT, `${name}-dark.png`) }); await dark(pg, false); await settle(pg, 350); }; // the 350 ms lets the colour transitions finish, or the shot catches them half-way
   await setSettings({ "avatar.emotes": true, "avatar.rotator": true, "avatar.outfitPerGame": true, "avatar.accessoryCap": 2 });
+  });
 
   // D1 into the plan by button (docs/rewrite/DESIGN.md: a button in the row instead of dragging): left out over the cap with the reason, in under it
+  await step("D1 into the plan by button (docs/rewrite/DESIGN.md: a button in the ro", async () => {
   resetAvatar();
   await open(page); await openPanel(page); await settle(page, 500); await tab(page, "Owned items");
   await pick(page, "Kind", "Waist Accessory"); await item(401);
@@ -488,17 +526,19 @@ try {
   check("D1 plan: all of it wrote NOTHING", realWrites() === wD);
   await tab(page, "Wear plan"); await settle(page, 400);
   check("D1 plan: the Wear plan tab lists the 3 added items to put on", await added.count() === 3);
+  });
 
   // D1b layered clothing order: outermost first; one step; payload carries meta.order + puffiness + version; nothing before confirm
+  await step("D1b layered clothing order: outermost first; one step; payload carries", async () => {
   await press(btn(page, "Clear plan")); await settle(page, 300);
   const layerRows = async () => (await box(page).locator("[role=listitem][data-asset]").evaluateAll((e) => e.map((x) => x.dataset.asset))).join();
   /** With the keyboard: take the grip, step, let go. */
-  const step = async (name, key) => { const g = box(page).getByRole("button", { name: `Move ${name}`, exact: true }); await g.focus(); await page.keyboard.press("Space"); await settle(page, 250); await page.keyboard.press(key); await settle(page, 350); await page.keyboard.press("Space"); await settle(page, 500); };
+  const nudge = async (name, key) => { const g = box(page).getByRole("button", { name: `Move ${name}`, exact: true }); await g.focus(); await page.keyboard.press("Space"); await settle(page, 250); await page.keyboard.press(key); await settle(page, 350); await page.keyboard.press("Space"); await settle(page, 500); };
   check("D1b layers: 3 layered items listed outermost first (108 jacket, 107 sweater, 106 tee)", await layerRows() === "108,107,106", await layerRows());
   const wLay = realWrites();
-  await step("Layered Jacket", "ArrowUp"); await step("Layered Tee", "ArrowDown");
+  await nudge("Layered Jacket", "ArrowUp"); await nudge("Layered Tee", "ArrowDown");
   check("D1b layers: the outermost can't go further out, the innermost not further in", await layerRows() === "108,107,106" && await btn(page, "Review and wear").isDisabled(), await layerRows());
-  await step("Layered Jacket", "ArrowDown");
+  await nudge("Layered Jacket", "ArrowDown");
   check("D1b layers: moving the jacket inward re-sorts the list (107, 108, 106) and sends nothing", await layerRows() === "107,108,106" && realWrites() === wLay, await layerRows());
   await shot(page, "avatared-layers");
   await press(btn(page, "Review and wear")); await ask(page).waitFor();
@@ -509,8 +549,10 @@ try {
   const lw = lastWrites(1)[0];
   const layer = (id) => J(lw.body.assets?.find((a) => a.id === id)?.meta);
   check("D1b layers: ONE set-wearing-assets; layered items carry {version, order, puffiness}: tee 10, jacket 11, sweater 12", lw.url === "/v2/avatar/set-wearing-assets" && realWrites() === wLay + 1 && layer(106) === J({ version: 1, order: 10, puffiness: 1 }) && layer(108) === J({ version: 1, order: 11, puffiness: 1 }) && layer(107) === J({ version: 1, order: 12, puffiness: 1 }) && layer(102) === undefined, JSON.stringify(lw.body));
+  });
 
   // D2 emote slots
+  await step("D2 emote slots", async () => {
   resetAvatar(); AV.emotes = [{ assetId: 901, assetName: "Wave", position: 1 }, { assetId: 902, assetName: "Dance", position: 2 }];
   const emotes = box(page).locator("[data-emote]"), emoteBtn = (id, name) => box(page).locator(`[data-emote='${id}']`).getByRole("button", { name, exact: true }), slot = (n) => box(page).locator(`.slot[data-slot='${n}'] button`).first();
   const slotNames = async () => (await box(page).locator(".slot[data-slot]").evaluateAll((e) => e.map((x) => x.querySelector("button").textContent.trim().replace(/^\d+\. /, "")))).join();
@@ -540,12 +582,14 @@ try {
   const ew = lastWrites(1)[0];
   check("D2 emotes: exact v4 payload: UpdateEmotes with the filled slots 2,3,8 and nothing else", ew.method === "PATCH" && ew.url === "/v4/avatar" && J(ew.body) === J({ updateTypes: ["UpdateEmotes"], avatarDefinition: { updateAvatarConfig: { emoteRequestModels: [{ assetId: 902, position: 2 }, { assetId: 903, position: 3 }, { assetId: 904, position: 8 }] } } }), JSON.stringify(ew));
   check("D2 emotes: after applying, the slots follow the new avatar and the draft is clean", await slotNames() === "Empty,Dance,Skate,Empty,Empty,Empty,Empty,Flip" && await btn(page, "Review and save").isDisabled(), await slotNames());
+  });
 
   // D3 outfit rotator: UI + confirm
+  await step("D3 outfit rotator: UI + confirm", async () => {
   resetAvatar();
   await setRot(null);
   const rotTile = (name) => box(page).locator(".slot[data-outfit]").getByRole("button", { name, exact: true }), rotStatus = () => txt(box(page).locator("[data-rx=rot-status]")), start = btn(page, "Start rotating");
-  const badge = (p) => p.locator("#rx-rot"), badgeStop = (p) => badge(p).getByRole("button", { name: "Stop", exact: true });
+  badge = (p) => p.locator("#rx-rot"), badgeStop = (p) => badge(p).getByRole("button", { name: "Stop", exact: true });
   await open(page); await openPanel(page); await settle(page, 400); await tab(page, "Outfit rotator"); await rotTile("Casual Day").waitFor(); await settle(page, 300);
   check("D3 rotator: starts STOPPED, nothing running, no badge, Start disabled until 2 outfits are picked", /^Off/.test(await rotStatus()) && await badge(page).count() === 0 && await start.isDisabled() && (await rotState())?.enabled !== true);
   await press(rotTile("Casual Day")); await settle(page, 300); check("D3 rotator: one outfit is not enough", await start.isDisabled());
@@ -566,14 +610,16 @@ try {
   await shot(page, "avatared-rotator-running");
   await press(badgeStop(page)); await settle(page, 700);
   check("D3 rotator: Stop on the badge turns it off (state, badge, tab status)", (await rotState())?.enabled === false && await badge(page).count() === 0 && /^Off/.test(await rotStatus()));
+  });
 
   // D3b the timers: tab closed -> nothing; tab open and due -> exactly one outfit worn; Stop before it fires -> nothing
+  await step("D3b the timers: tab closed -> nothing; tab open and due -> exactly one", async () => {
   await page.goto("about:blank");
-  const seed = (extra = {}) => setRot({ enabled: true, userId: 10, outfitIds: [1, 2], intervalMinutes: 5, lastRotatedAt: Date.now() - 6 * 60_000, lastOutfitId: null, lastOutfitName: null, lastResult: null, claim: null, ...extra });
-  const newTab = async () => { const p = await ctx.newPage(); p.on("pageerror", (e) => { if (/chrome-extension:/.test(e.stack || "")) errs.push(e.message); }); await setup(p); return p; };
+  seed = (extra = {}) => setRot({ enabled: true, userId: 10, outfitIds: [1, 2], intervalMinutes: 5, lastRotatedAt: Date.now() - 6 * 60_000, lastOutfitId: null, lastOutfitName: null, lastResult: null, claim: null, ...extra });
+  newTab = async () => { const p = await ctx.newPage(); p.on("pageerror", (e) => { if (/chrome-extension:/.test(e.stack || "")) errs.push(e.message); }); await setup(p); return p; };
   AV.assets = [asset(104, 11, "Shirt", "Keep Shirt")];
   const wClose = realWrites(); const seeded = Date.now() - 6 * 60_000; await seed({ lastRotatedAt: seeded });
-  let rp = await newTab(); await rp.goto("https://www.roblox.com/my/avatar", { waitUntil: "domcontentloaded" }); await badgeStop(rp).waitFor({ timeout: 15000 });
+  rp = await newTab(); await rp.goto("https://www.roblox.com/my/avatar", { waitUntil: "domcontentloaded" }); await badgeStop(rp).waitFor({ timeout: 15000 });
   check("D3b rotator: an overdue, running rotator shows its badge (timer armed) but does NOT wear the moment the page opens", realWrites() === wClose);
   await rp.close();
   console.log("  ... waiting 28 s with no Roblox tab open (the runner's longest wait is 25 s)"); await sleep(28_000);
@@ -587,10 +633,14 @@ try {
   check("D3b rotator: state records the result (worn, Casual Day, next in line = 2), claim released, interval restarted", afterRot.lastResult === "worn" && afterRot.lastOutfitId === 1 && afterRot.lastOutfitName === "Casual Day" && afterRot.claim === null && Date.now() - afterRot.lastRotatedAt < 60_000 && afterRot.enabled === true, JSON.stringify(afterRot));
   await settle(rp, 400); check("D3b rotator: the badge now reports the last outfit; exactly one rotation happened", /now Casual Day/.test(await txt(badge(rp).locator("[data-rx=rot-badge-text]"))) && realWrites() === wClose + 4);
   await rp.close();
+  });
   // The account is switched while the tab stays open: Roblox now answers 11, the rotator belongs to 10 -> it stops itself and wears nothing
-  await seed({ lastRotatedAt: Date.now() - 6 * 60_000, lastOutfitId: 1 }); const wSwitch = realWrites();
+  await step("The account is switched while the tab stays open: Roblox now answers 1", async () => {
+  await seed({ lastRotatedAt: Date.now() - 6 * 60_000, lastOutfitId: 1 }); wSwitch = realWrites();
+  });
   // the tab loads as 10, then Roblox answers 11: the account was switched under the open tab. Switched by time (once the badge
   // is armed), not by call count: other features also ask who is signed in while the page loads
+  await step("the tab loads as 10, then Roblox answers 11: the account was switched ", async () => {
   rp = await newTab(); let switched = false;
   await rp.route("https://users.roblox.com/v1/users/authenticated", (r) => json(r, switched ? { id: 11, name: "someone-else" } : { id: 10, name: "me" }));
   await rp.goto("https://www.roblox.com/my/avatar", { waitUntil: "domcontentloaded" }); await badgeStop(rp).waitFor({ timeout: 15000 });
@@ -599,7 +649,9 @@ try {
   await settle(rp, 700);
   check("D3b rotator: a DIFFERENT account is signed in when the timer fires: the rotation switches itself off and wears nothing", (await rotState()).enabled === false && (await rotState()).claim === null && realWrites() === wSwitch && await badge(rp).count() === 0, JSON.stringify(await rotState()));
   await rp.close();
+  });
   // Stop before the timer fires
+  await step("Stop before the timer fires", async () => {
   await seed({ lastOutfitId: 1, lastRotatedAt: Date.now() - 6 * 60_000 }); const wStop = realWrites();
   rp = await newTab(); await rp.goto("https://www.roblox.com/my/avatar", { waitUntil: "domcontentloaded" }); await badgeStop(rp).waitFor({ timeout: 15000 });
   await press(badgeStop(rp)); await settle(rp, 700);
@@ -609,8 +661,10 @@ try {
   check("D3b rotator: after Stop nothing is ever worn, even with the tab open and the state overdue", realWrites() === wStop && (await rotState()).enabled === false);
   await rp.close(); await setRot(null);
   await setSettings({ "avatar.rotator": false });
+  });
 
   // D4 outfit per game: assign in the Studio, then the Play prompt on the (mocked) game page
+  await step("D4 outfit per game: assign in the Studio, then the Play prompt on the ", async () => {
   OUTFITS[6] = { id: 6, name: "Game Fit", playerAvatarType: "R15", assets: [asset(105, 8, "Hat", "Golden Crown"), asset(202, 8, "Hat", "Blue Fedora")], bodyColor3s: { ...HEX }, scale: { height: 1, width: 0.9, head: 1, depth: 0.9, proportion: 0.2, bodyType: 0.1 } }; PAGE1.push(6);
   await setGames(null); await page.bringToFront();
   const link = box(page).getByLabel("Game link or place id"), game = (id) => box(page).locator(`[data-game='${id}']`), add = async (text) => { await link.fill(text); await press(btn(page, "Add game")); await settle(page, 400); };
@@ -630,17 +684,19 @@ try {
   check("D4 games: Remove clears that game only", J(await gameMap()) === J({ 1818: { default: 6, R6: 1 } }) && await game(2020).count() === 0, JSON.stringify(await gameMap()));
   await shot(page, "avatared-games");
   await page.goto("about:blank");
+  });
 
   // D4b the prompt on the game page
+  await step("D4b the prompt on the game page", async () => {
   const GAME_HTML = (pid) => `<!doctype html><title>Game</title><meta name="user-data" data-userid="10" data-name="me"><body style="font:16px sans-serif"><div id="game-detail-meta-data" data-universe-id="777"></div><div id="game-details-play-button-container"><button class="btn-common-play-game-lg" id="play" onclick="window.__plays=(window.__plays||0)+1">Play</button></div><p>Game ${pid}</p></body>`;
   const gameTab = async () => { const p = await newTab(); await p.route(/^https:\/\/www\.roblox\.com\/games\//, (r) => r.fulfill({ status: 200, contentType: "text/html", body: GAME_HTML(new URL(r.request().url()).pathname.split("/")[2]) })); return p; };
   await setSettings({ "avatar.outfitPerGame": true });
   AV.playerAvatarType = 3; AV.assets = [asset(104, 11, "Shirt", "Keep Shirt")]; AV.bodyColor3s = { ...HEX }; AV.scales = { height: 1, width: 0.9, head: 1, depth: 0.9, proportion: 0.2, bodyType: 0.1 };
-  const plays = (p) => p.evaluate(() => window.__plays ?? 0);
-  const leakMark = leaks.length;
-  let gp = await gameTab(); await gp.goto("https://www.roblox.com/games/1818/Classic-Game", { waitUntil: "domcontentloaded" }); await settle(gp, 1200);
-  const prompt = gp.getByRole("dialog", { name: "Outfit for this game" }), inPrompt = (name) => prompt.getByRole("button", { name, exact: true }), held = async () => { await gp.click("#play"); await prompt.getByText(/for this game\?/).waitFor({ timeout: 8000 }); await settle(gp, 400); }, gone = () => prompt.waitFor({ state: "detached", timeout: 3000 });
-  const wG = realWrites();
+  plays = (p) => p.evaluate(() => window.__plays ?? 0);
+  leakMark = leaks.length;
+  gp = await gameTab(); await gp.goto("https://www.roblox.com/games/1818/Classic-Game", { waitUntil: "domcontentloaded" }); await settle(gp, 1200);
+  prompt = gp.getByRole("dialog", { name: "Outfit for this game" }), inPrompt = (name) => prompt.getByRole("button", { name, exact: true }), held = async () => { await gp.click("#play"); await prompt.getByText(/for this game\?/).waitFor({ timeout: 8000 }); await settle(gp, 400); }, gone = () => prompt.waitFor({ state: "detached", timeout: 3000 });
+  wG = realWrites();
   await held();
   const pr = await txt(prompt);
   check("D4b prompt: Play is HELD and asks 'Wear \"Game Fit\" for this game?' with what would change; the game did not start; nothing was written", /Wear "Game Fit" for this game\?/.test(pr) && /Take off \(1\): Keep Shirt/.test(pr) && /Put on \(2\): Golden Crown \(Hat\), Blue Fedora \(Hat\)/.test(pr) && (await plays(gp)) === 0 && realWrites() === wG, pr);
@@ -651,8 +707,10 @@ try {
   await held(); await press(inPrompt("Play without changing")); await settle(gp, 400);
   check("D4b prompt: 'Play without changing' starts the game (1 play) and writes nothing", (await plays(gp)) === 1 && realWrites() === wG);
   await gone(); await held(); await press(inPrompt("Wear it and play")); await gp.waitForFunction(() => (window.__plays ?? 0) === 2, null, { timeout: 8000 }); await settle(gp, 400);
-  const gw = writes.filter((w) => w.csrf).slice(wG);
+  gw = writes.filter((w) => w.csrf).slice(wG);
+  });
   // colours and scales are the ones worn already, so only the items are sent (0.8.0 sent all three every time)
+  await step("colours and scales are the ones worn already, so only the items are se", async () => {
   check("D4b prompt: 'Wear it and play' sends exactly what differs (the items: avatar already R15, same colours and scales), then the game starts", gw.map((w) => w.url).join() === "/v2/avatar/set-wearing-assets" && gw[0].body.assets.map((a) => a.id).join() === "105,202" && (await plays(gp)) === 2, gw.map((w) => w.url).join());
   await gone(); await gp.click("#play"); await until("the game starts", async () => await plays(gp) === 3).catch(() => {}); await settle(gp, 600);
   check("D4b prompt: already wearing that outfit: no prompt, the game just starts", (await plays(gp)) === 3 && await prompt.count() === 0 && realWrites() === wG + 1);
@@ -669,8 +727,10 @@ try {
   leaks.splice(leakMark); // the other areas' parts of a game page (servers, ...) probe their own APIs on this mocked page; not this feature's
   await setSettings({ "avatar.emotes": false, "avatar.rotator": false, "avatar.outfitPerGame": false, "avatar.accessoryCap": 20 });
   check("D: every state-changing request in phase D went to the whitelisted endpoints (the six + the v4 emote PATCH)", writes.every((w) => /^\/(v2\/avatar\/set-wearing-assets|v2\/avatar\/set-body-colors|v1\/avatar\/set-scales|v1\/avatar\/set-player-avatar-type|v3\/outfits\/create|v3\/outfits\/\d+|v4\/avatar)$/.test(w.url)));
+  });
 
   // ── Phase T: profile thumbnail camera + pose (RoGold-derived; GET /v4/avatar?selectionTypes=4, PATCH /v4/avatar UpdateThumbnailCustomizations) ──
+  await step("Phase T: profile thumbnail camera + pose (RoGold-derived; GET /v4/avat", async () => {
   const number = (label) => box(page).getByRole("textbox", { name: `${label} value`, exact: true }), bar = (label) => box(page).getByRole("slider", { name: label }), own = box(page).getByRole("switch", { name: "Own camera and pose" });
   const canvasData = () => box(page).locator("[data-rx=preview] canvas[data-fov]").last().evaluate((c) => ({ ...c.dataset }));
   /** With the keyboard, as a user would: to one end, then step by step. */
@@ -721,17 +781,22 @@ try {
   const def = (t) => ({ thumbnailType: t, emoteAssetId: 0, camera: { fieldOfViewDeg: 30, yRotDeg: 0, distanceScale: -1 } });
   check("T reset: one PATCH with Roblox's defaults for both thumbnails (emote 0, distance -1)", realWrites() === wTR + 1 && J(trw.body.avatarDefinition.updateAvatarConfig.thumbnailCustomizationModels) === J([def(2), def(1)]) && THUMBS.length === 0 && !await isOwn(), JSON.stringify(trw?.body));
   await setSettings({ "avatar.thumbnailCamera": false });
+  });
 
   // ── Phase C: logged out ────────────────────────────────────────────────────
+  await step("Phase C: logged out", async () => {
   AV.__fail = true; const wbefore = writes.length;
   await open(page); await page.click("[data-rx=studio-tab]");
   check("C: a failing avatar API shows a clear message instead of a broken panel", await seen(page, /Your avatar could not be loaded/) && await btn(page, "Try again").count() === 1);
   check("C: nothing written while failing", writes.length === wbefore);
   AV.__fail = false;
+  });
   // master switch off -> no launcher
+  await step("master switch off -> no launcher", async () => {
   await setSettings({ "avatar.tools": false }); await page.goto("https://www.roblox.com/my/avatar", { waitUntil: "domcontentloaded" }); await settle(page, 1200);
   check("master setting off: no launcher on the page", (await page.$$("#rx-av, [data-rx=studio-tab]")).length === 0);
-  const ownLeaks = leaks.filter((u) => !/user-profile-api\/v1\/user\/profiles\/get-profiles/.test(u)); // that one is the friends area asking for Plus badges on this page
+  ownLeaks = leaks.filter((u) => !/user-profile-api\/v1\/user\/profiles\/get-profiles/.test(u));
+  }); // that one is the friends area asking for Plus badges on this page
   check("every Roblox request outside www was stubbed (nothing left the sandbox; the profile probe ignored)", ownLeaks.length === 0, [...new Set(ownLeaks)].join(" "));
   check("no page errors", errs.length === 0, errs.join("|"));
 } catch (e) { console.log("FAIL exception:", e.stack); results.push(false); }

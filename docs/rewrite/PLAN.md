@@ -122,3 +122,5 @@ Say what is done, what is not, and what you did not check. "Done" needs the comm
 43. The area's shared file is `public.ts`. A `public.shared.ts` that only passes it on is removed once nobody imports it.
 44. No blur, fade or filter on a frame that can ask for a confirm: the kit refuses presses it can't see clearly. Mask inside the frame instead.
 45. **Buying, sending, deleting, unfriending, leaving and account switching always go through the kit's `confirm`**, never a plain button. Its press button is asleep for the first half second: tests wait until it is enabled.
+46. When the worn avatar can't be read, the avatar editor gives way to Roblox's own, with one line saying why, as 0.8.0 did. A read that fails later keeps the draft and never closes the editor.
+47. `on: { any: [...] }` does not restart a feature when one of its settings flips while another stays on: `watch` every one you read (CORE.md).
