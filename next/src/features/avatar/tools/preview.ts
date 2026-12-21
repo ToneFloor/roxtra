@@ -7,6 +7,7 @@ import { lookToV2 } from "../look/groups";
 import type { Look } from "../look/types";
 import { loadViewer } from "../public";
 import { asAvatar3dError, definitionKey, plainNote, renderBody } from "../viewer/model.shared";
+import { away } from "../view.shared";
 import type { PreviewCam, ViewerHandle, ViewerOpts } from "../viewer/types";
 
 const WAIT = 400;
@@ -31,12 +32,12 @@ export function preview(ctx: Ctx, o: { height?: number; opts?: ViewerOpts } = {}
       const api = await loadViewer();
       if (mine !== turn || ctx.signal.aborted) return;
       stage.append(box);
-      box.style.visibility = now ? "hidden" : "";
+      away(box, !!now);
       v = api.mountViewer(ctx, box, body, { ...o.opts, rateLimitUi: false, camera: cam, orbit: now?.v.orbit() ?? null });
       await v.ready;
       if (mine !== turn) { v.destroy(); box.remove(); return; }
       const old = now;
-      now = { v, box, key }; box.style.visibility = "";
+      now = { v, box, key }; away(box, false);
       void enter(box, { from: "fade" });
       if (old) void exit(old.box, { to: "fade" }).then(() => old.v.destroy());
       wait(false);

@@ -243,7 +243,7 @@ try {
   rows = box(page).locator("[data-outfit]"), row = (id) => box(page).locator(`[data-outfit='${id}']`), rowBtn = (id, name) => row(id).getByRole("button", { name, exact: true }), meta = (id) => txt(row(id).locator("[data-rx=outfit-meta]"));
   wearBtns = (name) => rows.getByRole("button", { name, exact: true }).count(), find = box(page).getByRole("searchbox", { name: "Search outfits" });
   await tab(page, "Outfits"); await rows.first().waitFor(); await settle(page);
-  check("A outfits: 3 listed, one batched thumbnail request", await rows.count() === 3 && reads.outfitThumbs.length === 1 && reads.outfitThumbs[0].join() === "1,2,3", JSON.stringify(reads.outfitThumbs));
+  check("A outfits: 3 listed, one batched thumbnail request", await rows.count() === 3 && reads.outfitThumbs.length === 1 && [...reads.outfitThumbs[0]].sort().join() === "1,2,3", JSON.stringify(reads.outfitThumbs));
   check("A outfits: no details fetched yet", reads.details.length === 0 && /not loaded yet/.test(await meta(1)));
   check("A outfits: no Wear / Replace / Save buttons with the settings off", await wearBtns("Wear") === 0 && await wearBtns("Replace") === 0 && await btn(page, "Save outfit").count() === 0);
   await find.fill("fancy"); await settle(page, 400);

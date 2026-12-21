@@ -22,6 +22,7 @@ import { viewer as viewer3d } from "./viewer";
 
 const CSS = `${VIEW_CSS}
 .bar{display:flex;flex-wrap:wrap;gap:var(--rx-s3);align-items:center;margin-bottom:var(--rx-s4)}.bar>:first-child{flex:1 1 220px;max-width:360px}
+.grid.few{grid-template-columns:repeat(3,minmax(0,1fr))}
 .meta{display:block;min-height:20px}
 .more{display:flex;justify-content:center;margin-top:var(--rx-s4)}
 .head{display:flex;flex-wrap:wrap;gap:var(--rx-s5);margin-top:var(--rx-s3)}.shot{position:relative;width:224px;height:224px;flex:none}.shot .pic{height:100%}.info{flex:1 1 260px}`;
@@ -63,7 +64,7 @@ export function panel(ctx: Ctx, host: HTMLElement, o: OutfitsOpts): { open(outfi
   const label = () => o.onLabel?.(list.length ? `Outfits (${list.length}${next ? "+" : ""})` : "Outfits");
 
   // ── the grid ──
-  const grid = h("div", { class: "grid wide" }), more = h("div", { class: "more" }), hint = h("span", { class: "small muted", role: "status" });
+  const grid = h("div", { class: o.compact ? "grid few" : "grid wide" }), more = h("div", { class: "more" }), hint = h("span", { class: "small muted", role: "status" });
   const lookInside = button({ label: "Search inside outfits", size: "s", onPress: () => { void searchInside(); } });
   const find = searchField({ label: "Search outfits", placeholder: "Name or item", onSearch: (q) => { query = q; draw(); } });
   const all = h("div", null, o.compact ? null : h("div", { class: "bar" }, find.el, lookInside.el, hint), grid, more);
@@ -71,7 +72,7 @@ export function panel(ctx: Ctx, host: HTMLElement, o: OutfitsOpts): { open(outfi
   function cardOf(x: OutfitRef): HTMLElement {
     let c = cards.get(x.id);
     if (!c) {
-      const body = [picture(ctx, "users/outfits", x.id), h("span", { class: "name" }, x.name), o.compact ? null : h("span", { class: "small muted meta" })];
+      const body = [picture(ctx, "users/outfits", x.id, "150x150", "", o.compact), h("span", { class: "name" }, x.name), o.compact ? null : h("span", { class: "small muted meta" })];
       if (o.compact) c = h("a", { class: "tile", title: x.name, href: `/users/${o.userId}/profile#rx-outfit-${x.id}` }, body);
       else { c = h("button", { type: "button", class: "tile", title: x.name, "data-id": x.id }, body); c.addEventListener("click", () => show(x.id, x.name, c)); }
       cards.set(x.id, c);
