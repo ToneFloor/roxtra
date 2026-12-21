@@ -77,7 +77,7 @@ export function parsePrice(s: string): number | null {
 /** What the item is on offer for: the lowest of sale and resale. */
 export const listedPrice = (d: ItemDetails): number | null => (num(d.lowestPrice) ? d.lowestPrice : num(d.price) ? d.price : null);
 /** null: off sale. */
-export const currentPrice = (d: ItemDetails): number | null => (d.priceStatus === "Off Sale" ? null : listedPrice(d));
+export const currentPrice = (d: ItemDetails): number | null => (offSale(d) ? null : listedPrice(d));
 /** Roblox hides the price of an item you own. null: not owned, off sale, or no price. */
 export const ownedPrice = (d: ItemDetails): number | null => (!d.owned || offSale(d) ? null : listedPrice(d));
 /** The cheapest copy for sale by another player. */
