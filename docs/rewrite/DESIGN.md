@@ -35,8 +35,8 @@ Each part loads once, and only on pages with a feature that imports it. Import f
 ## Rules that keep people safe
 - `onPress` and every `on…` runs only for a real press on something the user can see. For your own elements: `if (!real(e)) return;`.
 - **Anything that spends, sends, deletes or changes the account asks `confirm`.** A normal button is not proof: a page can draw a picture over it.
-- `confirm` has its own colours and font, so no theme or page style reaches it. Its button sleeps for half a second after it opened, moved, or was covered. A press counts if the window is still visible 0.15 s later. Tests wait until it is enabled. In its body: plain text and kit parts, never `mask` the price or the name.
-- In a frame on roblox.com the page around it could fade or cover us. `confirm` then refuses the press and says so. So never put `opacity` or a `filter` on such a frame: mask inside it. Firefox can't tell us, so there this one check is missing.
+- `confirm` has its own colours and font, so no theme or page style reaches it. Its button sleeps for half a second after it opened, moved, or was covered. A press counts if the window is still visible 0.15 s later. Tests wait until it is enabled. A page that draws no frame for 0.1 s also puts it back to sleep (0.25 s on a computer that is always slow). In its body: plain text and kit parts, never `mask` the price or the name. A `mask` in there follows Streamer mode itself, not the page's `--rx-mask-*`.
+- In a frame on roblox.com the page around it could fade or cover us. `confirm` then refuses the press and says so. So never put `opacity` or a `filter` on such a frame: mask inside it. Firefox can't tell us, so there this one check is missing; there the page's own popovers close while the question is open and come back after. A frame can't see that the page zoomed it small: the script outside undoes it (`unzoom`) and tells the frame, as the Switch Accounts window does.
 - Private values go through `mask(el, "robux")`. Streamer mode then hides them, also in closed roots.
 - Everything takes a `signal` or lives in a `mount()` box. When that ends, nothing is left behind.
 

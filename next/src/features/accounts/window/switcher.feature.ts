@@ -3,7 +3,7 @@
 // frame (pages/switcher.ts), and the worker answers only that page.
 import type { Feature, Start } from "../../../core";
 import { h } from "../../../core";
-import { openDialog } from "../../../ui/window.shared";
+import { openDialog, unzoom } from "../../../ui/window.shared";
 import { tellWindow } from "../link";
 import { gate } from "./gate";
 
@@ -28,10 +28,18 @@ function open(back: HTMLElement | null, closed: () => void): () => void {
   win.root.host.id = ID;
   shut = win.close;
   let loads = 0;
+  // Every frame: the page can zoom our window to nothing, and the frame inside can't see that. So we undo it and tell the frame how it stands; the
+  // secret comes along, so the page can't say it for us. Addressed to our page: Roblox's scripts never see it.
+  const beat = () => {
+    if (off.signal.aborted) return;
+    requestAnimationFrame(beat);
+    const full = !unzoom(win.root.host, frame) && frame.getBoundingClientRect().width > 0.9 * Math.min(400, innerWidth - 24);
+    if (loads) frame.contentWindow?.postMessage({ rxAcct: 1, token, full }, origin);
+  };
+  beat();
   frame.addEventListener("load", () => {
     if (!frame.getAttribute("src")) return; // the empty frame
     if (loads++) return win.close(); // something else was loaded into it, or the page moved the window
-    frame.contentWindow?.postMessage({ rxAcct: 1, token }, origin); // addressed to our page: Roblox's scripts never see it
     frame.focus();
   }, o);
   addEventListener("message", (e) => { if (e.source === frame.contentWindow && e.origin === origin && e.data?.rxAcct === 1 && e.data.close === true) win.close(); }, o);
