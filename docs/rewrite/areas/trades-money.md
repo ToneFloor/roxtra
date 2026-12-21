@@ -313,6 +313,7 @@ Quirk for every host: `Retry-After` is often unreadable from the page. The old r
 - `item/`: `valueCard.ts`, `plusPrice.ts`.
 - `page/`: `balance.ts`, `moneyTip.ts`, `bonusBanner.css`.
 - `completion/`: `scan.ts`, `view.ts`.
+- `public.ts`: the only file other areas may import. Typed, small, runs nothing on import; the heavy parts load on demand.
 
 Rules that shape it:
 - **One money core.** Any amount that cannot be read makes the result "unknown". No caller can turn that into 0.
@@ -346,9 +347,11 @@ Main-thread savings:
 - Only visible rows and cards exist in the page.
 - The shared page observer replaces the polls and rescans.
 - The balance refreshes on tab focus, after a purchase event, and when Roblox changes its text. No timer.
-- Rolimons: a stored table is served at once, then refreshed behind it. Same 10-minute and 30-minute limits.
+- Rolimons: the table is read and checked in the worker, with a time limit and a size limit (plan decision 8). A stored table is served at once, then refreshed behind it. Same 10-minute and 30-minute limits.
 
 ### Fixes that change behaviour
+
+Each fixes a bug from section 4 (plan decision 6). Problem 17, the chart's date, is noted and left as it is.
 
 - Risk uses current sales. The item id it needs is in the catalog details the old code already reads, so no extra call type is needed. Sales older than 30 days mean "Not enough sales data", never "Low Risk".
 - Live rules wait until the chosen basis is loaded. If Rolimons is down, live decline is off and says why. Notes show in the confirm.
@@ -373,7 +376,7 @@ All motion comes from `next/src/ui/motion`: transform and opacity, 120 to 320 ms
 - **Spending:** two tiles (spent, earned) for the chosen type, chart, list. Totals, private servers and pending are tabs. Bars grow from the base when the range changes.
 - **Revenue:** one headline number with the change from the period before, chart, then tabs for categories and best sellers. A wait updates one line, not the view.
 - **Pending estimate:** one range in large type; "How this is worked out" behind "?".
-- **Inventory panel:** grid with search and sort on top. Skeleton to cards by fade. Sorting moves the cards. Hiding an item shrinks it, with Undo.
+- **Inventory panel:** grid with search and sort on top. Skeleton to cards by fade. Sorting moves the cards. Hiding an item shrinks it.
 - **Limiteds card:** three numbers, five items. Hidden without a jump if private.
 - **Item value card:** value first; demand and trend as words with a small meter; the chart below with a 30/90/180 switch that redraws in place.
 - **Plus line:** small text under the price. **Money tip:** a tooltip, also on keyboard focus.
@@ -386,10 +389,11 @@ All motion comes from `next/src/ui/motion`: transform and opacity, 120 to 320 ms
 
 - Request layer: dedupe, batches (users 100, catalog details 120, thumbnails), cache per account, pause in hidden tabs, cancel on close.
 - `retryAfter` as a number **or unknown**. Never invented.
+- Cancel on leaving a view must also stop retries and countdowns (plan decision 9). A decline already sent is not cancelled; the rest of the batch is.
 - Writes tied to an account: the call fails if the signed-in user is not the expected one.
 - A fresh "who is signed in" that skips every cache.
 - One guard for account clicks: real click, button visible, on top, at rest.
-- Storage per account with an atomic "read, change, write" that works across tabs, and an error when the read failed.
+- Per-account storage with the locked "read, change, write" helper (plan decision 2), and an error when the read failed. It must also fit objects, not only lists: rules, log and judged ids share one key.
 - A lazy loader tied to settings and page address; the shared page observer; near-screen loading.
 - Worker messages with sender checks and a rate limit. Streamer-mode state. An event after a purchase.
 - One call for catalog details that other areas share (Plus, risk, resale, prices).
@@ -397,13 +401,13 @@ All motion comes from `next/src/ui/motion`: transform and opacity, 120 to 320 ms
 ### From ui
 
 - Side panel and dialog; a confirm dialog built on the click guard.
-- Tabs, segmented switch, search field, select, checkbox, button, chip, tooltip, toast with Undo.
+- Tabs, segmented switch, search field, select, checkbox, button, chip, tooltip, toast.
 - A list and a grid that render only what is visible, with animated add, remove and reorder.
 - Rolling number, skeleton, progress bar, two-part bar, meter.
 - One chart: line, bars, axis, hover readout, keyboard steps.
 - Empty state with artwork (`empty-trades.svg` moves there or stays with us).
 
-### What others use from us
+### What others use from us, through `public.ts`
 
 - Plus maths: game store, buying, copy outfit. Rolimons client: profile, MCP. After-fee maths: item page.
 - CSV safety and day keys: community and creator pages. **Suggest moving both to core.**
