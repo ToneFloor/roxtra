@@ -3,7 +3,7 @@
 // (filter + sort of the Friends grid, export/merge of the per-account friend data). Every block has a case that fails if the logic is wrong.
 import assert from "node:assert/strict";
 import { load } from "../kit.mjs";
-const T = await load("", { code: "export * from \"./features/home-friends/data/cats.ts\";export * from \"./features/home-friends/data/tags.ts\";" });
+const T = await load("", { code: "export * from \"./features/home-friends/data/cats.ts\";export * from \"./features/home-friends/data/tagrules.shared.ts\";" });
 const F = await load("", { code: "export * from \"./features/home-friends/friends/plan.ts\";export * from \"./features/home-friends/data/friendData.ts\";export * from \"./features/home-friends/data/pins.ts\";" });
 
 // ── Title sanitising ──
