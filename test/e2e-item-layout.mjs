@@ -89,6 +89,14 @@ await section("a late history, then the whole card", async () => {
   check(await card.evaluate((e) => { const all = [...e.shadowRoot.querySelectorAll("section > div b")].filter((x) => x.checkVisibility()); return all.length > 0 && all.every((x) => x.offsetHeight < 40); }), "row labels stay on one line");
   check(await card.evaluate((e) => e.scrollWidth <= e.clientWidth && e.getBoundingClientRect().right <= innerWidth), "it fits 320px");
 });
+await section("how old the Rolimons values are", async () => {
+  const { page, value } = await open(); await value.waitFor(); check(await soon(async () => (await b.stored("rx.rol.meta"))?.fetchedAt > 0, 5000), "the time of the download is saved");
+  const before = downloads;
+  await b.worker.evaluate(async () => { const k = "rx.rol.meta", at = Date.now() - 190_000; await chrome.storage.local.set({ [k]: { ...(await chrome.storage.local.get(k))[k], fetchedAt: at, lastAttempt: at } }); });
+  await page.reload(); await value.waitFor(); const said = () => words(page, "[data-rx-value]");
+  check(await soon(async () => /Values from Rolimons ?, updated 3 min ago/.test(await said()), 8000), "Values from Rolimons, updated 3 min ago", await said());
+  check(downloads === before, "values of 3 minutes ago are not downloaded again", downloads - before);
+});
 await section("typing while the history is late", async () => {
   const t = await open({}, { late: HISTORY });
   await t.input.fill("500"); t.release();
