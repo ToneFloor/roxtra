@@ -3,7 +3,7 @@ import { isObj } from "../lists/clean";
 import { DAY, noteId, plain, posInt, rowsOf, type Note } from "./model";
 
 export const LIMIT = 25, MAX_PENDING = 100, MAX_TRIES = 6;
-/** `tries`: how often its result could not be read. */
+/** `tries`: it is over, and this often its result could not be read. */
 export type Pending = { id: number; dir: "in" | "out"; name: string; tries?: number };
 /** `cut`: the inbound list was longer than one page when it was read last. 0.8.0 did not store it. */
 export type TradeState = { ready: boolean; inCount: number; outCount: number; pending: Pending[]; wake: number; cut?: boolean };
@@ -33,14 +33,14 @@ export function needsReconcile(s: TradeState, inCount: number | null, outCount: 
 }
 
 /** With a cut-off list, a trade that is not in it says nothing: it may only be further down.
- *  - older than the oldest row shown: not gone, just out of sight (`kept`)
+ *  - older than the oldest row shown: not gone, just out of sight (`kept`), unless we know it is over
  *  - older than the newest one we knew: it moved up into sight, so it is not new */
 export function diffTrades(prev: TradeState, current: readonly Pending[], cut: { in?: boolean; out?: boolean } = {}): { added: Pending[]; gone: Pending[]; kept?: Pending[] } {
   if (!prev.ready) return { added: [], gone: [] };
   const now = new Set(current.map((p) => p.id)), had = new Set(prev.pending.map((p) => p.id));
   const oldest = (dir: Pending["dir"]) => Math.min(...current.filter((p) => p.dir === dir).map((p) => p.id));
   const newest = prev.cut ? Math.max(0, ...prev.pending.filter((p) => p.dir === "in").map((p) => p.id)) : 0;
-  const missing = prev.pending.filter((p) => !now.has(p.id)), below = (p: Pending) => !!cut[p.dir] && p.id < oldest(p.dir);
+  const missing = prev.pending.filter((p) => !now.has(p.id)), below = (p: Pending) => !!cut[p.dir] && p.tries === undefined && p.id < oldest(p.dir);
   return { added: current.filter((p) => p.dir === "in" && !had.has(p.id) && p.id > newest), gone: missing.filter((p) => !below(p)), kept: missing.filter(below) };
 }
 
