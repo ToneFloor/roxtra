@@ -43,7 +43,10 @@ try {
   await step("the panel closes with its tab", async () => {
     await page.evaluate(() => { location.hash = "#!/friends"; });
     await page.locator("#rx-fc-bar").waitFor(); await page.waitForTimeout(600);
-    assert.deepEqual([await page.getByRole("dialog", { name: "Friend requests" }).count(), await page.locator(".rx-rq-sent").count()], [0, 0], "the panel closes with its tab");
+    const left = page.getByRole("dialog", { name: "Friend requests" }), n = await left.count();
+    // still there: `inert` means it was told to close and its fade never ended, a button that is still there means the change of tab was not noticed
+    const why = n ? `inert ${await left.first().evaluate((d) => d.inert)}, button ${await page.locator("#rx-friends").count()}, hidden page ${await page.evaluate(() => document.hidden)}` : "";
+    assert.deepEqual([n, await page.locator(".rx-rq-sent").count()], [0, 0], `the panel closes with its tab. ${why}`);
     assert.equal(log.some((l) => /^POST/.test(l)), false, "reads only");
     assert.deepEqual(wrong(b), []);
   });
