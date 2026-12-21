@@ -43,6 +43,7 @@ assert.equal(m.listedPrice({ lowestPrice: 1584, price: 7 }), 1584);
 assert.equal(m.listedPrice({ price: 7 }), 7);
 assert.equal(m.listedPrice({}), null);
 assert.equal(m.currentPrice({ price: 7, priceStatus: "Off Sale" }), null);
+assert.equal(m.currentPrice({ price: 50, isOffSale: true }), null, "off sale, said the other way: the history must not keep a price");
 
 // inventory lookup + merge (second scan fills the field the first lacked)
 const inv = [{ itemId: 1, acquisitionTime: "2020-01-01T00:00:00Z" }, { itemId: 2, lastEquipTime: "2021-02-02T00:00:00Z" }];
