@@ -187,6 +187,12 @@ const lazy = {
   "content/messages-ui": "src/content/messages.ts", // clean messages view on /my/messages, imported by pages/misc.ts while messages.view is on
   "content/profilemore-ui": "src/content/profileMore.ts", // social links, Follows you, ID verification, community roles on profiles (RoValra ports), imported by pages/profile.ts
   "content/gametools-ui": "src/content/gameTools.ts", // ALT text, free badge quota, server restart/shutdown on game pages (RoValra ports), imported by pages/game.ts
+  "content/sitemisc": "src/content/sitemisc.ts", // site-wide extras (scrollbar, favicon, Google font, background, login notice, verified badge...), imported by global.ts
+  "content/thumb-main": "src/content/thumbMain.ts", // PAGE world, added by sitemisc only while headshot backgrounds / profile frames are off
+  "content/richlinks": "src/content/richLinks.ts", // pill links in descriptions, imported by sitemisc
+  "content/presence-ui": "src/content/presenceUi.ts", // appear offline / in Studio (default OFF, asks first), imported by sitemisc
+  "content/accountmisc": "src/content/accountMisc.ts", // /my/account rows + theme switcher, imported by pages/account.ts
+  "content/friendarrows": "src/content/friendArrows.ts", // app-style friends row, imported by pages/home.ts
   "content/privateserver-ui": "src/content/privateServer.ts", // private server overview on /private-server/configure, imported by pages/misc.ts while servers.privatePage is on
 };
 // Stylesheets pulled in with @import only while their setting is on (web_accessible, never in a manifest injection):

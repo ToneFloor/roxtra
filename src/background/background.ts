@@ -59,3 +59,4 @@ import "./contextmenu";
 import "./mcp";
 import "./updates";
 import "./avatarFetch"; // the ROXTRA Avatar Editor page's Roblox API calls (avatar.studio)
+import "./presenceRule"; // "Appear offline" block rule

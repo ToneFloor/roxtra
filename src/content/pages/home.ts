@@ -14,3 +14,5 @@ lazyWhen("content/motd-ui.js", (s) => s["home.greeting"] === true, true);
 lazyWhen("content/homelayout.js", () => true);
 // Games you develop + Edit in Studio, friends order / pinned row / wheel, Home title and width (RoGold ports): content/homeplus.js (homePlus.ts).
 lazyWhen("content/homeplus.js", (s) => !!(s["home.develop"] || s["home.friendsOrder"] || s["home.pinnedRow"] || s["home.friendsWheel"] || s["home.hideTitle"] || s["home.width"]), true);
+// App-style arrows on the friends row (off by default): content/friendarrows.js.
+lazyWhen("content/friendarrows.js", (s) => s["home.friendsArrows"] === true, true);

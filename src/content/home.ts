@@ -372,7 +372,7 @@ function buildContinueTile(tpl: HTMLElement, g: CGame, icon: string | undefined,
   return c;
 }
 
-async function runContinue(my: number, s: Settings, found: NonNullable<ReturnType<typeof findContinue>>): Promise<void> {
+async function runContinue(my: number, s: Settings, found: NonNullable<ReturnType<typeof findContinue>>, fresh?: CGame[]): Promise<void> {
   const row = rowGames(found.tiles);
   if (!row) return;
   const accurate = s["home.continueAccurate"] === true, wantPriv = s["home.continuePrivate"] === true;
@@ -380,7 +380,7 @@ async function runContinue(my: number, s: Settings, found: NonNullable<ReturnTyp
   const uid = wantPriv ? await userId() : null; // playtime is stored per account: only the signed-in account's own days count
   if (uid) await migratePlaytime(chrome.storage.local, uid, Date.now()).catch(() => false);
   const [recent, days] = await Promise.all([
-    accurate ? rbx<unknown>(`${LANDING_URL}?sessionId=${SESSION}`, { private: true, ttl: 300_000, retry429: false }).then(parseRecentlyVisited, () => null) : null,
+    accurate ? fresh ?? rbx<unknown>(`${LANDING_URL}?sessionId=${SESSION}`, { private: true, ttl: 300_000, retry429: false }).then(parseRecentlyVisited, () => null) : null,
     wantPriv && uid ? chrome.storage.local.get(monthKeysBack(today, 31, uid)).then((st) => mergeMonths(st, uid), () => ({})) : null,
   ]);
   if (my !== gen) return;
@@ -421,6 +421,29 @@ async function startContinue(my: number, s: Settings, home: HTMLElement): Promis
   const found = await waitContinue(my, home);
   if (!found || my !== gen) return;
   undo.push(whenVisible(found.head, () => { void runContinue(my, s, found).catch(() => {}); }));
+  if (s["home.continueAccurate"] === true && s["home.continueRefresh"] === true) watchReturn(my, s);
+}
+
+// Refresh after playing (RoValra GPL-3.0 content/features/home/accurateContinue.js@4c2206d): coming back to the tab reads
+// recently-visited again (once a minute at most) and redoes the row only if the order changed.
+function watchReturn(my: number, s: Settings): void {
+  let at = Date.now(), seen = "";
+  const back = async () => {
+    if (document.hidden || my !== gen || Date.now() - at < 60_000) return;
+    at = Date.now();
+    const recent = await rbx<unknown>(`${LANDING_URL}?sessionId=${SESSION}`, { private: true, ttl: 300_000, fresh: true, retry429: false }).then(parseRecentlyVisited, () => null);
+    const next = recent?.map((g) => g.universeId).join() ?? "";
+    if (my !== gen || !next || next === seen) return;
+    seen = next;
+    document.querySelectorAll("[data-rx-cont]").forEach((n) => n.remove());
+    document.querySelectorAll(".rx-cont-hide").forEach((n) => n.classList.remove("rx-cont-hide"));
+    const found = findContinue();
+    for (const tile of found?.tiles ?? []) { const wrap = orderTarget(tile.closest<HTMLElement>(GITEM) ?? tile, GTILE); wrap?.style.removeProperty("order"); }
+    if (found) await runContinue(my, s, found, recent!).catch(() => {});
+  };
+  document.addEventListener("visibilitychange", back);
+  addEventListener("focus", back);
+  undo.push(() => { document.removeEventListener("visibilitychange", back); removeEventListener("focus", back); });
 }
 
 // ── quick privacy (STATE-CHANGING) ───────────────────────────────────────────

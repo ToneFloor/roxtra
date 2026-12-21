@@ -247,7 +247,7 @@ export async function mountSettingsUi(container: HTMLElement, opts: {
         cleanups.push(() => clearTimeout(t));
         const error = h("div", { role: "alert", hidden: true }, "Draft not saved. ",
           h("button", { type: "button", onclick: (e: Event) => { if (real(e) && !ta.disabled) void flush(); } }, "Try again"));
-        const ta = h("textarea", { spellcheck: false, placeholder: o.id === "adv.customCss" ? "/* your css */" : "One per line, e.g. {time}, {name}! Ready to play?", "aria-labelledby": labelId,
+        const ta = h("textarea", { spellcheck: false, placeholder: o.id === "adv.customCss" ? "/* your css */" : o.id === "home.greetingMine" ? "One per line, e.g. {time}, {name}! Ready to play?" : "", "aria-labelledby": labelId,
           oninput: (e: Event) => {
             if (!real(e)) return;
             if (undoExpected && Object.hasOwn(undoExpected, o.id)) dismissToast();
