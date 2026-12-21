@@ -18,7 +18,7 @@ import { copy, plain } from "../game/card";
 import { privateJoinUrl, rows } from "../game/model.shared";
 import { changeSaved, readSaved, SAVED, watchSaved, type ServerStore } from "../game/store.shared";
 import { join } from "../public";
-import { canRegenerate, normalizeVipDetails, renewalText, safeInviteLink, type VipDetails } from "./details";
+import { canRegenerate, renewalText, safeInviteLink, seenServer, type VipDetails } from "./details";
 import { change } from "./io";
 import { psUrl, type Change, type Ps } from "./model";
 import { addLink, arrangePrivate, linksFor, LINK_CAP, normalizePrivate, normalizePrivateRows, openPrivate, PRIVATE_CAP, removeLink, toggleHide, togglePin, type PrivateState, type PrivRow, type SavedLink } from "./saved";
@@ -56,13 +56,7 @@ export function block(ctx: Ctx, store: ServerStore): HTMLElement {
 
   // ── your own servers: one more request each, when the row comes on screen ──
   async function ask(r: PrivRow, fresh = false): Promise<Mine | null> {
-    const got = await read(ctx, psUrl(Number(r.id)), { private: true, retry: false, ...(fresh ? { fresh: true } : {}), parse: (raw): Mine | null => {
-      const d = normalizeVipDetails(raw), o = raw as { id?: unknown; name?: unknown; subscription?: { canRenew?: unknown } } | null;
-      if (!d || String(o?.id) !== r.id) return null;
-      return { d, ps: { id: Number(r.id), name: typeof o?.name === "string" ? o.name : r.name, active: d.active === true, link: d.link, joinCode: "", game: { id: 0, name: document.querySelector(".game-title-container h1")?.textContent?.trim() ?? "", rootPlaceId: placeId },
-        sub: { active: d.renews === true, expired: d.expired, expirationDate: d.expiresAt ? new Date(d.expiresAt).toISOString() : "", price: d.price ?? 0, canRenew: false, insufficient: false, priceChanged: false }, friendsAllowed: d.friendsAllowed === true, users: [] } };
-    } });
-    return got;
+    return await read(ctx, psUrl(Number(r.id)), { private: true, retry: false, ...(fresh ? { fresh: true } : {}), parse: (raw) => seenServer(raw, r.id) });
   }
   const load = async (r: PrivRow, fresh = false) => { try { details.set(r.id, await ask(r, fresh)); } catch { if (!details.get(r.id)) details.set(r.id, null); } if (!ctx.signal.aborted) cards.get(r.id)?.draw(); };
   /** Rejects when it did not happen, so a tick flips back by itself. */
