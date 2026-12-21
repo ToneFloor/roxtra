@@ -8,11 +8,11 @@ await run("buy", {}, async (b, check) => {
   const p = await open(), asked = []; p.on("request", (r) => asked.push(r.url()));
   await cell(p, 0).hover(); await buy(p, 0).waitFor();
   check("a hover asks nothing about money", !asked.some((u) => /currency|is-owned|economy/.test(u)), asked);
-  await buy(p, 0).evaluate((e) => { e.click(); e.dispatchEvent(new MouseEvent("click", { bubbles: true })); }); await still(600);
+  await buy(p, 0).evaluate((e) => { e.click(); e.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })); }); await still(600);
   check("a scripted press does nothing", await dialog(p).count() === 0 && w.sent.length === 0);
 
   await buy(p, 0).click(); await dialog(p).waitFor();
-  const words = (await dialog(p).innerText()).replace(/\s+/g, " ");
+  let words = ""; await until("the balance after", async () => (words = (await dialog(p).innerText()).replace(/\s+/g, " ")).includes("945")); // it rolls there from 1,000
   check("the confirm: name, seller, price, balance, balance after", ["Groove", "Maker", "55", "1,000", "945"].every((x) => words.includes(x)), words);
   check("Cancel has the focus", await p.evaluate(() => { let a = document.activeElement; while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement; return a?.textContent; }) === "Cancel");
   await dialog(p).getByRole("button", { name: "Buy for" }).evaluate((e) => e.click()); await still(400);
@@ -43,7 +43,8 @@ await run("buy", {}, async (b, check) => {
   const key = w.sent[0].idempotencyKey, jobs = Object.values(await stored(b, "mcp.jobs")).filter((j) => j.state === "unknown");
   check("it stays on record", jobs.length === 1 && jobs[0].ids.target === "Asset:6", jobs);
   w.buy = world().buy;
-  for (const [how, q] of [["after a reload", (await p.reload(), p)], ["in another tab", await open()]]) {
+  for (const [how, go] of [["after a reload", async () => { await p.reload(); return p; }], ["in another tab", open]]) {
+    const q = await go(); // one at a time: a tab behind another one waits with its requests
     await cell(q, 5).hover(); await buy(q, 5).click(); await q.getByText("Did this go through?").waitFor(); await still(300);
     check(`${how}: it asks instead of buying`, w.sent.length === 1);
     await q.getByRole("button", { name: "Check again" }).click(); await q.getByText("you don't own it").waitFor(); check(`${how}: looking again only reads`, w.sent.length === 1);
@@ -55,7 +56,7 @@ await run("buy", {}, async (b, check) => {
   }
 
   // the account changes between the confirm and the press
-  w.sent.length = 0; w.owned.clear(); await cell(p, 0).hover(); await p.reload(); await cell(p, 0).hover(); await buy(p, 0).click(); await dialog(p).getByRole("button", { name: "Buy for" }).waitFor(); w.uid = 77;
+  await p.bringToFront(); w.sent.length = 0; w.owned.clear(); await p.reload(); await cell(p, 0).hover(); await buy(p, 0).click(); await dialog(p).getByRole("button", { name: "Buy for" }).waitFor(); w.uid = 77;
   await dialog(p).getByRole("button", { name: "Buy for" }).click(); await p.getByText("account changed").first().waitFor(); check("another account: nothing is sent", w.sent.length === 0); w.uid = 10;
 
   // keyboard, and live settings
