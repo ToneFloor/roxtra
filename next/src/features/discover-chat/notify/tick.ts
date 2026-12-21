@@ -1,11 +1,10 @@
 // When the background checks run. One alarm every 5 minutes; every check has its own turn and its own pause after an error, so one that
 // fails never holds up the others. Signed out pauses all of them. Nothing is kept in memory: the worker is shut down between two alarms.
 import type { SettingId } from "../../../core";
-import type { Get } from "../../look/public.shared";
-import { ApiError } from "../net";
+import { ApiError } from "../../../core/net";
 import { isDue, K } from "./model";
 import { inbox, items, trades } from "./steps";
-import type { Job } from "./worker";
+import type { Get, Job } from "./show";
 
 export const ALARM = "rx-notify";
 const MIN = 60_000, PAUSES = [2, 4, 8, 16, 30], SIGNED_OUT = 10;
@@ -22,13 +21,8 @@ export type Status = "off" | "backoff" | "offline" | "toosoon" | "loggedout" | "
 export type Meta = { lastTrades?: number; lastItems?: number; lastMsgs?: number; backoffUntil?: number; backoffStep?: number; pause?: Partial<Record<Name, { until: number; step: number }>>; status?: Status; statusAt?: number };
 export type Deps = { now: number; online: boolean; get: Get; /** Who is signed in. null: nobody. */ user(): Promise<number | null>; ask: Job["ask"] };
 
+/** The alarm follows the settings. */
 export const wanted = (get: Get): boolean => NAMES.some((n) => get(TURNS[n].on) === true);
-/** The alarm follows the settings. Doing it twice is fine. */
-export async function setAlarm(get: Get): Promise<void> {
-  const on = wanted(get), has = !!await chrome.alarms.get(ALARM);
-  if (on && !has) await chrome.alarms.create(ALARM, { delayInMinutes: 1, periodInMinutes: 5 });
-  else if (!on && has) await chrome.alarms.clear(ALARM);
-}
 /** A check that is off forgets what it knew, for every account: switched on again it starts with a silent look, not with old news. */
 export async function forget(get: Get): Promise<void> {
   const off = (id: SettingId) => get(id) !== true, bases: string[] = [
@@ -47,7 +41,7 @@ export async function tick(d: Deps): Promise<Status> {
 }
 async function go({ now, online, get, user, ask }: Deps): Promise<Status> {
   const on = NAMES.filter((n) => get(TURNS[n].on) === true);
-  if (!on.length) { await chrome.alarms.clear(ALARM); return "off"; }
+  if (!on.length) return "off";
   const meta: Meta = { ...(await chrome.storage.local.get(K.meta))[K.meta] as Meta | undefined }, save = () => chrome.storage.local.set({ [K.meta]: meta });
   const free = (until: number | undefined) => !until || now >= until || until - now > 60 * MIN; // more than an hour away: the clock was changed
   if (!free(meta.backoffUntil)) return "backoff";

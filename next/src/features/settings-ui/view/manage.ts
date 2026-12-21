@@ -1,7 +1,10 @@
 // Manage settings: ROXTRA's pages, presets, backup, reset, about. One file in f/, loaded when it is opened; it draws with the page's own kit.
 import type * as Kit from "./kit";
 import type { FriendData } from "../friends";
-import { CSS_ID, FRIEND_KEY, importReport, MAX_FILE, planImport } from "../import";
+import { FRIEND_DATA_KEY, planImport } from "../../../core/settings/import";
+import { CSS_ID } from "../../../core/settings/rules";
+import { download } from "../../../core/format";
+import { importReport, MAX_FILE } from "../import";
 import type { Opt, Values } from "../model";
 import { presetPatch, type PresetName } from "../presets";
 import { resetPlan, type Patch, type Undo } from "../save";
@@ -9,8 +12,8 @@ import type { SettingsStore } from "../store";
 
 export type ManageEnv = {
   box: HTMLElement; signal: AbortSignal; inRoblox: boolean;
-  /** Shown here, and all there are. */
-  opts: readonly Opt[]; all: readonly Opt[];
+  /** Shown here. */
+  opts: readonly Opt[];
   store: SettingsStore; friends: FriendData; defaults: Values; values(): Values;
   apply(patch: Patch, text: string): Promise<boolean>;
   commit(patch: Patch, expected?: Patch): Promise<boolean>;
@@ -21,21 +24,21 @@ const isFile = (v: unknown): v is Record<string, unknown> => !!v && typeof v ===
 const some = (n: number) => `${n} setting${n === 1 ? "" : "s"}`;
 
 /** A file merged into this browser. Split from the drawing, so a test can run it. */
-export async function importFile(text: string, e: Pick<ManageEnv, "all" | "opts" | "inRoblox" | "values" | "commit" | "friends" | "title">): Promise<{ title: string; lines: (string | string[])[]; css: string | null } | null> {
+export async function importFile(text: string, e: Pick<ManageEnv, "opts" | "inRoblox" | "values" | "commit" | "friends" | "title">): Promise<{ title: string; lines: (string | string[])[]; css: string | null } | null> {
   let data: unknown;
   try { data = JSON.parse(text); } catch { return null; }
   if (!isFile(data)) return null;
-  const plan = planImport(e.all, data, e.values(), e.inRoblox), here = new Set(e.opts.map((o) => o.id));
-  const patch = Object.fromEntries(Object.entries(plan.apply).filter(([id]) => here.has(id)));
-  const saved = !Object.keys(patch).length || await e.commit(patch, plan.expected);
-  let friends: string | null = null;
-  if (data[FRIEND_KEY] !== undefined) {
-    const file = data[FRIEND_KEY];
-    if (!isFile(file) || file["v"] !== 1 || !isFile(file["accounts"])) friends = "The friend data in this file was not valid and was skipped.";
+  const plan = planImport(data, e.values(), e.inRoblox), here = new Set(e.opts.map((o) => o.id));
+  const patch = Object.fromEntries(Object.entries(plan.apply).filter(([id]) => here.has(id))) as Patch;
+  const saved = !Object.keys(patch).length || await e.commit(patch, plan.expected as Patch);
+  const friends: (string | string[])[] = [], file = data[FRIEND_DATA_KEY];
+  if (file !== undefined) {
+    if (!isFile(file) || file["v"] !== 1 || !isFile(file["accounts"])) friends.push("The friend data in this file was not valid and was skipped.");
     else try {
-      const n = await e.friends.merge(file);
-      friends = n ? `Friend pins, Best friends, titles and categories merged for ${n} account${n === 1 ? "" : "s"}.` : "Friend data: nothing new to add.";
-    } catch { friends = "The friend data in this file could not be saved."; }
+      const { accounts: n, left } = await e.friends.merge(file);
+      friends.push(n ? `Friend pins, Best friends, titles and categories merged for ${n} account${n === 1 ? "" : "s"}.` : "Friend data: nothing new to add.");
+      if (left.length) friends.push("These did not fit and were left out:", [...left]);
+    } catch { friends.push("The friend data in this file could not be saved."); }
   }
   return { ...importReport(plan, saved, friends, e.title, e.inRoblox), css: e.inRoblox ? null : plan.css };
 }
@@ -72,9 +75,8 @@ export function mountManage(kit: typeof Kit, e: ManageEnv): { sync(): void; abou
   const save = id("export", button({ label: "Export", onPress: async () => {
     save.set({ busy: true });
     try {
-      const friends = await e.friends.collect(), url = URL.createObjectURL(new Blob([JSON.stringify(friends ? { ...e.values(), [FRIEND_KEY]: friends } : e.values(), null, 2)], { type: "application/json" }));
-      h("a", { href: url, download: "roxtra-settings.json" }).click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const { "streamer.last": _, ...settings } = e.values(), friends = await e.friends.collect();
+      download("roxtra-settings.json", JSON.stringify(friends ? { ...settings, [FRIEND_DATA_KEY]: friends } : settings, null, 2), "application/json");
     } catch { toast({ text: "Could not read friend data. Settings were not exported.", kind: "bad" }); }
     save.set({ busy: false });
   } }));
@@ -118,7 +120,7 @@ export function mountManage(kit: typeof Kit, e: ManageEnv): { sync(): void; abou
     const cur = e.values(), plan = resetPlan(e.opts.map((o) => o.id), cur, e.defaults), last = cur["streamer.last"];
     try { await e.store.reset(); } catch { toast({ text: "Could not reset", kind: "bad" }); return; }
     const text = inRoblox ? "All settings shown here reset" : "All settings reset";
-    if (plan) e.offer(text, last === undefined ? plan : { ...plan, undo: { ...plan.undo, "streamer.last": last } }); else toast({ text });
+    if (plan) e.offer(text, last === undefined || (inRoblox && plan.undo["streamer.preset"] !== "off") ? plan : { ...plan, undo: { ...plan.undo, "streamer.last": last } }); else toast({ text });
   } }));
 
   const about = h("section", { class: "part", id: "about" }, h("h2", null, "About"),

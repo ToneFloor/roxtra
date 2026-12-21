@@ -1,0 +1,58 @@
+// A ROXTRA tab beside Roblox's own. Shared state: only one tab, ours or Roblox's, is open at a time.
+import { h, type Ctx } from "../../core";
+
+const TABS = "#horizontal-tabs", PANES = ".tab-content.rbx-tab-content";
+type Open = { close(giveBack: boolean): void };
+let current: Open | null = null;
+
+export type TabOptions = { /** The pane's id; the tab's is `tab-<id>` unless `tab` says otherwise. */ id: string; tab?: string; label: string; hash: string; /** Every time it opens. */ open(pane: HTMLElement): void; close?(): void };
+/** null when the page has no tabs. The pane is empty; fill it in `open`. */
+export async function addTab(ctx: Ctx, o: TabOptions): Promise<HTMLElement | null> {
+  const [tabs, panes] = await Promise.all([ctx.find(TABS, 20_000), ctx.find(PANES, 20_000)]);
+  const tabId = o.tab ?? `tab-${o.id}`;
+  if (!tabs || !panes || document.getElementById(tabId)) return null;
+  const li = h("li", { id: tabId, class: `rbx-tab tab-${o.id}` }, h("a", { class: "rbx-tab-heading", href: o.hash }, h("span", { class: "text-lead" }, o.label)));
+  const pane = h("div", { id: o.id, class: `tab-pane ${o.id}` });
+  ctx.style(`${TABS}{display:flex!important;flex-wrap:nowrap}${TABS}>li{flex:1 1 auto!important;width:auto!important;min-width:0;float:none!important}`);
+  ctx.place(li, { at: TABS, where: "last" });
+  ctx.place(pane, { at: PANES, where: "last" });
+
+  let theirs: Element[] = []; // Roblox's open tab and pane, to give them back
+  const active = () => [...document.querySelectorAll(`${TABS} > li.active, ${PANES} > .tab-pane.active`)];
+  const me: Open = { close(giveBack) {
+    if (current !== me) return;
+    current = null;
+    li.classList.remove("active"); pane.classList.remove("active");
+    o.close?.();
+    if (giveBack && !active().length) for (const el of theirs) if (el.isConnected) el.classList.add("active");
+  } };
+  const open = () => {
+    if (current === me) return;
+    const before = active().filter((el) => !el.id.startsWith("rx-") && !el.id.startsWith("tab-rx-"));
+    current?.close(false);
+    if (before.length) theirs = before; else theirs = [...document.querySelectorAll(`#tab-about, #about`)];
+    for (const el of active()) el.classList.remove("active");
+    current = me;
+    li.classList.add("active"); pane.classList.add("active");
+    o.open(pane);
+  };
+  const follow = () => { if (location.hash === o.hash) open(); else me.close(true); };
+
+  ctx.on(li, "click", (e) => {
+    e.preventDefault(); e.stopPropagation();
+    open();
+    if (location.hash !== o.hash) location.hash = o.hash;
+  });
+  ctx.on(document, "click", (e) => {
+    const hit = (e.target as Element | null)?.closest?.(`${TABS} > li`);
+    if (!hit || hit === li || current !== me) return;
+    me.close(false);
+    // Roblox may think its tab is still open and do nothing: open what was pressed ourselves
+    ctx.after(50, () => { if (!current && !active().length) for (const el of [hit, document.getElementById(hit.id.replace(/^tab-/, ""))]) el?.classList.add("active"); });
+  }, { capture: true });
+  ctx.url(follow);
+  ctx.undo(() => me.close(true));
+  follow();
+  ctx.after(300, () => { if (location.hash === o.hash && !li.classList.contains("active")) { current = null; open(); } }); // Roblox picks its own first tab after loading
+  return pane;
+}

@@ -426,3 +426,48 @@ No assertion is dropped or loosened. Each change gets confirmed when it happens.
 - `test/unit/gamestore.test.mjs`, `test/unit/updatedago.test.mjs`: ported.
 
 Credits: parts of this area come from RoValra (GPL-3.0) and RoGold. Rewritten files that still follow that code keep their notice.
+
+## 9. Status (phase 2)
+
+All 27 settings and the Playlist button are written. **None has been looked at in a browser yet**: Cloud runs only types, unit tests and the build.
+
+### Left out or different from section 5
+
+- Files: one small file per feature instead of the list in section 5, because core loads a file per feature. Shared parts are `*.shared.ts`.
+- Page start: about 22 KB of our own against 121 KB in 0.8.0. The target was 20 KB. The whole page starts at about 72 KB with the other areas, the limit is 91.4 KB, 0.8.0 had 182.8 KB.
+- Features at page start draw without the UI kit. So the strip's numbers change without rolling until you have pointed at the strip once, and the like bar and the line of players appear without a motion.
+- Songs and creator row: their height is reserved, but no grey cards are drawn while they load.
+- Tab order on the keyboard is Shift+Left and Shift+Right. Alt+Left is Back in the browser.
+- Subplaces: one menu for sort and direction, and one list that draws what is visible, instead of 12 at a time.
+- Creator Hub links: the permission is asked when Details opens, not on every visit (S11). All-ages still needs it at idle.
+- After a restart or shutdown without an answer, the next dialog says it may have worked. That is forgotten on a reload.
+- A purchase without any id counts once when the same row, time included, comes back on a later page. Two alike on one page count as two.
+
+### Safety
+
+- The only request that changes something is `launch-update` (server controls, off by default). It goes through core's `write()`, once, for the account that saw the dialog. The dialog names what Roblox names for the universe behind the address.
+- One other agent reviewed the spending total and the server controls. It found five things, all fixed: a repeated cursor counted as "whole history" (and could show R$ 0), a row without an id counted twice across pages, an unknown outcome drawn as a failure, and no warning before a second try.
+- Private parts: `friends` (the line and its list), `amounts` (the spent box).
+- Movable parts for `look`: the order of the tabs, the strip (`[data-rx-slot="games/overview"]`), the lines under the creator (`#rx-gx`), songs and creator row (`[data-rx-slot="games/songs"]`, `[data-rx-slot="games/studio"]`).
+- `public.ts` is what other areas import: `agoText`, `exactText`, `PLAYTIME_SPOT`. `public.shared.ts` only passes it on for `settings-ui/previews/scenes.ts` and goes when that file imports the new name.
+
+### Checks
+
+- `node --test next/test/games/*.test.mjs`. Ported tests keep their assertions unchanged.
+- For the owner's PC, never run so far, so expect some of the checks themselves to need a fix:
+  `node next/build.mjs --test`, then with `RX_OUT=dist-next-test`: `node next/test/games/overview.browser.mjs`, `tabs.browser.mjs`, `badges.browser.mjs`, `store.browser.mjs`, `servers.browser.mjs`.
+- No check at all: bot check, free badge quota, all-ages line, songs, creator row, Playlist button, small thumbnail, hover tips. The rules behind most of them have unit tests, the page part has not.
+- Old scripts: `test/e2e-gameoverview.mjs`, `e2e-gameupdated.mjs`, `e2e-rovalraports.mjs`, `e2e-gameextras.mjs`, `e2e-gamestore.mjs`, `e2e-btrextras.mjs`, `e2e-gameoverview-live.mjs`. `e2e-play-layout.mjs` is on our name (decision 33), but it tests the Play code of `servers`.
+
+### Old checks that need a change
+
+- `e2e-gameoverview`: open Details before the copy buttons. They read "Copy place ID" and "Copy universe ID". A number that has rolled holds more than its text.
+- `e2e-gameextras`: scroll to the badges before waiting for dates. The sort menu is the kit's, not a native select. Sorted badges sit in `div.rx-sorted-list > ul`. Subplaces has one sort menu and no "Load more". The friends dialog is in the kit's root.
+- `e2e-gamestore`: search, menus and cards are inside `#rx-store`'s shadow root, and the menus are the kit's. The fallback pane is `#rx-store-tools`; the tab is still `#tab-rx-store`. The coverage sentence has new words.
+
+### Needs
+
+- `core`: the kind `places/gameicons` in `thumb()`. Subplaces asks for it itself until then.
+- `ui`: `sortable` for a horizontal row that Roblox owns, by CSS order. Tab dragging uses its own events and the kit's `reorder` until then. A sparkline.
+- `settings-ui`: import `../../games/public`.
+- `servers`: put the playtime chip at `PLAYTIME_SPOT`.
