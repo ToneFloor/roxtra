@@ -295,7 +295,7 @@ Badge hiding (13) is one CSS rule. It needs no code file.
 
 `public.ts` offers: open the add-to-playlist popover, open the block list, read and change the hidden list, read playlists, attach the suggestions to the search box, find a username (banned ones too), DevForum search, change the watch list and creators, and the message and chat readers MCP uses.
 
-MV3 workers cannot use `import()`. "Only when on" in the worker means the code is there but not run, unless core splits it another way.
+"Only when on" in the worker: core's worker parts (`import("./notify/tick")`), so nobody without notifications loads the checks.
 
 ### Fixes for the wrong behaviour
 - **Lists (1, 15):** every change is a function given to core's locked update. No feature writes a list it read earlier. The friend log waits for names first, then adds its rows.
@@ -471,22 +471,23 @@ Money: nothing in this area spends Robux. Watch prices are only shown.
 
 ## 8. Status (phase 2)
 
-"Built" means: written, types and build pass, and the logic has unit tests. Nothing was tried on live Roblox. Browser checks run on the owner's PC only. Last run there (`fe7318b`): search 13 of 13, charts 5 pass 2 fail, messages 5 pass 1 fail, watch 6 pass 1 fail. The causes are fixed; the checks have not run since:
-- Product: the Filter popover dropped what was typed while it faded in (found by reading, so to be confirmed). The message actions above the list show only while they fit something ticked, so no name is there twice.
-- Checks: card links have the form Roblox uses (`placeId`), presses are aimed at the confirm window, and the item page has an answer for its details.
+"Built" means: written, types and build pass, and the logic has unit tests. Nothing was tried on live Roblox. Browser checks run on the owner's PC only. Last run there (`b98cc54`): search and watch pass, charts and messages stopped at one step each. Fixed since, not run again:
+- Product: a press on + or X went through to the card and opened the game (the kit's button style unset our `pointer-events`).
+- Product: in the messages list the tick box took the message button's style and its "current" mark.
+- Checks: they pressed rows and buttons that were still fading in, which the kit ignores on purpose. They wait now, and a step may take 10 s.
 
 ### Built: 25 of 25 features
 | # | Where |
 |---|---|
-| 1, 2, 3 | `lists/manage.ts` (window), `lists/add.ts` (popover), `lists/playlistStore.ts`, `lists/bookmarks.ts` (the one-time move) |
+| 1, 2, 3 | `lists/manage.ts` (window; deleting a playlist asks first, with Undo after), `lists/add.ts` (popover), `lists/playlistStore.ts`, `lists/bookmarks.ts` (the one-time move) |
 | 4, 5 | `charts/bar`, `charts/tools`, `charts/view.shared.ts` |
 | 6, 7 | `charts/cards`, `charts/tile`, `lists/hide.ts`, `lists/store.shared.ts` |
 | 8 | `charts/rate.ts` |
 | 9, 10, 11 | `search/suggest`, `search/friends.ts`, `search/exact.ts` |
 | 12, 13 | `chat/read`, `chat/badges` |
 | 14, 15 | `messages/reader` |
-| 16 to 19 | `notify/friends.ts`, `notify/steps.ts`. **They run only once `servers` calls `friendIds` and `friendsSeen`** (`public.ts`) from its presence check |
-| 20, 21, 22, 24, 25 | `notify/tick.ts`, `steps.ts`, `show.ts`, `worker.ts` |
+| 16 to 19 | `notify/friends.ts`, `notify/steps.ts`. `notify/rider.ts`, connected in `worker.ts` to the once-a-minute check of `servers` |
+| 20, 21, 22, 24, 25 | `worker.ts` and `notify/forget.ts` are always there. `notify/tick.ts`, with `steps.ts`, `show.ts` and the rest, is one worker part that loads once a notification is on or one of our pop-ups is clicked |
 | 23 | `notify/watch` |
 
 Also: DevForum search for Power Search (`searchDevforum`), and the Activity page's reads and changes (`readActivity`, `changeActivity`, `onActivity`).
@@ -499,7 +500,6 @@ Also: DevForum search for Power Search (`searchDevforum`), and the Activity page
 
 ### Needs
 - kit: `textField` and `searchField` silently drop what is typed while they are less than half faded in, so the field shows text nobody heard. Better: tell the caller once it is visible.
-- `servers`: call `friendIds` and `friendsSeen` once a minute with one shared presence request.
 - `settings-ui`: use `changeActivity` for every change to `rx.nt.*`, never a whole list from memory.
 - core: `viewer()` without the rest of `core/net`. A page that only wants to know whose list to read loads 10 KB of request code for it.
 - build: two features with the same file name in different folders overwrite each other without an error (it happened here with `charts/view` and `messages/view`).
@@ -509,17 +509,21 @@ Unit tests, on purpose:
 - Saved data that can't be read is an error. It used to read as empty (decision 16).
 - Search answers that are no answer are an error, not "nothing found" (decision 40). Same for DevForum.
 - One background check that fails no longer pauses the others. Signed out still pauses all.
-- The 5-minute alarm follows the settings alone, not whether the watch list is empty. Its first run is after 5 minutes, not 1 (core's `setAlarm`).
+- The first run of the 5-minute alarm is after 5 minutes, not 1 (core's `setAlarm`). As before, there is no alarm while only item alerts are on and nothing is watched.
 - `migrateBookmarks` with nothing to move plans no write.
 - The bookmark race test checks core's locked update instead of the old retry loop.
 - Not ported: events and calendar (dead code), Catalog makers (catalog-buying), playtime, CSRF and login cookie (servers, core), the message limiter (core).
 
-Old browser scripts:
-- `e2e-discover`, `e2e-discover-sdui`: ids are gone (`#rx-dc-*`); use roles and names in the test build. Minimum players, minimum rating and the name filter are in the Filter popover. + and X appear on the card that is pointed at or focused, not on every card.
-- `e2e-navsuggest`: rows are `[role=option]` inside the kit's box. The picked row is read out by a status line, because Roblox's field can't point into our box. The Power Search row is the last one, also when nothing was found.
-- `e2e-messages`: a row is a button; the ticked count is in the action's label ("Archive (2)").
-- `e2e-notify`: the Watch button is a switch, and the price saves on Enter or when the field is left.
+Old browser scripts (rewritten to the new pages, **not run yet**). Everything not listed proves the same as before:
+- All: confirm windows are the kit's, not the browser's. Where 0.8.0 removed something at once, the script now also proves that it asks first.
+- `e2e-discover`, `e2e-discover-sdui`: + and X exist only on the card that is pointed at or focused, not on every card (section 5). Minimum players, minimum rating and the name filter are in the Filter popover, the direction is in the Sort menu. A new sort starts in its own direction. "Lazy" is counted on the like tooltips, because cards no longer carry a mark of ours. Deleting a playlist: Cancel is tested too.
+- `e2e-navsuggest`: `aria-activedescendant` became a status line that reads out the picked row, because Roblox's field can't point into our closed box. Friend name lookups are counted by the friends in them, so another feature's lookup does not count.
+- `e2e-messages`: the actions above the list appear only while they fit something ticked, with the number they change ("Archive (2)"), so the check ticks first. New: nothing is asked while the view is folded.
+- `e2e-notify`, background: "who is signed in" comes from one real check with a mocked Roblox, not from a hook. The manifest no longer has a script per page, so eight pages are opened to prove that the Watch code loads only on item and bundle pages.
+- `e2e-notify`, Activity page: five tabs, and the log draws only the rows in view, so the script scrolls through all 60. "Stop watching" and "Remove" ask first. Names come from Roblox's name lookup, because its friends list has empty names now.
+- `e2e-notify`, Watch row: the button is a switch, and the price saves on Enter or when the field is left.
 
+Other:
 - Chat: a repeated cursor no longer counts as "all looked at", and at the page limit the button says "only the newest checked".
 
 ### Review
@@ -527,7 +531,7 @@ One other agent read the saved-data, account and worker code once and found six 
 
 ### Browser checks to run on the owner's PC
 `node next/build.mjs --test`, then with `RX_OUT=dist-next-test`: `node next/test/discover-chat/{charts,search,messages,watch}.browser.mjs`. They were written without being run, so a first failure may be the script.
-Old ones that cover this area: `e2e-discover`, `e2e-discover-sdui`, `e2e-navsuggest`, `e2e-messages`, `e2e-notify`; partly `e2e-tiles`, `e2e-gameextras`, `e2e-dock`, `e2e-servers`, `e2e-inventory`.
+Old ones of this area, with the same `RX_OUT`: `e2e-discover` (live public pages), `e2e-discover-sdui`, `e2e-navsuggest`, `e2e-messages`, `e2e-notify`. Not run yet either. Partly this area: `e2e-tiles`, `e2e-gameextras`, `e2e-dock`, `e2e-servers`, `e2e-inventory`.
 
 ### Private parts (streamer mode)
 Friend rows in the suggestions: `friends`. Messages list and text: `chat`. Playlists window: `roxtra`. Pop-ups: friend, message and trade pop-ups lose name, game and text; item pop-ups stay.

@@ -36,6 +36,8 @@ const CSS = `
 .inline{border:1px solid var(--rx-line);border-radius:var(--rx-r3);padding:16px;margin-top:16px}.stack{display:grid;gap:12px;justify-items:start}
 ${VALUES_CSS}`;
 
+/** A favorite was removed: for the next minute kept pages may still list it, so they are asked again. */
+let removedAt = -Infinity;
 const list_ = (v: unknown): { rows: unknown[]; next: string | null } => {
   const a = v as { data?: unknown; nextPageCursor?: unknown } | null;
   if (!Array.isArray(a?.data)) throw new Error("Not a list of items");
@@ -128,7 +130,7 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
     const mine = run;
     busy = true; error = ""; draw();
     try {
-      const url = requestUrl(mode, uid, cat, cursor, serverOrder(sort)), p = await read(view, url, { private: true, maxAge: 60_000, retry: false, parse: list_ });
+      const url = requestUrl(mode, uid, cat, cursor, serverOrder(sort)), p = await read(view, url, { private: true, maxAge: 60_000, retry: false, fresh: !inv && Date.now() - removedAt < 60_000, parse: list_ });
       if (mine !== run) return;
       const fresh = (inv ? normaliseInventory(p.rows as RawInv[], cat.id === 0, rows.size) : normaliseFavorites(p.rows as RawFav[], rows.size)).filter((r) => !rows.has(r.key));
       for (const r of fresh) rows.set(r.key, r);
@@ -198,6 +200,7 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
     try {
       if (!await confirm({ title: "Remove this favorite?", body: [h("p", null, h("b", null, r.name)), h("p", null, "It is removed from your favorites on Roblox. You can add it again on its page.")], confirm: "Remove", danger: true }) || life.signal.aborted) return;
       const o = await write(view, unfavoriteUrl(uid, r.assetId), { as, method: "DELETE" });
+      removedAt = Date.now();
       if (o.state === "done" || (o.state === "refused" && o.status === 409)) { rows.delete(r.key); note = `Removed ${r.name}.`; } // 409: it was no favorite any more
       else note = o.state === "unknown" ? `Roblox did not answer, so ${r.name} may be removed. Reload before you try again.` : o.why === "account" || o.why === "unchecked" ? "Could not confirm that you are still signed in to the same account. Nothing was changed." : o.why === "rate" ? "Roblox is limiting requests. Nothing was changed. Try again in a minute." : "Roblox refused. Nothing was changed.";
     } finally { removing = false; }

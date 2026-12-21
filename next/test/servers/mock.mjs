@@ -55,3 +55,13 @@ export function checker() {
   const check = (name, ok, more = "") => { if (!ok) bad++; console.log(`${ok ? "PASS" : "FAIL"}  ${name}${ok || !more ? "" : `  (${typeof more === "string" ? more : JSON.stringify(more)})`}`); };
   return { check, end: () => { process.exitCode = bad ? 1 : 0; console.log(bad ? `${bad} FAILED` : "all passed"); } };
 }
+/** The newest answer of `read`, as soon as `ok` likes it, else the one after `ms`: a busy computer gets time, a wrong answer still fails. */
+export async function soon(read, ok, ms = 5000) {
+  for (const stop = Date.now() + ms; ; await new Promise((r) => setTimeout(r, 40))) { const got = await read(); if (ok(got) || Date.now() > stop) return got; }
+}
+/** Click once it has faded in: the kit takes no press on something you can hardly see yet, and a script is faster than any hand. */
+export async function press(loc) {
+  await loc.waitFor();
+  await soon(() => loc.evaluate((el) => { let o = 1; for (let e = el; e; e = e.assignedSlot ?? e.parentElement ?? e.getRootNode().host) o *= Number(getComputedStyle(e).opacity); return o; }), (o) => o > 0.99);
+  await loc.click();
+}

@@ -29,16 +29,16 @@ await run("pages", {}, async (b, check) => {
   await b.set({ "games.paidPrice": false }); await until("tags go", async () => await c.locator(".rx-paid").count() === 0); check("off, live", true); await c.close();
 
   // ── an item Roblox hides ──
-  const h = await b.page("/catalog/1028604/x", doc("Page not found", `<div id="content"><div class="request-error-page-content"><h3>Page Not found</h3></div></div>`), { ...all,
+  const h = await b.page("/catalog/1028604/x", doc("Page not found", `<div id="content"><div class="request-error-page-content"><h3>Page Not found</h3></div></div>`), { // the first route that fits answers: these stand before the general ones
     "https://economy.roblox.com/v2/assets/1028604/details": { AssetId: 1028604, Name: "BaseballCap", Description: "", AssetTypeId: 4, IsForSale: false, Creator: { CreatorTargetId: 1, CreatorType: "User", Name: "Roblox" }, Created: "2007-05-30T00:00:00Z", Updated: "2007-05-30T00:00:00Z" },
-    "https://thumbnails.roblox.com/v1/assets*": { data: [{ targetId: 1028604, state: "Blocked", imageUrl: "" }] } });
+    "https://thumbnails.roblox.com/v1/assets*": { data: [{ targetId: 1028604, state: "Blocked", imageUrl: "" }] }, ...all });
   await h.locator("#rx-hidden").waitFor(); const said = (await h.locator("#rx-hidden").innerText()).replace(/\s+/g, " ");
   check("hidden item: name, maker, type, not for sale", ["BaseballCap", "Roblox", "Mesh", "Not for sale"].every((x) => said.includes(x)), said); await h.close();
 
   // ── a game Roblox closes ──
-  const g = await b.page("/games/134/x", doc("Unavailable", `<div id="game-detail-meta-data" data-place-id="134" data-universe-id="77"></div><div id="game-details-unavailable-container" style="padding:60px"><div class="flex flex-col items-center"><p>Content not accessible</p></div></div>`), { ...all,
+  const g = await b.page("/games/134/x", doc("Unavailable", `<div id="game-detail-meta-data" data-place-id="134" data-universe-id="77"></div><div id="game-details-unavailable-container" style="padding:60px"><div class="flex flex-col items-center"><p>Content not accessible</p></div></div>`), {
     "https://games.roblox.com/v1/games?universeIds=77": { data: [{ id: 77, rootPlaceId: 0, name: "[TITLE UNAVAILABLE]", creator: { id: 0, name: "[UNKNOWN]" } }] }, "https://games.roblox.com/v1/games/multiget-playability-status*": [{ universeId: 77, isPlayable: false, playabilityStatus: "GameUnapproved", reasonProhibited: "Unrated" }],
-    "https://economy.roblox.com/v2/assets/134/details": { AssetId: 134, Name: "Tester's Place", AssetTypeId: 9, Creator: { CreatorTargetId: 9, CreatorType: "User", Name: "tester" }, Created: "2013-10-31T00:00:00Z", Updated: "2013-10-31T00:00:00Z" } });
+    "https://economy.roblox.com/v2/assets/134/details": { AssetId: 134, Name: "Tester's Place", AssetTypeId: 9, Creator: { CreatorTargetId: 9, CreatorType: "User", Name: "tester" }, Created: "2013-10-31T00:00:00Z", Updated: "2013-10-31T00:00:00Z" }, ...all });
   await g.locator("#rx-restricted").waitFor(); const what = await g.locator("#rx-restricted").innerText();
   check("restricted game: the place's own record, never the redacted one", /Tester's Place/.test(what) && !/UNAVAILABLE|UNKNOWN/.test(what), what);
   check("Roblox's own message stays", await g.getByText("Content not accessible").isVisible()); await g.close();

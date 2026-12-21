@@ -586,6 +586,8 @@ The new numbers leave out the shared kit; the old files had their own copy of it
 - `pages`: balance line, paid tags, hidden item, restricted game, private server link.
 - `tiles`, `search`, `tester`.
 
+First run on the owner's PC (build 4f06288): `cards` passed. `buy`, `pages`, `search` stopped on faults in the script. `tester` found a real bug: Enter in the id box did nothing, because the kit's `textField` ignores `onSubmit` with `rows`; the tester listens for Enter itself now. `tiles` stopped at the game info: cause not proven, see the message it prints next time. All five are changed and wait for a second run.
+
 Old scripts that cover this area: `e2e-quickbuy`, `e2e-buy` (its first half is live), `e2e-tiles`, `e2e-powersearch-race`, `e2e-powersearch` and `e2e-powersearch-sources` (live), `e2e-btrextras`, `e2e-item-timing`, `e2e-item-layout`, `e2e-gameoverview`, `e2e-itemvalue`, `e2e-dock`, `e2e-navsuggest`. They need the selector changes below first.
 
 ### Changed old test checks

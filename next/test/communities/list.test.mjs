@@ -52,3 +52,6 @@ assert.equal(m.canDrag(m.defaultPrefs()), true); assert.equal(m.canDrag({ ...m.d
 // prefs saved by 0.8.0 go through unchanged
 const saved080 = { v: 1, pins: [5, 9], sort: "members", ownedFirst: true, compact: false };
 assert.deepEqual(m.cleanPrefs(saved080), saved080);
+
+// a full list of pins: the 51st is not taken and no other is dropped (plan, decision 21); unpinning still works
+{ const full = m.normalizePrefs({ pins: Array.from({ length: m.MAX_PINS }, (_, i) => i + 1) }); assert.equal(m.togglePin(full, 999), full); assert.equal(m.togglePin(full, 1).pins.length, m.MAX_PINS - 1); }

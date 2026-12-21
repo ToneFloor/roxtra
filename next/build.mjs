@@ -77,16 +77,23 @@ async function build() {
   for (const p of parts.values()) out.set(p.file, out.get(p.file).replace(/import\("rx-part:([^"]+)"\)/g, (_, n) => `__rx.load(${JSON.stringify(n)},${JSON.stringify(allNeeds(n))})`));
 
   // ── the core, the scripts that run first, the worker ──
+  /** A list as code, each string that repeats written once: rows name the same files, pages and settings again and again. */
+  const short = (value) => {
+    const seen = new Map(), code = (v, text) => Array.isArray(v) ? `[${v.map((x) => code(x, text))}]` : v && typeof v === "object" ? `{${Object.entries(v).map(([k, x]) => `${JSON.stringify(k)}:${code(x, text)}`)}}` : typeof v === "string" ? text(v) : JSON.stringify(v);
+    code(value, (s) => { seen.set(s, (seen.get(s) ?? 0) + 1); return ""; });
+    const often = [...seen].filter(([s, n]) => (n - 1) * (s.length + 2) > 3 * n + 4).sort((a, b) => b[1] - a[1]).map(([s]) => s), as = new Map(often.map((s, i) => [s, "$" + i.toString(36)]));
+    return `((${[...as.values()]})=>${code(value, (s) => as.get(s) ?? JSON.stringify(s))})(${often.map((s) => JSON.stringify(s))})`;
+  };
   const row = (f) => [f.name, f.on, f.pages, f.when, allNeeds(f.name), ...(f.slot ? [f.slot] : [])];
   const EVERYWHERE = found.features.filter((f) => f.pages === "*").map(row), LISTED = [];
   for (const page of [...Object.keys(pages.PAGES), "other", "create"]) {
     const list = found.features.filter((f) => f.pages !== "*" && f.pages.includes(page)).map(row);
     if (!list.length) continue;
     LISTED.push(page);
-    out.set(`f/page-${page}.js`, `export default()=>({ROWS:${JSON.stringify(list)}});\n`);
+    out.set(`f/page-${page}.js`, `export default()=>({ROWS:${short(list)}});\n`);
   }
   const bundle = async (file, { extra = {}, ...options }, plugins = []) => {
-    const r = await esbuild.build({ ...base, format: "iife", outdir: "x", ...options, plugins: [tablesPlugin({ ...tables, "rx:features": { EVERYWHERE, LISTED, PATTERN: pages.all },
+    const r = await esbuild.build({ ...base, format: "iife", outdir: "x", ...options, plugins: [tablesPlugin({ ...tables, "rx:features": `export const EVERYWHERE = ${short(EVERYWHERE)}, LISTED = ${JSON.stringify(LISTED)}, PATTERN = ${JSON.stringify(pages.all)};`,
       ...extra }), rulesPlugin, ...plugins] });
     out.set(file, r.outputFiles[0].text);
     return Object.values(r.metafile.outputs)[0].inputs;
@@ -101,17 +108,18 @@ async function build() {
     early.push({ ...e, out: file, bytes: Buffer.byteLength(out.get(file)) });
   }
   // ── the worker, and its parts: w/<area>-<name>.js, each putting one factory where core/worker/parts.ts finds it ──
-  const workerParts = new Map(), partCall = (code) => code.replace(/import\("rx-part:([^"]+)"\)/g, (_, n) => `__rxPart(${JSON.stringify(n)})`);
+  // every import() is heard, also in a public.ts function the worker drops: only what is left in the code is a part
+  const heard = new Map(), workerParts = new Map(), left = (code) => { for (const [name, file] of heard) if (code.includes(`"rx-part:${name}"`)) workerParts.set(name, file); return code; }, partCall = (code) => code.replace(/import\("rx-part:([^"]+)"\)/g, (_, n) => `__rxPart(${JSON.stringify(n)})`);
   const MODULES = found.workers.map((w, i) => `import { worker as w${i} } from ${JSON.stringify("./" + rel(w))};`).join("\n") + `\nexport const MODULES = [${found.workers.map((_, i) => "w" + i)}];\n`;
-  const background = async () => checkWorker("background.js", await bundle("background.js", { entryPoints: [path.join(SRC, "core/worker/main.ts")], extra: { "rx:worker": MODULES + `export const PARTS = ${JSON.stringify([...workerParts.keys()])};` } }, [workerPlugin(exportsOf, hear(workerParts))]));
-  await background();
+  const background = async () => checkWorker("background.js", await bundle("background.js", { entryPoints: [path.join(SRC, "core/worker/main.ts")], extra: { "rx:worker": MODULES + `export const PARTS = ${JSON.stringify([...workerParts.keys()])};` } }, [workerPlugin(exportsOf, hear(heard))]));
+  await background(); left(out.get("background.js"));
   for (let more = workerParts.size > 0; more;) {
     more = false;
     for (const [name, file] of [...workerParts]) if (!parts.has("worker " + name)) {
       more = true;
-      const r = await esbuild.build({ ...base, stdin: { contents: `export * from ${JSON.stringify("./" + rel(file))};`, resolveDir: SRC, loader: "ts" }, format: "esm", outdir: "x", plugins: [tablesPlugin(tables), rulesPlugin, workerPlugin(exportsOf, hear(workerParts), true)] });
+      const r = await esbuild.build({ ...base, stdin: { contents: `export * from ${JSON.stringify("./" + rel(file))};`, resolveDir: SRC, loader: "ts" }, format: "esm", outdir: "x", plugins: [tablesPlugin(tables), rulesPlugin, workerPlugin(exportsOf, hear(heard), true)] });
       checkWorker(name, Object.values(r.metafile.outputs)[0].inputs);
-      const code = `__rxPut(${JSON.stringify(name)},${partCall(toFactory(r.outputFiles[0].text, name)).replace(/^export default /, "").replace(/;\n$/, "")});\n`, at = `w/${name.replace("/", "-")}.js`;
+      const code = `__rxPut(${JSON.stringify(name)},${partCall(toFactory(left(r.outputFiles[0].text), name)).replace(/^export default /, "").replace(/;\n$/, "")});\n`, at = `w/${name.replace("/", "-")}.js`;
       out.set(at, code);
       parts.set("worker " + name, { file: at, bytes: Buffer.byteLength(code), needs: [], inputs: new Map() });
     }

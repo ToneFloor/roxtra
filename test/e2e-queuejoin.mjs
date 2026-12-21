@@ -1,9 +1,9 @@
-// J3 Queue to join (RX_OUT=dist-portB node test/e2e-queuejoin.mjs), everything mocked: zero gamejoin/play-with-user calls,
+// J3 Queue to join (node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e-queuejoin.mjs), everything mocked: zero gamejoin/play-with-user calls,
 // exactly one launch (Roblox's own: ticket + roblox-player:, launch-mock.mjs), no repeat, cancel stops polling, default OFF.
-import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
 import { mockLaunch, captureLaunches, isLaunch, TICKET } from "./launch-mock.mjs";
-import path from "node:path"; import fs from "node:fs"; import os from "node:os";
+import { press, soon } from "../next/test/servers/mock.mjs";
+import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };
@@ -28,6 +28,8 @@ try {
     const bad = []; let presence = 0, mode = "offline";
     page.on("request", (r) => { if (/gamejoin|play-with-user|join-game-instance|join-game\b/i.test(r.url())) bad.push(r.method() + " " + r.url()); });
     await page.addInitScript(captureLaunches("__launches"));
+    // the card's own link sits in a shadow root, where the listener above does not see it: a script-made click on it must not leave the page
+    await page.addInitScript(() => addEventListener("click", (e) => { if (!e.isTrusted && e.composedPath().some((n) => n.matches?.("a[href^='roblox:']"))) e.preventDefault(); }, true));
     const auth = await mockLaunch(page, { handshake: false });
     let viewer = "10", relation = "Friends", reads = 0;
     await page.route(/^https:\/\/www\.roblox\.com(?:\/fr|\/pt-br)?\/users\/42\/profile/, (r) =>
@@ -39,7 +41,10 @@ try {
       const row = relation === "wrong" ? { id: 43, status: "Friends" } : { id: 42, status: relation };
       return json(r, { data: relation === "missing" ? [] : [row] });
     });
-    await page.route(/users\.roblox\.com\/v1\/users\/42$/, (r) => json(r, { id: 42, name: "target", displayName: "Target Player", hasVerifiedBadge: false, created: "2015-01-01T00:00:00Z" }));
+    // the name now comes from the lookup for many users, and the queue asks who is signed in right before it opens Roblox
+    await page.route(/users\.roblox\.com\/v1\/users$/, (r) => r.request().method() === "OPTIONS" ? r.fulfill({ status: 204, headers: pre })
+      : json(r, { data: JSON.parse(r.request().postData() ?? "{}").userIds?.includes(42) ? [{ id: 42, name: "target", displayName: "Target Player", hasVerifiedBadge: false }] : [] }));
+    await page.route(/users\.roblox\.com\/v1\/users\/authenticated$/, (r) => json(r, { id: Number(viewer), name: "viewer", displayName: "Viewer" }));
     await page.route(/gamejoin\.roblox\.com/, (r) => r.fulfill({ status: 200, headers: cors, body: "{}" }));
     await page.route(/presence\.roblox\.com\/v1\/presence\/users/, (r) => {
       if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: pre });
@@ -55,6 +60,9 @@ try {
     await page.route(/games\.roblox\.com\/v1\/games\/111\/servers\/Friend/, (r) =>
       json(r, { data: [{ id: JOB, playing: mode === "full" ? 5 : 4, maxPlayers: 5, players: [{ id: mode === "moved" ? 7 : 42 }] }] }));
     const launches = () => page.evaluate(() => window.__launches);
+    const toggle = page.locator("#rx-qj [data-rx=toggle]"), status = page.locator("#rx-qj [data-rx=status]");
+    /** Waits until the status line says this. */
+    const says = async (re, ms = 5000) => { const t = await soon(() => status.textContent(), (x) => re.test(x ?? ""), ms); if (!re.test(t ?? "")) throw Error(`The status line says "${t}", not ${re}`); };
 
     // default OFF
     await page.goto("https://www.roblox.com/users/42/profile", { waitUntil: "domcontentloaded" });
@@ -72,6 +80,7 @@ try {
         check("D: confirmed friend read once", reads === before + 1);
         break;
       }
+      if (viewer === "10") await soon(() => reads, (n) => n > before, 4000);
       await page.waitForTimeout(500);
       check("D: no Queue for " + state, !(await page.$("#rx-qj")) && presence === 0 &&
         reads === before + Number(viewer === "10"), "status reads " + (reads - before));
@@ -80,24 +89,23 @@ try {
     for (const locale of ["fr", "pt-br"]) {
       const before = reads;
       await page.goto("https://www.roblox.com/" + locale + "/users/42/profile");
-      await page.waitForSelector("#rx-qj [data-rx=toggle]", { timeout: 3000 }).catch(() => {});
+      await page.waitForSelector("#rx-qj [data-rx=toggle]", { timeout: 8000 }).catch(() => {});
       check("D: friend on " + locale + " profile", reads === before + 1 && await page.locator("#rx-qj").isVisible());
     }
     const readsAtMount = reads;
     await page.waitForTimeout(1200);
-    check("D: card shown with one-line explanation, no polling before clicking", presence === 0 && /opens Roblox once/.test(await page.textContent("#rx-qj")));
+    check("D: card shown with one-line explanation, no polling before clicking", presence === 0 && /opens Roblox once/.test(await page.locator("#rx-qj .card").innerText()));
     await page.screenshot({ path: path.join(OUT, "queuejoin-D1-idle.png") });
 
-    await page.click("#rx-qj [data-rx=toggle]");
-    await page.waitForFunction(() => /Target Player is offline/.test(document.querySelector("#rx-qj [data-rx=status]")?.textContent ?? ""), null, { timeout: 8000 });
+    await press(toggle);
+    await says(/Target Player is offline/, 8000);
     check("D: queued: status visible, button says Leave queue", /Leave queue/.test(await page.textContent("#rx-qj [data-rx=toggle]")) && /Waiting for a seat/.test(await page.textContent("#rx-qj [data-rx=status]")));
     await page.screenshot({ path: path.join(OUT, "queuejoin-D2-queued.png") });
     mode = "nojoin";
-    await page.waitForFunction(() => /can't join/.test(document.querySelector("#rx-qj [data-rx=status]")?.textContent ?? ""), null, { timeout: 12000 });
+    await says(/can't join/, 12000);
     check("D: in a hidden/private game (no server id): keeps waiting, no launch", (await launches()).length === 0);
     for (mode of ["full", "moved"]) {
-      await page.waitForFunction((msg) => document.querySelector("#rx-qj [data-rx=status]").textContent.includes(msg),
-        mode === "full" ? "Server full" : "Cannot verify", { timeout: 12000 });
+      await says(mode === "full" ? /Server full/ : /Cannot verify/, 12000);
       check("D: no launch when " + mode, !(await launches()).length);
     }
     mode = "joinable";
@@ -115,12 +123,12 @@ try {
 
     // the manual link: a real click launches again through Roblox's own launch with a NEW ticket request; a script click does nothing
     const tBefore = auth.tickets.length;
-    await page.evaluate(() => { window.__launches = []; document.querySelector("#rx-qj [data-rx=manual]").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })); });
+    await page.evaluate(() => { window.__launches = []; document.getElementById("rx-qj").shadowRoot.querySelector("[data-rx=manual]").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })); });
     await page.waitForTimeout(500);
     check("D: a script-made click on the manual link asks no ticket", auth.tickets.length === tBefore);
     await page.evaluate(() => { window.__launches = []; });
     const pAtManual = presence;
-    await page.click("#rx-qj [data-rx=manual]");
+    await press(page.locator("#rx-qj [data-rx=manual]"));
     await page.waitForFunction(() => window.__launches.some((u) => u.startsWith("roblox-player:")), null, { timeout: 5000 }).catch(() => {});
     const M = (await launches()).filter((u) => u.startsWith("roblox-player:"));
     check("D: manual link click = one more roblox-player: launch with a fresh ticket", M.length === 1 && isLaunch(M[0], { request: "RequestGameJob", placeId: "111", gameId: JOB }) && auth.tickets.length === tBefore + 1, JSON.stringify(M).replace(TICKET, "<ticket>"));
@@ -128,26 +136,26 @@ try {
     await page.evaluate((first) => { window.__launches = [first]; }, L[0]); // the later checks count the queue's own launches
     // a new queue + cancel
     mode = "offline";
-    await page.click("#rx-qj [data-rx=toggle]");
-    await page.waitForFunction(() => /is offline/.test(document.querySelector("#rx-qj [data-rx=status]")?.textContent ?? ""), null, { timeout: 8000 });
+    await press(toggle);
+    await says(/is offline/, 8000);
     const pBefore = presence;
-    await page.click("#rx-qj [data-rx=toggle]");
-    check("D: Leave queue shows 'Left the queue'", /Left the queue/.test(await page.textContent("#rx-qj [data-rx=status]")));
+    await press(toggle);
+    check("D: Leave queue shows 'Left the queue'", await says(/Left the queue/, 2000).then(() => true, () => false));
     mode = "joinable";
     await page.waitForTimeout(12000);
     check("D: after cancel no more presence calls and no launch even though joinable now", presence === pBefore && (await launches()).length === 1, `presence ${presence} vs ${pBefore}, launches ${(await launches()).length}`);
     mode = "slow";
-    await page.click("#rx-qj [data-rx=toggle]");
+    await press(toggle);
     const reply = await Promise.race([pending, page.waitForTimeout(3000).then(() => { throw Error("Missing presence request"); })]);
-    await page.click("#rx-qj [data-rx=toggle]");
+    await press(toggle);
     mode = "offline";
-    await page.click("#rx-qj [data-rx=toggle]");
+    await press(toggle);
     await reply();
-    await page.waitForFunction(() => /is offline/.test(document.querySelector("#rx-qj [data-rx=status]").textContent));
+    await says(/is offline/, 8000);
     await page.waitForTimeout(200);
     check("D: canceled response cannot launch after a restart", (await launches()).length === 1);
     check("D: queue polls do not repeat friendship lookup", reads === readsAtMount);
-    await page.click("#rx-qj [data-rx=toggle]");
+    await press(toggle);
     check("D: still zero join requests", bad.length === 0, bad.join(" | "));
     check("D: no page errors", errs.length === 0, errs.join(";"));
     await page.close();

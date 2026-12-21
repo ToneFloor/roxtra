@@ -6,7 +6,7 @@ import { freshViewer, whoIs } from "../../../core/net";
 import { thumb } from "../../../core/lookups";
 import { button, enter, icon, mask } from "../../../ui";
 import { rollingNumber, skeleton } from "../../../ui/flow.shared";
-import { checkbox } from "../../../ui/forms.shared";
+import { checkbox, textField } from "../../../ui/forms.shared";
 import { iCheck } from "../../../ui/icons";
 import { toast } from "../../../ui/toast.shared";
 import { confirm, openDialog } from "../../../ui/window.shared";
@@ -36,20 +36,24 @@ function panel(page: Ctx, t: CopyTarget): Panel {
   let me: number | null = null, want: Wanted | null = null, all: Line[] = [], cash: number | null = null, tier: Tier | null = null;
   let checking = true, open = true, doing: "buy" | "wear" | null = null, stop: AbortController | null = null;
   const left = new Set<string>(), resale = new Set<string>(), rows = new Map<string, Row>();
+  const ends = new Map<string, [state: string, text: string]>(); // how the last run ended for each line, until the next run
 
   // ── the window ──
-  const list = h("div", { class: "cp-list" }, skeleton("text", { count: 8, height: 40 })), pic = h("img", { class: "cp-pic", alt: "" }), look = h("p", { class: "cp-look" });
+  const list = h("div", { class: "cp-list" }, skeleton("text", { count: 8, height: 40 })), pic = h("img", { class: "cp-pic", alt: "" }), look = h("p", { class: "cp-look" }), sizes = h("p", { class: "cp-hint", "data-rx": "co-sizes" });
   const what = h("p", { class: "cp-what" }, "Loading the outfit…"), sums = h("dl", { class: "cp-sum", "data-rx": "co-totals", hidden: true });
-  const hint = h("p", { class: "cp-hint" }), said = h("p", { class: "cp-said", role: "status" });
+  const cant = h("p", { class: "cp-hint", "data-rx": "co-cant" }), hint = h("p", { class: "cp-hint" }), said = h("p", { class: "cp-said", role: "status" });
   const wear = button({ label: "Wear what I own", disabled: true, onPress: () => void act("wear", tryOn) });
   const both = button({ label: "Buy, then wear", disabled: true, onPress: () => void act("buy", () => buy(true)) });
   const pay = button({ label: "Buy missing", kind: "primary", disabled: true, onPress: () => void act("buy", () => buy(false)) });
   const halt = button({ label: "Stop", onPress: () => { stop?.abort(); halt.set({ label: "Stopping after this item", disabled: true }); } });
   for (const [b, name] of [[wear, "co-wear"], [both, "co-buywear"], [pay, "co-buy"], [halt, "co-stop"]] as const) b.el.setAttribute("data-rx", name);
   halt.el.hidden = true;
+  const name = textField({ label: "Name of the new outfit", hideLabel: true, maxLength: 100 }), save = checkbox({ label: "Also save as a new outfit", checked: false, onChange: (on) => { name.el.hidden = !on; if (on) void enter(name.el, { from: "up" }); } });
+  save.el.setAttribute("data-rx", "co-save"); name.el.setAttribute("data-rx", "co-save-name"); name.el.hidden = true;
+  const keep = h("div", { class: "cp-save", hidden: true }, save.el, name.el);
   const win = openDialog({
     title: "Copy outfit", size: "l", closed: true, css: CSS, actions: [halt.el, wear.el, both.el, pay.el],
-    body: h("div", { class: "cp" }, h("div", { class: "cp-side" }, pic, what, look, sums, hint, said), list),
+    body: h("div", { class: "cp" }, h("div", { class: "cp-side" }, pic, what, look, sizes, sums, cant, hint, keep, said), list),
     onClose() {
       open = false; view.abort();
       if (!stop) return;
@@ -57,11 +61,14 @@ function panel(page: Ctx, t: CopyTarget): Panel {
       last = toast({ text: "Stopping after this item", ms: 0 });
     },
   });
+  win.el.setAttribute("data-rx", "copy-window");
   let last: ReturnType<typeof toast> | null = null;
 
   // ── one line per item ──
   function status(l: Line): [state: string, text: string] {
     if (l.locked) return ["unknown", "Check your inventory"];
+    const end = ends.get(l.key);
+    if (end) return end;
     if (l.status === "owned") return ["owned", "You own it"];
     const q = l.status === "onsale" && tier ? plusQuote({ price: l.price, tier }) : null;
     const price = { free: "Free", onsale: R(l.price ?? 0) + (q ? ` · ${tier?.assumed ? "~" : ""}${R(q.plus)} Plus` : ""), limited: l.price ? `Resale ${R(l.price)}` : "Limited, no listing",
@@ -105,16 +112,21 @@ function panel(page: Ctx, t: CopyTarget): Panel {
 
   // ── what it adds up to ──
   const part = (label: string, value: HTMLElement) => { const at = h("div", null, h("dt", null, label), h("dd", null, value)); sums.append(at); return at; };
-  const n = { own: h("span"), cost: rollingNumber(0, R), plus: h("span"), cash: h("span"), after: h("span") };
+  const n = { own: h("span"), cost: rollingNumber(0, (v) => `R$ ${v.toLocaleString("en-US")}`), resale: h("span"), plus: h("span"), cash: h("span"), after: h("span") };
   part("You own", n.own); part("Chosen to buy", n.cost.el);
-  const atPlus = part("With Plus", n.plus), atCash = part("Your balance", mask(n.cash, "robux")), atAfter = part("Balance after", mask(n.after, "robux"));
+  const atResale = part("Limiteds, only by resale", n.resale), atPlus = part("With Plus", n.plus), atCash = part("Your balance", mask(n.cash, "robux")), atAfter = part("Balance after", mask(n.after, "robux"));
   const plan = () => buyPlan(all, left, resale);
+  /** Items no money buys here. */
+  const never = () => { const no = totals(all, null).cantBuy.filter((l) => l.status !== "unknown"); return no.length ? `Can't be bought (${no.length}): ${names(no)}` : ""; };
   function count(): void {
     const buying = plan(), sum = planRobux(buying), shop = totals(all.filter((l) => !left.has(l.key)), cash, (price) => { const q = tier && plusQuote({ price, tier }); return q ? { plus: q.plus, assumed: tier?.assumed ?? false } : null; });
-    const sure = !!me && !checking, parts = all.filter((l) => l.kind === "Asset"), blind = parts.filter((l) => l.owned === null), rest = cash === null ? null : cash - sum;
+    const sure = !!me && !checking; keep.hidden = !sure;
+    const parts = all.filter((l) => l.kind === "Asset"), blind = parts.filter((l) => l.owned === null), rest = cash === null ? null : cash - sum;
     n.own.textContent = sure ? `${parts.filter((l) => l.status === "owned").length} of ${parts.length}${blind.length ? "+" : ""}` : me ? "Checking…" : "Log in to see";
     n.cost.set({ value: sum });
-    n.plus.textContent = shop.plusRobux === null ? "" : `${shop.plusAssumed ? "~" : ""}${R(shop.plusRobux + sum - shop.missingRobux)}`; atPlus.hidden = shop.plusRobux === null;
+    n.plus.textContent = shop.plusRobux === null ? "" : `${shop.plusAssumed ? "~" : ""}${R(shop.plusRobux + sum - shop.missingRobux)}`; atPlus.hidden = shop.plusRobux === null; atPlus.querySelector("dt")!.textContent = shop.plusAssumed ? "With Plus (estimate)" : "With Plus";
+    n.resale.textContent = String(shop.limiteds.length); atResale.hidden = !sure || !shop.limiteds.length;
+    cant.textContent = sure ? never() : "";
     n.cash.textContent = cash === null ? "Can't be read" : `R$ ${cash.toLocaleString("en-US")}`; atCash.hidden = !sure;
     n.after.textContent = rest === null ? "" : rest >= 0 ? `R$ ${rest.toLocaleString("en-US")}` : `R$ ${(-rest).toLocaleString("en-US")} short`; n.after.classList.toggle("cp-bad", rest !== null && rest < 0); atAfter.hidden = !sure || rest === null || !buying.length;
     const buyable = sure && !doing && buying.length > 0 && rest !== null && rest >= 0, own = new Set(parts.filter((l) => l.status === "owned").map((l) => l.id));
@@ -139,10 +151,13 @@ function panel(page: Ctx, t: CopyTarget): Panel {
   async function tryOn(): Promise<void> {
     if (!want) return;
     if (await freshViewer(ctx) !== me) throw new Error("Your Roblox account changed. Nothing was changed. Close this and open it again.");
-    const own = new Set(all.filter((l) => l.kind === "Asset" && l.status === "owned").map((l) => l.id)), { look: next } = ownedLook(want.look, own, await wearing(ctx));
-    const end = await offerLook(page, next, { title: "Wear what you own of this look?" });
-    if (end === "cancelled" || !open) return;
-    tell({ done: "Done. Your avatar now wears what you own of this look.", refused: "Roblox did not accept the change.", unknown: "Roblox did not answer, so it may have worked. Look at your avatar before you try again." }[end], end !== "done");
+    const own = new Set(all.filter((l) => l.kind === "Asset" && l.status === "owned").map((l) => l.id)), { look: next, left: out, kept } = ownedLook(want.look, own, await wearing(ctx));
+    const note = [out.length && `Left out, you don't own them (${out.length}): ${names(out)}.`, kept.length && `Kept from your avatar for those slots: ${names(kept)}.`].filter(Boolean).join(" ");
+    let saved: { ok: boolean; text: string } | null = null as { ok: boolean; text: string } | null;
+    const end = await offerLook(page, next, { title: "Wear what you own of this look?", ...(note ? { note } : {}), ...(name.el.hidden ? {} : { saveAs: name.input.value, onSaved: (ok: boolean, text: string) => { saved = { ok, text }; } }) });
+    if (!open || end === "cancelled") return;
+    if (end === "refused" && saved) return tell(saved.text, true); // the name can't be used: nothing was sent
+    tell([{ done: "Done. Your avatar now wears what you own of this look.", refused: "Roblox did not accept the change.", unknown: "Roblox did not answer, so it may have worked. Look at your avatar before you try again." }[end], saved?.text].filter(Boolean).join(" "), end !== "done" || saved?.ok === false);
   }
 
   async function buy(thenWear: boolean): Promise<void> {
@@ -153,6 +168,7 @@ function panel(page: Ctx, t: CopyTarget): Panel {
     const shop = buying.filter((l) => !l.resale), limited = buying.filter((l) => l.resale);
     if (!await confirm({ title: `Buy ${many(buying.length, "item")}?`, confirm: `Buy ${buying.length} for ${R(sum)}`, body: [
       shop.length ? list(shop, "co-pick") : null, limited.length ? [h("p", null, "Limiteds, from the cheapest reseller:"), list(limited, "co-pick-limited")] : null,
+      never() ? h("p", null, `${never()}.`) : null,
       h("dl", { style: { margin: "12px 0" } }, line("Balance after: ", mask(h("b", null, `R$ ${(cash - sum).toLocaleString("en-US")}`), "robux"))),
       h("p", null, "They are bought one by one. ROXTRA checks each price again first, and stops at the first problem."),
     ] }) || !open) return;
@@ -160,10 +176,10 @@ function panel(page: Ctx, t: CopyTarget): Panel {
     if (why.length && (!await confirm({ title: "That is a big purchase", danger: true, confirm: `Yes, buy ${buying.length} for ${R(sum)}`, body: `${why.join(", and ")}.` }) || !open)) return;
 
     stop = new AbortController();
-    running(true);
-    const word: Partial<Record<LineState, string>> = { unknown: "Check your inventory" };
+    running(true); ends.clear();
+    const word: Partial<Record<LineState, string>> = { unknown: "Check your inventory", failed: "Not bought" }; // the whole sentence stands below the totals
     let end: Awaited<ReturnType<Awaited<ReturnType<typeof payments>>["run"]>>;
-    try { end = await (await payments(page)).run(buying, { viewer: who, signal: stop.signal, progress: (key, state, text) => say(key, state, word[state] ?? text) }); }
+    try { end = await (await payments(page)).run(buying, { viewer: who, signal: stop.signal, progress: (key, state, text) => { ends.set(key, [state, word[state] ?? text]); say(key, ...ends.get(key)!); } }); }
     finally { stop = null; running(false); }
     const got = new Set([...end.bought, ...end.skipped]);
     all = all.map((l) => got.has(l.key) || (l.via && got.has(l.via)) ? { ...l, owned: true, status: "owned" } : l.key === end.unknown ? { ...l, locked: true } : l);
@@ -186,11 +202,11 @@ function panel(page: Ctx, t: CopyTarget): Panel {
   async function load(): Promise<void> {
     me = await whoIs(ctx);
     want = await wanted(ctx, t);
-    what.textContent = want.title;
+    what.textContent = want.title; name.set({ value: want.title.replace(/^What (.+) wears now$/, "$1's look").replace(/^What they wear now$/, "Copied look").slice(0, 60) });
     void want.picture.then((u) => { if (u) { pic.src = u; void enter(pic, { from: "fade" }); } }, () => {});
     look.replaceChildren(want.look.type ?? "", ...(want.look.colors ? colorList(want.look.colors) : []).map((c) => h("i", { role: "img", "aria-label": `${c.label} ${c.hex}`, title: `${c.label} ${c.hex}`, style: { background: c.hex } })));
     const s = want.look.scales, pct = (v: number) => `${Math.round(v * 100)}%`;
-    if (s) look.title = `Height ${pct(s.height)}, width ${pct(s.width)}, head ${pct(s.head)}, proportions ${pct(s.proportion)}, body type ${pct(s.bodyType)}`;
+    sizes.textContent = s ? `Height ${pct(s.height)} · Width ${pct(s.width)} · Head ${pct(s.head)} · Proportions ${pct(s.proportion)} · Body type ${pct(s.bodyType)}` : "";
     if (!want.items.length) { list.replaceChildren(h("p", null, "This look has no items.")); checking = false; return count(); }
     const money = Promise.all([me ? readBalance(ctx, me) : null, page.get("buy.plusPrice") ? plusTier(ctx).catch(() => null) : null]);
     sums.hidden = false;

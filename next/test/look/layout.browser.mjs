@@ -3,7 +3,7 @@
 // the layout, or the editor covers up that a save failed.
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
-import { checks, no, settled, sitePage, store, stored, style, until } from "./page.mjs";
+import { checks, closeWelcome, no, settled, sitePage, store, stored, style, until } from "./page.mjs";
 
 const VOICE = "https://voice.roblox.com/v1/settings", AGE = "https://users.roblox.com/v1/users/authenticated/age-bracket";
 const b = await openBrowser({ settings: { "settings.gearItem": false, "creator.gearItem": false } });
@@ -16,6 +16,7 @@ const saved = () => stored(b, "roxtra.layout");
 const HOME = sitePage({ content: `<div class="game-home-page-container"><div id="wrap"><div class="friend-carousel-container">Friends row</div>
 ${["Recommended", "Continue", "Favorites"].map((n) => `<div class="s" style="height:60px"><a data-testid="section-header-title-subtitle-container" href="/charts/v2/${n}" aria-label="${n}">${n}</a></div>`).join("")}</div></div>` });
 
+await closeWelcome(b.ctx);
 await checks(() => b.close(), {
   async "a saved order is there from the first paint, also for a row Roblox draws later"() {
     await store(b, { "roxtra.layout": layout({ sidebar: list({ order: ["/trades", "/home", "/late"], hidden: ["/users/friends"], links: [{ key: "custom:1", label: "Hub", url: "https://www.roblox.com/hub" }] }), topbar: list({ order: ["/create", "/charts"] }) }) });
