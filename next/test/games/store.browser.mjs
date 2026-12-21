@@ -3,7 +3,7 @@
 // or a total looks complete when it is not.
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
-import { checks, gamePage, record, ROUTES, until } from "./page.mjs";
+import { checks, choose, gamePage, record, ROUTES, until } from "./page.mjs";
 
 const b = await openBrowser();
 const pass = (id, name, price, over = {}) => ({ id, name, displayName: name, displayDescription: "", displayIconImageAssetId: 0, isForSale: price !== null, price, isOwned: false, ...over });
@@ -12,21 +12,20 @@ const passes = () => record({ gamePasses: [pass(11, "Zebra", 50), pass(12, "Appl
 const buy = (n, amount, over = {}) => ({ id: 0, idHash: `h${n}`, transactionType: "Purchase", created: new Date(Date.UTC(2026, 5, 1) - n * 3_600_000).toISOString(), isPending: false, currency: { amount: -amount, type: "Robux" }, details: { name: n % 2 ? "Sword" : "Shield", type: "GamePass", place: { placeId: 500, universeId: 7, name: "x" } }, ...over });
 const CARDS = `<ul class="store-cards" style="display:flex">${[[11, "Zebra"], [12, "Apple"]].map(([id, n]) => `<li class="list-item"><a href="https://www.roblox.com/game-pass/${id}/x"><span>${n}</span></a></li>`).join("")}</ul>`;
 const tiles = (p) => p.locator("#rx-store .in b").allInnerTexts().then((x) => x.join());
-const choose = async (p, label, option) => { await p.locator("#rx-store").getByRole("combobox", { name: label }).or(p.locator("#rx-store").getByRole("button", { name: label })).first().click(); await p.getByRole("option", { name: option, exact: true }).or(p.getByRole("menuitemradio", { name: option, exact: true })).first().click(); };
 await checks(b, {
   async passes() {
     const asked = passes(), p = await b.page("/games/500/x", gamePage(), { ...ROUTES, [PASSES]: asked }); await p.waitForSelector(".rx-live"); assert.equal(asked.sent.length, 0, "nothing before the tab opens");
     assert.equal(await p.locator("#tab-rx-store").count(), 0, "no second tab beside Roblox's Store");
     await p.click("#tab-store a"); await until(() => tiles(p), "Zebra,Apple,Mine", "on sale first");
     assert.match(await p.locator("#rx-store .count").first().innerText(), /4 loaded: 3 on sale, 1 off sale, 1 owned/);
-    await choose(p, "Sale filter", "Off sale"); await until(() => tiles(p), "Old one", "off sale");
-    await choose(p, "Sale filter", "All"); await choose(p, "Sort", "Price: low to high"); await until(() => tiles(p), "Zebra,Mine,Apple,Old one", "by price, no price last");
+    await choose(p, "#rx-store", "Sale filter", "Off sale"); await until(() => tiles(p), "Old one", "off sale");
+    await choose(p, "#rx-store", "Sale filter", "All"); await choose(p, "#rx-store", "Sort", "Price: low to high"); await until(() => tiles(p), "Zebra,Mine,Apple,Old one", "by price, no price last");
     await p.locator("#rx-store").getByRole("searchbox", { name: "Search game passes" }).fill("app"); await until(() => tiles(p), "Apple", "search"); assert.equal(asked.sent.length, 1, "one request for all of it");
   },
   async "Roblox's own cards"() {
     const p = await b.page("/games/500/x", gamePage({ store: CARDS }), { ...ROUTES, [PASSES]: passes() }); await p.click("#tab-store a");
     await until(() => tiles(p), "Mine", "only what Roblox does not show"); const theirs = p.locator(".store-cards > li");
-    await choose(p, "Sort", "Name: A to Z"); await until(() => theirs.evaluateAll((l) => l.sort((x, y) => x.style.order - y.style.order).map((x) => x.innerText.split("\n")[0]).join()), "Apple,Zebra", "sorted with CSS order");
+    await choose(p, "#rx-store", "Sort", "Name: A to Z"); await until(() => theirs.evaluateAll((l) => l.sort((x, y) => x.style.order - y.style.order).map((x) => x.innerText.split("\n")[0]).join()), "Apple,Zebra", "sorted with CSS order");
     await p.locator("#rx-store").getByRole("searchbox", { name: "Search game passes" }).fill("zeb"); await until(() => theirs.evaluateAll((l) => l.filter((x) => x.offsetParent).length), 1, "searched");
     await b.set({ "store.passes": false, "store.spent": false }); await until(() => theirs.evaluateAll((l) => l.filter((x) => x.offsetParent && !x.style.order).length), 2, "off: as Roblox drew them");
     await b.set({ "store.passes": true, "store.spent": true });
