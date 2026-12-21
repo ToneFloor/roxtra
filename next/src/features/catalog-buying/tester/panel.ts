@@ -114,7 +114,8 @@ function tester(life: Life): Tester {
 
   // ── the controls ──
   const take = () => { const refs = parseRefs(field.input.value); if (!refs.length) { note.textContent = "No ids found: paste numbers or roblox.com item or bundle links."; return; } field.set({ value: "" }); void add(refs); };
-  const field = textField({ label: "Asset ids, item or bundle links", hideLabel: true, placeholder: "Asset ids, item or bundle links", rows: 1, onSubmit: take });
+  const field = textField({ label: "Asset ids, item or bundle links", hideLabel: true, placeholder: "Asset ids, item or bundle links", rows: 1 }); // a box of lines, so a pasted list keeps its line ends; the kit leaves Enter to a new line there
+  (field.input as HTMLElement).addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !e.repeat) { e.preventDefault(); take(); } });
   const clear = button({ label: "Clear all", icon: iTrash, kind: "quiet", size: "s", onPress: () => { items.length = 0; draw(); changed(); } });
   const copy = button({ label: "Copy ids", icon: iCopy, kind: "quiet", size: "s", onPress: () => {
     const text = [...new Set(items.map((i) => (i.from ? `https://www.roblox.com/bundles/${i.from}/` : String(i.id))))].join(" "); // can be pasted here again

@@ -5,7 +5,7 @@ import { openMenu, openPopover } from "../../../ui/float.shared";
 import { textField } from "../../../ui/forms.shared";
 import { iDown, iEye, iFull, iRedo, iUndo } from "../../../ui/icons";
 import { checkOutfitName, createOutfitStep, preview, send, viewer } from "../api/avatar.shared";
-import type { Report } from "../classic/advanced.shared";
+import type { Report } from "../classic/advancedPanel.shared";
 import type { Model } from "./model";
 import type { Stage } from "./state";
 

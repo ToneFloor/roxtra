@@ -17,10 +17,10 @@ export function tabOfStatus(text: string): TradeList | null {
   const t = normName(text);
   return t === "completed" ? "Completed" : /^(declined|expired|countered|cancell?ed|rejected)$/.test(t) ? "Inactive" : null;
 }
-/** "R$ 1,234" is 1234. "1.2K" is null: the real amount isn't on the page. */
+/** "R$ 1,234" is 1234. "1.2K" is null: the real amount isn't on the page. So is "1 234" with a plain space: that can be two numbers. */
 export function wholeNumber(text: string): number | null {
-  const t = flat(text), n = /\d{1,3}(?:[,.\u00a0\u202f]\d{3})+|\d+/.exec(t);
-  return n && !/\d[.,]?\d*\s*[kmb]\+?\b/i.test(t) ? Number(n[0].replace(/\D/g, "")) : null;
+  const t = text ?? "", n = /\d{1,3}(?:[,.'\u2019\u00a0\u2009\u202f]\d{3})+(?!\d)|\d+/.exec(t);
+  return n && !/^(?:\s\d{3}(?!\d)|[,.'\u2019]\d)/.test(t.slice(n.index + n[0].length)) && !/\d[.,]?\d*\s*[kmb]\+?\b/i.test(t) ? Number(n[0].replace(/\D/g, "")) : null;
 }
 export function assetIdOf(href: string | null | undefined): number | null {
   const n = Number(/\/catalog\/(\d{1,15})(?:[/?#]|$)/i.exec(href ?? "")?.[1]);

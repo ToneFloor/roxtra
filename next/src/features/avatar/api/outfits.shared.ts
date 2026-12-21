@@ -1,7 +1,7 @@
 // Saving outfits, for every tool that offers it. Each asks or was asked for by name, reads what you wear fresh, and says how it ended.
 import { h } from "../../../core";
 import { confirm } from "../../../ui/window.shared";
-import { describeDiff, diffLooks, type OutfitRef } from "./avatar.shared";
+import { describeDiff, diffLooks, type Look, type OutfitRef } from "./avatar.shared";
 import { checkOutfitName, createOutfitStep, getOutfit, overwriteOutfitStep, preview, send, viewer } from "./avatar.shared";
 import type { Life } from "../net";
 
@@ -9,11 +9,11 @@ export type Saved = { ok: boolean; /** "": the user said no. */ text: string };
 const LOGIN = "Sign in to Roblox first.";
 export { checkOutfitName };
 
-/** What you wear now as a new outfit called `name`. From the press on Save. */
-export async function saveOutfit(life: Life, name: string): Promise<Saved> {
+/** What you wear now as a new outfit called `name`. From the press on Save. `agreed`: only if you still wear this. */
+export async function saveOutfit(life: Life, name: string, agreed?: Look): Promise<Saved> {
   const me = viewer(), text = name.trim(), wrong = checkOutfitName(text);
   if (!me || wrong) return { ok: false, text: wrong ?? LOGIN };
-  const r = await send(life, me, async () => { const p = await preview(life, (c) => c); return "error" in p ? p : createOutfitStep(text, p.cur); });
+  const r = await send(life, me, async () => { const p = await preview(life, (c) => c); return "error" in p ? p : agreed && !diffLooks(agreed, p.cur).noop ? { error: "Your avatar changed in the meantime, so no outfit was saved." } : createOutfitStep(text, p.cur); });
   return r.state === "done" ? { ok: true, text: `Saved "${text}". Open Avatars again to see it.` }
     : { ok: false, text: r.state === "unknown" ? "Roblox did not answer, so the outfit may be saved. Look in Avatars before you try again." : r.why };
 }
