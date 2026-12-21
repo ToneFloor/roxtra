@@ -1,6 +1,6 @@
 // The closed Inventory line at the end of a profile. Its content loads when it is open and almost on screen: inventoryBody.feature.
 import { h, type Feature, type Start } from "../../core";
-import { box } from "./inventoryBox.shared";
+import { box, outfitIn } from "./inventoryBox.shared";
 import { CHEVRON, CONTENT, enter, HEADING, icon, pageCss, real } from "./page.shared";
 
 // "now": the links from hover previews end in #rx-outfit-5, and Roblox rewrites that soon after
@@ -16,8 +16,8 @@ const CSS = `
 #rx-pinv-body{min-height:420px;margin-top:4px}#rx-pinv-body[hidden]{display:none!important}`;
 
 export const start: Start = async (ctx) => {
-  const link = /rx-outfit(?:s|-(\d{1,15}))$/.exec(location.hash), uid = ctx.page.id;
-  box.link = link && { outfit: Number(link[1]) || null };
+  const link = outfitIn(location.hash), uid = ctx.page.id;
+  box.link = link;
   const [host, stored] = await Promise.all([ctx.find(CONTENT, 25_000), chrome.storage.local.get(KEY).catch(() => ({} as Record<string, unknown>))]);
   if (!host || !uid) return;
   pageCss(CSS);
