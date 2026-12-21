@@ -5,7 +5,7 @@ import { SRC } from "../../build/plugins.mjs";
 const M = "./features/mcp";
 const NAMES = `
 import { accountsForMcp } from "./features/mcp/areas";
-import { provideAccounts } from "./features/accounts/public";
+import { provideAccounts } from "./features/accounts/public.shared";
 import { use } from "${M}/worker/host";
 import { makeHost } from "${M}/worker/own";
 import * as Community from "${M}/groups/community/community";
