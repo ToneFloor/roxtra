@@ -51,6 +51,17 @@ test("leaving waits for a change that is on its way, and knows that there was on
   answer({ json: { success: true } }); await going; await later();
   assert.equal(left, true);
 });
+test("the tab is closed while a change is on its way: the next change waits for it", { todo: "one line in the avatar area's turns.ts, see Needs in avatar-editor.md" }, async () => {
+  const w = roblox(), real = chrome.runtime.sendMessage; let id, answer;
+  chrome.runtime.sendMessage = (m) => { if (m.type === "rx-avatar-turn") id ??= m.data.id; return real(m); };
+  w.next = new Promise((ok) => { answer = ok; });
+  const going = save(); while (!w.sent.length) await later(5);
+  chrome.runtime.sendMessage = real; await real({ type: "rx-avatar-turn-hold", data: { id, on: false } }); // what api/turn.ts says on "pagehide"
+  const before = w.asked.length, next = save(); await later(40);
+  const early = w.asked.length - before;
+  answer({ json: { success: true } }); await Promise.all([going, next]);
+  assert.equal(early, 0, "it read the avatar while the closed tab's change was still on its way");
+});
 test("no file of the page sends a change by itself: only net.ts can, and only the area's writer uses it", () => {
   const dir = new URL("../../src/features/avatar/editor/page/", import.meta.url), bad = [];
   for (const f of fs.readdirSync(dir, { recursive: true }).map(String).filter((x) => x.endsWith(".ts") && x !== "net.ts")) {
