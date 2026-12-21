@@ -351,24 +351,14 @@ Long lists (log, friends) draw only visible rows. N reads all 60 log rows at onc
 
 ## 6. Needs
 
-### Needs from core
-1. **Settings registry** without text: id, type, default, choices, range, parent, `parentValue`, `requires`, risk, safety, page, login. My text files are checked against it.
-2. **A build step** that runs `gen.mjs` and ships the three JSON files. The panel must be able to read the first two on `/my/account`.
-3. **Shared modules** for extension pages and lazily loaded content code, so the page and the panel share files.
-4. **Settings store:** `load`, `save(patch, expected?)`, `reset(ids?)`, `watch`. Same lock, same worker checks and same messages as today.
-5. **Import planner** (`settingsImport.ts`) with one fix: leave out ordinary values that already match.
-6. **`updateScoped(uid, key, change)`**: read, change and write one account's list under a lock. `watch.ts` must use it too, or problem 1 stays for item pages.
-7. **Request layer** usable from extension pages and `/my/account`, with thumbnails, catalog details and a names lookup (100 per call).
-8. **Kept as they are:** `rx-open-page`, `rx-panel-write`, the friend data export and merge, `shortcutLabel`, `togglePreset`, `enabledParts`, `mcpCall`.
+What is still open. Nothing here blocks a feature.
 
-### Needs from ui
-1. Switch, slider, list, colour input, text box, button, search box, tabs, badge, "Details" disclosure.
-2. Dialog with a promise-based confirm, and a toast with one action. Both must work inside a shadow root.
-3. List motion: enter, leave and move by key; a visible-rows-only list.
-4. Rolling number, cross-fade between two nodes, sliding highlight.
-5. Page tokens for our own pages (light and dark follow the computer) and for the panel (follow Roblox's theme).
-6. Icons already in use, including Roblox's logo mark for the header switch.
-7. Theme pack block: a function that mounts into an element I provide, loaded when opened.
+- **core:** a `.css` import as text in the build's `evaluate` and in the tests' `load`; until then this area keeps its CSS in `*-css.ts` strings. `planImport` also writes safety settings that already have their value, so importing your own export stores a few defaults.
+- **ui:** the lists, menus and dialogs weigh about 55 KB together, which is most of the Activity page. `tabs` does not scroll to the chosen tab on a narrow screen.
+- **build:** our own pages can't share the files in `f/` with the panel, so `options.js` holds the theme pack code (74 KB) even when Appearance is never opened.
+- **mcp:** `public.ts` says the popup row is `mcpRow` in `popup.shared.ts`, but that file does not exist. The row is `popup/remote.ts` here. Either keep it so and correct the comment, or offer yours and this one goes. `MCP_PERM` and `MCP_LOG_KEY` are copied here because `public.ts` does not have them.
+- **discover-chat:** `changeActivity` has no Undo (putting an entry back at its place with its price), so `activity/store.ts` keeps its own changes: same keys, same lock, newest list read first. The rules in `activity/model.ts` are therefore written twice.
+- **Every own page:** load a file of `f/` by a plain path (`/f/x.js`), not by `chrome.runtime.getURL`. In Chrome that address changes (`use_dynamic_url`) and the page refuses it. This broke Manage and the examples here until the browser check found it.
 
 ## 7. Test plan
 
@@ -408,16 +398,58 @@ Each fails if the named code breaks.
 
 New browser check needed: the popup has none today. Smallest useful one: open it for a game page, flip a switch, see it saved, see Reload appear.
 
-## 8. Open questions
+## 8. Private parts (streamer mode)
 
-1. **Recommended turns off seven features that are on by default** (**ran**): Copy outfit, the ROXTRA avatar editor, quick avatar tools, stacking accessories, Advanced, Buy from Marketplace cards, Mark all chats as read. It is documented and tested, but odd for a button called Recommended. I keep it unless the owner says otherwise.
-2. Do the header files and `optionsearch.ts` move to this area (section 0)?
-3. Should the export include private profile notes, as the parity table suggests?
-4. Welcome card: correct `FEATURES.md`, or build one?
+| Where | Part |
+|---|---|
+| Activity: names and games in the log, watched friends, the friend picker | `friends` |
+| Account picker (Activity, Playtime): names become "Account 1", "Account 2" | `ownName` |
+| Popup: targets and undo text in the remote control list | `roxtra` |
+| Examples: samples only while any part is hidden | all |
 
-## 9. Not checked
+Watched items and creators stay readable: they are public.
 
-- No browser was opened. Load times, first paint and layout shift of the old pages are unknown here.
-- The empty friend names come from a comment and handling in `navSuggest.ts`, not from a live call.
-- Size targets are guesses until the core and UI kit exist.
-- Live Roblox markup for `/my/account` was last recorded in the repo on 2026-12-16.
+## 9. Status (phase 2)
+
+**Built: all 33 of 33 feature lines** (section 1: 2 owned settings, 19 on the settings page and panel, 5 in the popup, 7 on the Activity page). `settings.gearItem` is listed there but built by `accounts`.
+
+### Not as the spec said
+- **The highlight behind Roblox / Roxtra** in the header moves by its own CSS, with the kit's timing and off for reduced motion. The kit is too heavy to load at page start for one pill.
+- **Size targets missed** (all of these load from disk, not over the network):
+
+| Surface | 0.8.0 | Target | Now |
+|---|---|---|---|
+| Account page at start | 69.8 KB | 34.9 KB (limit) | 33.6 KB |
+| Popup | 137 KB | 25 KB | 34 KB + 9 KB names |
+| Full page | 292 KB | 110 KB | 181 KB + 70 KB names |
+| Panel, on opening | 350 KB | 120 KB | 39 KB + 70 KB names + the kit's shared parts |
+| Activity | 26 KB | 20 KB | **90 KB, larger than before**, because of the kit's lists and dialogs |
+
+- **Sample pictures** 32 KB (0.8.0: 202 KB). Long texts for search and Details, 148 KB, load on the first use of either.
+
+### Old problems fixed (section 4)
+1, 2, 3, 4, 6, 8, 9, 10, 11, 12, 13, 14 and 15 to 21. Number 7: Reset has Undo. Number 5: fixed for ordinary settings, see Needs for safety settings. New: a saved list that is no list is left alone instead of being replaced.
+
+### Changed old checks
+Unit tests: the assertions of `presets`, `optionsearch`, `notify` (this page's part), `accounttab` were ported; the ones for saving, defaults, locks and import live with the core now.
+- Import: blocked entries carry the setting's id. The page's test covers the report, the core's test covers the plan.
+- `notify`: a refused change throws its reason instead of answering `{ ok, reason }`.
+
+Browser scripts of 0.8.0, `e2e-settings`, `e2e-rxsettings`, `e2e-notify`:
+- Switches are `button[role=switch]`, not checkboxes. "Details" is a button. Undo is the button in the kit's toast.
+- Questions are the kit's dialog, not the browser's `confirm()`.
+- Kept: `data-id`, `#q`, `#nav-*`, `#tabs`, `#preset-*`, `#export`, `#import`, `#file`, `#reset`, `#imp`, `#imp-close`, `#shell.ready`, `.row`, `.ctx`.
+- Popup: the remote control row is behind a fold, and asks nothing until it is opened.
+- Activity: the sections are tabs. `#ac-state` is one line of text. The buttons `.ac-choose`, `.ac-unchoose`, `.ac-remove` and `.ac-cr-remove` are found by name. `#vu-other` is a badge. Count texts changed. The log shows every row, not the first 200.
+
+### Corrections for `FEATURES.md`
+- Missing: the settings panel inside `/my/account` with one search, presets, Your changes, Undo, export and import, examples, the popup's Streamer mode switch and remote control row, and on the Activity page the friend picker, the account picker and the item alerts.
+- Wrong: "A new install opens a welcome card". It opens the settings page.
+- `rovalra-parity.md`: notes backup is marked as covered by the settings export. The file does not hold private notes.
+
+### Checks
+Run in Cloud, both pass: `node next/build.mjs --test`, then with `RX_OUT=dist-next-test`: `node next/test/settings-ui/panel.browser.mjs` and `node next/test/settings-ui/pages.browser.mjs`.
+Left for the owner's PC, with the changes above: `e2e-settings`, `e2e-rxsettings`, `e2e-notify`. Partly covering this area: `e2e-friendcat`, `e2e-playtime`, `e2e-themepacks`, `e2e-themecreator`, `e2e-accounts`, `e2e-social`.
+
+### Not checked
+Firefox, the live Roblox settings page (the stand-in markup was last compared on 2026-12-16), a screen reader, reduced motion, and connecting remote control for real. The popup was only checked without a Roblox tab behind it; which switches it offers per page is a unit test.

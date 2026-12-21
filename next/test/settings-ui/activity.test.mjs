@@ -94,6 +94,12 @@ test("a failed save rejects and leaves everything; a late name only fills an ent
   globalThis.chrome.storage.local.set = async () => { throw new Error("full"); };
   await assert.rejects(s.watchCreator(1, c));
 });
+test("a stored value that is no list is never replaced", async () => {
+  const { s, data } = await store({ "rx.nt.items@1": { odd: true }, "rx.nt.friends@1": "x" });
+  await assert.rejects(s.dropItem(1, item(1)), /Nothing was changed/);
+  await assert.rejects(s.watchFriend(1, () => false, { id: 7, n: "A", u: "a" }), /Nothing was changed/);
+  assert.deepEqual([data["rx.nt.items@1"], data["rx.nt.friends@1"]], [{ odd: true }, "x"]);
+});
 test("whose data: every account with keys of that kind plus the signed-in one; names asked once and kept", async () => {
   const c = fakeChrome({ local: { "rx.nt.log@43": [], "rx.pt.days@44": {}, "rx.us.names": { 43: { n: "Old", u: "old" } } } });
   globalThis.document = { querySelector: () => null, hidden: false, addEventListener() {} };
