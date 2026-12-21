@@ -43,9 +43,9 @@ export function createGate(io: GateIO): Gate {
   const ask = (url: string) => io.read(url).then((v) => ({ v }), () => null);
 
   const check: Gate["check"] = async (ref: Ref, o = {}): Promise<Checked> => {
-    const no = (reason: Exclude<Checked, { ok: true }>["reason"], message: string, name: string | null = null, payment?: Payment): Checked => ({ ok: false, reason, name, message, ...(payment ? { payment } : {}) });
-    const unread = (what: string, name: string | null = null) => no("unreadable", `Could not read ${what}. ${NOTHING}`, name);
     const viewer = await io.viewer().catch(() => null);
+    const no = (reason: Exclude<Checked, { ok: true }>["reason"], message: string, name: string | null = null, payment?: Payment): Checked => ({ ok: false, reason, name, message, ...(payment && viewer ? { payment, viewer } : {}) });
+    const unread = (what: string, name: string | null = null) => no("unreadable", `Could not read ${what}. ${NOTHING}`, name);
     if (!viewer) return no("loggedOut", `Could not read who is signed in. ${NOTHING}`);
     if (o.viewer !== undefined && o.viewer !== viewer) return no("account", SWITCHED);
     const [details, has, cash] = await Promise.all([ask(detailsUrl(ref.kind, ref.id)), ask(ownedUrl(viewer, ref.kind, ref.id)), ask(balanceUrl(viewer))]);
