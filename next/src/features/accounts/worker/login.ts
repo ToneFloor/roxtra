@@ -32,37 +32,37 @@ export async function removeLive(expected: string | undefined): Promise<void> {
 export async function mustBe(expected: string | undefined): Promise<void> { if ((await getLive())?.value !== expected) throw changed(); }
 
 // ── while a login is being checked, the browser holds somebody else's for a moment ──
-// Starts as true: after a crash the marker in storage must be looked at first (start() in ops.ts).
-let swapping = true, turn = 0; // turn: a whole check can start and end during one request of somebody else
-export const isSwapping = (): boolean => swapping;
-export const swapTurn = (): number => turn;
-export function beginSwap(): void { swapping = true; turn++; }
-export function endSwap(): void { swapping = false; turn++; }
+/** Shared by the two copies of this file: worker.ts, which is always there, and ops.ts, which loads when it is needed (useState).
+ *  `swapping` starts as true: after a crash the marker in storage must be looked at first. `turn`: a whole check can start and end during one
+ *  request of somebody else. `running`: operations at work. */
+export type LoginState = { swapping: boolean; turn: number; running: number };
+let S: LoginState = { swapping: true, turn: 0, running: 0 };
+export const state = (): LoginState => S;
+export const useState = (s: LoginState): void => { S = s; };
+export const isSwapping = (): boolean => S.swapping;
+export const swapTurn = (): number => S.turn;
+export function beginSwap(): void { S.swapping = true; S.turn++; }
+export function endSwap(): void { S.swapping = false; S.turn++; }
+/** The way back to the login that was there before (swap.ts). */
+export const K_MARKER = "rx.accounts.restore";
 
 export async function digest(value: string): Promise<string> {
   return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 /** Which login this is, for caches of "who is signed in". "": signed out. null: unknown, or a check is running. */
 export async function loginMark(): Promise<string | null> {
-  if (swapping) return null;
-  const was = turn;
+  if (S.swapping) return null;
+  const was = S.turn;
   try {
     const c = await getLive(), mark = c?.value ? (await digest(c.value)).slice(0, 24) : "";
-    return was === turn ? mark : null;
+    return was === S.turn ? mark : null;
   } catch { return null; }
 }
 
-// ── the queue: one swap at a time, readers side by side in between ──
-let writer: Promise<unknown> = Promise.resolve();
-const readers = new Set<Promise<unknown>>();
-const quiet = (p: Promise<unknown>) => p.then(() => undefined, () => undefined);
-export function alone<T>(run: () => Promise<T>): Promise<T> {
-  const p = Promise.all([writer, ...readers]).then(run);
-  writer = quiet(p);
-  return p;
-}
-export function together<T>(run: () => Promise<T>): Promise<T> {
-  const p = writer.then(run), done = quiet(p).then(() => { readers.delete(done); });
-  readers.add(done);
-  return p;
-}
+// ── one swap at a time, readers side by side in between: the browser's own lock, first come first served ──
+const queue = <T>(mode: LockMode, run: () => Promise<T>): Promise<T> => navigator.locks.request("rx.login", { mode }, async () => {
+  S.running++;
+  try { return await run(); } finally { S.running--; }
+}) as Promise<T>;
+export const alone = <T>(run: () => Promise<T>): Promise<T> => queue("exclusive", run);
+export const together = <T>(run: () => Promise<T>): Promise<T> => queue("shared", run);
