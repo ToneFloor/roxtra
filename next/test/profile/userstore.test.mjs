@@ -62,7 +62,7 @@ test("two tabs: the browser's lock is held from the read to the write", async ()
   const c = fakeChrome(), get = c.storage.local.get;
   c.storage.local.get = async (k) => { const v = await get(k); await later(2); return v; };
   let tail = Promise.resolve();
-  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { locks: { request: (_n, _o, run) => { const p = tail.then(run); tail = p.catch(() => {}); return p; } } } });
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { locks: { request: (...a) => { const p = tail.then(a.at(-1)); tail = p.catch(() => {}); return p; } } } });
   const [a, b] = [await fresh(), await fresh()];
   await Promise.all([a.changeMine(5, "roxtra.playlists", (n) => ({ ...n, a: 1 })), b.changeMine(5, "roxtra.playlists", (n) => ({ ...n, b: 1 }))]);
   assert.deepEqual(await a.readMine(5, "roxtra.playlists"), { a: 1, b: 1 });

@@ -24,12 +24,12 @@ try {
   copyCore(src); fs.mkdirSync(path.join(src, "features/zz"));
   for (const [f, code] of Object.entries(files)) fs.writeFileSync(path.join(src, "features/zz", f), code);
   execFileSync(process.execPath, ["next/build.mjs", "chrome"], { env: { ...process.env, RX_SRC: src, RX_OUT: path.join(dir, "out") } });
-  // without developer mode Chromium switches an unpacked extension off when it reloads
-  fs.mkdirSync(path.join(profile, "Default"), { recursive: true }); fs.writeFileSync(path.join(profile, "Default/Preferences"), JSON.stringify({ extensions: { ui: { developer_mode: true } } }));
   const open = async () => {
     ctx = await chromium.launchPersistentContext(profile, { ...(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM, headless: false } : { channel: "chromium", headless: true }),
       args: [...(process.env.CHROMIUM ? ["--headless=new", "--no-sandbox"] : []), `--disable-extensions-except=${ext}`, `--load-extension=${ext}`, "--host-resolver-rules=MAP * ~NOTFOUND"] });
     if (!ctx.serviceWorkers().length) await ctx.waitForEvent("serviceworker", { timeout: 8000 });
+    // Without developer mode Chromium switches an unpacked extension off when it reloads. Windows ignores that setting in a profile file, so set it here.
+    const p = await ctx.newPage(); await p.goto("chrome://extensions"); await p.evaluate(() => chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true })); await p.close();
     await wait(1000); // the settings page opens itself after an install
   };
   const visit = async () => {

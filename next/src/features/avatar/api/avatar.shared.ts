@@ -6,7 +6,6 @@ import type { Look, Rules } from "../look/types";
 import { freshViewer, read, viewer, write, type Life } from "../net";
 import { makeChanger } from "./change";
 
-export const GM = "rx-gm-5c1e83";
 const seenBy = new Set<(look: Look) => void>();
 /** `run` with what is worn after each change made here. Ends with `ctx`. */
 export function onWorn(ctx: Ctx, run: (look: Look) => void): void { seenBy.add(run); ctx.undo(() => seenBy.delete(run)); }
@@ -19,7 +18,6 @@ async function turn<T>(uid: number, run: () => Promise<T>): Promise<T> {
 }
 export const { wornNow, preview, change, send } = makeChanger({ read, write, viewer: freshViewer }, turn, (look) => {
   for (const run of [...seenBy]) run(look);
-  document.dispatchEvent(new CustomEvent(`${GM}-x`, { detail: "refresh" })); // the script that corrects Roblox's own editor reads again too
 });
 export { viewer };
 
