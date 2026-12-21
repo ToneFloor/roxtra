@@ -56,13 +56,13 @@ function mutuals(ctx: Ctx, all: readonly { id: number; name: string }[]): Child 
 }
 
 /** Fills one About dialog. Every section has its place from the start, so the order never depends on which answer comes first. */
-function fill(ctx: Ctx, root: HTMLElement, dialog: Element, uid: number, me: number | null): () => void {
+function fill(ctx: Ctx, root: HTMLElement, host: Element, dialog: Element, uid: number, me: number | null): () => void {
   const other = me !== null && me !== uid, extras = ctx.get("profileExtras.enabled"), friends = extras && ctx.get("profileExtras.friends"), more = extras && ctx.get("profileExtras.extras");
   const quiet = (p: Promise<unknown>) => void p.catch(() => {}); // a section whose answer fails stays away
   const slot = (key: string, title: string) => {
     const body = h("div", { class: "text-body-medium" }), el = h("div", { class: "gap-small flex flex-col", "data-rx": key, hidden: true }, h("h3", { class: "group-description-dialog-body-header text-heading-small block" }, title), body);
     root.append(el);
-    return (kid: Child) => { body.replaceChildren(); for (const k of [kid].flat() as (Node | string | null)[]) if (k) body.append(k); root.hidden = false; void enter(el); return el; };
+    return (kid: Child) => { if (!root.isConnected) host.append(root); body.replaceChildren(); for (const k of [kid].flat() as (Node | string | null)[]) if (k) body.append(k); root.hidden = false; void enter(el); return el; };
   };
   const joined = slot("joined", "Joined"), online = slot("online", "Last online"), mutual = slot("mutual", "Mutual friends"), age = slot("age", "Verified age"),
     together = slot("together", "You play together most"), made = slot("creator", "Creator"), note = slot("note", "Private note"), verified = slot("verified", "ID verification");
@@ -98,13 +98,14 @@ export const start: Start = async (ctx) => {
   if (!uid) return;
   const me = viewer();
   pageCss(CSS);
-  // Roblox builds this dialog anew every time
+  // Roblox builds this dialog anew every time. Our box goes in with its first section: when there is nothing to say, nothing is added
+  const filled = new WeakSet<Element>();
   ctx.each(ABOUT_HEAD, (head) => {
     const host = head.parentElement?.parentElement;
-    if (!host || head.closest("#rx-about") || host.querySelector("#rx-about")) return;
+    if (!host || head.closest("#rx-about") || filled.has(host)) return;
+    filled.add(host);
     const root = h("div", { id: "rx-about", class: "gap-xxlarge flex flex-col", hidden: true });
-    host.append(root);
-    const flush = fill(ctx, root, host.closest(".foundation-web-dialog-content") ?? host, uid, me);
-    return () => { flush(); root.remove(); }; // closing the dialog keeps a note that was being typed
+    const flush = fill(ctx, root, host, host.closest(".foundation-web-dialog-content") ?? host, uid, me);
+    return () => { flush(); root.remove(); filled.delete(host); }; // closing the dialog keeps a note that was being typed
   });
 };

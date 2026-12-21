@@ -11,11 +11,12 @@ const IDS = new Set(["name", "item", "product", "instance", "place", "universe",
 
 /** null: refuse. Only these kinds: a page can't touch the records of MCP's payouts and uploads. */
 export function readSpend(v: unknown): Spend | null {
-  const s = rec(v), kind = s?.["kind"], target = s?.["target"], quote = s?.["quote"], ids = s?.["ids"] === undefined ? {} : rec(s["ids"]);
+  const s = rec(v), kind = s?.["kind"], target = s?.["target"], quote = s?.["quote"], since = s?.["since"], ids = s?.["ids"] === undefined ? {} : rec(s["ids"]);
   if (!s || !uid(s["uid"]) || !KINDS.includes(kind as PageKind) || typeof target !== "string" || !target || target.length > 200 || !ids) return null;
   if (quote !== undefined && !(typeof quote === "number" && Number.isSafeInteger(quote) && quote >= 0)) return null;
+  if (since !== undefined && !(typeof since === "number" && Number.isFinite(since))) return null;
   const list = Object.entries(ids).filter(([k, x]) => IDS.has(k) && (typeof x === "number" ? Number.isFinite(x) : typeof x === "string" && x.length <= 300));
-  return { uid: s["uid"], kind: kind as string, target, ...(quote === undefined ? {} : { quote }), ids: Object.fromEntries(list) };
+  return { uid: s["uid"], kind: kind as string, target, ...(quote === undefined ? {} : { quote }), ...(since === undefined ? {} : { since }), ids: Object.fromEntries(list) };
 }
 
 const limit = [20, 500] as const, from = "roblox" as const;
@@ -23,9 +24,9 @@ export const reserve = /* @__PURE__ */ message<{ spend: Spend; id: string; again
   const r = rec(v), spend = readSpend(r?.["spend"]), id = r?.["id"], again = r?.["again"];
   return spend && key(id) && (again === undefined || (typeof again === "string" && again.length <= 80)) ? { spend, id, ...(again === undefined ? {} : { again }) } : null;
 } });
-export const settle = /* @__PURE__ */ message<{ uid: number; id: string; end: End }, void>("rx-pay-settle", { from, limit, input: (v) => {
-  const r = rec(v), id = r?.["id"], end = r?.["end"];
-  return r && uid(r["uid"]) && typeof id === "string" && id.length <= 80 && (end === "done" || end === "failed" || end === "unknown") ? { uid: r["uid"], id, end } : null;
+export const settle = /* @__PURE__ */ message<{ uid: number; id: string; end: End; attempt?: string }, void>("rx-pay-settle", { from, limit, input: (v) => {
+  const r = rec(v), id = r?.["id"], end = r?.["end"], attempt = r?.["attempt"];
+  return r && uid(r["uid"]) && typeof id === "string" && id.length <= 80 && (end === "done" || end === "failed" || end === "unknown") && (attempt === undefined || key(attempt)) ? { uid: r["uid"], id, end, ...(attempt === undefined ? {} : { attempt }) } : null;
 } });
 export const open = /* @__PURE__ */ message<Spend, Job | null>("rx-pay-open", { from, limit: [40, 250], input: readSpend });
 export const lease = /* @__PURE__ */ message<{ uid: number; id: string; on: boolean }, boolean>("rx-pay-lease", { from, limit, input: (v) => {
