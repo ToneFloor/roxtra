@@ -1,7 +1,7 @@
 // One small picture per kind of setting. Each reads the settings it is about, so it changes as you change them.
 import type { Part } from "../../look/public";
 import type { Values } from "../model";
-import { agoText } from "../../games/public.shared";
+import { agoText } from "../../games/public";
 import { short } from "./data";
 import { blank, foot, h, icon, line, note, OTHERS, pair, plate, robux, svg, type Cast, type Thing } from "./draw";
 
