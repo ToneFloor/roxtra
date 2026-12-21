@@ -1,6 +1,6 @@
 # Area: Saved accounts and switching (`accounts`)
 
-Phase 1 spec. Behaviour source: 0.8.0 (`src/`, `test/`). "Ran" means I executed the old code with made-up logins. "Read" means I confirmed it in the code only.
+Phase 1 spec, corrected where phase 2 built it differently. What is built: section 8. Behaviour source: 0.8.0 (`src/`, `test/`). "Ran" means I executed the old code with made-up logins. "Read" means I confirmed it in the code only.
 
 ## 0. Where the brief does not fit
 
@@ -272,19 +272,18 @@ Data loss first.
 
 ## 5. New design
 
-### 5.1 Files (`next/src/features/accounts/`)
+### 5.1 Files (`next/src/features/accounts/`), as built
 
 | File | Job | Loads |
 |---|---|---|
-| `gate.ts` | recognises the two Roblox entries, takes the press | every page, idle |
-| `window.ts` | the dialog shell and frame, token, focus | first hover, focus or press on the gear or arrow |
-| `gear.ts` | inserts the gear items, arrow keys | same moment |
-| `frame/switcher.{html,ts}` | the window's content | when the window opens |
-| `page/accounts.{html,ts}` + `page/{list,add,lock,backup,recovery}.ts` | Accounts page | when opened |
-| `settings/{entry,header}.ts` | the Settings header | `/my/account` with the setting on |
-| `vault/{format,crypto,transfer}.ts` | parse and write 2.1, encryption, import/export. No browser APIs | worker |
-| `worker/{cookie,swap,ops,senders,mcp}.ts` | cookie access, swap and recovery, ops, sender checks, MCP exports | worker |
-| `messages.ts` | types and validators shared by pages and worker | both |
+| `window/switcher.feature.ts`, `window/gate.ts` | the two Roblox entries, the press, the dialog and its frame | first hover or focus on the gear or the arrow |
+| `gear/gear.feature.ts` | the gear items, arrow keys | same moment |
+| `pages/switcher.*` with `window/model.ts`, `window/token.ts` | the window's content, what it shows, its secret | when the window opens |
+| `pages/accounts.*` | the Accounts page | when opened |
+| `vault/{format,crypto,transfer}.ts` | parse and write 2.1, encryption, import and export. No browser APIs | worker, on demand |
+| `worker.ts` | listens, repairs a cut-off check, hands over the rest | worker, always (small) |
+| `worker/{login,roblox,swap,senders,ops}.ts` | the only cookie access, Roblox calls, swap and recovery, sender checks, operations and MCP | worker, on demand |
+| `messages.ts`, `link.ts`, `public.ts` | messages; asking the worker; what other areas may import | both |
 
 ### 5.2 Speed
 
@@ -295,7 +294,7 @@ Sizes are minified, from a 0.8.0 build.
 | My code on every page | 4.3 KB in `coreidle` + 5.2 KB module = 9.5 KB | 1.5 KB or less |
 | Switcher off | 4.3 KB | about 0.2 KB (setting check) |
 | Window, without the shared UI kit | 5.2 + 8.9 KB | 7 KB or less |
-| Identity calls, open + switch | 3 | 2 |
+| Identity calls, open + switch | 3 | 3 (2 was promised; withdrawn, see below) |
 | Calls before the list shows | 1 | 0 |
 | Accounts page | 33.7 KB | 17 KB or less, without the kit |
 | Worker part | 29.3 KB | about 22 KB. I do not promise half: it is safety logic |
@@ -303,7 +302,7 @@ Sizes are minified, from a 0.8.0 build.
 How:
 
 - **List first, check second.** The first `state` compares the live cookie with the saved ones locally and answers with no request. The check follows and corrects the mark.
-- **No identity call when the live login is byte for byte a saved one.** Replacing it loses nothing. Any other case still asks Roblox. The swap and its marker are unchanged.
+- **Withdrawn: no identity call when the live login is byte for byte a saved one.** The ported "unsafe" scenario caught it: a record saved under the wrong person could strand a login. Roblox is asked every time, as in 0.8.0. The local comparison is only a displayed guess.
 - Pictures load after the save, and refresh when a check shows an account whose picture is empty or failed.
 - `state` stays inside the queue. Running it beside a swap could let a late renewal land on the wrong login.
 - The page updates only what changed. No full redraw.
@@ -316,9 +315,9 @@ How:
 - **One window per browser (4.7).** Opening it in a second tab closes the first. The strict count stays.
 - **Incognito (4.12).** Refused with `private`; incognito tabs are left out of reloads.
 - **MCP.** Export without logins works while locked (4.13). Status stops restoring (4.14); this needs the `mcp` owner's yes, because a script may rely on it.
-- **Late window code.** The gate holds the press while the module loads. If loading fails it replays the click so Roblox's own switcher opens.
+- **Late window code.** The code loads on the first hover or focus. A press before that, or after a failed load, opens Roblox's own switcher. Nothing is held or replayed.
 - **Other languages (4.5).** The arrow is matched by its place: the first chevron button after the profile link in the same row. Must be checked on a real signed-in page.
-- **Migration (4.9).** Runs only in the worker, one at a time; pages ask for it.
+- **Migration (4.9).** Core's now.
 
 ### 5.4 The window
 
@@ -339,9 +338,7 @@ How:
 
 ### 5.6 Settings header
 
-- Bar: title, Roblox / Roxtra segmented switch whose thumb slides, search, and Browse on narrow screens. Views cross-fade.
-- Contract with `settings-ui`: they export `mountPanel(frame, body, site)` returning `{refresh, destroy}`; `site` gives `list()`, `select()`, `render()`, `open(link)`. Same as today.
-- Watches Roblox's menu through the shared observer, never the whole page.
+Built by `settings-ui` (PLAN, decision 3). I only offer `onGear`, so a press in the gear menu opens it without a page load.
 
 ### 5.7 Every old file
 
@@ -374,65 +371,90 @@ How:
 | `test/unit/switcher.test.mjs` | ported to the window tests |
 | `test/unit/userscope.test.mjs` | goes with core's `userScope` |
 
-`src/options/moderationLink.ts` is listed under `communities`, but only my page uses it. I will build that link myself.
+`src/options/moderationLink.ts` is listed under `communities`, but only my page uses it. Built in `moderationLink.ts`.
 
 ## 6. Needs
 
-### From core
+Everything I asked of core and the kit in phase 1 has landed. Open:
 
-1. `session` and `userScope` in core (section 0). I can write them if the lead prefers.
-2. A worker entry that runs my module at the top level, so its listeners exist before the first event and recovery runs first.
-3. The worker's identity cache takes my `loginMark()` and `sessionRevision`, answers nothing during a swap, and exposes `forgetUserId()`.
-4. A message router that hands me the untouched `sender` and lets me refuse before any other code runs.
-5. Core never caches, logs, exports or broadcasts keys starting with `rx.accounts`, and never opens session storage to content scripts.
-6. `storageKeys()`: key names without values.
-7. An idle slot on every page for `gate.ts`, a lazy import helper, and settings read + watch in all three places (page, extension page, worker).
-8. Route start and stop for `/my/account`, `waitFor`, and the shared observer limited to one container.
-9. A place where areas declare gear items: `{id, settings, label, href or action, order}`.
-10. Build entries at the same URLs: `options/accounts.html` (never web-accessible) and `options/switcher.html` (www.roblox.com only).
-11. The updater keeps waiting while the vault is unlocked or an add is pending.
-
-### From ui
-
-1. A modal shell that works on roblox.com (backdrop, focus return, Esc) and a native `<dialog>` confirm with an optional typed word.
-2. A list with enter, leave and reorder motion, drag handle, and keyboard moves.
-3. Button (filled, plain, danger, busy), text and password fields with an error line, colour field, segmented switch, disclosure, badge, inline message, skeleton row.
-4. Avatar with an initial as fallback.
-5. View transitions (cross-fade and slide) that can be reversed midway.
-6. Tokens and styles that work in an extension page and in a transparent frame, with dark or light passed in.
-7. Icons: chevrons, check, lock, shield, grip, close, search, and one per Roblox settings section.
+1. **core:** a hover-loaded feature misses the first press on a touch screen. Roblox's own switcher opens then, and ours from the second time on. A `when: { press }` that loads and then opens would fix it. Small effect: desktop browsers only.
+2. **settings-ui, communities:** nothing. Both use `onGear` from `public.ts`.
 
 ## 7. Tests
 
-### Browser scripts (run on the owner's PC, with `RX_OUT=dist-next`)
+### Browser scripts (owner's PC)
 
-- `test/e2e-accounts.mjs`: features 1 to 11. It also checks the Streamer mode blur on our window; `e2e-streamer.mjs` does not.
-- `test/e2e-rxsettings.mjs`: 13 to 16, shared with `settings-ui`.
-- `test/e2e-creator.mjs`: the creator gear item.
-- `test/e2e-playtime.mjs`: per-account data in use.
+New, mocked, after `node next/build.mjs --test`:
 
-I keep the ids and attributes these scripts use (`#rx-acct-switcher`, `#root`, `#manage`, `#add`, `#save`, `#pass`, `data-user`, `ax-*`, `data-rx-gear*`, `#roxtra-panel`). Steps that must change, with no assertion touched: open Edit before using a row's label, colour or Remove; open the closed section before using passphrase, backup or erase. The height assertion stays true: the frame posts one constant height as its "ready" signal.
+- `node next/test/accounts/page.browser.mjs`: features 5 to 11 (not the recovery view) and who may ask.
+- `node next/test/accounts/window.browser.mjs`: features 1 to 4, hostile frames, Streamer mode, setting off.
+- `node next/test/accounts/gear.browser.mjs`: features 15 and 16.
 
-Two old **unit** expectations change on purpose:
+`SHOTS=<folder>` saves pictures. Old scripts that cover this area: `test/e2e-accounts.mjs`, and parts of `e2e-rxsettings`, `e2e-creator` and `e2e-playtime`. `e2e-accounts.mjs` cannot pass as it is: see "Changed old checks".
 
-- L 3 said a failed module leaves the press alone. Now the press is replayed. Same result for the user: Roblox's switcher opens.
-- BG "renewed while it is being identified" must start from an unsaved newer login, because an exactly saved one no longer triggers the call.
-
-### Unit tests to add (each names the break it catches)
+### Unit tests added (each names the break it catches)
 
 1. **A vault written by 0.8.0 opens with the same passphrase, and one written by us opens in 0.8.0's code.** A fixture made by the old code with made-up logins. Breaks on any change to key, context, base64 or iterations.
 2. Unreadable lock or `v: 2`: every write op refuses and storage stays identical (4.1).
 3. An unreadable record survives every write op (4.2).
 4. One damaged login: export returns the rest and names it; changing the passphrase refuses and changes nothing (4.3).
 5. A check saves a renewed login; it does not for an unverified account, while locked, or when the login changed meanwhile (4.4).
-6. The no-call shortcut is used only for an exact match; every other case still asks and still refuses (5.2).
+6. A saved login under the wrong person's name never lets a switch skip the question to Roblox (5.2).
 7. The worker stopping after each step of a switch never ends with neither the old nor the new login. One loop over all steps; 0.8.0 tests only some of them.
 8. Preview ends after 5 minutes; labels, order and remove work while locked; ops refuse in incognito.
 9. A second window closes the first, and a hostile frame still gets nothing (4.7).
-10. A failed window module replays exactly one click, and only for a real press.
-11. Two contexts migrating at once keep the newer value (4.9).
-12. `viewerId`: tag wins, logged-out page sends nothing, an account change during the lookup answers null.
+
+Not mine any more: migration and `viewerId` tests (core).
 
 ### Not checkable here
 
 Real Roblox behaviour (renewals, limits, moderated answers), the sidebar arrow in other languages, Vivaldi's document list, incognito and Firefox. These need a look in the real browser.
+
+## 8. Status (phase 2)
+
+**Built: 14 of 14.** Features 1 to 12, 15 and 16. The other four of the 18 moved: 13 and 14 to `settings-ui`, 17 and 18 to core.
+
+Changed on purpose, for the user:
+
+- The window has one fixed size. The Accounts page keeps typed text while it updates.
+- "Update" for the current account shows only for an imported login that was never checked. Every other renewed login is saved by itself.
+- While locked, the Accounts page shows only the passphrase. 0.8.0 still let you relabel and remove there. The worker still allows it.
+- A second window (another tab) takes over; the first one then refuses. 0.8.0 refused both.
+- The account switcher does nothing in incognito windows.
+
+### Changed old checks
+
+Unit (all others are ported with their assertions unchanged):
+
+- Scenario 3f and `worker-wakes`: there is no cookie or navigation listener any more, so nothing to wake. Navigation is simulated by a new document id.
+- `normalizeStore(null)` is now refused as damaged. An absent vault is still an empty one.
+- The test of `unlockedStore` is gone with that function.
+- The switcher tests read the view model (`window/model.ts`). The first question (`check: false`) is not counted.
+- Launcher test 3: "off" now means the feature is not loaded.
+- The arrow-key test lives in `settings-ui`; `userId`, `userscope` and `accountstorage` tests belong to core.
+
+`test/e2e-accounts.mjs`, replaced by the three new scripts because these can't hold:
+
+- Our buttons and dialogs live in shadow roots (`dialog [data-v]`, `#ax-word`, `.rx-as-x`, `#pass`).
+- Its raw messages have the old shape (no `data`), so its refusals would pass without proving anything.
+- Label, colour and Remove are behind Edit; passphrase, backup and adding by cookie are closed sections.
+- The frame posts no height. The frame's address changes per session, so the check of `web_accessible_resources` for equality differs.
+- **Not carried over:** handles at 320 px, the light theme, the sidebar arrow, press-and-slide, the frame swapped inside the window, coming back with the Back button, and per-account playtime (servers).
+
+### FEATURES.md, for cut-over
+
+- "Optional paste-a-cookie switcher" should read: "Add an account by its cookie, with a check and a confirm".
+- Missing: labels, colours and order; export, import and erase; recovery after an interrupted check; not in incognito.
+
+### Bytes
+
+- Page start: nothing on any page beyond one feature line each for the window and the gear menu. 0.8.0: 9.5 KB.
+- On first hover: 3.6 KB window, 2.1 KB gear menu, plus the kit's window part.
+- My own code, minified, without the kit: window content 11.7 KB (target was 7, 0.8.0 had 8.9); Accounts page 22.6 KB (target was 17, 0.8.0 had 33.7). Both miss my targets.
+- Worker: 30.3 KB, loaded when asked (0.8.0: 29.3 KB, always). My target of 22 KB is missed.
+
+### Not proven
+
+- Nothing here has met the real Roblox: renewals, limits, moderated answers.
+- The sidebar arrow in other languages is found by its place. Guess.
+- Vivaldi, incognito and Firefox are reasoned from documentation or unit tests, not run.

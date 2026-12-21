@@ -78,6 +78,8 @@ try {
   const pick = page.waitForEvent("filechooser"); await agree(page, "Choose the file", "IMPORT"); await (await pick).setFiles({ name: "a.json", mimeType: "application/json", buffer: Buffer.from(text) });
   await said("Imported 2 new"); assert.deepEqual(await rows(), [101, 102]); await clean("after importing"); await shot("9-imported");
 
+  assert.equal(await page.getByText("Not checked yet").count(), 2); await $("#ax-update-cur").click(); await said("Updated Bob"); assert.equal(await page.getByText("Not checked yet").count(), 1);
+
   // lock, a wrong passphrase, the right one
   await $("#ax-locknow").click(); await $("#ax-unlock-pass").waitFor(); await shot("10-locked"); await until("the names are gone", async () => (await $(".ax-row").count()) === 0);
   await $("#ax-unlock-pass").fill("not this one"); await page.keyboard.press("Enter"); await until("the field says it is wrong", async () => (await $("#ax-unlock-pass").getAttribute("aria-invalid")) === "true"); await shot("11-wrong");
