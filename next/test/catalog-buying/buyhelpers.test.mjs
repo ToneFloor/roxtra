@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { load } from "../kit.mjs";
-const parts = await Promise.all(["buy/plus-line", "buy/words", "cards/paid", "missing/records"].map((f) => load(`features/catalog-buying/${f}.ts`)));
+const parts = await Promise.all(["buy/plus-line", "buy/words", "cards/prices", "missing/records"].map((f) => load(`features/catalog-buying/${f}.ts`)));
 const m = Object.assign({}, ...parts, { R: parts[1].robux });
 
 test("0.8.0's checks", () => {

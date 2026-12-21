@@ -2,7 +2,7 @@
 import type { Feature, Start } from "../../../core";
 import { read } from "../../../core/net";
 import { robux } from "../buy/words";
-import { date, factsCard, link, maker } from "./card";
+import { date, factsCard, link, maker } from "./facts-card";
 import { gamePathPlaceId, normalizeAsset, normalizeGame, playabilityOf, thumbState } from "./records";
 
 const SHELL = "#game-details-unavailable-container"; // seen live 2026-12-15, with HTTP 200
