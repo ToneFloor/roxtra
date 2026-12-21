@@ -7,13 +7,15 @@
 // Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-outfitrepair.mjs
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome } from "../next/test/discover-chat/world.mjs";
+import { closeWelcome, steps } from "../next/test/discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };
+const step = steps(check, () => ctx.pages().at(-1)); // a step that stops is one FAIL, and the next one starts
 const ctx = await launchTempContext("rx-orp-", { channel: "chromium", headless: true, viewport: { width: 1280, height: 900 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
+ctx.setDefaultTimeout(15_000); ctx.setDefaultNavigationTimeout(30_000);
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
 await closeWelcome(ctx);
 await sw.evaluate(async () => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), "avatar.studio": false, "avatar.repair": true } }); });
@@ -62,6 +64,8 @@ try {
     const key = JSON.stringify(body); const seen = reads.render.filter((b) => b === key).length; reads.render.push(key);
     json(r, seen < 8 ? { targetId: 0, state: "Pending" } : { targetId: 0, state: "Completed", imageUrl: "https://t0.rbxcdn.com/repaired-4001.png" });
   });
+  // the broken card gets its picture
+  await step("the broken card gets its picture", async () => {
   await page.goto("https://www.roblox.com/my/avatar", { waitUntil: "domcontentloaded" });
   await page.waitForSelector('li[data-id="4001"] [data-rx=outfit-unavailable]', { timeout: 20000 });
   await page.waitForSelector('li[data-id="4001"] img[data-rx=outfit-repaired]', { timeout: 45000 }).catch(() => {});
@@ -74,16 +78,23 @@ try {
   });
   check("broken card: its img ends up with the rendered picture (loaded, covering the thumb, on top, placeholder hidden)",
     R.src === "https://t0.rbxcdn.com/repaired-4001.png" && R.loaded && R.covers && R.onTop && R.placeholder === "hidden" && !R.err, JSON.stringify(R));
+  });
+  // what was asked for
+  await step("what was asked for", async () => {
   const sent = reads.render.map((k) => JSON.parse(k)).at(-1);
   const metas = Object.fromEntries((sent?.avatarDefinition.assets ?? []).map((a) => [a.id, a.meta ?? null]));
   check("render body: deleted item left out; meta cleaned (layered kept, head flag and identity refinement dropped)",
     !!sent && !("41" in metas) && JSON.stringify(metas["42"]) === JSON.stringify({ order: 11, puffiness: 1, version: 1 }) && metas["43"] === null && metas["44"] === null && reads.bad === 0, JSON.stringify({ metas, bad: reads.bad }));
   check("render polled past the old 8-try limit (Pending x8, then Completed)", reads.render.length === 9, String(reads.render.length));
+  });
+  // a picture Roblox refuses
+  await step("a picture Roblox refuses", async () => {
   await page.waitForFunction(() => document.querySelector('li[data-id="4002"] [data-rx-ob-id]')?.dataset.rxObErr, null, { timeout: 20000 }).catch(() => {});
   const err = await page.evaluate(() => ({ err: document.querySelector('li[data-id="4002"] [data-rx-ob-id]')?.dataset.rxObErr, pic: !!document.querySelector('li[data-id="4002"] .rx-ob-pic'), badge: document.querySelector('li[data-id="4002"] .rx-ob-badge')?.textContent }));
   check("a render Roblox refuses: badge stays, no picture, the reason is on the card (data-rx-ob-err)", err.err === "state Error" && !err.pic && err.badge === "1 item unavailable", JSON.stringify(err));
   await page.screenshot({ path: path.join(OUT, "outfitrepair.png"), clip: { x: 150, y: 0, width: 400, height: 200 } });
   check("no Roblox request escaped the mocks", leaks.length === 0, leaks.join(" "));
+  });
   check("no page errors", errs.length === 0, errs.join(" | "));
 } catch (e) { console.error(e); results.push(false); }
 await ctx.close();

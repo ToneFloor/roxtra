@@ -8,7 +8,7 @@
 // Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-accadjust.mjs
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome } from "../next/test/discover-chat/world.mjs";
+import { closeWelcome, steps } from "../next/test/discover-chat/world.mjs";
 import { press } from "./fixtures/profile.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
@@ -17,6 +17,7 @@ const TAG = process.env.RX_BROWSER === "brave" ? "brave" : "chromium";
 const ctx = await launchTempContext("rx-avapp-", { channel: "chromium", headless: true, viewport: { width: 1280, height: 900 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const results = []; const check = (n, ok, x = "") => { results.push(!!ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };
+const step = steps(check, () => ctx.pages().at(-1)); // a step that stops is one FAIL, and the next one starts
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
 await closeWelcome(ctx);
@@ -113,8 +114,10 @@ const waitFor = async (fn, ms = 15000) => { const end = Date.now() + ms; while (
 /** The avatar has been read too. */
 const loaded = async (page) => await waitReady(page) && await waitFor(() => appFrame(page)?.getByText("Everything is saved").isVisible().catch(() => false), 20000);
 const robloxVisible = (page) => page.evaluate(() => { const e = document.getElementById("avatar-react-container"); return !!e && getComputedStyle(e).display !== "none" && e.getBoundingClientRect().height > 0; });
+let page, f, btn, save, card, worn, adjust, pick, place, openAdjust, back, fedora1, cap1;
 
 // ── A: setting off → Roblox's editor untouched ──
+await step("A: setting off → Roblox's editor untouched", async () => {
 await setSettings({ "avatar.studio": false });
 {
   const page = await open();
@@ -124,33 +127,35 @@ await setSettings({ "avatar.studio": false });
   check("A3 setting off: no write", st.patches.length === 0);
   await page.close();
 }
+});
 
 // ── B: setting on → the editor loads ──
+await step("B: setting on → the editor loads", async () => {
 await setSettings({ "avatar.studio": true });
-const page = await open(); page.setDefaultTimeout(15000);
+page = await open(); page.setDefaultTimeout(15000);
 const t0 = Date.now();
 const ready = await loaded(page);
 check("B1 editor says ready", ready, `state=${await page.evaluate(() => document.getElementById("rx-avapp")?.dataset.state)}`);
 console.log(`      (ready after ${Date.now() - t0} ms)`);
 check("B2 Roblox's editor hidden, not removed", !(await robloxVisible(page)) && await page.evaluate(() => !!document.querySelector("[data-mock=roblox-card]")));
-const f = appFrame(page);
+f = appFrame(page);
 check("B3 the editor frame is the extension page", !!f);
-const btn = (where, name) => where.getByRole("button", { name, exact: true });
-const save = btn(f, "Save"), card = (name) => f.locator("button.main").filter({ has: f.getByText(name, { exact: true }) });
-const worn = () => f.getByRole("group", { name: "What this avatar wears" }).locator("button.mini").evaluateAll((l) => l.map((e) => e.getAttribute("aria-label")).filter((t) => t.includes(", ")).map((t) => t.slice(0, t.lastIndexOf(", "))).sort().join());
+btn = (where, name) => where.getByRole("button", { name, exact: true });
+save = btn(f, "Save"), card = (name) => f.locator("button.main").filter({ has: f.getByText(name, { exact: true }) });
+worn = () => f.getByRole("group", { name: "What this avatar wears" }).locator("button.mini").evaluateAll((l) => l.map((e) => e.getAttribute("aria-label")).filter((t) => t.includes(", ")).map((t) => t.slice(0, t.lastIndexOf(", "))).sort().join());
 // The handles of the adjust tool sit on the chosen accessory's own part in the 3D scene; an accessory the renderer has not built has none.
-const adjust = f.locator('[data-view="adjust"]');
+adjust = f.locator('[data-view="adjust"]');
 const spot = () => f.locator("svg.handles").evaluate((s) => { const m = [...s.querySelectorAll("path:not(.hit)")].map((x) => /^M(-?[\d.]+) (-?[\d.]+)L/.exec(x.getAttribute("d") ?? "")).filter(Boolean)[0]; return m ? [Number(m[1]), Number(m[2])] : null; });
-const pick = async (name) => { await press(btn(adjust, name)); await adjust.getByRole("heading", { name, exact: true }).waitFor(); };
+pick = async (name) => { await press(btn(adjust, name)); await adjust.getByRole("heading", { name, exact: true }).waitFor(); };
 /** Where an accessory stands on the screen, once the camera and the figure are still. null: not drawn. */
-async function place(name, ms = 20000) {
+place = async function place(name, ms = 20000) {
   await pick(name);
   let was = null, now = null;
   const still = await waitFor(async () => { await page.mouse.move(400 + Math.random() * 20, 300); was = now; now = await spot(); return was && now && Math.abs(was[0] - now[0]) < 0.3 && Math.abs(was[1] - now[1]) < 0.3; }, ms);
   return still ? now : null;
-}
-const openAdjust = async () => { await press(btn(f, "Move, turn, resize")); await adjust.getByRole("heading", { level: 3 }).waitFor(); };
-const back = () => press(btn(f, "Back to your items"));
+};
+openAdjust = async () => { await press(btn(f, "Move, turn, resize")); await adjust.getByRole("heading", { level: 3 }).waitFor(); };
+back = () => press(btn(f, "Back to your items"));
 await openAdjust();
 const m0 = await place("Cool Cap", 45000);
 check("B4 the worn hat is drawn in the 3D preview", !!m0 && await f.locator(".stage canvas").first().isVisible(), JSON.stringify(m0));
@@ -161,8 +166,10 @@ check("B5 the editor stays clear of the chat bar (bottom right): it covers no bu
   && await page.evaluate(() => { const c = document.getElementById("chat-container"), r = c.getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === c; }), JSON.stringify({ chat, covered, n: await bar.count() }));
 await page.screenshot({ path: path.join(OUT, `avapp-light-${TAG}.png`) });
 check("B6 no write on open", st.patches.length === 0);
+});
 
 // ── C: wear / unwear in the editor (preview only, nothing sent) ──
+await step("C: wear / unwear in the editor (preview only, nothing sent)", async () => {
 const primary = await save.evaluate((e) => { const x = document.createElement("i"); x.style.background = "var(--rx-primary)"; e.parentElement.append(x); const want = getComputedStyle(x).backgroundColor, is = getComputedStyle(e).backgroundColor; x.remove(); return { want, is }; });
 const words = await f.evaluate(() => { const out = []; const go = (r) => { for (const e of r.querySelectorAll("*")) { if (!/^(STYLE|SCRIPT)$/.test(e.tagName)) for (const n of e.childNodes) if (n.nodeType === 3) out.push(n.textContent); if (e.shadowRoot) go(e.shadowRoot); } }; go(document.body); return out.join(" "); });
 check("C0 Save has the main button's colour, no RoAvatar name in the editor", primary.is === primary.want && primary.is !== "rgba(0, 0, 0, 0)" && words.includes("Save") && !/roavatar/i.test(words), JSON.stringify(primary) + words.slice(0, 200));
@@ -180,11 +187,13 @@ await back();
 await press(card("Red Fedora"));
 const on = await waitFor(async () => await worn() === "Cool Cap,Red Fedora");
 await openAdjust();
-const fedora1 = await place("Red Fedora"), cap1 = await place("Cool Cap");
+fedora1 = await place("Red Fedora"), cap1 = await place("Cool Cap");
 check("C4 and on again (2 hats)", on && !!fedora1 && !!cap1, await worn());
 check("C5 wear / unwear sent nothing", st.patches.length === 0 && ![...st.others].some((x) => !x.startsWith("GET")), JSON.stringify(st.patches));
+});
 
 // ── D: accessory adjustment moves Cool Cap in the live preview ──
+await step("D: accessory adjustment moves Cool Cap in the live preview", async () => {
 const exact = adjust.getByRole("textbox"), up = adjust.getByLabel("Up and down, exact", { exact: true }), upNow = async () => Number(await adjust.locator("input[type=range]").nth(1).inputValue());
 check("D1 the adjust panel opens for Cool Cap with X / Y / Z", await exact.count() === 3 && await adjust.getByRole("heading", { level: 3 }).innerText() === "Cool Cap", String(await exact.count()));
 await up.fill("0.2"); await up.press("Enter");
@@ -199,8 +208,10 @@ await press(adjust.getByRole("radio", { name: "Resize", exact: true }));
 await page.screenshot({ path: path.join(OUT, `avapp-adjust-${TAG}.png`) });
 check("D5 adjusting sent nothing", st.patches.length === 0);
 await back();
+});
 
 // ── E: Save = one PATCH v4/avatar ──
+await step("E: Save = one PATCH v4/avatar", async () => {
 await press(save);
 check("E1 Save went through", await waitFor(() => st.writes.length >= 1, 10000));
 check("E1 and the editor says so", await waitFor(() => f.getByText("Your avatar is saved.").isVisible().catch(() => false)));
@@ -216,8 +227,10 @@ await save.click({ force: true, timeout: 3000 }).catch(() => {});
 await sleep(800);
 check("E6 Save again with nothing changed sends nothing (Save is off)", await save.isDisabled() && st.writes.length === 1 && st.patches.length === 2);
 console.log("      sent body:", JSON.stringify(w).slice(0, 400));
+});
 
 // ── F: "Use Roblox's editor" (after a Save: reloads once so Roblox's editor shows the saved avatar) ──
+await step("F: \"Use Roblox's editor\" (after a Save: reloads once so Roblox's edito", async () => {
 await press(btn(f, "Settings"));
 await Promise.all([page.waitForEvent("load", { timeout: 15000 }).catch(() => {}), press(btn(f, "Use Roblox's editor"))]);
 await sleep(1500);
@@ -238,8 +251,10 @@ await page.close();
   check("F5 …and it comes back", await waitReady(p2) && !(await robloxVisible(p2)));
   await p2.close();
 }
+});
 
 // ── G: the editor fails (avatar unreadable) → Roblox's editor by itself ──
+await step("G: the editor fails (avatar unreadable) → Roblox's editor by itself", async () => {
 st.avatarStatus = 500;
 {
   const p3 = await open();
@@ -261,8 +276,10 @@ st.avatarStatus = 200;
   check("G4 a frame that keeps starting again: Roblox's editor by itself, with a notice", await waitFor(() => robloxVisible(p3), 10000) && /could not load/.test(await p3.locator("[data-rx=avapp-note] .n").textContent({ timeout: 3000 }).catch(() => "")));
   await p3.close();
 }
+});
 
 // ── H: dark theme ──
+await step("H: dark theme", async () => {
 {
   const p4 = await open({ dark: true });
   check("H1 dark: editor ready", await loaded(p4));
@@ -276,6 +293,7 @@ st.avatarStatus = 200;
   await p4.screenshot({ path: path.join(OUT, `avapp-dark-${TAG}.png`) });
   await p4.close();
 }
+});
 check("Z no uncaught errors", errs.length === 0, errs.slice(0, 3).join(" | "));
 check("Z only stubbed Roblox APIs were asked for", st.others.size === 0, [...st.others].join(", "));
 console.log(`\n${results.filter(Boolean).length}/${results.length} passed`);

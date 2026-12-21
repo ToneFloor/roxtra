@@ -3,13 +3,15 @@
 // Stand-in profile (fixtures/profile.mjs, live structure 2026-12-15); the "..." menu is a stand-in with Roblox's role=menu/menuitem shape.
 import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs";
-import { closeWelcome } from "../next/test/discover-chat/world.mjs";
+import { closeWelcome, steps } from "../next/test/discover-chat/world.mjs";
 import { press, routeProfiles } from "./fixtures/profile.mjs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
 const ctx = await launchTempContext("rx-vo-", { channel: "chromium", headless: true, viewport: { width: 1280, height: 1000 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
+ctx.setDefaultTimeout(15_000); ctx.setDefaultNavigationTimeout(30_000);
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };
+const step = steps(check, () => ctx.pages().at(-1)); // a step that stops is one FAIL, and the next one starts
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,OPTIONS" };
 const json = (r, body, status = 200) => r.fulfill({ status, contentType: "application/json", headers: cors, body: JSON.stringify(body) });
 const PX = "https://tr.rbxcdn.com/px.gif" /* pictures come from Roblox's own servers only */, GIF = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");
@@ -50,9 +52,14 @@ try {
   });
   check("button in the Currently Wearing header, right side, no overlap", b && b.text === "View outfits" && b.right <= 1 && !b.overlap && b.cls.includes("btn-control-xs"), JSON.stringify(b));
   check("nothing loaded before the click", outfitCalls === 0 && !scripts.has("avatar-gallery.js"));
+  let win, cards, focusIn;
   // the window is the kit's, in an open shadow root of a --test build: locators see into it, document.querySelector does not
-  const win = page.locator("dialog", { has: page.locator("[data-rx=outfits-dialog]") }), cards = win.locator("button.tile[data-id]");
-  const focusIn = () => page.evaluate(() => { let a = document.activeElement; const way = []; while (a) { way.push(a.tagName); if (a.matches("dialog, dialog *")) return true; a = a.shadowRoot?.activeElement; } return way.join(" > "); });
+  await step("the window is the kit's, in an open shadow root of a --test build: loc", async () => {
+  win = page.locator("dialog", { has: page.locator("[data-rx=outfits-dialog]") }), cards = win.locator("button.tile[data-id]");
+  focusIn = () => page.evaluate(() => { let a = document.activeElement; const way = []; while (a) { way.push(a.tagName); if (a.matches("dialog, dialog *")) return true; a = a.shadowRoot?.activeElement; } return way.join(" > "); });
+  });
+  // a press opens the window
+  await step("a press opens the window", async () => {
   await press(page.locator("[data-rx=view-outfits]"));
   await cards.first().waitFor({ timeout: 10000 }).catch(() => {});
   const d = { cards: await cards.count(), title: await win.getByRole("heading", { level: 2 }).first().textContent().catch(() => null), focus: await focusIn() };
@@ -62,7 +69,10 @@ try {
   await page.keyboard.press("Escape");
   await win.waitFor({ state: "detached", timeout: 3000 }).catch(() => {});
   check("Escape closes it", await win.count() === 0);
+  });
 
+  // Roblox's own menu
+  await step("Roblox's own menu", async () => {
   await addMenu(page);
   await page.click("#user-profile-header-contextual-menu-button");
   await page.waitForSelector("[data-rx=vo-item]", { timeout: 4000 }).catch(() => {}); await page.waitForSelector("[data-rx=co-item]", { timeout: 4000 }).catch(() => {});
@@ -74,17 +84,23 @@ try {
   await page.mouse.click(5, 5);
   await win.waitFor({ state: "detached", timeout: 3000 }).catch(() => {});
   check("clicking the backdrop closes it", await win.count() === 0);
+  });
 
   // Currently Wearing switched off: the button follows Roblox's own heading
+  await step("Currently Wearing switched off: the button follows Roblox's own headin", async () => {
   await setSettings({ "profile.wearing": false });
   await page.goto("https://www.roblox.com/users/42/profile", { waitUntil: "domcontentloaded" });
   await page.waitForSelector(".profile-currently-wearing h2 + [data-rx=view-outfits]", { timeout: 10000 }).catch(() => {});
   check("without ROXTRA's Currently Wearing: button right after Roblox's heading", !!(await page.$(".profile-currently-wearing h2 + [data-rx=view-outfits]")));
+  });
+  // the setting off
+  await step("the setting off", async () => {
   await setSettings({ "profile.wearing": true, "profile.viewOutfits": false });
   await page.goto("https://www.roblox.com/users/42/profile", { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#rx-wear", { timeout: 10000 });
   await addMenu(page); await page.click("#user-profile-header-contextual-menu-button"); await page.waitForTimeout(600);
   check("setting off: no button, no menu item", !(await page.$("[data-rx=view-outfits]")) && !(await page.$("[data-rx=vo-item]")));
+  });
   check("no page errors", errs.length === 0, errs.join(" | "));
 } catch (e) { console.error(e); results.push(false); }
 await ctx.close();

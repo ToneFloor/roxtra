@@ -6,13 +6,15 @@
 // Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-avside.mjs   (Brave: RX_BROWSER=brave node --import ./test/brave-preload.mjs test/e2e-avside.mjs)
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { answer, closeWelcome, shown } from "../next/test/discover-chat/world.mjs";
+import { answer, closeWelcome, shown, steps } from "../next/test/discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
 const ctx = await launchTempContext("rx-avs-", { channel: "chromium", headless: true, viewport: { width: 1280, height: 900 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
+ctx.setDefaultTimeout(15_000); ctx.setDefaultNavigationTimeout(30_000);
 const results = []; const check = (n, ok, x = "") => { results.push(!!ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };
+const step = steps(check, () => ctx.pages().at(-1)); // a step that stops is one FAIL, and the next one starts
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,PATCH,OPTIONS", "access-control-expose-headers": "x-csrf-token" };
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
 await closeWelcome(ctx);
@@ -88,8 +90,10 @@ try {
   await setup(page);
   await open(page);
   const side = page.locator("#rx-side"), btn = (name) => side.getByRole("button", { name, exact: true }), status = () => side.innerText();
+  let bad;
 
   // ── placement ──
+  await step("placement", async () => {
   const pos = await page.evaluate(() => {
     const s = document.getElementById("rx-side"), red = document.querySelector(".redraw-avatar"), left = document.querySelector(".left-wrapper");
     const r = s?.getBoundingClientRect(), chat = document.getElementById("chat-container").getBoundingClientRect();
@@ -107,8 +111,10 @@ try {
   check("R15 shown as the current avatar type (one read on hover)", await waitFor(page, async () => await side.getByRole("radio", { name: "R15" }).getAttribute("aria-checked") === "true"));
   check("load: nothing written", writes.length === 0, JSON.stringify(writes));
   await page.screenshot({ path: path.join(OUT, "avside-light.png") });
+  });
 
   // ── Save as outfit ──
+  await step("Save as outfit", async () => {
   await btn("Save as outfit").click();
   const nameField = side.getByLabel("Outfit name"); await nameField.waitFor(); await shown(btn("Save"));
   check("Save as outfit opens an inline name field (no write yet, no alert)", await nameField.count() === 1 && writes.length === 0);
@@ -122,8 +128,10 @@ try {
   const cr = writes.filter((w) => w.url.endsWith("/v3/outfits/create"));
   check("Save sends exactly ONE create with the name and the worn look", cr.length === 1 && cr[0].body.name === "ROXTRA test" && cr[0].body.assets.map((a) => a.id).join() === "101,104" && cr[0].body.outfitType === 1, JSON.stringify(cr));
   check("Save reports success", await waitFor(page, async () => /Saved "ROXTRA test"/.test(await status())));
+  });
 
   // ── Update outfit: pick, press, then a yes in our window ──
+  await step("Update outfit: pick, press, then a yes in our window", async () => {
   const ask = page.getByRole("alertdialog");
   await btn("Update outfit").click();
   await side.locator("button[aria-haspopup=listbox]").click(); await page.getByRole("option", { name: "My Outfit" }).click();
@@ -133,14 +141,18 @@ try {
   await waitFor(page, () => nW((w) => w.method === "PATCH") >= 1);
   const up = writes.filter((w) => w.method === "PATCH");
   check("Update: one PATCH v3/outfits/9001 keeping its name", up.length === 1 && up[0].url.endsWith("/v3/outfits/9001") && up[0].body.name === "My Outfit", JSON.stringify(up));
+  });
 
   // ── Copy IDs ──
+  await step("Copy IDs", async () => {
   await waitFor(page, async () => /is now what you wear/.test(await status())); // one thing at a time
   await btn("Copy ids").click();
   await waitFor(page, async () => /Copied/.test(await status()));
   check("Copy IDs copies what you wear", (await page.evaluate(() => navigator.clipboard.readText().catch(() => ""))) === "101, 104", await page.evaluate(() => navigator.clipboard.readText().catch((e) => String(e))));
+  });
 
   // ── R6 ──
+  await step("R6", async () => {
   const r0 = await page.evaluate(() => window.__redraws ?? 0);
   await side.getByRole("radio", { name: "R6" }).click();
   await waitFor(page, () => nW((w) => w.url.endsWith("set-player-avatar-type")) >= 1);
@@ -148,14 +160,18 @@ try {
   const ty = writes.filter((w) => w.url.endsWith("set-player-avatar-type"));
   check("R6: one set-player-avatar-type {1}, Redraw pressed, R6 shown", ty.length === 1 && ty[0].body.playerAvatarType === 1 && (await page.evaluate(() => window.__redraws ?? 0)) > r0
     && await waitFor(page, async () => await side.getByRole("radio", { name: "R6" }).getAttribute("aria-checked") === "true"), JSON.stringify(ty));
+  });
 
   // ── Wear by ID folds open the Advanced panel inside the block ──
+  await step("Wear by ID folds open the Advanced panel inside the block", async () => {
   await btn("Wear by id, worn items, adjust").click();
   check("Wear by ID opens the Advanced panel inside the quick tools", await waitFor(page, () => side.locator("[data-rx=advanced]").getByLabel("Wear by id").isVisible()));
   check("worn list loads in it", await waitFor(page, () => side.locator("[data-rx=advanced] [data-rx=adv-item][data-id='101']").isVisible()));
   check("Open ROXTRA studio button present", await btn("Open ROXTRA studio").isVisible());
+  });
 
   // ── Avatars tab: the block stays; the new outfit list is checked without a scroll; a 429 is retried ──
+  await step("Avatars tab: the block stays; the new outfit list is checked without a", async () => {
   await page.click("#avatars-tab");
   check("Avatars tab: quick tools still visible", await btn("Save as outfit").isVisible());
   const badged = await waitFor(page, () => page.$("#outfits [data-rx=outfit-unavailable]").then(Boolean), 30000);
@@ -163,8 +179,10 @@ try {
     `calls=${assetThumbCalls} ${await page.$eval("#outfits", (u) => u.innerHTML.slice(0, 300)).catch(() => "")}`);
   check("healthy outfit left alone", !(await page.$("#outfits li:first-child [data-rx=outfit-unavailable]")));
   await page.screenshot({ path: path.join(OUT, "avside-outfits.png") });
+  });
 
   // ── dark theme ──
+  await step("dark theme", async () => {
   theme = "dark"; await open(page);
   // the block has no box of its own any more: a button on it shows the surface and the text colour
   const look = () => btn("Update outfit").evaluate((b) => { const cs = getComputedStyle(b); return { bg: cs.backgroundColor, fg: cs.color, x: document.scrollingElement.scrollWidth - innerWidth }; });
@@ -173,15 +191,18 @@ try {
   const light = await look();
   check("light and dark use the page theme (different surfaces, no horizontal scroll)", dark.bg !== light.bg && dark.fg !== light.fg && dark.x <= 0, JSON.stringify({ dark, light }));
   theme = "dark"; await open(page); await page.screenshot({ path: path.join(OUT, "avside-dark.png") }); theme = "light";
+  });
 
   // ── BREAK TEST: quick tools off -> no block, the old Advanced link comes back ──
+  await step("BREAK TEST: quick tools off -> no block, the old Advanced link comes b", async () => {
   await setSettings({ "avatar.quick": false });
   await open(page); await page.waitForTimeout(1500);
   check("BREAK: avatar.quick off -> no quick tools (so the checks above can fail)", !(await page.$("#rx-side")));
   check("off: the Advanced link is back", await waitFor(page, () => page.locator("#rx-adv").getByRole("button", { name: "Advanced" }).isVisible()));
   await setSettings({ "avatar.quick": true });
 
-  const bad = leaks.filter((l) => !/rbxcdn/.test(l));
+  bad = leaks.filter((l) => !/rbxcdn/.test(l));
+  });
   check("every Roblox request outside www was stubbed", bad.length === 0, bad.join(" "));
   check("only the clicked writes were sent (1 create, 1 PATCH, 1 type)", writes.length === 3, JSON.stringify(writes.map((w) => w.url)));
   check("no page errors", errs.length === 0, errs.join("|"));

@@ -666,7 +666,7 @@ Proof: types, all unit tests and the build passed at `7181e10`. Later work only 
 
 ### Old browser scripts changed (Phase 3)
 
-All nine run on a `--test` build and never ran yet. Those for the classic tools switch `avatar.studio` off. Mocks answer a whole avatar, because reading is strict
+All nine run on a `--test` build and never ran yet. Each is a row of steps: one that stops is a FAIL with its name, and the next one starts. Those for the classic tools switch `avatar.studio` off. Mocks answer a whole avatar, because reading is strict
 (decision 40). Confirm windows are the kit's. Checks whose meaning changed, and why:
 
 - `avside`: the first press on Update opens a confirm window that names the outfit and what is lost. It was "Click again" on the button.
@@ -690,7 +690,8 @@ list; a confirm before "Save as new outfit"; exact numbers for the camera; both 
 
 ### Browser scripts for the owner's PC
 
-- New, never run: `node next/build.mjs --test`, then `RX_OUT=dist-next-test node next/test/avatar/<name>.browser.mjs` for `classic`, `stack`, `tools`, `staged`, `timed`, `outfits`.
+- On the owner's PC, build 3fa074d: `classic`, `stack`, `tools`, `staged` and `outfits` pass. `timed` stopped at its first press (its own mistake, fixed, not run since).
+  Start them with `node next/build.mjs --test`, then `RX_OUT=dist-next-test node next/test/avatar/<name>.browser.mjs` for `classic`, `stack`, `tools`, `staged`, `timed`, `outfits`.
 - Full editor, new, never run: `next/test/avatar-editor/editor.browser.mjs` and `gate.browser.mjs`, started the same way.
 - Old scripts that cover this area: `avatareditor`, `avatargrid`, `aved`, `avside`, `avtabs`, `copyoutfit`, `outfitrepair`, `outfits`, `viewoutfits`, `accadjust`, `perf-avatar`. `view3d` belongs to `items`.
   - Nine of them fit the new pages (above). `copyoutfit` and `perf-avatar` were not given to this area in Phase 3.
