@@ -1,11 +1,11 @@
 // Suggestions in Roblox's search box. See world.mjs for how to run it.
 // Breaks if: something is asked before the box has focus, a friend's empty name is shown, one press of a key is one request, an old answer beats a
 // newer one, Enter without a pick stops Roblox's search, or friends' names are readable in streamer mode.
-import { doc, ME, run, until } from "./world.mjs";
+import { doc, ME, run, shown as whole, until } from "./world.mjs";
 
 // Roblox's own list is fixed under the box and open while the box has focus and text (2026-12-17)
-const nav = `<div id="header" style="height:60px;padding:12px 20px"><div class="navbar-search" role="search" style="width:420px"><form onsubmit="event.preventDefault();window.sent=(window.sent||0)+1"><input id="navbar-search-input" type="search" style="width:400px;height:36px"></form>
-<ul class="new-dropdown-menu" style="display:none;position:fixed;top:60px;left:20px;width:600px;z-index:1020;margin:0;background:#222"><li style="height:40px"><a href="/discover/?keyword=x">in Games</a></li></ul></div></div><div id="content" style="height:600px"></div>
+const nav = `<div id="header" style="height:60px;padding:12px 20px"><div id="right-navigation-header"><div class="navbar-search" role="search" style="width:420px"><form onsubmit="event.preventDefault();window.sent=(window.sent||0)+1"><input id="navbar-search-input" type="search" style="width:400px;height:36px"></form>
+<ul class="new-dropdown-menu" style="display:none;position:fixed;top:60px;left:20px;width:600px;z-index:1020;margin:0;background:#222"><li style="height:40px"><a href="/discover/?keyword=x">in Games</a></li></ul></div></div></div><div id="content" style="height:600px"></div>
 <script>const i=document.getElementById("navbar-search-input"),u=document.querySelector(".new-dropdown-menu"),s=()=>{u.style.display=document.activeElement===i&&i.value?"block":"none"};for(const t of["input","focus","blur"])i.addEventListener(t,()=>setTimeout(s));</script>`;
 const FRIENDS = [{ id: 11, name: "nodwick", displayName: "Noda" }, { id: 12, name: "zed", displayName: "Zed" }];
 
@@ -24,7 +24,7 @@ await run("search", {}, async (b, check) => {
   const input = page.locator("#navbar-search-input"), rows = page.getByRole("option"), texts = () => rows.allInnerTexts();
   await page.waitForTimeout(800); check("nothing is asked before the box is used", asked.length === 0, asked);
   await input.click(); await input.pressSequentially("nod", { delay: 30 });
-  await until("all sources", async () => (await rows.count()) >= 5);
+  await until("all sources", async () => (await rows.count()) >= 6);
   const t = await texts();
   check("friends first, with the name that was looked up", /Noda[\s\S]*@nodwick/.test(t[0]), t);
   check("one search per source, not per letter", asked.filter((a) => a.startsWith("users:")).join() === "users:nod" && asked.filter((a) => a === "friends").length === 1, asked);
@@ -46,6 +46,11 @@ await run("search", {}, async (b, check) => {
   await input.fill("BannedGuy"); await page.getByText("Banned", { exact: true }).waitFor();
   check("a banned account has a tag and leads to its own page", /\/banned-users\/66\/profile$/.test(await rows.first().getAttribute("href")));
   await page.keyboard.press("Escape"); await page.getByRole("listbox", { name: "Suggestions" }).waitFor({ state: "hidden" });
+
+  await input.fill("nod"); const power = page.getByRole("option", { name: /Open in Power Search/ }); await until("the last row", async () => (await power.count()) === 1 && /Power Search/.test((await texts()).at(-1)));
+  await power.evaluate((e) => e.click()); await page.waitForTimeout(300); check("a script's click opens nothing", await page.getByRole("combobox", { name: "Search Roblox" }).count() === 0);
+  await whole(power); await power.click(); const box = page.getByRole("combobox", { name: "Search Roblox" }); await box.waitFor(); check("Power Search opens with the text", await box.inputValue() === "nod", await box.inputValue());
+  await page.keyboard.press("Escape"); await box.waitFor({ state: "hidden" });
   await b.set({ "search.navSuggest": false }); await until("gone", async () => !await page.locator(".rx-nsd-on").count());
   check("switched off without a reload", true);
 });
