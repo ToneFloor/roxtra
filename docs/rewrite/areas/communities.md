@@ -501,7 +501,7 @@ Configure page markup, `/communities` for a member of several communities, real 
 ### Files, in `next/src/features/communities/`
 
 - Community page: `layout.early`, `layout.feature`, `layout-editor`, `layout-parts`, `created`, `visits`, `funds`, `hidden-button`, `check-button` (each `.feature.ts`), `pill`, `hidden-games`, `member-check`.
-- List: `list.feature`, `list-rows`, `list-folders`, `pending.feature`, `leave.feature`, `leave`.
+- List: `list.feature`, `list-rows`, `list-folders`, `pending.feature`, `leave.feature`, `leave-window`.
 - Configure: `configure.feature`, `config-tabs`, `config-members`, `config-bulk`, `config-roles`, `config-audit`, `config-revenue`.
 - Dashboard: `creator.feature`, `dashboard`, `dashboard-games`, `dashboard-money`.
 - Banned: `worker`, `messages`, `banned.feature`, `banned-page`, `banned-cards`, `banned-wearing`, `banned-api`, `banned-search.feature`.
