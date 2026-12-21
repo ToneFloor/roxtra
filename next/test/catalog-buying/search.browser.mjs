@@ -12,10 +12,10 @@ await run("search", {}, async (b, check) => {
   await p.locator("#rx-ps-btn").waitFor(); check("nothing asked before it opens", !asked.some((u) => /omni|window/.test(u)), asked);
   await p.locator("#box").focus(); await p.keyboard.type("k"); check("a plain key never opens it", await input.count() === 0);
   await p.keyboard.press("Control+k"); await input.waitFor(); check("the shortcut, also from a box", await p.evaluate(() => { let a = document.activeElement; while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement; return a?.className; }) === "rx-ps-in");
-  await p.getByText("saved 0").waitFor(); check("your searches, not another account's", !(await titles()).includes("their secret"));
+  await p.getByText("saved 0", { exact: true }).waitFor(); check("your searches, not another account's", !(await titles()).includes("their secret"));
   await p.keyboard.press("Escape"); await input.waitFor({ state: "detached" });
 
-  slow["adop"] = 900; slow["adopt me"] = 50; await p.locator("#rx-ps-btn").click(); await p.keyboard.type("#adop", { delay: 30 }); await still(450); await p.keyboard.type("t me", { delay: 30 });
+  slow["adop"] = 900; slow["adopt me"] = 50; await p.locator("#rx-ps-btn").click(); await input.waitFor(); await p.keyboard.type("#adop", { delay: 30 }); await still(450); await p.keyboard.type("t me", { delay: 30 });
   await until("three rows", async () => (await titles()).filter((t) => t.startsWith("Final")).length === 3); await still(1200);
   check("the last text wins", (await titles()).every((t) => t.startsWith("Final")), await titles()); check("one request per text", omni.join() === "adop,adopt me", omni);
   const first = await rows.first().elementHandle(); await p.keyboard.press("ArrowDown"); check("arrows move, rows stay", await first.evaluate((e) => e.isConnected) && await rows.nth(1).getAttribute("aria-selected") === "true");
@@ -23,7 +23,7 @@ await run("search", {}, async (b, check) => {
 
   // Enter faster than the saved searches load, in a page that just opened
   await p.reload(); await p.locator("#rx-ps-btn").waitFor(); await p.keyboard.press("Control+k"); await input.waitFor(); await p.keyboard.insertText(">account settings"); await p.keyboard.press("Control+Enter");
-  await until("the new search is saved", async () => (await stored(b, HIST))[0].q === ">account settings"); const now = await stored(b, HIST);
+  await until("the new search is saved", async () => (await stored(b, HIST))[0]?.q === ">account settings"); const now = await stored(b, HIST);
   check("a quick Enter loses none of the 20", now.length === 21 && old.every((o) => now.some((x) => x.q === o.q)), now.length);
   check("the other account's list is untouched", (await stored(b, "roxtra.searchHistory@77")).length === 1);
 

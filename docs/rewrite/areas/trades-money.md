@@ -551,6 +551,29 @@ The lead's three requests are in: the bonus-banner switch, the price chart and v
 - `inventory`: a full archive refuses the new item. It used to drop the oldest one.
 - `rolimons-worker`: a stored table is answered at once and refreshed behind it.
 
+### The outside review, 17 findings, all fixed
+
+Tested, in `next/test/trades-money/review.test.mjs` and `act.test.mjs`:
+- A rules form open in one tab no longer wipes what another tab saved. Only what was changed in the form is saved.
+- When the move of old rules or dates fails, nothing is written.
+- Limiteds kept in the tab belong to the account that looked.
+- An item without any price never gives "No Risk".
+- Sales with id 0 are not merged. Roblox's own minus counts for income types.
+- "1 234 567" is read whole with no-break spaces, and is unknown with plain ones.
+- A game scan that missed names, or got an odd answer, is not saved.
+- An inbox answer without a page count is an error, not "not found".
+- A block with no answer is written to the log.
+
+Built, not tested and not seen in a browser:
+- Decline, cancel and block refuse to open while streamer mode hides trades.
+- The decline question always shows today's reasons and amounts.
+- The exact inventory total has no tip while streamer mode hides Robux.
+- A block question needs the person's name from Roblox, else it does not open.
+- RAP no longer passes for Value when Rolimons fails later: the trade says "Incomplete prices".
+- An unknown server price says "Price unknown". It is counted apart, and masked.
+- A removed favorite does not come back from a kept page.
+- A failed sales read is asked again, at most once a minute by the risk filter.
+
 ### Private parts, for streamer mode
 
 - `robux`: own balance, own totals and amounts, own Limiteds totals.
@@ -565,7 +588,7 @@ The lead's three requests are in: the bonus-banner switch, the price chart and v
 
 None open.
 
-### Size, last Cloud build, in KB
+### Size, last Cloud build, in KB (before the review fixes)
 
 - Page start (new / limit / 0.8.0): trades 21.4 / 57.1 / 114.3. Transactions 21.3 / 41.4 / 82.8. Inventory 21.3 / 24.4 / 48.9. Item 42.7 / 73.1 / 146.2. Profile 62.2 / 65.8 / 131.7. Other 21.0 / 21.3 / 42.6.
 - **Close to the limit:** other (0.3), inventory (3.1), profile (3.6), and `core.js` (5 bytes).

@@ -51,12 +51,12 @@ async function gamesOf(life: Life, ids: readonly number[]): Promise<{ places: Ma
     for (const [k, v] of got) places.set(k, v);
   }
   await pool(ids.filter((n) => !places.has(n)), async (n) => {
-    const universeId = await read(life, `https://apis.roblox.com/universes/v1/places/${n}/universe`, { maxAge: TEN, parse: (v) => (v as { universeId?: unknown } | null)?.universeId }).catch((e: unknown) => (statusOf(e) === 404 ? null : soft(e)));
+    const universeId = await read(life, `https://apis.roblox.com/universes/v1/places/${n}/universe`, { maxAge: TEN, parse: (v) => { const u = (v as { universeId?: unknown } | null)?.universeId; if (u !== null && typeof u !== "number") throw new Error("Not a game"); return u; } }).catch((e: unknown) => (statusOf(e) === 404 ? null : soft(e)));
     if (typeof universeId === "number" && Number.isSafeInteger(universeId) && universeId > 0) { places.set(n, { universeId, name: "" }); bare.push(n); }
   });
   for (let i = 0; i < bare.length; i += 50) {
     const part = bare.slice(i, i + 50), names = await read(life, `https://games.roblox.com/v1/games?universeIds=${part.map((n) => places.get(n)!.universeId).join(",")}`, { maxAge: TEN, parse: paged((v) => new Map((v as { data: ({ id?: unknown; name?: unknown } | null)[] }).data.map((g) => [g?.id, typeof g?.name === "string" ? g.name : ""] as const))) })
-      .catch((e: unknown) => { if (isAbort(e)) throw e; return new Map<unknown, string>(); });
+      .catch((e: unknown) => { soft(e); return new Map<unknown, string>(); });
     for (const n of part) { const p = places.get(n)!; p.name = names.get(p.universeId) ?? ""; }
   }
   return { places, missed };

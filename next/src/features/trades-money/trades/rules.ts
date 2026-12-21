@@ -46,6 +46,17 @@ export function normalizeRules(raw: unknown): Rules {
   };
 }
 
+/** What was changed in a form, put on top of what is saved now, so another tab's new entries stay. `was`: what the form showed. */
+export function mergeRules(now: Rules, was: Rules, form: Rules): Rules {
+  const out: Record<string, unknown> = { ...now };
+  for (const k of Object.keys(form) as (keyof Rules)[]) {
+    if (!Array.isArray(form[k])) { if (form[k] !== was[k]) out[k] = form[k]; continue; }
+    const mine = form[k] as unknown[], old = was[k] as unknown[], saved = now[k] as unknown[];
+    out[k] = [...saved.filter((x) => mine.includes(x) || !old.includes(x)), ...mine.filter((x) => !saved.includes(x) && !old.includes(x))];
+  }
+  return normalizeRules(out);
+}
+
 export type Direction = "inbound" | "outbound";
 export type Decision = {
   tradeId: number; userId: number | null; userName: string; decline: boolean; reasons: string[];
