@@ -99,17 +99,23 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
     shownList.items(shown);
   }
 
+  /** Roblox often sends no names. They are asked for before the rows are drawn, so nobody is "User 201" for a moment first. */
+  const asked = new Set<number>();
+  const nameAll = async () => {
+    const blank = inbox().all.filter((r) => !r.name && !asked.has(r.id)).map((r) => r.id);
+    for (const i of blank) asked.add(i);
+    if (blank.length) for (const [id, p] of await people({ signal: life.signal }, blank)) names.set(id, p);
+  };
+
   // ── start ──
   void (async () => {
     [cache, cats] = await Promise.all([loadCache(), readCats(me).catch(() => EMPTY_CATS)]);
     if (life.signal.aborted) return;
     onSaved(ctx, me, { cats(c) { cats = c; draw(); } });
-    draw();
-    try { for (let i = inbox(); !i.complete && !i.full && !life.signal.aborted; ) { i = await moreRequests({ signal: life.signal }); draw(); } }
+    await nameAll(); draw();
+    try { for (let i = inbox(); !i.complete && !i.full && !life.signal.aborted; ) { i = await moreRequests({ signal: life.signal }); await nameAll(); draw(); } }
     catch { if (life.signal.aborted) return; note = inbox().all.length ? "Roblox stopped answering, so the list is not complete" : "Could not load your friend requests"; }
     loading = false; draw();
-    const blank = inbox().all.filter((r) => !r.name).map((r) => r.id); // Roblox often sends no names
-    if (blank.length) { for (const [id, p] of await people({ signal: life.signal }, blank)) names.set(id, p); draw(); }
     await lookAll(false);
   })().catch(() => {});
   ctx.undo(() => d.close());

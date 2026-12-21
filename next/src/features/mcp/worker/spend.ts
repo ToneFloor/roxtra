@@ -3,13 +3,22 @@
 // Roblox proves what happened, or the chat passes force:true after checking.
 import type { Job } from "../areas";
 import { host } from "./host";
-import { type Answer, notSent, refusal, requestError } from "./roblox";
+import { type Answer, challengeOf, notSent, refusal, requestError } from "./roblox";
 import { bad, type Failure, fail, isObj, type Obj, ok, type Result, robux } from "./value";
 
 /** `uid`: who pays, 0 when the outcome belongs to the target whoever asks (a role). `target`: what is bought or changed. `ids`: with `item` or
  *  `product` (Roblox's sale ids) the same thing is also found when it was bought by another address.
+ *  `since`: Date.now() from right before the first read of price, ownership or state in this call. The same thing paid for after that stops this one.
  *  `check`: what the chat must look at before force:true. `noForce`: this tool has no force argument; `check` is the whole way out. */
-export type Spend = { uid: number; kind: string; target: string; check: string; noForce?: boolean; quote?: unknown; ids?: Obj };
+export type Spend = { uid: number; kind: string; target: string; check: string; since: number; noForce?: boolean; quote?: unknown; ids?: Obj };
+/** For what belongs to the target whoever asks: a community's money, an item's copies. One record for all its managers. An open one that an older
+ *  version kept under one person is found too, and goes on under that person. */
+export async function shared(s: Omit<Spend, "uid">): Promise<Spend> {
+  const open = await host().findJob((j) => j.kind === s.kind && j.ids?.target === s.target && (j.state === "sending" || j.state === "unknown"));
+  return { ...s, uid: Number(/^user:(\d+)$/.exec(open?.creator ?? "")?.[1] ?? 0) };
+}
+/** Longer than one call can take (call.ts). */
+const IN_AIR_MS = 120_000;
 const unresolved = (s: Spend, jobId: string, details: Obj = {}): Failure => fail("unknown_outcome",
   "Roblox gave no clear answer, so this may already have gone through. " + (s.noForce ? s.check
     : `Check first: ${s.check} Until then the same call is refused. Only if it did not go through, repeat it with force:true: sending it twice can charge twice.`), { jobId, ...details });
@@ -21,24 +30,43 @@ export async function priorSpend(s: Spend, p: Obj, settle?: (job: Job) => Promis
   if (!job) return null;
   const proof = settle ? await settle(job).catch(() => null) : null; // a read that failed proves nothing
   if (proof) {
-    if (p.dryRun !== true) await host().ledger.settle(s.uid, job.id, "done");
+    if (p.dryRun !== true) await host().ledger.settle(s.uid, job.id, "done", "proof");
     return ok({ reconciled: true, jobId: job.id, note: "An earlier call like this had no clear answer, and a re-read shows that it did go through. Nothing new was sent now. Call again only if you want another one on top.", ...proof });
   }
-  if (proof === false) { if (p.dryRun !== true) await host().ledger.settle(s.uid, job.id, "failed"); return null; }
+  if (proof === false && !(job.state === "sending" && Date.now() - job.at < IN_AIR_MS)) { // still waiting for its answer: "not there" says nothing yet
+    if (p.dryRun !== true) await host().ledger.settle(s.uid, job.id, "failed", "proof");
+    return null;
+  }
   return p.force === true ? null : unresolved(s, job.id);
 }
 
 /** done; unknown; pending (taken but not finished: stays open); or a clear refusal. */
 export type Verdict = "done" | "unknown" | "pending" | Failure;
-export const byStatus = (r: Answer): Verdict => r.ok ? "done" : r.status >= 500 || r.status === 408 ? "unknown" : refusal(r);
+export const byStatus = (r: Answer): Verdict => r.ok ? isObj(r.data) && r.data.pending === true ? "unknown" : "done" : r.status >= 500 || r.status === 408 ? "unknown" : refusal(r);
+
+/** What the marketplace's answer means: Roblox can answer 200 with a refusal inside, or before it is finished. */
+export function marketVerdict(r: Answer): Verdict {
+  const wants = challengeOf(r); if (wants) return wants;
+  const out = host().pay.readOutcome(r.status === 408 ? 0 : r.status, r.data);
+  return out.kind === "bought" ? out.pending ? "pending" : "done" : out.kind === "unknown" ? "unknown" : fail("purchase_refused", out.message, { reason: out.code });
+}
+
+/** Roblox took it and is not finished: it can still go through much later, so "not in the history" never closes this one. */
+async function pending(id: string): Promise<void> {
+  const job = await host().getJob(id);
+  if (job?.state === "unknown") await host().saveJob({ ...job, ids: { ...job.ids, pending: 1 } });
+}
 
 /** Save the job, send once, settle the job from the answer. `post` gets the idempotency token, the same one again after force. */
 export async function spend(s: Spend, p: Obj, post: (token: string) => Promise<Answer>, verdict: (r: Answer) => Verdict = byStatus): Promise<{ ok: true; r: Answer; jobId: string; pending: boolean } | Failure> {
-  const got = await host().ledger.reserve({ uid: s.uid, kind: s.kind, target: s.target, quote: s.quote, ids: s.ids }, { again: p.force === true });
+  const attempt = crypto.randomUUID(); // the answer belongs to this try: a late refusal must not close a payment that was sent again meanwhile
+  const got = await host().ledger.reserve({ uid: s.uid, kind: s.kind, target: s.target, quote: s.quote, ids: s.ids,
+    since: s.since + 0.5 }, { again: p.force === true, id: attempt }); // half a millisecond: what ended in the very moment our read began is in that read
+  if (!got.ok && got.open.state === "done") return fail("paid_meanwhile", "The same thing was paid for while this call was reading the price. Nothing was sent now. Call again only if you want another one on top.", { jobId: got.open.id });
   if (!got.ok) return unresolved(s, got.open.id);
   const { job, again } = got;
   // A refused or unsent resend says nothing about the first try, so that one stays open. If saving fails the job stays "sending": still refused.
-  const end = (state: "done" | "failed" | "unknown") => host().ledger.settle(s.uid, job.id, state === "failed" && again ? "unknown" : state).catch(() => undefined);
+  const end = (state: "done" | "failed" | "unknown") => host().ledger.settle(s.uid, job.id, state === "failed" && again ? "unknown" : state, attempt).catch(() => undefined);
   let r: Answer;
   try { r = await post(job.token); } catch (e) {
     if (notSent(e)) { await end("failed"); return requestError(e); }
@@ -48,6 +76,7 @@ export async function spend(s: Spend, p: Obj, post: (token: string) => Promise<A
   const v = verdict(r);
   if (typeof v === "object") { await end("failed"); return { ...v, details: { ...(isObj(v.details) ? v.details : {}), jobId: job.id } }; }
   await end(v === "done" ? "done" : "unknown");
+  if (v !== "done" && isObj(r.data) && r.data.pending === true) await pending(job.id).catch(() => undefined);
   return v === "unknown" ? unresolved(s, job.id, { status: r.status }) : { ok: true, r, jobId: job.id, pending: v === "pending" };
 }
 

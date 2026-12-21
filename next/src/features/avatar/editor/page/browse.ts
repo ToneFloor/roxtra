@@ -7,7 +7,6 @@ import { searchField, textField, toggle } from "../../../../ui/forms.shared";
 import { iFilter } from "../../../../ui/icons";
 import { list } from "../../../../ui/list.shared";
 import { failed } from "../../view.shared";
-import { wearCard } from "./add";
 import type { Editor, Screen } from "./app";
 import { cardEl, cardPicture, mark, priceLine, worn } from "./cards";
 import { baseFilter, FAVORITES, INVENTORY, isFiltered, listOf, nextFilled, shopMenu, SORTS, type Card, type Category, type Filter, type Source, type Sub, type Tool } from "./lists";
@@ -19,7 +18,11 @@ const TOOLS: Readonly<Record<Tool, () => Promise<{ screen: Screen }>>> = {
 };
 /** Where the lists were, so coming back from a tool lands in the same place. */
 export type Spot = { src: Source; cat: number; sub: number; filter: Filter };
-export const firstSpot = (): Spot => ({ src: "Inventory", cat: 0, sub: 0, filter: baseFilter("Inventory") });
+/** `others`: start at "View others" (a link with ?avatarHistory). */
+export function firstSpot(others = false): Spot {
+  const at = (c: Category) => c.subs.findIndex((s) => s.tool === "others"), cat = others ? INVENTORY.findIndex((c) => at(c) >= 0) : 0;
+  return { src: "Inventory", cat, sub: others ? at(INVENTORY[cat]!) : 0, filter: baseFilter("Inventory") };
+}
 
 export function browse(e: Editor, ctx: Ctx, at: Spot): HTMLElement {
   const cats = h("div", { class: "cats", role: "toolbar", "aria-label": "Categories" }), subs = h("div", { class: "cats", role: "toolbar", "aria-label": "Kinds" }), scroll = h("div", { class: "scroll" }), box = h("div");
@@ -83,7 +86,7 @@ function items(e: Editor, ctx: Ctx, scroller: HTMLElement, next: ReturnType<type
   const own = src === "Inventory" && sub.name === "Creations", foot = h("div", { role: "status" }), all: Card[] = [];
   const grid = list<Card>({ label: sub.name, items: [], key: (c) => c.key, rowHeight: 162, minWidth: 116, gap: 12, scroller, signal: ctx.signal, row: (c) => cardEl(e, {
     name: c.name, line: priceLine(c) || (c.limited ? "Limited" : ""), on: worn(e, c), pic: cardPicture(ctx, c), key: c.key,
-    press: () => wearCard(e, c).then(() => { if (c.offSale && c.price === null && src !== "Inventory") e.say(`${c.name} is off sale. Save only works for things you own.`); }),
+    press: () => import("./add").then((m) => m.wearCard(e, c)).then(() => { if (c.offSale && c.price === null && src !== "Inventory") e.say(`${c.name} is off sale. Save only works for things you own.`); }),
     menu: () => [
       ...(c.kind === "Asset" ? [] : [{ label: "What is in it", onPress: () => void import("./tools/contents").then((m) => m.contents(e, c)) }]),
       ...(c.kind !== "Outfit" ? [{ label: "Item page", onPress: () => openTab(catalogLink(c.id, c.kind)) }] : []),

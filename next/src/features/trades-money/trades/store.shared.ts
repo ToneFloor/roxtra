@@ -11,7 +11,7 @@ import { namelessUsers, type TradeList } from "./reading";
 
 // Loaded once with the store, for every part of the trades page.
 export { creditParts, itemLink, SITE } from "../rolimons/table";
-export { chipLabel, itemInfo, itemTitle, outcome, sidesOf, sideSum, type ItemInfo, type Outcome, type Side, type TradeAsset, type TradeDetail, type TradeUser } from "../money/sum";
+export { barSplit, chipLabel, itemInfo, itemTitle, outcome, sidesOf, sideSum, type ItemInfo, type Outcome, type Side, type TradeAsset, type TradeDetail, type TradeUser } from "../money/sum";
 export { robux, short, signed } from "../money/format";
 export { matchRows, partnerNames, tabOfStatus, type TradeList } from "./reading";
 export { isAbort, sorry, statusOf };

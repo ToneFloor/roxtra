@@ -93,7 +93,8 @@ test("a payment left open by 0.8.0 still blocks", async () => {
 });
 
 // Break: raw requests skip the record.
-test("a raw purchase leaves the same record: the repeat is refused, the history settles it", async () => {
+// Break: take any purchase of that time for this one.
+test("a raw purchase leaves the same record: the repeat is refused, and another purchase in the history does not settle it", async () => {
   const url = "https://economy.roblox.com/v1/purchases/products/77", BUY = "POST /v1/purchases/products/77", HISTORY = "GET /transaction-records/v1/users/1/transactions";
   let rows = [];
   const r = roblox({ "GET /v1/users/authenticated": json({ id: 1 }), [BUY]: json({}, 502), [HISTORY]: () => json({ data: rows, nextPageCursor: null }) });
@@ -102,7 +103,97 @@ test("a raw purchase leaves the same record: the repeat is refused, the history 
   age(240_000);
   rows = [{ created: "nonsense" }]; assert.equal((await buy()).code, "unknown_outcome", "an unreadable history proves nothing");
   rows = [{ created: new Date(jobs()[0].at + 2000).toISOString(), id: 3 }];
-  const hit = await buy(); assert.equal(hit.data.reconciled, true); assert.equal(hit.data.purchasesThen[0].id, 3); assert.equal(r.writes().length, 1);
+  assert.equal((await buy()).code, "unknown_outcome", "a purchase from that time may be something else"); assert.equal((await buy()).code, "unknown_outcome"); assert.equal(r.writes().length, 1);
+  rows = [{ created: new Date(jobs()[0].at - 3_600_000).toISOString() }];
+  assert.equal((await buy()).code, "unknown_outcome"); assert.equal(r.writes().length, 2, "no purchase at all from that time: it was not bought, so it is sent");
+});
+const raw = (r, url, body = {}, method = "POST") => R.handleRobloxRpc("roblox.fetch", { url, method, body }, r.f);
+const WHO = "GET /v1/users/authenticated", PAST = "GET /transaction-records/v1/users/1/transactions", ITEM = "11111111-2222-3333-4444-555555555555";
+// Break: settle a private server from the purchase history.
+test("a lost private server purchase stays open when the history shows a hat from that time", async () => {
+  const url = "https://games.roblox.com/v1/games/vip-servers/5", body = { name: "Mine", expectedPrice: 10 };
+  const r = roblox({ [WHO]: json({ id: 1 }), "POST /v1/games/vip-servers/5": json({}, 504), [PAST]: () => json({ data: [{ created: new Date(jobs()[0].at + 2000).toISOString(), details: { type: "Asset", name: "Hat" } }], nextPageCursor: null }) });
+  assert.equal((await raw(r, url, body)).code, "unknown_outcome"); age(180_001);
+  for (let i = 0; i < 3; i++) assert.equal((await raw(r, url, body)).code, "unknown_outcome");
+  assert.equal(r.writes().length, 1); assert.equal(jobs()[0].state, "unknown");
+});
+// Break: take HTTP 200 for the end, or close a pending one because the history does not show it.
+test("a raw purchase that Roblox calls pending stays open, also when the history is empty later", async () => {
+  const url = `https://apis.roblox.com/marketplace-sales/v1/item/${ITEM}/purchase-resale`, sent = `POST /marketplace-sales/v1/item/${ITEM}/purchase-resale`;
+  const r = roblox({ [WHO]: json({ id: 1 }), [sent]: json({ purchased: true, pending: true }), [PAST]: json({ data: [], nextPageCursor: null }) });
+  assert.equal((await raw(r, url, { idempotencyKey: "a" })).data.data.pending, true);
+  assert.equal((await raw(r, url, { idempotencyKey: "b" })).code, "unknown_outcome"); age(3_600_000);
+  assert.equal((await raw(r, url, { idempotencyKey: "c" })).code, "unknown_outcome"); assert.equal(r.writes().length, 1);
+  const no = roblox({ [WHO]: json({ id: 2 }), [sent]: json({ purchased: false, reason: "InsufficientFunds" }) });
+  globalThis.chrome.cookies.get = async () => ({ value: "login-b" });
+  assert.equal((await raw(no, url)).data.data.purchased, false, "a refusal inside a 200 is still shown as Roblox said it"); await raw(no, url);
+  assert.equal(no.writes().length, 2, "and it leaves nothing open");
+});
+test("any other write that Roblox calls pending stays open too", async () => {
+  const s = { uid: 1, kind: "ps_renew", target: "5", check: "x" }; let sent = 0;
+  const post = async () => { sent++; return R.rbxRequest("https://games.roblox.com/v1/x", { method: "PATCH" }, async () => json({ pending: true })); };
+  assert.equal((await R.spend(s, {}, post)).code, "unknown_outcome"); assert.equal((await R.spend(s, {}, post)).code, "unknown_outcome"); assert.equal(sent, 1);
+});
+// Break: send a paid address without a record, or let another spelling of it through.
+test("raw requests that only a tool can pay for safely are refused with its name; a paid address in another spelling is recorded", async () => {
+  const none = roblox({});
+  for (const [url, tool, method] of [[`https://itemconfiguration.roblox.com/v1/collectibles/${ITEM}/restock`, /roxtra_listing restock/], [`https://itemconfiguration.roblox.com/v1//collectibles/${ITEM}/%72estock/`, /roxtra_listing restock/],
+    ["https://itemconfiguration.roblox.com/v1/collectibles", /roxtra_listing publish/], ["https://itemconfiguration.roblox.com/v1/bundles", /roxtra_creations/], ["https://apis.roblox.com/assets/user-auth/v1/assets", /roxtra_upload/],
+    ["https://badges.roblox.com/v1/universes/5/badges", /roxtra_badge/], ["https://billing.roblox.com/v1/developer-exchange-request", /roxtra_wallet/], ["https://trades.roblox.com/v1/trades/7/accept", /roxtra_trades/], ["https://trades.roblox.com/v2/trades/send", /roxtra_trades/],
+    ["https://apis.roblox.com/ads-management/v1/campaigns/9", /roxtra_ads/, "PATCH"], ["https://adconfiguration.roblox.com/v2/sponsored-campaigns/create", /roxtra_ads/]]) {
+    const x = await raw(none, url, { newTotalQuantity: 9 }, method); assert.equal(x.code, "use_tool", url); assert.match(x.error, tool);
+  }
+  assert.deepEqual(none.seen, []);
+  const r = roblox({ [WHO]: json({ id: 1 }), POST: json({}, 504) });
+  for (const url of ["https://economy.roblox.com/v1/%70urchases/products/77", "https://ECONOMY.roblox.com/v1//Purchases/products/77/", "https://auth.roblox.com/v2/username", "https://apis.roblox.com/look-api/v1/looks/purchase"]) assert.equal((await raw(r, url)).code, "unknown_outcome", url);
+  assert.equal(r.writes().length, 3, "the second is the first one again"); assert.equal(jobs().length, 3);
+});
+// Break: keep a community's payout under the manager who sent it.
+test("a payout without an answer blocks every manager of that community, by tool and raw, also one that an older version saved", async () => {
+  const url = "https://groups.roblox.com/v1/groups/9/payouts", as = (id) => { globalThis.chrome.cookies.get = async () => ({ value: `login-${id}` }); return roblox({ [WHO]: json({ id }), "POST /v1/groups/9/payouts": json({}, 504), "POST /v1/groups/8/payouts": json({}) }); };
+  const a = as(1), b = as(2);
+  as(1); assert.equal((await raw(a, url)).code, "unknown_outcome"); as(2); assert.equal((await raw(b, url)).code, "unknown_outcome");
+  assert.deepEqual([a.writes().length, b.writes().length], [1, 0]);
+  assert.equal((await raw(b, url.replace("/9/", "/8/"))).data.status, 200, "another community is not blocked");
+  store["mcp.jobs"] = { old: { id: "old", kind: "payout", at: Date.now(), state: "unknown", creator: "user:1", ids: { target: "9" } } };
+  assert.equal((await raw(b, url)).code, "unknown_outcome"); assert.equal(b.writes().length, 1);
+});
+// Break: settle without the id of the try.
+test("a late refusal of the first try leaves a payment open that was sent again meanwhile", async () => {
+  const s = { uid: 1, kind: "ps_renew", target: "5", check: "x" }, real = Date.now; let sent = 0;
+  const answer = (status) => R.rbxRequest("https://games.roblox.com/v1/x", { method: "PATCH" }, async () => json({}, status));
+  try {
+    const first = await R.spend(s, {}, async () => {
+      sent++; const later = real() + 121_000; Date.now = () => later;
+      const page = await R.paymentLedger.reserve({ uid: 1, kind: "ps_renew", target: "5", since: later }, { again: true, id: "page-try" }); sent++;
+      await R.paymentLedger.settle(1, page.job.id, "unknown", "page-try");
+      return answer(400);
+    });
+    assert.equal(first.ok, false);
+    assert.equal((await R.spend(s, {}, async () => { sent++; return answer(200); })).code, "unknown_outcome"); assert.equal(sent, 2);
+  } finally { Date.now = real; }
+});
+// Break: leave out the time of the price read, or take it after the read.
+test("the same thing paid for while the price is being read is not paid for again", async () => {
+  const meanwhile = async () => {
+    await new Promise((r) => setTimeout(r, 3));
+    const other = await R.paymentLedger.reserve({ uid: 0, kind: "role_create", target: "9 Editor rank 20", since: Date.now() }, { id: "other" });
+    await R.paymentLedger.settle(0, other.job.id, "done", "other");
+    return json({ roleConfiguration: { cost: 25 } });
+  };
+  let price = meanwhile;
+  const r = roblox({ [POST]: json({ id: 5 }), [META]: () => price() }), go = () => R.handleRobloxRpc("group.createRole", { ...role, expectedPrice: 25 }, r.f);
+  const x = await go(); assert.equal(x.code, "paid_meanwhile"); assert.deepEqual(r.writes(), []);
+  await new Promise((done) => setTimeout(done, 3)); price = () => json({ roleConfiguration: { cost: 25 } });
+  assert.equal((await go()).ok, true, "asked again: a wanted second one");
+});
+// Break: settle after a read without "proof".
+test("a payment that was tried twice is closed when a read of Roblox shows that it did not go through", async () => {
+  const s = { uid: 1, kind: "trade_send", target: "5", check: "x", since: Date.now() }; let sent = 0;
+  store["mcp.jobs"] = { a: { id: "a", kind: s.kind, at: Date.now() - 300_000, state: "unknown", creator: "user:1", token: "t", ids: { target: "5", again: 1 } } };
+  assert.equal((await R.priorSpend(s, {}, async () => null)).code, "unknown_outcome", "a read that shows nothing closes nothing");
+  assert.equal(await R.priorSpend(s, {}, async () => false), null); assert.equal(jobs()[0].state, "failed");
+  assert.equal((await R.spend(s, {}, async () => { sent++; return R.rbxRequest("https://trades.roblox.com/v1/x", { method: "POST" }, async () => json({})); })).ok, true); assert.equal(sent, 1);
 });
 test("a raw request that shares a tool's payment is blocked by it; free writes are not recorded", async () => {
   store["mcp.jobs"] = { a: { id: "a", kind: "payout", at: Date.now(), state: "unknown", creator: "user:1", ids: { target: "9" } } };

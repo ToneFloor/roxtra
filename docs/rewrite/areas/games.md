@@ -461,7 +461,7 @@ All 27 settings and the Playlist button are written. The main ones pass in a rea
 
 ### Old scripts, changed for the new pages (phase 3)
 
-All six are rewritten to the new page. On build 948f8c0 four passed whole on the owner's PC. `play-layout` missed only Escape, which `servers` has fixed since. `gameextras` stopped at Subplaces: our tab gave way when Roblox's page heard of the new address (guess, from reading; now it takes the tab back). Selectors, clicks and waits changed all over. The assertions below changed too; every other one says what it said for 0.8.0.
+All six are rewritten to the new page. On build 948f8c0 four passed whole on the owner's PC. `play-layout` missed only Escape, which `servers` has fixed since. `gameextras` stopped at Subplaces: Roblox's page made `#!/!/subplaces` out of our link and opened About, and our tab gave way. Our links are now like Roblox's own (`#subplaces`), and both addresses count as ours. Selectors, clicks and waits changed all over. The assertions below changed too; every other one says what it said for 0.8.0.
 
 | Script | Assertion now | Why |
 |---|---|---|

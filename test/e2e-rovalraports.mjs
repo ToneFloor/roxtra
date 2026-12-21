@@ -6,13 +6,14 @@
 //            confirm first, only with canManage), the hide.* Cleanup sheet (Play in browser, sidebar counts, Download app)
 // Run: node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e-rovalraports.mjs   (SHOTS=<dir> for screenshots)
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeInstallTab, until } from "../next/test/settings-ui/page.mjs";
+import { closeInstallTab, report, until } from "../next/test/settings-ui/page.mjs";
 import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
-const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };
+const { check, part, end } = report();
 const ctx = await launchTempContext("rx-rvp-", { channel: "chromium", headless: true, viewport: { width: 1280, height: 900 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
+ctx.setDefaultTimeout(10_000); ctx.setDefaultNavigationTimeout(30_000); // one step that stops costs 10 seconds, not 30
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
 await closeInstallTab(ctx);
 /** The words of an element, also when we draw them in a root of our own. */
@@ -96,155 +97,170 @@ async function setup(page, dark = false) {
 const ignore = (e) => /rbxcdn/.test(e.stack ?? "");
 
 try {
-  // ── profile: everything on (defaults) ──
-  let page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => { if (!ignore(e)) errs.push(e.message); });
-  await setup(page);
-  await page.goto("https://www.roblox.com/users/42/profile", { waitUntil: "domcontentloaded" });
-  await page.waitForSelector(".rx-social a", { timeout: 15000 }).catch(() => {});
-  let R = await page.evaluate(() => ({
-    links: [...document.querySelectorAll(".rx-social a")].map((a) => [a.textContent.trim(), a.getAttribute("href"), a.target, a.rel]),
-    afterMore: document.querySelector(".more-btn")?.nextElementSibling?.classList.contains("rx-social"),
-  }));
-  check("profile: social links under the bio, YouTube before Twitch, javascript: dropped, new tab + noopener", R.afterMore && JSON.stringify(R.links) === JSON.stringify([
-    ["YouTube", "https://www.youtube.com/@target", "_blank", "noopener noreferrer nofollow"], ["target", "https://twitch.tv/target", "_blank", "noopener noreferrer nofollow"]]), JSON.stringify(R));
-  check("profile: profile-platform asked once for the About component of user 42", posts.filter((p) => p[0] === "profile").length === 1 &&
-    JSON.stringify(posts.find((p) => p[0] === "profile")[1]) === JSON.stringify({ profileId: "42", profileType: "User", components: [{ component: "About" }], includeComponentOrdering: false }), JSON.stringify(posts));
-  const FOLLOWS = '[data-rx="follows"]';
-  await page.waitForSelector(FOLLOWS, { timeout: 10000 }).catch(() => {});
-  R = { t: await words(page.locator(FOLLOWS).first()), after: await page.evaluate((s) => document.querySelector(".stylistic-alts-username")?.nextElementSibling?.matches(s), FOLLOWS) };
-  check("profile: 'Follows you' right after the @username", R.t === "Follows you" && R.after === true, JSON.stringify(R));
-  check("profile: following-exists asked for [42]", JSON.stringify(posts.find((p) => p[0] === "follow")?.[1]) === JSON.stringify({ targetUserIds: [42] }), JSON.stringify(posts));
-  await page.waitForSelector(".rx-crole", { timeout: 10000 }).catch(() => {});
-  R = await page.evaluate(() => [...document.querySelectorAll("#collection-carousel-item")].map((t) => t.querySelector(".rx-crole")?.textContent ?? null));
-  check("profile: role under community tiles (Owner, Member, none for a community not in the answer)", JSON.stringify(R) === JSON.stringify(["Owner", "Member", null]), JSON.stringify(R));
-  check("profile: talent not asked before the About dialog opens", !calls.some((c) => c.includes("talent")), calls.join("\n"));
-  await page.click(".more-btn");
-  await page.waitForSelector("#rx-idv", { timeout: 8000 }).catch(() => {});
-  R = await words(page.locator(".foundation-web-dialog-content #rx-idv").first());
-  check("profile: About dialog says 'ID verified'", String(R).replace(/\s+/g, "") === "IDverificationIDverified", String(R));
-  await page.screenshot({ path: path.join(OUT, "rovalra-profile-light.png") });
-  check("profile: no page errors", errs.length === 0, errs.join("\n"));
-  await page.close();
+  let page, R; const errs = [], gerrs = [], FOLLOWS = '[data-rx="follows"]';
+  const shut = () => page?.close(); // every part opens a page of its own
+  await part("profile, all on", async () => {
+    // ── profile: everything on (defaults) ──
+    page = await ctx.newPage(); page.on("pageerror", (e) => { if (!ignore(e)) errs.push(e.message); });
+    await setup(page);
+    await page.goto("https://www.roblox.com/users/42/profile", { waitUntil: "domcontentloaded" });
+    await page.waitForSelector(".rx-social a", { timeout: 15000 }).catch(() => {});
+    R = await page.evaluate(() => ({
+      links: [...document.querySelectorAll(".rx-social a")].map((a) => [a.textContent.trim(), a.getAttribute("href"), a.target, a.rel]),
+      afterMore: document.querySelector(".more-btn")?.nextElementSibling?.classList.contains("rx-social"),
+    }));
+    check("profile: social links under the bio, YouTube before Twitch, javascript: dropped, new tab + noopener", R.afterMore && JSON.stringify(R.links) === JSON.stringify([
+      ["YouTube", "https://www.youtube.com/@target", "_blank", "noopener noreferrer nofollow"], ["target", "https://twitch.tv/target", "_blank", "noopener noreferrer nofollow"]]), JSON.stringify(R));
+    check("profile: profile-platform asked once for the About component of user 42", posts.filter((p) => p[0] === "profile").length === 1 &&
+      JSON.stringify(posts.find((p) => p[0] === "profile")[1]) === JSON.stringify({ profileId: "42", profileType: "User", components: [{ component: "About" }], includeComponentOrdering: false }), JSON.stringify(posts));
+    await page.waitForSelector(FOLLOWS, { timeout: 10000 }).catch(() => {});
+    R = { t: await words(page.locator(FOLLOWS).first()), after: await page.evaluate((s) => document.querySelector(".stylistic-alts-username")?.nextElementSibling?.matches(s), FOLLOWS) };
+    check("profile: 'Follows you' right after the @username", R.t === "Follows you" && R.after === true, JSON.stringify(R));
+    check("profile: following-exists asked for [42]", JSON.stringify(posts.find((p) => p[0] === "follow")?.[1]) === JSON.stringify({ targetUserIds: [42] }), JSON.stringify(posts));
+    await page.waitForSelector(".rx-crole", { timeout: 10000 }).catch(() => {});
+    R = await page.evaluate(() => [...document.querySelectorAll("#collection-carousel-item")].map((t) => t.querySelector(".rx-crole")?.textContent ?? null));
+    check("profile: role under community tiles (Owner, Member, none for a community not in the answer)", JSON.stringify(R) === JSON.stringify(["Owner", "Member", null]), JSON.stringify(R));
+    check("profile: talent not asked before the About dialog opens", !calls.some((c) => c.includes("talent")), calls.join("\n"));
+    await page.click(".more-btn");
+    await page.waitForSelector("#rx-idv", { timeout: 8000 }).catch(() => {});
+    R = await words(page.locator(".foundation-web-dialog-content #rx-idv").first());
+    check("profile: About dialog says 'ID verified'", String(R).replace(/\s+/g, "") === "IDverificationIDverified", String(R));
+    await page.screenshot({ path: path.join(OUT, "rovalra-profile-light.png") });
+    check("profile: no page errors", errs.length === 0, errs.join("\n"));
+    await page.close();
+  }, shut);
 
-  // dark mode look
-  page = await ctx.newPage(); await setup(page, true);
-  await page.goto("https://www.roblox.com/users/42/profile", { waitUntil: "domcontentloaded" });
-  await page.waitForSelector(".rx-social a", { timeout: 15000 }).catch(() => {});
-  await page.waitForSelector(FOLLOWS, { timeout: 10000 }).catch(() => {});
-  R = await page.getByText("Follows you", { exact: true }).first().evaluate((el) => { const c = getComputedStyle(el); return { color: c.color, bg: c.backgroundColor }; });
-  check("profile dark: Follows you tag uses light text on a dark surface", /^rgb\((1[5-9]\d|2\d\d)/.test(R.color), JSON.stringify(R));
-  await page.screenshot({ path: path.join(OUT, "rovalra-profile-dark.png") });
-  await page.close();
+  await part("profile, dark", async () => {
+    // dark mode look
+    page = await ctx.newPage(); await setup(page, true);
+    await page.goto("https://www.roblox.com/users/42/profile", { waitUntil: "domcontentloaded" });
+    await page.waitForSelector(".rx-social a", { timeout: 15000 }).catch(() => {});
+    await page.waitForSelector(FOLLOWS, { timeout: 10000 }).catch(() => {});
+    R = await page.getByText("Follows you", { exact: true }).first().evaluate((el) => { const c = getComputedStyle(el); return { color: c.color, bg: c.backgroundColor }; });
+    check("profile dark: Follows you tag uses light text on a dark surface", /^rgb\((1[5-9]\d|2\d\d)/.test(R.color), JSON.stringify(R));
+    await page.screenshot({ path: path.join(OUT, "rovalra-profile-dark.png") });
+    await page.close();
+  }, shut);
 
-  // ── profile: all four off -> nothing drawn, nothing asked ──
-  await setSettings({ "profile.socialLinks": false, "profile.followsYou": false, "profile.idVerified": false, "profile.communityRoles": false });
-  calls.length = 0; posts.length = 0;
-  page = await ctx.newPage(); await setup(page);
-  await page.goto("https://www.roblox.com/users/42/profile", { waitUntil: "domcontentloaded" });
-  await page.waitForTimeout(2500); await page.click(".more-btn"); await page.waitForTimeout(1000);
-  R = await page.locator('.rx-social,.rx-follows,[data-rx="follows"],.rx-crole,#rx-idv').count();
-  const asked = calls.filter((c) => /profile-platform|following-exists|talent|groups\/roles/.test(c));
-  check("profile off: no element", R === 0, String(R));
-  // profiles/batch/get (usertags) and groups/roles (creator stats) belong to older features; ours is profiles/get
-  check("profile off: no social / follows / talent request", !asked.some((c) => /profiles\/get$|following-exists|talent/.test(c)), asked.join("\n"));
-  await page.close();
+  await part("profile, all off", async () => {
+    // ── profile: all four off -> nothing drawn, nothing asked ──
+    await setSettings({ "profile.socialLinks": false, "profile.followsYou": false, "profile.idVerified": false, "profile.communityRoles": false });
+    calls.length = 0; posts.length = 0;
+    page = await ctx.newPage(); await setup(page);
+    await page.goto("https://www.roblox.com/users/42/profile", { waitUntil: "domcontentloaded" });
+    await page.waitForTimeout(2500); await page.click(".more-btn"); await page.waitForTimeout(1000);
+    R = await page.locator('.rx-social,.rx-follows,[data-rx="follows"],.rx-crole,#rx-idv').count();
+    const asked = calls.filter((c) => /profile-platform|following-exists|talent|groups\/roles/.test(c));
+    check("profile off: no element", R === 0, String(R));
+    // profiles/batch/get (usertags) and groups/roles (creator stats) belong to older features; ours is profiles/get
+    check("profile off: no social / follows / talent request", !asked.some((c) => /profiles\/get$|following-exists|talent/.test(c)), asked.join("\n"));
+    await page.close();
+  }, shut);
+
   await setSettings({ "profile.socialLinks": true, "profile.followsYou": true, "profile.idVerified": true, "profile.communityRoles": true });
 
-  // ── game: defaults (ALT on, quota off, server controls off) ──
-  calls.length = 0; posts.length = 0;
-  page = await ctx.newPage(); const gerrs = []; page.on("pageerror", (e) => { if (!ignore(e)) gerrs.push(e.message); });
-  await setup(page);
-  await page.goto("https://www.roblox.com/games/1818/Mock-Game", { waitUntil: "domcontentloaded" });
-  await page.waitForSelector(".rx-alt-btn", { timeout: 15000 }).catch(() => {});
-  R = { n: await page.locator(".rx-alt-btn").count(), hidden: await page.locator(".rx-alt-text:visible").count() === 0 };
-  check("game: one ALT button (the picture whose alt is just the game name gets none), text hidden", R.n === 1 && R.hidden === true, JSON.stringify(R));
-  await page.click(".rx-alt-btn"); // the description loads with the first press
-  await page.locator(".rx-alt-text").first().waitFor({ timeout: 5000 }).catch(() => {});
-  R = { shown: await page.locator(".rx-alt-text:visible").count() === 1, t: await words(page.locator(".rx-alt-text").first()), exp: await page.locator(".rx-alt-btn").first().getAttribute("aria-expanded") };
-  check("game: ALT click shows the description over the picture", R.shown && R.t === "A red castle on a hill at sunset" && R.exp === "true", JSON.stringify(R));
-  await page.waitForTimeout(1500);
-  // (develop.roblox.com multiget/permissions is also read by the older All-ages notice, so only the quota read is checked here)
-  check("game defaults: no quota stat, no server items, no quota request", await page.locator(".rx-bq,.rx-srvctl").count() === 0 &&
-    !calls.some((c) => /free-badges-quota/.test(c)), calls.join("\n"));
-  check("game defaults: Play in browser and sidebar counts untouched", await page.evaluate(() => getComputedStyle(document.querySelector(".play-on-web-button-container")).display !== "none" &&
-    getComputedStyle(document.querySelector(".nav-friends .notification")).display !== "none"));
-  await page.screenshot({ path: path.join(OUT, "rovalra-game-alt.png"), clip: { x: 0, y: 0, width: 1000, height: 640 } });
-  await page.close();
+  await part("game, as installed", async () => {
+    // ── game: defaults (ALT on, quota off, server controls off) ──
+    calls.length = 0; posts.length = 0;
+    page = await ctx.newPage(); page.on("pageerror", (e) => { if (!ignore(e)) gerrs.push(e.message); });
+    await setup(page);
+    await page.goto("https://www.roblox.com/games/1818/Mock-Game", { waitUntil: "domcontentloaded" });
+    await page.waitForSelector(".rx-alt-btn", { timeout: 15000 }).catch(() => {});
+    R = { n: await page.locator(".rx-alt-btn").count(), hidden: await page.locator(".rx-alt-text:visible").count() === 0 };
+    check("game: one ALT button (the picture whose alt is just the game name gets none), text hidden", R.n === 1 && R.hidden === true, JSON.stringify(R));
+    await page.click(".rx-alt-btn"); // the description loads with the first press
+    await page.locator(".rx-alt-text").first().waitFor({ timeout: 5000 }).catch(() => {});
+    R = { shown: await page.locator(".rx-alt-text:visible").count() === 1, t: await words(page.locator(".rx-alt-text").first()), exp: await page.locator(".rx-alt-btn").first().getAttribute("aria-expanded") };
+    check("game: ALT click shows the description over the picture", R.shown && R.t === "A red castle on a hill at sunset" && R.exp === "true", JSON.stringify(R));
+    await page.waitForTimeout(1500);
+    // (develop.roblox.com multiget/permissions is also read by the older All-ages notice, so only the quota read is checked here)
+    check("game defaults: no quota stat, no server items, no quota request", await page.locator(".rx-bq,.rx-srvctl").count() === 0 &&
+      !calls.some((c) => /free-badges-quota/.test(c)), calls.join("\n"));
+    check("game defaults: Play in browser and sidebar counts untouched", await page.evaluate(() => getComputedStyle(document.querySelector(".play-on-web-button-container")).display !== "none" &&
+      getComputedStyle(document.querySelector(".nav-friends .notification")).display !== "none"));
+    await page.screenshot({ path: path.join(OUT, "rovalra-game-alt.png"), clip: { x: 0, y: 0, width: 1000, height: 640 } });
+    await page.close();
+  }, shut);
 
-  // ── game: quota + server controls + hide.* on ──
-  await setSettings({ "games.badgeQuota": true, "games.serverControls": true, "hide.playInBrowser": true, "hide.friendCount": true, "hide.messageCount": true, "hide.appButton": true });
-  calls.length = 0; posts.length = 0;
-  page = await ctx.newPage(); page.on("pageerror", (e) => { if (!ignore(e)) gerrs.push(e.message); });
-  await setup(page, true);
-  await page.goto("https://www.roblox.com/games/1818/Mock-Game", { waitUntil: "domcontentloaded" });
-  await page.waitForSelector(".rx-bq", { timeout: 15000 }).catch(() => {});
-  R = await page.locator(".rx-bq p").allTextContents();
-  check("game: 'Free badges / 3 left today' in the stats row", JSON.stringify(R) === JSON.stringify(["Free badges", "3 left today"]), JSON.stringify(R));
-  await page.waitForSelector(".rx-srvctl", { timeout: 15000 }).catch(() => {});
-  R = await Promise.all((await page.locator("#game-context-menu li").all()).map(words));
-  check("game: restart + shutdown right after Configure, only after canManage", JSON.stringify(R) === JSON.stringify(["Configure this Place", "Restart servers for updates", "Shut down all servers", "Copy link"]), JSON.stringify(R));
-  // cancel sends nothing
-  await page.click(".rx-srvctl[data-rx=shutdown] button");
-  const ask = page.locator("dialog[role=alertdialog]"), press = (name) => ask.getByRole("button", { name, exact: true }).click(); // asleep for half a second: click() waits
-  await ask.waitFor({ timeout: 5000 });
-  const dlg = { t: await ask.locator("h2").innerText(), danger: await ask.locator("button.k-danger", { hasText: "Shut down all servers" }).count() === 1, body: await ask.innerText() };
-  await page.waitForTimeout(400);
-  await page.screenshot({ path: path.join(OUT, "rovalra-game-confirm-dark.png") });
-  await press("Cancel"); await ask.waitFor({ state: "detached" }); await page.waitForTimeout(500);
-  check("game: shutdown asks first (danger button, names the game) and Cancel sends nothing", dlg.t === "Shut down all servers?" && dlg.danger && dlg.body.includes("Mock Game") && !posts.some((p) => p[0] === "servers"), JSON.stringify({ dlg, posts }));
-  // a page script clicking the confirm button cannot confirm
-  await page.click(".rx-srvctl[data-rx=restart] button");
-  await ask.waitFor({ timeout: 5000 });
-  const go = ask.getByRole("button", { name: "Restart servers", exact: true });
-  await until(() => go.isEnabled()); // awake: from here on a real press counts
-  await go.evaluate((b) => { b.click(); b.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true, detail: 1 })); }); await page.waitForTimeout(400);
-  check("game: a scripted (untrusted) click on Restart's confirm sends nothing", !posts.some((p) => p[0] === "servers"), JSON.stringify(posts));
-  await press("Restart servers");
-  const notice = page.locator(".k-ts").filter({ hasText: "Servers on old versions are restarting." });
-  await notice.first().waitFor({ timeout: 8000 }).catch(() => {});
-  R = await notice.count() === 1 ? await notice.locator(".k-tx").first().innerText() : `${await notice.count()} notices`;
-  const sent = posts.filter((p) => p[0] === "servers");
-  check("game: confirmed Restart sends ONE launch-update {universeId:4242, closeOldVersionsOnly:true} and says so", sent.length === 1 && JSON.stringify(sent[0][1]) === JSON.stringify({ universeId: 4242, closeOldVersionsOnly: true }) && R.trim() === "Servers on old versions are restarting.", JSON.stringify({ sent, R }));
-  // All messages stand at the bottom in the middle now (the kit's one place for them). Roblox's chat bar is bottom right, about 300 wide.
-  await page.waitForTimeout(400);
-  const toastBox = await notice.first().evaluate((el) => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, w: innerWidth, h: innerHeight }; });
-  check("game: the notice is all in view, clear of the chat bar", toastBox.left >= 0 && toastBox.top >= 60 && toastBox.bottom <= toastBox.h && toastBox.right <= toastBox.w - 300, JSON.stringify(toastBox));
-  R = await page.evaluate(() => ({
-    pib: getComputedStyle(document.querySelector(".play-on-web-button-container")).display, friends: getComputedStyle(document.querySelector(".nav-friends .notification")).display,
-    msgs: getComputedStyle(document.querySelector(".nav-msg .notification")).display, app: getComputedStyle(document.querySelector(".download-app-nav-item")).display,
-    play: getComputedStyle(document.querySelector(".nav-friends")).display,
-  }));
-  check("hide.*: Play in browser, both sidebar counts and Download app hidden; the links themselves stay", R.pib === "none" && R.friends === "none" && R.msgs === "none" && R.app === "none" && R.play !== "none", JSON.stringify(R));
-  await page.screenshot({ path: path.join(OUT, "rovalra-game-dark.png"), clip: { x: 0, y: 0, width: 1000, height: 700 } });
-  // turning a switch off un-hides without a reload
-  await setSettings({ "hide.friendCount": false });
-  await page.waitForFunction(() => getComputedStyle(document.querySelector(".nav-friends .notification")).display !== "none", null, { timeout: 5000 }).catch(() => {});
-  check("hide.*: switching friendCount off shows the count again without a reload", await page.evaluate(() => getComputedStyle(document.querySelector(".nav-friends .notification")).display !== "none"));
-  await page.close();
+  await part("game, all on", async () => {
+    // ── game: quota + server controls + hide.* on ──
+    await setSettings({ "games.badgeQuota": true, "games.serverControls": true, "hide.playInBrowser": true, "hide.friendCount": true, "hide.messageCount": true, "hide.appButton": true });
+    calls.length = 0; posts.length = 0;
+    page = await ctx.newPage(); page.on("pageerror", (e) => { if (!ignore(e)) gerrs.push(e.message); });
+    await setup(page, true);
+    await page.goto("https://www.roblox.com/games/1818/Mock-Game", { waitUntil: "domcontentloaded" });
+    await page.waitForSelector(".rx-bq", { timeout: 15000 }).catch(() => {});
+    R = await page.locator(".rx-bq p").allTextContents();
+    check("game: 'Free badges / 3 left today' in the stats row", JSON.stringify(R) === JSON.stringify(["Free badges", "3 left today"]), JSON.stringify(R));
+    await page.waitForSelector(".rx-srvctl", { timeout: 15000 }).catch(() => {});
+    R = await Promise.all((await page.locator("#game-context-menu li").all()).map(words));
+    check("game: restart + shutdown right after Configure, only after canManage", JSON.stringify(R) === JSON.stringify(["Configure this Place", "Restart servers for updates", "Shut down all servers", "Copy link"]), JSON.stringify(R));
+    // cancel sends nothing
+    await page.click(".rx-srvctl[data-rx=shutdown] button");
+    const ask = page.locator("dialog[role=alertdialog]"), press = (name) => ask.getByRole("button", { name, exact: true }).click(); // asleep for half a second: click() waits
+    await ask.waitFor({ timeout: 5000 });
+    const dlg = { t: await ask.locator("h2").innerText(), danger: await ask.locator("button.k-danger", { hasText: "Shut down all servers" }).count() === 1, body: await ask.innerText() };
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(OUT, "rovalra-game-confirm-dark.png") });
+    await press("Cancel"); await ask.waitFor({ state: "detached" }); await page.waitForTimeout(500);
+    check("game: shutdown asks first (danger button, names the game) and Cancel sends nothing", dlg.t === "Shut down all servers?" && dlg.danger && dlg.body.includes("Mock Game") && !posts.some((p) => p[0] === "servers"), JSON.stringify({ dlg, posts }));
+    // a page script clicking the confirm button cannot confirm
+    await page.click(".rx-srvctl[data-rx=restart] button");
+    await ask.waitFor({ timeout: 5000 });
+    const go = ask.getByRole("button", { name: "Restart servers", exact: true });
+    await until(() => go.isEnabled()); // awake: from here on a real press counts
+    await go.evaluate((b) => { b.click(); b.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true, detail: 1 })); }); await page.waitForTimeout(400);
+    check("game: a scripted (untrusted) click on Restart's confirm sends nothing", !posts.some((p) => p[0] === "servers"), JSON.stringify(posts));
+    await press("Restart servers");
+    const notice = page.locator(".k-ts").filter({ hasText: "Servers on old versions are restarting." });
+    await notice.first().waitFor({ timeout: 8000 }).catch(() => {});
+    R = await notice.count() === 1 ? await notice.locator(".k-tx").first().innerText() : `${await notice.count()} notices`;
+    const sent = posts.filter((p) => p[0] === "servers");
+    check("game: confirmed Restart sends ONE launch-update {universeId:4242, closeOldVersionsOnly:true} and says so", sent.length === 1 && JSON.stringify(sent[0][1]) === JSON.stringify({ universeId: 4242, closeOldVersionsOnly: true }) && R.trim() === "Servers on old versions are restarting.", JSON.stringify({ sent, R }));
+    // All messages stand at the bottom in the middle now (the kit's one place for them). Roblox's chat bar is bottom right, about 300 wide.
+    await page.waitForTimeout(400);
+    const toastBox = await notice.first().evaluate((el) => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, w: innerWidth, h: innerHeight }; });
+    check("game: the notice is all in view, clear of the chat bar", toastBox.left >= 0 && toastBox.top >= 60 && toastBox.bottom <= toastBox.h && toastBox.right <= toastBox.w - 300, JSON.stringify(toastBox));
+    R = await page.evaluate(() => ({
+      pib: getComputedStyle(document.querySelector(".play-on-web-button-container")).display, friends: getComputedStyle(document.querySelector(".nav-friends .notification")).display,
+      msgs: getComputedStyle(document.querySelector(".nav-msg .notification")).display, app: getComputedStyle(document.querySelector(".download-app-nav-item")).display,
+      play: getComputedStyle(document.querySelector(".nav-friends")).display,
+    }));
+    check("hide.*: Play in browser, both sidebar counts and Download app hidden; the links themselves stay", R.pib === "none" && R.friends === "none" && R.msgs === "none" && R.app === "none" && R.play !== "none", JSON.stringify(R));
+    await page.screenshot({ path: path.join(OUT, "rovalra-game-dark.png"), clip: { x: 0, y: 0, width: 1000, height: 700 } });
+    // turning a switch off un-hides without a reload
+    await setSettings({ "hide.friendCount": false });
+    await page.waitForFunction(() => getComputedStyle(document.querySelector(".nav-friends .notification")).display !== "none", null, { timeout: 5000 }).catch(() => {});
+    check("hide.*: switching friendCount off shows the count again without a reload", await page.evaluate(() => getComputedStyle(document.querySelector(".nav-friends .notification")).display !== "none"));
+    await page.close();
+  }, shut);
 
-  // ── hide.addFriends on Home: only the first, link-less Add friends tile goes ──
-  page = await ctx.newPage(); await setup(page);
-  await page.goto("https://www.roblox.com/home", { waitUntil: "domcontentloaded" }); await page.waitForTimeout(800);
-  const vis = () => page.evaluate(() => [...document.querySelectorAll(".friends-carousel-tile")].map((t) => getComputedStyle(t).display !== "none"));
-  const before = await vis();
-  await setSettings({ "hide.addFriends": true });
-  await page.waitForFunction(() => getComputedStyle(document.querySelector(".friends-carousel-tile")).display === "none", null, { timeout: 5000 }).catch(() => {});
-  const after = await vis();
-  check("hide.addFriends: the Add friends tile goes, friend tiles stay (also one that carries the icon class)", JSON.stringify(before) === "[true,true,true]" && JSON.stringify(after) === "[false,true,true]", JSON.stringify({ before, after }));
-  await setSettings({ "hide.addFriends": false });
-  await page.close();
+  await part("Add friends on Home", async () => {
+    // ── hide.addFriends on Home: only the first, link-less Add friends tile goes ──
+    page = await ctx.newPage(); await setup(page);
+    await page.goto("https://www.roblox.com/home", { waitUntil: "domcontentloaded" }); await page.waitForTimeout(800);
+    const vis = () => page.evaluate(() => [...document.querySelectorAll(".friends-carousel-tile")].map((t) => getComputedStyle(t).display !== "none"));
+    const before = await vis();
+    await setSettings({ "hide.addFriends": true });
+    await page.waitForFunction(() => getComputedStyle(document.querySelector(".friends-carousel-tile")).display === "none", null, { timeout: 5000 }).catch(() => {});
+    const after = await vis();
+    check("hide.addFriends: the Add friends tile goes, friend tiles stay (also one that carries the icon class)", JSON.stringify(before) === "[true,true,true]" && JSON.stringify(after) === "[false,true,true]", JSON.stringify({ before, after }));
+    await setSettings({ "hide.addFriends": false });
+    await page.close();
+  }, shut);
 
-  // ── server controls without manage permission: nothing added ──
-  canManage = false; calls.length = 0;
-  page = await ctx.newPage(); await setup(page);
-  await page.goto("https://www.roblox.com/games/1818/Mock-Game", { waitUntil: "domcontentloaded" });
-  await page.waitForTimeout(3000);
-  check("game: no manage permission -> no server items (one permission read on the page, shared)", await page.locator(".rx-srvctl").count() === 0 &&
-    calls.filter((c) => c.includes("multiget/permissions")).length === 1, calls.join("\n"));
+  await part("game, not the owner's", async () => {
+    // ── server controls without manage permission: nothing added ──
+    canManage = false; calls.length = 0;
+    page = await ctx.newPage(); await setup(page);
+    await page.goto("https://www.roblox.com/games/1818/Mock-Game", { waitUntil: "domcontentloaded" });
+    await page.waitForTimeout(3000);
+    check("game: no manage permission -> no server items (one permission read on the page, shared)", await page.locator(".rx-srvctl").count() === 0 &&
+      calls.filter((c) => c.includes("multiget/permissions")).length === 1, calls.join("\n"));
+    await page.close();
+  }, shut);
+
   check("game: no page errors", gerrs.length === 0, gerrs.join("\n"));
-  await page.close();
-} catch (e) { console.error(e); results.push(false); }
+} catch (e) { check("the script itself", false, e.stack ?? e.message); }
 await ctx.close();
-const failed = results.filter((x) => !x).length;
-console.log(`\n${results.length - failed}/${results.length} passed`);
-process.exit(failed ? 1 : 0);
+process.exit(end());
