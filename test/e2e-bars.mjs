@@ -262,7 +262,7 @@ try {
   await page.waitForSelector(".rx-vb", { timeout: 8000, state: "attached" }); await page.waitForSelector(".rx-age", { timeout: 8000 }); await openDev(); await page.waitForTimeout(400);
   const look = await page.evaluate((src) => { const blueish = new Function("return " + src)(); const host = document.getElementById("rx-dev"), all = [document.querySelector(".rx-age"), host, ...rxDeep.all(host)].filter((e) => e.getClientRects().length);
     const cols = all.flatMap((e) => { const c = getComputedStyle(e); return [c.color, c.backgroundColor, c.borderTopColor]; });
-    const panel = all.find((e) => e.offsetWidth >= host.offsetWidth / 2 && !/, 0\)$/.test(getComputedStyle(e).backgroundColor)); // the card itself, inside its shadow root
+    const panel = all.find((e) => e.offsetWidth >= host.offsetWidth / 2 && !/^rgba\(.*, 0\)$/.test(getComputedStyle(e).backgroundColor)); // the card itself, inside its shadow root
     return { n: all.length, blue: cols.filter(blueish), panel: panel ? getComputedStyle(panel).backgroundColor : "" }; }, blueish.toString());
   check("dark theme: theme tokens, no blue/purple", look.blue.length === 0 && look.n > 5 && look.panel !== "", JSON.stringify(look));
   await page.screenshot({ path: path.join(OUT, "bars-home-dark.png") });

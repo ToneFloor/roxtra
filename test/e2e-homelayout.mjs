@@ -152,7 +152,7 @@ try {
   const look = await customize.evaluate((el) => { const b = getComputedStyle(el);
     // the panel itself is inside the editor's shadow root: the largest element there with a background
     const size = (e) => { const r = e.getBoundingClientRect(); return r.width * r.height; }, all = rxDeep.all(document.getElementById("rx-lay"));
-    const p = all.filter((e) => e.getClientRects().length && !/, 0\)$/.test(getComputedStyle(e).backgroundColor)).sort((x, y) => size(y) - size(x))[0], r = p?.getBoundingClientRect(), h = el.getBoundingClientRect();
+    const p = all.filter((e) => e.getClientRects().length && !/^rgba\(.*, 0\)$/.test(getComputedStyle(e).backgroundColor)).sort((x, y) => size(y) - size(x))[0], r = p?.getBoundingClientRect(), h = el.getBoundingClientRect();
     const blueish = (c) => { const m = c.match(/\d+/g)?.map(Number) ?? []; return m.length >= 3 && m[2] > m[0] + 40 && m[2] > m[1] + 20; }, panel = p ? getComputedStyle(p).backgroundColor : "";
     return { btnBg: b.backgroundColor, btnFg: b.color, panel, blue: [b.backgroundColor, b.color, panel].some(blueish),
       fits: !!r && r.width > 200 && r.right <= innerWidth && r.bottom <= innerHeight && (r.bottom < h.top || r.top > h.bottom || r.right < h.left || r.left > h.right) }; });
