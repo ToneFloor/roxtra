@@ -623,6 +623,7 @@ Gaps the old scripts showed, built in phase 3:
 - A hidden tile fades out before its row closes. It used to jump away.
 - On Home the friends on a tile come from the people in the friends row, as in 0.8.0. It used to ask for the whole friends list once more.
 - A closed game's card waits for Roblox's message to exist, not to be on screen. Roblox may draw it again while we wait.
+- Power Search asks a source once more when no answer came at all within 15 seconds. 0.8.0 had no time limit.
 - Power Search forgets private rows (own experiences, bookmarks, recent) when the account on the page changes or signs out.
 
 ### Changed old test checks
@@ -630,6 +631,7 @@ Gaps the old scripts showed, built in phase 3:
 Assertions with a new expected value:
 
 - `e2e-powersearch`, after a 429: 1 request instead of 2. People and experiences share one address, and the core sends nothing more to it after the first 429.
+- `e2e-buy`, live closed game: Roblox answers 404 for the old example (place 134080000) since December 2026. The check stays as it was and fails until you pass another closed game: `CLOSED_GAME=<place id>`. Name and maker are then compared with the place's public record, read without ROXTRA. The mocked closed games in the same script still prove every line of the card.
 - `e2e-quickbuy`, chat: the button ends on "All read" instead of "25 marked read". That is `discover-chat`'s new wording; the 25 marked ids are still checked one by one.
 - `e2e-quickbuy`, "two fast clicks open one dialog": a real double click instead of two separate ones. The second separate click would land on the backdrop, which closes a confirm.
 - `e2e-tiles`, fade of 120-180 ms: read from the running animation, not from the CSS transition.

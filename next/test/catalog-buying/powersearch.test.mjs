@@ -3,7 +3,7 @@
 // 429), the storage key texts and the DevForum route (discover-chat, items: their own tests), SHORTCUTS (the setting's choices are the only list).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fakeChrome, load, startWorker } from "../kit.mjs";
+import { fakeChrome, fakePage, fakeRoblox, load, startWorker } from "../kit.mjs";
 
 const area = "./features/catalog-buying";
 const M = await load("", { code: ["combo", "query", "text", "results", "history", "list"].map((f) => `export * from "${area}/search/${f}";`).join("") + `
@@ -506,4 +506,18 @@ test("history: clear takes what was there when it was pressed, a list that can't
   assert.equal((await chrome.storage.local.get("roxtra.searchHistory@11"))["roxtra.searchHistory@11"].length, 1, "another account's stays");
   await chrome.storage.local.set({ [KEY]: { broken: true } });
   await assert.rejects(M.changeHistory(uid, { add: "xx" })); assert.deepEqual((await chrome.storage.local.get(KEY))[KEY], { broken: true });
+});
+test("a search without an answer is asked once more; a refusal, a 429 and a search that was left are not", async () => { // breaks if one lost answer ends in "Some results did not load"
+  fakeChrome(); fakePage("https://www.roblox.com/charts");
+  const go = async (text, answer, stop = new AbortController()) => {
+    const { ask } = await load("features/catalog-buying/search/sources.ts"), asked = fakeRoblox((q) => answer(asked.length, stop, q));
+    const out = await ask({ signal: stop.signal }, "games", P.parseQuery(text)).then((l) => l.map((x) => x.title), (e) => e.constructor.name);
+    return [out, asked.length];
+  };
+  const good = { json: { searchResults: [{ contents: [{ contentType: "Game", rootPlaceId: 11, universeId: 99, name: "Adopt Me!" }] }] } };
+  assert.deepEqual(await go("#adopt me", (n) => n === 1 ? "lost" : good), [["Adopt Me!"], 2]);
+  assert.deepEqual(await go("#adopt me", () => "lost"), ["ApiError", 2], "once more, not for ever");
+  assert.deepEqual(await go("#adopt me", () => ({ status: 500 })), ["ApiError", 1]);
+  assert.deepEqual(await go("#adopt me", () => ({ status: 429 })), ["Limited", 1]);
+  assert.equal((await go("#adopt me", (n, stop) => { stop.abort(); return "lost"; }))[1], 1, "typed on");
 });

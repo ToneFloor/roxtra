@@ -93,13 +93,20 @@ try {
   });
   await part("live restricted experience", async () => {
   // A3 restricted experience (unrated: server renders the unavailable shell)
+  // The place used until December 2026 (134080000) answers 404 now. Another closed game: CLOSED_GAME=<place id>; what to expect then comes from the
+  // place's public record, read here without ROXTRA.
+  const CLOSED = process.env.CLOSED_GAME ?? "134080000", other = CLOSED !== "134080000";
   const seen = []; const look = (r) => { if (/roblox\.com\/(v1\/games|v2\/assets|universes)/.test(r.url())) seen.push(`${r.status()} ${r.url().slice(0, 110)}`); }; page.on("response", look);
-  const got = await page.goto("https://www.roblox.com/games/134080000", { waitUntil: "domcontentloaded" });
+  const got = await page.goto(`https://www.roblox.com/games/${CLOSED}`, { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#rx-restricted", { timeout: 30000 }).catch(async () => { // say what Roblox sent: its page, or our card?
+    if (got?.status() === 404 || /request-error/.test(page.url())) throw new Error(`Roblox has no page for place ${CLOSED} any more, so there is nothing for our card to stand on. Run again with CLOSED_GAME=<place id of a closed game>`);
     throw new Error("No restricted card: " + JSON.stringify({ http: got?.status(), url: page.url(), page: await page.evaluate(() => { const c = document.querySelector("#game-details-unavailable-container"), m = document.querySelector("#game-detail-meta-data"), b = c?.getBoundingClientRect(); return { title: document.title, shell: c ? [getComputedStyle(c).display, b.width, b.height, b.top] : null, meta: m ? { ...m.dataset } : null, card: !!document.querySelector("#rx-restricted"), text: document.querySelector("#content")?.innerText.slice(0, 160) }; }), seen }));
   }).finally(() => page.off("response", look));
   const rs = await page.$eval("#rx-restricted", (e) => e.innerText.replace(/\s+/g, " "));
-  check("live restricted experience 134080000: name, creator, status Unrated, created date, place and universe id (from the place's own record; Roblox redacts the experience record for guests)", /test103120131046am's Place/.test(rs) && /Creator\s*@test103120131046am/.test(rs) && /Status\s*Unrated/.test(rs) && /Created\s*31 Oct 2013/.test(rs) && /Universe id\s*1\b/.test(rs) && !/\[TITLE UNAVAILABLE\]|\[UNKNOWN\]/.test(rs), rs);
+  if (other) {
+    const rec = await (await ctx.request.get(`https://economy.roblox.com/v2/assets/${CLOSED}/details`)).json();
+    check(`live restricted experience ${CLOSED}: name, creator and a status, as in the place's public record, never the redacted one`, rs.includes(rec.Name.replace(/\s+/g, " ").trim()) && rs.includes(rec.Creator.Name) && /Status\s*\S/.test(rs) && /Universe id\s*\d/.test(rs) && !/\[TITLE UNAVAILABLE\]|\[UNKNOWN\]/.test(rs), rs);
+  } else check("live restricted experience 134080000: name, creator, status Unrated, created date, place and universe id (from the place's own record; Roblox redacts the experience record for guests)", /test103120131046am's Place/.test(rs) && /Creator\s*@test103120131046am/.test(rs) && /Status\s*Unrated/.test(rs) && /Created\s*31 Oct 2013/.test(rs) && /Universe id\s*1\b/.test(rs) && !/\[TITLE UNAVAILABLE\]|\[UNKNOWN\]/.test(rs), rs);
   check("live restricted experience: Roblox's own 'Content not accessible' message stays", /Content not accessible/.test(await page.textContent("#game-details-unavailable-container")));
   await page.screenshot({ path: path.join(OUT, "buy-live-restricted.png"), clip: { x: 0, y: 40, width: 1280, height: 700 } });
   });
