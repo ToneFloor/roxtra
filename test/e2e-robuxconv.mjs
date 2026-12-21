@@ -50,8 +50,7 @@ try {
   await page.waitForTimeout(800);
   const before = await page.$eval(priceBlock, (e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(","); });
   // record every element added from here on, so a failure of the check below names what was added (the tip, or the page itself)
-  // Pointing at the price scrolls to it, and Roblox then loads its pictures there: that comes first, until the page has been still for 1.5 s.
-  await page.locator(PRICE).first().scrollIntoViewIfNeeded();
+  // Roblox still loads pictures of its own at this point: wait until the page has been still for 1.5 s, 15 s at most
   await page.evaluate(() => new Promise((ok) => { let t = setTimeout(ok, 1500); const end = setTimeout(ok, 15000); new MutationObserver(() => { clearTimeout(t); t = setTimeout(() => { clearTimeout(end); ok(); }, 1500); }).observe(document, { childList: true, subtree: true }); }));
   await page.evaluate(() => { window.__rxAdded = []; new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) window.__rxAdded.push({ what: `${n.tagName.toLowerCase()}${n.id ? "#" + n.id : ""}${n.className && typeof n.className === "string" ? "." + n.className.trim().split(/\s+/)[0] : ""}`, count: 1 + n.querySelectorAll("*").length }); }).observe(document, { childList: true, subtree: true }); });
   t = await tipOn(page, page.locator(PRICE).first());
