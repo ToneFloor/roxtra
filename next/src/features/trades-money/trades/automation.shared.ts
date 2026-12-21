@@ -1,7 +1,7 @@
 // The rules, their log and which trades were judged, as saved for this account. One key holds all three, so each change is made on what is
 // saved now: a second tab keeps its rules, and a failed read never leads to a save.
 import type { Ctx } from "../../../core";
-import { change, mine, onSaved, saved } from "../saved";
+import { change, onSaved, saved } from "../saved";
 import { addAudit, auditFor, markEvaluated, normalizeRules, parseAutomation, skippedAudit, wouldOutcome, type AuditEntry, type Automation, type Decision, type Rules } from "./rules";
 
 const KEY = "roxtra.tradeRules";
@@ -14,9 +14,9 @@ const set = (a: Automation) => { automation.now = a; automation.error = ""; for 
 export async function loadAutomation(ctx: Ctx, me: number | null, run: () => void): Promise<void> {
   heard.add(run); ctx.undo(() => heard.delete(run));
   uid = me;
-  try { const key = mine(KEY, me); set(parseAutomation(await saved(key))); onSaved(ctx, key, (raw) => { set(parseAutomation(raw)); }); } catch { automation.error = "Your trade rules could not be read. Nothing is judged and nothing is saved."; run(); }
+  try { if (!me) throw new Error("Nobody is signed in"); set(parseAutomation(await saved(me, KEY, "tr"))); onSaved(ctx, me, KEY, (raw) => { set(parseAutomation(raw)); }); } catch { automation.error = "Your trade rules could not be read. Nothing is judged and nothing is saved."; run(); }
 }
-const edit = (f: (a: Automation) => Automation | null) => change<Automation>(mine(KEY, uid), parseAutomation, f).then((a) => { set(a); return a; });
+const edit = (f: (a: Automation) => Automation | null) => change<Automation>(uid, KEY, parseAutomation, f).then((a) => { set(a); return a; });
 
 /** New rules: every trade is judged again. */
 export const saveRules = (raw: unknown): Promise<unknown> => edit((a) => ({ ...a, rules: normalizeRules(raw), evaluated: [] }));
