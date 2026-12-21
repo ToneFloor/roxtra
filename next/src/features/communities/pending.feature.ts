@@ -1,12 +1,12 @@
 // "Pending requests" at the end of the Communities list. Nothing at all when there are none. One request per page.
 import { h, type Feature, type Start } from "../../core";
+import { viewer } from "../../core/net";
 import { pendingRequests } from "./api";
-import { viewer } from "./net";
 
 const BOX = ".groups-list-sidebar .groups-list-items-container";
 export const feature: Feature = { on: "groups.pendingRequests", pages: ["communities"], when: { near: BOX } };
 export const start: Start = async (ctx) => {
-  if (!await viewer()) return;
+  if (!viewer()) return;
   const all = await pendingRequests(ctx);
   if (!all.length) return;
   // the order keeps it last when the list itself is sorted; data-rx-row keeps list.feature.ts away from it

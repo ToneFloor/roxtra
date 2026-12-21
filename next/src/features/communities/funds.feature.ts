@@ -1,14 +1,14 @@
 // The community's Robux, when the viewer's role may see it. No place is kept free: most roles never get one.
 import type { Feature, Start } from "../../core";
+import { viewer } from "../../core/net";
 import { mask } from "../../ui";
 import { funds, fundsPublic, membership } from "./api";
 import { full } from "./format";
-import { viewer } from "./net";
 import { pill, ROW } from "./pill";
 
 export const feature: Feature = { on: "groups.fundsPill", pages: ["communities"], when: { near: ROW } };
 export const start: Start = async (ctx) => {
-  const gid = ctx.page.id, me = gid && await viewer();
+  const gid = ctx.page.id, me = viewer();
   if (!gid || !me || !(await membership(ctx, gid, me))?.money) return; // no question about money without the right to ask it
   const [robux, open] = await Promise.all([funds(ctx, gid), fundsPublic(ctx, gid)]);
   if (robux === null || ctx.signal.aborted) return;

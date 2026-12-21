@@ -2,6 +2,7 @@
 // Roblox draws the list and may redraw it at any time, so its rows are never moved: only CSS `order`, `display` and our own parts on them.
 // The sidebar is position:fixed: nothing here may put a transform, filter or contain on it or on what is around it.
 import { h, type Ctx, type Feature, type Start } from "../../core";
+import { viewer } from "../../core/net";
 import { isStill, mount } from "../../ui";
 import { openMenu, select } from "../../ui/float.shared";
 import { chip, reorder } from "../../ui/flow.shared";
@@ -13,9 +14,8 @@ import { arrange, canDrag, cleanPrefs, keepsOrder, matches, ownedFirst, PREFS_KE
 import { addRow, folderRow, FOLDER_CSS, type FolderRow } from "./list-folders";
 import { dress, ITEM, ROW_CSS } from "./list-rows";
 import { dropOn, step, type Held, type Move, type Target } from "./moves";
-import { viewer } from "./net";
-import { groupIdOf } from "./public.shared";
-import { change, load, mine, onChange, opened, sorrySaved } from "./store";
+import { groupIdOf } from "./public";
+import { change, load, onChange, opened, sorrySaved } from "./saved";
 
 const SIDE = ".groups-list-sidebar", BOX = ".groups-list-items-container", FUNDS = 8; // owned communities whose funds are read, one request each
 export const feature: Feature = { on: { any: ["groups.listTools", "groups.folders"] }, pages: ["communities"], when: { near: SIDE } };
@@ -23,7 +23,7 @@ export const feature: Feature = { on: { any: ["groups.listTools", "groups.folder
 const idOf = (row: Element): number | null => { const a = row.closest("a[href]") ?? row.querySelector("a[href]"); try { return a ? groupIdOf(new URL(a.getAttribute("href")!, location.origin).pathname) : null; } catch { return null; } };
 
 export const start: Start = async (ctx) => {
-  const me = await viewer(), side = me && await ctx.find(SIDE);
+  const me = viewer(), side = me && await ctx.find(SIDE);
   if (!me || !side) return;
   const tools = ctx.get("groups.listTools"), wantFolders = ctx.get("groups.folders");
   ctx.watch(["groups.listTools", "groups.folders"], () => { void restart(); });
@@ -37,7 +37,7 @@ export const start: Start = async (ctx) => {
 };
 
 /** Reads what is saved. null: it is there but can't be read, so it is shown as empty and never written over. */
-const saved = async <T>(key: string, clean: (raw: unknown) => T): Promise<T | null> => { try { return opened(await load(key), clean); } catch { return null; } };
+const saved = async <T>(me: number, key: string, clean: (raw: unknown) => T): Promise<T | null> => { try { return opened(await load(me, key), clean); } catch { return null; } };
 
 async function run(page: Ctx, side: HTMLElement, me: number, tools: boolean, wantFolders: boolean): Promise<() => void> {
   const undo: (() => void)[] = [], gone = new AbortController();
@@ -46,14 +46,13 @@ async function run(page: Ctx, side: HTMLElement, me: number, tools: boolean, wan
   const stop = () => { if (over) return; over = true; gone.abort(); for (const f of undo.reverse()) f(); };
   page.undo(stop);
 
-  const orgKey = mine(ORG_KEY, me), prefsKey = mine(PREFS_KEY, me);
-  const [org0, prefs0] = await Promise.all([wantFolders ? saved(orgKey, cleanOrg) : NONE, tools ? saved(prefsKey, cleanPrefs) : cleanPrefs(null)]);
+  const [org0, prefs0] = await Promise.all([wantFolders ? saved(me, ORG_KEY, cleanOrg) : NONE, tools ? saved(me, PREFS_KEY, cleanPrefs) : cleanPrefs(null)]);
   if (over) return stop;
   let org: Org = org0 ?? NONE, prefs: Prefs = prefs0 ?? cleanPrefs(null), info: ReadonlyMap<number, Mine> = new Map(), rows: Placed[] = [], query = "";
   const locked = !org0 || !prefs0, funds = new Map<number, number>();
   const fail = (e: unknown) => { toast({ kind: "bad", text: sorrySaved(e) }); };
-  const editOrg = (f: (o: Org) => Org) => change(orgKey, cleanOrg, f).catch((e: unknown) => { fail(e); return null; }); // drawn when storage says so, in every tab
-  const editPrefs = (f: (p: Prefs) => Prefs) => { void change(prefsKey, cleanPrefs, f).catch(fail); };
+  const editOrg = (f: (o: Org) => Org) => change(me, ORG_KEY, cleanOrg, f).catch((e: unknown) => { fail(e); return null; }); // drawn when storage says so, in every tab
+  const editPrefs = (f: (p: Prefs) => Prefs) => { void change(me, PREFS_KEY, cleanPrefs, f).catch(fail); };
 
   const style = page.style(`${ROW_CSS}${FOLDER_CSS}#rx-gl-bar{position:sticky;top:0;z-index:2;background:var(--rx-surface-0)}`);
   ctx.undo(() => style(""));
@@ -70,7 +69,7 @@ async function run(page: Ctx, side: HTMLElement, me: number, tools: boolean, wan
 
   // ── our rows and what we put on Roblox's ──
   const folderRows = new Map<string, FolderRow>(), dressed = new Map<HTMLElement, ReturnType<typeof dress>>();
-  const add = addRow(ctx, (name) => { void editOrg((o) => { if (o.folders.length >= MAX_FOLDERS) toast({ kind: "bad", text: `${MAX_FOLDERS} folders is the most.` }); return addFolder(o, name, newFolderId(o)); }); });
+  const add = addRow(ctx, (name) => { if (org.folders.length >= MAX_FOLDERS) toast({ kind: "bad", text: `${MAX_FOLDERS} folders is the most.` }); else void editOrg((o) => addFolder(o, name, newFolderId(o))); });
   const press = {
     pin: (id: number) => editPrefs((p) => togglePin(p, id)),
     folder(id: number, from: HTMLElement) {
@@ -159,8 +158,8 @@ async function run(page: Ctx, side: HTMLElement, me: number, tools: boolean, wan
   });
   page.each<HTMLElement>(`${SIDE} ${ITEM}`, (r) => { if (r.closest("[data-rx-row]")) return; soon(); return soon; }, { attrs: ["href"] });
   const box = theirs(); if (box) ctx.on(box, "input", () => { ctx.after(0, soon); }); // after Roblox filtered its rows
-  if (wantFolders) onChange(ctx, orgKey, (raw) => { org = cleanOrg(raw); soon(); });
-  if (tools) onChange(ctx, prefsKey, (raw) => { prefs = cleanPrefs(raw); soon(); });
+  if (wantFolders) onChange(ctx, me, ORG_KEY, (raw) => { org = cleanOrg(raw); soon(); });
+  if (tools) onChange(ctx, me, PREFS_KEY, (raw) => { prefs = cleanPrefs(raw); soon(); });
   if (wantFolders && !locked) arrangeByHand(ctx, side, () => (canDrag(prefs) ? rows : null), (m) => { void editOrg(m.apply); });
   draw();
 

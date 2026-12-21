@@ -9,10 +9,10 @@ const CSS = `${ROW}{flex-wrap:wrap}.rx-gx-pill{border:0;color:inherit;text-decor
 const PLACE = { visits: 1, funds: 2, hidden: 3, check: 4 } as const;
 
 /** A fact, a link (`href`) or a button (`press`). Resolves the way to take it out again. */
-export function pill(ctx: Ctx, kind: keyof typeof PLACE, text: string | HTMLElement, tip: string, act: { href?: string; press?(el: HTMLElement): void } = {}): { el: HTMLElement; out(): Promise<void> } {
+export function pill(ctx: Ctx, kind: keyof typeof PLACE, text: string | HTMLElement, tip: string, act: { href?: string; press?(el: HTMLElement): Promise<void> } = {}): { el: HTMLElement; out(): Promise<void> } {
   ctx.style(CSS);
   const el = h(act.href ? "a" : act.press ? "button" : "span", { class: `${LOOK}${act.href || act.press ? " cursor-pointer profile-insight-pill-button" : ""}`, title: tip, href: act.href, type: act.press && "button", style: { order: String(PLACE[kind]) } }, text) as HTMLElement;
-  if (act.press) ctx.on(el, "click", (e) => { if (real(e)) act.press!(el); });
+  if (act.press) ctx.on(el, "click", (e) => { if (real(e)) act.press!(el).catch(() => { el.textContent = "Reload the page to use this"; }); /* ROXTRA was updated */ });
   const out = ctx.place(el, { at: ROW, where: "last" });
   void enter(el, { from: "fade" });
   return { el, out };
