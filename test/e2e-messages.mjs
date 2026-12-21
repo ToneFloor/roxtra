@@ -105,8 +105,7 @@ try {
   await three();
   await until("ticks", async () => (await rows.getByRole("checkbox").count()) === 3);
   check("with the option on, every message can be ticked; nothing ticked: no action yet", (await act(/^(Mark|Archive|Move)/).count()) === 0);
-  await tick("Hello there").check();
-  await tick("Trade offer").check();
+  for (const subject of ["Hello there", "Trade offer"]) { await whole(tick(subject)); await tick(subject).check(); } // the rows fade in
   const names = await act(/^(Mark|Archive|Move)/).allTextContents();
   check("one read and one unread ticked: all three actions, each with how many it changes", names.map(x => x.trim()).join() === "Mark read (1),Mark unread (1),Archive (2)", names.join());
   await act("Mark read (1)").click();

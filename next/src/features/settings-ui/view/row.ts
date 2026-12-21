@@ -64,7 +64,7 @@ function control(o: Opt, env: RowEnv): Control {
     c.el.addEventListener("change", flush);
     return { el: c.el, draw: (v) => { if (next === null) c.set({ value: String(v) }); }, able: (on) => { c.el.inert = !on; }, calm: () => next === null, drop: () => { clearTimeout(t); next = null; } };
   }
-  let t = 0, draft: string | null = null, now = "";
+  let t = 0, draft: string | null = null, saving: string | null = null, now = "";
   const f = textField({ label, hideLabel: true, rows: 5, maxLength: 100_000, placeholder: o.id === "adv.customCss" ? "/* your css */" : "One per line, e.g. {time}, {name}! Ready to play?",
     onInput: (v) => { draft = v; f.set({ error: null }); again.el.hidden = true; clearTimeout(t); t = window.setTimeout(flush, 500); } });
   const again = button({ label: "Try again", kind: "quiet", size: "s", onPress: () => void flush() });
@@ -73,8 +73,10 @@ function control(o: Opt, env: RowEnv): Control {
   async function flush(): Promise<void> {
     clearTimeout(t);
     const mine = draft;
-    if (mine === null) return;
+    if (mine === null || mine === saving) return; // leaving the field while it saves: a second save would call the first one done
+    saving = mine;
     const ok = await env.set(o.id, mine);
+    if (saving === mine) saving = null;
     if (draft !== mine) return; // typed on, or undone
     if (!ok) { f.set({ error: "Not saved. Your text is still here." }); void enter(again.el); return; }
     draft = null;
@@ -84,7 +86,7 @@ function control(o: Opt, env: RowEnv): Control {
   return {
     el: h("div", { class: "text" }, o.id === "adv.customCss" ? h("p", { class: "warn" }, "Careful: CSS from other people can hide or move buttons, including the ones that ask you to confirm. Only paste CSS you trust.") : null, f.el, again.el),
     draw: (v) => { now = String(v); if (draft === null && !here()) f.set({ value: now }); }, able: (on) => f.set({ disabled: !on }),
-    calm: () => draft === null, drop: () => { clearTimeout(t); draft = null; f.set({ value: now, error: null }); again.el.hidden = true; },
+    calm: () => draft === null, drop: () => { clearTimeout(t); draft = saving = null; f.set({ value: now, error: null }); again.el.hidden = true; },
   };
 }
 

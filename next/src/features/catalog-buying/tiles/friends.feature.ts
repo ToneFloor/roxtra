@@ -1,6 +1,6 @@
 // Friends who are in this game now, on its tile. One friends list and one presence lookup on the first hover, asked again on a later hover after
 // two minutes, never on a timer. What Home's friends row already asked is used as it is.
-import { h, type Feature, type Start } from "../../../core";
+import { h, hides, type Feature, type Start } from "../../../core";
 import { person, presence, rows, thumb, id, type Presence } from "../../../core/lookups";
 import { read, viewer } from "../../../core/net";
 import { enterAll } from "../../../ui/flow.shared";
@@ -27,7 +27,8 @@ export const start: Start = (ctx) => {
   const face = (uid: number) => {
     const img = h("img", { alt: "", decoding: "async" }), el = h("button", { type: "button", class: "rx-tb-av", "data-act": "friend", "data-uid": String(uid), "aria-label": "A friend is playing. Open profile" }, img);
     mask(el, "friends");
-    let name = "A friend";
+    let name = "";
+    tooltip(el, () => (hides("friends") ? "" : name)); // streamer mode: a tip can't be blurred like the picture, so there is none
     void thumb(ctx, "users/avatar-headshot", uid, "48x48").then((u) => { if (u) img.src = u; }, () => {});
     void person(ctx, uid).then((p) => { if (p) { name = p.displayName; el.setAttribute("aria-label", `${name} is playing. Open profile`); } }, () => {});
     for (const t of ["pointerdown", "mousedown", "keydown"]) el.addEventListener(t, (e) => e.stopPropagation());

@@ -382,24 +382,18 @@ Old unit tests move over with their assertions: `copyoutfit`, `unblock`, `reveal
 
 Dropped: nothing. Credits stay in the new files' headers: RoGold (used with permission) for copy outfit and unblock; RoValra (GPL-3.0) for the profile extras.
 
-## 9. Status (phase 2)
+## 9. Status (phases 2 and 3)
 
 Sections 0 to 8 are the phase 1 spec. Where they differ from this section, this one is true.
 
-**Built: 23 of 24 features in full, one in part.** Everything in section 1 is there except one half of 19.
-
-- **Not built: "Save as new outfit" in Copy outfit (optional part of 19).** `avatar/public` has no way to save a look: `offerLook` takes only a title. It must not go missing: FEATURES.md promises it. As soon as `offerLook` takes a name, it is one text field in `copy/panel.ts`.
+**Built: all 24 features.** "Save as new outfit" came last: a checkbox and a name in the Copy outfit window; avatar's `offerLook` saves after the same confirm.
 
 ### Needs
 
-- **avatar:** `offerLook(ctx, look, { title, saveAs? })`, which also saves the look as a new outfit after the same confirm. And a line of extra text in its confirm: which parts are left out or kept. Today my window says that.
-- **avatar, blocks the Outfits tab, outfit links and View outfits:** the outfit gallery is not in the build. `pieces/outfits.ts` and `api/outfits.shared.ts` both get the name `avatar/outfits`, and the shared one wins, so `outfitsPanel` finds no `panel`. Renaming `pieces/outfits.ts` (tried in a throwaway copy as `gallery.ts`) puts it back.
-- **avatar, by reading only:** in `pieces/outfits.ts`, `page()` shows the list when its first answer comes, also over an outfit that `open(id)` has already opened. So a link to one outfit ends on the list.
-- **catalog-buying:** the same name clash. `missing/hidden.ts` and `tiles/hidden.shared.ts` are both `catalog-buying/hidden`, so the page for hidden or removed items finds no `show`.
-- **core:** the build should stop on this. `hear` in `next/build.mjs` compares on-demand files with each other, but not with `sharedFiles`.
+- **core:** the build should stop when an on-demand file and a shared file get the same name. `hear` in `next/build.mjs` compares on-demand files with each other only. It has bitten avatar and catalog-buying; both have renamed their files.
 - **foundation:** the `rx-copy` message has no length limit. I refuse more than 300 letters on my side.
 - **core:** `core.js` is almost full. Every feature with `pages: "*"` adds a row to it.
-- **Everybody on the profile page:** the limit is shared and 2.5 KB are left.
+- **Everybody on the profile page:** the limit is shared. 3.6 KB were left at 37b3b08.
 
 ### What others may use (`public.ts`)
 
@@ -419,10 +413,12 @@ Sections 0 to 8 are the phase 1 spec. Where they differ from this section, this 
 
 | Page | 0.8.0 | Limit | Now, all areas |
 |---|---|---|---|
-| profile | 131.7 KB | 65.8 | 63.3 |
-| home | 132.9 KB | 66.4 | 25.9 |
-| friends | 141.6 KB | 70.8 | 22.0 |
-| account | 69.8 KB | 34.9 | 33.6 |
+| profile | 131.7 KB | 65.8 | 62.2 |
+| home | 132.9 KB | 66.4 | 25.9 (phase 2) |
+| friends | 141.6 KB | 70.8 | 69.9 |
+| account | 69.8 KB | 34.9 | 34.6 |
+
+Measured at 37b3b08. Nothing was built after that, so these are old numbers. **Friends and account are close to their limit.** What I added since is in parts that load on demand (Copy outfit, banned friends), except a few lines in `about`, `roles`, `row.shared` and `copyButton`.
 
 Copy outfit: 19.4 KB of my own code on click, plus the kit's window and form parts and the files of avatar, buying and Plus prices. All of it together was not measured. Copy ID: 1.1 KB when the menu is used. Banned friends: 1.9 KB, the other 9 KB only when there is one.
 
@@ -439,21 +435,55 @@ Every other old assertion moved over as it was.
 - `copyoutfit`: the checks of the purchase runner and the resale request live in `next/test/catalog-buying/gate.test.mjs`, with the gate.
 - `copyhelper`: the menu and frame check belongs to foundation. The check "an idle bundle ships no request code" is not ported: the code is a file of its own that loads with the first use.
 
+### Phase 3: the old browser scripts
+
+All six are changed for the new build and pass `node --check`. **None has run yet.** They need `node next/build.mjs --test` and `RX_OUT=dist-next-test`: `node test/e2e-{profile,profileextras,copyoutfit,reveal,unblock}.mjs`, and `node test/e2e-profile-requests.mjs`, which reads the live site logged out.
+
+Product gaps they showed, now built:
+
+- A face that fails to load no longer shows a broken picture (`row.shared.ts`).
+- No empty About box, and no role lookup on a profile without community links.
+- Copy outfit: names what can't be bought, shows body sizes and the number of Limiteds, keeps how each line of the last run ended, and the confirm says what is left out and what is kept. "Copy outfit" in the menu stands after "View outfits".
+- Copy outfit: "Also save as a new outfit" with a name.
+- Banned friends: a card of which Roblox redraws only a part (its picture, its box) gets its name, link and picture back. A copy of our link is removed.
+- Banned friends: a person Roblox refuses to tell about (400, 403, 404) is asked for once, not at every redraw. After a failure the next question comes after about a minute.
+- Banned friends: a card with the grey picture under the real name is left alone. It was relabelled.
+- Banned friends: in the linked cards of the Friends page the real name is a link again.
+- Banned friends on Home: with "@usernames" on, "@name" was shown twice.
+
+Assertions that changed, with the reason:
+
+- `e2e-copyoutfit`: the ticks are in the window and the confirm repeats the ticked lines, because the kit's confirm has a fixed label. So "Buy missing (R$ 238)" is "Buy 4 for R$ 238", and "Missing on sale 4 items, R$ 238" is "Chosen to buy R$ 238" plus the count on the button.
+- `e2e-copyoutfit`, words only: "✓ You own it" is an icon and "You own it"; "Limited · resale" is "Resale"; "In bundle below" is "In the bundle below"; the name of the outfit is a line under the title.
+- `e2e-copyoutfit`: "Wear it now" after buying is the Wear button, which must be enabled. The progress list is the lines themselves. The pants stay unticked after a run, and are ticked again to prove "R$ 8".
+- `e2e-copyoutfit`: the wear confirm no longer lists request addresses. It is avatar's window and uses plain words. The exact requests and their order are compared right after, as before.
+- `e2e-copyoutfit`: the "no blue" check counts a colour as it is seen on white, because the kit's lines and hovers are a see-through navy.
+- `e2e-copyoutfit`: the record of unclear payments is cleared between parts, and two more header questions are on the list of known requests.
+- `e2e-reveal`: Roblox's own nodes stay and ours stand next to them, so "the label is X" now means "the only visible label is X".
+- `e2e-reveal`: "a copy per tab in sessionStorage" is turned around: nothing of it may be there. Roblox's page scripts can read that storage (decision: page scripts are hostile). The copy that survives a reload is in the extension's storage, and the reload check proves it.
+- `e2e-reveal`: "never asked the blocked thumbnail API" counts pictures of the banned people only. The hover card asks the same service for item pictures.
+- `e2e-reveal`: `home.usernames` is off while requests are counted, because the friends row asks the same names service now. A new check has both on: every banned person is still asked for once.
+- `e2e-reveal`: the mock of a card that is used again for a normal friend now writes the whole class, as React does, and its new name link is really put in. That code stood behind a `//` and never ran.
+- `e2e-unblock`: "7 blocked" is "7 people". "Unblocked 2. 1 could not be unblocked" is "Unblocked 2 of 3." plus one line marked "Still blocked".
+- `e2e-profile-requests`: "no live observer after settling" can't hold: the core keeps one page observer on purpose, to put our parts back. Measured instead: no request in the last 9 s, and under 50 ms of our code for 200 page changes. `__roxtraShared` is now "exactly one core in our private world of the page". The Limiteds file no longer counts in its budget of 4, which makes that one stricter.
+- `e2e-profile`, `e2e-profileextras`: only helpers, the ready marker (`style[data-rx="profile/order"]`) and the mock's picture addresses changed.
+
 ### Tests
 
 - Unit: `node --test next/test/profile/*.test.mjs`, 57 checks in 10 files.
-- Browser, on the owner's PC only: `node next/build.mjs --test`, then with `RX_OUT=dist-next-test`: `node next/test/profile/{profile,copy,reveal,unblock,copyid}.browser.mjs`. Run at fe7318b: `copy` 14 of 14 and `copyid` 6 of 6 pass. `reveal` and `unblock` stopped on a fault in `mocks.mjs` (its own names replaced the ones of the check). `profile` stopped on the missing outfit gallery (see Needs). The mocks are fixed and wait for a new run; the two outfit checks at the end of `profile` fail until avatar has fixed both points.
+- Browser, on the owner's PC only: `node next/build.mjs --test`, then with `RX_OUT=dist-next-test`: `node next/test/profile/{profile,copy,reveal,unblock,copyid}.browser.mjs`. Run at fe7318b: `copy` 14 of 14 and `copyid` 6 of 6 pass. `reveal` and `unblock` stopped on a fault in `mocks.mjs` (its own names replaced the ones of the check). `profile` stopped on the missing outfit gallery (see Needs). The mocks are fixed, avatar has renamed its file and fixed links to one outfit. All of it waits for a new run.
 - Old scripts that cover me: `e2e-profile`, `e2e-profileextras`, `e2e-rovalraports`, `e2e-copyoutfit`, `e2e-reveal`, `e2e-unblock`, `e2e-btrextras`, `e2e-profile-requests` (reads the live site), and `unit/e2e-profile-cleanup`.
-- They need changes to run on the new build: roots are closed (use the test build); in Copy outfit the ticks (`co-pick`) moved from the confirm to the window, and `co-wearnow` and `co-save` are gone; `e2e-copyoutfit` must also clear the record of unclear payments between its parts; `#roxtra-profileextras` is no sign for "ready" any more.
 
 ### FEATURES.md, for whoever edits it
 
-- "Copy outfit": the optional "Save as new outfit" is missing until avatar has it.
 - Missing there: the section order as a whole; links to one outfit (`#rx-outfit-<id>`), which now also work with Inventory off; banned friends' "Unavailable" cards; the second question above the Robux limit or 30 items.
 - `profile.wearing` in the old settings text says "two rows". It is one row. The new settings text is right.
 
 ### Not checked
 
+- Phase 3 was written without a build, a type check or a browser (the owner's rule for Cloud). The types of the last edits in `copy/panel.ts` and `reveal/reveal.ts` were only read through.
+- Not sure: `e2e-profile` "section order" expects `#rx-gc`, which trades-money puts at the end of the page. I could not see if it is there in time.
+- The limit of 50 ms in `e2e-profile-requests` is a guess, never measured.
 - Of the 12 tests planned in section 7, number 12 (off means never loaded) has no unit test. `profile.browser.mjs`, `reveal.browser.mjs` and `unblock.browser.mjs` look at it, so it is unproven until they run. The note's box that stays open after a failed save is tested only down to the store.
 - No live Roblox page, and no real purchase, unblock or avatar change. Guess: Roblox's markup is still the one captured on 2026-12-16.
 - Rolimon's line has no browser check of mine: the worker asks for it, and the mocks answer pages only.

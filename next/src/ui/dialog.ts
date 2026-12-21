@@ -10,7 +10,7 @@ dialog.k-md::backdrop{background:none}
 .k-md>.k-sc{position:absolute;inset:0;background:var(--rx-scrim)}
 .k-wn{position:relative;display:flex;flex-direction:column;width:min(480px,100%);max-height:100%;border-radius:var(--rx-r3);color:var(--rx-text)}
 .k-md.k-top{align-items:start;padding-top:min(12vh,120px)}.k-md.k-top .k-wn{max-height:min(70vh,100%)}
-.k-md.k-side{inset:0 0 0 auto;width:min(400px,100%);padding:12px}.k-md.k-side[popover]{place-items:stretch}
+.k-md.k-side{inset:0 auto 0 0;width:min(400px,100%);padding:12px}.k-md.k-side[popover]{place-items:stretch}
 .k-wn:focus-visible{outline:none}
 .k-wn.k-s{width:min(400px,100%)}.k-wn.k-l{width:min(760px,100%)}
 .k-wn>.k-sheet{position:absolute;inset:0;border-radius:inherit;background:var(--rx-surface-1);box-shadow:var(--rx-shadow-2);transform-origin:0 0}
@@ -63,7 +63,7 @@ function open(o: DialogOptions & { sealed?: boolean }): Dialog {
   attr(el.querySelector("[autofocus],[data-rx-first]") ?? win, "autofocus", ""); // the window itself, not its Close button: no tip pops up
   if (side) { el.popover = "manual"; el.showPopover(); } else el.showModal();
   void run([{ el: scrim, from: { o: 0 }, ms: MS.slow }]);
-  if (o.from) void morph(win, o.from); else void run([{ el: win, from: side ? { x: 24, o: 0 } : { sx: 0.96, sy: 0.96, o: 0 }, ms: MS.slow, ease: EASE.enter }]);
+  if (o.from) void morph(win, o.from); else void run([{ el: win, from: side ? { x: -24, o: 0 } : { sx: 0.96, sy: 0.96, o: 0 }, ms: MS.slow, ease: EASE.enter }]);
   return { el, root, body, closed, close };
 }
 export const openDialog: OpenDialog = (o) => open(o);
