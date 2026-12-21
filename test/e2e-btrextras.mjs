@@ -14,7 +14,7 @@ const ctx = await launchTempContext("rx-btr-", { channel: "chromium", headless: 
 const { check, step, part, go, results, errs } = live(ctx);
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,OPTIONS", "content-type": "application/json" };
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
-const setSettings = (p) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, p);
+const setSettings = (p) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); self.__rxPing?.(["roxtra.settings"]); }, p); // a real save messages the worker
 const json = (route, body, status = 200) => route.fulfill({ status, headers: cors, body: JSON.stringify(body) });
 // The File row in the ROXTRA card; Playwright sees inside the open roots of a --test build. Our buttons take real presses only.
 const FILE = "#rx-item > [slot=file]", fileButton = (pg, name) => pg.locator(FILE).getByRole("button", { name, exact: true });
@@ -63,9 +63,10 @@ await part("an item's own rows, its file and the Explorer", async (page) => {
   await box.getByRole("tab", { name: "Content" }).click(); await box.locator(".asset").first().waitFor({ timeout: 5000 });
   check("Content tab lists the mesh and the texture", (await box.locator(".asset").count()) === 2);
   await page.waitForTimeout(1200); await box.screenshot({ path: path.join(OUT, "btr-content.png") });
-  // centred in the visible area (the window minus Roblox's scrollbar). The dialog element fills that area; the window is the part inside it
-  const modalGeo = await box.locator(".k-wn").evaluate((e) => { const r = e.getBoundingClientRect(); return { cx: Math.round(r.left + r.width / 2), w: document.documentElement.clientWidth, top: r.top, bottom: r.bottom, h: innerHeight }; });
-  check("window centred and fully on screen", Math.abs(modalGeo.cx - modalGeo.w / 2) <= 2 && modalGeo.top >= 0 && modalGeo.bottom <= modalGeo.h, JSON.stringify(modalGeo));
+  // centred in the visible area: the window minus the strip of Roblox's scrollbar. clientWidth still counts that strip when it is only kept free, so
+  // the browser is asked where a fixed element may go. `.k-wn` is the window itself, the dialog element around it fills the area
+  const modalGeo = await box.locator(".k-wn").evaluate((e) => { const probe = document.createElement("div"); probe.style.cssText = "position:fixed;inset:0;visibility:hidden"; document.documentElement.append(probe); const a = probe.getBoundingClientRect(), r = e.getBoundingClientRect(); probe.remove(); return { cx: r.left + r.width / 2, left: a.left, right: a.right, w: innerWidth, client: document.documentElement.clientWidth, top: r.top, bottom: r.bottom, h: innerHeight }; });
+  check("window centred and fully on screen", modalGeo.left === 0 && modalGeo.w - modalGeo.right <= 20 && Math.abs(modalGeo.cx - modalGeo.right / 2) <= 2 && modalGeo.top >= 0 && modalGeo.bottom <= modalGeo.h, JSON.stringify(modalGeo));
   await page.keyboard.press("Escape");
   await box.waitFor({ state: "detached", timeout: 3000 });
   check("Escape closes the window", true);
