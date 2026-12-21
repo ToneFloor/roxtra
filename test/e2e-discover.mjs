@@ -29,19 +29,21 @@ const newPage = async () => { const p = await ctx.newPage();
   await p.addInitScript(() => { const add = () => { if (!document.head) return false; const m = document.createElement("meta"); m.setAttribute("name", "user-data"); m.dataset.userid = "10"; document.head.append(m);
     const st = document.createElement("style"); st.textContent = "#navigation-container{display:none!important}"; document.head.append(st); return true; };
     if (!add()) { const o = new MutationObserver(() => { if (add()) o.disconnect(); }); o.observe(document, { childList: true, subtree: true }); } });
-  await p.addLocatorHandler(p.locator(LOGIN).first(), () => clear(p), { noWaitAfter: true }); // it may also come later: closed before the next press
+  await p.addLocatorHandler(p.locator(WINDOW).first(), () => clear(p), { noWaitAfter: true }); // it may also come later: closed before the next press
   p.on("pageerror", (e) => { if (!ignorable(e)) errs.push(e.message); }); return p; };
-/** Roblox opens its login window over the page, because the made-up account is not signed in. While it is open the rest of the page is hidden from
- *  screen readers (so from getByRole) and takes no presses. Close it like a visitor: its X, then Escape. Only if it stays: put it out of the way. */
-const LOGIN = '.foundation-web-dialog-overlay[data-state="open"]';
-const uncover = (p) => p.evaluate(() => { for (const e of document.querySelectorAll("body>[aria-hidden=true],body>[inert]")) { e.removeAttribute("aria-hidden"); e.removeAttribute("inert"); } });
+/** Roblox opens its own window over the page ("Updated Agreements" since 2026-12, a login window at other times). While it is open the rest of the
+ *  page is hidden from screen readers (so from getByRole) and takes no presses. Close it with its X or Escape. The agreements have neither, and a
+ *  script accepts nothing: then it is only put out of sight. */
+const WINDOW = '.foundation-web-dialog-overlay[data-state="open"]';
+/** Roblox marks everything beside its window, at every depth: the marked parts, and whatever holds the page's content or something of ours. */
+const uncover = (p) => p.evaluate(() => { for (const e of document.querySelectorAll("[aria-hidden=true],[inert]")) if (e.parentElement === document.body || e.hasAttribute("data-aria-hidden") || e.matches("#content,main") || e.querySelector("#content,main,li.game-card,[data-rx-slot],[data-rx-tools],#rx-gx-pl")) { e.removeAttribute("aria-hidden"); e.removeAttribute("inert"); } });
 const clear = async (p) => {
-  if (await p.locator("#e2e-no-login").count()) { await uncover(p); return; } // it did not close before: it is out of sight on this page
-  const it = p.locator(LOGIN); if (!(await it.count())) return;
+  if (await p.locator("#e2e-no-window").count()) { await uncover(p); return; } // it did not close before: it is out of sight on this page
+  const it = p.locator(WINDOW); if (!(await it.count())) return;
   const says = (await it.first().innerText({ timeout: 2000 }).catch(() => "")).replace(/\s+/g, " ").slice(0, 80), gone = () => it.first().waitFor({ state: "detached", timeout: 1500 }).then(() => true, () => false);
   let how = "X"; await it.getByRole("button", { name: /^(close|dismiss)/i }).first().click({ timeout: 1500 }).catch(() => {});
   if (!(await gone())) { how = "Escape"; await p.keyboard.press("Escape"); if (!(await gone())) { how = "force";
-    await p.evaluate(() => { const st = document.createElement("style"); st.id = "e2e-no-login"; st.textContent = ".foundation-web-dialog-overlay{display:none!important}body{pointer-events:auto!important}"; document.head.append(st); }); await uncover(p); } }
+    await p.evaluate(() => { const st = document.createElement("style"); st.id = "e2e-no-window"; st.textContent = ".foundation-web-dialog-overlay{display:none!important}body{pointer-events:auto!important}"; document.head.append(st); }); await uncover(p); } }
   console.log(`   note: Roblox's own window closed (${how}): ${says}`);
 };
 /** Until `at` shows, with Roblox's window closed whenever it comes. */
