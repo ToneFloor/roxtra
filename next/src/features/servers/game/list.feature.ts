@@ -2,7 +2,11 @@
 // most: sorting and filtering use what is loaded.
 // Adapted from RoValra (GPL-3.0) content/features/games/serverlist/recentservers.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 import { h, type Feature, type Start } from "../../../core";
-import { button, checkbox, chip, collapse, disclosure, emptyState, enter, iClose, iconButton, iRefresh, iServer, mount, openPopover, reorder, select, skeleton, textField, type Floating } from "../../../ui";
+import { button, enter, type Floating, iconButton, mount } from "../../../ui";
+import { chip, collapse, disclosure, emptyState, reorder, skeleton } from "../../../ui/flow.shared";
+import { checkbox, textField } from "../../../ui/forms.shared";
+import { openPopover, select } from "../../../ui/float.shared";
+import { iClose, iRefresh, iServer } from "../../../ui/icons";
 import { changeMine, readMine, storageKey } from "../../profile/public.shared";
 import { want, type Parts } from "../late.shared";
 import { ApiError, viewer } from "../net";

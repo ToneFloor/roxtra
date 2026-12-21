@@ -1,6 +1,9 @@
 // One server, drawn once and then only changed where it changed.
 import { h, type Ctx } from "../../../core";
-import { avatar, badge, button, iconButton, iLink, mask, progress, rollingNumber, toast } from "../../../ui";
+import { button, iconButton, mask } from "../../../ui";
+import { avatar, badge, progress, rollingNumber } from "../../../ui/flow.shared";
+import { toast } from "../../../ui/toast.shared";
+import { iLink } from "../../../ui/icons";
 import { FPS_LAGGY, FPS_OK, friendLabel, health, isServerId, joinUrl, PING_LAGGY, PING_OK, type Srv } from "./model.shared";
 
 export const CARD_CSS = `

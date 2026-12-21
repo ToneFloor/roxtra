@@ -1,6 +1,9 @@
 // The menu behind the arrow: which server to join, and what is happening right now.
 import { h, type Feature, type Start } from "../../../core";
-import { button, openPopover, swap, textField, type Floating } from "../../../ui";
+import { button, type Floating } from "../../../ui";
+import { swap } from "../../../ui/flow.shared";
+import { textField } from "../../../ui/forms.shared";
+import { openPopover } from "../../../ui/float.shared";
 import { provide } from "../late.shared";
 import { parseCount } from "./model.shared";
 import type { Quick } from "./plan";
@@ -33,7 +36,7 @@ export const start: Start = (ctx) => {
       onSubmit() { if (!store.busy && !store.wait) go("emptiest", "kit"); } });
     field.input.classList.add("rx-num");
     field.el.style.width = "52px"; field.input.style.textAlign = "center"; rows[3].el.style.flex = "1";
-    const body = h("div", { id: "rx-quick", style: { width: "264px", margin: "-10px" } }, rows[0].el, rows[1].el, rows[2].el,
+    const body = h("div", { id: "rx-quick", style: { width: "316px", margin: "-10px" } }, rows[0].el, rows[1].el, rows[2].el,
       h("div", { style: { display: "flex", alignItems: "center", gap: "8px", paddingRight: "12px" } }, rows[3].el, field.el, "players"), line);
     // up and down walk the rows, like in every menu
     body.addEventListener("keydown", (e) => {

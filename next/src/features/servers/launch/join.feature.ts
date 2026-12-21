@@ -1,6 +1,6 @@
 // The launcher with its guards and its notice. One per page: every ROXTRA button shares the notice and the double-press check.
 import type { Feature, Start } from "../../../core";
-import { toast } from "../../../ui";
+import { toast } from "../../../ui/toast.shared";
 import { provide } from "../late.shared";
 import { createJoin } from "./guard";
 import { launch } from "./launcher";
