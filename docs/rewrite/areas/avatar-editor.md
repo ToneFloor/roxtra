@@ -32,7 +32,8 @@ The editor's build gives `api/change.ts` the editor's own table of allowed chang
 - When that read fails at the start, the frame says `unread` with the reason, and `seat.ts` brings back Roblox's editor with one line saying why (decision 46).
   A read that fails later changes nothing: the draft stays and the editor stays open. Both are in `page/reads.ts`.
 - A background Roblox does not name is never written and never counts as saved. A changed one then stops the Save, with the reason.
-- Save, emote slots and the profile picture also need the bar around the button to be visible (`page/visible.ts`). Firefox has no such check.
+- Save, emote slots and the profile picture also need the bar around the button to be visible (`page/visible.ts`). Firefox has no such check. `seat.ts` looks, from the page: asked from inside the frame,
+  Chrome calls everything covered as soon as Roblox's chat lies over any part of the frame, and Save would never work.
 - Order of loading: `main.js` (the whole first screen, with Roblox's own small picture), then the engine, then the avatar area's writer once the avatar is
   read, then each tool when it is opened and `page/add.ts` with the first press on a card. Draco loads with the
   first packed mesh, the effects only while "High graphics" is on. `cut.mjs` takes them out of the package and stops the build when the package changes.
