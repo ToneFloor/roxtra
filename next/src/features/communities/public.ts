@@ -1,7 +1,6 @@
 // What other areas may import from communities. Small and typed; nothing runs on import. This file imports no other area, so it can't form a cycle.
 import type { Ctx } from "../../core";
-import { thumb } from "../../core/lookups";
-import { read, type Life } from "../../core/net";
+import type { Life } from "../../core/net";
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : null);
@@ -50,13 +49,9 @@ export function groupModel(groupId: number, info: unknown, games?: unknown, v2?:
 }
 
 /** Everything a card shows, in three public requests. null: Roblox's main answer can't be used. Rejects with ApiError when that request fails. */
-export async function loadGroup(life: Life, groupId: number): Promise<GroupCard | null> {
-  const ask = (url: string) => read(life, url, { keep: true, parse: (raw) => raw }), extra = (url: string) => ask(url).catch(() => undefined); // visits and date may be missing
-  const [info, games, v2] = await Promise.all([ask(`https://groups.roblox.com/v1/groups/${groupId}`), extra(`https://games.roblox.com/v2/groups/${groupId}/games?accessFilter=2&limit=100&sortOrder=Desc`), extra(`https://groups.roblox.com/v2/groups?groupIds=${groupId}`)]);
-  return groupModel(groupId, info, games, v2);
-}
+export const loadGroup = async (life: Life, groupId: number): Promise<GroupCard | null> => (await import("./hover")).loadGroup(life, groupId);
 /** The community's picture on Roblox's image host, or null. */
-export const groupIcon = (life: Life, groupId: number): Promise<string | null> => thumb(life, "groups/icons", groupId).catch(() => null);
+export const groupIcon = async (life: Life, groupId: number): Promise<string | null> => (await import("./hover")).groupIcon(life, groupId);
 
 // ── Configure page and the role report (read by mcp and scripts/agent.mjs) ──
 /** `/communities/configure`, with or without a language in front. */
@@ -69,8 +64,7 @@ export type RoleSnapshot = { readonly kind: "roxtra.roleCompare"; readonly versi
 
 // ── creator dashboard (the gear menu opens it) ──
 export const CREATOR_URL = "https://www.roblox.com/my/account?roxtra=creator";
-/** On /my/account: dispatch it on `window`, cancelable. Cancelled means the dashboard opened in place; else go to CREATOR_URL. */
-export const CREATOR_EVENT = "roxtra:open-creator";
+export { CREATOR_EVENT } from "./event";
 
 // ── community money ──
 const REVENUE: Readonly<Record<string, string>> = {

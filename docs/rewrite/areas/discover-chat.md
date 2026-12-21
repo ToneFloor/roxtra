@@ -522,7 +522,7 @@ Old browser scripts:
 - Chat: a repeated cursor no longer counts as "all looked at", and at the page limit the button says "only the newest checked".
 
 ### Review
-One other agent read the saved-data, account and worker code once and found six bugs. All six are fixed; five have a test that failed before the fix. The sixth (an import that no longer fits because another tab filled the list meanwhile) now says what was left out; that is window code, without a test.
+One other agent read the saved-data, account and worker code once and found six bugs. All six are fixed; five have a test that failed before the fix. For Stop in the chat, the test covers the count, not that a waiting request is dropped. The import that no longer fits, because another tab filled the list meanwhile, now says what was left out; it has no test.
 
 ### Browser checks to run on the owner's PC
 `node next/build.mjs --test`, then with `RX_OUT=dist-next-test`: `node next/test/discover-chat/{charts,search,messages,watch}.browser.mjs`. They were written without being run, so a first failure may be the script.

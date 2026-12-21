@@ -1,11 +1,11 @@
 // A Limited: Market insights, where the card goes, and one price said once. See world.mjs for how to run it.
 // Breaks if: the card covers or passes the resellers, a number is wrong, "Sell at" keeps an old answer, or switching off leaves something behind.
-import { itemPage, limited, rows, routes, run, until } from "./world.mjs";
+import { itemPage, limited, rows, routes, run, seen, until } from "./world.mjs";
 
 await run("market", {}, async (b, check) => {
   const page = await b.page("/catalog/5/Blue-hat", itemPage({ limited: true }), routes(limited)), card = page.locator("#rx-item");
   await card.getByRole("heading", { name: "Market insights" }).waitFor(); await card.getByText("Sell at").waitFor();
-  const market = page.locator("#rx-item > [slot=market]"), text = (await market.innerText()).replace(/\s+/g, " ");
+  const market = page.locator("#rx-item > [slot=market]"), text = await seen(market);
   for (const words of ["Lowest listing R$ 900", "Recent average price (RAP) R$ 1,000", "5,000 made", "10% under RAP", "30 days", "90 days", "180 days"]) check(words, text.includes(words), text);
   check("under Roblox's chart, above Owned Items and the resellers", await page.evaluate(() => { const c = document.querySelector("#rx-item"), after = (a, x) => !!(a.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING); return after(document.querySelector("#price-chart"), c) && after(c, document.querySelector("#own")); }));
   check("Market first, then Details", (await rows(page)).slice(0, 2).join() === "Market,Details", await rows(page));

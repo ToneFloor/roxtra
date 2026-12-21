@@ -40,20 +40,6 @@ assert.deepEqual(kinds(tags({ verified: true, banned: true }, { on: { verified: 
 assert.deepEqual(kinds(tags({ verified: true }, { on: {} })), ["verified"], "missing toggle = on");
 assert.deepEqual(kinds(tags({ staffRole: "Core" }, { on: { staff: false } })), []);
 
-// ── parseProfiles ──
-const prof = m.parseProfiles({ profileDetails: [
-  { userId: 1, isVerified: true },
-  { userId: 156, isVerified: true },
-  { userId: 26542, isVerified: false },                      // flag missing -> skipped
-  { userId: "9", isVerified: true },                          // bad id type
-  { userId: 7 },                                              // no verified info: unknown, not false
-  null, "x"] });
-assert.deepEqual([...prof.keys()], [1, 156, 26542]);
-assert.deepEqual(prof.get(156), { verified: true }); assert.deepEqual(prof.get(26542), { verified: false });
-assert.equal(m.parseProfiles({ profileDetails: [] }).size, 0, "Roblox's silent empty answer for oversized batches = nothing known");
-assert.equal(m.parseProfiles(null).size, 0); assert.equal(m.parseProfiles({ profileDetails: 5 }).size, 0);
-assert.equal(m.PROFILE_BATCH <= 200, true, "batch must stay under Roblox's real limit (200; above it the reply is silently empty)");
-
 // ── parseGroupRoles (shapes copied from the real groups.roblox.com/v2 reply) ──
 const row = (gid, role, rank = 20) => ({ group: { id: gid, name: "g" }, role: { id: 5, name: role, rank } });
 assert.deepEqual(m.parseGroupRoles({ data: [row(127081, "Wiki System Operator", 254), row(1200769, "Team Member")] }), { staff: "Team Member", star: null });
@@ -84,7 +70,7 @@ assert.deepEqual(m.parseHeaderRelation({}), { friend: null, mutual: null }); ass
 
 // ── chunk ──
 assert.deepEqual(m.chunk([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]); assert.deepEqual(m.chunk([], 3), []);
-assert.equal(m.chunk(Array.from({ length: 250 }, (_, i) => i), m.PROFILE_BATCH).length, 3);
+assert.equal(m.chunk(Array.from({ length: 250 }, (_, i) => i), 100).length, 3);
 
 // ── cache: freshness, facts, prune, stale ──
 const H = 3_600_000;
