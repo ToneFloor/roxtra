@@ -720,7 +720,7 @@ After an unknown purchase, any purchase of that item at about that time counts a
 **For the owner's PC**
 - `node next/build.mjs --test && RX_OUT=dist-next-test node next/test/mcp/remote.browser.mjs`: not passed yet. Connect, one call to each group, the list, streamer mode, Share, a failed and a good disconnect.
   First run (948f8c0) stopped at the role choice. Cause read from the code, not seen: it pressed while the part was still fading in, and the kit drops such a press. Now every press
-  waits for the fade, and each part runs on its own (`PASS`, `FAIL` or `SKIP` per part). No assertion was dropped; the popup and Share texts are now compared in full where they were searched for.
+  waits for the fade, and each part runs on its own (`PASS`, `FAIL` or `SKIP` per part). No assertion was dropped. Stricter now: the two Share texts and "Nothing is shared until you connect." must match in full.
 - `next/test/core/parts.browser.mjs`: parts after a browser restart and an update. MCP depends on it.
 - `RX_OUT=dist-next-test node test/e2e-groupconfig.mjs`: Share, from 0.8.0.
 - By hand: the installer over an installed 0.8.0, and one read and one dry run from a real chat.

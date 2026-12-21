@@ -610,7 +610,7 @@ None that block. Doubts are under Status.
 
 ## 10. Status
 
-Proof: types, unit tests and the build ran. **No browser check has run and nothing has been seen on roblox.com.**
+Proof: types, all unit tests and the build passed at `7181e10`. Later work only had its own test files run. **No browser check has run and nothing has been seen on roblox.com.**
 
 ### Built
 
@@ -621,10 +621,16 @@ Proof: types, unit tests and the build ran. **No browser check has run and nothi
 - Staged editor (`avatar.aved`).
 - 3D viewer and renders for the other areas (`public.ts`).
 
+- Offered looks can be saved as an outfit too (`offerLook`, asked by the profile area).
+- Full editor (`avatar.studio`, all 21 tools): written by its own thread in `editor/`; notes in `avatar-editor.md`, tests in `next/test/avatar-editor/`.
+  - I saw a screen in the code for each tool. I did not review it line by line, and it has no browser script yet.
+  - This area's build step and worker now use it. The steps 1 to 3 asked for there are done.
+  - It was built twice for a short time. The second copy (3D frame, Save, lists, device avatars) and its tests are removed. `public/avatar/assets/` stays.
+
 ### Not built
 
-- **The full editor (`avatar.studio`, all 21 tools).** It comes last, in `editor/`. Until then the setting does nothing and Roblox's editor shows with the classic tools.
-  - When it lands it must hide Roblox's editor with `display: none`, so the classic tools (`near`) never start under it.
+- No feature line is left out in the code, as far as reading it shows.
+- One lock for the page's tools and the editor's frame together (`avatar-editor.md`, step 4). Both read the avatar again before a change.
 
 ### Changed on purpose
 
@@ -657,4 +663,6 @@ One other agent read every path that changes the account. 10 findings, all fixed
 - FEATURES.md says `avatar.aved` is on by default (it is off) and has no line for the full editor. Fix at cut-over.
 - Read from code, not from live answers: which 3D part belongs to which item, the shape of recent items, and an inventory request with several categories.
 - An outfit is worn in four steps, not one `PATCH`. One request would be safer, but nobody has tried it live.
-- The profile page is at its byte limit. Any area that adds there breaks the build.
+- Page start is close to the limit on the avatar page (27.6 of 28.7 KB) and the profile page (62.2 of 65.8 KB). Measured before the full editor's
+  starter and the outfit saving were added, so the avatar page may be over now.
+- Not type-checked and not built since the full editor was wired in.
