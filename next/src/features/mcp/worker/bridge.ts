@@ -1,9 +1,17 @@
 // The one native port to the helper (com.roxtra.roles). Open while connected: that keeps the worker alive, and a ping every 20 s keeps the pipe warm.
 import { MCP_HOST, MCP_PERM, type McpStatus, type RoleSnapshot, toStatus } from "../messages";
+import type { AccountsForMcp } from "../areas";
 import { tracked } from "./busy";
 import { invalidate } from "./cache";
 import { answerCall, sideCall } from "./call";
+import { use } from "./host";
+import { makeHost } from "./own";
 import { isObj, type Obj, unref } from "./value";
+export { mcpBusy } from "./busy";
+export { clearLog } from "./log";
+
+/** Before anything else here. `accounts` comes from background.js, where the switcher lives. */
+export const begin = (accounts: () => AccountsForMcp): void => use(makeHost(accounts));
 
 const DOWN: McpStatus = { ok: false, error: "The MCP helper is not installed or did not answer." };
 export const NOT_CONNECTED: McpStatus = { ok: false, error: "Connect MCP in the ROXTRA toolbar panel first." };

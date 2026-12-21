@@ -1,6 +1,6 @@
 // roxtra_roblox_fetch may send a purchase by hand. It stays allowed, but it leaves the same record as the tool for it: while a payment has no
 // known outcome, the same one is refused here and there.
-import { spendOf } from "../../../catalog-buying/public.worker.shared";
+import { spendOf } from "../../areas";
 import { type Answer, type Fetch, request } from "../../worker/roblox";
 import { priorSpend, type Spend, spend } from "../../worker/spend";
 import { type Failure, isFail, isObj, type Obj, qs, type Result } from "../../worker/value";
