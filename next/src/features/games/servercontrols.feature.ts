@@ -21,11 +21,12 @@ export const start: Start = async (ctx) => {
   const place = placeId();
   if (place === null || viewer() === null || !await managed(ctx, await universeOf(ctx, place, false))) return;
   ctx.style("li.rx-srvctl>button{display:block;width:100%;text-align:start;border:0;background:none;color:inherit;font:inherit;cursor:pointer}");
+  let unsure = false; // the last one may have happened: the next dialog says so
   const deps: ServerDeps = {
     placeId, viewer, universeOf: (p) => universeOf(ctx, p, true),
     mayManage: (u) => read(ctx, `https://develop.roblox.com/v1/universes/multiget/permissions?ids=${u}`, { private: true, fresh: true, retry: false, parse: (r) => canManage(r, u) }),
     nameOf: (u) => read(ctx, `https://games.roblox.com/v1/games?universeIds=${u}`, { fresh: true, retry: false, parse: (r) => parseGameName(r, u) }),
-    ask: (action, name) => { const a = SERVER_ACTIONS[action]; return confirm({ title: a.title, body: h("div", null, h("p", null, h("b", null, name)), h("p", null, a.body)), confirm: a.go, danger: a.danger }); },
+    ask: (action, name) => { const a = SERVER_ACTIONS[action]; return confirm({ title: a.title, body: h("div", null, h("p", null, h("b", null, name)), h("p", null, a.body), unsure ? h("p", null, h("b", null, "Roblox didn't answer last time, so that may have worked already. Check your servers first.")) : null), confirm: a.go, danger: a.danger }); },
     send: (url, body, as) => write(ctx, url, { as, body }),
   };
   let busy = false;
@@ -34,7 +35,8 @@ export const start: Start = async (ctx) => {
     busy = true;
     try {
       const r = await runServerAction(action, deps);
-      if (r.kind !== "cancelled") toast({ text: r.text, kind: r.kind === "done" ? "good" : "bad", ms: r.kind === "done" ? 5000 : 0 });
+      if (r.kind === "unknown") unsure = true; else if (r.kind === "done") unsure = false;
+      if (r.kind !== "cancelled") toast({ text: r.text, kind: r.kind === "done" ? "good" : r.kind === "unknown" ? "info" : "bad", ms: r.kind === "done" ? 5000 : 0 });
     } finally { busy = false; }
   };
   ctx.each<HTMLElement>(MENU, (menu) => {
