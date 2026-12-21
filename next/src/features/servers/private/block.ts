@@ -9,7 +9,8 @@ import { ApiError, pages, read, viewer } from "../../../core/net";
 import { button, iconButton, mask } from "../../../ui";
 import type { MenuItem } from "../../../ui/api";
 import { openMenu } from "../../../ui/float.shared";
-import { avatar, badge, disclosure, reorder, skeleton } from "../../../ui/flow.shared";
+import { avatar, badge, disclosure, skeleton } from "../../../ui/flow.shared";
+import { move } from "../move";
 import { checkbox, textField } from "../../../ui/forms.shared";
 import { iClose, iLink, iMore, iPin } from "../../../ui/icons";
 import { toast } from "../../../ui/toast.shared";
@@ -121,7 +122,7 @@ export function block(ctx: Ctx, store: ServerStore): HTMLElement {
     const { shown, hidden } = arrangePrivate(list, state), all = [...shown, ...(showHidden ? hidden : [])];
     title.textContent = `Private servers (${shown.length})`;
     hiddenLink.el.hidden = !hidden.length; hiddenLink.set({ label: showHidden ? "Hide the hidden" : `${hidden.length} hidden: show` });
-    void reorder(servers, () => {
+    move(servers, () => {
       const keep = new Set(all.map((r) => r.id));
       for (const [id, c] of cards) if (!keep.has(id)) { cards.delete(id); c.el.remove(); }
       let at = servers.firstElementChild;
@@ -153,7 +154,7 @@ export function block(ctx: Ctx, store: ServerStore): HTMLElement {
   function drawLinks(): void {
     const mine = linksFor(state, placeId), old = new Map([...links.children].map((e) => [(e as HTMLElement).dataset["url"], e]));
     const label = saved.el.querySelector("button>span"); if (label) label.textContent = `Saved links (${mine.length})`;
-    void reorder(links, () => links.replaceChildren(...mine.map((l) => {
+    move(links, () => links.replaceChildren(...mine.map((l) => {
       const same = old.get(l.url);
       if (same && !same.hasAttribute("data-rx-leaving")) return same;
       const open = button({ label: "Open", size: "s", href: l.url }).el;

@@ -3,6 +3,7 @@
 import { send } from "../../../core/messages";
 import { iRight } from "../../../ui/icons";
 import { openPage } from "../../foundation/public";
+import { themes } from "../../look/public";
 import { matches, norm, ROBLOX_WORDS, tokens } from "../search";
 import * as friends from "../friends";
 import { askRoblox } from "../previews/ask";
@@ -23,7 +24,7 @@ export async function mountPanel(view: HTMLElement, site: Site): Promise<App> {
   try {
     const all = await loadSettings();
     const app = await mountApp({
-      box, signal, inRoblox: true, all, friends, ask: askRoblox({ signal }), search: site.search, start: "quick",
+      box, signal, inRoblox: true, all, friends, themes, ask: askRoblox({ signal }), search: site.search, start: "quick",
       store: settingsStore(all.map((o) => o.id), (q) => { void send(openPage, { page: "options", ...(q ? { q } : {}) }).catch(() => toast({ text: "Could not open the settings page. Use the ROXTRA icon in your browser's toolbar.", kind: "bad" })); }),
       went: () => site.chosen(),
       menu: (open) => site.topics(open),

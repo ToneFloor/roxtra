@@ -6,11 +6,10 @@ import { searchField, textField } from "../../../ui/forms.shared";
 import { list } from "../../../ui/list.shared";
 import { openDialog } from "../../../ui/window.shared";
 import { describeDiff, diffLooks, type OutfitRef } from "../api/avatar.shared";
-import { inspect } from "../api/broken";
 import { replaceOutfit, saveOutfit, checkOutfitName } from "../api/outfits.shared";
+import { wearable } from "../api/wearable.shared";
 import { askAndWear } from "../ask.shared";
 import { redraw } from "../classic/page.shared";
-import { badgeText, itemLine, withoutAssets } from "../look/repair";
 import { costBox, failed, picture } from "../view.shared";
 import type { Pane } from "./panel";
 
@@ -39,11 +38,9 @@ export const pane: Pane = (ctx, d) => {
   /** Items Roblox deleted are named and left out, so the rest can be worn. */
   function wearButton(o: OutfitRef): HTMLElement {
     const b = button({ label: "Wear", size: "s", onPress: () => { b.set({ busy: true }); void (async () => {
-      let look, bad: Awaited<ReturnType<typeof inspect>>["bad"] = [];
-      try { look = (await d.getOutfit(ctx, o.id, true)).look; } catch { d.say(`"${o.name}" could not be loaded.`, "bad"); return; }
-      try { bad = (await inspect(ctx, o.id)).bad; } catch { /* not known: Roblox names what it refuses */ }
-      const target = bad.length ? withoutAssets(look, bad) : look;
-      const r = await askAndWear(ctx, { title: `Wear "${o.name}"?`, confirm: bad.length ? "Wear the rest" : "Wear it", edit: () => target, ...(bad.length ? { note: `${badgeText(bad.length)}, so left out: ${bad.map(itemLine).join(", ")}` } : {}) });
+      let w;
+      try { w = await wearable(ctx, o.id); } catch { d.say(`"${o.name}" could not be loaded.`, "bad"); return; }
+      const { look, bad, note } = w, r = await askAndWear(ctx, { title: `Wear "${o.name}"?`, confirm: bad.length ? "Wear the rest" : "Wear it", edit: () => look, ...(note ? { note } : {}) });
       if (r.state === "cancelled") return;
       if (r.state === "done") redraw();
       d.say(r.state === "done" ? `You wear "${o.name}".` : r.text, r.state === "done" ? "good" : "bad");
