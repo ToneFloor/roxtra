@@ -461,7 +461,7 @@ All 27 settings and the Playlist button are written. The main ones pass in a rea
 
 ### Old scripts, changed for the new pages (phase 3)
 
-All six are rewritten to the new page and were not run yet: written in Cloud, where no browser may start. Selectors, clicks and waits changed all over. The assertions below changed too; every other one says what it said for 0.8.0.
+All six are rewritten to the new page. On build 948f8c0 four passed whole on the owner's PC. `play-layout` missed only Escape, which `servers` has fixed since. `gameextras` stopped at Subplaces: our tab gave way when Roblox's page heard of the new address (guess, from reading; now it takes the tab back). Selectors, clicks and waits changed all over. The assertions below changed too; every other one says what it said for 0.8.0.
 
 | Script | Assertion now | Why |
 |---|---|---|
@@ -480,4 +480,3 @@ Found by reading the old scripts, and built: the tip on Updated starts with "Upd
 
 - `core`: the kind `places/gameicons` in `thumb()`. Subplaces asks for it itself until then.
 - `ui`: `sortable` for a horizontal row that Roblox owns, by CSS order. Tab dragging uses its own events and the kit's `reorder` until then. A sparkline.
-- `servers` or `ui`: Escape closes the "Opening Roblox…" notice, as in 0.8.0. The kit's toast does not listen to it, so the two Escape checks of `e2e-play-layout` fail until then.

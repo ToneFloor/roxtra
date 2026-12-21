@@ -493,4 +493,5 @@ Every reset is followed by a press in the kit's window (decision 45). The mocks 
 - **home-friends:** that the hover card shows the display name as an element of its own, and item pictures inside links to the catalog.
 
 ### Size
-The header grew by about 0.25 KB (a guess, not built). The account page had 0.3 KB left, so look there first if the build refuses.
+The account page was 67 bytes over its limit on the PC. What the header does on a press or a letter is now in `panel/drive.ts`, which loads when the pointer or the focus reaches the header, or right away for a link to ROXTRA. The CSS for Roblox's menu is nested, and the mark is two paths. Expected: about 2.3 KB less than 13,295 bytes (counted by hand, not built).
+Only difference: if that file can't load, Back and Forward no longer close the error line; the Roblox switch still does.

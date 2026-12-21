@@ -1,4 +1,5 @@
-// Top-bar Robux balance precision (RX_OUT=dist-rogold node test/e2e-navbal.mjs). Mocked page + economy API: default "2" shows
+// Top-bar Robux balance precision. Run: node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e-navbal.mjs
+// Mocked page + economy API: default "2" shows
 // 1.23M for Roblox's "1M+", one request, exact numbers left alone, "full" and "default" choices, Streamer mode hides it.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
@@ -80,7 +81,8 @@ try {
   const before = reqs;
   await page.goto("https://www.roblox.com/home", { waitUntil: "load" });
   await page.waitForTimeout(1500);
-  check("default choice: module not loaded, no request", reqs === before && !(await page.$("#rx-navbal")) && !(await page.$("#rx-navbal-css")));
+  s = await shown(); // one small file now holds this and the hover tips, so it does load; what counts is that it asks and changes nothing
+  check("default choice: no request, nothing of ours, Roblox's own number stays", reqs === before && !(await page.$("#rx-navbal")) && !(await page.$("#nav-robux-amount[data-rx-navbal]")) && s.orig !== "none", JSON.stringify(s));
   check("no page errors", errs.length === 0, errs.join(" | "));
 } finally { await ctx.close(); }
 const failed = results.filter((x) => !x).length;

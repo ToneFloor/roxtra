@@ -3,6 +3,7 @@
 // come back as "no longer your friends", or a removal sends more, or other, requests than the window showed.
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
+import { shown as whole } from "../discover-chat/world.mjs";
 import { friendRoutes, friendsPage, homeRoutes, ME, put, stored, wrong } from "./mocks.mjs";
 
 const PINS = `roxtra.friends.pins@${ME}`, CATS = `roxtra.tags.cats@${ME}`, TRACK = `roxtra.friends.track@${ME}`;
@@ -29,7 +30,7 @@ try {
   assert.equal(log.some((l) => l.startsWith("status")), false, "nobody's status is asked before a filter needs it");
 
   // organize one friend
-  await card(105).hover(); await card(105).locator(".rx-fc-btn").click();
+  await card(105).hover(); await whole(card(105).locator(".rx-fc-btn")); await card(105).locator(".rx-fc-btn").click(); await whole(page.getByRole("dialog", { name: /^Organize / }));
   await page.getByRole("checkbox", { name: "Pin to top" }).click();
   await shows("110,103,105,101,102,104,106,107,108,109,111,112,666");
   assert.deepEqual(await stored(b, PINS), [110, 103, 105]);
