@@ -26,7 +26,7 @@ Save the answer as a `.json` file (or copy it) and install it (see [Install a pa
 7. Give a value for **every colour token** for a complete look. A token you leave out keeps Roblox's own colour, which may clash.
 8. Translucent tokens (`button`, `input`, `border`, `hover`, `press`) work best as `rgba(...)` of your text colour at 6% to 30%.
 9. Fonts must already be installed on most computers (Arial, Verdana, Georgia, Tahoma, Trebuchet MS, Times New Roman, Courier New, Consolas, Segoe UI, system-ui, ui-monospace, serif, sans-serif, monospace). Web fonts can't be downloaded.
-10. Pictures: only `data:image/png|jpeg|webp|gif;base64,...` (each under 300 KB) or addresses on `https://<something>.rbxcdn.com/...` (Roblox's own image servers). Other websites are blocked. **If you can't produce a real image, leave the `images` section out**; never invent an address.
+10. Pictures: only `data:image/png|jpeg|webp|gif;base64,...` (each under 300,000 characters as text, about 225 KB as a file) or addresses on `https://<something>.rbxcdn.com/...` (Roblox's own image servers). Other websites are blocked. **If you can't produce a real image, leave the `images` section out**; never invent an address.
 11. Icons: give a small SVG string (`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">...</svg>`). Use `stroke="currentColor"` or `fill="currentColor"` for one-colour icons; ROXTRA tints those with `iconColor`. Keep each under 16 KB. Only shapes are kept (see [Safety](#safety-what-gets-removed)).
 12. Put extra CSS in `"css"` only when the user asks for something the tokens can't do. Selectors should start with `body.rbx-body`. The user has to tick a box to allow it.
 13. The whole file must be under 1 MB.
@@ -140,7 +140,7 @@ Each slot takes either the address as a string, or an object:
 
 | Option | Values | Meaning |
 |---|---|---|
-| `url` | required | a `data:image/...;base64,...` address (PNG, JPEG, WebP or GIF, max 300 KB) or `https://*.rbxcdn.com/...` |
+| `url` | required | a `data:image/...;base64,...` address (PNG, JPEG, WebP or GIF, max 300,000 characters, about 225 KB as a file) or `https://*.rbxcdn.com/...` |
 | `fit` | `cover` (default), `contain`, `tile`, `stretch` | How the picture fills its area. `tile` repeats a small pattern. |
 | `position` | `center` (default), `top`, `bottom`, `left`, `right`, `top left`, `top right`, `bottom left`, `bottom right` | Which part stays visible when cropped. |
 | `dim` | 0 to 0.95 | Backgrounds only: lays the `background` colour over the picture at this strength so text stays readable. 0.5 to 0.8 is usual for busy pictures. |
@@ -216,7 +216,7 @@ ROXTRA wraps the css in `@scope (html) to (dialogs, modals, ROXTRA panels) { ...
 
 Theme packs are shared between people, so ROXTRA treats every pack as untrusted and checks it before anything is used. Nothing in a pack is ever downloaded by ROXTRA itself, and a pack can't run code.
 
-- **Size**: the whole pack max 1 MB; each `data:` image max 300 KB; each SVG max 16 KB; `css` max 64 KB; names and descriptions are cut to length and stripped of `< > \` and control characters.
+- **Size**: the whole pack max 1 MB; each `data:` image max 300,000 characters (about 225 KB as a file); each SVG max 16 KB; `css` max 64 KB; names and descriptions are cut to length and stripped of `< > \` and control characters.
 - **Colours**: only the formats listed above; anything else (names, `var()`, `url()`, `;`, `}`) is dropped.
 - **Images**: only raster `data:image/png|jpeg|webp|gif;base64` or `https` addresses whose host ends in `.rbxcdn.com` (no user names, ports, quotes, brackets or spaces). SVG files can't be used as images (use icon slots).
 - **SVG icons**: read with the browser's XML parser and rebuilt from an allow-list of shapes (`svg`, `g`, `path`, `circle`, `ellipse`, `rect`, `line`, `polyline`, `polygon`, `defs`, gradients, `stop`, `clipPath`, `mask`, `symbol`, `use`, `title`, `desc`). Removed: `<script>`, `<style>`, `<foreignObject>`, `<image>`, `<a>`, animations (`animate`, `set`), any HTML, every `on...` attribute, `style` attributes, links to anything outside the icon (`href` other than `#id`, `url()` other than `url(#id)`), `javascript:` and `data:` values. Files with a `<!DOCTYPE>`/entities or a stylesheet instruction are refused. A `<use>` may only point at an element that holds no `<use>` itself (at most 32 per icon); icons deeper than 32 levels or with more than 1000 elements are refused. The icon is then used only as a CSS image, where browsers never run scripts.

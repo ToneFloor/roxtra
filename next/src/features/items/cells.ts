@@ -9,7 +9,7 @@ import type { Ask } from "./ask";
 import { fact, factWaiting } from "./bits";
 import { bundleIds } from "./bundleIds";
 import { resaleOf } from "./data";
-import { cachedFriends, friendsNote, friendsOwn, friendsOwnText, ownerNames, type FriendOwners } from "./friends";
+import { cachedFriends, friendsNote, friendsHeadline, friendsOwn, ownerNames, type FriendOwners } from "./friends";
 import { ownedSince } from "./owned";
 import { statusOf } from "./ask";
 import { marketShows } from "./page.shared";
@@ -113,7 +113,7 @@ function friends({ ctx, ask, item, signal }: Need, me: number): HTMLElement {
   const box = h("div", { class: "fact" });
   const answer = (f: FriendOwners): Child => {
     const names = ownerNames(f), note = friendsNote(f);
-    return [...fact("Friends", f.total ? friendsOwnText(f.owners.length) : "No friends yet", [names ? mask(h("span", null, names), "friends") : null, names && note ? " " : null, note]).childNodes];
+    return [...fact("Friends", friendsHeadline(f), [names ? mask(h("span", null, names), "friends") : null, names && note ? " " : null, note]).childNodes];
   };
   const kept = cachedFriends(me, item);
   if (kept) { box.append(...answer(kept) as Node[]); return box; }

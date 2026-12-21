@@ -392,39 +392,15 @@ All motion comes from `ui/motion`. With reduced motion everything is instant.
 
 ## 6. Needs
 
-**From core**
+The core and the kit now cover almost everything this list asked for. Still open:
 
-1. One start read for `roxtra.settings`, `roxtra.layout`, `roxtra.themeCss`, `roxtra.lookCache`; one change listener with per-key subscription.
-2. A synchronous slot at `document_start`, before any `await`, for the streamer mirror.
-3. `injectStyle(id, css)` with a fixed order: tokens, look, pack, streamer, custom CSS last inside look.
-4. The shared observer: `onElement(selector, fn)` that also fires for later and replaced nodes and runs before paint, with cleanup.
-5. `saveSettings`, `withPanelWrite`, a lock helper, `isTrusted` guard.
-6. Shared hotkey registry (one key listener) for Alt+Shift+S.
-7. `privacy.hides(part)` and a change event. Also readable in the worker, for notifications.
-8. `rbx()` with a 10-minute per-account cache and `metaViewerId()`.
-9. Lazy modules that share code (format, layout model) instead of copying it.
-10. Permission to own the CSS from `global.ts` and the Home apply step (section 0).
-
-**From ui** (checked against the first `next/src/ui/api.ts`)
-
-Used as drafted: `Mount`, `Tabs`, `Toggle`, `Select`, `Slider`, `TextField`, `Button`, `IconButton`, `Sortable`, `Reorder`, `Swap`, `Collapse`, `Card`, `Disclosure`, `Toast` (Undo), `Confirm`, `SetReduced`.
-
-Missing or to change:
-
-1. `Private(el, part)` with the ten part ids (5.3). Privacy, so first.
-2. The floating stack with the rules in 3.5, including bottom centre and "never over the chat". Toasts, the pill and other areas' boxes need one shared stack.
-3. A side sheet: the editor must not cover the page it changes. `OpenDialog` is centred.
-4. A colour field (picker, text, alpha) and a multi-line text field (paste a pack, pack CSS).
-5. `Confirm` in the browser's top layer (`showModal`), so pack CSS cannot paint over it (4, bug 9). The draft says "closed root", which does not stop that.
-6. All `--rx-*` names from `shared/theme.ts` kept as they are, including `--rx-lite`, `--rx-radius`, `--rx-accent-on`, `--rx-font`. Stored packs use them.
-
-**From other areas**
-
-- Everyone (plan decision 14): `Private(el, part)` on balances (`robux`), other people (`friends`), communities (`groups`), chats and messages (`chat`), money tables (`amounts`), server links (`servers`), the rest (`roxtra`).
-- `discover-chat`: desktop notifications without names while `friends`, `trades` or `chat` is hidden.
-- `accounts`: the gear-menu "Layout" item opens the editor through my `public.ts`, not a page event.
-- `profile` asked for streamer rules on Copy outfit and the blocked list; `games` and `items` on the spent total and friends' names. The marker covers all of them.
-- `home-friends`: `data-rx-hs` on its boxes.
+- **ui:** `mask` could take the ten part ids as its type. Inside a closed root it only sets the filter, so masked text there can still be selected and copied.
+- **ui:** the side window sits on the right, over Roblox's chat. The spec wanted it clear of the chat.
+- **settings-ui:** host the theme packs with `themes()` from `look/public.ts`. `previews/index.ts` and `previews/scenes.ts` still import the old `public.shared.ts`.
+- **accounts:** call `maskOwnPage()` in the Accounts page and its frame. Without it nothing in there is masked. Take `mask` off the frame itself (decision 44). `gear.ts` still imports the old `public.shared.ts`.
+- **home-friends:** apply the saved Home order (`watchLayout`, `homeFrom`, `homePlan`, `homeCss`, `tagSections`), "Hide the event banner", the "Customize Home" button (`openLayout("home")`) and the greeting itself (`greetings()`).
+- **trades-money:** `ui.hideRobuxBonus`.
+- **Everyone:** mark private values with `mask(el, part)`. A scan that finds a balance without a mark is not written.
 
 ## 7. Tests
 
@@ -515,3 +491,48 @@ Money and logins: this area makes no purchase and reads no login. Its only risks
 - Whether one stored string beats compiling on each page by enough. If compiling takes under 1 ms, drop the cache and keep only the lazy import.
 - Whether hiding names in desktop notifications should come with the presets or be its own switch.
 - Whether Roblox answers the age and voice calls in the shapes we expect.
+
+## 10. Status (2026-12-21)
+
+**Built: 33 of the 38 lines in section 1.** The other five are `home.order`, `home.hideEvent`, `home.customizeButton`, `home.greeting` and `ui.hideRobuxBonus`. Their rules, messages and the editor are here; showing them on the page belongs to `home-friends` and `trades-money` (section 6).
+
+**Not checked:** nothing here was looked at in a browser, and no browser script was run. Selectors for signed-in pages were never checked on the real site.
+
+**Different from the spec**
+- No stored CSS string (5.1): building all of it takes 0.6 ms, so there is nothing to save.
+- A pack worn since 0.8.0 is checked and turned into CSS again on the first page after the update, once. The first line of the CSS carries the mark.
+- Text on the accent is swapped for black or white when a pack leaves it under 4.5:1, also on Roblox's own buttons.
+- The creator has a colour picker, a hex code and an opacity slider. Typing `rgb()` or `hsl()` by hand is gone; pack files still take them.
+- Checking a pack stays on the main thread (the SVG cleaner needs `DOMParser`). It is refused over 1 MB, or after 2 seconds.
+- An unknown streamer preset hides everything. 0.8.0 showed everything.
+- After the site data is cleared, the first page can show private values for a moment: the early mask reads its copy from there.
+
+**Bytes at page start** (all areas together, new / limit / 0.8.0, KB): other pages 19.8 / 21.3 / 42.6, home 25.6 / 66.4 / 132.9, charts 46.8 / 61.2 / 122.3. Look itself: 3.7 KB on every page (15.6 in 0.8.0). On demand: theme packs 47 KB, the creator 15 KB more, the layout editor 15 KB, plus kit parts.
+
+**Old checks that changed**
+
+| Old check | Now | Why |
+|---|---|---|
+| `unit/layout` "forgets removed items" | They are kept | Decision 33 |
+| `unit/layout` `regionCss`, `linkItemSel`, `keyLinks` | The same outcomes on `orderCss`, `numberKeys` | Rows carry a tag, no `:has()` |
+| `unit/streamer` pill is in the style sheet | Pill checked in the browser script | It lives in the kit's stack |
+| `unit/streamer` unknown preset hides nothing | It hides everything | The core's rule |
+| `unit/bars` Roblox Plus | Reads the look CSS | Moved |
+| `unit/bars` Home helpers | Not ported | `home-friends` |
+
+`unit/themepack`, `themepack-svg`, `themecreator`, `motd` and `homelayout` are ported with their checks unchanged.
+
+**Browser scripts to run on the PC**
+
+```
+node next/build.mjs --test
+RX_OUT=dist-next-test node next/test/look/streamer.browser.mjs
+RX_OUT=dist-next-test node next/test/look/layout.browser.mjs
+RX_OUT=dist-next-test node next/test/look/appearance.browser.mjs
+SHOTS=<folder> node next/test/look/themes.browser.mjs
+node --test next/test/look/svg.browser.mjs
+```
+
+**Old e2e scripts that cover this area:** `e2e-streamer`, `e2e-layout`, `e2e-homelayout`, `e2e-bars`, `e2e-motion`, `e2e-lookextras`, `e2e-themepacks`, `e2e-themecreator`, `e2e-motd`, `e2e-dock`, `e2e-rovalraports`, and parts of `e2e-accounts`, `e2e-navbal`, `e2e-btrextras`, `e2e-settings`. Those that open the layout editor, the theme packs or the creator look for the old UI's class names and need new selectors; the four new scripts check the same behaviour.
+
+**For FEATURES.md at cut-over** (decision 41): section 1.5, all lines.

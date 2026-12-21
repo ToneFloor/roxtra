@@ -58,6 +58,15 @@ test("a test build is marked, a release build has none of it", async () => {
   assert.ok(!bad.ok && /test code in a release/.test(bad.text));
 });
 
+test("a public.ts with page code in it is fine for the worker as long as that part is not used; an area sets its own limits", async () => {
+  const b = await build({ "features/zz/worker.ts": `import { rule } from "../yy/public"; export const worker = { top() { console.log(rule); } };`,
+    "features/yy/public.ts": `import { h } from "../../core"; import { button } from "../../ui"; export const rule = "RULE"; export const draw = () => [h("p"), button];`,
+    "features/zz/a.early.ts": `export const early = { pages: ["game"], world: "MAIN" }; export function run() { console.log(${JSON.stringify("y".repeat(3000))}); }`, "features/zz/budgets.json": `{ "zz/a": 4000 }` }, "chrome", "--sizes");
+  assert.ok(b.ok, b.text);
+  assert.ok(b.read("chrome/background.js").includes("RULE") && !b.read("chrome/background.js").includes("attachShadow"));
+  assert.match(b.text, /KB  content\/early-zz-a\.js/);
+});
+
 test("what the build refuses, with words that say what to do", async () => {
   const a = "features/zz/a.feature.ts", cases = [
     [{ [a]: feature("x();", `import { x } from "../yy/inside";`), "features/yy/inside.ts": "export const x = () => {};" }, /may import only features\/yy\/public\.ts/],
@@ -66,7 +75,9 @@ test("what the build refuses, with words that say what to do", async () => {
     [{ [a]: feature("await import(\"../yy/inside\");"), "features/yy/inside.ts": "export const x = 1;" }, /may import only features\/yy\/public\.ts/],
     [{ [a]: feature("x();", `import { x } from "../yy/public";`), "features/yy/public.ts": `import { y } from "../xx/public"; export const x = () => y;`, "features/xx/public.ts": `import { x } from "../yy/public"; export const y = () => x;` }, /Circle/],
     [{ [a]: feature("void setting;", `import { setting } from "../../core/settings/store";`) }, /Import "core"/],
-    [{ "features/zz/worker.ts": `import { h } from "../../core"; export const worker = { top() { h("p"); } };` }, /worker has no page/],
+    [{ "features/zz/worker.ts": `import { h } from "../../core"; export const worker = { top() { h("p"); } };` }, /worker has no page.*core\/dom\.ts.*features\/zz\/worker\.ts/s],
+    [{ "features/zz/worker.ts": `import { draw } from "../yy/public"; export const worker = { top() { draw(); } };`, "features/yy/public.ts": `import { h } from "../../core"; export const draw = () => h("p");` }, /worker has no page/],
+    [{ "features/zz/a.early.ts": `export const early = { pages: ["game"], world: "MAIN" }; export function run() { console.log(${JSON.stringify("y".repeat(3000))}); }` }, /early script zz\/a: \d+ bytes, limit 2048/],
     [{ [a]: feature("x();", `import { x } from "../yy/public";`), "features/yy/public.ts": `console.log("runs"); export const x = () => {};` }, /runs code when it is imported/],
     [{ [a]: feature(`console.log(${JSON.stringify("x".repeat(100_000))});`) }, /Over budget/],
   ];

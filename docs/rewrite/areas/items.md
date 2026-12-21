@@ -214,7 +214,7 @@ Sizes are minified bytes from a 0.8.0 build **[run]**.
 | `facts.feature.ts` | Updated, Sales, exact time on Created |
 | `wear.feature.ts` | The Avatar row, with `avatar`'s control |
 | `landing.feature.ts` | Recently viewed on `/catalog` |
-| `view.feature.ts`, `stages.ts` | The 3D screen, with `avatar`'s viewer |
+| `view.feature.ts`, `source.ts`, `stages.ts` | The 3D screen, what it asks Roblox, and its rules; the viewer is `avatar`'s |
 | `files/file.feature.ts`, `files/buttons.ts`, `files/versions.ts` | File row, cart icons, versions |
 | `files/reader.ts`, `files/tree.ts`, `files/rbxm.ts` | Explorer and Content, loaded on the first press |
 | `files/fetch.shared.ts`, `files/kind.ts` | One cached download, file types and names |
@@ -435,6 +435,10 @@ Old scripts that cover this area: `e2e-view3d`, `e2e-item-layout`, `e2e-item-tim
 ### Missing in FEATURES.md
 
 See section 1. Also: the Creator Store button is in this area now.
+
+### Review (one independent agent, once)
+
+Seven findings, all real, all fixed: 3D and Explorer requests that outlived their view, two hostile files that held the page up, a part with a million properties, "No friend owns this" when nobody had answered, an off-sale item saved with a price, and "Clear history" leaving items saved while the clock was ahead. Each has a unit test. The fixes themselves were not reviewed again.
 
 ### Doubts
 
