@@ -1,5 +1,5 @@
 // From "this avatar" to triangles and pictures: ask Roblox to build it (or reuse what it built), fetch the files, parse them.
-import type { Ctx } from "../../../core";
+import type { Life } from "../net";
 import type { RenderResult } from "../api/render";
 import { isObj } from "../look/types";
 import { Avatar3dError, definitionKey, hashUrl, type RenderBody, type Thumb3d } from "./model.shared";
@@ -7,7 +7,7 @@ import { parseMtl, parseObjLater, type Material, type Mesh } from "./obj";
 import type { ViewerSource } from "./types";
 
 export type Scene = { mesh: Mesh; mats: Map<string, Material>; images: Map<string, ImageBitmap>; camera?: Thumb3d["camera"] };
-type Render = (ctx: Ctx, body: RenderBody, stop: () => boolean) => Promise<RenderResult>;
+type Render = (ctx: Life, body: RenderBody, stop: () => boolean) => Promise<RenderResult>;
 
 const MB = 1024 * 1024, LIMIT = { manifest: MB / 4, obj: 64 * MB, mtl: MB, image: 16 * MB }, MAX_IMAGES = 200, TIME = 30_000;
 /** A file from Roblox's CDN, never more than `max` bytes. */
@@ -53,7 +53,7 @@ function remember(key: string, url: string): void {
 
 const MAX_SCENES = 6;
 type Entry = { scene: Promise<Scene>; users: number; stop: AbortController; done: boolean };
-export function makeScenes(ctx: Ctx, render: Render) {
+export function makeScenes(ctx: Life, render: Render) {
   const open = new Map<string, Entry>(); // oldest first
   async function thumbFor(source: ViewerSource, stop: AbortSignal): Promise<Thumb3d> {
     if (typeof source === "string") return manifest(source, stop);

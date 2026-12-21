@@ -1,7 +1,7 @@
 // Downloads: where they may go, what leaves with them, and what the user reads when one fails.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { load } from "../kit.mjs";
+import { fakeChrome, load } from "../kit.mjs";
 const m = await load("features/items/files/fetch.shared.ts");
 
 const at = (...urls) => ({ locations: urls.map((location) => ({ location })) }), never = new AbortController().signal;
@@ -52,7 +52,8 @@ test("the same file is fetched once; a failed one again; leaving the page stops 
 });
 
 // ── owned since ──
-const own = await load("features/items/owned.ts");
+const own = await load(null, { code: `export * from "./features/items/owned"; export { settingsReady } from "./core/settings/store";` });
+fakeChrome(); await own.settingsReady(); // dates follow the "Date format" setting
 const pages = (bysort) => { const asked = []; return { asked, ask: async (url, o) => { const u = new URL(url), sort = u.searchParams.get("sortOption"), n = Number(u.searchParams.get("pageToken") ?? 0); asked.push(sort + n); const list = bysort[sort]; return o.parse({ avatarInventoryItems: list[n] ?? [], nextPageToken: n + 1 < list.length ? String(n + 1) : "" }); } }; };
 const hat = { type: "Asset", id: 5 }, d = { assetType: 8 }, other = [{ itemId: 1 }];
 test("owned since: found on page 2, the second list adds when it was worn", async () => {
