@@ -44,6 +44,12 @@ try {
 
   const step = steps(check, () => ctx.pages().at(-1));
   let a;
+  /** No pop-up there: does this browser keep any at all? */
+  const why = () => sw.evaluate(async () => {
+    const level = await chrome.notifications.getPermissionLevel(), made = await chrome.notifications.create("probe", { type: "basic", iconUrl: chrome.runtime.getURL("icons/128.png"), title: "probe", message: "probe" }).then(() => "accepted", (e) => String(e));
+    const kept = "probe" in await chrome.notifications.getAll(); await chrome.notifications.clear("probe");
+    return `none; a plain one: permission ${level}, ${made}, ${kept ? "kept" : "dropped by the system"}`;
+  });
   await step("alarms", async () => {
     // ── alarm registration ──
     await cfg({ "notify.trades": true }); await settle();
@@ -69,10 +75,11 @@ try {
   await step("friends in the background", async () => {
     // ── friend events through the real worker with a mocked Roblox ──
     const run = await sw.evaluate(async () => {
-      const calls = [];
+      const calls = [], own = fetch; // Chrome loads the picture of a pop-up with the same `fetch` that is replaced here
       let phase = 0;
       const J = (o, s = 200, h = {}) => new Response(JSON.stringify(o), { status: s, headers: h });
       const f = async (url, init = {}) => {
+        if (String(url).startsWith("chrome-extension:")) return own(url, init);
         calls.push({ url: String(url), body: init.body ? JSON.parse(init.body) : null });
         if (String(url).endsWith("/users/authenticated")) return J({ id: 1 });
         if (String(url).includes("/v1/users")) return J({ data: [{ id: 10, name: "alice", displayName: "Alice" }] });
@@ -93,7 +100,7 @@ try {
     check("worker: exactly one presence request per poll (plus one CSRF retry on the first)", run.calls.filter((c) => c.includes("presence")).length === 3, String(run.calls.length));
     check("worker: friend event written to the local log with name and game as plain text", run.log?.length === 1 && run.log[0].n === "Alice" && run.log[0].g === "Classic <Crossroads>" && run.log[0].k === "game", JSON.stringify(run.log));
     console.log("   note: real browser notification ids shown:", run.shown.length, run.shown[0] ?? "");
-    check("worker: a real chrome notification was created", run.shown.length === 1 && run.shown[0].startsWith("rxn:g:1818:10:"), run.shown.join());
+    check("worker: a real chrome notification was created", run.shown.length === 1 && run.shown[0].startsWith("rxn:g:1818:10:"), run.shown.join() || await why());
     await cfg({}); await sw.evaluate(() => chrome.storage.local.remove(["roxtra.friends.pins@1"])); await changed(["roxtra.friends.pins"]); await settle();
     check("everything off again: no alarms", (await alarmsNow()).length === 0);
   });
@@ -104,11 +111,11 @@ try {
     check("message notifications on -> the same 5-minute rx-notify alarm", a.length === 1 && a[0].n === "rx-notify" && a[0].p === 5, JSON.stringify(a));
     check("manifest: privatemessages host added", manifest.host_permissions.includes("https://privatemessages.roblox.com/*"));
     const msg = await sw.evaluate(async () => {
-      const calls = [];
+      const calls = [], own = fetch;
       let unread = 0, box = [];
       const J = (o, s = 200) => new Response(JSON.stringify(o), { status: s });
       const f = async (url, init = {}) => {
-        const u = String(url); calls.push((init.method ?? "GET") + " " + u);
+        const u = String(url); if (u.startsWith("chrome-extension:")) return own(url, init); calls.push((init.method ?? "GET") + " " + u);
         if (u.endsWith("/users/authenticated")) return J({ id: 1 });
         if (u.endsWith("/v1/messages/unread/count")) return J({ count: unread });
         if (u.includes("privatemessages.roblox.com/v1/messages?")) return J({ collection: box });
@@ -123,7 +130,7 @@ try {
       return { r1, r2, calls, shown: Object.keys(shown).filter((k) => k.includes(":pm:")) };
     });
     check("worker: messages poll = unread count, inbox only on baseline and when the count rose, GET only", msg.r1 === "ok" && msg.r2 === "ok" && msg.calls.filter((c) => c.includes("privatemessages")).length === 4 && msg.calls.every((c) => c.startsWith("GET ")), JSON.stringify(msg.calls));
-    check("worker: one real chrome notification for the new message", msg.shown.length === 1 && msg.shown[0].startsWith("rxn:pm:77:"), msg.shown.join());
+    check("worker: one real chrome notification for the new message", msg.shown.length === 1 && msg.shown[0].startsWith("rxn:pm:77:"), msg.shown.join() || await why());
     await cfg({}); await settle();
     await ctx.clearCookies({ name: ".ROBLOSECURITY" });
   });
@@ -149,7 +156,7 @@ try {
   await mock(FRIENDS, { data: [7, 8, 9, 12].map((n) => ({ id: n, name: "", displayName: "" })) }, true);
   const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", (e) => errs.push(e.message)); pg.setDefaultTimeout(10000);
   const stored = (k) => sw.evaluate(async (key) => (await chrome.storage.local.get(key))[key], k), soon = (what, run) => until(what, run, 8000).catch(() => {});
-  const text = (sel) => pg.locator(sel).textContent(), logSays = (re) => soon(String(re), async () => re.test(await text("#ac-log")));
+  const text = (sel) => pg.locator(sel).textContent(), logText = () => pg.locator("#ac-log").evaluate((e) => [...e.children].map((c) => c.textContent).join("\n")), logSays = (re) => soon(String(re), async () => re.test(await logText())); // each part on its own line: "Delete all" stands right before the number
   const tab = async (name, at) => { await pg.getByRole("tab", { name, exact: true }).click(); await pg.locator(at).waitFor(); await until("the old tab is gone", async () => !(await pg.locator("[data-rx-leaving]").count())); await whole(pg.locator(at)); };
   const ask = pg.getByRole("alertdialog"), answer = (name) => confirmWith(ask, name);
   // the list draws only the rows in view: scroll through all of it
@@ -161,7 +168,7 @@ try {
     await pg.locator("#ac-log .ac-row").first().waitFor();
     const top = await logRows(), every = await allRows();
     check("log shows rows, newest first, and scrolling reaches all 60", every.length === 60 && top.length > 5 && top.every((r, i) => !i || top[i - 1][0] > r[0]), `${every.length} ${top.length}`);
-    check("log heading counts rows", /\b60 entries/.test(await text("#ac-log")));
+    check("log heading counts rows", /\b60 entries/.test(await logText()), (await logText()).slice(0, 200));
     check("newest row first, with game link", top[0][0] === new Date(T0).toISOString() && top[0][1] === "Alice started Adopt Me!", top[0].join(" "));
     check("game name links to the game page", top[0][2] === "https://www.roblox.com/games/1000", top[0][2]);
     check("online rows read as came online", every.filter((r) => / came online$/.test(r[1])).length === 12);
@@ -172,7 +179,7 @@ try {
     const find = pg.locator("#ac-search");
     await whole(find); await find.fill("brook"); await logSays(/\d+ of 60/);
     const brook = await allRows(), nB = brook.length;
-    check("search filters by game", nB > 10 && nB < 20 && brook.every((r) => r[1].includes("Brookhaven")) && (await text("#ac-log")).includes(`${nB} of 60`), String(nB));
+    check("search filters by game", nB > 10 && nB < 20 && brook.every((r) => r[1].includes("Brookhaven")) && (await logText()).includes(`${nB} of 60`), String(nB));
     await find.fill("CYRUS3"); await logSays(/20 of 60/);
     const cyrus = await allRows();
     check("search matches username, case-insensitive", cyrus.length === 20 && cyrus.every((r) => r[1].startsWith("Cyrus ")), String(cyrus.length));
@@ -201,7 +208,7 @@ try {
     // switch scenario: account 2 has its own log, friend and item; none of account 1's rows leak in
     await tab("Friend activity", "#ac-log"); await account(/Bob Two/); await logSays(/\b1 entry/);
     const two1 = await allRows();
-    check("account 2: only its own log row", two1.length === 1 && two1[0][1] === "Zed started Bloxburg" && /\b1 entry/.test(await text("#ac-log")), JSON.stringify(two1));
+    check("account 2: only its own log row", two1.length === 1 && two1[0][1] === "Zed started Bloxburg" && /\b1 entry/.test(await logText()), JSON.stringify(two1) + (await logText()).slice(0, 200));
     await tab("Items", "#ac-items");
     check("account 2: its own watched item, none of account 1's", (await its.count()) === 1 && /Other Cap/.test(await its.first().textContent()));
     await tab("Friends", "#ac-friends");
