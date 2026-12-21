@@ -2,6 +2,7 @@
 // It also starts the menu and top bar layout, but only for someone who saved one.
 import type { Feature, Start } from "../../core";
 import { sheet } from "./sheet";
+import { summon } from "./summon";
 
 export const feature: Feature = { on: "always", pages: "*", when: "now" };
 
@@ -40,9 +41,7 @@ export const start: Start = async (ctx) => {
     const l = raw as Record<string, Record<string, unknown[]> | undefined> | undefined;
     if (summoned || !["sidebar", "topbar"].some((r) => ["order", "hidden", "links"].some((k) => l?.[r]?.[k]?.length))) return;
     summoned = true;
-    const mark = document.createElement("i");
-    mark.id = "rx-want-nav"; mark.hidden = true;
-    document.documentElement.append(mark);
+    summon("nav");
   };
   const newer = new Set<string>();
   const changed = (c: Record<string, chrome.storage.StorageChange>, area: string) => {

@@ -13,6 +13,7 @@
 //
 // LAYOUT. Tag the children of a box, then `ctx.style(orderCss(plan, box))`. Our own Home boxes keep their ids (#rx-motd, #rx-home, #rx-dev).
 import type { Ctx } from "../../core";
+import { summon } from "./summon";
 
 export { hiddenParts, hides, PARTS, togglePreset, type Get, type Part } from "./streamer/parts";
 export { keepUnseen, numberKeys, orderCss, type OrderOptions, type Plan } from "./layout/order";
@@ -51,13 +52,6 @@ export async function watchLayout(ctx: Pick<Ctx, "undo" | "signal">, run: (raw: 
   if (!told && !ctx.signal.aborted) go(now);
 }
 
-/** Our lazy parts start when their marker appears in the page. A page script can add one too: it only opens a panel, which saves nothing by itself. */
-export function summon(part: "nav" | "editor", detail = ""): void {
-  const mark = document.createElement("i");
-  mark.hidden = true;
-  mark.id = `rx-want-${part}`; mark.dataset.rxTab = detail;
-  document.documentElement.append(mark);
-}
 export type LayoutTab = "sidebar" | "topbar" | "home" | "more";
 /** Open the Layout editor (gear menu "Layout", "Customize Home"). Call it from a real press. Does nothing while `layout.editor` is off. */
 export const openLayout = (tab: LayoutTab = "sidebar"): void => summon("editor", tab);

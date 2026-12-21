@@ -5,15 +5,15 @@ import { LISTS, tagRows, type Bar } from "../layout/live";
 import { emptyLayout, isEmpty, normalizeLayout, type ListCfg } from "../layout/model";
 import { orderCss } from "../layout/order";
 import { watchLayout } from "../public.shared";
+import { sheet } from "../sheet";
 
-export const feature: Feature = { on: "always", pages: "*", when: { appears: "#rx-want-nav" } };
+export const feature: Feature = { on: "always", pages: "*", when: { hover: "#rx-want-nav" } };
 
 const BARS = Object.keys(LISTS) as Bar[];
 const css = (bar: Bar, cfg: ListCfg) => isEmpty(cfg) ? "" : `${orderCss(cfg, LISTS[bar])}\n${LISTS[bar]}>[data-rx-key=""]{order:0}`;
 
 export const start: Start = async (ctx) => {
-  ctx.hit?.remove();
-  const put = ctx.style("");
+  const put = { sidebar: sheet(ctx, "roxtra-layout-sidebar"), topbar: sheet(ctx, "roxtra-layout-topbar") };
   let cfg = emptyLayout();
   const lists = new Map<Element, Bar>();
 
@@ -44,7 +44,7 @@ export const start: Start = async (ctx) => {
   });
   await watchLayout(ctx, (raw) => {
     cfg = normalizeLayout(raw);
-    put(BARS.map((b) => css(b, cfg[b])).join("\n"));
+    for (const b of BARS) put[b](css(b, cfg[b]));
     for (const [ul, bar] of lists) if (ul.isConnected) links(ul, bar); else lists.delete(ul);
   });
 };
