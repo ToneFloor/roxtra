@@ -552,7 +552,7 @@ Fixed in the gate and the record, each with a test in `gate.test.mjs` that fails
 - A refusal closes only its own try. A payment that was tried twice closes as failed only by a read (`"proof"`), and never while a request is on its way.
 - The signal is looked at last, right before the request goes out.
 
-Needed from `mcp`: `since`, a try `id` and `payer` in every `reserve`; the same `id`, or `"proof"` after a read, in `settle`; `payer` in `open` too. Needed from `servers`: `since` from right before each last read, also for "Pay again?". What to pass stands in `public.ts`.
+`servers` passes `since`. `mcp` keys community payouts to the community and gives each try an id. Still needed from `mcp`, in `worker/spend.ts`: `since` in `reserve` (the type check fails until then, and a payment made between its price read and its send is not seen), and `"proof"` as the last argument of `settle` where a read showed the end. What to pass stands in `public.ts`.
 
 ### Asked of `discover-chat`
 
