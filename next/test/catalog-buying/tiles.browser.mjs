@@ -16,6 +16,8 @@ await run("tiles", {}, async (b, check) => {
   const p = await b.page("/charts", charts(), all), tile = (n) => p.locator("li.game-tile").nth(n), act = (n, a) => tile(n).locator(`.rx-tb [data-act="${a}"]`), started = () => p.evaluate(() => window.__launch.length);
   await mockLaunch(p, { handshake: false });
   const asked = []; p.on("request", (r) => asked.push(r.url()));
+  /** On the tile, with its buttons there and faded in: a press on a button nobody can see yet does not count. */
+  const over = async (n, a) => { await tile(n).hover(); await act(n, a).waitFor(); await still(300); };
   await still(500); check("nothing before a hover", await p.locator(".rx-tb").count() === 0);
 
   await tile(0).hover(); await act(0, "play").waitFor(); await still(300);
@@ -32,14 +34,16 @@ await run("tiles", {}, async (b, check) => {
   await tile(0).locator(".rx-tb-av").first().waitFor(); check("two friends play this one", await tile(0).locator(".rx-tb-av").count() === 2);
   await tile(0).locator(".rx-tb-av").first().hover(); await p.getByText("@f101").first().waitFor(); check("the player card", true);
   await p.mouse.move(900, 700); await still(500);
-  await tile(0).hover(); await act(0, "info").click(); await p.getByText("A test game.").waitFor(); check("game info", true); await p.keyboard.press("Escape"); await still(300);
+  await over(0, "info"); await act(0, "info").click();
+  await p.getByText("A test game.").waitFor({ timeout: 8000 }).catch(async () => { throw new Error(`No game info: ${JSON.stringify({ button: await act(0, "info").evaluate((e) => [e.isConnected, e.getAttribute("aria-expanded"), e.getAttribute("aria-busy"), getComputedStyle(e.closest(".rx-tb")).opacity]), asked: asked.filter((u) => u.includes("/v1/games?")), said: await p.locator(".k-ts").allInnerTexts(), errors: b.errors })}`); });
+  check("game info", true); await p.keyboard.press("Escape"); await still(300);
 
   // Hide, Undo
-  await p.mouse.move(900, 700); await tile(1).hover(); await act(1, "hide").click(); await until("hidden", async () => !await tile(1).isVisible());
+  await p.mouse.move(900, 700); await over(1, "hide"); await act(1, "hide").click(); await until("hidden", async () => !await tile(1).isVisible());
   await until("saved", async () => (await ids(b)).join() === "55"); check("Hide takes the tile away and saves it, and 55 only", await tile(0).isVisible() && await tile(2).isVisible());
   await p.getByRole("button", { name: "Undo" }).click(); await until("back", () => tile(1).isVisible()); await until("gone from the list", async () => (await ids(b)).length === 0); check("Undo brings it back", true);
-  await still(500); await tile(1).hover(); await act(1, "hide").click(); await p.getByRole("button", { name: "Undo" }).last().click(); await still(900);
+  await still(500); await over(1, "hide"); await act(1, "hide").click(); await p.getByRole("button", { name: "Undo" }).last().click(); await still(900);
   check("a quick Undo wins over the save", await tile(1).isVisible() && (await ids(b)).length === 0);
-  await tile(2).hover(); await act(2, "hide").click(); await until("saved", async () => (await ids(b)).join() === "300"); await p.reload(); await still(700); check("hidden after a reload", !await tile(2).isVisible() && await tile(0).isVisible());
+  await over(2, "hide"); await act(2, "hide").click(); await until("saved", async () => (await ids(b)).join() === "300"); await p.reload(); await still(700); check("hidden after a reload", !await tile(2).isVisible() && await tile(0).isVisible());
   await b.set({ "discover.tileButtons": false }); await until("everything goes", async () => await p.locator(".rx-tb").count() === 0 && await tile(2).isVisible()); check("off, live: no buttons, nothing hidden", true);
 });

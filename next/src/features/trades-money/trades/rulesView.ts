@@ -19,21 +19,41 @@ function entry(e: AuditEntry): HTMLElement {
     h("div", { class: "small muted", title: Number.isNaN(at) ? "" : new Date(at).toLocaleString() }, [e.mode === "dry-run" ? "Dry run" : "", Number.isNaN(at) ? "" : timeAgo(at)].filter(Boolean).join(", ")));
 }
 
+type Form = Record<string, string | boolean>;
+const asForm = (r: Rules): Form => ({ ...Object.fromEntries(NUMBERS.map(([n]) => [n, r[n] === null ? "" : String(r[n])])), blockedUserIds: r.blockedUserIds.join(", "), protectedAssetIds: r.protectedAssetIds.join(", "), whitelist: [...r.whitelistIds, ...r.whitelistNames].join(", "),
+  lossMode: r.lossMode, autoDeclineInbound: r.autoDeclineInbound, autoCancelOutbound: r.autoCancelOutbound, skipProjected: r.skipProjected });
+
 export function rulesView(view: View, live: boolean): HTMLElement {
   if (!automation.now) return h("p", { role: "alert" }, automation.error || "Your rules are not loaded yet. Open this tab again in a moment.");
-  const r = automation.now.rules, text = (v: number | null) => (v === null ? "" : String(v)), form: Record<string, unknown> = { lossMode: r.lossMode, autoDeclineInbound: r.autoDeclineInbound, autoCancelOutbound: r.autoCancelOutbound, skipProjected: r.skipProjected };
-  const says = h("span", { class: "small", role: "status" }), fields = new Map<string, ReturnType<typeof textField>>();
-  const field = (name: string, label: string, value: string, placeholder: string, number = false) => {
-    const f = textField({ label, value, placeholder, onInput: (v) => { form[name] = v.trim(); f.set({ error: number && v.trim() && !Number.isFinite(Number(v)) ? "Numbers only" : null }); says.textContent = "Not saved yet"; } });
+  // `shown`: what is saved, as far as this form showed it. What differs in `form` was changed here.
+  let last: Rules | null = automation.now.rules;
+  const form = asForm(last), shown = { ...form }, put = new Map<string, (v: string | boolean) => void>();
+  const says = h("span", { class: "small", role: "status" });
+  const field = (name: string, label: string, placeholder: string, number = false) => {
+    const f = textField({ label, value: String(form[name]), placeholder, onInput: (v) => { form[name] = v.trim(); f.set({ error: number && v.trim() && !Number.isFinite(Number(v)) ? "Numbers only" : null }); says.textContent = "Not saved yet"; } });
     if (number) f.input.inputMode = "decimal";
-    form[name] = value; fields.set(name, f);
+    put.set(name, (v) => f.set({ value: String(v), error: null }));
     return f.el;
   };
-  const flip = (name: keyof Rules, label: string) => toggle({ label, checked: r[name] === true, onChange: (on) => { form[name] = on; says.textContent = "Not saved yet"; } }).el;
+  const flip = (name: keyof Rules, label: string) => {
+    const t = toggle({ label, checked: form[name] === true, onChange: (on) => { form[name] = on; says.textContent = "Not saved yet"; } });
+    put.set(name, (v) => t.set({ checked: v === true }));
+    return t.el;
+  };
+  const loss = segments<Rules["lossMode"]>({ label: "Loss limits", value: form.lossMode === "both" ? "both" : "either", choices: [{ value: "either", label: "Either is crossed" }, { value: "both", label: "Both are" }], onChange: (v) => { form.lossMode = v; says.textContent = "Not saved yet"; } });
+  put.set("lossMode", (v) => loss.set({ value: v === "both" ? "both" : "either" }));
+  /** Another tab saved: show it in every field that wasn't touched here. */
+  const sync = () => {
+    const now = automation.now?.rules;
+    if (!now || now === last) return;
+    last = now;
+    for (const [k, v] of Object.entries(asForm(now))) if (form[k] === shown[k]) { if (form[k] !== v) put.get(k)?.(v); form[k] = shown[k] = v; }
+  };
   const save = button({ label: "Save rules", kind: "primary", onPress: async () => {
     if (NUMBERS.some(([n]) => form[n] && !Number.isFinite(Number(form[n])))) { says.textContent = "Fix the numbers first."; return; }
     save.set({ busy: true });
-    try { await saveRules(form); says.textContent = "Saved. Loaded trades are checked again."; } catch { says.textContent = "Could not save. Your old rules are still there."; }
+    const sent = { ...form }, mine = Object.keys(sent).filter((k) => sent[k] !== shown[k]);
+    try { await saveRules(sent, { ...shown }); for (const k of mine) shown[k] = sent[k]!; last = null; sync(); says.textContent = "Saved. Loaded trades are checked again."; } catch { says.textContent = "Could not save. Your old rules are still there."; }
     save.set({ busy: false });
   } });
   const log = h("ul", { style: "list-style:none;margin:0;padding:0" }), title = h("h3"), clear = button({ label: "Clear log", kind: "quiet", size: "s", onPress: async () => {
@@ -51,13 +71,13 @@ export function rulesView(view: View, live: boolean): HTMLElement {
     log.replaceChildren(...all.length ? all.slice(0, SHOWN).map(entry) : [h("li", { class: "muted" }, "Nothing yet. A trade that breaks a rule shows up here.")], ...all.length > SHOWN ? [h("li", { class: "small muted" }, `The newest ${SHOWN} are shown.`)] : []);
     if (!first && all.length > before && log.firstElementChild) void enter(log.firstElementChild as HTMLElement, { from: "up" });
   };
-  onTrades(view, drawLog); drawLog();
+  onTrades(view, () => { sync(); drawLog(); }); drawLog();
   const group = (name: string, ...kids: Child[]) => h("section", { style: "display:grid;gap:12px;margin-top:24px" }, h("h3", null, name), kids);
   return h("div", null,
     h("div", { style: "display:flex;gap:8px;align-items:center" }, badge(live ? "Live" : "Dry run", { tone: live ? "warn" : "neutral" }), h("span", { class: "small muted" }, live ? "Nothing happens until you confirm a list." : "Trades are flagged and logged, never declined.")),
-    group("Flag a trade when", h("div", { style: "display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end" }, NUMBERS.map(([n, l]) => field(n, l, text(r[n]), "Off", true))),
-      h("div", null, h("p", { class: "small muted", style: "margin-bottom:4px" }, "With both loss limits set, flag when"), segments({ label: "Loss limits", value: r.lossMode, choices: [{ value: "either", label: "Either is crossed" }, { value: "both", label: "Both are" }], onChange: (v) => { form.lossMode = v; says.textContent = "Not saved yet"; } }).el),
-      field("blockedUserIds", "Always flag these user ids", r.blockedUserIds.join(", "), "None"), field("protectedAssetIds", "Never give away these item ids", r.protectedAssetIds.join(", "), "None"), field("whitelist", "Never judge these people (names or ids)", [...r.whitelistIds, ...r.whitelistNames].join(", "), "None")),
+    group("Flag a trade when", h("div", { style: "display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end" }, NUMBERS.map(([n, l]) => field(n, l, "Off", true))),
+      h("div", null, h("p", { class: "small muted", style: "margin-bottom:4px" }, "With both loss limits set, flag when"), loss.el),
+      field("blockedUserIds", "Always flag these user ids", "None"), field("protectedAssetIds", "Never give away these item ids", "None"), field("whitelist", "Never judge these people (names or ids)", "None")),
     group("Where", flip("autoDeclineInbound", "Incoming trades"), flip("autoCancelOutbound", "Outgoing trades that went bad"), flip("skipProjected", "Leave it alone when I would receive a projected item")),
     h("div", { style: "display:flex;gap:12px;align-items:center;margin-top:24px" }, save.el, says),
     h("section", { style: "margin-top:32px" }, h("div", { style: "display:flex;justify-content:space-between;align-items:center;min-height:32px;margin-bottom:8px" }, title, clear.el), log));

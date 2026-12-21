@@ -86,8 +86,9 @@ export async function blockTrader(o: { seen: TradeDetail; decision: Decision; al
   const them = sidesOf(o.seen, me)?.theirs.user;
   if (!them || await io.viewer().catch(() => null) !== me) return { blocked: "account", declined: "" };
   const answer = await io.block(them.id, me).catch((): Answer => ({ kind: "unknown" }));
-  if (answer.kind !== "done") return { blocked: answer.kind, declined: "" };
   const entry: AuditEntry = { at: new Date().toISOString(), tradeId: o.seen.id, userId: them.id, userName: them.displayName || them.name, mode: "live", outcome: "blocked", reasons: ["Blocked from the trade panel"], direction: "inbound" };
+  if (answer.kind === "unknown") await io.log({ ...entry, outcome: "failed", error: "No answer from Roblox: the block may have worked. Check it before you try again" }).catch(() => undefined);
+  if (answer.kind !== "done") return { blocked: answer.kind, declined: "" };
   await io.log(entry).catch(() => undefined);
   if (!o.alsoDecline) return { blocked: "done", declined: "" };
   let what: Step["what"] = "failed";

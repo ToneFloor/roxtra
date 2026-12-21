@@ -11,7 +11,7 @@ import { ApiError } from "../net";
 import { checkOutfitName, replaceOutfit, saveOutfit } from "../api/outfits.shared";
 import { assetIdsText } from "../look/text";
 import { copyText, VIEW_CSS } from "../view.shared";
-import { advanced, ADVANCED_CSS, reporter } from "./advanced.shared";
+import { advanced, ADVANCED_CSS, reporter } from "./advancedPanel.shared";
 import { redraw, redrawLine } from "./page.shared";
 
 export const feature: Feature = { on: "avatar.quick", pages: ["avatar"], when: { near: ".redraw-avatar, #avatar-react-container" } };
