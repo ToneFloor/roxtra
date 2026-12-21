@@ -1,7 +1,7 @@
 // Private servers and regions on a game page, and the overview on Roblox's configure page:  node next/build.mjs --test && RX_OUT=dist-next-test node next/test/servers/private.browser.mjs
 // Breaks if: a tick acts without a yes, a script-made click acts, a hidden server stays, a lookup runs for a full server, or a renewal is sent.
 import { openBrowser } from "../browser.mjs";
-import { catchLaunches, checker, foreign, gamePage, ME, ours, PLACE, roblox, target } from "./mock.mjs";
+import { catchLaunches, checker, foreign, gamePage, ME, ours, PLACE, press, roblox, target } from "./mock.mjs";
 
 const { check, end } = checker(), shots = process.env.RX_SHOTS;
 const b = await openBrowser({ settings: { "servers.psQuick": true, "servers.psRegen": true, "servers.region": true, "servers.privateManage": true } });
@@ -46,7 +46,7 @@ try {
   check("three servers, your own with a renewal line", await names() === "91,92,93" && /Renews .* for R\$ 100/.test(await page.locator('[data-pid="91"] .rx-renew').textContent()));
   check("friends' faces: five and a number", await page.locator('[data-pid="91"] .rx-psf .k-av').count() === 5 && headshots.join() === "60,61,62,63,64" && /\+3/.test(await page.locator('[data-pid="91"] .rx-psf').textContent()));
   if (shots) await page.screenshot({ path: `${shots}/private.png`, fullPage: true });
-  const more = async (pid, item) => { await page.locator(`[data-pid="${pid}"]`).getByRole("button", { name: "More for this server" }).click(); await page.getByRole("menuitem", { name: item }).click(); await wait(500); };
+  const more = async (pid, item) => { await page.locator(`[data-pid="${pid}"]`).getByRole("button", { name: "More for this server" }).click(); await press(page.getByRole("menuitem", { name: item })); await wait(500); };
   await more(92, "Pin to top"); check("pinned goes first", await names() === "92,91,93", await names());
   await more(93, "Hide"); check("hidden goes away", await names() === "92,91" && /1 hidden/.test(await page.locator("#rx-show-hidden").textContent()));
   const kept = await b.worker.evaluate(async () => Object.entries(await chrome.storage.local.get(null)).filter(([k]) => /private/.test(k)));
@@ -69,7 +69,7 @@ try {
   await page.fill("#rx-link-in", "https://www.roblox.com/share?code=bb22cc33&type=Server"); await page.fill("#rx-link-name", "Club"); await page.click("#rx-link-save"); await wait(500);
   check("a link is saved with its name, the form is empty", /Club/.test(await page.locator("#rx-saved-links li").textContent()) && await page.inputValue("#rx-link-in") === "");
   const unsave = page.getByRole("button", { name: /Remove the saved link/ }), left = () => page.locator("#rx-saved-links li:not([data-rx-leaving])").count();
-  await unsave.click(); await dialog().getByRole("button", { name: "Cancel" }).click(); await wait(600); check("removing a saved link asks first, Cancel keeps it", await left() === 1);
+  await unsave.click(); await press(dialog().getByRole("button", { name: "Cancel" })); await wait(600); check("removing a saved link asks first, Cancel keeps it", await left() === 1);
   await unsave.click(); await dialog().getByRole("button", { name: "Remove" }).click(); await wait(900); check("after the yes it is gone", await left() === 0);
   await page.locator('[data-pid="92"] .rx-go').click(); await wait(700);
   check("Join opens that private server", launched.length === 1 && target(launched[0]) === "private code-zoe-12345", launched.map(target));

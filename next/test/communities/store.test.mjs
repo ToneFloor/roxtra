@@ -56,3 +56,13 @@ test("an edit that changes nothing does not write", async () => {
   chrome.storage.local.set = async () => { throw new Error("wrote"); };
   assert.deepEqual(await s.change(10, KEY, f.clean, () => null), mine); assert.deepEqual(await s.change(10, KEY, f.clean, (o) => o), mine);
 });
+
+test("a newer version or another kind of part is left as it is (break: the next folder edit saves over it)", async () => {
+  const s = await tab(), y = await load("features/communities/layout.ts"), add = (o) => f.addFolder(o, "x", "fx");
+  for (const odd of [{ v: 2, top: [], folders: [] }, { v: 1, top: [5], folders: { fa: { name: "Friends" } } }, { v: 1, top: "5", folders: [] }]) {
+    data["rx.groups.org@10"] = structuredClone(odd);
+    await assert.rejects(s.change(10, KEY, f.clean, add), { name: "Unreadable" }); assert.deepEqual(data["rx.groups.org@10"], odd);
+  }
+  assert.throws(() => s.opened({ v: 1, pins: { 5: true } }, l.cleanPrefs), { name: "Unreadable" }); assert.throws(() => s.opened({ v: 1, global: {}, per: [1] }, y.clean), { name: "Unreadable" });
+  assert.deepEqual(s.opened({ pins: [5] }, l.cleanPrefs).pins, [5], "a missing part is fine"); assert.deepEqual(s.opened(undefined, f.clean), f.clean(null));
+});
