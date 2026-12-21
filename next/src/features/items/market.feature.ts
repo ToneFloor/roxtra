@@ -2,7 +2,7 @@
 import { h, type Feature, type Start } from "../../core";
 import { enter, mount } from "../../ui";
 import { badge } from "../../ui/flow.shared";
-import { percent, premiumPct, trendPct, valueCard, windowStats } from "../trades-money/public.shared";
+import { percent, premiumPct, trendPct, valueCard, windowStats } from "../trades-money/public";
 import { asker } from "./ask";
 import { copyButton, CSS, fact } from "./bits";
 import { detailsOf, resaleOf } from "./data";

@@ -58,3 +58,9 @@ test("the game's name must come from the row of that universe", () => {
   assert.equal(m.parseGameName({ data: [{ id: 8, name: "Other" }, { id: 7, name: " Mine " }] }, 7), "Mine");
   assert.equal(m.parseGameName({ data: [{ id: 8, name: "Other" }] }, 7), null);
 });
+
+test("a badge number Roblox leaves out is unknown, never 0, and sorts last", () => {
+  const list = b.normalizeBadges([{ id: 1 }, { id: 2, statistics: { awardedCount: 5, winRatePercentage: 0 } }, { id: 3, statistics: { awardedCount: 9, winRatePercentage: 50 } }]);
+  assert.deepEqual([list[0].awarded, list[0].winRate], [null, null]);
+  for (const [sort, ids] of [["mostWon", [3, 2, 1]], ["leastWon", [2, 3, 1]], ["rarest", [2, 3, 1]], ["easiest", [3, 2, 1]]]) assert.deepEqual(b.sortBadges(list, sort).map((x) => x.id), ids, sort);
+});
