@@ -493,7 +493,7 @@ Test, fixed:
 - `e2e-view3d` D3: a comment in the middle of a line swallowed the code after it.
 - `e2e-item-timing`, preview and single-slot roll: the avatar mocks' own render answer won over this script's, so no model was built.
 - `e2e-item-timing`, late category: the kind is chosen through the kit's button and its list. "The other slots are rolled" failed only because of this.
-- `e2e-item-timing`, "restore returns the card": split in two. The card is back (0.8.0's check), and it is there once. Cause not certain. Guess: a fading copy was still there. A failure now prints the cards.
+- `e2e-item-timing`, "restore returns the card": split in two. The card is back (0.8.0's check), and it is there once. Cause not certain. Guess: a fading copy hung because the covered page drew no frames; the kit now limits that time (`fe01175`). A failure prints the cards.
 - `e2e-btrextras`, window centred: measured the full-size dialog element, not the window in it.
 - `e2e-btrextras`, badge stats: now scrolls to the badge list itself, as the feature starts near it. Cause not certain. A failure now prints what the page had.
 - `e2e-btrextras`, versions: the item's facts are fully mocked, so a limit at Roblox can't stop it.
