@@ -621,7 +621,9 @@ Proof: types, all unit tests and the build passed at `7181e10`. Later work only 
 - Staged editor (`avatar.aved`).
 - 3D viewer and renders for the other areas (`public.ts`).
 
-- Offered looks can be saved as an outfit too (`offerLook`, asked by the profile area).
+- Save a look as a new outfit, for other areas: `offerLook(ctx, look, { title, note?, saveAs?, onSaved?(ok, text) })` in `public.ts`.
+  - `saveAs` is the outfit's name. After one yes the look is worn, then saved through the one writer, which checks the account.
+  - `onSaved` gives one sentence for the user. It returns "done", "cancelled", "refused" or "unknown". It can't save without wearing.
 - Full editor (`avatar.studio`, all 21 tools): written by its own thread in `editor/`; notes in `avatar-editor.md`, tests in `next/test/avatar-editor/`.
   - I saw a screen in the code for each tool. I did not review it line by line.
   - This area's build step and worker now use it. The steps 1 to 3 asked for there are done.
