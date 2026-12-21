@@ -91,3 +91,6 @@ Say what is done, what is not, and what you did not check. "Done" needs the comm
 12. `discover-chat` owns moving old bookmarks over (`normalizeBookmarks`). `profile` keeps the bot check and the user data store, and shares them through its `public.ts`.
 13. Copy outfit stays on by default.
 14. Every Robux amount and private count we draw is masked in streamer mode.
+15. **Unknown is never shown as zero, safe or fine.** A value we can't read, or a source that stopped updating, says so. The trade risk score never says "No Risk" on stale sales data, and trade rules don't judge a trade while its values are missing.
+16. **A failed read never leads to a write.** If saved data can't be read, keep it and stop. Never replace it with an empty default.
+17. `home-friends` owns `homePlus.ts` (it is Home page code).
