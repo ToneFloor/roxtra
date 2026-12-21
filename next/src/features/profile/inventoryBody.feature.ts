@@ -4,6 +4,7 @@ import { read } from "../../core/net";
 import { thumb } from "../../core/lookups";
 import { box } from "./inventoryBox.shared";
 import { denied, enter, pageCss, real } from "./page.shared";
+import { openCopy } from "./public";
 import { categories, enterAll, picture } from "./row.shared";
 import { id, obj, rows, text } from "./parse.shared";
 
@@ -16,6 +17,7 @@ const TYPES = {
   "Emotes": "EmoteAnimation", "Gear": "Gear", "Places": "Place", "Creations": "Model,Decal,Audio,MeshPart,Plugin,Animation,Video",
 } as const;
 type Name = keyof typeof TYPES;
+const OUTFITS = "Outfits";
 type Item = { id: number; name: string; type: string };
 export const parsePage = (v: unknown): { items: Item[]; next: string } => ({
   items: [...new Map(rows(v).flatMap((r): [number, Item][] => { const n = id(r["assetId"]); return n ? [[n, { id: n, name: text(r["name"] ?? r["assetName"], 120) || `Item ${n}`, type: text(r["assetType"], 40) }]] : []; })).values()],
@@ -32,7 +34,7 @@ const CSS = `
 #rx-pinv .rx-pi-name{font:600 13px/18px var(--rx-font);color:var(--rx-text-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #rx-pinv .rx-pi-card:focus-visible{outline:2px solid var(--rx-focus);outline-offset:2px;border-radius:var(--rx-r2)}
 #rx-pinv .rx-pi-msg{grid-column:1/-1;padding:32px 8px;text-align:center;color:var(--rx-text-muted)}
-#rx-pinv .rx-pi-foot{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:12px}#rx-pinv .rx-pi-foot[hidden]{display:none}
+#rx-pinv .rx-pi-foot{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:12px}#rx-pinv :is(.rx-pi-foot,.rx-pi-grid)[hidden]{display:none}
 #rx-pinv .rx-pi-foot button{height:32px;padding:0 12px;border:0;border-radius:var(--rx-r2);background:var(--rx-surface-3);color:var(--rx-text-strong);font:600 13px/1 var(--rx-font);cursor:pointer;transition:background-color var(--rx-dur-1) var(--rx-ease),opacity var(--rx-dur-1) var(--rx-ease)}
 #rx-pinv .rx-pi-foot button:hover{background:var(--rx-press)}#rx-pinv .rx-pi-foot button:disabled{opacity:.45;cursor:default}#rx-pinv .rx-pi-foot button:focus-visible{outline:2px solid var(--rx-focus);outline-offset:2px}
 #rx-pinv .rx-pi-pager{min-width:60px;text-align:center;color:var(--rx-text-muted);font:400 13px/18px var(--rx-font)}`;
@@ -42,7 +44,7 @@ export const start: Start = (ctx) => {
   if (!uid) return;
   pageCss(CSS);
   const names = Object.keys(TYPES) as Name[];
-  let tab = names[0]!, page = 0, cursors = [""], closed = false, turn = 0;
+  let tab: Name = names[0]!, page = 0, cursors = [""], closed = false, turn = 0;
   const grid = h("div", { class: "rx-pi-grid" }), pager = h("span", { class: "rx-pi-pager", role: "status" });
   const step = (label: string, by: 1 | -1) => { const b = h("button", { type: "button", disabled: true, "aria-label": `${label} page` }, label); b.addEventListener("click", (e) => { if (real(e)) { page += by; void show(); } }); return b; };
   const prev = step("Previous", -1), next = step("Next", 1), foot = h("div", { class: "rx-pi-foot" }, prev, pager, next);
@@ -73,12 +75,26 @@ export const start: Start = (ctx) => {
     }
     grid.removeAttribute("aria-busy");
   };
-  const bar = categories("Inventory category", names, tab, (n) => { tab = n; page = 0; cursors = [""]; void show(); });
-  const all = h("div", null, bar.el, grid, foot);
+  // the avatar area draws the outfits; its part loads when somebody opens that tab
+  const outfits = h("div", { hidden: true, style: { marginTop: "12px", minHeight: "300px" } });
+  let panel: Promise<{ open(outfitId: number): void }> | null = null;
+  const openOutfits = async (one: number | null = null): Promise<void> => {
+    turn++; grid.hidden = foot.hidden = true; outfits.hidden = false;
+    panel ??= import("../avatar/public").then((m) => m.outfitsPanel(ctx, outfits, { userId: uid, prices: () => ctx.get("profile.prices"), onLabel: (t) => bar.rename(OUTFITS, t),
+      ...(ctx.get("profile.copyOutfit") ? { onCopy: (outfit: number) => void openCopy(ctx, { uid, outfit }).catch(() => {}) } : {}) }));
+    try { const p = await panel; if (one) p.open(one); } catch { panel = null; if (!ctx.signal.aborted) outfits.replaceChildren(h("div", { class: "rx-pi-msg", role: "status" }, "Couldn't load the outfits. Try again in a moment.")); }
+  };
+  const first = box.link;
+  const bar = categories<Name | typeof OUTFITS>("Inventory category", [...names, OUTFITS], first ? OUTFITS : tab, (n) => {
+    if (n === OUTFITS) return void openOutfits();
+    outfits.hidden = true; grid.hidden = false;
+    tab = n; page = 0; cursors = [""]; void show();
+  });
+  const all = h("div", null, bar.el, grid, foot, outfits);
   host.append(all); host.style.minHeight = "0";
   void enter(all, { from: "fade" });
   box.fold = (open) => { host.hidden = !open; if (open) void enter(host, { from: "up" }); };
   ctx.undo(() => { box.fold = null; });
   // a failed or refused check is not "private": the list itself says so
-  void read(ctx, `https://inventory.roblox.com/v1/users/${uid}/can-view-inventory`, { maxAge: 300_000, retry: false, parse: (r) => obj(r)?.["canView"] === false }).catch(() => false).then((no) => { if (ctx.signal.aborted) return; closed = no; void show(); });
+  void read(ctx, `https://inventory.roblox.com/v1/users/${uid}/can-view-inventory`, { maxAge: 300_000, retry: false, parse: (r) => obj(r)?.["canView"] === false }).catch(() => false).then((no) => { if (ctx.signal.aborted) return; closed = no; void (first ? openOutfits(first.outfit) : show()); });
 };

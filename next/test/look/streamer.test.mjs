@@ -1,9 +1,10 @@
-// Ported from test/unit/streamer.test.mjs, assertions unchanged.
+// Ported from test/unit/streamer.test.mjs, assertions unchanged but one (marked "changed").
 import assert from "node:assert/strict";
 import { load } from "../kit.mjs";
-const m0 = await load("", { code: `export * from "./features/look/streamer/parts"; export * from "./features/look/streamer/css"; export { default as ALL } from "./features/look/settings";` });
+const m0 = await load("", { code: `export * from "./features/look/streamer/parts"; export * from "./features/look/streamer/css"; export { default as ALL } from "./features/look/settings"; export { hides } from "./core/privacy";` });
 // The old names the assertions use. Labels and entries live in settings.ts now.
-const m = { ...m0, enabledParts: (s) => m0.hiddenParts((k) => s[k]), streamerCss: (s) => m0.maskCss((k) => s[k]), PART_IDS: m0.PARTS, partKey: (id) => `streamer.p.${id}`,
+const get = (s) => (k) => s[k] ?? (k === "streamer.preset" ? "off" : false); // like the core: a missing setting is its default
+const m = { ...m0, enabledParts: (s) => m0.hiddenParts(get(s)), streamerCss: (s) => m0.maskCss(get(s)), PART_IDS: m0.PARTS, partKey: (id) => `streamer.p.${id}`,
   streamerOptions: () => m0.ALL.filter((o) => o.id.startsWith("streamer.")) };
 m.PART_META = m.streamerOptions().filter((o) => o.id.startsWith("streamer.p.")).map((o) => ({ id: o.id.slice(11), label: o.label }));
 m.PARTS = m0.PARTS.map((id) => ({ id }));
@@ -21,10 +22,10 @@ assert.deepEqual([...m.PART_IDS].sort(), [...ids].sort(), "part list changed: up
 const S = (o) => ({ "streamer.preset": "custom", ...Object.fromEntries(ids.map((id) => [m.partKey(id), false])), ...o });
 const has = (css, id) => css.includes(MARK[id]);
 
-// Off and unknown presets: empty CSS, so the style tag is never created
+// Off: empty CSS, so the style tag is never created
 assert.equal(m.streamerCss({ "streamer.preset": "off" }), "");
 assert.equal(m.streamerCss({}), "");
-assert.equal(m.streamerCss({ "streamer.preset": "bogus" }), "");
+assert.deepEqual(m.enabledParts({ "streamer.preset": "bogus" }), m0.PARTS); // changed: 0.8.0 showed everything, the core hides everything when it can't tell
 // Custom with nothing ticked is also off (no pill either)
 assert.equal(m.streamerCss(S({})), "");
 
@@ -100,7 +101,7 @@ for (const id of ["robux", "amounts", "personal"]) assert.match(m.streamerCss(S(
 // `hides` and the sheet can never disagree
 for (const preset of ["off", "streaming", "recording", "custom", "bogus"]) for (const id of ids) {
   const s = { ...S({ "streamer.p.trades": true }), "streamer.preset": preset };
-  assert.equal(m0.hides((k) => s[k], id), m.streamerCss(s).includes(`--rx-mask-${id}:`), `${preset}/${id}`);
+  assert.equal(m0.hides(id, get(s)), m.streamerCss(s).includes(`--rx-mask-${id}:`), `${preset}/${id}`);
 }
 // Every mask(el, "part") in every area names a real part. Breaks if: a misspelled part is never hidden while streaming.
 {

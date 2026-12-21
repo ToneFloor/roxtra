@@ -78,3 +78,19 @@ test("two clicks at once are one read", async () => {
   await Promise.all([w.scan.more(), w.scan.more()]);
   assert.equal(w.reads.length, 1);
 });
+
+test("a cursor that repeats is never the whole history", async () => {
+  for (const next of [["x", "x"], ["x", "y", "x"]]) {
+    let n = 0;
+    const scan = m.spentScan({ ctx, account: 1, viewer: () => 1, page: async () => ({ rows: [], next: next[n++] }) });
+    await scan.more();
+    assert.deepEqual([scan.state, n], ["capped", next.length]);
+    assert.match(m.coverage(scan.state, scan.totals(), () => ""), /not in this total/);
+  }
+});
+
+test("a row without an id that comes again on the next page counts once", async () => {
+  const w = world([[tx(10), tx(5, { created: "2026-12-09T10:00:00Z" })], [tx(5, { created: "2026-12-09T10:00:00Z" }), tx(5, { created: "2026-12-08T10:00:00Z" })]]);
+  await w.scan.more();
+  assert.equal(w.scan.totals().total, 20);
+});
