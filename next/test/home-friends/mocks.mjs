@@ -48,3 +48,17 @@ export const stored = (b, key) => b.worker.evaluate(async (k) => (await chrome.s
 /** Local day n days back, and the storage key of its month for the mock account. */
 export const day = (n = 0) => { const d = new Date(); d.setDate(d.getDate() - n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 export const month = (n = 0, who = ME) => `rx.pt.m.${day(n).slice(0, 7)}@${who}`;
+
+// ── /users/friends ──
+const BANNED = 666;
+const card = ([id, , shown, type]) => `<li id="${id}" class="list-item avatar-card"><div class="avatar-card-container"><div class="avatar-card-content"><div class="avatar avatar-card-fullbody"><a class="avatar-card-link" href="/users/${id}/profile"><span class="thumbnail-2d-container avatar-card-image"></span></a></div><div class="avatar-card-caption"><span><div class="avatar-name-container"><a class="text-overflow avatar-name" href="/users/${id}/profile">${shown}</a></div><div class="avatar-card-label">@</div><div class="avatar-card-label">${type ? "Online" : "Offline"}</div></span></div></div></div></li>`;
+const bannedCard = `<li id="${BANNED}" class="list-item avatar-card"><div class="avatar-card-container disabled"><div class="avatar-card-content"><div class="avatar avatar-card-fullbody"><span class="thumbnail-2d-container icon-blocked avatar-card-image"></span></div><div class="avatar-card-caption has-menu"><span><div class="avatar-name-container"><div class="text-overflow avatar-name">Account Deleted</div></div><div class="avatar-card-label">@Account Deleted</div><div class="avatar-card-label">Inactive</div></span></div></div></div></li>`;
+const FCSS = `body{margin:0;font:14px/20px Arial,sans-serif;background:#121215;color:#d5d7dd}#content{max-width:980px;margin:0 auto;padding:12px}ul{list-style:none;margin:0;padding:0}.avatar-cards .list-item{float:left;width:150px;margin:0 12px 20px 0}
+.avatar-card-image{display:block;width:150px;height:150px;border-radius:8px;background:#33353d}.avatar-card-caption{padding-top:6px}a{color:inherit;text-decoration:none}.avatar-name{font-weight:600}.avatar-card-label{font-size:12px;color:#9aa}.disabled{opacity:.5}`;
+export const cards = (friends = FRIENDS, banned = true) => friends.map(card).join("") + (banned ? bannedCard : "");
+export const friendsPage = ({ friends = FRIENDS } = {}) => `<!doctype html><html><head><title>Friends</title><meta name="user-data" data-userid="${ME}" data-name="me" data-displayname="Me"><style>${FCSS}</style></head><body class="rbx-body dark-theme"><div class="content" id="content"><h1>My Friends</h1>
+<div class="friends-content section"><div class="container-header"><h2>Friends (${friends.length})</h2><div class="chip-filters-container"></div></div><ul class="hlist avatar-cards">${cards(friends)}</ul></div></div></body></html>`;
+/** What the parts on the Friends page may send. `status`: Roblox's answer per person, default 200. */
+export const friendRoutes = (log = [], status = {}) => ({
+  "https://friends.roblox.com/v1/users/*/unfriend": (q) => { const id = q.url().match(/users\/(\d+)/)[1]; log.push(`${q.method()} unfriend ${id}`); return { status: status[id] ?? 200, json: {} }; },
+});
