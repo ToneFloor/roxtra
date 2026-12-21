@@ -425,7 +425,9 @@ async function showRestricted(container: HTMLElement): Promise<void> {
   );
   const column = container.querySelector<HTMLElement>(".flex.flex-col.items-center") ?? container;
   column.append(card);
+  if ((await loadSettings())["games.restrictedPasses"]) void passesUi().then((m) => m.listPasses(universeId, card)).catch(() => {});
 }
+const passesUi = () => import(/* @vite-ignore */ chrome.runtime.getURL("content/passes-ui.js")) as Promise<typeof import("./restrictedPasses")>;
 
 function initRestricted(): void {
   let started = false;
@@ -453,4 +455,7 @@ function initRestricted(): void {
     if (item) initHiddenItem(item);
   }
   if (on("games.restricted") && gamePathPlaceId(location.pathname) !== null) initRestricted();
+  const pass = /^\/game-pass\/(\d{1,15})(?:\/|$)/.exec(path);
+  if (pass && on("games.restricted") && on("games.restrictedPasses")) void waitFor<HTMLElement>(".request-error-page-content, .default-error-page, .error-page-container", 8000)
+    .then((box) => box && passesUi().then((m) => m.showPass(Number(pass[1]), box))).catch(() => {});
 })();
