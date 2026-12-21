@@ -429,7 +429,7 @@ Credits: parts of this area come from RoValra (GPL-3.0) and RoGold. Rewritten fi
 
 ## 9. Status (phase 2)
 
-All 27 settings and the Playlist button are written. **None has been looked at in a browser yet**: Cloud runs only types, unit tests and the build.
+All 27 settings and the Playlist button are written. The main ones pass in a real Chromium on a made-up page. None has been looked at on Roblox itself yet.
 
 ### Left out or different from section 5
 
@@ -454,8 +454,8 @@ All 27 settings and the Playlist button are written. **None has been looked at i
 ### Checks
 
 - `node --test next/test/games/*.test.mjs`. Ported tests keep their assertions unchanged.
-- For the owner's PC, never run so far, so expect some of the checks themselves to need a fix:
-  `node next/build.mjs --test`, then with `RX_OUT=dist-next-test`: `node next/test/games/overview.browser.mjs`, `tabs.browser.mjs`, `badges.browser.mjs`, `store.browser.mjs`, `servers.browser.mjs`.
+- Browser, only on the owner's PC (all five last passed on 2026-12-21): `node next/build.mjs --test`, then with `RX_OUT=dist-next-test`: `node next/test/games/overview.browser.mjs`, `tabs.browser.mjs`, `badges.browser.mjs`, `store.browser.mjs`, `servers.browser.mjs`.
+- In a test, wait until a menu of the kit can be seen before pressing in it (`choose` in `page.mjs`): the kit refuses a press on something that is still fading in.
 - No check at all: bot check, free badge quota, all-ages line, songs, creator row, Playlist button, small thumbnail, hover tips. The rules behind most of them have unit tests, the page part has not.
 - Old scripts: `test/e2e-gameoverview.mjs`, `e2e-gameupdated.mjs`, `e2e-rovalraports.mjs`, `e2e-gameextras.mjs`, `e2e-gamestore.mjs`, `e2e-btrextras.mjs`, `e2e-gameoverview-live.mjs`. `e2e-play-layout.mjs` is on our name (decision 33), but it tests the Play code of `servers`.
 

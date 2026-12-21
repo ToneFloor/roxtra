@@ -15,12 +15,26 @@ const PANES: readonly { id: string; label: string; on?: SettingId; load(): Promi
   { id: "summary", label: "My avatar", load: () => import("./pane-summary") },
   { id: "outfits", label: "Outfits", load: () => import("./pane-outfits") },
   { id: "items", label: "Owned items", load: () => import("./pane-items") },
+  { id: "plan", label: "Wear plan", on: "avatar.multiEquip", load: () => import("./pane-plan") },
+  { id: "roller", label: "Outfit roller", on: "avatar.multiEquip", load: () => import("./pane-roller") },
+  { id: "body", label: "Body", on: "avatar.bodyAdvanced", load: () => import("./pane-body") },
+  { id: "emotes", label: "Emotes", on: "avatar.emotes", load: () => import("./pane-emotes") },
+  { id: "thumb", label: "Thumbnail", load: () => import("./pane-thumb") },
+  { id: "rotator", label: "Outfit rotator", on: "avatar.rotator", load: () => import("./pane-rotator") },
+  { id: "games", label: "Game outfits", on: "avatar.outfitPerGame", load: () => import("./pane-games") },
 ];
 const CSS = `${VIEW_CSS}
 .top{display:flex;align-items:center;gap:var(--rx-s2);margin:var(--rx-s4) 0 var(--rx-s2)}.top h2{flex:1;margin:0}
 .say:empty{display:none}.say{margin-bottom:var(--rx-s2)}
 .cols{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:var(--rx-s5);align-items:start}
 @container (width<720px){.cols{grid-template-columns:minmax(0,1fr)}}
+.cols.two{grid-template-columns:repeat(2,minmax(0,1fr))}@container (width<720px){.cols.two{grid-template-columns:minmax(0,1fr)}}
+.warn{color:var(--rx-warn)}.bad{color:var(--rx-neg)}.bad:empty{display:none}
+.entry.low{min-height:40px}.grip{border:0;background:none;color:inherit;cursor:grab;padding:var(--rx-s1);touch-action:none}
+.slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:var(--rx-s3)}.slot{position:relative;display:grid;gap:var(--rx-s1);align-content:start}.slot>:nth-child(3){position:absolute;inset:var(--rx-s1) var(--rx-s1) auto auto}
+.exact{display:grid;grid-template-columns:minmax(0,1fr) 80px;gap:var(--rx-s3);align-items:end}
+.colorline{display:grid;grid-template-columns:20px minmax(0,240px) 1fr;gap:var(--rx-s3);align-items:center}.dot{width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--rx-line-strong)}
+.shot{height:280px;aspect-ratio:auto}
 .lines{margin:0;padding-inline-start:18px}
 .entry{display:flex;align-items:center;gap:var(--rx-s3);min-height:64px;border-top:1px solid var(--rx-line)}.entry .pic{width:48px;height:48px;flex:none}
 .entry .what{flex:1;min-width:0}.entry .what>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

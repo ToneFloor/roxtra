@@ -1,6 +1,8 @@
 // What the tool groups are built from. A read gives Roblox's data or throws the finished answer (a Failure), so an action reads top to bottom
 // and stops at the first thing that is wrong. Never use the throwing reads inside spend(): there only `request` may be called.
-import { type Answer, type Fetch, type Init, refusal, request, requestError } from "../worker/roblox";
+import type { StagedFile } from "../worker/files";
+import { host } from "../worker/host";
+import { type Answer, type Fetch, form, type Init, refusal, request, requestError } from "../worker/roblox";
 import { bad, clampLimit, fail, type Failure, isFail, isObj, type Obj, ok, posInt, type Result } from "../worker/value";
 import { me as whoAmI } from "../worker/who";
 
@@ -15,6 +17,14 @@ export const runner = (tools: Tools) => async (op: string, p: Obj, f: Fetch): Pr
   if (!Object.hasOwn(tools[op]!, p.action)) return bad(`Unknown action ${p.action}.`);
   try { const r = await tools[op]![p.action]!(p, f, p.action); return isResult(r) ? r : ok(r); } catch (e) { return isFail(e) ? e : requestError(e); }
 };
+
+/** For groups that take a file: the staged file first, even for a dry run or a call that is refused, so it never keeps a place. `p.file` is then the file. */
+export const withFile = (run: ReturnType<typeof runner>): ReturnType<typeof runner> => async (op, p, f) => {
+  if (!isObj(p) || p.file === undefined) return run(op, p, f);
+  const file = await host().takeFile(p.file);
+  return isFail(file) ? file : run(op, { ...p, file }, f);
+};
+export const fileOf = (p: Obj): StagedFile | null => isObj(p.file) && p.file.blob instanceof Blob ? p.file as StagedFile : null;
 
 export function stop(code: string, error: string, details?: unknown): never { throw fail(code, error, details); }
 /** The arguments are wrong. */
@@ -46,6 +56,11 @@ export function twoStep(p: Obj): { twoStepCode?: string } {
 export async function ask(url: string, f: Fetch, init: Init = {}): Promise<{ ok: true; data: unknown } | Failure> {
   let r: Answer; try { r = await request(url, init, f); } catch (e) { return requestError(e); }
   return r.ok ? { ok: true, data: r.data } : refusal(r);
+}
+/** The answer must be an object. Still a Failure and not a throw: some reads may fail without ending the action. */
+export async function askObject(url: string, f: Fetch, init?: Init): Promise<{ ok: true; data: Obj } | Failure> {
+  const r = await ask(url, f, init);
+  return !r.ok ? r : isObj(r.data) ? { ok: true, data: r.data } : fail("bad_response", "Roblox did not return the expected object.");
 }
 export async function get(url: string, f: Fetch, init?: Init): Promise<unknown> { const r = await ask(url, f, init); if (!r.ok) throw r; return r.data; }
 export const objectOf = (r: { ok: boolean; data?: unknown }): Obj => r.ok && isObj(r.data) ? r.data : {};
@@ -79,3 +94,28 @@ export async function send(p: Obj, f: Fetch, method: string, url: string, body?:
 }
 /** One request, as an action. */
 export const reads = (url: (p: Obj) => string): Action => (p, f) => get(url(p), f);
+
+// ── requests as data: one table line per action ──
+export type Req = { method: string; url: string; body?: unknown; /** Sent as multipart. A file is [Blob, name]. */ form?: Obj };
+export const req = (method: string, url: string, body?: unknown): Req => ({ method, url, ...(body === undefined ? {} : { body }) });
+export const transmit = (r: Req, f: Fetch, code: { twoStepCode?: string } = {}): Promise<Answer> => r.form ? form(r.url, r.form, f, { method: r.method, ...code }) : request(r.url, { method: r.method, body: r.body, ...code }, f);
+/** The exact request, unsent; a file only by its name. */
+export const unsent = (r: Req, extra: Obj = {}): Obj => r.form
+  ? { dryRun: true, method: r.method, url: r.url, form: Object.fromEntries(Object.entries(r.form).map(([k, v]) => [k, Array.isArray(v) && v[0] instanceof Blob ? `<file ${String(v[1])}>` : v])), ...extra }
+  : dry(r.method, r.url, r.body, extra);
+/** Sends and gives Roblox's own answer. */
+export async function sent(r: Req, p: Obj, f: Fetch): Promise<unknown> { const a = await transmit(r, f, twoStep(p)); if (!a.ok) throw refusal(a); return a.data ?? {}; }
+/** The action is one request. dryRun shows it, unless it only reads. */
+export const call = (make: (p: Obj, f: Fetch) => Req | Promise<Req>): Action => async (p, f) => { const r = await make(p, f); return p.dryRun === true && r.method !== "GET" ? unsent(r) : sent(r, p, f); };
+/** The same for several requests, one after the other. `end` makes the answer from all of theirs. */
+export const calls = (make: (p: Obj) => Req[], end: (p: Obj, answers: unknown[]) => unknown): Action => async (p, f) => {
+  const list = make(p), answers: unknown[] = [];
+  if (p.dryRun === true) return { dryRun: true, requests: list };
+  for (const r of list) {
+    try { answers.push(await sent(r, p, f)); } catch (e) { // say what is done already
+      if (!answers.length) throw e;
+      const x = isFail(e) ? e : requestError(e); throw { ...x, error: `${x.error} ${answers.length} of ${list.length} parts were done before this.` };
+    }
+  }
+  return end(p, answers);
+};
