@@ -34,7 +34,7 @@ try {
   const pings = await page.locator("#rx-list > li .rx-ping").evaluateAll((l) => l.map((e) => parseInt(e.textContent)));
   check("best ping sorts what is loaded, without a request", pings.every((p, i) => !i || pings[i - 1] <= p) && r.count("/servers/Public") === 1, pings);
   await page.click("#rx-sort"); await page.getByRole("option", { name: "Fewest players" }).click();
-  await page.click("#rx-filters"); await page.click("#rx-hide-laggy"); await page.fill("#rx-min", "2"); await page.fill("#rx-max", "4"); await page.waitForTimeout(400);
+  await page.click("#rx-filters"); await page.waitForTimeout(400); await page.click("#rx-hide-laggy"); await page.fill("#rx-min", "2"); await page.fill("#rx-max", "4"); await page.waitForTimeout(400);
   check("filters: 2 to 4 players and not laggy", (await ids()).join() === "a02,a03", await ids());
   if (shots) await page.screenshot({ path: `${shots}/servers-filters.png` });
   await page.fill("#rx-min", "9"); await page.waitForTimeout(100);

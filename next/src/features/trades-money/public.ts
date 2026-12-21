@@ -19,6 +19,10 @@ export { robuxAfterTax, sideSum, sidesOf, summarize, type Summary, type TradeDet
 export { itemLink as rolimonsItemLink, playerLink as rolimonsPlayerLink, type RolimonsItem, type RolimonsPlayer } from "./rolimons/table";
 export { firstTransaction, normalise, normaliseAll, type RawTx, type Tx } from "./transactions/parse";
 
+/** Bars and lines on the kit's tokens, with a readout by mouse and keyboard: `const c = (await loadChart()).chart({ label, height }); c.set(data)`. */
+export const loadChart = () => import("./chart.shared");
+export type { Chart, ChartData, Series } from "./chart.shared";
+
 /** What we were handed for a box. A page script can copy the attribute, but it can't get into this map. */
 const boxes = new WeakMap<Element, unknown>();
 const box = (kind: string, o: unknown): HTMLElement => { const el = h("div", { [`data-rx-${kind}`]: true }); boxes.set(el, o); return el; };
