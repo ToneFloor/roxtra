@@ -401,7 +401,7 @@ Everything in section 1 except:
 
 - **22, "Test on avatar": not built.** `catalog-buying` has no opener for the UGC Tester in its public file yet. The button belongs in the 3D view's bar.
 
-None of this was seen in a real browser. The browser checks below were written, not run.
+Seen in a real Chromium with a stand-in Roblox only: the four browser checks below pass. Not seen on the real site.
 
 ### Needs
 
