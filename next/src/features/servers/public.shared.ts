@@ -1,9 +1,17 @@
 // What other areas may use from servers, joining and playtime. Everything else in this folder is private to it.
 
 // ── joining ──
-/** Start Roblox: `join({ kind: "public", placeId }, { press: event, notice: { kind: "auto", title, thumb } })`. Inside the press, never after an await. */
-export { join, type JoinOptions, type JoinResult } from "./launch/join";
-export { shownThumb, hideNames, type LaunchNotice } from "./launch/notice";
+import type { JoinOptions, JoinResult } from "./launch/join.shared";
+import type { JoinTarget } from "./launch/uri";
+export type { JoinOptions, JoinResult };
+/** Start Roblox: `join({ kind: "public", placeId }, { press: event, notice: { kind: "auto", title, thumb } })`. Inside the press, never after
+ *  an await: a server that still has to be looked up goes in as a promise. The same target twice within 2 seconds starts once. */
+export async function join(target: JoinTarget | null | PromiseLike<JoinTarget | null>, o: JoinOptions): Promise<JoinResult> {
+  const started = Date.now();
+  return (await import("./launch/join.shared")).join(target, { started, ...o });
+}
+export type { LaunchNotice } from "./launch/words";
+export { shownThumb } from "./launch/thumb";
 /** The address Roblox's own launcher builds, for the MCP worker. The ticket in it is a login credential: never log, store or return it. */
 export { browserTrackerId, playerUri, TICKET_URL, ticketFrom, validTarget, type JoinTarget, type LaunchInfo } from "./launch/uri";
 
