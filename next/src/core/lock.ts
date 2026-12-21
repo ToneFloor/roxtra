@@ -12,7 +12,7 @@ const isItems = (v: unknown): v is Items => !!v && typeof v === "object" && !Arr
 /** Page script to worker: "write `next` if these keys still hold what I read". */
 export const swap = /* @__PURE__ */ message<{ keys: string[]; seen: string; next: Items }, boolean>("swap", {
   from: "roblox",
-  input: (v) => isItems(v) && Array.isArray(v["keys"]) && v["keys"].length > 0 && v["keys"].length < 20 && v["keys"].every((k) => typeof k === "string" && siteKey(k)) && typeof v["seen"] === "string"
+  input: (v) => isItems(v) && Array.isArray(v["keys"]) && v["keys"].length > 0 && v["keys"].length <= 64 && v["keys"].every((k) => typeof k === "string" && siteKey(k)) && typeof v["seen"] === "string"
     && isItems(v["next"]) && Object.keys(v["next"]).every((k) => (v["keys"] as string[]).includes(k)) ? v as never : null,
 });
 

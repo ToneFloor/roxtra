@@ -87,13 +87,6 @@ export const userIncomeLines = (totals: unknown): Amount[] => Object.entries(USE
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? [{ key, label, value }] : [];
 });
 
-/** The first of 1, 2, 2.5, 5 or 10 times a power of ten that is not below `v`. */
-export function niceMax(v: number): number {
-  if (!(v > 0)) return 1;
-  const p = 10 ** Math.floor(Math.log10(v));
-  return ([1, 2, 2.5, 5].find((m) => m * p >= v) ?? 10) * p;
-}
-
 export const bucketsCsv = (ps: readonly Point[], grain: Grain): string =>
   csv([[grain === "day" ? "Day" : "Week starting", "Robux", "Pending Robux", "Transactions"], ...ps.map((p) => [p.key, p.total, p.pending, p.count])]);
 export const itemsCsv = (items: readonly TopItem[]): string =>
