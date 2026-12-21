@@ -431,9 +431,6 @@ Everything first asked for has landed. Open: nothing that blocks.
 
 ### 6.3 Needs from other areas
 
-- **Full editor (`editor/`, the lead's).** When the avatar can't be read, 0.8.0 went back to Roblox's editor by itself, with a notice. Ours stays, says so and keeps
-  Save off. `e2e-accadjust` G1 and G2 still ask for the old behaviour and will fail. Either `page/app.ts` tells the page `{ rxEditor: "fail" }` when the first read
-  fails (then change the last part of `gate.browser.mjs`), or a Decision says it stays. I changed neither.
 - **Kit.** `disclosure` can't change its label. 0.8.0 showed the number of worn items in the heading, also while folded; now it is the first line inside.
 
 Already done there: the UGC Tester opener and `#rx-ugc` (`catalog-buying`), outfit links on profiles (`profile`), the Wear row on item pages (`items`).
@@ -637,7 +634,6 @@ Proof: types, all unit tests and the build passed at `7181e10`. Later work only 
 ### Not built
 
 - No feature line is left out in the code, as far as reading it shows.
-- See 6.3: what the full editor does when the avatar can't be read.
 
 ### One change at a time
 
@@ -680,6 +676,7 @@ All nine run on a `--test` build and never ran yet. Each is a row of steps: one 
   - "Wear it and play" sends one request, not three. The UGC Tester is a button. Dragging became buttons (DESIGN.md). The camera pane starts on Headshot.
 - `aved`: one of Move, Turn, Resize at a time, so "Changed" is checked for the one shown. Views are in the menu. The fallback checks wait past the last retry.
   New: the handles must be there before the 2D view hides them, and saving an outfit says the avatar itself is not saved.
+- `avtabs`: its stand-in for Roblox now keeps type, sizes and colours too, because a change is read back.
 - `accadjust`: there is no `window.outfit` or `RBXRenderer`. What is worn is read from the screen, and where a hat stands from its handles, which sit on its part in
   the 3D scene. A value past the limit is put at the limit and the limits are named; it was ignored. The chat bar may lie over the frame but over no button of the bar.
   The colour check could not fail; now it can. New: a frame that keeps starting again gives Roblox's editor back.
@@ -701,8 +698,18 @@ list; a confirm before "Save as new outfit"; exact numbers for the camera; both 
 
 One other agent read every path that changes the account. 10 findings, all fixed, one test each in `review.test.mjs`. Not fixed: "Equip multiple" corrects Roblox's own request, so it has no account check of its own.
 
+The outside review of avatar saving (2026-12-21) found two faults in the one writer. Both are fixed, with tests in `change.test.mjs`:
+
+- What was agreed to is compared by item id, not by name. When the new question would read the same, it shows the ids.
+- A 200 with an `errors` list is a no, for every request. A change is "done" only when the avatar read afterwards shows it. If not, it is read once more after 2 seconds, and only then
+  it says what did not take. The full editor's Save has its own second read, after 1.5 seconds (`editor/page/saved.ts`).
+  An avatar that can't be read afterwards still counts as done, without a look: Roblox did say yes.
+
+The wait after a 429 on a picture or model is the one Roblox names, 5 minutes at most, 30 seconds when it names none. The minimum of 5 seconds was not in 0.8.0 and is gone.
+
 ### Doubts
 
+- Guess: Roblox's read is up to date 2 seconds after a change. If it lags longer, a change that worked is reported as "did not take". Only a live account can show it.
 - FEATURES.md says `avatar.aved` is on by default (it is off) and has no line for the full editor. Fix at cut-over.
 - Read from code, not from live answers: which 3D part belongs to which item, the shape of recent items, and an inventory request with several categories.
 - An outfit is worn in four steps, not one `PATCH`. One request would be safer, but nobody has tried it live.

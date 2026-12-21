@@ -100,6 +100,10 @@ async function setup(page) {
     if (!req.headers()["x-csrf-token"]) return json(r, {}, 403, { "x-csrf-token": "tok-avatar" });
     writes.push({ url: p, body: req.postDataJSON() });
     if (p.endsWith("set-wearing-assets")) AV.assets = req.postDataJSON().assets.map((a) => ({ ...a, name: "x" }));
+    // kept like Roblox does: what is worn is read back after the change
+    if (p.endsWith("set-body-colors")) AV.bodyColor3s = req.postDataJSON();
+    if (p.endsWith("set-scales")) AV.scales = req.postDataJSON();
+    if (p.endsWith("set-player-avatar-type")) AV.playerAvatarType = req.postDataJSON().playerAvatarType;
     json(r, { success: true, invalidAssetIds: [] });
   });
 }
