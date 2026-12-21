@@ -55,7 +55,7 @@ export const itemsBody = (list: readonly Watch[]) => ({ items: list.slice(0, MAX
 export const indexDetails = (v: unknown): Map<string, Record<string, unknown>> => new Map((rowsOf(v) ?? []).filter((d) => posInt(d["id"])).map((d) => [itemKey({ id: d["id"] as number, type: typeOf(d["itemType"]) }), d]));
 /** A sold-out collectible and an off-sale item are not on sale. */
 export function snapOf(d: Record<string, unknown> | undefined): ItemSnap | null {
-  if (!d) return null;
+  if (!d || !["price", "lowestPrice", "isOffSale", "priceStatus"].some((k) => k in d)) return null; // nothing about its sale: not known, never "off sale"
   const now = price(d["price"]) ?? price(d["lowestPrice"]), soldOut = !!d["collectibleItemId"] && (price(d["totalQuantity"]) ?? 0) > 0 && price(d["unitsAvailableForConsumption"]) === 0;
   return { price: now, resale: price(d["lowestResalePrice"]), onSale: d["isOffSale"] !== true && !soldOut && now !== null };
 }

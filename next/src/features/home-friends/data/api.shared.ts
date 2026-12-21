@@ -2,6 +2,7 @@
 import type { Ctx } from "../../../core";
 import { experience, person, presence, thumb, type Person, type Presence as Doing } from "../../../core/lookups";
 import { read, type Life } from "../../../core/net";
+import { normalizeFriends } from "../friends/bulk-run";
 import { parsePlaceNames, PlaceNames } from "../home/row-model";
 import type { Presence } from "./presence";
 import { chunk, isObj, num, text } from "./read";
@@ -36,7 +37,7 @@ export const gameIcon = (ctx: Ctx, universe: number): Promise<string | null> => 
 
 export const parseFriends = (raw: unknown): { id: number; name: string }[] => {
   if (!isObj(raw) || !Array.isArray(raw["data"])) throw new Error("no friends list");
-  return raw["data"].filter(isObj).filter((r) => num(r["id"])).map((r) => ({ id: num(r["id"]), name: text(r["displayName"]).trim() || text(r["name"]).trim() }));
+  return normalizeFriends(raw["data"]).map((f) => ({ id: f.id, name: f.displayName.trim() }));
 };
 /** The viewer's whole friends list. Rejects when Roblox's answer is not one. Names in it have been empty since December 2026: use `people`. */
 export const friendsOf = (life: Life, me: number, fresh = false): Promise<{ id: number; name: string }[]> =>

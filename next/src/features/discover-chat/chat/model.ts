@@ -27,7 +27,7 @@ export function readTotal(v: unknown): number | null {
   return typeof n === "number" && Number.isFinite(n) && n >= 0 ? n : null;
 }
 
-export type Unread = { ids: string[]; /** false: the page limit was reached first, older chats were not looked at. */ all: boolean };
+export type Unread = { ids: string[]; /** false: the page limit or a repeated page ended it first, older chats were not looked at. */ all: boolean };
 /** Reads pages until every unread message is found, the list ends or a cursor comes back twice. */
 export async function findUnread(page: (cursor: string | null) => Promise<unknown>, total: number | null): Promise<Unread> {
   const found = new Map<string, number>(), seen = new Set<string>();
@@ -37,7 +37,8 @@ export async function findUnread(page: (cursor: string | null) => Promise<unknow
     if (!isPage(answer)) throw new Error("Roblox's chat list could not be read");
     const p: ChatPage = readPage(answer);
     for (const [id, n] of p.unread) { sum += n - (found.get(id) ?? 0); found.set(id, n); }
-    if ((total !== null && sum >= total) || !p.next || seen.has(p.next)) return { ids: [...found.keys()], all: true };
+    if ((total !== null && sum >= total) || !p.next) return { ids: [...found.keys()], all: true };
+    if (seen.has(p.next)) break; // the same page again: what comes after it was not seen
     seen.add(p.next);
     cursor = p.next;
   }
@@ -57,7 +58,7 @@ export async function markAll(ids: readonly string[], o: { send(body: { conversa
   for (const body of bodies) {
     if (done) await o.pause(MARK_GAP_MS);
     if (o.stop()) return { done, total, end: "stopped" };
-    try { await o.send(body); } catch (error) { return { done, total, end: o.mayHaveWorked?.(error) ? "unknown" : "refused", error }; }
+    try { await o.send(body); } catch (error) { return { done, total, end: o.mayHaveWorked?.(error) ? "unknown" : o.stop() ? "stopped" : "refused", error }; }
     done += body.conversation_ids.length;
     o.step?.(done, total);
   }
@@ -66,8 +67,8 @@ export async function markAll(ids: readonly string[], o: { send(body: { conversa
 
 /** What the button says afterwards. Never more than what really happened. */
 export function markedText(m: Marked, all: boolean): string {
-  if (!m.total) return all ? "Nothing unread" : "Newest 300 checked";
-  if (m.end === "all") return all ? "All read" : `${m.done} marked, newest 300 checked`;
+  if (!m.total) return all ? "Nothing unread" : "Only the newest checked";
+  if (m.end === "all") return all ? "All read" : `${m.done} marked, only the newest checked`;
   if (m.end === "unknown") return `${m.done} of ${m.total} marked, check the rest`;
   return m.done || m.end === "stopped" ? `${m.done} of ${m.total} marked` : "Could not mark";
 }
