@@ -2,6 +2,7 @@
 import { ownPage } from "../../../ui/own-page";
 import { iSliders } from "../view/icons";
 import { button, emptyState, h, mount, searchField } from "../view/kit";
+import { themes } from "../../look/public";
 import { logo } from "../logo";
 import * as friends from "../friends";
 import { askRoblox } from "../previews/ask";
@@ -34,7 +35,7 @@ async function start(): Promise<void> {
     const all = await loadSettings();
     app = await mountApp({
       box, signal, inRoblox: false, all, store: settingsStore(all.map((o) => o.id), () => {}), ask: askRoblox({ signal }), rail,
-      friends,
+      friends, themes,
       search: { get: () => find.input.value, set: (value) => find.set({ value }), focus: () => find.input.focus() },
       start: place(),
       went(key) { if (location.hash !== `#${key}` || location.search) history.pushState(null, "", `${location.pathname}#${key}`); },

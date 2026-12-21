@@ -2,11 +2,16 @@
 // Breaks if: the settings page jumps while it fills, a reload loses the tab, Back does not go back, a file can switch on something risky or
 // apply its CSS, reset can't be undone, the activity page loses a change or shows another account's, or the popup saves nothing.
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { openBrowser } from "../browser.mjs";
 
 const b = await openBrowser(), base = await b.worker.evaluate(() => chrome.runtime.getURL("options/"));
+// a new install opens the settings in a tab of its own, over ours: a covered tab draws no frames
+for (let i = 0, t; i < 80 && !t; i++) { t = b.ctx.pages().find((x) => /options\.html/.test(x.url())); await (t ? t.close() : new Promise((r) => setTimeout(r, 100))); }
 const get = (k) => b.worker.evaluate(async (key) => (await chrome.storage.local.get(key))[key], k), put = (o) => b.worker.evaluate((x) => chrome.storage.local.set(x), o);
-const leaks = [];
+const leaks = []; let tmp = "";
 async function open(page) {
   const p = await b.ctx.newPage(); p.on("pageerror", (e) => b.errors.push(String(e)));
   await p.route(/^https?:/, (r) => {
@@ -30,9 +35,18 @@ try {
   assert.ok(await p.locator('[data-id="theme.amoled"]').isVisible()); assert.match(await p.locator("#status").textContent(), /match/);
   await p.keyboard.press("Escape"); assert.equal(await p.locator("#q").inputValue(), "");
 
+  // the parts that load on their own: the examples and the theme packs, in place without moving the rows
+  await p.locator("#nav-g-Home").click(); await p.locator("#tabs button", { hasText: "Appearance" }).click();
+  await p.locator(".example-dock").getByText("Black background").waitFor({ timeout: 5000 });
+  assert.ok(await p.locator(".example-dock img").first().evaluate((i) => i.decode().then(() => i.naturalWidth)) > 0, "the sample picture is there");
+  await p.locator("#rx-themepacks").getByText("Midnight Red").waitFor({ timeout: 5000 });
+  assert.ok(await p.evaluate(() => performance.getEntriesByType("layout-shift").reduce((n, e) => n + (e.hadRecentInput ? 0 : e.value), 0)) < 0.02);
+
   // a hostile file
   await p.locator("#nav-manage-settings").click(); await p.locator("#import").waitFor();
-  await p.locator("#file").setInputFiles({ name: "s.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ "trades.live": true, "games.psConfirm": false, "peek.delay": 700, "adv.customCss": "body{display:none}" })) });
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), "rx-import-")); const evil = path.join(tmp, "s.json");
+  fs.writeFileSync(evil, JSON.stringify({ "trades.live": true, "games.psConfirm": false, "peek.delay": 700, "adv.customCss": "body{display:none}" }));
+  await p.locator("#file").setInputFiles(evil); // by path: a file put in by script is refused, as it should be
   await p.locator("#imp-body").waitFor();
   let s = await get("roxtra.settings"); assert.equal(s["peek.delay"], 700); assert.ok(s["trades.live"] !== true && s["games.psConfirm"] !== false && !("adv.customCss" in s));
   assert.match(await p.locator("#imp-body").textContent(), /NOT been applied/);
@@ -66,4 +80,4 @@ try {
   assert.equal(await p.locator("#mcp").count(), 0, "remote control stays closed and asks nothing until it is opened");
   assert.deepEqual([leaks, b.errors.filter((e) => !/net::ERR/.test(e))], [[], []]);
   console.log("PASS pages");
-} finally { await b.close(); }
+} finally { await b.close(); if (tmp) fs.rmSync(tmp, { recursive: true, force: true }); }
