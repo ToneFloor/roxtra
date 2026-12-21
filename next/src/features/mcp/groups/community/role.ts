@@ -15,7 +15,7 @@ export async function roleCost(f: Fetch): Promise<number | null> {
   return isObj(c) && typeof c.cost === "number" ? c.cost : null;
 }
 export function roleSpend(groupId: number, name: string, rank: number): Spend {
-  return { uid: 0, kind: "role_create", target: `${groupId} ${name.trim()} rank ${rank}`, noForce: true,
+  return { uid: 0, since: Date.now(), kind: "role_create", target: `${groupId} ${name.trim()} rank ${rank}`, noForce: true,
     check: "The role is not in the community's role list yet. Wait half a minute and call again: the list is read first, and a new role is only created when this one is not there.", ids: { groupId, name: name.trim(), rank } };
 }
 /** The role itself = it went through. Not in a readable list after half a minute = it did not. Anything else: unknown. */

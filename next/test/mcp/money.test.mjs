@@ -165,13 +165,35 @@ test("a late refusal of the first try leaves a payment open that was sent again 
   try {
     const first = await R.spend(s, {}, async () => {
       sent++; const later = real() + 121_000; Date.now = () => later;
-      const page = await R.paymentLedger.reserve({ uid: 1, kind: "ps_renew", target: "5" }, { again: true, id: "page-try" }); sent++;
+      const page = await R.paymentLedger.reserve({ uid: 1, kind: "ps_renew", target: "5", since: later }, { again: true, id: "page-try" }); sent++;
       await R.paymentLedger.settle(1, page.job.id, "unknown", "page-try");
       return answer(400);
     });
     assert.equal(first.ok, false);
     assert.equal((await R.spend(s, {}, async () => { sent++; return answer(200); })).code, "unknown_outcome"); assert.equal(sent, 2);
   } finally { Date.now = real; }
+});
+// Break: leave out the time of the price read, or take it after the read.
+test("the same thing paid for while the price is being read is not paid for again", async () => {
+  const meanwhile = async () => {
+    await new Promise((r) => setTimeout(r, 3));
+    const other = await R.paymentLedger.reserve({ uid: 0, kind: "role_create", target: "9 Editor rank 20", since: Date.now() }, { id: "other" });
+    await R.paymentLedger.settle(0, other.job.id, "done", "other");
+    return json({ roleConfiguration: { cost: 25 } });
+  };
+  let price = meanwhile;
+  const r = roblox({ [POST]: json({ id: 5 }), [META]: () => price() }), go = () => R.handleRobloxRpc("group.createRole", { ...role, expectedPrice: 25 }, r.f);
+  const x = await go(); assert.equal(x.code, "paid_meanwhile"); assert.deepEqual(r.writes(), []);
+  await new Promise((done) => setTimeout(done, 3)); price = () => json({ roleConfiguration: { cost: 25 } });
+  assert.equal((await go()).ok, true, "asked again: a wanted second one");
+});
+// Break: settle after a read without "proof".
+test("a payment that was tried twice is closed when a read of Roblox shows that it did not go through", async () => {
+  const s = { uid: 1, kind: "trade_send", target: "5", check: "x", since: Date.now() }; let sent = 0;
+  store["mcp.jobs"] = { a: { id: "a", kind: s.kind, at: Date.now() - 300_000, state: "unknown", creator: "user:1", token: "t", ids: { target: "5", again: 1 } } };
+  assert.equal((await R.priorSpend(s, {}, async () => null)).code, "unknown_outcome", "a read that shows nothing closes nothing");
+  assert.equal(await R.priorSpend(s, {}, async () => false), null); assert.equal(jobs()[0].state, "failed");
+  assert.equal((await R.spend(s, {}, async () => { sent++; return R.rbxRequest("https://trades.roblox.com/v1/x", { method: "POST" }, async () => json({})); })).ok, true); assert.equal(sent, 1);
 });
 test("a raw request that shares a tool's payment is blocked by it; free writes are not recorded", async () => {
   store["mcp.jobs"] = { a: { id: "a", kind: "payout", at: Date.now(), state: "unknown", creator: "user:1", ids: { target: "9" } } };

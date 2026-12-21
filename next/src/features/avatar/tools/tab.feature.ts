@@ -3,6 +3,7 @@
 import { h, report, type Ctx, type Feature, type Start } from "../../../core";
 import { button, mount, real } from "../../../ui";
 import { collapse } from "../../../ui/flow.shared";
+import { studio } from "../classic/page.shared";
 
 const ROW = "#horizontal-tabs ul, ul#horizontal-tabs, .rbx-tabs-horizontal ul, .rbx-tabs-horizontal [role=tablist]";
 export const feature: Feature = { on: "avatar.tools", pages: ["avatar"], when: { near: `${ROW}, #avatar-react-container` } };
@@ -45,7 +46,8 @@ export const start: Start = async (ctx) => {
     const inner: Ctx = Object.create(ctx, { signal: { value: AbortSignal.any([ctx.signal, mine.signal]) }, undo: { value: (run: () => void) => mine.signal.addEventListener("abort", run, { once: true }) } }) as Ctx;
     try { (await load()).openPanel(inner, box, close); if (!mine.signal.aborted) void collapse(box, true); } catch (e) { report("avatar tools", e); if (host === box) close(); }
   };
-  ctx.undo(() => { life?.abort(); host?.remove(); });
+  studio.show = () => { void (host ? Promise.resolve() : open()).then(() => host?.scrollIntoView({ block: "nearest" })); };
+  ctx.undo(() => { studio.show = null; life?.abort(); host?.remove(); });
 
   const row = await ctx.find(ROW, 20_000);
   if (ctx.signal.aborted) return;

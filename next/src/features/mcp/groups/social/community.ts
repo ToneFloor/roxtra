@@ -39,7 +39,7 @@ export const settings: Tools[string] = {
   async create_group(p, f) {
     const Files = await image(p), name = text(p, "name", 50), description = maybeText(p, "description", 1000) ?? "", uid = await me(f); // the file first: a refused call must not keep its place
     // one open try per person, whatever its name: a second community would cost again
-    const s: Spend = { uid, kind: "group.create", target: "new", ids: { name }, check: "the communities you own (roxtra_user_groups) and your Robux transactions (roxtra_wallet)." };
+    const s: Spend = { uid, since: Date.now(), kind: "group.create", target: "new", ids: { name }, check: "the communities you own (roxtra_user_groups) and your Robux transactions (roxtra_wallet)." };
     const prior = await priorSpend(s, p, async (job) => {
       const own = rows(await get(`${GR}/users/${uid}/groups/roles`, f)).find((x) => isObj(x.group) && x.group.name === job.ids?.name && isObj(x.role) && x.role.rank === 255), groupId = own ? posInt((own.group as Obj).id) : null;
       if (!groupId) return null;
@@ -53,7 +53,7 @@ export const settings: Tools[string] = {
   async rename(p, f) {
     const url = at(p), name = text(p, "name", 50);
     await me(f); // signed in?
-    const s = await shared({ kind: "group.rename", target: String(p.groupId), ids: { name }, check: "the community's name (roxtra_group_info) and your Robux transactions (roxtra_wallet)." });
+    const s = await shared({ since: Date.now(), kind: "group.rename", target: String(p.groupId), ids: { name }, check: "the community's name (roxtra_group_info) and your Robux transactions (roxtra_wallet)." });
     const prior = await priorSpend(s, p, async (job) => { const d = await get(url, f); return isObj(d) && typeof d.name === "string" && d.name === job.ids?.name ? { groupId: p.groupId, name: d.name } : null; });
     if (prior) return prior;
     const price = await cost("groupNameChangeConfiguration", f); check(priceGuard(price, p.expectedPrice, "name change cost", p.dryRun));

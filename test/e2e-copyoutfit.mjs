@@ -128,7 +128,7 @@ try {
   const totals = async () => (await win.locator("[data-rx=co-totals]").innerText()).replace(/\s+/g, " ");
   const until = async (test, ms = 15000) => { for (const end = Date.now() + ms; Date.now() < end; await page.waitForTimeout(50)) if (await test().catch(() => false)) return true; return false; };
   const ready = () => until(async () => /Your balance R\$ [\d,]+/.test(await totals()));
-  const openPanel = async () => { await page.click("#rx-wear [data-rx=copy-outfit]"); await ready(); await page.waitForTimeout(400); };
+  const openPanel = async () => { await press(page.locator("#rx-wear [data-rx=copy-outfit]")); await ready(); await page.waitForTimeout(400); };
   const closePanel = async () => { await page.keyboard.press("Escape"); await win.waitFor({ state: "detached", timeout: 3000 }).catch(() => {}); };
   // the kit's confirm: a dialog of its own above the window
   const ask = page.getByRole("alertdialog"), yes = ask.getByRole("button").last(), no = ask.getByRole("button", { name: "Cancel" });
@@ -330,7 +330,7 @@ try {
   await part("buy, then wear", async () => {
   reset(); await forget();
   await closePanel(); await goProfile(); await openPanel();
-  await win.locator("[data-rx=co-buywear]").click(); await ask.locator("[data-rx=co-pick]").waitFor(); await press(yes);
+  await press(win.locator("[data-rx=co-buywear]")); await ask.locator("[data-rx=co-pick]").waitFor(); await press(yes);
   const wearAsk = ask.filter({ hasText: "This changes your Roblox avatar" });
   await wearAsk.waitFor({ timeout: 15000 }).catch(() => {});
   const bw = (await wearAsk.innerText().catch(() => "")).replace(/\s+/g, " ");
@@ -346,7 +346,7 @@ try {
   reset();
   ok = await part("one saved outfit", async () => {
   await closePanel(); await goProfile();
-  await page.click("[data-rx=view-outfits]");
+  await press(page.locator("[data-rx=view-outfits]"));
   const fits = page.locator("[data-rx=outfits-dialog]");
   await fits.locator("button.tile[data-id]").first().waitFor({ timeout: 10000 });
   await fits.locator("button.tile[data-id]").first().click();

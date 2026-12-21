@@ -47,9 +47,9 @@ export const devexRequest: Action = async (p, f) => {
   const firstName = str(p.firstName).trim(), lastName = str(p.lastName).trim(), emailAddress = str(p.email).trim(), password = str(p.password);
   if (!firstName || !lastName || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(emailAddress)) wrong("Give firstName, lastName and a valid email (your DevEx details).");
   if (!dryRun && !password) wrong("passwordFile is required: Roblox asks for your password on every cash-out.");
-  const code = twoStep(p), uid = await me(f), { i, max, min, amount, quote, may, view } = await state(p, f);
+  const code = twoStep(p), uid = await me(f), since = Date.now(), { i, max, min, amount, quote, may, view } = await state(p, f);
   if (!i) return stop("price_unknown", "Could not read DevEx info. Nothing was requested.", view);
-  const s: Spend = { uid, kind: "devex", target: "cash-out",
+  const s: Spend = { uid, since, kind: "devex", target: "cash-out",
     check: "roxtra_wallet devex_info (lastImbursementSubmissionDate, lastImbursementStatus, cashable Robux) and Roblox's DevEx email. Roblox has no duplicate check for cash-outs." };
   // a submission newer than the open try proves that it reached Roblox
   const prior = await priorSpend(s, p, async (job) => Date.parse(str(i.lastImbursementSubmissionDate)) >= job.at ? { requested: true, robux: job.quote, lastImbursementStatus: i.lastImbursementStatus } : null);
