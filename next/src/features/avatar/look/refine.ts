@@ -26,6 +26,8 @@ export const clampRefine = (r: Refine, b: Bounds): Refine => each((k, a) => {
   const v = r[k][a], [lo, hi] = b[k][a];
   return Math.round(Math.max(lo, Math.min(hi, Number.isFinite(v) ? v : REFINE_DEFAULT[k][a])) * 1000) / 1000;
 });
+/** What the user changed (`mine` against `was`, axis by axis) made on what is there `now`. The rest was maybe changed elsewhere and stays. */
+export const mergeRefine = (was: Refine, mine: Refine, now: Refine): Refine => each((k, a) => (Math.abs(mine[k][a] - was[k][a]) > 0.0015 ? mine[k][a] : now[k][a]));
 /** The worn list with this item adjusted, inside its limits. */
 export function withRefine(assets: readonly WAsset[], id: number, r: Refine, rules: Rules | null | undefined): { assets: WAsset[] } | { error: string } {
   const a = assets.find((x) => x.id === id);
