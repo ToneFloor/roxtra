@@ -6,6 +6,7 @@ import { invalidate } from "./cache";
 import { answerCall, sideCall } from "./call";
 import { use } from "./host";
 import { makeHost } from "./own";
+import { shareRequest } from "./share";
 import { isObj, type Obj, unref } from "./value";
 export { mcpBusy } from "./busy";
 export { clearLog } from "./log";
@@ -104,7 +105,8 @@ export async function revoked(): Promise<void> {
   close(true);
   await remember(false);
 }
-export async function share(snapshot: RoleSnapshot | null): Promise<McpStatus> {
+export const shareFrom = (m: unknown, sender: chrome.runtime.MessageSender): Promise<McpStatus> => share(shareRequest(m, sender, chrome.runtime.id));
+async function share(snapshot: RoleSnapshot | null): Promise<McpStatus> {
   if (!snapshot) return NOT_SHARED;
   if (!await permitted() || !port) return NOT_CONNECTED;
   try { return reply(await send("share", { snapshot }), "The MCP helper did not accept this report."); } catch { return DOWN; }

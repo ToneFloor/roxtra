@@ -19,7 +19,7 @@ export { isWrite, toolName, targetOf } from "${M}/worker/calls";
 export { mcpBusy } from "${M}/worker/busy";
 export { cachedRead, invalidate } from "${M}/worker/cache";
 export { record } from "${M}/worker/log";
-export { shareRequest } from "${M}/messages";
+export { shareRequest } from "${M}/worker/share";
 export { robux, pathId, onlyOne, clampLimit } from "${M}/worker/value";
 export { preview as previewAction } from "${M}/groups/community/preview";
 export const readActions = () => {}; // the list is the READS table now

@@ -1,6 +1,6 @@
 // The always loaded part: it knows when the rest is needed. Not connected and nothing asked: nothing else of MCP is loaded.
 import { accountsForMcp } from "./areas";
-import { MCP_RPC, MCP_SHARE, type McpStatus, shareRequest } from "./messages";
+import { MCP_RPC, MCP_SHARE, type McpStatus } from "./messages";
 import { isObj } from "./worker/value";
 
 type Bridge = typeof import("./worker/bridge");
@@ -26,7 +26,7 @@ export function mcpMessage(m: unknown, sender: Sender): Promise<McpStatus> | nul
     default: return Promise.resolve(REFUSED);
   }
 }
-const shareFrom = async (m: unknown, sender: Sender): Promise<McpStatus> => (await bridge()).share(shareRequest(m, sender, chrome.runtime.id));
+const shareFrom = async (m: unknown, sender: Sender): Promise<McpStatus> => (await bridge()).shareFrom(m, sender);
 
 /** Browser start and install or update. */
 export async function mcpStart(): Promise<void> {
