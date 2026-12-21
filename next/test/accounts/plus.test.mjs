@@ -18,7 +18,7 @@ let jar, W, calls, fail, answer, reloaded; // jar: the login in the browser. fai
 const cookie = (tag) => ({ name: ".ROBLOSECURITY", value: login(tag), domain: ".roblox.com", path: "/", sameSite: "lax" });
 const local = () => chrome.storage.local.data, session = () => chrome.storage.session.data;
 const send = (op, extra = {}, sender = PAGE) => W.handle({ op, ...extra }, sender);
-const boot = async () => { W = await load("features/accounts/worker/ops.ts"); await W.start(); };
+const boot = async () => { W = await load("features/accounts/worker/ops.ts", { worker: true }); await W.start(); };
 beforeEach(async () => {
   fakeChrome({ local: { "rx.accounts": await vaultOf(await rec("Aa01"), await rec("Bb02")) }, session: { "rx.accounts.key": key } });
   jar = cookie("Aa01"); calls = 0; fail = () => {}; answer = () => { const w = who(jar?.value); return w ? Response.json(w) : new Response("{}", { status: 401 }); }; reloaded = [];
