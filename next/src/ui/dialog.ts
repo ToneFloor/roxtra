@@ -1,12 +1,7 @@
 import type { Confirm, Dialog, DialogOptions, OpenDialog } from "./api";
-import { button, iconButton } from "./button";
-import { h, uid } from "./dom";
-import { textField } from "./field";
-import { real } from "./guard";
 import { iClose } from "./icons";
-import { morph, unmorph } from "./motion/enter";
-import { EASE, MS, run } from "./motion/engine";
-import { mount, use } from "./style";
+import { attr, button, EASE, h, iconButton, mount, MS, real, run, seen, uid, use, windows } from "./index";
+import { morph, unmorph } from "./motion/morph";
 
 const CSS = `
 dialog.k-md{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:24px 12px;border:0;background:none;color:inherit;overflow:hidden;overscroll-behavior:contain}
@@ -23,10 +18,8 @@ dialog.k-md::backdrop{background:none}
 .k-wn>header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 12px 8px 24px;min-height:56px}
 .k-wn>.k-bd{flex:1;min-height:0;padding:4px 24px 24px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
 .k-wn>footer{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;padding:12px 24px 20px}
+.k-ask{display:block;margin-top:16px;font-weight:600;color:var(--rx-text-strong)}.k-word{display:block;width:100%;height:40px;margin-top:6px!important;padding:0 12px;border:1px solid var(--rx-line-strong);border-radius:var(--rx-r2);background:var(--rx-hover);font-weight:400}
 .k-wn>.k-bd:has(+footer){padding-bottom:12px}`;
-
-/** Open windows, last one on top. Toasts move into the top one, because everything outside a modal window is out of reach. */
-export const windows: { box: HTMLElement; closing: Set<() => void> }[] = [];
 
 const deep = (): Element | null => { let a = document.activeElement; while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement; return a; };
 
@@ -57,14 +50,14 @@ export const openDialog: OpenDialog = (o) => {
     o.onClose?.(); done();
   };
   el.addEventListener("cancel", (e) => { e.preventDefault(); if (e.target === el) close(); });
-  el.addEventListener("close", () => close()); // closed by the browser itself
+  el.addEventListener("close", () => { if (!el.open) close(); }); // closed by the browser itself
   scrim.addEventListener("pointerdown", (e) => { if (e.isTrusted && e.button === 0) close(); });
   if (side) el.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); close(); } });
   el.addEventListener("keydown", (e) => { if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault(); }, true); // the key that opened it is still down
   root.box.append(el);
   if (!side) windows.push(me);
+  attr(el.querySelector("[autofocus],[data-rx-first]") ?? win, "autofocus", ""); // the window itself, not its Close button: no tip pops up
   if (side) { el.popover = "manual"; el.showPopover(); } else el.showModal();
-  if (!body.contains(root.box.getRootNode() instanceof ShadowRoot ? (root.box.getRootNode() as ShadowRoot).activeElement : null)) (el.querySelector<HTMLElement>("[data-rx-first]") ?? win).focus({ preventScroll: true });
   void run([{ el: scrim, from: { o: 0 }, ms: MS.slow }]);
   if (o.from) void morph(win, o.from); else void run([{ el: win, from: side ? { x: 24, o: 0 } : { sx: 0.96, sy: 0.96, o: 0 }, ms: MS.slow, ease: EASE.enter }]);
   return { el, root, body, closed, close } satisfies Dialog;
@@ -83,20 +76,29 @@ export function contrast(back: string, front: string): number {
 }
 const readable = (...pairs: (Element | null)[][]) => pairs.every(([b, f]) => !!b && !!f && contrast(getComputedStyle(b).backgroundColor, getComputedStyle(f).color) >= 4.5);
 
+/** Everything of the page that sits in the browser's top layer, where it could be drawn over our window. */
+const tops = () => new Set(document.querySelectorAll(":popover-open,:modal,:fullscreen"));
+
 export const confirm: Confirm = (o) => new Promise((resolve) => {
   let yes = false;
-  const opened = performance.now();
-  const word = o.word ? textField({ label: `Type ${o.word} to continue`, onInput: (v) => ok.set({ disabled: v.trim().toUpperCase() !== o.word?.toUpperCase() }) }) : null;
+  let opened = performance.now(), under = tops();
+  const word = o.word ? h("input", { type: "text", class: "k-word", autocomplete: "off", spellcheck: "false" }) : null;
+  word?.addEventListener("input", (e) => { if (e.isTrusted && seen(word)) ok.set({ disabled: word.value.trim().toUpperCase() !== o.word?.toUpperCase() }); });
   const no = button({ label: o.cancel ?? "Cancel", onPress: () => d.close() });
   const ok = button({ label: o.confirm, kind: o.danger ? "danger" : "primary", disabled: !!word, onPress: (e) => {
     // almost fully faded in, and not the second half of a double click that was meant for the button underneath
     if (!real(e, 0.95) || (e.detail > 1 && performance.now() - opened < 400)) return;
+    // something came up over the question, or its colours changed: show it on top and readable first, and ask for a new press
+    const plain = d.root.box.classList.contains("k-plain"), now = tops();
+    if ([...now].some((t) => !under.has(t))) { const w = d.el as HTMLDialogElement; under = now; w.close(); w.showModal(); no.el.focus(); opened = performance.now(); return; }
+    if (!plain && !clear()) return;
     yes = true; d.close();
   } });
   if (o.danger) ok.el.classList.add("k-fill");
-  (word?.input ?? no.el).setAttribute("data-rx-first", ""); // the safe choice has the focus
-  const options: DialogOptions = { title: o.title, size: "s", closed: true, css: PLAIN, body: word ? [o.body, h("div", { style: "margin-top:16px" }, word.el)] : o.body, actions: [no.el, ok.el], onClose: () => resolve(yes) };
+  (word ?? no.el).setAttribute("data-rx-first", ""); // the safe choice has the focus
+  const options: DialogOptions = { title: o.title, size: "s", closed: true, css: PLAIN, body: word ? [o.body, h("label", { class: "k-ask" }, `Type ${o.word} to continue`, word)] : o.body, actions: [no.el, ok.el], onClose: () => resolve(yes) };
   const d = openDialog(options);
   d.el.setAttribute("role", "alertdialog");
-  if (!readable([d.el.querySelector(".k-sheet"), d.el.querySelector("h2")], [d.el.querySelector(".k-sheet"), d.body], [ok.el, ok.el])) d.root.box.classList.add("k-plain");
+  const clear = () => { const s = d.el.querySelector(".k-sheet"), good = readable([s, d.el.querySelector("h2")], [s, d.body], [ok.el, ok.el]); if (!good) d.root.box.classList.add("k-plain"); return good; };
+  clear();
 });
