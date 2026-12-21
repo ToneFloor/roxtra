@@ -1,0 +1,40 @@
+// The rules, their log and which trades were judged, as saved for this account. One key holds all three, so each change is made on what is
+// saved now: a second tab keeps its rules, and a failed read never leads to a save.
+import type { Ctx } from "../../../core";
+import { change, mine, onSaved, saved } from "../saved";
+import { addAudit, auditFor, markEvaluated, normalizeRules, parseAutomation, skippedAudit, wouldOutcome, type AuditEntry, type Automation, type Decision, type Rules } from "./rules";
+
+const KEY = "roxtra.tradeRules";
+/** null: not read yet. `error`: it can't be read, so nothing may be saved over it. */
+export const automation: { now: Automation | null; error: string } = { now: null, error: "" };
+let uid: number | null = null;
+const heard = new Set<() => void>();
+const set = (a: Automation) => { automation.now = a; automation.error = ""; for (const run of [...heard]) run(); };
+
+export async function loadAutomation(ctx: Ctx, me: number | null, run: () => void): Promise<void> {
+  heard.add(run); ctx.undo(() => heard.delete(run));
+  uid = me;
+  try { const key = mine(KEY, me); set(parseAutomation(await saved(key))); onSaved(ctx, key, (raw) => { set(parseAutomation(raw)); }); } catch { automation.error = "Your trade rules could not be read. Nothing is judged and nothing is saved."; run(); }
+}
+const edit = (f: (a: Automation) => Automation | null) => change<Automation>(mine(KEY, uid), parseAutomation, f).then((a) => { set(a); return a; });
+
+/** New rules: every trade is judged again. */
+export const saveRules = (raw: unknown): Promise<unknown> => edit((a) => ({ ...a, rules: normalizeRules(raw), evaluated: [] }));
+export const addLog = (list: readonly AuditEntry[]): Promise<unknown> => edit((a) => ({ ...a, audit: addAudit(a.audit, list) }));
+export const clearLog = (): Promise<unknown> => edit((a) => ({ ...a, audit: [], evaluated: [] }));
+/** What a dry run would have done, once per trade. Only for the rules they were judged by: another tab may have saved new ones. */
+export async function logJudged(list: readonly Decision[], rules: Rules): Promise<void> {
+  const seen = new Set(automation.now?.evaluated), fresh = list.filter((d) => !d.waiting && !seen.has(d.tradeId));
+  if (!fresh.length) return;
+  await edit((a) => {
+    if (JSON.stringify(a.rules) !== JSON.stringify(rules)) return null;
+    const add: AuditEntry[] = [];
+    let evaluated = a.evaluated;
+    for (const d of fresh) {
+      if (evaluated.includes(d.tradeId)) continue;
+      if (d.decline) add.push(auditFor(d, "dry-run", wouldOutcome(d.direction))); else if (d.skippedProjected) add.push(skippedAudit(d));
+      evaluated = markEvaluated(evaluated, d.tradeId);
+    }
+    return evaluated === a.evaluated ? null : { ...a, evaluated, audit: addAudit(a.audit, add) };
+  });
+}
