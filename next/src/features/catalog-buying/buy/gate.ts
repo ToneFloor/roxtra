@@ -6,8 +6,11 @@ import type { Checked, Gate, Job, Ledger, NoOffer, Order, Outcome, PayResult, Pa
 export interface GateIO {
   /** GET, never from a cache. */
   read(url: string): Promise<unknown>;
-  /** Sends once, as `as`. Returns Roblox's status and body, 0 for no answer. Throws NotSent when nothing left the browser. */
-  send(r: PurchaseRequest, as: number): Promise<{ status: number; body: unknown }>;
+  /** Sends once, as `as`. Returns Roblox's status and body, 0 for no answer. Throws NotSent when nothing left the browser. `signal` may only stop what
+   *  has not left yet. */
+  send(r: PurchaseRequest, as: number, signal?: AbortSignal): Promise<{ status: number; body: unknown }>;
+  /** Ends every payment that was not sent yet. */
+  signal?: AbortSignal;
   /** Who is signed in, asked from Roblox now. */
   viewer(): Promise<number | null>;
   ledger: Ledger;
@@ -17,6 +20,7 @@ export interface GateIO {
 const NOTHING = "Nothing was bought.";
 const WHY: Record<NoOffer["reason"], string> = { limited: `It is a Limited. ${NOTHING}`, offsale: `It is off sale. ${NOTHING}`, experiences: `It is only sold inside experiences. ${NOTHING}`, unknown: `Roblox did not return its price. ${NOTHING}` };
 const SWITCHED = `Your Roblox account changed. ${NOTHING}`;
+const STOPPED = `Stopped. ${NOTHING}`;
 const PAID = "You paid for this a moment ago. Nothing was bought now.", BUSY = `Another tab is buying right now. ${NOTHING}`;
 const OPEN = "An earlier payment for this has no clear answer yet. Check it first.";
 const R$ = (n: number): string => n === 0 ? "Free" : `R$ ${n.toLocaleString("en-US")}`;
@@ -86,26 +90,30 @@ export function createGate(io: GateIO): Gate {
   };
 
   const pay: Gate["pay"] = async (order: Order, o = {}): Promise<PayResult> => {
-    const refuse = (code: string, message: string): Outcome => ({ kind: "refused", code, message });
-    if (!posInt(order.viewer) || !order.target || whole(order.price) === null) return refuse("Unreadable", `Something about this payment can't be read. ${NOTHING}`);
+    const refuse = (code: string, message: string): Outcome => ({ kind: "refused", code, message }), gone = () => !!(o.signal?.aborted || io.signal?.aborted);
+    if (!posInt(order.viewer) || !order.target || whole(order.price) === null || !(order.since <= Date.now())) return refuse("Unreadable", `Something about this payment can't be read. ${NOTHING}`);
     try { order.request(crypto.randomUUID()); } catch { return refuse("Ids", `Roblox's answer had ids we can't use. ${NOTHING}`); }
-    if (await io.viewer().catch(() => null) !== order.viewer) return refuse("Account", SWITCHED);
+    const now = await io.viewer().catch(() => null);
+    if (gone()) return refuse("Stopped", STOPPED); // a read that was cut off says nothing
+    if (now !== order.viewer) return refuse("Account", SWITCHED);
     const m = order.kind === "buy" ? /^(Asset|Bundle):(\d+)$/.exec(order.target) : null;
-    if (m && Date.now() - (order.since ?? 0) > 5000) { // the confirm may have been open for an hour
+    if (m && Date.now() - order.since > 5000) { // the confirm may have been open for an hour
       const has = await ask(ownedUrl(order.viewer, m[1] as Ref["kind"], Number(m[2])));
       if (has?.v === true) { if (o.again) await io.ledger.settle(order.viewer, o.again.id, "done").catch(() => {}); return { ...refuse("Owned", `You already own ${order.name}. ${NOTHING}`), owned: true } as Outcome; }
       if (has?.v !== false) return refuse("Unreadable", `Could not read whether you own this. ${NOTHING}`);
     }
     const read = order.answer === "status" ? plainAnswer : order.answer ?? readOutcome;
     try {
-      const r = await through(io.ledger, { uid: order.viewer, kind: order.kind, target: order.target, quote: order.price, ids: { ...order.ids }, ...(order.since === undefined ? {} : { since: order.since }) }, o.again?.id, async (token): Promise<Outcome> => {
+      const r = await through(io.ledger, { uid: order.viewer, kind: order.kind, target: order.target, quote: order.price, ids: { ...order.ids }, since: order.since }, o.again?.id, async (token): Promise<Outcome> => {
         let a;
-        try { a = await io.send(order.request(token), order.viewer); } catch (e) { if (e instanceof NotSent) throw e; a = { status: 0, body: null }; }
+        if (gone()) throw new NotSent(STOPPED); // the last look: after the checks, the lock and the saved record, nothing is awaited any more
+        try { a = await io.send(order.request(token), order.viewer, o.signal); } catch (e) { if (e instanceof NotSent) throw e; a = { status: 0, body: null }; }
         return read(a.status, a.body);
       }, endOf);
       if ("open" in r && r.open.state === "done" && !o.again) return { kind: "refused", code: "Paid", message: PAID, owned: order.kind === "buy" };
       return "open" in r ? { kind: "open", payment: io.payment(r.open), message: OPEN } : r.sent;
     } catch (e) {
+      if (e instanceof NotSent && gone()) return refuse("Stopped", STOPPED);
       return e instanceof NotSent ? refuse("NotSent", e.message.startsWith("Your Roblox account") ? SWITCHED : `The payment could not be started. ${NOTHING}`) : read(0, null);
     }
   };
@@ -123,15 +131,17 @@ export function createGate(io: GateIO): Gate {
         const skip = () => { res.skipped.push(l.key); progress(l.key, "skipped", "You own it already"); };
         progress(l.key, "checking", "Checking price…");
         const c = await check({ kind: l.kind, id: l.id }, { viewer, resale: l.resale });
+        if (stopped(i)) break; // its reads were cut off: they say nothing
         if (!c.ok && c.reason === "owned") { skip(); continue; }
         if (!c.ok) { stop(c.reason === "open" ? "unknown" : "failed", c.message); break; }
         if ((c.listing !== null) !== l.resale) { stop("failed", `How it is sold changed. ${NOTHING}`); break; }
         if (c.order.price !== l.expected) { stop("failed", `The price changed from ${R$(l.expected)} to ${R$(c.order.price)}. ${NOTHING}`); break; }
         if (c.balance < c.order.price) { stop("failed", `Not enough Robux (balance R$ ${c.balance.toLocaleString("en-US")}). ${NOTHING}`); break; }
-        if (stopped(i)) break;
         if (!await io.ledger.lease(viewer, me, true).catch(() => false)) { stop("failed", BUSY); break; } // this tab may have slept past its turn
+        if (stopped(i)) break; // closed while the turn was asked for
         progress(l.key, "buying", "Buying…");
-        const out = await pay(c.order);
+        const out = await pay(c.order, { signal });
+        if (out.kind === "refused" && out.code === "Stopped") { res.stoppedByUser = true; res.reason = "Stopped."; rest(i); break; }
         if (out.kind === "bought") { res.bought.push(l.key); progress(l.key, "bought", out.pending ? "Bought (Roblox is finishing it)" : `Bought for ${R$(c.order.price)}`); continue; }
         if (out.kind === "refused" && out.owned) { skip(); continue; }
         stop(out.kind === "refused" ? "failed" : "unknown", out.message);

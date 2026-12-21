@@ -52,5 +52,6 @@ export async function open(ctx: Ctx, mark: Mark): Promise<void> {
   if (off.signal.aborted || ctx.signal.aborted) return;
   if (!ok) return end("fail", failed);
   ctx.undo(() => { if (!off.signal.aborted) { off.abort(); void send(closed, {}).catch(() => {}); } });
-  frame.src = `${chrome.runtime.getURL(PAGE)}?t=${theme}`;
+  const others = new URLSearchParams(location.search).get("avatarHistory"); // 0.8.0's link to "View others"
+  frame.src = `${chrome.runtime.getURL(PAGE)}?t=${theme}${others ? "&avatarHistory=1" : ""}`;
 }

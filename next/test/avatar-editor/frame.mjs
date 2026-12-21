@@ -53,11 +53,11 @@ export function roblox(over = {}) {
   });
   return w;
 }
-/** The worker with the editor's part, and the code already handed over by "our script". */
+/** The worker with this area's parts (the editor's, and whose turn it is to change the avatar), and the code already handed over by "our script". */
 export async function worker() {
   fakeChrome();
   chrome.webNavigation = { getFrame: async () => ({ documentId: "top1" }) };
-  const shell = await startWorker(`export { editorWorker as worker } from "./features/avatar/editor/worker";`);
+  const shell = await startWorker(`export { worker } from "./features/avatar/worker";`);
   await shell.send("rx-editor-open", { token: CODE }, TOP);
   chrome.runtime.sendMessage = (msg) => shell.post(msg, FRAME);
   return shell;

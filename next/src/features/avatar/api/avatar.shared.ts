@@ -5,17 +5,12 @@ import { outfitDetailsUrl, outfitsUrl, RULES_URL, typeStep } from "../look/steps
 import type { AvatarType, Look, Rules } from "../look/types";
 import { freshViewer, read, viewer, write, type Life } from "../net";
 import { makeChanger } from "./change";
+import { turn } from "./turn";
 
 const seenBy = new Set<(look: Look) => void>();
 /** `run` with what is worn after each change made here. Ends with `ctx`. */
 export function onWorn(ctx: Ctx, run: (look: Look) => void): void { seenBy.add(run); ctx.undo(() => seenBy.delete(run)); }
 
-/** One change at a time per account, over all tabs. The page shares this lock list, so it could sit on ours: 10 s, then we say so. */
-async function turn<T>(uid: number, run: () => Promise<T>): Promise<T> {
-  const wait = AbortSignal.timeout(10_000);
-  try { return await navigator.locks.request(`roxtra-avatar@${uid}`, { signal: wait }, run) as T; }
-  catch (e) { throw wait.aborted && e === wait.reason ? new Error("Another change to your avatar is still running. Try again in a moment.") : e; }
-}
 const tell = (look: Look) => { for (const run of [...seenBy]) run(look); };
 export const { wornNow, preview, change, send } = makeChanger({ read, write, viewer: freshViewer }, turn, tell);
 /** Only R6 or R15, nothing else. */
