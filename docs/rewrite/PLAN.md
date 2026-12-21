@@ -68,7 +68,7 @@ A full rewrite of the extension, from scratch. Faster than 0.8.0, better looking
 
 ## Cloud limits
 
-- Cloud agents write and review code, and run the type check, the unit tests and the build. Nothing heavier: no job over 2 minutes of full CPU, no video encoding, no browser test suites. Name the command in your report and it gets run on the owner's PC.
+- Cloud agents write and review code, and run the type check, the unit tests and the build. Nothing heavier: **no browser runs at all**, no job over 2 minutes of full CPU, no video encoding. Name the script in your report instead. Name the command in your report and it gets run on the owner's PC.
 - Leave no background job or idle sandbox running.
 
 ## Reports

@@ -62,7 +62,7 @@ async function build() {
     const code = toFactory(r.outputFiles[0].text, name), file = `f/${name.replace("/", "-")}.js`;
     if (out.has(file)) throw new Error(`${file} is written twice`);
     out.set(file, code);
-    parts.set(name, { file, bytes: Buffer.byteLength(code), needs: used.filter((k) => k.startsWith("rx-link:")).map((k) => k.slice(8)).filter((n) => n !== "core"), inputs: used.filter((k) => !k.includes(":")) });
+    parts.set(name, { file, bytes: Buffer.byteLength(code), needs: used.filter((k) => k.startsWith("rx-link:")).map((k) => k.slice(8)).filter((n) => n !== "core"), inputs: new Map(used.filter((k) => !k.includes(":")).map((k) => [k, meta.inputs[k].bytesInOutput])) });
   };
   for (const f of found.features) await one(f.name, `export { start } from ${JSON.stringify("./" + rel(f.file))};`);
   for (let more = true; more;) { // a shared file or a part may need others
@@ -113,7 +113,7 @@ async function build() {
       checkWorker(name, Object.values(r.metafile.outputs)[0].inputs);
       const code = `__rxPut(${JSON.stringify(name)},${partCall(toFactory(r.outputFiles[0].text, name)).replace(/^export default /, "").replace(/;\n$/, "")});\n`, at = `w/${name.replace("/", "-")}.js`;
       out.set(at, code);
-      parts.set("worker " + name, { file: at, bytes: Buffer.byteLength(code), needs: [], inputs: [] });
+      parts.set("worker " + name, { file: at, bytes: Buffer.byteLength(code), needs: [], inputs: new Map() });
     }
   }
   if (workerParts.size) await background(); // again, now that every part is known

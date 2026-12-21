@@ -60,10 +60,12 @@ test("a family moves whole, whoever asks first and for whatever list; outfits go
   const a = await tab();
   await a.adopt(7, "fr", ["roxtra.friends.track"], 5); await a.adopt(7, "of", [], 5);
   assert.deepEqual([data["roxtra.friends.pins@7"], data["roxtra.friends.track@7"], data["roxtra.gameOutfits@9"], data["roxtra.gameOutfits@7"], data["rx.us.mig.of"]], [[1], [2], { a: 1 }, undefined, { to: 9, at: 5 }]);
-  // two years of playtime: more keys than one message may carry
-  const months = Array.from({ length: 24 }, (_, i) => `rx.pt.m.${i}`);
-  for (const k of months) data[k] = k;
+  // two years of playtime, in ONE write: split up, a browser that closes halfway leaves the rest for whoever signs in next
+  const months = Array.from({ length: 24 }, (_, i) => `rx.pt.m.${i}`), set = chrome.storage.local.set, writes = [];
+  for (const k of ["rx.pt.recent", "rx.pt.games", ...months]) data[k] = k;
+  chrome.storage.local.set = (v) => { writes.push(Object.keys(v).length); return set.call(chrome.storage.local, v); };
   await a.adopt(7, "pt", months, 5);
+  assert.deepEqual(writes, [27]);
   assert.ok(months.every((k) => data[`${k}@7`] === k && !(k in data)) && data["rx.us.mig.pt"]);
 });
 

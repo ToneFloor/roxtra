@@ -82,3 +82,17 @@ test("the worker takes only a page's payments: no payouts, bad ids or foreign se
   await W.send("rx-pay-settle", { uid: 11, id: U(5), end: "done" }); assert.equal((await jobs())[0].state, "sending", "another account can't close it");
   await later();
 });
+
+test("onPurchase: another tab hears of a purchase once, not of a refused one, and not after it ended", async () => {
+  const P = await load("features/catalog-buying/public.ts"), heard = [], undo = [];
+  P.onPurchase({ undo: (f) => undo.push(f) }, (uid) => heard.push(uid));
+  const { gate } = await tab(), c = await gate.check(HAT);
+  assert.equal((await gate.pay(c.order)).kind, "bought"); await later(20);
+  assert.deepEqual(heard, [10]);
+  R.buy = () => ({ json: { purchased: false, reason: "InsufficientFunds" } });
+  assert.equal((await gate.pay((await gate.check(HAT)).order)).kind, "refused"); await later(20);
+  assert.deepEqual(heard, [10], "a refusal is no purchase, and the first one is not told twice");
+  undo.forEach((f) => f()); R.buy = () => ({ json: { purchased: true, pending: false } });
+  await gate.pay((await gate.check(HAT)).order); await later(20);
+  assert.deepEqual(heard, [10]);
+});

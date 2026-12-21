@@ -48,6 +48,8 @@ export const permissions = (life: Life, gid: number, role: number): Promise<Perm
 export const auditPage = (life: Life, gid: number, type: string, cursor: string): Promise<Page> => readPage(life, `${GROUPS}/groups/${gid}/audit-log?limit=100&sortOrder=Desc${type ? `&actionType=${encodeURIComponent(type)}` : ""}`, cursor, { private: true, retry: false });
 /** null: this role may not see it. */
 export const groupRevenue = (life: Life, gid: number, period: "Day" | "Week" | "Month" | "Year"): Promise<Revenue | null> => orHidden(read(life, `${ECONOMY}/groups/${gid}/revenue/summary/${period.toLowerCase()}`, { private: true, maxAge: MINUTE, parse: (r) => { if (!isObj(r)) throw new Error("No revenue in the answer"); return parseRevenue(r); } }));
+/** The viewer's own totals: every kind of income and spending with its Robux. */
+export const myTotals = (life: Life, me: number, period: string): Promise<Record<string, unknown>> => read(life, `https://apis.roblox.com/transaction-records/v1/users/${me}/transaction-totals?timeFrame=${period}&transactionType=summary`, { private: true, maxAge: 2 * MINUTE, retry: false, parse: (r) => { if (!isObj(r)) throw new Error("No totals in the answer"); return r; } });
 /** One page of the community's transactions, as Roblox sends it. null: this role may not see them. */
 export const groupTransactions = (life: Life, gid: number, type: string, cursor: string): Promise<Page | null> => orHidden(readPage(life, `https://apis.roblox.com/transaction-records/v1/groups/${gid}/transactions?transactionType=${encodeURIComponent(type)}&limit=100&sortOrder=Desc`, cursor, { private: true, retry: false }));
 /** User id to ISO time, for the ones Roblox tells. */
@@ -72,6 +74,13 @@ export const publicGames = (life: Life, gid: number) => groupGames(life, gid, 2,
 export async function allGames(life: Life, gid: number, seen: (n: number) => void): Promise<{ all: Listed[]; hidden: Listed[]; capped: boolean }> {
   const [all, pub] = await Promise.all([groupGames(life, gid, 1, 20, seen), groupGames(life, gid, 2, 20)]);
   return { all: all.list, hidden: hiddenOnly(all.list, pub.list), capped: all.capped || pub.capped };
+}
+export type Owner = { readonly type: "user" | "group"; readonly id: number };
+/** Up to 200 experiences of an owner. The creator list has the private ones too; when Roblox refuses it, the public list. Any other problem is an error: "public only" would be a wrong answer. */
+export async function owned(life: Life, o: Owner): Promise<{ list: Listed[]; capped: boolean; publicOnly: boolean }> {
+  try { return { ...(await readAll(life, `https://develop.roblox.com/v1/${o.type === "user" ? "user" : `groups/${o.id}`}/universes?limit=50&sortOrder=Desc`, parseList, 4, { maxAge: 5 * MINUTE, private: true })), publicOnly: false }; }
+  catch (e) { const s = statusOf(e); if (s < 400 || s >= 500 || s === 429) throw e; }
+  return { ...(await readAll(life, `${GAMES}/v2/${o.type}s/${o.id}/games?accessFilter=2&limit=50&sortOrder=Asc`, parseList, 4, { maxAge: 5 * MINUTE })), publicOnly: true };
 }
 /** Players now, visits, favourites and votes. What Roblox did not give stays null. Icons are loaded apart, for the rows on screen. */
 export async function stats(life: Life, list: readonly Listed[], favorites = false): Promise<Game[]> {

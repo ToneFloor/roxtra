@@ -6,9 +6,9 @@ import { button, mount } from "../../../ui";
 import { collapse, disclosure, segments, swap } from "../../../ui/flow.shared";
 import { textField } from "../../../ui/forms.shared";
 import { select } from "../../../ui/float.shared";
-import { confirm } from "../../../ui/window.shared";
-import { checkOutfitName, createOutfitStep, onWorn, outfitPage, overwriteOutfitStep, send, setType, viewer, wornNow, type AvatarType, type OutfitRef } from "../api/avatar.shared";
+import { onWorn, outfitPage, setType, viewer, wornNow, type AvatarType, type OutfitRef } from "../api/avatar.shared";
 import { ApiError } from "../net";
+import { checkOutfitName, replaceOutfit, saveOutfit } from "../api/outfits.shared";
 import { assetIdsText } from "../look/text";
 import { copyText, VIEW_CSS } from "../view.shared";
 import { advanced, ADVANCED_CSS, reporter } from "./advanced.shared";
@@ -41,14 +41,13 @@ export const start: Start = (ctx) => {
     const name = textField({ label: "Outfit name", maxLength: 100, onInput: () => name.set({ error: null }), onSubmit: () => submit() });
     const go = button({ label: "Save", size: "s", onPress: () => submit() });
     const submit = () => {
-      const text = name.input.value.trim(), wrong = checkOutfitName(text), me = viewer();
+      const wrong = checkOutfitName(name.input.value);
       if (wrong) { name.set({ error: wrong }); name.input.focus(); return; }
-      if (!me) { say(LOGIN, "bad"); return; }
       void run(async () => {
         go.set({ busy: true });
-        const r = await send(ctx, me, async () => createOutfitStep(text, await wornNow(ctx))).finally(() => go.set({ busy: false }));
-        if (r.state === "done") { closeForm(); say(`Saved "${text}". Open Avatars again to see it.`, "good"); }
-        else say(r.state === "unknown" ? "Roblox did not answer, so the outfit may be saved. Look in Avatars before you try again." : r.why, "bad");
+        const r = await saveOutfit(ctx, name.input.value).finally(() => go.set({ busy: false }));
+        if (r.ok) closeForm();
+        say(r.text, r.ok ? "good" : "bad");
       });
     };
     openForm(name.el, h("div", { class: "row" }, go.el, cancel()));
@@ -70,10 +69,10 @@ export const start: Start = (ctx) => {
     let picked: OutfitRef | undefined;
     const pick = select({ label: "Outfit", value: "", choices: [{ value: "", label: "Pick one" }, ...all.map((o) => ({ value: String(o.id), label: o.name }))], onChange: (v) => { picked = all.find((o) => String(o.id) === v); go.set({ disabled: !picked }); } });
     const go = button({ label: "Replace it", size: "s", disabled: true, onPress: () => { const o = picked; if (o) void run(async () => {
-      if (!await confirm({ title: `Replace "${o.name}"?`, body: "What you wear now takes its place. What was saved in this outfit is gone.", confirm: "Replace", danger: true })) return;
       go.set({ busy: true });
-      const r = await send(ctx, me, async () => overwriteOutfitStep(o.id, o.name, await wornNow(ctx))).finally(() => go.set({ busy: false }));
-      if (r.state === "done") { closeForm(); say(`"${o.name}" is now what you wear.`, "good"); } else say(r.why, "bad");
+      const r = await replaceOutfit(ctx, o).finally(() => go.set({ busy: false }));
+      if (r.ok) closeForm();
+      say(r.text, r.ok ? "good" : "bad");
     }); } });
     openForm(pick.el, h("div", { class: "row" }, go.el, cancel()));
     if (missing) say("Not all of your outfits could be loaded.", "bad");
