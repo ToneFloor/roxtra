@@ -186,6 +186,8 @@ const lazy = {
   "content/psconfirm-ui": "src/content/psConfirm.ts", // confirm before a private server link launches (pages/game.ts, only when core.ts held one back)
   "content/messages-ui": "src/content/messages.ts", // clean messages view on /my/messages, imported by pages/misc.ts while messages.view is on
   "content/profilemore-ui": "src/content/profileMore.ts", // social links, Follows you, ID verification, community roles on profiles (RoValra ports), imported by pages/profile.ts
+  "content/avatarplus-ui": "src/content/avatarPlus.ts", // sticky preview, grid search/filters, R6 warning on Roblox's own editor (RoValra ports), imported by pages/avatar.ts
+  "content/profileplaytime-ui": "src/content/profilePlaytime.ts", // your tracked playtime on your own profile (RoValra port), imported by pages/profile.ts
   "content/gametools-ui": "src/content/gameTools.ts", // ALT text, free badge quota, server restart/shutdown on game pages (RoValra ports), imported by pages/game.ts
   "content/privateserver-ui": "src/content/privateServer.ts", // private server overview on /private-server/configure, imported by pages/misc.ts while servers.privatePage is on
 };

@@ -87,6 +87,9 @@ function classic(s: Settings): void {
     document.addEventListener("click", (e) => { if ((e.target as Element).closest?.(UL)) { requestAnimationFrame(fitMenus); setTimeout(fitMenus, 120); } }, { capture: true, passive: true });
   }
 
+  // sticky preview, search / filters over Roblox's grid, R6 warning (RoValra ports, avatarPlus.ts)
+  if (s["avatar.stickyPreview"] || s["avatar.gridSearch"] || s["avatar.r6NoWarn"]) void (import(/* @vite-ignore */ chrome.runtime.getURL("content/avatarplus-ui.js")) as Promise<unknown>).catch(() => undefined);
+
   // ── lazy modules, each only once its kind of card exists (checked on idle and after clicks/scrolls, never by an observer):
   //    Roblox Plus prices (a priced card), outfits with deleted items (an outfit card) ──
   const lazy: [string, string][] = [];

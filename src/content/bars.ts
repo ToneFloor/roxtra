@@ -10,6 +10,7 @@ import { h, injectStyle, waitFor } from "../shared/dom";
 import { loadSettings, saveSiteSettings, siteSaveError, watchSettings, type Settings } from "../shared/settingsCore";
 import { rbx } from "../shared/api";
 import { metaViewerId } from "../shared/session";
+import { webClientLink } from "./webClientLink";
 import { ageLabel, listCss, menuShown, ownsMenuButton, sidebarCss, voiceBan, voiceBanText, voiceBanTitle, type BarOpts } from "../shared/bars";
 
 const MENU_UL = "#left-navigation-container nav>ul";
@@ -172,6 +173,7 @@ function apply(next: Settings): void {
   const ready = () => {
     void decorateMenu();
     void placeAge();
+    webClientLink(on("bar.webClient"));
     startLists();
     syncButton();
     if (o.toggle && !menuButton()) void waitFor(MENU_BTN, 15000).then(syncButton);

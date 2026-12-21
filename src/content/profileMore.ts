@@ -3,10 +3,12 @@
 //   profile.socialLinks    - the player's social links (Roblox's own profile-platform About component) under the bio / "more" button
 //   profile.followsYou     - a "Follows you" chip after the @username (one following-exists read, logged in, never on your own profile)
 //   profile.idVerified     - "ID verified" / "Not ID verified" in Roblox's About dialog (one talent read, only when the dialog opens)
+//   profile.ageChecked     - "Age checked" / "No age check found" in About (two is-owned reads on Roblox's age-check reward items)
 //   profile.communityRoles - the player's role under each community tile on their profile (one groups/roles read, shared with profileextras)
 // Adapted from RoValra (GPL-3.0) src/content/features/profile/socialLinks.js@4c2206d, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Adapted from RoValra (GPL-3.0) src/content/features/profile/header/followsYou.js@4c2206d, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Adapted from RoValra (GPL-3.0) src/content/features/profile/header/idVerificationBadge.js@4c2206d, https://github.com/NotValra/RoValra. Modified for Roxtra.
+// Adapted from RoValra (GPL-3.0) src/content/features/profile/header/ageVerificationBadge.js@4c2206d, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Adapted from RoValra (GPL-3.0) src/content/features/profile/grouprole.js@4c2206d, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Differences: no XHR interception (one profile-platform read of our own instead of RoValra's page-world hook), no RoValra art (Roblox's
 // own icon font and utility classes), no join dates (Roblox does not publish them), React re-renders are healed for 20 s only.
@@ -14,6 +16,7 @@ import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor, watchList } from "../shared/dom";
 import { rbx } from "../shared/api";
 import { viewerId } from "../shared/session";
+import { AGE_CHECK_ITEMS, ageChecked } from "../shared/rovalraAvcr";
 import { communityIdFromHref, parseFollowsYou, parseSocialLinks, parseVerification, roleNames, type SocialLink } from "../shared/profileMore";
 
 const MORE = ".profile-platform-container .more-btn";
@@ -100,6 +103,21 @@ function idVerification() {
   }, true);
 }
 
+function ageCheck() {
+  let answer: Promise<boolean | null> | undefined;
+  document.addEventListener("click", async (e) => {
+    if (!(e.target as Element | null)?.closest?.(MORE)) return;
+    answer ??= Promise.all(AGE_CHECK_ITEMS.map((id) => rbx<unknown>(`https://inventory.roblox.com/v1/users/${uid}/items/0/${id}/is-owned`, { ttl: 600_000, retry429: false })
+      .catch(() => null))).then(ageChecked);
+    const [head, v] = await Promise.all([waitFor(DIALOG_HEAD, 5000), answer]);
+    const host = head?.parentElement?.parentElement;
+    if (v == null || !host?.isConnected || document.getElementById("rx-age-check")) return;
+    host.append(h("div", { id: "rx-age-check", class: "gap-small flex flex-col" },
+      h("h3", { class: "group-description-dialog-body-header text-heading-small block", style: { margin: "0" } }, "Age check"),
+      h("div", { class: "text-body-medium", title: v ? "This player owns Roblox's age check reward" : "They may have removed the reward item, so this can be wrong" }, v ? "Age checked" : "No age check found")));
+  }, true);
+}
+
 async function communityRoles() {
   const first = await waitFor(TILE, 15_000);
   if (!first) return;
@@ -128,6 +146,7 @@ async function main() {
   if (s["profile.socialLinks"] && me != null) void socialLinks();
   if (s["profile.followsYou"] && other) void followsYou();
   if (s["profile.idVerified"] && me != null) idVerification();
+  if (s["profile.ageChecked"] && me != null) ageCheck();
   if (s["profile.communityRoles"]) void communityRoles();
 }
 

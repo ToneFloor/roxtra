@@ -9,6 +9,7 @@ import { assetFileMessage } from "../shared/assetfile";
 import { primaryLabel, fileKind } from "../shared/assetkind";
 import { primaryDownload, refsOfAsset, saveAsset } from "../shared/itemfile";
 import { loadSettings } from "../shared/settingsCore";
+import "./creatorHub"; // Creator Hub extras (RoValra ports)
 
 const CSS = `
 .rx-cs{display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0;font:600 14px/1.2 "Builder Sans","Gotham SSm",system-ui,sans-serif}
