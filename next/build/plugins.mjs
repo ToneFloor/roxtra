@@ -70,8 +70,8 @@ export const linkPlugin = (exportsOf, lookup, self = null, onPart = null) => ({ 
     const r = await b.resolve(a.path, { resolveDir: a.resolveDir, importer: a.importer, kind: a.kind, pluginData: { ...a.pluginData, link: true } });
     if (r.errors.length) return r;
     if (a.kind === "dynamic-import" && onPart) {
-      const part = partName(r.path);
-      if (!part) return { errors: [{ text: `import() is for files of an area, not ${rel(r.path)}` }] };
+      const part = sharedName(r.path) ?? partName(r.path); // a shared file loaded this way is the same one everybody else has
+      if (!part || part === "core") return { errors: [{ text: `import() is for files of an area, not ${rel(r.path)}` }] };
       onPart(part, r.path);
       return { path: "rx-part:" + part, external: true };
     }

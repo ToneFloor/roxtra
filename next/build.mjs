@@ -43,6 +43,12 @@ async function build() {
     })());
     return names.get(name);
   };
+  // an area's public.ts may be imported from anywhere, so importing it must do nothing
+  await Promise.all(found.shared.filter((f) => path.basename(f) === "public.ts").map(async (f) => {
+    const r = await esbuild.build({ ...base, stdin: { contents: `import ${JSON.stringify("./" + rel(f))};`, resolveDir: SRC, loader: "ts" }, format: "esm", outdir: "x", plugins: [tablesPlugin(tables), rulesPlugin, linkPlugin(exportsOf, "$", sharedName(f), () => {})] });
+    const left = r.outputFiles[0]?.text.trim();
+    if (left) throw new Error(`${rel(f)} runs code when it is imported: ${left.slice(0, 120)}. Move it into a function, or mark a call without effects with /* @__PURE__ */`);
+  }));
   const parts = new Map(); // name -> { needs: direct shared files, bytes, inputs }
   const lazy = new Map(), hear = (list) => (name, file) => { // import("./x"): loaded when it is asked for
     if (list.has(name) && list.get(name) !== file) throw new Error(`Two files are called ${name}: ${rel(file)} and ${rel(list.get(name))}`);
