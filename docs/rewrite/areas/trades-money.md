@@ -528,3 +528,62 @@ Nothing is dropped except duplicates.
 2. Does Roblox shorten Robux amounts on the trade page? It decides how often problem 2 happened. The fix is the same.
 3. Is the Plus price rounded down by Roblox? If it rounds up, our line promises R$ 1 too little.
 4. Are the byte targets reachable once core and ui are counted? Unknown until both exist.
+
+## 10. Status (phase 2)
+
+**Built: 41 of 41.** Section 1 has 48 lines. Lines 41 to 47 (Home) moved to `home-friends` by plan decision 17. Nothing has been seen in a browser yet.
+
+The lead's three requests are in: the bonus-banner switch, the price chart and value card through `public.ts` (`loadChart`, `valueCard`), and declines through the kit's `confirm`. No code here sends, accepts or counters a trade.
+
+### Differs from the plan above
+
+- One public file, `public.ts`. The files in sections 5 and 8 are the plan; some names differ in the code.
+- Balance and amount tips are one feature (`page/top`). Limiteds and Game completion are one feature (`page/end`). This keeps each page inside its budget.
+- The Plus line needs the item's details. Without them it shows no line.
+- A partial game scan is shown, but never saved as complete.
+- Clear archive clears every account on this device, after a confirm.
+- Best items sit in a sideways shelf: 24 on the profile, 12 in the panel.
+
+### Old checks that changed, on purpose
+
+- `trade`: a trade with only unscorable items says "Not enough sales data", not "Low Risk".
+- `itemvalue`: 999,949 and 999,999 print "999K", not "1M". The minus sign is "-".
+- `inventory`: a full archive refuses the new item. It used to drop the oldest one.
+- `rolimons-worker`: a stored table is answered at once and refreshed behind it.
+
+### Private parts, for streamer mode
+
+- `robux`: own balance, own totals and amounts, own Limiteds totals.
+- `trades`: the insights panel.
+
+### Needs from core
+
+- `content/core.js` is about 5 bytes under its 17,408 limit. So `page/top` names its pages, "other" included, instead of `"*"`. The bytes per page are the same. It does not run on create.roblox.com.
+- Page rows repeat their `pages` array. Dropping it would save about 200 bytes or more per page.
+
+### Needs from ui
+
+None open.
+
+### Size, last Cloud build, in KB
+
+- Page start (new / limit / 0.8.0): trades 21.4 / 57.1 / 114.3. Transactions 21.3 / 41.4 / 82.8. Inventory 21.3 / 24.4 / 48.9. Item 42.7 / 73.1 / 146.2. Profile 62.2 / 65.8 / 131.7. Other 21.0 / 21.3 / 42.6.
+- **Close to the limit:** other (0.3), inventory (3.1), profile (3.6), and `core.js` (5 bytes).
+- **Not counted at page start:** parts loaded near the screen or on hover. On `/trades` the native layer adds about 13.9, its store 11.3 and the card 5.5, plus kit parts. Every page also loads `page/top`, 3.0.
+- Shared code copied into several parts: the Rolimons table (4.6), Plus maths (3.5), trade sums (3.3), currency (3.1). A `.shared` name would load each once, at the price of one more request.
+
+### Browser checks to run on the owner's PC
+
+New, syntax-checked only, never run:
+`node next/build.mjs --test`, then `RX_OUT=dist-next-test node next/test/trades-money/<name>.browser.mjs` for `trades`, `money`, `inventory`, `profile-end`, `transactions`, `value`.
+
+Old, same way with `test/e2e-<name>.mjs`: `trades`, `trades-native`, `transactions`, `pending`, `revenueload`, `inventory`, `limiteds`, `itemvalue`, `navbal`, `plus`, `robuxconv`, `completion`. They need changes first:
+- Panels are dialogs in a shadow root, and ids changed. The result card is in a shadow root too.
+- The trades stub must also answer `apis.roblox.com/marketplace-sales/v1/item/{cid}/resale-data`.
+- Each decline makes one more trade read. The checks on declines sent stay the same.
+
+### Doubts
+
+- Bonus-banner selectors, `#header` and `.profile-content` were never seen live in this phase.
+- Whether Roblox rounds Plus prices down is undocumented.
+- The new browser checks may need small fixes at their first run.
