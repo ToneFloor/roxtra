@@ -20,6 +20,8 @@ const PANES: readonly { id: string; label: string; on?: SettingId; load(): Promi
   { id: "body", label: "Body", on: "avatar.bodyAdvanced", load: () => import("./pane-body") },
   { id: "emotes", label: "Emotes", on: "avatar.emotes", load: () => import("./pane-emotes") },
   { id: "thumb", label: "Thumbnail", load: () => import("./pane-thumb") },
+  { id: "rotator", label: "Outfit rotator", on: "avatar.rotator", load: () => import("./pane-rotator") },
+  { id: "games", label: "Game outfits", on: "avatar.outfitPerGame", load: () => import("./pane-games") },
 ];
 const CSS = `${VIEW_CSS}
 .top{display:flex;align-items:center;gap:var(--rx-s2);margin:var(--rx-s4) 0 var(--rx-s2)}.top h2{flex:1;margin:0}
