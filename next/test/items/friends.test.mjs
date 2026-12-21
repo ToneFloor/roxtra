@@ -33,12 +33,11 @@ assert.equal(Object.keys(JSON.parse(big).v).length, 40, "capped, oldest dropped"
 const never = new AbortController().signal, item = { type: "Asset", id: 5 };
 const people = (n) => ({ data: Array.from({ length: n }, (_, i) => ({ id: i + 1, name: "n" + (i + 1), displayName: "" })) });
 /** `answer(friend)`: true, false, or a status that fails. */
-function world(friends, answer, users) {
+function world(friends, answer) {
   const kept = {}, asked = [];
   Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: { getItem: (k) => kept[k] ?? null, setItem: (k, v) => { kept[k] = v; } } });
   const ask = async (url, o) => {
     if (url.startsWith("https://friends.")) return o.parse(friends);
-    if (url.startsWith("https://users.")) { if (!users) throw { status: 500 }; return o.parse(users(o.body.userIds)); }
     const id = Number(/users\/(\d+)\//.exec(url)[1]); asked.push(id);
     const a = answer(id);
     if (typeof a === "number") throw { status: a };
@@ -46,35 +45,37 @@ function world(friends, answer, users) {
   };
   return { kept, asked, ask };
 }
+const own = (ask, uid, it, name = async () => null) => m.friendsOwn(ask, uid, it, never, name);
 test("a rate limit stops the asking and is not kept", async () => { // breaks when the loop goes on after a 429, or the half answer is cached
   const w = world(people(143), (id) => (id === 10 ? 429 : id === 3));
-  const r = await m.friendsOwn(w.ask, 10, item, never);
+  const r = await own(w.ask, 10, item);
   assert.equal(w.asked.length, 16, "the second eight were on their way, the third never left");
   assert.equal(r.stopped, true); assert.deepEqual(r.owners, [{ id: 3, name: "n3" }]); assert.deepEqual(w.kept, {});
 });
 test("no friends is an answer, not a failure", async () => { // 0.8.0 said "Could not check"
-  assert.equal((await m.friendsOwn(world({ data: [] }, () => true).ask, 10, item, never)).total, 0);
-  await assert.rejects(m.friendsOwn(world({ errors: [] }, () => true).ask, 10, item, never), "an answer we can't read is one");
+  assert.equal((await own(world({ data: [] }, () => true).ask, 10, item)).total, 0);
+  await assert.rejects(own(world({ errors: [] }, () => true).ask, 10, item), "an answer we can't read is one");
 });
 test("100 at most; private ones are counted apart; the answer is kept", async () => {
-  const w = world(people(143), (id) => (id <= 3 ? 403 : id === 9)), r = await m.friendsOwn(w.ask, 10, item, never);
+  const w = world(people(143), (id) => (id <= 3 ? 403 : id === 9)), r = await own(w.ask, 10, item);
   assert.equal(w.asked.length, 100);
   assert.equal(m.friendsNote(r), "Asked 100 of your 143 friends. 3 have a private inventory.");
   assert.deepEqual(m.cachedFriends(10, item), r); assert.equal(m.cachedFriends(11, item), null);
 });
 test("friends who did not answer are not called private, and nobody answering is a failure", async () => { // breaks when an error counts as "does not own it"
-  const w = world(people(8), (id) => (id === 1 ? 500 : false)), r = await m.friendsOwn(w.ask, 10, item, never);
+  const w = world(people(8), (id) => (id === 1 ? 500 : false)), r = await own(w.ask, 10, item);
   assert.equal(m.friendsNote(r), "1 did not answer."); assert.deepEqual(w.kept, {});
-  await assert.rejects(m.friendsOwn(world(people(8), () => 500).ask, 10, item, never));
-  await assert.rejects(m.friendsOwn(world(people(8), () => "no").ask, 10, item, never), "text is not a no");
+  await assert.rejects(own(world(people(8), () => 500).ask, 10, item));
+  await assert.rejects(own(world(people(8), () => "no").ask, 10, item), "text is not a no");
 });
 test("names Roblox left out of the list are looked up, for the three we show", async () => {
   const bare = { data: people(8).data.map((f) => ({ id: f.id, name: "" })) };
-  let ids; const w = world(bare, () => true, (u) => { ids = u; return { data: u.map((id) => ({ id, name: "real" + id })) }; });
-  assert.equal(m.ownerNames(await m.friendsOwn(w.ask, 10, item, never)), "real1, real2, real3 and 5 more."); assert.deepEqual(ids, [1, 2, 3]);
-  const broken = world(bare, () => true); assert.equal(m.ownerNames(await m.friendsOwn(broken.ask, 10, item, never)), "a friend, a friend, a friend and 5 more."); assert.deepEqual(broken.kept, {});
+  const ids = [], w = world(bare, () => true);
+  assert.equal(m.ownerNames(await own(w.ask, 10, item, async (id) => { ids.push(id); return "real" + id; })), "real1, real2, real3 and 5 more."); assert.deepEqual(ids, [1, 2, 3]);
+  const broken = world(bare, () => true); // breaks when a list with missing names is kept for ten minutes
+  assert.equal(m.ownerNames(await own(broken.ask, 10, item, async (id) => { if (id === 2) throw new Error("no answer"); return id === 1 ? "real1" : null; })), "real1, a friend, a friend and 5 more."); assert.deepEqual(broken.kept, {});
 });
 test("leaving the page stops it", async () => {
   const stop = new AbortController(), w = world(people(100), () => { stop.abort(); return false; });
-  await assert.rejects(m.friendsOwn(w.ask, 10, item, stop.signal), { name: "AbortError" }); assert.equal(w.asked.length, 8);
+  await assert.rejects(m.friendsOwn(w.ask, 10, item, stop.signal, async () => null), { name: "AbortError" }); assert.equal(w.asked.length, 8);
 });

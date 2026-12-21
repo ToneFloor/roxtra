@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { load } from "../kit.mjs";
-const m = { ...await load("features/items/parse.ts"), ...await load("features/items/recent.ts"), ...await load("features/items/files/kind.ts") };
+const m = { ...await load("features/items/parse.shared.ts"), ...await load("features/items/recent.ts"), ...await load("features/items/files/kind.ts") };
 
 // path parsing
 assert.deepEqual(m.parseItemPath("/catalog/1028606/Red-Baseball-Cap"), { id: 1028606, type: "Asset" });

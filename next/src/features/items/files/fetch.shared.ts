@@ -59,7 +59,7 @@ let last: { key: string; bytes: Promise<Uint8Array>; signal: AbortSignal } | nul
 export function fileBytes({ ask, signal }: Pick<From, "ask" | "signal">, id: number, version = 0): Promise<Uint8Array> {
   const key = `${id}/${version}`;
   if (last?.key === key && !last.signal.aborted) return last.bytes;
-  const bytes = ask(`https://assetdelivery.roblox.com/v2/assetId/${id}${version ? `/version/${version}` : ""}`, { parse: fileAddress, private: true, ttl: 60_000, retry: false })
+  const bytes = ask(`https://assetdelivery.roblox.com/v2/assetId/${id}${version ? `/version/${version}` : ""}`, { parse: fileAddress, private: true, maxAge: 60_000, retry: false })
     .catch((e: unknown) => { signal.throwIfAborted(); const s = statusOf(e); throw e instanceof AssetFileError ? e : new AssetFileError(s === 401 ? "login" : s === 403 ? "denied" : s === 404 ? "missing" : "network", String(e)); })
     .then((url) => download(url, signal));
   const mine = last = { key, bytes, signal };
