@@ -14,8 +14,8 @@ const UPSELLS = "#verificationUpsell-container,#phoneVerificationUpsell-containe
   "[class*=phoneUpsell i],[data-testid*=phone-upsell i],#desktop-app-banner,.desktop-app-banner,[id*=app-banner i],[class*=app-banner i],[data-testid*=desktop-app-banner i]";
 /** The campaign picture under Gift Cards. Its link is the only one in the menu with nothing but the class "flex" (2026-12-17). */
 const PROMO = "#left-navigation-container li>a[class=flex],#left-navigation-container li>a>img.width-full.radius-medium";
-/** Roblox Plus: the whole row, so no gap stays. The menu has about 15 rows, which makes a :has() on them cheap. */
-const PLUS = "#left-navigation-container nav>ul>li:has(>a[href$='/plus'])";
+/** Roblox Plus: the link at once, its row (and the gap) through the tag from nav/plus.feature.ts. */
+const PLUS = `#left-navigation-container nav>ul>li>a[href$="/plus"],#left-navigation-container nav>ul>li[data-rx-plus]`;
 
 // Adapted from RoValra (GPL-3.0) @4c2206d, https://github.com/NotValra/RoValra: hidePlayInBrowser.scss, hide_ignore_all_requests.scss,
 // hideFriendRequestCount.scss, hideMessageCount.scss, removeDownloadButton.js, hideAddFriendsButton.js. Modified for ROXTRA.
