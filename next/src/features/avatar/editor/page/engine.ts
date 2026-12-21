@@ -2,8 +2,8 @@
 // @18a7c4fd2a3d488bf4a74b5d459524be23a7d416, https://github.com/steinann/RoAvatar. Modified for Roxtra.
 // The only file that touches the 3D engine (roavatar-renderer with its own three.js). Everything else hands it a look and gets a canvas. It draws only
 // while something moves: after 20 quiet seconds, in a hidden tab and with reduced motion it stands still.
-import { API, Asset, AttachmentWrapper, Authentication, CFrame, FindFirstMatchingAttachment, FLAGS, generateOutfitThumbnail, getCameraCFrameForAvatarCustomized, getCameraCFrameForHeadshotCustomized, getCameraCFrameForHeadshotNonCustomized,
-  getThumbnailCameraCFrame, HumanoidDescriptionWrapper, lerpCFrame, lerpVec3, LocalOutfit, multiply, normalize, dot, Outfit, OutfitModel, OutfitRenderer, RBXRenderer, specialClamp, Vector3 as Vec, type AnimatorWrapper, type BasePartWrapper, type Instance } from "roavatar-renderer";
+import { AllHeadShapes, API, Asset, AttachmentWrapper, Authentication, CFrame, FindFirstMatchingAttachment, FLAGS, FullBodyColors, generateOutfitThumbnail, getCameraCFrameForAvatarCustomized, getCameraCFrameForHeadshotCustomized, getCameraCFrameForHeadshotNonCustomized,
+  getThumbnailCameraCFrame, HumanoidDescriptionWrapper, lerpCFrame, lerpVec3, LocalOutfit, multiply, normalize, dot, Outfit, OutfitModel, OutfitRenderer, RBXRenderer, RegularBodyColors, specialClamp, Vector3 as Vec, type AnimatorWrapper, type BasePartWrapper, type Instance } from "roavatar-renderer";
 import { Color, Matrix4, Quaternion, Vector3 } from "three";
 import { isStill } from "../../../../ui";
 import { readOutfitLook } from "../../look/read";
@@ -17,11 +17,14 @@ export type Options = { effects: boolean; muted: boolean; exact: boolean; dark: 
 export type Pose = { kind: "head" | "body"; old: boolean; fov: number; turn: number; distance: number };
 export type LocalJson = { name: string; id: number; creator?: number; date: number; image?: string; buffer: string; bg?: number };
 export type Place = { x: number; y: number };
+/** One moment of an animation: Roblox's own pictures are taken at one. */
+export type Moment = { seconds?: number; keyframe?: number };
 /** Where the handles go on screen: the middle, and the end of each arrow. */
-export type Handles = { origin: Place; X: Place; Y: Place; Z: Place; ring(axis: "X" | "Y" | "Z"): Place[]; /** Pixels for one stud at that depth. */ stud: number };
+export type Handles = { origin: Place; X: Place; Y: Place; Z: Place; ring(axis: "X" | "Y" | "Z"): Place[]; /** How far the ends are from the middle, in studs. */ long: number };
 export type Studio = { fov: number; sun: { color: string; power: number }; moon: { color: string; power: number }; ambient: boolean; shadow: boolean; clear: boolean; back: string };
 export type Said = { state: "loading" | "ready" | "error"; text?: string };
 
+export const SKIN = RegularBodyColors, ALL_COLORS = FullBodyColors, HEAD_SHAPES = AllHeadShapes;
 const QUIET_MS = 20_000, GRAVITY = 196.2, JUMP = 50, LOOK_S = 10, LOOK_IN = 0.08, FOV = 70;
 export const SUN = 3.5342917352885173, MOON = 0.3, BACK = { dark: "#2b2d33", light: "#f2f2f3" };
 const file = (path: string) => chrome.runtime.getURL(`avatar/${path}`);
@@ -80,7 +83,7 @@ export async function startEngine(box: HTMLElement, o: Options, say: (s: Said) =
   box.append(holder);
 
   // ── the figure ──
-  let doc: Doc | null = null, fresh = false, main = "idle", held = false, speed = 1, outfit: OutfitRenderer | null = null;
+  let doc: Doc | null = null, fresh = false, main = "idle", held = false, frozen: Moment | null = null, outfit: OutfitRenderer | null = null;
   const rig = (): Instance | undefined => outfit?.currentRig, root = () => rig()?.FindFirstChild("HumanoidRootPart"), animator = (): AnimatorWrapper | undefined => outfit?.animatorW;
   const apply = () => {
     fresh = false;
@@ -161,8 +164,7 @@ export async function startEngine(box: HTMLElement, o: Options, say: (s: Said) =
     if (fresh) apply();
     fit();
     fly(dt);
-    const moving = !held && speed > 0;
-    outfit?.animateOnce(moving ? dt * speed : 0);
+    outfit?.animateOnce(held ? 0 : dt, frozen?.seconds, frozen?.keyframe);
     if (outfit) { outfit.backgroundRenderer.cameraAffectsRotation = !!pose || !!studio; outfit.backgroundRenderer.cameraAffectsTransparency = !pose && !studio; }
     const gliding = moveCamera(now), r = rig();
     if (r && (lookAt || stare)) {
@@ -210,9 +212,9 @@ export async function startEngine(box: HTMLElement, o: Options, say: (s: Said) =
     for (const c of handle.GetChildren()) if (c.className === "Attachment") { const on = FindFirstMatchingAttachment(c.Prop("Name") as string, r); if (on) { cf.Orientation = new AttachmentWrapper(on).getWorldCFrame().Orientation; break; } }
     const pos = new Vector3(), turn = new Quaternion(), s = new Vector3();
     (cf.getTHREEMatrix() as unknown as Matrix4).decompose(pos, turn, s);
-    const at = (x: number, y: number, z: number) => toScreen(new Vector3(x, y, z).multiplyScalar(long).applyQuaternion(turn).add(pos)), side = new Vector3(1, 0, 0).applyQuaternion(scene.camera.quaternion).add(pos), o0 = toScreen(pos), o1 = toScreen(side);
+    const at = (x: number, y: number, z: number) => toScreen(new Vector3(x, y, z).multiplyScalar(long).applyQuaternion(turn).add(pos));
     // Roblox counts X and Z the other way round
-    return { origin: o0, X: at(-1, 0, 0), Y: at(0, 1, 0), Z: at(0, 0, -1), stud: Math.hypot(o1.x - o0.x, o1.y - o0.y),
+    return { origin: toScreen(pos), X: at(-1, 0, 0), Y: at(0, 1, 0), Z: at(0, 0, -1), long,
       ring: (axis) => Array.from({ length: 33 }, (_, i) => { const a = i / 32 * Math.PI * 2, c = Math.cos(a), d = Math.sin(a); return axis === "X" ? at(0, d, c) : axis === "Y" ? at(c, 0, d) : at(c, d, 0); }) };
   }
 
@@ -243,7 +245,7 @@ export async function startEngine(box: HTMLElement, o: Options, say: (s: Said) =
   attend();
   const engine = {
     show(d: Doc): void { doc = d; fresh = true; attend(); },
-    play(name: string): void { main = name; held = false; void outfit?.setMainAnimation(name); attend(); },
+    play(name: string): void { main = name; held = false; frozen = null; void outfit?.setMainAnimation(name); attend(); },
     get playing() { return main; },
     /** Animations this body really has. */
     has: (name: string): boolean => !!outfit?.hasAnimationSetAnimation(name),
@@ -256,12 +258,17 @@ export async function startEngine(box: HTMLElement, o: Options, say: (s: Said) =
     studio: setStudio,
     stare(on: boolean): void { stare = on ? cameraAt() : null; wake(); },
     aim(which: "sun" | "moon", here: boolean): void { const l = which === "sun" ? scene.directionalLight : scene.directionalLight2, p = here ? new Vector3(0, 0, 15).applyQuaternion(scene.camera.quaternion).toArray() : which === "sun" ? DEFAULTS.SUN : DEFAULTS.MOON; l?.position.set(...p); wake(); },
-    hold(on: boolean): void { held = on; attend(); }, get held() { return held; },
+    hold(on: boolean): void { held = on; if (!on) frozen = null; attend(); }, get held() { return held; },
     /** 0 to 1 through the animation that plays. */
     time: (): number => { const t = track(); return t?.length ? Math.min(1, t.timePosition / t.length) : 0; },
-    seek(v: number): void { const t = track(); if (t) t.setTime(Math.max(0, v * t.length - 0.001)); held = true; wake(); },
-    /** Stand as in Roblox's own picture: `keyframe` counts from 0, `seconds` wins when given. */
-    freeze(seconds: number | null, keyframe: number | null): void { held = true; outfit?.animateOnce(0, seconds ?? undefined, keyframe ?? undefined); wake(); },
+    seek(v: number): void { const t = track(); if (t) t.setTime(Math.max(0, v * t.length - 0.001)); held = true; frozen = null; wake(); },
+    freeze(at: Moment): void { held = true; frozen = at; wake(); },
+    /** The moment of an emote its maker chose for pictures. */
+    async moment(id: number): Promise<Moment> {
+      const r = await API.Asset.GetRBX(`rbxassetid://${id}`), a = r instanceof Response ? undefined : r.generateTree().FindFirstChildOfClass("Animation"), num = (n: string) => { const v = a?.FindFirstChild(n)?.PropOrDefault("Value", 0); return typeof v === "number" ? v : undefined; };
+      const keyframe = num("ThumbnailKeyframe");
+      return keyframe !== undefined ? { keyframe } : { seconds: num("ThumbnailTime") ?? -1 };
+    },
     async shot(size: number, type: "png" | "jpeg" | "webp"): Promise<Blob> {
       const n = o.effects ? size / 2 : size, ratio = RBXRenderer.renderer!.getPixelRatio();
       stopped = true; cancelAnimationFrame(asked); asked = 0;

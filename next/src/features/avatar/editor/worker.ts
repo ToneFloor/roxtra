@@ -1,7 +1,8 @@
 // The worker's side of the full editor: it sends what the framed page may ask, and nothing for anyone else.
 import { answer, ApiError, raw, readSettings, write, type WorkerModule } from "../../../core/worker";
 import { mayRead, mayWrite } from "./allow";
-import { ask, closed, opened, PAGE, put } from "./messages";
+import { ask, put } from "./messages";
+import { closed, opened, PAGE } from "./open";
 
 type Sender = chrome.runtime.MessageSender;
 type Open = { token: string; doc?: string };

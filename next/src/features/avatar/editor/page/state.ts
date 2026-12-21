@@ -42,21 +42,32 @@ export function rebase(base: Doc, mine: Doc, now: Doc): { doc: Doc; clash: strin
   return { clash, doc: { bg: part("UpdateBackground", "Background", (d) => d.bg), look: { assets, colors: part("UpdateBodyColors", "Body colours", (d) => d.look.colors), type: part("UpdateAvatarType", "R6 or R15", (d) => d.look.type), scales: part("UpdateScales", "Body size", (d) => d.look.scales) } } };
 }
 
+/** The user said "use mine": where both sides put on a thing of which there is only one, theirs goes. */
+export function mineFirst(mine: Doc, merged: Doc): Doc {
+  const own = new Set(mine.look.assets.map((a) => a.id)), all = merged.look.assets;
+  return { ...merged, look: { ...merged.look, assets: all.filter((a) => own.has(a.id) || !ONE.includes(a.assetType.id) || !all.some((o) => o !== a && own.has(o.id) && o.assetType.id === a.assetType.id)) } };
+}
+
 export type Store = ReturnType<typeof makeStore>;
 export function makeStore(start: Doc) {
   let doc = start, saved = start, past: Doc[] = [], future: Doc[] = [], held: Doc | null = null;
   const seers = new Set<(d: Doc, why: Why) => void>(), tell = (why: Why) => { for (const f of [...seers]) f(doc, why); };
   type Why = "edit" | "live" | "undo" | "saved";
+  let ready = false;
   return {
+    /** The avatar has been read. Before that nothing can be changed. */
+    get ready() { return ready; },
+    /** Start again from what Roblox has. */
+    reset(d: Doc) { ready = true; doc = saved = d; past = []; future = []; held = null; tell("saved"); },
     get doc() { return doc; }, get saved() { return saved; },
     get look() { return doc.look; },
     get dirty() { return changedParts(saved, doc); },
     get canUndo() { return past.length > 0; }, get canRedo() { return future.length > 0; },
     on(run: (d: Doc, why: Why) => void, signal?: AbortSignal) { seers.add(run); signal?.addEventListener("abort", () => seers.delete(run), { once: true }); return () => { seers.delete(run); }; },
     /** One step the user can undo. */
-    set(next: Doc) { const from = held ?? doc; held = null; if (same(from, next) && from.look.assets === next.look.assets) { doc = next; return tell("live"); } past = [...past, from].slice(-MAX_STEPS); future = []; doc = next; tell("edit"); },
+    set(next: Doc) { if (!ready) return; const from = held ?? doc; held = null; if (same(from, next) && from.look.assets === next.look.assets) { doc = next; return tell("live"); } past = [...past, from].slice(-MAX_STEPS); future = []; doc = next; tell("edit"); },
     /** While a slider moves: shown, not yet a step. The first set() after it makes one step from before the drag. */
-    live(next: Doc) { held ??= doc; doc = next; tell("live"); },
+    live(next: Doc) { if (!ready) return; held ??= doc; doc = next; tell("live"); },
     /** The drag was given up. */
     drop() { if (held) { doc = held; held = null; tell("live"); } },
     undo() { if (held) return this.drop(); const d = past.pop(); if (!d) return; future.push(doc); doc = d; tell("undo"); },

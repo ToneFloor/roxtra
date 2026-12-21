@@ -1,19 +1,10 @@
-// Between the page script, the framed editor and the worker.
+// Between the framed editor and the worker. (What our script on the page sends is in open.ts.)
 import { message } from "../../../core/messages";
 import { cleanHeaders, type Method } from "./allow";
+import { isObj, token } from "./open";
 export type { Method };
 
-export const PAGE = "avatar/page/index.html";
-export const TOKEN = /^[0-9a-f]{32}$/;
-export const newToken = (): string => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
-const token = (v: unknown): v is string => typeof v === "string" && TOKEN.test(v);
 const MAX_BODY = 1 << 20;
-
-/** Our script on /my/avatar opens the editor with this one-time code. The worker answers only a frame that knows it. */
-export const opened = /* @__PURE__ */ message<{ token: string }, boolean>("rx-editor-open", { from: "roblox", limit: [6, 2_000], input: (v) => isObj(v) && token(v.token) ? { token: v.token } : null });
-export const closed = /* @__PURE__ */ message<Record<string, never>, void>("rx-editor-close", { from: "roblox", limit: [6, 2_000], input: (v) => isObj(v) ? {} : null });
-
 export type Ask = { token: string; method: string; url: string; headers: Record<string, string>; body?: string };
 export type Told = { status: number; headers: Record<string, string>; text: string };
 /** A lookup. The worker compares the address with its table. */

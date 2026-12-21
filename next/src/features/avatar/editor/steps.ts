@@ -39,6 +39,9 @@ export const redrawStep = (): Step => ({ label: "Redraw the picture", method: "P
 export const publishStep = (name: string, description: string, l: Look): Step => ({ label: "Publish a look", method: "POST", url: `${LOOKS}/create`, body: {
   name: name.trim(), description: description.trim(), displayProperties: null,
   avatarProperties: { playerAvatarType: l.type, scale: l.scales ? pick(SCALE_KEYS, l.scales) : undefined, bodyColor3s: l.colors ? pick(COLOR_KEYS, l.colors) : undefined }, assets: items(l) } });
+/** One of the two pictures: camera and pose exactly as given, so a camera of Roblox's own kind stays one. `type` 1: head, 2: full body. */
+export const pictureStep = (type: 1 | 2, emoteAssetId: number, camera: { fieldOfViewDeg: number; yRotDeg: number; distanceScale: number }): Step => ({ label: "Set the profile picture", method: "PATCH", url: `${AV}/v4/avatar`,
+  body: { updateTypes: ["UpdateThumbnailCustomizations"], avatarDefinition: { updateAvatarConfig: { thumbnailCustomizationModels: [{ thumbnailType: type, emoteAssetId, camera }] } } } });
 export const unpublishStep = (id: string): Step => ({ label: "Take a look down", method: "DELETE" as "POST", url: `${LOOKS}/${LOOK_ID.test(id) ? id : bad(id)}`, body: {} });
 const LOOK_ID = /^[\w-]{1,60}$/;
 const bad = (id: string): never => { throw new Error(`bad look id: ${id.slice(0, 20)}`); };
@@ -84,11 +87,4 @@ export function allowed(s: Step): Step {
   if (!row) return assertAllowedStep(s);
   if (!isObj(body) || !row[2](body)) throw new Error(`blocked request: ${method} ${url} (contents)`);
   return s;
-}
-
-// ── answers ── a 200 can still be a no
-export function savedAll(answer: unknown): { ok: boolean; invalid: number[] } {
-  const r = isObj(answer) ? answer : {}, v = isObj(r.validation) ? r.validation : {};
-  const ids = [v.invalidAssets, r.invalidAssets, r.invalidAssetIds].flatMap((x) => Array.isArray(x) ? x as unknown[] : []).map((x) => isObj(x) ? x.assetId ?? x.id : x).filter((n): n is number => posInt(n) !== null);
-  return { ok: r.success !== false && ids.length === 0, invalid: [...new Set(ids)] };
 }

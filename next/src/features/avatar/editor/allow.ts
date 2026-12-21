@@ -20,7 +20,7 @@ const GET: readonly RegExp[] = [
 ];
 /** Lookups Roblox wants as POST. Drawing a picture of an avatar is one too: it changes nothing that is worn. */
 const POST: readonly RegExp[] = [
-  at("catalog", "/v1/catalog/items/details"), at("thumbnails", "/v1/batch"), at("users", "/v1/usernames/users"), at("users", "/v1/users"), at("avatar", "/v1/avatar/render"),
+  at("catalog", "/v1/catalog/items/details"), at("thumbnails", "/v1/batch"), at("users", "/v1/usernames/users"), at("users", "/v1/users"), at("avatar", "/v1/avatar/render"), at("apis", "/user-profile-api/v1/user/profiles/get-profiles"),
   at("apis", "/marketplace-widgets/v1/widgets(?:/search)?"),
 ];
 export const mayRead = (method: string, url: string): boolean => url.length <= 4096 && (method === "GET" ? GET : method === "POST" ? POST : []).some((r) => r.test(url));
