@@ -1,0 +1,234 @@
+// Which features run on this page, and their whole life: start at the right moment, stop when the setting goes off or the page changes.
+import { each, find, h, layout, near, place, report, settled } from "./dom";
+import type { Page, PageName } from "./pages";
+import type { On, Row, Start, Ctx } from "./types";
+import { setting, watchSettings } from "./settings/store";
+
+/** The UI kit puts its exit animation here; without it elements just go. */
+export const motion: { leave: ((el: HTMLElement) => Promise<unknown>) | null } = { leave: null };
+
+export function isOn(on: On | "always", get: (id: never) => unknown = setting as never): boolean {
+  if (on === "always") return true;
+  if (typeof on === "string") { const v = get(on as never); return typeof v === "string" ? v !== "" && v !== "off" && v !== "default" : !!v; }
+  if ("all" in on) return on.all.every((x) => isOn(x, get));
+  if ("any" in on) return on.any.some((x) => isOn(x, get));
+  return get(on.id as never) !== on.not;
+}
+
+type Live = Ctx & { stop(gentle: boolean): Promise<void> };
+type Run = {
+  key: string | null; // "*", or the page it runs for; null: should not run
+  turn: number; // counts starts and stops, so late work of an older start is dropped
+  ctx: Live | null;
+  go: ((hit: Element | null) => Promise<boolean>) | null;
+  undo: (() => void)[]; // the trigger's listeners
+  slot: { box: HTMLElement; out: () => void } | null;
+  busy: Promise<void>; // the last stop, while things animate away
+};
+type Host = { everywhere: readonly Row[]; rowsFor(page: PageName): Promise<readonly Row[]>; load(file: string, needs: readonly string[]): Promise<Record<string, unknown>>; page(): Page };
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const doc = <K extends keyof DocumentEventMap>(type: K, run: (e: DocumentEventMap[K]) => void) => {
+  document.addEventListener(type, run, { capture: true, passive: true });
+  return () => document.removeEventListener(type, run, { capture: true });
+};
+
+export function createRuntime(host: Host) {
+  const rows = new Map<string, Row>(), runs = new Map<string, Run>();
+  const know = (list: readonly Row[]) => { for (const r of list) if (!rows.has(r[0])) { rows.set(r[0], r); runs.set(r[0], { key: null, turn: 0, ctx: null, go: null, undo: [], slot: null, busy: Promise.resolve() }); } };
+  know(host.everywhere);
+  const urls = new Map<string, Set<(u: URL) => void>>();
+  let page = host.page(), href = location.href;
+
+  // ── start work in slices of 8 ms, so ten features starting together never freeze the page ──
+  const queue: (() => void)[] = [];
+  const pump = () => {
+    const end = performance.now() + 8;
+    while (queue.length && performance.now() < end) queue.shift()!();
+    if (queue.length) setTimeout(pump);
+  };
+  const soon = (run: () => void) => { if (queue.push(run) === 1) setTimeout(pump); };
+
+  const shown = (run: () => void): (() => void) => {
+    if (!document.hidden) { run(); return () => {}; }
+    const off = doc("visibilitychange", () => { if (!document.hidden) { off(); run(); } });
+    return off;
+  };
+  const parsed = (run: () => void): (() => void) => {
+    if (document.readyState !== "loading") { run(); return () => {}; }
+    return doc("DOMContentLoaded", run);
+  };
+
+  /** Call `go` once, at the feature's moment. */
+  function arm(when: Row[3], undo: (() => void)[], go: (hit: Element | null) => void): void {
+    if (when === "now") return go(null);
+    if (when === "dom") { undo.push(parsed(() => go(null))); return; }
+    if (when === "idle") {
+      undo.push(parsed(() => undo.push(shown(() => {
+        const idle = window.requestIdleCallback;
+        if (idle) { const id = idle(() => go(null), { timeout: 1500 }); undo.push(() => cancelIdleCallback(id)); }
+        else { const id = setTimeout(() => go(null), 200); undo.push(() => clearTimeout(id)); } // Firefox and Chrome have it; tests may not
+      }))));
+      return;
+    }
+    if ("message" in when) return; // see wake()
+    if ("hover" in when) {
+      const over = (e: Event) => { const hit = (e.target as Element | null)?.closest?.(when.hover); if (hit) go(hit); };
+      undo.push(doc("pointerover", over), doc("focusin", over));
+      return;
+    }
+    const stop = new AbortController();
+    undo.push(() => stop.abort());
+    const sel = "near" in when ? when.near : when.appears;
+    undo.push(shown(() => void find(sel, 2 ** 31 - 1, stop.signal).then((hit) => {
+      if (!hit || stop.signal.aborted) return;
+      if ("near" in when) undo.push(near(hit, () => go(hit))); else go(hit);
+    })));
+  }
+
+  function begin([name, , , when, needs, slot]: Row, r: Run, turn: number): void {
+    const alive = () => r.turn === turn;
+    if (slot) {
+      const box = h("div", { "data-rx-slot": name, style: { minHeight: slot.height + "px" } });
+      r.slot = { box, out: place(box, slot) };
+    }
+    let started: Promise<boolean> | null = null;
+    const launch = async (hit: Element | null): Promise<boolean> => {
+      const m = await host.load(name, needs);
+      if (!alive()) return false;
+      for (const off of r.undo.splice(0)) off();
+      await new Promise<void>(soon);
+      if (!alive()) return false;
+      const ctx = r.ctx = makeCtx(name, page, hit, r.slot?.box ?? null, urls);
+      try { await (m["start"] as Start)(ctx); } catch (e) { report(name, e); }
+      if (r.ctx === ctx && r.slot && !r.slot.box.childNodes.length && !r.slot.box.shadowRoot) { r.slot.out(); r.slot = null; } // nothing to show after all
+      return true;
+    };
+    r.go = (hit) => started ??= launch(hit).catch((e) => { started = null; report(name, e); return false; }); // a failed load may be tried again
+    arm(when, r.undo, r.go);
+  }
+
+  function end(r: Run, gentle: boolean): void {
+    const { ctx, slot, undo } = r;
+    r.key = r.ctx = r.go = r.slot = null; r.undo = []; r.turn++;
+    for (const off of undo) off();
+    const out = () => slot?.out();
+    if (ctx) r.busy = ctx.stop(gentle).then(out); else out();
+    if (!gentle) out();
+  }
+
+  /** Compare what should run with what runs. */
+  function sync(gentle: boolean): void {
+    for (const row of rows.values()) {
+      const r = runs.get(row[0])!, everywhere = row[2] === "*";
+      const here = everywhere ? page.name !== "create" : row[2].includes(page.name);
+      const key = here && isOn(row[1]) ? everywhere ? "*" : `${page.name}:${page.id}` : null;
+      if (key === r.key) continue;
+      if (r.key !== null) end(r, gentle);
+      if (key === null) continue;
+      r.key = key;
+      const turn = ++r.turn;
+      void r.busy.then(() => { if (r.turn === turn) begin(row, r, turn); });
+    }
+  }
+
+  let stale: (() => void) | null = null;
+  function moved(): void {
+    if (location.href === href) return;
+    href = location.href;
+    const next = host.page(), same = next.name === page.name && next.id === page.id;
+    page = next;
+    if (!same) {
+      for (const row of rows.values()) { const r = runs.get(row[0])!; if (row[2] !== "*" && r.key !== null) end(r, false); }
+      // Roblox changes the address before it draws: wait for the new content, or features would find the old page's elements
+      stale?.();
+      const list = host.rowsFor(next.name), me = stale = settled(600, () => void list.then((l) => { if (stale === me) { stale = null; know(l); sync(false); } }));
+    }
+    const u = new URL(href);
+    for (const set of [...urls.values()]) for (const run of [...set]) run(u);
+  }
+
+  return {
+    start(list: readonly Row[]): void {
+      know(list);
+      const p = host.page(); // the address may have changed while the settings were read
+      if (p.name === page.name && p.id === page.id) { href = location.href; sync(false); } else moved();
+      watchSettings(() => { if (!stale) sync(true); });
+      const nav = (window as { navigation?: EventTarget }).navigation;
+      if (nav) return nav.addEventListener("currententrychange", moved);
+      // Firefox before 147: no event for pushState. Every route change redraws something, so the page's observer notices it.
+      addEventListener("popstate", moved); addEventListener("hashchange", moved);
+      const look = () => { moved(); settled(2 ** 31 - 1, look); };
+      settled(0, look);
+    },
+    /** A worker message nobody listens to: start the feature that waits for it. */
+    async wake(type: string): Promise<boolean> {
+      const row = [...rows.values()].find(({ 3: when }) => typeof when === "object" && "message" in when && when.message === type);
+      const r = row && runs.get(row[0]);
+      return !!r?.go && !r.ctx && await r.go(null);
+    },
+    running: () => [...runs].filter(([, r]) => r.ctx).map(([name]) => name),
+  };
+}
+
+function makeCtx(name: string, page: Page, hit: Element | null, slot: HTMLElement | null, urls: Map<string, Set<(u: URL) => void>>): Live {
+  const stop = new AbortController(), { signal } = stop;
+  const undos: (() => void)[] = [], mine = new Set<{ el: HTMLElement; out: () => void }>();
+  const alive = () => !signal.aborted;
+  /** Remember how to undo something. After the stop it is undone at once. */
+  const undo = (run: () => void) => { if (alive()) undos.push(run); else run(); };
+  const safe = <A extends unknown[]>(run: (...a: A) => void) => (...a: A) => { if (alive()) try { run(...a); } catch (e) { report(name, e); } };
+  const leave = async (p: { el: HTMLElement; out: () => void }) => {
+    if (!mine.delete(p)) return;
+    p.el.inert = true; // on its way out: it can't be pressed any more
+    if (motion.leave && p.el.isConnected && !document.hidden) await Promise.race([motion.leave(p.el).catch(() => {}), wait(400)]);
+    p.out(); p.el.inert = false;
+  };
+  return {
+    name, page, signal, hit, slot,
+    get: setting,
+    watch(ids, run) { undo(watchSettings((changed) => { if (ids.some(changed)) safe(run)(); })); },
+    url(run) {
+      const set = urls.get(name) ?? new Set(), go = safe(run);
+      urls.set(name, set); set.add(go);
+      undo(() => { set.delete(go); });
+    },
+    on(target: EventTarget, type: string, run: (e: never) => void, o?: AddEventListenerOptions) { if (alive()) target.addEventListener(type, safe(run) as (e: Event) => void, { ...o, signal }); },
+    after(ms, run) { const id = setTimeout(safe(run), ms), off = () => clearTimeout(id); undo(off); return off; },
+    every(ms, run) {
+      let id = 0, late = false, over = false;
+      const next = () => { if (!over) id = window.setTimeout(tick, ms); };
+      const tick = () => { if (document.hidden) { late = true; return; } safe(run)(); next(); };
+      const back = doc("visibilitychange", () => { if (late && !document.hidden) { late = false; tick(); } });
+      const off = () => { over = true; clearTimeout(id); back(); };
+      next(); undo(off);
+      return off;
+    },
+    frame(read, write) { layout(read, write, alive); },
+    find: (sel: string, ms = 15_000) => find(sel, ms, signal) as Promise<never>,
+    each(sel: string, run: (el: never) => void | (() => void), o?: { attrs?: readonly string[] }) { if (alive()) undo(each(sel, run as never, o?.attrs)); },
+    near(el, run) { if (alive()) undo(near(el, safe(run))); },
+    style(css) {
+      const el = h("style", { "data-rx": name });
+      const set = (text: string) => { if (el.textContent !== text) el.textContent = text; };
+      set(css);
+      if (alive()) (document.head ?? document.documentElement).append(el);
+      undo(() => el.remove());
+      return set;
+    },
+    place(el, at) {
+      if (!alive()) return async () => {};
+      const p = { el: el as HTMLElement, out: place(el, at) };
+      mine.add(p);
+      return () => leave(p);
+    },
+    undo,
+    async stop(gentle) {
+      if (gentle) await Promise.all([...mine, ...(slot ? [{ el: slot, out: () => {} }] : [])].map((p) => { mine.add(p); return leave(p); }));
+      stop.abort();
+      for (const p of mine) p.out();
+      mine.clear();
+      for (const run of undos.reverse()) try { run(); } catch (e) { report(name, e); }
+    },
+  } as Live;
+}
