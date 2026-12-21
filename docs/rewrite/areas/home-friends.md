@@ -1,6 +1,6 @@
 # Home and friends (`home-friends`): spec
 
-Phase 1. Nothing here is built yet. Facts are from the 0.8.0 source at `8921a19`; every `file:line` was opened. Paths are under `src/` unless they start with `test/` or `next/`.
+Sections 0 to 7 are the plan from phase 1. What is built, open and different is in section 8. Facts are from the 0.8.0 source at `8921a19`; every `file:line` was opened. Paths are under `src/` unless they start with `test/` or `next/`.
 
 Marks used: **[repro]** = I ran the old module in Node against in-memory storage and saw it. **[read]** = seen in the code only. **[live?]** = needs a look on real Roblox. "Guess:" = a guess.
 
@@ -471,6 +471,8 @@ New:
 
 ## 6. Needs
 
+As asked in phase 1. What is still open is in section 8.
+
 ### From core
 
 1. Route table with a `document_start` module per page, and an event when the page, tab or hash changes without a reload.
@@ -566,3 +568,95 @@ Each names the break it catches.
 8. Does Roblox move between profiles without a reload?
 9. Main-thread time on Home and Friends, old against new.
 10. Does a click on a picture in the old pinned row do anything?
+
+## 8. Status (phase 2)
+
+**All 49 settings of section 1 are built and used in the code** (counted by script). 45 of them run on `rewrite`. The other four are the hover card (`peek.*`): the card, its rules and its tests are there, the small file that starts it is not. See "Waiting".
+
+### Waiting for bytes
+
+`peek/hover.feature.ts` is on branch `room/home-and-friends-huq8`. A feature for every page puts its table row (about 150 bytes) into `core.js`, and that file had 5 bytes left at `79f516f`. Copy the file over when there is room: nothing else has to change. It was type-checked together with the rest.
+
+### Needs from core
+
+1. **Room in `core.js`.** Cheapest fix I see: the build writes each row's shared files as numbers into one name table instead of repeating the names. That also frees bytes in every page list.
+2. **`near` can miss its start.** It takes the first match and watches that one element. If Roblox replaces it before it comes near the screen, the feature never starts. Read in the code, not seen happening. Effect: no pins, tags or buttons on that visit. It should look for the next match.
+3. **Two files with one name in an area overwrite each other without a word** (`requests.feature.ts` and a lazy `requests.ts`). The build should refuse that.
+
+### Needs from ui
+
+1. `reorder` on a parent that is not in the page removes all its children. I check `isConnected` first.
+2. A popover should place itself again when its content grows (Organize, then "Manage categories").
+3. `chip` has no colour dot. I use `button` with a dot from my own CSS.
+4. `button` refuses `roblox-studio:` links, so "Edit in Studio" is a button that opens the link.
+5. A hover card part (stays while the pointer is on it, steps aside for Roblox's cards) does not exist. Mine is in `peek/card.ts`.
+
+### Bytes at page start (KB, all areas together)
+
+| Page | New | Limit | 0.8.0 |
+| --- | --- | --- | --- |
+| Home | 36.8 | 66.4 | 132.9 |
+| Friends | 23.9 | 70.8 | 141.6 |
+| Profile | 62.3 without my three parts, about 63.1 with them (calculated) | 65.8 | 131.7 |
+
+Read these honestly: the friends grid, the friends row and my profile parts wait for `near`, which the build does not count. They are on screen at nearly every visit, so they do load, right after the first paint. Before that change the Friends page counted 69.9 KB, and that is still about what a visit to it loads.
+
+### Not checked
+
+- **Nothing on real Roblox.** Home, the Friends page, requests and profiles were looked at once each in a mocked browser before the "no browser on Cloud" rule.
+- **The hover card was never seen in a browser.** Its placing rules have unit tests, its look has not been checked.
+- `friends`, `requests`, `profile` and `hover.browser.mjs` have never been run. A failure there may be the script.
+- The last small edits (forgetting unclear removals, the card's first placing) have no build or type check here.
+- **No second agent reviewed the account actions and saved data**: helpers were stopped. I read them again myself and fixed one thing: a removal without a clear answer could later show up as "no longer your friend".
+- Light theme, the privacy menu and its window: not looked at.
+
+### Guesses, to check once on a real account
+
+The address of the trusted friends list; that Roblox's unfriend call withdraws a request you sent; the status words for requests and trusted friends; button words are English only, so the Unfriend question, Cancel request and the place of Trusted friend do nothing useful in other languages.
+
+### Browser scripts to run
+
+After `node next/build.mjs --test`, with `RX_OUT=dist-next-test`, in `next/test/home-friends/`: `home`, `friends`, `requests`, `profile`, and `hover` once its starter is in.
+
+- `home.browser.mjs` failed on "@kit" because that tile is outside the row's scroll box, and tiles nobody sees are not dressed. The product is right; the check now scrolls there first.
+
+Old scripts: mine are `e2e-friendactions`, `e2e-friendcat`, `e2e-friends`, `e2e-friendtags`, `e2e-home`, `e2e-homeorder`, `e2e-peekyield`, `e2e-social`, `e2e-usertags`. Partly mine: `e2e-homelayout`, `e2e-motd`, `e2e-reveal`, `e2e-peekgroups-trusted`, `e2e-bars`, `e2e-playtime`, `e2e-notify`, `e2e-tiles`. They need new selectors:
+
+| Old | New |
+| --- | --- |
+| `rx-rows-2`, `rx-rows-wrap`, `rx-fo*`, `rx-home-tile`, `rx-fwheel` | CSS on Roblox's own row, `data-rx-tile` |
+| `#rx-pinrow`, `#rx-dev` | same ids, content in a shadow root |
+| `.rx-fc-hide` | `li[data-rx-out]` |
+| `.rx-fc-f`, `.rx-fc-n` | `#rx-fc-bar` buttons with `data-key` |
+| `#rx-fc-pop`, "+ Category" menu, `.rx-fc-pbest`, `.rx-fc-ptitle` | one Organize box |
+| `.rx-pill`, `.rx-panel`, `.rx-req` | "Sort and filter" button and a side window |
+| `.rx-cancelreq`, `.rx-trust` | `[data-rx="cancel-request"]`, `[data-rx="trusted"]` |
+| `#rx-peek.rx-show` | `#rx-peek:popover-open` |
+
+### What works differently from 0.8.0
+
+- `e2e-home` wants exactly one friends-list request. Now it is none, and one for names: the friends list sends empty names.
+- The filter bar scrolls sideways instead of a "More" menu. Counts change without rolling.
+- "Online", "In game", "Roblox Staff" and "Video Star" show no number until they are known, never 0.
+- A card counts as banned by Roblox's own markup, not by the grey picture: moderated avatars have that picture too.
+- If the Unfriend window can't load, nobody is removed and a message says so.
+- The hover card shows status and your tags too, 12 worn items instead of 24, and opens with the keyboard.
+- Private names in tooltips go away in streamer mode.
+
+### Old unit tests: every assertion that is not there unchanged
+
+| Old | What happened | Why |
+| --- | --- | --- |
+| `orderFriends`, `filterFriends`, `groupByTag` | dropped | no code used them |
+| `togglePin` | now `togglePinned`; writes go through `setPin` | a double press can't undo itself |
+| `runAction` | two unused arguments gone | |
+| `runBulkUnfriend` block | replaced by tests of `removeFriends` and `next/test/core/helpers.test.mjs` | core's shared run: 3 repeats after a rate limit instead of 4, waits Roblox's own time or 30 s |
+| `parseProfiles`, `PROFILE_BATCH` | dropped | "verified" comes from core's `person` |
+| `chunk` | uses the number 100 | the constant is gone |
+| `friendinline` guard check | reads `profile/friend-actions.ts` | the file moved |
+| `friendinline` last seen and bots | with discover-chat and profile | not mine |
+| `friendcat` settings import | with settings-ui | not mine |
+
+### FEATURES.md and the parity file
+
+To change there (section 1 has the reasons): the hover card is in this area; `home.continuePrivate` needs `playtime.track`; staff chips are not on Home; the requests panel opens at the side, not "bottom right" (the setting text is fixed).
