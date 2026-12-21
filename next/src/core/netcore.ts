@@ -92,7 +92,7 @@ function json(a: Answer): unknown { try { return a.text.trim() ? JSON.parse(a.te
 export function createNet(env: Env) {
   const cache = new Map<string, { at: number; value: unknown }>();
   const running = new Map<string, { answer: Promise<unknown>; stop: AbortController; users: number }>();
-  const next = new Map<string, { at: number; said: boolean }>(); // endpoint -> not before `at`; `said`: Roblox named that time
+  const next = new Map<string, { at: number; limited: boolean; said: boolean }>(); // endpoint -> not before `at`; `limited`: after a 429; `said`: Roblox named that time
   let active = 0, handshake: Promise<void> | null = null;
   const line: (() => void)[] = [];
 
@@ -124,31 +124,34 @@ export function createNet(env: Env) {
     return { status: res.status, ok: res.ok, text, headers: res.headers, retryAfter: wait > 0 ? wait : null, newToken: res.status === 403 && !!given && given !== token && !challenge, challenge };
   }
 
-  /** Wait for the endpoint's turn and a free slot, then send. `signal` ends the waiting, `wire` the request itself. */
-  async function turn(url: string, s: Sent, signal: AbortSignal, retry: boolean, wire = signal, sending?: () => void): ReturnType<typeof once> {
-    const place = endpoint(url);
-    for (;;) {
-      const n = next.get(place), wait = (n?.at ?? 0) - Date.now();
-      if (!n || wait <= 0) break;
-      if (!retry && !s.gap || wait > LONGEST_WAIT) throw new ApiError(429, `Rate limited: ${place}`, n.said ? Math.ceil(wait / 1000) : null);
-      await sleep(wait, signal);
-    }
-    if (s.gap) next.set(place, { at: Date.now() + s.gap, said: false });
+  /** Send when the endpoint may be asked and a slot is free. Both are looked at again right before the send: a limit may have come while this
+   *  one stood in line. `signal` ends the waiting, `wire` the request itself. `check` runs last, in the slot: it throws to stop the send. */
+  async function turn(url: string, s: Sent, signal: AbortSignal, retry: boolean, wire = signal, check?: () => Promise<void>, sending?: () => void): Promise<Answer> {
+    const place = endpoint(url), early = () => (next.get(place)?.at ?? 0) - Date.now();
     // the first request without a token fetches one for everybody
     const needs = isRoblox(url) && s.method !== "GET" && !await env.token.get();
     if (needs && handshake) await until(handshake, signal);
     let shake: (() => void) | undefined;
     if (needs && !handshake) handshake = new Promise((r) => { shake = () => { handshake = null; r(); }; });
     try {
-      const free = await slot(signal);
-      try {
-        if (signal.aborted) throw aborted();
-        sending?.();
-        const a = await once(url, s, wire);
-        const at = Date.now() + (a.retryAfter !== null ? a.retryAfter * 1000 : 2000);
-        if (a.status === 429 && at > (next.get(place)?.at ?? 0)) next.set(place, { at, said: a.retryAfter !== null });
-        return a;
-      } finally { free(); }
+      for (;;) {
+        for (let ms = early(); ms > 0; ms = early()) {
+          const n = next.get(place)!;
+          if (n.limited && !retry || ms > LONGEST_WAIT) throw new ApiError(429, `Rate limited: ${place}`, n.said ? Math.ceil(ms / 1000) : null);
+          await sleep(ms, signal);
+        }
+        const free = await slot(signal);
+        try {
+          if (early() > 0) continue;
+          if (check) { await check(); if (early() > 0) continue; }
+          if (signal.aborted) throw aborted();
+          if (s.gap) next.set(place, { at: Date.now() + s.gap, limited: false, said: false });
+          sending?.();
+          const a = await once(url, s, wire), at = Date.now() + (a.retryAfter !== null ? a.retryAfter * 1000 : 2000);
+          if (a.status === 429 && at > (next.get(place)?.at ?? 0)) next.set(place, { at, limited: true, said: a.retryAfter !== null });
+          return a;
+        } finally { free(); }
+      }
     } finally { shake?.(); }
   }
 
@@ -195,10 +198,10 @@ export function createNet(env: Env) {
     }
   }
 
+  const WHO = "https://users.roblox.com/v1/users/authenticated";
   const id = (v: unknown): number => { const n = (v as { id?: unknown } | null)?.id; if (typeof n !== "number" || !Number.isSafeInteger(n) || n <= 0) throw new ApiError(0, "No user id"); return n; };
   /** Who Roblox says is signed in right now. null: nobody, or it could not be checked. */
-  const whoami = (life: Life) => read(life, "https://users.roblox.com/v1/users/authenticated", { parse: id, fresh: true, retry: false, hidden: true });
-  const freshViewer = (life: Life): Promise<number | null> => whoami(life).catch((e) => { if ((e as Error).name === "AbortError") throw e; return null; });
+  const freshViewer = (life: Life): Promise<number | null> => read(life, WHO, { parse: id, fresh: true, retry: false, hidden: true }).catch((e) => { if ((e as Error).name === "AbortError") throw e; return null; });
 
   async function write<T = unknown>(life: Life, url: string, o: WriteOptions<T>): Promise<Outcome<T>> {
     const a = await guarded(life, url, { method: o.method ?? "POST", headers: o.headers ?? {}, ...(o.body !== undefined ? { body: isRaw(o.body) ? o.body : JSON.stringify(o.body) } : {}), ...(o.gap ? { gap: o.gap } : {}), ...(o.timeout ? { timeout: o.timeout } : {}) }, o.as);
@@ -216,18 +219,23 @@ export function createNet(env: Env) {
     const { signal } = life;
     if (!isRoblox(url)) throw new ApiError(0, "Account changes only go to Roblox");
     for (let renewed = false; ; renewed = true) {
-      let sent = false;
+      let sent = false, no: Refused | null = null;
+      // Asked in the write's own slot, as the last thing before it goes: after a wait someone else may be signed in. (If the login changes in the
+      // moment between this answer and the send, the token of the old login no longer fits: Roblox refuses it, and we are back here.)
+      const check = async () => {
+        const stop = (why: Refused["why"]) => { no = refused(why); throw aborted(); }, shown = env.shown();
+        if (shown !== null && shown !== as) stop("account");
+        let live: number | null = null;
+        try { const a = await once(WHO, { method: "GET", headers: {} }, signal); if (a.status === 401) stop("account"); if (a.ok) live = id(json(a)); } catch (e) { if (no || signal.aborted) throw e; }
+        if (live !== as) stop(live === null ? "unchecked" : "account");
+      };
       try {
-        const shown = env.shown();
-        if (shown !== null && shown !== as) return refused("account");
-        const live = await whoami(life).catch((e: unknown) => e as Error);
-        if (live instanceof Error) { if (live.name === "AbortError") throw live; return refused(live instanceof ApiError && live.status === 401 ? "account" : "unchecked"); }
-        if (live !== as) return refused("account");
         // Leaving the page stops the waiting. Once sent, nothing stops it: that would not undo it.
-        const a = await turn(url, s, signal, false, new AbortController().signal, () => { sent = true; });
+        const a = await turn(url, s, signal, false, new AbortController().signal, check, () => { sent = true; });
         if (!renewed && a.newToken) continue;
         return a;
       } catch (e) {
+        if (no) return no;
         if (sent) return { state: "unknown", status: 0 };
         if (e instanceof ApiError && e.status === 429) return refused("rate", 429, e.retryAfter);
         return refused("cancelled");
