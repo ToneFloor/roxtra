@@ -1,0 +1,393 @@
+# Items: item pages, 3D view and downloads
+
+Area key `items`. Written from the 0.8.0 source at `8921a19`. Line numbers point at that commit.
+How a fact was checked is marked: **[run]** I ran code and measured it, **[code]** read in the source, **[guess]** not proven.
+
+## 0. Objections to the brief (decide before Phase 2)
+
+1. **This area owns code that six other areas import, and the plan has no rule for that.** "Each area writes only in its own folders" does not say whether one feature may import another.
+   - The 3D viewer (`view3d.ts`) has 7 callers: `avatar` ×4 (`aved`, `avatareditor`, `avatarThumb`, `avatar3d`), `catalog-buying` ×2 (`ugcTester`, `cardPreview`) and this area ×1.
+   - The viewer itself needs `shared/avatar3d.ts` (OBJ/MTL parser, render body) and `shared/avatarRender.ts`, which `avatar` owns. So the two areas need each other.
+   - File downloads are used by `communities` (`createStore.ts`). Card parsing is used by `catalog-buying` and `trades-money`. `btrextras.ts` is used by `foundation`, `games`, `home-friends`, `profile` and `trades-money`, and by **nothing here**.
+   - Proposal: allow imports only from a feature's `api.ts`; everything else in a feature folder is private. `items/api.ts` is frozen first (section 5.6) so other owners can build against it. If imports between features are not allowed, the viewer and the parser must move to `core/`.
+2. **The test map is misleading.** `e2e-item-timing.mjs` has 15 sections; 4 are ours (`pending`, `item`, `copy`, `details`). The other 11 test profile, avatar, inventory, catalog and watch. Those owners must run `ONLY=<section>` themselves.
+3. **Three of our five browser scripts load the live roblox.com, logged out** (`e2e-item`, `e2e-itemextras`, `e2e-btrextras`). They cannot run in Cloud under the plan's rules, and they fail when Roblox rate-limits the machine. They are for the owner's PC only.
+4. **A simpler build exists for one part, and I recommend it:** do not split the item block into many lazy modules. One small hook plus one page module is enough. Only three things deserve their own file load: the 3D UI, the viewer, and the file reader.
+
+## 1. Features
+
+"Item" = `/catalog/<id>`, "Bundle" = `/bundles/<id>`, both with an optional language prefix. All defaults are the shipped ones and stay.
+
+| # | Feature | Setting id | Default | Pages |
+|---|---|---|---|---|
+| 1 | The ROXTRA block under the price (master switch for 2-13) | `items.extras` | on | Item, Bundle |
+| 2 | "You receive" after the 30% fee, plus a "Sell at" box on Limiteds | `items.fee` | on | Item, Bundle |
+| 3 | Price floor, and how far the price is from it (login) | `items.priceFloor` | on | Item, Bundle |
+| 4 | Hidden sale timer | `items.saleTimer` | on | Item, Bundle |
+| 5 | Price on items you own (login) | `items.ownedPrice` | on | Item, Bundle |
+| 6 | Estimated RAP after you buy | `items.rapAfter` | on | Item |
+| 7 | Friends who own this, on a click (login) | `items.friendsOwn` | on | Item, Bundle |
+| 8 | Also sold in these games | `items.soldIn` | on | Item, Bundle |
+| 9 | Owned since / last equipped, on a click (login) | `items.owned` | on | Item, Bundle |
+| 10 | Bundles an item comes in | `items.bundles` | on | Item |
+| 11 | Items in this bundle, Copy and Copy all IDs | `items.bundleIds` | on | Bundle |
+| 12 | Wear / Take off row (control is `avatar`'s `itemwear.ts`) | `items.wear` | **off** | Item |
+| 13 | Recently viewed, price changes, remove, clear (login) | `items.recent` | on | Item, Bundle, `/catalog` |
+| 14 | Market insights shell: 4 cards, 30/90/180-day table, under-RAP tag, Copy ID. The value card and chart are `trades-money`'s `itemValue.ts` | `item.insights` (child `item.rolimons` is theirs) | on | Item (Limited) |
+| 15 | Updated and Sales rows; exact time on Created | `item.updatedSales` | on | Item |
+| 16 | File row: main download by kind, File, Texture, Mesh, Content, Explorer | `item.assetTools` | on | Item |
+| 17 | The same main download and Explorer as icons next to the cart | `item.assetTools` | on | Item |
+| 18 | Explorer / Content window | `item.assetTools` | on | Item |
+| 19 | Version list with Save, on your own or your community's items (login) | `item.versions` | on | Item |
+| 20 | 3D view and try-on: my avatar or item only, emotes, bundles (login) | `item3d.enabled` | on | Item, Bundle |
+| 21 | Opens in 3D by itself: `me`, `item` or `click` | `item3d.on` | `me` | Item, Bundle |
+| 22 | "Test on avatar" button (opens `catalog-buying`'s UGC Tester) | `avatar.ugcTester` (theirs) | on | Item, Bundle |
+
+`item3d.on` also accepts the old stored value `mannequin`, read as `item` (`item3dUi.ts:123`). Keep that.
+
+### Lines under "Items and inventory" in FEATURES.md that belong to others
+
+- `catalog-buying`: Owned tick, Hide owned, "12 left", Buy on cards, hidden items (`items.hidden`), UGC Tester, **and all of "Desktop item previews"** (`items.hover`; it only borrows our viewer).
+- `trades-money`: inventory panel, favourites, Limiteds values, the Rolimons card and chart.
+- `discover-chat`: item alerts.
+
+### Missing from FEATURES.md
+
+- The 3D view has no line of its own. It is only mentioned in passing under the UGC Tester and hover previews. `item3d.on`, on by default, is not described at all.
+- Template, Image, Audio, Texture and Mesh downloads; the two icons next to the cart (17).
+- Download on `create.roblox.com` (`communities`).
+- Recently viewed on the `/catalog` page, Clear history, Copy ID.
+
+### Against docs/rovalra-parity.md
+
+- **Out of date:** `recentlyViewedEnabled` says price changes are not shown. They are ("down R$ 10"), and `e2e-itemextras` tests it.
+- Partial, stays partial: friends' "owned since"; reworked attribute rows; version history on Creator Hub.
+- Missing, not promised, not built here: previous price, favourite an asset, off-sale create page, bloom in 3D, Marketplace hero banners.
+- Must survive (marked `has`): `item.insights`, `item3d.*`, `item.assetTools` (Content and Explorer), `items.priceFloor`, `items.bundles`, `items.owned`, `items.ownedPrice`, `items.bundleIds`.
+
+## 2. Data
+
+### Storage (shapes must not change)
+
+| Key | Where | Shape | Notes |
+|---|---|---|---|
+| `roxtra.recentItems` | `chrome.storage.local` | `{ "<userId>": [{ id, type: "Asset"\|"Bundle", name, price?: number\|null, at }] }` | Newest first, 30 per account. `price`: number = last seen, `null` = was off sale, absent = never looked up. Old versions left an `anon` entry: never read, changed or removed. **Power Search (`catalog-buying`) reads this key too.** |
+| `rx.itm.friends` | `sessionStorage` | `{ uid, v: { "Asset:1": { owners:[{id,name}], checked, total, at } } }` | 10 min per entry, 40 entries, one account |
+| `rx.v3d.done` | `sessionStorage` | `{ "<definitionKey>": "<model JSON url>" }` | 40 entries. An expired url is rebuilt |
+
+`shared/itemextras.ts` also holds the owned-card cache used by `itemcards.ts`; that goes to `catalog-buying`.
+
+### Messages
+
+None. The area never talks to the background worker.
+
+### Roblox endpoints (all read-only)
+
+| Request | When | Limits and quirks |
+|---|---|---|
+| `GET catalog/v1/catalog/items/{id}/details?itemType=` | block nears the screen | The one source for most cells. Roblox itself calls it and gets 429 after many loads from one IP |
+| `POST catalog/v1/catalog/items/details` | history opened; 3D when the page does not say the type | 120 ids at most in our code. Needs the 403 token handshake |
+| `GET economy/v2/assets/{id}/details` | Updated, Sales, File | Dates, sales, type id, creator. Limit unknown |
+| `GET apis/marketplace-sales/v1/item/{collectibleItemId}/resale-data` | Limiteds | Current RAP and history |
+| `GET economy/v1/assets/{id}/resale-data` | fallback for Limiteds without a collectible id | **Frozen since 2025-01-31** |
+| `GET itemconfiguration/v1/items/price-floor?...` | logged in | 401/403 logged out: hide quietly. Heads ask as type 2; full masks use a fixed `categoryId` |
+| `GET catalog/v1/assets/{id}/bundles?limit=25` | Item | |
+| `POST apis/marketplace-items/v1/items/details` | collectible with no game listed | Answer is an array or `{data}` |
+| `GET games/v1/games?universeIds=` | sold in games | 8 at most |
+| `GET avatar/v1/avatar-inventory?sortOption=recentAdded\|recentEquipped` | click only | 100 per page, 8 pages per sort. The live `recentAdded` answer had no `lastEquipTime`, hence the second scan |
+| `GET friends/v1/users/{me}/friends`, then `GET inventory/v1/users/{f}/items/{type}/{id}/is-owned` | click only | No batch exists. 100 friends at most, 8 at a time, stop on 429. 403 = private inventory |
+| `GET develop/v1/assets/{id}/saved-versions?limit=25` | click only | The logged-in shape was never seen; field names are read tolerantly |
+| `GET groups/v1/users/{me}/groups/roles` | version list on community items | Rank 254 and up = owner or admin |
+| `GET assetdelivery/v2/assetId/{id}[/version/{n}]`, then the CDN link | click only | Newer items answer 401 logged out. The link is `*.rbxcdn.com` or `*.roblox.com`; fetch it **without** cookies |
+| `GET thumbnails/v1/assets-thumbnail-3d?assetId=` | "Item only" | 403 logged out. `Pending` needs polling (6 × 1.5 s) |
+| `GET avatar/v2/avatar/users/{me}/avatar` | "On my avatar" | |
+| `GET catalog/v1/bundles/{id}/details` + outfit details | 3D on bundles | |
+| `POST avatar/v1/avatar/render` (`avatarRender.ts`) | 3D | Changes nothing. `Pending` is polled. 429 is common; the logged-out limit was 1 per 60 s |
+| `t{0-7}.rbxcdn.com/{hash}` | 3D | JSON → OBJ, MTL, textures. A real avatar was a 2.8 MB OBJ with 22,167 vertices. `v` lines carry 7 numbers, and the model sits about 100 units up |
+
+### Page facts we lean on
+
+- Price area: `#asset-resale-data-container`, `#price-chart`. Logged in, that container also holds "Owned Items" and every reseller, so we insert before that block (`itemanchor.ts`).
+- Info rows: `#item-details .item-info-row-container`. Ids repeat across rows: find rows by label, never by id.
+- Name: `.item-details-name-row h1`. Picture: `.item-details-thumbnail-container`. Roblox's 3D button: `button.enable-three-dee`, logged in only.
+- Roblox redraws parts of the page after load and can drop what we inserted.
+
+## 3. Rules and edge cases
+
+Short names: **IX** `e2e-itemextras`, **BT** `e2e-btrextras`, **3D** `e2e-view3d`, **IT** `e2e-item-timing`, **EI** `e2e-item`, **u:** unit test.
+
+| Rule | Proof |
+|---|---|
+| Language paths (`/de/catalog/5`) work; `/catalog` is not an item | u:itemextras |
+| The fee is floored: a price of 1 keeps 0 | u:itemextras, IX |
+| The typed price accepts "1,584" and " 50 ", refuses "-3" and "1.5" | u:itemextras |
+| "Sell at" shows only on items you can resell | IX |
+| Floor query shape for heads, masks, bodysuits, PBR, collectibles | u:itemextras, IX |
+| Off sale means no price; owned items show theirs | u:itemextras, IX |
+| A deadline in the past is no timer | u:itemextras |
+| RAP estimate moves a tenth of the way, never without a RAP | u:itemextras, IX |
+| No duplicate price when lowest, owned and "Sell at" agree | IT `details` |
+| Friends, inventory and versions ask nothing before a click | IX, IT `details` |
+| Friends: 100 at most, one account, 10 min, stops on 429 | u:itemextras, IX; **429 stop: untested** |
+| Owned since is found on page 2; second scan fills last equipped | u:itemextras, IX |
+| Bundles look up their first asset | **untested** |
+| History: per account, 30, newest first, `anon` and others untouched | u:itemextras, IX |
+| History: nothing read or written logged out | IX |
+| An item opened from Asset 5 and Bundle 5 are two entries | u:itemextras |
+| Copy says "failed" when the clipboard refuses | IT `copy`; **bundle Copy failure: untested** |
+| Copy all IDs copies assets only and leaves the list shut | u:bundleids, IX |
+| Wear: a page script's click opens and sends nothing; one request after a real confirm | IX |
+| Block sits above the reseller list when logged in | **untested** (IX sees the logged-out page) |
+| Block survives a Roblox redraw | **untested** |
+| Updated only when it differs by over a minute; no Sales row at 0 | u:itemextras, BT |
+| Our info rows return after a redraw (20 s) | **untested** |
+| Versions only for the creator, or rank 254+ in the community | BT (user); **community: untested** |
+| Collapsed versions hide Load more | IT `details`, BT |
+| File type is read from the bytes, not the name | u:assetkind |
+| A Tool's own `TextureId` is its backpack icon, not its texture | u:assetkind |
+| File names are cleaned | u:assetkind, u:itemextras |
+| File link only from Roblox hosts, no cookies, 16 MB at most | **untested** |
+| 401, 403, 404 and network each get their own sentence | **untested** |
+| Model reader: bounds, LZ4 lies, 32 MB per chunk, 96 MB total, 20,000 instances, parent loops | u:btrextras |
+| Zstandard files are reported, not read | u:btrextras |
+| Tree builds 1,500 rows at most | **untested** |
+| 3D: 2D picture stays until the first frame; no layout shift | 3D E1 |
+| Nothing loads until the picture is on screen | 3D E4 |
+| Logged out: no auto-open, no request; a click shows the login note | 3D E3, D4 |
+| Same-slot item replaces, stackable is added, bundle keeps your colours | 3D D, D2, E5 |
+| Emotes play on a stand-in body | **untested here** |
+| Roblox's 3D button opens our view and its own handler does not run | 3D E2; IT `item` |
+| Closing while a model builds stops it | IT `pending` |
+| 429: countdown, no automatic retry, Try again | 3D D3 |
+| Closing **during** that countdown stops everything | **untested, and broken** (4.1) |
+| Idle, off screen or hidden tab: zero frames; turning stops after 20 s | 3D A, B, B2 |
+| Pixel ratio capped at 2; context loss recovers; touch, wheel, keys | 3D A; **keys: untested** |
+| "Lighter visuals": turns only while the pointer is on it | **untested** |
+
+## 4. Known problems in 0.8.0
+
+### Bugs
+
+1. **Closing the 3D view during a 429 countdown sends another render request.** `view3d.ts:642` resolves the wait on close, `:357` then loops, and `:346-347` asks again. **[run]** 1 request while the countdown showed, 2 after closing. It spends the limit we were told to respect.
+2. **A crafted model file freezes the tab when someone clicks Explorer, Content, Texture or Mesh.** The file comes from whoever made the item. **[run]**
+   - Unclosed tags in an XML file: 256 KB takes 6.1 s, and it grows with the square of the size. The limit is 16 MB (`rbxm.ts:194`, `:21`). Unclosed comments: 256 KB takes 3.4 s.
+   - 20,000 nested parts: 10.4 s, because every node walks to the root (`rbxm.ts:168`).
+   - 5,000 nested parts overflow the stack in `contentRefs` (`rbxm.ts:248`). Texture and Mesh then say "Couldn't reach Roblox", which is false.
+   - **[guess]** Roblox may rewrite uploads and block some of these. We must not depend on it.
+3. **History loses entries when two tabs are open.** The list is read when opened and written back whole on Remove (`itemextras.ts:130`), and each save is a separate read and write (`:101-105`). Items viewed in another tab in between are erased. **[code]**
+4. **Friends' names are not hidden in streamer mode.** No selector in `shared/streamer.ts` covers our block, and `friendsOwnSub` prints up to three names. This breaks a rule of the plan. **[code]**
+5. **No friends reads as a failure.** An empty list returns `null` (`itemextras.ts:275`), so the link says "Could not check. Try again" (`:326`). **[code]**
+6. **The friends note is wrong above 100 friends.** With 250 friends and 100 answers it says "Checked 100 of 250 friends (private inventories cannot be seen)". The rest were never asked (`shared/itemextras.ts:331`). **[run]** A unit test locks in this wording.
+7. **An owned item past the first 800 says "Never equipped, or not in your recent list".** The honest "Not found in the first 800" line cannot be reached, because the last-equipped flag is always on (`itemextras.ts:247-248`, `:373`). **[code]**
+8. **"Reduce animations" does not stop the 3D turning.** The viewer reads only the system setting (`view3d.ts:392`), not `perf.reduceMotion`. **[code]**
+9. **Switching quickly between "On my avatar" and "Item only" blanks the picture.** A second switch before the first mounts sees no previous view (`item3dUi.ts:186`, `:216`, `:220`). **[code]**, not reproduced.
+10. **Turning a setting off does nothing until a reload.** None of our files watches settings. The plan now requires cleanup. **[code]**
+
+### Slow paths and duplicate work
+
+Sizes are minified bytes from a 0.8.0 build **[run]**.
+
+1. **An off-by-default feature ships to everyone.** `items.wear` is off, yet `itemextras.ts:19` pulls in 15,003 bytes for it (`itemwear`, `avatarwear`, `avatareditor`, `thumbcam`).
+2. **Everything loads at once.** `page-item.js` is 106,113 bytes. Our own code in it is about 41,800, before that wear code. The marketplace list and bundle pages carry nearly all of it too (`page-catalog.js` 99,757, `page-bundle.js` 99,681).
+3. **Shared code is copied into each lazy file:** about 13,100 bytes of the Explorer's 28,473, 6,400 of the 3D UI's 18,488 and 5,700 of the viewer's 33,310.
+4. **The same item is asked for three ways:** the details GET, a details POST just for the lowest price the GET already has (`item.ts:86`), and economy v2.
+5. **Every ordinary item costs a wasted request.** `getResaleHistory` falls through to the frozen economy route even when the item is not a Limited (`api.ts:269`, from `item.ts:46`), and may retry on 429 (`api.ts:259`).
+6. **Community roles are read on page load** for every community-made item (`itemextras.ts:513`), only to decide whether to show Versions.
+7. **The same file is downloaded and parsed again** for Download, Texture, Mesh, Content and Explorer (`itemfile.ts:52`, `:67`, `:95`; `explorer.ts:95`).
+8. **A real avatar model blocks the page while it is parsed.** A 3.5 MB OBJ took 74-183 ms per parse on this machine **[run]**, in one piece, on page open by default.
+9. **Each 3D frame** writes five `data-` attributes, reads the canvas size four times and rebuilds two arrays (`view3d.ts:399`, `:445-446`, `:465-470`).
+10. **Late cells move the page.** The price floor is put *first* when it arrives (`itemextras.ts:392`); bundles, games and the RAP line are added after the fact.
+11. Polling: the item name every 250 ms for up to 15 s (`itemextras.ts:166-171`).
+12. Written twice: file-name cleaning (`assetkind.ts:29`, `shared/itemextras.ts:205`), id parsing (`shared/itemextras.ts:26`, `btrextras.ts:5`), content-link matching (`rbxm.ts:238`, `assetkind.ts:78`, `explorer.ts:111`). `downloadUrl` is used by a test only.
+
+## 5. The new design
+
+### 5.1 Files (`next/src/features/items/`)
+
+| File | Job |
+|---|---|
+| `start.ts` | The only code on page load: reads the route and settings, waits for the block and the picture |
+| `api.ts` | What other areas may import (5.6) |
+| `parse.ts` | Pure: routes, prices, fee, floor, timer, RAP, versions, facts |
+| `data.ts` | One `ItemData` per page; every cell reads it |
+| `page.ts` | Builds the block, reserves its space, places rows |
+| `cells.ts` | Fee, floor, timer, owned price, RAP, games, bundles, bundle items |
+| `market.ts` | Limited cards and table; mounts `trades-money`'s chart |
+| `owned.ts`, `friends.ts` | The two click lookups |
+| `recent.ts` | History store and list |
+| `facts.ts` | Updated and Sales rows, cart icons |
+| `files/kind.ts`, `files/fetch.ts`, `files/rbxm.ts`, `files/row.ts`, `files/explorer.ts` | File types, one cached download, the reader, the row, the window |
+| `view/item3d.ts` | 2D/3D switch on the picture |
+| `view/viewer.ts`, `view/gl.ts`, `view/scene.ts` | Input and loop, drawing, model loading |
+
+### 5.2 What loads when
+
+| Moment | Loads | Asks Roblox |
+|---|---|---|
+| Page start | `start.ts` | nothing |
+| Picture on screen, 3D on | `view/item3d.ts`, then the viewer | avatar, render, model files |
+| Block within 300 px | `page.ts` | details, then only what that item needs |
+| Limited confirmed by details | `market.ts` | sales history once |
+| Click on Friends, Owned since, Versions, History | its file | its own calls |
+| Click on a File button or cart icon | `files/*` | the file, once |
+| `items.wear` on and the item is owned | `avatar`'s control | avatar and rules |
+
+### 5.3 At least twice as light
+
+- **Start bytes:** our part of the item page goes from about 56,800 bytes (41,800 ours + 15,003 for wear) to a budget of **4,000**. Bundle and list pages get the same or less. The page total also depends on the other owners of that page.
+- **Lazy bytes:** 3D UI, viewer and Explorer together go from 80,271 to a budget of **45,000**, mostly by not copying shared code.
+- **Requests, ordinary item, logged in:** the wasted resale call goes; roles are read only when the File row is on screen. **Limited:** the details POST and its token handshake go too.
+- **3D:** parsing is cut into slices under 8 ms that give way to the page. A worker is not planned: a content script cannot simply start one from an extension address, and Roblox's page rules may block other ways **[guess]**. Frame work becomes: cached size, one sorted list rebuilt only when the angle crosses a sort change, attributes written at most 4 times a second and once at rest.
+- **File reader:** one linear scan with a time budget instead of the large pattern, depth stored per node, no recursion. Target: any 16 MB file is read or refused within 500 ms.
+
+Main-thread time was not measured here; it needs a browser on the owner's PC.
+
+### 5.4 Behaviour that changes on purpose
+
+- History writes merge with what is stored: Remove deletes one entry, Clear empties one account, and neither can undo another tab.
+- Closing the 3D view cancels waits, polls and downloads.
+- Friends: "You have no friends to check"; above 100, "Asked 100 of your 250 friends"; private inventories are counted separately. Names carry the streamer-mode mark.
+- Owned: "Not found in your newest 800 items of this type."
+- A file the reader cannot handle says so and still offers Download.
+- Turning a setting off removes its UI at once.
+
+### 5.5 Look and motion
+
+All motion comes from `ui/motion`; nothing here writes its own transition. Roblox's Buy button stays the only filled button: ours are quiet outlines.
+
+- **Block:** one flat card under the price, titled "Market insights" on Limiteds and "ROXTRA" elsewhere. Rows with a label on the left: Details, Avatar, File, Watch, History. Its height is reserved from the settings before any answer arrives. Placeholders cross-fade to values in place; a cell that has nothing to say fades and its neighbours slide over.
+- **Details:** a grid of small facts in a fixed order: price floor, you receive, leaves sale in, price you own it at, friends, you own this. Late answers fill their own slot and never push another. "Estimated RAP" sits behind a small "?".
+- **Fee box:** "You receive" counts to the new number as you type.
+- **Limited:** four figures on top, chart left, table right; stacked below 800 px and at 360 px.
+- **File row:** the main download first, then the others, in today's order. A button shows progress inside itself, then a tick; the sentence below is read out by screen readers.
+- **Versions, History, bundle items:** open and close by sliding and fading; a second click reverses at once. A removed entry leaves and the list closes the gap.
+- **Explorer / Content:** the shared dialog. Tabs slide their marker. The tree is a real tree for the keyboard (arrows, Home, End) and draws only visible rows, so the 1,500-row cap goes.
+- **3D view:** the 2D picture stays until the first frame, then a cross-fade in the same box. "On my avatar / Item only" slides its marker and cross-fades the models; the old one stays until the new one has drawn, however fast you switch. Loading is one small chip. The idle turn lasts 20 s, then stops; none with reduced motion.
+- **Updated / Sales:** plain Roblox-style rows. They cannot be reserved, because we do not know whether they exist. If the section is on screen, the rows below slide once.
+
+### 5.6 `items/api.ts`, the frozen surface
+
+- `loadViewer()` and `mountViewer(box, source, opts)`, with the 0.8.0 names: `ready`, `destroy`, `resetView`, `setCamera`, `orbit`, `parts`, `setPartMatrix`, `setHighlight`, `project`, `cameraPos`, `onDraw`, `onTap`; options `preview`, `bare`, `parts`, `autoRotate`, `rateLimitUi`, `camera`, `orbit`.
+- `parseItemPath`, `parsePrice`, type `ItemDetails`.
+- `readRecent(userId)` for Power Search.
+- `primaryDownload`, `refsOfAsset`, `saveAsset`, `assetFileMessage`, `fileKind`, `primaryLabel` for the Creator Store button.
+
+### 5.7 Every old file
+
+| Old file | Fate |
+|---|---|
+| `content/item.ts` | Rewritten as `market.ts` |
+| `content/itemextras.ts` | Split into `page`, `cells`, `owned`, `friends`, `recent`, `facts`. Its catalog-card start-up (`:545-548`) goes to `catalog-buying` |
+| `content/item3d.ts` | Merged into `start.ts` |
+| `content/item3dUi.ts` | Rewritten as `view/item3d.ts` |
+| `content/view3d.ts` | Rewritten as `view/viewer`, `gl`, `scene` |
+| `content/explorer.ts` | Rewritten as `files/explorer.ts` |
+| `content/pages/item.ts`, `pages/bundle.ts` | Dropped: core's page registry starts features. `/catalog` history starts from `start.ts` |
+| `shared/assetfile.ts` | Merged into `files/fetch.ts`, with one cached copy per page |
+| `shared/assetkind.ts` | Merged into `files/kind.ts` |
+| `shared/itemfile.ts` | Merged into `files/row.ts` and `facts.ts` |
+| `shared/rbxm.ts` | Rewritten as `files/rbxm.ts` |
+| `shared/bundleids.ts` | Merged into `cells.ts`. Its RoGold origin note must stay with the code |
+| `shared/itemextras.ts` | Used as `parse.ts`. Card, owned and stock helpers go to `catalog-buying`; `downloadUrl` is dropped |
+| `shared/itemanchor.ts` | Merged into `page.ts` |
+| `shared/view3dLoader.ts` | Merged into `api.ts` |
+| `shared/btrextras.ts` | **Dropped here.** `linkTarget`, `MENU_PATTERNS` → `foundation`; `compactBadgeStat` → `games`; `exactRobux` → `trades-money`; `INV_CATEGORIES`, `parseInventory` → `profile`; `universeFromHref`, `playingText`, `presenceHref` → `home-friends` |
+| `test/e2e-item.mjs`, `e2e-itemextras.mjs`, `e2e-view3d.mjs` | Used |
+| `test/e2e-btrextras.mjs` | Used for item rows, file, Explorer, versions. Badge, catalog, Home, balance and right-click parts prove other areas |
+| `test/e2e-item-timing.mjs` | Used for 4 of 15 sections |
+| `test/unit/assetkind`, `bundleids`, `itemextras` | Used, pointed at the new files |
+| `test/unit/btrextras.test.mjs` | The model-reader half is ours; the rest follows the helpers above |
+
+## 6. Needs
+
+### From core
+
+1. A page registry: "run this on `/catalog/<id>`, `/bundles/<id>`, `/catalog`", language prefixes included, with a stop signal when the page changes or a setting turns off.
+2. Settings: read, watch, and "my feature was turned off".
+3. Lazy file loading with shared code kept in one place, also callable from `create.roblox.com`.
+4. Requests: dedupe, cache time, cancel signal, "do not retry on 429" with the wait time, status on errors, and a guard that no cookie leaves Roblox hosts. Plus a plain, cookie-free download with a size limit and cancel for `*.rbxcdn.com`.
+5. The one page observer: wait for an element, and "put this back if Roblox drops it".
+6. "Near the screen" and "on screen and tab visible" helpers.
+7. An atomic change to one storage key (read, change, write in turn across tabs). Without it, bug 4.3 cannot be fully fixed.
+8. The signed-in user id, cached.
+9. Batched thumbnails for assets.
+10. The rule on imports between features (section 0).
+
+### From ui
+
+1. Card with labelled rows and a reserved height; a fact cell with placeholder, value and note.
+2. Buttons: outline, icon only, busy and done states.
+3. A segmented switch and tabs with a sliding marker.
+4. A dialog with focus return, Escape and a phone layout.
+5. An expandable section, and list add / remove / reorder.
+6. Number change, cross-fade, a small loading chip.
+7. A "?" note and tooltip.
+8. A list that draws only visible rows, usable as a tree.
+9. One answer to "is motion reduced?" covering the system setting and `perf.reduceMotion`, readable by the 3D loop.
+10. A mark that hides content in streamer mode.
+
+### From other areas
+
+- `avatar`: `renderBody`, `buildItemAvatar`, `previewable`, `definitionKey`, the OBJ and MTL parsers, `renderAvatar` with cancel, outfit details, `playEmote`, `wearControl`.
+- `trades-money`: `mount(section, ctx)` for the value card and chart, `windowStats`, `trendPct`, `premiumPct`, `robuxAfterTax`.
+- `catalog-buying`: `openTester`, and room in the block's order for its rows. They own `itemblock.ts`; I propose the block moves here, since every row except Watch is ours.
+- `discover-chat`: the Watch row, mounted through the block.
+
+## 7. Test plan
+
+### Browser scripts (owner's PC, new build through `RX_OUT`)
+
+| Command | Covers | Network |
+|---|---|---|
+| `node test/e2e-view3d.mjs` | 3D view and viewer | all mocked |
+| `ONLY=pending`, `item`, `copy`, `details` with `node test/e2e-item-timing.mjs` | close, native 3D button, copy, all cells | offline |
+| `node test/e2e-itemextras.mjs` | block, history, friends, wear | **live, logged out**, then mocked |
+| `node test/e2e-btrextras.mjs` | rows, files, Explorer, versions | **live, logged out**, then mocked |
+| `node test/e2e-item.mjs` | Limited panel | **live, logged out** |
+
+The four `item-timing` sections and `view3d` can run side by side. The three live ones share one IP limit: run them one after another.
+
+### Test changes I expect (none weaker)
+
+- `u:itemextras`, "Checked 100 of 143 friends (private inventories cannot be seen)": the sentence is false. Replaced by one that separates asked, private and not asked.
+- `item-timing` `copy`: the stand-in answer must mark the item as a Limited, because we no longer ask for sales history on ordinary items. The assertion stays.
+- `view3d`: checks that look for `content/item3d-ui.js` by name follow the new file names.
+- Selectors where the UI kit renames a class.
+
+### Unit tests to add (each fails when the named code breaks)
+
+Data loss and privacy:
+1. Two tabs: tab A opens history, tab B adds an item, tab A removes another. B's item survives. *Fails on 0.8.0.*
+2. A write for account 10 leaves account 77 and `anon` byte for byte the same.
+3. A damaged `roxtra.recentItems` never causes other accounts' entries to be overwritten.
+4. A 0.8.0 history object reads back unchanged.
+5. Friends' names always carry the streamer mark.
+
+Logins and requests:
+
+6. Closing during a 429 countdown sends nothing more. *Fails on 0.8.0.*
+7. File downloads refuse any host but Roblox's (`evil.rbxcdn.com.example`, `http:`) and never send cookies.
+8. 401, 403, 404, network and too-large each give their own sentence.
+9. Friends: a 429 stops the asking and is not cached; zero friends is not an error.
+10. Versions appear for the creator and rank 254+, and not at 253.
+
+Money:
+
+11. "You receive" equals price × 70 ÷ 100, floored, for every price from 0 to 10,000. Written as `price * 0.7` it is 1 Robux short for 143 of them (90 is the first) **[run]**; the existing tests use none of those prices.
+12. The lowest price shown is the resale price on Limiteds and the sale price elsewhere, never an off-sale one.
+
+Hostile files:
+
+13. 1 MB each of unclosed tags, comments and CDATA, and 20,000 nested parts, finish in under 500 ms. *Fails on 0.8.0.*
+14. Content links of a 20,000-deep file are listed without overflowing. *Fails on 0.8.0.*
+
+This area spends nothing and stores no login. Its one account action, Wear, is off by default; `avatar` owns the request, and `e2e-itemextras` proves the click guard.
+
+## 8. Not sure
+
+- Whether Roblox now moves between items without a full page load. 0.8.0 assumes it does not (`item.ts:29` reads the id once). The new code will follow page changes either way.
+- The limit on economy v2 details, and the logged-in shape of the version list. Neither was seen.
+- Whether `lastEquipTime` still comes back for `recentEquipped`.
+- Whether Chrome asks before saving several textures from one click.
+- How often newer files use Zstandard. If most do, Explorer is weak on exactly the new items; reading it would need new code, since no dependency may be added.
+- Real 3D speed on a low-end PC. Only the parser was timed, in Node, on a made-up model.
