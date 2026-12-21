@@ -5,7 +5,7 @@ import test from "node:test";
 import { load } from "../kit.mjs";
 const n = await load("", { code: `
   export * from "./features/profile/person"; export * from "./features/profile/reveal/names"; export * from "./features/profile/reveal/picture"; export * from "./features/profile/reveal/find";
-  export { definitionKey, renderBody } from "./features/avatar/public.shared";` });
+  export { definitionKey, renderBody } from "./features/avatar/public";` });
 const m = {
   ...n, parseIdentities: n.parseReal, renderBody2d: (av) => ({ ...n.renderBody(av), thumbnailConfig: n.PICTURE }), avatarKey: n.definitionKey, renderOutcome: n.outcome,
   RENDER_TRIES: n.TRIES, RENDER_GAP_MS: n.GAP, cleanImgStore: n.clean, freshImage: n.fresh, sameDefinition: n.same, putImage: n.put, IMG_MAX: n.MAX,

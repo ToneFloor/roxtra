@@ -2,7 +2,7 @@
 import { h } from "../../core";
 import { enter, real } from "./page.shared";
 import { cleanNote, obj, parseNotes, withNote, type Notes } from "./parse.shared";
-import { changeMine, readMine } from "./public.shared";
+import { changeMine, readMine } from "./public";
 
 const KEY = "roxtra.profile.notes";
 export const readNote = async (me: number, uid: number): Promise<string> => parseNotes(await readMine(me, KEY))[uid] ?? "";

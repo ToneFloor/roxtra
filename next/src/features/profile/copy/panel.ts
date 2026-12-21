@@ -1,7 +1,7 @@
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant.
 // The Copy outfit window: every item of a look with what it costs and whether you own it. Buying goes through the one payment gate and wearing
 // through the avatar area; both ask first. Everything is in a closed root, and only real presses count (the kit checks).
-import { h, type Ctx, type Feature, type Start } from "../../../core";
+import { h, type Ctx } from "../../../core";
 import { freshViewer, whoIs } from "../../../core/net";
 import { thumb } from "../../../core/lookups";
 import { button, enter, icon, mask } from "../../../ui";
@@ -10,29 +10,23 @@ import { checkbox } from "../../../ui/forms.shared";
 import { iCheck } from "../../../ui/icons";
 import { toast } from "../../../ui/toast.shared";
 import { confirm, openDialog } from "../../../ui/window.shared";
-import { colorList, offerLook } from "../../avatar/public.shared";
+import { colorList, offerLook } from "../../avatar/public";
 import { payments, type LineState } from "../../catalog-buying/public.shared";
 import { plusQuote, plusTier, type Tier } from "../../trades-money/public.shared";
-import { onCopy, type CopyTarget } from "../copy.shared";
-import { lateMark } from "../late.shared";
+import type { CopyTarget } from "../public";
 import { BUNDLE_TYPES, buyPlan, GROUPS, overCap, ownedLook, planRobux, totals, type Line } from "./lines";
 import { balance as readBalance, lines as loadLines, wanted, wearing, type Wanted } from "./load";
 import { CSS } from "./style";
-
-export const feature: Feature = { on: "profile.copyOutfit", pages: ["profile"], when: { near: lateMark("copy") } };
 
 const R = (n: number) => n === 0 ? "Free" : `R$ ${n.toLocaleString("en-US")}`;
 const many = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const names = (list: readonly { name: string }[]) => list.map((x) => x.name).join(", ");
 
-export const start: Start = (ctx) => {
-  let now: Panel | null = null;
-  ctx.undo(onCopy((t) => {
-    if (now?.busy()) toast({ text: now.open ? "One purchase at a time. Wait for this one to end." : "The last purchase is still ending. Try again in a moment." });
-    else if (!now?.open) now = panel(ctx, t);
-  }));
-  ctx.undo(() => now?.close());
-};
+let now: Panel | null = null;
+export function openCopy(ctx: Ctx, t: CopyTarget): void {
+  if (now?.busy()) toast({ text: now.open ? "One purchase at a time. Wait for this one to end." : "The last purchase is still ending. Try again in a moment." });
+  else if (!now?.open) { const p = now = panel(ctx, t); ctx.undo(p.close); }
+}
 
 type Panel = { readonly open: boolean; busy(): boolean; close(): void };
 type Row = { el: HTMLElement; chip: HTMLElement; tick: HTMLElement; said: string };

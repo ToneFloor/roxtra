@@ -1,18 +1,15 @@
 // Gives banned friends their real name and avatar back. Roblox's own nodes stay as they are: ours go next to them and theirs are hidden, so
 // taking ours away is a full undo, and a card that Roblox uses again for someone else starts clean.
-import { h, type Feature, type Start } from "../../../core";
+import { h, type Ctx } from "../../../core";
 import { thumb } from "../../../core/lookups";
 import { read } from "../../../core/net";
 import { enter, mask } from "../../../ui";
-import { lateMark } from "../late.shared";
 import { people } from "../page.shared";
 import type { Person } from "../parse.shared";
 import { noRealName } from "../person";
 import { CARDS, inspect, WATCHED, type Hit } from "./find";
 import { isGone, parseUser } from "./names";
-import { bannedPicture } from "./picture.shared";
-
-export const feature: Feature = { on: "friends.revealBanned", pages: ["home", "friends"], when: { near: lateMark("reveal") } };
+import { picture as rebuilt } from "./pictures";
 
 const CSS = `
 [data-rx-rv-was]{display:none!important}
@@ -26,7 +23,7 @@ a.rx-rv-pic{position:absolute;inset:0;border-radius:50%;pointer-events:auto}a.rx
 
 type Who = Person & { banned: boolean };
 
-export const start: Start = (ctx) => {
+export function reveal(ctx: Ctx): void {
   ctx.style(CSS);
   let turn: Promise<unknown> = Promise.resolve(); // blank cards are asked about one by one
   const user = (id: number): Promise<Who | null> => { const p = turn.then(() => read(ctx, `https://users.roblox.com/v1/users/${id}`, { maxAge: 600_000, parse: (v) => parseUser(v, id) })); turn = p.catch(() => {}); return p; };
@@ -63,7 +60,7 @@ export const start: Start = (ctx) => {
       lose("icon-blocked"); lose("disabled");
     }
     async function picture(p: Who): Promise<void> {
-      const src = await (p.banned ? bannedPicture(p.id) : thumb(ctx, "users/avatar", p.id)).catch(() => null), box = card.querySelector(".avatar-card-image");
+      const src = await (p.banned ? rebuilt(p.id) : thumb(ctx, "users/avatar", p.id)).catch(() => null), box = card.querySelector(".avatar-card-image");
       if (!src || !here) return;
       const look = hit!.bare ? "rx-rv-full" : "rx-rv-img", olds = hit!.pictures.filter((i) => i.isConnected), mine: HTMLImageElement[] = [];
       for (const old of olds.length ? olds : [null]) {
@@ -83,4 +80,4 @@ export const start: Start = (ctx) => {
     go(2);
     return () => { here = false; card.removeAttribute("data-rx-rv-wait"); for (const u of undo.reverse()) u(); };
   }, { attrs: WATCHED });
-};
+}

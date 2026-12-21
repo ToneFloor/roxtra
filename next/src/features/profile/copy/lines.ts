@@ -1,7 +1,7 @@
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant.
 // Copy outfit, the thinking part: what each item of a look is to you, what it adds up to, and exactly what would be bought.
-import type { Look, WAsset } from "../../avatar/public.shared";
-import { classify, type PriceInfo } from "../../avatar/public.shared";
+import type { Look, WAsset } from "../../avatar/public";
+import { classify, type PriceInfo } from "../../avatar/public";
 import type { BuyLine } from "../../catalog-buying/public.shared";
 import { id, obj, rows, text } from "../parse.shared";
 
