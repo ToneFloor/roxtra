@@ -114,7 +114,7 @@ export function rapAfter(rap: number, price: number): number | null {
 }
 
 // ── time ──
-const UNITS: readonly [number, string][] = [[365 * 86400, "year"], [30 * 86400, "month"], [86400, "day"], [3600, "hour"], [60, "minute"]];
+const UNITS: readonly [number, string][] = [[31_536_000, "year"], [2_592_000, "month"], [86_400, "day"], [3_600, "hour"], [60, "minute"]];
 export function agoText(iso: string, now = Date.now()): string {
   const t = Date.parse(iso);
   if (!Number.isFinite(t)) return "unknown";
