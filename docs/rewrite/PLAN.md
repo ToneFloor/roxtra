@@ -100,3 +100,6 @@ Say what is done, what is not, and what you did not check. "Done" needs the comm
 21. A full list (such as 50 saved community layouts) refuses with a clear message. It never drops an old entry silently.
 22. "Leave communities" stays where it is today. If Roblox no longer shows members that page, report it as a bug.
 23. **Credits survive.** Lists, labels, weights or logic taken from RoGold, RoValra, BTRoblox or RoAvatar keep their source line in the file and in CREDITS.md, with the same licence note as today.
+24. **The payment gate (10) also covers private server purchases and renewals.** Every write to Roblox ends as done, refused or unknown. A lost connection is unknown.
+25. **Queue to join may run in a hidden tab.** It is the one exception: the user started it, a visible notice shows it is running with a Stop button, it backs off on rate limits, and it ends when the tab closes. Only a real user click can arm it.
+26. Server region stays, with today's default. Server cards may use our own markup; list the one changed test check in your area file.
