@@ -13,7 +13,7 @@ try {
   let page = await b.page(`/users/${THEM}/profile`, profilePage(), routes);
   const unfriended = () => page.evaluate(() => window.unfriended), ask = page.getByRole("alertdialog");
   const row = page.locator("#rx-tags"); await row.getByText("Video Star").waitFor();
-  assert.match((await row.innerText()).replace(/\s+/g, " "), /brother.*Best friend.*Video Star.*Family/);
+  assert.match((await row.locator(".row").innerText()).replace(/\s+/g, " "), /brother.*Best friend.*Video Star.*Family/);
   assert.equal(await page.locator('[data-rx="cancel-request"],[data-rx="trusted"]').count(), 0, "both are off by default");
   assert.equal(log.some((l) => l.startsWith("live")), false, "and ask nothing");
 
