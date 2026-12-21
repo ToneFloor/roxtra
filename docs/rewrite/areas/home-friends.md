@@ -370,7 +370,7 @@ Main-thread time was not measured: that needs a browser on the owner's PC.
 The targets are guesses until the core exists. The build must enforce them.
 
 **How it gets twice as light**
-- My Home code with default settings: about 17 KB, Continue included. Today it is about 73 KB: 30 KB of my modules in `page-home`, `homelayout` 12 KB and `homeplus` 31 KB (the last two carry shared copies).
+- My Home code with default settings: about 20 KB, Continue and the data files included. Today it is about 73 KB: 30 KB of my modules in `page-home`, `homelayout` 12 KB and `homeplus` 31 KB (the last two carry shared copies).
 - Friends page: about 20 KB of mine against 101 KB. The popover, bulk and requests parts load on use.
 - Other people's friends page: none of my code, only the reveal part.
 - Main thread: decorate only tiles near the screen (about 12, not 190). One shared observer in place of three, no timers, no poll.
