@@ -568,13 +568,21 @@ One reviewer read everything that acts on the account, money and saved data. Ten
 
 Not covered by any check: the picture swap in the banned header, and that a page script can't press the pills (the kit's `real` guard has its own test).
 
-### Browser scripts, none of them run yet
+### Browser scripts, none of them passed yet
 
 First `node next/build.mjs --test`, then each with `RX_OUT=dist-next-test`:
 
 - New: `next/test/communities/{community,list,configure,creator,banned}.browser.mjs`.
 - Old, all six ported: `test/e2e-communitylayout`, `e2e-groupextras`, `e2e-groupconfig`, `e2e-creator`, `e2e-banned` (its first case reads live Roblox, as before), `e2e-peekgroups-trusted`.
 - The old ones share `next/test/communities/kit.mjs`: press, pick, switch, drag, read a table, colours as people see them.
+
+First run on the PC (build 948f8c0): all five new scripts stopped at their first problem. By reading, all five causes were in the scripts:
+
+- The settings tab of a new install covered ours. A covered tab holds its requests and draws no lists (`banned`, probably `community`). It is closed first now.
+- A press in the moment a control fades in does not count, on purpose (`configure`, `creator`, maybe `community`). The scripts now wait for the fade.
+- `list` counted our own "New folder" row, which stands first on purpose, as one of Roblox's.
+
+All eleven scripts now go on after a part that stops. In the five new ones a read without a mock is listed and no longer fails the script: other areas ask for things too. A write without a mock still fails it.
 
 ### Phase 3: gaps the old scripts found, built
 

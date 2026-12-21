@@ -268,10 +268,13 @@ const parts = {
     const off = [kit.dock(a, "right"), kit.dock(b2, "right"), kit.dock(m, "middle")]; const t = kit.toast({ text: "hi" }); await new Promise((ok) => setTimeout(ok, 350));
     const R = [a, b2, m, chat].map((e) => e.getBoundingClientRect()), hit = (x, y) => x.left < y.right && x.right > y.left && x.top < y.bottom && x.bottom > y.top;
     const clash = R.flatMap((x, i) => R.slice(i + 1).map((y) => hit(x, y))).some(Boolean);
+    const win = document.createElement("div"); win.style.cssText = "position:fixed;right:300px;bottom:0;width:260px;height:360px"; chat.append(win); await new Promise((ok) => setTimeout(ok, 350));
+    const opened = innerHeight - a.getBoundingClientRect().bottom; win.remove(); await new Promise((ok) => setTimeout(ok, 350)); const closed = innerHeight - a.getBoundingClientRect().bottom;
     for (const f of off) f(); t.close(); await new Promise((ok) => setTimeout(ok, 700));
-    return { clash, was, left: [...document.querySelectorAll("body>div")].length, rects: R.map((x) => [x.left, x.top, x.right, x.bottom].map(Math.round)) };
+    return { clash, opened, closed, was, left: [...document.querySelectorAll("body>div")].length, rects: R.map((x) => [x.left, x.top, x.right, x.bottom].map(Math.round)) };
   });
   check("floating things stack beside each other and above the chat, and leave nothing", !r.clash && r.left === r.was, r);
+  check("a chat window that opens later lifts them, and closing it lets them down", r.opened >= 360 && r.closed < 360, r);
   r = await p.evaluate(async () => {
     const off = new AbortController(), t = kit.table({ label: "T", signal: off.signal, key: (x) => String(x.id), items: Array.from({ length: 900 }, (_, i) => ({ id: i, n: (i * 7) % 900 })), columns: [{ label: "Name", width: "2fr", cell: (x) => `P${x.id}` }, { label: "Day", cell: () => "1 Dec" }, { label: "Sales", num: true, sort: (x, y) => x.n - y.n, cell: (x) => x.n }] });
     root.box.append(t.el); await new Promise((ok) => setTimeout(ok, 80)); window.tb = t.el; const q = t.el.querySelector("button").getBoundingClientRect(); return [q.left + 5, q.top + 5];

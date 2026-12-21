@@ -544,6 +544,8 @@ The lead's three requests are in: the bonus-banner switch, the price chart and v
 - Clear archive clears every account on this device, after a confirm.
 - Best items sit in a sideways shelf: 24 on the profile, 12 in the panel.
 
+- Spending, Trade insights and Browse inventory wait 1.2 s for Roblox's title. Without one the button floats at the bottom right (`dock`), as in 0.8.0. A title that comes later still gets it.
+
 ### Old checks that changed, on purpose
 
 - `trade`: a trade with only unscorable items says "Not enough sales data", not "Low Risk".
@@ -591,7 +593,7 @@ Tested, in `next/test/trades-money/review.test.mjs` and `act.test.mjs`:
 - When the move of old rules or dates fails, nothing is written.
 - Limiteds kept in the tab belong to the account that looked.
 - An item without any price never gives "No Risk".
-- Sales with id 0 are not merged. Roblox's own minus counts for income types.
+- Sales with id 0 are not merged. Roblox's own minus counts for adjustments and bought Robux. Sales and payouts are always income, as in 0.8.0.
 - "1 234 567" is read whole with no-break spaces, and is unknown with plain ones.
 - A game scan that missed names, or got an odd answer, is not saved.
 - An inbox answer without a page count is an error, not "not found".
@@ -619,7 +621,7 @@ Built, not tested and not seen in a browser:
 
 ### Needs from ui
 
-None open.
+- `dock`: look at the chat again when something is added to or removed from `#chat-container`. Now it only watches the boxes that were there when the first thing docked. The container itself has no size, so an opened chat window goes unnoticed and covers the right column. `e2e-dock`, "the pill moved when the chat opened" needs it.
 
 ### Size, last Cloud build, in KB (before the review fixes)
 

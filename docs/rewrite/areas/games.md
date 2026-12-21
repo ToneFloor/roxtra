@@ -443,6 +443,10 @@ All 27 settings and the Playlist button are written. The main ones pass in a rea
 - After a restart or shutdown without an answer, the next dialog says it may have worked. That is forgotten on a reload.
 - A purchase without any id counts once when the same row, time included, comes back on a later page. Two alike on one page count as two.
 
+### Store tab, one feature per switch
+
+`storebar` (either switch) owns the box `#rx-store`; `store` (`store.passes`) and `storespent` (`store.spent`) put their part in and take it out. A switch that flips never touches the other part: a total you read stays. `storetab` watches `store.passes`, because spending alone shows nothing to a signed-out visitor.
+
 ### Safety
 
 - The only request that changes something is `launch-update` (server controls, off by default). It goes through core's `write()`, once, for the account that saw the dialog. The dialog names what Roblox names for the universe behind the address.

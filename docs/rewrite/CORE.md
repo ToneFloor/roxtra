@@ -77,7 +77,7 @@ Pick the latest one that works. Only the first four count against the page budge
 | | |
 | --- | --- |
 | `get(id)` | A setting, typed, always current. |
-| `watch([ids], run)` | A setting you read changed. Your `on` settings restart you by themselves. |
+| `watch([ids], run)` | A setting you read changed. Your `on` settings start and stop you by themselves; with `any` of several, you keep running while one is still on, so watch each one you read. |
 | `url(run)` | Same page, new query or hash (tabs). |
 | `on(target, type, run, options?)` | Listener. |
 | `after(ms, run)`, `every(ms, run)` | Timers. Each returns a way to stop it. |
