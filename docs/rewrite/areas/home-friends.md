@@ -6,18 +6,18 @@ Marks used: **[repro]** = I ran the old module in Node against in-memory storage
 
 ## 0. What is wrong with the brief
 
-1. **Two owners would write the same tiles.** `content/homePlus.ts` (owner: trades-money) sets the order of the Home friend tiles, keeps a second pinned row, a wheel handler, its own pin writer (`homePlus.ts:170`) and its own presence call (`homePlus.ts:134`). I set order and pins on the same tiles. Proposal: `home.friendsOrder`, `home.pinnedRow`, `home.friendsWheel` move to this area. `home.develop`, `home.quickEdit`, `home.hideTitle`, `home.width` can stay. Until that is decided, section 5 exposes one ordering function that the other owner calls.
-2. **Three more files sit in the wrong area.** `homeLayout.ts` (section order) and `motd.ts` (greeting text) belong with `homeSections.ts` and `homeGreeting.ts`. `bookmarkMove.ts` is only imported by `discoverUi.ts:80`, so it belongs to discover-chat. `sectionHead.ts` is plain UI and belongs to `next/src/ui`.
-3. **"Twice as light" cannot be reached by this area alone.** About 49 KB of the 133 KB Home script weight is mine. The rest is shared code and other areas' code (quick play, tile buttons, reveal).
+1. **Settled by PLAN.md:** `homePlus` is now mine (decision 17), so one area writes the friend tiles. Old bookmarks go to discover-chat (decision 12). Both files stay in my list below so they are not lost.
+2. **Home sections and the greeting are still split with look.** Look owns the layout model, the editor and the message rules. I own what applies them. Look proposes to take the section part too. My view: it must run before the first paint together with the space I reserve, so I keep it and import look's model from its `public.ts`. Lead decides.
+3. **"Twice as light" for the whole Home page cannot be reached by this area alone.** Much of the 133 KB is shared code and other areas' code (quick play, tile buttons, reveal).
 4. **A simpler build exists.** Most of the byte win comes from two things: shared code in one file, and loading on demand. Both could be done in the old tree. The rewrite is still the better place to fix section 4, because the bugs come from three writers per store.
 5. **The mocks hide a live change.** The old e2e scripts serve friend names in the friends list. Roblox now sends them empty. A green run does not prove `home.usernames` works. See P1.
 
 ## 1. Features
 
-42 settings. "Acts" = can change the account; those are off by default and ask first.
+49 settings. "Acts" = can change the account; those are off by default and ask first.
 Pages: H = `/home`, F = `/users/friends`, O = `/users/<id>/friends`, P = `/users/<id>/profile`. All with an optional language prefix.
 
-### Home (19)
+### Home (26)
 
 | Setting | Default | Pages | What it does |
 | --- | --- | --- | --- |
@@ -40,6 +40,13 @@ Pages: H = `/home`, F = `/users/friends`, O = `/users/<id>/friends`, P = `/users
 | `home.greetingUsername` | off | H | Username instead of display name |
 | `home.greetingSource` | `"builtin"` | H | `builtin`, `mine`, `both`, `none` |
 | `home.greetingMine` | `""` | H | Your own messages |
+| `home.develop` | on | H | "Games you develop": a closed card under the friends row |
+| `home.quickEdit` | on | H | Edit in Studio on each of those games |
+| `home.friendsOrder` | `""` | H | Friends by status, four orders; empty = Roblox's order |
+| `home.pinnedRow` | off | H | Pinned friends in their own row above (child of pins) |
+| `home.friendsWheel` | off | H | The wheel over the friends row scrolls the page |
+| `home.hideTitle` | off | H | Hides the Home heading |
+| `home.width` | `""` | H | `wide` 1600 px, `wider` 1920 px, `fill` |
 
 ### Friends (10)
 
@@ -137,6 +144,8 @@ Per account means the key ends in `@<userId>`. Shapes stay exactly as they are.
 | games `v1/games?universeIds=` | Player counts | 50 ids |
 | search-landing-page-api `v1` | Recently visited games | Can fail; the row then stays as Roblox drew it |
 | develop `v1/universes/multiget` | Private games | 40 or fewer |
+| games `v2/users/{me}/games?accessFilter=2&limit=50` | Games you develop | Cursor exists; the old code reads one page only |
+| `roblox-studio:1+launchmode:edit+task:EditPlace+placeId:…+universeId:…` | Edit in Studio | A link to an app, not a call. Numbers only |
 | user-settings-api `settings-and-options`, `user-settings` POST | Privacy buttons | Join can't be wider than online |
 | thumbnails, avatar `v1/users/{id}/avatar` | Pictures, hover card | Shared picture service |
 
@@ -176,6 +185,23 @@ Proof is the check name in the old script, shortened. "Unit" is `test/unit/<name
 | Event banner and order are separate switches | e2e-homeorder |
 | Greeting: no repeat of the last message, markers filled as text | e2e-motd |
 | Greeting headshot with a stale or foreign URL | untested |
+
+### Games you develop, order, pinned row, width
+
+| Rule | Proof |
+| --- | --- |
+| The card is closed and asks nothing until opened | e2e-bars "collapsed, nothing requested" |
+| It is a real Home section the layout editor can move (key `develop`) | e2e-bars "Customize Home knows" |
+| Newest update first; bad rows and doubles dropped | e2e-bars "newest first"; the dropping is untested |
+| Only a number goes into the Studio link | unit bars |
+| Only the listed orders and widths are accepted | unit bars |
+| A friend with no known status sorts last | unit bars |
+| Order survives a redraw of the row | e2e-bars "survives Roblox redrawing the row" |
+| Pinned friends leave the row below; no doubled element ids | e2e-bars "pinned friends in their own row above" |
+| The pin in that row unpins in the same store | e2e-bars "the star in the pinned row unpins" |
+| Sideways wheel still works; the vertical one goes to the page | e2e-bars "wheel over friends"; unit bars |
+| 300 tiles and 150 friends stay under 100 ms per pass | e2e-bars "stay responsive" |
+| All off: nothing of ours left | e2e-bars "all off" |
 
 ### Privacy buttons (acts)
 
@@ -262,6 +288,10 @@ Proof is the check name in the old script, shortened. "Unit" is `test/unit/<name
 
 **P8. Streamer mode misses our own UI.** No mask rule covers the Friends bar (it lists people who left), the Organize popover, the confirm box, the profile tags, the Home panel or the greeting. Checked with grep, no hit.
 
+**P25. In the pinned row, clicking a friend's picture probably does nothing.** The row is made of copies (`content/homePlus.ts:199`, `cloneNode`). Roblox's tile is a button whose click handler is not copied. Only the name link and our pin work. [read, live?]
+**P26. "Games you develop" can be wrong without saying so.** It reads one page of 50 and stops (`content/homePlus.ts:87`). A missing visit count is shown as "0 visits" (`shared/homePlus.ts:19`). [read]
+**P27. Saved data in an unknown shape is overwritten.** It loads as empty (`shared/usertagsApi.ts:164`), and the next edit saves that empty state. A read that fails outright is safe: it throws, so nothing is written. [read]
+
 ### Slow or wasteful
 
 **P9.** The hover card polls every 150 ms while open (`content/peek.ts:117-121`). Each tick reads the computed style of every child of the page body (`:81-95`).
@@ -272,6 +302,10 @@ Proof is the check name in the old script, shortened. "Unit" is `test/unit/<name
 **P14.** `friends.js` is 101 KB and also loads on other people's friends pages, where only the reveal part runs.
 **P15.** The Requests tab loads up to 1000 requests at once to print dates (`content/friends.ts:84-98`), and says nothing when it stops there.
 **P16.** Each page script carries its own copy of the settings table (~4 KB), the request code (~4.5 KB) and the icons (~6 KB).
+
+**P28.** The closed "Games you develop" card costs a 31 KB script on every Home visit, because it is on by default.
+**P29.** Friends order asks for the status of up to 400 friends as soon as Home opens, even with the row off screen (`content/homePlus.ts:135-137`, `:215-217`). It marks them as asked first, like P17.
+**P30.** The pinned row keeps one observer per pinned tile, and copies the whole tile again after each change.
 
 ### Smaller faults
 
@@ -296,7 +330,7 @@ Proof is the check name in the old script, shortened. "Unit" is `test/unit/<name
 | File | Raw | Gzip |
 | --- | --- | --- |
 | page-home | 92,487 | 33,755 |
-| homeplus (other owner, on by default) | 31,410 | 13,212 |
+| homeplus (on by default) | 31,410 | 13,212 |
 | homelayout | 11,867 | 5,567 |
 | friends | 101,408 | 35,111 |
 | page-profile | 91,261 | 32,996 |
@@ -312,9 +346,11 @@ Main-thread time was not measured: that needs a browser on the owner's PC.
 
 | File | Loads when | Target, minified | Replaces |
 | --- | --- | --- | --- |
-| `home/early.ts` | `document_start` on H | 1.5 KB | `homeSections.ts`, `pages/home.ts` |
+| `home/early.ts` | `document_start` on H | 2 KB | `homeSections.ts`, `pages/home.ts`, title and width from `homePlus.ts` |
 | `home/row.ts` | Friends row is near the screen and one of its switches is on | 9 KB | `home.ts` (tiles), part of `shared/home.ts` |
 | `home/continue.ts` | Continue is near the screen | 4 KB | `home.ts` (Continue) |
+| `home/develop.ts` | The card is opened (its closed head is drawn by `early.ts`) | 2 KB | `homePlus.ts` (card) |
+| `home/arrange.ts` | Friends order, pinned row or wheel is on | 3 KB | `homePlus.ts` (friends row) |
 | `home/counts.ts` | A game row is near the screen | 1.5 KB | `btrHome.ts` |
 | `home/playtime.ts` | This account has playtime data | 1.5 KB | `home.ts` (strip) |
 | `home/privacy.ts` | `home.privacy` is on | 3 KB | `home.ts` (privacy) |
@@ -328,12 +364,13 @@ Main-thread time was not measured: that needs a browser on the owner's PC.
 | `profile/actions.ts` | P, cancel or trusted on | 5 KB | `friendExtras.ts`, `trustedFriends.ts`, `shared/friendactions.ts` |
 | `peek/gate.ts` | `peek.enabled` on, every page | 1 KB | `peekGate.ts` |
 | `peek/card.ts` | First hover that lasts | 9 KB | `peek.ts` |
+| `public.ts` | Imported by other areas; types and lazy calls only | under 0.5 KB | new, PLAN decision 1 |
 | `data/pins.ts`, `data/cats.ts`, `data/track.ts`, `data/tags.ts` | With whoever imports them | 6 KB in total | `shared/friends.ts`, `usertags.ts`, `usertagsApi.ts`, `friendcat.ts` |
 
 The targets are guesses until the core exists. The build must enforce them.
 
 **How it gets twice as light**
-- My Home code at start: about 12 KB against about 49 KB today, with default settings and no playtime data.
+- My Home code with default settings: about 17 KB, Continue included. Today it is about 73 KB: 30 KB of my modules in `page-home`, `homelayout` 12 KB and `homeplus` 31 KB (the last two carry shared copies).
 - Friends page: about 20 KB of mine against 101 KB. The popover, bulk and requests parts load on use.
 - Other people's friends page: none of my code, only the reveal part.
 - Main thread: decorate only tiles near the screen (about 12, not 190). One shared observer in place of three, no timers, no poll.
@@ -342,6 +379,7 @@ The targets are guesses until the core exists. The build must enforce them.
 
 - `pins.ts` is the only writer of pins, `cats.ts` of categories and titles, `track.ts` of the friend snapshot. Each exports small edits such as "set title for this person". No caller can save a whole state. This removes P3.
 - Every edit runs inside the core's locked update, then pings the worker for pins.
+- A failed read, or a saved value in a shape we don't know, stops the edit and says so. It is never replaced by an empty one (P27, PLAN decision 16).
 - `track.ts` keeps the known name when Roblox sends an empty one. It always forgets people you removed, whatever the notice setting, and also after a confirmed profile unfriend (P1, P4).
 - A sudden drop is held back. If 5 or more people, and over 10% of the list, vanish at once, the notice waits until the next visit agrees. The snapshot is not changed meanwhile. The numbers are a judgement call (P5). Fewer missing people are reported at once, as today.
 - The stored view is checked field by field; anything odd becomes "All, pinned first" (P6).
@@ -349,7 +387,8 @@ The targets are guesses until the core exists. The build must enforce them.
 ### Names
 
 - One name service from the core. Blank names are filled from the users endpoint, 100 at a time, only for people on screen.
-- A confirm box asks the API for the names again and shows "Display (@username)". It never uses page text. If a name can't be read, it shows the user id and says so (P2).
+- A confirm box asks the API for the names again and shows "Display (@username)". It never uses page text (P2, PLAN decision 11). If a name can't be read, it shows the user id and says so.
+- The target comes from the page address on profiles, and from the API friends list for bulk removal. A click on a card only picks an entry of that list. The confirm box is drawn from the API (name and picture), and the ids sent are exactly the ones it showed.
 
 ### Account actions
 
@@ -357,7 +396,7 @@ Kept from 0.8.0: off by default, live account check before each write, live stat
 
 New:
 - Selecting a person needs a real press on a visible card.
-- A call with no clear answer is shown as "Not confirmed" with a link to the profile. It is not sent again.
+- A call with no clear answer says "This may have worked", with a link to the profile. It is not sent again.
 - Bulk removal saves progress per person, so a closed tab does not lose who was removed.
 - If Roblox's Unfriend button is gone after Yes, say: "Roblox closed its menu. Open it and press Unfriend again." (P7)
 
@@ -368,11 +407,16 @@ New:
 - **Pin:** a 24 px button at the tile corner, seen on hover, keyboard focus, or when pinned. Pressing it glides the tile to its new place and slides its neighbours.
 - **Rows:** one, two or wrap. Changing it live glides the tiles.
 - **Continue:** order is set before the row is seen where possible, else tiles glide. Private games carry a small lock and "Private". Matched by link, not language (P18), and applied again after a redraw (P19).
+- **Friends order and pinned row:** pins come first, then the chosen status order. The status is asked once the row is near the screen. The pinned row uses our own small tiles, not copies: picture, name and status, and the whole tile is a link to the profile (P25, P30). A newly pinned friend glides up into it.
+- **Games you develop:** a closed line with a "Show" button. Opening slides it down over grey blocks. A card per game: icon, name, visits, quiet "Edit in Studio" button. "Show more" past 50. An unknown count shows a dash (P26).
+- **Hide title and width:** plain CSS from `early.ts`, so the page does not jump.
 - **Playtime strip:** one line of plain text under the friends row: "Today 55 min, 7 days 2 h 25 min, top game". Numbers roll when they change. Opens the playtime page.
 - **Privacy:** two quiet buttons with the current value. Each opens a menu; a choice opens the confirm box with each change listed.
 - **Greeting:** headshot, a large "Hello, name!", one line of message. Headshot fades in over a grey circle of the same size. Only picture hosts of Roblox are accepted (P24).
 - **Player counts:** Roblox's own footer style. If Roblox adds its own, ours goes.
 - Each setting change updates only its own part (P10).
+- Friend names, titles, status, playtime, visits and the greeting are marked private for streamer mode (P8, PLAN decision 14).
+- Leaving the page or closing a panel cancels its open requests and waits (PLAN decision 9).
 
 ### Friends page: look and motion
 
@@ -406,17 +450,19 @@ New:
 | `src/content/friends.ts` | Split: `friends/grid.ts`, `friends/requests.ts` |
 | `src/content/home.ts` | Split: `home/row.ts`, `continue.ts`, `playtime.ts`, `privacy.ts` |
 | `src/content/homeGreeting.ts` | Rewritten as `home/greeting.ts`; text logic from `motd.ts` (look) |
+| `src/content/homePlus.ts` | Split: `home/arrange.ts`, `home/develop.ts`, `home/early.ts` |
 | `src/content/homeSections.ts` | Merged into `home/early.ts` |
 | `src/content/pages/home.ts` | Dropped: only a list of imports; the core's route table replaces it |
 | `src/content/peek.ts` | Rewritten as `peek/card.ts` |
 | `src/content/peekGate.ts` | Rewritten as `peek/gate.ts` |
 | `src/content/usertags.ts` | Rewritten as `profile/tags.ts` |
-| `src/shared/bookmarkMove.ts` | Not used here. Hand over to discover-chat; must not be lost |
+| `src/shared/bookmarkMove.ts` | Not used here. Goes to discover-chat (PLAN decision 12) |
 | `src/shared/friendactions.ts` | Merged into `profile/actions.ts` and `profile/guard.ts` |
 | `src/shared/friendcat.ts` | Merged into `data/cats.ts` and `friends/grid.ts`; export and import in `data/cats.ts` |
 | `src/shared/friendcatUi.ts` | Split: `friends/grid.ts`, `organize.ts`, `bulk.ts` |
 | `src/shared/friends.ts` | Split: `data/pins.ts`, `data/track.ts`, `friends/requests.ts`, `friends/bulk.ts` |
 | `src/shared/home.ts` | Split over the `home/` files that use each part |
+| `src/shared/homePlus.ts` | Split over the same three files |
 | `src/shared/sectionHead.ts` | Dropped here: the UI kit's card head replaces it |
 | `src/shared/trustedFriends.ts` | Merged into `profile/actions.ts` |
 | `src/shared/usertags.ts` | Merged into `data/tags.ts` and `data/cats.ts` |
@@ -434,10 +480,21 @@ New:
 5. Requests: joining of equal calls, "private" (never shared or cached across accounts), "fresh" (skip the cache), expected account, wait time from a 429, and a clear "outcome unknown" error for a write that timed out.
 6. Current account id, cached and fresh.
 7. Presence and names in batches of 100, shared with tiles, search and servers. An id counts as asked only once answered. Blank names are filled.
-8. **Locked update of one account key:** `update(key, fn)`, in order across tabs and extension pages, with the worker ping. Page scripts must not be able to hold the lock. This is what fixes P3.
+8. **Locked update of one account key**, as PLAN decision 2 promises. It must also cover extension pages (import), ping the worker, stop on a failed read, and be out of reach of page scripts. This is what fixes P3.
 9. The "move old unscoped data once" step, with the same marks as today.
-10. Playtime totals for this account from the servers area, and one place to hook in the friend data of the settings export.
+10. A cancel signal per view that also ends requests and waits (PLAN decision 9).
 11. Lazy import of a module, once.
+12. A runner for account actions in a row: gap, retry only on 429, stop, progress. Communities needs the same one, so it should not be built twice.
+
+### From other areas, through their `public.ts`
+
+- look: the Home layout model, the greeting messages.
+- servers: playtime totals. communities: hover card data. avatar: outfit pictures. profile: the banned-friend reveal.
+
+### What I give in `public.ts`
+
+- Pins: read, watch, flip. Categories and titles: read, watch. Friend data: export and merge, for settings-ui.
+- "Open the Organize popover for this person", loaded on call.
 
 ### From ui
 
@@ -458,11 +515,11 @@ Checked against `next/src/ui/api.ts` at `b1caaf6`.
 
 Mine: `test/e2e-friendactions.mjs`, `test/e2e-friendcat.mjs`, `test/e2e-friends.mjs`, `test/e2e-friendtags.mjs`, `test/e2e-home.mjs`, `test/e2e-homeorder.mjs`, `test/e2e-peekyield.mjs`, `test/e2e-social.mjs`, `test/e2e-usertags.mjs`.
 
-Others' scripts that also cover me: e2e-homelayout, e2e-motd, e2e-reveal, e2e-peekgroups-trusted, e2e-bars, e2e-playtime, e2e-notify, e2e-tiles.
+Others' scripts that also cover me: `test/e2e-bars.mjs` (the only browser proof for the seven `homePlus` settings), e2e-homelayout, e2e-motd, e2e-reveal, e2e-peekgroups-trusted, e2e-playtime, e2e-notify, e2e-tiles.
 
 - They run on the owner's PC: `RX_OUT=<build> node test/<script>`. I run only the type check, unit tests and build.
 - `e2e-usertags` reads live public Roblox data, logged out. It must not run from Cloud.
-- No assertion change is planned. Selectors will change.
+- No assertion change is planned. Selectors will change, for example those of the pinned row, which no longer holds copies.
 - To add: a friends list with empty names. Without it, P1 stays invisible.
 
 ### Old unit tests
@@ -477,7 +534,7 @@ Others' scripts that also cover me: e2e-homelayout, e2e-motd, e2e-reveal, e2e-pe
 | `test/unit/friendinline.test.mjs` | Ported in part. It reads old source text, so that part must point at new files. Its bot and last-seen blocks belong to other areas |
 | `test/unit/bookmarkmove.test.mjs` | Goes with `bookmarkMove.ts` to discover-chat |
 
-All seven pass on 0.8.0 today.
+All seven pass on 0.8.0 today. `test/unit/bars.test.mjs` belongs to look, but half of it tests `homePlus`. I write that half anew in my own folder.
 
 ### Missing unit tests (account actions and data loss)
 
@@ -489,12 +546,13 @@ Each names the break it catches.
 4. A big sudden drop reports nobody; a small real loss is reported. Break: P5.
 5. Removed people are forgotten with the notice off. Break: P4.
 6. The confirm list follows the ids, not card text. Break: P2.
-7. A bulk call that times out is "not confirmed" and sent once. Break: a blind retry.
+7. A bulk call that times out "may have worked" and is sent once. Break: a blind retry.
 8. Bulk stops at an account switch, on 401 and on leaving.
 9. Privacy: an account switch between two writes stops the second; half-done says which half.
 10. A broken `rx.fc.view` gives the default view. Break: P6.
 11. Import while an edit runs keeps both.
 12. Data written by 0.8.0 loads and saves back unchanged.
+13. A failed read, or saved data in an unknown shape, is left as it is. Break: P27.
 
 ### To check once on a real account
 
@@ -507,3 +565,4 @@ Each names the break it catches.
 7. Does the Friends list element survive a page change? Selected people depend on it.
 8. Does Roblox move between profiles without a reload?
 9. Main-thread time on Home and Friends, old against new.
+10. Does a click on a picture in the old pinned row do anything?
