@@ -10,9 +10,10 @@ import { failed, VIEW_CSS, waitText } from "../../view.shared";
 import type { Hello, Say } from "../link";
 import { browse, firstSpot } from "./browse";
 import { part } from "./life";
-import { docNow, rulesNow } from "./now";
+import { rulesNow } from "./now";
+import { reader } from "./reads";
 import { makeStage, readPrefs, type Prefs, type Stage } from "./stage";
-import { changeCount, issues, makeStore, onto, type Doc, type Issue, type Store } from "./state";
+import { changeCount, issues, makeStore, onto, type Issue, type Store } from "./state";
 import { CSS } from "./style";
 import { watchBar } from "./visible";
 import { wornList } from "./worn";
@@ -77,8 +78,9 @@ export function openEditor(ctx: Ctx, hello: Hello, host: (s: Say) => void): void
   const undo = iconButton({ icon: iUndo, label: "Undo (Ctrl+Z)", kind: "quiet", disabled: true, onPress: () => store.undo() }), redo = iconButton({ icon: iRedo, label: "Redo (Ctrl+Y)", kind: "quiet", disabled: true, onPress: () => store.redo() });
   const line = h("div", { class: "say", role: "status" }, "Loading your avatar…"), cart = button({ label: "What it costs", icon: iCart, kind: "quiet", disabled: true, onPress: () => e.view("cart") }), drop = button({ label: "Discard", kind: "quiet", disabled: true, onPress: () => { const was = store.doc, from = store.saved; store.set(from); e.say("Your changes are gone.", "info", { label: "Undo", onPress: () => store.set(onto(from, was, store.saved)) }); } });
   const saveBox = watchBar(h("div", { class: "savebox" }), ctx.signal);
-  let saving = false, asked = 0;
-  const save = button({ label: "Save", kind: "primary", disabled: true, onPress: () => { if (saving) return; saving = true; asked++; save.set({ busy: true }); void import("./save").then((m) => m.pressSave(e, saveBox)).catch((x: unknown) => e.oops("Nothing was sent.", x)).finally(() => { saving = false; save.set({ busy: false }); bar(); }); } });
+  const reads = reader(ctx, hello.me, store, host);
+  let saving = false;
+  const save = button({ label: "Save", kind: "primary", disabled: true, onPress: () => { if (saving) return; saving = true; reads.stale(); save.set({ busy: true }); void import("./save").then((m) => m.pressSave(e, saveBox)).catch((x: unknown) => e.oops("Nothing was sent.", x)).finally(() => { saving = false; save.set({ busy: false }); bar(); }); } });
   save.el.dataset["rx"] = "rxav-save";
   saveBox.append(save.el);
   const bar = () => {
@@ -106,27 +108,13 @@ export function openEditor(ctx: Ctx, hello: Hello, host: (s: Say) => void): void
   });
 
   // ── the avatar ──
-  const load = async (): Promise<void> => {
-    try {
-      const [doc, rules] = await Promise.all([docNow(ctx, hello.me), rulesNow(ctx).catch(() => null)]);
-      e.rules = rules;
-      store.reset(doc); show();
-      const { offerRecovery } = await import("./recovery");
-      void offerRecovery(e);
-    } catch (x) {
-      if (ctx.signal.aborted) return;
-      report("avatar editor", x);
-      stage.say("");
-      line.replaceChildren(failed("Your avatar could not be loaded, so nothing can be changed.", x, () => { line.textContent = "Loading your avatar…"; void load(); }));
-    }
+  const begin = async (): Promise<void> => {
+    if (!await reads.first(rulesNow(ctx).then((r) => { e.rules = r; }, () => {}))) return;
+    void import("./recovery").then((m) => m.offerRecovery(e)).catch((x: unknown) => report("avatar editor", x));
+    // a tool of the Tools menu changed what is worn. The code that changes anything comes after the avatar, so it is there before Save is pressed
+    const { onWorn } = await import("../../api/avatar.shared");
+    onWorn(ctx, (look) => { host({ rxEditor: "saved" }); if (!saving) void reads.again(look.assets.length ? store.saved : undefined); });
   };
-  /** Read again what Roblox has. Only the newest answer counts, and none that was asked before or during a Save: that one reads for itself. */
-  const refresh = async (had: Doc | undefined): Promise<void> => {
-    if (!store.ready || saving) return;
-    const n = ++asked, now = await docNow(ctx, hello.me, had);
-    if (n === asked) store.follow(now);
-  };
-  // a tool of the Tools menu changed what is worn. The code that changes anything comes after the avatar, so it is there before Save is pressed
-  void load().then(() => import("../../api/avatar.shared")).then(({ onWorn }) => onWorn(ctx, (look) => { host({ rxEditor: "saved" }); void refresh(look.assets.length ? store.saved : undefined).catch(() => {}); })).catch((x: unknown) => { if (!ctx.signal.aborted) report("avatar editor", x); });
-  ctx.on(document, "visibilitychange", () => { if (!document.hidden) void refresh(store.saved).catch(() => {}); });
+  void begin().catch((x: unknown) => { if (!ctx.signal.aborted) report("avatar editor", x); });
+  ctx.on(document, "visibilitychange", () => { if (!document.hidden && !saving) void reads.again(store.saved); });
 }

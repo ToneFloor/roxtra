@@ -11,9 +11,7 @@ From the avatar area:
    `public/avatar/assets/` stays: this editor uses those files.
 2. Done: one lock for the page's tools and this editor. `turn` in `api/turn.ts` asks the worker (`turns.ts`), on the page and in the frame alike. The editor never
    names the lock: its writes call `send`, and `send` takes the turn, so nothing about it is needed in `public.ts`.
-   **Open. One line in `turns.ts`**: a tab that closes gives its turn back at once, while the worker may still send that tab's change. The next change then reads
-   the avatar from before it. Fix: `import { idle } from "./editor/worker";` and in `takeTurn` return `ended.then(idle)` in place of `ended`. Tried here: the test
-   "the tab is closed while a change is on its way" in `lock.test.mjs` then passes, and so do all of `turn.test.mjs`. Until then it is marked `todo`; take that away.
+   A tab that closes gives its turn back only when the worker has sent that tab's change (`ended.then(idle)` in `turns.ts`, added by the avatar area).
 3. **Open. CREDITS.md** (not mine to edit): the line for RoAvatar and roavatar-renderer (GPL-3.0) should name `next/src/features/avatar/editor/`.
 
 The editor's build gives `api/change.ts` the editor's own table of allowed changes (`page/door.ts`) and its own request file in the place of `core/net`.
@@ -31,6 +29,8 @@ The editor's build gives `api/change.ts` the editor's own table of allowed chang
   in `page/state.ts` put what came from elsewhere into the draft and into every undo step. So Save, Undo and a second try only ever send the user's own changes.
   A Save without an answer is remembered (`tried`): what of it came through counts as saved, and can be undone.
 - `docNow` in `page/now.ts` is the only read of the own avatar. It throws when another account is signed in, or when nothing is worn all of a sudden.
+- When that read fails at the start, the frame says `unread` with the reason, and `seat.ts` brings back Roblox's editor with one line saying why (decision 46).
+  A read that fails later changes nothing: the draft stays and the editor stays open. Both are in `page/reads.ts`.
 - A background Roblox does not name is never written and never counts as saved. A changed one then stops the Save, with the reason.
 - Save, emote slots and the profile picture also need the bar around the button to be visible (`page/visible.ts`). Firefox has no such check.
 - Order of loading: `main.js` (the whole first screen, with Roblox's own small picture), then the engine, then the avatar area's writer once the avatar is
@@ -57,6 +57,7 @@ What decides whether and how it goes out:
 - `steps.ts` (the table of changes and what builds them), `allow.ts` (compares), `worker.ts` (who may ask, sends), `page/net.ts`, `page/wire.ts`, `messages.ts`.
 - `build.mjs` and `page/door.ts`: inside the frame they put `page/net.ts` in the place of `core/net`, and our own table in the place of the area's.
 - `page/now.ts`: the fresh read a Save is based on.
+- `page/reads.ts`: when the avatar is read, and what happens when that fails.
 - `page/state.ts` (`rebase`, `changedParts`, `mineFirst`, `issues`), `page/visible.ts` (is the button really visible), `link.ts`, `open.ts`, `seat.ts` (the code).
 
 `page/tools/render.ts` asks Roblox for a drawing with a POST. It changes nothing.

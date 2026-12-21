@@ -23,11 +23,13 @@ export function readBackground(raw: unknown): WAsset | null | undefined {
   return id ? { id, name: typeof a.name === "string" && a.name ? a.name.slice(0, 200) : `#${id}`, assetType: { id: BACKGROUND_TYPE, name: "AvatarBackground" } } : undefined;
 }
 export const v4Now = (life: Life): Promise<unknown> => read(life, V4_URL, { parse: (x) => x, fresh: true, private: true, retry: false });
+/** An answer we must not use, in our own words. The writer passes them on as they are. */
+const no = (text: string): UnreadableError => Object.assign(new UnreadableError(""), { message: text });
 /** What `me` has on. Strict on the look: it throws when the answer can't be read, belongs to another account by now, or suddenly has nothing in it while
  *  `had` has (a sick server must never become "take everything off"). Modest on the background: undefined when Roblox does not say. */
 export async function docNow(life: Life, me: number, had?: Doc): Promise<Doc> {
   const [look, bg] = await Promise.all([wornNow(life), v4Now(life).then(readBackground, () => undefined)]), who = await freshViewer(life);
-  if (who !== me) throw new UnreadableError(who === null ? "Roblox could not say who is signed in, so nothing was changed. Try again." : "You switched accounts. Reload the page to go on.");
-  if (!look.assets.length && had?.look.assets.length) throw new UnreadableError("Roblox says you wear nothing. That is not what the editor loaded, so nothing was changed. Try again, or reload the page.");
+  if (who !== me) throw no(who === null ? "Roblox could not say who is signed in, so nothing was changed. Try again." : "You switched accounts. Reload the page to go on.");
+  if (!look.assets.length && had?.look.assets.length) throw no("Roblox says you wear nothing. That is not what the editor loaded, so nothing was changed. Try again, or reload the page.");
   return { look, bg };
 }

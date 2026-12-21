@@ -45,6 +45,7 @@ export async function open(ctx: Ctx, mark: Mark): Promise<void> {
     else if (m?.rxEditor === "saved") saved = true;
     else if (m?.rxEditor === "roblox") end("switch", "Showing Roblox's editor.");
     else if (m?.rxEditor === "fail") end("fail", failed);
+    else if (m?.rxEditor === "unread") end("fail", `The ROXTRA editor could not load your avatar, so this is Roblox's editor. ${m.why}`); // decision 46: an editor without an avatar is a dead end
     else if (m?.rxEditor === "tester") void import("./tester").then((t) => t.open(ctx, m.items)).catch(() => {});
   });
   // the worker answers the frame only once it knows the code
