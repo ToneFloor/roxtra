@@ -18,6 +18,8 @@ export type * from "./buy/types";
  *  Something else than an item (private servers): make your own Order with `answer: "status"`. */
 export const payments = async (ctx: Pick<Ctx, "signal">): Promise<Gate> => (await import("./buy/pay")).gateFor(ctx);
 
+export { onPurchase } from "./buy/bought";
+
 /** For worker code (MCP): the same record of payments, `through`, `spendOf`, and the jobs of uploads. Everything in buy/record.ts. */
 export const paymentRecord = (): Promise<typeof import("./buy/record")> => import("./buy/record");
 
