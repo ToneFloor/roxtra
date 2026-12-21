@@ -1,0 +1,383 @@
+# Area: Profiles (`profile`)
+
+Phase 1 spec. Old code read in full: 21 source files, 14 tests. "Ran" = I ran the old code against stubs. "Read" = seen in the source only. "Guess" = not checked.
+
+## 0. Challenges to the brief
+
+1. **Four of my files are not profile features.** They need an owner decision before phase 2.
+   - `userStores.ts` + `userData.ts`: the per-account storage list and its migration. 11 families, used by 23 files in 10 areas. This must exist before any area builds. **Belongs in core.**
+   - `bots.ts`: used only by the game page and the communities member check. Not by any profile code.
+   - `reveal*.ts`: used on Home, the Friends page, the hover card, search, nav suggestions and the banned page. Never on `/users/N/profile`.
+   - `copyhelper.ts`: the right-click Copy ID end, on every page.
+   - I will build the last three unless told otherwise, exported through `public.ts`. PLAN.md has no rule for imports between areas. Proposed rule: only from another area's `public.ts`.
+2. **`profile.copyOutfit` is on by default and can spend Robux.** PLAN.md says such things are off by default, and also that defaults never change. I keep it on: the owner asked for it (`SECURITY-REVIEW.md:258`, `settingsimport.test.mjs:16`).
+3. **"Reserve the space" cannot hold for maybe-content.** Most players have no social links and no limiteds. Reserving would leave a permanent gap. See 5.3 for the one exception I plan.
+4. **`e2e-profile-requests.mjs` reads the live site** (logged out, read-only). It may only run on the owner's PC.
+5. **Simpler build:** none for the profile page itself. But the payment runner should be one shared piece, not three (copy outfit, quick buy, MCP). See section 6.
+
+## 1. Features
+
+Pages: P = `/users/N/profile`, F = Friends pages, H = Home, A = `/my/account#!/privacy`, all = every page. All settings below keep their id and default.
+
+| # | Feature | Setting | Default | Page |
+|---|---|---|---|---|
+| 1 | Compact Currently Wearing: category tabs, one scrolling row, arrows | `profile.wearing` | on | P |
+| 2 | Price or Limited ribbon under each worn item | `profile.prices` (child of 1) | on | P |
+| 3 | Total cost of the look | `outfits.cost` (child of 2) | on | P |
+| 4 | Section order (Wearing, Friends, Communities, Favorites, rest, Inventory last) and Communities arrow centred on the pictures | none: active when 1 or 5 is on | on | P |
+| 5 | Friends row where Roblox shows none, up to 100 friends | `profile.friendsRow` | on | P |
+| 6 | Inventory section: 7 categories, 25 per page, remembers open or closed | `profile.inventory` | on | P |
+| 7 | Outfits tab in Inventory, and links `#rx-outfits` / `#rx-outfit-<id>` | `profile.inventory` | on | P |
+| 8 | "Friends for 1y 1m" pill, exact date on hover | `profileExtras.friends` | on | P |
+| 9 | Mutual friends in About (40 faces, then "and N more") | `profileExtras.friends` | on | P |
+| 10 | Rolimon's value and RAP line under the counts, links to the graph | `profile.rolimons` | on | P |
+| 11 | About: joined (only if Roblox omits it), last online, verified age band, most played together | `profileExtras.extras` | on | P |
+| 12 | About: creator stats (playing, visits, experiences, owned communities) | `profileExtras.creator` | on | P |
+| 13 | About: private note per player | `profileExtras.notes` | on | P |
+| 14 | Social links under the bio | `profile.socialLinks` | on | P |
+| 15 | "Follows you" after the @username | `profile.followsYou` | on | P |
+| 16 | About: ID verified / Not ID verified | `profile.idVerified` | on | P |
+| 17 | Their role under each community tile | `profile.communityRoles` | on | P |
+| 18 | Copy outfit panel: every item, owned or not, price, Plus estimate, resale price, balance after | `profile.copyOutfit` | on | P |
+| 19 | Wear what I own, optional Save as new outfit | `profile.copyOutfit` | on | P |
+| 20 | Buy missing, one at a time; second confirm above the cap or 30 items | `profile.copyOutfitCap` | 1000 (100-50000) | P |
+| 21 | Banned friends: real name, @username, Banned chip, rebuilt picture; "Unavailable" cards checked one by one | `friends.revealBanned` | on | H, F |
+| 22 | Bulk unblock | `account.bulkUnblock` | **off** | A |
+| 23 | Right-click Copy ID, clean link, this page's ID, universe ID: the clipboard end | `ui.contextMenu` | on | all |
+| 24 | "Looks like bots" picture comparison (library only) | used by `games.botDetector`, `groups.memberCheck` | - | - |
+
+`profileExtras.enabled` (on) is the master for 8 to 13, including 10.
+
+**FEATURES.md "Profiles" lines built by other areas:** tags and hover preview (home-friends), banned profiles (communities), Limiteds card and Game completion (trades-money), View outfits (avatar), Queue to join (servers). They put UI in my page, so I own the order (5.2).
+
+**Missing in FEATURES.md:** 4 is only half described; 7's links; 21's "Unavailable" cards; 20's second confirm and cap.
+**Missing in rovalra-parity.md:** nothing that RoValra has. 5, 6, 18-21 have no RoValra row.
+**Parity rows still "missing" on profiles, not built here:** community filters, "where you friended", avatar download, Send Trade button, donation list, bulk badge removal. The rewrite promises no new features.
+**Doc drift:** the settings text for `profile.wearing` says "two rows". The code and `e2e-profile.mjs:69` say one row. For settings-ui.
+
+## 2. Data
+
+### Storage (names and shapes must not change)
+
+| Key | Where | Shape |
+|---|---|---|
+| `roxtra.profile.notes@<viewer>` | local | `{ "<userId>": "text, max 256" }` |
+| `roxtra.profile.notes` | local, legacy | same; moved once to the first signed-in account, marker `rx.us.mig.pn` = `{to, at}` |
+| `profileInventoryOpen` | local | boolean, shared by all accounts |
+| `roxtra.reveal.img@<viewer>` | local | `{ "<userId>": { k: definition hash, u: rbxcdn url, t: ms } }`, 150 entries, fresh 1 day, kept 30 |
+| `rx.reveal.img` | session | same shape, per tab |
+
+The 11 families in `userStores.ts` (`fr bm dc ev ps pn tg sv td tr of`) keep their names, bases and markers. The outfits family goes to the account stored in the rotator, not to the first visitor.
+
+**New key (needs core's yes):** a record of payments with an unknown outcome, per account. See 5.4.
+
+### Messages
+
+- In: `{type:"rx-copy", text, what:"ID"|"Link"}` or `{type:"rx-copy", universeOf}` from the worker, top frame only, sender id checked, text max 300.
+- Out: `{type:"rx-rolimons-player", id}` to the worker (trades-money owns the answer).
+- Event sent after a purchase: `navigation-update-user-currency`, so Roblox's top bar reloads the balance.
+
+### Roblox endpoints
+
+| Endpoint | Used by | Limits and quirks |
+|---|---|---|
+| GET `avatar/v1/users/N/avatar` | 1 | cache 5 min; on failure Roblox's own section stays |
+| GET `avatar/v2/avatar/users/N/avatar` | 18, 21 | has emotes and hex colours, v1 does not |
+| GET `avatar/v3/outfits/N/details` | 18 | through avatar's code |
+| POST `catalog/v1/catalog/items/details` | 2, 18 | 120 items per call; 403 handshake; off-sale rows may say price 0; no row = deleted |
+| GET `catalog/v1/assets/N/bundles` | 18 | max 8 look-ups; ignore `UserOutfit`; not verified live |
+| GET `inventory/v1/users/ME/items/{Asset,Bundle}/N/is-owned` | 18 | one per item, no batch known; 403 for a hidden inventory |
+| GET `inventory/v2/users/N/inventory?assetTypes=&limit=25` | 6 | 403 = private |
+| GET `inventory/v1/users/N/can-view-inventory` | 6 | a 429 is not "private" |
+| GET `economy/v2/assets/N/details`, `catalog/v1/bundles/N/details` | 20 | fresh price before each buy |
+| GET `economy/v1/users/ME/currency` | 18, 20 | fresh, private |
+| GET `apis/marketplace-sales/v1/item/{uuid}/resellers` | 20 | limit 10, cheapest valid listing |
+| POST `.../purchase-item`, `.../purchase-resale`, `economy/v1/purchases/products/N` | 20 | **spends Robux**; resale body never verified live |
+| POST `apis/profile-insights-api/v1/multiProfileInsights` | 8, 9, 11 | two calls: `tc_info_boost`, `profile_info_boost`; signed in only |
+| POST `apis/profile-platform-api/v1/profiles/get` | 14 | About component; signed in only |
+| POST `friends/v1/user/following-exists` | 15 | `isFollowed` = they follow you |
+| GET `apis/talent/v1/users/verification?userIds=` | 16 | only when About opens |
+| GET `groups/v1/users/N/groups/roles?includeLocked=true` | 12, 17 | same URL as tags: one request |
+| GET `games/v2/users/N/games` (4 pages of 50), `games/v1/games?universeIds=` (50) | 11, 12 | shows "200+" when cut |
+| POST `presence/v1/presence/users` | 11 | last online is often left out |
+| GET `friends/v1/users/N/friends` | 5 | not paged; `name` is empty on every row now |
+| GET `users/v1/users/N`; POST `users/v1/users` | 11, 18, 21, 22 | 200 ids; `excludeBannedUsers:false` returns banned names |
+| POST `avatar/v1/avatar/render` | 21 | 2D config; poll 8 x 1.5 s; one at a time per tab; 429 = pause at least 30 s |
+| GET `apis/user-blocking-api/v1/users/get-blocked-users` | 22 | 50 per page; field names not documented |
+| POST `apis/user-blocking-api/v1/users/N/unblock-user` | 22 | 400 ms pause; 429 back-off |
+| GET `apis/universes/v1/places/N/universe` | 23 | through communities' `copyUniverse` |
+
+### Roblox markup I depend on
+
+`.profile-content` and its children `.profile-currently-wearing`, `.react-friends-carousel-container`, `.profile-communities`, `.profile-favorite-experiences`; `.user-profile-header a.radius-circle` (counts); `.stylistic-alts-username`; `.profile-platform-container .more-btn`; `.foundation-web-dialog-content .group-description-dialog-body-header`; `#collection-carousel-item`; `#settings-container .tab-content`; the friend tile and card markup in `live-selectors.md`. All go in one file, so a Roblox change is one edit.
+
+## 3. Rules and edge cases
+
+Test names: `pr` = e2e-profile, `px` = e2e-profileextras, `co` = e2e-copyoutfit, `rv` = e2e-reveal, `ub` = e2e-unblock, `rp` = e2e-rovalraports; `u:` = unit test.
+
+**Wearing, friends, inventory**
+- Roblox's carousel is hidden, never removed; it returns if our data fails. `pr`
+- Layered clothes sit under Clothing; tabs only for categories in use; no tab row with one category. `pr` (last part untested)
+- Price states: Free, number, Off sale, Price unavailable, blank for unknown; Limited vs Limited Unique. `pr`
+- Arrows only when there is more that way, centred on the pictures. `pr`
+- Friends row: never two lists, hides if Roblox's comes late, no request when Roblox has one, none for zero friends. `pr`
+- React may drop our section: put it back. Header `px`; wearing and friends row untested.
+- Inventory asks nothing while closed; a 429 is not "private"; private still allows Outfits; tab change goes to page 1. `pr`
+- A failed page keeps a message. Untested.
+- Outfit link is read before Roblox rewrites the hash. `e2e-outfits.mjs:161` (avatar's test, live page)
+
+**Header and About**
+- Nothing from About is requested before it opens. `px`, `rp`
+- Own profile and logged out: no note, mutuals, presence or insights. `px`
+- Joined only when Roblox does not show it. `px`
+- Missing or garbled insight pieces are skipped; the right user's entry is used. `u:profileextras`
+- Mutuals with the same name stay separate; failed pictures show the initial. `px`
+- Rolimon's: private or failed = nothing; RAP alone is never called value; one request per 10 min. `px`
+- Notes: per account, trimmed, 256 max, text never HTML, empty deletes only that one, Esc cancels. `px`, `u:profileextras`
+- Note save fails: untested.
+- Social links: http(s) only, no user:password, each once, max 10, `noopener noreferrer nofollow`. `rp`, `u:rovalraports`
+- Community tiles added later by the carousel get their role. Untested.
+
+**Copy outfit (money)**
+- Scripted clicks do nothing on Wear, Buy or the confirm. `co`
+- Limiteds unticked by default, own list, bought only when ticked. `co`, `u:copyoutfit`
+- Fresh account, price, ownership and balance check per line; exact price; one request; stop at the first problem. `co`, `u:copyoutfit`
+- Timeout, 5xx or unreadable answer: never retried **within that run**. `co`, `u:copyoutfit`
+- Second confirm above the cap or 30 items. `co`, `u:copyoutfit`
+- Unowned body part, head or animation: keep your current one. `co`, `u:copyoutfit`
+- Unknown ownership is never shown as owned. `u:copyoutfit`
+- Closing the panel during a run, two tabs buying at once, buying again after an unknown outcome: untested, and broken (section 4).
+
+**Reveal**
+- Only the "Account Deleted" label is sure; a placeholder picture alone needs a visible name that differs. `rv`, `u:reveal`
+- "Unavailable" cards: one users GET each; Banned only if Roblox says `isBanned: true`. `rv`
+- Recycled cards never keep the old person's name, link or picture; late answers never land on a recycled card. `rv`
+- Turning it off restores Roblox's text, picture and classes. `rv`
+- Pictures only from https `*.rbxcdn.com`; control characters stripped from names. `u:reveal`
+- One render at a time, one lookup batch, no request on normal pages. `rv`
+- Render 429 pause: untested.
+
+**Unblock**
+- Off = nothing on the page, nothing asked. On = nothing asked until the panel opens. `ub`
+- Same account checked before each person; leaving the tab, closing or turning it off stops the rest. `ub`
+- "Unblocked" only after a re-read of the list; an incomplete list claims nothing. `ub`, `u:unblock`
+- 401 or 403 stops the run; 429 waits (Retry-After, else 2 s doubling, 4 tries). `u:unblock`
+
+**Copy ID**
+- Only our own messages; bad universe ids ignored; frames deliver to the top page. `u:copyhelper`
+- Clipboard fallback when the page has no focus, and the toast: untested.
+
+## 4. Problems in the old code
+
+### Money, data, wrong answers
+
+| # | Problem | Where | Evidence |
+|---|---|---|---|
+| 1 | **An unknown payment can be paid twice.** After "may or may not have gone through" the line is offered again, with a new key. | `content/copyOutfit.ts:397-407`, `shared/copyOutfit.ts:135-143` | Ran the runner: 2 requests for 1 item |
+| 2 | **Ownership check fails = treated as not owned.** The buy goes ahead. For a Limited that can mean a second copy. | `content/copyOutfit.ts:415-417`, `:428` | Ran with a 500 on is-owned: it built the resale purchase |
+| 3 | **Closing the panel does not stop buying.** Close and Esc skip the busy check that the backdrop has. Purchases go on with no Stop button. A second panel can start a second run, and that resets the first one's stop flag. | `content/copyOutfit.ts:101-106`, `:368`, `:377` | Read |
+| 4 | **Notes can be lost.** Two saves at once: the last one wins and the other note is gone. | `content/profileextras.ts:93-97` | Ran: 1 of 2 notes left |
+| 5 | A failed note save silently puts the old text back; the typed text is lost, no message. | `content/profileextras.ts:113-121` | Read |
+| 6 | Over 1,000 blocked people, an unblock can never be confirmed: the re-read is always "incomplete". | `shared/unblock.ts:9`, `:48-67` | Ran |
+| 7 | One 403 during unblock wipes the whole status list and blames an account change, even for people already unblocked. | `content/unblock.ts:73-76`, `:173` | Ran the runner, read the screen code |
+| 8 | A collectible still sold by the shop, with no resale price, is offered as "resale" at the shop price. The fresh check then does not match and stops the whole run. No Robux lost. | `shared/copyOutfit.ts:54-62` | Ran the status step |
+| 9 | Copy outfit shows your balance in Streamer mode; the blocked list shows names. | `shared/streamer.ts:35-90` has no rule for them | Read |
+| 10 | Esc in Copy outfit opened from View outfits closes both. | `viewOutfits.ts:25`, `copyOutfit.ts:102` | Read |
+| 11 | With Inventory off, the hover card's outfit links lead to nothing. | `btrProfile.ts:133`, `outfitView.ts:135` | Read |
+
+### Slow paths and double work
+
+| # | Problem | Where |
+|---|---|---|
+| 12 | The bulk unblock code (about 10 KB) loads on every settings page while off by default. | `pages/account.ts:3` |
+| 13 | About, Inventory, the outfit gallery and notes (about 30 KB) load on every profile, though each needs a click. | `pages/profile.ts:3-6` |
+| 14 | `profilemore-ui` is 18.2 KB, of which 11.7 KB is a second copy of shared code. | `build.mjs:188` |
+| 15 | Community roles watch the profile's whole section area forever and re-scan at every change. | `profileMore.ts:117-119` |
+| 16 | Wearing watches the whole section area for 20 s; its resize observer is never removed. | `profile.ts:84`, `:165-168` |
+| 17 | The friends row waits up to 6 s, then pushes Communities down. It builds up to 100 tiles at once. | `profile.ts:134-147` |
+| 18 | Inventory empties its grid on each page change, so the page jumps. Clicks on tabs while loading are ignored. | `btrProfile.ts:57`, `:91-92` |
+| 19 | Typing in the unblock search rebuilds every row (up to 1,000). | `content/unblock.ts:112-126` |
+| 20 | Copy outfit shows nothing until every read is done, ownership and bundles included. | `content/copyOutfit.ts:162-191` |
+| 21 | Four page-wide click listeners on a profile, two of them for the same "more" button. | `profileextras.ts:263`, `profileMore.ts:90`, `profileOutfits.ts:31`, `friendactions.ts:29` |
+
+**Unsure:** closing Roblox's About dialog while a note is being typed. Whether the old code saves it depends on how Roblox closes the dialog. Not tested.
+
+## 5. New design
+
+### 5.1 Files and when they load
+
+All under `next/src/features/profile/`.
+
+| File | Job | Loads |
+|---|---|---|
+| `index.ts` | list of features: page, setting, loader | with the page, about 1 KB |
+| `anchors.ts` | every Roblox selector, section order | profile |
+| `header.ts` | 8, 10, 14, 15 | profile, if one is on |
+| `wearing.ts`, `friendsRow.ts` | 1-3, 5 | profile, if on |
+| `roles.ts` | 17 | when Communities is near the screen |
+| `inventoryHead.ts` | the closed Inventory header | profile, if on |
+| `inventory.ts` | 6, 7 | on open or an outfit link |
+| `about.ts`, `note.ts`, `creator.ts` | 9, 11-13, 16 | hover, focus or click on "more" |
+| `copy/panel.ts`, `copy/lines.ts`, `copy/buy.ts`, `copy/wear.ts` | 18-20 | click on Copy outfit |
+| `reveal/find.ts` | cheap test: is there a deleted-looking entry? | Home, Friends, if on |
+| `reveal/logic.ts`, `lookup.ts`, `picture.ts`, `paint.ts`, `friendsCard.ts` | 21 | only when `find` says yes |
+| `unblock/panel.ts`, `unblock/run.ts` | 22 | Privacy tab open and setting on |
+| `copyId.ts` | 23 | on the first `rx-copy` message |
+| `bots.ts` | 24 | by its callers |
+| `parse.ts` | pure readers for every Roblox answer | with its caller |
+| `public.ts` | what other areas may import | - |
+
+### 5.2 Section order
+
+I own one table; other areas give their section a slot name. 1 Wearing, 2 Friends, 3 Communities, 4 Favorites, 5 Roblox's other sections, 6 Limiteds, 7 Game completion, 9 Inventory. Active under the same condition as today.
+
+### 5.3 How it gets twice as light
+
+Measured on the old build (minified; `scripts/page-bytes.mjs` and esbuild's per-file sizes). Targets are budgets, not results.
+
+| | Old | Target |
+|---|---|---|
+| My code loaded on a default signed-in profile | about 62 KB (44 in the page file, 18 in `profilemore-ui`) | 24 KB or less |
+| Copy outfit, on click | 68.1 KB | 34 KB or less |
+| Unblock code on settings pages while off | about 10 KB | 0 |
+| Copy ID code on every page | 1.6 KB plus shared helpers | 0 until used |
+| Banned friends code on Home and Friends with none banned | about 15 KB | 1 KB or less |
+
+The whole profile page injects 131.7 KB today. Half of that needs core and home-friends too.
+
+- **Biggest win:** About, Inventory, the outfit gallery and notes leave the start of the page. They load on intent (hover or focus on their button), so the click still feels instant.
+- Requests start from the id in the URL, not after the header appears.
+- All "is it still there?" checks use core's one page observer. No observer of my own, no 15-20 s timers.
+- Friends row: decide when Roblox's sections have been quiet for 500 ms, at most 6 s.
+- Copy outfit shows items and prices first; ownership ticks fill in. Buy and Wear stay disabled until ownership is known.
+- Lists over 60 rows (blocked people, friends) render only what is visible.
+
+**Layout shift:** Wearing swaps in one frame, inside the height Roblox's section already has. Closed Inventory is one line at the end. The one exception: if the Rolimon's or social answer comes after the header is drawn, the line fades in and moves the bio once (24-40 px).
+
+### 5.4 Money rules (new `copy/buy.ts`)
+
+1. Before a line is sent, account, ownership, price and balance must all be **known**. Ownership unknown = stop: "Could not check if you own this. Nothing was bought."
+2. A record "sent, no answer yet" is saved **before** the request and removed only by a clear answer. So a closed tab or a crash also counts as unknown.
+3. A line with such a record is locked: "Check your inventory", with a link to the item page. ROXTRA never sends it again. It unlocks only when Roblox says you own it.
+4. One run at a time across all tabs.
+5. Close or Esc during a run means Stop: the panel stays, says "Stopping after this item", and closes when that item is done.
+6. The panel's account must still be the signed-in one for Wear too.
+7. Shop price is never used as a resale price. No resale listing = "No listing", no tick box.
+8. Exact price, one request, no retry, stop at the first problem: as today.
+
+### 5.5 Other fixes
+
+- Notes: one safe "change this map" call in core, so two tabs cannot overwrite each other. A failed save keeps the text open with "Not saved. Try again." Closing the dialog saves a changed note.
+- Unblock: read the whole list with back-off. If it is still incomplete, use `batch-check-reciprocal-block` for the chosen people only (already used by trades; Guess: it accepts up to 50 ids). Per-person results always stay on screen, with the true reason for a stop.
+- Outfit links work with Inventory off: they open the outfits dialog.
+- One "more" handler builds all About sections in a fixed order.
+
+### 5.6 Look and motion
+
+Only motion names from `ui`; reduced motion means no movement, only the end state.
+
+| Piece | Look | Motion |
+|---|---|---|
+| Header line | friend pill in Roblox's count row; Rolimon's line under it; "Follows you" as quiet text | fade in, 4 px up |
+| Social links | small neutral pills, Roblox's icons, under the bio | fade in together |
+| Wearing | Roblox's own item cards; title, cost, two small buttons; text tabs with one moving underline | underline slides; cards leave and enter with a short stagger (first 8); price fades in |
+| Friends row | round 90 px pictures, name under | row slides on arrows; pictures fade in |
+| Inventory | one header line; tabs and grid inside | chevron turns; content fades and drops in; page change keeps the old cards, dimmed, until the new ones are ready |
+| About sections | Roblox's dialog headings, plain rows, no cards | each row fades in when its answer comes, fixed order |
+| Note | plain text that turns into a text box | cross-fade; "Saved" tick |
+| Copy outfit | dialog; picture and totals left, items right; **one filled button: Buy missing**; Wear is outlined; details behind "?" | dialog scales in; owned ticks pop; totals roll; each line shows its state while buying |
+| Buy confirm | list with ticks, Limiteds in their own block, total and balance after | total rolls; button ready as soon as it is visible |
+| Unblock | search, list, one red button; confirm lists everyone | rows fold out when unblocked; progress bar |
+| Banned friend | real name, small Banned chip, picture | name and picture cross-fade from the neutral state |
+| Copy ID toast | shared toast | shared |
+
+Every control works by keyboard. Dialogs hold focus and give it back.
+
+## 6. Needs
+
+### From core
+
+1. Feature registration: page match, setting, lazy loader, clean-up on page change or setting off, the user id from the URL.
+2. The per-account store with the 11 families and their migration (my `userStores` / `userData`), plus **one atomic "change this key" call** that is safe across tabs.
+3. Request layer: dedupe, cache, one CSRF handshake, batch thumbnails (add bundles; today bundles have no picture), 429 back-off, "fresh", "expected account".
+4. **One payment gate** for Copy outfit, quick buy and MCP: one run at a time across tabs, the "sent, no answer" record, no retry except the CSRF handshake. New storage key, additive. Quick buy was not checked for problem 1.
+5. Shared page observer with "tell me when this exists" and "put this back if React drops it"; one near-the-screen helper.
+6. One runtime message listener that loads my `copyId` on demand. `mcp` needs `cheapestListing` and `resaleRequest` from wherever the gate lives.
+7. Real-click guard: trusted, visible, not covered.
+
+### From ui
+
+Dialog stack (Esc closes only the top one, focus kept and returned), confirm with ticks and a live total (keep `#rx-confirm`, `.rx-cf-yes`, `.rx-cf-no`), tabs, sideways scroller with arrows, section header, item card, person tile, windowed list, pager, inline text editor, number roll, status chip, toast, skeleton, "?" hint.
+
+### From other areas
+
+- avatar: outfits panel, `planLook`, `runSteps`, `assertAllowedStep`, category groups, avatar definition for renders. It calls my `openCopy`.
+- catalog-buying: offers, purchase body, reading the purchase answer.
+- trades-money: Rolimon's player lookup, Plus tier. accounts: viewer id, fresh viewer id.
+- home-friends: presence text. look: Streamer mode rules for `.rx-co-sum`, `.rx-co-tot` and the blocked list.
+
+### I give (`public.ts`)
+
+`openCopy`, `startReveal`, `revealImage`, `isPlaceholderSrc`, `profileId`, picture-cache helpers, `shownName`, bot helpers, section slots.
+
+## 7. Tests
+
+### Old browser scripts (owner's PC only)
+
+| Script | Covers |
+|---|---|
+| `e2e-profile` | 1-7 |
+| `e2e-profileextras` | 8-13 |
+| `e2e-rovalraports` (foundation) | 14-17 |
+| `e2e-copyoutfit` | 18-20 |
+| `e2e-reveal` | 21 |
+| `e2e-unblock` | 22 |
+| `e2e-btrextras` (items) | 23 |
+| `e2e-profile-requests` | request budget; **live site** |
+
+I keep the ids, classes and `data-rx` names these scripts use. Known changes, none weakens an assertion:
+- `e2e-copyoutfit`: `reset()` must also clear the new unknown-payment record. The script makes one payment fail on purpose, then buys the same item again as a "new" test.
+- `e2e-profileextras`, `e2e-profile-requests`: they wait for the style tag `#roxtra-profileextras`. The new build needs another "ready" marker.
+- `e2e-profile-requests` reads core's `__roxtraShared`: core decides.
+
+### Unit tests to write (each must fail when the code breaks)
+
+1. Unknown payment: a second run sends nothing, also after a reload.
+2. The record is written before the send; a clear answer removes it.
+3. Ownership unknown: nothing sent, for shop items and Limiteds.
+4. Close during a run: no send after the one in flight.
+5. Two tabs: only one run.
+6. A shop price is never offered as resale.
+7. Notes: two saves at once keep both; a failed save keeps the text.
+8. Notes and all 11 families: 0.8.0 data reads the same; the old unscoped key moves once, to the right account.
+9. Unblock: over 1,000 blocked; a 403 in the middle keeps earlier results and says why.
+10. Reveal: 429 pauses renders; picture cache from 0.8.0 is accepted.
+11. Copy ID: clipboard fallback.
+12. Setting off: the module is never loaded, for every feature in section 1.
+
+Old unit tests move over with their assertions: `copyoutfit`, `unblock`, `reveal`, `userstores` (with core), `profileextras`, `bots`, `copyhelper`, and the profile part of `rovalraports`. I ran these eight and `e2e-profile-cleanup` on the old code: all pass. I ran no browser script.
+
+## 8. Every file accounted for
+
+| Old file | Goes to |
+|---|---|
+| `content/btrProfile.ts` | `inventoryHead.ts`, `inventory.ts` |
+| `content/copyOutfit.ts`, `shared/copyOutfit.ts` | `copy/*`; resale and runner parts to the payment gate |
+| `content/copyhelper.ts` | `copyId.ts` |
+| `content/pages/profile.ts` | `index.ts` |
+| `content/profile.ts` | `anchors.ts`, `wearing.ts`, `friendsRow.ts` |
+| `content/profileMore.ts`, `shared/profileMore.ts` | `header.ts`, `about.ts`, `roles.ts`, `parse.ts` |
+| `content/profileextras.ts`, `shared/profileextras.ts` | `header.ts`, `about.ts`, `note.ts`, `creator.ts`, `parse.ts` |
+| `content/unblock.ts`, `shared/unblock.ts` | `unblock/*` |
+| `shared/bots.ts` | `bots.ts`, exported |
+| `shared/profileName.ts` | `anchors.ts`, exported |
+| `shared/reveal.ts` | `reveal/logic.ts` |
+| `shared/revealApi.ts` | `reveal/lookup.ts`, `reveal/picture.ts` |
+| `shared/revealDom.ts`, `revealFcard.ts`, `revealRun.ts` | `reveal/find.ts`, `paint.ts`, `friendsCard.ts`, and a small runner in `paint.ts` |
+| `shared/userData.ts`, `shared/userStores.ts` | core (section 0) |
+| `e2e-copyoutfit`, `e2e-profile`, `e2e-profile-requests`, `e2e-profileextras`, `e2e-reveal`, `e2e-unblock` | kept as the yardstick, section 7 |
+| `unit/bots`, `copyhelper`, `copyoutfit`, `profileextras`, `reveal`, `unblock` | `next/test/profile/` |
+| `unit/userstores` | with core |
+| `unit/e2e-profile-cleanup` | not about profiles: it guards the browser scripts' temp folders. Kept as is, moves with `test/` |
+
+Dropped: nothing. Credits stay in the new files' headers: RoGold (used with permission) for copy outfit and unblock; RoValra (GPL-3.0) for the profile extras.
