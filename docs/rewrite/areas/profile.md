@@ -486,6 +486,16 @@ Assertions that changed, with the reason:
 - `next/test/profile/copyrun.test.mjs` closes at every step before the purchase. It fails when the gate gets the page's signal only.
 - Needs, `catalog-buying`: `gate.run` must look at its own `signal` after the last `lease` and right before `io.send`, and report that line in `notSent`. Any other caller that passes a signal only to `run` still has the fault.
 
+### After the PC run of a5561b1
+
+- `profile` and `e2e-profile-requests` pass. The other five stopped on faults of the scripts, not of the pages. The fixes are not run yet.
+- `e2e-profileextras`: read the pill while it still faded in. `e2e-unblock`: counted two rows that were still fading out.
+- `e2e-unblock`, no confirm after a press: guess, the press came in the first moment a button woke up, when it is under half visible and the kit ignores it. If it stops again, the line now says what was on screen.
+- `e2e-profile`: Game completion now sits in one place with Limiteds and loads at the end of the page, so the script scrolls there first. The private inventory was read before its content had loaded.
+- `e2e-reveal`: the settings tab of a new install took over the blank tab. All five scripts wait for it now.
+- `e2e-copyoutfit`: the "save as new outfit" box counts as a button, and the wearer's name is asked for and answered.
+- Each script runs in parts now (`parts` in `test/fixtures/profile.mjs`): one that stops is one FAIL, and the rest still runs.
+
 ### Not checked
 
 - Phase 3 was written without a build, a type check or a browser (the owner's rule for Cloud). The types of the last edits in `copy/panel.ts` and `reveal/reveal.ts` were only read through.
