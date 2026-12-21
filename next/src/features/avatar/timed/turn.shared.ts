@@ -9,7 +9,7 @@ export type TurnTools = {
   /** Who Roblox says is signed in right now. null: nobody, or it can't say. */
   who(): Promise<number | null>;
   /** Reads the outfit and gives back how to wear it. */
-  outfit(id: number): Promise<{ name: string; wear(): Promise<boolean> }>;
+  outfit(id: number): Promise<{ name: string; wear(still: () => Promise<boolean>): Promise<boolean | "partly"> }>;
   sleep(ms: number): Promise<void>;
   now(): number;
   claim(): string;
@@ -28,13 +28,14 @@ export async function takeTurn(uid: number, t: TurnTools): Promise<boolean> {
   const who = rotatorAccountCheck(mine.userId, await t.who().catch(() => null));
   if (who === "stop") { await end({ enabled: false }); return false; }
   if (who === "wait") { await end({}, true); return false; }
-  let ok = false, name: string | null = null;
+  let ok: boolean | "partly" = false, name: string | null = null;
   try {
-    const o = await t.outfit(next), last = await t.read(uid);
-    if (last.claim !== claim || !isRotationActive(last) || pickNextOutfitId(last) !== next) { await end({}, true); return false; } // stopped or changed while we read
+    const still = async () => { const s = await t.read(uid); return s.claim === claim && isRotationActive(s) && pickNextOutfitId(s) === next; };
+    const o = await t.outfit(next);
+    if (!await still()) { await end({}, true); return false; } // stopped or changed while we read
     name = o.name;
-    ok = await o.wear();
+    ok = await o.wear(still); // asked again there: Stop may come while it waits its turn
   } catch { ok = false; }
-  await end({ lastOutfitId: next, lastOutfitName: ok ? name : null, lastResult: ok ? "worn" : "failed" });
-  return ok;
+  await end({ lastOutfitId: next, lastOutfitName: ok ? name : null, lastResult: ok === true ? "worn" : "failed" }); // failed with a name: some of it is on
+  return ok === true;
 }

@@ -70,3 +70,36 @@ export const REQUESTS = [request(201, "newbie", 1), request(202, "popular", 9, [
 const requestCard = (r) => card([r.id, r.person, r.person, 1]);
 /** The Friends page as one app: the hash decides which cards are there, as on Roblox. */
 export const tabbedPage = () => friendsPage().replace("</body>", `<script>const F=document.querySelector("ul.avatar-cards").innerHTML,R=${JSON.stringify(REQUESTS.map(requestCard).join(""))};const draw=()=>{document.querySelector("ul.avatar-cards").innerHTML=location.hash.includes("friend-requests")?R:F};draw();addEventListener("hashchange",draw)</script></body>`);
+
+// ── /users/42/profile ──
+export const THEM = 42;
+/** `state`: "friend" (a menu with Unfriend), "pending" (Roblox's grey button) or "none". Roblox's Unfriend is counted in window.unfriended. */
+export const profilePage = ({ state = "friend", me = ME } = {}) => `<!doctype html><html><head><title>Profile</title>${me ? `<meta name="user-data" data-userid="${me}" data-name="me" data-displayname="Me">` : ""}<style>${FCSS}.user-profile-header{max-width:900px;margin:24px auto;padding:16px;border-radius:12px;background:#1d1e22}h1{margin:0;font-size:28px}header button{height:40px}</style></head><body class="rbx-body dark-theme">
+<div class="user-profile-header"><div class="user-profile-header-info"><h1>Someone else's name</h1><div><span class="stylistic-alts-username">@page</span></div></div><div id="acts" style="display:flex;margin-top:16px">${state === "pending" ? "<button disabled>Pending</button>" : `<button>${state === "friend" ? "Friends" : "Add Friend"}</button>`}<button id="more">...</button></div></div><div id="menu"></div><p>Below</p>
+<script>window.unfriended=0;document.querySelector("#more").onclick=()=>{document.querySelector("#menu").innerHTML='<div role="menu"><button role="menuitem">Unfriend</button></div>';document.querySelector("#menu button").onclick=()=>{window.unfriended++}}</script></body></html>`;
+/** `status`: Roblox's live word for a friend request, `trust`: for a trusted friend. Change them on `world` while a test runs. */
+export const profileRoutes = (log = [], world = { friend: true, status: "RequestSent", trust: "Friends" }) => ({
+  "https://apis.roblox.com/profile-platform-api/v1/profiles/batch/get": () => { log.push("relation"); return { json: { profiles: { [THEM]: { components: { UserProfileHeader: { viewerRelationship: { friendshipStatus: world.friend ? "Friends" : "NotFriends" } } } } } } }; },
+  "https://users.roblox.com/v1/users/42": { id: THEM, name: "them", created: "2015-01-01T00:00:00Z", isBanned: false },
+  "https://users.roblox.com/v1/users": { data: [{ id: THEM, name: "them", displayName: "Them" }] },
+  "https://groups.roblox.com/v1/users/*/groups/roles*": { data: [{ group: { id: 4199740 }, role: { name: "Video Star", rank: 1 } }] },
+  "https://friends.roblox.com/v1/users/10/friends/statuses*": () => { log.push("live status"); return { json: { data: [{ id: THEM, status: world.status }] } }; },
+  "https://friends.roblox.com/v1/my/trusted-friends/42/status": () => { log.push("live trust"); return { json: { status: world.trust } }; },
+  "https://friends.roblox.com/v1/users/42/*trusted-friend*": (q) => { log.push(`POST ${q.url().split("/").at(-1)}`); return { json: {} }; },
+});
+
+// ── hover card ──
+/** Links to players and communities in open space. `openRoblox(where)` in the page puts a card like Roblox's own beside the first one. */
+export const linksPage = () => `<!doctype html><html><head><title>Links</title><meta name="user-data" data-userid="${ME}" data-name="me" data-displayname="Me"><style>${FCSS}#a{position:absolute;left:200px;top:120px;width:90px;height:90px;background:#33353d}#edge{position:absolute;left:1180px;top:120px;width:90px;height:90px;background:#33353d}#b{position:absolute;left:200px;top:600px}#c{position:absolute;left:400px;top:600px}#d{position:absolute;left:640px;top:600px}#out{position:absolute;left:20px;top:860px}</style></head><body class="rbx-body dark-theme" style="height:1600px">
+<a id="a" href="/users/42/profile">Them</a><a id="edge" href="/users/42/profile">Them</a><a id="b" href="/users/101/profile">Zed</a><a id="c" href="/communities/9/Builders">Builders</a><a id="d" href="/communities/configure?id=9">Configure</a><p id="out">Nothing here</p>
+<script>window.openRoblox=(at,cls)=>{const a=document.querySelector(at).getBoundingClientRect(),d=document.createElement("div");d.id="native";d.className=cls;d.style.cssText="position:absolute;width:240px;height:180px;background:#444;left:"+(a.right>1200?a.right-240:a.left-20)+"px;top:"+(a.bottom+4)+"px";d.innerHTML='<a id="inner" href="/users/42/profile">Them</a><button id="join">Join</button>';document.body.append(d)}</script></body></html>`;
+export const hoverRoutes = (log = []) => ({
+  "https://avatar.roblox.com/v2/avatar/users/*/avatar": (q) => { log.push(`look ${q.url().match(/users\/(\d+)/)[1]}`); return { json: { playerAvatarType: "R15", scales: { height: 1, width: 1, head: 1, depth: 1, proportion: 0, bodyType: 0 }, bodyColor3s: Object.fromEntries(["head", "torso", "leftArm", "rightArm", "leftLeg", "rightLeg"].map((k) => [`${k}Color3`, "A3A2A5"])), assets: [{ id: 501, name: "Red <b>Cap</b>", assetType: { id: 8, name: "Hat" } }, { id: 502, name: "Walk", assetType: { id: 55, name: "WalkAnimation" } }] } }; },
+  "https://users.roblox.com/v1/users": (q) => ({ json: { data: JSON.parse(q.postData()).userIds.flatMap((id) => id === THEM ? [{ id, name: "them", displayName: "Them" }] : FRIENDS.filter((f) => f[0] === id).map(([, name, displayName]) => ({ id, name, displayName }))) } }),
+  "https://users.roblox.com/v1/users/101": { id: 101, name: "zed", created: "2015-01-01T00:00:00Z", isBanned: false },
+  "https://groups.roblox.com/v1/groups/9": () => { log.push("community"); return { json: { id: 9, name: "Builders Guild", description: "We <i>build</i>.", memberCount: 12345, publicEntryAllowed: false, isLocked: false, hasVerifiedBadge: false, owner: { userId: 1, username: "owner1", displayName: "Owner" }, shout: { body: "Hello all", poster: { username: "owner1", displayName: "Owner" }, updated: "2026-01-02T00:00:00Z" } } }; },
+  "https://games.roblox.com/v2/groups/9/games*": { data: [{ placeVisits: 1500000 }] },
+  "https://groups.roblox.com/v2/groups?groupIds=9": { data: [{ id: 9, created: "2019-05-01T00:00:00Z" }] },
+});
+/** Other areas run on these pages too, and their requests are not answered here. What must stay empty: friend requests of ours, and errors in our files. */
+export const wrong = (b) => [...b.leaks.filter((l) => !l.startsWith("GET") && l.includes("//friends.roblox.com/")), ...b.errors.filter((e) => /home-friends/.test(e))];

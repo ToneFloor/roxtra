@@ -3,8 +3,8 @@ import { h, type Ctx, type SettingId } from "../../../core";
 import { mount } from "../../../ui";
 import { emptyState, skeleton, tabs } from "../../../ui/flow.shared";
 import { iClose } from "../../../ui/icons";
-import { iconButton } from "../../../ui";
-import { reporter } from "../classic/advanced.shared";
+import { button, iconButton } from "../../../ui";
+import { reporter } from "../classic/advancedPanel.shared";
 import { viewer } from "../net";
 import { failed, VIEW_CSS } from "../view.shared";
 import { makeDesk, type Desk } from "./desk";
@@ -43,20 +43,24 @@ const CSS = `${VIEW_CSS}
 export function openPanel(ctx: Ctx, host: HTMLElement, close: () => void): void {
   const root = mount(host, { signal: ctx.signal, closed: true, css: CSS }), box = h("div", { style: { containerType: "inline-size" } }), uid = viewer();
   root.box.append(box);
-  const head = h("div", { class: "top" }, h("h2", null, "ROXTRA avatar tools"), iconButton({ icon: iClose, label: "Close", kind: "quiet", onPress: close }).el);
+  // try any item in 3D: catalog-buying's window, also at /my/avatar#rx-ugc
+  const tester = () => { const b = button({ label: "UGC Tester", kind: "quiet", onPress: () => { void import("../../catalog-buying/public").then((m) => m.openTester(ctx, [], b.el)).catch(() => desk?.say("The UGC Tester could not be opened. Reload the page and try again.", "bad")); } }); return b.el; };
+  let desk: Desk | null = null;
+  const head = h("div", { class: "top" }, h("h2", null, "ROXTRA avatar tools"), ctx.get("avatar.ugcTester") ? tester() : null, iconButton({ icon: iClose, label: "Close", kind: "quiet", onPress: close }).el);
   if (!uid) { box.append(head, emptyState({ title: "Sign in to Roblox first" })); return; }
-  const { el: status, say } = reporter(ctx), desk = makeDesk(ctx, uid, say), mine = PANES.filter((p) => !p.on || ctx.get(p.on) === true);
-  const ready = desk.load();
+  const { el: status, say } = reporter(ctx), d = makeDesk(ctx, uid, say), mine = PANES.filter((p) => !p.on || ctx.get(p.on) === true);
+  desk = d;
+  const ready = d.load();
   ready.catch(() => {});
   let pane = new AbortController();
   const show = (id: string): HTMLElement => {
     pane.abort();
     const p = mine.find((x) => x.id === id)!, stop = pane = new AbortController(), out = h("div", null, skeleton("box", { height: 240 }));
     const life = Object.create(ctx, { signal: { value: AbortSignal.any([ctx.signal, stop.signal]) }, after: { value: (ms: number, run: () => void) => ctx.after(ms, () => { if (!stop.signal.aborted) run(); }) } }) as Ctx;
-    const go = (first: Promise<void>) => { Promise.all([p.load(), first]).then(([m]) => { if (!stop.signal.aborted) out.replaceChildren(m.pane(life, desk)); }, (e: unknown) => {
-      if (!life.signal.aborted) out.replaceChildren(failed("Your avatar could not be loaded.", e, () => { out.replaceChildren(skeleton("box", { height: 240 })); go(desk.load()); }));
+    const go = (first: Promise<void>) => { Promise.all([p.load(), first]).then(([m]) => { if (!stop.signal.aborted) out.replaceChildren(m.pane(life, d)); }, (e: unknown) => {
+      if (!life.signal.aborted) out.replaceChildren(failed("Your avatar could not be loaded.", e, () => { out.replaceChildren(skeleton("box", { height: 240 })); go(d.load()); }));
     }); };
-    go(desk.look ? Promise.resolve() : ready);
+    go(d.look ? Promise.resolve() : ready);
     return out;
   };
   ctx.undo(() => pane.abort());

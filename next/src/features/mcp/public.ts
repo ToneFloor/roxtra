@@ -1,8 +1,9 @@
 // What other areas may use of Remote control (MCP). Nothing runs on import. Chromium only: `mcpSupported()` is false in Firefox.
 // communities: `shareSnapshot(snapshot)` behind a real press on "Share with MCP".
-// settings-ui: the popup row is `mcpRow` (popup.shared.ts); it only needs a place.
+// settings-ui draws the popup row and the activity list: `mcpCall`, `MCP_PERM` and `MCP_LOG_KEY`.
 import { send } from "../../core/messages";
 import { mcpAsk, mcpShare, type McpStatus, type RoleSnapshot, toStatus } from "./messages";
+export { MCP_LOG_KEY, MCP_PERM } from "./messages";
 export type { McpLogEntry, McpStatus, RoleSnapshot, SnapshotRole } from "./messages";
 
 export const mcpSupported = (): boolean => !!chrome.runtime.getManifest().optional_permissions?.includes("nativeMessaging");

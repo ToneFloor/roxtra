@@ -12,7 +12,7 @@ const ledger: Ledger = {
     if (o.again === true) throw new Error("A page names the payment it means"); // MCP only
     return tell(reserve, { spend, id: o.id ?? crypto.randomUUID(), ...(o.again ? { again: o.again } : {}) });
   },
-  settle: (uid, id, end) => tell(settle, { uid, id, end }),
+  settle: (uid, id, end, attempt) => tell(settle, { uid, id, end, ...(attempt ? { attempt } : {}) }),
   open: (s) => tell(open, s),
   lease: (uid, id, on) => tell(lease, { uid, id, on }),
 };
@@ -31,7 +31,8 @@ export function answerOf(r: Sent<unknown>): { status: number; body: unknown } {
 export function gateFor(ctx: Pick<Ctx, "signal">): Gate {
   return createGate({
     read: (url) => read(ctx, url, { fresh: true, private: true, retry: false, parse: (v) => v }),
-    send: async (r, as) => answerOf(await write<unknown>(ctx, r.url, { as, method: r.method ?? "POST", body: r.body, timeout: 30_000 })),
+    // no request starts after 60 s: later, the record lets another tab try again
+    send: async (r, as) => answerOf(await write<unknown>({ signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(60_000)]) }, r.url, { as, method: r.method ?? "POST", body: r.body, timeout: 30_000 })),
     viewer: () => freshViewer(ctx),
     ledger, payment: paymentOf,
   });

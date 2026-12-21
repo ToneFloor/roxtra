@@ -1,6 +1,6 @@
 // The background checks against a mocked Roblox: no network, no browser. Ported from test/unit/notify-bg.test.mjs with its assertions unchanged.
 // Left out here: the playtime check (servers), the CSRF token, the login cookie and "who is signed in" (core). Changed on purpose: one check that
-// fails no longer pauses the others, and the alarm follows the settings alone, not what is on the watch list (area file, "Changed checks").
+// fails no longer pauses the others (area file, "Changed checks").
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fakeChrome, load } from "../kit.mjs";
@@ -39,7 +39,7 @@ async function ask(url, body) {
 }
 const who = async () => (await ask("https://users.roblox.com/v1/users/authenticated")).id;
 const ntick = async (now, { online = true } = {}) => { const s = await N.tick({ now, online, get, user: who, ask }); calls = calls.filter((c) => !c.url.includes("authenticated")); return s; };
-const ensureNotifyAlarm = async () => { await N.forget(get); await setAlarm(N.ALARM, N.wanted(get) ? 5 : null); };
+const ensureNotifyAlarm = async () => { await N.forget(get); await setAlarm(N.ALARM, await N.needed(get, async () => 42) ? 5 : null); };
 /** The playtime check of `servers` with only the friends in it. */
 const tick = async (now) => {
   const user = await who(), ids = await N.friendIds({ user, get });

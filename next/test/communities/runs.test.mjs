@@ -74,3 +74,8 @@ test("a member whose rank is not known is never touched (break: unknown read as 
   const p = mem.planBulk(odd, me, { kind: "exile" });
   assert.deepEqual(p.ok.map((m) => m.userId), [31]); assert.equal(p.skipped[0].why, "rank not known");
 });
+
+test("no rank and no owner in the answer: maybe yours, so not offered (break: unknown read as 'not the owner')", () => {
+  const all = l.parseMine({ data: [{ group: { id: 20, name: "a" }, role: { name: "Owner" } }, { group: { id: 21, name: "b", owner: { userId: 99 } }, role: {} }, { group: { id: 22, name: "c", owner: null }, role: { rank: 1 } }] }, 7);
+  assert.equal(all.get(20).owned, null); assert.deepEqual(v.leaveCandidates(all.values()).map((c) => c.id), [21, 22]);
+});

@@ -39,7 +39,11 @@ export const users = (ctx: Life, ids: readonly number[]): Promise<TradeUser[]> =
 
 const INBOX = "https://privatemessages.roblox.com/v1/messages?messageTab=inbox&pageSize=20&pageNumber=";
 export const inboxPage = (ctx: Life, n: number): Promise<{ list: InboxMessage[]; pages: number }> =>
-  read(ctx, `${INBOX}${n}`, { private: true, maxAge: 2 * MINUTE, parse: (r) => ({ list: rows(obj(r).collection) as unknown as InboxMessage[], pages: Number(obj(r).totalPages) || 0 }) });
+  read(ctx, `${INBOX}${n}`, { private: true, maxAge: 2 * MINUTE, parse: (r) => {
+    const list = rows(obj(r).collection) as unknown as InboxMessage[], pages = obj(r).totalPages;
+    if (typeof pages !== "number" || !(pages >= 0)) throw new Error("Not an inbox"); // else one page would pass for all of them
+    return { list, pages };
+  } });
 export const tradeRobuxPage = (ctx: Life, uid: number, cursor: string): Promise<{ list: BalanceTx[]; next: string | null }> =>
   read(ctx, `https://economy.roblox.com/v2/users/${uid}/transactions?transactionType=TradeRobux&limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
     { private: true, maxAge: 2 * MINUTE, parse: (r) => ({ list: rows(obj(r).data) as unknown as BalanceTx[], next: text(obj(r).nextPageCursor) || null }) });

@@ -3,10 +3,11 @@
 // the layout, or the editor covers up that a save failed.
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
-import { checks, no, sitePage, store, stored, style, until } from "./page.mjs";
+import { checks, closeWelcome, no, settled, sitePage, store, stored, style, until } from "./page.mjs";
 
 const VOICE = "https://voice.roblox.com/v1/settings", AGE = "https://users.roblox.com/v1/users/authenticated/age-bracket";
 const b = await openBrowser({ settings: { "settings.gearItem": false, "creator.gearItem": false } });
+b.ctx.setDefaultTimeout(5000);
 const list = (o = {}) => ({ order: [], hidden: [], links: [], ...o }), layout = (o) => ({ v: 1, sidebar: list(), topbar: list(), home: list(), ...o });
 /** The menu as a person sees it: top to bottom, without what is hidden. */
 const seen = (p, box = "#left-navigation-container nav>ul", axis = "y") => p.locator(`${box}>li`).evaluateAll((l, a) => l.filter((x) => x.offsetHeight).sort((x, y) => x.getBoundingClientRect()[a] - y.getBoundingClientRect()[a]).map((x) => x.textContent.trim()).join(), axis);
@@ -15,6 +16,7 @@ const saved = () => stored(b, "roxtra.layout");
 const HOME = sitePage({ content: `<div class="game-home-page-container"><div id="wrap"><div class="friend-carousel-container">Friends row</div>
 ${["Recommended", "Continue", "Favorites"].map((n) => `<div class="s" style="height:60px"><a data-testid="section-header-title-subtitle-container" href="/charts/v2/${n}" aria-label="${n}">${n}</a></div>`).join("")}</div></div>` });
 
+await closeWelcome(b.ctx);
 await checks(() => b.close(), {
   async "a saved order is there from the first paint, also for a row Roblox draws later"() {
     await store(b, { "roxtra.layout": layout({ sidebar: list({ order: ["/trades", "/home", "/late"], hidden: ["/users/friends"], links: [{ key: "custom:1", label: "Hub", url: "https://www.roblox.com/hub" }] }), topbar: list({ order: ["/create", "/charts"] }) }) });
@@ -30,7 +32,7 @@ await checks(() => b.close(), {
     await e.getByRole("switch", { name: "Show Friends" }).click(); await until(() => seen(p), (s) => !s.includes("Friends"), "hidden at once"); await until(async () => (await saved()).sidebar.hidden, ["/users/friends"], "saved");
     await e.getByRole("button", { name: "Move Trade" }).focus(); await p.keyboard.press("Space"); for (let i = 0; i < 3; i++) await p.keyboard.press("ArrowUp"); await p.keyboard.press("Space");
     await until(async () => { const o = (await saved()).sidebar.order; return o.indexOf("/trades") < o.indexOf("/my/avatar"); }, true, "moved"); assert.ok((await saved()).sidebar.hidden.includes("/users/friends"), "still hidden");
-    await e.getByRole("button", { name: "Add your own link" }).click(); await e.getByLabel("Link name").fill("Bad"); await e.getByLabel("Link address").fill("javascript:alert(1)"); await e.getByRole("button", { name: "Add link", exact: true }).click();
+    await e.getByRole("button", { name: "Add your own link" }).click(); await settled(e.getByLabel("Link name")); await e.getByLabel("Link name").fill("Bad"); await e.getByLabel("Link address").fill("javascript:alert(1)"); await e.getByRole("button", { name: "Add link", exact: true }).click();
     await e.getByRole("alert").waitFor(); assert.equal((await saved()).sidebar.links.length, 0);
     await e.getByLabel("Link name").fill("Groups"); await e.getByLabel("Link address").fill("/groups"); await e.getByRole("button", { name: "Add link", exact: true }).click(); await until(() => seen(p), /Groups/, "link in the menu");
     await e.getByRole("button", { name: "Reset sidebar" }).click(); await until(() => seen(p), "me,Home,Friends,Avatar,Trade,Plus", "Roblox's own order");

@@ -4,16 +4,18 @@
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
 import { load } from "../kit.mjs";
-import { checks, no, sitePage, store, stored, style, until } from "./page.mjs";
+import { checks, closeWelcome, no, sitePage, store, stored, style, until } from "./page.mjs";
 
 const T = await load("features/look/pack/pack.shared.ts");
 const b = await openBrowser(), body = (p) => p.locator("body"), token = (p, n) => body(p).evaluate((e, k) => getComputedStyle(e).getPropertyValue(k).trim(), n);
+b.ctx.setDefaultTimeout(5000);
 const HTML = sitePage({ content: `<div class="ads-container">Ad</div><button class="btn-primary-md">Buy</button><button class="btn-control-md">Follow</button><img id="ph" src="https://tr.rbxcdn.com/GameIcon3/150/150/Image/Png"><div class="game-home-page-container"><div>Row</div></div>` });
 const IMG = { "https://tr.rbxcdn.com/*": {} };
 const wear = (name) => { const pack = T.validatePack(T.BUILTIN_PACKS.find((x) => x.id === name).pack, { svg: () => null }).pack; return store(b, { "roxtra.themePack": { pack, source: `builtin:${name}`, allowCss: true, revision: name }, "roxtra.themeCss": T.storedCss(pack, true) }); };
+await closeWelcome(b.ctx);
 await checks(() => b.close(), {
   async "defaults: no ads, long lists drawn late, nothing else"() {
-    const p = await b.page("/x", HTML, IMG); assert.equal(await p.locator(".ads-container").isVisible(), false); assert.equal(await style(p.locator(".game-home-page-container>div"), "content-visibility"), "auto");
+    const p = await b.page("/x", HTML, IMG); await until(() => p.locator(".ads-container").isVisible(), false, "no ads"); await until(() => style(p.locator(".game-home-page-container>div"), "content-visibility"), "auto", "drawn late");
     await b.set({ "ui.hideAds": false }); await until(() => p.locator(".ads-container").isVisible(), true, "live"); await b.set({ "ui.hideAds": true }); await p.close();
   },
   async "accent, corners, font, width and AMOLED, live and readable"() {
@@ -25,7 +27,9 @@ await checks(() => b.close(), {
   },
   async "a pack is worn before the page is drawn, turns the mode, and gives it back"() {
     await wear("paper"); await b.ctx.addInitScript(() => { addEventListener("DOMContentLoaded", () => { document.documentElement.dataset.dcl = getComputedStyle(document.body).backgroundColor; }); });
-    const p = await b.page("/x", HTML, IMG); assert.equal(await p.evaluate(() => document.documentElement.dataset.dcl), "rgb(245, 241, 232)"); await until(() => body(p).getAttribute("class"), /light-theme/, "light");
+    // like the real site, the page has a script in its head to wait for; ours has that long
+    const slow = { "https://js.rbxcdn.com/head.js": async () => { await new Promise((r) => setTimeout(r, 150)); return { headers: { "content-type": "text/javascript" }, json: 0 }; } };
+    const p = await b.page("/x", HTML.replace("<head>", '<head><script src="https://js.rbxcdn.com/head.js"></script>'), { ...IMG, ...slow }); assert.equal(await p.evaluate(() => document.documentElement.dataset.dcl), "rgb(245, 241, 232)"); await until(() => body(p).getAttribute("class"), /light-theme/, "light");
     await b.set({ "adv.customCss": "body.rbx-body{background-color:rgb(1, 2, 3)!important}" }); await until(() => style(body(p), "background-color"), "rgb(1, 2, 3)", "own CSS wins"); await b.set({ "adv.customCss": "" });
     await b.worker.evaluate(() => chrome.storage.local.remove(["roxtra.themePack", "roxtra.themeCss"])); await until(() => body(p).getAttribute("class"), /dark-theme/, "Roblox's own mode is back"); await p.close();
   },

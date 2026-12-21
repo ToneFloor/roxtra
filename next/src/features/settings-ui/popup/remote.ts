@@ -1,6 +1,7 @@
 // Remote control (MCP) in the popup: connect, disconnect, and what was done. Nothing is asked before this part is opened.
 import { h, hides, readKeys, watchKeys } from "../../../core";
 import { button } from "../../../ui";
+import { confirm } from "../../../ui/window.shared";
 import { mcpCall, type McpLogEntry, type McpStatus } from "../../mcp/public";
 
 const PERM: chrome.permissions.Permissions = { permissions: ["nativeMessaging"] }, LOG = "mcp.log";
@@ -46,7 +47,13 @@ export function remote(): HTMLElement {
   void chrome.permissions.contains(PERM).catch(() => false).then((may) => may ? mcpCall("status") : { ok: true as const, connected: false, hasReport: false, takenAt: null }).then((r) => show(r));
   readKeys([LOG]).then((g) => { log = g[LOG]; draw(); }, () => { rows.replaceChildren(h("p", { class: "small" }, "The activity list could not be read.")); });
   watchKeys([LOG], (now) => { log = now[LOG]; draw(); });
-  const clear = button({ label: "Clear activity", kind: "quiet", size: "s", onPress: () => { clear.set({ busy: true }); void mcpCall("clearLog").then((r) => { clear.set({ busy: false }); if (!r.ok) says.textContent = r.error; }); } });
+  const clear = button({ label: "Clear activity", kind: "quiet", size: "s", onPress: async () => {
+    if (!await confirm({ title: "Clear this activity?", body: "The list of the last calls is deleted. This cannot be undone.", confirm: "Clear", danger: true })) return;
+    clear.set({ busy: true });
+    const r = await mcpCall("clearLog");
+    clear.set({ busy: false });
+    if (!r.ok) says.textContent = r.error;
+  } });
   clear.el.id = "mcp-log-clear";
   return h("div", { id: "mcp" }, says, act.el, h("h3", null, "Activity, last 100"), rows, clear.el);
 }

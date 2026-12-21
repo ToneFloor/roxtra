@@ -46,3 +46,8 @@ test("a drop is applied to what is stored now: a folder another tab made stays",
   const move = m.dropOn(rows(), item(3), item(1), true), other = f.addFolder(org, "New", "c");
   assert.ok(move.apply(other).folders.some((x) => x.id === "c"));
 });
+
+test("'Move to' while sorted: the communities nobody placed keep Roblox's order (break: the sorted rows saved as 'Your order')", () => {
+  const o = f.clean({ v: 1, top: ["a"], folders: [{ id: "a", name: "A", ids: [] }] });
+  assert.deepEqual(f.placeItem(o, 2, { folder: "a" }, [1, 2, 3, 4]).top, ["a", 1, 3, 4]);
+});

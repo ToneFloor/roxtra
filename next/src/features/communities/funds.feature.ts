@@ -1,4 +1,5 @@
 // The community's Robux, when the viewer's role may see it. No place is kept free: most roles never get one.
+// Adapted from RoValra (GPL-3.0) features/groups/groupFundsPill.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 import type { Feature, Start } from "../../core";
 import { viewer } from "../../core/net";
 import { mask } from "../../ui";

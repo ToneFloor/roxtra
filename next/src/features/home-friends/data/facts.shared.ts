@@ -2,7 +2,7 @@
 import { read, type Life } from "../../../core/net";
 import { readKeys, update } from "../../../core/store";
 import { chunk, isObj, list, num } from "./read";
-import { factsFromEntry, parseGroupRoles, parseRosterPage, parseUserRow, pruneCache, ROSTER_BREAKEVEN, rosterFresh, stale, STAFF_GROUP_ID, VIDEO_STAR_GROUP_ID, type Cache, type Entry, type Facts, type Roster } from "./tags";
+import { factsFromEntry, parseGroupRoles, parseRosterPage, parseUserRow, pruneCache, ROSTER_BREAKEVEN, rosterFresh, stale, STAFF_GROUP_ID, VIDEO_STAR_GROUP_ID, type Cache, type Entry, type Facts, type Roster } from "./tagrules.shared";
 
 const CACHE = "roxtra.tags.cache", ROSTER = "roxtra.tags.roster", FAILED = "roxtra.tags.rosterFail", HOUR = 3_600_000;
 let cache: Promise<Cache> | null = null;

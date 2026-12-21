@@ -8,10 +8,15 @@ export const doc = (body, { signedIn = true } = {}) => `<!doctype html><html><he
 export const thumbs = { "https://thumbnails.roblox.com/*": { data: [] } };
 export const stored = (b, key) => b.worker.evaluate(async (k) => (await chrome.storage.local.get(k))[k], key);
 export const put = (b, items) => b.worker.evaluate((v) => chrome.storage.local.set(v), items);
-export const until = async (what, run, ms = 8000) => { const end = Date.now() + ms; for (;;) { const v = await run(); if (v) return v; if (Date.now() > end) throw new Error(`Never happened: ${what}`); await new Promise((r) => setTimeout(r, 50)); } };
+export const until = async (what, run, ms = 5000) => { const end = Date.now() + ms; for (;;) { const v = await run(); if (v) return v; if (Date.now() > end) throw new Error(`Never happened: ${what}`); await new Promise((r) => setTimeout(r, 50)); } };
+/** Until it is fully faded in: the kit ignores a press or Enter on something half visible. */
+export const shown = (at) => until("fully shown", () => at.evaluate((e) => { let o = 1; for (let x = e; x; x = x.assignedSlot ?? x.parentElement ?? x.getRootNode().host) o *= Number(getComputedStyle(x).opacity); return o > 0.99; }));
+/** A new install opens the settings in a tab over ours, and a covered tab draws no frames: close it before the first page. */
+export const closeWelcome = async (ctx) => { for (let i = 0; i < 50; i++) { const p = ctx.pages().find((x) => /^chrome-extension:.*options\.html/.test(x.url())); if (p) { await p.close(); return; } await new Promise((r) => setTimeout(r, 100)); } };
 /** Runs one script and says what failed. `body(b, check)`. */
 export async function run(name, settings, body) {
   const b = await openBrowser({ settings }), bad = [];
+  b.ctx.setDefaultTimeout(5000);
   const check = (what, ok, more = "") => { console.log(`${ok ? "PASS" : "FAIL"}  ${what}`, ok ? "" : more); if (!ok) bad.push(what); };
   try { await body(b, check); const writes = b.leaks.filter((l) => !/^(GET|OPTIONS) /.test(l)), errors = b.errors.filter((e) => !/Failed to load resource|ERR_FAILED|CORS/i.test(e)); // other areas ask for things nobody mocked here: refused, listed
     check("nothing else was sent", writes.length === 0, writes); check("no errors on the page", errors.length === 0, errors); for (const l of new Set(b.leaks)) console.log(`  not mocked: ${l}`); } catch (e) { check(`${name} ran to its end`, false, e); } finally { await b.close(); }

@@ -297,7 +297,7 @@ idle -> checking -> confirm -> sending -> bought | refused | unknown
 
 **The record** is the one MCP keeps today, `mcp.jobs`: same key, same shape, `kind: "buy"`, target `Asset:1`. MCP payments left open by 0.8.0 keep blocking. A resale copy can be bought twice on purpose, so is-owned proves nothing there: only the user can clear it.
 
-- `sending` older than 60 s counts as unknown (tab closed or navigated).
+- `sending` older than 2 minutes may be tried again, after the user says it did not go through. No request starts later than 60 s after the press.
 - **Runs of several items** (copy outfit): one run at a time per account, across tabs. The caller passes an abort signal. Closing the panel stops the run before the next purchase. An unknown outcome stops the whole run.
 - After a purchase the ownership cache is updated, the tick appears, and the balance event is sent.
 - "Not enough Robux" for a Plus member who can afford the Plus price offers **Open item page**, not Get Robux.
@@ -404,11 +404,12 @@ Keyboard: Buy, tile buttons and previews react to focus as to hover. Results are
 
 From other areas: the hidden list and playlist menu (`discover-chat`), Plus quote (`trades-money`), 3D viewer (`items`), emote preview and avatar composing (`avatar`).
 
-**Phase 2 additions**
+**Phase 2: what is still open**
 
-11. **`import("./x.shared")` that loads when it is called.** Today the build counts it as needed at start. Until then my heavy parts start from a marker element (`door.shared.ts`), as `look` does. `near` features are outside the start budget, and nothing heavy loads early.
-12. **`write` must say whether the request left the browser.** The gate treats "account changed before sending" and "offline" as nothing sent, and everything else without a status as unknown.
-13. **Worker door.** `public.worker.shared.ts` is a second public file, for worker code only. One file for both would put the payment record on every page. Lead: please allow it in the import check.
+11. **The worker build reads too much of `public.ts`.** It follows every `import("./x")` written there, also ones only pages use. So `buy/pay` (16.3 KB) ships as a worker part nobody loads, and page UI behind such an import breaks the build. My two windows go through `doors.shared.ts` for that reason. Wanted: build only the parts whose import is left in the output.
+12. **A float that opens on hover without taking the focus** (kit). The player card on a tile is my own box until then.
+
+Solved by the core since phase 1: messages and lock, requests with a clear "not sent" or "unknown", item batches, page observer, loading on demand, `mcp` on the shared record. `public.worker.shared.ts` and `public.shared.ts` are gone.
 
 ### Needs from ui
 
@@ -509,3 +510,104 @@ New browser checks (mocked): purchase with no answer, then reload; every setting
 - Whether the details batch still carries `owned`. If not, ticks cost one request per card (max 60).
 - Signed-in `/home` and `/charts` tiles: selectors come from notes of 2026-12-15 and 2026-12-17.
 - No real purchase has ever been made with quick buy (FEATURES.md says so too).
+
+## 10. Status
+
+All 33 settings in the tables of section 1 are built, plus the payment gate and the exports for other areas. Types and all 113 unit tests passed at `b590cc3`. After the review fixes only the two changed test files ran (39 pass). **Not checked in a real browser or on a real account.** The new browser scripts have never run.
+
+### Built, but different from the spec
+
+- **Test on avatar button and Avatar Studio tab.** The tester opens from `#rx-ugc` and from `openTester`. The button on item pages belongs to `items`, who waited for that export. `avatar`'s own spec only opens the tester, so there is no inline version for a Studio tab.
+- **Power Search button and shortcut are one file.** It starts when Roblox's top bar is on screen. Such files do not count in the "page start" numbers, but this one does load on every page (1.5 KB).
+- **Private server link.** The page-start half (`invite/hold.early.ts`) is mine now: no other area had built it.
+- **A purchase of a Plus member** is still sent at the full price (section 9). Roblox refuses when it charges another price, so nobody overpays.
+- `itemblock.ts` went to `items`, as section 0.3 says.
+
+### Review of money and saved data
+
+One other agent read it once. No way to pay from the wrong account or at another price than the confirm's. Seven findings, all fixed, each with a test (`gate.test.mjs`, `saved.test.mjs`):
+
+1. A late refusal closed a payment that had a second try. The end now belongs to one try; `ids.again` marks a payment with several.
+2. The wait before a second try was shorter than a slow request. Now 2 minutes, and no request starts after 60 s.
+3. A confirm left open could pay again after another tab had paid. Orders carry `since`; a payment that ended later (`ids.ended`) stops them. After 5 s, ownership is read again too.
+4. Searches kept by 0.7 without an account never showed. They move first now.
+5. A run in a sleeping tab went on without its turn. The turn is taken again before each item.
+6. Undo did nothing after a change of page type. It always saves now.
+7. `purchased: true` with an error next to it is unknown, not refused.
+
+The two new fields sit inside `ids` of a payment. Nothing else in "mcp.jobs" changed.
+
+Asked from others:
+
+- `servers`: put `since` (the time before your last read) into the renewal's order. You read again after the confirm, so the gap is small.
+- `mcp`: `spend()` calls `reserve` and `settle` without a try id, so finding 1 stays possible there. Pass the same new UUID as `id` to `reserve` and as the last argument of `settle`.
+- Not reviewed: how `servers/private` and `profile/copy` use the gate.
+
+### For other areas (`public.ts`)
+
+`payments`, `paymentRecord`, `onPurchase`, `tileHasPlay`, `openSearchWith`, `openTester`, `parseRefs`. New since the first push: `onPurchase(ctx, run)` for `trades-money`, `openSearchWith` for `discover-chat`.
+
+- **"Test on avatar" in `items`:** `openTester(ctx, [{ id, kind: "asset" }], button)`, for a bundle `kind: "bundle"`. Show the button while `avatar.ugcTester` is on.
+- **Every buy goes through the kit's `confirm` and the gate (decisions 24 and 45).** Read in the code: quick buy, copy outfit (`profile`) and private server renewal (`servers`). No other page code names a purchase address.
+
+### Sizes (KB, minified)
+
+| Page start, all areas | 0.8.0 | Now |
+|---|---|---|
+| Marketplace | 140.0 | 22.1 |
+| Item | 146.2 | 42.2 |
+| Bundle | 139.9 | 41.6 |
+| Game | 182.8 | 79.4 |
+| Home | 132.9 | 36.3 |
+| Charts | 122.3 | 48.3 |
+
+| My parts | 0.8.0 | Now |
+|---|---|---|
+| Quick buy: the button, then the gate on the first press | 33.2 | 10.3 + 16.3 |
+| Power Search window | 54.3 | 29.5 |
+| Tile buttons: Play only / all of them | 71.4 | 7.5 / about 23 |
+| UGC Tester | 27.3 | 10.9 |
+
+The new numbers leave out the shared kit; the old files had their own copy of it.
+
+### Private parts (decision 31)
+
+- `robux`: balance, balance after and "you need" in the buy window; the line in Roblox's dialog.
+- `friends`: friends on a tile and the player card.
+- `roxtra`: recent searches, bookmarks, recently viewed and own experiences in Power Search.
+- Prices stay visible (decision 39).
+
+### Browser scripts to run on the owner's PC
+
+`node next/build.mjs --test`, then `RX_OUT=dist-next-test node next/test/catalog-buying/<name>.browser.mjs`:
+
+- `buy`: quick buy, no clear answer, reload, second tab, account switch, keyboard.
+- `cards`: ticks, stock, Hide owned, block list, a failed list.
+- `pages`: balance line, paid tags, hidden item, restricted game, private server link.
+- `tiles`, `search`, `tester`.
+
+First run on the owner's PC (build 4f06288): `cards` passed. `buy`, `pages`, `search` stopped on faults in the script. `tester` found a real bug: Enter in the id box did nothing, because the kit's `textField` ignores `onSubmit` with `rows`; the tester listens for Enter itself now. `tiles` stopped at the game info: cause not proven, see the message it prints next time. All five are changed and wait for a second run.
+
+Old scripts that cover this area: `e2e-quickbuy`, `e2e-buy` (its first half is live), `e2e-tiles`, `e2e-powersearch-race`, `e2e-powersearch` and `e2e-powersearch-sources` (live), `e2e-btrextras`, `e2e-item-timing`, `e2e-item-layout`, `e2e-gameoverview`, `e2e-itemvalue`, `e2e-dock`, `e2e-navsuggest`. They need the selector changes below first.
+
+### Changed old test checks
+
+No assertion is weaker. What an old script has to look for instead:
+
+- Buy confirm, private server confirm, UGC Tester and Power Search are kit dialogs in a closed root. `#rx-confirm`, `.rx-cf-yes`, `.rx-cf-no`, `#rx-psc*`, `#rx-ugc-modal`, `.rx-ugc-*` and `.rx-ps-ov` are gone: use `dialog` and the button's name. `document.querySelector` does not see inside; Playwright's locators and `deep` do.
+- Toasts and tooltips are the kit's: `.rx-qb-toast`, `#rx-tb-toast`, `#rx-tb-tip` are gone. The player card is `.rx-tb-card`.
+- No style elements by id: `#rx-tb-style`, `#rx-ps-css`, `#rx-ps-btn-css`, `#rx-catalog-block`.
+- Hide owned and every confirm need real clicks. The confirm's button sleeps for half a second (decision 45).
+- The tile overlay's fade is an animation, not a CSS transition: `transitionDuration` says nothing now.
+- The picture in the confirm comes from Roblox's thumbnail service, never from the card.
+- Hidden tiles are marked `data-rx-gone`. The old unit check of the CSS text became a check that game 5 never hides game 55.
+- Dropped from the ported unit tests, because the code lives elsewhere or is gone: the DevForum route (`discover-chat`), the list of shortcuts next to the setting, the storage key text, and the small cache and pacer (core).
+
+### For FEATURES.md at cut-over (decision 41)
+
+- Quick buy: after an unclear answer it says "Not confirmed", asks before a second try, and all tabs and MCP share that memory.
+- Hover preview also runs on profile, inventory and favorites cards.
+- Tile buttons: only Play is on by default.
+- Power Search: pasted ids and links, "See all", copy id and link, Inventory and Trade actions, `> clear`.
+- UGC Tester: no Avatar Studio tab.
+- The block list also works on `/catalog`.

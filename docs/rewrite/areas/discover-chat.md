@@ -471,16 +471,18 @@ Money: nothing in this area spends Robux. Watch prices are only shown.
 
 ## 8. Status (phase 2)
 
-"Built" means: written, types and build pass, and the logic has unit tests. **No browser check was run and nothing was tried on live Roblox** (Cloud rule).
+"Built" means: written, types and build pass, and the logic has unit tests. Nothing was tried on live Roblox. Browser checks run on the owner's PC only. Last run there (`fe7318b`): search 13 of 13, charts 5 pass 2 fail, messages 5 pass 1 fail, watch 6 pass 1 fail. The causes are fixed; the checks have not run since:
+- Product: the Filter popover dropped what was typed while it faded in (found by reading, so to be confirmed). The message actions above the list show only while they fit something ticked, so no name is there twice.
+- Checks: card links have the form Roblox uses (`placeId`), presses are aimed at the confirm window, and the item page has an answer for its details.
 
-### Built: 24 of 25 features
+### Built: 25 of 25 features
 | # | Where |
 |---|---|
 | 1, 2, 3 | `lists/manage.ts` (window), `lists/add.ts` (popover), `lists/playlistStore.ts`, `lists/bookmarks.ts` (the one-time move) |
 | 4, 5 | `charts/bar`, `charts/tools`, `charts/view.shared.ts` |
 | 6, 7 | `charts/cards`, `charts/tile`, `lists/hide.ts`, `lists/store.shared.ts` |
 | 8 | `charts/rate.ts` |
-| 9, 10 | `search/suggest`, `search/friends.ts`, `search/exact.ts` |
+| 9, 10, 11 | `search/suggest`, `search/friends.ts`, `search/exact.ts` |
 | 12, 13 | `chat/read`, `chat/badges` |
 | 14, 15 | `messages/reader` |
 | 16 to 19 | `notify/friends.ts`, `notify/steps.ts`. **They run only once `servers` calls `friendIds` and `friendsSeen`** (`public.ts`) from its presence check |
@@ -490,14 +492,13 @@ Money: nothing in this area spends Robux. Watch prices are only shown.
 Also: DevForum search for Power Search (`searchDevforum`), and the Activity page's reads and changes (`readActivity`, `changeActivity`, `onActivity`).
 
 ### Not built, and why
-- **11, "Open in Power Search":** waits for `openSearchWith(text)` in `catalog-buying/public.ts`. It is one row in `search/suggest.feature.ts`.
 - **Suggestions:** no grey waiting rows and no sliding highlight. The list grows as answers come; the picked row changes colour.
 - **Charts bar:** name search and direction sit in the Filter popover and the Sort menu, not in the bar. Counts don't roll.
 - **Playlists over 200 games:** moved by menu (top, up, down), not by dragging. The kit's `sortable` can't work with rows that are not drawn.
 - **Reading an import file** happens on the page's own thread, at most 10 MB, and only after the user picks a file. Our own largest export is bigger than the 5 MB this spec named.
 
 ### Needs
-- `catalog-buying`: `openSearchWith(text)` in `public.ts`.
+- kit: `textField` and `searchField` silently drop what is typed while they are less than half faded in, so the field shows text nobody heard. Better: tell the caller once it is visible.
 - `servers`: call `friendIds` and `friendsSeen` once a minute with one shared presence request.
 - `settings-ui`: use `changeActivity` for every change to `rx.nt.*`, never a whole list from memory.
 - core: `viewer()` without the rest of `core/net`. A page that only wants to know whose list to read loads 10 KB of request code for it.
@@ -515,7 +516,7 @@ Unit tests, on purpose:
 
 Old browser scripts:
 - `e2e-discover`, `e2e-discover-sdui`: ids are gone (`#rx-dc-*`); use roles and names in the test build. Minimum players, minimum rating and the name filter are in the Filter popover. + and X appear on the card that is pointed at or focused, not on every card.
-- `e2e-navsuggest`: rows are `[role=option]` inside the kit's box. The picked row is read out by a status line, because Roblox's field can't point into our box. The Power Search row waits (see above).
+- `e2e-navsuggest`: rows are `[role=option]` inside the kit's box. The picked row is read out by a status line, because Roblox's field can't point into our box. The Power Search row is the last one, also when nothing was found.
 - `e2e-messages`: a row is a button; the ticked count is in the action's label ("Archive (2)").
 - `e2e-notify`: the Watch button is a switch, and the price saves on Enter or when the field is left.
 

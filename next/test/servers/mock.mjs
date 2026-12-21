@@ -47,11 +47,21 @@ export function target(uri = "") {
   return { RequestGameJob: () => `server ${q.get("gameId")}`, RequestGame: () => `public ${q.get("placeId")}`, RequestPrivateGame: () => `private ${q.get("accessCode") ?? q.get("linkCode")}`, RequestFollowUser: () => `follow ${q.get("userId")}` }[q.get("request")]?.() ?? uri;
 }
 /** Requests nothing answered that this area could have sent. Other areas ask for their own things on the same page. */
-export const ours = (b) => b.leaks.filter((l) => /servers|gamejoin|authentication-ticket|presence|friends\.roblox|badges|\/sorts/.test(l));
+export const ours = (b) => b.leaks.filter((l) => /servers|gamejoin|authentication-ticket|presence|friends\/statuses|badges|\/sorts/.test(l));
 /** A console line that is not about this area: an answer this mock left out, or another area's own message. */
 export const foreign = (e) => /Failed to load resource/.test(e) || /^\[ROXTRA\] (?!servers)/.test(e);
 export function checker() {
   let bad = 0;
   const check = (name, ok, more = "") => { if (!ok) bad++; console.log(`${ok ? "PASS" : "FAIL"}  ${name}${ok || !more ? "" : `  (${typeof more === "string" ? more : JSON.stringify(more)})`}`); };
   return { check, end: () => { process.exitCode = bad ? 1 : 0; console.log(bad ? `${bad} FAILED` : "all passed"); } };
+}
+/** The newest answer of `read`, as soon as `ok` likes it, else the one after `ms`: a busy computer gets time, a wrong answer still fails. */
+export async function soon(read, ok, ms = 5000) {
+  for (const stop = Date.now() + ms; ; await new Promise((r) => setTimeout(r, 40))) { const got = await read(); if (ok(got) || Date.now() > stop) return got; }
+}
+/** Click once it has faded in: the kit takes no press on something you can hardly see yet, and a script is faster than any hand. */
+export async function press(loc) {
+  await loc.waitFor();
+  await soon(() => loc.evaluate((el) => { let o = 1; for (let e = el; e; e = e.assignedSlot ?? e.parentElement ?? e.getRootNode().host) o *= Number(getComputedStyle(e).opacity); return o; }), (o) => o > 0.99);
+  await loc.click();
 }

@@ -1,10 +1,11 @@
-// Suggestions in Roblox's search box: friends, the exact username, people, experiences, communities, items. The list sits above Roblox's own
-// rows, which move down by our height. Enter without a picked row stays Roblox's search. The code arrives when the box is pointed at or
+// Suggestions in Roblox's search box: friends, the exact username, people, experiences, communities, items, and last the way into
+// Power Search. The list sits above Roblox's own rows, which move down by our height. Enter without a picked row stays Roblox's search. The code arrives when the box is pointed at or
 // focused; the first request goes out when it has focus and text.
 import { h, type Ctx, type Feature, type Start } from "../../../core";
 import { thumb, type ThumbKind } from "../../../core/lookups";
 import { ApiError, read } from "../../../core/net";
-import { enter, exit, mask, mount } from "../../../ui";
+import { enter, exit, icon, mask, mount, real } from "../../../ui";
+import { iPerson } from "../../../ui/icons";
 import { bannedPicture } from "../../profile/public";
 import { must } from "../net";
 import { findAccount } from "./exact";
@@ -22,7 +23,7 @@ const PICTURE: Record<NonNullable<Sug["thumb"]>["type"], readonly [ThumbKind, st
 const CSS = `
 .box{box-sizing:border-box;background:var(--rx-surface-0);color:var(--rx-text);border:1px solid var(--rx-line);border-radius:var(--rx-r2) var(--rx-r2) 0 0;box-shadow:var(--rx-shadow-2);padding:4px 0;max-height:min(55vh,480px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
 .hd{padding:8px 12px 2px;font-size:12px;font-weight:600;color:var(--rx-text-muted)}
-a{display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 12px;color:inherit;text-decoration:none;box-sizing:border-box;transition:background-color var(--rx-dur-1) var(--rx-ease)}
+a{cursor:pointer;display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 12px;color:inherit;text-decoration:none;box-sizing:border-box;transition:background-color var(--rx-dur-1) var(--rx-ease)}
 a:hover{background:var(--rx-hover)}a[aria-selected=true]{background:var(--rx-press)}
 .pic{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:var(--rx-r1);background:var(--rx-surface-3) center/cover;color:var(--rx-text-muted);font-weight:600;overflow:hidden}.pic.who{border-radius:50%}
 .pic>img{width:100%;height:100%;object-fit:cover}
@@ -59,33 +60,47 @@ function attach(ctx: Ctx, input: HTMLInputElement, session: string): () => void 
     void (s.banned ? bannedPicture(ctx, s.id) : thumb({ signal }, kind, s.thumb.id, size)).then((src) => { if (src) { pictures.set(key, src); put(src); } }, () => {});
   }
   function row(s: Sug): HTMLAnchorElement {
-    const pic = h("span", { class: `pic${s.kind === "user" ? " who" : ""}`, "aria-hidden": "true" }, [...s.title][0]?.toUpperCase());
-    const el = h("a", { href: new URL(s.href, "https://www.roblox.com").href, role: "option", tabindex: -1, "aria-selected": "false" }, pic,
+    const pic = h("span", { class: `pic${s.kind === "user" ? " who" : ""}`, "aria-hidden": "true" }, s.banned ? icon(iPerson, 32) : [...s.title][0]?.toUpperCase()); // Roblox has no picture of a banned account
+    const el = h("a", { href: s.kind === "power" ? null : new URL(s.href, "https://www.roblox.com").href, role: "option", tabindex: -1, "aria-selected": "false" }, pic,
       h("span", { class: "tx" }, h("span", { class: "t" }, h("span", null, s.title), s.banned ? h("span", { class: "tag bad" }, "Banned") : null, s.badge ? h("span", { class: "tag" }, s.badge) : null), s.sub ? h("div", { class: "muted small" }, s.sub) : null));
     el.addEventListener("mousedown", (e) => e.preventDefault()); // the box keeps the focus until the click opens the page
+    if (s.kind === "power") el.addEventListener("click", (e) => { if (real(e)) power(); });
     if (s.friend) mask(el, "friends");
     picture(s, pic);
     return el;
   }
+  /** The last row, also when nothing was found. */
+  function last(): Sug[] {
+    if (!ctx.get("search.navPower") || !ctx.get("search.enabled")) return [];
+    const keys = ctx.get("search.shortcut");
+    return [{ key: "power", kind: "power", id: 0, title: "Open in Power Search", sub: "", score: 0, href: "", ...(keys === "off" ? {} : { badge: keys.replace(/\b[a-z]/g, (c) => c.toUpperCase()) }) }];
+  }
+  function power(): void {
+    const text = input.value.trim();
+    hide(); input.blur();
+    void import("../../catalog-buying/public").then((m) => m.openSearchWith(ctx, text)).catch(async () => { (await import("../../../ui/toast.shared")).toast({ text: "Power Search could not be opened.", kind: "bad" }); });
+  }
   function paint(): void {
-    const sections = active() && input.value.trim().length >= 2 ? buildSections(pools) : [], was = rows[at]?.key, keep = new Set<string>();
-    rows = sections.flatMap((s) => s.items);
+    const on = active() && input.value.trim().length >= 2, sections = on ? buildSections(pools) : [], end = on ? last() : [], was = rows[at]?.key, keep = new Set<string>();
+    rows = [...sections.flatMap((s) => s.items), ...end];
     at = was ? rows.findIndex((r) => r.key === was) : -1;
     if (!rows.length) { hide(); return; }
     let next = box.firstChild;
     const put = (el: HTMLElement) => { if (el === next) next = next.nextSibling; else box.insertBefore(el, next); };
+    const line = (item: Sug) => {
+      const k = look(item); let el = drawn.get(k); keep.add(k);
+      const fresh = !el?.isConnected;
+      if (!el) drawn.set(k, el = row(item));
+      put(el);
+      if (fresh && open) void enter(el, { from: "fade" });
+    };
     for (const s of sections) {
       let head = heads.get(s.id);
       if (!head) heads.set(s.id, head = h("div", { class: "hd", role: "presentation" }, s.label));
       put(head);
-      for (const item of s.items) {
-        const k = look(item); let el = drawn.get(k); keep.add(k);
-        const fresh = !el?.isConnected;
-        if (!el) drawn.set(k, el = row(item));
-        put(el);
-        if (fresh && open) void enter(el, { from: "fade" });
-      }
+      s.items.forEach(line);
     }
+    end.forEach(line);
     while (next) { const gone = next; next = next.nextSibling; gone.remove(); }
     if (drawn.size > 200) for (const k of drawn.keys()) if (!keep.has(k)) drawn.delete(k);
     mark();
@@ -144,6 +159,7 @@ function attach(ctx: Ctx, input: HTMLInputElement, session: string): () => void 
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     if (e.key === "ArrowDown") { const n = stepSelection(rows.length, at, 1); if (n >= 0) stop(); select(n); } // past the last one Roblox's rows take over
     else if (e.key === "ArrowUp" && at >= 0) { stop(); select(at - 1); }
+    else if (e.key === "Enter" && rows[at]?.kind === "power") { stop(); power(); }
     else if (e.key === "Enter" && rows[at]) { stop(); const { href } = new URL(rows[at]!.href, "https://www.roblox.com"); if (e.ctrlKey || e.metaKey) window.open(href, "_blank", "noopener"); else location.assign(href); }
     else if (e.key === "Escape") hide();
   }, { signal, capture: true });

@@ -215,6 +215,7 @@ Tests: BG = `test/unit/accounts-bg.test.mjs`, U = `accounts.test.mjs`, SE = `acc
 - Every worker start checks the marker before any identity read. BG; `worker-wakes.test.mjs`
 - Automatic restore only while the live login is exactly the one we put there. BG
 - Any other login or sign-out seen = manual, for good, across restarts. BG
+- Still signed in to the account we would put back, with a login Roblox renewed: that one is saved and stays, without a question. Changed from 0.8.0
 - One automatic attempt, never a loop on a refused write. BG ("refusals")
 - Restore and Discard need a one-time ticket tied to the exact backup and login; key order does not matter. BG
 - While it is unfinished, save, switch, wipe and export are refused and identity reads answer "unknown". BG
@@ -421,6 +422,10 @@ Changed on purpose, for the user:
 - While locked, the Accounts page shows only the passphrase. 0.8.0 still let you relabel and remove there. The worker still allows it.
 - A second window (another tab) takes over; the first one then refuses. 0.8.0 refused both.
 - The account switcher does nothing in incognito windows.
+- "Switch without saving" asks once more, through the kit's confirm (decision 45). So do Remove, Erase, Restore, Discard, Export, Import and adding by cookie. A normal switch is still one click.
+- In the window, a press that signs in or out counts as it is only while the browser says the whole window is plainly visible. Otherwise (something lies over it, or it is still sliding in: about 0.25 s after the names appear) the kit's confirm asks first. Firefox can't tell and counts it as visible.
+
+**Streamer mode (decision 44): done.** The Accounts page and the framed window call `maskOwnPage()`, and nothing lies on the frame. Names, handles, labels and pictures are masked; confirms, messages and tooltips say "this account" instead. No name is drawn before the settings are read. Not masked: the label field while you edit it. Checked in both browser scripts: live, from the first drawing on, and in the confirm.
 
 ### Changed old checks
 
@@ -450,10 +455,28 @@ Unit (all others are ported with their assertions unchanged):
 
 - Page start: nothing on any page beyond one feature line each for the window and the gear menu. 0.8.0: 9.5 KB.
 - On first hover: 3.6 KB window, 2.1 KB gear menu, plus the kit's window part.
-- My own code, minified, without the kit: window content 11.7 KB (target was 7, 0.8.0 had 8.9); Accounts page 22.6 KB (target was 17, 0.8.0 had 33.7). Both miss my targets.
+- My own code, minified, without the kit: window content 13.0 KB (target was 7, 0.8.0 had 8.9); Accounts page 23.3 KB (target was 17, 0.8.0 had 33.7). Both miss my targets.
 - Worker: 30.3 KB, loaded when asked (0.8.0: 29.3 KB, always). My target of 22 KB is missed.
 
+### Review of the login code (another agent, 2026-12-21)
+
+It stopped the worker at every step (648 times), changed the login at every step (669), ran 100 pairs at once and 72 failing writes, all against the test fakes. No new way to lose, leak or mix up a login. It found seven defects that 0.8.0 has too. Fixed, each with a test in `plus.test.mjs` that fails without the fix:
+
+1. MCP `force` dropped a login Roblox had renewed for a saved account. It is saved first now. An unsaved login may still go: the tool has no `from` to name it.
+2. A pasted login that Roblox renewed during its check stayed signed in.
+3. "Restore previous login" could put an outdated login over the renewed one of the same account.
+4. A new passphrase could be reported as failed after it was written.
+5. MCP export of logins ran during an unfinished recovery. It answers `restore` now.
+
+Left as in 0.8.0:
+
+- A sign-in in another tab in the instant between our check and our write is overwritten. The browser has no conditional write.
+- "Switched" can be said just before another tab changes the login. Nothing is lost, and the page shows the truth at once. Checking again would call a normal renewal a failure.
+- If Roblox's refusal of a dead login also clears the browser's login, the user gets the recovery question. Not known whether it does.
+
 ### Not proven
+
+- After the last changes to `swap.ts` and `ops.ts` only `plus.test.mjs` ran on Cloud. `worker.test.mjs` and `mcp.test.mjs`, the type check and the build must run on the PC.
 
 - Nothing here has met the real Roblox: renewals, limits, moderated answers.
 - The sidebar arrow in other languages is found by its place. Guess.

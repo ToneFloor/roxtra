@@ -1,4 +1,5 @@
 // What other areas may import from communities. Small and typed; nothing runs on import. This file imports no other area, so it can't form a cycle.
+// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-1.js:177938-178160 (Quick Previews, group branch: which endpoints and fields): groupModel only.
 import type { Ctx } from "../../core";
 import type { Life } from "../../core/net";
 

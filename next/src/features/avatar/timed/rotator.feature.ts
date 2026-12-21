@@ -25,7 +25,7 @@ export const start: Start = async (ctx) => {
 
   function badge(s: RotatorState): void {
     if (!isRotationActive(s)) { leave?.(); leave = null; return; }
-    const next = nextRotationAt(s), text = ["Outfit rotator is on", `next ${next && next > Date.now() ? clock(next) : "soon"}`, s.lastResult === "failed" ? "last outfit skipped" : s.lastOutfitName ? `now ${s.lastOutfitName}` : ""].filter(Boolean).join(" · ");
+    const next = nextRotationAt(s), text = ["Outfit rotator is on", `next ${next && next > Date.now() ? clock(next) : "soon"}`, s.lastResult === "failed" ? s.lastOutfitName ? `only part of ${s.lastOutfitName} is on` : "last outfit skipped" : s.lastOutfitName ? `now ${s.lastOutfitName}` : ""].filter(Boolean).join(" · ");
     if (words.textContent !== text) words.textContent = text;
     words.title = `Changes your avatar ${intervalLabel(s.intervalMinutes)}`;
     leave ??= dock(host, "left");
@@ -43,7 +43,7 @@ export const start: Start = async (ctx) => {
   async function rotate(): Promise<void> {
     const [{ takeTurn }, { wearable }, { change }] = await Promise.all([import("./turn.shared"), import("../api/wearable.shared"), import("../api/avatar.shared")]);
     await takeTurn(uid!, { read: readRotator, change: changeRotator, who: () => freshViewer(ctx), sleep: (ms) => sleep(ctx, ms), now: Date.now, claim: () => crypto.randomUUID(),
-      outfit: async (id) => { const o = await wearable(ctx, id); return { name: o.name, wear: async () => !ctx.signal.aborted && (await change(ctx, uid!, () => o.look)).state === "done" }; } });
+      outfit: async (id) => { const o = await wearable(ctx, id); return { name: o.name, wear: async (still) => { const r = await change(ctx, uid!, () => o.look, { still: async () => !ctx.signal.aborted && await still() }); return r.state === "partly" ? "partly" : r.state === "done"; } }; } });
   }
   ctx.undo(() => { turn++; timer?.(); leave?.(); });
   watchRotator(ctx, uid, () => { void arm(); });

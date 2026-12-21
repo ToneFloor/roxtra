@@ -1,7 +1,7 @@
 // Sales of the items somebody offers, for the risk score. Asks the endpoint that is still updated: 0.8.0 read one that stopped in January 2025.
 // Its id for an item is in the item's catalog details.
 import { item } from "../../../core/lookups";
-import { ApiError, isAbort, read } from "../net";
+import { ApiError, read } from "../net";
 import type { Point } from "../money/market";
 import { assessTrade, calculateItemRisk, type ItemRisk, type TradeRisk } from "./risk";
 import { isProjected, myId, sidesOf, type TradeDetail, type View } from "./store.shared";
@@ -25,7 +25,7 @@ async function score(view: View, id: number): Promise<void> {
     const s = await read(view, `https://apis.roblox.com/marketplace-sales/v1/item/${cid}/resale-data`, { parse: parseSales, maxAge: 600_000, keep: true });
     scores.set(id, calculateItemRisk(s.prices, { rap: s.rap, bestPrice: above0(d?.["lowestResalePrice"]) }, s.volumes));
   } catch (e) {
-    if (isAbort(e) || (e instanceof ApiError && (e.status === 429 || e.status === 0))) throw e; // not an answer about the item
+    if (!(e instanceof ApiError && (e.status === 400 || e.status === 404))) throw e; // not an answer about the item: ask again later
     scores.set(id, null);
   }
 }

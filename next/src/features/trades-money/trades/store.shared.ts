@@ -124,7 +124,10 @@ export function price(ctx: View, ids: Iterable<number>): Promise<void> {
 const missing = (d: TradeDetail): boolean => d.offers.some((o) => o.userAssets.some((a) => !known.has(a.assetId)));
 /** Do we have what the user wants this trade judged by? Without this no rule may say anything about value. */
 export const judging = (ctx: View, d: TradeDetail): boolean => !ctx.get("trades.rolimons") || (values.state === "ok" && !missing(d));
-export const worthOf = (a: TradeAsset): number => itemWorth(values.items.get(a.assetId), a.recentAveragePrice).amount;
+/** Did Rolimons answer about it? "Not listed" is an answer too. */
+export const isKnown = (assetId: number): boolean => known.has(assetId);
+/** 0, unknown, until Rolimons answered: RAP must not pass for a value. */
+export const worthOf = (a: TradeAsset): number => (isKnown(a.assetId) ? itemWorth(values.items.get(a.assetId), a.recentAveragePrice).amount : 0);
 export const isProjected = (assetId: number): boolean => values.items.get(assetId)?.projected === true;
 export const prices = (ctx: View): PriceOpts => ({ afterTax: ctx.get("trades.robuxAfterTax"), ...(ctx.get("trades.rolimons") && values.state === "ok" ? { worthOf, basis: ctx.get("trades.valueBasis") === "rap" ? "rap" : "value" } : {}) });
 /** null while its details or its values are on the way. */

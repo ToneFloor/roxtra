@@ -5,6 +5,8 @@ import { row } from "./offer";
 import type { End, Job, Ledger, Payment, Reserved, Spend } from "./types";
 
 const KEY = "mcp.jobs", RUN = "rx.buyRun", FLYING = "rx.buySent", TTL = 7 * 86_400_000, MAX = 200, RUN_MS = 90_000;
+/** Longer than one try can take: pay.ts starts no request after 60 s, and one request ends after 30. */
+const FLY_MS = 120_000;
 type Jobs = Record<string, Job>;
 type Lease = { id: string; until: number };
 
@@ -46,31 +48,37 @@ function same(j: Job, s: Pick<Spend, "uid" | "kind" | "target" | "ids">): boolea
   if (j.creator !== `user:${s.uid}` || j.kind !== s.kind) return false;
   return j.ids?.["target"] === s.target || ["item", "product"].some((k) => j.ids?.[k] != null && j.ids[k] === s.ids?.[k]);
 }
-/** Sent and not answered yet. */
-async function flying(id: string, at: number | null): Promise<void> {
-  const all = await session(FLYING), now = Date.now();
-  await chrome.storage.session.set({ [FLYING]: Object.fromEntries([...Object.entries(all).filter(([k, v]) => k !== id && typeof v === "number" && now - v < 60_000), ...(at === null ? [] : [[id, at] as const])]) });
+/** Tries that were sent and not answered yet, as "payment|try". Two of one payment can be on their way when the first one is very slow. */
+const inAir = async (): Promise<[string, number][]> => Object.entries(await session(FLYING)).filter((e): e is [string, number] => typeof e[1] === "number" && Date.now() - e[1] < FLY_MS);
+async function flying(id: string, attempt: string, on: boolean): Promise<void> {
+  const k = `${id}|${attempt}`, rest = (await inAir()).filter(([x]) => x !== k);
+  await chrome.storage.session.set({ [FLYING]: Object.fromEntries(on ? [...rest, [k, Date.now()]] : rest) });
 }
 
 export const ledger: Ledger = {
   reserve: (s, o = {}) => locked(async (): Promise<Reserved> => {
     const jobs = await readJobs(), open = newest(jobs, (j) => isOpen(j) && same(j, s));
     if (open) {
-      const busy = Date.now() - (Number((await session(FLYING))[open.id]) || 0) < 60_000; // another tab is waiting for its answer right now
+      const busy = (await inAir()).some(([k]) => k.startsWith(`${open.id}|`)); // another tab is waiting for its answer right now
       if (busy || !(o.again === true || o.again === open.id)) return { ok: false, open };
     } else if (typeof o.again === "string") return { ok: false, open: jobs[o.again] ?? { id: o.again, kind: s.kind, at: Date.now(), state: "done" } }; // it was settled meanwhile: look again first
+    // the confirm was read before this was paid for: another tab, or MCP, was faster
+    const since = s.since, paid = open || since === undefined ? null : newest(jobs, (j) => j.state === "done" && Number(j.ids?.["ended"]) >= since && same(j, s));
+    if (paid) return { ok: false, open: paid };
     if (!open && Object.values(jobs).filter(isOpen).length >= MAX) throw new Error("Too many unclear payments");
     const token = open?.token ?? crypto.randomUUID();
-    const job = put(jobs, { id: open?.id ?? o.id ?? crypto.randomUUID(), kind: s.kind, creator: `user:${s.uid}`, state: "sending", token, ...(s.quote === undefined ? {} : { quote: s.quote }), ids: { ...open?.ids, ...s.ids, target: open?.ids?.["target"] ?? s.target } });
+    const job = put(jobs, { id: open?.id ?? o.id ?? crypto.randomUUID(), kind: s.kind, creator: `user:${s.uid}`, state: "sending", token, ...(s.quote === undefined ? {} : { quote: s.quote }), ids: { ...open?.ids, ...s.ids, target: open?.ids?.["target"] ?? s.target, ...(open ? { again: 1 } : {}) } });
     await write(jobs);
-    await flying(job.id, Date.now());
+    await flying(job.id, o.id ?? "", true);
     return { ok: true, job: { ...job, token }, again: !!open };
   }),
-  settle: (uid, id, end: End) => locked(async () => {
-    await flying(id, null).catch(() => {});
+  settle: (uid, id, end: End, attempt) => locked(async () => {
+    await flying(id, attempt ?? "", false).catch(() => {});
     const jobs = await readJobs(), j = jobs[id];
     if (!j || j.creator !== `user:${uid}` || !isOpen(j)) return;
-    put(jobs, { ...j, state: end });
+    // a refused try says nothing about the other tries of the same payment
+    const to = end === "failed" && attempt !== undefined && j.ids?.["again"] ? "unknown" : end;
+    put(jobs, { ...j, state: to, ...(to === "done" ? { ids: { ...j.ids, ended: Date.now() } } : {}) });
     await write(jobs);
   }),
   open: (s) => locked(async () => newest(await readJobs(), (j) => isOpen(j) && same(j, s))),

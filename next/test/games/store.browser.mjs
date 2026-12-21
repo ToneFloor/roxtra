@@ -40,7 +40,7 @@ await checks(b, {
     const p = await b.page("/games/500/x", gamePage(), { ...ROUTES, [PASSES]: passes(), [SPENT]: spent }); await p.click("#tab-store a"); await until(() => tiles(p), /Zebra/, "passes"); assert.equal(spent.sent.length, 0, "not before the click");
     await p.getByRole("button", { name: "Total I spent in this game" }).click(); const box = p.getByRole("region", { name: "Total I spent in this game" });
     await until(() => box.innerText(), /2 purchases in this game\. Roblox stopped answering\. So far: your last 3 purchases/, "a failed page keeps the total");
-    await box.getByRole("button", { name: "Try again" }).click(); await until(() => box.innerText(), /3 purchases in this game\. Your whole history: 4 purchases/, "goes on, counts a repeat once");
+    await box.getByRole("button", { name: "Try again" }).click(); await until(() => box.innerText(), /3 purchases in this game\. Read 4 purchases, back to .*\. That is your whole history/, "goes on, counts a repeat once");
     assert.match(await box.innerText(), /Sword[\s\S]*R\$ 100[\s\S]*Shield ×2[\s\S]*R\$ 57/); assert.equal(await box.locator("[data-rx-private=amounts]").count(), 1, "masked in streamer mode");
     assert.ok(spent.sent.every((s) => s.method === "GET" && /transactionType=Purchase&limit=100&sortOrder=Desc/.test(s.url)));
   },

@@ -47,14 +47,23 @@ export type OutfitsOpts = {
   onCopy?(outfitId: number): void;
 };
 /** The outfit gallery of a user. */
-export const outfitsPanel = async (ctx: Ctx, host: HTMLElement, o: OutfitsOpts): Promise<{ open(outfitId: number): void }> => (await import("./pieces/outfits")).panel(ctx, host, o);
+export const outfitsPanel = async (ctx: Ctx, host: HTMLElement, o: OutfitsOpts): Promise<{ open(outfitId: number): void }> => (await import("./pieces/gallery")).panel(ctx, host, o);
 /** Everything in a look, in groups, with its colours and a 3D button. */
-export const lookPanel = async (ctx: Ctx, host: HTMLElement, look: Look, o: { prices(): boolean }): Promise<void> => (await import("./pieces/outfits")).look(ctx, host, look, o);
+export const lookPanel = async (ctx: Ctx, host: HTMLElement, look: Look, o: { prices(): boolean }): Promise<void> => (await import("./pieces/gallery")).look(ctx, host, look, o);
 
 export type WearItem = { id: number; name: string; assetTypeId: number };
 /** Wear / Take off for an item the viewer owns. It asks before anything changes. false: this kind can't be worn, or the avatar can't be read; `host` stays empty. */
 export const wearControl = async (ctx: Ctx, host: HTMLElement, item: WearItem): Promise<boolean> => (await import("./pieces/wear")).item(ctx, host, item);
+export type OfferLook = {
+  title: string;
+  /** Above the list of changes, like what is left out. */
+  note?: string;
+  /** Also save it as a new outfit with this name, after the same yes. Only once it is worn. */
+  saveAs?: string;
+  /** How that ended, one sentence for the user. */
+  onSaved?(ok: boolean, text: string): void;
+};
 /** Offers to wear a whole look: shows what would change, asks, then wears it. Call it from a real press. Resolves to what happened. */
-export const offerLook = async (ctx: Ctx, look: Look, o: { title: string }): Promise<WearOutcome> => (await import("./pieces/wear")).look(ctx, look, o);
+export const offerLook = async (ctx: Ctx, look: Look, o: OfferLook): Promise<WearOutcome> => (await import("./pieces/wear")).look(ctx, look, o);
 /** unknown: Roblox did not answer, so it may have worked. Say that; never send it again by yourself. */
 export type WearOutcome = "done" | "cancelled" | "refused" | "unknown";
