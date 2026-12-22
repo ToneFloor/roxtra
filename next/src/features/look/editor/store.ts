@@ -3,13 +3,13 @@ import { readKeys } from "../../../core";
 import { update } from "../../../core/store";
 import { reorder } from "../../../ui/flow.shared";
 import { sectionWrap } from "../home/sections";
-import { LISTS } from "../layout/live";
+import { ICONS, LISTS } from "../layout/live";
 import { normalizeLayout, tooLong, type LayoutCfg, type Region } from "../layout/model";
 import { LAYOUT_KEY, showLayout } from "../public";
 
 export const homeBox = (): HTMLElement | null => sectionWrap(document.querySelector(".game-home-page-container .friend-carousel-container"));
 const REGIONS: readonly Region[] = ["sidebar", "topbar", "home"];
-const boxes = (r: Region): HTMLElement[] => r === "home" ? [homeBox()].filter((b) => b !== null) : [...document.querySelectorAll<HTMLElement>(LISTS[r])];
+const boxes = (r: Region): HTMLElement[] => r === "home" ? [homeBox()].filter((b) => b !== null) : [...document.querySelectorAll<HTMLElement>(r === "topbar" ? `${LISTS[r]},${ICONS}` : LISTS[r])];
 
 /** Put `raw` on the page. The rows that change place glide there. */
 function show(raw: LayoutCfg, regions: readonly Region[]): void {

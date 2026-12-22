@@ -50,8 +50,9 @@ export async function titleButton(ctx: Ctx, id: string, label: string, open: (ti
   if (!title || ctx.signal.aborted) return;
   titled = true;
   // in Roblox's title row: at its end. Else floated on the title's own line. Either way nothing below it moves
-  const row = title.parentElement, inRow = !!row && row.id !== "content" && getComputedStyle(row).display.endsWith("flex") && row.getBoundingClientRect().height <= 120;
-  const other = () => document.querySelector<HTMLElement>(`[data-rx-title]:not(#${id})`);
+  // a button that is there already knows which: its window may have made the row tall by now
+  const other = () => document.querySelector<HTMLElement>(`[data-rx-title]:not(#${id})`), first = other()?.dataset["rxTitle"], row = title.parentElement;
+  const inRow = first ? first === "row" : !!row && row.id !== "content" && getComputedStyle(row).display.endsWith("flex") && row.getBoundingClientRect().height <= 120;
   if (inRow) ctx.place(make("", "row"), { at: () => (here ? other()?.previousElementSibling : null) ?? document.querySelector(TITLE)?.parentElement?.lastElementChild ?? null, where: "after" });
   else ctx.place(make("float:inline-end", "line"), { at: () => (here ? null : other()) ?? document.querySelector<HTMLElement>(TITLE), where: "before" });
   if (atOnce && !now) void press();

@@ -37,7 +37,7 @@ const GONE: readonly (readonly [SettingId, string])[] = [
 
 const RETRO: readonly (readonly [SettingId, string])[] = [
   ["retro.header", `${B} #header.rbx-header,${B} #header.rbx-header .container-fluid{background:#0074bd!important;border-bottom:1px solid #005a93!important}
-${B} #header :is(.rbx-navbar>li>a,.rbx-navbar .font-header-2,.rbx-navbar-right a,.rbx-navbar-right .text-header){color:#fff!important}`],
+${B} #header :is(.rbx-navbar>li>a,.rbx-navbar .font-header-2,.rbx-navbar-right a,.rbx-navbar-right .text-header,#rx-ps-btn,.rx-age){color:#fff!important}${B} #header .rx-bar{--rx-bar-ink:#fff;--rx-bar-paper:#0074bd}`],
   ["retro.flat", `${B} :is(${BUTTONS},.btn-primary-lg,.btn-secondary-lg,.foundation-web-button){box-shadow:none!important;background-image:none!important;border:1px solid rgba(0,0,0,.35)!important;text-shadow:none!important}`],
   ["retro.compact", `${B} #left-navigation-container nav>ul{gap:0!important}${B} #left-navigation-container nav>ul>li>a{padding-top:3px!important;padding-bottom:3px!important;min-height:0!important}
 ${B} .container-header{margin-bottom:4px!important}${B} :is(.game-carousel,.game-grid){gap:6px!important}${B} #header .rbx-navbar>li>a{padding-left:8px!important;padding-right:8px!important}`],

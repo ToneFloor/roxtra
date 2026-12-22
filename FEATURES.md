@@ -9,6 +9,8 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 ## Home
 - ✅ Show the name and avatar on banned friend tiles when Roblox supplies them. Detection uses a known placeholder or the English “Account Deleted” label.
 - ✅ An accurate Continue row that can include private games
+- ✅ Continue refreshes when you come back from playing, at most once a minute
+- ✅ Arrows on the friends row, like in the Roblox app (off by default, one-row layout)
 - ✅ Friends row layout: one row, two rows, or all rows
 - ✅ Quick Play on supported Home, Charts and Search cards. Hover or focus a game to see Play.
 - ✅ Private servers on game pictures (on by default, logged in): a small lock on a hovered game on Home, Charts or Discover lists the private servers you can join, with Join. Your pins and hidden servers count. Nothing is asked before the press
@@ -209,6 +211,7 @@ The read-only dashboard loads data on demand. Cache times range from 1 to 10 min
 - ✅ Optional paste-a-cookie switcher
 - ✅ When enabled, ROXTRA opens from the sidebar arrow beside your profile or "Switch Accounts" in the gear menu
 - ✅ Saved logins need a passphrase and are encrypted with it; ROXTRA refuses to save one without it
+- ✅ Account info shows if this is your first account and if you are in the Trusted Creator Program; a Light / Dark switch for the theme saved on your account (off by default, asks first)
 
 ## Chat
 - ✅ "Mark all as read" in Roblox's chat header (on by default): one click marks every unread conversation read through Roblox's own chat service, 20 at a time. Nothing floats over the chat
@@ -218,6 +221,9 @@ The read-only dashboard loads data on demand. Cache times range from 1 to 10 min
 ## Privacy and streaming
 - ✅ Streamer mode hides your balance, names, chat, email, phone and birthday (off by default)
 - ✅ Quick privacy buttons ask before changing account settings (off by default)
+- ✅ The same quick privacy buttons from the top bar, on any page (off by default)
+- ✅ Appear offline, or as In Studio (both off by default): asks once per account; the rule behind Appear offline goes when you switch it off, change account or update ROXTRA. In an experience you still show as playing
+- ✅ A reminder above the login form to look at the address first
 - ✅ Bulk unblock asks for confirmation (off by default)
 
 ## Look and speed
@@ -226,6 +232,8 @@ The read-only dashboard loads data on demand. Cache times range from 1 to 10 min
 - ✅ Shared section headers with shortcuts to feature settings. Shared type styles start at 12px. Native controls can inherit smaller text.
 - ✅ Retro options: classic top bar, flat buttons, tighter spacing (off by default)
 - ✅ Left menu modes (off by default, Layout group): tiny (icons only, names as tooltips), Roblox's menu button opens and closes the menu at every width (closed state kept), pinned open on narrow windows; hide the Roblox Plus link (Cleanup). Your age group (13+ / <13) beside your name on the top bar and a "Voice banned until ..." line under your name while voice chat is suspended (one request each, kept 10 minutes). Game card size (compact / large) and Lock sideways scrolling for the game rows on Home and Charts. RoGold ports; built against Roblox's Navigation bundle and stylesheet, tested on stand-in pages, need a check while signed in
+- ✅ Buttons in the top bar (off by default): friend requests and messages with what is waiting, and the Roblox beta programs offered to you (joining and leaving ask first). The Layout editor can reorder and hide them
+- ✅ Roblox's Kids or Select look on any account, and your own words (or nothing) in the label beside the logo (off by default); a Web Client link in the left menu (off by default); your verified mark beside your name there
 - ✅ Use Layout in the gear menu (or Customize Home on the Home page) to edit sidebar and top-bar links, arrange or hide Home sections and import or export layouts. Hide chat starts off.
 - ✅ Custom CSS and reduced animations (reduced animations start off)
 - ✅ Smoother animations (off by default, Performance > "Smoother animations", may cost some performance): tiles lift 2 px on hover, menus/dropdowns/popovers slide in, dialogs fade and grow in, tab panes and page content fade in, buttons press, smooth page scrolling. Pure CSS (`content/motion.css`, opacity/translate/scale only, zero-specificity selectors so Roblox's own transitions win), @import-ed by core only while on; off under the system reduced-motion setting and while "Reduce animations" is on

@@ -6,6 +6,10 @@ export type Bar = "sidebar" | "topbar";
 /** Seen signed in 2026-12-15. The top bar exists twice: for wide and for narrow windows. */
 export const LISTS: Readonly<Record<Bar, string>> = { sidebar: "#left-navigation-container nav>ul", topbar: "#header ul.rbx-navbar" };
 
+/** Roblox's icons on the right: your name, Robux, the gear. ROXTRA's own buttons stand in front of them (nav/button.shared.ts). They are part of the
+ *  top bar's saved list; Roblox's icons are not. */
+export const ICONS = "#header ul.rbx-navbar-icon-group", OWN = "rx-bar";
+
 const words = (el: Element) => (el.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
 
 /** Roblox repeats links (Plus twice, your profile twice), some with the full address, some without: "/plus", "/plus#2". */
@@ -28,5 +32,6 @@ export function tagRows(ul: Element): void {
 export function liveRows(bar: Bar): LiveItem[] {
   const out = new Map<string, LiveItem>();
   for (const ul of document.querySelectorAll(LISTS[bar])) for (const { li, key, pinned } of rowKeys(ul)) if (key && !pinned && !out.has(key)) out.set(key, { key, label: words(li) || "(icon)" });
+  if (bar === "topbar") for (const li of document.querySelectorAll(`${ICONS}>.${OWN}`)) { const key = li.getAttribute("data-rx-key"); if (key) out.set(key, { key, label: li.getAttribute("data-rx-name") ?? "" }); }
   return [...out.values()];
 }
