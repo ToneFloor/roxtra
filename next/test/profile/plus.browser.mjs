@@ -48,7 +48,7 @@ await run("plus", { "profile.usernameColor": true }, async (b, check, part) => {
     // one button, one menu
     await press(page.locator("[data-rx=explore]"));
     const items = page.locator("[role=menuitem]"); await items.nth(3).waitFor();
-    check(`${name}: Explore holds the four tools`, (await items.allInnerTexts()).map((t) => t.trim()).join() === "3D avatar,Save avatar picture,Passes for sale,Hidden experiences", await items.allInnerTexts());
+    check(`${name}: Explore holds the four tools and the quick links`, (await items.allInnerTexts()).map((t) => t.trim()).join() === "3D avatar,Save avatar picture,Passes for sale,Hidden experiences,Rolimons,Inventory page,Favorites page,Copy ID", await items.allInnerTexts());
     await page.waitForTimeout(400); await shot(page, `explore-${name}`);
     const open = async (label) => { if (!await items.count()) await press(page.locator("[data-rx=explore]")); await press(items.filter({ hasText: label })); }, dialog = page.getByRole("dialog"), close = async () => { await page.keyboard.press("Escape"); await until(page, "window gone", async () => !await dialog.count()); };
     await open("Passes");
@@ -100,11 +100,18 @@ await run("plus", { "profile.usernameColor": true }, async (b, check, part) => {
   });
 
   await part("some off", async () => {
-    await b.set({ "profile.avatar3d": false, "profile.passes": false, "profile.hiddenGames": false, "profile.status": false, "profile.sendTrade": false });
+    await b.set({ "profile.avatar3d": false, "profile.passes": false, "profile.hiddenGames": false, "profile.links": false, "profile.status": false, "profile.sendTrade": false });
     const log = [], page = await b.page(`/users/${THEM}/profile`, page_(false), routes(log));
     await page.locator("[data-rx=explore]").waitFor(); await page.waitForTimeout(1500);
     check("one tool on: the button is that tool", await page.locator("[data-rx=explore]").innerText() === "Save avatar picture");
     check("off: not there and not asked", !log.includes("trade") && !log.includes("account") && await page.locator("[data-rx=bubble],[data-rx=trade]").count() === 0, log);
     await b.set({ "profile.avatarDownload": false }); await until(page, "all off: gone", async () => await page.locator("[data-rx=explore]").count() === 0);
+    await b.set({ "profile.links": true }); const pill = page.locator("[data-rx=explore]"), menu = page.locator("[role=menuitem]"); await pill.waitFor(); check("links alone: the button is Explore", await pill.innerText() === "Explore");
+    await b.ctx.grantPermissions(["clipboard-read", "clipboard-write"]); const pick = async (label) => { await press(pill); await press(menu.filter({ hasText: label })); };
+    await pick("Copy ID"); await page.getByText(`ID copied: ${THEM}`).waitFor(); check("the ID is on the clipboard", await page.evaluate(() => navigator.clipboard.readText()) === String(THEM));
+    await b.ctx.route("https://www.rolimons.com/**", (r) => r.fulfill({ body: "ok" })); const tab = b.ctx.waitForEvent("page"); await pick("Rolimons"); check("Rolimons opens in a new tab", (await tab).url() === `https://www.rolimons.com/player/${THEM}`, (await tab).url()); await (await tab).close();
+    // our value line is a link to Rolimons too: never both
+    await page.evaluate(() => { const a = document.createElement("a"); a.dataset.rx = "rolimons"; document.body.append(a); }); await press(pill); await menu.first().waitFor(); check("no second way to Rolimons", (await menu.allInnerTexts()).map((t) => t.trim()).join() === "Inventory page,Favorites page,Copy ID", await menu.allInnerTexts()); await page.keyboard.press("Escape");
+    for (const [label, path] of [["Inventory", "inventory"], ["Favorites", "favorites"]]) { const q = page.waitForRequest((r) => r.isNavigationRequest() && r.url().includes("/users/")); await until(page, "menu gone", async () => await menu.count() === 0); await pick(label); check(`${label} opens Roblox's page`, (await q).url() === `https://www.roblox.com/users/${THEM}/${path}`, (await q).url()); await page.waitForTimeout(500); await page.goto(`https://www.roblox.com/users/${THEM}/profile`); await pill.waitFor(); }
   });
 });

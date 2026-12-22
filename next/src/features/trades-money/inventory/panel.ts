@@ -95,7 +95,7 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
   const kind = select({ label: "Category", value: String(cat.id), choices: cats.map((c) => ({ value: String(c.id), label: c.label, hint: c.group })), onChange: (v) => { cat = cats.find((c) => String(c.id) === v) ?? cat; again(); } });
   const sorts = () => SORTS[mode].filter(([k]) => (k !== "valueDesc" || (values && cat.id === 0)) && (k !== "rapDesc" || cat.id === 0)).map(([value, label]) => ({ value, label }));
   const order = select<SortKey>({ label: "Sort", value: sort, choices: sorts(), onChange: (v) => { const flip = inv && serverOrder(v) !== serverOrder(sort); sort = v; if (flip) again(); else draw(); } });
-  const totals = values ? valuesView(view, { best: 12, mine: own }) : null, count = button({ label: "Count all", size: "s", onPress: () => void countAll() }), countBox = h("div", { style: "margin-top:12px" }, count.el);
+  const totals = values ? valuesView(view, { best: 12, mine: own, usd: ctx.get("limiteds.usd") }) : null, count = button({ label: "Count all", size: "s", onPress: () => void countAll() }), countBox = h("div", { style: "margin-top:12px" }, count.el);
   if (totals) { head.append(h("div", null, totals.el, countBox)); head.hidden = true; }
 
   let shown: "wait" | "grid" | string = "";

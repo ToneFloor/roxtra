@@ -61,6 +61,7 @@ export default {
   "profile.avatarDownload": { title: "Save the avatar as a picture", short: "Save a player’s full avatar, bust or head as a PNG from the Explore button." },
   "profile.passes": { title: "Passes for sale", short: "See the passes a player sells, by price, from the Explore button. Roblox’s own page handles the purchase." },
   "profile.hiddenGames": { title: "Experiences missing from a profile", short: "See experiences a player made that their profile leaves out, from the Explore button." },
+  "profile.links": { title: "Quick links", short: "Open a player’s Rolimons, inventory or favorites page, or copy their ID, from the Explore button." },
   "profile.sendTrade": { title: "Trade button", short: "Open Roblox’s trade page from the profile of a player you can trade with." },
   "profile.groupFilters": { title: "Sort communities", short: "Sort the communities on a profile by name, or see them all in a grid." },
   "profile.friendedFrom": { title: "Where you became friends", short: "See if you met a friend in an experience, on a profile or through a QR code." },

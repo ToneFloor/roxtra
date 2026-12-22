@@ -74,6 +74,8 @@ export function chipLabel(o: Pick<Outcome, "verdict" | "pct" | "diff">): string 
   if (o.verdict === "fair") return "Fair";
   return `${o.verdict === "win" ? "W" : "L"} ${o.pct === null ? signed(o.diff, null) : `${o.pct > 0 ? "+" : ""}${Math.round(o.pct)}%`}`;
 }
+const ARROW: Readonly<Record<string, string>> = { Lowering: "↘", Unstable: "↕", Stable: "→", Raising: "↗", Fluctuating: "∿" };
+export const arrow = (trend: string): string => ARROW[trend] ?? "";
 /** Everything we know about an item, for its tooltip. */
 export function itemTitle(i: ItemInfo): string {
   return [`Rolimons Value: ${i.value ? robux(i.value) : "none"}`, `RAP: ${i.rap ? robux(i.rap) : "?"}`, i.demand && `Demand: ${i.demand}`, i.trend && `Trend: ${i.trend}`,

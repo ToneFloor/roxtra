@@ -1,7 +1,9 @@
 // The result under Roblox's opened trade. One card for the page: when another trade is picked the number moves up or down and the bar slides.
 import { h, type Feature, type Start } from "../../../core";
 import { enter, mount } from "../../../ui";
-import { barSplit, creditParts, itemLink, itemTitle, result, robux, short, signed, SITE, values, type ResultItem } from "./store.shared";
+import { usdText, usdTitle } from "../money/usd";
+import { checkTrade, type Tone } from "./check";
+import { arrow, barSplit, creditParts, itemLink, isAbort, itemTitle, myId, result, robux, short, signed, SITE, values, type Result, type ResultItem, type TradeDetail } from "./store.shared";
 
 export const feature: Feature = { on: { all: ["trades.native", "trades.rolimons", "trades.insights"] }, pages: ["trades"], when: { near: "[data-rx-tn=res]" } };
 
@@ -14,10 +16,11 @@ const CSS = `
 .bar i+i::before{transform-origin:0 50%;background:var(--rx-text)}[data-verdict=win] .bar i+i::before{background:var(--rx-pos)}[data-verdict=loss] .bar i+i::before{background:var(--rx-neg)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.two>div+div{text-align:end}
 .warn{margin-top:12px;padding:8px 12px;border-radius:var(--rx-r2);background:var(--rx-warn-soft);color:var(--rx-warn);font-weight:600}
-.items{display:grid;gap:4px;margin-top:12px;padding-top:12px;border-top:1px solid var(--rx-line)}.items>div{display:grid;grid-template-columns:32px minmax(0,1fr) auto auto;gap:8px;align-items:center;min-height:24px}
+.items{display:grid;gap:4px;margin-top:12px;padding-top:12px;border-top:1px solid var(--rx-line)}.items>div{display:grid;grid-template-columns:32px minmax(0,1fr) auto auto auto;gap:8px;align-items:center;min-height:24px}
 .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.items a,td a{color:var(--rx-text-strong);text-decoration:none}a:hover{text-decoration:underline}
 .wide{margin-top:12px;overflow-x:auto;contain:inline-size}table{width:100%;border-collapse:collapse}th,td{padding:8px;text-align:start;white-space:nowrap;border-top:1px solid var(--rx-line)}th{color:var(--rx-text-muted);font-weight:600;font-size:12px}
 .flag{padding:0 7px;border-radius:var(--rx-r1);background:var(--rx-warn-soft);color:var(--rx-warn);font-size:12px;font-weight:600}.flag[data-flag=Projected]{background:var(--rx-neg-soft);color:var(--rx-neg)}
+.more{margin-top:12px}.more ul{margin:4px 0 0;padding-inline-start:18px}[data-tone=good],[data-tone=good]::marker{color:var(--rx-pos)}[data-tone=bad],[data-tone=bad]::marker{color:var(--rx-neg)}.more li{color:var(--rx-text)}.usd{white-space:nowrap}
 .foot{margin-top:12px}`;
 const WORD = { win: "Win", loss: "Loss", fair: "Fair", unknown: "Not enough prices" } as const;
 
@@ -27,13 +30,38 @@ export const start: Start = (ctx) => {
   const two = h("div", { class: "two" }), rest = h("div"), foot = h("p", { class: "foot small muted" }), box = h("div", { class: "res" }, h("div", { class: "top" }, word, big), bar, two, rest, foot, h("slot")); // the slot: the proof button (proof.feature.ts)
   const link = (i: ResultItem) => h("a", { href: itemLink(i.id), target: "_blank", rel: "noopener noreferrer", title: itemTitle(i.info) }, i.name);
 
+  /** A second opinion under the numbers: its name, the answer, and always why. */
+  const say = (el: HTMLElement, what: string, answer: string, tone: Tone, why: readonly { text: string; tone: Tone }[]) => { el.replaceChildren(`${what}: `, h("b", { "data-tone": tone }, answer), h("ul", { class: "small" }, why.map((w) => h("li", { "data-tone": w.tone }, w.text)))); return el; };
+  function check({ out, items }: Result): HTMLElement | null {
+    const of = (side: "give" | "get") => items.filter((i) => i.side === side).map((i) => { const it = values.items.get(i.id); return { name: i.name, worth: i.info.worth, demand: it?.demand ?? null, trend: it?.trend ?? null, projected: !!it?.projected }; });
+    const c = checkTrade(out, of("give"), of("get"));
+    return c && say(h("div", { class: "more", "data-check": c.label }), "With demand and trend", c.label, c.tone, c.notes);
+  }
+  // the same score as in Trade insights. A trade's box stays while the card is drawn again, so its sales are asked once
+  let risk: { key: string; el: HTMLElement } | null = null;
+  function riskOfGet({ out, items }: Result): HTMLElement {
+    const side = (s: "give" | "get", id: number) => ({ user: { id, name: "" }, robux: 0, userAssets: items.filter((i) => i.side === s).map((i) => ({ id: 0, assetId: i.id, name: i.name, serialNumber: i.serial, recentAveragePrice: i.info.rap })) });
+    const trade: TradeDetail = { id: 0, offers: [side("give", myId() ?? 0), side("get", -1)] }, key = JSON.stringify([trade, out.verdict]);
+    if (risk?.key === key) return risk.el;
+    const what = "Price risk of the items you get", el = h("div", { class: "more", "data-risk": "busy" }, `${what}: `, h("span", { class: "muted" }, "checking their sales…"));
+    const done = (level: string, tone: Tone, why: string[]) => { el.dataset.risk = level; void enter(say(el, what, level, tone, why.map((text) => ({ text, tone: "info" }))), { from: "fade" }); };
+    risk = { key, el };
+    ctx.near(el, () => void import("./sales").then((m) => m.riskOf(ctx, trade)).then((r) => {
+      if (!r?.scored || r.level === "Not enough sales data") return done("Unknown", "info", r?.reasons ?? []);
+      const calm = r.rank < 2, loss = out.verdict === "loss";
+      done(r.level, r.rank > 2 ? "bad" : calm && !loss ? "good" : "info", [...(calm && loss ? ["This is only about their prices. The trade itself is still a loss."] : []), ...r.reasons]);
+    }).catch((e: unknown) => { if (!isAbort(e)) done("Unknown", "info", ["Their sales could not be read. Open the trade again to ask once more."]); if (risk?.el === el) risk = null; }));
+    return el;
+  }
+
   function draw(host: HTMLElement): void {
     const r = result.now;
     if (!r) return;
     if (!root) { root = mount(host, { signal: ctx.signal, css: CSS }); root.box.append(box); void enter(box); }
-    const level = ctx.get("trades.level"), serials = ctx.get("trades.showSerials"), next = JSON.stringify([r, level, serials, values.at, values.stale]), { out, items } = r;
+    const level = ctx.get("trades.level"), serials = ctx.get("trades.showSerials"), mode = ctx.get("limiteds.usd"), checked = level !== "beginner" && ctx.get("trades.check"), risky = level !== "beginner" && r.open && ctx.get("trades.risk") && r.items.some((i) => i.side === "get"), next = JSON.stringify([r, level, serials, mode, checked, risky, values.at, values.stale]), { out, items } = r;
     if (next === last) return;
     last = next;
+    const usd = (n: number | null) => { const t = usdText(n, mode); return t && h("span", { class: "usd small muted", title: usdTitle(mode) }, ` ${t}`); }, code = (i: ResultItem) => { const a = values.items.get(i.id)?.acronym; return a && h("span", { class: "muted", title: "Short name" }, ` ${a}`); };
     host.style.minHeight = "";
     box.dataset.verdict = out.verdict; word.textContent = WORD[out.verdict];
     big.hidden = out.verdict === "unknown"; big.textContent = signed(out.diff, out.pct);
@@ -46,16 +74,18 @@ export const start: Start = (ctx) => {
     two.replaceChildren(...(["give", "get"] as const).map((side) => {
       const s = r.sums[side], gaps = out.basis === "value" ? s.unknownValue : s.unknownRap, value = s.value + s.robuxNet, rap = s.rap + s.robuxNet;
       const notes = [gaps > 0 && `${gaps} without a price`, s.unknownRobux ? "Robux amount not readable" : s.robuxNet !== s.robux ? `with ${robux(s.robuxNet)} after the 30% fee` : s.robux > 0 && `with ${robux(s.robux)}`].filter(Boolean).join(", ");
-      return h("div", { class: "num" }, h("div", { class: "muted small" }, `${side === "give" ? "You give" : "You get"}${part(side)}`), h("div", { title: robux(value) }, "Value ", h("b", null, `R$ ${short(value, 100_000)}`)),
+      return h("div", { class: "num" }, h("div", { class: "muted small" }, `${side === "give" ? "You give" : "You get"}${part(side)}`), h("div", { title: robux(value) }, "Value ", h("b", null, `R$ ${short(value, 100_000)}`), usd(value)),
         h("div", { class: "muted", title: robux(rap) }, `RAP R$ ${short(rap, 100_000)}`), notes && h("div", { class: "small muted" }, notes));
     }));
     const bad = [...new Set(items.filter((i) => i.info.flags.includes("Projected")).map((i) => i.name))], no = (i: ResultItem) => (serials && i.serial ? `#${i.serial.toLocaleString("en-US")}` : "");
     rest.replaceChildren();
     if (level !== "beginner" && bad.length) rest.append(h("div", { class: "warn", "data-rx-warn": "projected" }, `Projected: ${bad.join(", ")}. Its RAP is being pushed up, so RAP totals overstate it.`));
-    if (level === "advanced" && items.length) rest.append(h("div", { class: "items" }, items.map((i) => h("div", { "data-asset": i.id }, h("span", { class: "muted small" }, i.side === "give" ? "Give" : "Get"), h("span", { class: "nm" }, link(i), no(i) && h("span", { class: "muted" }, ` ${no(i)}`)),
-      i.info.flags[0] ? h("span", { class: "flag", "data-flag": i.info.flags[0] }, i.info.flags[0]) : h("span"), h("b", { class: "num" }, i.info.value ? short(i.info.value) : i.info.rap ? `RAP ${short(i.info.rap)}` : "No price")))));
+    const more = [checked && check(r), risky && riskOfGet(r)].filter((x) => !!x);
+    rest.append(...more);
+    if (level === "advanced" && items.length) rest.append(h("div", { class: "items" }, items.map((i) => h("div", { "data-asset": i.id }, h("span", { class: "muted small" }, i.side === "give" ? "Give" : "Get"), h("span", { class: "nm" }, link(i), code(i), no(i) && h("span", { class: "muted" }, ` ${no(i)}`)),
+      i.info.flags[0] ? h("span", { class: "flag", "data-flag": i.info.flags[0] }, i.info.flags[0]) : h("span"), h("span", { class: "small muted" }, i.info.trend && `${arrow(i.info.trend)} ${i.info.trend}`), h("span", { class: "num" }, h("b", null, i.info.value ? short(i.info.value) : i.info.rap ? `RAP ${short(i.info.rap)}` : "No price"), usd(i.info.worth))))));
     if (level === "expert" && items.length) {
-      const cells = (i: ResultItem) => [i.side === "give" ? "Give" : "Get", link(i), i.info.value ? short(i.info.value) : "-", i.info.rap ? short(i.info.rap) : "-", i.info.demand ?? "-", i.info.trend ?? "-", i.info.flags.join(", ") || "-", ...(serials ? [no(i) || "-"] : [])];
+      const cells = (i: ResultItem) => [i.side === "give" ? "Give" : "Get", [link(i), code(i)], i.info.value ? [short(i.info.value), usd(i.info.value)] : "-", i.info.rap ? short(i.info.rap) : "-", i.info.demand ?? "-", i.info.trend ?? "-", i.info.flags.join(", ") || "-", ...(serials ? [no(i) || "-"] : [])];
       rest.append(h("div", { class: "wide" }, h("table", { class: "num" }, h("thead", null, h("tr", null, ["Side", "Item", "Value", "RAP", "Demand", "Trend", "Flags", ...(serials ? ["Serial"] : [])].map((t) => h("th", null, t)))), h("tbody", null, items.map((i) => h("tr", { "data-asset": i.id }, cells(i).map((c) => h("td", null, c))))))));
     }
     const [a, b, c] = creditParts(Date.now(), values.at, values.stale);

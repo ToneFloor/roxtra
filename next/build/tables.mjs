@@ -17,6 +17,12 @@ export function packIds(ids) {
   return [...groups].map(([p, names]) => `${p}:${names}`).join(" ");
 }
 
+/** { "a.x": 1, "a.y": 2 } as { a: { x: 1, y: 2 } }. */
+function byArea(settings) {
+  const out = {};
+  for (const s of settings) { const dot = s.id.indexOf("."); (out[s.id.slice(0, dot)] ??= {})[s.id.slice(dot + 1)] = s.default; }
+  return out;
+}
 export async function settingsTables() {
   const { SETTINGS, GROUPS, codeOf } = await evaluate(`export { SETTINGS } from "./core/settings/registry"; export { codeOf } from "./core/settings/code"; export { GROUPS } from "./core/settings/types";`);
   const pick = (test, value) => Object.fromEntries(SETTINGS.filter(test).map((s) => [s.id, value(s)]));
@@ -28,7 +34,9 @@ export async function settingsTables() {
   }
   return {
     all: SETTINGS, codeOf,
-    "rx:settings": { ON: packIds(SETTINGS.filter((s) => s.default === true).map((s) => s.id)), VALUES: pick((s) => typeof s.default !== "boolean", (s) => s.default) },
+    // VALUES by area, joined when it loads: every page carries this table, and its full ids were a third of it
+    "rx:settings": `export const ON = ${JSON.stringify(packIds(SETTINGS.filter((s) => s.default === true).map((s) => s.id)))};
+      export const VALUES = /* @__PURE__ */ Object.fromEntries(Object.entries(${JSON.stringify(byArea(SETTINGS.filter((s) => typeof s.default !== "boolean")))}).flatMap(([a, o]) => Object.entries(o).map(([b, v]) => [a + "." + b, v])));`,
     "rx:limits": {
       CHOICES: pick((s) => s.choices, (s) => s.choices.map((c) => c.value)), RANGES: pick((s) => s.type === "range", (s) => [s.min, s.max]),
       COLORS: SETTINGS.filter((s) => s.type === "color").map((s) => s.id), ACCOUNT: SETTINGS.filter((s) => s.risk === "acts-on-account").map((s) => s.id),

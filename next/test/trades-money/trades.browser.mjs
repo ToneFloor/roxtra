@@ -1,8 +1,8 @@
 // The trades page: values on Roblox's own view, the insights panel, and declining. See world.mjs for how to run it.
 // Breaks if: a chip lands on another trade's row, a decline is sent without the confirm or for a trade that changed, a page script can press it, a failed
-// Rolimons looks like a verdict, or a decline is sent twice.
+// Rolimons looks like a verdict, a decline is sent twice, sales are read for a closed trade or while the risk is off, or a losing trade shows a green risk.
 import { whole } from "./steps.mjs";
-import { answer, html, ME, run, store, stored, until, usual } from "./world.mjs";
+import { answer, html, ME, run, shot, store, stored, until, usual } from "./world.mjs";
 
 const me = { id: ME, name: "me", displayName: "me" }, asset = (n, rap) => ({ id: 700 + n, assetId: n, name: `Item ${n}`, serialNumber: null, recentAveragePrice: rap, originalPrice: 0, assetStock: 0 });
 const deal = (id, uid, name, mine, theirs, robux = 0) => ({ id, status: "Open", created: "2026-12-01T00:00:00Z", offers: [{ user: me, userAssets: mine, robux: 0 }, { user: { id: uid, name, displayName: name }, userAssets: theirs, robux }] });
@@ -59,6 +59,41 @@ await run("trades", { settings: { "trades.rules": true, "trades.live": true } },
   await p2.getByRole("button", { name: "Trade insights" }).click(); await p2.getByRole("button", { name: /^Decline 2 flagged trades/ }).click(); await answer(p2.getByRole("alertdialog"), "Decline 2");
   await p2.getByText(/may have worked/).waitFor(); await p2.waitForTimeout(1500); check("an unknown outcome stops the run and is never repeated", sent2.length === 1, sent2);
   await p2.close();
+  });
+});
+// The second result, the risk and the dollars on the card, dark and light. Item 2 falls (Lowering) and has no short name; item 4 is projected.
+const DAY = 86_400_000, sale = (value) => Array.from({ length: 180 }, (_, i) => ({ value: value + (i % 3), date: new Date(Date.now() - (180 - i) * DAY).toISOString() }));
+const cid = (id) => `0000000${id}-0000-4000-8000-000000000000`;
+const market = (asked, resale) => ({ "https://catalog.roblox.com/v1/catalog/items/details*": async (q) => ({ json: { data: (q.postDataJSON()?.items ?? []).map(({ id }) => ({ id, itemType: "Asset", name: `Item ${id}`, collectibleItemId: cid(id), lowestResalePrice: 900 })) } }),
+  "https://apis.roblox.com/marketplace-sales/v1/item/*/resale-data": async (q) => { asked.push(q.url()); return resale; } });
+const steady = { json: { recentAveragePrice: 900, priceDataPoints: sale(900), volumeDataPoints: sale(5) } };
+await run("trade card", {}, async (b, check, step) => {
+  const open = async ({ light = false, tab = "Inbound", resale = steady } = {}) => {
+    const T = world(), asked = [], html_ = pageOf(T).replace("dark-theme", light ? "light-theme" : "dark-theme").replace("</head>", light ? "<style>body{background:#fff!important;color:#202227!important}</style></head>" : "</head>");
+    const page = await b.page("/trades", tab === "Inbound" ? html_ : html_.replace(/aria-selected="\w+"/g, 'aria-selected="false"').replace(new RegExp(`aria-selected="false"([^>]*>${tab})`), 'aria-selected="true"$1'), { ...market(asked, resale), ...routes(T, []) });
+    const res = page.locator("[data-rx-tn=res]"); await res.waitFor({ state: "attached" }); await res.scrollIntoViewIfNeeded(); await res.getByText("You give").first().waitFor();
+    return { page, res, asked, ck: res.locator("[data-check]"), risk: res.locator("[data-risk]") };
+  };
+  for (const light of [false, true]) await step(light ? "light" : "dark", async () => {
+    const { page, res, asked, ck, risk } = await open({ light }), tone = (l) => l.locator("b").first().getAttribute("data-tone");
+    check("a losing trade with a falling item is bad, with its reasons", /With demand and trend: Bad trade/.test(await ck.innerText()) && /Going down: Item 2/.test(await ck.innerText()) && await tone(ck) === "bad", await ck.innerText());
+    await risk.getByText(/still a loss/).waitFor(); check("a low price risk is not green on a losing trade", /items you get: (No|Low) Risk/.test(await risk.innerText()) && await tone(risk) === "info", await risk.innerText());
+    check("the sales are read once, of the item you get", asked.length === 1 && asked[0].includes(cid(2)), asked);
+    const words = await res.locator(".res").innerText(); check("dollars beside the value, short name and trend per item", /≈ \$18\.75/.test(words) && /Item 1 I1/.test(words) && /↘ Lowering/.test(words), words);
+    check("they say that it is no sale price", /cost to buy at \$0\.0125 each\. Not a sale price/.test(await res.locator(".usd").first().getAttribute("title")));
+    check("the trend is on Roblox's own card too", await page.locator(".x-cards [data-trend=Lowering]").count() === 1); await shot(page, `card-${light ? "light" : "dark"}`);
+    await b.set({ "trades.level": "expert" }); await res.locator("table").waitFor(); check("the table keeps the same answers and asks nothing again", asked.length === 1 && await risk.getByText(/still a loss/).count() === 1); await shot(page, `card-table-${light ? "light" : "dark"}`);
+    await b.set({ "trades.level": "advanced" }); await page.close();
+  });
+  await step("no sales to read", async () => {
+    const { page, res, risk } = await open({ resale: { status: 404 } }); await res.locator("[data-risk=Unknown]").waitFor(); check("nothing to score is Unknown, never No Risk", !/No Risk/.test(await risk.innerText()), await risk.innerText()); await page.close();
+    const bad = await open({ resale: { status: 500 } }); await bad.risk.getByText(/could not be read/).waitFor(); check("no answer is Unknown too", await bad.risk.getAttribute("data-risk") === "Unknown"); await bad.page.close();
+  });
+  await step("a closed trade", async () => { const { page, ck, risk, asked } = await open({ tab: "Completed" }); await page.waitForTimeout(1500); check("a finished trade has no risk and asks no sales", await risk.count() === 0 && !asked.length && await ck.count() === 1, asked); await page.close(); });
+  await step("off", async () => {
+    await b.set({ "trades.check": false, "trades.risk": false, "limiteds.usd": "off" }); const { page, res, ck, risk, asked } = await open(); await page.waitForTimeout(1500);
+    check("off: no second result, no risk, no dollars, no request", await ck.count() + await risk.count() === 0 && !/≈/.test(await res.locator(".res").innerText()) && !asked.length, asked);
+    await b.set({ "limiteds.usd": "devex" }); await res.getByText("≈ $5.70").first().waitFor(); check("the other rate, at once", true); await page.close();
   });
 });
 await run("trades without Rolimons", { rolimons: false }, async (b, check) => {

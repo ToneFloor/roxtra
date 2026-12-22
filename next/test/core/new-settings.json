@@ -91,5 +91,8 @@
   {"id":"look.style","default":"off","type":"select","group":"Appearance","choices":["off","stage","ember","black","daylight","block"]},
   {"id":"look.accent","default":"red","type":"select","group":"Appearance","parent":"look.style","parentValue":["stage","ember","black","daylight","block"],"choices":["red","orange","gold","green","pink"]},
   {"id":"look.menu","default":"side","type":"select","group":"Appearance","parent":"look.style","parentValue":["stage","ember","black","daylight","block"],"choices":["side","top"]},
-  {"id":"look.hero","default":false,"type":"toggle","group":"Appearance","parent":"look.style","parentValue":["stage","ember","black","daylight","block"]}
+  {"id":"look.hero","default":false,"type":"toggle","group":"Appearance","parent":"look.style","parentValue":["stage","ember","black","daylight","block"]},
+  {"id":"trades.check","default":true,"type":"toggle","group":"Trading","parent":"trades.native"},
+  {"id":"profile.links","default":true,"type":"toggle","group":"Profiles"},
+  {"id":"limiteds.usd","default":"buy","type":"select","group":"Profiles","choices":["off","buy","devex"]}
 ]

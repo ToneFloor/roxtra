@@ -7,6 +7,7 @@ import { badge, rollingNumber, shelf } from "../../../ui/flow.shared";
 import { tooltip } from "../../../ui/float.shared";
 import { iExternal } from "../../../ui/icons";
 import { robux, short, whole } from "../money/format";
+import { usdText, usdTitle } from "../money/usd";
 import type { Life } from "../net";
 import type { Values } from "../rolimons/client";
 import { creditParts, itemLink, SITE } from "../rolimons/table";
@@ -43,10 +44,10 @@ export function worth(r: Pick<Valued, "value" | "source">): HTMLElement | null {
   tooltip(el, `${r.source === "value" ? "Rolimons value" : "No Rolimons value, so RAP:"} ${robux(r.value)}`);
   return el;
 }
-function tile(life: Life, { row: r, copies }: { row: Valued; copies: number }): HTMLElement {
+function tile(life: Life, { row: r, copies }: { row: Valued; copies: number }, usd: string): HTMLElement {
   const link = h("a", { href: `https://www.roblox.com/catalog/${r.assetId}/` }, picture(life, r.assetId), h("span", { class: "nm" }, r.name),
-    h("span", { class: "small" }, worth(r), copies > 1 ? ` · ${copies} copies` : r.serial ? ` · #${whole(r.serial)}` : ""), h("span", { class: "marks" }, marks(r)));
-  tooltip(link, [r.name, `Value ${r.rolValue ? robux(r.rolValue) : "none"}, RAP ${r.rap ? robux(r.rap) : "none"}`, r.trend && `Trend: ${r.trend}`].filter(Boolean).join(". "));
+    h("span", { class: "small" }, worth(r), copies > 1 ? ` · ${copies} copies` : r.serial ? ` · #${whole(r.serial)}` : ""), usd !== "off" && h("span", { class: "small muted num", style: "display:block" }, usdText(r.value, usd)), h("span", { class: "marks" }, marks(r)));
+  tooltip(link, [r.name, `Value ${r.rolValue ? robux(r.rolValue) : "none"}, RAP ${r.rap ? robux(r.rap) : "none"}`, r.trend && `Trend: ${r.trend}`, usd !== "off" && `${usdText(r.value, usd)}: ${usdTitle(usd)}`].filter(Boolean).join(". "));
   return h("div", { class: "tile" }, link, h("a", { class: "ext", href: itemLink(r.assetId), target: "_blank", rel: "noopener noreferrer", "aria-label": `${r.name} on Rolimons` }, icon(iExternal, 16)));
 }
 export function credit(v: Values): Child {
@@ -56,12 +57,13 @@ export function credit(v: Values): Child {
 
 /** `set` with a longer list: the totals roll on, the row of best items is drawn again only when it changed. `mine`: these are my own
  *  amounts, so streamer mode blurs them. */
-export function valuesView(life: Life, o: { best: number; mine: boolean }): { el: HTMLElement; set(l: Limiteds, v: Values | null, more?: Child): void } {
-  const value = rollingNumber(0, short), rap = rollingNumber(0, short), count = rollingNumber(0, whole), what = h("span", { class: "muted" }), best = h("div", { class: "best" }), foot = h("p", { class: "small muted credit" });
+export function valuesView(life: Life, o: { best: number; mine: boolean; usd: string }): { el: HTMLElement; set(l: Limiteds, v: Values | null, more?: Child): void } {
+  const value = rollingNumber(0, short), usd = rollingNumber(0, (n) => usdText(n, o.usd)), rap = rollingNumber(0, short), count = rollingNumber(0, whole), what = h("span", { class: "muted" }), best = h("div", { class: "best" }), foot = h("p", { class: "small muted credit" });
   const many = h("span", { class: "muted" }, "Limiteds"), one = (label: HTMLElement, n: HTMLElement) => h("div", null, label, h("b", { class: "num" }, n));
   const sums = [one(what, value.el), one(h("span", { class: "muted" }, "RAP"), rap.el), one(many, count.el)] as const;
+  if (o.usd !== "off") sums[0].append(h("span", { class: "small muted num" }, usd.el));
   let exact = [0, 0], drawn = "";
-  sums.slice(0, 2).forEach((el, i) => tooltip(el, () => (o.mine && hides("robux") ? "" : robux(exact[i]!))));
+  sums.slice(0, 2).forEach((el, i) => tooltip(el, () => (o.mine && hides("robux") ? "" : [robux(exact[i]!), !i && usdTitle(o.usd)].filter(Boolean).join(". "))));
   const row = h("div", { class: "sums" }, sums);
   return {
     el: h("div", null, o.mine ? mask(row, "robux") : row, best, foot),
@@ -69,8 +71,8 @@ export function valuesView(life: Life, o: { best: number; mine: boolean }): { el
       const rows = valueRows(l.rows, v?.items ?? new Map()), t = valueTotals(rows), top = bestItems(rows, o.best), sign = `${!v}|${top.map((b) => `${b.row.assetId}x${b.copies}:${b.row.value}`)}`, least = l.complete ? "" : "At least · ";
       exact = [t.value, t.rap];
       what.textContent = `${least}${v ? "Value" : "Value (RAP only)"}`; many.textContent = `${least}Limiteds`;
-      value.set({ value: t.value }); rap.set({ value: t.rap }); count.set({ value: t.count });
-      if (sign !== drawn) { drawn = sign; best.replaceChildren(...(top.length ? [shelf({ label: "Most valuable items", items: top.map((b) => tile(life, b)), gap: 12 })] : [])); }
+      value.set({ value: t.value }); rap.set({ value: t.rap }); usd.set({ value: t.value }); count.set({ value: t.count });
+      if (sign !== drawn) { drawn = sign; best.replaceChildren(...(top.length ? [shelf({ label: "Most valuable items", items: top.map((b) => tile(life, b, o.usd)), gap: 12 })] : [])); }
       foot.replaceChildren(...[v ? credit(v) : "Rolimons can't be reached right now, so these totals use RAP. ", t.projected ? `${t.projected} projected: RAP pushed up. ` : "", t.unpriced ? `${t.unpriced} without a price, not counted. ` : "", more].flat(3).filter((x): x is Node | string => x instanceof Node || (typeof x === "string" && !!x)));
     },
   };

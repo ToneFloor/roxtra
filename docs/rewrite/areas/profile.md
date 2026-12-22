@@ -529,6 +529,7 @@ Assertions that changed, with the reason:
 | Setting | Where | Files |
 |---|---|---|
 | `profile.avatar3d`, `profile.avatarDownload`, `profile.passes`, `profile.hiddenGames` | "Explore", one pill with a menu beside the friend counts. One of the four on: the pill is that one | `explore/` |
+| `profile.links` (PR #37) | the same menu, under a line: Rolimons, Inventory page, Favorites page, Copy ID. With it on, the pill is always "Explore" | `explore/links.ts` |
 | `profile.sendTrade` | the pill "Trade", a link | `trade.feature.ts` |
 | `profile.status`, `profile.statusEdit` | a bubble right under the bio | `status/`, `statusText.ts` |
 | `profile.statusHome` | a line in the hover card (home-friends' `peek/card.ts`); a bubble of its own only while `peek.enabled` is off | `status/statusHome.feature.ts` |
@@ -542,6 +543,7 @@ Assertions that changed, with the reason:
 **Shared places.** Pills beside the friend counts: `headerPill(ctx, el, order)` in `public.ts`; 1 friends since, 2 Trade, 3 Send Robux (trades-money), 4 Explore, whoever loads first. Under the bio: status, then social links. Inventory title row: trades-money's `titleButton`. Friend cards: home-friends' `putLast`, after the user's own categories.
 
 **Different from the reference, on purpose**
+- Quick links: PR #37 had four more buttons under the header. Here they are in Explore. "Rolimons" is left out while the `profile.rolimons` line, a link to the same page, is there. Copy ID is the right-click menu's own copy. "Inventory page" is Roblox's page, not our section at the end of the profile. They are menu entries, so a middle click does not open a new tab.
 - Status: only the first `s:` line changes, in its place, byte for byte. The reference moved it to the end, cut spaces and removed every line that starts with `s:`. The text is read from the signed-in account's own address, shown whole, and read again after the yes; a change in between stops the write.
 - Status: no question to the text filter of game updates. It sent the whole About text to an address made for something else. Roblox filters the text itself; the bubble shows what Roblox kept.
 - Hidden experiences: when Roblox did not send all public ones, ROXTRA says it can't compare. The reference then called public ones hidden.

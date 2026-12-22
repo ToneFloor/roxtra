@@ -11,7 +11,7 @@ import { namelessUsers, type TradeList } from "./reading";
 
 // Loaded once with the store, for every part of the trades page.
 export { creditParts, itemLink, SITE } from "../rolimons/table";
-export { barSplit, chipLabel, itemInfo, itemTitle, outcome, sidesOf, sideSum, type ItemInfo, type Outcome, type Side, type TradeAsset, type TradeDetail, type TradeUser } from "../money/sum";
+export { arrow, barSplit, chipLabel, itemInfo, itemTitle, outcome, sidesOf, sideSum, type ItemInfo, type Outcome, type Side, type TradeAsset, type TradeDetail, type TradeUser } from "../money/sum";
 export { robux, short, signed } from "../money/format";
 export { matchRows, partnerNames, tabOfStatus, type TradeList } from "./reading";
 export { isAbort, sorry, statusOf };
@@ -20,7 +20,8 @@ export const waitAfter = (e: unknown): number => (e instanceof ApiError ? (e.ret
 
 /** The result card under Roblox's opened trade: native.feature.ts works it out, card.feature.ts draws it. */
 export type ResultItem = { side: "give" | "get"; id: number; info: ItemInfo; name: string; serial: number | null };
-export type Result = { out: Outcome; sums: { give: Side; get: Side }; items: ResultItem[] };
+/** `open`: received or sent, so it can still be accepted or cancelled. */
+export type Result = { open: boolean; out: Outcome; sums: { give: Side; get: Side }; items: ResultItem[] };
 export const result: { now: Result | null; draw: ((host: HTMLElement) => void) | null } = { now: null, draw: null };
 
 /** detail: read on this page. shown: that, or the short copy this tab kept, which is good enough to look at and never to act on. */

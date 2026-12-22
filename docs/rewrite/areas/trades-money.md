@@ -699,3 +699,11 @@ Old, same way with `node test/e2e-<name>.mjs`. All 12 fit the new pages now, `no
 - The trade window's and confirm box's markup, and `tradableitems`' answer. If they differ the warning says "Can't judge" or stays away.
 - That Roblox's first transfer step moves nothing, the fields of a transfer in the history, and how late the history is.
 - The Plus page's box and the spot after the balance.
+
+## 12. PR #37: demand and trend, risk on the open trade, dollars
+
+- `trades.check`: `trades/check.ts`, rules and numbers of the PR. Drawn by `card.feature.ts`, not at the level "Beginner", as in the PR.
+- `trades.risk` on the card: `sales.ts` and `risk.ts` as they were. They already read Roblox's current resale history. Only for received and sent trades, asked when the line is almost on screen, once per item. "Unknown" when nothing, or less than half of the value, can be scored; also when Roblox does not answer. Never green while the trade itself is a loss.
+- `limiteds.usd`: `money/usd.ts`, on `convert` and the rates in `fiat.ts`. Always the fixed DevEx rate, so nothing is asked. The hover value (`money.mode`) uses Roblox's live rate and can differ a little. Also in the inventory's totals, because it is the same view as the profile card.
+- Dollars stand by the value only, not by the RAP total. The PR had both.
+- Private parts: the dollars of your own total are inside the row that `robux` hides, and its tip stays empty then. The trade card is as visible as it was.

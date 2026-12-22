@@ -14,7 +14,7 @@ export async function limitedsCard(ctx: Ctx, host: HTMLElement, uid: number): Pr
   if (l.private || !l.rows.length) throw new Error("Nothing to show");
   const v = await rolimonsValues(l.rows.map((r) => r.assetId));
   if (ctx.signal.aborted) return;
-  const { box } = mount(host, { signal: ctx.signal, css: `header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.in{padding:8px 0 24px}${VALUES_CSS}` }), body = valuesView(ctx, { best: 24, mine: viewer() === uid });
+  const { box } = mount(host, { signal: ctx.signal, css: `header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.in{padding:8px 0 24px}${VALUES_CSS}` }), body = valuesView(ctx, { best: 24, mine: viewer() === uid, usd: ctx.get("limiteds.usd") });
   body.set(l, v, l.complete ? "" : l.rows.length >= MOST * 100 ? `Counted the first ${l.rows.length.toLocaleString("en-US")}.` : "Roblox stopped before the end.");
   const card = h("div", { hidden: true }, h("div", { class: "in" }, h("header", null, h("h2", null, "Limiteds"), button({ label: "Open on Rolimons", size: "s", kind: "quiet", href: playerLink(uid) }).el), body.el));
   box.append(card);

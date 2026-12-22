@@ -6,7 +6,7 @@ import { enter, pageCss } from "../../../ui";
 import { sameTrades, type Both } from "./opened.shared";
 import { appOf, chipPlace, MARK, openedTrade, ROW, rowsIn, rowText, tabsIn, under, type ListRow, type PageSide } from "./page.shared";
 import {
-  chipLabel, detail, isAbort, isKnown, itemInfo, itemLink, itemTitle, listing, matchRows, more, myId, onTrades, outcome, partnerNames, price, result, robux, short, sidesOf, sideSum, signed, tabOfStatus, values, verdict, waitAfter, who,
+  arrow, chipLabel, detail, isAbort, isKnown, itemInfo, itemLink, itemTitle, listing, matchRows, more, myId, onTrades, outcome, partnerNames, price, result, robux, short, sidesOf, sideSum, signed, tabOfStatus, values, verdict, waitAfter, who,
   type ItemInfo, type Outcome, type Side, type Trade, type TradeDetail, type TradeList,
 } from "./store.shared";
 
@@ -17,7 +17,7 @@ const CSS = `
 .rx-tn-item b{font-weight:700;color:var(--rx-text-strong);font-variant-numeric:tabular-nums}.rx-tn-item:hover b{text-decoration:underline}
 .rx-tn-item:focus-visible{outline:2px solid var(--rx-focus);outline-offset:-2px;border-radius:4px}
 .rx-tn-flag{flex:none;padding:0 5px;border-radius:var(--rx-r1);background:var(--rx-surface-3);color:var(--rx-text);font-size:10px;font-weight:600;line-height:14px}
-.rx-tn-flag[data-flag=Projected]{background:var(--rx-neg-soft);color:var(--rx-neg)}.rx-tn-flag[data-flag=Rare]{background:var(--rx-warn-soft);color:var(--rx-warn)}
+.rx-tn-flag[data-flag=Projected]{background:var(--rx-neg-soft);color:var(--rx-neg)}.rx-tn-flag:is([data-flag=Rare],[data-trend=Unstable],[data-trend=Fluctuating]){background:var(--rx-warn-soft);color:var(--rx-warn)}.rx-tn-flag[data-trend=Raising]{background:var(--rx-pos-soft);color:var(--rx-pos)}.rx-tn-flag[data-trend=Lowering]{background:var(--rx-neg-soft);color:var(--rx-neg)}
 .rx-tn-tot{display:flex;flex-wrap:wrap;gap:2px 14px;margin-top:8px;font:13px/18px var(--rx-font)!important;color:var(--rx-text-muted)}.rx-tn-tot b{color:var(--rx-text-strong);font-weight:600;font-variant-numeric:tabular-nums}
 .rx-tn-chip{flex:none;align-self:center;box-sizing:border-box;min-width:56px;margin-left:auto;padding:0 7px;border-radius:var(--rx-r1);background:var(--rx-surface-3);color:var(--rx-text);font:700 11px/18px var(--rx-font)!important;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
 .rx-tn-chip.rx-tn-inl{display:inline-block;margin-left:6px;vertical-align:middle}
@@ -35,11 +35,11 @@ export const start: Start = async (ctx) => {
     const bar = tabsIn(document.querySelector("#content") ?? document);
     if (!bar) return;
     const app = appOf(bar), opened = openedTrade(app);
-    if (opened) paintOpened(opened);
+    if (opened) paintOpened(opened, bar.open ?? listed);
     void paintList(app, bar.open);
   }
 
-  function paintOpened(o: Both<PageSide>): void {
+  function paintOpened(o: Both<PageSide>, tab: TradeList | null): void {
     const ids = [...o.give.cards, ...o.get.cards].map((c) => c.id);
     void price(ctx, ids);
     // never the last trade's result, and never RAP in the place of a value that didn't come
@@ -57,7 +57,7 @@ export const start: Start = async (ctx) => {
     const s = match ? verdict(ctx, match.shown) : null, basis = ctx.get("trades.valueBasis") === "rap" ? "rap" : "value";
     const out: Outcome = s ? { basis: s.basis, gave: s.giveTotal, got: s.getTotal, diff: s.diff, pct: s.diffPct, verdict: s.verdict } : outcome(sums.give, sums.get, basis, ctx.get("trades.fairBand"));
     // the card itself is card.feature.ts: it loads when this box is almost on the screen
-    result.now = { out, sums, items: SIDES.flatMap((side) => { const left = [...known?.[side === "give" ? "mine" : "theirs"].userAssets ?? []];
+    result.now = { open: tab === "Inbound" || tab === "Outbound", out, sums, items: SIDES.flatMap((side) => { const left = [...known?.[side === "give" ? "mine" : "theirs"].userAssets ?? []];
       return o[side].cards.map((c, i) => { const n = left.findIndex((a) => a.assetId === c.id), a = n < 0 ? null : left.splice(n, 1)[0]!;
         return { side, id: c.id, info: infos[side][i]!, name: values.items.get(c.id)?.name ?? a?.name ?? `Item ${c.id}`, serial: a?.serialNumber ?? null }; }); }) };
     Object.assign(host.dataset, { verdict: out.verdict, level });
@@ -107,7 +107,7 @@ export const start: Start = async (ctx) => {
 
   ctx.each("#content a[href*='/catalog/'],#content a[href*='/users/'],#content img", () => { plan(); return plan; }, { attrs: ["href", "src"] });
   ctx.on(document, "click", () => { plan(); ctx.after(500, plan); }, { capture: true, passive: true });
-  ctx.watch(["trades.level", "trades.fairBand", "trades.valueBasis", "trades.showSerials", "trades.robuxAfterTax"], plan);
+  ctx.watch(["trades.level", "trades.fairBand", "trades.valueBasis", "trades.showSerials", "trades.robuxAfterTax", "trades.check", "trades.risk", "limiteds.usd"], plan);
   onTrades(ctx, plan);
   ctx.undo(() => { for (const el of document.querySelectorAll(`[${MARK}]`)) el.remove(); for (const el of shown.keys()) el.removeAttribute(ROW); });
   plan();
@@ -117,9 +117,9 @@ export const start: Start = async (ctx) => {
 function itemLine(card: HTMLElement, id: number, i: ItemInfo): void {
   const old = card.querySelector<HTMLElement>(`[${MARK}=item]`), key = `${id}:${i.value}:${i.rap}`;
   if (old?.dataset.k === key) return;
-  const url = itemLink(id), nested = !!card.closest("a"), flag = i.flags[0], title = itemTitle(i);
+  const url = itemLink(id), nested = !!card.closest("a"), flag = i.flags[0], acronym = values.items.get(id)?.acronym, title = `${acronym ? `Short name: ${acronym}\n` : ""}${itemTitle(i)}`;
   const parts = [i.value ? h("span", null, "Val ", h("b", null, short(i.value, 100_000))) : h("span", null, i.rap ? "No value" : "No price"),
-    flag && h("span", { class: "rx-tn-flag", "data-flag": flag }, flag), i.demand && h("span", { class: "rx-tn-flag", "data-demand": i.demand }, i.demand)];
+    flag && h("span", { class: "rx-tn-flag", "data-flag": flag }, flag), i.demand && h("span", { class: "rx-tn-flag", "data-demand": i.demand }, i.demand), i.trend && h("span", { class: "rx-tn-flag", "data-trend": i.trend }, arrow(i.trend))];
   const props = { class: "rx-tn-item", [MARK]: "item", "data-k": key, title, "aria-label": title.replaceAll("\n", ". ") };
   // a link inside Roblox's own link is not allowed: then it is a span that opens the same page
   const go = (e: Event) => { e.stopPropagation(); if (nested) { e.preventDefault(); if (e.isTrusted) window.open(url, "_blank", "noopener,noreferrer"); } };
