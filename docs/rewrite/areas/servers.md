@@ -602,6 +602,28 @@ Sections 0 to 7 are the phase 1 spec. Where they differ from this section, this 
 
 **Built: all 24 feature lines of section 1, and the 7 under "Missing in `FEATURES.md`".** The gaps against RoValra in section 1 stay open, as written there.
 
+### RoValra features (decision 48): 5 of 5 built, 2026-12-21
+
+| Setting | Where | How |
+|---|---|---|
+| `games.joinInfo` | `launch/info.ts`, loaded by the notice | In the notice that was there: "Public server" takes the place of "Automatic server" or "Selected server", and a line with the ID comes when it is known. The ID after a normal Play is your own presence, asked at most 3 times after the press; an old server is never shown as the new one. No gamejoin request |
+| `servers.psAutoFriends` | `private/created.feature.ts` | No page-world script. The browser's list of finished requests hints that a server was created; Roblox's own list, read before and after, says which one is new. The change is `private/change.ts`, as for the ticks |
+| `discover.quickPlayPrivate` | `tiles/private.feature.ts`, `tiles/privateMenu.ts` | One of the tile buttons (`tileButtons` in `catalog-buying/public`) |
+| `servers.privateBulk` | `private/bulk*.ts` | Core's `bulk`. Sends `{ active }` only. Before turning one on it is read again; expired, repriced or unreadable ones are skipped |
+| `plus.psTooltip` | `private/plusPrice.feature.ts` | Near the price only, Plus members only |
+
+Overlaps and how they are solved:
+- **Game pictures:** the lock sits in the shared button set, bottom row, right end. Play stays large in the middle. The paid price tag is bottom left. With the tile buttons off nothing sits over the picture: the lock stands beside Quick play's own Play.
+- **Inventory title:** the button stands beside "Browse inventory" through `titleButton` in `trades-money/public`, which now holds several. ROXTRA's page mode there (`inventory.redesign`) leaves them visible.
+- **Private server price:** `hide.plusAds` must leave `.create-server-banner-text` alone; its builder knows.
+- **Launch notice:** extended, not doubled. `e2e-play-layout` accepts both words now. A city the server list already wrote is not written again.
+- **Private servers block, overview, quick ticks:** the same reader (`private/lists.ts`), pins, rules and confirm. The bulk run does not call `changeServer`: that one asks for each server.
+- **Streamer mode:** server IDs and private server names are `servers` parts.
+
+Guesses until a signed-in look: `POST games/v1/games/vip-servers/{universe}` creates a server; `privateServersTab=0` is "mine"; the inventory tab's hash holds `private-server`; `.create-server-banner-text .private-server-price`; `cloud/v2/universes/{id}` answers with the page's login; presence shows you your own server ID; whether turning a paid server on costs Robux.
+
+Browser check: `extras.browser.mjs`, in two halves (`tiles`, `pages`) that can run side by side.
+
 ### Checked, and not checked
 
 - Unit tests: `node --test next/test/servers/*.test.mjs`, 33 pass on the last full run in Cloud. After it only the account check in `queue/card.ts` and its browser line were added. Those two never ran. The same goes for the two new questions before removing a link and clearing recents.

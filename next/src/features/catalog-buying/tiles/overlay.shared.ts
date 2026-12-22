@@ -9,6 +9,8 @@ type Part = {
   row: "top" | "middle" | "bottom"; order: number; el: HTMLElement;
   /** The buttons are on another tile now, or Roblox put another game in it. */
   show?(card: HTMLElement, g: Game): void;
+  /** Small, in a corner: Play stays the one large button in the middle beside it. */
+  corner?: boolean;
 };
 
 // Sizes follow the picture: 32 px buttons, 28 under 180 px, 24 under 140 px
@@ -25,7 +27,7 @@ const CSS = `:where([data-rx-tb]){position:relative}
 .rx-tb-play{margin-left:auto!important}.rx-tb-pill .rx-tb-s{display:none}
 .rx-tb-solo .rx-tb-top{position:absolute;inset:0;justify-content:center}.rx-tb-solo .rx-tb-play.rx-tb-play{margin:0!important;width:calc(var(--b)*1.6)!important;height:calc(var(--b)*1.6)!important}.rx-tb-solo .rx-tb-play>.k-ic{width:calc(var(--i)*1.6);height:calc(var(--i)*1.6)}
 [data-rx-kebab]:not(.rx-tb-solo) .rx-tb-top,.hover-game-tile .rx-tb:not(.rx-tb-solo) .rx-tb-top{padding-right:40px}
-@container (max-width:179px){.rx-tb-in{--b:28px;--i:16px;--p:6px;font-size:12px}}
+@container (max-width:179px){.rx-tb-in{--b:28px;--i:16px;--p:6px;font-size:12px}.rx-tb-row:has([data-act=info]):has([data-act=private]) .rx-tb-l{display:none}.rx-tb-row:has([data-act=info]):has([data-act=private]) .rx-tb-s{display:inline}}
 @container (max-width:139px){.rx-tb-in{--b:24px;--i:14px;--p:4px;--g:4px;font-size:11px}.rx-tb-pill.rx-tb-pill{padding:0 8px!important}.rx-tb-pill .rx-tb-l{display:none}.rx-tb-pill .rx-tb-s{display:inline}}
 @container (max-height:119px){.rx-tb-mid{visibility:hidden}}`;
 const NAME = ".game-card-name, [data-sdui-text].text-title-medium, .game-card-name-secondary", LINK = 'a[href*="/games/"], a[href*="placeId="]';
@@ -112,7 +114,7 @@ export function tilePart(ctx: Ctx, p: Part): void {
   p.el.style.order = String(p.order);
   const row = rows[p.row](), after = [...parts].filter((x) => x.row === p.row && x.order > p.order).sort((a, b) => a.order - b.order)[0];
   row.insertBefore(p.el, after?.el.parentElement === row ? after.el : null);
-  const solo = () => overlay().classList.toggle("rx-tb-solo", parts.size === 1 && !!overlay().querySelector(".rx-tb-play"));
+  const solo = () => overlay().classList.toggle("rx-tb-solo", [...parts].filter((x) => !x.corner).length === 1 && !!overlay().querySelector(".rx-tb-play"));
   solo();
   ctx.undo(() => { parts.delete(p); p.el.remove(); solo(); if (!parts.size) { ears?.abort(); letGo(); } });
   if (card) p.show?.(card, gameOf(card)); else if (ctx.hit instanceof HTMLElement && ctx.hit.matches(":hover,:focus-within")) show(ctx.hit);

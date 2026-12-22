@@ -103,6 +103,7 @@ export const fill = (box: HTMLElement, kid: Child): void => { const p = h("div",
 const STEP = 15, WAIT = 8; // the last one lands after 8 * 15 + 180 = 300 ms, however long the list is
 export const enterAll: EnterAll = (els) => {
   if (still()) return Promise.resolve(true);
-  const shown = [...els].filter((el) => onScreen(el.getBoundingClientRect()));
+  // a short list is done in the same 300 ms wherever it is: asking where would make the browser lay out the whole page right now
+  const list = [...els], shown = list.length <= WAIT ? list : list.filter((el) => onScreen(el.getBoundingClientRect()));
   return run(shown.map((el, i) => ({ el, from: AWAY.down, ease: EASE.enter, delay: Math.min(i, WAIT) * STEP })));
 };
