@@ -50,9 +50,9 @@ const privateServer: Scene = (s, _id, c) => {
 };
 const gameStats: Scene = (s, id, c) => {
   const stat = (name: string, n: string) => h("div", null, note(name), h("b", null, n)), over = !!s["games.overview"], g = c.game();
-  return plate(h("b", null, g.name), line(stat(over ? "Playing now" : "Active", g.playing.toLocaleString("en-US")), stat("Visits", `${short(g.visits)}+`), stat("Favorites", `${short(g.favorites)}+`)),
-    id === "games.statTips" && pair("Visits on hover", g.visits.toLocaleString("en-US")), over && pair(g.liked === null ? "No ratings yet" : `${g.liked}% liked`, `${g.maxPlayers} players per server`),
-    !!s["games.updatedAgo"] && note(Number.isFinite(g.updated) ? `Updated ${agoText(g.updated, Date.now(), "en-US")}` : "Update time unknown"), !!s["playtime.chip"] && h("span", { class: "s-chip" }, "Played 2.5 h this week"));
+  return plate(h("b", null, g.name), line(stat("Active", g.playing.toLocaleString("en-US")), stat("Visits", `${short(g.visits)}+`), stat("Favorites", `${short(g.favorites)}+`)),
+    id === "games.statTips" && pair("Visits on hover", g.visits.toLocaleString("en-US")),
+    !!s["games.updatedAgo"] && note(Number.isFinite(g.updated) ? `Updated ${agoText(g.updated, Date.now(), "en-US")}` : "Update time unknown"), (over || !!s["playtime.chip"]) && line(over && h("b", null, "Details"), !!s["playtime.chip"] && h("span", { class: "s-chip" }, "Played 2.5 h this week")));
 };
 const badges: Scene = (s, _id, c) => {
   const list = [...c.badges() ?? [{ name: "Summit", icon: null, rarity: 2.1, owned: null }, { name: "First steps", icon: null, rarity: 78.2, owned: "2026-12-05T12:00:00Z" }]].sort((a, b) => a.rarity - b.rarity);

@@ -18,8 +18,6 @@
   {"id":"plus.sendRobux","default":false,"type":"toggle","group":"Roblox Plus","risk":"acts-on-account","needs":"login"},
   {"id":"games.aiThumbNotice","default":false,"type":"toggle","group":"Games"},
   {"id":"games.events","default":true,"type":"toggle","group":"Games"},
-  {"id":"games.eventsTab","default":true,"type":"toggle","group":"Games","parent":"games.events"},
-  {"id":"games.eventNotify","default":false,"type":"toggle","group":"Games","parent":"games.events","risk":"acts-on-account","needs":"login"},
   {"id":"games.trailer","default":false,"type":"toggle","group":"Games"},
   {"id":"games.trailerAutoplay","default":false,"type":"toggle","group":"Games","parent":"games.trailer"},
   {"id":"games.quickOutfits","default":false,"type":"toggle","group":"Games","risk":"acts-on-account","needs":"login"},

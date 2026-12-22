@@ -1,58 +1,53 @@
-// Exact numbers on the overview strip, numbers that roll, and what is behind Details: dates, ids to copy, Creator Hub for managers.
+// What is behind Details: exact dates, how the players changed while you are here, ids to copy, Creator Hub for managers.
 import { h, type Ctx, type Feature, type Start } from "../../core";
 import { button, mount } from "../../ui";
-import { tooltip } from "../../ui/float.shared";
-import { collapse, ROLL, rollingNumber } from "../../ui/flow.shared";
+import { collapse } from "../../ui/flow.shared";
 import { iCheck } from "../../ui/icons";
-import { feedsOf, gameOf, managed, type Game } from "./game.shared";
+import { feedsOf, gameOf, managed, MINUTE, type Game } from "./game.shared";
 import { exactText } from "./logic/ago";
 import { creatorHub } from "./logic/manage";
-import { compact, sessionDelta } from "./logic/stats";
-import { figures, FIGURES, sessions } from "./strip.shared";
-import { plural, whole } from "./words";
+import { sessionDelta, sparkPath } from "./logic/stats";
+import { sessions } from "./strip.shared";
+import { whole } from "./words";
 
-export const feature: Feature = { on: "games.overview", pages: ["game"], when: { hover: "#rx-ov" } };
+export const feature: Feature = { on: "games.overview", pages: ["game"], when: { hover: "#rx-ov-more" } };
 
 export const start: Start = async (ctx) => {
   const game = await gameOf(ctx);
   if (!game) return;
-  const { numbers, votes } = feedsOf(game.universeId);
-  ctx.style(`${ROLL}#rx-ov .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}`); // the strip stands in Roblox's page
-  for (const [key, f] of figures) {
-    if (f.value !== null) {
-      const roll = rollingNumber(f.value, compact);
-      f.el.replaceChildren(roll.el);
-      f.paint = (value) => roll.set({ value });
-    }
-    if (!f.el.closest("[data-rx-fig]")) continue;
-    tooltip(f.el.closest<HTMLElement>("[data-rx-fig]")!, () => {
-      if (f.value === null) return "";
-      const text = `${whole(f.value)} ${FIGURES[key].toLowerCase()}`, series = key === "playing" ? sessions.get(game.universeId) ?? [] : [], change = sessionDelta(series);
-      return change === null ? text : `${text}, ${change >= 0 ? "+" : ""}${whole(change)} since ${new Date(series[0]![0]).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
-    });
-  }
-  const like = document.querySelector<HTMLElement>("#rx-ov .rx-ov-like");
-  if (like) tooltip(like, () => { const l = votes.value?.likes; return l ? `${plural(l.up, "like")} · ${plural(l.down, "dislike")}` : ""; });
-
   let host: HTMLElement | null = null;
   ctx.each<HTMLElement>("#rx-ov-more", (b) => {
     const open = b.getAttribute("aria-expanded") === "true";
-    if (open && !host) { host = more(ctx, game, numbers.value?.stats ?? null); ctx.place(host, { at: "#rx-ov", where: "last" }); }
+    if (open && !host) { host = more(ctx, game); ctx.place(host, { at: "#rx-ov", where: "last" }); }
     if (host) void collapse(host, open);
   }, { attrs: ["aria-expanded"] });
 };
 
-const CSS = `dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0;padding:8px 0;font-size:12px;line-height:16px}dt{color:var(--rx-text-muted)}dd{margin:0;color:var(--rx-text-strong)}.acts{display:flex;flex-wrap:wrap;gap:4px;margin:0 -12px;padding-bottom:8px}`;
-function more(ctx: Ctx, game: Game, g: { created: number | null; updated: number | null } | null): HTMLElement {
-  const host = h("div", { hidden: true }), acts = h("div", { class: "acts" }, copy(ctx, "Copy place ID", game.placeId), copy(ctx, "Copy universe ID", game.universeId));
-  const fact = (name: string, value: string) => [h("dt", null, name), h("dd", { class: "num" }, value)];
-  mount(host, { signal: ctx.signal, css: CSS }).box.append(h("dl", null, fact("Created", g?.created ? exactText(g.created) : "Unknown"), fact("Updated", g?.updated ? exactText(g.updated) : "Unknown"), fact("Place ID", String(game.placeId)), fact("Universe ID", String(game.universeId))), acts);
+const CSS = `dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0;padding:8px 0;font-size:12px;line-height:16px}dt{color:var(--rx-text-muted)}dd{margin:0;color:var(--rx-text-strong)}.acts{display:flex;flex-wrap:wrap;gap:4px;margin:0 -12px;padding-bottom:8px}
+svg.line{width:40px;height:16px;margin-left:8px;vertical-align:top;overflow:visible;fill:none;stroke:var(--rx-pos);stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}`;
+function more(ctx: Ctx, game: Game): HTMLElement {
+  const host = h("div", { hidden: true }), list = h("dl"), acts = h("div", { class: "acts" }, copy(ctx, "Copy place ID", game.placeId), copy(ctx, "Copy universe ID", game.universeId));
+  const fact = (name: string, ...value: (string | Node)[]) => [h("dt", null, name), h("dd", { class: "num" }, ...value)];
+  mount(host, { signal: ctx.signal, css: CSS }).box.append(list, acts);
+  const draw = () => {
+    const g = numbers.value?.stats, series = sessions.get(game.universeId) ?? [], change = sessionDelta(series);
+    list.replaceChildren(...fact("Created", g?.created ? exactText(g.created) : "Unknown"), ...fact("Updated", g?.updated ? exactText(g.updated) : "Unknown"),
+      ...change === null ? [] : fact(`Since ${new Date(series[0]![0]).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`, `${change > 0 ? "+" : ""}${whole(change)} players`, spark(sparkPath(series, 40, 16))),
+      ...fact("Place ID", String(game.placeId)), ...fact("Universe ID", String(game.universeId)));
+  };
+  const { numbers } = feedsOf(game.universeId);
+  draw(); numbers.follow(ctx, MINUTE, draw);
   void managed(ctx, game.universeId).then((yes) => { // asked only when someone looks
     if (!yes) return;
     const hub = creatorHub(game.universeId);
     acts.append(button({ label: "Creator Hub", kind: "quiet", size: "s", href: hub.overview }).el, button({ label: "Analytics", kind: "quiet", size: "s", href: hub.analytics }).el);
   });
   return host;
+}
+function spark(d: string): SVGElement {
+  const [svg, line] = ["svg", "path"].map((n) => document.createElementNS("http://www.w3.org/2000/svg", n)) as [SVGElement, SVGElement];
+  svg.setAttribute("viewBox", "0 0 40 16"); svg.setAttribute("aria-hidden", "true"); svg.classList.add("line"); line.setAttribute("d", d); svg.append(line);
+  return svg;
 }
 function copy(ctx: Ctx, label: string, id: number): HTMLElement {
   let back = () => {};

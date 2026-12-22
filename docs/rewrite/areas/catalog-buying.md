@@ -40,7 +40,7 @@ A simpler build I considered: drop our own Buy button and only decorate Roblox's
 | Confirm before joining a private server link | `games.psConfirm` | on | `/games/N?privateServerLinkCode=` |
 | UGC Tester (try ids on an avatar in 3D) | `avatar.ugcTester` | on | item 3D view, Avatar Studio tab, `/my/avatar#rx-ugc` |
 
-### Game tile buttons (Home, Charts, Discover, community pages, profiles, Favorites; Hide only on the first three)
+### Game tile buttons (Home, Charts, Discover and its search, game pages, community pages, profiles, Favorites; Hide only on the first three)
 
 | Button | Setting | Default |
 |---|---|---|

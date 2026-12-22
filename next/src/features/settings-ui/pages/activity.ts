@@ -13,7 +13,7 @@ import { accountBar, accountsWithData, maskOwnPage, personLabel } from "../publi
 
 const CSS = `main{width:min(100%,900px);margin:0 auto;padding:32px 20px 72px}
 header{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:24px}header>.k-btn{margin-left:auto}
-#ac-state{margin:16px 0 20px}section h2{margin-bottom:8px;font-size:17px;line-height:24px}
+#ac-state{margin:16px 0 20px}section h2{margin-bottom:8px}
 .ac-top{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px;margin:12px 0}.grow{flex:1 1 200px}
 .rows{position:relative}.ac-row,.ac-fr,.ac-it,.ac-cr{display:flex;align-items:center;gap:12px;min-height:44px;box-shadow:inset 0 -1px var(--rx-line)}
 .ac-fr,.ac-it,.ac-cr{min-height:48px;padding:6px 0}.ac-row{height:44px}
