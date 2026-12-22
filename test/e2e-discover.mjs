@@ -52,7 +52,7 @@ const clear = async (p) => {
 /** Until `at` shows, with Roblox's window closed whenever it comes. */
 const shows = async (p, at, ms = 40000) => { for (const end = Date.now() + ms; ;) { await clear(p); if (await at.waitFor({ timeout: 1000 }).then(() => true, () => false)) return; if (Date.now() > end) { await at.waitFor({ timeout: 1000 }); return; } } };
 /** The kit's windows and menus, found by role and name. */
-const kit = (p) => { const menu = p.getByRole("menu"), pop = p.getByRole("dialog", { name: "Save to playlist" });
+const kit = (p) => { const menu = p.getByRole("menu"), pop = p.getByRole("dialog", { name: "Add to playlist" });
   return { pop,
     async choose(button, name, role = "menuitem") { const it = menu.getByRole(role, { name, exact: true }); await whole(button); await button.click(); await whole(it); await it.click(); await menu.waitFor({ state: "detached" }); },
     /** "New playlist" in the popover: the text box only appears after the press. */

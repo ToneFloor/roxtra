@@ -36,7 +36,7 @@ export default [
     desc: "Opens a small menu of your local playlists and Bookmarks (stored on this device).",
     keywords: "playlist bookmark save" },
   { id: "discover.tileHide", group: "Games", type: "toggle", default: false, parent: "discover.tileButtons",
-    label: "Hide from recommendations",
+    label: "Hide this game",
     desc: "The X folds the tile away, with Undo. The game goes on your local Hidden list (the same one as on Charts) and its tiles stay hidden on Home, Charts and Discover. Roblox is not told.",
     keywords: "hide recommendations remove x" },
   { id: "discover.tileRandom", group: "Games", type: "toggle", default: false, parent: "discover.tileButtons",
