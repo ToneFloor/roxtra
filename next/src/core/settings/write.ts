@@ -3,7 +3,7 @@ import { ACCOUNT } from "rx:limits";
 import { VALUES } from "rx:settings";
 import { locked, tell } from "../lock";
 import { readKeys } from "./keys";
-import { CSS_ID, foldMerged, isSetting, SWITCHES, validValue } from "./rules";
+import { CSS_ID, foldMerged, isSetting, switches, validValue } from "./rules";
 import type { Save } from "./save";
 import { KEY, readStored, type Stored, valueIn } from "./store";
 
@@ -12,7 +12,7 @@ const LAST = "streamer.last";
 /** May a script on roblox.com change it? */
 const siteId = (id: string): boolean => isSetting(id) && id !== CSS_ID && !ACCOUNT.includes(id);
 /** Everything a page script's "reset" resets. */
-export const siteIds = (): string[] => [...Object.keys(VALUES), ...SWITCHES].filter(siteId).concat(LAST);
+export const siteIds = (): string[] => [...Object.keys(VALUES), ...switches].filter(siteId).concat(LAST);
 
 /** `site`: asked by a script on roblox.com. Throws, and nothing is saved, when one id or value is not allowed. */
 export function check({ patch, expected }: Save, site: boolean): void {

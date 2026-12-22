@@ -2,7 +2,7 @@
 // or starts Roblox, never weakens a safety prompt, and never changes Custom CSS by itself.
 import { RISK, SAFETY } from "rx:limits";
 import { VALUES } from "rx:settings";
-import { CSS_ID, foldMerged, SWITCHES, validValue } from "./rules";
+import { CSS_ID, foldMerged, switches, validValue } from "./rules";
 import { defaultOf, type Stored } from "./store";
 
 export const FRIEND_DATA_KEY = "roxtra.friendData"; // a section of the file, not a setting
@@ -25,7 +25,7 @@ export function planImport(file: unknown, current: Stored, embedded = false): Im
   const data = file && typeof file === "object" && !Array.isArray(file) ? file as Stored : {}, folded = foldMerged(data);
   const apply: Stored = {}, expected: Stored = {}, blocked: string[] = [], kept: string[] = [];
   let css: string | null = null, imported = 0, known = 0, skippedActions = false;
-  for (const id of [...Object.keys(VALUES), ...SWITCHES]) {
+  for (const id of [...Object.keys(VALUES), ...switches]) {
     const v = Object.hasOwn(folded, id) ? folded[id] : undefined, start = defaultOf(id), now = current[id] ?? start, risk = RISK[id], safety = SAFETY[id];
     if (!validValue(id, v)) continue;
     known++;

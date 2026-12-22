@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { openBrowser } from "../browser.mjs";
+import { load } from "../kit.mjs";
 
 const b = await openBrowser(), base = await b.worker.evaluate(() => chrome.runtime.getURL("options/"));
 // a new install opens the settings in a tab of its own, over ours: a covered tab draws no frames
@@ -26,7 +27,7 @@ async function open(page) {
 try {
   // ── settings ──
   let p = await open("options.html"); await p.locator("#shell.all").waitFor();
-  assert.equal(await p.locator(".row").count(), 312, "every setting is there");
+  assert.equal(await p.locator(".row").count(), (await load("core/settings/registry.ts")).SETTINGS.length, "every setting is there");
   assert.ok(await p.evaluate(() => performance.getEntriesByType("layout-shift").reduce((n, e) => n + e.value, 0)) < 0.02);
   await p.locator("#nav-g-Games").click(); const hash = await p.evaluate(() => location.hash);
   await p.reload(); await p.locator("#shell.ready").waitFor(); assert.equal(await p.evaluate(() => location.hash), hash); assert.equal(await p.locator("#nav-g-Games").getAttribute("aria-current"), "page");
