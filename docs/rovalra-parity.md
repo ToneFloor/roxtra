@@ -92,18 +92,18 @@ Counted per table row (one row can fold several RoValra settings, e.g. a parent 
 
 | RoValra setting | What it does | ROXTRA | Notes |
 |---|---|---|---|
-| userGamesEnabled | Hidden user experiences | has `banned.profile` + creator stats | partial for non-banned users |
-| avatarDownloadEnabled | Download avatar picture | missing | thumbnails API; small |
+| userGamesEnabled | Hidden user experiences | ported `profile.hiddenGames` | in "Explore"; public inventories only; says so when it can't compare everything |
+| avatarDownloadEnabled | Download avatar picture | ported `profile.avatarDownload` | in "Explore"; largest size, no size list |
 | profilePronouns | Pronouns | skip | backend |
 | profileNotesEnabled (+ backup) | Notes | has `profileExtras.notes` | backup = settings export |
 | profileViewsEnabled | Profile views | skip | backend |
 | creatorStatsEnabled | Creator stats | has `profileExtras.creator` | |
 | socialLinksEnabled | Social links | ported `profile.socialLinks` | |
 | profileCustomizationEnabled / profileShowcaseEnabled | Custom profile | skip | backend |
-| profilePlaytimeEnabled (+ public) | Public playtime | partial `playtime.track` | public sharing is backend |
+| profilePlaytimeEnabled (+ public) | Public playtime | ported `profile.playtime` | own profile only, from the local log; public sharing is backend |
 | userSniperEnabled (+ deeplinks) | Instant joiner | has `queueJoin.enabled` | |
-| profile3DRenderEnabled (+ rotate, post processing) | 3D profile avatar | partial `peek.enabled` / Avatar Studio | no profile-header 3D |
-| groupFiltersEnabled | Community filters on profiles | missing | medium |
+| profile3DRenderEnabled (+ rotate, post processing) | 3D profile avatar | ported `profile.avatar3d` | in "Explore", ROXTRA's viewer; the header picture is not replaced |
+| groupFiltersEnabled | Community filters on profiles | ported `profile.groupFilters` | A to Z, Z to A, grid; no join dates (Roblox does not publish them) |
 | trustedConnectionsEnabledv3 | Trusted friends | has `friends.trusted` | |
 | lastOnlineEnabled | Last online | has `profileExtras.extras` | |
 | friendsSinceEnabled / mutualFriendsEnabled | Friends since / mutual | has `profileExtras.friends` | |
@@ -112,16 +112,16 @@ Counted per table row (one row can fold several RoValra settings, e.g. a parent 
 | hideIgnoreAllRequestsEnabled | Hide Ignore All | ported `hide.ignoreAll` | |
 | groupRoleEnabled | Role on community tiles | ported `profile.communityRoles` | |
 | groupJoinedDateEnabled | Community joined date | skip | Roblox does not publish it (RoValra reads member lists; unreliable) |
-| showFriendedFromEnabled | Where you friended someone | missing | friend origin field; small |
+| showFriendedFromEnabled | Where you friended someone | ported `profile.friendedFrom` | friend cards and About |
 | lastPlayedTogetherEnabled | Played together | has `profileExtras.extras` | |
 | bulkUnfriendEnabled | Bulk unfriend | has `friends.bulkUnfriend` | |
-| bulkBadgeRemoverEnabled | Bulk badge removal | missing | acts on account (default OFF); medium |
+| bulkBadgeRemoverEnabled | Bulk badge removal | ported `inventory.bulkBadges` | off by default; own window, the confirm names every badge |
 | unfriendDetectorEnabled | Unfriend detector | has `friends.unfriendNotice` | |
 | PrivateServerBulkEnabled | Bulk private server actions | ported `servers.privateBulk` | default OFF, asks first; on or off only, never renews |
 | idVerificationBadgeEnabled | ID verified | ported `profile.idVerified` | |
-| ageVerificationBadgeEnabled | Age checked | partial `profileExtras.extras` (verified age band) | |
-| statusBubbleEnabled (+ home, images) | Status bubble | missing | large (789 lines) |
-| donationbuttonEnable | Donation button (passes in user games) | missing | read-only list; medium |
+| ageVerificationBadgeEnabled | Age checked | ported `profile.ageChecked` | one row with the age band; never says "not checked" |
+| statusBubbleEnabled (+ home, images) | Status bubble | ported `profile.status`, `profile.statusHome`, `profile.statusEdit` | the `s:` line of the About text; pictures are backend |
+| donationbuttonEnable | Donation button (passes in user games) | ported `profile.passes` | in "Explore"; read only, opens Roblox's pass page |
 | categorizeWearingEnabled (+ body, emotes, animations) | Categorised Currently Wearing | has `profile.wearing` | |
 | userRapEnabled (+ hide serial) | RAP / value | has `profile.rolimons`, `profile.limiteds` | |
 | useroutfitsEnabled | Outfits | has `profile.viewOutfits` | |
@@ -129,8 +129,8 @@ Counted per table row (one row can fold several RoValra settings, e.g. a parent 
 | profileBackgroundGradientEnabled | Profile gradient | skip | backend (shared with others via RoValra) |
 | bannedUserViewerEnabled (+ fallback) | Banned profiles | has `banned.profile` | |
 | avatarBorderEnabled / profileFrameEnabled | Borders / frames | skip | branding + backend |
-| improvedAvatarCard | Avatar card styling | missing | CSS only; tiny |
-| usernameColor | Username colour preview | missing | small |
+| improvedAvatarCard | Avatar card styling | ported `profile.avatarCard` | |
+| usernameColor | Username colour preview | ported `profile.usernameColor` | off by default |
 | displayNameGradientEnabled | Name gradient | skip | backend + donator |
 
 ## Home
@@ -202,7 +202,7 @@ Counted per table row (one row can fold several RoValra settings, e.g. a parent 
 | tradeProofEnabled | has `trades.proof` | from Roblox's record of the trade; its values are today's |
 | tradeRiskEnabled | has `trades.risk` | |
 | blockUserEnabled | has `trades.blockUser` | |
-| sendTradeEnabled | missing | Send Trade button on profiles (opens Roblox's own trade page, no write); small |
+| sendTradeEnabled | ported `profile.sendTrade` | "Trade" beside the friend counts; opens Roblox's own trade page, no write |
 | tradeRecentItemsEnabled | has `trades.recentItems` | |
 | tradeQuickActionsEnabled | has `trades.quick` | links and the trade ID; no accept or decline |
 
