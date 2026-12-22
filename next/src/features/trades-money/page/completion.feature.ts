@@ -9,7 +9,7 @@ export const feature: Feature = { on: "completion.enabled", pages: ["profile"], 
 export const start: Start = (ctx) => {
   const uid = ctx.page.id;
   if (!uid) return;
-  const host = h("div", { style: "float:inline-end;margin:-2px 0" }), root = mount(host, { signal: ctx.signal }); // 32 px in a line of 28: nothing below moves
+  const host = h("div", { style: "float:inline-end;margin-block:-2px;margin-inline-end:-10px" }), root = mount(host, { signal: ctx.signal }); // 32 px in a line of 28: nothing below moves. Its text ends where the tiles do
   const open = button({ label: "Game completion", kind: "quiet", size: "s", onPress: () => {
     open.set({ busy: true });
     void import("../completion/view").then((m) => { if (!ctx.signal.aborted) m.openCompletion(ctx, uid); }).finally(() => open.set({ busy: false }));
