@@ -29,7 +29,7 @@ test("every 0.8.0 setting is there with the same meaning, and nothing unknown", 
   assert.deepEqual([...GROUPS], [...OLD_GROUPS]);
 });
 
-test("every setting of PR #34 is there", { todo: "while they are being built" }, () => {
+test("every setting of PR #34 is there", () => {
   for (const [id, o] of ADDED) assert.deepEqual(byId.has(id) && rules(byId.get(id)), rules(o), id);
 });
 
