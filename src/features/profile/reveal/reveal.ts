@@ -16,7 +16,7 @@ const CSS = `
 .rx-rv-meta{max-width:100%;margin-top:2px;font-size:12px;line-height:16px;color:var(--rx-text-muted)}
 .rx-rv-chip{display:inline-block;padding:0 8px;border-radius:var(--rx-pill);background:var(--rx-neg-soft);color:var(--rx-neg)}
 .rx-rv-meta~.rx-home-meta>.rx-hm-user{display:none}
-.rx-rv-user{max-width:92px;margin:0 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rx-rv-meta>.rx-rv-user{max-width:92px;margin:0 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 img.rx-rv-img{object-fit:cover;object-view-box:inset(11.9% 28.3% 44.6% 28.3%)}img.rx-rv-full{object-fit:contain}
 a.rx-rv-link{display:block}.avatar-card-fullbody:has(>a.rx-rv-pic){position:relative}
 a.rx-rv-pic{position:absolute;inset:0;border-radius:50%;pointer-events:auto}a.rx-rv-pic:focus-visible{outline:2px solid var(--rx-focus);outline-offset:-2px}`; // the box cuts the head out of a full-body picture, like Roblox's own headshots
