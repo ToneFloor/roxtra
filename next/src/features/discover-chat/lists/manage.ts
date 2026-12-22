@@ -87,7 +87,7 @@ export async function openPlaylists(ctx: Ctx): Promise<void> {
           f.el.style.flex = "1"; title.replaceWith(f.el); f.input.focus(); (f.input as HTMLInputElement).select();
         } },
         { label: "Delete", danger: true, onPress: async () => {
-          if (!await confirm({ title: `Delete ${now().name}?`, body: `The playlist goes, with ${many(now().items.length, "experience")} in it. You can undo this right after.`, confirm: "Delete", danger: true })) return;
+          if (!await confirm({ title: `Delete ${now().name}?`, body: `The playlist goes, with ${many(now().items.length, "game")} in it. You can undo this right after.`, confirm: "Delete", danger: true })) return;
           const was = state.lists.find((x) => x.id === l.id);
           if (!was) return; // another tab was faster
           const to = state.lists.indexOf(was);
@@ -133,7 +133,7 @@ export async function openPlaylists(ctx: Ctx): Promise<void> {
       if (left && !await confirm({ title: "Not everything fits", body: `${left} The rest can be imported. Nothing you have is removed.`, confirm: "Import the rest" })) return;
       const done = await importLists(incoming);
       const missed = leftOut(done.left); // worked out again at the save: another tab may have filled a list since the question
-      toast({ text: `Imported ${many(done.addedLists, "playlist")} and ${many(done.addedItems, "experience")}`, kind: missed && missed !== left ? "bad" : "good", ...(missed ? { body: missed, ms: 12_000 } : {}) });
+      toast({ text: `Imported ${many(done.addedLists, "playlist")} and ${many(done.addedItems, "game")}`, kind: missed && missed !== left ? "bad" : "good", ...(missed ? { body: missed, ms: 12_000 } : {}) });
     })().catch(bad);
   });
   const save2 = () => {

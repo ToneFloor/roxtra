@@ -61,7 +61,7 @@ export const pane: Pane = (ctx, d) => {
       return { f, paint, el: h("div", { class: "colorline" }, dot, f.el, hint), k };
     };
     const rows = colors ? COLOR_KEYS.map((k) => colorRow(k, colors[k])) : [];
-    const all = textField({ label: "All parts", placeholder: "#FF8800, 194 or a colour's name", maxLength: 40, onInput: (t) => {
+    const all = textField({ label: "All parts", placeholder: "#FF8800, 194 or a color's name", maxLength: 40, onInput: (t) => {
       const p = parseColor(t, palette());
       all.set({ error: !t.trim() || p.ok ? null : p.error });
       if (p.ok) { for (const r of rows) { r.f.set({ value: p.hex }); r.paint(p.hex); if (colors && colors[r.k].toLowerCase() === p.hex.toLowerCase()) delete draft.colors[r.k]; else draft.colors[r.k] = p.hex; } show(); }

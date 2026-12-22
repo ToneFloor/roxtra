@@ -113,7 +113,7 @@ export const passes = (ctx: Ctx, uid: number): void => show(ctx, "Passes for sal
       if (life.signal.aborted) return;
       table.items(sorted());
     }
-    note.textContent = [`${many(found.length, "pass")} on sale.`, cut && "There may be more.", failed && `Roblox did not answer for ${many(failed, "experience")}.`].filter(Boolean).join(" ");
+    note.textContent = [`${many(found.length, "pass")} on sale.`, cut && "There may be more.", failed && `Roblox did not answer for ${many(failed, "game")}.`].filter(Boolean).join(" ");
     void enter(note, { from: "fade" });
   })();
   return h("div", { class: "x-all" }, h("div", { class: "x-top" }, note, order.el), table.el);
@@ -128,6 +128,6 @@ export const hidden = (ctx: Ctx, uid: number): void => show(ctx, "Hidden games",
   if (!open.complete) return none("Too many games", "This player has more public ones than ROXTRA can compare.");
   const found = hiddenPlaces(made.items, open.items);
   if (!found.length) return none(made.complete ? "Nothing hidden" : "Nothing hidden so far", made.complete ? "Their profile shows everything they made." : "They made more than ROXTRA can look through.");
-  return h("div", { class: "x-all" }, h("p", { class: "muted", style: { margin: "0" } }, `${many(found.length, "experience")} not on their profile.${made.complete ? "" : " There may be more."}`),
+  return h("div", { class: "x-all" }, h("p", { class: "muted", style: { margin: "0" } }, `${many(found.length, "game")} not on their profile.${made.complete ? "" : " There may be more."}`),
     list({ label: "Hidden games", items: found, key: (p) => String(p.universe), rowHeight: 64, scroller: win.body, signal: life.signal, row: (p) => row(`https://www.roblox.com/games/${p.place}/-`, thumb(life, "games/icons", p.universe), p.name) }).el);
 });

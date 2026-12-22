@@ -21,7 +21,7 @@ export async function games(c: Desk): Promise<HTMLElement> {
   const { list, capped, publicOnly } = await owned(c.life, c.owner), all = sortGames(await stats(c.life, list, true), "playing");
   if (!all.length) return emptyState({ title: publicOnly ? "No public games" : "No games yet", text: publicOnly ? "Roblox did not list private ones for this account." : "What you make in Roblox Studio shows up here." });
   const t = totals(all), missing = unread(all);
-  const notes = [missing && `Roblox gave no numbers for ${plural(missing, "experience")}, so the totals are too low.`, publicOnly && "Public games only: Roblox did not list private ones for this account.", capped && `Only the first ${all.length} are shown. There are more.`].filter(Boolean);
+  const notes = [missing && `Roblox gave no numbers for ${plural(missing, "game")}, so the totals are too low.`, publicOnly && "Public games only: Roblox did not list private ones for this account.", capped && `Only the first ${all.length} are shown. There are more.`].filter(Boolean);
 
   let q = "";
   const shown = () => (q ? all.filter((g) => g.name.toLowerCase().includes(q)) : all); // the text as typed: "game 1" is not "Game 21"

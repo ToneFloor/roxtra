@@ -1,6 +1,6 @@
 // "12 minutes ago" for the Updated stat, and how often the text needs another look.
 import { date } from "../../../core/format";
-export const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
+export const MIN = 60_000, HOUR = 3_600_000, DAY = 86_400_000; // plain numbers: a sum here would run at import
 
 /** "just now", "12 minutes ago", "3 hours ago", "yesterday" (the calendar day before, 24 h or more ago), then the date. */
 export function agoText(t: number, now: number, locale?: string): string {
