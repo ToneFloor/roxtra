@@ -28,8 +28,8 @@ export function lookColours(style: string, accent: string): string {
   if (!l) return "";
   const [page, card, float, block] = l.surface, ink = a?.[l.light ? "light" : "dark"];
   return `${B},${B} :where(.light-theme,.dark-theme){--color-surface-0:${page};--color-surface-100:${card};--color-surface-200:${float};--color-surface-300:${block};--color-common-navigation-bar:${l.bar ?? page};--color-content-default:${l.text};--color-content-muted:${l.muted};--color-stroke-default:${l.line}${a ? `;--rx-accent:${a.fill};--rx-accent-on:${a.on};--rx-emph:${ink};--color-system-emphasis:${ink};--color-content-link:${ink};--color-action-emphasis-background:${a.fill};--color-action-emphasis-border:${a.fill};--color-action-emphasis-foreground:${a.on};--color-selection-start:${a.fill};--color-selection-end:${a.fill}` : ""}}
-${B},${B} :is(#wrap,.container-main,.content){background-color:var(--color-surface-0)}${a ? `
-${B} :is(.btn-primary-md,.btn-cta-md,.btn-growth-md){background-color:${a.fill}!important;border-color:${a.fill}!important;color:${a.on}!important}${B} .bg-action-emphasis .icon{background-color:${a.on}}` : ""}`;
+${B},${B} :is(#wrap,.container-main,.content,.scroller:not(:hover,:focus)){background-color:var(--color-surface-0)}${a ? `
+${B} :is(.btn-primary-md,.btn-cta-md,.btn-growth-md){background-color:${a.fill}!important;border-color:${a.fill}!important;color:${a.on}!important}${B} .bg-action-emphasis .icon{background-color:${a.on}}.btn-primary-md .icon-expand-arrow-selected{filter:brightness(0)${a.on === "#ffffff" ? " invert(1)" : ""}}` : ""}`; // that arrow is a picture
 }
 
 const THUMB = ":is(.game-card-thumb-container,.item-card-thumb-container)", LINKS = "#left-navigation-container nav>ul>li:not(:first-child)>a";
