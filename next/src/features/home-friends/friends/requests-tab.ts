@@ -4,7 +4,7 @@ import { dateTime } from "../../../core/format";
 import { whoIs } from "../../../core/net";
 import { button, enter, mount, pageCss } from "../../../ui";
 import { iFilter } from "../../../ui/icons";
-import { CARD, cardId, onRequests, putUnderName } from "./cards";
+import { CARD, cardId, onRequests, putLast } from "./cards";
 import { inbox, moreRequests } from "./inbox.shared";
 import { requestSentText } from "./requests-model";
 
@@ -23,7 +23,7 @@ export async function showRequests(ctx: Ctx): Promise<void> {
       if (!text) { c.line?.remove(); c.line = null; continue; }
       if (c.line) continue;
       c.line = h("div", { class: "rx-rq-sent", title: dateTime(at) }, text);
-      putUnderName(li, c.line); void enter(c.line, { from: "fade" });
+      putLast(li, c.line); void enter(c.line, { from: "fade" });
     }
   };
   /** The next page, only while a card on the page has no date yet. */

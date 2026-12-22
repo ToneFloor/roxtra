@@ -3,8 +3,9 @@
 import { h, type Feature, type Start } from "../../../core";
 import { whoIs } from "../../../core/net";
 import { button, enter, icon, iconButton, mask, mount, pageCss, real } from "../../../ui";
-import type { OpenMenu, Reorder } from "../../../ui";
-import { iClose, iDown, iFilter, iMore, iPin } from "../../../ui/icons";
+import type { Reorder } from "../../../ui";
+import { openMenu, select } from "../../../ui/float.shared";
+import { iClose, iFilter, iMore, iPin } from "../../../ui/icons";
 import { categoriesOf, EMPTY_CATS, HEART, isBest, titleOf } from "../data/cats";
 import { isObj } from "../data/read";
 import type { Kind } from "../data/presence";
@@ -31,12 +32,13 @@ li:is(:hover,:focus-within) .rx-fc-btn,.rx-fc-btn[aria-expanded=true]{opacity:1}
 .rx-fc-marks{position:absolute;top:6px;left:6px;z-index:2;display:flex;gap:4px;pointer-events:none}
 .rx-fc-marks>span{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--rx-surface-2);box-shadow:var(--rx-shadow-1)}
 .rx-fc-marks .k-ic{display:block;fill:currentColor;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
-.rx-fc-star{color:var(--rx-warn)}.rx-fc-heart{color:var(--rx-neg)}
+.rx-fc-star{color:var(--rx-text-strong)}.rx-fc-heart{color:var(--rx-neg)}
 .rx-fc-title{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:16px;color:var(--rx-text-strong)}
 .rx-fc-seen{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:16px;color:var(--rx-text-muted)}
 .rx-fc-tags{display:flex;flex-wrap:wrap;gap:4px;max-width:100%;margin-top:6px}
-.rx-fc-tags>span{box-sizing:border-box;max-width:100%;padding:2px 7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:var(--rx-r1);background:color-mix(in srgb,var(--c,var(--rx-text-muted)) 18%,var(--rx-surface-1));color:var(--rx-text-strong);font-size:12px;line-height:16px;font-weight:600}`;
-const BAR = `.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:4px 12px;min-height:32px}.bar>p{margin:0}.tools{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px}`;
+.rx-fc-tags>span{box-sizing:border-box;max-width:100%;padding:2px 7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:var(--rx-r1);background:color-mix(in srgb,var(--c,var(--rx-text-muted)) 18%,var(--rx-surface-1));color:var(--rx-text-strong);font-size:12px;line-height:16px;font-weight:600}
+.rx-fc-tags>span[style]::before{content:"";display:inline-block;width:6px;height:6px;margin-right:5px;border-radius:50%;vertical-align:1px;background:var(--c)}`; // the kit's badge, which can't stand outside our roots
+const BAR = `.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:4px 12px;min-height:32px}.bar>p{margin:0}.tools{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px}.tools>.k-se{height:32px}`;
 
 type Entry = { readonly li: HTMLElement; readonly id: number; button: HTMLButtonElement | null; parts: Map<string, { sig: string; el: HTMLElement }> };
 
@@ -104,15 +106,12 @@ export const start: Start = async (ctx) => {
   // ── the bar ──
   const host = h("div", { id: "rx-fc-bar" }), root = mount(host, { signal: ctx.signal, css: BAR });
   const said = h("p", { class: "muted small", role: "status", hidden: true });
-  const sortName = () => `Sort: ${SORTS.find((s) => s.key === view.sort)?.label ?? ""}`;
-  // menus, messages and requests are fetched at the first press that needs them: most visits need none
-  const menu = (at: HTMLElement, label: string, items: () => Parameters<OpenMenu>[1]["items"]) => void later(async () => { (await import("../../../ui/float.shared")).openMenu(at, { label, items: items() }); });
-  const sort = button({ label: sortName(), icon: iDown, kind: "quiet", size: "s", onPress: () => menu(sort.el, "Sort", () => SORTS.map((s) => ({ label: s.label, checked: s.key === view.sort, onPress: () => void choose(view.key, s.key) }))) });
-  const filter = button({ label: "Filter", icon: iFilter, kind: "quiet", size: "s", onPress: () => menu(filter.el, "Filter the friends on this page", () => {
+  const sort = select<SortKey>({ label: "Sort", hideLabel: true, value: view.sort, choices: SORTS.map((s) => ({ value: s.key, label: s.label })), onChange: (v) => void choose(view.key, v) });
+  const filter = button({ label: "Filter", icon: iFilter, kind: "quiet", size: "s", onPress: () => {
     const row = (i: Offer) => ({ label: i.label, ...(i.count === undefined ? {} : { hint: String(i.count) }), checked: i.key === view.key, onPress: () => void choose(i.key === view.key ? "all" : i.key, view.sort) });
     const own = offers.filter((i) => i.key.startsWith("cat:")), rest = offers.filter((i) => !own.includes(i));
-    return [...rest.map(row), ...(own.length && rest.length ? ["line" as const] : []), ...own.map(row)];
-  }) });
+    openMenu(filter.el, { label: "Filter the friends on this page", items: [...rest.map(row), ...(own.length && rest.length ? ["line" as const] : []), ...own.map(row)] });
+  } });
   const clear = iconButton({ icon: iClose, label: "Clear the filter", size: "s", onPress: () => { filter.el.focus(); void choose("all", view.sort); } });
   const tools = h("div", { class: "tools" }, filter.el, clear.el, sort.el);
   root.box.append(h("div", { class: "bar", role: "group", "aria-label": "Your friends on this page" }, said, tools));
@@ -125,7 +124,7 @@ export const start: Start = async (ctx) => {
     const now = offers.find((i) => i.key === view.key);
     filter.set({ label: now ? `Filter: ${now.label}${now.count === undefined ? "" : ` (${now.count})`}` : "Filter", pressed: now ? true : null, disabled: !offers.length });
     clear.el.hidden = !now;
-    sort.set({ label: sortName() });
+    sort.set({ value: view.sort });
     const line = note || (cards.length && !left ? "No friends on this page match this filter." : "");
     if (said.textContent !== line) said.textContent = line;
     said.hidden = !line;

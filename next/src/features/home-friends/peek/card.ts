@@ -5,7 +5,7 @@ import { date, short } from "../../../core/format";
 import { person, thumb } from "../../../core/lookups";
 import { whoIs, type Life } from "../../../core/net";
 import { button, enter, exit, mask, mount } from "../../../ui";
-import { skeleton, swap } from "../../../ui/flow.shared";
+import { badge, skeleton, swap } from "../../../ui/flow.shared";
 import { colorList, isShowcaseAsset, outfitsPanel, wornLook } from "../../avatar/public";
 import { groupIcon, loadGroup } from "../../communities/public";
 import { bannedPicture, readStatus } from "../../profile/public";
@@ -32,11 +32,11 @@ export interface Card {
 }
 
 const WIDTH = 320, SHOWN = 12;
-const DOT = { ingame: "--rx-pos", online: "--rx-emph", studio: "--rx-warn", offline: "--rx-text-muted", unknown: "--rx-text-muted" } as const;
+const DOT = { ingame: "--rx-pos", online: "--rx-text-strong", studio: "--rx-warn", offline: "--rx-text-muted", unknown: "--rx-text-muted" } as const;
 const CSS = `.card{box-sizing:border-box;width:${WIDTH}px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:16px;border-radius:var(--rx-r3);background:var(--rx-surface-2);box-shadow:var(--rx-shadow-2)}
 .in{display:grid;gap:12px}.top{display:flex;gap:12px;align-items:center}.pic{flex:none;width:72px;height:72px;border-radius:50%;overflow:hidden;background:var(--rx-surface-3)}.pic.square{border-radius:var(--rx-r2)}.pic>img{display:block;width:100%;height:100%;object-fit:cover}
 .who{display:grid;gap:2px;min-width:0;flex:1}.name{font-size:16px;line-height:22px;font-weight:700;color:var(--rx-text-strong)}.name,.at,.st{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.at,.st{font-size:13px;line-height:18px}.st::before{content:"";display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:50%;vertical-align:1px;background:var(--dot)}
-.at a{color:inherit}.tags{display:flex;flex-wrap:wrap;gap:6px}.tag{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border-radius:var(--rx-r1);background:var(--rx-surface-3);color:var(--rx-text-strong);font-size:12px;font-weight:600;white-space:nowrap}.tag>i{width:8px;height:8px;border-radius:50%;background:var(--c)}
+.at a{color:inherit}.tags{display:flex;flex-wrap:wrap;gap:6px}
 .items{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}.items>a{aspect-ratio:1;border-radius:var(--rx-r1);overflow:hidden;background:var(--rx-surface-3);transition:background-color var(--rx-dur-1) var(--rx-ease)}.items>a:hover{background:var(--rx-hover)}.items>a:focus-visible{outline:2px solid var(--rx-focus);outline-offset:1px}.items img{display:block;width:100%;height:100%}
 .foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:space-between;font-size:12px}.foot>span:first-child{display:flex;align-items:center;gap:8px}.dots{display:flex;gap:3px}.dots>i{width:10px;height:10px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--rx-line)}
 .stats{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px}.stats b{color:var(--rx-text-strong)}.say{margin:0;white-space:pre-line;overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4}
@@ -96,7 +96,7 @@ export function makeCard(ctx: Ctx, NATIVE: string, ours: (el: Element) => boolea
         mask(h("div", { class: "who" }, tip(h("div", { class: "name" }, who?.displayName ?? `User ${user}`), "friends", who?.displayName ?? ""), who && h("div", { class: "at muted" }, `@${who.name}`),
           line.text && tip(h("div", { class: "st muted", style: `--dot:var(${DOT[line.kind]})` }, line.text), "friends", line.text)), "friends")),
       says && mask(h("p", { class: "say" }, says), "friends"),
-      tags.length > 0 && h("div", { class: "tags" }, tags.map((t) => { const chip = h("span", { class: "tag" }, h("i", { style: `--c:${t.color}` }), t.label); if (t.kind === "custom") return mask(tip(chip, "friends", t.tooltip), "friends"); chip.title = t.tooltip; return chip; })),
+      tags.length > 0 && h("div", { class: "tags" }, tags.map((t) => { const chip = badge(t.label, { color: t.color }); if (t.kind === "custom") return mask(tip(chip, "friends", t.tooltip), "friends"); chip.title = t.tooltip; return chip; })),
       !look ? words("Could not load what they wear.") : !items.length ? words("Only the default look: no accessories or clothing.") : h("div", { class: "items" }, items.slice(0, SHOWN).map((a) => {
         const tile = h("a", { href: `https://www.roblox.com/catalog/${a.id}`, title: a.name, "aria-label": a.name });
         thumb(life, "assets", a.id).then((src) => { if (src && !life.signal.aborted) { const img = h("img", { alt: "", src }); img.onload = () => { tile.append(img); void enter(img, { from: "fade" }); }; } }, () => {});
