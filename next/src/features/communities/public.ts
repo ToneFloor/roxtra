@@ -68,6 +68,8 @@ export const CREATOR_URL = "https://www.roblox.com/my/account?roxtra=creator";
 export { CREATOR_EVENT } from "./event";
 
 // ── community money ──
+/** `myCommunities`, `funds`, `groupRevenue`: the same requests as our community pages, so an answer is shared. */
+export const communityApi = (): Promise<typeof import("./api")> => import("./api");
 const REVENUE: Readonly<Record<string, string>> = {
   itemSaleRobux: "Sales of goods", pendingRobux: "Pending Robux", recurringRobuxStipend: "Recurring stipend", purchasedRobux: "Purchased Robux",
   tradeSystemRobux: "Trades", groupPayoutRobux: "Community payouts", individualToGroupRobux: "Individual to community", premiumPayouts: "Engagement payouts",

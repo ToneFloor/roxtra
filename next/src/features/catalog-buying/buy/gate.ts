@@ -162,5 +162,6 @@ export function createGate(io: GateIO): Gate {
       return "bought";
     },
     proven: (viewer, p) => io.ledger.settle(viewer, p.id, "done"),
+    disproven: (viewer, p) => io.ledger.settle(viewer, p.id, "failed"),
   };
 }
