@@ -150,13 +150,13 @@ await setSettings({ "items.extras": true });
 
 // ── Phase B: signed in, everything that needs it is mocked. A new tab each time, so no answer is kept from the part before ──
 async function signedIn(page) {
-  const calls = { floor: [], inv: [], batch: 0 };
+  const calls = { floor: [], inv: [], batch: [] };
   const st = { floor: 75, friendCalls: 0, posts: [], details: { id: 1028606, itemType: "Asset", name: "Red Baseball Cap", assetType: 8, owned: true, price: 100, lowestPrice: 100, lowestResalePrice: 100, itemRestrictions: [], taxonomy: [] } };
   const json = (route, body, status = 200) => route.fulfill({ status, headers: cors, body: JSON.stringify(body) });
   await signIn(page);
   await page.route("https://catalog.roblox.com/v1/catalog/items/**", (r) => {
     if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
-    if (r.request().method() === "POST") { if (/777/.test(r.request().postData() ?? "")) calls.batch++; return json(r, { data: [{ id: 777, itemType: "Asset", price: 40, lowestPrice: 40 }, { id: 888, itemType: "Asset", priceStatus: "Off Sale" }] }); }
+    if (r.request().method() === "POST") { const ids = (r.request().postDataJSON()?.items ?? []).map((i) => i.id); if (ids.includes(777)) calls.batch.push(ids.join()); return json(r, { data: [{ id: 777, itemType: "Asset", price: 40, lowestPrice: 40 }, { id: 888, itemType: "Asset", priceStatus: "Off Sale" }] }); }
     return json(r, st.details);
   });
   await page.route("https://itemconfiguration.roblox.com/**", (r) => { if (/\/v1\/items\/price-floor/.test(r.request().url())) calls.floor.push(r.request().url()); else return json(r, {});
@@ -218,7 +218,7 @@ await part("price floor, owned since and the history", async (page) => {
   await strip(page).getByText(/down R\$ 10/).first().waitFor({ timeout: 15000 });
   const rec = await words(page, `${CARD} .rec`);
   check("recent price change: 50 -> 40 shows 'down R$ 10'; off-sale item flagged", /down R\$ 10/.test(rec) && /now off sale/.test(rec), rec.replace(/\s+/g, " "));
-  check("recent list is one batched request", calls.batch === 1);
+  check("recent list is one batched request", calls.batch.length === 1 && /\b888\b/.test(calls.batch[0]), calls.batch.join(" | "));
   await soon(async () => (await getRecent())["10"][0]?.price === 100, 3000);
   const stored = (await getRecent())["10"];
   check("history stored per user id, current item first, price saved", stored[0].id === 1028606 && stored[0].price === 100 && stored.length === 3, JSON.stringify(stored.map((e) => [e.id, e.price])));
