@@ -1,12 +1,12 @@
-// What a Marketplace card needs to know about its item: do I own it, how many are left, who made it. One lookup answers all three.
+// What a Marketplace card needs to know about its item: do I own it, how many are left, who made it, what it cost. One lookup answers all four.
 // Pure except for `io`: the queue, retries and ages run in a test.
-import { cardItem, itemKey } from "../../items/public";
+import { cardItem, itemKey, parseDetails, wasPrice } from "../../items/public";
 import { posInt, row } from "../buy/offer";
 
 export { cardItem, itemKey };
 export type Left = { left: number; total: number };
 export type Maker = { id: number; type: "User" | "Group"; name: string };
-export type Facts = { owned?: boolean; left?: Left | null; maker?: Maker | null };
+export type Facts = { owned?: boolean; left?: Left | null; maker?: Maker | null; /** An off-sale item's last price. */ was?: number | null };
 export type Need = keyof Facts;
 
 const LIMITED = /^(Collectible|Limited|LimitedUnique)$/;
@@ -22,9 +22,9 @@ export function readFacts(json: unknown): Map<string, Facts> {
   const data = row(json)?.["data"], out = new Map<string, Facts>();
   if (!Array.isArray(data)) throw new Error("not a list of items");
   for (const x of data) {
-    const r = row(x), id = posInt(r?.["id"]), who = posInt(r?.["creatorTargetId"]);
+    const d = parseDetails(x), r = row(x), id = posInt(r?.["id"]), who = posInt(r?.["creatorTargetId"]);
     if (!r || !id) continue;
-    out.set(itemKey({ type: r["itemType"] === "Bundle" ? "Bundle" : "Asset", id }), { left: leftOf(r), ...(typeof r["owned"] === "boolean" ? { owned: r["owned"] } : {}),
+    out.set(itemKey({ type: r["itemType"] === "Bundle" ? "Bundle" : "Asset", id }), { left: leftOf(r), was: d && wasPrice(d), ...(typeof r["owned"] === "boolean" ? { owned: r["owned"] } : {}),
       maker: who ? { id: who, type: r["creatorType"] === "Group" || r["creatorType"] === 2 ? "Group" : "User", name: typeof r["creatorName"] === "string" ? r["creatorName"].slice(0, 80) : "" } : null });
   }
   return out;
@@ -81,7 +81,7 @@ export function createFacts(io: FactsIO, changed: (keys: readonly string[]) => v
       for (const k of keys) {
         const f = got.get(k);
         if (me) asked.add(k); // logged out: whether it is owned was never answered
-        known.set(k, { left: f?.left ?? null, maker: f?.maker ?? null }); // Roblox knows nothing about it: asked once
+        known.set(k, { left: f?.left ?? null, maker: f?.maker ?? null, was: f?.was ?? null }); // Roblox knows nothing about it: asked once
         if (me && uid === me && f?.owned !== undefined) own(k, f.owned);
       }
       changed(keys);

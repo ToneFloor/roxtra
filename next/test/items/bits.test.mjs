@@ -41,6 +41,7 @@ const { priceWords } = await load("features/items/recentList.ts"), on = (n, more
 test("the history says how a price changed", () => { // breaks when "never looked up" or "no answer" reads as off sale or free
   const cases = [[70, on(60), "R$ 60 · down R$ 10"], [70, on(80), "R$ 80 · up R$ 10"], [70, on(70), "R$ 70"], [undefined, on(70), "R$ 70"], [null, on(70), "R$ 70 · back on sale"], [0, undefined, "R$ 0"], [null, undefined, ""], [undefined, undefined, ""]];
   for (const [saved, now, words] of cases) assert.equal(priceWords({ price: saved }, now), words, `${saved} -> ${now?.price}`);
+  assert.equal(priceWords({ price: 5 }, on(5, { isOffSale: true }), false), "Off sale", "changes switched off: today's state is still said"); assert.equal(priceWords({ price: 70 }, on(60), false), "R$ 60");
 });
 
 const d = await load("features/items/data.ts");
