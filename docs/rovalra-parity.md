@@ -184,7 +184,7 @@ Counted per table row (one row can fold several RoValra settings, e.g. a parent 
 
 | RoValra setting | ROXTRA | Notes |
 |---|---|---|
-| robuxFiatEstimatesEnabled (+ currency, mode, styling) | has `money.mode`, `money.currency` | text styling options not copied |
+| robuxFiatEstimatesEnabled (+ currency, mode, styling) | has `money.mode`, `money.currency`, `money.style` | bold, italic or plain |
 | devexEstimateEnabled (+ payout method) | has `transactions.analytics` (DevEx value) | |
 | totalspentEnabled / spendingEnabled | has `transactions.panel` | |
 | revenueEnabled / totalearnedEnabled | has `transactions.analytics` | |
@@ -195,16 +195,16 @@ Counted per table row (one row can fold several RoValra settings, e.g. a parent 
 | RoValra setting | ROXTRA | Notes |
 |---|---|---|
 | tradeValuesEnabled (+ 7 display children) | has `trades.native`, `trades.rolimons`, `trades.level` | |
-| tradePreviewEnabled | partial `trades.insights` | no hover preview on rows |
+| tradePreviewEnabled | has `trades.preview` | |
 | tradeFilterEnabled / tradeSearchEnabled | has `trades.filter` | |
 | tradeCompletedDateEnabled | has `trades.completedDate` | |
-| confirmTradeEnabled (trade protection) | missing | warns before sending a losing trade; medium |
-| tradeProofEnabled | missing | proof screenshot of a completed trade; small-medium |
+| confirmTradeEnabled (trade protection) | has `trades.confirm` | a warning only; presses nothing |
+| tradeProofEnabled | has `trades.proof` | from Roblox's record of the trade; its values are today's |
 | tradeRiskEnabled | has `trades.risk` | |
 | blockUserEnabled | has `trades.blockUser` | |
 | sendTradeEnabled | missing | Send Trade button on profiles (opens Roblox's own trade page, no write); small |
 | tradeRecentItemsEnabled | has `trades.recentItems` | |
-| tradeQuickActionsEnabled | partial `trades.rules` | no per-row quick actions |
+| tradeQuickActionsEnabled | has `trades.quick` | links and the trade ID; no accept or decline |
 
 ## Roblox Plus
 
@@ -212,9 +212,9 @@ Counted per table row (one row can fold several RoValra settings, e.g. a parent 
 |---|---|---|
 | reducePlusAds (+ remove all) | partial `bar.hidePlus` | only the sidebar link |
 | PlusPrivateServerTooltipEnabled | ported `plus.psTooltip` | |
-| currencyTransferEnabled / sendRobuxEnabled (+ app button) | missing | acts on account (sends Robux); would default OFF; large |
-| plusStatsEnabled | missing | roblox-plus benefits API; small |
-| plusTransferLimitsEnabled | missing | medium |
+| currencyTransferEnabled / sendRobuxEnabled (+ app button) | has `plus.sendRobux` | off by default; not in the app menu |
+| plusStatsEnabled | has `plus.stats` | |
+| plusTransferLimitsEnabled | has `plus.transferLimits` | |
 | plusReferralEnabled | skip | branding (RoValra referral) |
 
 ## Navigation
@@ -236,7 +236,7 @@ Counted per table row (one row can fold several RoValra settings, e.g. a parent 
 | betaProgramsEnabled (+ previous) | missing | test-pilot API; acts on account (opt-in); medium |
 | transactionsSidebarLinkEnabled | has `layout.editor` (custom links) | |
 | quickSearchEnabled (+ user, game, friend, item) / searchHistoryEnabled | has `search.navSuggest`, `search.history` | |
-| GroupFundsEnabled (+ navbar total, combined, ids) | partial `groups.listTools`, `creator.enabled` | not in the top bar |
+| GroupFundsEnabled (+ navbar total, combined, ids) | has `bar.groupFunds`, `bar.groupFundsIds` | off by default; the combined total is in its panel |
 | incidentTrackingEnabled | skip | backend (RoValra status); status.roblox.com could replace it later |
 | removeDownloadButton | ported `hide.appButton` | |
 

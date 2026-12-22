@@ -97,7 +97,8 @@ export interface Floating { readonly el: HTMLElement; readonly closed: Promise<v
 export type OpenMenu = (anchor: HTMLElement, o: { label: string; items: readonly (MenuItem | "line")[] }) => Floating;
 /** Focus goes in, Tab stays inside, and closing gives it back to the anchor. */
 export type OpenPopover = (anchor: HTMLElement, o: { label: string; body: Child; side?: Side }) => Floating;
-export type Tooltip = (anchor: HTMLElement, text: string | (() => string)) => void;
+/** `text`: "" shows nothing; an element is drawn as it is. `card`: a panel with controls in it, beside the anchor. It opens on hover and on keyboard focus. */
+export type Tooltip = (anchor: HTMLElement, text: string | (() => string | HTMLElement), o?: { card?: string }) => void;
 export interface DialogOptions { title: string; body: Child; /** Right side, main one last. */ actions?: readonly HTMLElement[]; size?: "s" | "m" | "l"; /** "top": near the top, without a title bar (the title is read out). "side": a panel on the right that leaves the page usable. */ at?: "middle" | "top" | "side"; /** Grow out of this card and go back into it. */ from?: Element; closed?: boolean; css?: string; onClose?(): void }
 export interface Dialog extends Floating { readonly root: UiRoot; readonly body: HTMLElement }
 export type OpenDialog = (o: DialogOptions) => Dialog;
