@@ -220,11 +220,11 @@ test("a fresh read, and who is signed in right before a write, skip the browser'
   assert.deepEqual([asked[0].cache, ...asked.filter((q) => q.url === WHO).map((q) => q.cache)], ["no-store", "no-store"]);
 });
 
-test("the user is known on pages without Roblox's tag, once Roblox was asked; the tag wins where there is one", async () => { // breaks if the avatar page's tools say "Sign in first"
+test("the user this page was made for: Roblox's tag, or on its newer pages the mark on <html>", async () => { // breaks if the avatar page's tools say "Sign in first"
   fakePage("https://www.roblox.com/my/avatar"); fakeChrome();
-  const page = await load("core/net.ts"), asked = roblox(() => ({ json: 1 }));
+  const page = await load("core/net.ts");
   assert.equal(page.viewer(), null);
-  assert.deepEqual([await page.whoIs(life), await page.whoIs(life), page.viewer(), asked.length], [ME, ME, ME, 1]);
+  document.documentElement.setAttribute("data-user", String(ME)); assert.equal(page.viewer(), ME);
   const tag = document.createElement("meta"); tag.setAttribute("name", "user-data"); tag.dataset = { userid: "7" }; document.body.append(tag);
-  assert.deepEqual([page.viewer(), await page.whoIs(life), asked.length], [7, 7, 1]);
+  assert.equal(page.viewer(), 7);
 });

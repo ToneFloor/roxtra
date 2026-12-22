@@ -10,7 +10,7 @@ const chat = `<div id="chat-container" style="position:fixed;right:0;bottom:0;wi
 await run("messages", {}, async (b, check, step) => {
   const sent = [], ids = Array.from({ length: 25 }, (_, i) => `c${i}`), marked = [];
   let let20 = () => {}; const held = new Promise((r) => { let20 = r; }); // the first 20 chats: Roblox answers when the script says so
-  const page = await b.page("/my/messages", doc(`<main><div id="content" style="max-width:1000px;margin:0 auto"><div id="own">Roblox's own messages</div></div></main>${chat}`), {
+  const page = await b.page("/my/messages", doc(`<main><div class="private-message-page" style="max-width:1000px;margin:0 auto"><div id="own">Roblox's own messages</div></div></main>${chat}`), {
     "https://privatemessages.roblox.com/v1/messages?*": (q) => ({ json: q.url().includes("Archive") ? { collection: [], totalPages: 0 } : inbox }), "https://privatemessages.roblox.com/v1/announcements": { collection: [] },
     "https://privatemessages.roblox.com/v1/messages/*": (q) => { sent.push([new URL(q.url()).pathname.split("/").pop(), q.postDataJSON().messageIds]); return { json: { failedMessages: [] } }; },
     "https://users.roblox.com/v1/users/authenticated": { id: 10 }, "https://thumbnails.roblox.com/*": { data: [] },

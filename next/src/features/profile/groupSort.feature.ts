@@ -34,7 +34,7 @@ export const start: Start = async (ctx) => {
     const row = tiles()[0]?.parentElement;
     if (row) void (await import("../../ui/flow.shared")).reorder(row, () => { if (!ctx.signal.aborted) apply(); });
   };
-  const host = h("div", { "data-rx": "group-sort", style: "position:absolute;top:anchor(--rx-gsort center,14px);translate:0 -50%;inset-inline-end:0;z-index:1" }); // on the heading's own line: nothing moves
+  const host = h("div", { "data-rx": "group-sort", style: "position:absolute;top:anchor(--rx-gsort center,14px);translate:0 -50%;inset-inline-end:-12px;z-index:1" }); // on the heading's own line: nothing moves
   const sorter = button({ label: "Sort", icon: iDown, size: "s", kind: "quiet", onPress: () => void import("../../ui/float.shared").then(({ openMenu }) => openMenu(sorter.el, { label: "Communities", items: [
     ...SORTS.map(([id, label]) => ({ label, checked: sort === id, onPress: () => { sort = id; void change(); } })), "line",
     { label: "Show all in a grid", checked: grid, onPress: () => { grid = !grid; void chrome.storage.local.set({ [KEY]: grid }); void change(); } }] })) });

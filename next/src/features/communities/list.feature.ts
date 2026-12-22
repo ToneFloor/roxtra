@@ -62,7 +62,7 @@ async function run(page: Ctx, side: HTMLElement, me: number, tools: boolean, wan
 
   // ── the bar above the list ──
   const bar = h("div", { id: "rx-gl-bar", "data-rx-row": "1" }), search = h("input", { type: "search", placeholder: "Search communities", "aria-label": "Search communities", autocomplete: "off" });
-  const ui = mount(bar, { signal: ctx.signal, css: `.b{display:grid;gap:8px;padding:8px}.r{display:flex;flex-wrap:wrap;align-items:center;gap:8px}input{width:100%;height:36px;padding:0 12px;border:1px solid var(--rx-line-strong);border-radius:var(--rx-r2);background:var(--rx-hover);color:var(--rx-text-strong);font:inherit}` });
+  const ui = mount(bar, { signal: ctx.signal, css: `.b{display:grid;gap:8px;padding:8px}.r{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.r>.k-se{height:32px}input{width:100%;height:36px;padding:0 12px;border:1px solid var(--rx-line-strong);border-radius:var(--rx-r2);background:var(--rx-hover);color:var(--rx-text-strong);font:inherit}` });
   const sort = select<Sort>({ label: "Sort communities", hideLabel: true, value: prefs.sort, choices: [{ value: "default", label: "Your order", hint: wantFolders ? "Drag rows to arrange them" : undefined }, { value: "name", label: "Name" }, { value: "members", label: "Members" }, { value: "role", label: "Your role" }], onChange: (v) => editPrefs((p) => ({ ...p, sort: v })) });
   const owned = chip({ label: "Owned first", pressed: prefs.ownedFirst, onPress: () => editPrefs((p) => ({ ...p, ownedFirst: !p.ownedFirst })) }), small = chip({ label: "Compact", pressed: prefs.compact, onPress: () => editPrefs((p) => ({ ...p, compact: !p.compact })) });
   const say = h("p", { class: "small muted", role: "status", hidden: true });

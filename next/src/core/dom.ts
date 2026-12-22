@@ -5,7 +5,6 @@ import type { Place, Where } from "./types";
 export type Child = Node | string | number | null | undefined | false | readonly Child[];
 export type Props = Record<string, unknown> | null;
 
-export const first = (sel: string): Element | null => document.querySelector(sel);
 /** Make an element. Text is always text, never HTML. */
 export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props?: Props, ...kids: Child[]): HTMLElementTagNameMap[K] {
   const el = document.createElement(tag);
@@ -78,7 +77,7 @@ function look(): void {
     }
   }
   for (const [sel, set] of [...waits]) {
-    const el = first(sel);
+    const el = document.querySelector(sel);
     if (el) { waits.delete(sel); for (const done of set) guard(() => done(el)); }
   }
   const once = [...flushed]; flushed.clear();
@@ -87,7 +86,7 @@ function look(): void {
 }
 
 export function find(sel: string, ms: number, signal: AbortSignal): Promise<Element | null> {
-  const el = first(sel);
+  const el = document.querySelector(sel);
   if (el || signal.aborted) return Promise.resolve(signal.aborted ? null : el);
   return new Promise((resolve) => {
     const set = waits.get(sel) ?? new Set();
@@ -98,7 +97,7 @@ export function find(sel: string, ms: number, signal: AbortSignal): Promise<Elem
       rest(); resolve(hit);
     };
     const stop = () => end(null);
-    const timer = setTimeout(() => end(first(sel)), ms); // a hidden tab draws no frames: look once more
+    const timer = setTimeout(() => end(document.querySelector(sel)), ms); // a hidden tab draws no frames: look once more
     set.add(end); signal.addEventListener("abort", stop); wake();
   });
 }
@@ -122,7 +121,7 @@ const SPOT = { before: "beforebegin", after: "afterend", first: "afterbegin", la
 export function place(el: HTMLElement, { at, where = "after" }: Place): () => void {
   let puts = 0, last = 0;
   const p: Placed = { el, put: () => {
-    const a = typeof at === "string" ? first(at) : typeof at === "function" ? at() : at;
+    const a = typeof at === "string" ? document.querySelector(at) : typeof at === "function" ? at() : at;
     if (!a?.isConnected) return;
     if (Date.now() - last > 2000) puts = 0;
     if (puts++ > 10) return; // Roblox throws it out again and again: stop fighting

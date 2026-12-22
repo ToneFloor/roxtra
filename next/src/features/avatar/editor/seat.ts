@@ -2,7 +2,7 @@
 // nothing for 30 seconds, or the user wants Roblox's editor. Apart from host.feature.ts, because only the hiding has to be there before the first paint.
 import { h, type Ctx } from "../../../core";
 import { send } from "../../../core/messages";
-import { whoIs } from "../../../core/net";
+import { viewer } from "../../../core/net";
 import { readSay, type Hello, type Seen } from "./link";
 import { BACK, closed, newToken, opened, PAGE, ROBLOX, type Mark } from "./open";
 
@@ -16,8 +16,7 @@ export const stay = (ctx: Ctx, mark: Mark): Promise<void> => note(ctx, "Showing 
 
 export async function open(ctx: Ctx, mark: Mark): Promise<void> {
   mark("");
-  // the box comes after the head, so whoIs reads the page's own word, if it has one. The worker asks Roblox again before every change
-  const box = await ctx.find(`#${ROBLOX}`, 5_000) ?? document.getElementById("content"), me = box && await whoIs(ctx);
+  const box = await ctx.find(`#${ROBLOX}`, 5_000) ?? document.getElementById("content"), me = viewer(); // the account this page was drawn for. The worker asks Roblox again before every change
   if (ctx.signal.aborted) return;
   if (!box || !me) return mark(null); // signed out, or a page we don't know: Roblox's own stays
   const own = new URL(chrome.runtime.getURL("/")), origin = `${own.protocol}//${own.host}`, token = newToken(), off = new AbortController(), o = { signal: AbortSignal.any([ctx.signal, off.signal]) };

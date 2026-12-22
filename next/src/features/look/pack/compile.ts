@@ -1,11 +1,11 @@
 // A clean pack becomes one CSS text. Pages only ever insert that text, so nothing of this is loaded with them.
 import { checkCss, cleanImageUrl, scopePackCss } from "./css";
+import { BODY } from "../shapes";
 import { cleanColor } from "./colors";
 import { wornPalette, type Fit, type Palette, type ThemePack } from "./format";
 import { STAMP, type StoredCss } from "./stored";
 import { COLOR_TOKENS, has, ICON_SLOTS, IMAGE_SLOTS } from "./tokens";
 
-const BODY = "body.rbx-body";
 const FIT: Readonly<Record<Fit, string>> = { cover: "background-size:cover;background-repeat:no-repeat", contain: "background-size:contain;background-repeat:no-repeat", tile: "background-size:auto;background-repeat:repeat", stretch: "background-size:100% 100%;background-repeat:no-repeat" };
 const ICON = /^data:image\/svg\+xml;base64,[A-Za-z0-9+/]+={0,2}$/;
 /** Looked at again on the way into the page: what is stored may be older than a rule, or not from us at all. */

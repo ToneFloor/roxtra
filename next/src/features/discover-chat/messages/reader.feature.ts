@@ -14,8 +14,9 @@ import { confirm } from "../../../ui/window.shared";
 import { done, mayHaveWorked, must, NotDone } from "../net";
 import * as M from "./model";
 
+const PAGE = "#content,.private-message-page"; // Roblox's older page, and its newer one
 const FOLD = "rx.msg.folded", TALL = 640, SMALL = 56;
-export const feature: Feature = { on: "messages.view", pages: ["messages"], when: { near: "#content" }, slot: { at: "#content", where: "first", height: TALL } };
+export const feature: Feature = { on: "messages.view", pages: ["messages"], when: { near: PAGE }, slot: { at: PAGE, where: "first", height: TALL } };
 
 const CSS = `
 .top{display:flex;align-items:center;justify-content:space-between;height:${SMALL}px}
@@ -38,7 +39,7 @@ export const start: Start = (ctx) => {
   const me = viewer();
   if (!me) return; // signed out: the reserved space goes away
   const host = ctx.slot ?? h("div"), root = mount(host, { signal: ctx.signal, css: CSS });
-  if (!ctx.slot) ctx.place(host, { at: "#content", where: "first" });
+  if (!ctx.slot) ctx.place(host, { at: PAGE, where: "first" });
   let route = M.parseRoute(location.hash), close = new AbortController(); // closing a folder ends its requests
   ctx.undo(() => close.abort());
 

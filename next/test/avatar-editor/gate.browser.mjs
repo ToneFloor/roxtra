@@ -11,8 +11,8 @@ try { await checks("editor gate", b, async (check) => {
   await b.set({ "avatar.studio": false }); let page = await b.open(); await page.waitForTimeout(1500);
   check("switched off: Roblox's editor as it is", await robloxShown(page) && !frameOf(page) && await page.locator("#rx-avapp").count() === 0); await page.close(); await b.set({ "avatar.studio": true });
 
-  w.shown = 0; w.me = 0; page = await b.open(); await until("signed out: Roblox's page comes back", () => robloxShown(page), 10_000); check("signed out: no editor", !frameOf(page)); await page.close(); w.me = ME;
-  page = await b.open(); await ready(page); check("a page that only says somebody is signed in: the editor opens", !await robloxShown(page)); await page.close(); w.shown = ME;
+  w.shown = 0; w.me = 0; page = await b.open(); await until("signed out: Roblox's page comes back", () => robloxShown(page), 10_000); check("signed out: no editor", !frameOf(page)); await page.close(); w.me = w.mark = ME;
+  page = await b.open(); await ready(page); check("a page that says who it is for on <html>: the editor opens", !await robloxShown(page)); await page.close(); w.mark = 0; w.shown = ME;
 
   // ── a page script frames our page itself ──
   page = await b.open(); await ready(page); const address = frameOf(page).url();

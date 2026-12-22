@@ -4,9 +4,8 @@ export { ApiError, type Life, type Outcome, type ReadOptions, type WriteOptions 
 
 const positive = (v: unknown): number | null => { const n = Number(v); return Number.isSafeInteger(n) && n > 0 ? n : null; };
 const meta = (name: string): DOMStringMap | undefined => document.querySelector<HTMLElement>(`meta[name="${name}"]`)?.dataset;
-let told: number | null = null; // Roblox's newer pages (/my/avatar, /my/messages) have no user-data tag: whoIs asked
 /** The signed-in user this page was made for; null when signed out or not known yet. Read it when you need it: it is only there once the head is. */
-export const viewer = (): number | null => { const tag = meta("user-data"); return tag ? positive(tag["userid"]) : told; };
+export const viewer = (): number | null => { const tag = meta("user-data"); return positive(tag ? tag["userid"] : document.documentElement?.getAttribute("data-user")); }; // Roblox's newer pages (/my/avatar, /my/messages) say it on <html>
 
 // ── answers kept for the next page of this tab: sessionStorage, which Roblox's scripts can read and change. Public answers only. ──
 const P = "rx.c.", MAX_KEPT = 200, MAX_CHARS = 1_000_000, MAX_ONE = 100_000;
@@ -55,6 +54,6 @@ let asked: Promise<number | null> | undefined;
 export function whoIs(life: Life): Promise<number | null> {
   const id = viewer();
   if (id || meta("user-data") || document.querySelector("#wrap.logged-out, body.logged-out")) return Promise.resolve(id);
-  asked ??= freshViewer({ signal: new AbortController().signal }).then((v) => { told = v; if (v === null) setTimeout(() => { asked = undefined; }, 60_000); return v; });
-  return life.signal.aborted ? Promise.resolve(null) : asked.then(viewer);
+  asked ??= freshViewer({ signal: new AbortController().signal }).then((v) => { if (v === null) setTimeout(() => { asked = undefined; }, 60_000); return v; });
+  return life.signal.aborted ? Promise.resolve(null) : asked.then((v) => viewer() ?? v);
 }
