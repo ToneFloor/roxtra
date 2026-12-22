@@ -4,10 +4,10 @@ import { test, beforeEach } from "node:test";
 import * as esbuild from "esbuild";
 
 let store = {}, full = false;
-const pick = (k) => Object.fromEntries((Array.isArray(k) ? k : [k]).filter((x) => x in store).map((x) => [x, store[x]]));
+const pick = (k) => k === null ? { ...store } : Object.fromEntries((Array.isArray(k) ? k : [k]).filter((x) => x in store).map((x) => [x, store[x]]));
 globalThis.chrome = {
   cookies: { get: async () => ({ value: "fake-login" }) }, runtime: { onMessage: { addListener() {} } },
-  storage: { local: { get: async (k) => pick(k), set: async (o) => { if (full) throw new Error("full"); Object.assign(store, o); }, remove: async (k) => { delete store[k]; } } },
+  storage: { local: { get: async (k) => pick(k), set: async (o) => { if (full) throw new Error("full"); Object.assign(store, o); }, remove: async (k) => { for (const x of [k].flat()) delete store[x]; } } },
 };
 const load = async (f) => { const b = await esbuild.build({ entryPoints: [f], bundle: true, format: "esm", write: false }); return import("data:text/javascript;base64," + Buffer.from(b.outputFiles[0].text).toString("base64")); };
 const P = await load("src/shared/payOnce.ts"), E = await load("src/background/mcpEconomy.ts");
@@ -31,8 +31,10 @@ test("a confirm left open for long: its old ownership read says nothing about a 
   assert.deepEqual(await pay(bought, { readAt: Date.now() - 12 * MIN }), ["unknown", 0]);
   assert.deepEqual(await pay(bought), ["bought", 1], "a fresh read may be believed");
 });
-test("a clear answer blocks nothing", async () => {
-  for (const a of [bought, refused]) { await pay(a); assert.equal(await P.sentAt(1, "Asset:5"), null); }
+test("a clear refusal blocks nothing; a finished purchase counts as owned for 10 minutes", async () => {
+  await pay(refused); assert.equal(await P.lastPaid(1, "Asset:5"), null);
+  assert.deepEqual(await pay(bought), ["bought", 1]); assert.deepEqual(await pay(bought), ["refused", 0]);
+  assert.deepEqual(await pay(bought, { readAt: Date.now() + 10 * MIN }), ["bought", 1]);
 });
 test("two tabs at once send one request; a start that can't be saved sends none", async () => {
   const r = await Promise.all([pay(lost), pay(lost)]);

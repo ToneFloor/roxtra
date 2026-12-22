@@ -22,7 +22,7 @@ import { errMsg, planLook, runSteps } from "../shared/avatarwear";
 import { getOutfitFull } from "../shared/outfitApi";
 import * as Q from "../shared/quickbuy";
 import * as C from "../shared/copyOutfit";
-import { OWNED_UNREAD, payOnce, sentAt, settled, STILL_UNCLEAR } from "../shared/payOnce";
+import { lastPaid, OWNED_UNREAD, payOnce, settled, whyNot } from "../shared/payOnce";
 
 const CSS = `
 .rx-co-ov{position:fixed;inset:0;z-index:100001;display:flex;align-items:flex-start;justify-content:center;padding:6vh 12px 0;background:var(--rx-scrim);animation:rx-fade-in var(--rx-dur-2) var(--rx-ease) both}
@@ -137,9 +137,10 @@ async function getTarget(uid: number, outfitId: number | null): Promise<Target> 
 
 /** Adds the line's key to `unclear` when its last payment had no clear answer and this read doesn't settle it. */
 async function isOwned(viewer: number, kind: Q.Kind, id: number, unclear: Set<string>): Promise<boolean | null> {
-  const key = C.lineKey(kind, id), sent = await sentAt(viewer, key), readAt = Date.now();
-  const v = await rbx<unknown>(Q.ownedUrl(viewer, kind, id), { ttl: 60_000, fresh: sent !== null, private: true, retry429: false }).catch(() => null);
-  if (sent !== null && v !== true && (v !== false || !settled(sent, readAt))) unclear.add(key);
+  const key = C.lineKey(kind, id), last = await lastPaid(viewer, key), readAt = Date.now();
+  const v = await rbx<unknown>(Q.ownedUrl(viewer, kind, id), { ttl: 60_000, fresh: last !== null, private: true, retry429: false }).catch(() => null);
+  if (last?.done && !settled(last, readAt)) return true; // bought a moment ago: Roblox can still answer "not owned"
+  if (last && !last.done && v !== true && (v !== false || !settled(last, readAt))) unclear.add(key);
   return typeof v === "boolean" ? v : null;
 }
 
@@ -420,14 +421,14 @@ async function buyFlow(st: State, prog: HTMLElement, err: HTMLElement, thenWear:
 
 /** Fresh re-read of one line right before it is bought: details + ownership (+ the cheapest reseller for a ticked Limited). */
 async function quote(viewer: number, l: C.BuyLine, readAt: number): Promise<C.Quote> {
-  const [det, owned, sent] = await Promise.all([
+  const [det, owned, last] = await Promise.all([
     rbx<unknown>(Q.detailsUrl(l.kind, l.id), { ttl: 0, fresh: true, retry429: false }),
     rbx<unknown>(Q.ownedUrl(viewer, l.kind, l.id), { ttl: 0, fresh: true, retry429: false }).catch(() => null),
-    sentAt(viewer, l.key),
+    lastPaid(viewer, l.key),
   ]);
   if (owned === true) return { ok: false, owned: true, message: "" };
   if (owned !== false) return { ok: false, message: OWNED_UNREAD };
-  if (!settled(sent, readAt)) return { ok: false, unclear: true, message: STILL_UNCLEAR };
+  if (last && !settled(last, readAt)) return { ok: false, owned: last.done, unclear: !last.done, message: whyNot(last) };
   if (!l.resale) {
     const r = l.kind === "Bundle" ? Q.offerFromBundle(det) : Q.offerFromAsset(det);
     if (!r.ok) return { ok: false, message: r.reason === "limited" ? "It is a Limited now. Nothing was bought." : r.reason === "offsale" ? "It went off sale. Nothing was bought." : r.reason === "experiences" ? "It is only sold inside experiences. Nothing was bought." : "Roblox did not return its price. Nothing was bought." };

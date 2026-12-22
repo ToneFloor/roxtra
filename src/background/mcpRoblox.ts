@@ -221,7 +221,7 @@ export async function takeFile(d: unknown): Promise<StagedFile | Failure> {
 
 // Long jobs (uploads, publishes, bundles): a record per job so status checks, retries and dedupe survive the call.
 // Never put a twoStepCode, cookie or key secret in a job.
-export type Job = { id: string; kind: string; at: number; state: string; creator?: string; fileHash?: string; quote?: unknown; token?: string; ids?: Obj };
+export type Job = { id: string; kind: string; at: number; /** when a spend was last sent; `at` stays the first try, which the re-reads compare with */ sent?: number; state: string; creator?: string; fileHash?: string; quote?: unknown; token?: string; ids?: Obj };
 const JOBS_KEY = "mcp.jobs", JOB_TTL = 7 * 86_400_000, JOB_MAX = 200;
 async function readJobs(): Promise<Record<string, Job>> {
   const v = (await chrome.storage.local.get(JOBS_KEY))?.[JOBS_KEY];
@@ -272,7 +272,7 @@ export const byStatus = (r: RbxResponse): Verdict => r.ok ? "done" : r.status >=
 export async function spend(s: Spend, p: Obj, post: (token: string) => Promise<RbxResponse>, verdict: (r: RbxResponse) => Verdict = byStatus): Promise<{ ok: true; r: RbxResponse; jobId: string; pending: boolean } | Failure> {
   const open = await openSpend(s);
   if (open && p.force !== true) return unresolved(s, open.id);
-  const job = await saveJob({ ...(open ? { id: open.id } : {}), kind: s.kind, creator: `user:${s.uid}`, state: "sending", token: open?.token ?? crypto.randomUUID(), quote: s.quote, ids: { ...s.ids, target: s.target } });
+  const job = await saveJob({ ...(open ? { id: open.id } : {}), kind: s.kind, creator: `user:${s.uid}`, state: "sending", sent: Date.now(), token: open?.token ?? crypto.randomUUID(), quote: s.quote, ids: { ...s.ids, target: s.target } });
   // A refused or unsent resend says nothing about the first try: that one stays open.
   const end = (state: string) => saveJob({ ...job, state: state === "failed" && open ? "unknown" : state });
   let r: RbxResponse;

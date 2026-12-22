@@ -50,7 +50,7 @@ try {
   for (let i = 0; i < 50 && !ctx.pages().some((x) => x.url().includes("options.html")); i++) await new Promise((ok) => setTimeout(ok, 100)); // the install page takes over an empty tab
   const forget = async () => { S.sent = []; S.owned.clear(); S.lose.clear(); S.ownedAnswer = null; await sw.evaluate(async () => { const all = await chrome.storage.local.get(null); await chrome.storage.local.remove(Object.keys(all).filter((k) => k.startsWith("rx.pay."))); }); };
   /** As if the unclear payment was sent 11 minutes earlier. */
-  const later = () => sw.evaluate(async () => { const all = await chrome.storage.local.get(null); await chrome.storage.local.set(Object.fromEntries(Object.entries(all).filter(([k]) => k.startsWith("rx.pay.")).map(([k, at]) => [k, at - 11 * 60_000]))); });
+  const later = () => sw.evaluate(async () => { const all = await chrome.storage.local.get(null); await chrome.storage.local.set(Object.fromEntries(Object.entries(all).filter(([k]) => k.startsWith("rx.pay.")).map(([k, v]) => [k, typeof v === "number" ? v - 11 * 60_000 : { done: v.done - 11 * 60_000 }]))); });
   const tab = async () => {
     const page = await ctx.newPage();
     await page.addInitScript((uid) => {
@@ -125,6 +125,15 @@ try {
     check(`${name}: later, clearly not owned: offered again`, o === "Asset:1002,Asset:1003", o);
     S.sent = []; await buy(page);
     check(`${name}: and then bought once`, S.sent.join() === [SHIRT, PANTS].join(), S.sent.join());
+  }
+  if (part("read")) { // a finished purchase, while Roblox's ownership answer is still behind
+    await forget(); await load(page);
+    const second = await tab(); await load(second);
+    await buy(page); const sent = S.sent.length; S.owned.clear();
+    await buy(second);
+    check("bought in one tab: a second tab that still lists it sends nothing, and says why", sent === 2 && S.sent.length === 2 && /You bought this a moment ago/.test(await second.textContent("[data-rx=co-progress]")), `${sent} then ${S.sent.length}`);
+    await second.close(); await load(page);
+    check("bought: after a reload the window counts it as owned", await offered(page) === "nothing" && /You own it/.test(await said(page, 1002)), await said(page, 1002));
   }
   if (part("read")) { // a refusal is a clear answer: no block
     await forget(); await load(page);

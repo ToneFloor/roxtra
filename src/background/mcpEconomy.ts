@@ -7,7 +7,7 @@ import {
   type Failure, type RbxInit, type RbxResponse, type RpcResult, type Spend, type Verdict,
 } from "./mcpRoblox";
 import { readActions } from "./mcpLog";
-import { sentAt, settled } from "../shared/payOnce";
+import { pagePaid, settled, whyNot } from "../shared/payOnce";
 import { detailsUrl, offerFromAsset, offerFromBundle, ownedUrl, purchaseRequest, readOutcome, type Offer } from "../shared/quickbuy";
 import { cheapestListing, resaleRequest } from "../shared/copyOutfit";
 import { normalise, normaliseAll, dayKey, type RawTx } from "../shared/transactions";
@@ -407,9 +407,15 @@ async function buyItem(p: Obj, f: F): Promise<RpcResult> {
   const quote = { name: offer.name, price: offer.price, sellerId: offer.sellerId, sellerType: offer.sellerType };
   if (p.dryRun === true) { const q = purchaseRequest(offer, uid, crypto.randomUUID()); return dry("POST", q.url, q.body, { quote }); }
   if (owned.data !== false) return fail("owned_unknown", "Could not read whether you already own this. Nothing was bought.");
-  if (p.force !== true && !settled(await sentAt(uid, s.target), readAt))
-    return fail("unknown_outcome", `A purchase of this from the Roblox page had no clear answer, so it may still go through. Nothing was bought. Check first: ${s.check} Repeat with force:true only if it did not go through.`);
-  const x = await spend({ ...s, quote: offer.price }, p, (token) => { const q = purchaseRequest(offer, uid, token); return rbxRequest(q.url, { method: "POST", body: q.body, ...ts }, f); }, purchase);
+  let page: Awaited<ReturnType<typeof pagePaid>> = null;
+  const x = await spend({ ...s, quote: offer.price }, p, async (token) => {
+    // The job is saved now; a page saves its key and then looks at the jobs, so at least one of the two sees the other. force: only a newer one counts.
+    const last = await pagePaid(uid, s.target);
+    if (last && (p.force === true ? last.at > readAt : !settled(last, readAt))) { page = last; throw Object.assign(new Error("not sent"), { name: "NotSentError" }); }
+    const q = purchaseRequest(offer, uid, token);
+    return rbxRequest(q.url, { method: "POST", body: q.body, ...ts }, f);
+  }, purchase);
+  if (page) return fail("unknown_outcome", `${whyNot(page)} It was paid for from a Roblox page. Check first: ${s.check} Repeat with force:true only if it did not go through.`);
   return x.ok ? ok({ ...boughtOr(x.pending), ...quote }) : x;
 }
 

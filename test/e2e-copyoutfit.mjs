@@ -109,7 +109,9 @@ try {
     const add = () => { if (!document.head) return false; const m = document.createElement("meta"); m.name = "user-data"; m.setAttribute("data-userid", "10"); m.setAttribute("data-name", "viewer"); document.head.append(m); return true; };
     if (!add()) { const o = new MutationObserver(() => { if (add()) o.disconnect(); }); o.observe(document, { childList: true, subtree: true }); }
   });
-  const goProfile = async () => { await page.goto("https://www.roblox.com/users/42/profile", { waitUntil: "domcontentloaded" }); await page.waitForSelector("#rx-wear [data-rx=copy-outfit]", { timeout: 15000 }); await chat(page); };
+  // reset() makes the bought items "not owned" again: forget the finished purchases too (an unclear one stays)
+  const forgetBought = () => sw.evaluate(async () => { const all = await chrome.storage.local.get(null); await chrome.storage.local.remove(Object.keys(all).filter((k) => k.startsWith("rx.pay.") && all[k].done)); });
+  const goProfile = async () => { await forgetBought(); await page.goto("https://www.roblox.com/users/42/profile", { waitUntil: "domcontentloaded" }); await page.waitForSelector("#rx-wear [data-rx=copy-outfit]", { timeout: 15000 }); await chat(page); };
   const openPanel = async () => { await page.click("#rx-wear [data-rx=copy-outfit]"); await page.waitForSelector("[data-rx=copy-outfit] [data-rx=co-totals]", { timeout: 15000 }); await page.waitForTimeout(300); };
   const closePanel = async () => { await page.keyboard.press("Escape"); await page.waitForFunction(() => !document.querySelector(".rx-co-ov"), null, { timeout: 3000 }).catch(() => {}); };
   const totals = () => page.$eval("[data-rx=co-totals]", (d) => d.innerText.replace(/\s+/g, " "));

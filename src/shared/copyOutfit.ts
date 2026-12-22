@@ -219,7 +219,7 @@ export async function runPurchases(plan: BuyLine[], expectedViewer: number, d: R
       if (await d.viewer() !== expectedViewer) { stop("failed", "Your Roblox account changed. Nothing was bought."); break; }
       q = await d.quote(l);
     } catch { stop("failed", "Could not re-read this item. Nothing was bought."); break; }
-    if (q.ok ? q.owned : q.owned === true) { res.skipped.push(l.key); d.progress(l.key, "skipped", "You own it already"); continue; }
+    if (q.ok ? q.owned : q.owned === true) { res.skipped.push(l.key); d.progress(l.key, "skipped", (!q.ok && q.message) || "You own it already"); continue; }
     if (!q.ok) { stop(q.unclear ? "unknown" : "failed", q.message); break; }
     if (q.price !== l.expected) { stop("failed", `The price changed from ${R$(l.expected)} to ${R$(q.price)}. Nothing was bought.`); break; }
     const bal = await d.balance().catch(() => null);
@@ -232,7 +232,7 @@ export async function runPurchases(plan: BuyLine[], expectedViewer: number, d: R
     let out: Outcome;
     try { const r = await d.send(req, l); out = "kind" in r ? r : readOutcome(r.status, r.body); } catch { out = readOutcome(0, null); }
     if (out.kind === "bought") { res.bought.push(l.key); d.progress(l.key, "bought", out.pending ? "Bought (Roblox is finishing it)" : `Bought for ${R$(q.price)}`); continue; }
-    if (out.kind === "refused" && out.owned) { res.skipped.push(l.key); d.progress(l.key, "skipped", "You own it already"); continue; }
+    if (out.kind === "refused" && out.owned) { res.skipped.push(l.key); d.progress(l.key, "skipped", out.code === "Paid" ? out.message : "You own it already"); continue; }
     stop(out.kind === "unknown" ? "unknown" : "failed", out.message);
     break;
   }

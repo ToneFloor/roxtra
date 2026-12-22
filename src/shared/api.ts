@@ -69,6 +69,7 @@ async function doFetch(url: string, o: Opts, body: string | undefined): Promise<
       if (unsafe && S.csrf.token) headers["x-csrf-token"] = S.csrf.token; // unsafe implies trusted (checked above)
       res = await fetch(url, {
         method: o.method ?? "GET", credentials: trusted ? "include" : "omit", headers, body,
+        cache: o.fresh ? "no-store" : "default", // fresh: not from the browser's own cache either
         signal: AbortSignal.timeout(15_000), // a hung request must not hold one of the 4 slots forever
       });
     } finally {
@@ -83,7 +84,7 @@ async function doFetch(url: string, o: Opts, body: string | undefined): Promise<
     if (trusted && res.status === 403 && res.headers.get("x-csrf-token")) {
       S.csrf.token = res.headers.get("x-csrf-token")!; // refresh token (for every bundle) and retry
       const v = metaUid(); if (v) csrfSave(v, S.csrf.token);
-      continue;
+      if (attempt < 3) continue; // the fourth 403 is the answer: nothing was done
     }
     if (res.status === 429) {
       const ra = Number(res.headers.get("retry-after") || res.headers.get("x-ratelimit-reset"));
