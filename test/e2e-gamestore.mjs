@@ -52,6 +52,8 @@ const tools = (p) => p.locator("#rx-store .tools button").allInnerTexts();
 /** What a menu offers. */
 const offers = async (p, label) => { await part(p, PASSES).getByRole("button", { name: label }).click(); await p.getByRole("option").first().waitFor(); const all = await p.getByRole("option").allInnerTexts(); await p.keyboard.press("Escape"); await p.getByRole("option").first().waitFor({ state: "detached" }); return all.map((x) => x.trim()); };
 
+/** A click that comes before Roblox's own tab script is ready is lost: click until its Store pane is the open one. */
+const openStore = async (p) => { for (let i = 0; i < 15; i++) { await p.click("#tab-store a"); if (await p.waitForSelector("#store.active", { timeout: 2000 }).catch(() => null)) return; } throw Error("Roblox's Store tab did not open"); };
 try {
   // ───────────── Part A: real public page, logged out ─────────────
   await setSettings({ "plus.showFor": "member" });
@@ -65,7 +67,7 @@ try {
   // the old separate tab must NOT be added when Roblox has its own Store tab (they looked duplicated)
   check("no separate Store tools tab next to Roblox's Store tab", (await a.locator("#tab-rx-store").count()) === 0 && (await a.locator("#rx-store").count()) === 0, await a.$eval("#horizontal-tabs", (e) => e.textContent.replace(/\s+/g, " ").trim()));
   check("nothing requested before the Store tab is opened", apiCalls.length === 0, apiCalls.join(" "));
-  await a.click("#tab-store a");
+  await openStore(a);
   await part(a, PASSES).getByRole("listitem").first().waitFor({ timeout: 30000 });
   check("toolbar sits at the top of Roblox's Store pane", await a.$eval("#rx-store", (e) => e.parentElement?.id === "store" && e.parentElement.firstElementChild === e));
   const passCalls = apiCalls.filter((u) => /game-passes/.test(u));
@@ -172,7 +174,7 @@ try {
   await b.goto(GAME, { waitUntil: "domcontentloaded" });
   await b.addStyleTag({ content: "#navigation-container{display:none!important}" });
   await b.waitForSelector("#tab-store", { timeout: 30000 });
-  await b.click("#tab-store a");
+  await openStore(b);
   await part(b, PASSES).getByRole("listitem").first().waitFor({ timeout: 30000 });
   await choose(b, "Sale filter", "All");
   const all = await cards(b), by = Object.fromEntries(all.map((c) => [c.n, c]));

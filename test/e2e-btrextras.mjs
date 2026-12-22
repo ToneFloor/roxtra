@@ -123,8 +123,10 @@ await part("owned, stock and Hide owned on the catalog", async (pb) => {
   const LIST = "https://catalog.roblox.com/v1/catalog/items/details";
   await pb.route(LIST, (r) => r.request().method() === "OPTIONS" ? r.fulfill({ status: 204, headers: cors }) : json(r, { data: (r.request().postDataJSON()?.items ?? []).map((i) => ({ id: i.id, itemType: i.itemType })) }));
   const tidy = () => pb.addStyleTag({ content: "#header,#navigation-container,#left-navigation-container,.left-nav,.foundation-web-dialog-overlay{visibility:hidden!important}" }); // Roblox's login dialog and the stand-in sidebar cover the cards and Hide owned
+  // the catalog is Roblox's live page, and now and then it never answers: ask once more
+  const again = (load) => load().catch((e) => { if (e.name !== "TimeoutError") throw e; console.log("  (no answer from Roblox, asked again)"); return load(); });
   await step("owned ticks", async () => {
-  await go(pb, "/catalog?Category=11&Subcategory=19");
+  await again(() => go(pb, "/catalog?Category=11&Subcategory=19"));
   await clear(pb);
   await pb.waitForSelector(".rx-own", { timeout: 25000 }).catch(() => {});
   await pb.waitForTimeout(2500);
@@ -138,12 +140,12 @@ await part("owned, stock and Hide owned on the catalog", async (pb) => {
   });
   await step("after a reload", async () => {
   const before = [...askedIds];
-  await pb.reload({ waitUntil: "domcontentloaded" });
+  await again(() => pb.reload({ waitUntil: "domcontentloaded" }));
   await pb.waitForSelector(".rx-own", { timeout: 25000 }).catch(() => {});
   await pb.waitForTimeout(2000);
   // Roblox may list other items now, and the one that was being asked at the reload has no answer yet
-  const again = askedIds.slice(before.length).filter((id) => before.includes(id));
-  check("reload: answers come from the tab cache (no new is-owned calls for the same cards)", before.length > 1 && again.length <= 1 && (await pb.locator(".rx-own").count()) > 0, `${again.length} of ${before.length} asked again`);
+  const twice = askedIds.slice(before.length).filter((id) => before.includes(id));
+  check("reload: answers come from the tab cache (no new is-owned calls for the same cards)", before.length > 1 && twice.length <= 1 && (await pb.locator(".rx-own").count()) > 0, `${twice.length} of ${before.length} asked again`);
   });
   await step("stock and Hide owned", async () => {
   // "12 left" and "Hide owned": the mocked batch answers owned (even ids) and a stock for limited items (ids divisible by 4)
@@ -152,7 +154,7 @@ await part("owned, stock and Hide owned on the catalog", async (pb) => {
     const items = JSON.parse(r.request().postData() ?? "{}").items ?? [];
     return json(r, { data: items.map((i) => ({ id: i.id, itemType: i.itemType, owned: i.id % 2 === 0, ...(i.id % 4 === 0 ? { itemRestrictions: ["Collectible"], unitsAvailableForConsumption: 12, totalQuantity: 500 } : {}) })) });
   });
-  await pb.reload({ waitUntil: "domcontentloaded" });
+  await again(() => pb.reload({ waitUntil: "domcontentloaded" }));
   await pb.waitForSelector(".rx-left", { timeout: 25000 }).catch(() => {});
   const lefts = (await cards(pb)).filter((c) => c.left !== null).map((c) => [c.id, c.left]);
   check('"12 left" only on limited cards that report a stock', lefts.length > 0 && lefts.every(([id, t]) => id % 4 === 0 && t === "12 left"), JSON.stringify(lefts.slice(0, 3)));
@@ -162,7 +164,7 @@ await part("owned, stock and Hide owned on the catalog", async (pb) => {
   await tidy(); await press(pb, hide);
   await soon(async () => await ticked() === 0, 5000); const shownAfter = await ticked(); // they fade out
   check("pressing Hide owned hides every card with the Owned tick, others stay", shownBefore > 0 && shownAfter === 0 && (await cards(pb)).some((c) => c.shown), `${shownBefore} -> ${shownAfter}`);
-  await pb.reload({ waitUntil: "domcontentloaded" });
+  await again(() => pb.reload({ waitUntil: "domcontentloaded" }));
   await pb.waitForSelector("#rx-hide-owned", { timeout: 25000 });
   check("the choice is remembered after a reload", (await pb.locator("#rx-hide-owned").getAttribute("aria-pressed")) === "true");
   // after a reload the ticks come back a moment later (the answers are asked again, they are hidden while the switch is on): wait for them, then press
