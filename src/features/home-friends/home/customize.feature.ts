@@ -6,7 +6,7 @@ export const feature: Feature = { on: { all: ["layout.editor", "home.customizeBu
 
 // A plain button in the page: the kit would cost 65 KB for one button at page start. Same tokens, same sizes, same feedback.
 const CSS = `
-#HomeContainer div:has(>h1+#rx-hl-btn){display:flex;align-items:center;gap:4px;&>h1{min-width:0}&::before,&::after{content:none}}
+[data-rx-hh]{display:flex;align-items:center;gap:4px}[data-rx-hh]>h1{min-width:0}[data-rx-hh]::before,[data-rx-hh]::after{content:none}
 #rx-hl-bar{margin:0 0 8px -12px}
 #rx-hl-btn{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:var(--rx-r2,8px);cursor:pointer;white-space:nowrap;
 font:600 13px/1 var(--rx-font,inherit);color:var(--rx-text-muted,inherit);transition:background-color .12s,color .12s,scale .12s}
@@ -25,6 +25,9 @@ export const start: Start = (ctx) => {
   // only when the heading is alone in its row and outside the sections: nothing of Roblox's is rearranged
   const title = document.querySelector("#HomeContainer h1"), row = title?.parentElement;
   if (title && row && row.children.length === 1 && !row.closest(".game-home-page-container")) {
-    ctx.place(button, { at: "#HomeContainer h1", where: "after" }); // the row's look hangs on the button, not on a mark: Roblox draws this row again
+    // a mark and no :has(): that froze a Home with 300 tiles once. Set again with the button, because Roblox draws this row again
+    const mark = () => { const h1 = document.querySelector("#HomeContainer h1"); h1?.parentElement?.setAttribute("data-rx-hh", ""); return h1; };
+    ctx.undo(() => { for (const el of document.querySelectorAll("[data-rx-hh]")) el.removeAttribute("data-rx-hh"); });
+    ctx.place(button, { at: mark, where: "after" });
   } else ctx.place(h("div", { id: "rx-hl-bar" }, button), { at: "#HomeContainer .game-home-page-container", where: "before" });
 };
