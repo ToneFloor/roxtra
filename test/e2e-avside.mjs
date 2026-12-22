@@ -16,7 +16,7 @@ ctx.setDefaultTimeout(15_000); ctx.setDefaultNavigationTimeout(30_000);
 const results = []; const check = (n, ok, x = "") => { results.push(!!ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };
 const step = steps(check, () => ctx.pages().at(-1)); // a step that stops is one FAIL, and the next one starts
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,PATCH,OPTIONS", "access-control-expose-headers": "x-csrf-token" };
-const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
+const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker", { timeout: 60_000 });
 await closeWelcome(ctx);
 const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);
 

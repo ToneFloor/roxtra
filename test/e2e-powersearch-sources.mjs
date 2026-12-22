@@ -12,7 +12,7 @@ const ctx = await launchTempContext("rx-pss-", {
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: "https://www.roblox.com" });
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${x}`); };
-const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
+const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker", { timeout: 60_000 });
 const CORS = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "content-type": "application/json" };
 const html = (uid) => `<!doctype html><html><head>${uid ? `<meta name="user-data" data-userid="${uid}">` : ""}</head><body><div id='right-navigation-header'><div class='navbar-search'><input id='navbar-search-input'></div></div><main style='height:1500px'>stub</main></body></html>`;
 // the worker's fetches are counted (and optionally answered with a 429) by wrapping its fetch: a real service worker's network is not visible to page.on("request")

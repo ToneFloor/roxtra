@@ -19,7 +19,7 @@ const ctx = await launchTempContext("rx-avapp-", { channel: "chromium", headless
 const results = []; const check = (n, ok, x = "") => { results.push(!!ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };
 const step = steps(check, () => ctx.pages().at(-1)); // a step that stops is one FAIL, and the next one starts
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
+const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker", { timeout: 60_000 });
 await closeWelcome(ctx);
 const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);
 

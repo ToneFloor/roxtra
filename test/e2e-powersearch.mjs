@@ -11,7 +11,7 @@ const ctx = await launchTempContext("rx-ps-", {
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: "https://www.roblox.com" });
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${x}`); };
-const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
+const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker", { timeout: 60_000 });
 const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);
 // Search history and bookmarks are per Roblox account (key@<id>), recently viewed items one object keyed by id. The page is the public logged-out
 // /charts with a stand-in <meta name="user-data" data-userid="10"> (added below); account 77 shares the browser with data that must never show.

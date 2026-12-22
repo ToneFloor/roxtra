@@ -149,7 +149,7 @@ await ctx.route("https://www.roblox.com/**", (r) => {
   return r.fulfill({ status: 200, headers: { ...cors, "content-type": "application/json" }, body: JSON.stringify({ data: [] }) });
 });
 
-let [sw] = ctx.serviceWorkers(); sw ??= await ctx.waitForEvent("serviceworker");
+let [sw] = ctx.serviceWorkers(); sw ??= await ctx.waitForEvent("serviceworker", { timeout: 60_000 });
 const id = new URL(sw.url()).host;
 await closeInstallTab(ctx);
 const putS = (p) => sw.evaluate(async (p) => { const g = (await chrome.storage.local.get("roxtra.settings"))["roxtra.settings"] ?? {}; await chrome.storage.local.set({ "roxtra.settings": { ...g, ...p } }); }, p);

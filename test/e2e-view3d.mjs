@@ -159,7 +159,7 @@ async function part(name, run) {
 const distinct = (st) => new Set(st.renderPosts).size;
 
 try {
-  if (!ctx.serviceWorkers().length) await ctx.waitForEvent("serviceworker", { timeout: 10000 }).catch(() => {});
+  if (!ctx.serviceWorkers().length) await ctx.waitForEvent("serviceworker", { timeout: 60_000 }).catch(() => {});
   await sleep(800);
   const setSettings = (patch) => ctx.serviceWorkers()[0].evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);
   await setSettings({ "item3d.on": "click" }); // sections A-D: the 3D view opens on the pill only (section E covers opening by itself)

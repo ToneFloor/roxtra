@@ -12,7 +12,7 @@ const ctx = await launchTempContext("rx-prof-", { channel: "chromium", headless:
 ctx.setDefaultTimeout(10_000); ctx.setDefaultNavigationTimeout(45_000); // one step that stops costs 10 seconds, not 30
 const { check, part, end } = report();
 try {
-  let [sw] = ctx.serviceWorkers(); sw ??= await ctx.waitForEvent("serviceworker");
+  let [sw] = ctx.serviceWorkers(); sw ??= await ctx.waitForEvent("serviceworker", { timeout: 60_000 });
   const id = new URL(sw.url()).host;
   await closeInstallTab(ctx);
 

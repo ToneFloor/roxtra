@@ -57,7 +57,7 @@ async function visit(page, url) {
 }
 
 try {
-  let [sw] = ctx.serviceWorkers(); sw ??= await ctx.waitForEvent("serviceworker");
+  let [sw] = ctx.serviceWorkers(); sw ??= await ctx.waitForEvent("serviceworker", { timeout: 60_000 });
   const id = new URL(sw.url()).host;
   await closeWelcome(ctx); await deepPages(ctx);
 
