@@ -657,7 +657,7 @@ Old, same way with `node test/e2e-<name>.mjs`. All 12 fit the new pages now, `no
 - `trades/opened.shared.ts`: the open trade or the one being made. Used by the warning (`confirm.feature.ts`) and the proof (`proof.feature.ts`, `proofPicture.ts`).
 - `trades/peek.ts`: the hover card. `hover.feature.ts` opens it on Roblox's rows, `insights.ts` on its own.
 - `transfer/`: limits, the two sections' reads, the send flow and its window. `page/plusPage.feature.ts` draws the Plus page.
-- `page/funds*`: the top-bar button and its panel.
+- `page/funds*`: the button in the shared top-bar group (look's `topBarButton`) and its panel.
 
 ### Next to what was there
 
@@ -671,7 +671,12 @@ Old, same way with `node test/e2e-<name>.mjs`. All 12 fit the new pages now, `no
 - One unclear transfer blocks every other one of that account, in any tab and after a reload. The record is the payment gate's.
 - Order: settle an old one, look at account, balance and limit, ask, compare the typed amount, look again, Roblox's first step, then the one request that sends.
 - Only a clear yes is "sent" and only a clear no is "not sent". A security check is refused.
-- Roblox's history settles an unclear one: the same amount since then counts as sent. Not there after 15 minutes: it never happened. An unreadable history settles nothing.
+- Roblox's history settles an unclear one, and only by the transfer's own id, which the record keeps. The same amount proves nothing. Neither does time: without that id it stays in the way, however old it is.
+- The way out is the user's: after 15 minutes, and with a history read completely, the window offers "It was not sent". Its confirm names who, how much and when. Nothing is freed without that yes, and the yes sends nothing.
+- Not known: nobody made a real transfer, so the history may use another id than Roblox's first step gives. Then it asks the user more often. It never pays twice by itself.
+- A 200 with `success: false` or a list of errors is unclear, not sent. With a named reason it is a clear no. An amount over the limit per transfer, per 24 hours or per 30 days is refused before the question. Limits that can't be read don't stop it: Roblox has its own.
+- After the last request it says "Nothing was sent" only on a clear no, or when the request never left the browser.
+- Streamer mode hides the balance in the window, and which earlier transfer is unclear. The amounts and names in both questions stay readable, because the user must see what they agree to.
 
 ### Fixes against RoValra
 
@@ -681,7 +686,7 @@ Old, same way with `node test/e2e-<name>.mjs`. All 12 fit the new pages now, `no
 
 ### Changes in other areas
 
-- `catalog-buying/buy`: a page kind `transfer`, and `Gate.disproven` for a payment that Roblox's history does not have.
+- `catalog-buying/buy`: a page kind `transfer`, and `Gate.disproven` for a payment that never went, `Payment.transfer`, Roblox's id for a transfer.
 - `communities/public.ts`: `communityApi`, so the funds use the same cached requests as the community pages.
 - `ui/tooltip.ts`: a tip can hold elements, and `card` draws it as a panel.
 

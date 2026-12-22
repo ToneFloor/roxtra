@@ -182,7 +182,7 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Top-bar Robux balance with more digits when Roblox rounds it ("1.23M" instead of "1M+"; one, two or three decimals, the full number, or Roblox's default). Two decimals by default; tested with stand-in pages, needs a check on a real signed-in top bar
 - ✅ Roblox Plus prices and discount (auto or manual tier)
 - ✅ On the Plus page (on by default): what Plus saved you, and how many Robux you can still send in 24 hours and in 30 days. A number Roblox doesn't give is "unknown"
-- ✅ Send Robux from a profile (off by default): a whole amount you type, always a confirm, sent once. A transfer without a clear answer blocks the next one until Roblox's own history settles it. When Roblox wants a security check it stops and says so. Tested with stand-in answers; needs a check on real Roblox
+- ✅ Send Robux from a profile (off by default): a whole amount you type, always a confirm, sent once. A transfer without a clear answer blocks the next one until Roblox's own history shows it, or until you looked and confirm that it was not sent. When Roblox wants a security check it stops and says so. Tested with stand-in answers; needs a check on real Roblox
 - ✅ Community funds in the top bar (off by default): the Robux of the communities you own, or of the IDs you list; its panel has each community and what is pending
 - ✅ Text style of the worth in Robux tips: bold, italic or plain
 - ✅ Spending panel on Transactions: chart, filters, CSV download, private-server subscriptions, and an estimate of your pending Robux

@@ -17,7 +17,7 @@ const ledger: Ledger = {
   lease: (uid, id, on) => tell(lease, { uid, id, on }),
 };
 const text = (v: unknown): string | null => (typeof v === "string" ? v : null);
-export const paymentOf = (j: Job): Payment => ({ id: j.id, kind: j.kind, target: String(j.ids?.["target"] ?? ""), name: text(j.ids?.["name"]), price: typeof j.quote === "number" ? j.quote : null, at: j.at });
+export const paymentOf = (j: Job): Payment => ({ id: j.id, kind: j.kind, target: String(j.ids?.["target"] ?? ""), name: text(j.ids?.["name"]), price: typeof j.quote === "number" ? j.quote : null, at: j.at, ...(typeof j.ids?.["transfer"] === "string" ? { transfer: j.ids["transfer"] } : {}) });
 
 /** The core's three endings as Roblox's status and body, which outcome.ts reads. */
 export function answerOf(r: Sent<unknown>): { status: number; body: unknown } {
