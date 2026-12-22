@@ -8,7 +8,7 @@ const open = async (b, id) => { const page = await b.page(`/catalog/${id}/x`, it
 await run("value card", { settings: { "item3d.enabled": false } }, async (b, check) => {
   const { page, box } = await open(b, 1), text = async () => (await box.evaluate((e) => [...(e.shadowRoot?.children ?? [])].map((x) => x.innerText ?? "").join(" "))).replace(/\s+/g, " ");
   await until(page, "the value", async () => /R\$ 1\.5K/.test(await text())); check("value, cheapest copy, resellers, demand", /R\$ 900/.test(await text()) && /2 resellers/.test(await text()) && /High/.test(await text()), await text());
-  const line = () => box.locator("svg path").first().getAttribute("d"), was = await line(); await box.getByRole("radio", { name: "30 days" }).or(box.getByRole("button", { name: "30 days" })).first().click(); await until(page, "another period", async () => await line() !== was); check("30 days draws another line", true);
+  const line = () => box.locator("svg path[fill=none]").first().getAttribute("d"), was = await line(); await box.getByRole("radio", { name: "30 days" }).or(box.getByRole("button", { name: "30 days" })).first().click(); await until(page, "another period", async () => await line() !== was); check("30 days draws another line", true);
   await box.getByRole("slider").focus(); await page.keyboard.press("ArrowLeft"); check("the keyboard reads a day", /R\$/.test(await box.getByRole("slider").getAttribute("aria-valuetext") ?? "")); await page.close();
 });
 await run("value card without Rolimons", { settings: { "item3d.enabled": false }, rolimons: false }, async (b, check) => {

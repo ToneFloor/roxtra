@@ -26,8 +26,10 @@ export type Resale = { rap: number | null; prices: Point[]; volumes: Point[]; ol
 export function parseResale(json: unknown): Omit<Resale, "old"> {
   const o = json as { recentAveragePrice?: unknown; priceDataPoints?: unknown; volumeDataPoints?: unknown } | null;
   if (!o || typeof o !== "object") throw new Error("not a sales history");
-  const points = (v: unknown): Point[] => (Array.isArray(v) ? v.slice(0, 5000) : []).flatMap((p: Partial<Point> | null) => (typeof p?.value === "number" && Number.isFinite(p.value) && p.value >= 0 && typeof p.date === "string" && !isNaN(Date.parse(p.date)) ? [{ value: p.value, date: p.date }] : []))
-    .sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
+  const points = (v: unknown): Point[] => (Array.isArray(v) ? v.slice(0, 5000) : []).flatMap((p: Partial<Point> | null) => {
+    const at = typeof p?.date === "string" ? Date.parse(p.date) : NaN; // read once: sorting would read each date again and again
+    return typeof p?.value === "number" && Number.isFinite(p.value) && p.value >= 0 && !isNaN(at) ? [{ at, p: { value: p.value, date: p.date! } }] : [];
+  }).sort((a, b) => a.at - b.at).map((x) => x.p);
   const rap = o.recentAveragePrice;
   return { rap: typeof rap === "number" && rap > 0 ? rap : null, prices: points(o.priceDataPoints), volumes: points(o.volumeDataPoints) };
 }

@@ -76,15 +76,19 @@ try {
   await step("the list in the open popup follows", ["dry run"], async () => {
     await p.bringToFront(); await p.locator("#mcp-log-list").getByText("community 7").waitFor(); assert.equal(await p.locator("#mcp-log-list .lg").count(), 9);
   });
+  await step("a guest's call is listed with who made it", ["the list in the open popup follows"], async () => {
+    const r = await rpc("guest", { guest: { name: "partner", account: ME, robuxPerDay: 0, allow: [] }, op: "accounts.list", params: {} }); assert.equal(r.code, "forbidden");
+    await p.locator("#mcp-log-list").getByText("by partner").waitFor();
+  });
   await step("share, connected", ["two roles picked", "connect"], async () => {
     await share("Shared Mod → Admin with MCP.");
     const [{ snapshot }] = await sent("share"); assert.deepEqual([snapshot.groupId, snapshot.viewerId, snapshot.roles.map((r) => r.name)], [GID, ME, ["Mod", "Admin"]]);
   });
-  await step("streamer mode hides whom a call was about", ["the list in the open popup follows"], async () => {
+  await step("streamer mode hides whom a call was about, and who made it", ["a guest's call is listed with who made it"], async () => {
     await b.set({ "streamer.preset": "streaming" });
     try {
       const q = await popup(); await q.locator("#mcp-log-list .lg").first().waitFor();
-      assert.doesNotMatch(await q.locator("#mcp-log-list").textContent(), /community 7/); await q.close();
+      assert.doesNotMatch(await q.locator("#mcp-log-list").textContent(), /community 7|partner/); await q.close();
     } finally { await b.set({ "streamer.preset": "off" }); }
   });
 

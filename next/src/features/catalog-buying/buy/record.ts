@@ -4,6 +4,6 @@
 //  saveJob, getJob, findJob the same record for uploads and publishes: never write "mcp.jobs" another way
 //  spendOf(method, url, body)   what a raw request to Roblox would pay for, or null
 export { endOf, through } from "./gate";
-export { findJob, getJob, isOpen, ledger, paymentOf, saveJob } from "./ledger";
+export { findJob, getJob, guestSpent, isOpen, ledger, paymentOf, saveJob } from "./ledger";
 export * from "./offer";
 export { NotSent, plainAnswer, readOutcome, unclear } from "./outcome";

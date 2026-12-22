@@ -9,7 +9,7 @@ export const MCP_LOG_KEY = "mcp.log";
 export const MCP_PERM: chrome.permissions.Permissions = { permissions: ["nativeMessaging"] };
 
 export type McpStatus = { ok: true; connected: boolean; hasReport: boolean; takenAt: string | null; live?: boolean } | { ok: false; error: string };
-export type McpLogEntry = { t: string; tool: string; target: string; result: "ok" | "error" | "dry-run"; code?: string; undo?: string; ms: number };
+export type McpLogEntry = { t: string; tool: string; target: string; result: "ok" | "error" | "dry-run"; code?: string; undo?: string; ms: number; /** Who, when it was not the owner. */ guest?: string };
 export type SnapshotRole = { id: number; name: string; rank: number; permissions: Record<string, boolean> | null };
 /** Two roles of one community as one person sees them. null permissions: Roblox did not show them. */
 export type RoleSnapshot = { kind: "roxtra.roleCompare"; version: 1; takenAt: string; groupId: number; viewerId: number; from: number; to: number; roles: [SnapshotRole, SnapshotRole] };

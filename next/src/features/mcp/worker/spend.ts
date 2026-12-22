@@ -4,7 +4,7 @@
 import type { Job } from "../areas";
 import { host } from "./host";
 import { type Answer, challengeOf, notSent, refusal, requestError } from "./roblox";
-import { bad, type Failure, fail, isObj, type Obj, ok, type Result, robux } from "./value";
+import { bad, type Failure, fail, isFail, isObj, type Obj, ok, type Result, robux } from "./value";
 
 /** `uid`: who pays, 0 when the outcome belongs to the target whoever asks (a role). `target`: what is bought or changed. `ids`: with `item` or
  *  `product` (Roblox's sale ids) the same thing is also found when it was bought by another address.
@@ -61,7 +61,8 @@ async function pending(id: string): Promise<void> {
 export async function spend(s: Spend, p: Obj, post: (token: string) => Promise<Answer>, verdict: (r: Answer) => Verdict = byStatus): Promise<{ ok: true; r: Answer; jobId: string; pending: boolean } | Failure> {
   const attempt = crypto.randomUUID(); // the answer belongs to this try: a late refusal must not close a payment that was sent again meanwhile
   const got = await host().ledger.reserve({ uid: s.uid, kind: s.kind, target: s.target, quote: s.quote, ids: s.ids,
-    since: s.since + 0.5 }, { again: p.force === true, id: attempt }); // half a millisecond: what ended in the very moment our read began is in that read
+    since: s.since + 0.5 }, { again: p.force === true, id: attempt }).catch((e: unknown) => { if (isFail(e)) return fail(e.code ?? "error", e.error); throw e; }); // a guest's limit // half a millisecond: what ended in the very moment our read began is in that read
+  if ("error" in got) return got;
   if (!got.ok && got.open.state === "done") return fail("paid_meanwhile", "The same thing was paid for while this call was reading the price. Nothing was sent now. Call again only if you want another one on top.", { jobId: got.open.id });
   if (!got.ok) return unresolved(s, got.open.id);
   const { job, again } = got;

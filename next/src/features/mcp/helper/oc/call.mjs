@@ -11,11 +11,11 @@ const NO_LINK = "ROXTRA is not connected. In the ROXTRA toolbar panel, click Con
 const NO_REPORT = "Nothing is shared yet. On a community's Configure page in ROXTRA: Roles, Load permissions, pick Compare and With, then Share with MCP.";
 const NOTE = "A snapshot the user shared at takenAt, not live. Only these 2 roles; permissions Roblox did not show are unknown.";
 
-const out = (/** @type {any} */ o, isError = false) => ({ content: [{ type: "text", text: JSON.stringify(o) }], structuredContent: o, ...(isError ? { isError: true } : {}) });
-const no = (/** @type {string} */ error, code = "bad_params") => out({ ok: false, code, error }, true);
+export const out = (/** @type {any} */ o, isError = false) => ({ content: [{ type: "text", text: JSON.stringify(o) }], structuredContent: o, ...(isError ? { isError: true } : {}) });
+export const no = (/** @type {string} */ error, code = "bad_params") => out({ ok: false, code, error }, true);
 /** A failure from the browser or a key tool, in one shape. @param {any} r */
-const failed = (r, or = "failed") => out({ ok: false, error: typeof r?.error === "string" ? r.error : or, code: typeof r?.code === "string" ? r.code : "error", ...(r?.details !== undefined ? { details: r.details } : {}) }, true);
-const asObject = (/** @type {unknown} */ v) => isObj(v) ? v : v === undefined ? { ok: true } : { data: v };
+export const failed = (r, or = "failed") => out({ ok: false, error: typeof r?.error === "string" ? r.error : or, code: typeof r?.code === "string" ? r.code : "error", ...(r?.details !== undefined ? { details: r.details } : {}) }, true);
+export const asObject = (/** @type {unknown} */ v) => isObj(v) ? v : v === undefined ? { ok: true } : { data: v };
 
 /** Tools without a browser op. @type {Record<string, (args: any) => object | Promise<object>>} */
 const LOCAL = {
