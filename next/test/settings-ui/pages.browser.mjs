@@ -2,7 +2,6 @@
 // Breaks if: the settings page jumps while it fills, a reload loses the tab, Back does not go back, a file can switch on something risky or
 // apply its CSS, reset can't be undone, the activity page loses a change or shows another account's, or the popup saves nothing.
 import assert from "node:assert/strict";
-import { load } from "../kit.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
