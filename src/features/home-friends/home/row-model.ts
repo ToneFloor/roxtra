@@ -1,4 +1,4 @@
-// The friends row on Home: places inside games, the order by status, and "Games you develop". Rules only.
+// The friends row on Home: places inside games and the order by status. Rules only.
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-1.js:112157-112182 (friends order), src/main-deferred/chunk-153.js:296-345 (place names)
 import { subplaceId, type Kind, type Presence } from "../data/presence";
 import { isObj, list, num, once, text } from "../data/read";
@@ -35,21 +35,6 @@ export function friendRank(order: unknown, kind: Kind | undefined): number {
 /** The wheel over the row belongs to the page when it is mostly vertical. */
 export const wheelIsVertical = (dx: number, dy: number): boolean => Math.abs(dy) > Math.abs(dx);
 
-// ── games you develop ──
-/** `visits` null: Roblox did not say. */
-export type DevGame = { universeId: number; placeId: number; name: string; visits: number | null; updated: string };
-export function normalizeDevGames(rows: unknown): DevGame[] {
-  const all = list(rows).filter(isObj).map((r) => ({ universeId: num(r["id"]), placeId: isObj(r["rootPlace"]) ? num(r["rootPlace"]["id"]) : 0, name: text(r["name"]).trim(), visits: typeof r["placeVisits"] === "number" && r["placeVisits"] >= 0 ? r["placeVisits"] : null, updated: text(r["updated"]) }));
-  const at = (g: DevGame) => Date.parse(g.updated) || 0;
-  return once(all.filter((g) => g.universeId && g.name), (g) => g.universeId).sort((a, b) => at(b) - at(a) || a.universeId - b.universeId);
-}
-/** 1234 -> "1.2K". Rounded down, so it never says more than there is. */
-export function compact(n: number): string {
-  const [size, unit] = ([[1e9, "B"], [1e6, "M"], [1e3, "K"]] as const).find(([s]) => n >= s) ?? [1, ""];
-  return `${unit ? Math.floor((n / size) * 10) / 10 : Math.floor(n)}${unit}`;
-}
-/** Roblox Studio's own link. Only numbers go in; the browser asks before it opens Studio. */
-export const studioUrl = (place: unknown, universe?: unknown): string | null => num(place) ? `roblox-studio:1+launchmode:edit+task:EditPlace+placeId:${num(place)}${num(universe) ? `+universeId:${num(universe)}` : ""}` : null;
 /** Only the listed widths reach the page's CSS. */
 export const homeWidth = (v: unknown): string | null => ({ wide: "1600px", wider: "1920px", fill: "none" } as Record<string, string>)[String(v)] ?? null;
 

@@ -53,7 +53,7 @@ await ctx.route(/(roblox\.com|rbxcdn\.com)/, (r) => { unexpected.push(r.request(
 await ctx.route("https://www.roblox.com/home*", (r) => r.fulfill({ status: 200, contentType: "text/html", body: HOME(theme) }));
 try {
   // network features off (this is about layout); pins stay on: they add a subtree observer on the friends row, like the real page
-  await setSettings({ "home.usernames": false, "home.status": false, "home.privacy": false, "home.playtime": false, "home.continueAccurate": false, "home.continuePrivate": false, "home.playerCounts": false, "friends.revealBanned": false, "home.rows": "1", "home.develop": false }); // Games you develop (key "develop"): test/e2e-bars.mjs
+  await setSettings({ "home.usernames": false, "home.status": false, "home.privacy": false, "home.playtime": false, "home.continueAccurate": false, "home.continuePrivate": false, "home.playerCounts": false, "friends.revealBanned": false, "home.rows": "1", }); // Games you develop (key "develop"): test/e2e-bars.mjs
   const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
   const open = async () => { await page.goto("about:blank"); await page.goto("https://www.roblox.com/home", { waitUntil: "domcontentloaded" }); await page.waitForSelector("#sections > [data-rx-hs]", { timeout: 10000 }); await page.waitForTimeout(400); };
   const label = (e) => e.getAttribute("data-rx-hs") ?? e.tagName.toLowerCase();
@@ -107,7 +107,7 @@ try {
     const o2 = await soon(order, (o) => o[0] === "sort:favorites" && !o.includes("sort:standoutgames"));
     check("Favorites first, Standout Games hidden, the rest kept", o2[0] === "sort:favorites" && o2[1] === "friends" && o2[2] === "sort:continue" && !o2.includes("sort:standoutgames") && o2.includes("text:recommended for you#2"), o2.join());
     // a box of ours that is not on the page now (the greeting) keeps its place in the saved order: only what the editor lists counts here
-    const here = (l) => (l?.home?.order ?? []).filter((k) => !["greeting", "roxtra", "develop"].includes(k)), saved = await soon(getLayout, (l) => here(l)[0] === "sort:favorites" && l.home.hidden.includes("sort:standoutgames"));
+    const here = (l) => (l?.home?.order ?? []).filter((k) => !["greeting", "roxtra"].includes(k)), saved = await soon(getLayout, (l) => here(l)[0] === "sort:favorites" && l.home.hidden.includes("sort:standoutgames"));
     check("stored as roxtra.layout home (keys + hidden)", here(saved)[0] === "sort:favorites" && here(saved)[1] === "friends" && saved.home.hidden.includes("sort:standoutgames") && !saved.home.hidden.includes("event"), JSON.stringify(saved?.home));
     check("Roblox's nodes were not moved", await page.evaluate(() => document.querySelector("#sections").firstElementChild.matches(".friend-carousel-container")));
   });
