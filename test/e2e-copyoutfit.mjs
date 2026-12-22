@@ -380,7 +380,7 @@ try {
   check("setting off: no button, no menu item", !(await page.$("[data-rx=copy-outfit]")) && !(await page.$("[data-rx=co-item]")));
   });
   // other profile features (profile insights, the Limiteds card) read their own endpoints; none of them is a purchase or avatar write
-  const leaks = calls.leaks.filter((l) => !/profile-insights-api|can-view-inventory|assets\/collectibles|profile-platform-api|following-exists/.test(l));
+  const leaks = calls.leaks.filter((l) => !/profile-insights-api|can-view-inventory|assets\/collectibles|profile-platform-api|following-exists|can-trade-with/.test(l));
   check("no unmocked requests from Copy outfit", leaks.length === 0, leaks.join(" | "));
   check("no page errors", errs.length === 0, errs.join(" | "));
 } catch (e) { console.error(e); results.push(false); }

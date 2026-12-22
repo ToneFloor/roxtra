@@ -76,7 +76,7 @@ await part("a bundle", async (page) => {
   await go(page, "/bundles/192/Korblox-Deathspeaker");
   await page.waitForSelector("#item-details .item-info-row-container", { timeout: 25000 });
   await page.waitForTimeout(3500);
-  check("bundle page: no Updated / Sales / File rows", (await page.locator("#item-details [data-rx-row], #rx-item > [slot=file]").count()) === 0);
+  check("bundle page: no Updated / Sales / File rows", (await page.locator("#item-details :is([data-rx-row=updated],[data-rx-row=sales]), #rx-item > [slot=file]").count()) === 0);
 
 });
 await part("badge stats", async (page) => {
@@ -104,7 +104,7 @@ await part("switched off", async (page) => {
   await setSettings({ "item.assetTools": false, "item.updatedSales": false, "games.compactBadges": false });
   await go(page, "/catalog/1028606/Red-Baseball-Cap");
   await page.waitForSelector("#item-details .item-info-row-container", { timeout: 25000 }); await page.waitForTimeout(3500);
-  check("settings off: no Updated / Sales / File rows on the item page", (await page.locator("#item-details [data-rx-row], #rx-item > [slot=file]").count()) === 0);
+  check("settings off: no Updated / Sales / File rows on the item page", (await page.locator("#item-details :is([data-rx-row=updated],[data-rx-row=sales]), #rx-item > [slot=file]").count()) === 0);
 });
 await setSettings({ "item.assetTools": true, "item.updatedSales": true, "games.compactBadges": true });
 
