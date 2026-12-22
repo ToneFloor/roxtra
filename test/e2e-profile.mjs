@@ -66,11 +66,11 @@ try {
   // Currently Wearing
   await open(); await page.waitForSelector("#rx-pinv"); await page.waitForSelector("#rx-wear .rx-wr-cost", { timeout: 10000 });
   await page.waitForTimeout(500); await page.screenshot({ path: path.join(OUT, "profile-top.png"), fullPage: true });
-  // Limiteds and Game completion share one place, which fills when the end of the page is near. The Limiteds card has its own test (e2e-limiteds.mjs)
-  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight)); await page.waitForSelector("#rx-gc", { timeout: 12000 }).catch(() => {});
+  // The Limiteds card has its own test (e2e-limiteds.mjs)
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight)); await page.waitForTimeout(1500);
   const order = await page.$$eval(".profile-content>*", (es) => es.flatMap((e) => e.id === "rx-limiteds" ? [...e.children].filter((x) => x.getAttribute("aria-label") !== "Limiteds") : [e])
     .map((e) => [e.id || e.className, e.getBoundingClientRect().top]).sort((a, b) => a[1] - b[1]).map((e) => e[0].replace("profile-", "")));
-  check("section order", order.join() === "currently-wearing,react-friends-carousel-container,communities,favorite-experiences,carousel,rx-gc,rx-pinv", order.join()); // rx-gc: Game completion (completion.enabled, on by default)
+  check("section order", order.join() === "currently-wearing,react-friends-carousel-container,communities,favorite-experiences,carousel,rx-pinv", order.join()); // Game completion is a button beside Badges, no section of its own
   await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(200);
   check("Roblox's own carousel is hidden, not removed", await page.$eval(".profile-currently-wearing>.profile-carousel", (e) => getComputedStyle(e).display === "none"));
   const tabs = await page.$$eval("#rx-wear .rx-cats button", (bs) => bs.map((b) => b.textContent));
@@ -86,7 +86,7 @@ try {
   check("prices and total", await page.$eval("#rx-wear", (e) => [...e.querySelectorAll(".item-card-price")].slice(0, 5).map((x) => x.textContent.trim()).includes("Free") && e.querySelector(".rx-wr-cost").textContent.includes("R$ 180")), await page.$$eval("#rx-wear .item-card-price", (es) => es.map((e) => e.textContent).join()));
   await page.locator("#rx-wear .rx-cats button", { hasText: "Clothing" }).click();
   check("a tab shows its own items only; two items fit, so no arrows", await shown() === 2 && !(await vis("#rx-wear .rx-prev")) && !(await vis("#rx-wear .rx-next")));
-  await page.locator("#rx-wear .rx-cats").getByRole("button", { name: "All", exact: true }).click();
+  await page.locator("#rx-wear .rx-cats").getByRole("tab", { name: "All", exact: true }).click();
   const cards = await page.$$eval("#rx-wear .item-card-link", links => Object.fromEntries(links.map(a => [
     a.pathname.split("/").pop(), {
       price: a.querySelector(".item-card-price").textContent.trim(),
@@ -136,17 +136,20 @@ try {
   await setSettings({ "profile.friendsRow": true }); fixtureOpts.friends = true; fr.n = 12;
 
   // Inventory
+  const asked = () => inv.filter((u) => /\/can-view-inventory$/.test(u)).length, quiet = () => inv.length === asked() && asked() <= 1;
   await part("Inventory opens and pages", async () => {
   await open();
   await page.waitForTimeout(600);
-  check("Inventory starts collapsed and requests nothing", inv.length === 0 && await page.$eval("#rx-pinv", (e) => e.offsetHeight < 60 && e.querySelector(".rx-pi-tg").getAttribute("aria-expanded") === "false"), JSON.stringify(inv));
+  check("Inventory starts collapsed and requests no list (only, once, whether it may be seen: the Rolimon's line asks)", quiet() && await page.$eval("#rx-pinv", (e) => e.offsetHeight < 60 && e.querySelector(".rx-pi-tg").getAttribute("aria-expanded") === "false"), JSON.stringify(inv));
   await page.click("#rx-pinv h2"); await page.waitForSelector("#rx-pinv .rx-pi-card", { timeout: 10000 });
   check("a click on the header opens it: 25 cards, page 1", await page.$eval("#rx-pinv", (e) => e.querySelectorAll(".rx-pi-card").length === 25 && e.querySelector(".rx-pi-pager").textContent === "Page 1"));
+  check("Limiteds, Rolimon's and the Inventory share one can-view question", asked() === 1, JSON.stringify(inv));
   await page.waitForTimeout(400); await page.locator("#rx-pinv").screenshot({ path: path.join(OUT, "profile-inventory.png") });
   await page.locator("#rx-pinv .rx-pi-foot button", { hasText: "Next" }).click();
   await page.waitForFunction(() => document.querySelector("#rx-pinv .rx-pi-pager")?.textContent === "Page 2" && document.querySelectorAll("#rx-pinv .rx-pi-card").length === 3, null, { timeout: 10000 });
   await page.locator("#rx-pinv .rx-cats button", { hasText: "Gear" }).click();
-  await page.waitForFunction(() => document.querySelector("#rx-pinv .rx-pi-pager")?.textContent === "Page 1" && document.querySelector('#rx-pinv .rx-cats button[aria-pressed="true"]').textContent === "Gear", null, { timeout: 10000 });
+  await page.waitForFunction(() => document.querySelector("#rx-pinv .rx-pi-pager")?.textContent === "Page 1", null, { timeout: 10000 });
+  await page.locator("#rx-pinv .rx-cats [role=tab][aria-selected=true]", { hasText: /^Gear$/ }).waitFor({ timeout: 10000 });
   check("paging works and a category switch goes back to page 1", true);
   });
   await part("Inventory after a 429", async () => {
@@ -162,7 +165,7 @@ try {
   });
   await part("Inventory closed again", async () => {
   await page.click("#rx-pinv .rx-pi-tg"); await page.waitForTimeout(300); await open("#rx-pinv"); await page.waitForTimeout(600);
-  check("closed again: remembered, nothing requested", inv.length === 0 && await page.$eval("#rx-pinv", (e) => e.classList.contains("rx-min")));
+  check("closed again: remembered, no list requested", quiet() && await page.$eval("#rx-pinv", (e) => e.classList.contains("rx-min")), JSON.stringify(inv));
 
   // fallbacks and switches
   });

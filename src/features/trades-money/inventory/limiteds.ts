@@ -42,6 +42,6 @@ export async function limiteds(life: Life, uid: number, o: { ask?: boolean; onPa
   if (!r.error) keep(uid, l);
   return l;
 }
-/** null: Roblox did not say. */
-export const canView = (life: Life, uid: number): Promise<boolean | null> => read(life, canViewUrl(uid), { private: true, maxAge: 300_000, retry: false,
+/** null: Roblox did not say. Not `private`: then a signed-out visitor shares nothing, and the profile asks the same twice. The copy lives as long as the page. */
+export const canView = (life: Life, uid: number): Promise<boolean | null> => read(life, canViewUrl(uid), { maxAge: 300_000, retry: false,
   parse: (v) => { const c = (v as { canView?: unknown } | null)?.canView; return typeof c === "boolean" ? c : null; } }).catch((e: unknown) => { if (isAbort(e)) throw e; return null; });
