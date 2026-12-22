@@ -24,11 +24,13 @@ try { await checks("editor gate", b, async (check) => {
   // ── something lies over the frame ──
   page = await b.open(); let f = await ready(page); await wear(f); await page.waitForTimeout(700);
   await page.evaluate(() => { const d = document.createElement("div"); d.id = "cover"; d.style.cssText = "position:fixed;inset:0;z-index:99999;background:#fff;opacity:.95;pointer-events:none"; document.body.append(d); }); await page.waitForTimeout(700);
-  await save(f).click(); await f.getByText(/covers this button/).waitFor(); await page.waitForTimeout(700); check("Save under something else sends nothing, and says why", w.sent.length === 0, w.sent);
+  await save(f).click(); await f.getByText(/covered or moved this button/).waitFor(); await page.waitForTimeout(700); check("Save under something else sends nothing, and says why", w.sent.length === 0, w.sent);
   // only over Save now, and the page's own script says "look at that free place instead", as if it were the frame, and "it can be seen", as if it were us
   await page.evaluate((origin) => { document.getElementById("cover").style.cssText += ";inset:auto auto 0 0;width:300px;height:200px"; for (let id = 0; id < 40; id++) { dispatchEvent(new MessageEvent("message", { data: { rxEditor: "bar", id, at: [700, 300, 60, 40] }, source: frameSeen, origin })); frameSeen.postMessage({ rxEditor: "seen", token: "0".repeat(32), id, ok: true }, "*"); } }, new URL(address).origin);
-  await page.waitForTimeout(6000); await save(f).click(); await f.getByText(/covers this button/).waitFor(); await page.waitForTimeout(700); check("a page script can't say that Save is visible", w.sent.length === 0, w.sent);
+  await page.waitForTimeout(6000); await save(f).click(); await f.getByText(/covered or moved this button/).waitFor(); await page.waitForTimeout(700); check("a page script can't say that Save is visible", w.sent.length === 0, w.sent);
   await page.evaluate(() => document.getElementById("cover").remove()); await page.waitForTimeout(900);
+  // Break: a page that pushes the frame so that Save lands under the pointer.
+  await page.evaluate(() => { document.getElementById("rx-avapp").style.marginTop = "40px"; }); await save(f).click(); await page.waitForTimeout(900); check("Save on a frame that just moved sends nothing", w.sent.length === 0, w.sent);
 
   // ── another account signed in meanwhile ──
   w.me = 11; await page.waitForTimeout(6000); await save(f).click(); await f.getByText(/You switched accounts/).waitFor(); await page.waitForTimeout(700); check("another account is signed in: nothing is sent, and it says why", w.sent.length === 0, w.sent); w.me = ME;

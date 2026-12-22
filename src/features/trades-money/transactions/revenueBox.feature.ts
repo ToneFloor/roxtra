@@ -1,5 +1,6 @@
 // Fills the revenue boxes that revenueView() in public.ts made, here and on a community's Configure page, once they are near the screen.
-import type { Feature, Start } from "../../../core";
+import { h, type Feature, type Start } from "../../../core";
+import { mount } from "../../../ui";
 import { boxOf, type RevenueSource } from "../public";
 
 export const feature: Feature = { on: "always", pages: ["transactions", "communities"], when: { near: "[data-rx-revenue]" } };
@@ -12,7 +13,13 @@ export const start: Start = (ctx) => {
       const life = new AbortController(), stop = () => life.abort();
       lives.set(el, life);
       ctx.signal.addEventListener("abort", stop, { once: true });
-      void import("./revenueView").then((m) => { if (!life.signal.aborted) m.drawRevenue(ctx, el as HTMLElement, src, life.signal); }).catch(() => { if (!life.signal.aborted) el.textContent = "Couldn't load this. Reload the page to try again."; });
+      const load = () => void import("./revenueView").then((m) => { if (life.signal.aborted) return; const box = h("div"); el.replaceChildren(box); m.drawRevenue(ctx, box, src, life.signal); }).catch(async () => {
+        const { failed } = await import("../../../ui/flow.shared"), box = h("div");
+        if (life.signal.aborted) return;
+        mount(box, { signal: life.signal }).box.append(failed("Couldn't load the revenue.", null, load));
+        el.replaceChildren(box);
+      }).catch(() => undefined);
+      load();
     }
     // Roblox redraws around it, and then the same box comes back a moment later. Gone for good: nothing goes on reading
     return () => { ctx.after(3000, () => { if (!el.isConnected) lives.get(el)?.abort(); }); };

@@ -19,18 +19,18 @@ export function showRequests(ctx: Ctx, me: number): void {
     for (const [li, c] of cards) {
       const at = on ? sent.get(c.id) ?? 0 : 0, text = requestSentText(at, Date.now());
       if (!text) { c.line?.remove(); c.line = null; continue; }
-      if (c.line?.isConnected) continue;
+      if (c.line?.isConnected) { if (c.line.textContent !== text) { c.line.textContent = text; c.line.title = dateTime(at); } continue; } // asked again since
       c.line = h("div", { class: "rx-rq-sent", title: dateTime(at) }, text);
       putLast(li, c.line); void enter(c.line, { from: "fade" });
     }
   };
-  /** The next page, only while a card on the page has no date yet. */
+  /** The first page at every visit, the next one only while a card on the page has no date yet. */
   const fill = async () => {
     if (busy) return;
     busy = true;
     try {
       while (onRequests() && !ctx.signal.aborted && !inbox().complete && !inbox().full) {
-        if ([...cards.values()].every((c) => sent.has(c.id))) break;
+        if (inbox().all.length && [...cards.values()].every((c) => sent.has(c.id))) break;
         await moreRequests(ctx);
         draw();
       }
@@ -53,15 +53,16 @@ export function showRequests(ctx: Ctx, me: number): void {
     if (on === !!away) return;
     if (!on) { void away?.(); away = null; close?.(); close = null; return; }
     const host = h("span", { id: "rx-friends", style: "display:inline-block;vertical-align:middle;margin-left:16px" }), root = mount(host, { signal: ctx.signal });
-    const b = button({ label: "All requests", icon: iFilter, size: "s", onPress: () => {
-      if (close) return;
+    const b = button({ label: "All requests", icon: iFilter, size: "s", pressed: false, onPress: () => {
+      if (close) return close(); // a second press closes it
       b.set({ busy: true });
-      import("./requests-panel").then((m) => { if (!onRequests() || ctx.signal.aborted) return; const d = m.openRequests(ctx, me); close = () => d.close(); void d.closed.then(() => { close = null; }); }, () => { b.set({ label: "Couldn't open. Reload the page." }); }).finally(() => b.set({ busy: false }));
+      import("./requests-panel").then((m) => { if (!onRequests() || ctx.signal.aborted) return; const d = m.openRequests(ctx, me); close = d.close; b.set({ label: "All requests", pressed: true }); void d.closed.then(() => { close = null; b.set({ pressed: false }); }); }).catch(() => { b.set({ label: "Couldn't open. Try again." }); }).finally(() => b.set({ busy: false }));
     } });
     root.box.append(b.el);
     away = ctx.place(host, { at: "#content h1", where: "last" });
     void enter(host, { from: "fade" });
   };
+  again(); // the list may be from an earlier visit
   ctx.url(() => { again(); place(); soon(); });
   ctx.undo(() => close?.());
   place();

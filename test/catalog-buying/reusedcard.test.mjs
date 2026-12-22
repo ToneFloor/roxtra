@@ -30,4 +30,6 @@ test("a reused card buys what it shows now, and a press during the change buys n
   assert.equal(cart.querySelector(".rx-qb-buy"), null, "off sale: no button");
   to.setAttribute("href", "/catalog/5/v"); cost.textContent = "10"; await page.calm();
   assert.equal(cart.querySelector(".rx-qb-buy")?.textContent, "Buy", "the next item in that card can be bought");
+  const same = cart.querySelector(".rx-qb-buy"); to.setAttribute("href", "/catalog/6/u"); await page.calm();
+  assert.ok(cart.querySelector(".rx-qb-buy") === same && cart.querySelectorAll(".rx-qb-buy").length === 1, "and the one after: the same button, not a second one that comes in");
 });

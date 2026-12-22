@@ -24,7 +24,7 @@ await run("chat", {}, async (b, check, step) => {
   await step("chat: Stop", async () => {
     await all.evaluate((e) => e.click()); await page.waitForTimeout(300); check("a script's click marks nothing", marked.length === 0);
     await all.click(); await until("the first 20 are on their way", () => marked.length === 1);
-    await page.getByRole("button", { name: "Looking..." }).click(); let20(); // pressed while Roblox still thinks, however slow this PC is
+    await page.getByRole("button", { name: "Looking…" }).click(); let20(); // pressed while Roblox still thinks, however slow this PC is
     await page.getByRole("button", { name: "20 of 25 marked" }).waitFor(); await page.waitForTimeout(800); check("Stop: no second request", marked.length === 1 && marked[0].length === 20, marked);
     check("the chat itself did not open or close", await page.evaluate(() => window.toggled) === undefined);
   });

@@ -29,7 +29,7 @@ export function life(signal: AbortSignal, name = "avatar/editor"): Ctx {
     on: ((t: EventTarget, type: string, run: (e: Event) => void, o?: AddEventListenerOptions) => { t.addEventListener(type, run, { ...o, signal }); }) as Ctx["on"],
     every(ms, run) { const t = setInterval(() => { if (!document.hidden) run(); }, ms), stop = () => clearInterval(t); undo(stop); return stop; },
     frame(read, write) { requestAnimationFrame(() => { if (!signal.aborted) write(read()); }); },
-    near(el, run) { const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); run(); } }, { rootMargin: "300px" }); io.observe(el); undo(() => io.disconnect()); },
+    near(el, run) { const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); run(); } }, { rootMargin: "300px" }); io.observe(el); const stop = () => io.disconnect(); undo(stop); return stop; },
     find: no("find"), each: no("each"), receive: no("receive"), style: no("style"), place: no("place"),
   };
 }

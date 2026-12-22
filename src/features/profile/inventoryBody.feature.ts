@@ -101,5 +101,5 @@ export const start: Start = (ctx) => {
   box.fold = (open) => { host.hidden = !open; if (open) void enter(host, { from: "up" }); };
   ctx.undo(() => { box.fold = null; });
   // a failed or refused check is not "private": the list itself says so
-  void read(ctx, `https://inventory.roblox.com/v1/users/${uid}/can-view-inventory`, { maxAge: 300_000, retry: false, parse: (r) => obj(r)?.["canView"] === false }).catch(() => false).then((no) => { if (ctx.signal.aborted) return; closed = no; void (first ? openOutfits(first.outfit) : show()); });
+  void read(ctx, `https://inventory.roblox.com/v1/users/${uid}/can-view-inventory`, { maxAge: 300_000, retry: false, parse: (r) => obj(r)?.["canView"] === false }).catch(() => false).then((no) => { if (ctx.signal.aborted) return; closed = no; if (turn && (grid.hidden || !no)) return; /* somebody chose a tab before this answer */ void (first ? openOutfits(first.outfit) : show()); });
 };

@@ -4,7 +4,7 @@ import { h, type Ctx } from "../../../core";
 import { thumb } from "../../../core/lookups";
 import { whoIs, type Life } from "../../../core/net";
 import { button, enter, exit, iconButton } from "../../../ui";
-import { reorder, segments } from "../../../ui/flow.shared";
+import { failed, reorder, segments } from "../../../ui/flow.shared";
 import { checkbox, colorField, textField } from "../../../ui/forms.shared";
 import { iClose, iCopy, iTrash } from "../../../ui/icons";
 import { openDialog } from "../../../ui/window.shared";
@@ -14,7 +14,7 @@ import { composeLook, hex6, layeredOnR6, parseRefs, SKIN, whyNot, type Look, typ
 
 const CSS = `.k-wn{width:min(1000px,100%)!important}.t{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px;padding-top:4px}
 .stage{position:relative;min-height:460px;overflow:hidden;border-radius:var(--rx-r3);background:var(--rx-surface-3)}.st{position:absolute;inset:0}.st.wait{opacity:0;pointer-events:none}
-.msg{display:grid;place-content:center;justify-items:center;gap:12px;height:100%;padding:24px;text-align:center;color:var(--rx-text-muted)}
+.msg{display:grid;place-content:center;justify-items:center;gap:12px;height:100%;padding:24px;text-align:center;color:var(--rx-text-muted)}.msg .k-fa{justify-items:center}
 .busy{position:absolute;left:12px;top:12px;z-index:3;padding:5px 12px;border-radius:var(--rx-pill);background:var(--rx-surface-0);color:var(--rx-text);box-shadow:var(--rx-shadow-1);font-size:12px}
 .side{display:flex;flex-direction:column;gap:14px;min-width:0}.add{display:flex;align-items:end;gap:8px}.add>:first-child{flex:1;min-width:0}
 .note{margin:0;color:var(--rx-text-muted);font-size:12px;line-height:1.45}.note:empty{display:none}
@@ -42,7 +42,7 @@ function tester(life: Life): Tester {
   const reveal = (s: Model) => { const old = shown; shown = s; next = null; s.box.classList.remove("wait"); void enter(s.box, { from: "fade" }).then(() => drop(old)); };
   function fail(text: string, again: boolean): void {
     drop(next);
-    const box = h("div", { class: "st" }, h("div", { class: "msg", role: "alert" }, text, again && button({ label: "Try again", onPress: () => void build() }).el));
+    const box = h("div", { class: "st" }, again ? h("div", { class: "msg" }, failed(text, null, () => void build())) : h("div", { class: "msg", role: "alert" }, text));
     stage.append(box); reveal({ box, view: null });
   }
   async function build(): Promise<void> {

@@ -4,7 +4,7 @@ import { h, type Ctx } from "../../../core";
 import { button, mount, type Dialog } from "../../../ui";
 
 type Window = Pick<Dialog, "close" | "closed">;
-const TITLE = "#content h1", GRACE = 1200;
+const TITLE = "#content h1", GRACE = 8000; // Roblox often writes it seconds late, and a button that jumps is worse than one that waits
 // Right beside the title's words, inside it, like "Customize Home". Whichever loads first, the page's own button stands first and those of a single tab
 // follow it. A hidden one leaves no gap.
 const SIDE = "[data-rx-title]:not([hidden]){display:inline-block;vertical-align:middle;margin-inline-start:16px}[data-rx-title]:not([hidden])~[data-rx-title]:not([hidden]){margin-inline-start:8px}";

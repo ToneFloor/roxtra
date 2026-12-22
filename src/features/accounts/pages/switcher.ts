@@ -63,7 +63,7 @@ const steady = () => performance.now() - last < gap() && performance.now() - sin
 const plain = async () => { if (!clear || !steady()) return false; await new Promise((r) => setTimeout(r, 150)); return clear && steady(); };
 /** The kit's confirm waits that moment by itself. A yes at the wrong size is asked again. */
 const sure: typeof confirm = async (o) => { while (await confirm(o)) if (steady()) return true; return false; };
-const pressed = async (what: string, run: () => unknown) => { if (await plain() || await sure({ title: `${what}?`, body: "Something on the page covered this window, so ROXTRA asks again.", confirm: what })) void run(); };
+const pressed = async (what: string, run: () => unknown) => { if (await plain() || await sure({ title: `${what}?`, body: "ROXTRA couldn't be sure yet that this window was fully visible, so it asks once more.", confirm: what })) void run(); };
 
 // ── drawing. The same kind of view is changed in place; another one slides in ──
 type Drawn = { kind: View["kind"]; el: HTMLElement; update(v: View): void; first?: HTMLElement };

@@ -2,13 +2,13 @@
 // run, changed or sent. The idea is from BTRoblox; the code is Roxtra's own.
 import { h, type Ctx } from "../../../core";
 import { button, enter } from "../../../ui";
-import { emptyState, skeleton, swap, tabs } from "../../../ui/flow.shared";
+import { emptyState, failed, skeleton, swap, tabs } from "../../../ui/flow.shared";
 import { list } from "../../../ui/list.shared";
 import { openDialog } from "../../../ui/window.shared";
 import { thumb } from "../../../core/lookups";
 import { asker } from "../ask";
 import { fromOf, iSave } from "./buttons";
-import { fileBytes, fileMessage, saveModel } from "./fetch.shared";
+import { AssetFileError, fileBytes, fileMessage, saveModel } from "./fetch.shared";
 import { assetIdsIn, contentRefs, LIMITS, RbxmError, readModel, type RModel, type RNode } from "./rbxm.shared";
 import type { Ref } from "./kind";
 import { openRows, type Row } from "./tree";
@@ -38,7 +38,7 @@ export function open(ctx: Ctx, o: { id: number; name: string; tab: "explorer" | 
   const save = button({ label: "Download", icon: iSave, disabled: true, onPress: () => void saveModel(fromOf(ctx), o.id, o.name).catch((e: unknown) => { foot.textContent = fileMessage(e); }) });
   const w = openDialog({ title: o.name, body: box, actions: [foot, save.el], size: "l", css: CSS, onClose: () => stop.abort() });
   ctx.signal.addEventListener("abort", () => w.close(), { once: true, signal: stop.signal });
-  void (async () => {
+  const load = async (): Promise<void> => {
     try {
       const bytes = await fileBytes({ ask: asker, signal }, o.id);
       save.set({ disabled: false });
@@ -47,8 +47,9 @@ export function open(ctx: Ctx, o: { id: number; name: string; tab: "explorer" | 
       const views = tabs({ label: "What to show", value: o.tab, tabs: [{ value: "explorer", label: "Explorer" }, { value: "content", label: "Content" }], panel: (t) => (t === "explorer" ? tree(m, signal) : content(ctx, m, signal)) });
       box.className = "";
       void swap(box, views.el);
-    } catch (e) { if (!signal.aborted) void swap(box, emptyState({ title: "This file can't be shown", text: problem(e) })); }
-  })();
+    } catch (e) { if (!signal.aborted) void swap(box, e instanceof AssetFileError && e.why === "network" ? failed("Couldn't reach Roblox.", null, () => { void swap(box, skeleton("text", { count: 8 })); void load(); }) : emptyState({ title: "This file can't be shown", text: problem(e) })); }
+  };
+  void load();
 }
 
 function tree(m: RModel, signal: AbortSignal): HTMLElement {

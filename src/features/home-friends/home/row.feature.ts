@@ -53,7 +53,7 @@ export const start: Start = async (ctx) => {
   ctx.undo(useMotion(reorder));
 
   const tiles = new Map<Element, Tile>(), names = new Map<number, Person>(), doing = new Map<number, Presence>(), subs = new Map<number, string>();
-  const asked = new Set<number>(); // once per visit, also when it failed: a row of 190 friends must not hammer Roblox
+  const asked = new Set<number>(); // once per visit, and twice more when it failed: a row of 190 friends must not hammer Roblox
   let pins: number[] = [], cats = EMPTY_CATS, at = Date.now();
 
   // ── one tile ──
@@ -134,7 +134,8 @@ export const start: Start = async (ctx) => {
     if (inside.length) for (const [i, n] of await placeNames(ctx, inside)) subs.set(i, n);
   };
   const wantStatus = () => ctx.get("home.status") || !!ctx.get("home.friendsOrder");
-  const load = async (ids: readonly number[]) => {
+  /** `later`: when to ask again for whom Roblox gave no answer about, ms. */
+  const load = async (ids: readonly number[], later: readonly number[] = [20_000, 60_000]) => {
     const need = ids.filter((i) => !asked.has(i));
     if (!need.length) return;
     for (const i of need) asked.add(i);
@@ -144,6 +145,8 @@ export const start: Start = async (ctx) => {
     ]);
     if (ctx.signal.aborted) return;
     redraw(); arrange(!!ctx.get("home.friendsOrder"));
+    const lost = need.filter((i) => (ctx.get("home.usernames") && !names.has(i)) || (wantStatus() && !doing.has(i)));
+    if (lost.length && later.length) ctx.after(later[0]!, () => { for (const i of lost) asked.delete(i); void load(lost, later.slice(1)); });
   };
   /** Roblox keeps its own badge live. Ours was asked once: a friend whose badge now says something else is asked for again. */
   const outdated = (t: Tile): boolean => {

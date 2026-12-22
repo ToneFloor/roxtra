@@ -2,7 +2,7 @@
 // The 2D picture stays until the first 3D frame is drawn, and the 3D view lies exactly on it, so nothing on the page moves.
 import { h, report, type Feature, type Start } from "../../core";
 import { button, enter, exit, mount, isStill } from "../../ui";
-import { progress, segments } from "../../ui/flow.shared";
+import { failed, progress, segments } from "../../ui/flow.shared";
 import { openTester } from "../catalog-buying/public";
 import { asAvatar3dError, loadViewer, plainNote, playEmote, type ViewerHandle } from "../avatar/public";
 import { viewer } from "../../core/net";
@@ -21,7 +21,7 @@ const CSS = `
 .bar{position:absolute;inset:8px 8px auto;display:flex;align-items:center;gap:8px;pointer-events:none}.bar>*{pointer-events:auto}.bar>.k-sg{margin-left:auto;background:var(--rx-surface-2)}.bar>.k-sg>button{height:26px;padding:0 10px;font-size:13px}.bar>.k-btn{background:var(--rx-surface-2)}
 .busy{width:56px;transition:opacity var(--rx-dur-1) var(--rx-ease)}.busy.off{opacity:0}
 .under{position:absolute;inset:48px 8px auto;display:flex;align-items:start;gap:8px;pointer-events:none}.under>.k-btn{flex:none;pointer-events:auto;background:var(--rx-surface-2)}.say{flex:1;text-align:right}
-.stop{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;padding:56px 24px 24px;text-align:center}.emote{position:absolute;inset:48px 24px 24px}`;
+.stop{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;padding:56px 24px 24px;text-align:center}.stop .k-fa{justify-items:center}.emote{position:absolute;inset:48px 24px 24px}`;
 
 export const feature: Feature = { on: "item3d.enabled", pages: ["item", "bundle"], when: { near: PICTURE } };
 export const start: Start = async (ctx) => {
@@ -77,7 +77,7 @@ export const start: Start = async (ctx) => {
       if (signal.aborted) return;
       if (auto) return close(false);
       line.textContent = "";
-      box.replaceChildren(h("div", { class: "stop" }, h("p", null, text), again ? button({ label: "Try again", size: "s", onPress: () => void draw(false) }).el : null));
+      box.replaceChildren(h("div", { class: "stop" }, again ? failed(text, null, () => void draw(false)) : h("p", { role: "alert" }, text)));
       live(); v?.destroy();
     };
     try {

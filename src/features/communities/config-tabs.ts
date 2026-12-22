@@ -42,6 +42,6 @@ export async function tools(at: Place): Promise<HTMLElement> {
     return box;
   };
   const bar = tabs<Tab>({ label: "Community tools", value: wanted(), tabs: list, panel });
-  at.page.url(() => { if (here(c) && list.some((t) => t.value === configSection(location.hash))) bar.set({ value: wanted() }); }); // follows Roblox's own menu
+  at.page.on(navigation, "currententrychange", () => { if (here(c) && list.some((t) => t.value === configSection(location.hash))) bar.set({ value: wanted() }); }, { signal: at.life.signal }); // follows Roblox's own menu
   return bar.el;
 }

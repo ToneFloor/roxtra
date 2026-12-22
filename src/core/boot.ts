@@ -1,7 +1,7 @@
 // content/core.js: the one script on every Roblox page. Reads the settings once, then runs the features this page needs.
 import { LISTED } from "rx:features";
 import * as core from "./index";
-import { createLoader } from "./loader";
+import { createLoader, wait } from "./loader";
 import { readPage, type PageName } from "./pages";
 import { createRuntime, doc } from "./runtime";
 import { isChanged, settingsReady } from "./settings/store";
@@ -27,7 +27,13 @@ const rowsFor = async (page: PageName, later = false): Promise<readonly Row[]> =
   }))).flat();
 const runtime = createRuntime({ rowsFor, load: loader.load, page });
 // The packs of this page run right after this script, long before the settings are read.
-const started = settingsReady().then(async () => runtime.start(await rowsFor(page().name)));
+// Settings that can't be read are asked for again until they can: without them nothing of ours would be on the page until a reload.
+const begin = (ms = 3000): Promise<void> => settingsReady().then(async () => runtime.start(await rowsFor(page().name)), async (e) => {
+  core.report("settings", e);
+  await wait(ms);
+  if (chrome.runtime?.id) await begin(30_000);
+});
+const started = begin();
 chrome.runtime.onMessage.addListener((msg, sender, respond) => {
   void started.then(() => runtime.deliver(String(msg?.type), msg?.data, sender)).then(respond, () => respond(null));
   return true;

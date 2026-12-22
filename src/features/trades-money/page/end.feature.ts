@@ -11,5 +11,6 @@ export const start: Start = async (ctx) => {
   await new Promise<void>((ok) => ctx.near(slot, ok));
   const limiteds = h("section", { "aria-label": "Limiteds" });
   slot.append(limiteds);
-  await (await import("../inventory/profileCard")).limitedsCard(ctx, limiteds, uid).catch(() => limiteds.remove()); // left empty: the place goes away
+  let drawn = false; // left empty, the place goes away; after a failure the core starts this again
+  try { drawn = await (await import("../inventory/profileCard")).limitedsCard(ctx, limiteds, uid); } finally { if (!drawn) limiteds.remove(); }
 };

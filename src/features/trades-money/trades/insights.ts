@@ -5,7 +5,7 @@ import { h } from "../../../core";
 import { ago, dateTime } from "../../../core/format";
 import { sleep } from "../../../core/net";
 import { button, enter, icon, mask, real, type Child, type Dialog } from "../../../ui";
-import { badge, collapse, emptyState, reorder, skeleton, tabs } from "../../../ui/flow.shared";
+import { badge, collapse, emptyState, failed, reorder, skeleton, tabs } from "../../../ui/flow.shared";
 import { openPopover, select } from "../../../ui/float.shared";
 import { searchField } from "../../../ui/forms.shared";
 import { iDown, iExternal, iFilter } from "../../../ui/icons";
@@ -106,7 +106,7 @@ export function openInsights(ctx: View): Dialog {
   }
   function inside(t: Trade, d: Decision | null): Child {
     const s = verdict(view, t.shown), sides = t.detail && sidesOf(t.detail, myId()), r = risks.get(t.id);
-    if (!sides || !s) return t.failed || broken.has(t.id) ? h("p", null, "Couldn't load this trade. ", button({ label: "Try again", size: "s", kind: "quiet", onPress: () => { t.failed = false; asked.add(t.id); void readOne(t); changed(); } }).el) : skeleton("text", { count: 4 });
+    if (!sides || !s) return t.failed || broken.has(t.id) ? failed("Couldn't load this trade.", null, () => { t.failed = false; asked.add(t.id); void readOne(t); changed(); }) : skeleton("text", { count: 4 });
     const gaps = (x: Side) => (s.basis === "value" ? x.unknownValue : x.unknownRap), missing = gaps(s.give) + gaps(s.get);
     const side = (name: string, x: Side, rap: number, value: number | null, items: TradeAsset[]) => h("section", { class: "side", "data-side": name === "You give" ? "give" : "get" }, h("header", null, h("b", null, name), h("span", { class: "small muted" }, plural(x.items, "item"))), h("div", { class: "small num" }, total(x, rap, value)), items.map(item));
     const basis = s.giveValueTotal === null ? null : h("p", { class: "small muted", "data-basis": s.basis }, s.basis === "value" ? "Results use Value, or RAP where an item has none." : "Results use RAP (your setting). Value is only shown.");
@@ -160,7 +160,7 @@ export function openInsights(ctx: View): Dialog {
 
   // ── one list ──
   function list(type: ListTab): Child {
-    const rows = new Map<number, Row>(), box = h("div", { "data-list": type }), head = h("div", { class: "head" }), hint = h("div", { class: "note small muted", role: "status" }), clear = button({ label: "Clear filters", size: "s", kind: "quiet", onPress: () => { spec = emptyFilter(); search?.set({ value: "" }); filters.set({ pressed: false }); draw(); } }), foot = h("div", { class: "foot" }), extra = h("div");
+    const rows = new Map<number, Row>(), box = h("div", { "data-list": type }), head = h("div", { class: "head" }), hint = h("div", { class: "note small muted", role: "status" }), clear = button({ label: "Clear filters", size: "s", kind: "quiet", onPress: () => { spec = emptyFilter(); search?.set({ value: "" }); filters.set({ label: "Filter", pressed: null }); draw(); } }), foot = h("div", { class: "foot" }), extra = h("div");
     let order = "", headWas = "", footWas = "", hintWas = "";
     const l = listing(type);
     clear.el.hidden = true;
@@ -189,11 +189,11 @@ export function openInsights(ctx: View): Dialog {
       const state = l.busy ? "busy" : l.error || (!l.started ? "busy" : !all.length ? "empty" : !show.length && !waiting ? "none" : "") + (l.cursor ? "more" : l.looped ? "looped" : "");
       if (state === footWas) return;
       footWas = state;
-      const again = (label: string) => button({ label, size: "s", busy: false, onPress: () => void more(view, type) }).el;
+      const again = (label: string) => button({ label, size: "s", busy: false, onPress: () => void more(view, type, l.started && !l.cursor) }).el; // no next page: what failed was reading the list again
       foot.replaceChildren(...[
         state === "busy" && !all.length ? h("div", { style: "width:100%" }, skeleton("box", { count: 4, height: 56 })) : null,
         state === "busy" && all.length ? h("span", { class: "muted" }, "Loading more…") : null,
-        l.error && !l.busy ? [h("p", { role: "alert" }, l.error), again("Try again")] : null,
+        l.error && !l.busy ? failed(l.error, null, () => void more(view, type, l.started && !l.cursor)) : null,
         state.startsWith("empty") ? emptyState({ title: `No ${named(type).toLowerCase()} trades right now`, text: type === "Completed" ? "Trades you finish show up here." : "Your history is under Completed.",
           action: h("div", { style: "display:flex;gap:8px;margin-top:12px" }, (["Inbound", "Outbound", "Completed"] as const).filter((n) => n !== type).map((n) => button({ label: `See ${named(n).toLowerCase()}`, size: "s", onPress: () => bar.set({ value: n }) }).el)) }) : null,
         state.startsWith("none") ? h("p", { class: "muted" }, "No trades match.") : null,
@@ -215,7 +215,7 @@ export function openInsights(ctx: View): Dialog {
     const flagged = all.flatMap((t, i) => { const d = decisions[i]; return d?.decline && t.detail ? [{ decision: d, seen: t.detail }] : []; }), left = decisions.filter((d) => d?.skippedProjected && !d.decline).length, paused = on.rolimons && values.state === "failed";
     const verb = out ? "Cancel" : "Decline";
     return [JSON.stringify([on.live, flagged.map((f) => f.decision), left, paused]), () => [
-      line([on.live ? "Rules are live: nothing happens without your confirmation." : "Rules: dry run. Nothing is declined or canceled.", flagged.length ? `${plural(flagged.length, "trade")} would be ${out ? "cancelled" : "declined"}.` : "",
+      line([on.live ? "Rules are live: nothing happens without your confirmation." : "Rules: dry run. Nothing is declined or canceled.", flagged.length ? `${plural(flagged.length, "trade")} would be ${out ? "canceled" : "declined"}.` : "",
         left ? `${plural(left, "trade")} left alone because you would receive a projected item.` : "", paused ? "Rules about value wait: Rolimons values are not available right now." : ""].filter(Boolean).join(" ")),
       ...(on.live && flagged.length && !paused ? [h("div", null, button({ label: `${verb} ${plural(flagged.length, "flagged trade")}…`, kind: "danger", size: "s",
         onPress: () => void import("./decline").then((m) => m.declineFlagged(view, flagged, (out ? "outbound" : "inbound") satisfies Direction, auto!, gone)).catch(() => { note = "Couldn't open that. Try again."; changed(); }) }).el)] : []),
@@ -223,7 +223,7 @@ export function openInsights(ctx: View): Dialog {
   }
 
   // ── search and filters ──
-  const search = ctx.get("trades.filter") ? searchField({ label: "Search your trades", placeholder: "Player, item or trade number", onSearch: (q) => { spec = { ...spec, query: q }; draw(); } }) : null;
+  const search = ctx.get("trades.filter") ? searchField({ label: "Search your trades", placeholder: "Player, item or ID", onSearch: (q) => { spec = { ...spec, query: q }; draw(); } }) : null;
   const scoreAll = (rows: Trade[]) => {
     const now = () => { const n = rows.filter((t) => !risks.has(t.id)).length; return { label: n ? `Score the risk of ${plural(n, "trade")}` : "Every loaded trade has a risk score", disabled: !n }; };
     const b = button({ ...now(), size: "s", onPress: async () => { b.set({ busy: true }); await score(rows); b.set({ busy: false, ...now() }); } });
@@ -244,7 +244,8 @@ export function openInsights(ctx: View): Dialog {
   const rulesTab = (): Child => {
     const box = h("div", null, skeleton("text", { count: 6 }));
     draw = () => {};
-    void import("./rulesView").then((m) => { if (!life.signal.aborted) { box.replaceChildren(m.rulesView(view, on.live)); void enter(box, { from: "fade" }); } }).catch(() => { box.textContent = "Couldn't load the rules. Close this panel and try again."; });
+    const load = () => void import("./rulesView").then((m) => { if (!life.signal.aborted) { box.replaceChildren(m.rulesView(view, on.live)); void enter(box, { from: "fade" }); } }).catch(() => { if (!life.signal.aborted) box.replaceChildren(failed("Couldn't load the rules.", null, () => { box.replaceChildren(skeleton("text", { count: 6 })); load(); })); });
+    load();
     return box;
   };
   const names: Tab[] = on.rules ? ["Inbound", "Outbound", "Completed", "Rules"] : ["Inbound", "Outbound", "Completed"];

@@ -14,7 +14,7 @@ export function open(back: HTMLElement | null, closed: () => void): () => void {
   back?.focus({ preventScroll: true }); // the window gives the focus back to what has it now
   const win = openDialog({
     title: "Switch Accounts", size: "s", closed: true,
-    css: ".k-wn>.k-bd{position:relative;padding:0;overflow:hidden}.rows{position:absolute;inset:0;padding:0 16px}.rows>*{display:flex;align-items:center;gap:var(--rx-s3);min-height:64px;padding:var(--rx-s2)}.rows>*>:last-child{width:45%}iframe{position:relative;display:block;width:100%;height:min(360px,calc(100dvh - 120px));border:0;border-radius:0 0 var(--rx-r3) var(--rx-r3);color-scheme:normal}",
+    css: ".k-wn>.k-bd{position:relative;padding:0;overflow:hidden}.rows{position:absolute;inset:0;padding:0 16px}.rows>:not(.k-fa){display:flex;align-items:center;gap:var(--rx-s3);min-height:64px;padding:var(--rx-s2)}.rows>:not(.k-fa)>:last-child{width:45%}.rows>.k-fa{padding:var(--rx-s2)}iframe{position:relative;display:block;width:100%;height:min(360px,calc(100dvh - 120px));border:0;border-radius:0 0 var(--rx-r3) var(--rx-r3);color-scheme:normal}",
     // never a filter or a fade on the frame: a confirm inside it would refuse every press. Names are masked inside. Tab past the end comes back to the Close button
     body: [rows, frame, h("div", { tabindex: 0, onfocus: () => win.el.querySelector<HTMLElement>("header button")?.focus() })],
     onClose: () => { off.abort(); closed(); void tellWindow(false); },
@@ -42,7 +42,8 @@ export function open(back: HTMLElement | null, closed: () => void): () => void {
   // the worker answers the page inside only once it knows about this window
   const wait = [...rows.childNodes], tell = (): void => void tellWindow(true, token).then((known) => {
     if (off.signal.aborted) return;
-    if (frame.hidden = known === undefined) return rows.replaceChildren(failed("Couldn't load your accounts.", null, () => { rows.replaceChildren(...wait); tell(); }));
+    frame.style.visibility = known === undefined ? "hidden" : ""; // it still gives the window its height
+    if (known === undefined) return rows.replaceChildren(failed("Couldn't load your accounts.", null, () => { rows.replaceChildren(...wait); tell(); }));
     frame.src = `${src}?t=${r + g + b > 384 ? "dark" : "light"}`;
   });
   tell();

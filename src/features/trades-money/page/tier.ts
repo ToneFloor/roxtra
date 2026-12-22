@@ -15,9 +15,12 @@ async function keptPlus(ctx: Ctx): Promise<boolean | null> {
   return has;
 }
 
-/** `looking`: only for a price that is shown on the page. A purchase leaves it out and never uses the copy in the tab. */
+/** `looking`: only for a price that is shown on the page; rejects when Roblox did not say who has Plus and it matters. A purchase leaves it out: never the
+ *  copy in the tab, and null for no answer. */
 export async function tierFor(ctx: Ctx, detected: Detected | null, looking = false): Promise<Tier | null> {
   const setting = ctx.get("plus.tier") as TierSetting, showFor = ctx.get("plus.showFor") as ShowFor;
   if (setting === "off") return null;
-  return resolveTier({ setting, showFor, detected, hasPlus: needsPlusLookup(setting, showFor) ? await (looking ? keptPlus : hasPlus)(ctx).catch(() => null) : null });
+  const has = needsPlusLookup(setting, showFor) ? await (looking ? keptPlus : hasPlus)(ctx).catch(() => null) : null;
+  if (looking && has === null && showFor !== "always" && await whoIs(ctx)) throw new Error("Roblox did not say who has Plus");
+  return resolveTier({ setting, showFor, detected, hasPlus: has });
 }

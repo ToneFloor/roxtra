@@ -44,7 +44,7 @@ export function compact(n: number): string {
 export function parseOnline(v: unknown, uid: number, now: number): string {
   const p = rows(v, "userPresences").find((r) => Number(r["userId"]) === uid), kind = p?.["userPresenceType"], where = text(p?.["lastLocation"], 80);
   if (kind === 0) { const at = Date.parse(String(p?.["lastOnline"])); return at > Date.UTC(2006, 0) ? ago(at, now) : ""; } // it sends the year 1 for "unknown"
-  return kind === 1 ? "Online now" : kind === 2 ? `Online now · ${where ? `Playing ${where}` : "In a game"}` : kind === 3 ? `Online now · ${where ? `In Studio: ${where}` : "In Studio"}` : "";
+  return kind === 1 ? "Online now" : kind === 2 ? `Online now · ${where ? `Playing ${where}` : "In a game"}` : kind === 3 ? `Online now · ${where && !/^studio$/i.test(where) ? `In Studio: ${where}` : "In Studio"}` : "";
 }
 
 // ── notes ──

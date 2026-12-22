@@ -3,7 +3,7 @@
 import { h, type Ctx } from "../../../core";
 import { date } from "../../../core/format";
 import { button, mask, type Dialog } from "../../../ui";
-import { emptyState, rollingNumber, segments, skeleton, swap, tabs } from "../../../ui/flow.shared";
+import { emptyState, failed, rollingNumber, segments, skeleton, swap, tabs } from "../../../ui/flow.shared";
 import { select } from "../../../ui/float.shared";
 import { searchField, textField } from "../../../ui/forms.shared";
 import { table } from "../../../ui/list.shared";
@@ -45,7 +45,7 @@ export function openSpending(ctx: Ctx): Dialog {
     const box = h("div", null, skeleton("text", { count: 5 }));
     const go = async () => {
       try { const el = await make(await uid); if (!life.signal.aborted) void swap(box, el); } catch (e) {
-        if (!isAbort(e)) void swap(box, h("div", { class: "stack" }, h("p", { role: "alert" }, why(e, what)), button({ label: "Try again", size: "s", onPress: () => { void swap(box, skeleton("text", { count: 5 })); void go(); } }).el));
+        if (!isAbort(e)) void swap(box, failed(why(e, what), null, () => { void swap(box, skeleton("text", { count: 5 })); void go(); }));
       }
     };
     void go();
@@ -115,7 +115,7 @@ export function openSpending(ctx: Ctx): Dialog {
     return h("div", null, complete ? null : h("p", { role: "status", class: "muted" }, "Roblox did not give the whole list, so some may be missing."), month ? mask(h("p", null, h("b", { class: "num" }, robux(month)), " a month for the ones that renew."), "robux") : null, dark ? h("p", { class: "small muted" }, `${dark} without a price from Roblox, not counted.`) : null,
       list.length ? list.map((s) => h("div", { class: "line" }, h("div", null, h("b", null, s.name), s.game ? h("div", { class: "small muted" }, s.game) : null), h("div", { style: "text-align:end" }, mask(h("div", { class: "num" }, s.price ? `${robux(s.price)} a month` : s.price === null ? "Price unknown" : "Free"), "robux"), h("div", { class: "small muted" }, until(s))))) : complete ? emptyState({ title: "No paid private servers", text: "Ones you pay for show up here with their next date." }) : null);
   });
-  const pendingTab = () => { const box = h("div", null, skeleton("text", { count: 4 })); void Promise.all([import("./pendingView"), uid]).then(([m, id]) => { if (!life.signal.aborted) box.replaceChildren(m.pendingView(view, id)); }).catch((e: unknown) => { box.textContent = why(e, "the estimate"); }); return box; };
+  const pendingTab = () => loaded("the estimate", async (id) => (await import("./pendingView")).pendingView(view, id));
   host.append(tabs({ label: "Spending", value: "records", tabs: [{ value: "records", label: "Transactions" }, { value: "totals", label: "Roblox totals" }, { value: "servers", label: "Private servers" }, { value: "pending", label: "Pending" }],
     panel: (t) => (t === "records" ? recordsTab() : t === "totals" ? totalsTab() : t === "servers" ? serversTab() : pendingTab()) }).el);
   return d;

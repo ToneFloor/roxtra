@@ -6,9 +6,10 @@ import { thumb } from "../../core/lookups";
 import { byCategory, parseWorn, type Worn } from "./looks";
 import { enter, HEADING, WORN } from "./page.shared";
 import { categories, enterAll, picture, sideways } from "./row.shared";
+import { wornUrl } from "./urls";
 import { lookCost, offersUrl, parseOffers, priceOf, type Offer } from "./price";
 
-export const feature: Feature = { on: "profile.wearing", pages: ["profile"], when: { near: WORN } };
+export const feature: Feature = { on: "profile.wearing", pages: ["profile"], when: { near: WORN } }; // ask.feature.ts has asked already
 
 const CSS = `
 .profile-currently-wearing:has(>#rx-wear)>.profile-carousel{display:none}
@@ -36,8 +37,8 @@ const line = (o: Offer | undefined): (Node | string)[] => {
 export const start: Start = async (ctx) => {
   const uid = ctx.page.id;
   if (!uid) return;
-  const [host, items] = await Promise.all([ctx.find(WORN), read(ctx, `https://avatar.roblox.com/v1/users/${uid}/avatar`, { parse: parseWorn, maxAge: 300_000 }).catch(() => null)]);
-  if (!host || !items?.length) return;
+  const [host, items] = await Promise.all([ctx.find(WORN), read(ctx, wornUrl(uid), { parse: parseWorn, maxAge: 300_000 })]); // no answer: the core starts this again
+  if (!host || !items.length) return;
   ctx.style(CSS);
 
   const card = (i: Worn) => h("div", { class: "item-card profile-item-card" }, h("div", { class: "item-card-container" },
@@ -60,10 +61,11 @@ export const start: Start = async (ctx) => {
   ctx.place(section, { at: WORN, where: "last" });
   side.check();
 
-  let offers: Map<number, Offer> | null = null;
+  let offers: Map<number, Offer> | null = null, again = true;
   const prices = async (): Promise<void> => {
     if (ctx.get("profile.prices")) offers ??= await read(ctx, offersUrl, { body: { items: all.map((i) => ({ itemType: "Asset", id: i.id })) }, parse: parseOffers }).catch(() => null);
     if (ctx.signal.aborted) return;
+    if (ctx.get("profile.prices") && !offers && again) { again = false; ctx.after(20_000, () => void prices()); }
     const on = ctx.get("profile.prices") ? offers : null;
     for (const [id, el] of cards) {
       const o = on?.get(id);

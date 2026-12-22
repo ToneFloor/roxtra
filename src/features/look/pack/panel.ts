@@ -2,7 +2,7 @@
 // A pack comes from a stranger: validatePack() rebuilds it first, and its own CSS stays off until the user ticks the box, which only our own page offers.
 import { h, watchKeys } from "../../../core";
 import { button, use } from "../../../ui";
-import { badge, card, collapse, disclosure, swap } from "../../../ui/flow.shared";
+import { badge, card, collapse, disclosure, failed, swap } from "../../../ui/flow.shared";
 import { checkbox, textField } from "../../../ui/forms.shared";
 import { toast } from "../../../ui/toast.shared";
 import { exportLook } from "./current";
@@ -120,8 +120,8 @@ export function themePacks(o: ThemePacksOptions): HTMLElement {
   el.append(home);
 
   o.signal.addEventListener("abort", watchKeys([PACK_KEY], (c) => show(wornFrom(c[PACK_KEY]))), { once: true });
-  const read = (): void => void readWorn().then((w) => { if (!known) show(w); }, () => { // a change may have come in first
-    if (!known) status.replaceChildren(h("p", null, "Couldn't read which theme is on."), button({ label: "Try again", size: "s", onPress: read }).el);
+  const read = (): void => void readWorn().then((w) => { if (!known) show(w); }, (e: unknown) => { // a change may have come in first
+    if (!known) status.replaceChildren(failed("Couldn't read which theme is on.", e, read));
   });
   read();
   return el;

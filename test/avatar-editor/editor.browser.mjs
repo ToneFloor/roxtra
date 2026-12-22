@@ -72,6 +72,15 @@ try { await checks("full editor", b, async (check) => {
   }
   for (const item of ["Screenshot", "Roblox's picture"]) { await f.getByRole("button", { name: "Pictures", exact: true }).click(); await f.getByRole("menuitem", { name: item }).click(); await f.getByRole("heading", { name: item }).waitFor(); check(`${item} opens`, true); await f.getByRole("button", { name: "Back to your items" }).click(); }
 
+  // ── "are you sure?" inside the frame, with Roblox's chat bar over a corner of it: the browser calls all of the frame covered, so our script on the page says whether the window can be seen ──
+  await f.getByRole("button", { name: "Avatars", exact: true }).first().click(); await f.getByRole("button", { name: "On this device", exact: true }).click(); await f.getByRole("button", { name: /Keep this avatar/ }).click();
+  await f.getByRole("dialog").getByRole("textbox").fill("Kept one"); await f.getByRole("dialog").getByRole("textbox").press("Enter"); const kept = f.locator(".items").getByText("Kept one"); await kept.waitFor();
+  const ask = async () => { await f.getByRole("button", { name: "More for Kept one" }).click(); await f.getByRole("menuitem", { name: "Delete" }).click(); return f.getByRole("alertdialog").getByRole("button", { name: "Delete" }); };
+  const lies = await chat(page, false); await page.evaluate(() => { const d = document.createElement("div"); d.id = "cover"; d.style.cssText = "position:fixed;inset:0;z-index:99999;background:#fff;opacity:.9;pointer-events:none"; document.body.append(d); });
+  const yes = await ask(); await page.waitForTimeout(3000); check("something over the window that asks: its button stays asleep, and it says why", await yes.isDisabled() && await f.getByText(/covered this window/).isVisible());
+  await page.evaluate(() => document.getElementById("cover").remove()); await until("the button wakes up beside the chat bar", () => yes.isEnabled(), 5000); await yes.click();
+  await kept.waitFor({ state: "detached" }); check("and with only the chat bar over the frame it works", lies > 0, lies);
+
   // ── an outfit: asks for a name, one request ──
   await f.getByRole("button", { name: "Avatars", exact: true }).first().click(); await f.getByRole("button", { name: "Creations", exact: true }).click(); await f.getByText("Beach look").first().waitFor();
   await f.getByRole("button", { name: "Save this avatar as an outfit" }).click(); const name = f.getByRole("dialog").getByRole("textbox"); await name.fill("My test"); await name.press("Enter");

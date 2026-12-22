@@ -82,6 +82,8 @@ test("one login that won't open: export gives the rest and names it, a new passp
   const was = JSON.stringify([local(), session()]), c = await send("changeLock", { old: PASS, pass: PASS + "2" });
   assert.equal(c.code, "damaged"); assert.match(c.error, /User 102/); assert.equal(JSON.stringify([local(), session()]), was);
   const s = await send("switch", { id: "account0102" }); assert.equal(s.code, "damaged"); assert.equal(jar.value, login("Aa01"));
+  await chrome.storage.local.set({ "roxtra.settings": { "streamer.preset": "streaming" } }); // breaks when a name is read out on a stream
+  for (const [op, m] of [["changeLock", { old: PASS, pass: PASS + "2" }], ["switch", { id: "account0102" }]]) { const r = await send(op, m); assert.equal(r.code, "damaged"); assert.doesNotMatch(r.error, /User 102/, op); }
   await send("remove", { id: "account0102" }); assert.equal((await send("changeLock", { old: PASS, pass: PASS + "2" })).ok, true);
 });
 

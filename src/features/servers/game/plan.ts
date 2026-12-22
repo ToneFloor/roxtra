@@ -8,9 +8,11 @@ export type Lists = Partial<Record<Kind, Loaded>>;
 export type Quick = "random" | "smallest" | "emptiest" | "fullest" | "closest";
 export const STALE_MS = 90_000;
 
+/** Several lists as one. A server that is in two of them: the newest answer wins. */
+export const merged = (...lists: (Loaded | undefined)[]): Srv[] => lists.filter((l) => !!l).sort((a, b) => a.at - b.at).reduce<Srv[]>((all, l) => mergeServers(all, l.servers), []);
 /** Every server known on this page. */
 export const everything = (lists: Lists, friends: readonly FriendServer[] = []): Srv[] =>
-  [lists.Asc?.servers, lists.Desc?.servers, lists.Open?.servers, friends].reduce<Srv[]>((all, l) => mergeServers(all, l ?? []), []);
+  mergeServers(merged(lists.Asc, lists.Desc, lists.Open), friends);
 
 type Need = { kind: Kind; fresh: boolean };
 export type Plan = { pick: Srv | null; need: Need | null };
@@ -23,7 +25,7 @@ function first(what: Quick, n: number, lists: Lists, friends: readonly FriendSer
   if (what === "fullest") {
     // Desc is sorted by players, so with one open server in it the answer is exact
     const exact = !!lists.Open || !!lists.Desc?.servers.some((s) => s.playing < s.max);
-    return exact ? { pick: pickFullestWithRoom(mergeServers(lists.Desc?.servers ?? [], lists.Open?.servers ?? [])), need: null } : { pick: null, need: { kind: "Open", fresh: true } };
+    return exact ? { pick: pickFullestWithRoom(merged(lists.Desc, lists.Open)), need: null } : { pick: null, need: { kind: "Open", fresh: true } };
   }
   // Asc starts at the emptiest server, so a hit in the loaded pages is exact
   if (!lists.Asc) return { pick: null, need: { kind: "Asc", fresh: true } };

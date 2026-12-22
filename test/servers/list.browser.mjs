@@ -69,8 +69,8 @@ try {
   r.state.limit = true; await page.click("#rx-refresh"); await soon(() => text("#rx-servers .rx-msg"), (t) => /Try again in/.test(t));
   const n = r.count("/servers/Public");
   check("rate limited: a countdown, and the buttons wait", /Try again in \ds/.test(await text("#rx-servers .rx-msg")) && await page.locator("#rx-refresh").isDisabled() && await page.locator("#rx-quick-rand").isDisabled());
-  await page.waitForTimeout(3000); await soon(() => page.locator("#rx-refresh").isEnabled(), Boolean);
-  check("no second request, and the buttons come back", r.count("/servers/Public") === n && await page.locator("#rx-refresh").isEnabled() && await page.locator("#rx-quick-rand").isEnabled());
+  await soon(() => r.count("/servers/Public"), (c) => c > n); await page.waitForTimeout(3000); await soon(() => page.locator("#rx-refresh").isEnabled(), Boolean); await page.waitForTimeout(1500);
+  check("one try by itself after the countdown, no more, and the buttons come back", r.count("/servers/Public") === n + 1 && await page.locator("#rx-refresh").isEnabled() && await page.locator("#rx-quick-rand").isEnabled());
   await b.set({ "servers.randomButton": false }); await page.waitForTimeout(500);
   check("the dice goes without a reload", await page.locator("#rx-quick-rand").count() === 0);
   await page.close();

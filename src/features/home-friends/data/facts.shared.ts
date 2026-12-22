@@ -2,7 +2,7 @@
 import { read, type Life } from "../../../core/net";
 import { readKeys, update } from "../../../core/store";
 import { chunk, isObj, list, num } from "./read";
-import { factsFromEntry, parseGroupRoles, parseRosterPage, parseUserRow, pruneCache, ROSTER_BREAKEVEN, rosterFresh, stale, STAFF_GROUP_ID, VIDEO_STAR_GROUP_ID, type Cache, type Entry, type Facts, type Roster } from "./tagrules.shared";
+import { factsFromEntry, fresh, parseGroupRoles, parseRosterPage, parseUserRow, pruneCache, ROSTER_BREAKEVEN, rosterFresh, stale, STAFF_GROUP_ID, VIDEO_STAR_GROUP_ID, type Cache, type Entry, type Facts, type Roster } from "./tagrules.shared";
 
 const CACHE = "roxtra.tags.cache", ROSTER = "roxtra.tags.roster", FAILED = "roxtra.tags.rosterFail", HOUR = 3_600_000;
 let cache: Promise<Cache> | null = null;
@@ -14,7 +14,7 @@ export const factsOf = (c: Cache, user: number): Facts => factsFromEntry(user, c
 export type Want = {
   /** Staff and Video Star. Many people cost two whole member lists (up to 120 requests): only with `everyone`. */
   groups?: boolean; everyone?: boolean;
-  /** "one": created and banned, of one person. "many": created only, signed in, 100 at a time. */
+  /** "one": created and banned, a request per person. "many": created only, signed in, 100 at a time. */
   account?: "one" | "many" | null;
 };
 /** `failed`: some answers did not come, so those people show fewer tags. `skipped`: staff and stars were left out. */
@@ -42,13 +42,11 @@ export async function lookUp(life: Life, users: readonly number[], want: Want, s
   };
   // Roblox answers a request it does not like with 200 and an empty list: that is no answer about anybody
   const account = async () => {
-    const need = stale(c, users, "u", now);
+    const old = stale(c, users, "u", now), need = want.account === "one" ? [...new Set([...old, ...users.filter((user) => c[user]?.b === undefined)])] : old; // "many" does not learn who is banned
     if (!need.length || !want.account) return;
-    if (want.account === "one") {
-      const user = need[0]!;
-      await read(life, `https://users.roblox.com/v1/users/${user}`, { parse: parsed(parseUserRow) }).then((u) => { Object.assign(slot(user), { u: now, b: u.banned ? 1 : 0 }, u.created === null ? {} : { c: u.created }); }, lost);
-    } else await Promise.all(chunk(need, 100).map((part) => read(life, "https://apis.roblox.com/profile-insights-api/v1/multiProfileInsights", { body: { userIds: part.map(String), rankingStrategy: "tc_info_boost" }, retry: false, parse: parseCreated })
-      .then((got) => { if (!got.size) lost(); for (const [user, at] of got) Object.assign(slot(user), { u: now, c: at }); }, lost)));
+    if (want.account === "one") await Promise.all(need.map((user) => read(life, `https://users.roblox.com/v1/users/${user}`, { parse: parsed(parseUserRow) }).then((u) => { Object.assign(slot(user), { u: now, b: u.banned ? 1 : 0 }, u.created === null ? {} : { c: u.created }); }, lost)));
+    else await Promise.all(chunk(need, 100).map((part) => read(life, "https://apis.roblox.com/profile-insights-api/v1/multiProfileInsights", { body: { userIds: part.map(String), rankingStrategy: "tc_info_boost" }, retry: false, parse: parseCreated })
+      .then((got) => { if (!got.size) lost(); for (const [user, at] of got) Object.assign(slot(user), fresh(c[user]?.u, now) ? {} : { b: undefined }, { u: now, c: at }); }, lost)));
     step();
   };
   await Promise.all([want.groups ? groups() : null, account()]);

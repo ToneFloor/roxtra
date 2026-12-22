@@ -5,7 +5,7 @@ import { h, type Ctx } from "../../../core";
 import { freshViewer, whoIs } from "../../../core/net";
 import { thumb } from "../../../core/lookups";
 import { button, enter, icon, mask } from "../../../ui";
-import { rollingNumber, skeleton } from "../../../ui/flow.shared";
+import { failed, rollingNumber, skeleton } from "../../../ui/flow.shared";
 import { checkbox, textField } from "../../../ui/forms.shared";
 import { iCheck } from "../../../ui/icons";
 import { toast } from "../../../ui/toast.shared";
@@ -224,10 +224,11 @@ function panel(page: Ctx, t: CopyTarget): Panel {
     }
     if (open && held.size + got.size && !doing) { all = owned(all, got).map((l) => held.has(l.key) ? { ...l, locked: true } : l); paint(); }
   }
-  void load().catch(() => {
+  const begin = () => void load().catch((e) => {
     if (!open || all.length) return;
     what.textContent = "";
-    list.replaceChildren(h("p", null, "Roblox did not send this outfit. Try again in a minute."), button({ label: "Try again", onPress: () => { list.replaceChildren(skeleton("text", { count: 8, height: 40 })); void load().catch(() => win.close()); } }).el);
+    list.replaceChildren(failed("Couldn't load this outfit.", e, () => { list.replaceChildren(skeleton("text", { count: 8, height: 40 })); begin(); }));
   });
+  begin();
   return { get open() { return open; }, busy: () => doing === "buy", close: win.close };
 }

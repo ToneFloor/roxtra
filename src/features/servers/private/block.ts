@@ -5,11 +5,11 @@
 import { h, type Ctx } from "../../../core";
 import { date, number } from "../../../core/format";
 import { thumb } from "../../../core/lookups";
-import { ApiError, read, viewer } from "../../../core/net";
+import { read, viewer } from "../../../core/net";
 import { button, iconButton, mask } from "../../../ui";
 import type { MenuItem } from "../../../ui/api";
 import { openMenu } from "../../../ui/float.shared";
-import { avatar, badge, disclosure, reorder, skeleton } from "../../../ui/flow.shared";
+import { avatar, badge, disclosure, failed, reorder, skeleton } from "../../../ui/flow.shared";
 import { confirm } from "../../../ui/window.shared";
 import { checkbox, textField } from "../../../ui/forms.shared";
 import { iClose, iLink, iMore, iPin } from "../../../ui/icons";
@@ -27,13 +27,13 @@ import { addLink, arrangePrivate, linksFor, LINK_CAP, normalizePrivate, openPriv
 type Mine = { d: VipDetails; ps: Ps };
 type Row = { el: HTMLElement; draw(): void };
 
-export function block(ctx: Ctx, store: ServerStore): HTMLElement {
+export function block(ctx: Ctx, store: ServerStore): { el: HTMLElement; refresh(): void } {
   const { placeId } = store, me = viewer(), day = (ms: number) => date(ms);
   let list: PrivRow[] | null = null, state: PrivateState = { pinned: [], hidden: [], links: [] }, ready = false, showHidden = false, short = false;
   const details = new Map<string, Mine | null>(), cards = new Map<string, Row>(); // null: Roblox did not say
   const title = h("h3", null, "Private servers"), hiddenLink = button({ label: "", kind: "quiet", size: "s", onPress() { showHidden = !showHidden; draw(); } });
   hiddenLink.el.id = "rx-show-hidden"; hiddenLink.el.hidden = true;
-  const servers = h("ul", { id: "rx-private", class: "lines" }), none = h("p", { class: "muted", role: "status" }), links = h("ul", { class: "lines" });
+  const servers = h("ul", { id: "rx-private", class: "lines" }), none = h("div", { class: "muted", role: "status" }), links = h("ul", { class: "lines" });
   const wait = skeleton("box", { count: 2, height: 56 });
 
   const edit = async (run: (now: PrivateState) => PrivateState): Promise<boolean> => {
@@ -155,26 +155,37 @@ export function block(ctx: Ctx, store: ServerStore): HTMLElement {
     })));
   }
 
-  // ── start ──
-  async function begin(): Promise<void> {
-    if (me) {
-      try { state = await readSaved(me, SAVED.private, openPrivate); ready = true; } catch { /* shown as empty, and never saved over */ }
-      ctx.undo(watchSaved(me, SAVED.private, (raw) => { try { state = openPrivate(raw); ready = true; } catch { ready = false; } draw(); drawLinks(); }));
-    }
-    drawLinks();
+  // ── start, and again with Refresh ──
+  let busy = false;
+  async function fill(fresh: boolean): Promise<void> {
+    if (busy) return;
+    busy = true;
+    if (!list) { none.hidden = true; servers.before(wait); }
     try {
-      const got = await serversOf(ctx, placeId);
-      if (got.error && !got.rows.length) await store.limited(Promise.reject(got.error));
-      list = got.rows;
+      if (me && !ready) try { state = await readSaved(me, SAVED.private, openPrivate); ready = true; } catch { /* shown as empty, and never saved over */ }
+      drawLinks();
+      const got = await serversOf(ctx, placeId, fresh);
+      if (got.error && (list || !got.rows.length)) await store.limited(Promise.reject(got.error)); // half a list never takes the place of the one on screen
+      const old = new Map(list?.map((r) => [r.id, r]));
+      list = got.rows.map((r) => {
+        const was = old.get(r.id);
+        if (was && JSON.stringify({ ...was, playing: r.playing }) === JSON.stringify(r)) return Object.assign(was, { playing: r.playing }); // its row stays and says the new number
+        if (was) { cards.get(r.id)?.el.remove(); cards.delete(r.id); }
+        return r;
+      });
       short = !got.complete;
       wait.remove(); draw();
+      for (const r of list) if (details.get(r.id) === null) void load(r, true); // these failed before
     } catch (e) {
       if (ctx.signal.aborted) return;
-      wait.remove(); none.hidden = false;
-      none.replaceChildren(e instanceof ApiError && e.status === 429 ? "Roblox limits these lookups. " : "Couldn't load private servers. ", button({ label: "Try again", size: "s", onPress() { none.textContent = ""; void begin(); } }).el);
-    }
+      wait.remove();
+      if (list) toast({ text: "Couldn't refresh the private servers.", kind: "bad" });
+      else { none.hidden = false; none.replaceChildren(failed("Couldn't load the private servers.", e, () => void fill(true))); }
+    } finally { busy = false; }
   }
-  void begin();
+  if (me) ctx.undo(watchSaved(me, SAVED.private, (raw) => { try { state = openPrivate(raw); ready = true; } catch { ready = false; } draw(); drawLinks(); }));
+  void fill(false);
   ctx.watch(["servers.psQuick", "servers.psFriends", "servers.psRegen", "ui.dateFormat"], () => { for (const c of cards.values()) c.draw(); });
-  return h("div", { class: "part" }, h("div", { class: "head" }, title, hiddenLink.el), wait, servers, none, saved.el, h("p", { class: "muted small" }, `Pins, hidden servers and saved links (at most ${LINK_CAP}) stay on this computer. Roblox's own list is not changed.`));
+  const el = h("div", { class: "part" }, h("div", { class: "head" }, title, hiddenLink.el), wait, servers, none, saved.el, h("p", { class: "muted small" }, `Pins, hidden servers and saved links (at most ${LINK_CAP}) stay on this computer. Roblox's own list is not changed.`));
+  return { el, refresh: () => void fill(true) };
 }

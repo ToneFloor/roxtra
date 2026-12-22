@@ -14,7 +14,7 @@ const ORDER = `${CONTENT}{display:flex;flex-direction:column}:where(${CONTENT}>#
 export const start: Start = (ctx) => {
   const heads = new Map<string, HTMLElement>(), css = ctx.style(""), row = h("div", { id: "rx-ptabs" });
   ctx.style(EVEN);
-  let on = "", due = false, loading: Promise<void> | undefined, take: (() => void) | undefined, show: ((tabs: { value: string; label: string; href?: string }[], now: string) => void) | undefined;
+  let on = "", due = false, broken = false, loading: Promise<void> | undefined, take: (() => void) | undefined, show: ((tabs: { value: string; label: string; href?: string }[], now: string) => void) | undefined;
   const plain = () => { for (const p of PARTS) for (const a of ["role", "aria-label"]) document.querySelector(at(p))?.removeAttribute(a); };
   const stacked = () => { css(""); plain(); take?.(); take = undefined; };
   const draw = (): void => {
@@ -22,10 +22,10 @@ export const start: Start = (ctx) => {
     if (ctx.signal.aborted) return;
     // Roblox adds them in any order: the first tab wins until someone picks one
     const all = PARTS.filter((p) => heads.has(p)), now = all.includes(on) ? on : all[0]; // `on` stays when it is gone: Roblox may only be redrawing it
-    if (!now || all.length < 2) return stacked();
+    if (!now || all.length < 2 || broken) return stacked();
     take ??= ctx.place(row, { at: () => document.querySelector(PARTS.map(at).join()), where: "before" });
     css(`${ORDER}${all.filter((p) => p !== now).map(at).join()}${HIDE}${show ? `${at(now)} :is(h2,a:has(>h2)){visibility:hidden}` : ""}`);
-    loading ??= import("./sectionTabs").then((m) => { if (ctx.signal.aborted) return; show = m.sectionTabs(ctx, row, (p) => { on = p; draw(); }); draw(); }).catch(() => { heads.clear(); stacked(); });
+    loading ??= import("./sectionTabs").then((m) => { if (ctx.signal.aborted) return; show = m.sectionTabs(ctx, row, (p) => { on = p; draw(); }); draw(); }).catch(() => { broken = true; stacked(); ctx.after(20_000, () => { broken = false; loading = undefined; draw(); }); }); // without the row every section shows
     if (!show) return;
     const tabs = all.map((p) => ({ value: p, label: heads.get(p)!.textContent!.trim(), href: heads.get(p)!.closest("a")?.href }));
     for (const t of tabs) { const s = document.querySelector(at(t.value))!; s.setAttribute("role", "tabpanel"); s.setAttribute("aria-label", t.label); }

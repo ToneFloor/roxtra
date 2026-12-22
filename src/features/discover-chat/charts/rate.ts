@@ -19,9 +19,8 @@ export function rates(ctx: Ctx): { see(card: Element): void; gone(card: Element)
       const all = next; next = [];
       for (let i = 0; i < all.length; i += max) {
         const ids = all.slice(i, i + max);
-        try { for (const [id, v] of await read(ctx, `${url}${ids.join(",")}`, { parse, maxAge: 600_000 })) known.set(id, v); } catch { for (const id of ids) asked.delete(id); }
+        try { for (const [id, v] of await read(ctx, `${url}${ids.join(",")}`, { parse, maxAge: 600_000 })) known.set(id, v); if (known === votes) for (const id of ids) if (!known.has(id)) unrated.add(id); } catch { for (const id of ids) asked.delete(id); }
         if (ctx.signal.aborted) return;
-        if (known === votes) for (const id of ids) if (!known.has(id)) unrated.add(id);
       }
       got();
     };

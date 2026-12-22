@@ -4,7 +4,7 @@ import { h, type Ctx } from "../../../core";
 import { ago, date } from "../../../core/format";
 import { thumb, type ThumbKind } from "../../../core/lookups";
 import { button, real, seen, type Child } from "../../../ui";
-import { collapse, emptyState, progress, rollingNumber, skeleton, swap } from "../../../ui/flow.shared";
+import { collapse, emptyState, failed, progress, rollingNumber, skeleton, swap } from "../../../ui/flow.shared";
 import { select } from "../../../ui/float.shared";
 import { checkbox, searchField } from "../../../ui/forms.shared";
 import { list } from "../../../ui/list.shared";
@@ -37,7 +37,7 @@ function pic(life: Life, kind: ThumbKind, id: number | null, size: number, ask: 
 function openGame(uid: number, g: Game, mode: Mode, from: Element): void {
   const life = new AbortController(), view = { signal: life.signal }, body = h("div", null, skeleton("text", { count: 6 })), f = figure(g, mode);
   const d = openDialog({ title: g.name, size: "m", from, css: BADGES, body: [h("div", { class: "top" }, h("span", { class: "muted" }, f.total === null ? `${plural(f.owned, "badge")}, total unknown` : `${whole(f.owned)} of ${plural(f.total, mode === "obtainable" && g.obtainable ? "obtainable badge" : "badge")}`), button({ label: "Open game", size: "s", href: `https://www.roblox.com/games/${g.placeId}` }).el), body], onClose: () => life.abort() });
-  void (async () => {
+  const go = async (): Promise<void> => {
     const [all, dates] = await Promise.all([g.universeId ? gameBadges(view, g.universeId) : null, earned(view, uid, g.owned)]);
     if (!all) return void swap(body, emptyState({ title: "No list for this game", text: g.universeId ? "It has more than 1,000 badges." : "Roblox did not say which game this is." }));
     const mine = new Set(g.owned), rows = sortBadges(all.map((b) => ({ ...b, owned: mine.has(b.id), awardedAt: dates.get(b.id) })));
@@ -46,7 +46,9 @@ function openGame(uid: number, g: Game, mode: Mode, from: Element): void {
       return h("div", { class: `bd${b.owned ? "" : " no"}`, title: b.desc || b.name }, pic(view, "badges/icons", b.id, 44, "150x150"), h("div", { style: "min-width:0" }, h("b", { class: "cut" }, b.name),
         h("span", { class: "small muted cut" }, `${(b.rate * 100).toFixed(b.rate < 0.01 ? 2 : 1)}% win it · ${rarity(b.rate)}`), h("span", { class: `small cut ${b.owned ? "got" : "muted"}` }, says)));
     } }).el);
-  })().catch((e: unknown) => { if (!isAbort(e)) void swap(body, h("p", { role: "alert" }, "Roblox did not share this game's badges.")); });
+  };
+  const load = () => void go().catch((e: unknown) => { if (!isAbort(e)) void swap(body, failed("Couldn't load this game's badges.", e, () => { void swap(body, skeleton("text", { count: 6 })); load(); })); });
+  load();
 }
 
 /** Opens the window and reads at once, unless a result of the last seven days is saved. Closing it stops the reading. */
@@ -72,13 +74,13 @@ export function openCompletion(ctx: Ctx, uid: number): void {
       void swap(body, result(got));
     } catch (e) {
       if (life.signal.aborted) return;
-      void swap(body, now ? result(now) : idle(isAbort(e) ? "Stopped. Nothing was saved." : statusOf(e) === 429 ? "Roblox is limiting requests. Try again in a minute." : "Roblox did not share this player's badges. Try again later."));
+      void swap(body, now ? result(now, isAbort(e) ? "" : "Couldn't read it again. This is the last result. ") : isAbort(e) ? idle("Stopped. Nothing was saved.") : failed("Couldn't load this player's badges.", e, () => void start()));
     } finally { run = null; life.signal.removeEventListener("abort", stop); }
   }
 
-  function result({ data, missed }: Scan): HTMLElement {
+  function result({ data, missed }: Scan, lost = ""): HTMLElement {
     const n = [0, 1, 2].map(() => rollingNumber(0, whole)), part = h("b", { class: "num", style: "text-align:start" });
-    const line = [missed ? "Some of it couldn't be read, so this is incomplete and was not saved. " : "", data.badges >= MAX_OWNED ? `Only the newest ${whole(MAX_OWNED)} badges are counted. ` : "", `Read ${ago(data.t)}.`].join("");
+    const line = [lost, missed ? "Some of it couldn't be read, so this is incomplete and was not saved. " : "", data.badges >= MAX_OWNED ? `Only the newest ${whole(MAX_OWNED)} badges are counted. ` : "", `Read ${ago(data.t)}.`].join("");
     const row = (g: Game) => {
       const f = figure(g, mode), full = f.total !== null && f.owned >= f.total;
       const el = h("button", { type: "button", class: "g", "data-place": g.placeId }, pic(view, "games/icons", g.universeId, 40, "50x50"),
@@ -97,7 +99,7 @@ export function openCompletion(ctx: Ctx, uid: number): void {
       rest.el.hidden = all.length <= many; rest.set({ label: `Show more (${whole(Math.max(0, all.length - many))})` });
     }
     const sum = (el: HTMLElement, label: string) => h("div", null, h("b", { class: "num", style: "text-align:start" }, el), h("span", { class: "muted" }, label));
-    const out = h("div", null, h("div", { class: "sums" }, sum(n[0]!.el, "games"), sum(n[1]!.el, "badges"), sum(n[2]!.el, "completed"), h("div", null, part, h("span", { class: "muted" }, "overall")), h("div", { class: "again" }, button({ label: "Refresh", size: "s", kind: "quiet", onPress: () => void start() }).el)), h("p", { class: "small muted note", role: "status" }, line),
+    const out = h("div", null, h("div", { class: "sums" }, sum(n[0]!.el, "games"), sum(n[1]!.el, "badges"), sum(n[2]!.el, "completed"), h("div", null, part, h("span", { class: "muted" }, "overall")), h("div", { class: "again" }, button({ label: "Read again", size: "s", kind: "quiet", onPress: () => void start() }).el)), h("p", { class: "small muted note", role: "status" }, line),
       h("div", { class: "bar" }, searchField({ label: "Search games", value: query, onSearch: (q) => { query = q; many = FEW; draw(); } }).el,
         select<SortBy>({ label: "Sort", value: by, choices: [{ value: "completion", label: "Most complete" }, { value: "badges", label: "Most badges" }, { value: "name", label: "Name" }, { value: "recent", label: "Earned last" }], onChange: (v) => { by = v; draw(); } }).el,
         checkbox({ label: "Only badges you can still get", checked: mode === "obtainable", onChange: (on) => { mode = on ? "obtainable" : "all"; draw(true); } }).el), none, games.el, h("div", { class: "foot" }, rest.el));

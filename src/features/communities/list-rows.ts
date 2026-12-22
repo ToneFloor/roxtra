@@ -52,7 +52,7 @@ function inner(ctx: Ctx, el: HTMLElement, run: () => void): HTMLElement {
 }
 
 /** Puts our parts on a row. The result updates them, and takes them off again. */
-export function dress(ctx: Ctx, row: HTMLElement, id: number, press: Presses): { set(d: Dress): void; off(): void } {
+export function dress(ctx: Ctx, row: HTMLElement, id: number, press: Presses): { id: number; set(d: Dress): void; off(): void } {
   const info = row.querySelector<HTMLElement>(".group-list-item-info") ?? row, says = info.textContent ?? ""; // Roblox may print members and "Owned" itself
   const pin = inner(ctx, h("button", { type: "button", class: "rx-gl-pin", "data-gid": id }, icon(iStar, 16)), () => press.pin(id));
   const into = inner(ctx, h("button", { type: "button", class: "rx-gl-into" }, icon(iFolder, 16)), () => press.folder(id, into));
@@ -61,6 +61,7 @@ export function dress(ctx: Ctx, row: HTMLElement, id: number, press: Presses): {
   row.dataset["rxGl"] = "1";
   info.append(meta, tools); // the line is there from the start: facts that come later move nothing
   return {
+    id,
     set({ info: g, funds, pinned, folders }) {
       const name = g?.name ?? "community";
       pin.setAttribute("aria-pressed", String(pinned)); pin.title = pinned ? "Unpin" : "Pin to the top"; pin.setAttribute("aria-label", `${pinned ? "Unpin" : "Pin"} ${name}`);

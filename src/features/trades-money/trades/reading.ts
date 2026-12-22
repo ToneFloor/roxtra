@@ -37,11 +37,18 @@ export const namelessUsers = (trades: readonly Named[]): number[] => [...new Set
 
 /** Which trade is which row. `rows`: their texts in page order; `trades`: Roblox's list, same order. A name must stand alone in the row:
  *  "bob" is not in "Bobby" and "ted" is not in "Completed". Two trades with one partner keep their order; when the page has more or fewer rows
- *  for that partner than we have trades, nobody can say which is which: none. */
+ *  for that partner than we have trades, nobody can say which is which: none. Unless the page only shows the first of our trades: then row by row,
+ *  without the last rows that would fit just as well if one trade had gone or come in between. */
 export function matchRows(rows: readonly string[], trades: readonly { id: number; user: { name: string; displayName?: string } }[]): Map<number, number> {
   const out = new Map<number, number>(), low = rows.map((r) => flat(r).toLowerCase());
   const letter = /[\p{L}\p{N}_]/u;
   const has = (row: string, name: string) => { for (let i = row.indexOf(name); i >= 0; i = row.indexOf(name, i + 1)) if (!letter.test(row[i - 1] ?? "") && !letter.test(row[i + name.length] ?? "")) return true; return false; };
+  const fits = (k: number, n: number) => !!trades[n] && namesOf(trades[n]).some((name) => has(low[k]!, name));
+  if (low.length < trades.length && low.every((_, k) => fits(k, k))) {
+    let sure = low.length;
+    while (sure && fits(sure - 1, sure)) sure--;
+    return new Map(trades.slice(0, sure).map((t, k) => [k, t.id]));
+  }
   const hits = trades.map((t) => { const names = namesOf(t); return low.flatMap((r, k) => (names.some((n) => has(r, n)) ? [k] : [])); });
   const sure = hits.map((mine) => { const near = hits.filter((h) => h.some((k) => mine.includes(k))); return near.length === new Set(near.flat()).size; });
   const unsure = new Set<number>();

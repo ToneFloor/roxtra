@@ -13,7 +13,8 @@ export function heads(ctx: Ctx) {
     for (let i = 0; i < all.length; i += 100) {
       const body = all.slice(i, i + 100).map((token) => ({ requestId: token, token, type: "AvatarHeadShot", size: "150x150", format: "Webp" }));
       const found = await read(ctx, "https://thumbnails.roblox.com/v1/batch", { body, maxAge: 0, parse: (raw) => rows((raw as { data?: unknown } | null)?.data).flatMap((o) => typeof o["requestId"] === "string" && typeof o["imageUrl"] === "string" && /^(https:\/\/[a-z0-9.-]+\.rbxcdn\.com\/|data:image\/)/i.test(o["imageUrl"]) ? [[o["requestId"], o["imageUrl"]] as const] : []) }).catch(() => []); // no faces: the card still works
-      for (const [token, src] of found) { known.set(token, src); for (const face of asked.get(token) ?? []) face(token, src); asked.delete(token); }
+      for (const [token, src] of found) { known.set(token, src); for (const face of asked.get(token) ?? []) face(token, src); }
+      for (const { token } of body) asked.delete(token); // one without a picture is asked for again when its card is drawn again
     }
   };
   return (tokens: readonly string[], face: Face) => {

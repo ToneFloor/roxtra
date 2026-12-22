@@ -26,20 +26,31 @@ export async function open(ctx: Ctx, mark: Mark): Promise<void> {
   let saved = false, loads = 0;
   // Can the user see the place where the frame has a button that sends? A see-through box lies exactly there, and Chrome says when something covers, fades
   // or shrinks it. The frame can't ask that itself (page/visible.ts). Firefox has no such check: there the browser's own click rules are all there is
-  const places = new Map<number, () => void>(), clear = (id: number) => { places.get(id)?.(); places.delete(id); }, clearAll = () => { for (const id of [...places.keys()]) clear(id); };
+  const places = new Map<number, { tell(moved: boolean): void; end(): void }>(), clear = (id: number) => { places.get(id)?.end(); places.delete(id); }, clearAll = () => { for (const id of [...places.keys()]) clear(id); };
   const watch = (id: number, at: [number, number, number, number] | null) => {
     clear(id);
     if (!at || places.size >= 8) return;
     const [left, top, width, height] = at.map((n) => `${n}px`), box = h("i", { style: { left: left!, top: top!, width: width!, height: height! } });
+    let ok = false;
+    const say = (yes: boolean) => frame.contentWindow?.postMessage({ rxEditor: "seen", token, id, ok: yes } satisfies Seen, origin);
     const io = new IntersectionObserver((es) => {
-      const x = es[es.length - 1] as IntersectionObserverEntry & { isVisible?: boolean }, ok = x.isVisible === undefined || x.isIntersecting && x.isVisible && x.intersectionRatio > 0.99;
-      frame.contentWindow?.postMessage({ rxEditor: "seen", token, id, ok } satisfies Seen, origin);
+      const x = es[es.length - 1] as IntersectionObserverEntry & { isVisible?: boolean };
+      say(ok = x.isIntersecting && x.intersectionRatio > 0.99 && (x.isVisible ?? true));
       // Chrome sometimes says "covered" once without a cover, and then looks again only when the page changes: Save would stay dead. So ask again
       if (!ok && x.isIntersecting) ctx.after(300, () => { if (box.isConnected) { io.unobserve(box); io.observe(box); } });
     }, { threshold: [0, 0.5, 1], trackVisibility: true, delay: 100 } as IntersectionObserverInit);
     inner.append(box); io.observe(box);
-    places.set(id, () => { io.disconnect(); box.remove(); });
+    places.set(id, { tell(moved) { if (moved) say(false); say(ok); }, end() { io.disconnect(); box.remove(); } });
   };
+  // The page can also push the whole frame, so that a button lands under the pointer: then every place starts anew. The repeated answer says that the page isn't standing still
+  let x = 0, y = 0;
+  const beat = setInterval(() => {
+    if (document.hidden || !places.size) return;
+    const r = frame.getBoundingClientRect(), moved = Math.abs(r.x - x) >= 2 || Math.abs(r.y - y) >= 2;
+    if (moved) { x = r.x; y = r.y; }
+    for (const p of places.values()) p.tell(moved);
+  }, 100);
+  o.signal.addEventListener("abort", () => clearInterval(beat), { once: true });
   const take = ctx.place(el, { at: () => anchor() ?? document.getElementById("content")?.firstElementChild ?? null, where: "before" });
   if (box.id !== ROBLOX) mark("all");
   const end = (why: "switch" | "fail", text: string) => {

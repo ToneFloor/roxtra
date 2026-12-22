@@ -7,19 +7,23 @@ import { collapse } from "../../ui/flow.shared";
 import { asker } from "./ask";
 import { attributesIn, shopOnly } from "./attributes";
 import { detailsOf } from "./data";
-import { fileBytes, fileKind } from "./files/fetch.shared";
+import { AssetFileError, fileBytes, fileKind } from "./files/fetch.shared";
 import { created, factsAfter, infoRow, ROW, rows } from "./info";
 import { itemOf } from "./page.shared";
 
 export const feature: Feature = { on: "item.attributes", pages: ["item"], when: { near: ROW } };
+/** Nobody waits for this row: read the file only while the page has nothing else to do. */
+const idle = () => new Promise<void>((r) => { requestIdleCallback(() => r(), { timeout: 1000 }); });
 export const start: Start = async (ctx) => {
   const item = itemOf(ctx);
   if (!item) return;
   const d = await detailsOf(asker(ctx), item), found = shopOnly(d) ? ["Can't be sold in games"] : [];
   if (fileKind(d.assetType ?? 0) === "textured") try {
     const [{ readModel }, bytes] = await Promise.all([import("./files/rbxm.shared"), fileBytes({ ask: asker, signal: ctx.signal }, item.id)]);
-    found.push(...attributesIn((await readModel(bytes, ctx.signal)).roots));
-  } catch { /* private, or packed in a way we can't read: then nothing is said about it */ }
+    found.push(...attributesIn((await readModel(bytes, ctx.signal, idle)).roots));
+  } catch (e) { // private, or packed in a way we can't read: then nothing is said about it. No answer: the core asks again
+    if (e instanceof AssetFileError && e.why === "network" && !found.length) throw e;
+  }
   if (ctx.signal.aborted) return;
 
   const own = () => rows().find((r) => /^\s*Attributes\s*$/i.test(r.querySelector(".row-label")?.textContent ?? ""))?.querySelector<HTMLElement>(".font-body, .row-label + *") ?? null;

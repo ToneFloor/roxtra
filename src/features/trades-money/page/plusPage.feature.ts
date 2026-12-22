@@ -20,9 +20,10 @@ export const start: Start = async (ctx) => {
   const host = h("div"), box = mount(host, { signal: ctx.signal, css: CSS }).box;
   ctx.place(host, { at: BOX, where: "last" });
   const part = (id: "plus.stats" | "plus.transferLimits", draw: () => Promise<HTMLElement | null>) => {
-    const place = h("div"), show = async () => {
-      if (!ctx.get(id)) return place.replaceChildren();
-      const el = place.firstChild ? null : await draw().catch(() => null); // no answer: no section, rather than one full of zeros
+    let late: (() => void) | null = null;
+    const place = h("div"), show = async (): Promise<void> => {
+      if (!ctx.get(id)) return void place.replaceChildren();
+      const el = place.firstChild ? null : await draw().catch(() => { late ??= ctx.after(30_000, () => void show()); return null; }); // no answer: no section, rather than one full of zeros, and asked once more
       if (el && ctx.get(id) && !ctx.signal.aborted) { place.replaceChildren(el); void enter(el); }
     };
     box.append(place);

@@ -6,6 +6,7 @@
 //   {..., manual:true}         another sign-in or sign-out was seen: never restore by ourselves again, the user decides
 //   {had:true, value}          from old versions, plain text; sealed as soon as we have a key
 // The marker goes away only when the browser holds the right login again. While it exists, loginMark() answers null.
+import { hides, readSettings } from "../../../core/worker";
 import { seal, unseal, keyFits, loginOf } from "../vault/crypto";
 import { type Account, AcctError, checkCookie, cleanProfile, packVault, parseVault, type Sealed, type Vault, type Who } from "../vault/format";
 import { beginSwap, changed, digest, endSwap, getLive, K_MARKER, type Live, mustBe, removeLive, setLive } from "./login";
@@ -26,11 +27,13 @@ export async function keyFor(v: Vault): Promise<string> {
   if (typeof k === "string" && k && await keyFits(v.lock, k)) return k;
   throw new AcctError("locked", "Accounts are locked. Enter your passphrase to unlock them.");
 }
+/** For a message: streamer mode hides the names, also when its setting can't be read. */
+export const namesShown = (): Promise<boolean> => readSettings().then((s) => !hides("ownName", s.get), () => false);
 export async function savedLogin(id: string, key: string): Promise<string> {
   const a = (await readVault()).accounts.find((x) => x.id === id);
   if (!a) throw new AcctError("missing", "That account is not saved any more.");
   try { return (await loginOf(a, key)).reveal(); }
-  catch { throw new AcctError("damaged", `The saved login of ${a.displayName} can't be opened. Log in to that account again, then save it.`); }
+  catch { throw new AcctError("damaged", `The saved login of ${await namesShown() ? a.displayName : "that account"} can't be opened. Log in to that account again, then save it.`); }
 }
 
 // ── the marker ──

@@ -36,8 +36,9 @@ const TOOL: Readonly<Record<string, string>> = { buy: "roxtra_buy", buy_resale: 
 /** One spelling per address: Roblox may read %70urchase, a double slash or capitals like the plain one. */
 function plainUrl(url: URL): URL {
   const u = new URL(url); let path = url.pathname;
-  try { path = decodeURIComponent(path); } catch { /* as it is */ }
-  u.pathname = host().pay.noZeros(path.replace(/\/{2,}/g, "/")).replace(/(.)\/$/, "$1").toLowerCase();
+  for (let was = ""; was !== path;) { was = path; path = path.replace(/%[0-7][0-9a-f]/gi, decodeURIComponent); } // one by one, also what was encoded twice: a broken % elsewhere must not hide the rest
+  u.pathname = path; // the browser's own reading first: it takes out dots, tabs and backslashes, which can leave a double or last slash
+  u.pathname = host().pay.noZeros(u.pathname.replace(/\/{2,}/g, "/").replace(/(.)\/$/, "$1")).toLowerCase();
   return u;
 }
 /** What a raw request pays for, or null. */

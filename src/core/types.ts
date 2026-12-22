@@ -58,7 +58,7 @@ export type Ctx = {
    *  those attributes changes on or in it: then `run` is called again). */
   each<E extends Element = HTMLElement>(selector: string, run: (el: E) => void | (() => void), o?: { attrs?: readonly string[] }): void;
   /** `run` once, when `el` is less than 300 px from the screen. */
-  near(el: Element, run: () => void): void;
+  near(el: Element, run: () => void): () => void;
 
   /** Answer a message from the worker (`from: "worker"`). With `when: { message: name }` the feature is loaded when the first one comes. */
   receive<I, O>(m: Message<I, O>, run: (data: I) => O | Promise<O>): void;

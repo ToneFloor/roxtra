@@ -9,7 +9,7 @@ import { readKeys, update, unscoped, watchKeys } from "../../../core/store";
 import { saveSettings } from "../../../core/settings/save";
 import { button, iconButton, mask, mount } from "../../../ui";
 import { openMenu, select } from "../../../ui/float.shared";
-import { badge, emptyState, reorder, rollingNumber, segments, swap, tabs } from "../../../ui/flow.shared";
+import { badge, emptyState, reorder, rollingNumber, segments, skeleton, swap, tabs } from "../../../ui/flow.shared";
 import { toggle } from "../../../ui/forms.shared";
 import { iClock, iDownload, iMore, iTrash } from "../../../ui/icons";
 import { ownPage } from "../../../ui/own-page";
@@ -24,7 +24,7 @@ type Name = { n: string; rp: number };
 const CSS = `
 .rx{min-height:100vh;background:var(--rx-surface-0)}
 .pg{display:grid;gap:32px;max-width:920px;margin:0 auto;padding:32px 24px 64px}
-.who{display:grid;gap:16px}
+.who{display:grid;gap:16px}.pg[aria-busy] :is(.who,.stats b,#pt-heat [role=status]){visibility:hidden}
 .state{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:16px;border-radius:var(--rx-r3);background:var(--rx-surface-1);box-shadow:inset 0 0 0 1px var(--rx-line)}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}.stats b{display:block;font-size:24px;line-height:32px;color:var(--rx-text-strong)}
 .part{display:grid;gap:12px;min-width:0}.head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap}
@@ -62,12 +62,12 @@ const STATS = [["Today", 1], ["7 days", 7], ["30 days", 30], ["1 year", 365]] as
 const stats = STATS.map(([label, n]) => { const roll = rollingNumber(0, formatDuration); return { n, roll, el: h("div", { class: "pt-stat" }, mask(h("b", { class: "num" }, roll.el), "roxtra"), h("span", { class: "muted small" }, label)) }; });
 const months = h("div", { class: "months", "aria-hidden": "true" }), grid = h("div", { class: "pt-grid" }), readout = mask(h("span", { class: "muted small num", role: "status" }), "roxtra");
 const year = h("div", { class: "year", tabindex: "0", role: "group", "aria-label": "Playtime per day, last year. Use the arrow keys." }, months, grid);
-const top = h("ul", { class: "rows", id: "pt-top" }), topNone = h("div"), recent = h("ul", { class: "rows", id: "pt-recent" }), recentNone = h("div");
+const top = h("ul", { class: "rows", id: "pt-top" }), topNone = h("div"), topWait = skeleton("box", { count: 5, height: 60 }), recent = h("ul", { class: "rows", id: "pt-recent" }), recentNone = h("div");
 const more = iconButton({ icon: iMore, label: "Export or delete", onPress() { openMenu(more.el, { label: "Playtime data", items: [
   { label: "Export as a file", icon: iDownload, disabled: viewing === null || !readable, onPress: exportAll }, "line", { label: "Delete this account's playtime…", icon: iTrash, danger: true, disabled: viewing === null, onPress: () => void remove() }] }); } });
 more.el.id = "pt-more";
 const rangePick = segments({ label: "Time", value: range, choices: [{ value: "7", label: "7 days" }, { value: "30", label: "30 days" }, { value: "365", label: "1 year" }], onChange(v) { range = v; drawTop(); } });
-const topPanel = h("div", { class: "part" }, h("div", null, rangePick.el), mask(h("div", null, top, topNone), "roxtra")), recentPanel = mask(h("div", null, recent, recentNone), "roxtra");
+const topPanel = h("div", { class: "part" }, h("div", null, rangePick.el), mask(h("div", null, topWait, top, topNone), "roxtra")), recentPanel = mask(h("div", null, recent, recentNone), "roxtra");
 const lists = tabs({ label: "Games", value: "top", tabs: [{ value: "top", label: "Top games" }, { value: "recent", label: "Recent sessions" }], panel(v) { if (v === "recent") void lookup(sessions().map((s) => s.u)); return v === "top" ? topPanel : recentPanel; } });
 
 // ── drawing: numbers and rows in place ──
@@ -211,7 +211,7 @@ async function remove(): Promise<void> {
 async function start(): Promise<void> {
   await settingsReady();
   maskOwnPage();
-  const { box } = root, shell = h("main", { class: "pg" });
+  const { box } = root, shell = h("main", { class: "pg", "aria-busy": "true" });
   shell.append(pageHead("Playtime", "Recorded on this computer only. Nothing is uploaded.", button({ label: "All settings", href: "options.html", kind: "quiet" }).el, more.el),
     who, h("section", { class: "state", id: "pt-status" }, h("div", null, stateTitle, stateText), track.el),
     h("section", { class: "stats", id: "pt-stats", "aria-label": "Totals" }, stats.map((s) => s.el)),
@@ -225,10 +225,12 @@ async function start(): Promise<void> {
   watchSettings((changed) => { links(); if (changed("playtime.track") || changed("ui.dateFormat")) void drawState(); if (changed("ui.dateFormat")) draw();
     // the names are words in the picker, not blurred; a list of them that is open closes at a resize, because its button is gone
     if (changed("streamer.preset") || changed("streamer.p.ownName")) { drawWho(); dispatchEvent(new Event("resize")); } });
-  await Promise.all([loadPeople(), drawState()]);
-  await load();
+  // the page stands before Roblox says who is signed in: what is not known yet keeps its place, unseen
+  await drawState(); drawWho(); drawYear();
   void swap(box, shell, { from: "fade" });
   const wrap = year.parentElement!; wrap.scrollLeft = wrap.scrollWidth; // today is at the right
+  await loadPeople(); await load();
+  topWait.remove(); shell.removeAttribute("aria-busy");
   watchKeys([K_META], () => void drawState());
   // another account may have been switched to in another tab
   let looked = Date.now();

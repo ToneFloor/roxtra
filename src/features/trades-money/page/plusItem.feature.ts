@@ -17,7 +17,7 @@ export const start: Start = (ctx) => {
   // a sale can start or end between two pages, so not from an older answer than a minute
   const details = () => read(ctx, `https://catalog.roblox.com/v1/catalog/items/${id}/details?itemType=${type}`, { private: true, maxAge: 60_000, retry: false, parse: (v) => { if (!v || typeof v !== "object") throw new Error("No details"); return v; } });
   ctx.each<HTMLElement>(PRICE, (el) => {
-    let turn = 0, line: HTMLElement | null = null, said = "";
+    let turn = 0, line: HTMLElement | null = null, said = "", late: (() => void) | null = null;
     const draw = async (): Promise<void> => {
       const mine = ++turn, shown = parseRobuxAmount(el.textContent), row = el.closest(".price-row-container");
       const gone = () => { line?.remove(); line = null; said = ""; };
@@ -33,10 +33,10 @@ export const start: Start = (ctx) => {
       (el.closest(".item-price-value") ?? el).after(line);
       void enter(line, { from: "up" });
     };
-    const go = () => void draw().catch(() => { line?.remove(); line = null; said = ""; });
+    const go = () => void draw().catch(() => { line?.remove(); line = null; said = ""; late ??= ctx.after(65_000, go); }); // once more: who has Plus is kept as "no answer" for a minute
     const seen = new MutationObserver(go);
     seen.observe(el, { childList: true, characterData: true, subtree: true });
     go();
-    return () => { turn++; seen.disconnect(); line?.remove(); };
+    return () => { turn++; late?.(); seen.disconnect(); line?.remove(); };
   });
 };

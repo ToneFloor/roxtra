@@ -3,6 +3,7 @@
 import { h, type Feature, type Start } from "../../../core";
 import { enter, icon, pageCss, real } from "../../../ui";
 import { iCheck } from "../../../ui/icons";
+import { toast } from "../../../ui/toast.shared";
 import { bought, CARD, linkOf, PICTURE, signedIn } from "../catalog/cards.shared";
 import { cardItem, itemKey } from "../catalog/facts";
 import { payments } from "../public";
@@ -77,7 +78,7 @@ export const start: Start = async (ctx) => {
   });
 
   const press = async (ref: Ref, key: string) => {
-    if (busy) return;
+    if (busy) { if (busy !== key) toast({ text: "Finish the other purchase first. Nothing was bought here.", kind: "info" }); return; }
     busy = key;
     try {
       const s = await purchase(ctx, ref, (t) => { word = t; all(key); });
@@ -133,11 +134,13 @@ export const start: Start = async (ctx) => {
   ctx.on(document, "focusin", (e) => over(e.target));
   ctx.on(document, "focusout", (e) => { if (on && !(e.relatedTarget instanceof Node && on.card.contains(e.relatedTarget)) && !on.card.matches(":hover")) leave(); });
   ctx.undo(leave);
-  ctx.each<HTMLElement>(`${CARD} ${PICTURE} > ${CART}:not(.rx-qb-own)`, (box) => { box.parentElement?.querySelector(".rx-qb-own")?.remove(); return fill(box); });
+  const late = new Map<HTMLElement, () => void>(); // buttons that came with a later item: they too stay as long as their box, or two would show while one fades out
+  ctx.each<HTMLElement>(`${CARD} ${PICTURE} > ${CART}:not(.rx-qb-own)`, (box) => { box.parentElement?.querySelector(".rx-qb-own")?.remove(); const drop = fill(box); return () => { drop?.(); late.get(box)?.(); late.delete(box); }; });
   ctx.each<HTMLElement>(CARD, (card) => {
     for (const b of buttons) if (card.contains(b.el)) current(b);
     const box = card.querySelector<HTMLElement>(`${PICTURE} ${CART}`); // off sale when it came, so without a button; now it can be bought
-    return box && box.getAttribute("data-rx-qb") === null ? fill(box) : undefined;
+    const drop = box && box.getAttribute("data-rx-qb") === null ? fill(box) : undefined;
+    if (drop) late.set(box!, drop);
   }, { attrs: ["href"] });
   over(ctx.hit);
 };

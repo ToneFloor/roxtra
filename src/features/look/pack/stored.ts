@@ -5,5 +5,5 @@ export const PACK_CSS_KEY = "roxtra.themeCss", PACK_KEY = "roxtra.themePack";
 export type StoredCss = { css: string; mode: "" | "light" | "dark"; name: string };
 
 /** Ends the first line of the CSS. Raise the number when compile.ts or css.ts gets a rule that packs people already wear must follow. */
-export const STAMP = " (3) */";
+export const STAMP = " (4) */";
 export const isCurrent = (css: string): boolean => css.slice(0, 120).includes(`${STAMP}\n`);

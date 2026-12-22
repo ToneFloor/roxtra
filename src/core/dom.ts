@@ -63,7 +63,7 @@ const lose = (l: Live, el: Element) => { const undo = l.seen.get(el); l.seen.del
 
 function look(): void {
   frame = 0;
-  const whole = all, roots: (Element | Document)[] = all ? [document] : added, gone = removed, grew = roots.length, theirs = roots.some((el) => ![...placed].some((p) => p.el === el));
+  const whole = all, roots: (Element | Document)[] = all ? [document] : added, gone = removed, grew = roots.length, theirs = flushed.size > 0 && roots.some((el) => el === document || !/^(STYLE|SCRIPT|LINK)$/.test((el as Element).tagName) && ![...placed].some((p) => p.el.contains(el)));
   added = []; all = removed = false;
   if (gone) {
     for (const l of lives) for (const el of [...l.seen.keys()]) if (!el.isConnected) lose(l, el);

@@ -51,8 +51,8 @@ export async function settle(io: IO, me: number): Promise<Result | null> {
   if (!p) return null;
   const old = Date.now() - p.at > LAG, list = await io.sent(me, p.at - BACK).catch(() => null); // its age before the read: a slow answer is no older history
   if (p.transfer && list?.some((s) => s.id === p.transfer)) { await gate.proven(me, p); return { state: "done", text: `Roblox's history shows it: ${what(p)} was sent.`, about: what(p) }; }
-  const why = !list ? "Roblox's history couldn't be read, so nothing more can be sent now. Look again." : old ? "Roblox's history does not show it. Look at your Robux transactions. If it is not there either, press \"It was not sent\"."
-    : "Roblox's history does not show it yet, so nothing more can be sent now. Look again in a few minutes.";
+  const why = !list ? "Roblox's history couldn't be read, so nothing more can be sent now. Check again." : old ? "Roblox's history does not show it. Look at your Robux transactions. If it is not there either, press \"It was not sent\"."
+    : "Roblox's history does not show it yet, so nothing more can be sent now. Check again in a few minutes.";
   return { state: "blocked", text: `No clear answer about ${what(p)}: it may have been sent. ${why}`, about: what(p), ...(list && old ? { lost: p } : {}) };
 }
 /** The user says that the unclear transfer never went. Looked at before and after the question; sends nothing. null: free to send again. */
