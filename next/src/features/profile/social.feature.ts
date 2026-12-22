@@ -22,6 +22,6 @@ export const start: Start = async (ctx) => {
   pageCss(CSS);
   const box = h("div", { class: "rx-social", "data-rx": "social", role: "group", "aria-label": "Social links" }, links.map((l) =>
     h("a", { class: "rx-sl", href: l.url, target: "_blank", rel: "noopener noreferrer nofollow", title: l.url }, l.icon && h("span", { class: `icon ${l.icon}`, "aria-hidden": "true" }), h("span", null, l.label))));
-  ctx.place(box, { at: MORE, where: "after" });
+  ctx.place(box, { at: () => document.querySelector("[data-rx=bubble]") ?? document.querySelector(MORE), where: "after" });
   void enter(box);
 };

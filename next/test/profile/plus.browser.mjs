@@ -1,0 +1,101 @@
+// Somebody's profile with the new parts and all neighbours at their defaults: status message, pills (Friends for, Trade, Explore), the four windows, communities, About.
+//   node next/build.mjs --test && RX_OUT=dist-next-test node next/test/profile/plus.browser.mjs      (SHOTS=folder: pictures, dark and light)
+// Breaks if: something is asked before a press, a stranger's status is read as HTML, the pills or the lines under the bio stand in another order, a second age row shows,
+// a public experience is called hidden, or sorting moves Roblox's own tiles in the page.
+import { profilePage, profileRoutes, PIXEL, press, run, THEM, until } from "./mocks.mjs";
+import { shot } from "./shots.mjs";
+
+const PNG = { contentType: "image/png" }, about = (q) => q.url().endsWith(`/users/${THEM}`);
+const communities = [["Bravo", 1], ["Charlie", 2], ["Alpha", 3]].map(([n, id]) => `<div id="collection-carousel-item" style="flex:none;width:152px"><div class="base-tile"><a href="https://www.roblox.com/communities/${id}/x"><span style="display:block;width:152px;height:152px;border-radius:8px;background:#7a869a"></span><div class="base-tile-metadata"><div><span>${n}</span></div></div></a></div></div>`).join("");
+const page_ = (light) => profilePage().replace(/(<div class="profile-communities"><h2[^>]*>Communities<\/h2>)[\s\S]*?(<\/div><\/div>)\n<script>/, `$1<div style="display:flex;gap:12px;overflow:hidden">${communities}</div>$2\n<script>`)
+  .replace(`<div class="user-profile-header">`, `<div class="user-profile-header"><div class="user-profile-header-details-avatar-container" style="padding:8px"><div class="avatar avatar-card-fullbody" style="width:96px;height:96px;border-radius:50%;background:#7a869a"></div></div>`)
+  .replace("</head>", light ? "<style>body{background:#fff!important;color:#202227!important}.radius-circle{background:#e3e5e8!important}</style></head>" : "</head>").replace("dark-theme", light ? "light-theme" : "dark-theme");
+const insight = (list) => ({ userInsights: [{ targetUser: String(THEM), profileInsights: list }] });
+const routes = (log, over = {}) => { const say = (w, json) => (q) => { log.push(w); return { json: typeof json === "function" ? json(q) : json }; }; return profileRoutes(log, {
+  [`https://users.roblox.com/v1/users/${THEM}`]: say("account", { id: THEM, name: "target", description: "I like cats\ns:building <b>stuff</b>", created: "2020-03-01T00:00:00Z" }),
+  [`https://trades.roblox.com/v1/users/${THEM}/can-trade-with`]: say("trade", { canTrade: true, status: "CanTrade" }),
+  "https://apis.roblox.com/profile-insights-api/v1/multiProfileInsights": say("insights", insight([{ insightCase: 2, friendRequestOriginInsight: { friendRequestOriginSource: 2 } }, { insightCase: 4, friendshipAgeInsight: { friendsSinceDateTime: { seconds: Math.floor(Date.now() / 1000) - 400 * 86_400 } } }])),
+  "https://inventory.roblox.com/v1/users/42/items/0/119934643965525/is-owned": say("age", false), "https://inventory.roblox.com/v1/users/42/items/0/121199209890990/is-owned": say("age", true),
+  "https://thumbnails.roblox.com/v1/users/avatar-3d*": say("3d", { targetId: THEM, state: "Completed", imageUrl: "https://t1.rbxcdn.com/model" }),
+  "https://thumbnails.roblox.com/v1/users/*format=Png*": say("picture", { data: [{ targetId: THEM, state: "Completed", imageUrl: PIXEL }] }),
+  [`https://games.roblox.com/v2/users/${THEM}/games*`]: say("games", { data: [{ id: 9001, name: "Tower Climb" }, { id: 9002, name: "Obby" }], nextPageCursor: null }),
+  "https://apis.roblox.com/game-passes/v1/universes/9001/*": say("passes", { gamePasses: [{ id: 5, displayName: "VIP <i>x</i>", price: 1200, isForSale: true, displayIconImageAssetId: 77 }, { id: 6, name: "Tip", price: 5, isForSale: true }, { id: 7, name: "Gone", price: 9, isForSale: false }] }),
+  "https://apis.roblox.com/game-passes/v1/universes/9002/*": { gamePasses: [] },
+  [`https://inventory.roblox.com/v1/users/${THEM}/places/inventory*`]: say("places", { data: [{ universeId: 9001, placeId: 1, name: "Tower Climb" }, { universeId: 200, placeId: 2000, name: "Secret Place" }], nextPageCursor: null }),
+  ...over }); };
+const LAZY = ["3d", "picture", "passes", "places", "age"];
+
+await run("plus", { "profile.usernameColor": true }, async (b, check, part) => {
+  for (const light of [false, true]) await part(light ? "light" : "dark", async () => {
+    const log = [], page = await b.page(`/users/${THEM}/profile`, page_(light), routes(log)), name = light ? "light" : "dark";
+    const header = page.locator(".user-profile-header"), pills = header.locator(".rx-stat");
+    await page.locator("[data-rx=bubble] p").waitFor(); await page.locator("[data-rx=trade]").waitFor(); await page.locator("[data-rx=explore]").waitFor(); await page.locator(".rx-social a").first().waitFor();
+    await until(page, "three pills", async () => await pills.count() === 3);
+    const left = await pills.evaluateAll((es) => es.map((e) => [e.getBoundingClientRect().left, e.dataset.rx]).sort((x, y) => x[0] - y[0]).map((x) => x[1]));
+    check(`${name}: pills in one order, whichever came first`, left.join() === "friends,trade,explore", left);
+    check(`${name}: the status is plain text and no button`, await page.locator("[data-rx=bubble] p").innerText() === "building <b>stuff</b>" && await page.locator("[data-rx=bubble] :is(b,button)").count() === 0);
+    const y = await page.evaluate(() => [".more-btn", "[data-rx=bubble]", ".rx-social"].map((s) => document.querySelector(s).getBoundingClientRect().top));
+    check(`${name}: bio, status, social links, from top to bottom`, y[0] < y[1] && y[1] < y[2], y);
+    check(`${name}: nothing asked before a press`, !log.some((l) => LAZY.includes(l)), log);
+    check(`${name}: Trade is a plain link to Roblox`, await page.locator("[data-rx=trade]").getAttribute("href") === `/users/${THEM}/trade`);
+    check(`${name}: ring and chat colour`, await page.evaluate(() => getComputedStyle(document.querySelector(".avatar-card-fullbody")).outlineStyle === "solid" && !!document.querySelector(".stylistic-alts-username").style.color));
+    await page.waitForTimeout(500); await shot(page, `profile-${name}`);
+
+    // one button, one menu
+    await press(page.locator("[data-rx=explore]"));
+    const items = page.locator("[role=menuitem]");
+    check(`${name}: Explore holds the four tools`, (await items.allInnerTexts()).map((t) => t.trim()).join() === "3D avatar,Save avatar picture,Passes for sale,Hidden experiences", await items.allInnerTexts());
+    await page.waitForTimeout(400); await shot(page, `explore-${name}`);
+    const open = async (label) => { if (!await items.count()) await press(page.locator("[data-rx=explore]")); await press(items.filter({ hasText: label })); }, dialog = page.getByRole("dialog"), close = async () => { await page.keyboard.press("Escape"); await until(page, "window gone", async () => !await dialog.count()); };
+    await open("Passes");
+    await until(page, "two passes", async () => await dialog.locator(".x-row").count() === 2 && /on sale/.test(await dialog.locator("[role=status]").innerText()));
+    const rows = async () => (await dialog.locator(".x-row").evaluateAll((es) => es.map((e) => [e.closest("[aria-posinset]")?.getAttribute("aria-posinset") ?? "", e.querySelector("b").textContent, e.href]))).sort((p, q) => p[0] - q[0]).map((r) => r.slice(1));
+    check(`${name}: passes on sale, cheapest first, on Roblox's own page`, JSON.stringify(await rows()) === JSON.stringify([["Tip", "https://www.roblox.com/game-pass/6/-"], ["VIP <i>x</i>", "https://www.roblox.com/game-pass/5/-"]]), await rows());
+    await page.waitForTimeout(500); await shot(page, `passes-${name}`); await close();
+    await open("Hidden"); await dialog.locator(".x-row").first().waitFor();
+    check(`${name}: only what the profile does not list`, (await rows()).map((r) => r[0]).join() === "Secret Place", await rows());
+    await page.waitForTimeout(500); await shot(page, `hidden-${name}`); await close();
+    await open("Save avatar"); const save = dialog.getByRole("button", { name: "Save picture" });
+    await until(page, "the picture can be saved", () => save.isEnabled());
+    await page.waitForTimeout(400); await shot(page, `picture-${name}`);
+    const file = page.waitForEvent("download"); await press(save);
+    check(`${name}: saved under the name Roblox gives`, (await file).suggestedFilename() === `user${THEM}_full.png`, (await file).suggestedFilename()); await close();
+    await open("3D avatar"); await until(page, "a model or a plain sentence", async () => await dialog.locator("canvas").count() || /\w/.test(await dialog.locator(".x-pic").innerText().catch(() => "")));
+    await page.waitForTimeout(600); check(`${name}: 3D avatar is drawn`, await dialog.locator("canvas").count() > 0, await dialog.innerText()); await shot(page, `3d-${name}`); await close();
+
+    // communities: with the role lines of the neighbour in the tiles
+    await page.locator(".profile-communities").scrollIntoViewIfNeeded();
+    const sort = page.locator("[data-rx=group-sort] button"), tiles = page.locator(".profile-communities #collection-carousel-item"); await sort.waitFor();
+    const seen = () => tiles.evaluateAll((es) => es.map((e) => [e.getBoundingClientRect().left, e.querySelector("span:not([style])").textContent]).sort((p, q) => p[0] - q[0]).map((e) => e[1]).join()), dom = () => tiles.evaluateAll((es) => es.map((e) => e.querySelector("span:not([style])").textContent).join());
+    await press(sort); await press(page.getByRole("menuitemradio", { name: "A to Z" }).or(page.getByRole("menuitemcheckbox", { name: "A to Z" })).or(items.filter({ hasText: "A to Z" })).first());
+    await until(page, "sorted", async () => await seen() === "Alpha,Bravo,Charlie");
+    check(`${name}: Roblox's tiles did not move in the page`, await dom() === "Bravo,Charlie,Alpha");
+    const spot = await page.evaluate(() => { const h = document.querySelector(".profile-communities h2").getBoundingClientRect(), s = document.querySelector("[data-rx=group-sort]").getBoundingClientRect(); return [h.top, h.bottom, s.top + s.height / 2]; });
+    check(`${name}: Sort stands on the heading's line`, spot[2] >= spot[0] && spot[2] <= spot[1], spot);
+    await page.waitForTimeout(500); await shot(page, `communities-${name}`);
+
+    // About: one age row, and where you met
+    await page.locator(".more-btn").scrollIntoViewIfNeeded(); await page.locator(".more-btn").click();
+    const row = (k) => page.locator(`#rx-about [data-rx="${k}"]:visible`); await row("origin").waitFor(); await row("age").waitFor();
+    check(`${name}: where you became friends`, (await row("origin").innerText()).includes("Friended from an experience"));
+    check(`${name}: one age row, from the reward item`, await row("age").count() === 1 && (await row("age").innerText()).includes("Age checked by Roblox"), await row("age").innerText());
+    await page.waitForTimeout(400); await shot(page, `about-${name}`);
+  });
+
+  await part("a friend's age band", async () => {
+    const log = [], page = await b.page(`/users/${THEM}/profile`, page_(false), routes(log, { "https://apis.roblox.com/profile-insights-api/v1/multiProfileInsights": insight([{ insightCase: 5, userAgeVerifiedInsight: { verifiedAgeBandLabel: "18+" } }]) }));
+    await page.locator(".more-btn").hover(); await page.locator(".more-btn").click(); const age = page.locator('#rx-about [data-rx="age"]:visible'); await age.waitFor();
+    check("with the band there is no second age line and no question for it", (await age.innerText()).includes("18+") && !log.includes("age"), await age.innerText());
+    await b.set({ "profileExtras.extras": false }); await until(page, "without the band the check speaks", async () => (await age.innerText().catch(() => "")).includes("Age checked"));
+    await b.set({ "profileExtras.extras": true });
+  });
+
+  await part("some off", async () => {
+    await b.set({ "profile.avatar3d": false, "profile.passes": false, "profile.hiddenGames": false, "profile.status": false, "profile.sendTrade": false });
+    const log = [], page = await b.page(`/users/${THEM}/profile`, page_(false), routes(log));
+    await page.locator("[data-rx=explore]").waitFor(); await page.waitForTimeout(1500);
+    check("one tool on: the button is that tool", await page.locator("[data-rx=explore]").innerText() === "Save avatar picture");
+    check("off: not there and not asked", !log.includes("trade") && !log.includes("account") && await page.locator("[data-rx=bubble],[data-rx=trade]").count() === 0, log);
+    await b.set({ "profile.avatarDownload": false }); await until(page, "all off: gone", async () => await page.locator("[data-rx=explore]").count() === 0);
+  });
+});

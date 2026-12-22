@@ -54,6 +54,13 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Private notes on any user; hover preview on players and communities (community card: emblem, owner, members, visits, description, shout)
 - ✅ Queue to join from a profile (off by default). ROXTRA waits up to an hour for a matching friend server with a confirmed opening. Full servers stay queued. Unknown capacity increases the delay and five consecutive failed checks stop the queue. A spot is not reserved.
 - ✅ Inventory section on profiles (accessories, clothing, heads and body, emotes, gear, places, creations; 25 per page; private inventories say so)
+- ✅ "Explore" beside the friend counts on a profile: the avatar in 3D, the avatar picture as a file (full, bust or head), passes the player sells, and experiences their profile does not list. Nothing loads until you open one (stand-in pages only)
+- ✅ Trade button on a profile when Roblox says you can trade; it opens Roblox's own trade page (stand-in pages only)
+- ✅ Status messages: the "s:" line of a player's About text as a bubble on their profile, and in the hover card on Home. Writing your own is off by default; it shows your whole new About text before it saves (stand-in pages only)
+- ✅ Sort communities on a profile by name, or show all of them in a grid; an outline around the avatar; the @username in its classic chat colour (off by default)
+- ✅ Where you became friends ("Friended from an experience"), on your friends list and in About; "Age checked" in About
+- ✅ Your playtime on your own profile: the last half year and your most played games, from the log on this computer
+- ✅ Remove several badges from your own inventory after a question that names each one (off by default, stand-in pages only)
 - ✅ Game completion on profiles: for every game the player has a badge in, owned vs total badges (obtainable only, or all), search, sort by completion, badge count, name or recently earned; open a game for its earned and missing badges. Starts only on Load, can be stopped, kept on this computer for 7 days (tested with stand-in data; needs a check on a real profile)
 
 ## Games
