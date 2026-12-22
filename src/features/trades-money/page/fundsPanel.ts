@@ -13,7 +13,7 @@ const CSS = `.fp{display:grid;gap:16px;width:min(300px,calc(100vw - 60px))}.fp h
 export async function openFunds(ctx: Ctx, by: HTMLElement, me: number, list: readonly Fund[] | null): Promise<void> {
   use(CSS);
   const { total, unread } = sumOf(list ?? []), all = !!list?.length, own = mask(h("p", { class: "small muted num" }, "Reading your own Robux…"), "robux");
-  const lines = (list ?? []).map((g) => ({ g, more: mask(h("div", { class: "small muted num" }, g.robux === null ? "Your role can't see its funds" : g.robux === undefined ? "Could not be read now" : ""), "robux") }));
+  const lines = (list ?? []).map((g) => ({ g, more: mask(h("div", { class: "small muted num" }, g.robux === null ? "Your role can't see its funds" : g.robux === undefined ? "Couldn't be read now" : ""), "robux") }));
   const life = new AbortController(), body = h("div", { class: "fp" }, h("div", null, h("h3", null, "Community funds"),
     all && unread < list!.length ? [mask(h("p", { class: "fp-big num" }, `${unread ? "At least " : ""}${robux(total)}`), "robux"), own] : h("p", { class: "muted" }, all ? "None of them could be read." : list ? "You own no community. Add community IDs in ROXTRA's settings." : "Roblox did not answer. Reload the page to try again.")),
   all && h("div", { class: "fp-list" }, lines.map(({ g, more }) => h("div", { class: "fp-g" }, mask(h("a", { href: `/communities/${g.id}` }, g.name), "groups"), mask(h("b", { class: "num" }, typeof g.robux === "number" ? robux(g.robux) : "Unknown"), "robux"), more))));
@@ -21,7 +21,7 @@ export async function openFunds(ctx: Ctx, by: HTMLElement, me: number, list: rea
   ctx.signal.addEventListener("abort", pop.close, { once: true });
   void pop.closed.then(() => { life.abort(); ctx.signal.removeEventListener("abort", pop.close); });
   if (!all) return;
-  void balance(life, me).then((n) => { own.textContent = `${unread ? "At least " : ""}${robux(total + n)} with your own ${robux(n)}`; }, () => { own.textContent = "Your own Robux could not be read"; });
+  void balance(life, me).then((n) => { own.textContent = `${unread ? "At least " : ""}${robux(total + n)} with your own ${robux(n)}`; }, () => { own.textContent = "Your own Robux couldn't be read"; });
   const api = await communityApi();
   for (const { g, more } of lines) if (typeof g.robux === "number") { // one after another, and none once the panel is closed
     const r = await api.groupRevenue(life, g.id, "Day").catch(() => undefined);

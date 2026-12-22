@@ -223,7 +223,7 @@ try {
     await ready();
     const memb0 = count(/membership/);
     await press(more);
-    await dash.getByText(/added to the list|share money|could not be checked/i).first().waitFor({ timeout: 8000 }).catch(() => {});
+    await dash.getByText(/added to the list|share money|couldn't be checked/i).first().waitFor({ timeout: 8000 }).catch(() => {});
     await settle("Shared Money is offered", async () => count(/membership/) >= 2, 8000); await sleep(300);
     const owners2 = await choices(page, dash, "Owner");
     check("other communities: only the one sharing money is added", memb0 === 0 && count(/membership/) === 2 && owners2.includes("Shared Money") && !owners2.includes("Just A Member"), owners2.join("|"));

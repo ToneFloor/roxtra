@@ -28,7 +28,7 @@ export const screen: Screen = (e, ctx) => {
   const tips = h("div", { class: "actions", "aria-label": "Suggestions" }), out = h("div");
   let turn = 0;
   const find = searchField({ label: "User name or ID", placeholder: "User name or ID", onSearch: (q) => void look(q.trim()) });
-  find.input.addEventListener("keydown", (k) => { if (k.isTrusted && k.key === "Enter" && find.input.value.trim()) { const mine = ++turn; tips.replaceChildren(); byName(ctx, find.input.value.trim().replace(/^@/, "")).then((u) => { if (mine !== turn) return; if (u) open(u); else out.replaceChildren(emptyState({ title: "Nobody has that name" })); }, (x: unknown) => { if (mine === turn && !ctx.signal.aborted) out.replaceChildren(failed("The user could not be looked up.", x, () => out.replaceChildren())); }); } });
+  find.input.addEventListener("keydown", (k) => { if (k.isTrusted && k.key === "Enter" && find.input.value.trim()) { const mine = ++turn; tips.replaceChildren(); byName(ctx, find.input.value.trim().replace(/^@/, "")).then((u) => { if (mine !== turn) return; if (u) open(u); else out.replaceChildren(emptyState({ title: "Nobody has that name" })); }, (x: unknown) => { if (mine === turn && !ctx.signal.aborted) out.replaceChildren(failed("The user couldn't be looked up.", x, () => out.replaceChildren())); }); } });
   async function look(q: string): Promise<void> {
     const mine = ++turn;
     if (q.length < 3) { tips.replaceChildren(); return; }

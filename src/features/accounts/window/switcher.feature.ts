@@ -7,11 +7,6 @@ export const feature: Feature = { on: "accounts.enabled", pages: "*", when: { ne
 
 export const start: Start = (ctx) => {
   if (chrome.extension?.inIncognitoContext) return; // saved accounts belong to normal windows
-  let shut: (() => void) | null = null;
-  gate(ctx, (back, closed) => {
-    let over = false;
-    void import("./window").then((m) => { if (!over) shut = m.open(back, closed); }, () => { closed(); back?.click(); });
-    return () => { over = true; shut?.(); };
-  });
-  ctx.each("#rx-acct-switcher", () => () => shut?.()); // the page threw the window out: it is over, and the worker forgets it
+  const shut = gate(ctx, async () => (await import("./window")).open);
+  ctx.each("#rx-acct-switcher", () => shut); // the page threw the window out: it is over, and the worker forgets it
 };

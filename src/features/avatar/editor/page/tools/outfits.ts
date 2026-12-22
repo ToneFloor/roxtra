@@ -68,11 +68,11 @@ export async function replace(e: Editor, id: number, after: () => void): Promise
       return confirm({ title: `Replace "${o.name}"?`, confirm: "Replace", danger: true, body: h("div", null, again ? h("p", null, CHANGED) : null, h("p", null, "The avatar in the editor takes its place. What was in this outfit is gone."),
         lines([...(diff.noop ? [] : describeDiff(diff, { add: "New in it", remove: "Gone from it" })), ...(parts.includes("UpdateBackground") ? [`Background: ${d.bg?.name ?? "none"}${o.bg === undefined ? " (Roblox did not say which one it has now)" : ` instead of ${o.bg?.name ?? "none"}`}`] : [])])) });
     }, (o) => updateOutfitStep(id, o.name, d.look, bgId(d.bg)), (o) => `"${o.name}" is replaced.`, after);
-  } catch (x) { e.oops("The outfit could not be read, so nothing was changed.", x); }
+  } catch (x) { e.oops("The outfit couldn't be read, so nothing was changed.", x); }
 }
 export async function remove(e: Editor, id: number, after: () => void): Promise<void> {
   try {
     await agreed(e, id, (o, again) => confirm({ title: `Delete "${o.name}"?`, confirm: "Delete", danger: true, body: h("div", null, again ? h("p", null, CHANGED) : null, again ? lines(o.look.assets.map((a) => a.name)) : null,
       h("p", null, `This outfit with ${o.look.assets.length} ${o.look.assets.length === 1 ? "item" : "items"} is gone for good. You keep the items.${o.bg === undefined ? " Roblox did not say which background it has." : ""}`)) }), () => deleteOutfitStep(id), (o) => `"${o.name}" is deleted.`, after);
-  } catch (x) { e.oops("The outfit could not be read, so nothing was deleted.", x); }
+  } catch (x) { e.oops("The outfit couldn't be read, so nothing was deleted.", x); }
 }

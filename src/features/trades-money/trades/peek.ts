@@ -19,7 +19,7 @@ function quick(ctx: View, t: Trade): HTMLElement {
   use(CSS);
   const link = (label: string, href: string) => { const el = button({ label, href, kind: "quiet", size: "s" }).el; el.setAttribute("target", "_blank"); el.setAttribute("rel", "noopener noreferrer"); return el; };
   const say = (text: string, kind: "good" | "bad") => void import("../../../ui/toast.shared").then((m) => m.toast({ text, kind }));
-  const copy = iconButton({ icon: iCopy, label: "Copy trade ID", kind: "quiet", size: "s", onPress: () => void navigator.clipboard.writeText(String(t.id)).then(() => say("Trade ID copied", "good"), () => say("Could not copy", "bad")) });
+  const copy = iconButton({ icon: iCopy, label: "Copy trade ID", kind: "quiet", size: "s", onPress: () => void navigator.clipboard.writeText(String(t.id)).then(() => say("Trade ID copied", "good"), () => say("Couldn't copy", "bad")) });
   const save = t.list === "Completed" && ctx.get("trades.proof") && iconButton({ icon: iDownload, label: "Save proof picture", kind: "quiet", size: "s", onPress: () => void import("./proofPicture").then((m) => m.saveProof(ctx, t, save as ReturnType<typeof iconButton>)) });
   return h("div", { class: "tp-do" }, ctx.get("trades.quick") && [link("Profile", `/users/${t.user.id}/profile`), link("New trade", `/users/${t.user.id}/trade`), link("Rolimons", playerLink(t.user.id)), copy.el], save && save.el);
 }

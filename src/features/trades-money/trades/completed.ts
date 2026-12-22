@@ -36,9 +36,9 @@ async function findAll(view: View, list: Trade[]): Promise<void> {
       if (d) found[t.id] = d;
       says = `Looking: ${i + 1} of ${todo.length}`; changed();
     }
-  } catch (e) { problem = isAbort(e) ? "Stopped." : statusOf(e) === 429 ? "Roblox is limiting this. Try again in a minute." : "Could not read your Roblox inbox and Robux records."; }
+  } catch (e) { problem = isAbort(e) ? "Stopped." : statusOf(e) === 429 ? "Roblox is limiting this. Try again in a minute." : "Couldn't read your Roblox inbox and Robux records."; }
   const n = Object.keys(found).length;
-  if (n) await change(uid, KEY, parseDates, (have) => capDates({ ...have, ...found }), "td").catch(() => { problem ||= "The dates could not be saved, so they are only here for now."; });
+  if (n) await change(uid, KEY, parseDates, (have) => capDates({ ...have, ...found }), "td").catch(() => { problem ||= "The dates couldn't be saved, so they are only here for now."; });
   says = [`Found ${n} of ${todo.length}.`, problem].filter(Boolean).join(" ");
   busy = false; changed();
 }

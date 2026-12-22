@@ -43,9 +43,9 @@ test("accounts are separate", async () => {
 test("something stored that can't be read stays byte for byte, and the change is refused", async () => {
   for (const junk of ["text", 5, null, { lists: "x", items: "y" }]) {
     const { data, log } = start({ [`${H}@7`]: junk, [`${P}@7`]: junk }), [a] = await two();
-    await assert.rejects(a.changeHidden({ type: "hide", universeId: 1 }), /could not be read/);
-    await assert.rejects(a.changeLists({ type: "create", name: "x" }), /could not be read/);
-    await assert.rejects(a.hiddenList(), /could not be read/);
+    await assert.rejects(a.changeHidden({ type: "hide", universeId: 1 }), /couldn't be read/);
+    await assert.rejects(a.changeLists({ type: "create", name: "x" }), /couldn't be read/);
+    await assert.rejects(a.hiddenList(), /couldn't be read/);
     assert.deepEqual([data[`${H}@7`], data[`${P}@7`], log.sets], [junk, junk, 0]);
   }
 });
@@ -101,7 +101,7 @@ test("two tabs moving at the same moment, one also adding a game: nothing is los
 });
 test("the old key is read together with the playlists, and stays when the new list can't be read", async () => {
   const { data } = start({ [`${P}@7`]: "junk", [`${B}@7`]: legacy }), [a] = await two();
-  await assert.rejects(a.moveBookmarks(7), /could not be read/);
+  await assert.rejects(a.moveBookmarks(7), /couldn't be read/);
   assert.deepEqual([data[`${P}@7`], data[`${B}@7`]], ["junk", legacy]);
 });
 test("an import is worked out again on what is stored when it is saved", async () => {

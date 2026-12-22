@@ -13,7 +13,7 @@ import { checkFriends, dismissGone, forgetFriends, openTracking, TRACK, type Fri
 export class Refused extends Error { override name = "Refused"; }
 /** What to tell the user when an edit did not work. */
 export const whyNot = (e: unknown): string => e instanceof Refused ? e.message
-  : e instanceof Unreadable ? "ROXTRA can't read what is saved here, so it changed nothing." : "Could not save. Try again.";
+  : e instanceof Unreadable ? "ROXTRA can't read what is saved here, so it changed nothing." : "Couldn't save. Try again.";
 
 async function change<T>(me: number, key: Key, open: (v: unknown) => T, edit: (now: T) => T): Promise<T> {
   if (!userId(me)) throw new Refused("Log in to Roblox first.");

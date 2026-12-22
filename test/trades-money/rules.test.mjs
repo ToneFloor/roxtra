@@ -135,7 +135,7 @@ d = m.evaluateTrade(lossProj, 10, R({ maxLossRobux: 50 }), { projected: proj });
 assert.equal(d.decline, false); assert.equal(d.skippedProjected, true); assert.match(d.notes.join(" "), /projected item.*Shiny/);
 d = m.evaluateTrade(lossProj, 10, R({ maxLossRobux: 50, skipProjected: false }), { projected: proj }); assert.equal(d.decline, true);       // switch off = decline
 d = m.evaluateTrade(lossProj, 10, R({ maxLossRobux: 50 }), { projected: () => false }); assert.equal(d.decline, true);                       // not projected = decline
-d = m.evaluateTrade(lossProj, 10, R({ maxLossRobux: 50 })); assert.equal(d.decline, true); assert.match(d.notes.join(" "), /could not be checked/); // no Rolimons data: act, but say so
+d = m.evaluateTrade(lossProj, 10, R({ maxLossRobux: 50 })); assert.equal(d.decline, true); assert.match(d.notes.join(" "), /couldn't be checked/); // no Rolimons data: act, but say so
 d = m.evaluateTrade(lossProj, 10, R({ maxLossRobux: 50, blockedUserIds: [20] }), { projected: proj }); assert.equal(d.decline, true); assert.equal(d.reasons.length, 1); // blocked user still declines
 d = m.evaluateTrade(trade({ userAssets: [a(1000, 900)] }, { userAssets: [a(900, 5)] }), 10, R({ maxLossRobux: 50 }), { projected: proj }); assert.equal(d.decline, true); // the projected item is one I GIVE: only received items count
 assert.equal(m.evaluateTrade(lossProj, 10, R({ minGainPct: 0 }), { projected: proj }).decline, true); // min-gain is not a loss threshold: not skipped (RoGold scope)

@@ -49,7 +49,7 @@ export function merge(have: readonly unknown[], file: unknown): { list: unknown[
 /** Throws when it could not be written: the reason is shown. */
 async function change(run: (list: unknown[]) => unknown[] | null): Promise<void> {
   let why = "";
-  await update([KEY], (have) => { const l = readList(have[KEY]); if (!l) { why = "The stored avatars could not be read, so nothing was changed."; return null; } const next = run([...l]); if (!next) { why ||= "This avatar was changed in another tab. Look again."; return null; } return { [KEY]: numbered(next) ?? next }; });
+  await update([KEY], (have) => { const l = readList(have[KEY]); if (!l) { why = "The stored avatars couldn't be read, so nothing was changed."; return null; } const next = run([...l]); if (!next) { why ||= "This avatar was changed in another tab. Look again."; return null; } return { [KEY]: numbered(next) ?? next }; });
   if (why) throw new Error(why);
 }
 /** -1 also when two fit: then nobody can say which one is meant. */
@@ -60,7 +60,7 @@ async function shoot(e: Editor, name: string): Promise<LocalJson> {
   if (image) j.image = image; else delete j.image;
   return j;
 }
-const words = (x: unknown) => /quota|space/i.test(String(x)) ? "This computer has no room left for it. Nothing was saved." : x instanceof Error ? x.message : "It could not be saved.";
+const words = (x: unknown) => /quota|space/i.test(String(x)) ? "This computer has no room left for it. Nothing was saved." : x instanceof Error ? x.message : "It couldn't be saved.";
 
 export const screen: Screen = (e, ctx) => {
   const box = h("div", null, skeleton("box", { height: 240 }));
@@ -73,16 +73,16 @@ export const screen: Screen = (e, ctx) => {
       let r = { added: 0, known: 0, bad: 0, full: 0 };
       const data = JSON.parse(await f.text()) as unknown;
       await change((l) => { const m = merge(l, data); r = m; return m.list; });
-      e.say([`${r.added} added`, r.known ? `${r.known} were already here` : "", r.bad ? `${r.bad} could not be read` : "", r.full ? `${r.full} did not fit` : ""].filter(Boolean).join(", ") + ".", r.added ? "good" : "info");
+      e.say([`${r.added} added`, r.known ? `${r.known} were already here` : "", r.bad ? `${r.bad} couldn't be read` : "", r.full ? `${r.full} did not fit` : ""].filter(Boolean).join(", ") + ".", r.added ? "good" : "info");
       await draw();
-    } catch (x) { e.say(x instanceof SyntaxError ? "This file could not be read." : words(x), "bad"); }
+    } catch (x) { e.say(x instanceof SyntaxError ? "This file couldn't be read." : words(x), "bad"); }
   })(); });
   async function draw(): Promise<void> {
     try {
       let stored = readList((await readKeys([KEY]))[KEY]);
       if (stored && numbered(stored)) { await change((l) => l).catch(() => {}); stored = readList((await readKeys([KEY]))[KEY]); }
       if (ctx.signal.aborted) return;
-      if (!stored) { box.replaceChildren(h("p", { class: "muted" }, "The stored avatars could not be read. They are left as they are.")); return; }
+      if (!stored) { box.replaceChildren(h("p", { class: "muted" }, "The stored avatars couldn't be read. They are left as they are.")); return; }
       const all = stored.filter(ok);
       if (!all.length) { box.replaceChildren(emptyState({ title: "Nothing kept yet", text: "Avatars you keep here stay on this computer. Roblox and other people don't see them." })); return; }
       box.replaceChildren(h("div", { class: "items" }, all.map((j) => {

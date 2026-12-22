@@ -1,7 +1,6 @@
 // Your own friends list on /users/friends: pins, Best friends, titles and categories on Roblox's cards, and a Filter and a Sort button.
 // Roblox's list is never rebuilt: order and hiding are CSS. Nothing is asked before Online, In game, Recently online or Trusted is used.
 import { h, type Feature, type Start } from "../../../core";
-import { whoIs } from "../../../core/net";
 import { button, enter, icon, iconButton, mask, mount, pageCss, real } from "../../../ui";
 import type { Reorder } from "../../../ui";
 import { openMenu, select } from "../../../ui/float.shared";
@@ -11,7 +10,7 @@ import { isObj } from "../data/read";
 import type { Kind } from "../data/presence";
 import { onSaved, readCats, readPins } from "../data/saved.shared";
 import { readFor, watchFor, type Items } from "../../../core/store";
-import { avatarBox, CARD, cardId, cardName, GRID, isBanned, onFriends, ownPage, putLast, putUnderName } from "./cards";
+import { avatarBox, CARD, cardId, cardName, GRID, isBanned, onFriends, owner, putLast, putUnderName } from "./cards";
 import { setGrid, type Grid } from "./tab.shared";
 import { countAll, isOnline, needsPresence, plan, readView, seenText, SORTS, validKey, type Card, type Data, type FilterKey, type SortKey, type View } from "./plan";
 import { tip } from "../data/tip";
@@ -43,8 +42,7 @@ const BAR = `.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content
 type Entry = { readonly li: HTMLElement; readonly id: number; button: HTMLButtonElement | null; parts: Map<string, { sig: string; el: HTMLElement }> };
 
 export const start: Start = async (ctx) => {
-  if (!ownPage()) return;
-  const me = await whoIs(ctx);
+  const me = await owner(ctx);
   if (!me || ctx.signal.aborted) return; // everything here belongs to an account
   pageCss(CSS);
 
@@ -178,7 +176,7 @@ export const start: Start = async (ctx) => {
     const here = cards.filter((c) => !gone.has(c.id));
     drawBar(here, here.filter((c) => !out(c.id)).length);
     drawn = true;
-    if (needsPresence(view.key, view.sort) && cards.some((c) => !asked.has(c.id))) void loadPresence().then((ok) => { if (!ok && !note) { note = "Could not check who is online."; if (needsPresence(view.key, "pinned")) view = { key: "all", sort: view.sort }; } if (!ctx.signal.aborted) sync(true); });
+    if (needsPresence(view.key, view.sort) && cards.some((c) => !asked.has(c.id))) void loadPresence().then((ok) => { if (!ok && !note) { note = "Couldn't check who is online."; if (needsPresence(view.key, "pinned")) view = { key: "all", sort: view.sort }; } if (!ctx.signal.aborted) sync(true); });
   };
   // The motion comes with the first sign that something will move: the pointer or the focus on the bar or on a card's button.
   let slide: Reorder | null = null;
@@ -210,7 +208,7 @@ export const start: Start = async (ctx) => {
     if (needsPresence(key, by) || key === "trusted") {
       const b = key === view.key ? sort : filter;
       b.set({ busy: true });
-      if (needsPresence(key, by) && !await loadPresence(true)) { note = "Could not check who is online."; key = needsPresence(key, "pinned") ? "all" : key; by = by === "recent" ? "pinned" : by; }
+      if (needsPresence(key, by) && !await loadPresence(true)) { note = "Couldn't check who is online."; key = needsPresence(key, "pinned") ? "all" : key; by = by === "recent" ? "pinned" : by; }
       if (key === "trusted" && !await loadTrusted()) { note = "Couldn't load your Trusted friends from Roblox."; key = view.key === "trusted" ? "all" : view.key; }
       if (ctx.signal.aborted) return;
       b.set({ busy: false });
@@ -222,7 +220,7 @@ export const start: Start = async (ctx) => {
   const save = () => { try { sessionStorage.setItem(VIEW, JSON.stringify(view)); } catch { /* blocked: only this page remembers it */ } };
 
   const later = async (run: () => Promise<unknown>) => {
-    try { await run(); } catch { note = "Could not open this. Reload the page and try again."; sync(); } // a part that would not load
+    try { await run(); } catch { note = "Couldn't open this. Reload the page and try again."; sync(); } // a part that would not load
   };
   const organize = (anchor: HTMLElement, id: number, name: string) => later(async () => { ready(); (await import("./organize")).openOrganize(ctx, anchor, { me, id, name }); });
 

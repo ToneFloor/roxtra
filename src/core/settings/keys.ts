@@ -22,5 +22,5 @@ export function watchKeys(keys: readonly string[], run: (now: Items) => void): (
   return () => { watchers.delete(w); };
 }
 
-/** Values by key; a missing key is absent. Rejects when storage can't be read: that is not the same as empty. */
-export const readKeys = (keys: readonly string[]): Promise<Items> => chrome.storage.local.get([...keys]);
+/** Values by key; a missing key is absent. A busy browser can refuse a read, so it is asked twice. Rejects when storage can't be read: that is not the same as empty. */
+export const readKeys = (keys: readonly string[]): Promise<Items> => { const get = () => chrome.storage.local.get([...keys]); return get().catch(() => new Promise((r) => setTimeout(r, 900)).then(get)); };

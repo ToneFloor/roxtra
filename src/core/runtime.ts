@@ -21,6 +21,7 @@ type Run = {
   undo: (() => void)[]; // the trigger's listeners
   slot: { box: HTMLElement; out: () => void } | null;
   busy: Promise<void>; // the last stop, while things animate away
+  lost: number; // failed starts on this page
 };
 type Host = { rowsFor(page: PageName, later?: boolean): Promise<readonly Row[]>; load(file: string, needs: readonly string[]): Promise<Record<string, unknown>>; page(): Page };
 
@@ -40,7 +41,7 @@ export function createRuntime(host: Host) {
       if (had && (had[2] === "*" || had[2].includes(r[2][0] as PageName))) continue;
       fresh = true;
       rows.set(r[0], had ? [r[0], r[1], [...had[2], ...r[2]] as PageName[], r[3], r[4], r[5]] : r);
-      if (!had) runs.set(r[0], { key: null, turn: 0, ctx: null, go: null, undo: [], slot: null, busy: Promise.resolve() });
+      if (!had) runs.set(r[0], { key: null, turn: 0, ctx: null, go: null, undo: [], slot: null, busy: Promise.resolve(), lost: 0 });
     }
     return fresh;
   };
@@ -90,8 +91,16 @@ export function createRuntime(host: Host) {
     })));
   }
 
-  function begin([name, , , when, needs, slot]: Row, r: Run, turn: number): void {
-    const alive = () => r.turn === turn;
+  function begin(row: Row, r: Run, turn: number): void {
+    const [name, , , when, needs, slot] = row, alive = () => r.turn === turn;
+    /** No answer or no file is mostly over a moment later: start from the top again, twice at most. A clear no (4xx) stays a no. */
+    const failed = (e: unknown) => {
+      report(name, e);
+      const { name: kind, status = 0 } = e as { name?: string; status?: number }, ms = [15_000, 60_000][r.lost];
+      if (!alive() || !ms || kind === "AbortError" || status > 399 && status < 429) return;
+      r.lost++;
+      void wait(ms).then(() => { if (!alive()) return; const { key } = r; end(r, false); r.key = key; begin(row, r, ++r.turn); });
+    };
     if (slot) {
       const box = h("div", { "data-rx-slot": name, style: { minHeight: slot.height + "px" } });
       r.slot = { box, out: place(box, slot) };
@@ -104,11 +113,11 @@ export function createRuntime(host: Host) {
       await new Promise<void>(soon);
       if (!alive()) return false;
       const ctx = r.ctx = makeCtx(name, page, hit, r.slot?.box ?? null, urls);
-      try { await (m["start"] as Start)(ctx); } catch (e) { report(name, e); }
+      try { await (m["start"] as Start)(ctx); } catch (e) { failed(e); }
       if (r.ctx === ctx && r.slot && !r.slot.box.childNodes.length && !r.slot.box.shadowRoot) { r.slot.out(); r.slot = null; } // nothing to show after all
       return true;
     };
-    r.go = (hit) => started ??= launch(hit).catch((e) => { started = null; report(name, e); return false; }); // a failed load may be tried again
+    r.go = (hit) => started ??= launch(hit).catch((e) => { started = null; failed(e); return false; });
     arm(when, r.undo, r.go);
   }
 
@@ -130,7 +139,7 @@ export function createRuntime(host: Host) {
       if (key === r.key) continue;
       if (r.key !== null) end(r, gentle);
       if (key === null) continue;
-      r.key = key;
+      r.key = key; r.lost = 0;
       const turn = ++r.turn;
       void r.busy.then(() => { if (r.turn === turn) begin(row, r, turn); });
     }

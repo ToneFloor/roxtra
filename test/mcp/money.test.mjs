@@ -138,7 +138,7 @@ test("any other write that Roblox calls pending stays open too", async () => {
 test("raw requests that only a tool can pay for safely are refused with its name; a paid address in another spelling is recorded", async () => {
   const none = roblox({});
   for (const [url, tool, method] of [[`https://itemconfiguration.roblox.com/v1/collectibles/${ITEM}/restock`, /roxtra_listing restock/], [`https://itemconfiguration.roblox.com/v1//collectibles/${ITEM}/%72estock/`, /roxtra_listing restock/],
-    ["https://itemconfiguration.roblox.com/v1/collectibles", /roxtra_listing publish/], ["https://itemconfiguration.roblox.com/v1/bundles", /roxtra_creations/], ["https://apis.roblox.com/assets/user-auth/v1/assets", /roxtra_upload/],
+    ["https://itemconfiguration.roblox.com/v1/collectibles", /roxtra_listing publish/], ["https://itemconfiguration.roblox.com/v1/bundles", /roxtra_creations/], ["https://apis.roblox.com/transfer/v1/robux-transfer/process-transfer/abc", /Send Robux/], ["https://apis.roblox.com/assets/user-auth/v1/assets", /roxtra_upload/],
     ["https://badges.roblox.com/v1/universes/5/badges", /roxtra_badge/], ["https://billing.roblox.com/v1/developer-exchange-request", /roxtra_wallet/], ["https://trades.roblox.com/v1/trades/7/accept", /roxtra_trades/], ["https://trades.roblox.com/v2/trades/send", /roxtra_trades/],
     ["https://apis.roblox.com/ads-management/v1/campaigns/9", /roxtra_ads/, "PATCH"], ["https://adconfiguration.roblox.com/v2/sponsored-campaigns/create", /roxtra_ads/]]) {
     const x = await raw(none, url, { newTotalQuantity: 9 }, method); assert.equal(x.code, "use_tool", url); assert.match(x.error, tool);

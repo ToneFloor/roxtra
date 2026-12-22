@@ -53,7 +53,7 @@ export function openSpending(ctx: Ctx): Dialog {
   };
 
   // ── the records ──
-  let raw: RawTx[] = [], all: Tx[] = [], cursor: string | null = null, pages = 0, looped = false, busy = false, error = "", run = 0, seen = new Set<string>();
+  let raw: RawTx[] = [], all: Tx[] = [], cursor: string | null = null, pages = 0, looped = false, busy = false, error = "", run = 0, seen = new Set<string>(), draw = () => {};
   let type = "Purchase", grain: "day" | "month" = "day", shown: "list" | "items" = "list", filter = { from: "", to: "", text: "" };
   function recordsTab(): HTMLElement {
     const spent = rollingNumber(0, robux), earned = rollingNumber(0, robux), net = h("p", { class: "muted" }), says = h("p", { class: "small muted", role: "status" }), plot = chart({ label: "Spent and earned", height: 160 });
@@ -64,7 +64,7 @@ export function openSpending(ctx: Ctx): Dialog {
       { label: "Item", width: "2fr", cell: (i) => i.name }, { label: "Count", num: true, sort: (a, b) => a.count - b.count, cell: (i) => i.count }, { label: "Spent", num: true, sort: (a, b) => a.spent - b.spent, cell: (i) => mask(h("span", null, i.spent ? robux(i.spent) : "-"), "robux") }, { label: "Earned", num: true, sort: (a, b) => a.earned - b.earned, cell: (i) => mask(h("span", null, i.earned ? robux(i.earned) : "-"), "robux") }] });
     const lists = h("div", null, shown === "list" ? list.el : items.el), more = button({ label: "Load more", onPress: () => void next() }), save = button({ label: "Download CSV", onPress: () => download(`roxtra-transactions-${type}-${dayKey(Date.now())}.csv`, toCsv(visible())) });
     const visible = () => filterTx(all, { ...filter, type });
-    const draw = () => {
+    draw = () => { // the tab as it is drawn now: a page that was asked for before it was left and opened again lands here
       const v = visible(), g = grandTotals(v), rob = v.filter(isRobux), by = grain === "day" ? totalsByDay(rob) : totalsByMonth(rob), s = by.slice(-BARS), oldest = all.at(-1), full = pages >= MOST_PAGES;
       spent.set({ value: g.spent }); earned.set({ value: g.earned });
       net.textContent = !pages ? "" : `Net ${signed(g.net, null)} over ${g.count.toLocaleString("en-US")} transactions${g.other ? `. ${g.other} in another currency are not counted` : ""}.`;

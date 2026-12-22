@@ -28,7 +28,7 @@ const LOAD = {
 type Tab = keyof typeof LOAD;
 
 export async function tools(at: Place): Promise<HTMLElement> {
-  const my = await membership(at.life, at.gid, at.me).catch(() => null), c: Tools = { ...at, my }; // unknown rights: only what every member may see
+  const my = await membership(at.life, at.gid, at.me), c: Tools = { ...at, my }; // null: not allowed, so only what every member may see. No answer is an error, with Try again
   const list = ([["members", "Members", true], ["roles", "Roles", true], ["audit", "Audit log", !!my?.viewAudit], ["revenue", "Revenue analytics", !!my?.money]] as const).filter((t) => t[2]).map(([value, label]) => ({ value, label }));
   const made = new Map<Tab, HTMLElement>(), wanted = (): Tab => list.find((t) => t.value === configSection(location.hash))?.value ?? "members";
   const panel = (v: Tab) => {

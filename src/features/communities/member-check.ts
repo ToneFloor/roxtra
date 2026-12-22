@@ -56,7 +56,7 @@ export function show(page: Ctx, gid: number, from: Element): void {
     go.set({ busy: true }); bar.el.hidden = false; bar.set({ value: null });
     try {
       const r = await scan(gone, gid, Number(size), (text, part) => { status.textContent = text; bar.set({ value: part }); });
-      status.textContent = `Scanned ${plural(r.seen, "newest member")}, ${full(r.checked)} with the default role.${r.unread ? ` ${plural(r.unread, "avatar")} could not be compared, so copies among them are not found.` : ""}`;
+      status.textContent = `Scanned ${plural(r.seen, "newest member")}, ${full(r.checked)} with the default role.${r.unread ? ` ${plural(r.unread, "avatar")} couldn't be compared, so copies among them are not found.` : ""}`;
       lists?.abort(); lists = new AbortController();
       const old = lists.signal;
       const view = r.flagged.length ? list<Suspect>({ label: "Likely bots", items: r.flagged, key: (m) => String(m.userId), row: (m) => row(m, r.heads.get(m.userId) ?? null), rowHeight: 60, scroller: win.body, signal: AbortSignal.any([old, gone.signal]) }).el : emptyState({ title: "Nothing suspicious found" });

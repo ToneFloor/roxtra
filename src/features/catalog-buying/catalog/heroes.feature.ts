@@ -34,7 +34,7 @@ export const start: Start = async (ctx) => {
   const host = h("div", { id: "rx-hero" }), root = mount(host, { signal: ctx.signal, css: CSS }), stage = h("div", { class: "stage" }, skeleton("box", { height: 228 })), all = h("div", { class: "all" }, stage);
   root.box.append(all);
   host.hidden = !front();
-  const out = ctx.place(host, { at: RESULTS, where: "before" });
+  const out = ctx.place(host, { at: () => document.querySelector('[data-rx-slot="items/landing"]') ?? document.querySelector(RESULTS), where: "before" }); // above Recently viewed
   let asked = false, none = false;
   const look = () => { const on = front() && !none; void collapse(host, on); if (on && !asked) { asked = true; void fill().catch((e: unknown) => { report(ctx.name, e); return []; }).then((list) => { if (ctx.signal.aborted || list.length) return; none = true; void collapse(host, false).then(out); }); } };
 

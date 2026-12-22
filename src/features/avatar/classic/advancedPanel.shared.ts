@@ -55,7 +55,7 @@ export function advanced(ctx: Ctx, say: Report): HTMLElement {
       if (!f.items.length) return;
       await act((c) => c, `Wearing ${f.items.map((i) => i.name).join(", ")}`, null, () => askAndWear(ctx, { title: f.items.length === 1 ? `Wear "${f.items[0]!.name}"?` : `Wear ${f.items.length} items?`, confirm: "Wear on top", label: `Wear ${f.items.length} item(s) by ID`,
         edit: (cur) => { const p = addMany(cur.assets, f.items, r, gridCaps(r)); return p.added.length ? { ...cur, assets: p.assets } : { error: p.errors.join(". ") || "Nothing to wear." }; } }));
-    } catch { if (!ctx.signal.aborted) say("The items could not be looked up. Try again.", "bad"); } finally { go.set({ busy: false }); }
+    } catch { if (!ctx.signal.aborted) say("The items couldn't be looked up. Try again.", "bad"); } finally { go.set({ busy: false }); }
   })(); } });
 
   // ── one row ──

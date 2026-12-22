@@ -59,7 +59,7 @@ export function privacyButtons(life: Life, me: number, now = false): HTMLElement
     left.abort();
     all = now; b.set({ busy: false }); names();
     const mine = all.find((s) => s.key === key);
-    if (!mine) return void toast({ text: "Could not read your privacy settings. Nothing was changed.", kind: "bad" });
+    if (!mine) return void toast({ text: "Couldn't read your privacy settings. Nothing was changed.", kind: "bad" });
     openMenu(b.el, { label: settingTitle(key), items: selectable(mine, all.find((s) => s.key !== key)).map((o) => ({ label: o.label, checked: o.value === mine.current, onPress: () => { if (o.value !== mine.current) void change(key, o.value); } })) });
   };
   const buttons: [PrivacyKey, ReturnType<typeof button>][] = ([JOIN, ONLINE] as PrivacyKey[]).map((key) => { const b = button({ label: SHORT[key], icon: iDown, kind: "quiet", size: "s", onPress: () => void open(key, b) }); return [key, b]; });

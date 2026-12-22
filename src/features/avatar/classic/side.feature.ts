@@ -20,7 +20,7 @@ const CSS = `${VIEW_CSS}${ADVANCED_CSS}
 .side{display:grid;gap:var(--rx-s2);margin-top:var(--rx-s3);padding-top:var(--rx-s3);border-top:1px solid var(--rx-line);text-align:start}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:var(--rx-s2)}
 .form{display:grid;gap:var(--rx-s2);padding-top:var(--rx-s1)}`;
-const NOT_READ = "Your avatar could not be read. Try again.", LOGIN = "Log in to Roblox first.";
+const NOT_READ = "Your avatar couldn't be read. Try again.", LOGIN = "Log in to Roblox first.";
 
 export const start: Start = (ctx) => {
   const host = h("div", { id: "rx-side" }), root = mount(host, { signal: ctx.signal, closed: true, css: CSS }), { el: status, say } = reporter(ctx);

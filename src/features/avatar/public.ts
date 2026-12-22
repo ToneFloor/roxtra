@@ -34,7 +34,7 @@ export type { Fail, RenderBody, V2Avatar } from "./viewer/model.shared";
 export type { Orbit, PreviewCam, ViewerApi, ViewerHandle, ViewerOpts, ViewerSource } from "./viewer/types";
 
 /** Plays an emote on a grey body in `box` until `signal` ends. false: this one has no moving picture. Rejects on Roblox's "too many requests". */
-export const playEmote = async (box: HTMLElement, assetId: number, signal: AbortSignal): Promise<boolean> => (await import("./pieces/emote")).play(box, assetId, signal);
+export const playEmote = async (box: HTMLElement, assetId: number, signal: AbortSignal, still = false): Promise<boolean> => (await import("./pieces/emote")).play(box, assetId, signal, still);
 
 // ── ready-made pieces ── each fills a host you placed in the page, and is gone with your ctx.
 export type OutfitsOpts = {

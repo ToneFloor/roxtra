@@ -40,7 +40,7 @@ const T = await load("", { code: "export * from \"./features/home-friends/data/c
 {
   assert.deepEqual([...F.parseTrusted({ data: [{ id: 5 }, { userId: 6 }, { targetId: 7 }, { id: -1 }, { id: "x" }, null] })], [5, 6, 7]);
   assert.deepEqual([...F.parseTrusted([8, { id: 9 }])], [8, 9], "a bare array works too");
-  assert.equal(F.parseTrusted({ error: 1 }), null, "not a list: null, so the UI says 'could not load' and never shows an empty, wrong filter");
+  assert.equal(F.parseTrusted({ error: 1 }), null, "not a list: null, so the UI says 'couldn't load' and never shows an empty, wrong filter");
   assert.equal(F.parseTrusted(null), null);
   const cards = [1, 2, 3].map((id, idx) => ({ id, name: "n" + id, idx, banned: false }));
   const base = { pins: [], cats: T.normalizeCats(null), presence: null };

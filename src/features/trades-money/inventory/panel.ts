@@ -112,7 +112,7 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
         : state === "none" ? emptyState({ title: "Nothing matches", text: cursor ? "Only loaded items are searched. Load more, or loosen the filters." : "Loosen the filters." })
         : state === "empty" ? emptyState({ title: "No items here", text: "Pick another category." }) : h("p", { role: "alert" }, error));
     }
-    says.textContent = blocked ? "" : [note, state === "grid" && error, onlyLimiteds ? "This inventory is private, but Roblox still lists its Limiteds." : "", all.length ? `${whole(v.length)} of ${whole(all.length)} loaded items.` : "", gone ? `${gone} hidden by you.` : "", hides && !archiveOk && pages ? "Your hidden items could not be read, so hiding is off." : "",
+    says.textContent = blocked ? "" : [note, state === "grid" && error, onlyLimiteds ? "This inventory is private, but Roblox still lists its Limiteds." : "", all.length ? `${whole(v.length)} of ${whole(all.length)} loaded items.` : "", gone ? `${gone} hidden by you.` : "", hides && !archiveOk && pages ? "Your hidden items couldn't be read, so hiding is off." : "",
       noPrices ? "Couldn't load some prices." : "", !all.length ? "" : capped && cursor ? `That is the limit of ${whole(MOST_PAGES * 100)}.` : cursor ? "Search, sort and filters only look at what is loaded." : looped ? "Roblox repeated a page, so some may be missing." : "That is everything Roblox gave."].filter(Boolean).join(" ");
     if (!values) { // without the value totals, RAP is still added up
       const known = cat.id === 0 && !blocked ? all.filter((r) => r.rap !== null) : [];
@@ -191,12 +191,12 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
   // ── hidden items ──
   const readHidden = async () => { try { archived = new Set(await readArchive(uid)); archiveOk = true; } catch { archiveOk = false; } };
   async function hide(r: Row, off: boolean): Promise<void> {
-    try { archived = new Set(await setArchived(uid, r.assetId, off)); note = ""; } catch (e) { note = e instanceof Full ? `${e.message}. Show some again first.` : "That could not be saved, so nothing changed."; }
+    try { archived = new Set(await setArchived(uid, r.assetId, off)); note = ""; } catch (e) { note = e instanceof Full ? `${e.message}. Show some again first.` : "That couldn't be saved, so nothing changed."; }
     draw(true);
   }
   async function clear(): Promise<void> {
     if (!await confirm({ title: "Show all hidden items again?", body: "Every item you hid shows again, for every Roblox account on this device. This can't be undone.", confirm: "Show all again", danger: true }) || life.signal.aborted) return;
-    try { await clearArchive(); archived = new Set(); archiveOk = true; note = "Nothing is hidden."; } catch { note = "That could not be saved, so nothing changed."; }
+    try { await clearArchive(); archived = new Set(); archiveOk = true; note = "Nothing is hidden."; } catch { note = "That couldn't be saved, so nothing changed."; }
     draw(true);
   }
   /** Changes the account: one favorite, my own, after a question that names it. */
@@ -210,7 +210,7 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
       const o = await write(view, unfavoriteUrl(uid, r.assetId), { as, method: "DELETE" });
       removedAt = Date.now();
       if (o.state === "done" || (o.state === "refused" && o.status === 409)) { rows.delete(r.key); note = `Removed ${r.name}.`; } // 409: it was no favorite any more
-      else note = o.state === "unknown" ? `Roblox did not answer, so ${r.name} may be removed. Reload before you try again.` : o.why === "account" || o.why === "unchecked" ? "Could not confirm that you are still logged in to the same account. Nothing was changed." : o.why === "rate" ? "Roblox is limiting requests. Nothing was changed. Try again in a minute." : "Roblox refused. Nothing was changed.";
+      else note = o.state === "unknown" ? `Roblox did not answer, so ${r.name} may be removed. Reload before you try again.` : o.why === "account" || o.why === "unchecked" ? "Couldn't confirm that you are still logged in to the same account. Nothing was changed." : o.why === "rate" ? "Roblox is limiting requests. Nothing was changed. Try again in a minute." : "Roblox refused. Nothing was changed.";
     } finally { removing = false; }
     draw();
   }

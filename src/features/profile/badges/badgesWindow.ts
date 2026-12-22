@@ -6,7 +6,7 @@ import { bulk, type BulkResult } from "../../../core/bulk";
 import { thumb } from "../../../core/lookups";
 import { pages, write, type Life, type Outcome } from "../../../core/net";
 import { button, type Dialog } from "../../../ui";
-import { emptyState, skeleton } from "../../../ui/flow.shared";
+import { emptyState, failed, skeleton } from "../../../ui/flow.shared";
 import { checkbox, searchField } from "../../../ui/forms.shared";
 import { list } from "../../../ui/list.shared";
 import { confirm, openDialog } from "../../../ui/window.shared";
@@ -63,7 +63,7 @@ export function badgesWindow(ctx: Ctx, me: number): Dialog {
     all = [...new Map(got.items.map((b) => [b.id, b])).values()].filter((b) => !gone.has(b.id)); whole = got.complete;
     chosen.clear();
     if (all.length) box.replaceChildren(h("div", { class: "b-top" }, find.el, h("div", null, every.el, total), said), table.el);
-    else box.replaceChildren(said, got.complete ? emptyState({ title: "You have no badges" }) : emptyState({ title: "Your badges can't be read", action: button({ label: "Try again", onPress: () => void load() }).el }));
+    else box.replaceChildren(said, got.complete ? emptyState({ title: "You have no badges" }) : failed("Couldn't load your badges.", null, () => void load()));
     draw(); table.refresh();
   }
   async function remove(): Promise<void> {

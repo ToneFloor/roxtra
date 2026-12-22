@@ -8,7 +8,7 @@ export const start: Start = (ctx) => {
   ctx.each("[data-rx-revenue]", (el) => {
     const src = boxOf<RevenueSource>(el);
     if (!src) return;
-    if (!lives.has(el)) {
+    if (lives.get(el)?.signal.aborted !== false) { // new, or back after it was given up
       const life = new AbortController(), stop = () => life.abort();
       lives.set(el, life);
       ctx.signal.addEventListener("abort", stop, { once: true });

@@ -16,7 +16,7 @@ export const stay = (ctx: Ctx, mark: Mark): Promise<void> => note(ctx, "Showing 
 
 export async function open(ctx: Ctx, mark: Mark): Promise<void> {
   mark("");
-  const box = await ctx.find(`#${ROBLOX}`, 5_000) ?? document.getElementById("content"), me = viewer(); // the account this page was drawn for. The worker asks Roblox again before every change
+  const box = await ctx.find(`#${ROBLOX}`, 15_000) ?? document.getElementById("content"), me = viewer(); // the account this page was drawn for. The worker asks Roblox again before every change
   if (ctx.signal.aborted) return;
   if (!box || !me) return mark(null); // signed out, or a page we don't know: Roblox's own stays
   const own = new URL(chrome.runtime.getURL("/")), origin = `${own.protocol}//${own.host}`, token = newToken(), off = new AbortController(), o = { signal: AbortSignal.any([ctx.signal, off.signal]) };
@@ -40,7 +40,7 @@ export async function open(ctx: Ctx, mark: Mark): Promise<void> {
     inner.append(box); io.observe(box);
     places.set(id, () => { io.disconnect(); box.remove(); });
   };
-  const take = ctx.place(el, { at: () => anchor() ?? document.getElementById("content"), where: box.id === ROBLOX ? "before" : "first" });
+  const take = ctx.place(el, { at: () => anchor() ?? document.getElementById("content")?.firstElementChild ?? null, where: "before" });
   if (box.id !== ROBLOX) mark("all");
   const end = (why: "switch" | "fail", text: string) => {
     if (off.signal.aborted) return;

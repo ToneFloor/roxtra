@@ -137,7 +137,7 @@ function askSave(cur: Who | null): Promise<"save" | "force" | null> {
     let answer: "save" | "force" | null = null;
     const pick = (a: typeof answer) => () => { answer = a; d.close(); };
     const d = openDialog({ title: "Save your current account first?", size: "s", closed: true, onClose: () => resolve(answer),
-      body: cur ? h("p", null, "You are logged in as ", own(h("span", null, who(cur))), ", and that account is not saved here. If you switch now, you may need its password to get back.") : "ROXTRA could not tell which account is logged in. If you switch now, you may need its password to get back.",
+      body: cur ? h("p", null, "You are logged in as ", own(h("span", null, who(cur))), ", and that account is not saved here. If you switch now, you may need its password to get back.") : "ROXTRA couldn't tell which account is logged in. If you switch now, you may need its password to get back.",
       actions: [button({ label: "Switch without saving", onPress: pick("force") }).el, ...(cur ? [button({ label: "Save it, then switch", kind: "primary", onPress: pick("save") }).el] : [])] });
   });
 }
@@ -331,7 +331,7 @@ box.append(h("div", { class: "page" }, pageHead("Accounts", "Your own Roblox acc
 alert.hidden = true;
 draw();
 // no name is drawn before we know whether to mask it
-void settingsReady().then(() => { maskOwnPage(); watchSettings((changed) => { if (changed("streamer.preset") || changed("streamer.p.ownName")) draw(); }); return refresh(true); }, () => { broken = "ROXTRA could not read its settings. Reload this page."; draw(); });
+void settingsReady().then(() => { maskOwnPage(); watchSettings((changed) => { if (changed("streamer.preset") || changed("streamer.p.ownName")) draw(); }); return refresh(true); }, () => { broken = "ROXTRA couldn't read its settings. Reload this page."; draw(); });
 
 // Something changed elsewhere: another tab, the window on Roblox, MCP, a lock. Several at once count as one.
 const later = () => { clearTimeout(again); again = window.setTimeout(() => { if (busy) later(); else void refresh(false); }, 200); };

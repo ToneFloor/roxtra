@@ -34,7 +34,7 @@ async function load(id: number, signal: AbortSignal): Promise<Clip | null> {
   return clip;
 }
 
-export async function play(host: HTMLElement, assetId: number, signal: AbortSignal): Promise<boolean> {
+export async function play(host: HTMLElement, assetId: number, signal: AbortSignal, still = false): Promise<boolean> {
   if (!Number.isSafeInteger(assetId) || assetId <= 0 || signal.aborted || !host.isConnected) return false;
   let clip: Clip | null;
   try { clip = await load(assetId, signal); }
@@ -52,6 +52,7 @@ export async function play(host: HTMLElement, assetId: number, signal: AbortSign
   const draw = renderer(ctx, clip);
   draw(0);
   host.append(canvas);
+  if (still) return true; // less motion: the first pose
   const start = performance.now(), count = clip.poses.length / stride;
   let handle = 0, last = 0;
   const stop = () => {

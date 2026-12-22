@@ -23,7 +23,7 @@ const cash = (name: string, value: number | null, why = value == null ? "Roblox 
 /** What these Robux are worth at Roblox's own cash-out rate. */
 async function devex(c: Desk, amount: number): Promise<HTMLElement> {
   const v = convert(Math.max(0, amount), "devex", c.page.get("money.currency"), amount ? await devexRate(c.page) : null);
-  return tile("At DevEx rate", v ? v.value : null, (n) => formatMoney(n, v?.code ?? "USD"), v ? `About what this cashes out for through the Developer Exchange.${v.live || !amount ? "" : " Default rate: Roblox's current one could not be read."}` : "Unknown");
+  return tile("At DevEx rate", v ? v.value : null, (n) => formatMoney(n, v?.code ?? "USD"), v ? `About what this cashes out for through the Developer Exchange.${v.live || !amount ? "" : " Default rate: Roblox's current one couldn't be read."}` : "Unknown");
 }
 const lines = (r: Revenue, none: string) => r.lines.length ? mask(h("div", { class: "rows" }, ...r.lines.map((l) => h("div", null, h("span", null, l.label), h("span", { class: l.value < 0 ? "out" : "" }, robux(l.value))))), "robux") : h("p", { class: "muted" }, none);
 
@@ -66,7 +66,7 @@ async function community(c: Desk, gid: number): Promise<HTMLElement> {
     const page = await groupTransactions(life, gid, type, "", LATEST);
     if (!page) return h("p", { class: "muted" }, "Transactions are hidden for your role.");
     const sent = (page.raw as { data: RawTx[] }).data, list = normaliseAll(sent).slice(0, LATEST), odd = sent.filter((r) => !normalise(r)).length;
-    const note = odd > 0 && h("p", { class: "muted" }, `${full(odd)} of ${full(sent.length)} transactions could not be read.`);
+    const note = odd > 0 && h("p", { class: "muted" }, `${full(odd)} of ${full(sent.length)} transactions couldn't be read.`);
     return list.length ? h("div", null, note, mask(h("div", { class: "rows tx" }, ...list.map((t) => { const n = signedFor(t.type, t.amount); return h("div", null, h("span", { class: "muted" }, date(t.at)), h("span", null, t.name || t.type, t.pending && " (pending)"), h("span", null, t.counterparty), h("span", { class: n < 0 ? "out" : "in" }, `${n > 0 ? "+" : ""}${robux(n)}`)); })), "amounts")) : note || h("p", { class: "muted" }, "No transactions of this kind yet.");
   });
   const kind = select<string>({ label: "Kind", hideLabel: true, value: "Sale", choices: TYPES.map(([value, label]) => ({ value, label })), onChange: latest.go });

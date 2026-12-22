@@ -62,6 +62,15 @@ test("switching live starts and stops it, with everything undone, and a quick do
   assert.equal(started.length, 2);
 });
 
+test("a start that got no answer runs again later, one that got a clear no does not", async (t) => {
+  const real = globalThis.setTimeout; t.after(() => { globalThis.setTimeout = real; });
+  globalThis.setTimeout = (f, ms, ...a) => real(f, ms === 15_000 ? 5 : ms, ...a);
+  let left = 1;
+  await boot({ a: ["peek.enabled", "*", "now", () => { if (left--) throw Object.assign(new Error("no answer"), { status: 0 }); }], b: ["peek.enabled", "*", "now", () => { throw Object.assign(new Error("not found"), { status: 404 }); }] });
+  await page.calm(60);
+  assert.deepEqual([started.filter((s) => s[0] === "a").length, started.filter((s) => s[0] === "b").length, stopped.join()], [2, 1, "a"]);
+});
+
 test("another setting of a running feature reaches it without a restart", async () => {
   const got = [];
   await boot({ a: ["peek.enabled", "*", "now", (ctx) => ctx.watch(["peek.delay"], () => got.push(ctx.get("peek.delay")))] });

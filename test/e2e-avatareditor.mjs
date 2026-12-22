@@ -302,7 +302,7 @@ try {
   // a button whose avatar read fails must say so (guards: a dead button with no message)
   await step("a button whose avatar read fails must say so (guards: a dead button wi", async () => {
   AV.__fail = true; await press(rowBtn(1, "Wear"));
-  check("B: Wear with a failing avatar API shows why, no confirm card", await said(page, /Your avatar could not be read/) && await ask(page).count() === 0);
+  check("B: Wear with a failing avatar API shows why, no confirm card", await said(page, /Your avatar couldn't be read/) && await ask(page).count() === 0);
   AV.__fail = false;
   });
 

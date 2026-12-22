@@ -30,7 +30,7 @@ test("two tabs change at the same moment: both changes are there (break: writing
   assert.deepEqual([...l.cleanPrefs(await a.load(10, l.PREFS_KEY)).pins].sort(), [1, 2]);
 });
 
-test("a read that fails writes nothing (break: 'could not read' taken for 'no folders')", async () => {
+test("a read that fails writes nothing (break: 'couldn't read' taken for 'no folders')", async () => {
   data["rx.groups.org@10"] = structuredClone(mine);
   const s = await tab(), get = chrome.storage.local.get, set = chrome.storage.local.set;
   let writes = 0;

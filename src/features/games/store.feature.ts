@@ -27,29 +27,28 @@ const why = (e: unknown): string => !(e instanceof ApiError) || !e.status ? "Rob
 export const start: Start = async (ctx) => {
   const game = await gameOf(ctx), uid = viewer(), b = await storeBox(ctx);
   if (!game || !b) return;
-  const tier = await plusTier(ctx).catch(() => null);
-  if (ctx.signal.aborted) return;
+  const tier = plusTier(ctx).catch(() => null);
   let more: HTMLElement | null = null;
   const products = button({ label: "Developer products", kind: "quiet", onPress: () => { products.set({ disabled: true }); b.below.prepend(more = shop(ctx, { kind: "product", game, uid, tier })); } });
   b.tools.prepend(products.el);
-  const passes = shop(ctx, { kind: "pass", game, uid, tier, tools: b.tools, native: b.store.id === "store" ? { store: b.store, host: b.host } : null });
+  const passes = shop(ctx, { kind: "pass", game, uid, tier, tools: b.tools, native: b.store.id === "store" ? b.host : null });
   b.main.append(passes); b.fit();
   ctx.undo(() => { b.home(); for (const el of [products.el, passes, more]) el?.remove(); b.fit(); }); // the buttons of the other part stay
 };
 
 // ── passes and developer products ──
-type ShopOptions = { kind: StoreItem["kind"]; game: Game; uid: number | null; tier: Tier | null; tools?: HTMLElement; native?: { store: HTMLElement; host: HTMLElement } | null };
+type ShopOptions = { kind: StoreItem["kind"]; game: Game; uid: number | null; /** Drawn without it first: the Plus prices come once it is known. */ tier: Promise<Tier | null>; tools?: HTMLElement; /** Our box in Roblox's own pane. */ native?: HTMLElement | null };
 const SORTS = [{ value: "default", label: "Roblox order" }, { value: "priceAsc", label: "Price: low to high" }, { value: "priceDesc", label: "Price: high to low" }, { value: "nameAsc", label: "Name (A-Z)" }, { value: "nameDesc", label: "Name (Z-A)" }] as const satisfies readonly { value: StoreSort; label: string }[];
 const MODES = [{ value: "all", label: "All" }, { value: "onSale", label: "On sale" }, { value: "offSale", label: "Off sale" }, { value: "discounted", label: "Discounted for you" }, { value: "owned", label: "Owned" }] as const satisfies readonly { value: SaleMode; label: string }[];
 
 function shop(ctx: Ctx, o: ShopOptions): HTMLElement {
   const isPass = o.kind === "pass", what = isPass ? "game passes" : "developer products";
   const sale = () => ctx.get("store.saleFilter");
-  let items: StoreItem[] = [], mode: SaleMode = "onSale", sort: StoreSort = "default", term = "", cursor: string | null = null, read1 = false, left = isPass ? 20 : 10, dates = false, inside: Category | null = null, shopPasses: StoreItem[] = [];
+  let tier: Tier | null = null, items: StoreItem[] = [], mode: SaleMode = "onSale", sort: StoreSort = "default", term = "", cursor: string | null = null, read1 = false, left = isPass ? 20 : 10, dates = false, inside: Category | null = null, shopPasses: StoreItem[] = [];
 
   const count = h("p", { class: "count muted small", role: "status" }), empty = h("div", { hidden: true }), foot = h("div", { class: "more", hidden: true }), wait = skeleton("box", { height: ROW, count: 1 });
-  const grid = list<StoreItem>({ label: isPass ? "Game passes" : "Developer products", items: [], key: itemKey, row: (i) => itemTile(ctx, i, o.tier, dates), rowHeight: ROW, gap: 12, minWidth: 260, signal: ctx.signal });
-  const native = o.native ? robloxCards(ctx, o.native.store, o.native.host, () => { native?.match(items); draw(); }) : null;
+  const grid = list<StoreItem>({ label: isPass ? "Game passes" : "Developer products", items: [], key: itemKey, row: (i) => itemTile(ctx, i, tier, dates), rowHeight: ROW, gap: 12, minWidth: 260, signal: ctx.signal });
+  const native = o.native ? robloxCards(ctx, o.native, () => { native?.match(items); draw(); }) : null;
 
   function draw(): void {
     if (!read1) return;
@@ -60,7 +59,7 @@ function shop(ctx: Ctx, o: ShopOptions): HTMLElement {
     empty.hidden = shown.length > 0;
     if (!shown.length) empty.replaceChildren(items.length ? emptyState({ title: `No ${what} match`, text: "Change the search or the filter." }) : emptyState({ title: `No ${what}`, text: "None found for this game." }));
     grid.items(mine);
-    native?.show({ shown, sorted: sort !== "default", line: (i) => facts(i, o.tier) }, items);
+    native?.show({ shown, sorted: sort !== "default", line: (i) => facts(i, tier) }, items);
   }
   /** One page more. What is loaded stays when it fails. */
   async function more(all: boolean): Promise<void> {
@@ -94,6 +93,7 @@ function shop(ctx: Ctx, o: ShopOptions): HTMLElement {
     h("div", { class: "bar" }, h("div", { class: "find" }, searchField({ label: `Search ${what}`, placeholder: `Search ${what}`, onSearch: (q) => { term = q; draw(); } }).el),
       select({ label: "Sort", hideLabel: true, value: "default", choices: SORTS, onChange: (v) => { sort = v; draw(); } }).el, filter.el, o.tools ?? show?.el), isPass ? null : shopCategories(ctx, o.game.universeId, (c) => void open(c)), count, wait, grid.el, empty, foot);
   void more(isPass);
+  void o.tier.then((t) => { if (!t || ctx.signal.aborted) return; tier = t; grid.refresh(); draw(); });
   if (!isPass) void enter(el);
   return el;
 }

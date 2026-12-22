@@ -34,7 +34,7 @@ export async function findUnread(page: (cursor: string | null) => Promise<unknow
   let cursor: string | null = null, sum = 0;
   for (let i = 0; i < MAX_PAGES; i++) {
     const answer = await page(cursor);
-    if (!isPage(answer)) throw new Error("Roblox's chat list could not be read");
+    if (!isPage(answer)) throw new Error("Roblox's chat list couldn't be read");
     const p: ChatPage = readPage(answer);
     for (const [id, n] of p.unread) { sum += n - (found.get(id) ?? 0); found.set(id, n); }
     if ((total !== null && sum >= total) || !p.next) return { ids: [...found.keys()], all: true };
@@ -70,5 +70,5 @@ export function markedText(m: Marked, all: boolean): string {
   if (!m.total) return all ? "Nothing unread" : "Only the newest checked";
   if (m.end === "all") return all ? "All read" : `${m.done} marked, only the newest checked`;
   if (m.end === "unknown") return `${m.done} of ${m.total} marked, check the rest`;
-  return m.done || m.end === "stopped" ? `${m.done} of ${m.total} marked` : "Could not mark";
+  return m.done || m.end === "stopped" ? `${m.done} of ${m.total} marked` : "Couldn't mark";
 }

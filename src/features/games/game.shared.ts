@@ -4,6 +4,7 @@ import { read, viewer } from "../../core/net";
 import { feed, type Feed } from "./logic/feed";
 import { canManage } from "./logic/manage";
 import { placeIdFromPath } from "./logic/places";
+import { gameMeta } from "./public";
 import { positiveId, rec } from "./logic/read";
 import { likeRatio, matchStats, parseGame, type GameStats, type Likes, type StatKey } from "./logic/stats";
 import { MUTED, STRONG, WARN } from "./words";
@@ -11,7 +12,7 @@ import { MUTED, STRONG, WARN } from "./words";
 export type Game = { placeId: number; universeId: number; rootPlaceId: number; name: string };
 /** Which game this is, from Roblox's own page data. Good for reading. Never use it as the target of an account action. */
 export async function gameOf(ctx: Ctx): Promise<Game | null> {
-  const meta = await ctx.find("#game-detail-meta-data"), placeId = placeIdFromPath(ctx.page.path), universeId = positiveId(meta?.dataset.universeId);
+  const placeId = placeIdFromPath(ctx.page.path), meta = placeId && await ctx.find(gameMeta(placeId)), universeId = meta ? positiveId(meta.dataset.universeId) : null;
   if (!meta || !placeId || !universeId) return null;
   return { placeId, universeId, rootPlaceId: positiveId(meta.dataset.rootPlaceId) ?? placeId, name: meta.dataset.placeName ?? "" };
 }

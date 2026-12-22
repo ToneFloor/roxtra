@@ -10,12 +10,14 @@ export const feature: Feature = { on: "games.avatarNote", pages: ["game"], when:
 export const start: Start = async (ctx) => {
   const game = await gameOf(ctx), uid = viewer();
   if (!game || uid === null) return;
+  const mine = (fresh: boolean) => read(ctx, `https://avatar.roblox.com/v1/users/${uid}/avatar`, { private: true, maxAge: 300_000, fresh, retry: false, parse: parseAvatarType });
+  void mine(false).catch(() => {}); // asked side by side; show() below gets this same answer
   const forced = await read(ctx, `https://avatar.roblox.com/v1/game-start-info?universeId=${game.universeId}`, { maxAge: 600_000, retry: false, parse: parseStartType });
   if (!forced) return; // players choose: your own type does not matter
   const play = "#game-details-play-button-container";
   let out: (() => Promise<void>) | null = null, turn = 0, shown = "";
   const show = async (fresh: boolean) => {
-    const my = ++turn, mine = await read(ctx, `https://avatar.roblox.com/v1/users/${uid}/avatar`, { private: true, maxAge: 300_000, fresh, retry: false, parse: parseAvatarType }), text = avatarTypeNote(forced, mine) ?? "";
+    const my = ++turn, text = avatarTypeNote(forced, await mine(fresh)) ?? "";
     if (my !== turn || text === shown || text && !await ctx.find(play)) return;
     shown = text; void out?.(); out = null;
     if (text) out = ctx.place(h("div", { id: "rx-gx-avnote", role: "note" }, text), { at: play, where: "before" });

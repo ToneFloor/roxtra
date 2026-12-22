@@ -41,7 +41,7 @@ export function makeStage(ctx: Ctx, me: number, prefs: Promise<Prefs>, dark: boo
     return e;
   }
   const started = new Promise((ok) => requestAnimationFrame(() => setTimeout(ok))).then(boot); // the page is drawn first
-  started.catch((e: unknown) => { if (ctx.signal.aborted) return; report("avatar 3d", e); still.classList.add("on"); tell("3D could not start in this browser. You can still change your avatar and save it."); });
+  started.catch((e: unknown) => { if (ctx.signal.aborted) return; report("avatar 3d", e); still.classList.add("on"); tell("3D couldn't start in this browser. You can still change your avatar and save it."); });
   ctx.on(box, "keydown", (e) => { if (e.code === "Space" && e.isTrusted) { e.preventDefault(); engine?.jump(); } });
   return {
     el, top, over, box, started,

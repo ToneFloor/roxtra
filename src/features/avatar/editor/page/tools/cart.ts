@@ -30,7 +30,7 @@ export const screen: Screen = (e, ctx) => {
       el.replaceChildren(...(miss.length ? [h("div", null, h("h3", null, `${miss.length} ${miss.length === 1 ? "item" : "items"} you don't own`), h("p", { class: "num" }, sum ? costLabel(sum) || "Price unknown" : "Couldn't load prices"), sum ? h("p", { class: "small muted" }, costBreakdown(sum)) : null), h("div", { class: "order" }, miss.map((a) => row(a, price(a))))] : []),
         ...(unsure.length ? [h("div", null, h("h3", null, "Not sure"), h("p", { class: "small muted" }, "Roblox did not say if you own these.")), h("div", { class: "order" }, unsure.map((a) => row(a, a.assetType.name)))] : []),
         h("p", { class: "small muted" }, "You can try everything on. Roblox only saves what you own."));
-    } catch (x) { if (mine === turn && !ctx.signal.aborted) el.replaceChildren(failed("This could not be looked up.", x, () => { el.replaceChildren(); void draw(); })); }
+    } catch (x) { if (mine === turn && !ctx.signal.aborted) el.replaceChildren(failed("This couldn't be looked up.", x, () => { el.replaceChildren(); void draw(); })); }
   }
   let t = 0;
   e.store.on((_, why) => { if (why === "live") return; clearTimeout(t); t = window.setTimeout(() => void draw(), 300); }, ctx.signal);

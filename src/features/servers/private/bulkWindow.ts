@@ -3,7 +3,7 @@ import { h, type Ctx } from "../../../core";
 import { robux } from "../../../core/format";
 import { button, enter, mask } from "../../../ui";
 import type { Dialog } from "../../../ui/api";
-import { emptyState, skeleton, swap } from "../../../ui/flow.shared";
+import { emptyState, failed, skeleton, swap } from "../../../ui/flow.shared";
 import { checkbox } from "../../../ui/forms.shared";
 import { list as rowsOf } from "../../../ui/list.shared";
 import { confirm, openDialog } from "../../../ui/window.shared";
@@ -44,7 +44,7 @@ export function bulkWindow(page: Ctx, me: number): Dialog {
   async function load(): Promise<void> {
     const got = await myServers(ctx, me).catch(() => null);
     if (ctx.signal.aborted) return;
-    if (!got || !got.rows.length && !got.complete) return void swap(box, emptyState({ title: "Your private servers can't be read", text: "Roblox did not send them.", action: button({ label: "Try again", onPress: () => void swap(box, skeleton("text", { count: 5, height: 44 })).then(load) }).el }));
+    if (!got || !got.rows.length && !got.complete) return void swap(box, failed("Couldn't load your private servers.", null, () => void swap(box, skeleton("text", { count: 5, height: 44 })).then(load)));
     all = got.rows;
     if (!all.length) return void swap(box, emptyState({ title: "You have no private servers" }));
     said.textContent = `${many(all.length)}${got.complete ? "" : ", maybe more: Roblox did not send the whole list"}`;

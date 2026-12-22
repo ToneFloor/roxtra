@@ -26,7 +26,7 @@ async function act(run: () => Promise<S.Back | void>, said: string): Promise<boo
     const back = await run();
     toast({ text: said, kind: "good", ...(back ? { ms: 8000, action: { label: "Undo", onPress: () => void act(back, "Put back") } } : {}) });
     return true;
-  } catch (e) { toast({ text: e instanceof Refused ? e.message : "Could not save. Nothing was changed.", kind: "bad" }); return false; }
+  } catch (e) { toast({ text: e instanceof Refused ? e.message : "Couldn't save. Nothing was changed.", kind: "bad" }); return false; }
 }
 /** Taking an entry off a list always asks first. */
 async function drop(what: string, run: () => Promise<S.Back>, verb = "Remove"): Promise<void> {
@@ -64,7 +64,7 @@ function longList<T>(e: Env, o: { id: string; label: string; all(): readonly T[]
     all.items(now);
     all.el.hidden = !now.length;
     empty.hidden = now.length > 0;
-    if (!now.length) empty.replaceChildren(emptyState(have ? { title: "No matches.", text: "Try a shorter word." } : { title: o.none[0], text: o.none[1] }));
+    if (!now.length) empty.replaceChildren(emptyState(have ? { title: "No matches", text: "Try a shorter word." } : { title: o.none[0], text: o.none[1] }));
     count.textContent = q ? `${number(now.length)} of ${number(have)}` : `${number(have)} ${have === 1 ? "entry" : "entries"}. ${o.note}`;
     clear.set({ disabled: !have });
   }
@@ -94,7 +94,7 @@ function friends(e: Env): Panel {
   const put = rows<number>(box, (id) => `${id}:${e.data().friends.includes(id)}:${nameOf(id).n}`, (id) => {
     const f = nameOf(id), chosen = e.data().friends.includes(id);
     return { el: h("div", { class: "ac-fr", "data-id": id }, who(f), badge(chosen ? "chosen" : "pinned"), chosen ? button({ label: "Stop watching", kind: "quiet", size: "s", onPress: () => void drop(hides("friends") ? "this friend" : f.n, () => S.dropFriend(e.uid, id), "Stop watching") }).el : null) };
-  }, () => emptyState({ title: "Nobody yet.", text: "Pin friends in the Friends tools, or choose some below." }));
+  }, () => emptyState({ title: "Nobody yet", text: "Pin friends in the Friends tools, or choose some below." }));
 
   let mine: F[] | null = null, q = "";
   const all = list<F>({ label: "My friends", items: [], key: (f) => String(f.id), rowHeight: 48, scroller: found, signal: e.signal, row: (f) => {
@@ -155,7 +155,7 @@ function items(e: Env): Panel {
       // saved from another tab: a price being typed here stays
       sync(now) { const typing = field.input.value.trim() !== text(); saved = now.target; if (!typing) field.set({ value: text() }); draw(); },
     };
-  }, () => emptyState({ title: "No items yet.", text: "Open an item page and press Watch this item. Alerts need \"Item price and stock alerts\" in the ROXTRA settings." }));
+  }, () => emptyState({ title: "No items yet", text: "Open an item page and press Watch this item. Alerts need \"Item price and stock alerts\" in the ROXTRA settings." }));
   const sync = () => { const now = e.data().items; head.textContent = `Watched items (${now.length} of ${MAX_ITEMS})`; put(now); };
   sync();
   return { el: h("section", { id: "ac-items" }, head, h("p", { class: "muted" }, "Leave the target empty to be told about any price drop. A target only alerts at or below that price."), box), sync };
@@ -168,7 +168,7 @@ function creators(e: Env): Panel {
     const group = c.type === "Group";
     return { el: h("div", { class: "ac-cr", "data-id": c.id }, h("p", null, link(`https://www.roblox.com/${group ? `communities/${c.id}` : `users/${c.id}/profile`}`, c.name || `${group ? "Community" : "User"} ${c.id}`), h("span", { class: "muted small" }, ` ${group ? "Community" : "User"} ID ${c.id}`)),
       button({ label: "Remove", kind: "quiet", size: "s", onPress: () => void drop(c.name || "this creator", () => S.dropCreator(e.uid, c)) }).el) };
-  }, () => emptyState({ title: "No creators yet.", text: "Add a player or community to be told about their new items." }));
+  }, () => emptyState({ title: "No creators yet", text: "Add a player or community to be told about their new items." }));
   const input = textField({ label: "Creator to watch", hideLabel: true, placeholder: "Profile or community link, or an ID", maxLength: 200, onInput: () => input.set({ error: null }), onSubmit: () => void add() });
   input.input.id = "ac-cr-in";
   const kind = select({ label: "What a bare ID is", hideLabel: true, value: type, choices: [{ value: "User", label: "User ID" }, { value: "Group", label: "Community ID" }], onChange: (v) => { type = v === "Group" ? "Group" : "User"; } });
@@ -182,7 +182,7 @@ function creators(e: Env): Panel {
     // saved first, for the account on screen now. The name may take seconds, or never come
     const c: Creator = { ...at, name: "", added: Date.now() };
     try { await S.watchCreator(e.uid, c); input.set({ value: "", error: null }); toast({ text: "Watching", kind: "good" }); }
-    catch (x) { input.set({ error: x instanceof Refused ? x.message : "Could not save. Nothing was changed." }); go.set({ busy: false }); return; }
+    catch (x) { input.set({ error: x instanceof Refused ? x.message : "Couldn't save. Nothing was changed." }); go.set({ busy: false }); return; }
     go.set({ busy: false });
     const name = await (at.type === "User" ? person(e, at.id).then((p) => p?.name) : read(e, `https://groups.roblox.com/v1/groups/${at.id}`, { parse: (v) => { const n = (v as { name?: unknown }).name; return typeof n === "string" ? n : ""; } })).catch(() => "");
     if (name) await S.nameCreator(e.uid, c, name).catch(() => {});

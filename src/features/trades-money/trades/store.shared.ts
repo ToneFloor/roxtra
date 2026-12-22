@@ -13,7 +13,7 @@ import { namelessUsers, type TradeList } from "./reading";
 export { creditParts, itemLink, SITE } from "../rolimons/table";
 export { arrow, barSplit, chipLabel, itemInfo, itemTitle, known, outcome, sidesOf, sideSum, VERDICT, type ItemInfo, type Outcome, type Side, type TradeAsset, type TradeDetail, type TradeUser } from "../money/sum";
 export { brief, robux, signed } from "../money/format";
-export { matchRows, partnerNames, tabOfStatus, type TradeList } from "./reading";
+export { matchRows, partnerNames, tabOfStatus, tabType, type TradeList } from "./reading";
 export { isAbort, sorry, statusOf };
 /** How long Roblox asks us to wait, in ms; 0 when it doesn't say. */
 export const waitAfter = (e: unknown): number => (e instanceof ApiError ? (e.retryAfter ?? 0) * 1000 : 0);
@@ -62,22 +62,25 @@ export function listing(list: TradeList): Listing {
 }
 export const tradeOf = (id: number): Trade | null => byId.get(id) ?? null;
 const cursors = new Map<TradeList, Set<string>>();
-/** The next page of a list, names included. Never two at a time. */
-export async function more(ctx: View, list: TradeList): Promise<void> {
-  const l = listing(list), seen = cursors.get(list) ?? new Set<string>();
-  if (l.busy || (l.started && !l.cursor)) return;
+/** The next page of a list, names included. Never two at a time. `again`: its first page as it is now; the old rows stay until that is here. */
+export async function more(ctx: View, list: TradeList, again = false): Promise<void> {
+  const l = listing(list), seen = (!again && cursors.get(list)) || new Set<string>(), cursor = again ? null : l.cursor;
+  if (l.busy || (l.started && !cursor && !again)) return;
   visit(ctx);
   l.busy = true; l.error = ""; cursors.set(list, seen); changed();
   try {
     await who(ctx);
-    const p = await tradePage(ctx, list, l.cursor ?? "");
+    const p = await tradePage(ctx, list, cursor ?? "", again);
     await nameAll(ctx, p.rows);
-    if (l.cursor) seen.add(l.cursor);
+    if (cursor) seen.add(cursor);
     l.looped = !!p.next && seen.has(p.next);
     l.cursor = l.looped ? null : p.next;
     l.started = true;
+    const was = again ? l.rows.splice(0) : [];
     for (const r of p.rows) {
       if (l.rows.some((x) => x.id === r.id)) continue;
+      const same = was.find((x) => x.id === r.id);
+      if (same) { l.rows.push(Object.assign(same, r)); continue; }
       const old = byId.get(r.id), t: Trade = { ...r, list, detail: old?.detail ?? null, shown: old?.shown ?? short.get(r.id) ?? null, failed: false };
       byId.set(r.id, t); l.rows.push(t);
     }

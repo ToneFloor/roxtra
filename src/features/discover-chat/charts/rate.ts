@@ -3,7 +3,7 @@ import { h, type Ctx } from "../../../core";
 import { read, type ReadOptions } from "../../../core/net";
 import { footerOf, ratingOf, universeOf } from "./gamecard.shared";
 import { likeExact, likePercent, readMakers, readPercent, readVotes } from "./rules";
-import { apply, getView, hasCreatorRules, makers, meet, onView, votes } from "./view.shared";
+import { apply, getView, hasCreatorRules, makers, meet, onView, unrated, votes } from "./view.shared";
 
 const GAMES = "https://games.roblox.com/v1/games", LIKE = "rx-dc-like";
 /** Gives back: `see` a card that came near, `gone` for one that left, `again` after a setting changed. */
@@ -21,6 +21,7 @@ export function rates(ctx: Ctx): { see(card: Element): void; gone(card: Element)
         const ids = all.slice(i, i + max);
         try { for (const [id, v] of await read(ctx, `${url}${ids.join(",")}`, { parse, maxAge: 600_000 })) known.set(id, v); } catch { for (const id of ids) asked.delete(id); }
         if (ctx.signal.aborted) return;
+        if (known === votes) for (const id of ids) if (!known.has(id)) unrated.add(id);
       }
       got();
     };

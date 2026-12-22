@@ -49,7 +49,7 @@ export const start: Start = (ctx) => {
       if (!r?.scored || r.level === "Not enough sales data") return done("Not enough sales data", "info", r?.reasons ?? []);
       const calm = r.rank < 2, loss = out.verdict === "loss";
       done(r.level, r.rank > 2 ? "bad" : calm && !loss ? "good" : "info", [...(calm && loss ? ["This is only about their prices. The trade itself is still a loss."] : []), ...r.reasons]);
-    }).catch((e: unknown) => { if (!isAbort(e)) done("Unknown", "info", ["Their sales could not be read. Open the trade again to ask once more."]); if (risk?.el === el) risk = null; }));
+    }).catch((e: unknown) => { if (!isAbort(e)) done("Unknown", "info", ["Their sales couldn't be read. Open the trade again to ask once more."]); if (risk?.el === el) risk = null; }));
     return el;
   }
 

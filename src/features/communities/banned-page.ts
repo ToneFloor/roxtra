@@ -1,8 +1,8 @@
 // The profile of a banned player, drawn where Roblox shows its error: who they are, what they wear, friends, groups and games.
 import { h, type Ctx } from "../../core";
 import { person } from "../../core/lookups";
-import { button, mask, mount } from "../../ui";
-import { avatar, badge, emptyState, skeleton, swap } from "../../ui/flow.shared";
+import { mask, mount } from "../../ui";
+import { avatar, badge, emptyState, failed, skeleton, swap } from "../../ui/flow.shared";
 import { bannedPicture } from "../profile/public";
 import { isAbort, sorry, statusOf } from "./api";
 import { joinedLabel, visitsText, type Account, type Friend, type GameCard, type Group } from "./banned";
@@ -27,8 +27,7 @@ export async function draw(ctx: Ctx, id: number): Promise<void> {
     try { const who = await account(ctx, id); if (!ctx.signal.aborted) show(ctx, page, who); }
     catch (e) {
       if (isAbort(e)) return;
-      const gone = statusOf(e) === 404, again = button({ label: "Try again", onPress: () => { again.set({ busy: true }); void load(); } });
-      void swap(page, h("div", { class: "card" }, emptyState(gone ? { title: "This account does not exist" } : { title: "Couldn't load this player", text: sorry(e, "this player"), action: again.el })));
+      void swap(page, h("div", { class: "card" }, statusOf(e) === 404 ? emptyState({ title: "This account does not exist" }) : failed(sorry(e, "this player"), null, () => { void swap(page, h("div", { class: "card" }, skeleton("text", { count: 3 }))); void load(); })));
     }
   };
   await load();

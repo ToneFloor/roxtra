@@ -3,7 +3,7 @@ import { h, type Ctx } from "../../core";
 import { thumb } from "../../core/lookups";
 import { read } from "../../core/net";
 import { button } from "../../ui";
-import { card, emptyState, skeleton, swap } from "../../ui/flow.shared";
+import { card, emptyState, failed, skeleton, swap } from "../../ui/flow.shared";
 import { list } from "../../ui/list.shared";
 import { openDialog } from "../../ui/window.shared";
 import { keepOutfitFor, offerLook, outfitLook } from "../avatar/public";
@@ -34,10 +34,10 @@ export function pickOutfit(ctx: Ctx, uid: number): void {
       foot.hidden = !next;
       if (first) void swap(box, all.length ? h("div", null, grid.el, foot) : emptyState({ title: "You have no saved outfits", text: "Save one in the avatar editor first." }));
       grid.items(all);
-    } catch {
+    } catch (e) {
       if (life.signal.aborted) return;
       if (all.length) said.textContent = "Couldn't load more outfits. Try again.";
-      else void swap(box, emptyState({ title: "Couldn't load your outfits", text: "Roblox didn't answer.", action: button({ label: "Try again", onPress: () => void load() }).el }));
+      else void swap(box, failed("Couldn't load your outfits.", e, () => void load()));
     } finally { more.set({ busy: false }); }
   }
   async function wear(o: Outfit): Promise<void> {

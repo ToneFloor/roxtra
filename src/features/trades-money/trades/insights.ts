@@ -4,7 +4,7 @@
 import { h } from "../../../core";
 import { ago, dateTime } from "../../../core/format";
 import { sleep } from "../../../core/net";
-import { button, enter, icon, iconButton, mask, real, type Child, type Dialog } from "../../../ui";
+import { button, enter, icon, mask, real, type Child, type Dialog } from "../../../ui";
 import { badge, collapse, emptyState, reorder, skeleton, tabs } from "../../../ui/flow.shared";
 import { openPopover, select } from "../../../ui/float.shared";
 import { searchField } from "../../../ui/forms.shared";
@@ -52,7 +52,7 @@ export function openInsights(ctx: View): Dialog {
   visit(ctx); // closed and opened again on one visit: the lists stay
   const life = new AbortController(), view: View = { get: ctx.get, signal: life.signal };
   const on = { risk: ctx.get("trades.risk"), pills: ctx.get("trades.pills"), rules: ctx.get("trades.rules"), live: ctx.get("trades.rules") && ctx.get("trades.live"), rolimons: ctx.get("trades.rolimons"), dates: ctx.get("trades.completedDate") };
-  let spec = emptyFilter(), draw = () => {}, tab: Tab = "Inbound", auto: typeof Auto | null = null, near: typeof Peek | null = null, done: typeof import("./completed") | null = null, note = "", scoreAfter = 0;
+  let spec = emptyFilter(), draw = () => {}, tab: Tab = "Inbound", auto: typeof Auto | null = null, near: typeof Peek | null = null, done: typeof import("./completed") | null = null, note = "";
   const risks = new Map<number, TradeRisk | "busy">(), open = new Set<number>(), asked = new Set<number>(), broken = new Set<number>(), filling = new Set<ListTab>();
 
   // ── reading ──
@@ -73,13 +73,11 @@ export function openInsights(ctx: View): Dialog {
     if (!todo.length) return;
     for (const t of todo) risks.set(t.id, "busy");
     changed();
-    const { riskOf } = await import("./sales");
-    let bad: unknown, left = false;
+    let bad: unknown;
     await Promise.all(todo.map(async (t) => {
-      try { await detail(view, t); const r = t.detail && await riskOf(view, t.detail); if (r) risks.set(t.id, r); else { risks.delete(t.id); left = true; } } catch (e) { risks.delete(t.id); left = true; if (!isAbort(e)) bad = e; }
+      try { const { riskOf } = await import("./sales"); await detail(view, t); const r = t.detail && await riskOf(view, t.detail); if (r) risks.set(t.id, r); else risks.delete(t.id); } catch (e) { risks.delete(t.id); if (!isAbort(e)) bad = e; }
     }));
-    if (left) scoreAfter = Date.now() + 60_000; // the risk filter asks by itself: not again at once
-    note = bad ? statusOf(bad) === 429 ? "Roblox is limiting requests, so some trades have no risk score yet. Try again in a minute." : "Some sales could not be read, so some trades have no risk score." : "";
+    note = bad ? statusOf(bad) === 429 ? "Roblox is limiting requests, so some trades have no risk score yet. Try again in a minute." : "Some sales couldn't be read, so some trades have no risk score." : "";
     changed();
   }
   const riskFor = (t: Trade): TradeRisk | null => { const r = risks.get(t.id); return r && r !== "busy" ? r : null; };
@@ -94,7 +92,7 @@ export function openInsights(ctx: View): Dialog {
     const a = auto?.automation.now;
     if (!auto || !a || logging || logBroken) return;
     logging = true;
-    auto.logJudged(list.filter((d) => d !== null), a.rules).catch(() => { logBroken = true; note = "The rules log could not be saved."; changed(); }).finally(() => { logging = false; });
+    auto.logJudged(list.filter((d) => d !== null), a.rules).catch(() => { logBroken = true; note = "The rules log couldn't be saved."; changed(); }).finally(() => { logging = false; });
   }
 
   // ── one trade ──
@@ -158,7 +156,7 @@ export function openInsights(ctx: View): Dialog {
     return { el, paint };
   }
   const gone = (id: number) => { risks.delete(id); open.delete(id); };
-  async function block(t: Trade, d: Decision | null): Promise<void> { try { await (await import("./decline")).blockTrader(view, t, d, auto, gone); } catch { note = "Could not open that. Try again."; changed(); } }
+  async function block(t: Trade, d: Decision | null): Promise<void> { try { await (await import("./decline")).blockTrader(view, t, d, auto, gone); } catch { note = "Couldn't open that. Try again."; changed(); } }
 
   // ── one list ──
   function list(type: ListTab): Child {
@@ -179,8 +177,7 @@ export function openInsights(ctx: View): Dialog {
         void reorder(box, () => box.replaceChildren(...show.map((t) => { let r = rows.get(t.id); if (!r) rows.set(t.id, r = row(t)); return r.el; })));
       }
       const decisions = all.map(decide), waiting = all.filter((t) => !t.shown && !t.failed).length, unscored = spec.minRisk ? all.filter((t) => !riskFor(t)).length : 0;
-      if (spec.minRisk && Date.now() > scoreAfter) void score(all);
-      const words = [isFiltering(spec) ? `Showing ${show.length} of ${plural(all.length, "loaded trade")}.` : "", isFiltering(spec) && waiting ? `${waiting} still loading.` : "", unscored ? `${unscored} without a risk score.` : "", isFiltering(spec) && l.cursor ? "Only loaded trades are searched." : "", note].filter(Boolean).join(" ");
+      const words = [isFiltering(spec) ? `Showing ${show.length} of ${plural(all.length, "loaded trade")}.` : "", isFiltering(spec) && waiting ? `${waiting} still loading.` : "", unscored ? `${unscored} without a risk score: score them under Filter.` : "", isFiltering(spec) && l.cursor ? "Only loaded trades are searched." : "", note].filter(Boolean).join(" ");
       if (words !== hintWas) hint.textContent = hintWas = words;
       if (clear.el.hidden === isFiltering(spec)) { clear.el.hidden = !isFiltering(spec); if (!clear.el.hidden) void enter(clear.el, { from: "fade" }); }
       if (type === "Completed") done?.paint(extra, all, view, (q) => { search?.set({ value: q }); spec = { ...spec, query: q }; draw(); });
@@ -221,15 +218,19 @@ export function openInsights(ctx: View): Dialog {
       line([on.live ? "Rules are live: nothing happens without your confirmation." : "Rules: dry run. Nothing is declined or canceled.", flagged.length ? `${plural(flagged.length, "trade")} would be ${out ? "cancelled" : "declined"}.` : "",
         left ? `${plural(left, "trade")} left alone because you would receive a projected item.` : "", paused ? "Rules about value wait: Rolimons values are not available right now." : ""].filter(Boolean).join(" ")),
       ...(on.live && flagged.length && !paused ? [h("div", null, button({ label: `${verb} ${plural(flagged.length, "flagged trade")}…`, kind: "danger", size: "s",
-        onPress: () => void import("./decline").then((m) => m.declineFlagged(view, flagged, (out ? "outbound" : "inbound") satisfies Direction, auto!, gone)).catch(() => { note = "Could not open that. Try again."; changed(); }) }).el)] : []),
+        onPress: () => void import("./decline").then((m) => m.declineFlagged(view, flagged, (out ? "outbound" : "inbound") satisfies Direction, auto!, gone)).catch(() => { note = "Couldn't open that. Try again."; changed(); }) }).el)] : []),
     ]];
   }
 
   // ── search and filters ──
   const search = ctx.get("trades.filter") ? searchField({ label: "Search your trades", placeholder: "Player, item or trade number", onSearch: (q) => { spec = { ...spec, query: q }; draw(); } }) : null;
-  const scoreAll = (rows: Trade[]) => { const n = rows.filter((t) => !risks.has(t.id)).length, b = button({ label: n ? `Score the risk of ${plural(n, "trade")}` : "Every loaded trade has a risk score", size: "s", disabled: !n, onPress: () => { b.set({ disabled: true }); void score(rows); } }); return b.el; };
-  const filters = iconButton({ icon: iFilter, label: "Filter", pressed: false, onPress: () => {
-    const set = (p: Partial<typeof spec>) => { spec = { ...spec, ...p }; filters.set({ pressed: spec.verdict !== "all" || spec.minRisk > 0 }); draw(); };
+  const scoreAll = (rows: Trade[]) => {
+    const now = () => { const n = rows.filter((t) => !risks.has(t.id)).length; return { label: n ? `Score the risk of ${plural(n, "trade")}` : "Every loaded trade has a risk score", disabled: !n }; };
+    const b = button({ ...now(), size: "s", onPress: async () => { b.set({ busy: true }); await score(rows); b.set({ busy: false, ...now() }); } });
+    return b.el;
+  };
+  const filters = button({ icon: iFilter, label: "Filter", onPress: () => {
+    const set = (p: Partial<typeof spec>) => { spec = { ...spec, ...p }; const n = Number(spec.verdict !== "all") + Number(spec.minRisk > 0); filters.set({ label: n ? `Filter (${n})` : "Filter", pressed: n ? true : null }); draw(); };
     openPopover(filters.el, { label: "Filters", body: h("div", { class: "pop" },
       select({ label: "Result", value: spec.verdict, choices: [{ value: "all", label: "Any result" }, ...(["win", "fair", "loss", "unknown"] as const).map((v) => ({ value: v, label: VERDICT[v] }))], onChange: (verdict) => set({ verdict }) }).el,
       on.risk ? select({ label: "Risk of what you receive", value: String(spec.minRisk), choices: ["Any risk", "Low or higher", "Medium or higher", "High or higher", "Insane"].map((label, i) => ({ value: String(i), label })), onChange: (v) => set({ minRisk: Number(v) }) }).el : null, on.risk && tab !== "Rules" ? scoreAll(listing(tab).rows) : null) });
@@ -238,7 +239,7 @@ export function openInsights(ctx: View): Dialog {
   const painter = () => {
     draw();
     credit.replaceChildren(...!on.rolimons || values.state === "waiting" ? [] : values.state !== "ok" ? ["Rolimons values are not available right now: this shows RAP only."]
-      : ["Values from ", h("a", { href: SITE, target: "_blank", rel: "noopener noreferrer" }, "Rolimons"), `, updated ${ago(values.at)}${values.stale ? ". It could not be reached, so these are older" : ""}.`]);
+      : ["Values from ", h("a", { href: SITE, target: "_blank", rel: "noopener noreferrer" }, "Rolimons"), `, updated ${ago(values.at)}${values.stale ? ". It couldn't be reached, so these are older" : ""}.`]);
   };
   const rulesTab = (): Child => {
     const box = h("div", null, skeleton("text", { count: 6 }));

@@ -73,7 +73,7 @@ export async function startEngine(box: HTMLElement, o: Options, say: (s: Said) =
   if (o.effects) (await import("rx:effects")).install();
   signal.throwIfAborted();
   RBXRenderer.createLoadingIcon = false;
-  if (!await RBXRenderer.fullSetup(true, true, false) || !RBXRenderer.renderer) throw new Error("This browser could not start 3D");
+  if (!await RBXRenderer.fullSetup(true, true, false) || !RBXRenderer.renderer) throw new Error("This browser couldn't start 3D");
   const scene = RBXRenderer.firstScene, auth = new Authentication();
   RBXRenderer.wellLitDirectionalLightIntensity *= 2.25;
   if (!o.effects) { if (scene.directionalLight2) scene.directionalLight2.visible = false; scene.msaa = 0; }
@@ -301,7 +301,7 @@ export async function startEngine(box: HTMLElement, o: Options, say: (s: Said) =
       try {
         RBXRenderer.renderer!.setPixelRatio(1); RBXRenderer.setRendererSize(n, n);
         moveCamera(performance.now()); RBXRenderer.animateAll(false);
-        return await new Promise<Blob>((ok, no) => canvas().toBlob((b) => b ? ok(b) : no(new Error("The picture could not be made")), `image/${type}`, 0.95));
+        return await new Promise<Blob>((ok, no) => canvas().toBlob((b) => b ? ok(b) : no(new Error("The picture couldn't be made")), `image/${type}`, 0.95));
       } finally { RBXRenderer.renderer!.setPixelRatio(ratio); fit(); stopped = false; wake(); }
     },
     /** A small picture of a look, one at a time. Items Roblox no longer serves are left out. Kept while the editor is open. */

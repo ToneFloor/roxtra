@@ -3,8 +3,8 @@ import { h, type Feature, type Start } from "../../core";
 import { read } from "../../core/net";
 import { thumb } from "../../core/lookups";
 import { box } from "./inventoryBox.shared";
-import { button, mount } from "../../ui";
-import { emptyState, skeleton } from "../../ui/flow.shared";
+import { mount } from "../../ui";
+import { failed, skeleton } from "../../ui/flow.shared";
 import { denied, enter, pageCss, real } from "./page.shared";
 import { openCopy } from "./public";
 import { categories, enterAll, picture } from "./row.shared";
@@ -53,7 +53,7 @@ export const start: Start = (ctx) => {
   const say = (t: string) => { const el = h("div", { class: "rx-pi-msg", role: "status" }, t); grid.replaceChildren(el); void enter(el, { from: "fade" }); };
 
   const kit = (el: HTMLElement) => { const at = h("div", { class: "rx-pi-kit" }); mount(at, { signal: ctx.signal, css: ".k-sk{grid-template-columns:repeat(auto-fill,152px);gap:12px}" }).box.append(el); return at; };
-  const failed = (again: () => void) => kit(emptyState({ title: "Roblox did not answer", action: button({ label: "Try again", onPress: again }).el }));
+  const lost = (e: unknown, again: () => void) => kit(failed("Couldn't load this list.", e, again));
 
   const show = async (): Promise<void> => {
     const my = ++turn, at = cursors[page] ?? "";
@@ -76,7 +76,7 @@ export const start: Start = (ctx) => {
       if (my !== turn || ctx.signal.aborted) return;
       if (denied(e)) { closed = true; grid.removeAttribute("aria-busy"); return void show(); }
       prev.disabled = !page; next.disabled = !cursors[page + 1];
-      grid.replaceChildren(failed(() => void show()));
+      grid.replaceChildren(lost(e, () => void show()));
     }
     grid.removeAttribute("aria-busy");
   };
@@ -87,7 +87,7 @@ export const start: Start = (ctx) => {
     turn++; grid.hidden = foot.hidden = true; outfits.hidden = false;
     panel ??= import("../avatar/public").then((m) => m.outfitsPanel(ctx, outfits, { userId: uid, prices: () => ctx.get("profile.prices"), onLabel: (t) => bar.rename(OUTFITS, t),
       ...(ctx.get("profile.copyOutfit") ? { onCopy: (outfit: number) => void openCopy(ctx, { uid, outfit }).catch(() => {}) } : {}) }));
-    try { const p = await panel; if (one) p.open(one); } catch { panel = null; if (!ctx.signal.aborted) outfits.replaceChildren(failed(() => { outfits.replaceChildren(); void openOutfits(one); })); }
+    try { const p = await panel; if (one) p.open(one); } catch (e) { panel = null; if (!ctx.signal.aborted) outfits.replaceChildren(lost(e, () => { outfits.replaceChildren(); void openOutfits(one); })); }
   };
   const first = box.link;
   const bar = categories<Name | typeof OUTFITS>("Inventory category", [...names, OUTFITS], first ? OUTFITS : tab, (n) => {

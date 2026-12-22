@@ -19,6 +19,7 @@ export function watchBar(bar: HTMLElement, signal: AbortSignal): HTMLElement {
   let was: Place | null = null;
   const drop = () => { if (live.delete(b.id)) post({ rxEditor: "bar", id: b.id, at: null }); };
   const look = () => {
+    if (document.hidden) return;
     const r = bar.getBoundingClientRect(), x = Math.max(0, r.left), y = Math.max(0, r.top), w = Math.min(innerWidth, r.right) - x, hh = Math.min(innerHeight, r.bottom) - y, at: Place | null = w > 0 && hh > 0 ? [x, y, w, hh] : null;
     if (at === was || at && was?.every((n, i) => Math.abs(n - at[i]!) < 2)) return; // a busy button is a part of a pixel wider
     was = at; drop(); b.since = null;

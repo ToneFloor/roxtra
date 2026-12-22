@@ -4,7 +4,7 @@ import { adopt, update, updateFor } from "../../../core/store";
 import { addCreator, addFriend, addNames, type Creator, creatorsOf, idsOf, itemsOf, K, keyOf, MAX_CREATORS, MAX_FRIENDS, MAX_ITEMS, NAMES, namesOf, putBack, Refused, type Watch } from "./model";
 
 /** What is no list at all is not "empty": it stays as it is, and the user hears about it. */
-const listed = (v: unknown): unknown => { if (v !== undefined && v !== null && !Array.isArray(v)) throw new Refused("The saved list could not be read. Nothing was changed."); return v; };
+const listed = (v: unknown): unknown => { if (v !== undefined && v !== null && !Array.isArray(v)) throw new Refused("The saved list couldn't be read. Nothing was changed."); return v; };
 const change = (uid: number, key: string, run: (now: unknown) => unknown): Promise<void> => updateFor(uid, [key], (have) => ({ [key]: run(listed(have[key])) })).then(() => {});
 export type Back = () => Promise<void>;
 

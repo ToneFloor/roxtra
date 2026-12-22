@@ -117,7 +117,7 @@ export function createNet(env: Env) {
     try {
       res = await fetch(url, { method: s.method, headers, credentials: ours ? "include" : "omit", ...(s.fresh ? { cache: "no-store" } : {}), signal: AbortSignal.any([signal, AbortSignal.timeout(s.timeout ?? TIMEOUT)]), ...(s.body !== undefined ? { body: s.body } : {}) });
       text = await res.text();
-    } catch { throw signal.aborted ? aborted() : new ApiError(0, `No answer from ${endpoint(url)}`); }
+    } catch (e) { throw signal.aborted ? aborted() : new ApiError(0, `No answer from ${endpoint(url)}`, null, (e as Error).name); }
     const given = ours ? res.headers.get("x-csrf-token") : null, challenge = res.headers.has("rblx-challenge-id"), wait = Number(res.headers.get("retry-after") ?? res.headers.get("x-ratelimit-reset") ?? NaN);
     if (given) env.token.set(given);
     // Roblox refused the old token before it looked at the request, and gave a new one. A security check (challenge) is not that.
@@ -158,7 +158,7 @@ export function createNet(env: Env) {
   async function ask(url: string, s: Sent, o: ReadOptions<unknown>, signal: AbortSignal): Promise<unknown> {
     for (let i = 0, lost = 0, renewed = false; ; i++) {
       if (!o.hidden) await env.awake(signal);
-      const a = await turn(url, s, signal, o.retry !== false).catch((e) => { if (e instanceof ApiError && !e.status) return e; throw e; });
+      const a = await turn(url, s, signal, o.retry !== false).catch((e) => { if (e instanceof ApiError && !e.status && e.body !== "TimeoutError") return e; throw e; }); // 15 s of silence: long enough for the person who waits
       // No answer, or a fault on Roblox's side: mostly gone a moment later. Features ask once, so without this their part is missing until a reload.
       if (!a.status || a.status >= 500) { const ms = AGAIN[lost++]; if (ms && (o.retry !== false || lost === 1)) { await sleep(ms, signal); continue; } }
       if (a instanceof ApiError) throw a;

@@ -3,9 +3,9 @@
 import { h, type Ctx, type Feature, type Start } from "../../core";
 import { thumb } from "../../core/lookups";
 import { batch, read } from "../../core/net";
-import { button, mount } from "../../ui";
+import { mount } from "../../ui";
 import { select } from "../../ui/float.shared";
-import { card, emptyState, skeleton, swap } from "../../ui/flow.shared";
+import { card, emptyState, failed, skeleton, swap } from "../../ui/flow.shared";
 import { searchField } from "../../ui/forms.shared";
 import { list } from "../../ui/list.shared";
 import { pages } from "./cursor";
@@ -42,8 +42,8 @@ export const start: Start = async (ctx) => {
       const { rows, whole: all } = await pages(ctx, `https://develop.roblox.com/v2/universes/${game.universeId}/places?limit=100`, { max: 20 });
       const places = normalizePlaces(rows);
       void swap(box, places.length ? view(ctx, places, all) : emptyState({ title: "This game has no places" }));
-    } catch {
-      if (!ctx.signal.aborted) void swap(box, emptyState({ title: "Couldn't load subplaces", text: "Roblox didn't answer.", action: button({ label: "Try again", onPress: () => void load() }).el }));
+    } catch (e) {
+      if (!ctx.signal.aborted) void swap(box, failed("Couldn't load the subplaces.", e, () => void load()));
     }
   };
   await load();

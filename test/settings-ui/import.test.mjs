@@ -43,7 +43,7 @@ test("in Roblox's page: no account action in the save, no CSS to apply", async (
 test("a limit is saved only while it is still the limit it was compared with; a failed save says so", async () => {
   const { env, saved } = page({ ok: false }), r = await importFile(JSON.stringify({ "profile.copyOutfitCap": 500 }), env);
   assert.deepEqual(saved[0], { patch: { "profile.copyOutfitCap": 500 }, expected: { "profile.copyOutfitCap": DEFAULTS["profile.copyOutfitCap"] } });
-  assert.equal(r.title, "Settings could not be imported");
+  assert.equal(r.title, "Settings couldn't be imported");
   assert.equal(r.saved, false, "the first line is read out as an alert");
 });
 test("friend data: merged, what did not fit is named, junk and a failure are said", async () => {
@@ -52,7 +52,7 @@ test("friend data: merged, what did not fit is named, junk and a failure are sai
   assert.match(text(r), /merged for 1 account\.[^]*left out:\n3 titles/);
   assert.match(text(await importFile(file({ v: 2 }), page().env)), /not valid and was skipped/);
   r = await importFile(good, page({ friends: { merge: async () => { throw new Error("no"); } } }).env);
-  assert.match(text(r), /could not be saved/);
+  assert.match(text(r), /couldn't be saved/);
 });
 test("friend data goes out and in without touching or reading anything else", async () => {
   const mem = { "roxtra.friends.pins@42": [7, 8], "rx.accounts.vault": "secret", "roxtra.settings": {} }, asked = [];

@@ -140,7 +140,7 @@ function owned({ ask, item, d, signal }: Need): HTMLElement {
     try { const text = await ownedSince(ask, item, d); if (signal.aborted) return;
       const m = /^(Owned since .+?) \((.+?)\)\. (.*)$/.exec(text), f = m && fact("You own this", m[1], `${m[2]}. ${m[3]}`);
       void swap(box, f ? [f.firstElementChild, ...[...f.children].slice(1).map((x) => mask(x as HTMLElement, "roxtra"))] : [h("div", { class: "small" }, "You own this"), mask(h("div", { role: "status" }, text), "roxtra")]); }
-    catch (e) { if (signal.aborted) return; report("items", e); b.set({ busy: false, label: "Try again" }); say.textContent = [401, 403].includes(statusOf(e)) ? "Roblox would not share your inventory here." : "Could not look this up right now."; }
+    catch (e) { if (signal.aborted) return; report("items", e); b.set({ busy: false, label: "Try again" }); say.textContent = [401, 403].includes(statusOf(e)) ? "Roblox would not share your inventory here." : "Couldn't look this up right now."; }
   } });
   box.append(h("div", { class: "small" }, "You own this"), h("div", { class: "v" }, b.el), say);
   return box;

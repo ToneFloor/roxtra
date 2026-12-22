@@ -36,13 +36,13 @@ let opened: Promise<Editor> | null = null;
 export async function open(tab: LayoutTab): Promise<void> {
   if (opened) return (await opened).show(tab);
   opened = editor(tab);
-  try { await opened; } catch { opened = null; toast({ kind: "bad", text: "Could not read your saved layout. Reload the page and try again." }); }
+  try { await opened; } catch { opened = null; toast({ kind: "bad", text: "Couldn't read your saved layout. Reload the page and try again." }); }
 }
 
 async function editor(tab: LayoutTab): Promise<Editor> {
   const life = new AbortController(), undo = (run: () => void) => life.signal.addEventListener("abort", run, { once: true });
   let cfg = emptyLayout(), redraw = () => {};
-  const failed = (e: unknown) => { toast({ kind: "bad", text: e instanceof Error && e.message ? e.message : "Could not save this change." }); throw e; };
+  const failed = (e: unknown) => { toast({ kind: "bad", text: e instanceof Error && e.message ? e.message : "Couldn't save this change." }); throw e; };
   /** Save an edit. With `said`: tell it, with a way back. */
   const edit = async (change: (now: LayoutCfg) => Partial<LayoutCfg> | null, said?: string): Promise<void> => {
     const before = await editLayout(change).catch(failed);

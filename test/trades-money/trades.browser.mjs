@@ -88,7 +88,7 @@ await run("trade card", {}, async (b, check, step) => {
   });
   await step("no sales to read", async () => {
     const { page, res, risk } = await open({ resale: { status: 404 } }); await res.locator("[data-risk='Not enough sales data']").waitFor(); check("nothing to score is not enough data, as in insights, never No Risk", !/No Risk/.test(await risk.innerText()), await risk.innerText()); await page.close();
-    const bad = await open({ resale: { status: 500 } }); await bad.risk.getByText(/could not be read/).waitFor(); check("no answer is Unknown", await bad.risk.getAttribute("data-risk") === "Unknown"); await bad.page.close();
+    const bad = await open({ resale: { status: 500 } }); await bad.risk.getByText(/couldn't be read/).waitFor(); check("no answer is Unknown", await bad.risk.getAttribute("data-risk") === "Unknown"); await bad.page.close();
   });
   await step("an item nobody has a price for", async () => { // unlisted, no RAP, no Robux: a total that is missing something never looks like a real one
     const get = async (...theirs) => { const o = await open({ T: { ...world(), 1: deal(1, 21, "Loser", [asset(1, 1100)], theirs) } }), text = await o.res.locator(".res").innerText(); await shot(o.page, `card-missing-${theirs.length}`); await o.page.close(); return text; };

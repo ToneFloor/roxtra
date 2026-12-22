@@ -41,7 +41,7 @@ ctx.setDefaultTimeout(12000); ctx.setDefaultNavigationTimeout(60000); // the liv
 /** One part of the page. When it can't go on, that is one FAIL and the next part starts from the page itself. */
 const step = async (name, page, run) => {
   try { await run(); } catch (e) {
-    results.push(false); console.log(`FAIL  ${name}: could not go on: ${String(e.message).split("\n").slice(0, 4).join(" ")}`);
+    results.push(false); console.log(`FAIL  ${name}: couldn't go on: ${String(e.message).split("\n").slice(0, 4).join(" ")}`);
     await page.screenshot({ path: path.join(OUT, `gx-stopped-${name.replace(/\W+/g, "-")}.png`) }).catch(() => {});
     for (let i = 0; i < 2; i++) await page.keyboard.press("Escape").catch(() => {}); // close what it left open
   }

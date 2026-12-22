@@ -34,7 +34,7 @@ export const start: Start = async (ctx) => {
   const friendly = () => organize() && (friend || isBest(cats, user) || !!titleOf(cats, user));
   const open = async () => {
     edit.set({ busy: true });
-    try { (await import("../friends/organize")).openOrganize(ctx, edit.el, { me: me!, id: user, name: (await (await import("./header")).nameOf(ctx, user)), friend: friendly() }); } catch { edit.set({ label: "Could not open. Reload the page." }); }
+    try { (await import("../friends/organize")).openOrganize(ctx, edit.el, { me: me!, id: user, name: (await (await import("./header")).nameOf(ctx, user)), friend: friendly() }); } catch { edit.set({ label: "Couldn't open. Reload the page." }); }
     edit.set({ busy: false });
   };
   const edit = button({ label: "Category", icon: iPlus, kind: "quiet", size: "s", onPress: () => void open() });

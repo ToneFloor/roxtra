@@ -20,8 +20,8 @@ function isArrow(el: Element): boolean {
   return !!label && el.parentElement.querySelector("button") === el; // other languages: by its place, the first button beside the profile link
 }
 
-/** `open(back, closed)` opens the window and gives the way to close it; `closed` runs when it is gone. */
-export function gate(ctx: Pick<Ctx, "on" | "after" | "undo">, open: (back: HTMLElement | null, closed: () => void) => () => void): void {
+/** `load` gives what opens the window: `open(back, closed)` gives the way to close it, `closed` runs when it is gone. The result closes it. */
+export function gate(ctx: Pick<Ctx, "on" | "after" | "undo">, load: () => Promise<(back: HTMLElement | null, closed: () => void) => () => void>): () => void {
   let shut: (() => void) | null = null, opening = false;
   const take = (e: Event) => {
     if (!e.isTrusted || !chrome.runtime?.id) return; // no id: the extension was updated under this tab, so nothing could open
@@ -35,13 +35,15 @@ export function gate(ctx: Pick<Ctx, "on" | "after" | "undo">, open: (back: HTMLE
     if (opening || shut) return;
     opening = true;
     // after this press is over: its own click must not land on the window, and the menu gives the focus back first
-    ctx.after(30, () => {
+    ctx.after(30, () => void load().then((open) => {
       const gear = document.querySelector<HTMLElement>(GEAR);
       if (gear?.getAttribute("data-state") === "open") gear.click();
       ctx.after(30, () => { opening = false; shut = open(arrow ? el : gear, () => { shut = null; }); });
-    });
+    }, () => { opening = false; el.click(); })); // no window: the gear menu is still open, and a script's click passes this gate to Roblox's own switcher
   };
   // pointerup and keydown too: the menu turns those into a click of its own, which would reach Roblox's switcher
   for (const type of ["click", "pointerup", "keydown"]) ctx.on(window, type, take, { capture: true });
-  ctx.undo(() => shut?.());
+  const close = () => shut?.();
+  ctx.undo(close);
+  return close;
 }

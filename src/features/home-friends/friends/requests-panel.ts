@@ -2,7 +2,7 @@
 import { h, type Ctx } from "../../../core";
 import { dateTime } from "../../../core/format";
 import { button, iconButton, mask, type Dialog } from "../../../ui";
-import { badge, chip, emptyState, skeleton } from "../../../ui/flow.shared";
+import { badge, chip, emptyState, failed, skeleton } from "../../../ui/flow.shared";
 import { select } from "../../../ui/float.shared";
 import { checkbox, searchField } from "../../../ui/forms.shared";
 import { iFolder, iPeople } from "../../../ui/icons";
@@ -13,7 +13,7 @@ import { EMPTY_CATS } from "../data/cats";
 import { factsOf, loadCache, lookUp } from "../data/facts.shared";
 import { onSaved, readCats } from "../data/saved.shared";
 import { computeTags, TAG_KINDS, type Cache, type Tag, type TagKind } from "../data/tagrules.shared";
-import { inbox, moreRequests, MOST } from "./inbox.shared";
+import { again, inbox, moreRequests, MOST } from "./inbox.shared";
 import { countTags, filterByTag, filterRequests, priorityRank, requestSentText, sortRequests, type FriendRequest, type RequestSort } from "./requests-model";
 import { tip } from "../data/tip";
 
@@ -26,7 +26,7 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
   const life = new AbortController(), stop = () => life.abort();
   const read = () => Object.fromEntries([...TAG_KINDS.map((t) => [t.kind, ctx.get(t.setting)]), ["custom", ctx.get("tags.custom")]]) as Record<TagKind, boolean>;
   let on = read();
-  let cache: Cache = {}, cats = EMPTY_CATS, sort: RequestSort = "newest", tag = "all", query = "", mutual = false, hideBanned = false, note = "", loading = true;
+  let cache: Cache = {}, cats = EMPTY_CATS, sort: RequestSort = "newest", tag = "all", query = "", mutual = false, hideBanned = false, note = "", loading = true, broken: unknown = null;
   const names = new Map<number, Person>(), checked = new Set<number>(), checkedRoles = new Set<number>();
 
   // ── what is known ──
@@ -47,10 +47,11 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
   // ── the panel ──
   const chips = h("div", { class: "chips", role: "group", "aria-label": "Tags" }), info = h("p", { class: "muted small", role: "status" }), all = h("div");
   const every = button({ label: "Check everyone", kind: "quiet", size: "s", onPress: () => { every.set({ busy: true }); void lookAll(true).finally(() => every.set({ busy: false })); } });
+  const retry = button({ label: "Try again", kind: "quiet", size: "s", onPress: () => void load() });
   const top = h("div", { class: "top" }, searchField({ label: "Search requests", onSearch: (q) => { query = q; draw(); } }).el,
     h("div", { class: "line" }, select<RequestSort>({ label: "Sort", value: sort, choices: SORTS.map(([value, label]) => ({ value, label })), onChange: (v) => { sort = v; if (v === "priority") void lookAll(false); draw(); } }).el,
       checkbox({ label: "Has mutual friends", onChange: (v) => { mutual = v; draw(); } }).el, checkbox({ label: "Hide banned", onChange: (v) => { hideBanned = v; draw(); } }).el),
-    chips, h("div", { class: "line" }, info, every.el));
+    chips, h("div", { class: "line" }, info, retry.el, every.el));
   const d = openDialog({ title: "Friend requests", at: "side", body: [top, all], css: CSS, onClose: stop });
 
   /** One row stays the same element while it is there: tags arrive later, and the Organize box may be open on its button. */
@@ -63,8 +64,7 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
     const draw = (r: FriendRequest) => {
       const tags = tagsOf(r).filter((t) => t.kind !== "mutual"), now = JSON.stringify([r, tags, on.custom]);
       if (now === sig) return;
-      sig = now; more.el.hidden = !on.custom; name = r.displayName || r.name || `User ${r.id}`;
-      link.textContent = name; more.set({ label: `Organize ${name}` });
+      sig = now; more.el.hidden = !on.custom; link.textContent = name = r.displayName || r.name || `User ${r.id}`;
       under.textContent = [r.name && `@${r.name}`, r.mutual.length ? `${r.mutual.length} mutual` : "", requestSentText(r.sentAt, Date.now()) || "Date unknown"].filter(Boolean).join(" · ");
       tip(under, "friends", [r.sentAt ? dateTime(r.sentAt) : "", r.mutual.join(", ")].filter(Boolean).join("\n"));
       marks.replaceChildren(...tags.map((t) => { const b = badge(t.label, { color: t.color }); b.title = t.tooltip; return b; }));
@@ -73,7 +73,6 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
     return el;
   };
   const shownList = list<FriendRequest>({ label: "Friend requests", items: [], key: (r) => String(r.id), row, update: (el, r) => paint.get(el)?.(r), rowHeight: 76, scroller: d.body, signal: life.signal });
-  all.append(skeleton("box", { height: 60, count: 5 }));
 
   let drawn = "", pills = new Map<string, ReturnType<typeof chip>>();
   function draw(): void {
@@ -91,11 +90,12 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
 
     const shown = sortRequests(filterByTag(base, index, tag), sort, (id) => priorityRank(index.get(id))), known = people.filter((r) => checkedRoles.has(r.id) || (checked.has(r.id) && !(on.staff || on.star))).length;
     const left = need() && !loading && known < people.length;
-    info.textContent = [loading ? `Loading ${people.length}…` : `${shown.length} of ${people.length}`, inbox().full && `Only the newest ${MOST} are listed`, left && `Tags known for ${known}`, note].filter(Boolean).join(". ");
-    every.el.hidden = !left;
+    info.textContent = [loading ? `Loading ${people.length}…` : `${shown.length} of ${people.length}`, inbox().full && `Only the newest ${MOST} are listed`, left && `Tags known for ${known}`, note, broken && people.length && "Roblox stopped answering, so the list is not complete"].filter(Boolean).join(". ");
+    every.el.hidden = !left; retry.el.hidden = !broken || !people.length;
     // a filter that hides everybody, or nobody there at all
     const empty = !shown.length && !loading;
-    if (empty) all.replaceChildren(emptyState({ icon: iPeople, title: people.length ? "Nobody matches" : note || "No friend requests" }));
+    if (broken && !people.length) all.replaceChildren(failed("Couldn't load your friend requests.", broken, () => void load()));
+    else if (empty) all.replaceChildren(emptyState({ icon: iPeople, title: people.length ? "Nobody matches" : "No friend requests" }));
     else if (shown.length && !shownList.el.isConnected) all.replaceChildren(shownList.el);
     shownList.items(shown);
   }
@@ -105,19 +105,27 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
   const nameAll = async () => {
     const blank = inbox().all.filter((r) => !r.name && !asked.has(r.id)).map((r) => r.id);
     for (const i of blank) asked.add(i);
-    if (blank.length) for (const [id, p] of await people({ signal: life.signal }, blank)) names.set(id, p);
+    if (blank.length) for (const [id, p] of await people({ signal: life.signal }, blank).catch(() => { for (const i of blank) asked.delete(i); return []; })) names.set(id, p);
+  };
+  const load = async () => {
+    loading = true; broken = null;
+    if (!inbox().all.length) all.replaceChildren(skeleton("box", { height: 60, count: 5 }));
+    draw();
+    // with the page's life: the dates under the cards use the same answer, also when this window closes first
+    try { for (let i = inbox(); !i.complete && !i.full && !life.signal.aborted; ) { i = await moreRequests(ctx); await nameAll(); draw(); } } catch (e) { broken = e; }
+    if (life.signal.aborted) return;
+    loading = false; draw();
+    await lookAll(false);
   };
 
   // ── start ──
+  again(); // some may have been answered since the last look
+  all.append(skeleton("box", { height: 60, count: 5 }));
   void (async () => {
     [cache, cats] = await Promise.all([loadCache(), readCats(me).catch(() => EMPTY_CATS)]);
     if (life.signal.aborted) return;
     onSaved(ctx, me, { cats(c) { cats = c; draw(); } });
-    await nameAll(); draw();
-    try { for (let i = inbox(); !i.complete && !i.full && !life.signal.aborted; ) { i = await moreRequests({ signal: life.signal }); await nameAll(); draw(); } }
-    catch { if (life.signal.aborted) return; note = inbox().all.length ? "Roblox stopped answering, so the list is not complete" : "Couldn't load your friend requests"; }
-    loading = false; draw();
-    await lookAll(false);
+    await load();
   })().catch(() => {});
   ctx.watch([...TAG_KINDS.map((t) => t.setting), "tags.custom"], () => { on = read(); checked.clear(); checkedRoles.clear(); draw(); if (!loading && !life.signal.aborted) void lookAll(false); });
   ctx.undo(() => d.close());

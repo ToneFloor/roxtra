@@ -25,5 +25,5 @@ export const signedFor = (type: string, amount: number): number => (type === "Gr
 /** What the search for more communities found, in words that never claim more than was checked. */
 export function checked(asked: number, found: number, failed: number, left: number): string {
   const s = (n: number) => `${n} ${n === 1 ? "community" : "communities"}`;
-  return [found ? `${s(found)} added to the list.` : asked > failed ? `None of the ${s(asked - failed)} checked share money with your role.` : "", failed ? `${s(failed)} could not be checked.` : "", left ? `${s(left)} not checked yet.` : ""].filter(Boolean).join(" ");
+  return [found ? `${s(found)} added to the list.` : asked > failed ? `None of the ${s(asked - failed)} checked share money with your role.` : "", failed ? `${s(failed)} couldn't be checked.` : "", left ? `${s(left)} not checked yet.` : ""].filter(Boolean).join(" ");
 }

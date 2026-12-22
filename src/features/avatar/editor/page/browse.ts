@@ -1,6 +1,6 @@
 // The right side: your things, the Marketplace and your favorites. A press puts something on; nothing is sent until Save.
 import { h, type Ctx } from "../../../../core";
-import { button, iconButton } from "../../../../ui";
+import { button } from "../../../../ui";
 import { chip, emptyState, segments, skeleton, swap } from "../../../../ui/flow.shared";
 import { openPopover, select } from "../../../../ui/float.shared";
 import { searchField, textField, toggle } from "../../../../ui/forms.shared";
@@ -31,7 +31,7 @@ export function browse(e: Editor, ctx: Ctx, at: Spot): HTMLElement {
   const menu = (): readonly Category[] | null => at.src === "Inventory" ? INVENTORY : at.src === "Favorites" ? FAVORITES : shop;
   const source = segments<Source>({ label: "Where from", value: at.src, choices: (["Inventory", "Marketplace", "Favorites"] as const).map((value) => ({ value, label: value })), onChange: (v) => { at.src = v; at.cat = at.sub = 0; at.filter = { ...baseFilter(v), q: "" }; find.set({ value: "" }); draw(); } });
   const find = searchField({ label: "Search", placeholder: "Search", value: at.filter.q, onSearch: (q) => { if (q === at.filter.q) return; at.filter = { ...at.filter, q }; show(); } });
-  const filter = iconButton({ icon: iFilter, label: "Filter", kind: "quiet", onPress: () => openFilters() });
+  const filter = button({ label: "Filter", icon: iFilter, onPress: () => openFilters() });
 
   function openFilters(): void {
     let f = { ...at.filter };
@@ -48,7 +48,9 @@ export function browse(e: Editor, ctx: Ctx, at: Spot): HTMLElement {
     const m = menu();
     if (!m) {
       cats.replaceChildren(); subs.replaceChildren(); void swap(box, skeleton("box", { height: 240 }), { from: "fade" });
-      shopMenu(ctx).then((c) => { shop = c; if (at.src === "Marketplace") draw(); }, (x: unknown) => { if (!ctx.signal.aborted) box.replaceChildren(failed("Couldn't load the Marketplace.", x, draw)); });
+      shown.end(); shown = part(ctx); // another source ends this lookup, so its late answer changes nothing there
+      const life = shown.ctx;
+      shopMenu(life).then((c) => { shop = c; if (!life.signal.aborted) draw(); }, (x: unknown) => { if (!life.signal.aborted) box.replaceChildren(failed("Couldn't load the Marketplace.", x, draw)); });
       return;
     }
     at.cat = Math.min(at.cat, m.length - 1);
@@ -62,8 +64,10 @@ export function browse(e: Editor, ctx: Ctx, at: Spot): HTMLElement {
     show();
   }
   function show(): void {
+    const m = menu();
+    if (!m) return; // the search is kept: it counts as soon as the Marketplace's menu is there
     shown.end(); shown = part(ctx);
-    const c = menu()![at.cat]!, sub = c.subs[at.sub]!, life = shown.ctx;
+    const c = m[at.cat]!, sub = c.subs[at.sub]!, life = shown.ctx;
     filter.set({ pressed: isFiltered(at.filter, at.src) });
     find.el.hidden = filter.el.hidden = !!sub.tool;
     scroll.scrollTop = 0;

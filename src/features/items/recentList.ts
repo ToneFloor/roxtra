@@ -1,7 +1,7 @@
 // "Recently viewed": the list itself, for the card on item pages and for the top of the catalog.
 import { h, report, type Ctx } from "../../core";
 import { button, iconButton, mask, type Child } from "../../ui";
-import { disclosure, emptyState, reorder, skeleton, swap } from "../../ui/flow.shared";
+import { disclosure, emptyState, failed, reorder, skeleton, swap } from "../../ui/flow.shared";
 import { iClose } from "../../ui/icons";
 import { ago } from "../../core/format";
 import { thumb } from "../../core/lookups";
@@ -51,7 +51,7 @@ export function recentList(ctx: Ctx, me: number, ready: Promise<unknown>, saved?
     } else void reorder(ul, put);
     prices();
   };
-  const change = (c: Parameters<typeof changeRecent>[1]) => changeRecent(me, c).then(show, (e: unknown) => { report(ctx.name, e); count.textContent = "The list could not be changed. Try again."; });
+  const change = (c: Parameters<typeof changeRecent>[1]) => changeRecent(me, c).then(show, (e: unknown) => { report(ctx.name, e); count.textContent = "The list couldn't be changed. Try again."; });
   const row = (e: Recent): HTMLElement => {
     const pic = h("div", { class: "pic" }), line = h("span", { class: "small muted" });
     void thumb(ctx, e.type === "Asset" ? "assets" : "bundles/thumbnails", e.id, "150x150").then((src) => { if (src) pic.replaceWith(h("img", { class: "pic", alt: "", src, loading: "lazy" })); }, () => {});
@@ -65,7 +65,7 @@ export function recentList(ctx: Ctx, me: number, ready: Promise<unknown>, saved?
   /** Reads the list and shows it. false: it could not be read. */
   const load = async (): Promise<boolean> => {
     let next: Recent[];
-    try { next = await readRecent(me); } catch (e) { report(ctx.name, e); void swap(box, h("p", { class: "muted" }, "Your list could not be read. Nothing was changed.")); return false; }
+    try { next = await readRecent(me); } catch (e) { report(ctx.name, e); list = null; void swap(box, failed("Couldn't read your list. Nothing was changed.", e, open)); return false; }
     if (!ctx.signal.aborted) show(next);
     return true;
   };

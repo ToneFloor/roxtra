@@ -7,6 +7,7 @@ import { read } from "../../../core/net";
 import { icon, mount } from "../../../ui";
 import { tooltip } from "../../../ui/float.shared";
 import { iInfo } from "../../../ui/icons";
+import { gameMeta } from "../../games/public";
 
 const PRICE = ".create-server-banner-text .private-server-price";
 export const feature: Feature = { on: "plus.psTooltip", pages: ["game"], when: { near: PRICE } };
@@ -14,7 +15,7 @@ export const feature: Feature = { on: "plus.psTooltip", pages: ["game"], when: {
 export const priceOf = (raw: unknown): number | null => { const n = Number((raw as { privateServerPriceRobux?: unknown } | null)?.privateServerPriceRobux); return Number.isSafeInteger(n) && n > 0 ? n : null; };
 
 export const start: Start = async (ctx) => {
-  const universe = document.getElementById("game-detail-meta-data")?.dataset["universeId"] ?? "";
+  const universe = (await ctx.find(gameMeta(ctx.page.id)))?.dataset["universeId"] ?? "";
   if (!/^[1-9]\d{0,15}$/.test(universe) || await hasPlus(ctx) !== true) return;
   const price = await read(ctx, `https://apis.roblox.com/cloud/v2/universes/${universe}`, { maxAge: 600_000, retry: false, parse: priceOf }).catch(() => null);
   if (!price || ctx.signal.aborted) return;

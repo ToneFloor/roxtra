@@ -15,6 +15,9 @@ function known(uid: number): Known | null {
 
 export function barBalance(ctx: Ctx): void {
   ctx.style(`#nav-robux-amount[data-rx-navbal]{display:none!important}#rx-navbal{font-variant-numeric:tabular-nums}`);
+  const live = new Set<() => void>(), all = () => live.forEach((f) => f());
+  ctx.watch(["ui.robuxPrecision", "streamer.preset", "streamer.p.robux"], all);
+  ctx.on(document, "visibilitychange", () => { if (!document.hidden) all(); });
   ctx.each<HTMLElement>("#nav-robux-amount", (own) => {
     const span = h("span", { id: "rx-navbal" }), life = new AbortController();
     let turn = 0, asked = { text: "", at: 0, n: 0 };
@@ -42,9 +45,7 @@ export function barBalance(ctx: Ctx): void {
     const go = () => void sync().catch((e: unknown) => { if (!isAbort(e)) off(); }); // no answer: Roblox's own number stays
     const seen = new MutationObserver(go);
     seen.observe(own, { childList: true, characterData: true, subtree: true });
-    ctx.watch(["ui.robuxPrecision", "streamer.preset", "streamer.p.robux"], go);
-    ctx.on(document, "visibilitychange", () => { if (!document.hidden) go(); });
-    go();
-    return () => { turn++; life.abort(); seen.disconnect(); off(); };
+    live.add(go); go();
+    return () => { live.delete(go); turn++; life.abort(); seen.disconnect(); off(); };
   });
 }

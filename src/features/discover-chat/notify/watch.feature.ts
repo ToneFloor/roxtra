@@ -14,7 +14,7 @@ export const start: Start = async (ctx) => {
   const me = viewer(), id = Number(ctx.page.id), item = ctx.page.name === "bundle" ? "Bundle" as const : "Asset" as const;
   if (!me || !id) return; // signed out: there is no account to keep a list for
   const host = itemRow(ctx, "watch"), root = mount(host, { signal: ctx.signal, css: ".rx{display:grid;gap:8px;min-height:40px;align-content:center}" });
-  const bad = (e: unknown) => void toast({ text: e instanceof Error ? e.message : "Could not save.", kind: "bad" });
+  const bad = (e: unknown) => void toast({ text: e instanceof Error ? e.message : "Couldn't save.", kind: "bad" });
   const mine = async () => (await readActivity(me)).watches.find((w) => w.id === id && w.type === item);
   const save = (op: ActivityOp) => changeActivity(me, op).catch((e: unknown) => { bad(e); throw e; });
   const nameHere = () => (document.querySelector(".item-details-name-row h1, .item-name-container h1, h1")?.textContent ?? "").trim() || document.title.replace(/\s*-\s*Roblox.*$/i, "").trim();
@@ -28,7 +28,7 @@ export const start: Start = async (ctx) => {
     const text = price.input.value.replace(/[,\s]/g, ""), n = text === "" ? null : /^\d{1,10}$/.test(text) ? Number(text) : NaN;
     if (Number.isNaN(n)) { price.set({ error: "Enter a whole number of Robux, or nothing for any drop." }); return; }
     if (!was || n === was.target) return;
-    changeActivity(me, { type: "target", id, item, target: n }).then(() => toast({ text: n === null ? "You hear about any drop" : `You hear about R$ ${n.toLocaleString("en-US")} or less`, kind: "good" }), (e: unknown) => price.set({ error: e instanceof Error ? e.message : "Could not save." }));
+    changeActivity(me, { type: "target", id, item, target: n }).then(() => toast({ text: n === null ? "You hear about any drop" : `You hear about R$ ${n.toLocaleString("en-US")} or less`, kind: "good" }), (e: unknown) => price.set({ error: e instanceof Error ? e.message : "Couldn't save." }));
   };
   price.input.addEventListener("blur", target);
   const more = h("div", { hidden: !was, style: { maxWidth: "240px" } }, price.el);

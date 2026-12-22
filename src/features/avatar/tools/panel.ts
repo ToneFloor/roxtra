@@ -44,7 +44,7 @@ export function openPanel(ctx: Ctx, host: HTMLElement, close: () => void): void 
   const root = mount(host, { signal: ctx.signal, closed: true, css: CSS }), box = h("div", { style: { containerType: "inline-size" } }), uid = viewer();
   root.box.append(box);
   // try any item in 3D: catalog-buying's window, also at /my/avatar#rx-ugc
-  const tester = () => { const b = button({ label: "UGC Tester", kind: "quiet", onPress: () => { void import("../../catalog-buying/public").then((m) => m.openTester(ctx, [], b.el)).catch(() => desk?.say("The UGC Tester could not be opened. Reload the page and try again.", "bad")); } }); return b.el; };
+  const tester = () => { const b = button({ label: "UGC Tester", kind: "quiet", onPress: () => { void import("../../catalog-buying/public").then((m) => m.openTester(ctx, [], b.el)).catch(() => desk?.say("The UGC Tester couldn't be opened. Reload the page and try again.", "bad")); } }); return b.el; };
   let desk: Desk | null = null;
   const head = h("div", { class: "top" }, h("h2", null, "ROXTRA avatar tools"), ctx.get("avatar.ugcTester") ? tester() : null, iconButton({ icon: iClose, label: "Close", kind: "quiet", onPress: close }).el);
   if (!uid) { box.append(head, emptyState({ title: "Log in to Roblox first" })); return; }

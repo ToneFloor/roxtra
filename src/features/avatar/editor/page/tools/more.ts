@@ -40,7 +40,7 @@ function code(e: Editor, ctx: Ctx): HTMLElement {
       const assets = l.assets.flatMap((a, i): WAsset[] => { const r = rows[i], t = r?.["assetType"]; return r && typeof t === "number" ? [toItem(a.id, text(r["name"]) ?? a.name, t)] : []; });
       e.store.set(wearAll(e.store.doc, { ...l, assets }));
       e.say(assets.length === l.assets.length ? "The look is on. Save it if you like it." : `The look is on, without ${l.assets.length - assets.length} items Roblox does not have any more.`, "good");
-    } catch (x) { e.oops("The items could not be looked up.", x); } finally { ok.set({ busy: false }); }
+    } catch (x) { e.oops("The items couldn't be looked up.", x); } finally { ok.set({ busy: false }); }
   }
   return h("div", { class: "form" }, h("section", null, h("h3", null, "Share this avatar"), h("p", { class: "muted small" }, "A short text with the items, colors and size. Whoever has ROXTRA can try it on."), h("div", { class: "actions" }, copyButton("Copy the look code", () => encodeLook(e.store.look)))), h("section", null, field.el, h("div", { class: "actions" }, ok.el)));
 }
@@ -49,7 +49,7 @@ function byId(e: Editor): HTMLElement {
     const refs = parseRefs(field.input.value);
     if (!refs.length) return field.set({ error: "No link or ID in there." });
     field.set({ error: null }); ok.set({ busy: true });
-    try { const r = await addRefs(e, refs), n = refs.length - r.failed.length; out.textContent = [n ? `${n} put on.` : "", ...r.failed].filter(Boolean).join(" "); } catch (x) { e.oops("The items could not be looked up.", x); } finally { ok.set({ busy: false }); }
+    try { const r = await addRefs(e, refs), n = refs.length - r.failed.length; out.textContent = [n ? `${n} put on.` : "", ...r.failed].filter(Boolean).join(" "); } catch (x) { e.oops("The items couldn't be looked up.", x); } finally { ok.set({ busy: false }); }
   })() });
   return h("div", { class: "form" }, h("p", { class: "muted small" }, "This tries them on. Save only works for items you own."), field.el, h("div", { class: "actions" }, ok.el), out);
 }

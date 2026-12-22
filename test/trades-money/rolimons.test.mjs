@@ -46,7 +46,7 @@ assert.equal(r.parseBasis("rap"), "rap"); assert.equal(r.parseBasis("value"), "v
 
 // ── age text ──
 assert.deepEqual(r.creditParts(10_000_000, 10_000_000 - 3 * 60_000, false), ["Values from ", "Rolimons", ", updated 3m ago"]);
-assert.match(r.creditParts(10_000_000, 10_000_000 - 3 * 60_000, true)[2], /could not be reached/);
+assert.match(r.creditParts(10_000_000, 10_000_000 - 3 * 60_000, true)[2], /couldn't be reached/);
 
 // ── fetch policy ──
 const T = 1_700_000_000_000, M = 60_000;

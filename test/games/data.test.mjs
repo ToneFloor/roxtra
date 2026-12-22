@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { later, load } from "../kit.mjs";
 const { feed } = await load("features/games/logic/feed.ts");
-const { ownership } = await load("features/games/logic/ownership.ts");
+const { ownership } = await load("features/games/logic/ownership.ts"), { gameOf } = await load("features/games/game.shared.ts");
 const { readBots, saveBots } = await load("features/games/logic/botcache.ts");
 
 /** A clock with the core's `every`: it sleeps while hidden and catches up once. */
@@ -73,15 +73,23 @@ test("the reader leaves in the middle of the first read: the next one takes over
   assert.deepEqual(seen, [3]);
 });
 
-test("ownership: batches of 100, each badge once, a failure stays unknown until the user acts", async () => {
+test("after a move inside the page, the old game's data is not taken for the new game", async () => {
+  const meta = (place, universe) => ({ dataset: { placeId: place, universeId: universe, placeName: `Game ${place}` } }), page = [meta("1", "10")];
+  const ctx = { page: { path: "/games/2/new" }, find: async (sel) => { const want = /data-place-id="(\d+)"/.exec(sel)?.[1]; return page.find((m) => !want || m.dataset.placeId === want) ?? null; } };
+  assert.equal(await gameOf(ctx), null, "only the old one is there");
+  page.push(meta("2", "20"));
+  assert.equal((await gameOf(ctx)).universeId, 20);
+});
+
+test("ownership: batches of 100, each badge once, a failure is told, stays unknown, and may be asked again", async () => {
   const asks = [], o = ownership();
   let fail = true;
   const ask = async (ids) => { asks.push(ids.length); if (fail && ids.includes(150)) throw new Error("429"); return new Map([[1, "2024-01-01T00:00:00Z"]]); };
-  await o.want(Array.from({ length: 180 }, (_, i) => i + 1), ask);
+  await assert.rejects(o.want(Array.from({ length: 180 }, (_, i) => i + 1), ask));
   assert.deepEqual(asks, [100, 80]);
   assert.deepEqual([o.known.get(1), o.known.get(2), o.known.has(150)], ["2024-01-01T00:00:00Z", null, false]);
-  await o.want([1, 2, 150], ask); assert.equal(asks.length, 2, "no loop");
-  fail = false; o.retry(); await o.want([1, 2, 150], ask);
+  await o.want([1, 2], ask); assert.equal(asks.length, 2, "what is known is not asked again");
+  fail = false; await o.want([1, 2, 150], ask);
   assert.deepEqual([asks.at(-1), o.known.get(150)], [80 - 79, null], "only the unknown one that is wanted");
 });
 

@@ -114,7 +114,7 @@ export const screen: Screen = (e, ctx) => {
     saved = draft = s;
     el.replaceChildren(which.el, camera.el, turn.s.el, away.s.el, lens.s.el, note, bar, h("h3", null, "Pose"), h("div", { class: "actions" }, plain.el), poses, more, link.el);
     pose(); draw(); void load();
-  }, (x: unknown) => { if (!ctx.signal.aborted) el.replaceChildren(failed("Your profile picture could not be read, so it can't be changed.", x, () => { el.replaceChildren(skeleton("box", { height: 240 })); start(); })); });
+  }, (x: unknown) => { if (!ctx.signal.aborted) el.replaceChildren(failed("Your profile picture couldn't be read, so it can't be changed.", x, () => { el.replaceChildren(skeleton("box", { height: 240 })); start(); })); });
   start();
   return el;
 };

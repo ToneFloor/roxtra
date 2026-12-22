@@ -36,7 +36,7 @@ export const start: Start = async (ctx) => {
     const s = e instanceof ApiError ? e.status : -1;
     if (![-1, 400, 403, 404].includes(s)) { await new Promise<void>((again) => { void swap(box, failed("Couldn't load the private server. Roblox's own page below still works.", e, again)); }); if (ctx.signal.aborted) return; continue; }
     void swap(box, emptyState({ icon: iServer, title: s === 403 ? "You are not the owner of this private server." : s === 404 || s === 400 ? "This private server does not exist or has private servers turned off."
-      : "Roblox's answer for this private server could not be read.", text: "Roblox's own page below still works." }));
+      : "Roblox's answer for this private server couldn't be read.", text: "Roblox's own page below still works." }));
     return;
   }
 

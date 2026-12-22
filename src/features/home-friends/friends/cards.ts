@@ -1,5 +1,5 @@
 // Reading Roblox's own friend cards: `.friends-content > ul.hlist.avatar-cards > li#<user id>.avatar-card` (seen live 2026-12-16).
-import { viewer } from "../../../core/net";
+import { whoIs, type Life } from "../../../core/net";
 import { linkId } from "../home/dom";
 import { num } from "../data/read";
 
@@ -7,10 +7,13 @@ export const GRID = "ul.hlist.avatar-cards", CARD = "ul.hlist.avatar-cards>li.av
 /** Roblox's tab is in the hash. No hash is the friends list. */
 export const onFriends = (): boolean => /^(?:#?|#!\/friends(?:[/?].*)?)$/i.test(location.hash);
 export const onRequests = (): boolean => /friend-requests/i.test(location.hash);
-/** Your own list, not somebody else's: /users/friends, or /users/<your id>/friends, where the links on your own profile go. */
-export const ownPage = (): boolean => {
+/** You, on your own list: /users/friends, or /users/<your id>/friends, where the links on your own profile go. null on somebody else's. Throws when Roblox does not say who is signed in: the core tries again later. */
+export const owner = async (life: Life): Promise<number | null> => {
   const at = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?users\/(?:(\d+)\/)?friends(?:\/|$)/i.exec(location.pathname);
-  return !!at && (!at[1] || Number(at[1]) === viewer());
+  if (!at) return null;
+  const me = await whoIs(life);
+  if (!me) throw new Error("Nobody is signed in, or no answer");
+  return !at[1] || Number(at[1]) === me ? me : null;
 };
 
 export const cardId = (li: Element): number => (/^[1-9]\d{0,14}$/.test(li.id) ? num(li.id) : linkId(li.querySelector("a.avatar-card-link") ?? li));

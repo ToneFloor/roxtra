@@ -412,7 +412,7 @@ export const mcp: AccountsForMcp = {
     try {
       const t = await reloadTabs();
       return { ...done, reloaded: t.reloaded, ...(t.reloaded === t.of ? {} : { warning: "Some tabs did not reload." }) };
-    } catch { return { ...done, warning: "Could not reload Roblox tabs." }; }
+    } catch { return { ...done, warning: "Couldn't reload Roblox tabs." }; }
   }),
   saveCurrent: () => alone(() => mcp.saveCurrentQueued()),
   saveCurrentQueued: async () => { await needOn(); await settle(); return saveCurrent({}); },

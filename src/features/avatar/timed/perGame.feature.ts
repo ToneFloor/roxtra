@@ -16,6 +16,7 @@ export const feature: Feature = { on: { all: ["avatar.tools", "avatar.outfitPerG
 const PLAY = "#game-details-play-button-container button";
 
 export const start: Start = async (ctx) => {
+  await ctx.find('meta[name="user-data"]'); // at the very start of a page even the head is not there yet
   const uid = viewer(), place = placeIdFromPath(location.pathname);
   if (!uid || !place) return;
   let entry: GameEntry | undefined, through = false, open: { close(): void } | null = null;
@@ -66,7 +67,7 @@ export const start: Start = async (ctx) => {
       };
       wearNow.set({ disabled: false });
     } catch {
-      if (!life.signal.aborted) { body.replaceChildren(h("p", null, "Your outfit could not be checked, so nothing was changed.")); skip.set({ label: "Play anyway" }); }
+      if (!life.signal.aborted) { body.replaceChildren(h("p", null, "Your outfit couldn't be checked, so nothing was changed.")); skip.set({ label: "Play anyway" }); }
     }
   }
   entry = (await readGames(uid).catch(() => ({} as Record<string, GameEntry>)))[String(place)] ?? entry;

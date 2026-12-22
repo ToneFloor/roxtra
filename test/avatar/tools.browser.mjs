@@ -53,6 +53,6 @@ await run("ROXTRA tab", {}, async (b, check) => {
 
   // an answer nobody can read: no plan is made from it
   const good = w.worn; w.worn = { errors: [] };
-  await go("Outfits"); await box.locator('[data-outfit="2002"]').getByRole("button", { name: "Wear", exact: true }).click(); await box.getByText(/could not be read/).waitFor();
+  await go("Outfits"); await box.locator('[data-outfit="2002"]').getByRole("button", { name: "Wear", exact: true }).click(); await box.getByText(/couldn't be read/).waitFor();
   check("an unreadable avatar: nothing is sent", w.sent.length === n + 1); w.worn = good;
 });

@@ -43,7 +43,7 @@ export function readOutcome(status: number, body: unknown): Outcome {
   const errors = b?.["errors"], first = Array.isArray(errors) ? row(errors[0]) : null, words = str(first?.["userFacingMessage"]) || str(first?.["message"]) || str(b?.["errorMsg"]);
   if (b?.["purchased"] === false || status >= 400 || failed)
     return { kind: "refused", code: code || `HTTP ${status}`, message: `Roblox refused the purchase${words ? `: ${words.slice(0, 160)}` : code ? ` (${code})` : ""}. Nothing was bought.` };
-  return { kind: "unknown", message: `Roblox's answer could not be read. ${CHECK}` };
+  return { kind: "unknown", message: `Roblox's answer couldn't be read. ${CHECK}` };
 }
 
 /** For writes where the HTTP status is the answer (private servers): 2xx is done, 4xx refused, the rest unknown. Also a 2xx that is still pending:

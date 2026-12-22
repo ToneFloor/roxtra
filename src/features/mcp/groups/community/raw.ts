@@ -26,6 +26,7 @@ const REFUSED: readonly [method: RegExp, address: RegExp, tool: string][] = [
   [/^POST$/, /^badges\.roblox\.com\/v\d+\/universes\/\d+\/badges$/, "roxtra_badge create"],
   [/^POST$/, /^billing\.roblox\.com\/v\d+\/developer-exchange-request$/, "roxtra_wallet devex_request"],
   [/^POST$/, /^trades\.roblox\.com\/v\d+\/trades\/(?:send|\d+\/(?:counter|accept))$/, "roxtra_trades send, counter or accept"],
+  [/^POST$/, /^apis\.roblox\.com\/transfer\/v\d+\/robux-transfer\//, "the Send Robux window on a profile, pressed by a person"],
   [/^(?:POST|PATCH|PUT)$/, /^apis\.roblox\.com\/ads-management\/v\d+\/campaigns(?:\/|$)/, "roxtra_ads"],
   [/^POST$/, /^adconfiguration\.roblox\.com\/v\d+\/sponsored-campaigns\/create$/, "roxtra_ads sponsor_create"],
 ];

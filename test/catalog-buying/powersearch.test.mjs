@@ -516,7 +516,7 @@ test("a search without an answer, or with a fault at Roblox, is asked once more;
   const real = AbortSignal.timeout, silence = () => new Promise(() => {}); AbortSignal.timeout = (ms) => real.call(AbortSignal, Math.round(ms / 20));
   try {
     const t0 = Date.now(); assert.deepEqual(await go("#adopt me", (n) => n === 1 ? silence() : good), [["Adopt Me!"], 2]); assert.ok(Date.now() - t0 < 650, "not after the core's whole limit");
-    assert.deepEqual(await go("#adopt me", silence), ["ApiError", 3], "silent every time: it ends");
+    assert.deepEqual(await go("#adopt me", silence), ["ApiError", 2], "silent every time: it ends");
     assert.equal((await go("#adopt me", (n, stop) => { setTimeout(() => stop.abort(), 20); return silence(); }))[1], 1, "typed on while it was silent");
   } finally { AbortSignal.timeout = real; }
 });

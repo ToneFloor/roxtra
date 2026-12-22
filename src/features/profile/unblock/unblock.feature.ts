@@ -4,7 +4,7 @@
 import { h, type Ctx, type Feature, type Start } from "../../../core";
 import { freshViewer, read, write } from "../../../core/net";
 import { button, enter, mask, mount } from "../../../ui";
-import { emptyState, skeleton } from "../../../ui/flow.shared";
+import { emptyState, failed, skeleton } from "../../../ui/flow.shared";
 import { checkbox, searchField } from "../../../ui/forms.shared";
 import { list as rowsOf } from "../../../ui/list.shared";
 import { confirm, openDialog } from "../../../ui/window.shared";
@@ -54,7 +54,7 @@ function panel(page: Ctx): { close(): void } {
   only(go);
 
   const tell = (text: string) => { said.textContent = text; void enter(said, { from: "up" }); };
-  const problem = (title: string, text: string) => { only(go); go.set({ disabled: true }); box.replaceChildren(emptyState({ title, text, action: button({ label: "Try again", onPress: () => void load() }).el })); };
+  const problem = (text: string) => { only(go); go.set({ disabled: true }); box.replaceChildren(failed(text, null, () => void load())); };
   const count = () => go.set({ label: chosen.size ? `Unblock ${many(chosen.size)}` : "Unblock", disabled: !chosen.size || running });
   /** The list is long for some people: only the rows on screen exist. */
   const table = rowsOf<Who>({ label: "Blocked people", items: [], key: (p) => String(p.id), rowHeight: 40, scroller: win.body, signal: view.signal, row: (p) => {
@@ -73,7 +73,7 @@ function panel(page: Ctx): { close(): void } {
 
   function pick(): void {
     only(go); count();
-    if (!all.length) return whole ? box.replaceChildren(emptyState({ title: "You have not blocked anyone" })) : problem("The list is not complete", "Roblox did not send all of it.");
+    if (!all.length) return whole ? box.replaceChildren(emptyState({ title: "You have not blocked anyone" })) : problem("Couldn't load the whole list.");
     total.textContent = `${many(all.length)}${whole ? "" : ", maybe more"}`;
     box.replaceChildren(h("div", { class: "ub-top" }, find.el, h("div", null, every.el, total), said), none, table.el);
     filter(); table.refresh();
@@ -83,13 +83,13 @@ function panel(page: Ctx): { close(): void } {
     said.textContent = "";
     box.replaceChildren(skeleton("text", { count: 8, height: 32 }));
     me = await freshViewer(ctx);
-    if (!me) return problem("You are logged out", "Log in to Roblox to see who you have blocked.");
+    if (!me) return problem("You are logged out. Log in to Roblox to see who you have blocked.");
     const got = await reading();
     if (view.signal.aborted) return;
-    if (!got) return problem("Your blocked list can't be read", "Roblox did not send it. Try again in a minute.");
+    if (!got) return problem("Couldn't load your blocked list.");
     const names = await people(ctx, got.ids).catch(() => null); // without names the ids still work
     if (view.signal.aborted) return;
-    if ((await freshViewer(ctx)) !== me) return problem("Your Roblox account changed", "Load the list again for this account.");
+    if ((await freshViewer(ctx)) !== me) return problem("Your Roblox account changed. Load the list again for this account.");
     all = got.ids.map((id) => { const p = names?.get(id); return { id, label: !p ? `User ${id}` : p.displayName === p.name ? `@${p.name}` : `${p.displayName} (@${p.name})` }; });
     whole = got.complete;
     pick();
@@ -132,6 +132,6 @@ function panel(page: Ctx): { close(): void } {
     table.refresh(); only(back);
     tell([now ? `Unblocked ${now.unblocked.length} of ${who.length}.` : `Sent ${end.done.length} of ${who.length}. The list can't be read right now, so ROXTRA can't tell who is unblocked.`, reason].filter(Boolean).join(" "));
   }
-  void load().catch(() => { if (!view.signal.aborted) problem("Your blocked list can't be read", "Roblox did not send it. Try again in a minute."); });
+  void load().catch(() => { if (!view.signal.aborted) problem("Couldn't load your blocked list."); });
   return win;
 }

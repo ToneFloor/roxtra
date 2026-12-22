@@ -78,7 +78,7 @@ try {
   // Roblox does not answer: a button to ask again, not only a line
   r.state.down = true; r.state.limit = false;
   const down = await b.page(`/games/${PLACE}/Tower`, gamePage(), r.routes);
-  await down.click("#tab"); await down.locator("#rx-servers .k-em").getByText("Couldn't load servers").waitFor(); r.state.down = false;
+  await down.click("#tab"); await down.locator("#rx-servers .k-fa").getByText("Couldn't load the servers.").waitFor(); r.state.down = false;
   await press(down.locator("#rx-servers .k-em").getByRole("button", { name: "Try again" })); await down.waitForSelector("#rx-list > li");
   check("Try again brings the servers, and the message goes", !await down.locator("#rx-servers .k-em").isVisible()); await down.close();
   b.errors.splice(0, b.errors.length, ...b.errors.filter((e) => !/status of 500/.test(e))); // the refusal above

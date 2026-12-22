@@ -93,10 +93,13 @@ export const start: Start = async (ctx) => {
     if (!now) return;
     const el = h("button", { type: "button", class: "rx-qb-buy" }), b: Mine = { el, ...now };
     // the box is inside the card's link: a press must not open it, drag it or reach Roblox's handlers
-    for (const t of ["pointerdown", "mousedown", "keydown"]) el.addEventListener(t, (e) => e.stopPropagation());
+    let held: string | null = null; // the item the card showed when the press began: another one at the click buys nothing
+    for (const t of ["pointerdown", "mousedown", "keydown"]) el.addEventListener(t, (e) => { e.stopPropagation(); if (t !== "mousedown" && !(e as KeyboardEvent).repeat) held = itemAt(el)?.key ?? ""; });
     el.addEventListener("click", (e) => {
       e.preventDefault(); e.stopPropagation();
-      if (!real(e) || !current(b)) return;
+      const from = held;
+      held = null;
+      if (!real(e) || !current(b) || (from !== null && from !== b.key)) return; // null: a screen reader's click has no press before it
       if (b.rest === "View") location.assign(itemPath(b.ref.kind, b.ref.id)); else void press(b.ref, b.key);
     });
     paint(b, true);
@@ -131,6 +134,10 @@ export const start: Start = async (ctx) => {
   ctx.on(document, "focusout", (e) => { if (on && !(e.relatedTarget instanceof Node && on.card.contains(e.relatedTarget)) && !on.card.matches(":hover")) leave(); });
   ctx.undo(leave);
   ctx.each<HTMLElement>(`${CARD} ${PICTURE} > ${CART}:not(.rx-qb-own)`, (box) => { box.parentElement?.querySelector(".rx-qb-own")?.remove(); return fill(box); });
-  ctx.each<HTMLElement>(CARD, (card) => { for (const b of buttons) if (card.contains(b.el)) current(b); }, { attrs: ["href"] });
+  ctx.each<HTMLElement>(CARD, (card) => {
+    for (const b of buttons) if (card.contains(b.el)) current(b);
+    const box = card.querySelector<HTMLElement>(`${PICTURE} ${CART}`); // off sale when it came, so without a button; now it can be bought
+    return box && box.getAttribute("data-rx-qb") === null ? fill(box) : undefined;
+  }, { attrs: ["href"] });
   over(ctx.hit);
 };

@@ -36,14 +36,19 @@ export const partnerNames = (trades: readonly { user: { name?: string; displayNa
 export const namelessUsers = (trades: readonly Named[]): number[] => [...new Set(trades.filter((t) => t.user?.id > 0 && !(t.user.name && t.user.displayName)).map((t) => t.user.id))];
 
 /** Which trade is which row. `rows`: their texts in page order; `trades`: Roblox's list, same order. A name must stand alone in the row:
- *  "bob" is not in "Bobby" and "ted" is not in "Completed". Two trades with one partner keep their order. */
+ *  "bob" is not in "Bobby" and "ted" is not in "Completed". Two trades with one partner keep their order; when the page has more or fewer rows
+ *  for that partner than we have trades, nobody can say which is which: none. */
 export function matchRows(rows: readonly string[], trades: readonly { id: number; user: { name: string; displayName?: string } }[]): Map<number, number> {
   const out = new Map<number, number>(), low = rows.map((r) => flat(r).toLowerCase());
   const letter = /[\p{L}\p{N}_]/u;
   const has = (row: string, name: string) => { for (let i = row.indexOf(name); i >= 0; i = row.indexOf(name, i + 1)) if (!letter.test(row[i - 1] ?? "") && !letter.test(row[i + name.length] ?? "")) return true; return false; };
-  for (const t of trades) {
-    const names = namesOf(t), i = names.length ? low.findIndex((r, k) => !out.has(k) && names.some((n) => has(r, n))) : -1;
-    if (i >= 0) out.set(i, t.id);
-  }
+  const hits = trades.map((t) => { const names = namesOf(t); return low.flatMap((r, k) => (names.some((n) => has(r, n)) ? [k] : [])); });
+  const sure = hits.map((mine) => { const near = hits.filter((h) => h.some((k) => mine.includes(k))); return near.length === new Set(near.flat()).size; });
+  const unsure = new Set<number>();
+  trades.forEach((t, n) => {
+    const i = hits[n]!.find((k) => !out.has(k));
+    if (i !== undefined) { out.set(i, t.id); if (!sure[n]) unsure.add(i); }
+  });
+  for (const i of unsure) out.delete(i);
   return out;
 }

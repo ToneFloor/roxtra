@@ -4,7 +4,7 @@ import { h, type Ctx, type Feature, type Start } from "../../core";
 import { whoIs } from "../../core/net";
 import { readFor, updateFor } from "../../core/store";
 import { button, isStill, mount } from "../../ui";
-import { disclosure, emptyState, skeleton, swap } from "../../ui/flow.shared";
+import { disclosure, failed, skeleton, swap } from "../../ui/flow.shared";
 import { configureId, isConfigurePath } from "./public";
 
 const OPEN = "rx.groups.cfgOpen"; // per account
@@ -37,7 +37,8 @@ function card(page: Ctx, gid: number, me: number): () => void {
     const box = h("div", null, skeleton("text", { count: 4 }));
     if (loaded) return box;
     loaded = true;
-    import("./config-tabs").then((m) => m.tools({ page, life, host, gid, me })).then((el) => { void swap(box, el); }, () => { void swap(box, emptyState({ title: "Couldn't load the tools", text: "Reload the page and try again." })); });
+    const go = () => { import("./config-tabs").then((m) => m.tools({ page, life, host, gid, me })).then((el) => { void swap(box, el); }, (e: unknown) => { void swap(box, failed("Couldn't load the community tools.", e, () => { void swap(box, skeleton("text", { count: 4 })); go(); })); }); };
+    go();
     return box;
   };
   const tools = disclosure({ label: "Community tools", body: fill, onToggle: (on) => { remember(on); } });

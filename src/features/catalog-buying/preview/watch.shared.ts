@@ -20,5 +20,6 @@ export function watchCards(ctx: Ctx, root: Document | HTMLElement, cards: string
   ctx.on(root as EventTarget, "pointerover", dwell.enter);
   ctx.on(root as EventTarget, "focusin", dwell.enter);
   ctx.undo(dwell.stop);
-  if (first?.matches(":hover")) dwell.enter({ type: "pointerover", target: first } as unknown as Event); // the card that loaded this file
+  const type = first?.matches(":hover") ? "pointerover" : first?.matches(":focus-within") ? "focusin" : null;
+  if (type) dwell.enter({ type, target: first } as unknown as Event); // the card that loaded this file
 }

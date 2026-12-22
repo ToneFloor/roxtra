@@ -82,6 +82,18 @@ test("the trade lists are read again on the next visit, and only then", async ()
   b.c.abort(); assert.equal(S.listing("Inbound").started, true, "one of two features stopped");
   a.c.abort(); assert.equal(S.listing("Inbound").started, false);
 });
+// Breaks if a list is read once per visit: a new trade gets no result, or the result of an older one with the same partner.
+test("a list read again shows what Roblox has now, and keeps what is known of a trade", async () => {
+  fakeChrome(); fakePage();
+  const S = await load("features/trades-money/trades/store.shared.ts"), view = { signal: new AbortController().signal, get: () => false };
+  let ids = [2, 1];
+  const row = (id) => ({ id, user: { id: 20, name: "bob", displayName: "Bob" }, created: "2026-12-20T00:00:00Z", expiration: "2026-12-25T00:00:00Z", isActive: true, status: "Open" });
+  const asked = fakeRoblox((q) => q.url.endsWith("/authenticated") ? { json: { id: 10, name: "me", displayName: "me" } } : { json: { data: ids.map(row), nextPageCursor: null } });
+  await S.more(view, "Inbound"); assert.equal(S.listing("Inbound").error, ""); const two = S.listing("Inbound").rows[0];
+  ids = [3, 2]; await S.more(view, "Inbound"); assert.deepEqual(S.listing("Inbound").rows.map((r) => r.id), [2, 1]);
+  await S.more(view, "Inbound", true); assert.deepEqual(S.listing("Inbound").rows.map((r) => r.id), [3, 2]);
+  assert.equal(S.listing("Inbound").rows[1], two, "the same trade, not a second copy"); assert.equal(asked.filter((q) => /Inbound/.test(q.url)).length, 2);
+});
 
 // Breaks if a row's words are glued together: "LoserPending" matches no partner, and no row of Roblox's trade list gets its result.
 test("rows whose spans touch still find their partner", async () => {

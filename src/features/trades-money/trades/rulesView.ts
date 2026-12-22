@@ -58,12 +58,12 @@ export function rulesView(view: View, live: boolean): HTMLElement {
     if (NUMBERS.some(([n]) => form[n] && !Number.isFinite(Number(form[n])))) { says.textContent = "Fix the numbers first."; return; }
     save.set({ busy: true });
     const sent = { ...form }, mine = Object.keys(sent).filter((k) => sent[k] !== shown[k]);
-    try { await saveRules(sent, { ...shown }); for (const k of mine) shown[k] = sent[k]!; last = null; sync(); says.textContent = Object.keys(form).some((k) => form[k] !== shown[k]) ? "Not saved yet" : "Saved. Loaded trades are checked again."; } catch { says.textContent = "Could not save. Your old rules are still there."; }
+    try { await saveRules(sent, { ...shown }); for (const k of mine) shown[k] = sent[k]!; last = null; sync(); says.textContent = Object.keys(form).some((k) => form[k] !== shown[k]) ? "Not saved yet" : "Saved. Loaded trades are checked again."; } catch { says.textContent = "Couldn't save. Your old rules are still there."; }
     save.set({ busy: false });
   } });
   const log = h("ul", { style: "list-style:none;margin:0;padding:0" }), title = h("h3"), clear = button({ label: "Clear log", kind: "quiet", size: "s", onPress: async () => {
     if (!await confirm({ title: "Clear the log?", body: "This erases what the rules said and did. Your rules stay. It can't be undone.", confirm: "Clear", danger: true })) return;
-    try { await clearLog(); } catch { says.textContent = "The log could not be cleared."; }
+    try { await clearLog(); } catch { says.textContent = "The log couldn't be cleared."; }
   } });
   let was: readonly AuditEntry[] | null = null;
   const drawLog = () => {

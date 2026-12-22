@@ -39,7 +39,7 @@ export function block(ctx: Ctx, store: ServerStore): HTMLElement {
   const edit = async (run: (now: PrivateState) => PrivateState): Promise<boolean> => {
     if (!me || !ready) { toast({ text: "Your saved private servers can't be read, so nothing was changed.", kind: "bad" }); return false; }
     try { await changeSaved(me, SAVED.private, openPrivate, run); return true; }
-    catch (e) { toast({ text: e instanceof RangeError ? e.message : "Could not save. Nothing was changed.", kind: "bad" }); return false; }
+    catch (e) { toast({ text: e instanceof RangeError ? e.message : "Couldn't save. Nothing was changed.", kind: "bad" }); return false; }
   };
   /** Set, not flipped: a second press that comes late can't undo the first. */
   const put = (id: string, into: "pinned" | "hidden", on: boolean) => edit((now) => {
@@ -56,7 +56,7 @@ export function block(ctx: Ctx, store: ServerStore): HTMLElement {
   /** Rejects when it did not happen, so a tick flips back by itself. */
   async function act(r: PrivRow, setting: "servers.psRegen" | "servers.psQuick", c: Change): Promise<void> {
     const seen = await ask(r, true).catch(() => null); // the name in the confirm is Roblox's, for this id, now
-    if (!seen || !me) { toast({ text: "Could not read this server. Nothing was changed.", kind: "bad" }); throw new Error("unread"); }
+    if (!seen || !me) { toast({ text: "Couldn't read this server. Nothing was changed.", kind: "bad" }); throw new Error("unread"); }
     const res = await change(ctx, setting, seen.ps, c, me, () => ask(r, true).then((m) => m?.ps ?? null));
     if (ctx.signal.aborted) return;
     if (res.text) toast({ text: res.text, kind: res.state === "done" ? "good" : "bad" });
@@ -82,7 +82,7 @@ export function block(ctx: Ctx, store: ServerStore): HTMLElement {
     const more = iconButton({ icon: iMore, label: "More for this server", size: "s", onPress() {
       const pinned = state.pinned.includes(r.id), hidden = state.hidden.includes(r.id), items: MenuItem[] = [];
       if (!hidden) items.push({ label: pinned ? "Unpin" : "Pin to top", icon: iPin, onPress: () => void put(r.id, "pinned", !pinned) });
-      if (own && !hidden) items.push({ label: "Copy invite link", icon: iLink, onPress: () => void ask(r, true).then((m) => { const url = m ? safeInviteLink(m.d.link) : null; if (url) copy(url, "Invite link copied"); else toast({ text: "No invite link yet.", kind: "bad" }); }, () => toast({ text: "Could not read the invite link.", kind: "bad" })) });
+      if (own && !hidden) items.push({ label: "Copy invite link", icon: iLink, onPress: () => void ask(r, true).then((m) => { const url = m ? safeInviteLink(m.d.link) : null; if (url) copy(url, "Invite link copied"); else toast({ text: "No invite link yet.", kind: "bad" }); }, () => toast({ text: "Couldn't read the invite link.", kind: "bad" })) });
       if (own && !hidden && ctx.get("servers.psRegen") && canRegenerate(details.get(r.id)?.d ?? null)) items.push({ label: "New invite link…", danger: true, onPress: () => void act(r, "servers.psRegen", { kind: "link" }).catch(() => {}) });
       items.push({ label: hidden ? "Unhide" : "Hide", onPress: () => void put(r.id, "hidden", !hidden) });
       openMenu(more.el, { label: r.name, items });
@@ -137,7 +137,7 @@ export function block(ctx: Ctx, store: ServerStore): HTMLElement {
     if (!me) return url.set({ error: "Log in to Roblox to save this." });
     if (!ready) return url.set({ error: "Your saved links can't be read, so nothing was changed." });
     try { await changeSaved(me, SAVED.private, openPrivate, (now) => addLink(now, placeId, url.input.value, name.input.value)); url.set({ value: "", error: null }); name.set({ value: "" }); }
-    catch (e) { url.set({ error: e instanceof Error && e.message ? e.message : "Could not save the link." }); }
+    catch (e) { url.set({ error: e instanceof Error && e.message ? e.message : "Couldn't save the link." }); }
   }
   async function unsave(l: SavedLink): Promise<void> {
     if (await confirm({ title: "Remove this saved link?", confirm: "Remove", danger: true, body: h("div", { style: { display: "grid", gap: "8px" } }, mask(h("div", null, l.name || "Private server link"), "servers"), h("div", { class: "muted small" }, "Only the link saved in ROXTRA goes. Without it you need the invite again.")) }) && !ctx.signal.aborted) await edit((now) => removeLink(now, l.url));

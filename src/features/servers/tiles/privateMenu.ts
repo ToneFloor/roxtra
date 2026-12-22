@@ -1,9 +1,9 @@
 // The list behind the lock on a game tile. The same servers, pins and hidden ones as the Private servers block on the game's page.
 import { h, type Ctx } from "../../../core";
-import { ApiError, viewer } from "../../../core/net";
+import { viewer } from "../../../core/net";
 import { button, mask, use } from "../../../ui";
 import { openPopover } from "../../../ui/float.shared";
-import { emptyState, skeleton, swap } from "../../../ui/flow.shared";
+import { emptyState, failed, skeleton, swap } from "../../../ui/flow.shared";
 import { readSaved, SAVED } from "../game/store.shared";
 import { serversOf } from "../private/lists";
 import { arrangePrivate, openPrivate } from "../private/saved";
@@ -30,7 +30,7 @@ export function privateMenu(ctx: Ctx, from: HTMLElement, title: string, place: (
           pop.close();
         } }).el))) : emptyState({ title: "No private servers", text: got.complete ? "You can't join one in this game yet." : "Roblox did not send the whole list." }), { from: "fade" });
     } catch (e) {
-      if (!ctx.signal.aborted) void swap(box, emptyState({ title: "Couldn't load private servers", text: e instanceof ApiError && e.status === 429 ? "Roblox limits these lookups. Try again in a minute." : "Roblox did not send the list.", action: button({ label: "Try again", size: "s", onPress: () => void swap(box, skeleton("text", { count: 3, height: 32 })).then(load) }).el }), { from: "fade" });
+      if (!ctx.signal.aborted) void swap(box, failed("Couldn't load the private servers.", e, () => void swap(box, skeleton("text", { count: 3, height: 32 })).then(load)), { from: "fade" });
     }
   };
   void load();

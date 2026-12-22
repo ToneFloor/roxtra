@@ -45,7 +45,7 @@ export function themePacks(o: ThemePacksOptions): HTMLElement {
   async function save(seen: Worn | null, next: Worn | null, said: string): Promise<boolean> {
     try { await wear(seen, next); } catch (e) {
       if (e instanceof Changed) show(e.now);
-      bad(e instanceof Changed ? e.message : next ? "Could not save the theme pack." : "Could not remove the theme pack.");
+      bad(e instanceof Changed ? e.message : next ? "Couldn't save the theme pack." : "Couldn't remove the theme pack.");
       return false;
     }
     show(next);
@@ -96,7 +96,7 @@ export function themePacks(o: ThemePacksOptions): HTMLElement {
     const f = file.files?.[0];
     if (!e.isTrusted || !f) return;
     if (f.size > MAX_FILE) bad("That file is too big for a theme pack.");
-    else f.text().then((t) => check(t, "import"), () => bad("Could not read that file."));
+    else f.text().then((t) => check(t, "import"), () => bad("Couldn't read that file."));
     file.value = "";
   });
   const json = textField({ label: "Theme pack", placeholder: "{ \"roxtraTheme\": 1, \"name\": \"...\", ... }", rows: 6 });
@@ -107,7 +107,7 @@ export function themePacks(o: ThemePacksOptions): HTMLElement {
     const seen = worn, trusted = from?.allowCss === true ? from.pack.css : undefined;
     if (o.embedded && trusted && !from?.source.startsWith("builtin:")) { bad("Edit this theme in the full ROXTRA settings to keep its own CSS."); return; }
     let mine = seen, make: typeof import("./creator");
-    try { make = await import("./creator"); } catch { bad("Could not open the theme creator. Reload the page and try again."); return; }
+    try { make = await import("./creator"); } catch { bad("Couldn't open the theme creator. Reload the page and try again."); return; }
     void swap(el, make.openCreator({ start: from?.pack ?? null, mode: o.get("theme.creatorMode") === "classic" ? "classic" : "visual", save: (f) => { download(f); toast({ text: "Theme pack saved." }); }, close: () => void swap(el, home, { from: "left" }),
       apply: async (p) => { const ok = await put(mine, p, "creator", !!p.css && p.css === trusted); mine = worn; return ok; } }), { from: "right" });
     el.scrollIntoView({ block: "nearest" });
@@ -121,7 +121,7 @@ export function themePacks(o: ThemePacksOptions): HTMLElement {
 
   o.signal.addEventListener("abort", watchKeys([PACK_KEY], (c) => show(wornFrom(c[PACK_KEY]))), { once: true });
   const read = (): void => void readWorn().then((w) => { if (!known) show(w); }, () => { // a change may have come in first
-    if (!known) status.replaceChildren(h("p", null, "Could not read which theme is on."), button({ label: "Try again", size: "s", onPress: read }).el);
+    if (!known) status.replaceChildren(h("p", null, "Couldn't read which theme is on."), button({ label: "Try again", size: "s", onPress: read }).el);
   });
   read();
   return el;

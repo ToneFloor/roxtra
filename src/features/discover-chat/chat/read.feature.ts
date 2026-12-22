@@ -33,7 +33,7 @@ export const start: Start = (ctx) => {
       });
       rest(markedText(end, found.all));
       if (end.done) { window.dispatchEvent(new Event("focus")); document.dispatchEvent(new Event("visibilitychange")); } // Roblox's chat counts again when the tab gets the focus
-    } catch { if (!ctx.signal.aborted) rest(mine.signal.aborted ? "Stopped" : "Could not read your chats"); } finally { run = null; }
+    } catch { if (!ctx.signal.aborted) rest(mine.signal.aborted ? "Stopped" : "Couldn't read your chats"); } finally { run = null; }
   }
 
   ctx.each(TITLE, (title) => {

@@ -4,6 +4,7 @@ import { h, type Ctx } from "../../../core";
 import { thumb } from "../../../core/lookups";
 import { ApiError, read } from "../../../core/net";
 import { enter, mask, pageCss } from "../../../ui";
+import { tip } from "../../home-friends/public";
 import { people } from "../people.shared";
 import type { Person } from "../parse.shared";
 import { noRealName } from "../person";
@@ -58,10 +59,10 @@ export function reveal(ctx: Ctx): void {
       hide(hit!.name);
       if (!hit!.bare) {
         const text = add(mask(h(hit!.name.matches("a") ? "a" : "span", { class: `${cls} rx-rv-name`, href: hit!.name.getAttribute("href") }, p.displayName), "friends"), hit!.name); // a name that was a link stays one
-        void enter(add(h("div", { class: "rx-rv-meta", "data-rx-uid": p.id }, chip(), mask(h("div", { class: "rx-rv-user", title: at }, at), "friends")), text.closest("a") ?? text), { from: "fade" });
+        void enter(add(h("div", { class: "rx-rv-meta", "data-rx-uid": p.id }, chip(), mask(tip(h("div", { class: "rx-rv-user" }, at), "friends", at), "friends")), text.closest("a") ?? text), { from: "fade" });
         return;
       }
-      const link = add(mask(h("a", { class: `${cls} rx-rv-link`, href, title: `${p.displayName} (${at})` }, p.displayName), "friends"), hit!.name);
+      const link = add(mask(tip(h("a", { class: `${cls} rx-rv-link`, href }, p.displayName), "friends", `${p.displayName} (${at})`), "friends"), hit!.name);
       if (labels[0]) { hide(labels[0]); add(mask(h("div", { class: `${labels[0].className} rx-rv-user` }, at), "friends"), labels[0]); }
       if (p.banned) { if (labels[1]) hide(labels[1]); void enter(add(h("div", { class: "rx-rv-meta", "data-rx-uid": p.id }, chip()), labels[1] ?? labels[0] ?? link), { from: "fade" }); }
       const box = card.querySelector(".avatar-card-fullbody>.avatar-card-image"); // the whole picture is a link, like on a normal friend's card

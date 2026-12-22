@@ -78,7 +78,7 @@ function report(c: Tools, two: [Role, Role], perms: ReadonlyMap<number, Perms | 
   const share = button({ label: "Share with MCP", size: "s", onPress: async () => {
     const snap = make();
     share.set({ busy: true }); said.textContent = "Sharing…";
-    if (await still()) { const r = await import("../mcp/public").then((m) => m.shareSnapshot(snap)).catch(() => null); said.textContent = r?.ok ? `Shared ${from.name} → ${to.name} with MCP.` : r?.error ?? "Could not reach ROXTRA. Reload the page."; }
+    if (await still()) { const r = await import("../mcp/public").then((m) => m.shareSnapshot(snap)).catch(() => null); said.textContent = r?.ok ? `Shared ${from.name} → ${to.name} with MCP.` : r?.error ?? "Couldn't reach ROXTRA. Reload the page."; }
     else if (here(c) && said.textContent === "Sharing…") said.textContent = "";
     share.set({ busy: false });
   } });

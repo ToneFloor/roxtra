@@ -15,7 +15,7 @@ const LABEL: Record<GameSlot, string> = { default: "Any body type", R6: "If the 
 export const pane: Pane = (ctx, d) => {
   const own = d.outfits, rows = h("div", null, skeleton("text", { count: 4 })), foot = h("div"), names = d.keep("game-names", () => new Map<number, string>());
   let games: GameOutfits | null = null, fresh = 0;
-  const bad = () => d.say("This could not be saved. Try again.", "bad");
+  const bad = () => d.say("This couldn't be saved. Try again.", "bad");
   const save = (change: (g: GameOutfits) => GameOutfits) => { changeGames(d.uid, change).then((g) => { games = g; if (g[String(fresh)]) fresh = 0; draw(); }, bad); };
 
   function draw(): void {
@@ -48,7 +48,7 @@ export const pane: Pane = (ctx, d) => {
     if (games?.[String(id)]) { link.set({ error: "This game is already in the list." }); return; }
     fresh = id; link.set({ value: "" }); draw();
   };
-  const open = () => { readGames(d.uid).then((g) => { games = g; draw(); }, () => { rows.replaceChildren(failed("Your saved games could not be read.", null, () => { rows.replaceChildren(skeleton("text", { count: 4 })); open(); })); }); };
+  const open = () => { readGames(d.uid).then((g) => { games = g; draw(); }, () => { rows.replaceChildren(failed("Your saved games couldn't be read.", null, () => { rows.replaceChildren(skeleton("text", { count: 4 })); open(); })); }); };
   watchGames(ctx, d.uid, (g) => { games = g; draw(); });
   open();
   if (own.next === "") void load(false);

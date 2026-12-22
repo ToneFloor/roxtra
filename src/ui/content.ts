@@ -91,7 +91,7 @@ export const avatar: Avatar = (o) => {
 
 export const chip: Chip = (o) => {
   use(`.k-ch{display:inline-flex;align-items:center;height:32px;border-radius:var(--rx-pill);background:var(--rx-hover);box-shadow:inset 0 0 0 1px var(--rx-line)}
-.k-ch>.k-btn{height:32px;border-radius:inherit;font-size:13px;gap:6px}.k-ch>.k-btn.k-btn[aria-pressed=true]{background:var(--rx-emph);color:var(--rx-accent-on,var(--rx-surface-0));box-shadow:none}
+.k-ch>.k-btn{height:32px;border-radius:inherit;font-size:13px;gap:6px}.k-ch>.k-btn.k-btn[aria-pressed=true]{background:var(--rx-accent,var(--rx-text-strong));color:var(--rx-accent-on,var(--rx-surface-0));box-shadow:none}
 .k-ch>.k-tx{padding-left:12px;font-size:13px;font-weight:600;color:var(--rx-text-strong)}.k-ch>.k-btn.k-sq{width:32px}`);
   const n = o.count === undefined ? null : rollingNumber(o.count);
   const b = o.onPress ? button({ label: o.label, kind: "quiet", size: "s", pressed: o.pressed ?? null, onPress: () => o.onPress?.() }) : null, text = h("span", { class: "k-tx" }, o.label);

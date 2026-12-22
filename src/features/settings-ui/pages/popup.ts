@@ -36,7 +36,7 @@ async function main(): Promise<void> {
   /** Rejects after saying so: the switch goes back by itself. */
   const keep = async (save: Promise<void>) => {
     error.hidden = true;
-    try { await save; } catch (e) { error.textContent = "Could not save. Try again."; void enter(error, { from: "up" }); throw e; }
+    try { await save; } catch (e) { error.textContent = "Couldn't save. Try again."; void enter(error, { from: "up" }); throw e; }
   };
   const draws: (() => void)[] = [];
   const row = (title: string, sub: string | null, right: Node) => h("div", { class: "pr" }, h("div", null, sub ? h("b", null, title) : title, sub && h("p", { class: "muted small" }, sub)), right);

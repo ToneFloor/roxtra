@@ -39,7 +39,7 @@ export function remote(): HTMLElement {
   async function disconnect(): Promise<void> {
     const r = await mcpCall("disconnect");
     // Failed: keep the permission and the button, so it can be tried again. The report may still be readable.
-    if (!r.ok) return show({ ok: true, connected: true, hasReport: true, takenAt: null }, "Could not disconnect. Your last shared report may still be readable. Try again.");
+    if (!r.ok) return show({ ok: true, connected: true, hasReport: true, takenAt: null }, "Couldn't disconnect. Your last shared report may still be readable. Try again.");
     await chrome.permissions.remove(PERM).catch(() => false);
     show(r, DONE);
   }
@@ -50,7 +50,7 @@ export function remote(): HTMLElement {
       : [h("p", { class: "muted small" }, "No MCP calls yet.")]));
   }
   void chrome.permissions.contains(PERM).catch(() => false).then((may) => may ? mcpCall("status") : { ok: true as const, connected: false, hasReport: false, takenAt: null }).then((r) => show(r));
-  readKeys([LOG]).then((g) => { log = g[LOG]; draw(); }, () => { rows.replaceChildren(h("p", { class: "small" }, "The activity list could not be read.")); });
+  readKeys([LOG]).then((g) => { log = g[LOG]; draw(); }, () => { rows.replaceChildren(h("p", { class: "small" }, "The activity list couldn't be read.")); });
   watchSettings(() => { draw(); if (last) tell(...last); }); // Streamer mode hides names and targets at once
   watchKeys([LOG], (now) => { log = now[LOG]; draw(); });
   const clear = button({ label: "Clear activity", kind: "quiet", size: "s", onPress: async () => {

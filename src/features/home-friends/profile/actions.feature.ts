@@ -23,7 +23,7 @@ export const start: Start = async (ctx) => {
   const user = target(), me = user && await whoIs(ctx);
   if (!user || !me || me === user || ctx.signal.aborted) return;
   const natives = (head: Element) => [...head.querySelectorAll<HTMLElement>(NATIVE)];
-  const failed = (e: unknown) => { if (!ctx.signal.aborted) toast({ text: e instanceof NotDone ? (e.unclear ? "This may have worked, Roblox did not answer. Reload the page to see." : e.message) : "Could not reach Roblox. Nothing was changed.", kind: "bad", ms: 0 }); };
+  const failed = (e: unknown) => { if (!ctx.signal.aborted) toast({ text: e instanceof NotDone ? (e.unclear ? "This may have worked, Roblox did not answer. Reload the page to see." : e.message) : "Couldn't reach Roblox. Nothing was changed.", kind: "bad", ms: 0 }); };
   const small = (o: ButtonOptions) => button({ size: "m", ...o });
   const make = (name: string, css: string) => { const host = h("span", { "data-rx": name, style: STYLE }); return { host, root: mount(host, { signal: ctx.signal, closed: true, css }) }; };
 

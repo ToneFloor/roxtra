@@ -17,6 +17,8 @@ let move: Move = (_parent, change) => change();
 let rated = false;
 export const setRated = (on: boolean): void => { rated = on; };
 export const votes = new Map<number, Votes>(), makers = new Map<number, Maker>();
+/** Asked, and no votes came: Roblox's own number on the card has to do. */
+export const unrated = new Set<number>();
 const told = new Set<() => void>();
 
 export const getView = (): View => view;
@@ -52,7 +54,7 @@ export function apply(glide = false): void {
   cancelAnimationFrame(frame); frame = stuck = 0;
   const on = active(), sorted = view.sort !== "default";
   put([...groups(cards())].map(([parent, list]) => {
-    const rows = on ? list.map((c, key) => { const id = universeOf(c), v = votes.get(id ?? 0); return { waits: rated && !!id && !v, key, index: key, name: nameOf(c), players: playersOf(c), ratio: (v && likePercent(v.up, v.down)) ?? percentOf(c) }; }) : [];
+    const rows = on ? list.map((c, key) => { const id = universeOf(c), v = votes.get(id ?? 0), own = percentOf(c); return { waits: rated && !!id && !v && (own === null || !unrated.has(id)), key, index: key, name: nameOf(c), players: playersOf(c), ratio: (v && likePercent(v.up, v.down)) ?? own }; }) : [];
     const canOrder = !sorted || /^(inline-)?(flex|grid)$/.test(getComputedStyle(parent).display);
     if (!canOrder) stuck++;
     const at = sorted && canOrder ? new Map(orderCards(rows, view.sort, view.dir).map((key, i) => [key, String(i)])) : null;

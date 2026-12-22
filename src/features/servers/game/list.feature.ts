@@ -3,7 +3,7 @@
 // Adapted from RoValra (GPL-3.0) content/features/games/serverlist/recentservers.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 import { h, type Feature, type Start } from "../../../core";
 import { button, enter, type Floating, iconButton, mount } from "../../../ui";
-import { chip, collapse, disclosure, emptyState, reorder, skeleton } from "../../../ui/flow.shared";
+import { chip, collapse, disclosure, emptyState, failed as failure, reorder, skeleton } from "../../../ui/flow.shared";
 import { checkbox, textField } from "../../../ui/forms.shared";
 import { openPopover, select } from "../../../ui/float.shared";
 import { iClose, iFilter, iRefresh, iServer } from "../../../ui/icons";
@@ -50,7 +50,7 @@ export const start: Start = async (ctx) => {
   const kindOf = (): Kind => p.sort === "most" ? "Desc" : p.sort === "fewest" ? "Asc" : store.lists.Desc && !store.lists.Asc ? "Desc" : "Asc";
   const stale = () => Date.now() - (store.lists[kindOf()]?.at ?? 0) >= STALE_MS;
   const changed = () => { save(); shown = PAGE; draw(); };
-  const sort = select({ label: "Sort", hideLabel: true, value: p.sort, choices: SORTS.map(([value, label]) => ({ value, label })), onChange(v) {
+  const sort = select({ label: "Sort", hideLabel: true, size: "s", value: p.sort, choices: SORTS.map(([value, label]) => ({ value, label })), onChange(v) {
     p.sort = v;
     const own = v === "fewest" || v === "most"; // these two are Roblox's own orders, the rest sorts what is loaded
     if (own && stale()) { save(); void load(true); } else changed();
@@ -67,9 +67,9 @@ export const start: Start = async (ctx) => {
     filterBox = openPopover(filters.el, { label: "Filters", body: h("div", { style: { display: "grid", gap: "8px" } }, ticks.map((t) => t.el), h("div", { style: { display: "flex", gap: "8px" } }, nums.map((n) => n.el)), clear.el) });
   } });
   filters.el.id = "rx-filters";
-  const refresh = iconButton({ icon: iRefresh, label: "Refresh", kind: "normal", onPress: () => void load(true) });
+  const refresh = iconButton({ icon: iRefresh, label: "Refresh", kind: "normal", size: "s", onPress: () => void load(true) });
   refresh.el.id = "rx-refresh";
-  const privates = button({ label: "Private servers", pressed: false, onPress: () => void togglePrivate() });
+  const privates = button({ label: "Private servers", size: "s", pressed: false, onPress: () => void togglePrivate() });
   privates.el.id = "rx-priv-btn";
   const more = button({ label: "Load more", wide: true, onPress: () => { if (view().length > shown) { shown += PAGE; draw(); } else void load(false); } });
   more.el.id = "rx-more"; more.el.hidden = true;
@@ -78,15 +78,20 @@ export const start: Start = async (ctx) => {
 
   // ── what is shown ──
   const friends = () => ctx.get("servers.friends") ? store.friends ?? [] : [];
-  const source = (): Srv[] => p.sort === "fewest" ? [...store.lists.Asc?.servers ?? []] : p.sort === "most" ? mergeServers(store.lists.Desc?.servers ?? [], store.lists.Open?.servers ?? []) : store.all;
+  /** Roblox's own order, or everything that is loaded until that order is there. */
+  const source = (): Srv[] => {
+    const { Asc, Desc, Open } = store.lists;
+    return p.sort === "fewest" && Asc ? [...Asc.servers] : p.sort === "most" && (Desc || Open) ? mergeServers(Desc?.servers ?? [], Open?.servers ?? []) : store.all;
+  };
   const rules = () => filtersOf(p, ctx.get("servers.health"), friends());
   const view = () => sortServers(filterServers(source(), rules()), p.sort);
   const join = (press: MouseEvent, id: string) => void goTo(ctx, store, id, press);
 
   const cards = new Map<string, Card>();
-  const picture = heads(ctx, (token, src) => { for (const [id, c] of cards) if (store.tokens.get(id)?.includes(token)) c.face(token, src); });
+  const picture = heads(ctx), seen = new WeakSet<Card>(); // cards that were almost on screen: only they ask for pictures
+  const faces = (id: string, c: Card) => picture(store.tokens.get(id) ?? [], c.face);
   function drawCards(rows: readonly Srv[]): void {
-    const names = new Map(friends().map((f) => [f.id, f.friends.map((x) => x.name)])), healthy = ctx.get("servers.health"), fresh: string[] = [];
+    const names = new Map(friends().map((f) => [f.id, f.friends.map((x) => x.name)])), healthy = ctx.get("servers.health"), fresh = new Set<Card>();
     void reorder(list, () => {
       const keep = new Set(rows.map((s) => s.id));
       for (const [id, c] of cards) if (!keep.has(id)) { cards.delete(id); c.el.remove(); } // one that comes back is drawn anew: this one is still fading out
@@ -94,12 +99,12 @@ export const start: Start = async (ctx) => {
       for (const server of rows) {
         const d = { server, friends: names.get(server.id) ?? [], health: healthy, tokens: store.tokens.get(server.id) ?? [] };
         let c = cards.get(server.id);
-        if (c) c.set(d); else { cards.set(server.id, c = serverCard(ctx, placeId, d, join, (s) => region?.cell(s) ?? null)); fresh.push(server.id); }
+        if (c) c.set(d); else { cards.set(server.id, c = serverCard(ctx, placeId, d, join, (s) => region?.cell(s) ?? null)); fresh.add(c); }
         while (at?.hasAttribute("data-rx-leaving")) at = at.nextElementSibling;
         if (at === c.el) at = at.nextElementSibling; else list.insertBefore(c.el, at);
       }
     });
-    for (const s of rows) { const tokens = store.tokens.get(s.id), c = cards.get(s.id); if (tokens?.length && c) { if (fresh.includes(s.id)) ctx.near(c.el, () => picture(tokens)); else picture(tokens); } }
+    for (const { id } of rows) { const c = cards.get(id)!; if (fresh.has(c)) ctx.near(c.el, () => { seen.add(c); faces(id, c); }); else if (seen.has(c)) faces(id, c); }
   }
   const show = (box: HTMLElement, on: boolean) => { if (box.hidden === on) void collapse(box, on); };
 
@@ -120,8 +125,8 @@ export const start: Start = async (ctx) => {
 
   // servers you joined with ROXTRA
   const recentList = h("ul", { id: "rx-recent", class: "lines" });
-  const forget = (id?: string) => void (uid ? changeSaved(uid, SAVED.recent, openRecent, (now) => removeRecent(now, placeId, id)) : Promise.reject()).catch(() => { note = "Could not change your recent servers."; draw(); });
-  const clear = button({ label: "Clear", kind: "quiet", size: "s", onPress: () => void import("./ask").then((m) => m.sureClear()).then((yes) => { if (yes && !ctx.signal.aborted) forget(); }, () => { note = "Could not ask. Nothing was cleared."; draw(); }) });
+  const forget = (id?: string) => void (uid ? changeSaved(uid, SAVED.recent, openRecent, (now) => removeRecent(now, placeId, id)) : Promise.reject()).catch(() => { note = "Couldn't change your recent servers."; draw(); });
+  const clear = button({ label: "Clear", kind: "quiet", size: "s", onPress: () => void import("./ask").then((m) => m.sureClear()).then((yes) => { if (yes && !ctx.signal.aborted) forget(); }, () => { note = "Couldn't ask. Nothing was cleared."; draw(); }) });
   clear.el.id = "rx-recent-clear";
   const recents = disclosure({ label: "Recent servers", body: h("div", { class: "part" }, recentList, h("div", null, clear.el)) });
   recentBox.append(recents.el);
@@ -157,9 +162,9 @@ export const start: Start = async (ctx) => {
     const missing = failed && !loaded && !store.busy && !store.wait, key = missing ? "failed" : empty;
     if (key !== emptyKey) {
       emptyKey = key; none.hidden = !key;
-      if (key) { none.replaceChildren(emptyState(missing ? { icon: iServer, title: "Couldn't load servers", text: "Roblox didn't answer.", action: button({ label: "Try again", onPress: () => void load(true) }).el } : { icon: iServer, title: "No servers match", text: empty })); void enter(none); }
+      if (key) { none.replaceChildren(missing ? failure("Couldn't load the servers.", null, () => void load(true)) : emptyState({ icon: iServer, title: "No servers match", text: empty })); void enter(none); }
     }
-    say(note || (missing ? "" : failed ? "Couldn't load servers." : loaded ? (all.length ? `${rows.length} of ${all.length} shown · ` : "") + `${loaded} loaded` : store.busy ? "Loading servers…" : store.lists[kindOf()] ? "No servers found." : ""));
+    say(note || (missing ? "" : failed ? "Couldn't load the servers." : loaded ? (all.length ? `${rows.length} of ${all.length} shown · ` : "") + `${loaded} loaded` : store.busy ? "Loading servers…" : store.lists[kindOf()] ? "No servers found." : ""));
     more.el.hidden = !(all.length > shown || store.lists[kindOf()]?.cursor);
   }
   let words = "", emptyKey = "", failed = false, due = false;
@@ -169,10 +174,11 @@ export const start: Start = async (ctx) => {
   async function load(fresh: boolean): Promise<void> {
     const ran = await store.alone(async () => {
       note = ""; failed = false; shown = fresh ? PAGE : shown + PAGE; say("Loading servers…");
-      const kind = kindOf();
+      const kind = kindOf(), friends = fresh && signedIn && ctx.get("servers.friends") ? store.loadFriends(ctx) : null;
       try { await store.load(ctx, kind, fresh || !store.lists[kind]); }
       catch { failed = true; } // while Roblox makes us wait, the line above the list says so
-      if (fresh && signedIn && ctx.get("servers.friends") && !ctx.signal.aborted) { draw(); await store.loadFriends(ctx); }
+      // the friends' servers stand above the cards: a short wait draws both at once, so they push nothing down
+      if (friends) { await Promise.race([friends, new Promise<void>((go) => { ctx.after(400, go); })]); if (!ctx.signal.aborted) draw(); await friends; }
     });
     if (!ran) due ||= fresh; // asked for while another lookup ran: next in line
   }
@@ -204,7 +210,7 @@ export const start: Start = async (ctx) => {
   ctx.watch(["servers.health", "servers.recent", "servers.friends", "servers.private", "servers.region"], () => void options());
 
   ctx.place(root, { at: "#game-instances", where: "last" });
-  store.watch(ctx, () => { if (due && !store.busy && !store.wait) { due = false; if (stale()) void load(true); } lock(); if (!store.busy || store.lists[kindOf()]) draw(); });
+  store.watch(ctx, () => { if (due && !store.busy && !store.wait) { due = false; if (stale()) void load(true); } lock(); if (!store.busy || store.lists[kindOf()]) draw(); }, lock);
   if (uid) {
     readSaved(uid, SAVED.recent, normalizeRecent).then((r) => { recent = r; drawRecent(); }, () => { /* nothing to show; nothing is saved over them */ });
     ctx.undo(watchSaved(uid, SAVED.recent, (raw) => { recent = normalizeRecent(raw); drawRecent(); }));

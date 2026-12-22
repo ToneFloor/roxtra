@@ -55,7 +55,7 @@ export function switcher(o: { ask: Ask; manage(): void; /** The kit's confirm. *
     const save: Action = { label: "Save and switch", main: true, signs: true, run: () => switchTo(save, a, "save") }, force: Action = { label: "Switch without saving", run: async () => { if (await o.sure(LEAVE)) await switchTo(force, a, "force"); } };
     const names = [...(cur ? [`${nameOf(cur)} (@${cur.name})`] : []), "@" + a.name];
     turn++; o.show({ kind: "say", bad: false, names, text: cur ? `${nameOf(cur)} (@${cur.name}) is not saved. Save it before switching to @${a.name} or you may need to log in again.`
-      : `ROXTRA could not tell which account is logged in. If you switch to @${a.name}, you may need to log in again to return.`,
+      : `ROXTRA couldn't tell which account is logged in. If you switch to @${a.name}, you may need to log in again to return.`,
     actions: [...(cur ? [save] : []), force, { label: "Back", run: async () => draw() }] });
   }
 

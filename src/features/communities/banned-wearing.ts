@@ -2,7 +2,7 @@
 import { h, type Ctx } from "../../core";
 import { item } from "../../core/lookups";
 import { button } from "../../ui";
-import { badge, chip, collapse, emptyState, skeleton, swap } from "../../ui/flow.shared";
+import { badge, chip, collapse, failed, skeleton, swap } from "../../ui/flow.shared";
 import { asAvatar3dError, classify, colorList, failNote, formatRobux, groupAssets, loadViewer, lookToV2, renderBody, wornLook, type Look, type PriceInfo, type WAsset } from "../avatar/public";
 import { isAbort, sorry } from "./api";
 import type { Account } from "./banned";
@@ -27,8 +27,7 @@ export async function wearing(ctx: Ctx, at: HTMLElement, who: Account): Promise<
   let look: Look;
   try { look = await wornLook(ctx, who.id); } catch (e) {
     if (isAbort(e) || ctx.signal.aborted) return;
-    const again = button({ label: "Try again", size: "s", onPress: () => { void swap(at, skeleton("box", { height: 360 })); void wearing(ctx, at, who); } });
-    void swap(at, [title(), emptyState({ title: "Couldn't load what they are wearing", text: sorry(e, "their avatar"), action: again.el })]);
+    void swap(at, [title(), failed(sorry(e, "their avatar"), null, () => { void swap(at, skeleton("box", { height: 360 })); void wearing(ctx, at, who); })]);
     return;
   }
   const { assets } = look;

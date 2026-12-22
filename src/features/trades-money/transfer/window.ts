@@ -39,7 +39,7 @@ export async function openTransfer(ctx: Ctx, uid: number, from: HTMLElement): Pr
     const [me, to] = await Promise.all([freshViewer(ctx), person(ctx, uid)]);
     if (!me || !to || ctx.signal.aborted) throw new Error("Not read");
     await show(ctx, me, to, from);
-  } catch { if (!ctx.signal.aborted) toast({ text: "Could not read who this is. Nothing was sent.", kind: "bad" }); } finally { open = false; }
+  } catch { if (!ctx.signal.aborted) toast({ text: "Couldn't read who this is. Nothing was sent.", kind: "bad" }); } finally { open = false; }
 }
 
 async function show(ctx: Ctx, me: number, to: Receiver, from: HTMLElement): Promise<void> {
@@ -52,7 +52,7 @@ async function show(ctx: Ctx, me: number, to: Receiver, from: HTMLElement): Prom
   const stop = () => win.close();
   ctx.signal.addEventListener("abort", stop, { once: true });
   void thumb(ctx, "users/avatar-headshot", to.id).then((src) => { if (src) face.replaceChildren(avatar({ name: to.displayName, src, size: 48 })); }, () => {});
-  const money = () => void Promise.all([balance(ctx, me, 0).catch(() => null), limits(ctx).catch(() => null)]).then(([n, max]) => { have.textContent = [n === null ? "Your Robux could not be read." : `You have ${robux(n)}.`, max?.once && `At most ${robux(max.once)} at a time.`].filter(Boolean).join(" "); });
+  const money = () => void Promise.all([balance(ctx, me, 0).catch(() => null), limits(ctx).catch(() => null)]).then(([n, max]) => { have.textContent = [n === null ? "Your Robux couldn't be read." : `You have ${robux(n)}.`, max?.once && `At most ${robux(max.once)} at a time.`].filter(Boolean).join(" "); });
   money();
 
   let busy = false;
@@ -60,13 +60,13 @@ async function show(ctx: Ctx, me: number, to: Receiver, from: HTMLElement): Prom
   async function run(what: () => Promise<Result | null>): Promise<void> {
     if (busy) return;
     busy = true; review.set({ busy: true }); amount.set({ disabled: true });
-    const r = await what().catch((): Result => ({ state: "blocked", text: "Could not check your earlier transfers, so nothing can be sent now." }));
+    const r = await what().catch((): Result => ({ state: "blocked", text: "Couldn't check your earlier transfers, so nothing can be sent now." }));
     busy = false; review.set({ busy: false });
     if (ctx.signal.aborted) return;
     const stuck = r?.state === "blocked" || r?.state === "unknown";
     amount.set({ disabled: stuck }); review.set({ label: stuck ? "Look again" : "Review" });
     check = stuck; lost.el.hidden = !r?.lost;
-    if (r?.state === "done") { toast(r.about ? { text: "An earlier transfer has its answer.", body: words(r), kind: "good" } : { text: r.text, kind: "good" }); win.close(); } else says.replaceChildren(...(r ? [words(r)] : []));
+    if (r?.state === "done") { toast({ text: "Robux sent", body: words(r), kind: "good" }); win.close(); } else says.replaceChildren(...(r ? [words(r)] : []));
   }
   let check = true;
   const go = () => run(() => (check ? settle(net, me) : transfer(net, me, to, () => amount.input.value)));

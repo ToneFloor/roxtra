@@ -32,7 +32,7 @@ export const start: Start = async (ctx) => {
     if (!real(e)) return;
     open = !open; mark();
     void chrome.storage.local.set({ [KEY]: open });
-    if (box.fold) return box.fold(open);
+    if (box.fold) { if (open && !body.isConnected) all.append(body); return box.fold(open); } // it may have been closed while its content loaded
     if (open) { all.append(body); void enter(body, { from: "up" }); } else body.remove();
   });
   ctx.undo(() => { box.link = null; });

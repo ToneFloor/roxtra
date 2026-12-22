@@ -29,7 +29,7 @@ await run("send Robux", { settings: { "plus.sendRobux": true, "profile.sendTrade
     const win = await go(p, "1.5"); await win.getByText(/whole number/).waitFor(); check("half a Robux is refused", true); await shot(p, `send-window-${light ? "light" : "dark"}`);
     await win.getByLabel("Robux to send").fill("25"); await win.getByRole("button", { name: "Review" }).click(); const ask = p.getByRole("alertdialog"); await ask.getByText(/user 42/).waitFor(); await shot(p, `send-ask-${light ? "light" : "dark"}`);
     await answer(ask, "Cancel"); await p.waitForTimeout(400); check("Cancel sends nothing", w.posts.length === 0, w.posts);
-    await win.getByRole("button", { name: "Review" }).click(); await answer(ask, "Send R$ 25"); await p.getByText("Sent R$ 25 to @bob.").waitFor();
+    await win.getByRole("button", { name: "Review" }).click(); await answer(ask, "Send R$ 25"); await p.getByText("Robux sent").waitFor();
     check("one transfer, to the page's user, for the amount asked", JSON.stringify(w.posts) === JSON.stringify([["begin", { transferOrigin: 1, recipientId: 42 }], ["req-1", { robuxAmount: 25 }]]), w.posts); await p.close();
   });
   await step("no answer", async () => {

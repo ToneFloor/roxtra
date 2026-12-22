@@ -2,7 +2,6 @@
 // A press on a card only marks somebody. Who is removed comes from Roblox's own friends list, asked again at that moment, and the confirm
 // window shows exactly those people with their names from Roblox. Then one at a time, 600 ms apart, with Stop always there.
 import { h, type Feature, type Start } from "../../../core";
-import { whoIs } from "../../../core/net";
 import { button, icon, mask, mount, pageCss, seen } from "../../../ui";
 import { avatar } from "../../../ui/flow.shared";
 import { iCheck } from "../../../ui/icons";
@@ -11,7 +10,7 @@ import { confirm } from "../../../ui/window.shared";
 import { friendsOf, fullName, headshot, people } from "../data/api.shared";
 import { forget, whyNot } from "../data/store.shared";
 import { bulkSummary, resolveSelection } from "./bulk-run";
-import { avatarBox, CARD, cardId, ownPage } from "./cards";
+import { avatarBox, CARD, cardId, owner } from "./cards";
 import { onGrid, type Grid } from "./tab.shared";
 import { removeFriends } from "./unfriend";
 
@@ -25,7 +24,7 @@ const CSS = `ul[data-rx-pick]>li.avatar-card{cursor:pointer}ul[data-rx-pick] a{c
 const PEOPLE = ".who{display:grid;gap:8px;max-height:280px;margin-top:12px;overflow:auto;scrollbar-width:thin}.who>div{display:flex;align-items:center;gap:10px;min-width:0}.who>div>:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}";
 
 export const start: Start = async (ctx) => {
-  const me = ownPage() ? await whoIs(ctx) : null;
+  const me = await owner(ctx);
   if (!me || ctx.signal.aborted) return;
   pageCss(CSS);
   const picked = new Set<number>(), marks = new Map<HTMLElement, { id: number; el: HTMLElement }>();

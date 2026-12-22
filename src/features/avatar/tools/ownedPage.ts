@@ -7,10 +7,10 @@ import { read, type Life } from "../net";
 export type OwnedPage = { rows: { id: number; name: string }[]; next: string | null };
 function parse(raw: unknown): OwnedPage {
   const l = isObj(raw) ? raw["avatarInventoryItems"] : null, next = isObj(raw) ? raw["nextPageToken"] : null;
-  if (!Array.isArray(l)) throw new Error("This list could not be read");
+  if (!Array.isArray(l)) throw new Error("This list couldn't be read");
   return { next: typeof next === "string" && next ? next : null, rows: l.map((x: unknown) => {
     const id = isObj(x) ? posInt(x["itemId"]) : null;
-    if (!isObj(x) || !id) throw new Error("This list could not be read");
+    if (!isObj(x) || !id) throw new Error("This list couldn't be read");
     return { id, name: typeof x["itemName"] === "string" ? x["itemName"] : "" };
   }) };
 }

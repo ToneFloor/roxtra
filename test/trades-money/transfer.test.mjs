@@ -20,7 +20,7 @@ const later = async (ms) => { const real = Date.now; const at = real() + ms; Dat
 beforeEach(() => { fakeChrome(); R = { viewer: 10, cash: 1000, history: [], sent: [], asked: [], begun: [], confirm: () => true, answer: () => OK, begin: () => ({ state: "done", value: "req-1" }) }; });
 
 test("sent: one request, with the confirmed amount, as the account that confirmed", async () => {
-  assert.deepEqual(await send(tab()), { state: "done", text: "Sent R$ 25 to @bob." });
+  assert.deepEqual(await send(tab()), { state: "done", text: "Sent R$ 25 to @bob.", about: "R$ 25 to @bob" });
   assert.deepEqual(R.sent, [{ url: "https://x/req-1", body: { robuxAmount: 25 }, as: 10 }]);
   assert.deepEqual([R.asked, R.begun], [[[25, 42]], [[42, 10]]]);
   assert.deepEqual((await jobs()).map((j) => [j.kind, j.state, j.quote]), [["transfer", "done", 25]]);
@@ -36,7 +36,7 @@ test("only whole typed amounts", async () => { // breaks if "1.5", "1e3" or "25 
 test("too little Robux, over Roblox's limit, or a balance that can't be read: no question", async () => {
   R.cash = 24; assert.match((await send(tab())).text, /don't have R\$ 25/);
   R.cash = 1000; assert.match((await send(tab(), () => "301")).text, /R\$ 300 at a time/);
-  R.cash = null; assert.match((await send(tab())).text, /Could not read your Robux/);
+  R.cash = null; assert.match((await send(tab())).text, /Couldn't read your Robux/);
   assert.deepEqual([R.asked, R.sent], [[], []]);
 });
 test("spent while the question was open: looked at again, nothing sent", async () => { R.confirm = () => { R.cash = 5; return true; }; assert.equal((await send(tab())).state, "refused"); assert.deepEqual(R.sent, []); });
@@ -74,7 +74,7 @@ test("lost connection: unknown, and nothing more can be sent, to anybody, also a
   R.answer = () => OK;
   for (const t of [io, tab()]) { const r = await M.transfer(t, 10, { id: 43, name: "amy", displayName: "Amy" }, () => "10"); assert.equal(r.state, "blocked"); assert.match(r.text, /R\$ 25 to @bob/); }
   assert.equal(R.sent.length, 1);
-  R.history = null; assert.match((await send(tab())).text, /could not be read/); // breaks if a failed read counts as "not there"
+  R.history = null; assert.match((await send(tab())).text, /couldn't be read/); // breaks if a failed read counts as "not there"
   assert.equal(R.sent.length, 1);
 });
 test("lost connection, and Roblox's history shows it: done, not sent again", async () => {

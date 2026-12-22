@@ -2,7 +2,7 @@
 // Rows on screen are built first, the rest in short slices behind the first paint. Every row stays in the page; views only choose which show.
 import { iDown, iExternal, iGear, iHistory, iSearch } from "../../../ui/icons";
 import * as kit from "./kit";
-import { button, confirm, emptyState, enter, enterAll, glide, h, reorder, rollingNumber, toast } from "./kit";
+import { button, confirm, emptyState, enter, enterAll, failed, glide, h, reorder, rollingNumber, toast } from "./kit";
 import { blockText, childrenOf, pick, type Picked, type Where } from "./pick";
 import { fullPageOnly, groupName, isChanged, order, QUICK, tabOf, tabsOf, TOPICS, type Opt, type Tab, type Value, type Values } from "../model";
 import { createSaves, resetPlan, undoOf, type Patch, type Undo } from "../save";
@@ -88,7 +88,7 @@ export async function mountApp(o: AppOptions): Promise<App> {
       for (const id of Object.keys(u.undo)) rows.get(id)?.drop(); // a half-typed text is part of what is undone
       const back = saves.commit(u.undo, u.expected);
       focus?.focus();
-      if (!await back) toast({ text: "Could not undo. Check the latest settings.", kind: "bad" });
+      if (!await back) toast({ text: "Couldn't undo. Check the latest settings.", kind: "bad" });
     } } });
     openUndo = drop;
   }
@@ -99,14 +99,14 @@ export async function mountApp(o: AppOptions): Promise<App> {
     const saving = saves.commit({ [id]: v });
     if (reset && row) offerUndo(`${row.o.title} reset`, { undo: { [id]: was }, expected: { [id]: v } }, row);
     const ok = await saving;
-    if (!ok) { if (row?.o.type !== "textarea") toast({ text: "Could not save", kind: "bad" }); }
+    if (!ok) { if (row?.o.type !== "textarea") toast({ text: "Couldn't save", kind: "bad" }); }
     else if (inRoblox && !reset && !saves.busy && !openUndo) toast({ text: "Saved", kind: "good", ms: 1400 });
     return ok;
   }
   /** Several at once: a preset, a reset. */
   async function apply(patch: Patch, text: string): Promise<boolean> {
     const u = undoOf(patch, values()), ok = await saves.commit(patch);
-    if (ok) offerUndo(text, u); else toast({ text: "Could not save", kind: "bad" });
+    if (ok) offerUndo(text, u); else toast({ text: "Couldn't save", kind: "bad" });
     return ok;
   }
   async function resetIds(ids: readonly string[], ask: string, what: (n: number) => string): Promise<void> {
@@ -254,7 +254,7 @@ export async function mountApp(o: AppOptions): Promise<App> {
     packs.hidden = now !== "tab" || t?.name !== "Appearance";
     if (!packs.hidden) openThemes().catch(() => toast({ text: "Couldn't load theme packs. Open this tab again to retry.", kind: "bad" }));
     manage.hidden = now !== "manage";
-    if (now === "manage") openManage().catch(() => { if (where() === "manage") manage.replaceChildren(emptyState({ title: "Couldn't load this page", text: "Nothing was changed.", action: button({ label: "Try again", kind: "primary", onPress: draw }).el })); });
+    if (now === "manage") openManage().catch(() => { if (where() === "manage") manage.replaceChildren(failed("Couldn't load this page. Nothing was changed.", null, draw)); });
     for (const id of QUICK) fold(id);
     shortcut(); counts();
     dock.show(now === "manage" ? [] : place.filter((id) => picked.show.has(id)));

@@ -1,6 +1,7 @@
 // The chosen look on every page: colours, bars, menu and cards. looks.ts has the rules, lookPage.feature.ts what only some pages need.
 // The concept, colours and measures: the "Looks" draft (PR #35). Loaded only while a look is chosen.
 import { readKeys, watchKeys, type Feature, type Start } from "../../../core";
+import { viewer } from "../../../core/net";
 import { door } from "../door.shared";
 import { PACK_CSS_KEY as PACK } from "../pack/stored";
 import { lookMode } from "../shapes";
@@ -25,8 +26,7 @@ export const start: Start = (ctx) => {
   void readKeys([PACK]).then((g) => { if (!newer && !ctx.signal.aborted) worn(g[PACK]); }, () => {});
   ctx.undo(() => { door.look = ""; door.wear?.(); }); // Roblox's own light or dark comes back
 
-  const me = document.querySelector<HTMLMetaElement>('meta[name="user-data"]')?.dataset["userid"];
-  const links = new Set<HTMLAnchorElement>(), mine = (p: string) => plain(p).replace(new RegExp(`^/users/(${me ?? 0}/)?profile$`), "/profile"); // the menu says /users/profile
+  const links = new Set<HTMLAnchorElement>(), mine = (p: string) => plain(p).replace(new RegExp(`^/users/(${viewer() ?? 0}/)?profile$`), "/profile"); // the menu says /users/profile
   const here = (a: HTMLAnchorElement) => { if (mine(new URL(a.href).pathname) === mine(location.pathname)) a.setAttribute(HERE, ""); else a.removeAttribute(HERE); };
   ctx.each<HTMLAnchorElement>("#left-navigation-container nav>ul>li:not(:first-child)>a[href]", (a) => {
     links.add(a); here(a);

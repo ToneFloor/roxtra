@@ -1,15 +1,15 @@
 // Fills the ROXTRA card: the Details row and the History row. Loads when the card is almost on screen.
 import { h, report, type Feature, type Start } from "../../core";
 import { mount } from "../../ui";
-import { skeleton, swap } from "../../ui/flow.shared";
+import { failed, skeleton, swap } from "../../ui/flow.shared";
 import { viewer } from "../../core/net";
-import { asker } from "./ask";
+import { asker, statusOf } from "./ask";
 import { CSS } from "./bits";
 import { IDS_CSS } from "./bundleIds";
 import { cells, CELLS, SELL_CSS } from "./cells";
 import { detailsOf } from "./data";
 import { DETAILS_ROW, itemOf, visited } from "./page.shared";
-import { currentPrice } from "./parse.shared";
+import { currentPrice, type ItemDetails } from "./parse.shared";
 import { SINCE_CSS } from "./friendsSince";
 import { itemRow, showRow } from "./card.shared";
 import { changeRecent } from "./recent";
@@ -37,9 +37,14 @@ export const start: Start = async (ctx) => {
   drawHistory();
   ctx.watch(["items.recent"], drawHistory);
 
-  const d = await detailsOf(ask, item).catch((e: unknown) => { if (!ctx.signal.aborted) report(ctx.name, e); return null; });
-  if (ctx.signal.aborted) return;
-  if (!d) return showRow(row, false); // Roblox does not answer: no empty row
+  const load = (): Promise<ItemDetails | null> => detailsOf(ask, item).catch((e: unknown) => {
+    if (ctx.signal.aborted) return null;
+    report(ctx.name, e);
+    if ([400, 404].includes(statusOf(e))) { showRow(row, false); return null; } // not an item Roblox tells about: no empty row
+    return new Promise<ItemDetails | null>((again) => { box.replaceChildren(failed("Couldn't load the details.", e, () => { box.replaceChildren(skeleton("text", { count: 3 })); again(load()); })); });
+  });
+  const d = await load();
+  if (!d || ctx.signal.aborted) return;
   if (me) visited.hear(ctx, () => { if (ctx.get("items.recent")) changeRecent(me, { do: "price", item, price: currentPrice(d) }).catch((e: unknown) => report(ctx.name, e)); });
 
   let drawn = new AbortController();

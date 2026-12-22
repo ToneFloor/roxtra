@@ -1,4 +1,5 @@
-// Buy on a card that Roblox reuses for another item. Breaks if: the button keeps the item before, so a press asks to buy that one.
+// Buy on a card that Roblox reuses for another item. Breaks if: the button keeps the item before, so a press asks to buy that one; a press that
+// began on one item buys the next one; or a card that was off sale never gets a button.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fakePage, load } from "../kit.mjs";
@@ -16,11 +17,17 @@ test("a reused card buys what it shows now, and a press during the change buys n
   globalThis.HTMLElement.prototype.replaceChildren = function (...kids) { this.textContent = ""; this.append(...kids); };
   const life = new AbortController();
   await m.start({ signal: life.signal, hit: null, on() {}, after: () => () => {}, undo() {}, each: (sel, run, o) => m.each(sel.includes(">") ? ".add-to-cart-btn-container" : sel, run, o?.attrs), place: (el, { at }) => { at.append(el); return async () => el.remove(); } });
-  const buy = box.querySelector(".rx-qb-buy"), press = async () => { buy.dispatchEvent(new Event("click")); await page.calm(); };
-  await press(); assert.deepEqual(asked, [1]);
-  link.setAttribute("href", "/catalog/2/y"); price.textContent = "900";
+  const buy = box.querySelector(".rx-qb-buy"), down = () => buy.dispatchEvent(new Event("pointerdown")), press = async () => { buy.dispatchEvent(new Event("click")); await page.calm(); };
+  down(); await press(); assert.deepEqual(asked, [1]);
+  down(); link.setAttribute("href", "/catalog/2/y"); price.textContent = "900"; await page.calm(); // the button already names the new item when the finger comes up
   await press(); assert.deepEqual(asked, [1], "changed under the pointer: asks nothing");
-  await press(); assert.deepEqual(asked, [1, 2]);
+  down(); await press(); assert.deepEqual(asked, [1, 2]);
   link.setAttribute("href", "/catalog/3/z"); price.textContent = "Free"; await page.calm();
   assert.equal(buy.textContent, "Get", "the word follows without a press"); await press(); assert.deepEqual(asked, [1, 2, 3]);
+
+  const cost = page.el("span", { class: "text-robux-tile" }, "Off Sale"), cart = page.el("div", { class: "add-to-cart-btn-container" }), to = page.el("a", { href: "/catalog/4/w" }, page.el("div", { class: "item-card-thumb-container" }, cart));
+  page.body.append(page.el("div", { class: "catalog-item-container" }, to, page.el("div", { class: "item-card-price" }, cost))); await page.calm();
+  assert.equal(cart.querySelector(".rx-qb-buy"), null, "off sale: no button");
+  to.setAttribute("href", "/catalog/5/v"); cost.textContent = "10"; await page.calm();
+  assert.equal(cart.querySelector(".rx-qb-buy")?.textContent, "Buy", "the next item in that card can be bought");
 });

@@ -33,7 +33,8 @@ ul{transition:opacity var(--rx-dur-2) var(--rx-ease)}.v[data-busy] li:not([data-
 .wait{display:flex;align-items:center;gap:var(--rx-s3);min-height:64px;padding:var(--rx-s2)}.wait>:last-child{width:45%}
 .say{display:grid;align-content:center;justify-items:center;gap:var(--rx-s3);flex:1;padding:var(--rx-s4) var(--rx-s5);text-align:center;font-size:16px;line-height:24px}
 .lock{flex:1;display:grid;align-content:center;padding:0 var(--rx-s5)}` });
-const box = root.box;
+const box = root.box, wait = () => h("li", { class: "wait", "aria-hidden": "true" }, skeleton("circle", { width: 48 }), skeleton("text"));
+box.append(h("div", { class: "v" }, h("div", { class: "scroll" }, h("ul", { "aria-label": "Saved accounts", "aria-busy": "true" }, wait(), wait(), wait())))); // until the worker answers
 
 const close = () => parent.postMessage({ rxAcct: 1, close: true }, WWW);
 document.addEventListener("keydown", (e) => {
@@ -80,7 +81,7 @@ const foot = (actions: Action[], col = false) => h("div", { class: `foot${col ? 
 function list(): Drawn {
   const ul = h("ul", { "aria-label": "Saved accounts" }), notes = h("div", { "aria-live": "polite" }), end = h("div"), el = h("div", { class: "v" }, notes, h("div", { class: "scroll" }, ul), end);
   type Line = { li: HTMLElement; hit: HTMLButtonElement; side: HTMLElement; row: Row; face: string };
-  const have = new Map<number, Line>(), wait = h("li", { class: "wait", "aria-hidden": "true" }, skeleton("circle", { width: 48 }), skeleton("text"));
+  const have = new Map<number, Line>(), check = wait();
   function line(row: Row): Line {
     const hit = h("button", { type: "button", class: "row tint", "data-user": row.who.userId }), side = h("span"), li = h("li", null, hit, side), l: Line = { li, hit, side, row, face: "" };
     side.style.display = "contents";
@@ -105,7 +106,7 @@ function list(): Drawn {
     const change = () => {
       for (const [id, l] of have) if (!keep.has(id)) { l.li.remove(); have.delete(id); }
       const kids = all.map((r) => { const l = have.get(r.who.userId) ?? line(r); have.set(r.who.userId, l); fill(l, r, r === v.now ? v.save : null); return l.li; });
-      if (v.checking) kids.unshift(wait); else wait.remove();
+      if (v.checking) kids.unshift(check); else check.remove();
       kids.forEach((k, i) => { if (ul.children[i] !== k) ul.insertBefore(k, ul.children[i] ?? null); });
     };
     if (el.isConnected) void reorder(ul, change); else change();
@@ -182,7 +183,7 @@ const ui = switcher({
   manage() { void openAccounts(); close(); }, sure, show, busy,
 });
 const strange = () => show({ kind: "say", bad: true, text: "Close this window and open it again from the gear menu.", actions: [] });
-const start = (t: string) => { if (token) return; token = t; void ready.then(() => ui.start(), () => show({ kind: "say", bad: true, text: "ROXTRA could not read its settings. Close this window and reload the page.", actions: [] })); };
+const start = (t: string) => { if (token) return; token = t; void ready.then(() => ui.start(), () => show({ kind: "say", bad: true, text: "ROXTRA couldn't read its settings. Close this window and reload the page.", actions: [] })); };
 if (!frameToken({ parent, top, self: window, ancestors: location.ancestorOrigins, listen: (run) => addEventListener("message", run) }, start)) strange();
 else setTimeout(() => { if (!token) strange(); }, 5000);
 // The worker forgot this window: another tab opened one, or this page is gone.

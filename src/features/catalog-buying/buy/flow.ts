@@ -51,7 +51,7 @@ function unclear(ctx: Ctx, viewer: number, p: Payment): Promise<"bought" | "agai
       const r = await (await payments(ctx)).recheck(viewer, p).catch(() => "unreadable" as const);
       look.set({ busy: false });
       if (r === "bought") { end = r; d.close(); return; }
-      void swap(note, r === "no" ? "Roblox says you don't own it. That can still change for a minute or two." : "Could not read it. Look at your transactions.");
+      void swap(note, r === "no" ? "Roblox says you don't own it. That can still change for a minute or two." : "Couldn't read it. Look at your transactions.");
     } });
     const d = openDialog({ title: "Did this go through?", size: "s", closed: true, css: CSS, onClose: () => resolve(end), body: [
       h("p", null, h("b", null, p.name ?? "This item"), p.price === null ? "" : ` for ${p.price ? robux(p.price) : "free"}, sent ${dateTime(p.at)}. Roblox gave no clear answer, so it isn't sent again by itself.`), note],

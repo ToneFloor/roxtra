@@ -4,7 +4,7 @@ import { h, type Feature, type Start } from "../../../core";
 import { read, viewer } from "../../../core/net";
 import { send } from "../../../core/messages";
 import { mask, mount, real } from "../../../ui";
-import { PLAYTIME_SPOT } from "../../games/public";
+import { gameMeta, PLAYTIME_SPOT } from "../../games/public";
 import { openPlaytime } from "./messages";
 import { formatHours, WEEKLY_SCREENTIME_URL, weeklyMinutesFor } from "./model";
 
@@ -15,7 +15,7 @@ button:hover{color:var(--rx-text-strong)}i{width:6px;height:6px;border-radius:50
 export const start: Start = async (ctx) => {
   const uid = viewer(), place = ctx.page.id;
   if (!uid || !place) return;
-  const universe = (await ctx.find("#game-detail-meta-data"))?.getAttribute("data-universe-id") ?? null;
+  const universe = (await ctx.find(gameMeta(place)))?.getAttribute("data-universe-id") ?? null;
   const weekly = universe === null ? null : await read(ctx, WEEKLY_SCREENTIME_URL, { private: true, maxAge: 600_000, retry: false, parse: (v) => weeklyMinutesFor(v, universe) }).catch(() => null);
   if (ctx.signal.aborted) return;
   const recorded = () => import("./local").then((m) => m.local(uid, universe, place)).catch(() => null);

@@ -461,8 +461,8 @@ try {
   viewer = { id: 77 };
   await press(agree("Decline 2"));
   result = (re) => soon(() => win.innerText({ timeout: 500 }), (t) => re.test(t), 15000);
-  no = await result(/Could not confirm that you are still logged in/);
-  check("viewer changed between review and confirmation: no decline, and it says why", /Could not confirm that you are still logged in to the same account/.test(no) && /2 trades not touched/.test(no) && declines.length === 0 && declineAttempts.length === 0, no);
+  no = await result(/Couldn't confirm that you are still logged in/);
+  check("viewer changed between review and confirmation: no decline, and it says why", /Couldn't confirm that you are still logged in to the same account/.test(no) && /2 trades not touched/.test(no) && declines.length === 0 && declineAttempts.length === 0, no);
   viewer = me; await closeWin("Close");
   await press(flagged); await agree("Decline 2").waitFor();
   // Low (security report 2026-12-19): a script in the page clicking the confirm sends nothing. Waits until the button is awake, so it is the click that is refused.

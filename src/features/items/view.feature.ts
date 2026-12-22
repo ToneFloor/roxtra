@@ -1,7 +1,7 @@
 // 3D on the item's picture: worn by your own avatar, or by itself. Only a preview: nothing about your avatar changes. The viewer is the avatar area's.
 // The 2D picture stays until the first 3D frame is drawn, and the 3D view lies exactly on it, so nothing on the page moves.
 import { h, report, type Feature, type Start } from "../../core";
-import { button, enter, exit, mount } from "../../ui";
+import { button, enter, exit, mount, isStill } from "../../ui";
 import { progress, segments } from "../../ui/flow.shared";
 import { openTester } from "../catalog-buying/public";
 import { asAvatar3dError, loadViewer, plainNote, playEmote, type ViewerHandle } from "../avatar/public";
@@ -86,7 +86,7 @@ export const start: Start = async (ctx) => {
       which.el.hidden = k.is === "emote"; paintTest();
       if (k.is === "emote") {
         const e = h("div", { class: "emote" }); box.append(e);
-        if (!await playEmote(e, item!.id, signal)) return fail("This emote has no preview.", false);
+        if (!await playEmote(e, item!.id, signal, isStill())) return fail("This emote has no preview.", false);
         if (live()) line.textContent = "Emotes play on a stand-in body.";
         return;
       }

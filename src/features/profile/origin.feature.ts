@@ -3,7 +3,7 @@
 import { h, type Feature, type Start } from "../../core";
 import { batch, whoIs } from "../../core/net";
 import { enter, mask, pageCss } from "../../ui";
-import { CARD, cardId, isBanned, onFriends, ownPage, putLast } from "../home-friends/public";
+import { CARD, cardId, isBanned, onFriends, owner, putLast } from "../home-friends/public";
 import { manyInsights } from "./insights.shared";
 
 export const feature: Feature = { on: "profile.friendedFrom", pages: ["friends"], when: { near: CARD } };
@@ -19,7 +19,7 @@ const origin = /* @__PURE__ */ batch<number, string>({ max: 100, maxAge: 600_000
 } });
 
 export const start: Start = async (ctx) => {
-  if (!ownPage() || !await whoIs(ctx)) return;
+  if (!await owner(ctx)) return;
   pageCss(".rx-origin{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--rx-text-muted);font:400 12px/16px var(--rx-font)}");
   ctx.each<HTMLElement>(CARD, (li) => {
     const uid = cardId(li);

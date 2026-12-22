@@ -55,7 +55,7 @@ const icons = new Map<string, string | null>(), asked = new Set<string>(); // ea
 
 // ── the parts that stay ──
 const who = h("div", { class: "who" });
-const track = toggle({ label: "Record what I play", checked: false, onChange: (on) => saveSettings({ "playtime.track": on }).catch((e) => { toast({ text: "Could not save the setting. Nothing was changed.", kind: "bad" }); throw e; }) });
+const track = toggle({ label: "Record what I play", checked: false, onChange: (on) => saveSettings({ "playtime.track": on }).catch((e) => { toast({ text: "Couldn't save the setting. Nothing was changed.", kind: "bad" }); throw e; }) });
 track.el.id = "pt-toggle";
 const stateTitle = h("b"), stateText = h("div", { class: "muted small", role: "status" });
 const STATS = [["Today", 1], ["7 days", 7], ["30 days", 30], ["1 year", 365]] as const;
@@ -73,7 +73,7 @@ const lists = tabs({ label: "Games", value: "top", tabs: [{ value: "top", label:
 // ── drawing: numbers and rows in place ──
 const nameOf = (u: string): string => u === OTHER ? "Other games" : u === UNKNOWN ? "Unknown game" : names[u]?.n ?? `Game ${u}`;
 type Row = { el: HTMLElement; draw(): void };
-const topRows = new Map<string, Row & { minutes: number; max: number }>(), recentRows = new Map<string, Row>();
+const topRows = new Map<string, Row & { minutes: number; max: number }>(), recentRows = new Map<string, Row & { minutes: number }>();
 const link = (u: string, rp: number) => rp ? h("a", { href: `https://www.roblox.com/games/${rp}`, target: "_blank", rel: "noreferrer" }, nameOf(u)) : h("b", null, nameOf(u));
 /** Rows by key: kept ones only change, new ones enter, the order glides. */
 function rows<T, R extends Row>(list: HTMLElement, have: Map<string, R>, items: readonly T[], key: (t: T) => string, make: (t: T) => R, change?: (r: R, t: T) => void): void {
@@ -99,11 +99,11 @@ function drawTop(): void {
 const sessions = () => kept.recent.slice(-SESSIONS).reverse();
 function drawRecent(): void {
   const list = sessions(), key = (s: Session) => `${s.u}:${s.s}`;
-  const time = new Map(list.map((s) => [key(s), s.n]));
   rows(recent, recentRows, list, key, (s) => {
     const title = h("span"), long = h("b", { class: "num" });
-    return { el: h("li", { class: "pt-rec" }, title, h("span", { class: "muted small num" }, dateTime(s.s)), long), draw() { title.replaceChildren(link(s.u, s.rp || names[s.u]?.rp || 0)); long.textContent = formatDuration(time.get(key(s)) ?? s.n); } };
-  });
+    const row = { minutes: 0, el: h("li", { class: "pt-rec" }, title, h("span", { class: "muted small num" }, dateTime(s.s)), long), draw() { title.replaceChildren(link(s.u, s.rp || names[s.u]?.rp || 0)); long.textContent = formatDuration(row.minutes); } };
+    return row;
+  }, (r, s) => { r.minutes = s.n; }); // the one you play now grows
   if (!list.length !== !!recentNone.firstChild) recentNone.replaceChildren(...(list.length ? [] : [emptyState({ icon: iClock, title: "No sessions in the last 7 days" })]));
   if (recent.isConnected) void lookup(list.map((s) => s.u));
 }
@@ -204,7 +204,7 @@ async function remove(): Promise<void> {
   const uid = viewing;
   if (uid === null) return;
   if (!await confirm({ title: "Delete playtime?", confirm: "Delete", danger: true, body: h("p", null, "All recorded playtime of ", hides("ownName") ? "this account" : mask(h("span", null, personLabel(uid, people)), "ownName"), " on this computer. Other accounts are not touched. This can't be undone.") })) return;
-  try { await deletePlaytime(uid); toast({ text: "Deleted", kind: "good" }); } catch { toast({ text: "Could not delete it. Your playtime is still here.", kind: "bad" }); }
+  try { await deletePlaytime(uid); toast({ text: "Deleted", kind: "good" }); } catch { toast({ text: "Couldn't delete it. Your playtime is still here.", kind: "bad" }); }
   await load();
 }
 
@@ -234,4 +234,4 @@ async function start(): Promise<void> {
   let looked = Date.now();
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Date.now() - looked > 60_000) { looked = Date.now(); void loadPeople().then(load); } });
 }
-void start().catch(() => { root.box.append(emptyState({ icon: iClock, title: "The Playtime page could not start", text: "Reload the page to try again." })); });
+void start().catch(() => { root.box.append(emptyState({ icon: iClock, title: "The Playtime page couldn't start", text: "Reload the page to try again." })); });

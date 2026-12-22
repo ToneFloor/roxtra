@@ -50,7 +50,7 @@ assert.deepEqual(Object.keys(b[0]), ["conversation_ids"], "body shape Roblox's c
 
 const conv = (id, n = 1) => ({ id, unread_message_count: n });
 test("an answer that is no chat list is an error, never 'nothing unread'", async () => {
-  await assert.rejects(m.findUnread(async () => ({ error: "x" }), 3), /could not be read/);
+  await assert.rejects(m.findUnread(async () => ({ error: "x" }), 3), /couldn't be read/);
   await assert.rejects(m.findUnread(async () => null, null));
 });
 test("the page limit is reported", async () => {
@@ -66,7 +66,7 @@ test("a failure after some batches reports the true number", async () => {
   const r = await run({ failAt: 3 });
   assert.deepEqual([r.done, r.total, r.end, r.sent], [40, 60, "refused", 3]);
   assert.equal(m.markedText(r, true), "40 of 60 marked");
-  assert.equal(m.markedText(await run({ failAt: 1 }), true), "Could not mark");
+  assert.equal(m.markedText(await run({ failAt: 1 }), true), "Couldn't mark");
 });
 test("Stop is asked before every request, also the first", async () => {
   const r = await run({ stopAfter: 1 });

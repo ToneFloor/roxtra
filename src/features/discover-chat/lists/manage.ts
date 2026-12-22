@@ -25,16 +25,16 @@ const CSS = `
 .row a{display:block;color:var(--rx-text-strong);font-weight:600;text-decoration:none}.row a:hover{text-decoration:underline}
 @media (max-width:640px){.pl{grid-template-columns:minmax(0,1fr);height:auto}.pl .lists{display:flex;overflow:auto}.pl .lists>button{width:auto}}`;
 const many = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
-const say = (e: unknown): string => e instanceof Error ? e.message : "Could not save.";
+const say = (e: unknown): string => e instanceof Error ? e.message : "Couldn't save.";
 const bad = (e: unknown) => void toast({ text: say(e), kind: "bad" });
 /** Up to here every row is drawn, so it can be dragged. Longer lists draw what is in view and move by menu. */
 const DRAG = 200;
 
 let open: { show(id?: string): void } | null = null;
 export async function openPlaylists(ctx: Ctx): Promise<void> {
-  if (open) { open.show(); return; }
   let state = await playlists(), at = state.lists[0]!.id;
   if (ctx.signal.aborted) return;
+  if (open) { open.show(); return; } // asked after the wait: two quick presses open one window
   const end = new AbortController(), signal = AbortSignal.any([ctx.signal, end.signal]);
   const nav = h("div", { class: "lists", role: "group", "aria-label": "Playlists" }), right = h("div");
   const now = () => state.lists.find((l) => l.id === at) ?? state.lists[0]!;
@@ -51,7 +51,7 @@ export async function openPlaylists(ctx: Ctx): Promise<void> {
       return b.el;
     }));
   });
-  const make = textField({ label: "New playlist", hideLabel: true, placeholder: "New playlist", maxLength: MAX_NAME, onInput: () => make.set({ error: null }), onSubmit: (v) => create(v) });
+  const make = textField({ label: "New playlist", hideLabel: true, placeholder: "Name", maxLength: MAX_NAME, onInput: () => make.set({ error: null }), onSubmit: (v) => create(v) });
   const create = (name: string) => { const id = `p${crypto.randomUUID()}`; changeLists({ type: "create", name, id }).then((s) => { make.set({ value: "", error: null }); at = id; draw(s, true); }, (e) => make.set({ error: say(e) })); };
 
   // ── right ──

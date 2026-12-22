@@ -78,7 +78,7 @@ export function openCompletion(ctx: Ctx, uid: number): void {
 
   function result({ data, missed }: Scan): HTMLElement {
     const n = [0, 1, 2].map(() => rollingNumber(0, whole)), part = h("b", { class: "num", style: "text-align:start" });
-    const line = [missed ? "Some of it could not be read, so this is incomplete and was not saved. " : "", data.badges >= MAX_OWNED ? `Only the newest ${whole(MAX_OWNED)} badges are counted. ` : "", `Read ${ago(data.t)}.`].join("");
+    const line = [missed ? "Some of it couldn't be read, so this is incomplete and was not saved. " : "", data.badges >= MAX_OWNED ? `Only the newest ${whole(MAX_OWNED)} badges are counted. ` : "", `Read ${ago(data.t)}.`].join("");
     const row = (g: Game) => {
       const f = figure(g, mode), full = f.total !== null && f.owned >= f.total;
       const el = h("button", { type: "button", class: "g", "data-place": g.placeId }, pic(view, "games/icons", g.universeId, 40, "50x50"),

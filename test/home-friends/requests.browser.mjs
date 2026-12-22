@@ -26,7 +26,7 @@ try {
   });
 
   await step("names in the panel", async () => {
-    await page.getByRole("button", { name: "Filter" }).click();
+    await page.getByRole("button", { name: "All requests" }).click();
     names = () => page.locator(".who a").allTextContents(), has = async (want) => { for (let i = 0; i < 40 && (await names()).join() !== want; i++) await page.waitForTimeout(100); assert.equal((await names()).join(), want); };
     await page.locator(".who a").first().waitFor(); assert.equal((await names()).some((n) => /^User \d/.test(n)), false, "no number stands in for a name that is on its way");
     await page.locator(".who a").nth(3).waitFor(); await whole(page.locator(".who a").nth(3));

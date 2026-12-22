@@ -31,10 +31,12 @@ export const start: Start = async (ctx) => {
   const root = mount(host, { signal: ctx.signal, css: `.bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--rx-s2);min-height:32px}.bar>[role=status]{margin-left:var(--rx-s1)}.bar>i{flex:1}` });
   const note = h("span", { class: "muted small", role: "status" });
   const say = (e: unknown) => { note.textContent = e instanceof Error ? e.message : "That did not work."; };
+  /** Shows that the press counted while the part it needs still loads. */
+  const wait = <T>(b: ReturnType<typeof button>, part: Promise<T>, use: (t: T) => void) => { b.set({ busy: true }); void part.finally(() => b.set({ busy: false })).then(use, say); };
   const sort = select<By>({ label: "Sort", hideLabel: true, size: "s", value: "default-desc", choices: SORTS.map(([value, label]) => ({ value, label })), onChange: (v) => { const [by, dir] = v.split("-") as [Sort, Dir]; setView({ sort: by, dir }); } });
-  const filter = button({ label: "Filter", icon: iFilter, size: "s", onPress: () => void tools.get().then((t) => t.filter(filter.el), say) });
-  const saved = button({ label: "Playlists", size: "s", onPress: () => void lists.get().then((l) => l.playlists(), say) });
-  const hide = button({ label: "Hidden", size: "s", onPress: () => void lists.get().then((l) => l.hidden(hide.el), say) });
+  const filter = button({ label: "Filter", icon: iFilter, size: "s", onPress: () => wait(filter, tools.get(), (t) => t.filter(filter.el)) });
+  const saved = button({ label: "Playlists", size: "s", onPress: () => wait(saved, lists.get(), (l) => l.playlists()) });
+  const hide = button({ label: "Hidden", size: "s", onPress: () => wait(hide, lists.get(), (l) => l.hidden(hide.el)) });
   const draw = () => {
     const { sort: by, dir, filter: f } = getView(), set = [f.q.trim(), f.minPlayers, f.minRating].filter(Boolean).length, n = hiddenCount(), s = status();
     sort.set({ value: `${by}-${dir}` as By }); filter.set({ label: set ? `Filter (${set})` : "Filter", pressed: set ? true : null });

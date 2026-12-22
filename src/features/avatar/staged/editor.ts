@@ -88,7 +88,7 @@ export async function open(ctx: Ctx): Promise<boolean> {
       if (item) { s.toggle(item); return; }
       // Roblox's own way for what can't be worn like this (an emote, a bundle part)
       if (t.isConnected) { through = true; try { t.click(); } finally { through = false; } later(); }
-    }, () => say("That item could not be looked up. Try again.", "bad"));
+    }, () => say("That item couldn't be looked up. Try again.", "bad"));
   }, { capture: true });
 
   // ── the avatar changed without us: an outfit card, the Body tab, another tab ──

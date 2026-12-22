@@ -7,12 +7,13 @@ export type Lookup = (file: string, name: string) => unknown;
 type Factory = (use: Lookup) => Exports;
 export const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
-export function createLoader(core: Exports, fetchFile: (file: string) => Promise<{ default?: Factory }>) {
+export function createLoader(core: Exports, fetchFile: (file: string, again?: number) => Promise<{ default?: Factory }>) {
   const files = new Map<string, Promise<void>>(), packs = new Map<string, Promise<unknown>>(), soon = new Map<string, string>(), ready = new Map<string, Exports>([["core", core]]), made = new Map<string, Factory>();
+  let tries = 0;
   const get = (file: string): Promise<void> => {
     let p = files.get(file);
     if (!p) {
-      p = fetchFile(file).catch(() => wait(500).then(() => fetchFile(file))).then((m) => { made.set(file, m.default!); });
+      p = fetchFile(file).catch(() => wait(500).then(() => fetchFile(file, ++tries))).then((m) => { made.set(file, m.default!); });
       p.catch(() => files.delete(file)); // the next try may work
       files.set(file, p);
     }

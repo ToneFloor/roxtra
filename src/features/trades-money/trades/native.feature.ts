@@ -6,7 +6,7 @@ import { enter, pageCss } from "../../../ui";
 import { sameTrades, type Both } from "./opened.shared";
 import { appOf, chipPlace, MARK, openedTrade, ROW, rowCount, rowsIn, rowText, tabsIn, under, type ListRow, type PageSide } from "./page.shared";
 import {
-  arrow, brief, chipLabel, detail, isAbort, isKnown, itemInfo, itemLink, itemTitle, listing, matchRows, more, myId, onTrades, outcome, partnerNames, price, result, sidesOf, sideSum, signed, tabOfStatus, values, verdict, waitAfter, who,
+  arrow, brief, chipLabel, detail, isAbort, isKnown, itemInfo, itemLink, itemTitle, listing, matchRows, more, myId, onTrades, outcome, partnerNames, price, result, sidesOf, sideSum, signed, tabOfStatus, tabType, values, verdict, waitAfter, who,
   type ItemInfo, type Outcome, type Side, type Trade, type TradeDetail, type TradeList,
 } from "./store.shared";
 
@@ -27,7 +27,8 @@ export const start: Start = async (ctx) => {
   await who(ctx);
   pageCss(CSS);
   const queue = reader(ctx), host = h("div", { [MARK]: "res", style: "clear:both;margin:12px 0;min-height:120px" }), shown = new Map<Element, { trade: Trade; row: ListRow }>();
-  let planned = false, listed: TradeList | null = null;
+  const again = new Set<TradeList>(), counts = new Map<TradeList, number>();
+  let planned = false, listed: TradeList | null = null, askedAt = 0;
   const plan = () => { if (planned) return; planned = true; ctx.after(60, () => { planned = false; draw(); }); };
 
   function draw(): void {
@@ -63,12 +64,24 @@ export const start: Start = async (ctx) => {
     if (!(spot.where === "last" ? host.parentElement === spot.at : host.previousElementSibling === spot.at)) { if (spot.where === "last") spot.at.append(host); else spot.at.after(host); }
     result.draw?.(host);
   }
+  const unmark = (el: Element) => { shown.delete(el); el.removeAttribute(ROW); el.querySelector(`[${MARK}=chip]`)?.remove(); queue.forget(el); };
+  /** Roblox read this list again, so ours may be old: no chip until we did too. */
+  function reread(type: TradeList): void {
+    again.add(type); counts.delete(type); listing(type).error = ""; askedAt = Date.now();
+    for (const el of [...shown.keys()]) unmark(el);
+    plan();
+  }
   /** Which list Roblox shows is in its tabs, else in the rows' own words, else it is the one whose names fit. */
   async function paintList(app: Element, open: TradeList | null): Promise<void> {
     const order: TradeList[] = open ? [open] : listed ? [listed] : ["Completed", "Inbound", "Outbound", "Inactive"];
     for (const type of order) {
       const l = listing(type);
-      if (!l.started) { if (l.error) return; await more(ctx, type); }
+      if (!l.started || again.has(type)) {
+        if (l.error || l.busy) return; // failed: the next press on a tab asks again
+        await more(ctx, type, l.started);
+        if (l.error) return;
+        again.delete(type);
+      }
       const bar = tabsIn(document.querySelector("#content") ?? document);
       if (ctx.signal.aborted || !bar || (open && bar.open !== open)) return;
       const rows = rowsIn(app, partnerNames(l.rows), bar, openedTrade(app)), found = matchRows(rows.map((r) => rowText(r.el)), l.rows);
@@ -78,16 +91,19 @@ export const start: Start = async (ctx) => {
         if (says.length ? says.some((x) => x !== type) : found.size < rows.length / 2) continue;
       }
       listed = open ? null : type;
+      const count = rowCount(rows), was = counts.get(type) ?? count;
+      // rows went, or came while we have the whole list: it changed on Roblox. Not in a row, for a page that takes rows out while it scrolls
+      if (count < was || (count > was && count > l.rows.length && !l.cursor)) { if (Date.now() - askedAt > 10_000) return reread(type); } else counts.set(type, count);
       const now = new Set(rows.map((r) => r.el));
-      for (const el of shown.keys()) if (!now.has(el as HTMLElement)) { shown.delete(el); el.removeAttribute(ROW); queue.forget(el); }
+      for (const el of shown.keys()) if (!now.has(el as HTMLElement)) unmark(el);
       rows.forEach((row, i) => {
         const trade = l.rows.find((t) => t.id === found.get(i));
-        if (!trade) { shown.delete(row.el); row.el.removeAttribute(ROW); row.el.querySelector(`[${MARK}=chip]`)?.remove(); return; }
+        if (!trade) return unmark(row.el);
         if (shown.get(row.el)?.trade !== trade) { shown.set(row.el, { trade, row }); row.el.setAttribute(ROW, String(trade.id)); queue.want(row.el, trade); }
       });
       paintChips();
       // Roblox shows more rows than we read: get the next page, at most 4 for a page nobody scrolls
-      if (l.cursor && !l.error && rowCount(rows) > l.rows.length && l.rows.length < 100) void more(ctx, type);
+      if (l.cursor && !l.error && count > l.rows.length && l.rows.length < 100) void more(ctx, type);
       return;
     }
   }
@@ -104,7 +120,11 @@ export const start: Start = async (ctx) => {
   }
 
   ctx.each("#content a[href*='/catalog/'],#content a[href*='/users/'],#content img", () => { plan(); return plan; }, { attrs: ["href", "src"] });
-  ctx.on(document, "click", () => { plan(); ctx.after(500, plan); }, { capture: true, passive: true });
+  ctx.on(document, "click", (e) => {
+    const to = e.target, tab = to instanceof Element && tabsIn(document.querySelector("#content") ?? document)?.els.find((t) => t.contains(to)), type = tab && tabType(tab.textContent ?? "");
+    if (type) reread(type);
+    plan(); ctx.after(500, plan);
+  }, { capture: true, passive: true });
   ctx.watch(["trades.level", "trades.fairBand", "trades.valueBasis", "trades.showSerials", "trades.robuxAfterTax", "trades.check", "trades.risk", "limiteds.usd"], plan);
   onTrades(ctx, plan);
   ctx.undo(() => { for (const el of document.querySelectorAll(`[${MARK}]`)) el.remove(); for (const el of shown.keys()) el.removeAttribute(ROW); });

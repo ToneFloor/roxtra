@@ -7,7 +7,8 @@ import { createRuntime, doc } from "./runtime";
 import { isChanged, settingsReady } from "./settings/store";
 import type { Row } from "./types";
 
-const loader = createLoader(core, (file) => import(chrome.runtime.getURL(`f/${file.replace("/", "-")}.js`)));
+// `again`: a browser may remember an address that failed
+const loader = createLoader(core, (file, again) => import(chrome.runtime.getURL(`f/${file.replace("/", "-")}.js${again ? "?" + again : ""}`)));
 // Early scripts run right after this one in the same private world and use the same core. Page scripts can't see it.
 Object.defineProperty(globalThis, "__rx", { value: loader.use });
 
@@ -34,10 +35,12 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
 
 // ROXTRA was updated or restarted under this page: this copy can load and ask nothing any more. The next look at the page loads it again,
 // unless that would throw away something typed, or end a bulk run (alone.ts).
-let typed: Partial<HTMLInputElement> | null = null;
-doc("input", (e) => { typed = e.target as HTMLInputElement; });
+const typed = new Set<Partial<HTMLInputElement>>();
+doc("input", (e) => { typed.add(e.composedPath()[0] as HTMLInputElement); });
+const writing = () => [...typed].some((e) => e.isConnected && !/^(check|ra|col|sel)/.test(e.type ?? "") && (e.value ?? e.textContent)); // not a tick, a slider or a choice
 const renew = async () => {
-  if (chrome.runtime?.id || document.hidden || page().name === "create" || (typed?.isConnected && (typed.value ?? typed.textContent))) return;
-  if (!(await navigator.locks.query()).held?.some((l) => l.name?.startsWith("roxtra-"))) location.reload();
+  if (chrome.runtime?.id || document.hidden || page().name === "create" || writing()) return;
+  const { held } = await navigator.locks.query();
+  if (!writing() && !held?.some((l) => l.name?.startsWith("roxtra-"))) location.reload();
 };
 doc("visibilitychange", renew); addEventListener("focus", renew);

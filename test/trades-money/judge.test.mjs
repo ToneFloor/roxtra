@@ -34,7 +34,7 @@ test("rules about value stay silent while Rolimons values are missing (breaks if
 test("Robux nobody can read: no value rule fires, and no 'wants more Robux' either", () => {
   const t = trade(null), all = normalizeRules({ maxLossPct: 1, minGainPct: 50, minRap: 0, maxRobuxDemanded: 0 });
   assert.equal(evaluateTrade(t, 10, all).decline, false);
-  t.offers[0].robux = null; assert.match(evaluateTrade(t, 10, all).notes.join(), /could not be read/);
+  t.offers[0].robux = null; assert.match(evaluateTrade(t, 10, all).notes.join(), /couldn't be read/);
 });
 test("saved rules of 0.8.0 come back the same", () => {
   const saved = { rules: { ...normalizeRules({ maxLossPct: 10, whitelist: "Bob,5", autoCancelOutbound: true }) }, audit: [{ at: "x", tradeId: 1, userId: 2, userName: "n", mode: "live", outcome: "declined", reasons: ["r"] }], evaluated: [1, 2] };
@@ -46,4 +46,8 @@ test("a chip lands on its own row (breaks if a name matches inside another word)
   assert.deepEqual([...matchRows(["Alice Completed", "Ted Completed"], [{ id: 7, user: { name: "ted" } }])], [[1, 7]]);
   assert.deepEqual([...matchRows(["Bob_2 Open"], [{ id: 1, user: { name: "bob" } }])], [], "no row is better than the wrong row");
   assert.deepEqual([...matchRows(["@Bob12/19/26"], [{ id: 1, user: { name: "bob" } }])], [], "glued text is unsure");
+  const bob = (id) => ({ id, user: { name: "bob" } }), ann = { id: 9, user: { name: "ann" } };
+  assert.deepEqual([...matchRows(["Bob Dec 1", "Ann Dec 1", "Bob Dec 2"], [bob(2), ann, bob(1)])], [[0, 2], [1, 9], [2, 1]], "same count: page order");
+  assert.deepEqual([...matchRows(["Bob new", "Bob old", "Ann"], [bob(1), ann])], [[2, 9]], "a trade we have not read: neither Bob row gets the other's result");
+  assert.deepEqual([...matchRows(["Bob"], [bob(2), bob(1)])], [], "a trade that is gone from the page");
 });
