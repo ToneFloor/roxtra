@@ -30,7 +30,7 @@ function safe(href: string): string | null {
 }
 
 /** Filled in by parts that may load later. */
-export const later: { tooltip?: (...a: [...Parameters<Tooltip>, e?: Event]) => void } = {};
+export const later: { tooltip?: (anchor: HTMLElement, text: Parameters<Tooltip>[1], e?: Event) => void } = {};
 
 function make(o: ButtonOptions, square: boolean): Handle<ButtonState> {
   use(CSS);

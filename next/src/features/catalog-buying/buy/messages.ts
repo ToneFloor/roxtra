@@ -6,7 +6,7 @@ type Rec = Record<string, unknown>;
 const rec = (v: unknown): Rec | null => (v && typeof v === "object" && !Array.isArray(v) ? v as Rec : null);
 const uid = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0;
 const key = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v);
-const KINDS: readonly PageKind[] = ["buy", "buy_resale", "ps_renew", "ps_create"];
+const KINDS: readonly PageKind[] = ["buy", "buy_resale", "ps_renew", "ps_create", "transfer"];
 const IDS = new Set(["name", "item", "product", "instance", "place", "universe", "server"]);
 
 type Thing = Omit<Spend, "since">;

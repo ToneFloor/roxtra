@@ -2,6 +2,8 @@
 import { assetIdOf, normName, sideOfHeading, tabType, wholeNumber, type TradeList } from "./reading";
 
 export const MARK = "data-rx-tn";
+/** On a row of Roblox's list: which trade it is. hover.feature.ts starts from it. */
+export const ROW = "data-rx-trade";
 const OURS = `[${MARK}],#rx-trades`;
 type SideName = "give" | "get";
 const ownText = (el: Element) => [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").trim();
