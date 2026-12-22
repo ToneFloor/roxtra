@@ -29,7 +29,7 @@ try {
   const box = searchBox(page), shut = async () => { await page.keyboard.press("Escape"); await box.gone().catch(() => {}); }; // it fades out: wait for that before the next look
   const clip = async (want) => { let t = ""; await until("the copied text", async () => (t = await page.evaluate(() => navigator.clipboard.readText())) === want, 2000).catch(() => {}); return t; };
   await page.addInitScript(() => document.addEventListener("DOMContentLoaded", () => { const m = document.createElement("meta"); m.setAttribute("name", "user-data"); m.dataset.userid = "10"; document.head.append(m); }));
-  page.on("pageerror", (e) => errs.push(e.message));
+  page.on("pageerror", (e) => { if (!/^Response from https:\/\/apis\.roblox\.com\/rotating-client-service\//.test(e.message)) errs.push(e.message); }); // that one is Roblox's own page being told "too many" by Roblox
   page.on("request", (r) => {
     const s = SRC(r.url()); if (s) { const e = { s, t: Date.now(), m: r.method(), u: r.url(), end: 0, failed: false }; reqs.push(e); byRequest.set(r, e); }
     if (/roblox\.com/.test(r.url()) && !["GET", "POST", "OPTIONS", "HEAD"].includes(r.method())) writes.push(r.method() + " " + r.url());
@@ -59,6 +59,9 @@ try {
 
   // ── idle cost ───────────────────────────────────────────────────────────────
   await page.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" });
+  await page.waitForSelector(".navbar-search", { timeout: 15000 }); await page.waitForTimeout(1500);
+  check("our second magnifier is off by default", await page.locator("#rx-ps-btn").count() === 0);
+  await setSettings({ "search.button": true });
   await page.waitForSelector("#rx-ps-btn", { timeout: 15000 });
   await page.waitForTimeout(1200);
   check("header button mounted, right of Roblox's search box", await page.evaluate(() => document.querySelector("#rx-ps-btn")?.previousElementSibling?.classList.contains("navbar-search") === true));
@@ -96,14 +99,14 @@ try {
   await box.open();
   from = reqs.length;
   await page.keyboard.type("builderman", { delay: 35 });
-  await waitRows(() => ["Users", "Experiences", "Marketplace", "Communities"].every((g) => [...__qa("#rx-ps-list .rx-ps-hd span")].some((e) => e.textContent === g)), 45000);
+  await waitRows(() => ["Users", "Games", "Marketplace", "Communities"].every((g) => [...__qa("#rx-ps-list .rx-ps-hd span")].some((e) => e.textContent === g)), 45000);
   await page.waitForTimeout(1500); // thumbnails
   c = countSince(from);
   check("typing fast sent each source exactly once (debounced)", c.exact === 1 && c.users === 1 && c.games === 1 && c.items === 1 && c.groups === 1, JSON.stringify(c));
   check("the exact lookup is the only POST", reqs.slice(from).filter((r) => r.m === "POST" && !lost(r)).length === 1 && reqs.slice(from).every((r) => r.m !== "POST" || r.s === "exact"));
   r = await rows(), hd = await headers();
   check("exact user is the first row of the first group (Users)", hd[0] === "Users" && /^builderman/i.test(r[0].t) && /exact match/.test(r[0].s), JSON.stringify(r[0]));
-  check("results grouped: users, experiences, marketplace, communities all present", ["Users", "Experiences", "Marketplace", "Communities"].every((x) => hd.includes(x)), hd.join("|"));
+  check("results grouped: users, experiences, marketplace, communities all present", ["Users", "Games", "Marketplace", "Communities"].every((x) => hd.includes(x)), hd.join("|"));
   check("first row selected, aria-activedescendant points at it", r[0].sel === "true" && await page.getAttribute(".rx-ps-in", "aria-activedescendant") === r[0].id);
   check("item rows carry creator and price text", r.some((x) => /R\$|Free|Off sale|Limited/.test(x.s)));
   check("thumbnails painted", r.filter((x) => x.img).length >= 3, `${r.filter((x) => x.img).length}/${r.length}`);
@@ -127,8 +130,8 @@ try {
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Alt+C");
   check("Alt+C copies the user id", (await clip("156")) === "156");
-  await until("the copy is announced", async () => /Copied id/.test(await page.textContent(".rx-ps-status")), 2000).catch(() => {});
-  check("copy confirmation announced", /Copied id/.test(await page.textContent(".rx-ps-status")));
+  await until("the copy is announced", async () => /Copied ID/.test(await page.textContent(".rx-ps-status")), 2000).catch(() => {});
+  check("copy confirmation announced", /Copied ID/.test(await page.textContent(".rx-ps-status")));
   await page.keyboard.press("Alt+L");
   check("Alt+L copies the full link", (await clip("https://www.roblox.com/users/156/profile")) === "https://www.roblox.com/users/156/profile");
 
@@ -163,22 +166,26 @@ try {
   });
   // each of these three stands on its own: its own text in the open window
   const ready = async () => { if (!/\/charts/.test(page.url())) await page.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" }); if (!await box.count()) { await page.waitForSelector("#rx-ps-btn", { timeout: 15000 }); await box.open(); } await page.fill(".rx-ps-in", ""); await page.focus(".rx-ps-in"); };
+  // Roblox itself may say "too many" (429, often on shared build machines): then do what the window tells the user, wait and type again
+  const ask = async (text, fn) => { for (let n = 1; ; n++) {
+    await ready(); from = reqs.length; await page.keyboard.type(text, { delay: 30 });
+    const limited = await Promise.race([found(fn, 40000).then(() => false), waitRows(() => /rate-limiting/.test(__q(".rx-ps-status")?.textContent ?? ""), 40000).then(() => true, () => new Promise(() => {}))]);
+    if (!limited) return;
+    if (n === 4) throw new Error("Roblox kept answering 429: " + said.slice(-6).join(", "));
+    console.log(`    Roblox answered 429 to ${text}; waiting 20 s`); await page.waitForTimeout(20000);
+  } };
   await part("experiences", async () => {
-  await ready();
-  from = reqs.length;
-  await page.keyboard.type("#adopt me", { delay: 30 });
-  await found(() => /Experiences/.test(__q("#rx-ps-list")?.textContent ?? "") && __qa("#rx-ps-list [role=option]").length >= 3, 40000);
+  await ask("#adopt me", () => /Games/.test(__q("#rx-ps-list")?.textContent ?? "") && __qa("#rx-ps-list [role=option]").length >= 3);
   await page.waitForTimeout(1500);
   c = countSince(from); r = await rows(); hd = await headers();
-  check("# searches experiences only (one request)", JSON.stringify(c) === '{"games":1}' && hd.length === 1 && hd[0] === "Experiences", JSON.stringify(c) + hd);
+  check("# searches experiences only (one request)", JSON.stringify(c) === '{"games":1}' && hd.length === 1 && hd[0] === "Games", JSON.stringify(c) + hd);
   check("experience rows show players, likes, creator", /playing/.test(r[0].s) && /liked/.test(r[0].s), r[0].s);
-  const mode = await page.textContent(".rx-ps-mode"); check("mode chip shows Experiences", mode === "Experiences");
+  const mode = await page.textContent(".rx-ps-mode"); check("mode chip shows Games", mode === "Games");
   await shot("4-experiences");
 
   });
   await part("items", async () => {
-  await ready(); from = reqs.length; await page.keyboard.type("$dominus", { delay: 30 });
-  await found(() => /Marketplace/.test(__q("#rx-ps-list")?.textContent ?? "") && __qa("#rx-ps-list [role=option]").length >= 3, 40000);
+  await ask("$dominus", () => /Marketplace/.test(__q("#rx-ps-list")?.textContent ?? "") && __qa("#rx-ps-list [role=option]").length >= 3);
   await page.waitForTimeout(1200);
   r = await rows(); hd = await headers();
   check("$ searches marketplace items", hd[0] === "Marketplace" && r.some((x) => /Dominus/i.test(x.t)), r.slice(0, 3).map((x) => x.t).join("|"));
@@ -187,8 +194,7 @@ try {
 
   });
   await part("communities", async () => {
-  await ready(); await page.keyboard.type("&pinewood", { delay: 30 });
-  await found(() => /Communities/.test(__q("#rx-ps-list")?.textContent ?? "") && __qa("#rx-ps-list [role=option]").length >= 2, 40000);
+  await ask("&pinewood", () => /Communities/.test(__q("#rx-ps-list")?.textContent ?? "") && __qa("#rx-ps-list [role=option]").length >= 2);
   r = await rows(); check("& searches communities with member counts", /members/.test(r[0].s) && /pinewood/i.test(r[0].t), r[0].t + " | " + r[0].s);
 
   });
@@ -202,10 +208,10 @@ try {
   await page.fill(".rx-ps-in", ""); await page.keyboard.type("156", { delay: 20 });
   await page.waitForTimeout(500);
   hd = await headers(); r = await rows();
-  check("a pasted number offers Open by ID first", hd[0] === "Open by ID" && r.slice(0, 5).map((x) => x.t).join("|") === "Open user 156|Open experience 156|Open item 156|Open bundle 156|Open community 156", r.slice(0, 5).map((x) => x.t).join("|"));
+  check("a pasted number offers Open by ID first", hd[0] === "Open by ID" && r.slice(0, 5).map((x) => x.t).join("|") === "Open user 156|Open game 156|Open item 156|Open bundle 156|Open community 156", r.slice(0, 5).map((x) => x.t).join("|"));
   await page.fill(".rx-ps-in", ""); from = reqs.length; await page.keyboard.insertText("https://www.roblox.com/games/920587237/Adopt-Me");
   await page.waitForTimeout(700);
-  r = await rows(); check("a pasted roblox.com link needs no request", countSince(from).games === undefined && r[0].t === "Open experience 920587237", r[0]?.t);
+  r = await rows(); check("a pasted roblox.com link needs no request", countSince(from).games === undefined && r[0].t === "Open game 920587237", r[0]?.t);
   await shot("6-id");
 
   });
@@ -239,7 +245,7 @@ try {
   await page.fill(".rx-ps-in", ""); await page.keyboard.type("adopt", { delay: 25 });
   await page.waitForTimeout(500);
   hd = await headers();
-  check("bookmarked experience matches locally even when Roblox search is limited", hd.includes("Bookmarked experiences") && (await rows()).some((x) => /Adopt Me! \(mine\)/.test(x.t)));
+  check("bookmarked experience matches locally even when Roblox search is limited", hd.includes("Bookmarked games") && (await rows()).some((x) => /Adopt Me! \(mine\)/.test(x.t)));
   await page.fill(".rx-ps-in", ""); await page.keyboard.type("domin", { delay: 25 });
   await page.waitForTimeout(500);
   check("recently viewed item matches locally", (await headers()).includes("Recently viewed") && (await rows()).some((x) => /Dominus Empyreus/.test(x.t)));
@@ -266,7 +272,7 @@ try {
   await setSettings({ "search.history": true, "search.shortcut": "alt+k" }); await page.waitForTimeout(400);
   await page.keyboard.press("Control+K"); await page.waitForTimeout(300);
   check("shortcut changed: Ctrl+K no longer opens it", await box.count() === 0);
-  await page.keyboard.press("Alt+K"); await page.waitForTimeout(300);
+  await box.open(() => page.keyboard.press("Alt+K")).catch(() => {});
   check("shortcut changed: Alt+K opens it", await box.count() === 1);
   await shut();
   await setSettings({ "search.shortcut": "off" }); await page.waitForTimeout(400);
@@ -276,7 +282,8 @@ try {
   await shut();
   await setSettings({ "search.enabled": false }); await page.waitForTimeout(500);
   check("feature off: the header button is removed", await page.locator("#rx-ps-btn").count() === 0);
-  await setSettings({ "search.enabled": true, "search.shortcut": "ctrl+k" });
+  await setSettings({ "search.enabled": true, "search.shortcut": "ctrl+k", "search.button": false }); await page.waitForTimeout(500);
+  await box.open(() => page.keyboard.press("Control+K")).catch(() => {}); check("without the button Ctrl+K still opens it", await box.count() === 1 && await page.locator("#rx-ps-btn").count() === 0);
 } catch (e) { console.log("FAIL  exception", e?.message ?? e); results.push(false); }
 await ctx.close();
 console.log(`\n${results.filter(Boolean).length}/${results.length} passed`);
