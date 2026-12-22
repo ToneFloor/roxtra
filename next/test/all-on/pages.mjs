@@ -48,7 +48,6 @@ const common = {
 /** First match answers: the page's own, then the common ones, "https://*" last. */
 const mix = (...lists) => { const out = {}; for (const l of [...lists, common]) for (const [k, v] of Object.entries(l)) if (!(k in out)) out[k] = v; return out; };
 const page = (name, address, html, routes, more = {}) => ({ name, at: address, html: shell(html, more), routes: mix(routes), ...more });
-const maybe = (sel) => async (p) => { if (await p.locator(sel).count()) await p.locator(sel).first().click(); };
 const click = (sel) => async (p) => { await p.locator(sel).first().click(); }, hover = (sel) => async (p) => { await p.locator(sel).first().hover(); };
 
 // ── game ──
@@ -112,8 +111,7 @@ const rows = (html) => html.replace(/style="display:flex;padding:8px"/g, "").rep
 export const pages = [
   page("home", "/home", homePage().replace("</body>", () => `${chat}</body>`), homeRoutes(), { states: [["", null], ["tile", hover(".sdui-game-tile")]],
     known: [/button\.rx-qp "Play"/] }), // while the pointer is on a tile, Play stands over its line of numbers (servers.md)
-  page("game", "/games/500/x", game, gameRoutes, { states: [["", null], ["store", click("#tab-store a")], ["servers", click("#tab-game-instances a")], ["events", maybe("#tab-rx-events a")], ["badges", click("#tab-rx-badges a")], ["places", click("#tab-rx-subplaces a")]],
-    known: [/^Roblox says it already: .*"Favorites"/] }), // the strip under the title repeats Roblox's own numbers further down (games.md)
+  page("game", "/games/500/x", game, gameRoutes, { states: [["", null], ["store", click("#tab-store a")], ["servers", click("#tab-game-instances a")], ["badges", click("#tab-rx-badges a")], ["places", click("#tab-rx-subplaces a")]] }),
   page("item", "/catalog/5/x", item({ limited: true, three: true }), itemRoutes(limited, looks), { known: [NO3D] }),
   page("bundle", "/bundles/22/x", item({}).replaceAll("Blue hat", "Winter"), itemRoutes(bundle, looks), { known: [NO3D] }),
   page("marketplace", "/catalog", market().replace('<div class="catalog-search-options-filters"', '<div class="catalog-search-options-top-bar"><button class="filter-select">Clothing</button></div>$&'), answers(shopWorld()), { states: [["", null], ["card", hover(".catalog-item-container")]] }),

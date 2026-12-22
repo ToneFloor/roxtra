@@ -1,5 +1,5 @@
 // The top of a game page: node next/build.mjs --test && RX_OUT=dist-next-test node next/test/games/overview.browser.mjs
-// Breaks if: the strip pushes Play down when its numbers arrive, a feature that is off asks or draws something, Roblox's own numbers are edited,
+// Breaks if: a number Roblox shows stands there twice, the strip pushes Play down when its numbers arrive, a feature that is off asks or draws something, Roblox's own numbers are edited,
 // the friends line asks for names before it is opened, or a signed-out page asks for the viewer's data.
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
@@ -9,17 +9,18 @@ const b = await openBrowser();
 const NUMBERS = "https://games.roblox.com/v1/games?universeIds=7", PLAYED = "https://friends.roblox.com/v1/users/1/friendsWhoPlayed";
 await checks(b, {
   async strip() {
+    await b.ctx.addInitScript(() => { try { sessionStorage.getItem("rx.ov.sp.7") ?? sessionStorage.setItem("rx.ov.sp.7", JSON.stringify([[Date.now() - 120_000, 1200]])); } catch { /* not this page */ } });
     let answer; const numbers = record(() => new Promise((ok) => { answer = () => ok({ json: { data: [game()] } }); }));
     const p = await b.page("/games/500/x", gamePage(), { ...ROUTES, [NUMBERS]: numbers }), top = () => p.locator("#game-details-play-button-container").evaluate((e) => e.getBoundingClientRect().top);
     await p.waitForSelector("#rx-ov"); await until(async () => numbers.sent.length, 1, "asked");
-    const before = await top(); answer();
-    await until(() => p.locator('[data-rx-fig="playing"] b').innerText(), "1.2K", "players now, short as in 0.8.0");
+    const before = await top(); answer(); await p.locator(".rx-live").first().waitFor();
     assert.equal(await top(), before, "Play stays where it was");
-    assert.match(await p.locator(".rx-ov-like").innerText(), /90\.0% liked/);
-    assert.match(await p.locator(".rx-ov-meta").innerText(), /12 per server · Obby · Created .* · Updated 12 minutes ago/);
-    assert.equal(numbers.sent.length, 1, "one read for the strip, the live stats and Updated");
-    await p.locator("#rx-ov").hover(); await p.locator("#rx-ov-more").click();
-    await until(() => p.locator("#rx-ov dl").innerText(), /Place ID\s+500\s+Universe ID\s+7/, "Details");
+    assert.equal(await p.locator("#rx-ov").innerText(), "Details", "no number that Roblox's like bar or stats table shows");
+    assert.equal(await p.locator('[data-rx-slot="games/overview"]').evaluate((e) => e.offsetHeight), 32, "and no room for them");
+    assert.equal(numbers.sent.length, 1, "one read for the line, the live stats and Updated");
+    await p.locator("#rx-ov-more").hover(); await p.locator("#rx-ov-more").click();
+    await until(() => p.locator("#rx-ov dl").innerText(), /Created\s+\w+day, .*Since .*\s\+34 players\s+Place ID\s+500\s+Universe ID\s+7/s, "Details");
+    assert.match(await p.locator("#rx-ov dl path").getAttribute("d"), /^M2\.0 14\.0L38\.0 2\.0$/, "the players' line");
     assert.equal(await p.getByRole("link", { name: "Creator Hub" }).count(), 0, "not a manager");
     await p.locator("#rx-ov-more").click(); await until(() => p.locator("#rx-ov dl").isVisible().then(String), "false", "closed again");
   },

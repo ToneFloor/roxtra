@@ -19,18 +19,16 @@ async function run(label) {
   page.on("request", (r) => { if (/games\.roblox\.com\/v1\/games\/\d+\/servers\//.test(r.url())) serverCalls.push(r.url()); });
   page.on("pageerror", (e) => { if (!/rbxcdn|Maximum call stack/.test(String(e.stack ?? e))) errors.push(String(e.message)); });
   await page.goto(GAME, { waitUntil: "domcontentloaded" });
-  await page.waitForFunction(() => { const v = [...document.querySelectorAll("#rx-ov .rx-ov-c b")]; return v.length === 3 && v.every((b) => /\d/.test(b.textContent)) && document.querySelector("#rx-ov .rx-ov-like:not([hidden])"); }, null, { timeout: 30000 }).catch(() => {}); // "–" until the numbers are in
+  await page.waitForSelector("#rx-ov-more", { timeout: 30000 }).catch(() => {});
   await page.waitForTimeout(2500);
   const R = await page.evaluate(() => {
     const box = (s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r ? { t: Math.round(r.top), b: Math.round(r.bottom), l: Math.round(r.left), r: Math.round(r.right) } : null; };
     const strip = box("#rx-ov"), cta = box(".game-calls-to-action"), play = box("#game-details-play-button-container"), title = box(".game-title-row"), tabs = box("#horizontal-tabs");
-    const vals = [...document.querySelectorAll("#rx-ov .rx-ov-c b")].map((b) => b.textContent);
     const over = (a, b) => a && b && a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
-    return { strip, cta, play, title, tabs, vals, meta: document.querySelector("#rx-ov .rx-ov-meta")?.textContent ?? "", like: document.querySelector("#rx-ov .rx-ov-like span")?.textContent ?? "",
+    return { strip, cta, play, title, tabs, text: document.querySelector("#rx-ov .rx-ov-foot")?.textContent.trim() ?? "",
       overPlay: over(strip, play), overTabs: over(strip, tabs), overTitle: over(strip, title), dice: !!document.getElementById("rx-quick-rand") };
   });
-  check(`${label}: strip rendered with numbers`, !!R.strip && R.vals.length === 3 && R.vals.every((v) => /\d/.test(v)), JSON.stringify(R.vals));
-  check(`${label}: like ratio and meta line`, /% liked$/.test(R.like) && /per server/.test(R.meta), R.like + " | " + R.meta);
+  check(`${label}: the line under the title is there and repeats no number`, R.text === "Details", R.text);
   check(`${label}: inside the details column, no overlap with title, Play or tabs`, R.strip && R.strip.l >= R.cta.l - 1 && R.strip.r <= R.cta.r + 1 && !R.overPlay && !R.overTabs && !R.overTitle, JSON.stringify(R));
   check(`${label}: no public server list request on load`, serverCalls.length === 0, serverCalls.join(" "));
   check(`${label}: no page errors from Roxtra`, errors.length === 0, errors.join(" | "));

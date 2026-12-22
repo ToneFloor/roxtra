@@ -25,7 +25,7 @@ const switches = SETTINGS.filter((s) => s.type === "toggle").map((s) => s.id), a
 const HIDES = /^(hide\.|ui\.hide|bar\.sidebar(Hidden|Tiny)|bar\.hidePlus|home\.hideTitle|chat\.noBadges|discover\.simple|catalog\.hideOwned|inventory\.redesign|avatar\.studio$|theme\.amoled|perf\.|retro\.)/;
 const ROUNDS = {
   all: { ...CHOICES, ...all(true), "presence.studio": false, "look.style": "stage", "look.accent": "pink", "look.menu": "top" },
-  seen: { ...CHOICES, ...all(true), ...Object.fromEntries(switches.filter((id) => HIDES.test(id)).map((id) => [id, false])), "presence.offline": false, "games.eventsTab": false, "home.rows": "wrap", "theme.background": "", "theme.roundness": "square", "streamer.preset": "streaming", "look.style": "daylight", "look.accent": "gold", "look.menu": "top" },
+  seen: { ...CHOICES, ...all(true), ...Object.fromEntries(switches.filter((id) => HIDES.test(id)).map((id) => [id, false])), "presence.offline": false, "home.rows": "wrap", "theme.background": "", "theme.roundness": "square", "streamer.preset": "streaming", "look.style": "daylight", "look.accent": "gold", "look.menu": "top" },
 };
 const OFF = { ...Object.fromEntries(SETTINGS.map((s) => [s.id, s.default])), ...all(false), "plus.tier": "off", "search.shortcut": "off", "home.greetingSource": "none" };
 /** Round "seen" wears a theme pack over the look, round "all" none. */
