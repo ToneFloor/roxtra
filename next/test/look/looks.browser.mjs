@@ -41,12 +41,14 @@ const PAGES = {
 const LINKS = [["/users/7/inventory", "Inventory"], ["/communities", "Communities"], ["/feed", "Blog"], ["/catalog", "Marketplace"], ["/charts", "Charts"], ["/giftcards", "Gift Cards"], ["/shop", "Official Store"], ["/my/messages", "Messages"]];
 const doc = (name, mode = "dark") => sitePage({ mode, css: CSS, content: PAGES[name][1] })
   .replace('<div id="header" class="rbx-header">', '<div id="wrap" class="wrap no-gutter-ads logged-in"><div id="header" class="rbx-header"><span class="icon-logo"></span><div class="navbar-search"></div>')
+  .replace('<ul><li id="navbar-robux">', '<ul class="rbx-navbar-icon-group"><li id="navbar-robux">')
   .replace("</ul></nav>", LINKS.map(([to, t]) => `<li><a href="${to}"><span class="icon"></span><span>${t}</span></a></li>`).join("") + "</ul></nav>")
   .replace('<div class="content">', '<main class="container-main" id="container-main"><div class="content" id="content">').replace("</body>", "</div></main></div></body>");
 const ok = (json) => () => ({ json });
 const API = {
   "https://games.roblox.com/v1/games/multiget-place-details*": (q) => ({ json: new URL(q.url()).searchParams.getAll("placeIds").map((p) => ({ placeId: Number(p), universeId: Number(p) * 10 + 1 })) }),
   "https://games.roblox.com/v1/games?*": (q) => ({ json: { data: new URL(q.url()).searchParams.get("universeIds").split(",").map((u) => ({ id: Number(u), name: GAMES.find(([n]) => n === (u - 1) / 10)?.[1] ?? "A game" })) } }),
+  "https://friends.roblox.com/v1/user/friend-requests/count": ok({ count: 3 }), "https://privatemessages.roblox.com/v1/messages/unread/count": ok({ count: 12 }),
   "https://thumbnails.roblox.com/v1/games/multiget/thumbnails*": ok({ data: [{ universeId: 111, thumbnails: [{ state: "Completed", imageUrl: "https://tr.rbxcdn.com/big.png" }] }] }),
 };
 const LOOKS = ["stage", "ember", "black", "daylight", "block"], ACCENTS = ["red", "orange", "gold", "green", "pink"];
@@ -89,12 +91,12 @@ LOOKS.forEach((look, i) => {
   };
 });
 Object.assign(parts, {
-  async "menu along the top: everything in one row at 1280 and 1920, with your logo, and the page's link is marked"() {
-    await b.set({ "look.style": "stage", "look.menu": "top", "bar.friendsButton": true, "bar.messagesButton": true });
+  async "menu along the top: every link fits at 1280 and 1920, beside your logo and the buttons in the top bar, and the page's link is marked"() {
+    await b.set({ "look.style": "stage", "look.menu": "top", "bar.friendsButton": true, "bar.messagesButton": true, "theme.logo": "data:image/gif;base64,R0lGODlhAQABAAAAACw=" });
     for (const width of [1280, 1920]) {
-      const p = await open("trades"); await p.setViewportSize({ width, height: 900 }); await until(() => p.locator("[data-rx-here]").innerText(), "Trade", "marked"); await p.waitForTimeout(400);
-      assert.equal(await sideways(p), 0); const at = await p.evaluate(() => { const y = [...document.querySelectorAll("#left-navigation-container nav>ul>li>a")].filter((a) => a.offsetWidth).map((a) => Math.round(a.getBoundingClientRect().top)), r = (s) => document.querySelector(s).getBoundingClientRect(); return { rows: new Set(y).size, menu: r(".left-nav").height, content: r("#content").top, header: r("#header").bottom, head: [...document.querySelectorAll("#header>*,#header ul>li")].every((e) => e.getBoundingClientRect().right <= innerWidth) }; });
-      assert.equal(at.rows, 1); assert.equal(at.menu, 54); assert.ok(at.content >= at.header + 54, "the page starts below it"); assert.ok(at.head, "the top bar fits");
+      const p = await open("trades"); await p.setViewportSize({ width, height: 900 }); await until(() => p.locator("[data-rx-here]").innerText(), "Trade", "marked"); await until(() => p.locator("#header li.rx-bar").count(), 2, "friends and messages"); await until(() => style(p.locator(".icon-logo"), "background-image"), /image\/gif/, "your logo"); await p.waitForTimeout(400);
+      assert.equal(await sideways(p), 0); const at = await p.evaluate(() => { const y = [...document.querySelectorAll("#left-navigation-container nav>ul>li>a")].filter((a) => a.offsetWidth).map((a) => Math.round(a.getBoundingClientRect().top)), r = (s) => document.querySelector(s).getBoundingClientRect(); return { cut: [...document.querySelectorAll("#left-navigation-container nav>ul>li>a")].filter((a) => a.offsetWidth && a.getBoundingClientRect().right > innerWidth).map((a) => a.innerText), rows: new Set(y).size, menu: r(".left-nav").height, content: r("#content").top, header: r("#header").bottom, head: [...document.querySelectorAll("#header>*,#header ul>li")].every((e) => e.getBoundingClientRect().right <= innerWidth) }; });
+      assert.deepEqual(at.cut, [], `cut off at ${width}`); assert.equal(at.rows, 1); assert.equal(at.menu, 54); assert.ok(at.content >= at.header + 54, "the page starts below it"); assert.ok(at.head, "the top bar fits");
       if (width === 1920) assert.equal(new Set(await p.locator(".trade-list-detail-offer").evaluateAll((l) => l.map((e) => e.getBoundingClientRect().top))).size, 1, "both sides next to each other");
       await shot(p, `top-${width}`);
       if (width === 1280) { await b.set({ "bar.sidebarToggle": true, "bar.sidebarHidden": true }); await until(() => p.evaluate(() => parseFloat(getComputedStyle(document.querySelector(".container-main")).paddingTop)), 0, "a closed menu keeps no room"); await b.set({ "bar.sidebarToggle": false, "bar.sidebarHidden": false }); }

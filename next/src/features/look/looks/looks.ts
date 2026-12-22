@@ -35,15 +35,15 @@ ${B} :is(.btn-primary-md,.btn-cta-md,.btn-growth-md){background-color:${a.fill}!
 const THUMB = ":is(.game-card-thumb-container,.item-card-thumb-container)", LINKS = "#left-navigation-container nav>ul>li:not(:first-child)>a";
 /** The menu's link to this page, marked by look.feature.ts: Roblox only shows it with a class that also means "pointed at". */
 export const HERE = "data-rx-here";
-/** Bars, menu and cards, on every page. */
-export function lookShape(style: string, top: boolean): string {
+/** Bars, menu and cards, on every page. `tiny`: the user wants the menu's icons only (bar.sidebarTiny). */
+export function lookShape(style: string, top: boolean, tiny = false): string {
   return `${B}{--rx-radius:${LOOKS[style]?.radius ?? 14}px}
 #header.rbx-header{background:var(--color-common-navigation-bar);border-bottom:1px solid ${LINE};box-shadow:none}#header .navbar-search{background:var(--color-surface-100);border-radius:${R}}
 ${LINKS}{color:var(--color-content-muted);border-radius:${R2}}${LINKS}:is(:hover,[${HERE}]){color:var(--color-content-emphasis)}${LINKS}[${HERE}]{background:var(--color-surface-200)}${LINKS}[${HERE}] .icon{background-color:${EMPH}}
 ${B} ${THUMB},${B} ${THUMB} :is(.thumbnail-2d-container,img){border-radius:${R}!important}${THUMB}{overflow:hidden}${B} .game-card-name{font-size:16px;line-height:1.3}${B} .foundation-web-button{border-radius:${R2}}
 ${B} :is(.container-header h2,[data-testid=section-header-title-subtitle-container] h2){font-size:22px;font-weight:700;letter-spacing:-.01em}${style === "block" ? `
 ${THUMB}{border:2px solid ${LINE}}` : ""}
-@media (prefers-reduced-motion:no-preference){${LINKS}{transition:color ${time(1)},background-color ${time(2)}}${THUMB} img{transition:scale ${time(3)}}:is(.game-card-link,.item-card-link):is(:hover,:focus-visible) ${THUMB} img{scale:1.04}}${top ? TOP : ""}`;
+@media (prefers-reduced-motion:no-preference){${LINKS}{transition:color ${time(1)},background-color ${time(2)}}${THUMB} img{transition:scale ${time(3)}}:is(.game-card-link,.item-card-link):is(:hover,:focus-visible) ${THUMB} img{scale:1.04}}${top ? TOP + (tiny ? "" : NAMES) : ""}`;
 }
 // Along the top from the width where Roblox's menu always shows; below that it stays Roblox's drawer. Too many links for the window: the row scrolls.
 const NAV = `${B} #left-navigation-container .left-nav`;
@@ -51,6 +51,8 @@ const TOP = `
 @media (min-width:1141px){${NAV}{width:100%!important;height:54px!important;border-bottom:1px solid ${LINE}}${NAV} :is(div,nav){width:100%!important;height:auto}${NAV}>div{overflow:hidden;height:54px!important}${NAV}>div>div>div{padding:0 16px!important}
 ${NAV} nav>ul{flex-direction:row;align-items:center;gap:2px;height:54px;overflow:auto hidden;scrollbar-width:none}${NAV} nav>ul>li{flex:none}${NAV} nav>ul>li>a{padding-right:12px;position:relative;white-space:nowrap}${NAV} nav>ul>li:first-child,${NAV} nav>ul>li>a[class=flex]{display:none}
 ${B} .no-gutter-ads.logged-in{--left-nav-reserved-width:0px!important}${B} .container-main{margin-left:0!important;padding-top:54px}}`;
+/** Not wide enough for icons and names: the names stay. Our own links have no icon to lose. */
+const NAMES = `@media (min-width:1141px) and (max-width:1500px){${NAV} nav>ul>li:not([data-rx-custom])>a>span:first-of-type:not(:only-of-type){display:none}${NAV} nav>ul>li>a{padding:0 8px}}`;
 
 const TABS = (at: string, tab: string, on: string) => `${at}{background:none!important;border-bottom:1px solid ${LINE}}${at} ${tab}{background:none!important;box-shadow:none!important;border-bottom:3px solid transparent}${at} ${on}{border-color:${EMPH}}`;
 /** Without Roblox's clearing boxes: a grid would give each of them a cell. */

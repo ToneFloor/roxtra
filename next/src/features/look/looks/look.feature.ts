@@ -15,11 +15,11 @@ export const start: Start = (ctx) => {
   let pack = !!document.getElementById("roxtra-pack"), newer = false; // the early script has put a worn pack there
   const draw = () => {
     const style = ctx.get("look.style"), closed = ctx.get("bar.sidebarToggle") && ctx.get("bar.sidebarHidden"); // a closed menu keeps no room along the top either
-    put((pack ? "" : lookColours(style, ctx.get("theme.accentOn") ? "" : ctx.get("look.accent"))) + lookShape(style, ctx.get("look.menu") === "top" && !closed));
+    put((pack ? "" : lookColours(style, ctx.get("theme.accentOn") ? "" : ctx.get("look.accent"))) + lookShape(style, ctx.get("look.menu") === "top" && !closed, ctx.get("bar.sidebarTiny")));
     door.look = lookMode(style); door.wear?.();
   };
   draw();
-  ctx.watch(["look.style", "look.accent", "look.menu", "theme.accentOn", "bar.sidebarToggle", "bar.sidebarHidden"], draw);
+  ctx.watch(["look.style", "look.accent", "look.menu", "theme.accentOn", "bar.sidebarTiny", "bar.sidebarToggle", "bar.sidebarHidden"], draw);
   const worn = (p: unknown) => { if (pack !== !!p) { pack = !!p; draw(); } };
   ctx.undo(watchKeys([PACK], (c) => { newer = true; worn(c[PACK]); }));
   void readKeys([PACK]).then((g) => { if (!newer && !ctx.signal.aborted) worn(g[PACK]); }, () => {});

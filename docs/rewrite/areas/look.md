@@ -644,7 +644,7 @@ Built: `look.style`, `look.accent`, `look.menu`, `look.hero`. Folder `looks/`: `
 |---|---|
 | Colours | The worn pack, else the look. With a pack on, the look draws no colour at all, only shape and layout. Its sheets stand before all others and use low weights, so `theme.*`, `layout.width`, `retro.*` win. With `theme.accentOn` it names no accent |
 | Light or dark | `pack/worn.ts`, as for packs. The look only says which it needs (`door.look`), and a worn pack decides alone. `packMode()` answers for looks too, so the theme switch in Account info says why this browser stays dark |
-| Menu along the top | From 1141 px, where Roblox's menu always shows; below that it is Roblox's drawer. Tiny gives icons only, a menu closed by `bar.sidebarToggle` keeps no room, a saved order stays. Too many links: the row scrolls |
+| Menu along the top | From 1141 px, where Roblox's menu always shows; below that it is Roblox's drawer. Up to 1500 px it shows names without icons, so Roblox's own links fit at 1280. Tiny gives icons only, a menu closed by `bar.sidebarToggle` keeps no room, a saved order stays. Too many links: the row scrolls |
 | Banner | A section of Home (`hero`), so Customize Home moves and hides it. Its game is the first of Continue, else of the first game row, and it goes with that row. Play is `servers`' `join` |
 | Small game picture (`games.smallThumb`) | Stays 480 px; the details get the rest |
 | Avatar editor | Nothing here touches it |
@@ -655,4 +655,5 @@ Built: `look.style`, `look.accent`, `look.menu`, `look.hero`. Folder `looks/`: `
 - No `:has()` over whole pages (it froze Home once): widths come from the page's name. Only the trades box still uses it.
 - The menu along the top cut off what did not fit.
 
-**Not checked on the real site:** trades, friends, inventory and the menu signed in (their names come from the draft, which was looked at in Stage only).
+**Seen on roblox.com, signed out (2026-12-21):** all five looks on a game, a profile, Charts and Marketplace; no page scrolls sideways.
+**Not checked on the real site:** Home with the banner, trades, friends, inventory and the menu, all signed in. Their names come from the draft, whose author looked at them in Stage only.
