@@ -16,7 +16,7 @@ try {
   const reqs = new Map(); const worlds = new Map(); // our private world in the page itself, and in each frame
   cdp.on("Network.requestWillBeSent", (e) => {
     const init = e.initiator.url || e.initiator.stack?.callFrames?.[0]?.url || e.initiator.stack?.parent?.callFrames?.[0]?.url || "";
-    if (init.startsWith("chrome-extension://") && e.request.method !== "OPTIONS") reqs.set(e.requestId, { m: e.request.method, u: e.request.url });
+    if (init.startsWith("chrome-extension://") && e.request.method !== "OPTIONS") reqs.set(e.requestId, { m: e.request.method, u: e.request.url, b: e.request.postData ?? "" });
   });
   cdp.on("Network.responseReceived", (e) => { const r = reqs.get(e.requestId); if (r) r.s = e.response.status; });
   cdp.on("Runtime.executionContextCreated", ({ context: c }) => { if (c.auxData?.type === "isolated" && c.origin.startsWith("chrome-extension://")) worlds.set(c.id, c.auxData.frameId); });
@@ -24,9 +24,10 @@ try {
   await page.goto("https://www.roblox.com/users/156/profile", { waitUntil: "load", timeout: 60000 });
   await page.waitForSelector('style[data-rx="profile/order"]', { state: "attached", timeout: 25000 });
   await page.waitForTimeout(10000);
-  const list = [...reqs.values()];
+  // 429: Roblox refused for now, and the core asks again on purpose. That is not a second question
+  const list = [...reqs.values()].filter((r) => r.s !== 429);
   const byKey = new Map();
-  for (const r of list) { const k = `${r.m} ${r.u}`; (byKey.get(k) ?? byKey.set(k, []).get(k)).push(r.s); }
+  for (const r of list) { const k = `${r.m} ${r.u} ${r.b}`; (byKey.get(k) ?? byKey.set(k, []).get(k)).push(r.s); }
   for (const r of list) console.log(`  ${r.s ?? "?"} ${r.m} ${r.u.slice(0, 110)}`);
   const dups = [...byKey].filter(([, st]) => st.filter((s) => s !== 403).length > 1);
   check("no API call made twice", dups.length === 0, dups.map(([k, s]) => `${k} x${s.length}`).join(" | "));

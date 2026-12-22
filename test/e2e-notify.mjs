@@ -195,11 +195,11 @@ try {
     await tab("Items", "#ac-items");
     check("watched items listed, HTML in a name is text", (await its.count()) === 2 && (await its.nth(1).locator("a").textContent()) === "Mega <b>Bundle</b>" && (await its.nth(1).locator("a").getAttribute("href")) === "https://www.roblox.com/bundles/222");
     const state = await text("#ac-state");
-    check("state strip shows the settings", /Friend activity: On/.test(state) && /Trades: Off/.test(state) && /22:00 to 8:00/.test(state), state);
+    check("state strip shows the settings", /Friend activity alerts: On/.test(state) && /Trade alerts: Off/.test(state) && /22:00 to 8:00/.test(state), state);
     check("opening the page asks who is signed in, never for the friends list", friendReq.length === 1 && /users\/authenticated$/.test(friendReq[0]), friendReq.join());
     await pg.locator("#vu-select").click(); await pg.getByRole("option").first().waitFor();
     const who = (await pg.getByRole("option").allTextContents()).map((x) => x.trim()).join("|");
-    check("account bar: signed-in account 1 selected, account 2 (public name) listed", who === "Alice One (@alice1) (signed in now)|Bob Two (@bob2)" && /Alice One/.test(await text("#vu-select")), who);
+    check("account bar: signed-in account 1 selected, account 2 (public name) listed", who === "Alice One (@alice1) (logged in now)|Bob Two (@bob2)" && /Alice One/.test(await text("#vu-select")), who);
     await pg.keyboard.press("Escape"); await until("closed", async () => !(await pg.getByRole("option").count()));
     await tab("Friend activity", "#ac-log");
     await pg.screenshot({ path: path.join(OUT, "activity-page.png"), fullPage: true });
@@ -214,11 +214,11 @@ try {
     await tab("Friends", "#ac-friends");
     const fr2 = await watchedRows.allTextContents();
     check("account 2: its own chosen friend and its own pin only (account 1's chosen friend and pin 'Pinned Pete' are not shown)", fr2.length === 2 && fr2.some((t) => /chosen/.test(t)) && fr2.some((t) => /pinned/.test(t)) && !fr2.some((t) => /Chosen Chloe|Pinned Pete/.test(t)), JSON.stringify(fr2));
-    check("account 2 is flagged as not signed in, and choosing friends is disabled for it", /Not the signed-in account/.test(await text("#vu-bar")) && (await pg.locator("#ac-choose").isDisabled()));
+    check("account 2 is flagged as not signed in, and choosing friends is disabled for it", /Not the logged-in account/.test(await text("#vu-bar")) && (await pg.locator("#ac-choose").isDisabled()));
     await pg.screenshot({ path: path.join(OUT, "activity-page-account2.png"), fullPage: true });
     await tab("Friend activity", "#ac-log");
     await account(/Alice One/); await logSays(/\b60 entries/);
-    check("back to account 1: its 60 rows", (await allRows()).length === 60 && !/Not the signed-in account/.test(await text("#vu-bar")));
+    check("back to account 1: its 60 rows", (await allRows()).length === 60 && !/Not the logged-in account/.test(await text("#vu-bar")));
   });
   await step("Activity: choose friends", async () => {
     // choose friends

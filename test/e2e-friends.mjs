@@ -132,7 +132,7 @@ try {
     // 4. last seen: written by the Notifications check, shown under the name of a watched friend
     await sw.evaluate(async (t) => { await chrome.storage.local.set({ "rx.nt.lastSeen@10": { "101": t - 5 * 3600_000 } }); }, Date.now());
     await open(); await page.waitForSelector('li[id="101"] .rx-fc-seen');
-    check("'Seen 5 h ago' under a watched friend, nothing under others", /^Seen 5 h ago$/.test(await page.textContent('li[id="101"] .rx-fc-seen')) && (await page.$$(".rx-fc-seen")).length === 1);
+    check("'Seen 5h ago' under a watched friend, nothing under others", /^Seen 5h ago$/.test(await page.textContent('li[id="101"] .rx-fc-seen')) && (await page.$$(".rx-fc-seen")).length === 1);
     await setSettings({ "friends.lastSeen": false });
     await open(); check("friends.lastSeen off: no line", (await page.$$(".rx-fc-seen")).length === 0);
     await setSettings({ "friends.lastSeen": true });

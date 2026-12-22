@@ -145,9 +145,9 @@ try {
     await page.waitForTimeout(250);
     return inv.locator(".info button").allTextContents();
   };
-  let texts = await clickCopy("Copy ids");
+  let texts = await clickCopy("Copy IDs");
   check("copy asset IDs button confirms", texts.some((t) => t.trim() === "Copied"), JSON.stringify(texts));
-  await btn("Copy ids").waitFor(); // label resets
+  await btn("Copy IDs").waitFor(); // label resets
   texts = await clickCopy("Copy list");
   check("copy item list button confirms", texts.some((t) => t.trim() === "Copied"), JSON.stringify(texts));
   await btn("Copy list").waitFor();

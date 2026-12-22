@@ -134,7 +134,7 @@ try {
   const tl = await page.$eval("#rx-about [data-rx=together] a", (a) => a.getAttribute("href"));
   check("most-played-together game link", /Obby Fun/.test(await rowText("together")) && tl === "/games/777/-", tl);
   const cr = await rowText("creator");
-  check("creator: playing/visits/experiences, owned community only", /1\.8K playing now/.test(cr) && /4\.2M visits/.test(cr) && /2 experiences/.test(cr) && /owns 1 community \(12K members\)/.test(cr), cr);
+  check("creator: playing/visits/games, owned community only", /1\.8K playing now/.test(cr) && /4\.2M visits/.test(cr) && /2 games/.test(cr) && /owns 1 community \(12K members\)/.test(cr), cr);
   check("insights POST bodies", posts.length === 2 && posts[0].userIds[0] === "42" && posts[0].rankingStrategy === "tc_info_boost" && posts[1].rankingStrategy === "profile_info_boost", JSON.stringify(posts));
   check("CSRF handshake worked (insight retried after 403)", state.csrfSeen >= 1 && calls.insights >= 2);
   await page.screenshot({ path: path.join(OUT, "profileextras-about.png") });
@@ -192,10 +192,11 @@ try {
     });
   }
 
+  // The Limiteds section says the same and more, so the line stands only without it (the other side: test/trades-money/profile-end.browser.mjs).
   // 5b. The graph stays below the stats, including a disabled native Friends link.
   authed = fixtureOpts.me = 10;
   insightsResp.userInsights[0].profileInsights[1].friendshipAgeInsight.friendsSinceDateTime.seconds = Math.floor(now / 1000);
-  await setSettings({ "profile.rolimons": true, "profileExtras.extras": false, "profile.wearing": false, "profile.inventory": false, "tags.profile": false });
+  await setSettings({ "profile.rolimons": true, "profile.limiteds": false, "profileExtras.extras": false, "profile.wearing": false, "profile.inventory": false, "tags.profile": false });
   const go = (id) => page.goto(`https://www.roblox.com/users/${id}/profile`, { waitUntil: "domcontentloaded" });
   const graph = page.locator(".user-profile-header > .flex-nowrap + a.rx-stat[data-rx=rolimons]");
   const duration = page.locator(".user-profile-header .flex-nowrap > .rx-stat[data-rx=friends]");
@@ -238,7 +239,7 @@ try {
   await setSettings({ "profile.rolimons": false }); rol.mode = "ok"; const r0 = rol.calls.length; await go(45); await page.waitForTimeout(1200);
   check("setting off: no graph, no request", rol.calls.length === r0 && await stats.count() === 0);
   });
-  await setSettings({ "profile.rolimons": false, "profileExtras.extras": true, "profileExtras.friends": true, "profile.wearing": true, "profile.inventory": true, "tags.profile": true });
+  await setSettings({ "profile.rolimons": false, "profile.limiteds": true, "profileExtras.extras": true, "profileExtras.friends": true, "profile.wearing": true, "profile.inventory": true, "tags.profile": true });
 
   // 6. settings off
   await part("parts of the extras off", async () => {

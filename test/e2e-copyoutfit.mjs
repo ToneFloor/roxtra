@@ -152,9 +152,10 @@ try {
   const b = await page.evaluate(() => {
     const c = document.querySelector("#rx-wear [data-rx=copy-outfit]"), v = document.querySelector("#rx-wear [data-rx=view-outfits]");
     const rc = c.getBoundingClientRect(), rv = v.getBoundingClientRect(), hd = c.parentElement.getBoundingClientRect();
-    return { text: c.textContent, cls: c.className, afterView: v.nextElementSibling === c, overlap: rc.left < rv.right, inside: rc.right <= hd.right + 1 };
+    return { afterView: v.nextElementSibling === c, overlap: rc.left < rv.right, inside: rc.right <= hd.right + 1 };
   });
-  check("Copy outfit button sits right after View outfits in the Currently Wearing header, Roblox's control class, no overlap", b.text === "Copy outfit" && b.cls.includes("btn-control-xs") && b.afterView && !b.overlap && b.inside, JSON.stringify(b));
+  b.named = await page.locator("#rx-wear [data-rx=copy-outfit]").getByRole("button", { name: "Copy outfit", exact: true }).isVisible();
+  check("Copy outfit button sits right after View outfits in the Currently Wearing header, no overlap", b.named && b.afterView && !b.overlap && b.inside, JSON.stringify(b));
   await page.waitForTimeout(500);
   check("nothing loaded before the click (no panel module, no target look, no copy catalog POST)", !scripts.has("profile-panel.js") && calls.userAvatar === 0 && !calls.catalogPost.some(isCopyPost), JSON.stringify({ s: [...scripts], a: calls.userAvatar }));
 

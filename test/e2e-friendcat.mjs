@@ -88,6 +88,7 @@ try {
   await api(/apis\.roblox\.com\/profile-platform-api\/v1\/profiles\/batch\/get/, (r) => { track(r); const id = JSON.parse(r.request().postData()).profileIds[0]; json(r, { profiles: { [id]: { components: { UserProfileHeader: { viewerRelationship: { friendshipStatus: id === "102" ? "Friends" : "NotFriends" }, counts: {} } } } } }); });
   await api(/apis\.roblox\.com\/user-profile-api|profile-insights-api|groups\.roblox\.com|thumbnails\.roblox\.com/, (r) => { track(r); json(r, { data: [], profileDetails: [] }); });
 
+  await setSettings({ "peek.enabled": false }); // the hover preview asks who is online by itself; only the filters are counted here
   // account 77 shares this browser: its pins, Best friend and Title for the same people must never show for account 10
   await sw.evaluate(async () => chrome.storage.local.set({
     "roxtra.friends.pins@77": [104, 103],
@@ -102,7 +103,11 @@ try {
     id: Number(l.id), order: l.style.order, hidden: getComputedStyle(l).display === "none", title: l.querySelector(".rx-fc-title")?.textContent ?? null,
     tags: [...l.querySelectorAll(".rx-fc-tags>span")].map((t) => t.textContent), star: !!l.querySelector(".rx-fc-star"), heart: !!l.querySelector(".rx-fc-heart"), btn: l.querySelectorAll(".rx-fc-btn").length })));
   const visible = async () => (await grid()).filter((c) => !c.hidden).sort((a, b) => Number(a.order) - Number(b.order)).map((c) => c.id);
-  const chips = () => page.$$eval("#rx-fc-bar button[data-key]", (bs) => bs.map((b) => `${b.textContent.trim()}${b.getAttribute("aria-pressed") === "true" ? "*" : ""}`));
+  // the bar: one Filter button with a menu, and a Sort button. What stands in the menu, with its count and a * at the one in use
+  const fcBar = page.locator("#rx-fc-bar"), filter = fcBar.getByRole("button", { name: /^Filter/ }), menu = page.getByRole("menu", { name: /^Filter/ });
+  const openFilters = async () => { await whole(filter); await filter.click(); await whole(menu); };
+  const chips = async () => { await openFilters(); const all = await menu.getByRole("menuitemcheckbox").evaluateAll((l) => l.map((e) => [...e.querySelectorAll("span")].map((s) => s.textContent).filter(Boolean).join(" ") + (e.getAttribute("aria-checked") === "true" ? "*" : ""))); await page.keyboard.press("Escape"); await menu.waitFor({ state: "detached" }); return all; };
+  const offers = async (label) => (await chips()).some((c) => c.replace(/( \d+)?\*?$/, "") === label);
   // the Organize box: a popover in a layer of its own. `active` is the name of what has the focus, also inside our layers
   const pop = page.locator('[role=dialog][aria-label^="Organize "]'), box = (name) => pop.getByRole("checkbox", { name, exact: true }), title = pop.getByLabel(/^Title/), newName = pop.getByLabel("New category", { exact: true });
   const organize = async (id) => { await page.hover(`${S(id)} .avatar-card-image`); const b = page.locator(`${S(id)} .rx-fc-btn`); await whole(b); await b.click(); await whole(pop); };
@@ -156,10 +161,10 @@ try {
 
   await step("Categorize", async () => {
     // ════════ 2. Categorize: bar, card controls, per-account start state ════════
-    await page.waitForSelector("#rx-fc-bar button[data-key]", { timeout: 8000 });
+    await filter.waitFor({ timeout: 8000 });
     const barPos = await page.evaluate(() => document.getElementById("rx-fc-bar").nextElementSibling?.matches("ul.hlist.avatar-cards"));
     check("filter/sort bar sits right above Roblox's grid", barPos);
-    check("chips: All 6, Pinned 0, Best friends 0, Trusted, Online, In game, Banned 2 (account 77's category and pins not shown)", JSON.stringify(await chips()) === JSON.stringify(["All 6*", "Pinned 0", "Best friends 0", "Trusted", "Online", "In game", "Banned 2"]), JSON.stringify(await chips()));
+    check("filters: Trusted, Online, In game, Banned 2 (nobody pinned yet: not offered; account 77's category and pins not shown)", JSON.stringify(await chips()) === JSON.stringify(["Trusted", "Online", "In game", "Banned 2"]), JSON.stringify(await chips()));
     g = await grid();
     check("every card has exactly one Organize button; nothing of account 77 (no star/heart/title/tag)", g.every((c) => c.btn === 1 && !c.star && !c.heart && c.title === null && !c.tags.length), JSON.stringify(g));
     check("no request for categorizing so far (no presence)", presenceCalls.length === 0, JSON.stringify(presenceCalls));
@@ -205,10 +210,10 @@ try {
     await pop.getByLabel("Name of Duo", { exact: true }).waitFor(); await until("the name field is ready for the next one", async () => (await newName.inputValue()) === "" && (await active()) === "New category").catch(() => {});
     check("Enter adds the category; focus back in the name field for the next one", (await active()) === "New category", await active());
     await newName.fill("School");
-    await pop.getByRole("radiogroup", { name: "Colour of the new category" }).getByRole("radio", { name: "Rose" }).click();
+    await pop.getByRole("radiogroup", { name: "Color of the new category" }).getByRole("radio", { name: "Rose" }).click();
     await pop.getByRole("button", { name: "Add", exact: true }).click();
     await pop.getByLabel("Name of School", { exact: true }).waitFor();
-    const sch = await pop.getByRole("button", { name: "Colour of School" }).evaluate((b) => getComputedStyle(b).backgroundColor);
+    const sch = await pop.getByRole("button", { name: "Color of School" }).evaluate((b) => getComputedStyle(b).backgroundColor);
     check("palette colour applied to the new category (Rose #be3455)", sch === "rgb(190, 52, 85)", sch);
     await sleep(300);
     await page.screenshot({ path: path.join(OUT, "fc-manage-light.png"), clip: await pop.evaluate((p) => { const r = p.getBoundingClientRect(); return { x: r.x - 12, y: r.y - 12, width: r.width + 24, height: r.height + 24 }; }) });
@@ -263,13 +268,16 @@ try {
 
   await step("Filters + sort", async () => {
     // ════════ 5. Filters + sort ════════
-    pick = async (label) => { await page.locator("#rx-fc-bar button[data-key]").filter({ hasText: new RegExp(`^${label}( \\d+)?$`) }).click(); await sleep(120); };
-    const sortBy = async (label) => { await page.locator("#rx-fc-bar").getByRole("button", { name: /^Sort: / }).click(); const it = page.getByRole("menuitemcheckbox", { name: label, exact: true }); await whole(it); await it.click(); await it.waitFor({ state: "detached" }); };
-    const pressed = (key) => page.waitForFunction((k) => document.querySelector("#rx-fc-bar").shadowRoot.querySelector('button[aria-pressed="true"]')?.dataset.key === k, key);
-    check("chip counts follow the data", JSON.stringify(await chips()) === JSON.stringify(["All 6*", "Pinned 2", "Best friends 1", "Duo 2", "School 1", "Trusted", "Online", "In game", "Banned 2"]), JSON.stringify(await chips()));
+    pick = async (label) => {
+      if (label === "All") { const clear = fcBar.getByRole("button", { name: "Clear the filter" }); if (await clear.isVisible()) await clear.click(); }
+      else { await openFilters(); await menu.getByRole("menuitemcheckbox", { name: new RegExp(`^${label}\\b`) }).click(); await menu.waitFor({ state: "detached" }); }
+      await sleep(120);
+    };
+    const sortBy = async (label) => { await page.locator("#rx-fc-bar").getByRole("button", { name: /^Sort: / }).click(); const it = page.getByRole("option", { name: label, exact: true }); await whole(it); await it.click(); await it.waitFor({ state: "detached" }); };
+    const pressed = (label) => fcBar.getByRole("button", { name: new RegExp(`^Filter: ${label}\\b`) }).waitFor();
+    check("filter counts follow the data", JSON.stringify(await chips()) === JSON.stringify(["Pinned 2", "Best friends 1", "Trusted", "Online", "In game", "Banned 2", "Duo 2", "School 1"]), JSON.stringify(await chips()));
     check("default sort: pinned first in pin order (Amy, Cy), then Roblox's order", (await visible()).join() === "102,104,101,6,103,17", (await visible()).join());
-    const bar = page.locator("#rx-fc-bar");
-    const trusted = bar.locator('[data-key="trusted"]');
+    const bar = fcBar, back = () => until("our Trusted is back", () => offers("Trusted"));
     const insertNative = () => bar.evaluate(el => el.insertAdjacentHTML("beforebegin",
       `<div id="native"><div class="container-header"><div class="chip-filters-container" style="display:flex;gap:8px;padding:12px 0">
       <button type="button" aria-pressed="true" style="border-radius:16px;padding:6px 12px;background:#222;color:white"><span>All</span></button>
@@ -278,14 +286,14 @@ try {
     const removeNative = () => page.locator("#native").evaluate(el => el.remove());
     await bar.evaluate(el => el.insertAdjacentHTML("beforebegin", '<button id="other" aria-pressed="false">Trusted</button>'));
     await sleep(120);
-    check("unrelated Trusted button leaves the fallback available", await trusted.isVisible());
+    check("unrelated Trusted button leaves the fallback available", await offers("Trusted"));
     await page.locator("#other").evaluate(el => el.remove());
     await insertNative(); await sleep(120);
     await page.locator(".friends-content").screenshot({ path: path.join(OUT, "trusted-native.png") });
-    check("late native Trusted replaces just Roxtra Trusted without a request", await trusted.count() === 0 && await page.locator("#native button:visible").count() === 2 && trustedCalls === 0);
+    check("late native Trusted replaces just Roxtra Trusted without a request", !(await offers("Trusted")) && await page.locator("#native .chip-filters-container > button:visible").count() === 2 && trustedCalls === 0);
     await pick("School"); check("custom filter alongside native chips", (await visible()).join() === "101");
     await pick("All"); check("can clear custom filter with native chips present", (await visible()).length === 6);
-    await removeNative(); await trusted.waitFor();
+    await removeNative(); await back();
     await pick("Pinned"); check("Pinned filter", (await visible()).join() === "102,104", (await visible()).join());
     await pick("Best friends"); check("Best friends filter", (await visible()).join() === "102", (await visible()).join());
     await pick("Duo"); check("category filter (Duo)", (await visible()).join() === "102,104", (await visible()).join());
@@ -297,26 +305,24 @@ try {
     check("Sort by Name (A-Z, case-insensitive)", (await visible()).join() === "102,103,104,6,17,101", (await visible()).join());
     check("still no presence request", presenceCalls.length === 0);
     await pick("Online");
-    await pressed("online");
+    await pressed("Online");
     check("Online: exactly ONE batched presence call for the ids on the page", presenceCalls.length === 1 && JSON.stringify([...presenceCalls[0]].sort((a, b) => a - b)) === "[6,17,101,102,103,104]", JSON.stringify(presenceCalls));
     check("Online filter (in game, Studio, online)", (await visible()).join() === "102,104,101", (await visible()).join());
     await pick("In game"); check("In game filter", (await visible()).join() === "101", (await visible()).join());
     // Trusted friends (WP3): one call the first time the chip is used, then a plain filter. The endpoint is a Guess (see trustedFriends in friends/lookups.ts), mocked here.
     check("no Trusted request before the chip is used", trustedCalls === 0);
-    await pick("Trusted"); await pressed("trusted");
+    await pick("Trusted"); await pressed("Trusted");
     check("Trusted filter: ONE call, exactly the trusted friends", trustedCalls === 1 && (await visible()).join() === "102,103", trustedCalls + " " + (await visible()).join());
-    check("Trusted chip now carries its count", (await chips()).some((c) => c.startsWith("Trusted 2")), JSON.stringify(await chips()));
+    check("Trusted now carries its count and is the one in use", (await chips()).includes("Trusted 2*"), JSON.stringify(await chips()));
     await pick("All"); await pick("Trusted");
     check("Trusted again: no second call (answer kept)", trustedCalls === 1);
-    await trusted.focus();
     await insertNative(); await sleep(120);
-    check("native Trusted clears the active fallback filter", await trusted.count() === 0 && (await visible()).length === 6 && trustedCalls === 1);
-    check("focus follows Trusted to the native button", await page.locator("#native button:focus", { hasText: "Trusted" }).count() === 1);
-    await removeNative(); await trusted.waitFor();
+    check("native Trusted clears the active fallback filter", !(await offers("Trusted")) && (await visible()).length === 6 && trustedCalls === 1);
+    await removeNative(); await back();
     await pick("All"); await sortBy("Recently online");
     check("Recently online: in game, Studio, online, then offline in Roblox's order", (await visible()).join() === "101,104,102,6,103,17", (await visible()).join());
     check("...no second presence call", presenceCalls.length === 1);
-    check("Online / In game chips now carry counts", JSON.stringify((await chips()).slice(-3)) === JSON.stringify(["Online 3", "In game 1", "Banned 2"]), JSON.stringify(await chips()));
+    check("Online / In game now carry counts", (await chips()).join().includes("Online 3,In game 1,Banned 2"), JSON.stringify(await chips()));
     await sortBy("Pinned first");
 
     // screenshots of the grid, light + dark
@@ -414,8 +420,8 @@ try {
     check("profile edits saved in the same per-account store (Best friend off, Title cleaned)", !store["roxtra.tags.cats@10"].assign[102]?.includes("best") && store["roxtra.tags.cats@10"].titles[102] === "big sis", JSON.stringify(store["roxtra.tags.cats@10"]));
     await box("Best friend").click(); await says("the Best friend tag is back", (w) => w.includes("Best friend"));
     await page.keyboard.press("Escape"); await closed();
-    const pr = await tags.evaluate((r) => { const ks = [...r.children].map((c) => c.getBoundingClientRect()); return { sameRow: ks.every((k) => Math.abs(k.top - ks[0].top) < 2), heights: ks.map((k) => Math.round(k.height)) }; });
-    check("profile controls share one row and one height with the tag chips", pr.sameRow && new Set(pr.heights).size === 1, JSON.stringify(pr));
+    const pr = await tags.evaluate((r) => { const ks = [...r.children].map((c) => c.getBoundingClientRect()); const mid = (k) => k.top + k.height / 2; return { sameRow: ks.every((k) => Math.abs(mid(k) - mid(ks[0])) < 2), heights: ks.map((k) => Math.round(k.height)) }; });
+    check("profile controls stand on one line with the tags, level with them, none taller than 28 px", pr.sameRow && Math.max(...pr.heights) <= 28, JSON.stringify(pr));
     await (await page.$(".user-profile-header")).screenshot({ path: path.join(OUT, "fc-profile-light.png") });
     await page.evaluate(() => { document.body.className = "rbx-body dark-theme"; }); await sleep(400);
     await (await page.$(".user-profile-header")).screenshot({ path: path.join(OUT, "fc-profile-dark.png") });

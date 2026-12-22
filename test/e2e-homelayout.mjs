@@ -168,6 +168,7 @@ try {
     // ── dark theme look ──
     theme = "dark"; await open();
     await openLayout(); await settled(lay.locator("[data-key]").first());
+    await page.mouse.move(1200, 40); await soon(() => customize.evaluate((e) => getComputedStyle(e).backgroundColor), (c) => c === "rgba(0, 0, 0, 0)"); // not its look under the mouse
     const look = await customize.evaluate((el) => { const b = getComputedStyle(el);
       // the panel itself is inside the editor's shadow root: the largest element there with a background
       const size = (e) => { const r = e.getBoundingClientRect(); return r.width * r.height; }, all = rxDeep.all(document.getElementById("rx-lay"));
@@ -177,7 +178,7 @@ try {
         fits: !!r && r.width > 200 && r.right <= innerWidth && r.bottom <= innerHeight && (r.bottom < h.top || r.top > h.bottom || r.right < h.left || r.left > h.right) }; });
     const blueish = (c) => { const m = c.match(/\d+/g).map(Number); return m[2] > m[0] + 40 && m[2] > m[1] + 20; };
     look.blue = !look.panel || [look.btnBg, look.btnFg, look.panel].some((c) => blueish(overColour(c, look.page)));
-    check("dark theme: button and panel use theme tokens, no blue/purple", !look.blue && look.btnBg !== "rgba(0, 0, 0, 0)" && look.panel !== "", JSON.stringify(look));
+    check("dark theme: button and panel use theme tokens, no blue/purple", !look.blue && look.btnFg === "rgb(188, 190, 200)" /* --color-content-muted; the button itself is quiet: no fill */ && look.panel !== "", JSON.stringify(look));
     await page.screenshot({ path: path.join(OUT, "homelayout-editor-dark.png") });
     check("the editor panel stays in the window and does not cover the button", look.fits, JSON.stringify(look));
   });
@@ -213,8 +214,8 @@ try {
   });
 
   check("no page errors", errs.length === 0, errs.join("|"));
-  // who-am-I (every bundle) and the paid-access badge lookup on game tiles (buyhelpers.ts) are other features' calls
-  const stray = unexpected.filter((u) => !/users\.roblox\.com\/v1\/users\/authenticated|games\.roblox\.com\/v1\/games\?universeIds=/.test(u));
+  // the font of our own pages, who-am-I (every bundle) and the paid-access badge lookup on game tiles (buyhelpers.ts) are other features' calls
+  const stray = unexpected.filter((u) => !/users\.roblox\.com\/v1\/users\/authenticated|^https:\/\/cdn\.foundation\.roblox\.com\/current\/fonts\/builder-sans\/|games\.roblox\.com\/v1\/games\?universeIds=/.test(u));
   check("no other Roblox request was attempted (nothing from the section manager)", stray.length === 0, [...new Set(stray)].slice(0, 12).join(" "));
 } catch (e) { console.log("FAIL  exception", e); results.push(false); }
 await ctx.close();

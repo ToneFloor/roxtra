@@ -57,7 +57,7 @@ let usersPosts = [], avatarGets = [], renderPosts = [], inflight = 0, maxInfligh
 let homeBanned = true;
 const renderTry = {};
 try {
-  await ctx.route(/(roblox\.com|rbxcdn\.com)/, (r) => { unexpected.push(r.request().method() + " " + r.request().url()); r.abort(); });
+  await ctx.route(/(roblox\.com|rbxcdn\.com)/, (r) => { if (!/^https:\/\/cdn\.foundation\.roblox\.com\/current\/fonts\/builder-sans\//.test(r.request().url())) unexpected.push(r.request().method() + " " + r.request().url()); /* our own pages use Roblox's font */ r.abort(); });
   await ctx.route("https://www.roblox.com/home*", (r) => r.fulfill({ status: 200, contentType: "text/html", body: HOME(homeBanned) }));
   await ctx.route("https://www.roblox.com/users/friends*", (r) => r.fulfill({ status: 200, contentType: "text/html", body: FRIENDS_PAGE }));
   await ctx.route(/mock\.invalid\/head\d\.svg/, (r) => r.fulfill({ status: 200, contentType: "image/svg+xml", body: SVG(["#e57373", "#64b5f6", "#81c784", "#ffb74d", "#ba68c8"][Number(/head(\d)/.exec(r.request().url())[1])]) }));
@@ -186,7 +186,7 @@ try {
   await page.hover('.friends-carousel-tile:has(a[href$="/users/6/profile"]) a.avatar-card-link');
   const peek = page.locator("#rx-peek:popover-open"), said = (sel) => peek.locator(sel).first().textContent({ timeout: 1000 }).catch(() => null);
   await peek.locator('.pic img[src*="rv6"]').waitFor({ timeout: 10000 }).catch(() => {}); // the two checks say what is missing; the sections after this one still run
-  const pk = { dn: await said(".name"), un: await said(".at"), chip: await peek.locator(".tag").allTextContents().then((t) => t.find((x) => x === "Banned") ?? null), src: await peek.locator(".pic img").first().getAttribute("src", { timeout: 1000 }).catch(() => null) };
+  const pk = { dn: await said(".name"), un: await said(".at"), chip: await peek.locator(".k-bg").allTextContents().then((t) => t.find((x) => x === "Banned") ?? null), src: await peek.locator(".pic img").first().getAttribute("src", { timeout: 1000 }).catch(() => null) };
   check("peek on a deleted friend: real name, @username, Banned chip, rendered avatar", pk.dn === "QA Dn" && pk.un === "@qa" && pk.chip === "Banned" && pk.src === "https://tr.rbxcdn.com/rv6/420/420/Avatar/Png", JSON.stringify(pk));
   check("peek reused the cached picture (no new render) and never asked the blocked thumbnail API", pk.src !== null && renderPosts.length === rn0 && thumbCalls === 0 && avatarGets.length === av0, `thumb ${thumbCalls}`);
   await page.screenshot({ path: path.join(OUT, "reveal-peek.png"), clip: { x: 0, y: 0, width: 1100, height: 520 } });

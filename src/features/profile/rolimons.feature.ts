@@ -13,7 +13,7 @@ export const start: Start = (ctx) => {
   let gone = false, turn = 0, take: (() => unknown) | undefined;
   /** An unknown answer waits for the section itself: a line that has to go again would flash. */
   const alone = async () => !ctx.get("profile.limiteds") || gone
-    || await read(ctx, `https://inventory.roblox.com/v1/users/${uid}/can-view-inventory`, { private: true, maxAge: 300_000, retry: false, parse: (v) => obj(v)?.["canView"] === false }).catch(() => false);
+    || await read(ctx, `https://inventory.roblox.com/v1/users/${uid}/can-view-inventory`, { maxAge: 300_000, retry: false, parse: (v) => obj(v)?.["canView"] === false }).catch(() => false);
   const draw = async () => {
     const my = ++turn;
     if (!await alone()) { if (my === turn) { take?.(); take = undefined; } return; }
