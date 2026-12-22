@@ -3,7 +3,7 @@
 // (servers, friends, private servers): quick join, recent servers, friends, health, one Private servers block (pin/hide, saved links, own-server renewal, copy link, regenerate). Nothing touches a real account;
 // the join link (games/start) is answered with 204 so the page never leaves.
 // Run: node build.mjs --test && RX_OUT=dist-test node test/e2e-servers.mjs
-import { addCss, launchTempContext } from "./temp-profile.mjs";
+import { addCss, openLive, launchTempContext } from "./temp-profile.mjs";
 import { mockLaunch, parsePlayer, TICKET } from "./launch-mock.mjs";
 import { escape, press, pressBeside, soon, steps } from "./servers/mock.mjs";
 import path from "node:path"; import fs from "node:fs";
@@ -578,7 +578,7 @@ try {
   await b.screenshot({ path: path.join(OUT, "servers-b-full.png"), clip: { x: 0, y: 100, width: 1280, height: 900 } });
   await b.locator("#rx-servers").screenshot({ path: path.join(OUT, "servers-b-panel.png") }).catch(() => {});
   await step("B: after a reload", async () => {
-  await b.reload({ waitUntil: "domcontentloaded", timeout: 45_000 }); // one of Roblox's own scripts, which come live, took 20 s here
+  await openLive(b);
   await b.evaluate(addCss, "#navigation-container{display:none!important}");
   await b.click('a[href="#game-instances"]');
   await b.waitForSelector("#rx-priv-btn", { timeout: 20000 });
@@ -597,7 +597,7 @@ try {
   });
   await sw.evaluate(async () => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), "servers.psRegen": true } }); });
   await step("B: new invite link, asked first", async () => {
-  await b.reload({ waitUntil: "domcontentloaded", timeout: 45_000 }); // one of Roblox's own scripts, which come live, took 20 s here
+  await openLive(b);
   await b.evaluate(addCss, "#navigation-container{display:none!important}");
   await b.click('a[href="#game-instances"]');
   await b.waitForSelector("#rx-priv-btn", { timeout: 20000 });
@@ -650,7 +650,7 @@ try {
   await sw.evaluate(async () => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), "servers.regionAuto": true } }); });
   // the clicks above already answered almost every server, and the tab remembers answers: forget them so the cards are unanswered again
   await b.evaluate(() => sessionStorage.removeItem("rx.servers.region"));
-  await b.reload({ waitUntil: "domcontentloaded", timeout: 45_000 }); // one of Roblox's own scripts, which come live, took 20 s here
+  await openLive(b);
   await b.evaluate(addCss, "#navigation-container{display:none!important}");
   await b.click('a[href="#game-instances"]');
   await b.waitForSelector("#rx-list .rx-row", { timeout: 20000 });
