@@ -36,7 +36,7 @@ export const start: Start = (ctx) => {
     const target = linkTarget(link.href), mine = place, got = target?.kind === "game" ? await nameOf(ctx, target).catch(() => null) : null;
     if (mine !== place || ctx.signal.aborted) return;
     if (!got) { show(false); return; } // no name: no banner
-    const say = h("div", { class: "say" }, h("p", { class: "muted" }, title), h("h2", null, got.name), h("div", { class: "acts" },
+    const say = h("div", { class: "say" }, h("h2", null, got.name), h("p", { class: "muted" }, title), h("div", { class: "acts" },
       button({ label: "Play", icon: iPlay, kind: "primary", onPress: (press) => void join({ kind: "public", placeId: mine }, { press, notice: { kind: "auto", title: got.name } }) }).el,
       button({ label: "Details", kind: "quiet", href: `/games/${mine}/` }).el)), pic = h("div", { class: "pic" });
     box.replaceChildren(h("section", { class: "hero", "aria-label": title }, say, pic));
