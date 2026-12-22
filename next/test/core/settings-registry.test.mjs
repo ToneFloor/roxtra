@@ -11,8 +11,8 @@ const bundle = await esbuild.build({ entryPoints: ["src/shared/settings.ts"], bu
 const { OPTIONS, GROUPS: OLD_GROUPS } = await import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].text).toString("base64"));
 const { SETTINGS } = await load("core/settings/registry.ts");
 const { GROUPS } = await load("core/settings/types.ts");
-// taken out on purpose (owner, 2026-12-22): waiting in line for a friend's server
-const GONE = OPTIONS.filter((o) => o.id.startsWith("queue")).map((o) => o.id), KEPT = OPTIONS.filter((o) => !GONE.includes(o.id));
+// taken out on purpose (owner, 2026-12-22): waiting in line for a friend's server, and our own view of the Messages page
+const GONE = OPTIONS.filter((o) => /^(queue|messages\.)/.test(o.id)).map((o) => o.id), KEPT = OPTIONS.filter((o) => !GONE.includes(o.id));
 const byId = new Map(SETTINGS.map((s) => [s.id, s]));
 // the settings of PR #34, written for 0.8.0's code: new ids, and theme.font with one more choice
 const ADDED = new Map(JSON.parse(fs.readFileSync(new URL("new-settings.json", import.meta.url), "utf8")).map((o) => [o.id, o]));
@@ -48,12 +48,12 @@ test("page scripts see the same defaults, and a stored value of the wrong type f
 });
 
 test("a setting that was taken out is ignored, stored or in a file", async () => {
-  assert.equal(GONE.length, 2);
+  assert.equal(GONE.length, 4);
   const { KEY, readSettings } = await load("core/settings/store.ts"), { planImport } = await load("core/settings/import.ts"), { migrateSettings } = await load("core/settings/write.ts");
-  const old = Object.fromEntries(GONE.map((id, i) => [id, i ? 30 : true]));
+  const old = Object.fromEntries(OPTIONS.filter((o) => GONE.includes(o.id)).map((o) => [o.id, o.type === "toggle" ? true : 30]));
   fakeChrome({ local: { [KEY]: { ...old, "peek.delay": 500 } } });
   await migrateSettings();
   assert.equal((await readSettings()).get("peek.delay"), 500);
   const plan = planImport({ ...old, "peek.delay": 600 }, old);
-  assert.deepEqual([plan.apply, plan.blocked, plan.ignored], [{ "peek.delay": 600 }, [], 2]);
+  assert.deepEqual([plan.apply, plan.blocked, plan.ignored], [{ "peek.delay": 600 }, [], GONE.length]);
 });

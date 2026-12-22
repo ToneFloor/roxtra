@@ -1,7 +1,7 @@
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. (inbox notifications and their wording)
 // New messages: when the inbox is worth reading and what in it is new. No chrome.*, no network.
 import { isObj } from "../lists/clean";
-import { oneLine } from "../messages/plain";
+import { oneLine } from "./plain";
 import { noteId, posInt, rowsOf, type Note } from "./model";
 
 const API = "https://privatemessages.roblox.com/v1/messages";

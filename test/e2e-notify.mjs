@@ -351,15 +351,15 @@ try {
     // ── options page ──
     // 2026-12-20: the options page was redesigned (#shell, rows carry data-id; no per-group sections), so rows are found by setting id.
     const op = await ctx.newPage(); await op.goto(`chrome-extension://${id}/options/options.html`); await op.locator("#shell.all").waitFor();
-    const IDS = ["notify.friends", "notify.friendsPinned", "notify.trades", "notify.messages", "notify.items", "notify.newReleases", "notify.quiet", "messages.view", "messages.actions"];
+    const IDS = ["notify.friends", "notify.friendsPinned", "notify.trades", "notify.messages", "notify.items", "notify.newReleases", "notify.quiet"];
     const optRows = []; // rows of other groups are there but hidden
     for (const k of IDS) { const r = op.locator(`.row[data-id="${k}"]`), here = (await r.count()) === 1; optRows.push({ k, here, c: here && await r.getByRole("switch", { includeHidden: true }).first().isChecked() }); }
     check("options: every notification setting has a row", optRows.every((r) => r.here), JSON.stringify(optRows.filter((r) => !r.here)));
     await op.locator("#nav-manage-settings").click(); await op.locator("#activity-link").waitFor().catch(() => {});
     check("options: Activity link", (await op.locator("#activity-link").count()) === 1 && /activity\.html$/.test(await op.locator("#activity-link").getAttribute("href")));
-    // Sub-options of an OFF parent may default ON (pinned friends, new releases); the page-only "Clean messages view" defaults ON.
-    check("options: background toggles default OFF; pinned, new releases, messages view default ON",
-      optRows.filter((r) => r.c).map((r) => r.k).sort().join() === ["messages.view", "notify.friendsPinned", "notify.newReleases"].sort().join(), JSON.stringify(optRows));
+    // Sub-options of an OFF parent may default ON (pinned friends, new releases).
+    check("options: background toggles default OFF; pinned, new releases default ON",
+      optRows.filter((r) => r.c).map((r) => r.k).sort().join() === ["notify.friendsPinned", "notify.newReleases"].sort().join(), JSON.stringify(optRows));
   });
 } catch (e) { console.log("FAIL exception:", e.stack); results.push(false); }
 finally { await ctx.close(); }

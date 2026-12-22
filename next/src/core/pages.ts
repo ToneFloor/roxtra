@@ -12,7 +12,6 @@ export const PAGES = {
   communities: ["/communities*", "/groups*"],
   avatar: ["/my/avatar*"],
   account: ["/my/account*"],
-  messages: ["/my/messages*"],
   charts: ["/charts*", "/discover*"],
   trades: ["/trades*"],
   tradeWith: ["/users/*/trade", "/users/*/trade/*"],

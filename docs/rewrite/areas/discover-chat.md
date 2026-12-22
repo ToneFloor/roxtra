@@ -45,8 +45,7 @@ Nothing here was checked on live Roblox. The browser scripts were not run (Cloud
 |---|---|---|---|---|
 | 12 | "Mark all as read" in the chat header | `chat.readAll` | on | every page, signed in |
 | 13 | Hide chat unread badges | `chat.noBadges` | off | every page, signed in |
-| 14 | Clean messages view: Inbox, Sent, News, Archive, reading pane; reading never marks read | `messages.view` | on | `/my/messages` |
-| 15 | Mark read, mark unread, archive, move to inbox, each with a confirm | `messages.actions` | off | `/my/messages` |
+| 14, 15 | **Gone** (owner, 2026-12-22): our own view of the Messages page, and its actions. Only Roblox's own page stays. | - | - | `/my/messages` |
 
 ### Notifications: background worker
 | # | Feature | Setting | Default |
@@ -284,7 +283,6 @@ Query check, result trimming, category names, no cookies, own sender only: no te
 | `search/rank.ts` | pure: match, order, no doubles | with the panel |
 | `chat/read-all.ts` | header button and marking | signed in, chat present, setting on |
 | `chat/model.ts` | pure: paging and batches; also used by MCP | with its caller |
-| `messages/view.ts` | the messages view | `/my/messages`, setting on |
 | `messages/model.ts` | pure: routes, parsing, actions, one HTML-to-text; also used by MCP | with its caller |
 | `notify/tick.ts` | alarm, order of steps, wait per step | worker, when the alarm fires |
 | `notify/friends.ts`, `trades.ts`, `items.ts`, `inbox.ts` | one step each | worker, only when its setting is on |
@@ -410,7 +408,6 @@ Missing or unclear:
 - profile: the rebuilt picture of a banned account.
 - home-friends: pinned friends. Please agree that `bookmarkMove.ts` and its test come here.
 - communities: they use this area's username lookup through `public.ts`.
-- look: streamer mode must also cover the kit's `Private` in the messages view.
 - settings-ui: the Activity page reads `rx.nt.*` and calls the watch-list changes from `notify/model.ts`.
 
 ## 7. Test plan
@@ -421,7 +418,6 @@ Missing or unclear:
 | `test/e2e-discover.mjs` | 1-8 logged out | bar, windows and popovers move into the kit's boxes |
 | `test/e2e-discover-sdui.mjs` | 1-8 signed-in markup | same |
 | `test/e2e-navsuggest.mjs` | 9-11, plus `/search/users` (communities) | rows |
-| `test/e2e-messages.mjs` | 14, 15 | rows, tabs, confirm |
 | `test/e2e-notify.mjs` | 16-25, plus the Activity page (settings-ui) | Watch row; the test hooks `__rxNotify`, `__rxPlaytime` must exist |
 
 - Many checks use `document.querySelector` inside the page. That does not see into the kit's shadow boxes. Those lines need Playwright locators. The test build flag and deep-query helper of decision 19 cover closed boxes such as `Confirm`.
@@ -485,7 +481,6 @@ Money: nothing in this area spends Robux. Watch prices are only shown.
 | 8 | `charts/rate.ts` |
 | 9, 10, 11 | `search/suggest`, `search/friends.ts`, `search/exact.ts` |
 | 12, 13 | `chat/read`, `chat/badges` |
-| 14, 15 | `messages/reader` |
 | 16 to 19 | `notify/friends.ts`, `notify/steps.ts`. `notify/rider.ts`, connected in `worker.ts` to the once-a-minute check of `servers` |
 | 20, 21, 22, 24, 25 | `worker.ts` and `notify/forget.ts` are always there. `notify/tick.ts`, with `steps.ts`, `show.ts` and the rest, is one worker part that loads once a notification is on or one of our pop-ups is clicked |
 | 23 | `notify/watch` |
@@ -520,7 +515,6 @@ Old browser scripts (rewritten to the new pages, **not run yet**). Everything no
 - All: confirm windows are the kit's, not the browser's. Where 0.8.0 removed something at once, the script now also proves that it asks first.
 - `e2e-discover`, `e2e-discover-sdui`: + and X exist only on the card that is pointed at or focused, not on every card (section 5). Minimum players, minimum rating and the name filter are in the Filter popover, the direction is in the Sort menu. A new sort starts in its own direction. "Lazy" is counted on the like tooltips, because cards no longer carry a mark of ours. Deleting a playlist: Cancel is tested too.
 - `e2e-navsuggest`: `aria-activedescendant` became a status line that reads out the picked row, because Roblox's field can't point into our closed box. Friend name lookups are counted by the friends in them, so another feature's lookup does not count.
-- `e2e-messages`: the actions above the list appear only while they fit something ticked, with the number they change ("Archive (2)"), so the check ticks first. Nothing is asked while Roblox's view shows. One inbox at a time (owner, 2026-12-22): Roblox's is hidden with CSS once our list has drawn, and is back when ours fails to load or is switched off.
 - `e2e-notify`, background: "who is signed in" comes from one real check with a mocked Roblox, not from a hook. The manifest no longer has a script per page, so eight pages are opened to prove that the Watch code loads only on item and bundle pages.
 - `e2e-notify`, Activity page: five tabs, and the log draws only the rows in view, so the script scrolls through all 60. "Stop watching" and "Remove" ask first. Names come from Roblox's name lookup, because its friends list has empty names now.
 - `e2e-notify`, Watch row: the button is a switch, and the price saves on Enter or when the field is left.
@@ -533,7 +527,7 @@ One other agent read the saved-data, account and worker code once and found six 
 
 ### Browser checks to run on the owner's PC
 `node next/build.mjs --test`, then with `RX_OUT=dist-next-test`: `node next/test/discover-chat/{charts,search,messages,watch}.browser.mjs`. They were written without being run, so a first failure may be the script.
-Old ones of this area, with the same `RX_OUT`: `e2e-discover` (live public pages), `e2e-discover-sdui`, `e2e-navsuggest`, `e2e-messages`, `e2e-notify`. Not run yet either. Partly this area: `e2e-tiles`, `e2e-gameextras`, `e2e-dock`, `e2e-servers`, `e2e-inventory`.
+Old ones of this area, with the same `RX_OUT`: `e2e-discover` (live public pages), `e2e-discover-sdui`, `e2e-navsuggest`, `e2e-notify`. Not run yet either. Partly this area: `e2e-tiles`, `e2e-gameextras`, `e2e-dock`, `e2e-servers`, `e2e-inventory`.
 Run of 2026-12-21, build 948f8c0: `messages` stopped twice, both times on the script's timing (a confirm window still fading, Stop pressed after the next 20 had gone out). All nine scripts now run in steps: a step that stops is a FAIL and the next one starts, so one run shows everything. Run of build a5561b1 (from before the steps): 155 passed, 10 failed. Nine were the scripts (found by reading, not yet seen to pass): a menu pressed while it faded in; the welcome tab, which opens in an empty tab of ours and was closed with it; a row looked up in a way that never matches; a mocked avatar without body colours, which the avatar reader refuses on purpose (real answers have them); a replaced `fetch` that also broke the picture of our pop-ups; and "Delete all" standing right before the number of entries. Open: `e2e-discover` on the live Charts page never saw our row; the script now says what the page had. Not run since.
 Round 11: `e2e-messages` (33) and `e2e-navsuggest` (42) pass. `e2e-discover-sdui` never saw our row because the script itself blocked our own files; it lets them through now and goes on without the row. Charts cards, row, card buttons and the list windows watch every setting they read: one going off takes away only its piece. The check is "one switch at a time, live" in `charts.browser.mjs`. Not run since.
 Build 22f9d81: `e2e-notify` passes too (77). `e2e-discover` stopped twice on a window of Roblox's own ("Updated Agreements"): the page behind it takes no presses and is hidden from screen readers. The script closes it, or puts it out of sight when it has no X; it never accepts. Build 253e7af: `charts` (18), `messages` (20), `e2e-discover-sdui` (35) and the game page pass. Charts stopped once more, because Roblox hides parts deeper in the page too; the script uncovers those now. Not run since.
@@ -549,4 +543,4 @@ Friend rows in the suggestions: `friends`. Messages list and text: `chat`. Playl
 | Messages | 43.1 KB | 20.4 KB | 21.5 KB |
 | Search and every other page | 42.6 KB | 20.2 KB | 21.3 KB |
 
-On demand: playlists, hidden and block windows 21.3 KB (one file), suggestions 14.2, messages view 13.2, background checks 15.7, Watch row 7.4, chat button 4.0. The Watch row and the windows are above section 5's targets; both carry their own copy of the saved-list code.
+On demand: playlists, hidden and block windows 21.3 KB (one file), suggestions 14.2, background checks 15.7, Watch row 7.4, chat button 4.0. The Watch row and the windows are above section 5's targets; both carry their own copy of the saved-list code.
