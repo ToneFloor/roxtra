@@ -34,8 +34,9 @@ host.stdout.on("data", (c) => {
 });
 say({ op: "hello" }); await until("the helper connects", () => got.some((m) => m.live));
 
-const owner = (args, o) => run(process.execPath, [join(MCP, "guests.mjs"), ...args], o);
-const add = owner(["add", "made-up", "--host", "localhost"], { input: readFileSync(join(dir, "guest.pub"), "utf8").trim() + "\nyes\n" }); assert.equal(add.status, 0, add.stderr + add.stdout);
+/** Not spawnSync: the pretend browser in this process must be able to answer meanwhile. */
+const owner = (args, input = "") => new Promise((ok) => { const p = spawn(process.execPath, [join(MCP, "guests.mjs"), ...args]), r = { stdout: "", stderr: "" }; p.stdout.on("data", (c) => { r.stdout += c; }); p.stderr.on("data", (c) => { r.stderr += c; }); p.on("close", (status) => ok({ ...r, status })); p.stdin.end(input); });
+const add = await owner(["add", "made-up", "--host", "localhost"], readFileSync(join(dir, "guest.pub"), "utf8").trim() + "\nyes\n"); assert.equal(add.status, 0, add.stderr + add.stdout);
 const block = JSON.parse(/\{\n[\s\S]*?\n\}\n/.exec(add.stdout)[0]).mcpServers["roxtra-shared"], to = block.args.at(-1);
 const opts = (key) => ["-F", "none", "-i", join(dir, key), "-o", "IdentitiesOnly=yes", "-o", `UserKnownHostsFile=${join(dir, "known")}`, ...block.args.slice(1, -1)];
 assert.equal(to, `${userInfo().username}@localhost`); done("guests.mjs add, with the key and the yes typed in");
@@ -73,7 +74,7 @@ await only("code from the environment", (k) => { const f = join(dir, `${k}-env`)
 // a second connection kept open by the client, for later
 const mux = join(dir, "mux"), master = spawn("ssh", ["-N", "-M", "-S", mux, ...opts("guest"), to], { stdio: "ignore" }); kids.push(master); await until("the shared connection", () => existsSync(mux));
 hold = true; c.p.stdin.write(line(9, "tools/call", { name: "roxtra_group_info", arguments: { groupId: 8 } })); await until("a call is on its way", () => got.some((m) => m.op === "guest" && m.params.params.groupId === 8)); hold = false;
-const start = Date.now(), rm = owner(["remove", "made-up"]); assert.equal(rm.status, 0, rm.stderr); assert.match(rm.stdout, /connections cut: [1-9]/);
+const start = Date.now(), rm = await owner(["remove", "made-up"]); assert.equal(rm.status, 0, rm.stderr); assert.match(rm.stdout, /connections cut: [1-9]/);
 await until("the open session ends", () => c.ended, 5000); await until("the browser hears of it", () => got.some((m) => m.op === "guest.gone"));
 done(`remove: the open session ended ${c.ended - start} ms after the command started, and the browser was told`);
 const late = chat("guest", ["-S", mux]); assert.equal((await tool(late, 1, "roxtra_group_info", { groupId: 7 })).code, "forbidden"); done("a connection the client kept open: every call is refused");
