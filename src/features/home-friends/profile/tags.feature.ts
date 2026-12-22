@@ -16,7 +16,7 @@ const NAME = ".user-profile-header .stylistic-alts-username", LINE = ".user-prof
 export const feature: Feature = { on: "tags.profile", pages: ["profile"], when: { near: NAME }, slot: { at: LINE, where: "after", height: 32 } };
 
 const CSS = `.row{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.row:not(:empty){min-height:32px}
-.best>.k-ic{color:var(--rx-neg);fill:currentColor}.row>.k-btn{height:28px}`;
+.best>.k-ic{color:var(--rx-neg);fill:currentColor}.row>.k-btn{height:28px}.row>.k-btn:first-child{margin-inline-start:-12px}`; // alone in the row, its words start under the name
 
 export const start: Start = async (ctx) => {
   const user = target(), host = ctx.slot;
