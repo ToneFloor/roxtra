@@ -1,6 +1,7 @@
 // Home in the built extension, everything mocked: node next/build.mjs && node next/test/home-friends/home.browser.mjs
 // Breaks if: Roblox is asked before the row is near, names come from the (empty) friends list, a game's name is read as HTML, a script's click pins or
-// changes privacy, sections jump out of order, Continue loses one of Roblox's tiles, or switching everything off leaves something behind.
+// changes privacy, sections jump out of order, Continue loses one of Roblox's tiles, Customize Home falls below the heading,
+// or switching everything off leaves something behind.
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
 import { closeWelcome, shown as whole } from "../discover-chat/world.mjs";
@@ -89,6 +90,20 @@ try {
     // Roblox gives a tile another person: the old name and pin go
     await page.evaluate(() => { for (const a of document.querySelectorAll('a[href*="/users/104/"]')) a.href = a.href.replace("104", "112"); });
     await until(page, () => ![...document.querySelectorAll(".rx-hm-user")].some((n) => n.textContent === "@cy"));
+  });
+
+  await step("Customize Home stands beside the heading", async () => {
+    // Roblox draws the row again without any mark of ours: the button used to fall below the heading
+    const gap = () => page.evaluate(() => {
+      const h = document.querySelector("#HomeContainer h1"), t = document.createRange(), b = document.querySelector("#rx-hl-btn")?.getBoundingClientRect();
+      t.selectNodeContents(h); const w = t.getBoundingClientRect();
+      return b && { right: Math.round(b.left - w.right), middle: Math.round(Math.abs(b.top + b.bottom - w.top - w.bottom) / 2) };
+    });
+    const beside = (g) => assert.ok(g && g.right >= 0 && g.right <= 12 && g.middle <= 2, JSON.stringify(g));
+    beside(await gap());
+    await page.evaluate(() => { const row = document.querySelector("#HomeContainer h1").parentElement, fresh = document.createElement("div"); fresh.className = "section"; fresh.innerHTML = "<h1>Home</h1>"; row.replaceWith(fresh); });
+    await page.locator("#rx-hl-btn").waitFor();
+    beside(await gap());
   });
 
   await step("privacy is off, and reads nothing before a press", async () => {
