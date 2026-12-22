@@ -1,9 +1,9 @@
 // Part E MCP tools (src/background/mcpSocial.ts, scripts/tools/social.mjs): exact endpoint, method and body per action, dry runs,
 // price and target guards, the logout-others re-save, and the node-side launcher and Open Cloud role calls. Fake fetch only; no network.
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { createHash } from "node:crypto";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as esbuild from "esbuild";
@@ -363,6 +363,7 @@ test("bad params are refused before any request", async () => {
 
 // ── node side ──
 const dir = mkdtempSync(join(tmpdir(), "rx-social-"));
+after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
 process.env.ROXTRA_KEYS = join(dir, "keys.json");
 writeFileSync(process.env.ROXTRA_KEYS, JSON.stringify({ keys: [{ apiKeyId: "k-g", creatorType: "Group", creatorId: 7, apikeySecret: "s3cret", cloudAuthInfo: { id: "k-g", scopes: [{ scopeType: "group", operations: ["write"], targetParts: ["*"] }] } },
   { creatorType: "User", creatorId: 5, apikeySecret: "u3cret", cloudAuthInfo: { id: "k-u", scopes: [{ scopeType: "group", operations: ["write"], targetParts: ["*"] }] } }] }));
