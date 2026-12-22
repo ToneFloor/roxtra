@@ -1,6 +1,7 @@
 // Account info rows, the login reminder, and appearing offline or In Studio: node build.mjs --test && RX_OUT=dist-test node test/accounts/status.browser.mjs
 // Breaks if: the theme or your status changes without the confirm, the rule that hides you stops anything but the one address or stays after the
-// switch is off, a private row is readable in streamer mode, or the reminder moves the login form.
+// switch is off, a private row is readable in streamer mode, the reminder moves the login form, or "More about this account" is not last after
+// Roblox draws late or again.
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
 import { barPage } from "../look/bar.mjs";
@@ -21,7 +22,7 @@ const routes = {
 const names = [], step = async (name, run) => { try { await run(); console.log(`ok   ${name}`); } catch (e) { names.push(name); console.log(`FAIL ${name}\n     ${String(e?.stack ?? e).split("\n").slice(0, 8).join("\n     ")}`); } };
 const shot = async (p, name) => { if (SHOTS) { await p.waitForTimeout(400); await p.screenshot({ path: `${SHOTS}/${name}.png` }); } };
 const yes = async (p, name) => { const l = p.getByRole("button", { name, exact: true }); await until(() => l.isEnabled(), true, "awake"); await l.click(); };
-const ACCOUNT = (mode) => barPage({ mode, content: `<div id="user-account"><div id="react-user-account-base"><h1>Settings</h1><div id="settings-container"><div class="settings-left-navigation"><ul class="menu-vertical" role="tablist"><li id="info" role="tab" class="menu-option"><a class="menu-option-content active" href="#!/info">Account info</a></li><li id="privacy" role="tab" class="menu-option"><a class="menu-option-content" href="#!/privacy">Privacy</a></li></ul><div class="tab-content rbx-tab-content" style="width:640px"><div class="setting-section"><h2>Account Info</h2><p>Display Name: Mika</p></div></div></div></div></div></div>` });
+const ACCOUNT = (mode) => barPage({ mode, content: `<div id="user-account"><div id="react-user-account-base"><h1>Settings</h1><div id="settings-container"><div class="settings-left-navigation"><ul class="menu-vertical" role="tablist"><li id="info" role="tab" class="menu-option"><a class="menu-option-content active" href="#!/info">Account info</a></li><li id="privacy" role="tab" class="menu-option"><a class="menu-option-content" href="#!/privacy">Privacy</a></li></ul><div class="tab-content rbx-tab-content" style="width:640px"><div role="tabpanel" class="tab-pane active"><h2>Account Info</h2><p>Display Name: Mika</p></div></div></div></div></div></div>` });
 // the page's own request, as Roblox's script sends it, and one that must never be touched: a game launch
 const send = (p, url) => p.evaluate((u) => fetch(u, { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: "{}" }).then((r) => r.status, () => "blocked"), url);
 try {
@@ -41,6 +42,16 @@ try {
     await b.set({ "streamer.preset": "streaming" });
     await until(() => row("First account").locator("> :last-child").evaluate((e) => getComputedStyle(e).filter), /blur|opacity\(0\)/, "masked");
     await b.set({ "streamer.preset": "off" });
+  });
+  await step("last in the tab, also when Roblox draws late or again, and one card", async () => {
+    const tab = ".rbx-tab-content", last = () => p.locator(tab).evaluate((t) => { const own = t.querySelector(".tab-pane"), us = t.querySelector("#rx-account-info"); return !!own && t.lastElementChild === us && us.getBoundingClientRect().top >= own.getBoundingClientRect().bottom; });
+    const again = (wait) => p.evaluate(async ([sel, ms]) => { const t = document.querySelector(sel); for (const e of t.querySelectorAll(".tab-pane")) e.remove(); await new Promise((r) => setTimeout(r, ms)); const n = document.createElement("div"); n.className = "tab-pane active"; n.style.height = "300px"; t.append(n); }, [tab, wait]);
+    await until(last, true, "last"); await again(0); await until(last, true, "drawn again"); await again(400); await until(last, true, "drawn again, late");
+    await p.evaluate((sel) => { const t = document.querySelector(sel), n = t.cloneNode(false); t.replaceWith(n); setTimeout(() => { n.innerHTML = '<div class="tab-pane active" style="height:300px"></div>'; }, 400); }, tab);
+    await p.waitForTimeout(200); assert.equal(await info().count(), 0, "not alone in an empty tab"); await until(last, true, "a new, empty tab first");
+    const names = await info().locator(".row b:first-child").allInnerTexts(); assert.deepEqual(names.filter((x) => /First|Trusted|Theme/.test(x)), ["First account", "Trusted Creator Program", "Theme"]);
+    const css = (l, ...k) => l.evaluate((e, ks) => ks.map((x) => getComputedStyle(e)[x]), k);
+    assert.deepEqual(await css(info().locator(".card"), "borderTopLeftRadius", "borderTopWidth"), ["16px", "1px"]); assert.deepEqual(await css(row("First account"), "paddingTop", "paddingLeft"), ["16px", "20px"]);
   });
   await step("theme: asks, Cancel changes nothing, a refusal leaves it as it was, yes saves once", async () => {
     const light = info().getByRole("radio", { name: "Light" }).or(info().getByRole("button", { name: "Light" })).first();

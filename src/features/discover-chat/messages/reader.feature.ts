@@ -1,12 +1,13 @@
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-238.js:280-520 (messages page: tabs, paging, selection, batch actions, list and reading pane)
-// The messages view at the top of /my/messages. Roblox's own page stays below it. It only reads: opening a message does not mark it read.
+// The messages view on /my/messages, or Roblox's own inbox: one at a time. Roblox's is only hidden, and comes back when ours fails or takes over 4 s.
+// It only reads: opening a message does not mark it read.
 // With messages.actions: mark read or unread, archive, move back; each asks first and names the messages.
 import { h, type Feature, type Start } from "../../../core";
 import { date, dateTime } from "../../../core/format";
 import { thumb } from "../../../core/lookups";
 import { read, viewer, write } from "../../../core/net";
 import { button, iconButton, mask, mount } from "../../../ui";
-import { avatar, collapse, emptyState, reorder, skeleton, swap, tabs } from "../../../ui/flow.shared";
+import { avatar, emptyState, reorder, skeleton, swap, tabs } from "../../../ui/flow.shared";
 import { checkbox } from "../../../ui/forms.shared";
 import { iRefresh } from "../../../ui/icons";
 import { toast } from "../../../ui/toast.shared";
@@ -15,11 +16,12 @@ import { done, mayHaveWorked, must, NotDone } from "../net";
 import * as M from "./model";
 
 const PAGE = "#content,.private-message-page"; // Roblox's older page, and its newer one
-const FOLD = "rx.msg.folded", TALL = 644, SMALL = 56;
+const FOLD = "rx.msg.folded", ONLY = "data-rx-inbox", TALL = 644; // FOLD "1": Roblox's view. ONLY, on our box: hide what stands beside it, so it ends with the box
 export const feature: Feature = { on: "messages.view", pages: ["messages"], when: { near: PAGE }, slot: { at: PAGE, where: "first", height: TALL } };
 
 const CSS = `
-.top{display:flex;align-items:center;justify-content:space-between;height:${SMALL}px}
+.top{display:flex;align-items:center;justify-content:space-between;height:56px}
+.top.bare{position:absolute;z-index:1;top:0;right:0;gap:12px;height:34px}
 .card{border-radius:var(--rx-r3);background:var(--rx-surface-1);padding:8px 16px 16px;overflow:hidden}
 .tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:48px}.tools>i{flex:1}
 .two{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:24px;height:432px}
@@ -42,10 +44,13 @@ export const start: Start = (ctx) => {
   if (!ctx.slot) ctx.place(host, { at: PAGE, where: "first" });
   let route = M.parseRoute(location.hash), close = new AbortController(); // closing a folder ends its requests
   ctx.undo(() => close.abort());
+  ctx.style(`[${ONLY}]~*{display:none!important}`);
+  ctx.watch(["messages.view"], () => host.removeAttribute(ONLY)); // switched off: Roblox's inbox is back before ours has faded
+  let shut = folded(), ready = false, late = false, failed = false, on = route.tab, reload = () => {};
 
   // ── one folder ──
   function folder(tab: M.Tab): HTMLElement {
-    close.abort(); close = new AbortController();
+    close.abort(); close = new AbortController(); on = tab;
     const life = { signal: AbortSignal.any([ctx.signal, close.signal]) }, over = () => life.signal.aborted;
     let page = route.tab === tab ? route.page : 1, data: M.Page | null = null, open = 0, busy = false, turn = 0;
     const picked = new Set<number>(), drawn = new Map<string, HTMLElement>();
@@ -120,11 +125,11 @@ export const start: Start = (ctx) => {
       busy = false;
       if (!got) {
         if (!first) { toast({ text: "Could not refresh. This is what was here before.", kind: "bad" }); tools(); return; }
-        listBox.replaceChildren(emptyState({ title: "Messages could not be loaded", action: button({ label: "Try again", onPress: () => void load(page) }).el })); tools();
+        failed = true; tools(); draw();
         return;
       }
       if (page > got.totalPages) { void load(got.totalPages); return; }
-      data = got;
+      data = got; ready = true; failed = false; draw();
       for (const id of picked) if (!got.entries.some((e) => e.id === id)) picked.delete(id);
       if (!got.entries.some((e) => e.id === open)) open = 0;
       rows(); show();
@@ -150,22 +155,37 @@ export const start: Start = (ctx) => {
     }
 
     ctx.watch(["messages.actions"], () => { if (over()) return; makeActs(); drawn.clear(); if (data) { rows(); show(); } });
-    makeActs(); void load(page);
+    reload = () => void load(page);
+    makeActs(); reload();
     return h("div", null, h("div", { class: "tools" }, acts, h("i"), again.el, prev.el, say, next.el), h("div", { class: "two" }, listBox, pane));
   }
 
   // ── around it ──
   let bar: ReturnType<typeof tabs<M.Tab>> | null = null;
   const fill = () => { if (!bar) { bar = tabs<M.Tab>({ label: "Message folders", value: route.tab, tabs: M.TABS.map((value) => ({ value, label: M.TAB_LABEL[value] })), panel: folder }); card.append(bar.el); } }; // folded: nothing is asked
-  const card = h("div", { class: "card" }), fold = button({ label: "Hide", kind: "quiet", size: "s", onPress: () => {
-    const shut = !folded();
-    try { localStorage.setItem(FOLD, shut ? "1" : "0"); } catch { /* not remembered */ }
-    size(shut); if (!shut) fill();
-    void collapse(card, !shut);
-  } });
-  const size = (shut: boolean) => { fold.set({ label: shut ? "Show" : "Hide" }); fold.el.setAttribute("aria-expanded", String(!shut)); host.style.minHeight = `${SMALL}px`; };
-  if (folded()) card.hidden = true; else fill();
-  size(folded()); host.style.marginBottom = "24px"; // Roblox's own title follows
-  root.box.append(h("div", { class: "top" }, h("h2", null, "Messages"), fold.el), card);
-  ctx.url(() => { const r = M.parseRoute(location.hash); if (r.tab !== route.tab) { route = r; bar?.set({ value: r.tab }); } }); // Roblox's own folders below were used
+  const card = h("div", { class: "card" }), title = h("h2", null, "Messages"), say = h("span", { class: "muted small", role: "status" });
+  const swapViews = button({ label: "", kind: "quiet", size: "s", onPress: () => {
+    if (shut || !failed) {
+      shut = !shut;
+      try { localStorage.setItem(FOLD, shut ? "1" : "0"); } catch { /* not remembered */ }
+    }
+    draw();
+    if (shut) return;
+    if (failed) say.textContent = "Trying again…";
+    if (!bar) fill(); else if (route.tab !== on) bar.set({ value: route.tab }); else reload(); // in Roblox's view the folder may have changed, or messages in it
+  } }), top = h("div", { class: "top" }, title, say, swapViews.el);
+  /** One inbox. Without a list of ours it is Roblox's, with our button on the line of its title. */
+  function draw(): void {
+    const theirs = shut || failed;
+    card.hidden = title.hidden = theirs; top.classList.toggle("bare", theirs);
+    say.textContent = failed && !shut ? "ROXTRA's view could not load." : "";
+    swapViews.set({ label: !theirs ? "Roblox's view" : shut ? "ROXTRA's view" : "Try again" });
+    host.toggleAttribute(ONLY, !theirs && (ready || !late));
+    Object.assign(host.style, { position: "relative", minHeight: theirs ? "0" : "56px", marginBottom: theirs ? "0" : "24px" });
+  }
+  root.box.append(top, card);
+  if (!shut) fill();
+  draw();
+  ctx.after(4_000, () => { late = true; draw(); }); // Roblox doesn't answer: nobody waits without an inbox
+  ctx.url(() => { const r = M.parseRoute(location.hash); if (r.tab !== route.tab) { route = r; if (!shut && !failed) bar?.set({ value: r.tab }); } }); // Roblox's own folders were used
 };

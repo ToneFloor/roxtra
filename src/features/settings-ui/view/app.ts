@@ -191,7 +191,7 @@ export async function mountApp(o: AppOptions): Promise<App> {
     count.set({ value: total });
     const n = [...picked.show].filter((id) => where() !== "changed" || isChanged(here.get(id)!, values())).length + found;
     const now = where();
-    status.textContent = now === "search" ? `${n} ${n === 1 ? "match" : "matches"}` : now === "changed" ? `${total} of ${opts.length} settings changed` : now === "manage" ? "" : "Changes save automatically";
+    status.textContent = now === "search" ? `${n} ${n === 1 ? "match" : "matches"}` : now === "changed" ? `${total} of ${opts.length} settings changed` : now === "manage" || inRoblox ? "" : "Changes save automatically"; // Roblox's side has nothing beside its title
   }
   /** Only these settings changed: their rows, the rows that hang on them, and the counters. */
   function sync(ids: readonly string[]): void {
@@ -222,6 +222,14 @@ export async function mountApp(o: AppOptions): Promise<App> {
         g.head.hidden = !grouped || !g.ids.some((id) => picked.show.has(id));
         g.count.textContent = String(n);
       }
+      // the rows between two headings are one card
+      let end: Element | null = null, top = true;
+      for (const el of list.children) if (!(el as HTMLElement).hidden) {
+        const row = el.classList.contains("row");
+        el.classList.toggle("first", row ? !end : top); end?.classList.toggle("last", !row);
+        end = row ? el : null; top = false;
+      }
+      end?.classList.add("last");
     };
     if (same && was) void reorder(list, change);
     else { change(); if (was) void enterAll([...list.children].filter((e): e is HTMLElement => e instanceof HTMLElement && !e.hidden)); }
@@ -277,7 +285,7 @@ export async function mountApp(o: AppOptions): Promise<App> {
     if (extra) b.append(extra);
     links.set(id, b); nav.append(b);
   }
-  nav.append(spot);
+  nav.append(spot, h("h2", null, "General"));
   link("quick", "quick", iSliders, "Quick settings");
   link("changed", "changed", iHistory, "Your changes", undefined, count.el);
   nav.append(h("h2", null, "All categories"));

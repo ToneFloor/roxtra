@@ -118,7 +118,7 @@ export const pages = [
   page("item", "/catalog/5/x", item({ limited: true, three: true }), itemRoutes(limited, looks), { known: [NO3D] }),
   page("bundle", "/bundles/22/x", item({}).replaceAll("Blue hat", "Winter"), itemRoutes(bundle, looks), { known: [NO3D] }),
   page("marketplace", "/catalog", market().replace('<div class="catalog-search-options-filters"', '<div class="catalog-search-options-top-bar"><button class="filter-select">Clothing</button></div>$&'), answers(shopWorld()), { states: [["", null], ["card", hover(".catalog-item-container")]] }),
-  page("profile", `/users/${THEM}/profile`, worn(header(profilePage({ friends: true }))), profileRoutes([], people), { states: [["", null], ["about", click(".more-btn")]] }),
+  page("profile", `/users/${THEM}/profile`, worn(header(profilePage({ friends: true, made: ["Store", "Games", "Favorites"] }))), profileRoutes([], people), { states: [["", null], ["about", click(".more-btn")]] }),
   page("own profile", `/users/${PME}/profile`, worn(header(profilePage({ friends: true }))), profileRoutes([], people)),
   page("friends", "/users/friends", tabbedPage(), { ...homeRoutes(), ...friendRoutes() }, { states: [["", null], ["requests", (p) => p.evaluate(() => { location.hash = "#!/friend-requests"; })]], back: (p) => p.evaluate(() => { location.hash = ""; }) }),
   page("inventory", `/users/${ME}/inventory`, tradesHtml(`<h1>me's Inventory</h1><p id="own">Roblox's list</p>`), inventoryRoutes),
@@ -132,6 +132,5 @@ export const pages = [
     known: [/avatar editor ApiError: No answer/, /^Roblox says it already: .*(Accessories|Clothing|Cap)"/] }), // the full editor asks from its own frame, which nothing answers here: so Roblox's editor stands, with all our tools. The list of what you wear names items and kinds
   page("account", "/my/account", ACCOUNT, {}),
   page("messages", "/my/messages", `<body><main><div id="content"><h1>Messages</h1><div id="own">Roblox's own messages</div></div></main>${chat}</body>`, { "https://privatemessages.roblox.com/v1/messages?*": { collection: [msg(1, "Hello there", false), msg(2, "Trade offer", true)], totalPages: 1 }, "https://privatemessages.roblox.com/v1/announcements": { collection: [] },
-    "https://apis.roblox.com/platform-chat-api/v1/get-conversation-metadata": { global_unread_message_count: 25 } }, {
-    known: [/^Roblox says it already: .*h2 "Messages"/] }), // our reader stands above Roblox's own list, with a button that folds it (discover-chat.md)
+    "https://apis.roblox.com/platform-chat-api/v1/get-conversation-metadata": { global_unread_message_count: 25 } }),
 ];

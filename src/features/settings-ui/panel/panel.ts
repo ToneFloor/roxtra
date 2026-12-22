@@ -14,13 +14,15 @@ import { button, enter, h, mount, toast } from "../view/kit";
 import { loadSettings } from "../view/parts";
 import type { Site } from "./link";
 
-const PANEL = `#shell{gap:clamp(24px,3.5cqw,56px);grid-template-columns:clamp(204px,17.2vw,245px) minmax(0,1fr)}
+// Beside Roblox's side of the switch: the columns, title and menu rows of account-css.ts, so only the content changes.
+const PANEL = `#shell{gap:clamp(28px,4vw,60px);grid-template-columns:clamp(204px,17.2vw,245px) minmax(0,1fr)}
 .rail{top:65px;height:auto;max-height:calc(100dvh - 78px);padding:0;background:none;box-shadow:none}
-main{width:100%;padding:0 0 64px}.example-dock{top:72px!important}#nav-manage-settings{margin-top:18px}
+main{width:100%;padding:0 0 64px}main>header{padding:0 0 6px}h1{padding:5px 0;font-size:20px;line-height:28px;letter-spacing:0}.example-dock{top:72px!important}#nav-manage-settings{margin-top:18px}#nav .k-btn{min-height:44px}
+@container rx (max-width:900px){#shell{gap:24px;grid-template-columns:188px minmax(0,1fr)}}
 @container rx (max-width:740px){.rail{padding:0;margin-bottom:16px}main{padding:0 0 48px}}`;
 
 export async function mountPanel(view: HTMLElement, site: Site): Promise<App> {
-  const host = h("div"), root = mount(host, { signal: site.signal, css: CSS + PANEL }), { box, signal } = root;
+  const host = h("div"), root = mount(host, { signal: site.signal, css: CSS.replace("max-width:850px", "max-width:740px") + PANEL }), { box, signal } = root;
   try {
     const all = await loadSettings();
     const app = await mountApp({

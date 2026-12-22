@@ -5,7 +5,7 @@ import { launch, NO_PLACE, say } from "./launch";
 import { TILE } from "./logic";
 import { complete, placeOf, tileBtn, tilePart } from "./overlay.shared";
 
-export const feature: Feature = { on: { all: ["discover.tileButtons", "discover.tilePlay"] }, pages: ["home", "charts"], when: { hover: TILE } };
+export const feature: Feature = { on: { all: ["discover.tileButtons", "discover.tilePlay"] }, pages: ["home", "charts", "communities", "profile", "inventory"], when: { hover: TILE } };
 export const start: Start = (ctx) => {
   const el = tileBtn("play", "Play", iPlay, (e, card) => {
     const g = placeOf(ctx, card), to = (placeId: number) => { if (!placeId) say(NO_PLACE); return placeId ? { kind: "public" as const, placeId } : null; };

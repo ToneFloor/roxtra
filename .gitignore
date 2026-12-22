@@ -2,6 +2,7 @@ node_modules/
 dist/
 dist-*/
 test/shots/
+next/test/shots/
 *.zip
 *.crx
 *.pem

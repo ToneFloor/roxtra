@@ -5,6 +5,9 @@ import { doors } from "./doors.shared";
 import type { Ref } from "./tester/refs";
 import { THUMB } from "./tiles/logic";
 
+/** What counts as a game tile, for `when: { hover }`. */
+export { TILE } from "./tiles/logic";
+
 export type * from "./buy/types";
 
 /** The one way to spend Robux from a page (docs/rewrite/DECISIONS.md, decisions 10 and 24). Rejects when it can't load: then buy nothing.

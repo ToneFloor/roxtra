@@ -203,7 +203,7 @@ export default [
     choices: [{ value: "off", label: "Off" }, { value: "buy", label: "Cost to buy these Robux" }, { value: "devex", label: "DevEx cash-out value" }] },
   { id: "completion.enabled", group: "Profiles", type: "toggle", default: true, page: "/profile",
     label: "Game completion on profiles",
-    desc: "A Game completion section at the bottom of a profile: for every game the player has a badge in, how many of its badges they own, with search, sorting and an obtainable-only switch; open a game to see which badges are left. Starts only when you click Load (it reads all their badges and each game's badge list), can be stopped, and is kept on this computer for 7 days. Read-only.",
+    desc: "A Game completion button beside the Badges heading of a profile opens a window: for every game the player has a badge in, how many of its badges they own, with search, sorting and an obtainable-only switch; open a game to see which badges are left. It reads only when you open it (all their badges and each game's badge list), stops when you close it, and is kept on this computer for 7 days. Read-only.",
     keywords: "badges completion completionist progress games percent rogold" },
   { id: "ui.hideRobuxBonus", group: "Cleanup", type: "toggle", default: false, page: "/upgrades/robux",
     label: "Hide the Buy Robux bonus banner",

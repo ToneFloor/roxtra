@@ -9,8 +9,6 @@ export interface LaunchOptions {
   started?: number | undefined;
   /** Instead of the roblox:// link, when there is no ticket. */
   fallback?: ((t: JoinTarget) => void) | undefined;
-  /** Queue to join: the user armed it earlier, there is no fresh click to wait for. */
-  armed?: boolean | undefined;
 }
 
 /** What Roblox put on the page for its own launcher. */
@@ -39,7 +37,7 @@ export async function launch(target: JoinTarget | null | PromiseLike<JoinTarget 
   const ticket = fetchTicket((o.started ?? Date.now()) + TICKET_BUDGET_MS), t = await Promise.resolve(target).catch(() => null);
   if (!validTarget(t)) return "none";
   const code = await ticket;
-  if (!o.armed && expired()) return "late";
+  if (expired()) return "late";
   if (code) {
     try { openUri(playerUri(t, { ticket: code, launchTime: Date.now(), browserTrackerId: browserTrackerId(document.cookie), joinAttemptId: crypto.randomUUID(), ...pageInfo() })); return "player"; }
     catch { /* the plain link below */ }

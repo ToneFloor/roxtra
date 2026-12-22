@@ -19,10 +19,6 @@ assert.equal(line({ kind: "server", names: ["", "  "] }), "Selected server", "bl
 // Streamer Mode: no names, only that a friend is there
 assert.equal(line({ kind: "server", names: ["Maya Chen"] }, true), "Server with a friend");
 assert.equal(line({ kind: "server", names: ["A", "B"], region: "Paris, France" }, true), "Server with friends · Paris, France");
-// Queue to join: the profile's friend, named only when known and allowed
-assert.equal(line({ kind: "friend", names: ["Maya Chen"] }), "Joining Maya Chen");
-assert.equal(line({ kind: "friend", names: [] }), "Joining your friend");
-assert.equal(line({ kind: "friend", names: ["Maya Chen"] }, true), "Joining your friend");
 
 // namesHidden follows streamer.ts exactly for the "friends" part
 for (const preset of [undefined, "off", "streaming", "recording", "custom", "bogus"])

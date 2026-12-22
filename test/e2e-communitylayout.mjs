@@ -298,7 +298,7 @@ try {
     await page.focus('.groups-list-item[href*="/604/"]'); await page.keyboard.press("Alt+ArrowUp"); await page.waitForTimeout(300);
     const r2 = await rows();
     await page.$eval('.groups-list-item[href*="/606/"]', (e) => e.scrollIntoView({ block: "center" }));
-    await page.hover('.groups-list-item[href*="/606/"]');
+    await page.hover('.groups-list-item[href*="/606/"]'); await page.waitForTimeout(250); // faded in
     await page.click('.groups-list-item[href*="/606/"] .rx-gl-pin'); await page.waitForTimeout(300); // another row (604) still has keyboard focus
     check("pin: the star puts a community on top", (await rows())[0] === 606, (await rows()).join());
     await page.evaluate(() => document.activeElement?.blur()); // keyboard focus off the rows first (a focused row shows its quick links)

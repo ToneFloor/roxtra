@@ -1,4 +1,4 @@
-// "Quick play": a Play button on the game tile under the pointer (Home, Charts, Discover). One button for the whole page, moved along.
+// "Quick play": a Play button on the game tile under the pointer (Home, Charts, Discover, community pages, profiles, Favorites). One button for the whole page, moved along.
 // The game is read from the tile at the press: Roblox reuses its tiles for other games. Nothing loads before the first tile is pointed at.
 // A tile whose picture already has the Play of the tile buttons (catalog-buying) gets no second one.
 import { h, type Feature, type Start } from "../../../core";
@@ -6,13 +6,13 @@ import { experience } from "../../../core/lookups";
 import { viewer } from "../../../core/net";
 import { enter, icon, pageCss } from "../../../ui";
 import { iLock } from "../../../ui/icons";
-import { tileHasPlay } from "../../catalog-buying/public";
+import { TILE, tileHasPlay } from "../../catalog-buying/public";
 import { join, shownThumb } from "../public";
 
-const UNIT = 'li.game-card, li.grid-tile, div[id="collection-carousel-item"]', WIDE = "li.grid-tile";
-const TITLE = ".game-card-name, [data-sdui-text].text-title-medium", LINK = 'a[href*="/games/"], a[href*="placeId="]';
+const UNIT = TILE, WIDE = "li.grid-tile";
+const TITLE = ".game-card-name, .item-card-name, [data-sdui-text].text-title-medium", LINK = 'a[href*="/games/"], a[href*="placeId="]';
 const PICTURE = '.thumbnail-2d-container img, .game-card-thumb-container img, [data-testid="sdui-tile-image-container"] img';
-export const feature: Feature = { on: "discover.quickPlay", pages: ["home", "charts"], when: { hover: UNIT } };
+export const feature: Feature = { on: "discover.quickPlay", pages: ["home", "charts", "communities", "profile", "inventory"], when: { hover: UNIT } };
 
 // :where() keeps Roblox's own emphasis classes in charge of the colour
 const CSS = `:where([data-rx-qp]){position:relative}:where(.rx-qp){background:var(--rx-primary);color:var(--rx-on-primary)}

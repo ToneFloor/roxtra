@@ -50,7 +50,7 @@ Pages: P = `/users/N/profile`, F = Friends pages, H = Home, A = `/my/account#!/p
 
 `profileExtras.enabled` (on) is the master for 8 to 13, including 10.
 
-**FEATURES.md "Profiles" lines built by other areas:** tags and hover preview (home-friends), banned profiles (communities), Limiteds card and Game completion (trades-money), View outfits (avatar), Queue to join (servers). They put UI in my page, so I own the order (5.2).
+**FEATURES.md "Profiles" lines built by other areas:** tags and hover preview (home-friends), banned profiles (communities), Limiteds card and Game completion (trades-money), View outfits (avatar). They put UI in my page, so I own the order (5.2).
 
 **Missing in FEATURES.md:** 4 is only half described; 7's links; 21's "Unavailable" cards; 20's second confirm and cap.
 **Missing in rovalra-parity.md:** nothing that RoValra has. 5, 6, 18-21 have no RoValra row.
@@ -231,7 +231,7 @@ All under `src/features/profile/`.
 
 ### 5.2 Section order
 
-I own one table; other areas give their section a slot name. 1 Wearing, 2 Friends, 3 Communities, 4 Favorites, 5 Roblox's other sections, 6 Limiteds, 7 Game completion, 9 Inventory. Active under the same condition as today.
+I own one table; other areas give their section a slot name. 1 Wearing, 2 Friends, 3 Communities, 4 Favorites, 6 Roblox's other sections, 7 Limiteds, 8 your playtime, 9 Inventory. With tabs (`profile.sectionTabs`, `sections.feature.ts`) their row is 4 and Favorites, Store and Games are 5, of which CSS shows one. Active under the same condition as today.
 
 ### 5.3 How it gets twice as light
 
@@ -409,7 +409,7 @@ Sections 0 to 8 are the phase 1 spec. Where they differ from this section, this 
 
 ### Parts that can move
 
-`#rx-wear`, `#rx-friends`, `#rx-pinv` and Roblox's own sections, all children of `.profile-content`. Their order is CSS `order` in `order.feature.ts`; `#rx-limiteds` and `#rx-gc` have their place there too.
+`#rx-wear`, `#rx-friends`, `#rx-pinv` and Roblox's own sections, all children of `.profile-content`. Their order is CSS `order` in `order.feature.ts`; `#rx-limiteds` has its place there too.
 
 ### Bytes
 

@@ -82,7 +82,7 @@ Comments and notes call this "the plan" or PLAN. How the work was split over peo
 22. "Leave communities" stays where it is today. If Roblox no longer shows members that page, report it as a bug.
 23. **Credits survive.** Lists, labels, weights or logic taken from RoGold, RoValra, BTRoblox or RoAvatar keep their source line in the file and in CREDITS.md, with the same licence note as today.
 24. **The payment gate (10) also covers private server purchases and renewals.** Every write to Roblox ends as done, refused or unknown. A lost connection is unknown.
-25. **Queue to join may run in a hidden tab.** It is the one exception: the user started it, a visible notice shows it is running with a Stop button, it backs off on rate limits, and it ends when the tab closes. Only a real user click can arm it.
+25. **Queue to join is gone** (owner, 2026-12-22). With it went the one exception for hidden tabs.
 26. Server region stays, with today's default. Server cards may use our own markup; list the one changed test check in your area file.
 27. **MCP arguments may only grow by optional ones.** Role creation may gain `expectedPrice`. No new `force`: after an unknown outcome, the tool reads Roblox (the role list, the outgoing trades) to settle it, and unblocks itself when nothing was sent. "All pages" may return `nextCursor` past its limit.
 28. **Raw MCP requests that spend** (`roxtra_roblox_fetch` to a known purchase address) still work, and go through the payment gate's record, so a repeat after an unknown outcome is blocked.

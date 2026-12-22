@@ -59,7 +59,7 @@ const CALM = "*,::before,::after{animation-duration:.001ms!important;animation-i
 
 // "Smoother animations" for Roblox's own elements. Weakest possible selectors (:where), so anything Roblox or ROXTRA already animates wins.
 // Opacity and transforms only; the times are the kit's tokens, with the same numbers for pages where the kit is not loaded.
-const TILES = ":where(li.game-card,li.item-card,.catalog-item-container,.friends-carousel-tile,li.avatar-card)";
+const TILES = ":where(li.game-card,.game-cards>li,li.item-card,.catalog-item-container,.friends-carousel-tile,li.avatar-card)";
 const PRESS = `:where(${BUTTONS},.btn-primary-sm,.btn-secondary-sm,.btn-control-sm,.btn-cta-sm,.btn-growth-sm,.btn-primary-lg,.btn-cta-lg,.btn-common-play-game-lg,.game-play-button-lg,.foundation-web-button,.rbx-tab-heading)`;
 const NOT_OURS = ":not([class*=rx-],[id^=rx-])";
 const SMOOTH = `@media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}

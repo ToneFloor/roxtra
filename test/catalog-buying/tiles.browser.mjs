@@ -30,6 +30,17 @@ await run("tiles", {}, async (b, check, step) => {
     await tile(1).hover(); await act(1, "play").waitFor(); check("one set of buttons for the page", await p.locator(".rx-tb").count() === 1);
   });
 
+  await step("a profile: games get the buttons, items in the same kind of row do not", async () => {
+    const pic = '<span class="thumbnail-2d-container" style="display:block;width:150px;height:150px;background:#46505e"><img alt=""></span>', cell = (inner) => `<div id="collection-carousel-item" style="width:150px">${inner}</div>`;
+    const html = charts().replace(/<body[^]*<\/body>/, `<body class="rbx-body dark-theme"><div id="content" style="padding-top:80px"><div class="profile-content"><div style="display:flex;gap:12px">${cell(`<div><div class="grid-item-container game-card-container" data-testid="game-tile"><a class="game-card-link" id="99" href="https://www.roblox.com/games/11/x?page=userProfilePage&placeId=11&universeId=99"><div class="game-card-thumb-container">${pic}</div><div class="game-card-name" title="Alpha">Alpha</div></a></div></div>`)}${cell(`<div class="item-card"><a href="https://www.roblox.com/catalog/7/x">${pic}<div>Hat</div></a></div>`)}</div></div></div></body>`);
+    const q = await b.page("/users/156/profile", html, all), cells = q.locator('[id="collection-carousel-item"]');
+    await cells.nth(0).hover(); await cells.nth(0).locator('.rx-tb [data-act="play"]').waitFor(); check("a game on a profile has Play", true);
+    await cells.nth(1).hover(); await until("gone from the game", async () => await q.locator(".rx-tb").count() === 0); check("an item beside it has none", await q.locator(".rx-tb,.rx-qp").count() === 0);
+    await q.close();
+    const f = await b.page("/users/156/favorites", charts().replace(/<body[^]*<\/body>/, `<body class="rbx-body dark-theme"><div id="content" style="padding-top:80px"><ul id="assetsItems" class="hlist item-cards" style="display:flex;gap:12px;list-style:none"><li class="list-item item-card place-item" style="width:150px"><div class="item-card-container"><a class="item-card-link" href="https://www.roblox.com/games/11/x"><div class="item-card-thumb-container">${pic}</div><div class="item-card-name" title="Alpha">Alpha</div></a></div></li></ul></div></body>`), all);
+    await f.locator(".place-item").hover(); await f.locator('.place-item .rx-tb [data-act="play"]').waitFor(); check("a favorite place has Play", true); await f.close();
+  });
+
   await step("all buttons", async () => {
     await b.set({ "discover.tileHide": true, "discover.tileInfo": true, "discover.tileServers": true, "discover.tileFriends": true, "discover.tilePlaylist": true, "discover.tileRandom": true });
     await p.mouse.move(900, 700); await tile(0).hover(); await until("all buttons, live", async () => await act(0, "hide").count() && await act(0, "info").count() && await act(0, "servers").count() && await act(0, "random").count() && await act(0, "playlist").count());

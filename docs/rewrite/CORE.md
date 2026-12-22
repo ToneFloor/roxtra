@@ -53,7 +53,7 @@ Rules:
 - **No work at the top of a file.** Only constants and functions. The build runs `feature` in Node.
 - Use `ctx` for every listener, timer, observer and element. Anything else: `ctx.undo(() => ...)`.
 - After `await`, `ctx.find` gives `null` and requests reject once the feature stopped. Just return; the core ignores that rejection.
-- To run in a hidden tab (only the armed queue may): plain `setTimeout` with `ctx.undo`, and `hidden: true` on requests.
+- Nothing runs in a hidden tab, without exception.
 - Nothing goes on `window`, and no `chrome-extension://` address goes into Roblox's page (it would give ROXTRA away). Only exception: a frame in a closed root, see "Frames".
 
 ### `on`
@@ -202,6 +202,6 @@ Not named here: it is in the core as you asked, see above. **No** means: use wha
 - **look:** **no** single start read for settings and layout: `readKeys([...])` in one call. The mirror: an early script. `rx-panel-write` is gone: `update()`. Hotkeys: `ctx.on(document, "keydown", ...)`. Hidden parts: `hides(part)` in `ctx.watch`.
 - **mcp:** `loadWorkerPart(name)` is `await import("./name")`; a failed load rejects. "Not after this time": `AbortSignal.timeout(ms)` in the life you pass. Login changed: abort in `onForget`. Status and headers: `raw`. Files: `write` with `FormData` and `timeout`. Size per part: `"worker mcp/runtime"` in `budgets.json`. `scripts/` and the tools: your `build.mjs`. Jobs and payments: `catalog-buying/public`.
 - **profile:** the families live in `adopt(uid, "fr")`, so `userStore.ts` needs no list and no lock of its own. Copy ID: `copy` from `foundation/public` with `ctx.receive`. Record of open payments: yes, and it is `catalog-buying`'s.
-- **servers:** pictures by player token: your own `batch`. Values that survive a sleeping worker: `chrome.storage.session`. Armed queue: `hidden: true` and a plain `setTimeout`. Page: `pages/playtime.html`. Sizes: `--sizes`.
+- **servers:** pictures by player token: your own `batch`. Values that survive a sleeping worker: `chrome.storage.session`. Page: `pages/playtime.html`. Sizes: `--sizes`.
 - **settings-ui:** `saveSettings`, `resetSettings(ids?)` and `planImport` are in the core. The import no longer stores a value that is set already. JSON for the panel: write it to `f/` in your `build.mjs`. `openPage`: `foundation/public`. `enabledParts`, `togglePreset`: `look/public`. `mcpCall`: `mcp/public`.
 - **trades-money:** `retryAfter` is `null` when Roblox did not say. `item` is the shared details call. "A purchase happened": an export of `catalog-buying/public`, not there yet; ask that owner. Rules, log and judged ids in one object: one `updateFor`.

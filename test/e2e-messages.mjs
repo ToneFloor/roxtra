@@ -2,7 +2,7 @@
 // The messages view (discover-chat/messages) on a stand-in /my/messages page with every Roblox API mocked: no live page load, no live call.
 // Checks: mounts at the top of #content (in the page flow, clear of the chat bar), light + dark, tabs and paging, opening a message sends
 // nothing, no action buttons while messages.actions is off, with it on every write waits for a confirm (Cancel sends nothing), the
-// confirmed write sends exactly the ticked ids, and Hide folds the view.
+// confirmed write sends exactly the ticked ids, and Roblox's view puts ours away.
 import { launchTempContext } from "./temp-profile.mjs";
 import { answer as confirmWith, closeWelcome, shown as whole, steps, until } from "./discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs";
@@ -145,16 +145,17 @@ try {
   });
   await step("fold and switch off", async () => {
     const card = view.locator(".card"), fold = (name) => view.getByRole("button", { name, exact: true });
-    await fold("Hide").click();
+    await fold("Roblox's view").click();
     await card.waitFor({ state: "hidden" });
-    check("Hide folds the view to its header", (await fold("Show").getAttribute("aria-expanded")) === "false" && await view.getByRole("heading", { name: "Messages", exact: true }).isVisible());
+    check("Roblox's view: ours goes, Roblox's app shows", await page.locator("#roblox-messages-app").isVisible());
     const listed = () => calls.filter(c => /privatemessages/.test(c)).length, had = listed();
     await page.reload({ waitUntil: "domcontentloaded" });
-    await fold("Show").waitFor();
+    await fold("ROXTRA's view").waitFor();
     await page.waitForTimeout(500);
     check("folded state is remembered, and nothing is asked while folded", !(await card.isVisible()) && listed() === had);
-    await fold("Show").click();
+    await fold("ROXTRA's view").click();
     await card.waitFor();
+    await page.locator("#roblox-messages-app").waitFor({ state: "hidden" });
     await setSettings({ "messages.view": false });
     await view.waitFor({ state: "detached", timeout: 5000 });
     check("turning the option off removes the view", true);

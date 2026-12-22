@@ -16,7 +16,7 @@ No browser script was run for this spec (Cloud rule). All 9 unit test files of t
 
 The brief and the plan disagree with the code in these places. My default is in bold. I build the default unless told otherwise.
 
-1. **Queue to join must run in a hidden tab.** The plan says nothing runs there. The user arms this queue and then does something else for up to an hour. **Keep it as the only exemption, only while armed.** Browsers slow timers in hidden tabs, so a check can come late. The launch then has no fresh click behind it. Whether Chrome lets it open Roblox is untested. The manual link stays as the fallback.
+1. **Queue to join was removed** (owner, 2026-12-22): the feature, its two settings and the hidden-tab exception.
 2. **Private server quick ticks (`servers.psQuick`) act with no confirm today.** The plan requires one. **Add a confirm.** The setting text says "right away", so that text changes too. This is a visible change.
 3. **Server region may not work at all.** Roblox refused the lookup in the one signed-in check (2026-12-16). The changed User-Agent was never verified. It is also unknown if a lookup reserves a seat or disturbs a running game. **Port it last, off by default, in its own lazy file.** The simpler build is to drop it, but it is a row in `FEATURES.md`, so the owner decides. One signed-in check on the owner's PC answers it.
 4. **Join code is split over two areas.** `psConfirm`, `tileButtons` and `tileHover` are join UI but belong to `catalog-buying`. **They call the launcher API in 5.3.** Moving them here would be cleaner. Two launchers must not appear.
@@ -61,9 +61,7 @@ The brief and the plan disagree with the code in these places. My default is in 
 
 | Setting | Default | Page | What it does |
 |---|---|---|---|
-| `discover.quickPlay` | on | `/home`, `/charts`, `/discover` | Play button on game tiles |
-| `queueJoin.enabled` | **off** | `/users/*/profile` | Waits up to an hour for an open seat with a confirmed friend, then opens Roblox once. Never imported |
-| `queueJoin.interval` | 15 | same | Seconds between checks, 5 to 60 in steps of 5 |
+| `discover.quickPlay` | on | `/home`, `/charts`, `/discover`, community pages, profiles, Favorites and Inventory places | Play button on game tiles |
 | always on | | all launches | One launcher and the "Opening Roblox…" notice |
 
 ### Charts
@@ -158,8 +156,7 @@ Export file: `{ format: "roxtra-playtime", version: 1, exportedAt, userId, days,
 | GET `thumbnails` avatar-headshot, games/icons | Friends, playtime, roulette | |
 | POST `gamejoin /v1/join-game-instance?rxdc=1` | Region | Status 22 = queue, 12 = private or refused. Refused live. The answer holds a join ticket: never store or show it |
 | GET `auth /v1/client-assertion/`, POST `/v1/authentication-ticket` | Launch | One CSRF retry. Signed with the page's own key when there is one. 3.8 s budget, because a click counts for 5 s |
-| POST `presence /v1/presence/users` | Tracker, queue | A friend can hide the server id |
-| GET `friends …/statuses` | Queue checks the friendship once | |
+| POST `presence /v1/presence/users` | Tracker | A friend can hide the server id |
 | GET `apis /explore-api/v1/get-sorts` | Roulette | Paged, up to 10 pages |
 | GET `apis /parental-controls-api … get-top-weekly-screentime-by-universe` | Chip | Top games only. A missing game means unknown, not 0. Cached 10 min |
 | GET `games /v1/games?universeIds` | Names on the Playtime page | |
@@ -219,19 +216,9 @@ Export file: `{ format: "roxtra-playtime", version: 1, exportedAt, userId, days,
 | Launch string: fixed parts, every value encoded | unit robloxlaunch |
 | One ticket per launch, one CSRF retry, never logged or stored | unit robloxlaunch |
 | No ticket in time: open the plain `roblox://` link | unit robloxlaunch |
-| Script-made clicks launch nothing | e2e gameoverview, tiles, queuejoin |
+| Script-made clicks launch nothing | e2e gameoverview, tiles |
 | The notice never says the game opened. It hides names in streamer mode | unit launchnotice, e2e streamer |
 | The notice never takes the keyboard focus | e2e play-layout |
-
-### Queue to join
-
-| Rule | Proof |
-|---|---|
-| Friendship checked once. No checks before the click | e2e queuejoin |
-| Hidden server id or a full server: keep waiting | unit and e2e queuejoin |
-| Exactly one launch, then all checks stop | e2e queuejoin |
-| Ends after 1 hour or 5 failures in a row. Waits double up to 5 min | unit queuejoin |
-| Leaving the queue wins over an answer still on its way | e2e queuejoin |
 
 ### Playtime
 
@@ -260,7 +247,7 @@ Export file: `{ format: "roxtra-playtime", version: 1, exportedAt, userId, days,
 
 1. **A page script can replace your invite link.** The Regenerate and its confirm button accept synthetic clicks (`src/content/servers.ts:772`, `:776`) [read]. Needs `psRegen` on.
 2. **Quick ticks write with no confirm and accept synthetic changes** (`servers.ts:711-757`) [read]. Needs `psQuick` on.
-3. **A page script can arm Queue to join**, which later opens Roblox (`src/content/queuejoin.ts:136`) [read]. Needs the setting on.
+3. (Queue to join: removed.)
 4. **The overview never checks the account again before a write.** That includes renewal, which costs Robux. The price is from page load (`src/content/privateServer.ts:101-108`) [read]. Roblox gets the price in the request, so a changed price should be refused. Guess: a switched account just gets a refusal, unless both can manage the server.
 5. **A lost connection is reported as a refusal.** Every failure says "Nothing else was sent" and Renew works again (`privateServer.ts:106-108`) [read]. A renewal that did go through can be sent twice.
 6. **After a paid renewal the card still says Expired** (`src/shared/privateServer.ts:134`) [ran]. This invites a second payment.
@@ -323,7 +310,7 @@ Folder `src/features/servers/`. Tests in `test/servers/`.
 | `private/model.ts` | Parse, link checks, renewal text | both `privateServer.ts`, `shared/servers.ts` |
 | `private/write.ts` | Every private server write | three places today |
 | `private/block.ts`, `private/overview.ts` | The two views | `content/servers.ts`, `content/privateServer.ts` |
-| `quickplay.ts`, `queue.ts`, `queueModel.ts` | Tile Play, queue | `quickplay.ts`, both `queuejoin.ts` |
+| `quickplay.ts` | Tile Play | `quickplay.ts` |
 | `roulette.ts`, `rouletteModel.ts` | Roulette, simple charts | both `roulette.ts` |
 | `playtime/model.ts`, `store.ts`, `tracker.ts`, `chip.ts`, `page.ts` | Playtime | `playtime.ts` in shared, background, content and options |
 
@@ -360,7 +347,7 @@ Other areas import only this, through `src/features/servers/public.ts` (plan dec
 
 Rules:
 
-- A launch needs a real press, checked by the kit's `real`. The armed queue is the one exception.
+- A launch needs a real press, checked by the kit's `real`.
 - The same target within 2 s launches once. A different target always goes through.
 - The lookup gets 4.5 s. After that the notice says "Found a server" with **Join now**, which is a fresh click.
 - **Play never does nothing.** The gate takes the click only when it is ready. If no server is found or Roblox says wait, it opens a normal public join.
@@ -422,10 +409,6 @@ All motion uses the kit. No feature writes its own transition. With reduced moti
 - Bottom toast: game icon, name, where you are going, "Click here to join" and close. It slides up and leaves the same way.
 - A thin progress line runs once. No endless bar.
 
-**Queue to join**
-- One card on the profile: one line of text, one button, a checking dot that pulses once per check.
-- The status text swaps on change.
-
 **Roulette**
 - One quiet row under the filter pills. The dialog grows out of it.
 - Spin: the dice turns once, icons pass for under a second, the result scales in. The pick is made at once, and a second press skips the show.
@@ -449,7 +432,7 @@ All motion uses the kit. No feature writes its own transition. With reduced moti
 | `src/background/playtime.ts` | Rebuilt as `playtime/tracker.ts` and `playtime/store.ts` |
 | `src/content/playtime.ts` | Rebuilt as `playtime/chip.ts` |
 | `src/content/privateServer.ts` | Merged into `private/overview.ts` and `private/write.ts` |
-| `src/content/queuejoin.ts` | Rebuilt as `queue.ts` |
+| `src/content/queuejoin.ts` | Removed |
 | `src/content/quickplay.ts` | Rebuilt as `quickplay.ts` |
 | `src/content/roulette.ts` | Rebuilt as `roulette.ts` |
 | `src/content/servers.ts` | Split into `game/*` and `private/block.ts` |
@@ -459,7 +442,7 @@ All motion uses the kit. No feature writes its own transition. With reduced moti
 | `src/shared/launchNotice.ts` | Rebuilt as `launch/notice.ts` |
 | `src/shared/playtime.ts` | Rebuilt as `playtime/model.ts` |
 | `src/shared/privateServer.ts` | Merged into `private/model.ts` |
-| `src/shared/queuejoin.ts` | Rebuilt as `queueModel.ts` |
+| `src/shared/queuejoin.ts` | Removed |
 | `src/shared/regionRule.ts` | Rebuilt as `game/regionRule.ts`, used by the build |
 | `src/shared/regions.ts` | Rebuilt as `game/regionTable.ts`, loaded only with region on |
 | `src/shared/robloxLaunch.ts` | Split into `launch/launcher.ts` and `launch/ticket.ts` |
@@ -468,14 +451,13 @@ All motion uses the kit. No feature writes its own transition. With reduced moti
 | `src/shared/waitin.ts` | Dropped. Core's page observer does this. `gameextras` and `plus` use it too |
 | `test/e2e-playtime.mjs` | Used. Changes in 7.2 |
 | `test/e2e-privateserver.mjs` | Used. Changes in 7.2 |
-| `test/e2e-queuejoin.mjs` | Used, selectors only |
 | `test/e2e-roulette.mjs` | Used, selectors only |
 | `test/e2e-servers.mjs` | Used. Changes in 7.2 |
 | `test/unit/launchnotice.test.mjs` | Ported to `test/servers/` |
 | `test/unit/playtime-bg.test.mjs` | Ported |
 | `test/unit/playtime.test.mjs` | Ported |
 | `test/unit/privateserver.test.mjs` | Ported and extended |
-| `test/unit/queuejoin.test.mjs` | Ported |
+| `test/unit/queuejoin.test.mjs` | Removed |
 | `test/unit/regionrule.test.mjs` | Ported |
 | `test/unit/robloxlaunch.test.mjs` | Ported and extended |
 | `test/unit/roulette.test.mjs` | Ported |
@@ -506,7 +488,6 @@ All motion uses the kit. No feature writes its own transition. With reduced moti
 8. Thumbnail batches, with player tokens too.
 9. Worker: alarms, checked messages, rate limit per sender, session values that survive a worker restart.
 10. Build: the region rule file, the page `options/playtime.html`, a size report per lazy file.
-11. The exemption for the armed queue in a hidden tab.
 
 ### From ui
 
@@ -534,7 +515,7 @@ Missing or unclear:
 
 Build first with `node build.mjs`. Then on the owner's PC: `RX_OUT=dist node test/<name>.mjs`.
 
-- **Mine:** `e2e-servers`, `e2e-queuejoin`, `e2e-playtime`, `e2e-privateserver`, `e2e-roulette`.
+- **Mine:** `e2e-servers`, `e2e-playtime`, `e2e-privateserver`, `e2e-roulette`.
 - **Others that touch my code:** `e2e-gameoverview` (dice, arrow, notice), `e2e-tiles` (tile Play), `e2e-home` (tile Play, playtime strip), `e2e-play-layout` (notice and focus), `e2e-streamer` (masks), `e2e-accounts` (playtime per account), `e2e-settings` (import blocks).
 - Part A of `e2e-servers` loads a live Roblox page. It cannot run in Cloud.
 
@@ -560,7 +541,7 @@ Each must fail when its rule is broken.
 - Renewal: the lock holds after a reload and in a second tab. An unreadable price stops it.
 - Renewal of an expired server shows the new date.
 - All six writes need a confirm. A script-made click or change sends nothing.
-- Settings import cannot switch on play mode, the queue or any acting setting.
+- Settings import cannot switch on play mode or any acting setting.
 
 **Logins**
 - Ticket: nothing in logs, storage or errors, also on the new late path.
@@ -593,7 +574,7 @@ Each must fail when its rule is broken.
 ### 7.5 Not known, and only a signed-in check can tell
 
 - If the region lookup works, and what it does to a running game.
-- If the browser opens Roblox after a slow lookup, or from the queue in a hidden tab.
+- If the browser opens Roblox after a slow lookup.
 - Which invite link format Roblox returns now.
 - If a paid game's buy button sits in the Play box.
 - The exact answers of Roblox for private server writes. The old tests use made-up ones.
@@ -628,22 +609,21 @@ Browser check: `extras.browser.mjs`, in two halves (`tiles`, `pages`) that can r
 
 ### Checked, and not checked
 
-- Unit tests: `node --test test/servers/*.test.mjs`, 33 pass on the last full run in Cloud. After it only the account check in `queue/card.ts` and its browser line were added. Those two never ran. The same goes for the two new questions before removing a link and clearing recents.
+- Unit tests: `node --test test/servers/*.test.mjs`, 33 pass on the last full run in Cloud. The two new questions before removing a link and clearing recents were added after it and never ran.
 - Browser scripts with mocks: `list`, `private`, `playtime` and `join` each passed once in Cloud, before later merges. They now run on the owner's PC only, and passed there on 2026-12-21: list 28, private 23, join 19, playtime 17. That was before the renewal fix below and the switch to the kit's `reorder`.
 - Outside review, fault 5: two tabs could both send the same renewal. Fixed on 2026-12-21, tried in unit tests only (`pschange.test.mjs`). See "Renewal in two tabs".
-- Nobody else reviewed the money, login and saved-data code. I reread it myself: `private/change.ts`, `private/io.ts`, `playtime/tracker.ts`, `playtime/store.ts`, `worker.ts`, `queue/card.ts`, `launch/*`. Found and fixed: the queue could open Roblox for another account when you switched while it waited.
+- Nobody else reviewed the money, login and saved-data code. I reread it myself: `private/change.ts`, `private/io.ts`, `playtime/tracker.ts`, `playtime/store.ts`, `worker.ts`, `launch/*`.
 - Never checked on the real site: everything in 7.5, and all selectors of signed-in pages.
 
 ### Scripts for the PC
 
 `node build.mjs --test`, then `RX_OUT=dist-test node test/servers/<name>.browser.mjs` for `list`, `private`, `playtime`, `join`. `RX_SHOTS=<folder>` saves pictures.
 
-Old scripts of this area: `RX_OUT=dist-test node test/e2e-<name>.mjs` for `servers`, `queuejoin`, `playtime`, `privateserver`, `roulette`. All five are rewritten for the new pages. On the owner's PC, build 253e7af (with the renewal fix): `e2e-playtime` 45, `e2e-roulette` 24, `e2e-queuejoin` 31, `e2e-privateserver` 25 all pass, and so do `list` 28, `private` 23 and `playtime` 17. `e2e-servers`: 130 pass, 6 failed. Three read a card that was still fading out. Two were on the tab without frames; for one of them, "Join smallest", that is a guess. One was the product: after a rate limit the menu on Play came back up to a second after the list. All six are changed since, not run yet. They go on after a part that stops now. `e2e-servers` part A loads one real game page, logged out: wait 45 seconds between runs, or set `RX_GAME_HTML`. These touch the area too: `e2e-gameoverview`, `e2e-tiles`, `e2e-home`, `e2e-play-layout`, `e2e-streamer`, `e2e-accounts`, `e2e-settings`.
+Old scripts of this area: `RX_OUT=dist-test node test/e2e-<name>.mjs` for `servers`, `playtime`, `privateserver`, `roulette`. All four are rewritten for the new pages. On the owner's PC, build 253e7af (with the renewal fix): `e2e-playtime` 45, `e2e-roulette` 24, `e2e-privateserver` 25 all pass, and so do `list` 28, `private` 23 and `playtime` 17. `e2e-servers`: 130 pass, 6 failed. Three read a card that was still fading out. Two were on the tab without frames; for one of them, "Join smallest", that is a guess. One was the product: after a rate limit the menu on Play came back up to a second after the list. All six are changed since, not run yet. They go on after a part that stops now. `e2e-servers` part A loads one real game page, logged out: wait 45 seconds between runs, or set `RX_GAME_HTML`. These touch the area too: `e2e-gameoverview`, `e2e-tiles`, `e2e-home`, `e2e-play-layout`, `e2e-streamer`, `e2e-accounts`, `e2e-settings`.
 
 ### Different from the spec
 
 - The picture notice is one line with a small picture and names.
-- The queue asks Roblox who is signed in before it opens anything. Another account, or no answer: Roblox stays closed and a link says why.
 - Playtime from before accounts were told apart is taken over by the minute check or the Playtime page, not by the label under the game title. A page on roblox.com may not move that many keys.
 - Dice and arrow load the server code on the first point, focus or press, not at page start.
 - Removing a saved private server link and clearing the recent servers ask first (decision 45). Forgetting one recent server does not.
@@ -665,7 +645,6 @@ The confirm for active, friends and link took the game's name from the page titl
 | Script | Stop | Cause | Now |
 |---|---|---|---|
 | playtime | Pressing the label opens nothing | Product: `ctx.place`'s exit hides the element, and the label was placed again while still hidden | Core clears the mark now. The script checks that you can see it |
-| queuejoin | The manual link, then the queue | Test (from reading): the script-made click stayed inside the shadow root, so nothing kept the page from opening a `roblox:` link, and Windows asked over the page | The click is composed, like a real one |
 | roulette | A result beside the dice | Test (from reading): it looked from outside, after the show was over | The page writes down the order and the time |
 | servers | Escape leaves the menu on Play open, on the live page only | Test (from the printed state): Escape did close it, but the tab drew no frames, so its fade never ended. A fresh install opens the settings in front of it | The script closes that tab first |
 
@@ -711,7 +690,7 @@ Selectors, click paths and waits changed wherever the page did: own cards, kit m
 
 ### Private parts (streamer mode)
 
-- `friends`: friends' names and faces on cards, in the notice, in the queue card and on private servers.
+- `friends`: friends' names and faces on cards, in the notice and on private servers.
 - `servers`: names, owners and saved links of private servers.
 - `robux`: the renewal price where it is masked today.
 

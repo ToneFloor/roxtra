@@ -1,8 +1,8 @@
 // The Communities list and leaving several: node build.mjs --test && RX_OUT=dist-test node test/communities/list.browser.mjs
 // Breaks if: a folder or its order is lost on reload, rows of Roblox are moved in the page, an owned community is offered, anything is sent before the
-// confirm or after Cancel, a script's click works, or a run sends something twice.
+// confirm or after Cancel, a script's click works, a run sends something twice, or a card changes its height or covers its name on hover.
 import { answer, press, put, run, sameAs, stored, until } from "./kit.mjs";
-import { listPage, ME, routes } from "./mocks.mjs";
+import { listPage, ME, MINE, routes } from "./mocks.mjs";
 
 await run("list", { "groups.bulkLeave": true }, async (b, check, step) => {
   const same = sameAs(check), log = [], writes = [], all = routes(log, writes), ORG = `rx.groups.org@${ME}`, org = () => stored(b, ORG);
@@ -40,6 +40,51 @@ await run("list", { "groups.bulkLeave": true }, async (b, check, step) => {
     const now = await org();
     same("it is in the folder", now.folders[0].ids, [604]);
     same("the others: Roblox's order, not the sorted one", now.top.filter((x) => x !== "fa"), wanted);
+  });
+
+  await step("the card stays as it is under the pointer", async () => {
+    // 603 is yours here: 701 stands in Roblox's own "Primary" list, whose rows get nothing from us
+    const LONG = "Kettle and the Very Long Name of a Community That Never Ends", two = listPage.replace(">Kettle<", `>${LONG}<`).replace("<span>603 members</span>", "$& • <span>Owned</span>"), one = two.replace(/<div style="[^"]*"><span>603 members<\/span>.*?<\/div>/, "");
+    const mine = routes(log, writes, { "https://groups.roblox.com/v1/users/*/groups/roles*": { data: MINE.map(([id, name, rank, role]) => ({ group: { id, name, memberCount: id }, role: id === 603 ? { id: 255, name: "Owner", rank: 255 } : { id: rank, name: role, rank } })) } });
+    check("the stand-in rows are what they should be", two.includes(LONG) && one.length < two.length);
+    const own = 'a.groups-list-item[href*="/603/"]', other = 'a.groups-list-item[href*="/602/"]';
+    /** What a person sees of one row. */
+    const look = (at) => page.$eval(at, (row) => {
+      const box = (e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.right, r.bottom].map((n) => Math.round(n * 10) / 10); }, see = (e) => e ? Number(getComputedStyle(e).opacity) : null;
+      const info = row.querySelector(".group-list-item-info"), name = info.firstElementChild, over = (e) => e && !(e.getBoundingClientRect().top >= name.getBoundingClientRect().bottom - .5);
+      const links = info.querySelector(".rx-gl-links"), tools = info.querySelector(".rx-gl-tools"), lines = [...info.children].filter((e) => e !== name && e !== links && e !== tools);
+      const a = links?.getBoundingClientRect(), t = tools.getBoundingClientRect(), i = info.getBoundingClientRect();
+      return { row: box(row), name: box(name), links: see(links), lines: lines.map(see), pin: see(tools.querySelector(".rx-gl-pin")), into: see(tools.querySelector(".rx-gl-into")),
+        clash: [over(links) && "links on the name", over(tools) && "buttons on the name", a && a.right > t.left && "links under the buttons", a && a.bottom > i.bottom + .5 && "links out of the card"].filter(Boolean) };
+    });
+    const away = async () => { await page.evaluate(() => document.activeElement?.blur()); await page.mouse.move(900, 600); await page.waitForTimeout(300); };
+    const same4 = (what, a, c) => same(what, [c.row, c.name], [a.row, a.name]);
+    for (const [kind, html, compact] of [["two lines", two, false], ["one line", one, false], ["compact", two, true]]) {
+      await put(b, { [`rx.groups.list@${ME}`]: { v: 1, pins: [], sort: "default", ownedFirst: false, compact } });
+      const old = page; page = await b.page("/communities", html, mine); await old?.close();
+      await page.locator(`${own} .rx-gl-links`).waitFor({ state: "attached" }); await page.waitForTimeout(600); await page.locator(own).scrollIntoViewIfNeeded(); await away();
+      if (compact) check("compact is on", await page.locator(".groups-list-sidebar[data-rx-compact]").count() === 1);
+      const rest = await look(own); check(`${kind}: at rest the lines show, the links and buttons do not`, rest.links === 0 && rest.pin === 0 && rest.into === 0 && rest.lines.every((n) => n === 1), JSON.stringify(rest));
+      await page.hover(own); await page.waitForTimeout(300);
+      const on = await look(own); check(`${kind}: under the pointer the links stand where the lines were`, on.links === 1 && on.pin === 1 && on.into === 1 && on.lines.every((n) => n === 0), JSON.stringify(on));
+      same4(`${kind}: the card and its name did not move`, rest, on); same(`${kind}: nothing covers anything`, on.clash, []);
+      await page.locator(other).scrollIntoViewIfNeeded(); await away(); const before = await look(other); await page.hover(other); await page.waitForTimeout(300); const now = await look(other);
+      check(`${kind}: a community you do not own keeps its lines`, now.links === null && now.pin === 1 && now.lines.every((n) => n === 1), JSON.stringify(now)); same4(`${kind}: and its height`, before, now); same(`${kind}: its buttons cover no name`, now.clash, []);
+      await page.locator(own).scrollIntoViewIfNeeded(); await away(); const still = await look(own);
+      await page.locator(own).focus(); await page.keyboard.press("Tab"); await page.waitForTimeout(300); // the first thing inside the card
+      const key = await look(own); check(`${kind}: the keyboard shows the same`, key.links === 1 && key.pin === 1 && key.lines.every((n) => n === 0) && await page.evaluate((s) => !!document.activeElement.closest(s) && document.activeElement !== document.querySelector(s), own), JSON.stringify(key)); same4(`${kind}: and moves nothing`, still, key);
+      await away();
+    }
+    const was = JSON.stringify(await org());
+    await page.locator(own).dragTo(page.locator(other)); await page.waitForTimeout(500); // the links lie in the middle of the card
+    check("the card can be dragged by its links, which keep their place in the Tab order, and does not stay open", await page.$eval(`${own} .rx-gl-links span`, (e) => e.tabIndex) === 0 && JSON.stringify(await org()) !== was && (await away(), await look(own)).links === 0, JSON.stringify(await org()));
+    const cdp = await b.ctx.newCDPSession(page); // a phone: nothing can hover
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: 900, height: 700, deviceScaleFactor: 1, mobile: true }); await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+    await page.waitForTimeout(300); check("a touch screen", await page.evaluate(() => matchMedia("(hover:none)").matches));
+    const touch = await look(own); check("touch: the lines and both buttons show, no link hides under the finger", touch.links === 0 && touch.pin === 1 && touch.into === 1 && touch.lines.every((n) => n === 1) && !touch.clash.length, JSON.stringify(touch));
+    check("touch: a hidden link cannot be tapped", await page.$eval(`${own} .rx-gl-links`, (e) => getComputedStyle(e).pointerEvents) === "none");
+    await cdp.detach();
+    await put(b, { [`rx.groups.list@${ME}`]: { v: 1, pins: [], sort: "default", ownedFirst: false, compact: false } });
   });
 
   await step("leaving two", async () => {

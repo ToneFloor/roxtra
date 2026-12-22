@@ -55,6 +55,8 @@ The other 309 ids are shown here and owned by their features. Totals (**ran**): 
 | 18 | Links in: `#quick`, `#changed`, `#manage-settings`, `#about`, `#g-<Group>`, `#g-<Group>-<n>`, `?q=text`; Back and Forward work | full page |
 | 19 | `/` focuses search, Escape clears it, skip link | full page (Escape: both) |
 
+**Beside Roblox's side (measured on the live page, 2026-12-22):** flipping Roblox | Roxtra changes the content only. Title 20/28 bold, card 44 px under the top of the title, cards 16 round with a 1 px line and 16 by 20 inside, names 14/20 bold, texts 14/20, menu rows 44 px with a small label above each group. `panel.browser.mjs` compares both sides. The full page uses the same cards, with its own larger title.
+
 ### 1.3 Popup (every tab)
 
 1. Streamer mode switch; remembers the last preset.

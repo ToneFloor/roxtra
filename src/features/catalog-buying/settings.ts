@@ -29,7 +29,7 @@ export default [
     desc: "When Roblox says an experience is not accessible (unrated, under review, private), adds a card with its public records: name, creator, status, created and updated dates, visits, root place. It does not open or play the experience." },
   { id: "discover.tileButtons", group: "Games", type: "toggle", default: true,
     label: "Hover buttons on game tiles",
-    desc: "Hover a game tile on Home, Charts or Discover for round buttons over its picture: add to a playlist, hide it, join a random server, play, game info, View Servers, and the friends playing it. Nothing is built or requested until you hover a tile; each button asks Roblox only when you click it.",
+    desc: "Hover a game tile on Home, Charts, a community page, a profile or Favorites for round buttons over its picture: add to a playlist, hide it, join a random server, play, game info, View Servers, and the friends playing it. Nothing is built or requested until you hover a tile; each button asks Roblox only when you click it.",
     keywords: "hover buttons game tiles cards playlist hide random server play info view servers friends rogold" },
   { id: "discover.tilePlaylist", group: "Games", type: "toggle", default: false, parent: "discover.tileButtons",
     label: "Add to playlist",

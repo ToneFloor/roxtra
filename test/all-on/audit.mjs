@@ -59,7 +59,8 @@ export function audit() {
       const control = e.matches(CONTROL), text = [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim());
       if (!control && !text || e.closest("[data-rx-leaving],[inert]") || e.matches(".n[aria-hidden]") /* the number on its own button */ || css(e).clipPath !== "none" || /rect\(/.test(css(e).clip)) return [];
       let box;
-      if (!control) { const range = document.createRange(); range.selectNodeContents(e); box = range.getBoundingClientRect(); }
+      if (!control) { const range = document.createRange(); range.selectNodeContents(e); box = range.getBoundingClientRect(); // words that end in "…" are longer than what shows of them
+        if (css(e).overflowX !== "visible") { const o = e.getBoundingClientRect(); box = { left: Math.max(box.left, o.left), top: Math.max(box.top, o.top), right: Math.min(box.right, o.right), bottom: Math.min(box.bottom, o.bottom) }; } }
       const r = seen(e, box); return r && area(r) > 12 ? [{ e, r, control }] : [];
     });
     const ours = leaf(mine), roblox = leaf(theirs);
@@ -133,7 +134,7 @@ export function audit() {
   const left = (was) => {
     const now = native_(), out = [], rest = [...was.extra];
     for (const x of now.extra) { const i = rest.indexOf(x); if (i >= 0) rest.splice(i, 1); else out.push(`element ${x}`); }
-    if (now.rows.length !== was.rows.length) out.push(`Roblox's elements: ${was.rows.length} before, ${now.rows.length} now`);
+    if (now.rows.length !== was.rows.length) { const more = now.rows.map((r) => r[0]); for (const [t] of was.rows) { const i = more.indexOf(t); if (i >= 0) more.splice(i, 1); } out.push(`Roblox's elements: ${was.rows.length} before, ${now.rows.length} now: ${more.slice(0, 5).join(", ")}`); }
     else now.rows.forEach(([name, a, t], i) => { const [, b, u] = was.rows[i]; if (a !== b) out.push(`${name}: ${a.split("|").filter((x) => !b.split("|").includes(x)).join(" ") || "lost"} (was ${b.split("|").filter((x) => !a.split("|").includes(x)).join(" ") || "not there"})`.slice(0, 260)); if (t !== u) out.push(`${name}: words "${t.slice(0, 60)}" were "${u.slice(0, 60)}"`); });
     return [...new Set(out)].slice(0, 25);
   };

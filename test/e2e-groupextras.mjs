@@ -282,14 +282,14 @@ try {
     await press(tools.getByRole("button", { name: "Owned first", exact: true }));
     await ordered("[104,101,105,102,106,103]");
     check("owned first, then by members", JSON.stringify(await rowsInOrder()) === "[104,101,105,102,106,103]", JSON.stringify(await rowsInOrder()));
-    await page.hover(href(106)); await page.click(`${href(106)} .rx-gl-pin`);
+    await page.hover(href(106)); await page.waitForTimeout(250); await page.click(`${href(106)} .rx-gl-pin`);
     await settle("106 is on top", async () => (await rowsInOrder())[0] === 106);
     check("a pinned community goes to the very top and is marked", (await rowsInOrder())[0] === 106 && await page.$eval(href(106), e => e.hasAttribute("data-rx-pin") && e.querySelector(".rx-gl-pin").getAttribute("aria-pressed") === "true"));
     const links = await page.$$eval(`${href(101)} .rx-gl-links span`, els => els.map(e => e.textContent + "=" + e.dataset.href));
     check("owned row has the four quick links", JSON.stringify(links) === JSON.stringify(["Configure=/communities/configure?id=101", "Revenue=/communities/configure?id=101#!/revenue/summary", "Members=/communities/configure?id=101#!/members", "Audit log=/communities/configure?id=101#!/auditLog"]), links.join(" "));
     check("no quick links on a community you do not own", !(await page.$(`${href(102)} .rx-gl-links`)));
-    await page.hover(href(101));
-    check("quick links show on hover", await page.$eval(`${href(101)} .rx-gl-links`, e => getComputedStyle(e).display === "flex"));
+    await page.hover(href(101)); await page.waitForTimeout(300);
+    check("quick links show on hover", await page.$eval(`${href(101)} .rx-gl-links`, e => getComputedStyle(e).opacity === "1"));
     await press(tools.getByRole("button", { name: "Compact", exact: true }));
     await settle("compact", () => page.$eval(".groups-list-sidebar", e => e.hasAttribute("data-rx-compact")));
     check("compact mode marks the list", await page.$eval(".groups-list-sidebar", e => e.hasAttribute("data-rx-compact")));

@@ -6,8 +6,8 @@ import type { LaunchNotice } from "./words";
 /** duplicate: the same target a moment ago. */
 export type JoinResult = LaunchResult | "duplicate";
 export interface JoinOptions {
-  /** The press that asked for it. "kit": a callback of a kit control, which already checked the press. "armed": Queue to join only. */
-  press: Event | "kit" | "armed";
+  /** The press that asked for it. "kit": a callback of a kit control, which already checked the press. */
+  press: Event | "kit";
   /** What the notice says. null: no notice. */
   notice?: LaunchNotice | ((t: JoinTarget) => LaunchNotice) | null;
   /** When the press happened, if some code had to load since. */
@@ -40,7 +40,7 @@ export function createJoin({ launch, showLaunch, showLate, now = () => performan
     };
     const first = target && "then" in target ? Promise.resolve(target).then(check, () => null) : check(target);
     if (!first) return twice ? "duplicate" : "none";
-    const r = await launch(first, { started: o.started, fallback: o.fallback, armed: o.press === "armed" }), t = goes as JoinTarget | null;
+    const r = await launch(first, { started: o.started, fallback: o.fallback }), t = goes as JoinTarget | null;
     if (twice) return "duplicate";
     if (r === "late" && t) { last = { key: "", at: -Infinity }; showLate(() => void join(t, { ...o, press: "kit", started: Date.now() })); }
     return r;
