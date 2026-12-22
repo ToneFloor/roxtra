@@ -32,6 +32,19 @@ const deepFocus = (p) => p.evaluate(() => { let a = document.activeElement; whil
 const parts = {
  async motion(p) {
   let r;
+  // ── nobody pressed anything: a page that fills itself fades in with CSS, without measuring. After a press the kit moves things ──
+  const fills = (pressed) => p.evaluate(async (isActive) => { // Playwright's evaluate counts as a press, so say it ourselves
+    Object.defineProperty(navigator, "userActivation", { value: { isActive }, configurable: true });
+    const box = kit.h("div", null, kit.skeleton("text")), fold = kit.h("div", { hidden: true }, "list"), after = kit.h("div", null, "below"); root.box.append(box, fold, after);
+    const real = Element.prototype.getBoundingClientRect; let asked = 0; Element.prototype.getBoundingClientRect = function () { asked++; return real.call(this); };
+    kit.swap(box, kit.h("p", null, "loaded")); kit.collapse(fold, true);
+    Element.prototype.getBoundingClientRect = real;
+    const css = (el) => el.getAnimations().filter((a) => a.animationName === "rx-fade").length, got = { asked, fades: [css(box.lastElementChild), css(fold)], panes: box.childElementCount, open: !fold.hidden };
+    await new Promise((ok) => setTimeout(ok, 400)); got.left = [box.lastElementChild, fold].some((el) => el.classList.contains("k-new")); got.panesAfter = box.childElementCount;
+    box.remove(); fold.remove(); after.remove(); delete navigator.userActivation; return got;
+  }, pressed);
+  r = await fills(false); check("content that appears by itself: fades in with CSS, nothing measured, no trace after", JSON.stringify(r) === '{"asked":0,"fades":[1,1],"panes":1,"open":true,"left":false,"panesAfter":1}', r);
+  r = await fills(true); check("the same after a press: both contents cross and what is below glides", r.asked > 0 && r.fades.join() === "0,0" && r.panes === 2 && r.panesAfter === 1, r);
   // ── interruption ───────────────────────────────────────────────────────────
   r = await p.evaluate(async () => {
     const el = kit.h("div", { style: "width:100px;height:50px" }, "x"); root.box.append(el);

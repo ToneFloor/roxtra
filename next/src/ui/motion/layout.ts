@@ -5,6 +5,16 @@ const isEl = (n: Node): n is HTMLElement => n instanceof HTMLElement;
 const own = (c: Element) => !c.hasAttribute("data-rx-leaving");
 const place = (r: DOMRect, scaled: boolean) => (scaled ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : { x: r.left, y: r.top });
 
+/** Nobody pressed anything in the last seconds: what appears now is a page filling itself. That fades in with CSS alone, so nothing is measured
+ *  and the page is not laid out in between. The tokens make it 0 ms with reduced motion. */
+const byItself = () => navigator.userActivation?.isActive === false;
+function fade(el: HTMLElement): void {
+  el.classList.add("k-new");
+  // off again when done, or it would fade once more each time its tab is shown
+  const done = (e: AnimationEvent) => { if (e.target === el) { el.classList.remove("k-new"); el.removeEventListener("animationend", done); } };
+  el.addEventListener("animationend", done);
+}
+
 /** Take a leaving element out of the layout but keep it exactly where it is, unreachable, so it can fade. */
 export function ghost(el: HTMLElement, parent: HTMLElement, r: DOMRect, p: DOMRect): void {
   el.inert = true;
@@ -57,6 +67,7 @@ export const collapse: Collapse = (el, open) => {
   const shut = () => { el.hidden = true; el.style.overflow = ""; };
   el.inert = !open;
   if (still()) { if (open) el.hidden = false; else shut(); return Promise.resolve(true); }
+  if (open && el.hidden && !moving(el) && byItself()) { el.hidden = false; el.style.overflow = ""; fade(el); return Promise.resolve(true); }
   const near = below(el), was = el.hidden !== false;
   if (was === !open && !moving(el)) return Promise.resolve(true);
   const at = near.map((s) => (moving(s) ? pose(s).y : 0));
@@ -83,6 +94,7 @@ export const swap: Swap = (box, next, o = {}) => {
   let last = old[0];
   if (last && (old.length > 1 || !last.classList.contains("k-pane"))) { const wrap = h("div", { class: "k-pane" }, ...box.childNodes); box.append(wrap); last = wrap; }
   if (still() || !last) { box.replaceChildren(pane); if (hadFocus) refocus(box); return still() ? Promise.resolve(true) : run([{ el: pane, from: { o: 0 }, ease: EASE.enter }]); }
+  if ((!o.from || o.from === "fade") && !moving(last) && byItself()) { box.replaceChildren(pane); if (hadFocus) refocus(box); fade(pane); return Promise.resolve(true); }
   const leaving = last, r = leaving.getBoundingClientRect(), p = moving(leaving) ? pose(leaving) : null;
   // below the screen nobody sees it move, nor anything after it: moving it anyway would lay out the page twice
   if (r.top >= innerHeight) { box.replaceChildren(pane); if (hadFocus) refocus(box); return Promise.resolve(true); }

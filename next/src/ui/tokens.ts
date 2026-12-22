@@ -1,6 +1,8 @@
 // The --rx-* variables: Roblox's own colours, spacing and motion values under one name each. They sit on <body> without any
 // weight (:where), so a theme pack or the user's accent wins whatever loads first, and they inherit into every shadow root. The names are public: theme packs use them.
 
+/** What appears by itself fades in like this (motion/layout.ts), in the page and in our roots: keyframes don't cross into a root. */
+const NEW = "@keyframes rx-fade{from{opacity:0}}.k-new{animation:rx-fade var(--rx-dur-2) var(--rx-ease) backwards}";
 export const TOKENS = `:where(body){
 --rx-font:"Builder Sans","Helvetica Neue",Helvetica,Arial,"Segoe UI",sans-serif;--rx-scheme:light;
 --rx-surface-0:var(--color-surface-0,#fff);--rx-surface-1:var(--color-surface-100,#f7f7f8);--rx-surface-2:var(--color-surface-200,#fff);--rx-surface-3:color-mix(in srgb,var(--rx-text-strong) 7%,var(--rx-surface-1));
@@ -21,7 +23,8 @@ export const TOKENS = `:where(body){
 --rx-hover:var(--color-state-hover,rgba(208,217,251,.08));--rx-press:var(--color-state-press,rgba(208,217,251,.12));--rx-knob:color-mix(in srgb,var(--rx-text-strong) 14%,var(--rx-surface-2));--rx-scheme:dark;--rx-pos:#4cc274;--rx-neg:#ff8a80;--rx-warn:#e5a823;--rx-brand:#ff6b63;--rx-on-pos:#121215;--rx-on-neg:#121215;--rx-on-warn:#121215;--rx-on-brand:#121215;
 --rx-shadow-1:0 1px 2px rgba(0,0,0,.4);--rx-shadow-2:0 0 0 1px var(--rx-line),0 12px 32px rgba(0,0,0,.5);}
 html[data-rx-still] body{--rx-dur-1:0ms;--rx-dur-2:0ms;--rx-dur-3:0ms;--rx-steps:0s}
-@media (prefers-reduced-motion:reduce){body{--rx-dur-1:0ms!important;--rx-dur-2:0ms!important;--rx-dur-3:0ms!important;--rx-steps:0s!important}}`;
+@media (prefers-reduced-motion:reduce){body{--rx-dur-1:0ms!important;--rx-dur-2:0ms!important;--rx-dur-3:0ms!important;--rx-steps:0s!important}}
+${NEW}`;
 
 /** Inside every shadow root. `all:initial` keeps the page's inherited styles out. */
 export const BASE = `
@@ -41,7 +44,7 @@ export const BASE = `
 .rx .small{font-size:12px;line-height:16px}
 .rx .num{font-variant-numeric:tabular-nums}
 .rx .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-@keyframes rx-fade{from{opacity:0}}
+${NEW}
 .rx .k-ic{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .tint{position:relative;isolation:isolate;-webkit-tap-highlight-color:transparent}
 .tint::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--tint,var(--rx-hover));opacity:0;transition:opacity var(--rx-dur-1) var(--rx-ease);pointer-events:none}
