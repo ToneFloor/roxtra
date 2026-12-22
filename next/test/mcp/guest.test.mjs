@@ -119,7 +119,7 @@ test("unknown tools, odd letter case and tricky names are refused on both sides"
   for (const name of ["roxtra_new_tool", "Roxtra_Group_Info", "ROXTRA_ROBLOX_FETCH", "roxtra_accounts_export ", "__proto__", "constructor", "", "roxtra_inspect_roles", "roxtra_compare_roles"]) assert.equal((await tool(name, {})).code, "forbidden", name);
   for (const op of ["group.new", "Group.Info", "ACCOUNTS.EXPORT", "accounts.export ", "__proto__", "constructor", "toString", "", "file.chunk", "meta.log", "meta.capabilities", "guest", "guest.gone"]) assert.equal((await ask(Stub, all, op, { groupId: 7, action: "get" })).code, "forbidden", op);
   for (const action of ["Upload", "status ", "UPLOAD", "constructor", "", ["status"], { toString: "status" }, null, undefined]) {
-    assert.equal((await tool("roxtra_upload", { action })).code, "forbidden"); assert.equal((await ask(Stub, all, "create.upload", { action })).code, "forbidden", String(action));
+    assert.equal((await tool("roxtra_upload", { action })).code, "forbidden"); assert.equal((await ask(Stub, all, "create.upload", { action })).code, "forbidden", JSON.stringify(action));
   }
   assert.deepEqual([sent, calls], [[], []]);
 });
