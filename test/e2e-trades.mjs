@@ -512,8 +512,9 @@ try {
   await soon(() => agree("Cancel 1").isEnabled(), (v) => v);
   const t0F = Date.now();
   await press(agree("Cancel 1"));
-  await result(/Cancelled 1 trade\./);
-  check("F: a 429 was backed off and retried once (>= 1 s wait), then exactly id 6 was declined once", declineAttempts.join() === "6,6" && declines.join() === "6" && Date.now() - t0F >= 900, `${declineAttempts} ${declines} ${Date.now() - t0F}ms`);
+  const cDone = await result(/Canceled 1 trade\./), tookF = Date.now() - t0F;
+  check("F: the window says so, in one spelling", /^Canceling trades/.test(cDone) && /Canceled 1 trade\./.test(cDone), cDone);
+  check("F: a 429 was backed off and retried once (>= 1 s wait), then exactly id 6 was declined once", declineAttempts.join() === "6,6" && declines.join() === "6" && tookF >= 900 && tookF < 14000, `${declineAttempts} ${declines} ${tookF}ms`);
   await closeWin("Close");
   autoF = await getAuto();
   const c6 = autoF.audit.find((e) => e.tradeId === 6 && e.mode === "live");

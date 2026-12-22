@@ -84,11 +84,11 @@ await ctx.route("https://*.rbxcdn.com/*", (r) => { const k = new URL(r.request()
 const errs = [];
 // the value card's own box inside "Market insights", and the try-on window
 const CARD = "#rx-item [data-rx-value]", FACTS = `${CARD} .four`, PLOT = `${CARD} .t-pl`;
-const more = () => page.locator(CARD).getByRole("button", { name: "More" }); // the chart, the table and the resellers
 await closeWelcome(ctx); // a covered tab draws one frame a second
 const step = inParts(check);
 try {
   const page = await ctx.newPage();
+  const more = () => page.locator(CARD).getByRole("button", { name: "More" }); // the chart, the table and the resellers
   page.on("pageerror", (e) => errs.push(e.message));
   const scripts = [];
   page.on("request", (q) => { if (/^chrome-extension:.*(valueView|catalog-buying-panel)[^/]*\.js/.test(q.url())) scripts.push(q.url().split("/").pop()); });
@@ -149,7 +149,8 @@ try {
   await page.locator(`${PLOT} svg path`).first().waitFor({ state: "attached", timeout: 15000 });
   await page.waitForTimeout(1200); // long enough for a value that should not come
   drawn = await parts();
-  check("item.rolimons off: chart stays, no strip, no link, no value line", (await page.locator(FACTS).count()) === 0 && (await page.locator('#rx-item a[href*="rolimons"]').count()) === 0 && drawn.lines === 2 && drawn.dashed === 0, JSON.stringify(drawn));
+  const kept = await page.locator(`${FACTS} > .f`).allInnerTexts();
+  check("item.rolimons off: chart, trend and sales stay, no Value or Demand, no link, no value line", kept.length === 2 && /^Trend/.test(kept[0]) && /^Sold per day/.test(kept[1]) && !/Value|Demand/.test(await page.locator(CARD).innerText()) && (await page.locator('#rx-item a[href*="rolimons"]').count()) === 0 && drawn.lines === 2 && drawn.dashed === 0, JSON.stringify({ kept, drawn }));
   });
   await setSettings({ "item.rolimons": true });
   let view, box3, ids;

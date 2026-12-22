@@ -39,7 +39,7 @@ export async function declineFlagged(view: View, flagged: Agreed[], direction: D
     const bar = progress({ label: `${past} so far`, value: 0 }), done = rollingNumber(0), says = h("p", { role: "status", "aria-live": "polite" }, h("b", { class: "num" }, done.el, ` of ${n}`));
     const end = button({ label: "Stop", onPress: () => { if (life.signal.aborted || finished) win.close(); else { stop(); end.set({ busy: true }); } } });
     let at = 0, finished = false;
-    const win = openDialog({ title: out ? "Cancelling trades" : "Declining trades", size: "s", closed: true, body: [says, bar.el], actions: [end.el], onClose: stop });
+    const win = openDialog({ title: out ? "Canceling trades" : "Declining trades", size: "s", closed: true, body: [says, bar.el], actions: [end.el], onClose: stop });
     const r = await alone(`account@${me}`, () => declineAll(list, direction, me, roblox(life, auto.addLog), (s) => {
       done.set({ value: ++at }); bar.set({ value: at / n });
       if (s.what === "done") { gone(s.tradeId); drop(s.tradeId); }
