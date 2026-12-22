@@ -87,5 +87,9 @@
   {"id":"bar.ageTheme","default":"","type":"select","group":"Layout","choices":["","normal","kids","select","startmode"]},
   {"id":"bar.ageBadge","default":"","type":"select","group":"Layout","choices":["","text","hide"]},
   {"id":"bar.ageBadgeText","default":"","type":"textarea","group":"Layout","parent":"bar.ageBadge","parentValue":"text"},
-  {"id":"hide.plusAds","default":false,"type":"toggle","group":"Cleanup"}
+  {"id":"hide.plusAds","default":false,"type":"toggle","group":"Cleanup"},
+  {"id":"look.style","default":"off","type":"select","group":"Appearance","choices":["off","stage","ember","black","daylight","block"]},
+  {"id":"look.accent","default":"red","type":"select","group":"Appearance","parent":"look.style","parentValue":["stage","ember","black","daylight","block"],"choices":["red","orange","gold","green","pink"]},
+  {"id":"look.menu","default":"side","type":"select","group":"Appearance","parent":"look.style","parentValue":["stage","ember","black","daylight","block"],"choices":["side","top"]},
+  {"id":"look.hero","default":false,"type":"toggle","group":"Appearance","parent":"look.style","parentValue":["stage","ember","black","daylight","block"]}
 ]

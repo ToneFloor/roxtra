@@ -2,6 +2,8 @@
 // next/test/core/settings-registry.test.mjs compares them with 0.8.0.
 import type { SettingDef } from "../../core/settings/types";
 
+const LOOKS = ["stage", "ember", "black", "daylight", "block"];
+
 export default [
   { id: "home.order", group: "Home", type: "toggle", default: true, page: "/home",
     label: "Continue and Favorites right under the friends row",
@@ -11,6 +13,25 @@ export default [
     label: "Hide the event banner",
     desc: "Hides the big event or promo banner Roblox shows under your friends. The same switch as the banner's row in Customize Home.",
     keywords: "event banner hero promo giftsplosion remove big" },
+  { id: "look.style", group: "Appearance", type: "select", default: "off",
+    label: "Look",
+    desc: "Restyles Roblox: colours, cards, game pages, trades, profiles and menus. A theme pack you wear wins on colours, corners and light or dark; your own font, corners, highlight colour, background and logo win too.",
+    keywords: "theme skin design restyle dark light stage ember daylight block",
+    choices: [{ value: "off", label: "Roblox's own" }, { value: "stage", label: "Stage (dark)" }, { value: "ember", label: "Ember (dark red)" }, { value: "black", label: "True black" }, { value: "daylight", label: "Daylight (light)" }, { value: "block", label: "Block (light, square)" }] },
+  { id: "look.accent", group: "Appearance", type: "select", default: "red", parent: "look.style", parentValue: LOOKS,
+    label: "Look: highlight colour",
+    desc: "Buttons, links and marks in the look. Your own highlight colour wins when it is on.",
+    keywords: "accent colour color",
+    choices: [{ value: "red", label: "Red" }, { value: "orange", label: "Orange" }, { value: "gold", label: "Gold" }, { value: "green", label: "Green" }, { value: "pink", label: "Pink" }] },
+  { id: "look.menu", group: "Appearance", type: "select", default: "side", parent: "look.style", parentValue: LOOKS,
+    label: "Look: menu",
+    desc: "Keeps Roblox's menu on the side, or puts it along the top. In a narrow window it stays Roblox's own drawer.",
+    keywords: "sidebar navigation top bar",
+    choices: [{ value: "side", label: "Side" }, { value: "top", label: "Top" }] },
+  { id: "look.hero", group: "Appearance", type: "toggle", default: false, parent: "look.style", parentValue: LOOKS, page: "/home",
+    label: "Look: big banner on Home",
+    desc: "Shows the first game of Home's first row as a large banner with a Play button. Hide that row and the banner goes too.",
+    keywords: "jump back in continue hero play" },
   { id: "theme.creatorMode", group: "Appearance", type: "select", default: "visual",
     label: "Theme creator",
     desc: "Visual lets you click parts of the preview to edit their colours. Classic keeps the list of fields next to the preview.",

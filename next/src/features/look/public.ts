@@ -19,6 +19,7 @@
 import { readKeys, report, setting, watchKeys, type Ctx } from "../../core";
 
 import { PACK_CSS_KEY } from "./pack/stored";
+import { lookMode } from "./shapes";
 
 export { maskOwnPage } from "./streamer/css";
 export { hiddenParts, PARTS, togglePreset, type Get, type Part } from "./streamer/parts";
@@ -54,8 +55,8 @@ export async function watchLayout(ctx: Pick<Ctx, "undo" | "signal">, run: (raw: 
   if (!told && !ctx.signal.aborted) go(now);
 }
 
-/** The mode a worn theme pack keeps Roblox in, "" for either or no pack. */
-export const packMode = (): Promise<"" | "light" | "dark"> => readKeys([PACK_CSS_KEY]).then((g) => { const m = (g[PACK_CSS_KEY] as { mode?: unknown } | undefined)?.mode; return m === "light" || m === "dark" ? m : ""; }, () => "");
+/** The mode a worn theme pack, or else the chosen look, keeps Roblox in. "": neither does. */
+export const packMode = (): Promise<"" | "light" | "dark"> => readKeys([PACK_CSS_KEY]).then((g) => { const m = (g[PACK_CSS_KEY] as { mode?: unknown } | undefined)?.mode; return m === "light" || m === "dark" ? m : g[PACK_CSS_KEY] ? "" : lookMode(setting("look.style")); }, () => "");
 /** A button of yours in the top bar, in ROXTRA's group there: `(await topBar()).topBarButton(ctx, { id: "funds", label, icon, open })`. */
 export const topBar = (): Promise<typeof import("./nav/button.shared")> => import("./nav/button.shared");
 
