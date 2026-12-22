@@ -90,9 +90,17 @@ try {
   });
   await part("DevForum", async () => {
   // ── real, logged out: DevForum (?) through the worker ────────────────────────
-  const d0 = (await devStat()).n; from = reqs.length;
-  await retype("?datastore");
-  await waitRows(() => /DevForum/.test(__q("#rx-ps-list")?.textContent ?? "") && __qa("#rx-ps-list [role=option]").length >= 3, 30000);
+  // The real DevForum now and then answers "too many" or not at all, and the window says so: then wait and type it again, as a user would. Counted per try.
+  let d0;
+  for (let n = 1; ; n++) {
+    d0 = (await devStat()).n; from = reqs.length; await retype("?datastore");
+    const end = Date.now() + 30000, note = () => page.evaluate(() => __q(".rx-ps-status")?.textContent ?? ""), there = () => page.evaluate(() => /DevForum/.test(__q("#rx-ps-list")?.textContent ?? "") && __qa("#rx-ps-list [role=option]").length >= 3);
+    while (!await there() && !/rate-limiting|did not load/.test(await note()) && Date.now() < end) await page.waitForTimeout(100);
+    if (await there()) break;
+    console.log(`    no DevForum rows, try ${n}: "${await note()}"`);
+    if (n === 4) throw new Error("the DevForum gave no rows in 4 tries: " + await note());
+    await page.waitForTimeout(20000);
+  }
   await page.waitForTimeout(500);
   r = await rows(); hd = await headers(); const st = await devStat();
   check("`?` asks the background worker exactly once; the page itself requests nothing for it", st.n - d0 === 1 && reqs.slice(from).length === 0 && cnt("devforum-page") === 0, `worker ${st.n - d0}, page ${reqs.slice(from).length}`);
