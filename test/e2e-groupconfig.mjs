@@ -7,6 +7,7 @@
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
 import { choices, closeWelcome, flip, pick, picked, press, steps, table, until, words as says } from "../next/test/communities/kit.mjs";
+import { barCount } from "../next/test/trades-money/steps.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -272,7 +273,7 @@ try {
     check("pending in range 100, funds 12,345", /(^|[^\d,.])R\$ 100 still pending/.test(all.facts) && /Funds: R\$ 12,345/.test(all.facts), all.facts);
     check("DevEx value", /\$[\d.,]+ at the DevEx rate/.test(all.facts), all.facts);
     const steps = async () => !(await chart.count()) ? NaN : Number(await chart.getAttribute("aria-valuemax")) - Number(await chart.getAttribute("aria-valuemin")) + 1;
-    check("30 daily bars area drawn", (await steps()) >= 30 && (await drawn.locator("svg rect").count()) >= 4, String(await steps()));
+    check("30 daily bars area drawn", (await steps()) >= 30 && (await barCount(rev)) >= 4, `${await steps()} days, ${await barCount(rev)} bars`);
     const openPart = async (name) => press(rev.getByRole("tab", { name }));
     await openPart(/best sellers/i);
     await until("the best sellers", async () => /VIP[\s\S]*Coins/.test(await revText())).catch(() => {});

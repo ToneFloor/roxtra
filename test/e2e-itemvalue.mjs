@@ -4,7 +4,7 @@
 // Run: node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e-itemvalue.mjs   (SHOTS=<dir> for screenshots)
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { inParts, press, soon, whole } from "../next/test/trades-money/steps.mjs";
+import { barCount, inParts, press, soon, whole } from "../next/test/trades-money/steps.mjs";
 import { closeWelcome } from "../next/test/discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 import { makeAvatarFixture } from "./fixtures/avatar3d/fixture.mjs";
@@ -106,7 +106,7 @@ try {
   check("flags: projected, hyped, rare, Limited U", JSON.stringify(flags) === JSON.stringify(["PROJECTED", "HYPED", "RARE", "LIMITED U"]), JSON.stringify(flags));
   check("the cheapest copy shows the reseller count (100+ style when there is another page)", /R\$ 285K · 3\+ resellers/.test(strip) && st.resellers === 1, `${JSON.stringify(strip)} asked ${st.resellers}`);
   check("one catalog details read for the panel", st.itemReads === 1, `reads=${st.itemReads}`); // a GET by id now; it was a POST
-  parts = async () => ({ lines: await page.locator(`${PLOT} svg path:not([stroke-dasharray])`).count(), dashed: await page.locator(`${PLOT} svg path[stroke-dasharray]`).count(), bars: await page.locator(`${PLOT} svg rect`).count() });
+  parts = async () => ({ lines: await page.locator(`${PLOT} svg path[fill=none]:not([stroke-dasharray])`).count(), dashed: await page.locator(`${PLOT} svg path[stroke-dasharray]`).count(), bars: await barCount(page.locator(CARD)) });
   drawn = await soon(parts, (p) => p.dashed === 1);
   check("chart: price, RAP, value line and volume bars", drawn.lines === 2 && drawn.dashed === 1 && drawn.bars > 100, JSON.stringify(drawn));
   const box = await page.locator(PLOT).boundingBox();

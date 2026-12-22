@@ -7,7 +7,7 @@
 // The card is the communities area's ("Community tools"), the view in its "Revenue analytics" tab is ours.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { inParts, choose, press, soon, whole } from "../next/test/trades-money/steps.mjs";
+import { barCount, inParts, choose, press, soon, whole } from "../next/test/trades-money/steps.mjs";
 import { closeWelcome } from "../next/test/discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
@@ -75,7 +75,7 @@ try {
   const LOADED = /^[1-9][\d,]* records loaded/, firstNote = (await soon(note, (t) => LOADED.test(t))) ?? "", tFirst = LOADED.test(firstNote) ? Date.now() - t0 : Infinity;
   check("first page drawn within 2 s (after one 429 + retry)", tFirst <= 2000 && /records? loaded/.test(firstNote), `${tFirst} ms: ${firstNote}`);
   check("records asked newest first (sortOrder=Desc)", reqs.length > 0 && reqs.every((r) => r.sort === "Desc"));
-  check("chart drawn from the first page, not 'Loading records…'", await V.locator(".t-ch svg rect").count() > 0);
+  check("chart drawn from the first page, not 'Loading records…'", await barCount(V) > 0);
   check("note says still loading while pages come in", /Reading more/.test(firstNote), firstNote);
   });
   await step("a rate limit, and the totals", async () => {

@@ -3,7 +3,7 @@
 // Spending is a kit window with tabs now. Its table draws only the rows near the screen, so counts come from the line that says them.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { inParts, choose, press, soon, typeDate, whole } from "../next/test/trades-money/steps.mjs";
+import { barCount, inParts, choose, press, soon, typeDate, whole } from "../next/test/trades-money/steps.mjs";
 import { closeWelcome } from "../next/test/discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
@@ -50,7 +50,7 @@ try {
   });
   await page.goto("https://www.roblox.com/transactions", { waitUntil: "domcontentloaded" });
   const P = page.locator("dialog.k-md"), btn = (name) => P.getByRole("button", { name, exact: true }), info = () => P.getByRole("tabpanel").getByRole("status").innerText(), tab = (name) => press(P.getByRole("tab", { name }));
-  const says = (re) => soon(info, (t) => re.test(t)), bars = () => P.locator(".t-ch svg rect").count();
+  const says = (re) => soon(info, (t) => re.test(t)), bars = () => barCount(P);
   let line;
   await step("the list", async () => {
   await whole(page.locator("#rx-spend button"));

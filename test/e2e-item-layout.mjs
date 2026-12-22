@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { browser, doc, gate, hasFocus, roblox, soon, status, words } from "../next/test/items/old.mjs";
 import { rows } from "../next/test/items/world.mjs";
+import { barCount } from "../next/test/trades-money/steps.mjs";
 
 const b = await browser({ width: 1280, height: 900 }), failed = [];
 const check = (ok, name, more = "") => { console.log(ok ? "PASS" : "FAIL", name, ok ? "" : more); if (!ok) failed.push(name); };
@@ -73,10 +74,10 @@ await section("a late history, then the whole card", async () => {
   check(await soon(async () => await exact.count() > 0, 3000), "the exact value on hover", await page.getByRole("tooltip").allInnerTexts()); await page.mouse.move(2, 2);
   check(await market.locator('a[href="https://www.rolimons.com/item/100024"]').count() === 1, "a link to Rolimons");
   check(await value.locator("svg [stroke-dasharray]").count() === 1, "one dashed Value line");
-  const range = (name) => value.getByRole("radio", { name }).or(value.getByRole("button", { name })).first(), bars = () => value.locator("svg rect").count();
+  const range = (name) => value.getByRole("radio", { name }).or(value.getByRole("button", { name })).first(), bars = () => barCount(value);
   for (const name of [/^30/, /^90/, /^180/, /^All/]) check(await range(name).count() === 1, `a range button ${name.source}`);
   await range(/^180/).click(); await pause(500); const bars180 = await bars(); await range(/^30/).click();
-  check(await soon(async () => await bars() < bars180 && await bars() <= 30, 3000), "30D shows at most 30 days of volume bars", `${bars180} -> ${await bars()}`);
+  check(await soon(async () => { const n = await bars(); return n > 0 && n < bars180 && n <= 30; }, 3000), "30D shows at most 30 days of volume bars", `${bars180} -> ${await bars()}`);
   check(downloads === 1, "one Rolimons download", downloads);
   await range(/^180/).click(); await plot.focus(); await page.keyboard.press("Home");
   const day = () => plot.getAttribute("aria-valuetext"), first = await day(); await page.keyboard.press("ArrowRight");

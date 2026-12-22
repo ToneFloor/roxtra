@@ -29,6 +29,11 @@ export async function tipOn(page, loc, ms = 4000) {
   await page.mouse.move(2, 2); await soon(() => tipText(page), (t) => t === null, 2000);
   await loc.hover(); return (await soon(() => tipText(page), (t) => !!t, ms)) ?? null;
 }
+/** How many bars a chart shows. It draws one shape per series with a closed box per bar ("M…z"); a shape that is hidden or has no colour or height shows none. */
+export const barCount = (scope) => scope.locator(".t-ch .t-ba path").evaluateAll((shapes) => shapes.reduce((n, p) => {
+  const fill = getComputedStyle(p).fill;
+  return !p.checkVisibility() || !p.getBBox().height || /^none$|^rgba\(.*, 0\)$/.test(fill) ? n : n + (p.getAttribute("d").match(/M[^M]*z/g)?.length ?? 0);
+}, 0));
 /** Text with every run of white space as one space. */
 export const flat = async (loc) => (await loc.innerText()).replace(/\s+/g, " ").trim();
 /** Tick or untick one of the kit's boxes, by a press like a person's. */
