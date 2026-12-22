@@ -34,7 +34,7 @@ async function part(list) {
   b.ctx.setDefaultTimeout(8000);
   await closeWelcome(b.ctx); await store(b, stored);
   await b.ctx.route("https://api.rolimons.com/**", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ success: true, item_count: 3, items: ROLIMONS }) }));
-  for (const { name, at: address, html, routes, setup, states = [["", null]], known = [] } of list) for (const [round, settings] of Object.entries(ROUNDS)) {
+  for (const { name, at: address, html, routes, back, states = [["", null]], known = [] } of list) for (const [round, settings] of Object.entries(ROUNDS)) {
     const label = `${name} (${round})`, said = new Map(), t = Date.now(); // each fault once, with where it was seen
     const fail = (what, where = "") => { if (!known.some((k) => k.test(what))) said.set(what, [...(said.get(what) ?? []), where]); };
     let p;
@@ -42,12 +42,12 @@ async function part(list) {
       await b.set(OFF); b.errors.length = 0;
       p = await b.page(address, html, routes); await p.evaluate(audit); await p.evaluate(() => rxAll.quiet(400));
       const before = await p.evaluate(() => rxAll.native()), scrolls = {};
-      for (const width of SIZES) { await p.setViewportSize({ width, height: 900 }); scrolls[width] = await p.evaluate(() => rxAll.sideways()); }
+      for (const width of SIZES) { await p.setViewportSize({ width, height: 900 }); scrolls[width] = await p.evaluate(() => rxAll.sideways()); for (const f of await p.evaluate(() => rxAll.look().faults)) if (/top bar/.test(f)) fail(`without us: ${f}`); }
       await p.close();
 
       await b.set(settings);
       p = await b.page(address, html, routes); await p.evaluate(audit);
-      await setup?.(p); await p.evaluate(() => rxAll.quiet(900));
+      await p.evaluate(() => rxAll.quiet(900));
       for (const [state, go] of states) {
         if (go) { await go(p); await p.evaluate(() => rxAll.quiet(700)); }
         for (const mode of ["dark", "light"]) {
@@ -62,7 +62,7 @@ async function part(list) {
           }
         }
       }
-      await b.set(OFF); await p.evaluate(() => rxAll.quiet(900));
+      await back?.(p); await b.set(OFF); await p.evaluate(() => rxAll.quiet(900));
       for (const f of await p.evaluate((was) => rxAll.left(was), before)) fail(`stays after switching off: ${f}`);
     } catch (e) { fail(`stopped at line ${/all-on\.browser\.mjs:(\d+)/.exec(e?.stack)?.[1]}: ${String(e?.message ?? e).split("\n").slice(0, 3).join(" ")}`); }
     for (const e of new Set(b.errors)) if (!/Failed to load resource|net::ERR_/.test(e.split("\n")[0]) || /^\[ROXTRA\]/.test(e)) fail(`console: ${e.slice(0, 300).replace(/\s+/g, " ")}`);

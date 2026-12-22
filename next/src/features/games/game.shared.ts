@@ -102,5 +102,6 @@ export function addLine(ctx: Ctx, order: number, el: HTMLElement): void {
 :is(a,button).${LINE}{cursor:pointer}:is(a,button).${LINE}:hover{text-decoration:underline}.${LINE}:focus-visible{outline:2px solid ${STRONG};outline-offset:2px;border-radius:2px}
 .${LINE}.rx-warn{color:${WARN}}.${LINE}.rx-bad{color:var(--rx-neg,#d64541)}`);
   el.classList.add(LINE); el.style.order = String(order);
+  ctx.undo(() => { el.remove(); if (!lines?.childElementCount) lines?.remove(); });
   ctx.place(el, { at: lineBox, where: "last" });
 }

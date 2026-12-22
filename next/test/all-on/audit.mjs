@@ -3,7 +3,7 @@ export function audit() {
   const up = (e) => e.assignedSlot ?? e.parentElement ?? e.getRootNode().host ?? null;
   const all = (root = document.body) => { const out = []; const go = (r) => { for (const e of r.children) { if (e.matches("script,style,link,template,noscript")) continue; out.push(e); if (e.shadowRoot) go(e.shadowRoot); go(e); } }; go(root); return out; };
   // what the stand-in pages' own scripts draw later (a menu, a dialog, a list) has no mark
-  const DRAWN = "#menu,.foundation-web-dialog-content,.add-to-cart-btn-container,.catalog-results", OURS = "[class^='rx'],[class*=' rx-'],[id^='rx-'],[id^='roxtra'],[data-rx],[data-rx-slot],[data-rx-row]";
+  const DRAWN = "#menu,.foundation-web-dialog-content,.add-to-cart-btn-container,.catalog-results,ul.avatar-cards", OURS = "[class^='rx'],[class*=' rx-'],[id^='rx-'],[id^='roxtra'],[data-rx],[data-rx-slot],[data-rx-row]";
   const isNative = (e) => e.getRootNode() === document && (e.hasAttribute("data-native") || !!e.closest(DRAWN) && !e.closest(OURS));
   /** Roblox's own dialog or menu that lies over the page, with all that stands in it. */
   const dialog = (e) => { for (let x = e; x; x = up(x)) if (x.matches("#menu,.foundation-web-dialog-content")) return x; return null; };
@@ -81,6 +81,9 @@ export function audit() {
     }
     // outside the window
     for (const { e, r } of ours) if (r.right > innerWidth + 1 || r.left < -1 || r.top + scrollY < -1) faults.add(`outside the window: ${say(e)} at ${Math.round(r.left)}..${Math.round(r.right)}`);
+    // Roblox's bar floats: what does not fit drops onto the page
+    const bar = document.querySelector("#header").getBoundingClientRect().bottom;
+    for (const { e, r } of [...ours, ...roblox]) if (e.closest("#header") && r.bottom > bar + 2) faults.add(`dropped out of the top bar: ${say(e)}`);
     // the same words twice, near each other, from two places of ours (rows of one list are one place)
     /** Two rows of Roblox's own list, each with its part of ours. */
     const row = (a, b) => { const at = (e) => { const x = up(e); return x && `${x.localName}.${typeof x.className === "string" ? x.className : ""}`; }; return up(a) !== up(b) && at(a) === at(b) && a.className === b.className; };
@@ -90,7 +93,7 @@ export function audit() {
       if (a.text === b.text && a.top !== b.top && !row(a.top, b.top) && !inside(a.e, b.e) && !inside(b.e, a.e) && Math.abs(a.r.left - b.r.left) < 260 && Math.abs(a.r.top - b.r.top) < 60 && a.r.layer === b.r.layer) faults.add(`twice: ${say(a.e)} and ${say(b.e)}`);
     }
     const titles = new Map(roblox.filter(({ e }) => !e.closest("nav,#header")).map(({ e }) => [words(e).toLowerCase(), e]));
-    for (const { e, text } of texts) if (text.length > 7 && titles.has(text) && !inside(e, titles.get(text))) faults.add(`Roblox says it already: ${say(e)}`);
+    for (const { e, text } of texts) if (text.length > 7 && e.textContent.trim() && titles.has(text) && !inside(e, titles.get(text))) faults.add(`Roblox says it already: ${say(e)}`);
     const boxes = [...ours, ...roblox].filter(({ e }) => e.matches("input") && /search/i.test(`${e.type} ${e.placeholder} ${e.getAttribute("aria-label")} ${e.id}`)), known = new Set();
     for (const a of boxes) for (const b of boxes) if (a !== b && own.has(a.e) && !known.has(b) && a.r.layer === b.r.layer && Math.abs(a.r.top - b.r.top) < 130 && Math.abs(a.r.left - b.r.left) < 400) { known.add(a); faults.add(`two search boxes: ${say(a.e)} and ${say(b.e)}`); }
     const states = ours.filter(({ e }) => e.closest("[role=status],[role=alert]"));
@@ -118,7 +121,7 @@ export function audit() {
   /** Roblox's elements, with their attributes and words; ours are left out. */
   const picture = () => {
     const out = [];
-    for (const e of document.querySelectorAll("[data-native]")) out.push([e, [...e.attributes].filter((a) => a.name !== "class" || a.value.trim()).filter((a) => !(a.name === "style" && !tidy(a.value))).map((a) => `${a.name}=${a.name === "class" ? [...e.classList].filter((c) => !/^(dark|light)-theme$/.test(c)).sort().join(" ") : a.name === "style" ? tidy(a.value) : a.value}`).sort().join("|"), [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join("").replace(/\s+/g, " ").trim()]);
+    for (const e of document.querySelectorAll("[data-native]")) out.push([e, [...e.attributes].filter((a) => a.name !== "class" || a.value.trim()).filter((a) => !(a.name === "style" && !tidy(a.value) || a.name === "title" && !a.value)).map((a) => `${a.name}=${a.name === "class" ? [...e.classList].filter((c) => !/^(dark|light)-theme$/.test(c)).sort().join(" ") : a.name === "style" ? tidy(a.value) : a.value}`).sort().join("|"), [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join("").replace(/\s+/g, " ").trim()]);
     return out;
   };
   const tag = (e) => `${e.localName}${e.id ? `#${e.id}` : ""}${typeof e.className === "string" && e.className ? `.${e.className.trim().split(/\s+/)[0]}` : ""}`;

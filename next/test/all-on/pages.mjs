@@ -16,12 +16,12 @@ const svg = () => ({ headers: { "content-type": "image/svg+xml" }, body: `<svg x
 
 /** Roblox's real columns, read in its public style sheets (StyleGuide and Navigation, 2026-12-21): they float, so a right group that is too wide drops under the bar. */
 const BAR = `#header .container-fluid{display:block;padding:0}#header .rbx-navbar-header{float:left;margin:0 5px}#header .rbx-navbar{float:left;width:33.3333%;gap:0;margin:4px auto}#header .rbx-navbar li{flex:1;text-align:center;padding:6px 9px}#header .navbar-search{width:15vw;margin-top:6px}
-#header .rbx-navbar-right{margin-right:12px}@media(max-width:1199px){#header .rbx-navbar-header{margin:0}#header .rbx-navbar{width:41.6667%}#header .rbx-navbar-right{margin-right:3px}#header .age-bracket-label-username{display:none}}@media(min-width:1521px){#header .navbar-search{width:25vw}}`;
+#header .rbx-navbar-right{margin-right:12px}@media(max-width:1199px){#header .rbx-navbar-header{margin:0}#header .rbx-navbar{width:41.6667%}#header .rbx-navbar-right{margin-right:3px}#header .age-bracket-label-username{display:none}}@media(min-width:1141px){#header .rbx-navbar-header{width:175px;box-sizing:border-box;margin:0;padding:0 12px}}@media(min-width:1521px){#header .navbar-search{width:25vw}}`;
 /** `nav` false: the page has a list of its own where the menu stands (communities). */
 function shell(html, { nav = true } = {}) {
-  const css = [...html.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join("\n").replace(/\.rbx-header[^{}]*\{[^}]*\}/g, "").replace(/([{;])width:970px/g, "$1max-width:970px"), user = /<meta name="user-data"[^>]*>/.exec(html)?.[0] ?? '<meta name="user-data" data-userid="10" data-name="me">';
-  const body = (/<body[^>]*>([\s\S]*)<\/body>/.exec(html)?.[1] ?? html).replace(/<style>[\s\S]*?<\/style>/g, "").replace(/<div id="right-navigation-header"[\s\S]*?<\/div><\/div>/, "").replace(/<div id="header" class="rbx-header">[\s\S]*?<\/ul><\/div>/, "");
-  const extra = `${css}\n${BAR}\nhtml body.dark-theme{background:#121215;color:#d5d7dd}html body.light-theme{background:#fff;color:#202227}.content .content{margin:0;min-height:0}.content{padding-bottom:80px}.content #content{max-width:970px;margin-left:auto!important;margin-right:auto!important}@media(max-width:1140px){.content{margin-left:0}}${nav ? "" : ".content{margin-left:0}.content #content{margin-left:340px!important}"}`;
+  const css = [...html.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join("\n").replace(/\.rbx-header[^{}]*\{[^}]*\}/g, "").replace(/([{;])width:970px/g, "$1max-width:970px").replace(/(^|[}\n])((?:ul|li)\{)/g, "$1.content $2"), user = /<meta name="user-data"[^>]*>/.exec(html)?.[0] ?? '<meta name="user-data" data-userid="10" data-name="me">';
+  const body = (/<body[^>]*>([\s\S]*)<\/body>/.exec(html)?.[1] ?? html).replace(/<style>[\s\S]*?<\/style>/g, "").replace(/<div id="right-navigation-header"[\s\S]*?<\/div><\/div>/, "").replace(/<div id="header" class="rbx-header">[\s\S]*?<\/ul><\/div>/, "").replace(/"width:970px/g, '"max-width:970px');
+  const extra = `${css}\n${BAR}\nhtml body.dark-theme{background:#121215;color:#d5d7dd}html body.light-theme{background:#fff;color:#202227}.content .content{margin:0;min-height:0}.content{padding:0 20px 80px}#results{flex-wrap:wrap}.content #content{max-width:970px;margin-left:auto!important;margin-right:auto!important}@media(max-width:1140px){.content{margin-left:0}}${nav ? "" : ".content{margin-left:0}.content #content{margin-left:340px!important}"}`;
   let page = barPage({ content: "@@" }).replace(/\}\.avatar\{/, "}#header .avatar{").replace(/<meta name="user-data"[^>]*>/, () => user).replace("</style>", () => `${extra}</style><meta name="csrf-token" data-token="t">`).replace('<div class="navbar-left navbar-search"></div>', '<div class="navbar-left navbar-search"><input id="navbar-search-input" style="width:90%;height:22px"></div>')
     .replace('<li id="navigation-robux-container">', '<li><a href="/create">Create</a></li>$&').replace('<li id="navbar-robux"', '<li id="navbar-stream" class="navbar-icon-item" style="width:42px"><button style="width:28px;height:28px">B</button></li>$&').replace("username\">Mika", "username\">BuilderMika");
   if (!nav) page = page.replace(/<div id="left-navigation-container">[\s\S]*?<\/nav><\/div><\/div><\/div><\/div>/, "");
@@ -75,7 +75,7 @@ const gameRoutes = { ...ROUTES, "https://thumbnails.roblox.com/*": thumbs, ...Ob
 const PRICE = '<div class="price-row-container" style="padding:12px 0"><div class="price-container-text"><div class="item-price-value"><span class="icon-robux-16x16"></span><span class="text-robux-lg">900</span></div></div><button class="PurchaseButton">Buy</button></div><div id="item-details">';
 const item = (o) => itemPage(o).replace('<div id="item-details">', PRICE).replace(">picture</span>", ' style="display:block;width:420px;height:420px;background:#345"></span>');
 const WORN = { playerAvatarType: "R15", scales: { height: 1, width: 1, head: 1, depth: 1, proportion: 0, bodyType: 0 }, assets: [], bodyColor3s: Object.fromEntries(["head", "torso", "rightArm", "leftArm", "rightLeg", "leftLeg"].map((k) => [`${k}Color3`, "FFCC99"])) };
-const looks = { "https://avatar.roblox.com/v2/avatar/users/*/avatar": WORN, "https://thumbnails.roblox.com/v1/assets-thumbnail-3d*": { state: "Pending" } };
+const looks = { "https://catalog.roblox.com/v1/bundles/22/details": { id: 22, items: [{ id: 2, type: "UserOutfit", name: "Winter" }] }, "https://avatar.roblox.com/v1/avatar/render": () => ({ status: 500, json: {} }),  "https://avatar.roblox.com/v2/avatar/users/*/avatar": WORN, "https://thumbnails.roblox.com/v1/assets-thumbnail-3d*": { state: "Pending" } };
 const bundle = { id: 22, itemType: "Bundle", name: "Winter", bundleType: 1, price: 250, lowestPrice: 250, bundledItems: [{ id: 1, type: "Asset", name: "Arm", assetType: 28 }, { id: 2, type: "UserOutfit", name: "Winter" }] };
 
 // ── trades ──
@@ -106,20 +106,23 @@ const worn = (html) => html.replace(/(<div class="profile-currently-wearing">)(<
 const people = { [`https://users.roblox.com/v1/users/${THEM}`]: { id: THEM, name: "target", description: "I like cats\ns:building stuff", created: "2020-03-01T00:00:00Z" }, [`https://users.roblox.com/v1/users/${PME}`]: { id: PME, name: "me", description: "Hi\ns:old one" }, "https://users.roblox.com/v1/description": { description: "Hi\ns:old one" },
   [`https://trades.roblox.com/v1/users/${THEM}/can-trade-with`]: { canTrade: true, status: "CanTrade" } };
 
+const rows = (html) => html.replace(/style="display:flex;padding:8px"/g, "").replace("</style>", ".groups-list-item{display:flex;padding:8px}</style>");
+
 export const pages = [
   page("home", "/home", homePage().replace("</body>", () => `${chat}</body>`), homeRoutes(), { states: [["", null], ["tile", hover(".sdui-game-tile")]],
     known: [/button\.rx-qp "Play"/] }), // while the pointer is on a tile, Play stands over its line of numbers (servers.md)
-  page("game", "/games/500/x", game, gameRoutes, { states: [["", null], ["store", click("#tab-store a")], ["servers", click("#tab-game-instances a")], ["events", maybe("#tab-rx-events a")], ["badges", click("#tab-rx-badges a")], ["places", click("#tab-rx-subplaces a")]] }),
+  page("game", "/games/500/x", game, gameRoutes, { states: [["", null], ["store", click("#tab-store a")], ["servers", click("#tab-game-instances a")], ["events", maybe("#tab-rx-events a")], ["badges", click("#tab-rx-badges a")], ["places", click("#tab-rx-subplaces a")]],
+    known: [/^Roblox says it already: .*"Favorites"/] }), // the strip under the title repeats Roblox's own numbers further down (games.md)
   page("item", "/catalog/5/x", item({ limited: true, three: true }), itemRoutes(limited, looks)),
   page("bundle", "/bundles/22/x", item({}).replaceAll("Blue hat", "Winter"), itemRoutes(bundle, looks)),
   page("marketplace", "/catalog", market().replace('<div class="catalog-search-options-filters"', '<div class="catalog-search-options-top-bar"><button class="filter-select">Clothing</button></div>$&'), answers(shopWorld()), { states: [["", null], ["card", hover(".catalog-item-container")]] }),
   page("profile", `/users/${THEM}/profile`, worn(header(profilePage({ friends: true }))), profileRoutes([], people), { states: [["", null], ["about", click(".more-btn")]] }),
   page("own profile", `/users/${PME}/profile`, worn(header(profilePage({ friends: true }))), profileRoutes([], people)),
-  page("friends", "/users/friends", tabbedPage(), { ...homeRoutes(), ...friendRoutes() }, { states: [["", null], ["requests", (p) => p.evaluate(() => { location.hash = "#!/friend-requests"; })]] }),
+  page("friends", "/users/friends", tabbedPage(), { ...homeRoutes(), ...friendRoutes() }, { states: [["", null], ["requests", (p) => p.evaluate(() => { location.hash = "#!/friend-requests"; })]], back: (p) => p.evaluate(() => { location.hash = ""; }) }),
   page("inventory", `/users/${ME}/inventory`, tradesHtml(`<h1>me's Inventory</h1><p id="own">Roblox's list</p>`), inventoryRoutes),
   page("trades", "/trades", trades, tradeRoutes, { states: [["", null], ["row", hover('.x-row[data-id="2"] > span')]] }),
-  page("community", "/communities/609/x", communityPage, groupRoutes(), { nav: false }),
-  page("communities list", "/communities/609/x", listPage.replace(/style="display:flex;padding:8px"/g, "").replace("</style>", ".groups-list-item{display:flex;padding:8px}</style>"), groupRoutes(), { nav: false,
+  page("community", "/communities/609/x", rows(communityPage), groupRoutes(), { nav: false }),
+  page("communities list", "/communities/609/x", rows(listPage), groupRoutes(), { nav: false,
     known: [/^stays after switching off: html: data-rx-cab/] }), // the first paint marks <html>; what takes the mark off waits for the community's header, which this page has not
   page("community settings", "/communities/configure?id=609", configPage, groupRoutes()),
   page("charts", "/charts", charts(), { ...answers(shopWorld()), "https://games.roblox.com/v1/games/*/private-servers*": gameRoutes["https://games.roblox.com/v1/games/*/private-servers*"] }, { states: [["", null], ["tile", hover(".game-card-container")]] }),
@@ -127,5 +130,6 @@ export const pages = [
     known: [/avatar editor ApiError: No answer/, /^Roblox says it already: .*(Accessories|Clothing|Cap)"/] }), // the full editor asks from its own frame, which nothing answers here: so Roblox's editor stands, with all our tools. The list of what you wear names items and kinds
   page("account", "/my/account", ACCOUNT, {}),
   page("messages", "/my/messages", `<body><main><div id="content"><h1>Messages</h1><div id="own">Roblox's own messages</div></div></main>${chat}</body>`, { "https://privatemessages.roblox.com/v1/messages?*": { collection: [msg(1, "Hello there", false), msg(2, "Trade offer", true)], totalPages: 1 }, "https://privatemessages.roblox.com/v1/announcements": { collection: [] },
-    "https://apis.roblox.com/platform-chat-api/v1/get-conversation-metadata": { global_unread_message_count: 25 } }),
+    "https://apis.roblox.com/platform-chat-api/v1/get-conversation-metadata": { global_unread_message_count: 25 } }, {
+    known: [/^Roblox says it already: .*h2 "Messages"/] }), // our reader stands above Roblox's own list, with a button that folds it (discover-chat.md)
 ];
