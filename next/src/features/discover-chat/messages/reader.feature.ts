@@ -15,7 +15,7 @@ import { done, mayHaveWorked, must, NotDone } from "../net";
 import * as M from "./model";
 
 const PAGE = "#content,.private-message-page"; // Roblox's older page, and its newer one
-const FOLD = "rx.msg.folded", TALL = 640, SMALL = 56;
+const FOLD = "rx.msg.folded", TALL = 644, SMALL = 56;
 export const feature: Feature = { on: "messages.view", pages: ["messages"], when: { near: PAGE }, slot: { at: PAGE, where: "first", height: TALL } };
 
 const CSS = `
@@ -165,7 +165,7 @@ export const start: Start = (ctx) => {
   } });
   const size = (shut: boolean) => { fold.set({ label: shut ? "Show" : "Hide" }); fold.el.setAttribute("aria-expanded", String(!shut)); host.style.minHeight = `${SMALL}px`; };
   if (folded()) card.hidden = true; else fill();
-  size(folded());
+  size(folded()); host.style.marginBottom = "24px"; // Roblox's own title follows
   root.box.append(h("div", { class: "top" }, h("h2", null, "Messages"), fold.el), card);
   ctx.url(() => { const r = M.parseRoute(location.hash); if (r.tab !== route.tab) { route = r; bar?.set({ value: r.tab }); } }); // Roblox's own folders below were used
 };
