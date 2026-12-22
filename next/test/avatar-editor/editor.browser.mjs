@@ -61,9 +61,10 @@ try { await checks("full editor", b, async (check) => {
   check("Save goes through with a chat window over the frame", under > 0 && patches().length === had + 1, { under, sent: patches().length - had }); await f.getByText("Everything is saved").waitFor(); await chat(page, false);
 
   // ── every list and tool opens ──
-  for (const [tab, sub, text] of [["Body", "Skin colour", /Whole body|All|Head/], ["Body", "Size", /Height/], ["Head", "Head options", /./], ["Animations", "Emotes", /./], ["Avatars", "On this device", /Keep this avatar/], ["Avatars", "Published", /./], ["Avatars", "View others", /./]]) {
+  for (const [tab, sub, text] of [["Body", "Skin colour", /Whole body|All|Head/], ["Body", "Size", /Height/], ["Head", "Head options", /./], ["Animations", "Emotes", /./], ["Avatars", "On this device", /Keep this avatar/], ["Avatars", "Published", /./], ["Avatars", "View others", null]]) {
     await f.getByRole("button", { name: tab, exact: true }).first().click(); await f.getByRole("button", { name: sub, exact: true }).first().click();
-    await f.locator(".scroll").getByText(text).first().waitFor(); check(`${tab} > ${sub} opens`, await f.getByText(/could not be loaded/).count() === 0);
+    // "View others" starts with only its search field: no text, so any text there is left over from the list before
+    await (text ? f.locator(".scroll").getByText(text).first() : f.locator(".scroll").getByRole("searchbox", { name: "User name or id" })).waitFor(); check(`${tab} > ${sub} opens`, await f.getByText(/could not be loaded/).count() === 0);
   }
   for (const [button, title] of [["Layer order", "Layer order"], ["Profile picture", "Profile picture"], ["Settings", "Settings"], ["Tools", "Tools"], ["What it costs", /own|cost/i]]) {
     await f.getByRole("button", { name: button, exact: true }).first().click(); await f.getByRole("heading", { name: title }).first().waitFor(); await page.waitForTimeout(400);

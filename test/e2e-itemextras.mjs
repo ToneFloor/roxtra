@@ -234,7 +234,8 @@ await part("a price at the floor, and a full history", async (page) => {
   await reveal(page); await cellsIn(page);
   await strip(page).getByText("Sells at the floor").first().waitFor({ timeout: 20000 });
   check("price == floor says 'Sells at the floor'", true);
-  await page.waitForTimeout(800);
+  // a visit is saved when Roblox has drawn the heading, up to 6 s later
+  await soon(async () => (await getRecent())["10"][0].id === 1028606, 8000);
   const capped = (await getRecent())["10"];
   check("history capped at 30 with the new item first and the oldest dropped", capped.length === 30 && capped[0].id === 1028606 && capped[1].id === 1000 && !capped.some((e) => e.id === 1029), `${capped.length} ${capped[0].id}`);
 

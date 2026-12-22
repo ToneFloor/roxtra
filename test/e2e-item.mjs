@@ -24,12 +24,14 @@ await part("a Limited", async (page) => {
   check("RAP card has a real number", /R\$ [\d,]+/.test(info.cards.find(c => c.includes("(RAP)")) ?? ""));
   await step("the chart", async () => {
   await page.locator(CHART).scrollIntoViewIfNeeded();
-  const plot = page.locator(`${CHART} [role=slider]`).first(); await plot.waitFor({ timeout: 15000 }); await plot.scrollIntoViewIfNeeded(); await page.waitForTimeout(400);
-  const box = await plot.boundingBox(); let read = "";
+  const plot = page.locator(`${CHART} [role=slider]`).first(); await plot.waitFor({ timeout: 15000 }); await plot.scrollIntoViewIfNeeded(); let read = "", box = null;
+  // Roblox is still loading what stands above the chart, and that pushes it down, off the screen: scroll until it stays in one place
+  const seen = await soon(async () => { await plot.scrollIntoViewIfNeeded(); const was = await plot.boundingBox(); await page.waitForTimeout(400); box = await plot.boundingBox(); return !!was && !!box && was.y === box.y && box.y >= 0 && box.y + box.height <= 1000; });
+  check("the chart can be scrolled onto the screen and stays there", seen, JSON.stringify(box));
   await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.4);
   const tip = page.locator(`${CHART} .t-tip`).first(); // date, average price, sold: one line each now
   const shown = await soon(async () => { read = await tip.isVisible() ? await words(page, `${CHART} .t-tip`) : ""; return /\d{4}/.test(read) && /(average|sale) price[^R]*R\$ [\d,]+/i.test(read) && /sold\D*\d+|\d+ sold/i.test(read); }, 2000);
-  check("hover readout shows date, price, sold", shown, read);
+  check("hover readout shows date, price, sold", shown, read || `no readout; chart at ${JSON.stringify(await plot.boundingBox())}`);
   });
   await page.screenshot({ path: path.join(OUT, "item-insights.png") });
 });
