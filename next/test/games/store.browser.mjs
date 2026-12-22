@@ -3,7 +3,7 @@
 // a total looks complete when it is not, or switching one of the two parts off takes the other with it.
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
-import { checks, choose, gamePage, press, record, ROUTES, until } from "./page.mjs";
+import { checks, choose, DAY, dress, gamePage, PICTURES, pictures, press, record, ROUTES, shot, until } from "./page.mjs";
 
 const b = await openBrowser();
 const pass = (id, name, price, over = {}) => ({ id, name, displayName: name, displayDescription: "", displayIconImageAssetId: 0, isForSale: price !== null, price, isOwned: false, ...over });
@@ -34,6 +34,20 @@ await checks(b, {
     const products = record({ developerProducts: [{ ProductId: 21, Name: "100 coins", PriceInRobux: 25, IsForSale: true, IconImageAssetId: 0, UniverseId: 7 }], nextPageCursor: null });
     const p = await b.page("/games/500/x", gamePage(), { ...ROUTES, [PASSES]: passes(), [PRODUCTS]: products }); await p.click("#tab-store a"); await until(() => tiles(p), /Zebra/, "passes"); assert.equal(products.sent.length, 0);
     await p.getByRole("button", { name: "Developer products" }).click(); await until(() => tiles(p), /100 coins/, "products");
+  },
+  async "the game's own shop, and discounts"() {
+    const products = { developerProducts: [21, 22].map((n) => ({ ProductId: n, Name: n === 21 ? "100 coins" : "Pet egg", PriceInRobux: 25, IsForSale: true, IconImageAssetId: 4 })), nextPageCursor: null };
+    const widget = record({ categories: [{ name: "Boosts", items: [{ type: "Product", id: 21 }, { type: "GamePass", id: 12 }, { type: "Product", id: 99 }] }, { name: "Pets", items: [{ type: "Product", id: 22 }] }] }), asked = passes();
+    const SHOP = { ...ROUTES, ...PICTURES, [PASSES]: asked, [PRODUCTS]: products, "https://apis.roblox.com/marketplace-widgets/v1/widgets/shop-widgets*": widget,
+      "https://apis.roblox.com/checkout/v1/offers*": { offers: [{ offerStatus: "AVAILABLE", expirationTimeInUTC: new Date(Date.now() + 3 * DAY).toISOString(), presentationData: [{ type: "BANNER", banner: { title: "20% off your next purchase", modal: { body: "For developer products and passes." } } }] }] } };
+    for (const light of [true, false]) {
+      const p = await b.page("/games/500/x", dress(gamePage(), light), SHOP), box = p.locator("#rx-store"); await pictures(p); await p.click("#tab-store a"); await box.getByText("20% off your next purchase").waitFor(); const before = widget.sent.length;
+      await press(box.getByRole("button", { name: "Developer products" })); const part = box.locator("section[aria-label='Developer products']"), inPart = () => part.locator(".in b").allInnerTexts().then(String); await until(inPart, "100 coins,Pet egg", "all products"); assert.equal(widget.sent.length, before + 1);
+      await press(part.getByRole("button", { name: /Boosts/ })); await until(inPart, "100 coins,Apple", "a category: its product and its pass"); await until(() => part.locator(".count").innerText(), /1 more only in the game/, "what the website does not list");
+      await shot(p, `store-${light ? "light" : "dark"}`, { fullPage: true });
+      if (!light) { assert.equal(asked.sent.length, 2, "the passes are not read again"); await press(part.getByRole("button", { name: /^All/ })); await until(inPart, "100 coins,Pet egg", "all again");
+        await b.set({ "store.shopWidgets": false, "store.offers": false }); await until(() => part.getByRole("button", { name: /Boosts/ }).count().then(async (n) => n && await part.getByRole("button", { name: /Boosts/ }).isVisible() ? "there" : "gone"), "gone", "off"); await until(() => box.getByText("20% off your next purchase").count(), 0, "discounts off"); await b.set({ "store.shopWidgets": true, "store.offers": true }); }
+    }
   },
   async "what I spent"() {
     const spent = record((q, n) => n === 1 ? { json: { data: [buy(1, 100), buy(2, 50), buy(3, 999, { details: { name: "Elsewhere", place: { placeId: 8, universeId: 8 } } })], nextPageCursor: "two" } } : n === 2 ? { status: 500 } : { json: { data: [buy(2, 50), buy(4, 7)], nextPageCursor: null } });
