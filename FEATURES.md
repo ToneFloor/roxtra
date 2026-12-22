@@ -145,11 +145,18 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Values on Roblox's own trade page: Value, RAP, demand, trend and Projected/Rare/Hyped under each item, Value and RAP totals per side (Robux after Roblox's 30% fee), the result in Robux and % (green gain, red loss), and a W/L chip on list rows. Uses the same cached Rolimons list. Built from the owner's screenshots of the new layout with no dependence on Roblox's class names; tested on a stand-in page, needs a check on the real /trades
 - ✅ Trade card under both sides (Rolimons-style): Value and RAP per side, a give/get bar, the result in Robux and %, Projected warnings and Rolimons links per item. Detail level Beginner / Advanced / Expert (Expert adds an item table with demand, trend, flags and serials); serials and counting received Robux after the fee are switches. Every trade row on screen gets its W/L chip: details are read one at a time, a 429 is waited out, and each trade is read once per tab session.
 - ✅ Completed trades history in Trade insights: best and worst trade and a net-profit-over-time line; Item page and Rolimons links on every item
+- ✅ Trade warning (on by default): Roblox's own box that asks to send or accept a trade shows both sides' Value and RAP and what you would lose. Anything it can't read means "can't judge", never "fair". It presses nothing and reads Roblox's English words. Tested with stand-in pages; needs a check on real Roblox
+- ✅ Trade card on hover, on Roblox's rows and in Trade insights (on by default; the partner's name opens the player card): both sides' items, Value and RAP, and at its foot links to the partner's profile, a new trade and Rolimons, and a button that copies the trade ID
+- ✅ Proof picture of a completed trade (on by default): a PNG made on your device from Roblox's record of the trade; its values are today's and it says so
 
 ## Money
 - ✅ Exact Robux balance on hover and estimated balance after a purchase. Currency conversion starts off.
 - ✅ Top-bar Robux balance with more digits when Roblox rounds it ("1.23M" instead of "1M+"; one, two or three decimals, the full number, or Roblox's default). Two decimals by default; tested with stand-in pages, needs a check on a real signed-in top bar
 - ✅ Roblox Plus prices and discount (auto or manual tier)
+- ✅ On the Plus page (on by default): what Plus saved you, and how many Robux you can still send in 24 hours and in 30 days. A number Roblox doesn't give is "unknown"
+- ✅ Send Robux from a profile (off by default): a whole amount you type, always a confirm, sent once. A transfer without a clear answer blocks the next one until Roblox's own history settles it. When Roblox wants a security check it stops and says so. Tested with stand-in answers; needs a check on real Roblox
+- ✅ Community funds in the top bar (off by default): the Robux of the communities you own, or of the IDs you list; its panel has each community and what is pending
+- ✅ Text style of the worth in Robux tips: bold, italic or plain
 - ✅ Spending panel on Transactions: chart, filters, CSV download, private-server subscriptions, and an estimate of your pending Robux
 - ✅ Revenue analytics under Roblox's Summary table on Transactions (loads on Show): revenue per day or week, this period vs the previous one, pending Robux, balance, DevEx value, revenue by category, best sellers, CSV. Tested with stand-in pages; needs a check on a real signed-in Transactions page
 

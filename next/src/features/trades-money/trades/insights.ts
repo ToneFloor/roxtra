@@ -11,6 +11,7 @@ import { iDown, iExternal, iFilter } from "../../../ui/icons";
 import { openDialog } from "../../../ui/window.shared";
 import { ageLabel, demandLabel, itemLink, SITE, trendLabel } from "../rolimons/table";
 import type * as Auto from "./automation.shared";
+import type * as Peek from "./peek";
 import type { Decision, Direction } from "./automation.shared";
 import { emptyFilter, isFiltering, rowMatches } from "./filter";
 import type { TradeRisk, UNKNOWN_RISK } from "./risk";
@@ -46,7 +47,7 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 export function openInsights(ctx: View): Dialog {
   const life = new AbortController(), view: View = { get: ctx.get, signal: life.signal };
   const on = { risk: ctx.get("trades.risk"), pills: ctx.get("trades.pills"), rules: ctx.get("trades.rules"), live: ctx.get("trades.rules") && ctx.get("trades.live"), rolimons: ctx.get("trades.rolimons"), dates: ctx.get("trades.completedDate") };
-  let spec = emptyFilter(), draw = () => {}, tab: Tab = "Inbound", auto: typeof Auto | null = null, done: typeof import("./completed") | null = null, note = "", scoreAfter = 0;
+  let spec = emptyFilter(), draw = () => {}, tab: Tab = "Inbound", auto: typeof Auto | null = null, near: typeof Peek | null = null, done: typeof import("./completed") | null = null, note = "", scoreAfter = 0;
   const risks = new Map<number, TradeRisk | "busy">(), open = new Set<number>(), asked = new Set<number>(), broken = new Set<number>(), filling = new Set<ListTab>();
 
   // ── reading ──
@@ -124,7 +125,8 @@ export function openInsights(ctx: View): Dialog {
   type Row = { el: HTMLElement; paint(): void };
   function row(t: Trade): Row {
     const top = h("button", { class: "top", type: "button" }), body = h("div", { class: "in" }), box = h("div", { hidden: !open.has(t.id) }, body), el = h("div", { class: "row", "data-trade": t.id }, top, box);
-    let last = "";
+    let last = "", peeks = false;
+    top.addEventListener("pointerenter", () => { if (near && !peeks) { peeks = true; near.peek(view, top, () => (open.has(t.id) ? null : t)); } }); // an open row says it all itself
     top.addEventListener("click", (e) => {
       if (!real(e)) return;
       if (open.delete(t.id)) { top.setAttribute("aria-expanded", "false"); void collapse(box, false); return; }
@@ -246,6 +248,7 @@ export function openInsights(ctx: View): Dialog {
   onTrades(view, painter);
   void (async () => {
     await who(view);
+    if (ctx.get("trades.preview")) near = await import("./peek").catch(() => null);
     if (on.rules) { const m = await import("./automation.shared"); auto = m; await m.loadAutomation(view, myId(), changed); }
     changed();
   })().catch((e: unknown) => { if (!isAbort(e)) { note = sorry(e, "your account"); changed(); } });
