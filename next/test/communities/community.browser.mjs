@@ -1,11 +1,14 @@
 // A community page: node next/build.mjs --test && RX_OUT=dist-next-test node next/test/communities/community.browser.mjs
 // Breaks if: a pill is missing, wrong or in another sequence, hidden games lists public ones, a section you hid comes back after a reload or is drawn for a
-// moment first, or switching everything off leaves something behind.
+// moment first, a game's tile gets no Play on hover, or switching everything off leaves something behind.
+import { captureLaunches, mockLaunch } from "../../../test/launch-mock.mjs";
 import { noWindow, press, run, sameAs, until } from "./kit.mjs";
 import { communityPage, GID, routes } from "./mocks.mjs";
 
 await run("community", {}, async (b, check, step) => {
+  await b.ctx.addInitScript(captureLaunches());
   const same = sameAs(check), all = routes(), at = `/communities/${GID}/x`, page = await b.page(at, communityPage, all);
+  await mockLaunch(page, { handshake: false });
   await step("pills", async () => {
     await page.locator(".rx-gx-visits").waitFor(); await page.locator(".rx-gx-funds").waitFor();
     same("the day it was made", (await page.locator(".rx-gx-created").innerText()).trim(), "Created Oct 31, 2014");
@@ -19,6 +22,18 @@ await run("community", {}, async (b, check, step) => {
     await win.getByText("Secret B").waitFor(); check("only the hidden game", await win.getByText("Zulu Obby").count() === 0);
     await press(win.getByRole("switch", { name: "Show all games" })); await win.getByText("Zulu Obby").waitFor();
     await page.keyboard.press("Escape"); await noWindow(page);
+  });
+
+  await step("the buttons on a community's games", async () => {
+    const tile = page.locator("group-games li.list-item"), play = tile.nth(0).locator('.rx-tb [data-act="play"]');
+    check("nothing before the hover", await page.locator(".rx-tb,.rx-qp").count() === 0);
+    await tile.nth(0).hover(); await play.waitFor(); await page.waitForTimeout(300);
+    const at2 = await tile.nth(0).evaluate((t) => { const o = t.querySelector(".rx-tb").getBoundingClientRect(), i = t.querySelector(".game-card-thumb-container").getBoundingClientRect(); return [o.left - i.left, o.top - i.top, o.width - i.width, o.height - i.height].map(Math.abs); });
+    check("Play shows, exactly over the picture", await play.isVisible() && at2.every((n) => n < 1), at2);
+    check("one Play, and the private servers beside it", await tile.nth(0).locator('[data-act="play"],.rx-qp').count() === 1 && await tile.nth(0).locator('[data-act="private"]').count() === 1);
+    await page.mouse.move(5, 5); await until("they go with the pointer", async () => await page.locator(".rx-tb").count() === 0);
+    await tile.nth(0).hover(); await play.waitFor(); await page.waitForTimeout(300);
+    await play.click(); await until("the launch", () => page.evaluate(() => window.__launch.length > 0)); check("a press starts that game", (await page.evaluate(() => JSON.stringify(window.__launch))).includes("10"), await page.evaluate(() => JSON.stringify(window.__launch)));
   });
 
   const upside = () => { const y = (t) => document.querySelector(t).getBoundingClientRect().y; return y("group-games") < y("group-announcements"); };

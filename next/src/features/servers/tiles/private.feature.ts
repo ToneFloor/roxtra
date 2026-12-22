@@ -6,9 +6,9 @@ import type { Feature, Start } from "../../../core";
 import { viewer } from "../../../core/net";
 import { tooltip } from "../../../ui/float.shared";
 import { iLock } from "../../../ui/icons";
-import { tileButtons } from "../../catalog-buying/public";
+import { TILE, tileButtons } from "../../catalog-buying/public";
 
-export const feature: Feature = { on: { all: ["discover.quickPlay", "discover.quickPlayPrivate", "discover.tileButtons"] }, pages: ["home", "charts"], when: { hover: 'li.game-card, li.grid-tile, div[id="collection-carousel-item"]' } };
+export const feature: Feature = { on: { all: ["discover.quickPlay", "discover.quickPlayPrivate", "discover.tileButtons"] }, pages: ["home", "charts", "communities", "profile", "inventory"], when: { hover: TILE } };
 export const start: Start = async (ctx) => {
   if (!viewer()) return;
   const { gameOf, hold, pictureOf, placeOf, tileBtn, tilePart } = await tileButtons();

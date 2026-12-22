@@ -30,8 +30,10 @@ const CSS = `:where([data-rx-tb]){position:relative}
 @container (max-width:179px){.rx-tb-in{--b:28px;--i:16px;--p:6px;font-size:12px}.rx-tb-row:has([data-act=info]):has([data-act=private]) .rx-tb-l{display:none}.rx-tb-row:has([data-act=info]):has([data-act=private]) .rx-tb-s{display:inline}}
 @container (max-width:139px){.rx-tb-in{--b:24px;--i:14px;--p:4px;--g:4px;font-size:11px}.rx-tb-pill.rx-tb-pill{padding:0 8px!important}.rx-tb-pill .rx-tb-l{display:none}.rx-tb-pill .rx-tb-s{display:inline}}
 @container (max-height:119px){.rx-tb-mid{visibility:hidden}}`;
-const NAME = ".game-card-name, [data-sdui-text].text-title-medium, .game-card-name-secondary", LINK = 'a[href*="/games/"], a[href*="placeId="]';
+const NAME = ".game-card-name, [data-sdui-text].text-title-medium, .game-card-name-secondary, .item-card-name", LINK = 'a[href*="/games/"], a[href*="placeId="]';
 
+/** The game tile around an element. A profile has items and communities in the same kind of row: those get nothing. */
+const tileOf = (e: Element) => { const c = e.closest<HTMLElement>(TILE); return c?.querySelector(`${LINK}, .game-card-link`) ? c : null; };
 const thumbOf = (card: Element) => card.querySelector<HTMLElement>(THUMB);
 export const pictureOf = (card: Element): HTMLImageElement | null => card.querySelector<HTMLImageElement>(`:is(${THUMB}) img`);
 /** Read at the moment it is needed: Roblox uses a tile again for another game. */
@@ -96,7 +98,7 @@ export function hold(): () => void {
 }
 function over(e: Event): void {
   if ((e as PointerEvent).pointerType === "touch" || !(e.target instanceof Element)) return;
-  const c = e.target.closest<HTMLElement>(TILE);
+  const c = tileOf(e.target);
   if (c) { if (c !== card && !holds) show(c); } else if (card && !holds && !card.contains(document.activeElement)) letGo();
 }
 
@@ -117,7 +119,7 @@ export function tilePart(ctx: Ctx, p: Part): void {
   const solo = () => overlay().classList.toggle("rx-tb-solo", [...parts].filter((x) => !x.corner).length === 1 && !!overlay().querySelector(".rx-tb-play"));
   solo();
   ctx.undo(() => { parts.delete(p); p.el.remove(); solo(); if (!parts.size) { ears?.abort(); letGo(); } });
-  if (card) p.show?.(card, gameOf(card)); else if (ctx.hit instanceof HTMLElement && ctx.hit.matches(":hover,:focus-within")) show(ctx.hit);
+  if (card) p.show?.(card, gameOf(card)); else { const c = ctx.hit && tileOf(ctx.hit); if (c?.matches(":hover,:focus-within")) show(c); }
 }
 /** A round button. `onPress` runs for a real press only, and the tile's own link does not open. */
 export function tileBtn(act: string, label: string, path: string, onPress: (e: MouseEvent, card: HTMLElement) => void): HTMLButtonElement {

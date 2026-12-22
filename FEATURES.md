@@ -12,8 +12,8 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Continue refreshes when you come back from playing, at most once a minute
 - ✅ Arrows on the friends row, like in the Roblox app (off by default, one-row layout)
 - ✅ Friends row layout: one row, two rows, or all rows
-- ✅ Quick Play on supported Home, Charts and Search cards. Hover or focus a game to see Play.
-- ✅ Private servers on game pictures (on by default, logged in): a small lock on a hovered game on Home, Charts or Discover lists the private servers you can join, with Join. Your pins and hidden servers count. Nothing is asked before the press
+- ✅ Quick Play on game cards on Home, Charts, community pages, profiles and Favorites. Hover or focus a game to see Play.
+- ✅ Private servers on game pictures (on by default, logged in): a small lock on a hovered game on Home, Charts, a community page, a profile or Favorites lists the private servers you can join, with Join. Your pins and hidden servers count. Nothing is asked before the press
 - ✅ Hide ads: the ad boxes on pages and the Marketplace ads in the notifications tray
 - ✅ Hide the sidebar promo: the event picture Roblox puts in the left menu under Buy Gift Cards (off by default; selector from Roblox's Navigation script, not yet checked on a signed-in page)
 - ✅ Hide Premium, verification, phone-number and desktop-app banners (off by default)
@@ -40,7 +40,7 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Friends since and mutual friends; friends who played a game
 - ✅ Friend activity notifications and quiet hours (both off by default)
 - ✅ New message notifications (off by default): a pop-up when a new message reaches your inbox; one unread-count check every 5 minutes, the inbox only when the count rises; never marks anything read (tested with a mocked Roblox; needs a signed-in check)
-- ✅ Clean messages view on /my/messages (on by default, read-only): Inbox / Sent / News / Archive with unread dots, dates and a reading pane above Roblox's page; reading never marks read. Mark read / unread, Archive, Move to inbox only with "Mark read, unread and archive" (off by default) and a confirm
+- ✅ Clean messages view on /my/messages (on by default, read-only): Inbox / Sent / News / Archive with unread dots, dates and a reading pane, in place of Roblox's inbox. "Roblox's view" switches to Roblox's own and is remembered; Roblox's also shows when ours can't load; reading never marks read. Mark read / unread, Archive, Move to inbox only with "Mark read, unread and archive" (off by default) and a confirm
 - ✅ Organise friends: pins, Best friends, your own categories, titles and filters
 
 ## Profiles
@@ -57,7 +57,6 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Copy outfit on profiles (next to View outfits, in the "..." menu, and on each outfit in View outfits): every item of the look with what you own, prices, Plus estimate, Limited resale price, balance after; Wear what I own (with an optional Save as new outfit) and Buy missing (one item at a time with a fresh price check, ticks per item, Limiteds only when ticked), each behind a confirm (mocked tests; live purchase not yet tried)
 - ✅ Social links on profiles (YouTube, Twitch, X, Discord and more) as buttons under the bio, from Roblox's own profile data (signed in only); "Follows you" after the @username; "ID verified" / "Not ID verified" in the About dialog (read only when it opens); the player's role under each community tile. All on by default, read-only (RoValra ports 2026-12-20, stand-in tested; needs a signed-in check of the live header markup)
 - ✅ Private notes on any user; hover preview on players and communities (community card: emblem, owner, members, visits, description, shout)
-- ✅ Queue to join from a profile (off by default). ROXTRA waits up to an hour for a matching friend server with a confirmed opening. Full servers stay queued. Unknown capacity increases the delay and five consecutive failed checks stop the queue. A spot is not reserved.
 - ✅ Inventory section on profiles (accessories, clothing, heads and body, emotes, gear, places, creations; 25 per page; private inventories say so)
 - ✅ "Explore" beside the friend counts on a profile: the avatar in 3D, the avatar picture as a file (full, bust or head), passes the player sells, and experiences their profile does not list. Nothing loads until you open one (stand-in pages only)
 - ✅ Quick links in "Explore" (on by default): the player's Rolimons page, inventory page, favorites page, and Copy ID. Rolimons is left out while the value line under the counts links there already
@@ -80,9 +79,9 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Store tab with a sale filter for passes and developer products; the total you've spent in that game
 - ✅ Developer products show their dates in the Store tab
 - ✅ Quick-join menu on the Play button and an optional bot warning (off by default). Creator stats appear on profiles.
-- ✅ "Opening Roblox…" notice after ROXTRA's own Quick Play, server Join, quick join and Queue to join launches: the game, automatic or selected server, and a friend or region only when known (Streamer Mode hides names). It never says the game opened.
+- ✅ "Opening Roblox…" notice after ROXTRA's own Quick Play, server Join and quick join launches: the game, automatic or selected server, and a friend or region only when known (Streamer Mode hides names). It never says the game opened.
 - ✅ Server details in that notice (on by default): public or private, and the server's ID with Copy. After a normal Play the ID comes from your own online status, a few seconds later; joining sends no extra request to Roblox's join service. Streamer Mode covers the ID
-- ✅ One game launcher for every ROXTRA Play/Join (Quick Play, tile Play and random server, server Join/quick join/dice/Join closest/default join mode, private server Join, private link confirm, Queue to join): Roblox's own launch (fresh auth ticket + `roblox-player:` URI, `src/shared/robloxLaunch.ts`), started inside the click; the `roblox://` deep link only if no ticket comes back.
+- ✅ One game launcher for every ROXTRA Play/Join (Quick Play, tile Play and random server, server Join/quick join/dice/Join closest/default join mode, private server Join, private link confirm): Roblox's own launch (fresh auth ticket + `roblox-player:` URI, `src/shared/robloxLaunch.ts`), started inside the click; the `roblox://` deep link only if no ticket comes back.
 - ✅ Hidden or private games show their public details
 - ✅ Private servers block: pin, hide, save links people gave you; your own servers show renewal date, price and Copy invite link
 - ✅ Private server overview on the Configure Private Server page (on by default, read-only): game, status, renewal, price, friends access, link and allowed players; rename, on/off, friends, remove a player and renewal only with "Change private server settings from the overview" (off by default) and a confirm
@@ -117,7 +116,7 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Hide experiences with an X on chart cards, with a Hidden list to bring them back
 - ✅ Block list: hide experiences and Catalog items by keyword or by creator
 - ✅ Local playlists: save games into your own lists; the built-in Bookmarks playlist comes first and holds your old bookmarks
-- ✅ Hover buttons on game tiles (Home rows, Charts, Discover): Add to playlist, Hide from recommendations (folds the tile away, Undo), Random server, Play, game info, View Servers, and avatars of friends playing it with a player card; each button and the friends stack can be turned off. Replaces Quick play's button on those tiles. A stand-in test checks the signed-in Home tiles; logged-out Charts tiles were checked live
+- ✅ Hover buttons on game tiles (Home rows, Charts, Discover, community pages, profiles, Favorites; Hide only on Home and Charts): Add to playlist, Hide from recommendations (folds the tile away, Undo), Random server, Play, game info, View Servers, and avatars of friends playing it with a player card; each button and the friends stack can be turned off. Replaces Quick play's button on those tiles. A stand-in test checks the signed-in Home tiles; logged-out Charts tiles were checked live
 - ✅ Discovery Roulette on Charts and Discover: pick a chart and how far down to look, spin, open a random experience (on by default; reads Roblox's chart list only when opened). Simple Charts (off by default) hides the title and filter pills
 
 ## Avatar
@@ -205,7 +204,7 @@ The read-only dashboard loads data on demand. Cache times range from 1 to 10 min
 - ✅ Member check that flags suspicious members
 - ✅ Community page layout (Edit layout, next to the community's ... menu): reorder and hide Announcements, Experiences, Top Community Posts, Events, Payouts and any section Roblox adds, plus the pills, description, owner cards and cover photo; drag, arrows (keyboard) and show/hide like the Home editor. One layout for every community or "Only for this community". Pure CSS on Roblox's own tags, applied before the page draws (2026-12-20, markup captured live)
 - ✅ Folders and drag order for the Communities list, Alt+Up / Alt+Down to move a focused row; kept on this computer only (on by default since 2026-12-20; Roblox's one-row "Primary" list is left alone)
-- ✅ Better Communities list: search as you type, sort by name, members or your role, owned first, pins, compact mode, your role / Owner badge and member count on each row, funds of communities you own, and quick links (Configure, Revenue, Members, Audit log) on owned rows. Row markup checked live 2026-12-20; the bar sits right above Roblox's scrolling list (it had been drawn below it, off screen) and hides its own search box next to Roblox's
+- ✅ Better Communities list: search as you type, sort by name, members or your role, owned first, pins, compact mode, your role / Owner badge and member count on each row, funds of communities you own, and quick links (Configure, Revenue, Members, Audit log) on owned rows: they fade in over the lines under the name on hover or keyboard focus, and the row keeps its height. Row markup checked live 2026-12-20; the bar sits right above Roblox's scrolling list (it had been drawn below it, off screen) and hides its own search box next to Roblox's
 - ✅ Pending join requests list at the end of the Communities list (off by default since 2026-12-17; a saved "on" from before is reset once)
 - ✅ Community tools on the Configure page (closed until opened): Members (role filter, search, last online where Roblox shares it, CSV), Roles (member counts, role ids, permission comparisons, CSV and [Agent JSON](README.md#compare-roles-with-a-local-agent)), Audit log (action and date filters, search, CSV), Revenue analytics (as on Transactions, plus funds available and the community revenue summary). Tabs follow Roblox's sections and show only what your role may see. Stand-in tested; the Configure page markup needs a signed-in check
 - ✅ Bulk role change and bulk exile in the Configure Members tab: off by default, then an on-page tick, then a confirm with the exact count; one member about every 1.1 s, Stop button; never you, the owner or anyone at or above your rank. Stand-in tested only, never run against the real site

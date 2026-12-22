@@ -6,10 +6,10 @@ import { load } from "../kit.mjs";
 const { createJoin } = await load("features/servers/launch/guard.ts");
 
 function setup(answer = async () => "player") {
-  const seen = { launched: [], notices: [], late: [], opts: [] };
+  const seen = { launched: [], notices: [], late: [] };
   let time = 0;
   const join = createJoin({
-    launch: async (t, o) => { const x = await t; if (!x) return "none"; const r = await answer(x, o); if (r === "player") { seen.launched.push(x); seen.opts.push(o); } return r; },
+    launch: async (t, o) => { const x = await t; if (!x) return "none"; const r = await answer(x, o); if (r === "player") seen.launched.push(x); return r; },
     showLaunch: (l) => seen.notices.push(l), showLate: (again) => seen.late.push(again), now: () => time,
   });
   return { join, seen, wait: (ms) => { time += ms; } };
@@ -51,8 +51,8 @@ test("too late for the click: one more press joins the same server, at once", as
   await new Promise((r) => setTimeout(r, 5));
   assert.deepEqual(seen.launched, [server("a")]);
 });
-test("only the queue is armed; the notice can depend on the server that was found", async () => {
+test("the notice can depend on the server that was found", async () => {
   const { join, seen } = setup();
-  await join(server("q"), { press: "armed" }); await join(server("r"), { press: "kit", notice: (t) => ({ kind: "server", title: t.jobId }) });
-  assert.deepEqual([seen.opts.map((o) => o.armed), seen.notices], [[true, false], [{ kind: "server", title: "r" }]]);
+  await join(server("r"), { press: "kit", notice: (t) => ({ kind: "server", title: t.jobId }) });
+  assert.deepEqual(seen.notices, [{ kind: "server", title: "r" }]);
 });

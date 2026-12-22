@@ -13,7 +13,7 @@ import type { PlayerCard } from "./player";
 const MAX = 400, DWELL = 450;
 /** Whoever stands in Home's friends row: Roblox puts friends who are playing first there. */
 const inRow = () => [...new Set([...document.querySelectorAll('.friends-carousel-tile a[href*="/users/"]')].flatMap((a) => id(Number(/\/users\/(\d+)/.exec(a.getAttribute("href") ?? "")?.[1])) ?? []))];
-export const feature: Feature = { on: { all: ["discover.tileButtons", "discover.tileFriends"] }, pages: ["home", "charts"], when: { hover: TILE } };
+export const feature: Feature = { on: { all: ["discover.tileButtons", "discover.tileFriends"] }, pages: ["home", "charts", "communities", "profile", "inventory"], when: { hover: TILE } };
 export const start: Start = (ctx) => {
   ctx.style(`.rx-tb-fr{display:flex;margin-top:auto;padding-left:6px;min-width:0}.rx-tb-av.rx-tb-av,.rx-tb-more.rx-tb-more{flex:none;display:grid!important;place-items:center;width:var(--b)!important;height:var(--b)!important;min-width:0!important;margin:0 0 0 -6px!important;padding:0!important;border:0!important;border-radius:50%!important;background:var(--rx-surface-2)!important;box-shadow:0 0 0 2px var(--rx-surface-0);color:var(--rx-text-strong)!important;font:600 11px/1 var(--rx-font)!important;overflow:hidden;cursor:pointer;pointer-events:auto}.rx-tb-more{cursor:default}.rx-tb-av img{display:block;width:100%;height:100%;object-fit:cover}`);
   const box = h("div", { class: "rx-tb-fr", role: "group", "aria-label": "Friends in this game" });

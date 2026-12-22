@@ -75,12 +75,12 @@ const some = (SETTINGS) => { // 0.8.0's own settings: it does not know the newer
 
 test("import: the same plan as 0.8.0, except that values already set are not written again", { skip: !OLD }, async () => {
   const { SETTINGS } = await load("core/settings/registry.ts"), { planImport } = await load("core/settings/import.ts");
-  const old = await oldCode(`export { planImport } from "./settingsImport"; export { OPTIONS } from "./settings"; export { DEFAULTS } from "./settingsDefaults";`);
+  const old = await oldCode(`export { planImport } from "./settingsImport"; export { OPTIONS } from "./settings"; export { DEFAULTS } from "./settingsDefaults";`), OPTIONS = old.OPTIONS.filter((o) => SETTINGS.some((s) => s.id === o.id)); // without the ones taken out since
   const plain = new Set(SETTINGS.filter((s) => !s.risk && s.id !== "adv.customCss").map((s) => s.id));
   let same = 0;
   for (let i = 0; i < 1500; i++) {
-    const file = pick([null, [], "x"].concat(Array(60).fill(0))) || some(old.OPTIONS), full = rnd(2), stored = Object.fromEntries(Object.entries(some(old.OPTIONS)).filter(([id, v]) => typeof v === typeof old.DEFAULTS[id]));
-    const now = full ? { ...old.DEFAULTS, ...stored } : stored, a = old.planImport(old.OPTIONS, file, now, i % 2 === 1), b = planImport(file, now, i % 2 === 1);
+    const file = pick([null, [], "x"].concat(Array(60).fill(0))) || some(OPTIONS), full = rnd(2), stored = Object.fromEntries(Object.entries(some(OPTIONS)).filter(([id, v]) => typeof v === typeof old.DEFAULTS[id]));
+    const now = full ? { ...old.DEFAULTS, ...stored } : stored, a = old.planImport(OPTIONS, file, now, i % 2 === 1), b = planImport(file, now, i % 2 === 1);
     const already = Object.keys(a.apply).filter((id) => plain.has(id) && a.apply[id] === (now[id] ?? old.DEFAULTS[id]));
     for (const id of already) { delete a.apply[id]; delete a.expected[id]; same++; }
     assert.deepEqual({ ...b, blocked: [...b.blocked].sort(), kept: [...b.kept].sort() }, { ...a, blocked: a.blocked.map((x) => x.id).sort(), kept: a.kept.map((x) => x.id).sort() }, JSON.stringify({ file, stored }));

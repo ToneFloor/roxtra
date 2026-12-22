@@ -91,7 +91,6 @@ export const isChanged = (o: Need, cur: Values): boolean => cur[o.id] !== undefi
 export function rangeText(id: string, v: number): string {
   switch (id) {
     case "peek.delay": return `${(v / 1000).toFixed(2)} s`;
-    case "queueJoin.interval": return `${v} s`;
     case "trades.fairBand": case "layout.width": return `${v}%`;
     case "profile.copyOutfitCap": return `${v.toLocaleString("en-US")} R$`;
     case "avatar.accessoryCap": return `${v} item${v === 1 ? "" : "s"}`;

@@ -65,7 +65,7 @@ export default {
   "discover.hide": { title: "Hide games on Charts", short: "Remove games from your recommendations or block creators and keywords on this device." },
   "discover.quickPlay": { title: "Play below game titles", short: "Show Play under a title on hover. The picture button replaces it where both apply." },
   "discover.quickPlayPrivate": { title: "Private servers on game pictures", short: "Hover a game and press the lock to see the private servers you can join there." },
-  "discover.tileButtons": { title: "Buttons over game pictures", short: "Show shortcuts when you hover over a game on Home, Charts or Discover." },
+  "discover.tileButtons": { title: "Buttons over game pictures", short: "Show shortcuts when you hover over a game on Home, Charts, a community page, a profile or Favorites." },
   "discover.tilePlaylist": { title: "Save to a playlist", short: "Choose a local playlist or bookmark the game from its picture." },
   "discover.tileHide": { title: "Hide from the picture", short: "Put this game on your local Hidden list. Undo brings it back." },
   "discover.tileRandom": { title: "Join a random server", short: "Start the game from its picture in a random public server with room." },

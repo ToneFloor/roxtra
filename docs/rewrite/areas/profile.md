@@ -48,7 +48,7 @@ Pages: P = `/users/N/profile`, F = Friends pages, H = Home, A = `/my/account#!/p
 
 `profileExtras.enabled` (on) is the master for 8 to 13, including 10.
 
-**FEATURES.md "Profiles" lines built by other areas:** tags and hover preview (home-friends), banned profiles (communities), Limiteds card and Game completion (trades-money), View outfits (avatar), Queue to join (servers). They put UI in my page, so I own the order (5.2).
+**FEATURES.md "Profiles" lines built by other areas:** tags and hover preview (home-friends), banned profiles (communities), Limiteds card and Game completion (trades-money), View outfits (avatar). They put UI in my page, so I own the order (5.2).
 
 **Missing in FEATURES.md:** 4 is only half described; 7's links; 21's "Unavailable" cards; 20's second confirm and cap.
 **Missing in rovalra-parity.md:** nothing that RoValra has. 5, 6, 18-21 have no RoValra row.
