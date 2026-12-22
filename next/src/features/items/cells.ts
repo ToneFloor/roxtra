@@ -4,6 +4,7 @@ import { h, report, type Ctx, type SettingId } from "../../core";
 import { button, mask, type Child } from "../../ui";
 import { collapse, reorder, rollingNumber, swap } from "../../ui/flow.shared";
 import { textField } from "../../ui/forms.shared";
+import { dateTime } from "../../core/format";
 import { person } from "../../core/lookups";
 import type { Ask } from "./ask";
 import { fact, factWaiting } from "./bits";
@@ -74,7 +75,7 @@ function timer({ ctx, d, signal }: Need): HTMLElement | null {
   const text = h("span", null, t.text), end = Date.now() + t.ms;
   const stop = ctx.every(30_000, () => { const left = end - Date.now(); text.textContent = left > 0 ? remainingText(left) : "now"; if (left <= 0) stop(); });
   signal.addEventListener("abort", stop, { once: true });
-  return fact("Leaves sale in", text, new Date(t.at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }), "Roblox does not show the end of a limited-time sale. This is its exact time.");
+  return fact("Leaves sale in", text, dateTime(t.at), "Roblox does not show the end of a limited-time sale. This is its exact time.");
 }
 
 function mine({ d }: Need): HTMLElement | null {

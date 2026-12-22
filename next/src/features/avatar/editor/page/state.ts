@@ -44,7 +44,7 @@ export function rebase(base: Doc, mine: Doc, now: Doc): { doc: Doc; clash: strin
     assets = out;
   }
   const part = <T>(p: Part, words: string, get: (d: Doc) => T): T => { if (both(p)) clash.push(words); return get(me.has(p) ? mine : now); };
-  return { clash, doc: { bg: part("UpdateBackground", "Background", (d) => d.bg), look: { assets, colors: part("UpdateBodyColors", "Body colours", (d) => d.look.colors), type: part("UpdateAvatarType", "R6 or R15", (d) => d.look.type), scales: part("UpdateScales", "Body size", (d) => d.look.scales) } } };
+  return { clash, doc: { bg: part("UpdateBackground", "Background", (d) => d.bg), look: { assets, colors: part("UpdateBodyColors", "Body colors", (d) => d.look.colors), type: part("UpdateAvatarType", "R6 or R15", (d) => d.look.type), scales: part("UpdateScales", "Body size", (d) => d.look.scales) } } };
 }
 
 /** The user said "use mine": where both sides put on a thing of which there is only one, theirs goes. */

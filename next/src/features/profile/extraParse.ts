@@ -6,10 +6,10 @@ type Page<T> = { items: T[]; next: string | null };
 const next = (v: unknown): string | null => text(obj(v)?.["nextPageCursor"], 1000) || null;
 
 export type Game = { id: number; name: string };
-export const parseGames = (v: unknown): Page<Game> => ({ items: rows(v).flatMap((r) => { const n = id(r["id"]); return n ? [{ id: n, name: text(r["name"], 100) || "Untitled experience" }] : []; }), next: next(v) });
+export const parseGames = (v: unknown): Page<Game> => ({ items: rows(v).flatMap((r) => { const n = id(r["id"]); return n ? [{ id: n, name: text(r["name"], 100) || "Untitled game" }] : []; }), next: next(v) });
 
 export type Place = { universe: number; place: number; name: string };
-export const parsePlaces = (v: unknown): Page<Place> => ({ items: rows(v).flatMap((r) => { const universe = id(r["universeId"]), place = id(r["placeId"]); return universe && place ? [{ universe, place, name: text(r["name"], 100) || "Untitled experience" }] : []; }), next: next(v) });
+export const parsePlaces = (v: unknown): Page<Place> => ({ items: rows(v).flatMap((r) => { const universe = id(r["universeId"]), place = id(r["placeId"]); return universe && place ? [{ universe, place, name: text(r["name"], 100) || "Untitled game" }] : []; }), next: next(v) });
 /** Places whose experience the profile does not list, one for each experience. */
 export function hiddenPlaces(made: readonly Place[], listed: readonly Game[]): Place[] {
   const seen = new Set(listed.map((g) => g.id));

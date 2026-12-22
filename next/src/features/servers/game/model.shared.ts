@@ -95,7 +95,3 @@ export function friendLabel(names: readonly string[], show = 3): string {
   const n = names.filter(Boolean);
   return n.slice(0, show).join(", ") + (n.length > show ? ` +${n.length - show}` : "");
 }
-export function agoText(now: number, t: number): string {
-  const s = Math.max(0, Math.floor((now - t) / 1000));
-  return s < 60 ? "just now" : s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86_400 ? `${Math.floor(s / 3600)} h ago` : `${Math.floor(s / 86_400)} d ago`;
-}

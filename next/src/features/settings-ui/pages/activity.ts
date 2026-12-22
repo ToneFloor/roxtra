@@ -36,8 +36,8 @@ const main = h("main", null, pageHead("Activity", "Kept on this device only. Not
 function top(): void {
   bar.replaceChildren(accountBar({ select, badge }, { ...who, viewing, what: "activity", onPick: (id) => { picked = true; void show(id); } }));
   const on = (v: unknown) => (v ? "On" : "Off");
-  state.textContent = [`Friend activity: ${on(setting("notify.friends"))}`, `Trades: ${on(setting("notify.trades"))}`, `Item notifier: ${on(setting("notify.items"))}`,
-    `Quiet hours: ${setting("notify.quiet") ? `${setting("notify.quietFrom")}:00 to ${setting("notify.quietTo")}:00` : "Off"}`].join(" · ");
+  state.textContent = [`Friend activity alerts: ${on(setting("notify.friends"))}`, `Trade alerts: ${on(setting("notify.trades"))}`, `Item price and stock alerts: ${on(setting("notify.items"))}`,
+    `Mute alerts on a schedule: ${setting("notify.quiet") ? `${setting("notify.quietFrom")}:00 to ${setting("notify.quietTo")}:00` : "Off"}`].join(" · ");
 }
 const parse = (uid: number, v: Record<string, unknown>, names: unknown): Data => ({ uid, log: logOf(v[K.log]), alerts: alertsOf(v[K.alerts], Date.now()), friends: idsOf(v[K.friends]), pins: idsOf(v[K.pins]), items: itemsOf(v[K.items]), creators: creatorsOf(v[K.creators]), names: namesOf(names) });
 
@@ -46,7 +46,7 @@ async function show(uid: number | null): Promise<void> {
   const mine = turn = new AbortController(), { signal } = mine;
   viewing = uid; data = null; panel = null;
   top();
-  if (uid === null) { view.replaceChildren(emptyState({ title: "No activity saved", text: "Sign in to Roblox in this browser to start." })); return; }
+  if (uid === null) { view.replaceChildren(emptyState({ title: "No activity saved", text: "Log in to Roblox in this browser to start." })); return; }
   let stored: Record<string, unknown> = {}, names: unknown;
   const ready = () => { data = parse(uid, stored, names); panel?.sync(); };
   // listen first: a change during the read is newer than the read

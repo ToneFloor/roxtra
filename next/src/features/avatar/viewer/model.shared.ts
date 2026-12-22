@@ -24,14 +24,14 @@ export function asAvatar3dError(e: unknown): Avatar3dError {
 }
 const seconds = (n: number) => Math.max(1, Math.round(n || 30));
 export function plainNote(kind: Fail, retryAfter = 0): string {
-  return kind === "login" ? "Log in to Roblox to see 3D models (Roblox only builds them for signed-in viewers)."
+  return kind === "login" ? "Log in to Roblox to see 3D models (Roblox only builds them for logged-in viewers)."
     : kind === "nowebgl" ? "3D view unavailable: WebGL is off in this browser."
     : kind === "rate" ? `Roblox limits how often 3D models can be built. Try again in ${seconds(retryAfter)} s.`
     : "Couldn't build the 3D model right now. Try again in a moment.";
 }
 /** The same, above a list of the avatar's items. */
 export const failNote = (k: Fail, retryAfter = 0): string =>
-  (k === "login" ? "Log in to Roblox to see this avatar in 3D (Roblox only renders it for signed-in viewers)."
+  (k === "login" ? "Log in to Roblox to see this avatar in 3D (Roblox only renders it for logged-in viewers)."
     : k === "error" ? "Couldn't build the 3D avatar right now." : plainNote(k, retryAfter)) + " Item list below.";
 
 const PARTS = ["head", "torso", "rightArm", "leftArm", "rightLeg", "leftLeg"] as const;

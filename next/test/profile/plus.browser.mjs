@@ -48,7 +48,7 @@ await run("plus", { "profile.usernameColor": true }, async (b, check, part) => {
     // one button, one menu
     await press(page.locator("[data-rx=explore]"));
     const items = page.locator("[role=menuitem]"); await items.nth(3).waitFor();
-    check(`${name}: Explore holds the four tools and the quick links`, (await items.allInnerTexts()).map((t) => t.trim()).join() === "3D avatar,Save avatar picture,Passes for sale,Hidden experiences,Rolimons,Inventory page,Favorites page,Copy ID", await items.allInnerTexts());
+    check(`${name}: Explore holds the four tools and the quick links`, (await items.allInnerTexts()).map((t) => t.trim()).join() === "3D avatar,Save avatar picture,Passes for sale,Hidden games,Rolimons,Inventory page,Favorites page,Copy ID", await items.allInnerTexts());
     await page.waitForTimeout(400); await shot(page, `explore-${name}`);
     const open = async (label) => { if (!await items.count()) await press(page.locator("[data-rx=explore]")); await press(items.filter({ hasText: label })); }, dialog = page.getByRole("dialog"), close = async () => { await page.keyboard.press("Escape"); await until(page, "window gone", async () => !await dialog.count()); };
     await open("Passes");
@@ -86,7 +86,7 @@ await run("plus", { "profile.usernameColor": true }, async (b, check, part) => {
     // About: one age row, and where you met
     await page.locator(".more-btn").scrollIntoViewIfNeeded(); await page.locator(".more-btn").click();
     const row = (k) => page.locator(`#rx-about [data-rx="${k}"]:visible`); await row("origin").waitFor(); await row("age").waitFor();
-    check(`${name}: where you became friends`, (await row("origin").innerText()).includes("Friended from an experience"));
+    check(`${name}: where you became friends`, (await row("origin").innerText()).includes("Friended from a game"));
     check(`${name}: one age row, from the reward item`, await row("age").count() === 1 && (await row("age").innerText()).includes("Age checked by Roblox"), await row("age").innerText());
     await page.waitForTimeout(400); await shot(page, `about-${name}`);
   });

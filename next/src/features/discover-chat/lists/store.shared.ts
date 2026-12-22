@@ -10,7 +10,7 @@ export async function hiddenList(): Promise<HiddenState> {
 }
 export async function changeHidden(op: HiddenOp): Promise<HiddenState> {
   const me = viewer();
-  if (!me) throw new Error("Sign in to Roblox to hide experiences.");
+  if (!me) throw new Error("Log in to Roblox to hide games.");
   return (await change(me, [HIDDEN_KEY], (now) => ({ [HIDDEN_KEY]: apply(now[HIDDEN_KEY], op) })))[HIDDEN_KEY];
 }
 export function onHiddenList(run: (s: HiddenState) => void): () => void {

@@ -43,7 +43,7 @@ export const start: Start = async (ctx) => {
       try {
         const r = await cancelRequest(ctx, me, user);
         done = true;
-        void swap(box, h("p", { class: "muted", role: "status" }, r === "sent" ? "Request cancelled. Reload to see Add friend." : "They already answered. Reload the page."));
+        void swap(box, h("p", { class: "muted", role: "status" }, r === "sent" ? "Request canceled. Reload to see Add friend." : "They already answered. Reload the page."));
       } catch (e) { failed(e); b.set({ busy: false, disabled: e instanceof NotDone && e.unclear }); } // unclear: a second press could hit a friend who just accepted
     };
     const look = () => {

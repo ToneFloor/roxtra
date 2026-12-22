@@ -66,7 +66,7 @@ export const screen: Screen = (e, ctx) => {
     e.stage.act(`emote.${ref.id}`, e.store.look.type);
     await put({ assetId: ref.id, name: text(row["name"]) ?? `#${ref.id}` }, slot);
   };
-  const link = textField({ label: "Emote by link or id", placeholder: "roblox.com/catalog/…", onSubmit: (v) => void byLink(v) });
+  const link = textField({ label: "Emote by link or ID", placeholder: "roblox.com/catalog/…", onSubmit: (v) => void byLink(v) });
   void load(); void more();
   ctx.undo(() => e.stage.act("idle", e.store.look.type));
   return h("div", { class: "form", style: { maxWidth: "none" } }, h("div", { style: { position: "sticky", top: "calc(-1 * var(--rx-s3))", zIndex: "2", background: "var(--rx-surface-1)", paddingBlock: "var(--rx-s2)" } }, slots, note), grid, foot, link.el);

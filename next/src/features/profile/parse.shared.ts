@@ -22,7 +22,7 @@ export const parsePeople = (v: unknown): Person[] => rows(v).flatMap((r) => {
 
 // ── profile insights ──
 // Roblox sends the number or the name. Index: the number.
-const ORIGINS = [["", ""], ["PlayerSearch", "player search"], ["InGame", "an experience"], ["UserProfile", "a profile"], ["QqContactImporter", "QQ contacts"], ["WeChatContactImporter", "WeChat contacts"], ["QrCode", "a QR code"], ["ProfileShare", "a shared profile"],
+const ORIGINS = [["", ""], ["PlayerSearch", "player search"], ["InGame", "a game"], ["UserProfile", "a profile"], ["QqContactImporter", "QQ contacts"], ["WeChatContactImporter", "WeChat contacts"], ["QrCode", "a QR code"], ["ProfileShare", "a shared profile"],
   ["PhoneContactImporter", "phone contacts"], ["OffNetworkFriendLink", "a friend link"], ["FriendRecommendations", "People you may know"], ["", "a school member list"], ["", "the Connections page"]] as const;
 /** "Friended from a QR code"; null for a source we have no words for. */
 export function originText(v: unknown): string | null {

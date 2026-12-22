@@ -13,7 +13,7 @@ export const start: Start = async (ctx) => {
   const ban = await fact(ctx, "https://voice.roblox.com/v1/settings", (raw) => voiceBan(raw, Date.now())); // no answer: say nothing
   if (!ban || ctx.signal.aborted) return;
   pageCss(CSS);
-  const line = mask(h("span", { class: "rx-vb", role: "status", title: voiceBanTitle(ban) }, voiceBanText(ban, Date.now())), "personal");
+  const line = mask(h("span", { class: "rx-vb", role: "status", title: voiceBanTitle(ban) }, voiceBanText(ban)), "personal");
   ctx.place(line, { at: '#left-navigation-container nav>ul>li:first-child>a[href$="/users/profile"]>div', where: "last" });
   void enter(line, { from: "fade" });
 };

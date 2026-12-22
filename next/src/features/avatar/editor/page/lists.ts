@@ -39,7 +39,7 @@ export const INVENTORY: readonly Category[] = [
   { name: "Avatars", subs: [s("Creations", o(3)), t("On this device", "device"), t("Published", "looks"), s("Purchased", o(1, 5)), t("View others", "others")] },
   { name: "Clothing", subs: clothing }, { name: "Accessories", subs: accessories },
   { name: "Head", subs: [s("Dynamic heads", o(2)), t("Head options", "head"), s("Hair", a(41)), s("Classic heads", a(17), "inventory"), s("Classic faces", a(18), "inventory")] },
-  { name: "Body", subs: [t("Skin colour", "colors"), t("Size", "scale"), ...parts] },
+  { name: "Body", subs: [t("Skin color", "colors"), t("Size", "scale"), ...parts] },
   { name: "Makeup", subs: [s("Looks", o(7)), s("Lip", a(89)), s("Face", a(88)), s("Eye", a(90)), s("Eyebrows", a(76), "inventory"), s("Eyelashes", a(77), "inventory")] },
   { name: "Animations", subs: [s("All", MOVES), t("Emotes", "emotes"), ...moves, s("Mood", a(78), "inventory")] },
   { name: "Special", subs: [s("Background", a(92)), s("Spawn effect", a(97))] },

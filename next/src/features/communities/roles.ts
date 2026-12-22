@@ -16,7 +16,7 @@ const LABELS: Readonly<Record<string, string>> = {
   inviteMembers: "Accept join requests", removeMembers: "Kick members", banMembers: "Ban members", manageRelationships: "Manage allies",
   manageClan: "Manage clan", viewAuditLogs: "View audit log", bypassSlowmode: "Bypass slow mode", viewCommunityAnalytics: "View analytics",
   spendGroupFunds: "Spend funds", advertiseGroup: "Advertise", createItems: "Create items", manageItems: "Configure items", addGroupPlaces: "Add places",
-  manageGroupGames: "Manage experiences", viewGroupPayouts: "View payouts", viewAnalytics: "View experience analytics",
+  manageGroupGames: "Manage games", viewGroupPayouts: "View payouts", viewAnalytics: "View game analytics",
   useCloudAuthentication: "Use API keys", administerCloudAuthentication: "Manage API keys",
 };
 const words = (k: string) => k.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase());

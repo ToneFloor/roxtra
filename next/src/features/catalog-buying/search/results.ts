@@ -1,7 +1,8 @@
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. rogold-deob/src/main-1.js (My Games
 // ~212416, Docs ~218311-218521, DevForum ~217631). Roblox's search answers as rows. Pure.
 import { posInt } from "./query";
-import { ago, cleanSummary, fmtCount, fold, matchScore, robux, slug } from "./text";
+import { ago } from "../../../core/format";
+import { cleanSummary, fmtCount, fold, matchScore, robux, slug } from "./text";
 
 export type GroupId = "id" | "users" | "games" | "items" | "groups" | "pages" | "bookmarks" | "viewed" | "history" | "mygames" | "docs" | "devforum";
 export type Kind = "user" | "game" | "item" | "bundle" | "group" | "page" | "viewed" | "bookmark" | "history" | "command" | "doc" | "post";
@@ -118,7 +119,7 @@ export const PAGES: readonly PageDef[] = [
   { id: "catalog", title: "Marketplace (Catalog)", href: "/catalog", words: "shop items avatar shop store" },
   { id: "avatar", title: "Avatar editor", href: "/my/avatar", words: "outfits wear customize character" },
   { id: "inventory", title: "My inventory", href: "/users/{id}/inventory", words: "items owned limiteds hats", user: true },
-  { id: "favorites", title: "My favorites", href: "/users/{id}/favorites", words: "favourites saved", user: true },
+  { id: "favorites", title: "My favorites", href: "/users/{id}/favorites", words: "favorites favourites saved", user: true },
   { id: "profile", title: "My profile", href: "/users/{id}/profile", words: "me about", user: true },
   { id: "trades", title: "Trades", href: "/trades", words: "trading inbound outbound offers" },
   { id: "transactions", title: "Transactions (Spending)", href: "/transactions", words: "robux purchases sales history money" },
@@ -129,9 +130,9 @@ export const PAGES: readonly PageDef[] = [
   { id: "robux", title: "Get Robux", href: "/upgrades/robux", words: "buy currency topup purchase" },
   { id: "plus", title: "Roblox Plus", href: "/plus", words: "subscription premium membership" },
   { id: "create", title: "Create (Creator Hub)", href: "https://create.roblox.com/dashboard/creations", words: "develop studio my creations publish" },
-  { id: "rx-options", title: "Roxtra settings", run: "options", words: "extension options preferences power search shortcut", sub: "Roxtra" },
-  { id: "rx-playtime", title: "Roxtra playtime", run: "playtime", words: "extension hours heatmap time played", sub: "Roxtra" },
-  { id: "rx-creator", title: "Creator dashboard", href: "/my/account?roxtra=creator", words: "developer my games experiences visits revenue community funds devex analytics", user: true, creator: true, sub: "Roxtra" },
+  { id: "rx-options", title: "ROXTRA settings", run: "options", words: "extension options preferences power search shortcut", sub: "ROXTRA" },
+  { id: "rx-playtime", title: "ROXTRA playtime", run: "playtime", words: "extension hours heatmap time played", sub: "ROXTRA" },
+  { id: "rx-creator", title: "Creator dashboard", href: "/my/account?roxtra=creator", words: "developer my games experiences visits revenue community funds devex analytics", user: true, creator: true, sub: "ROXTRA" },
   { id: "rx-clear", title: "Clear recent searches", run: "clearHistory", words: "history forget delete remove", sub: "Command" },
 ];
 /** `all`: every page, for ">" alone. `creator`: the Creator dashboard is on. */
@@ -148,12 +149,12 @@ export const matchViewed = (list: readonly { id: number; type: "Asset" | "Bundle
   return score > 0 ? [{ ...itemLink(e.type === "Bundle", e.id, e.name), group: "viewed", score, sub: e.price === undefined ? "Viewed" : e.price === null ? "Off sale" : e.price === 0 ? "Free" : robux(e.price) }] : [];
 });
 export const matchBookmarks = (list: readonly { universeId: number; placeId: number; name: string }[], q: string): Result[] => list.flatMap((b, i): Result[] => {
-  const title = b.name || `Experience ${b.placeId}`, score = local(q, title, i);
+  const title = b.name || `Game ${b.placeId}`, score = local(q, title, i);
   return score > 0 ? [{ key: `game:${b.placeId}`, kind: "bookmark", group: "bookmarks", id: b.placeId, title, sub: "Bookmarked", score: score + 1, href: `/games/${b.placeId}/${slug(title)}`, thumb: { type: "game", id: b.universeId } }] : [];
 });
 /** What a pasted number could be. Nothing is asked. */
 export function idChoices({ id, kinds }: { id: number; kinds: readonly ("user" | "game" | "item" | "bundle" | "group")[] }): Result[] {
-  const say = { user: ["user", "Profile page", `/users/${id}/profile`], game: ["experience", "Place id (the number in a /games/ link)", `/games/${id}/`], item: ["item", "Marketplace item (asset id)", `/catalog/${id}/`],
+  const say = { user: ["user", "Profile page", `/users/${id}/profile`], game: ["game", "Place ID (the number in a /games/ link)", `/games/${id}/`], item: ["item", "Marketplace item (asset ID)", `/catalog/${id}/`],
     bundle: ["bundle", "Marketplace bundle", `/bundles/${id}/`], group: ["community", "Community page", `/communities/${id}/`] } as const;
   return kinds.map((k, i) => ({ key: `id:${k}:${id}`, kind: k, group: "id", id, title: `Open ${say[k][0]} ${id}`, sub: say[k][1], score: 2000 - i, href: say[k][2] }));
 }

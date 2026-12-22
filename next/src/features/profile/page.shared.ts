@@ -25,7 +25,6 @@ export const memberships = (ctx: Ctx, uid: number): Promise<unknown> =>
 export const denied = (e: unknown): boolean => e instanceof ApiError && e.status === 403;
 
 /** Roblox's compact date, in the viewer's language. */
-export const dateText = (ms: number): string => new Date(ms).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 
 // Roblox's own classes for the pills in the row with the friend counts
 export const PILL = "relative flex justify-center items-center radius-circle stroke-none padding-left-medium padding-right-medium height-800 text-label-medium bg-shift-300 content-action-utility";

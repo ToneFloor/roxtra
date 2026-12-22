@@ -42,7 +42,7 @@ export function show(page: Ctx, me: number): void {
       if (!who.length) return;
       go.set({ busy: true });
       const yes = await confirm({ title: `Leave ${many(who.length)}?`, confirm: `Leave ${many(who.length)}`, danger: true, body: h("div", null,
-        h("ul", { style: { maxHeight: "240px", overflow: "auto", margin: "0 0 12px" }, tabindex: 0, "aria-label": "Communities" }, ...who.map((c) => h("li", null, `${c.name} (id ${c.id})`))),
+        h("ul", { style: { maxHeight: "240px", overflow: "auto", margin: "0 0 12px" }, tabindex: 0, "aria-label": "Communities" }, ...who.map((c) => h("li", null, `${c.name} (ID ${c.id})`))),
         h("p", null, "One at a time, with a short pause. To come back you have to join each one again.")) });
       go.set({ busy: false });
       if (yes && !gone.signal.aborted) void run(who);

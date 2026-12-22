@@ -42,12 +42,12 @@ function code(e: Editor, ctx: Ctx): HTMLElement {
       e.say(assets.length === l.assets.length ? "The look is on. Save it if you like it." : `The look is on, without ${l.assets.length - assets.length} items Roblox does not have any more.`, "good");
     } catch (x) { e.oops("The items could not be looked up.", x); } finally { ok.set({ busy: false }); }
   }
-  return h("div", { class: "form" }, h("section", null, h("h3", null, "Share this avatar"), h("p", { class: "muted small" }, "A short text with the items, colours and size. Whoever has ROXTRA can try it on."), h("div", { class: "actions" }, copyButton("Copy the look code", () => encodeLook(e.store.look)))), h("section", null, field.el, h("div", { class: "actions" }, ok.el)));
+  return h("div", { class: "form" }, h("section", null, h("h3", null, "Share this avatar"), h("p", { class: "muted small" }, "A short text with the items, colors and size. Whoever has ROXTRA can try it on."), h("div", { class: "actions" }, copyButton("Copy the look code", () => encodeLook(e.store.look)))), h("section", null, field.el, h("div", { class: "actions" }, ok.el)));
 }
 function byId(e: Editor): HTMLElement {
-  const out = h("p", { class: "small", role: "status" }), field = textField({ label: "Item links or ids", placeholder: "One or more, with spaces or on lines of their own", rows: 4 }), ok = button({ label: "Put on", onPress: () => void (async () => {
+  const out = h("p", { class: "small", role: "status" }), field = textField({ label: "Item links or IDs", placeholder: "One or more, with spaces or on lines of their own", rows: 4 }), ok = button({ label: "Put on", onPress: () => void (async () => {
     const refs = parseRefs(field.input.value);
-    if (!refs.length) return field.set({ error: "No link or id in there." });
+    if (!refs.length) return field.set({ error: "No link or ID in there." });
     field.set({ error: null }); ok.set({ busy: true });
     try { const r = await addRefs(e, refs), n = refs.length - r.failed.length; out.textContent = [n ? `${n} put on.` : "", ...r.failed].filter(Boolean).join(" "); } catch (x) { e.oops("The items could not be looked up.", x); } finally { ok.set({ busy: false }); }
   })() });
@@ -86,7 +86,7 @@ export const ENTRIES: readonly Entry[] = [
   { id: "roller", name: "Outfit roller", about: "A random look from what you own", on: any("avatar.multiEquip"), open: roller },
   { id: "code", name: "Look code", about: "Share a look as a short text, or try one on", on: any("avatar.tools"), open: code },
   { id: "tester", name: "UGC Tester", about: "Any items on an avatar in 3D", on: any("avatar.ugcTester"), open: tester },
-  { id: "ids", name: "Wear by id", about: "Several links or ids at once", on: any("avatar.quick", "avatar.advanced"), open: byId },
+  { id: "ids", name: "Wear by ID", about: "Several links or IDs at once", on: any("avatar.quick", "avatar.advanced"), open: byId },
 ];
 export const screen: Screen = (e, ctx) => {
   const el = h("div", { class: "form" });

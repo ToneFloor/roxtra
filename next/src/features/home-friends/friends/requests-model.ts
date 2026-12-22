@@ -1,4 +1,5 @@
 // Friend requests: reading, sorting and filtering the ones you got. Rules only.
+import { ago, date } from "../../../core/format";
 import { id, isObj, list, text } from "../data/read";
 
 export type FriendRequest = { id: number; name: string; displayName: string; /** ms, 0 when Roblox gave no date */ sentAt: number; mutual: string[]; banned: boolean; verified: boolean };
@@ -10,13 +11,10 @@ export const normalizeRequests = (raw: unknown): FriendRequest[] => list(raw).fi
   };
 });
 
-/** "Sent 3 days ago", or "" when unknown or in the future. */
+/** "Sent 3d ago", after 30 days the date, or "" when unknown or in the future. */
 export function requestSentText(sentAt: number, now: number): string {
   if (!(sentAt > 0) || sentAt > now + 60_000) return "";
-  const days = Math.floor((now - sentAt) / 86_400_000);
-  if (days < 1) return "Sent today";
-  if (days === 1) return "Sent yesterday";
-  return days < 30 ? `Sent ${days} days ago` : `Sent ${new Date(sentAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}`;
+  return `Sent ${now - sentAt < 30 * 86_400_000 ? ago(sentAt, now) : date(sentAt)}`;
 }
 
 export type RequestSort = "newest" | "oldest" | "name" | "mutual" | "priority";

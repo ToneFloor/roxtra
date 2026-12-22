@@ -28,7 +28,7 @@ export async function removeBadges(life: Life, me: number, chosen: readonly Badg
 export function summary(all: readonly BulkResult<Badge>[], total: number): string {
   const done = all.filter((r) => r.outcome.state === "done").length, no = all.filter((r) => r.outcome.state === "refused"), lost = all.find((r) => r.outcome.state === "unknown"), left = total - all.length;
   const account = no.some((r) => r.outcome.state === "refused" && r.outcome.why === "account");
-  return [`Removed ${done} of ${total}.`, no.length > 0 && (account ? "Another account is signed in now." : `Roblox refused ${many(no.length)}.`), lost && `Roblox did not answer for “${lost.item.name}”, so it may be gone. The list below is read again.`, left > 0 && `${many(left)} not touched.`].filter(Boolean).join(" ");
+  return [`Removed ${done} of ${total}.`, no.length > 0 && (account ? "Another account is logged in now." : `Roblox refused ${many(no.length)}.`), lost && `Roblox did not answer for “${lost.item.name}”, so it may be gone. The list below is read again.`, left > 0 && `${many(left)} not touched.`].filter(Boolean).join(" ");
 }
 
 export function badgesWindow(ctx: Ctx, me: number): Dialog {
@@ -49,7 +49,7 @@ export function badgesWindow(ctx: Ctx, me: number): Dialog {
     checkbox({ label: `Choose ${b.name}`, hideLabel: true, checked: chosen.has(b.id), disabled: running, onChange: (on) => { if (on) chosen.add(b.id); else chosen.delete(b.id); count(); } }).el,
     h("i", null, picture(thumb(life, "badges/icons", b.id))), h("div", null, h("b", { title: b.name }, b.name), b.game && h("small", null, b.game))) });
   const every = checkbox({ label: "Choose all shown", onChange: (on) => { for (const b of shown) if (on) chosen.add(b.id); else chosen.delete(b.id); table.refresh(); count(); } });
-  const find = searchField({ label: "Search your badges", placeholder: "Search by badge or experience", onSearch: (q) => { words = q.trim().toLowerCase(); draw(); } });
+  const find = searchField({ label: "Search your badges", placeholder: "Search by badge or game", onSearch: (q) => { words = q.trim().toLowerCase(); draw(); } });
   const draw = () => {
     shown = words ? all.filter((b) => `${b.name}\n${b.game}`.toLowerCase().includes(words)) : all;
     total.textContent = `${many(all.length)}${whole ? "" : ", maybe more"}`;

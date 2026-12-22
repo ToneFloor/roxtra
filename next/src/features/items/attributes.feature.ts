@@ -15,7 +15,7 @@ export const feature: Feature = { on: "item.attributes", pages: ["item"], when: 
 export const start: Start = async (ctx) => {
   const item = itemOf(ctx);
   if (!item) return;
-  const d = await detailsOf(asker(ctx), item), found = shopOnly(d) ? ["Can't be sold in experiences"] : [];
+  const d = await detailsOf(asker(ctx), item), found = shopOnly(d) ? ["Can't be sold in games"] : [];
   if (fileKind(d.assetType ?? 0) === "textured") try {
     const [{ readModel }, bytes] = await Promise.all([import("./files/rbxm.shared"), fileBytes({ ask: asker, signal: ctx.signal }, item.id)]);
     found.push(...attributesIn((await readModel(bytes, ctx.signal)).roots));

@@ -11,7 +11,8 @@ import { gameOf, type Game } from "./game.shared";
 import { hiddenBadges, type HiddenBadge } from "./logic/badges";
 import { normalizePlaces } from "./logic/places";
 import { PIC, pic } from "./pic";
-import { date, plural, whole } from "./words";
+import { date } from "../../core/format";
+import { plural, whole } from "./words";
 
 export const feature: Feature = { on: { all: ["games.badges", "games.hiddenBadges"] }, pages: ["game"], when: { near: `${BOX} .badge-row` } };
 
@@ -48,4 +49,4 @@ async function scan(ctx: Ctx, game: Game, uid: number, step: (n: number) => void
 }
 const line = (ctx: Ctx, b: HiddenBadge, got?: string): HTMLElement =>
   h("a", { class: "row", href: `https://www.roblox.com/badges/${b.id}` }, pic(thumb(ctx, "badges/icons", b.id), 64, true),
-    h("span", null, h("b", null, b.name), h("small", { class: "muted" }, [b.enabled ? "No longer listed by the experience" : "Disabled by the experience", got ? `You earned it ${date(got)}` : ""].filter(Boolean).join(" · "))));
+    h("span", null, h("b", null, b.name), h("small", { class: "muted" }, [b.enabled ? "No longer listed by the game" : "Disabled by the game", got ? `You earned it ${date(got)}` : ""].filter(Boolean).join(" · "))));

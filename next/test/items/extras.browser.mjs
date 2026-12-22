@@ -34,7 +34,7 @@ await run("extras", {}, async (b, check, part) => {
   check("what it cost, and until when", /^Last on sale .*2025.* for R\$ 75$/.test(await was.innerText()), await was.innerText());
   const facts = await rowsOf(page);
   check("one row each, in order, Attributes before Created", facts.map((r) => r.split(":")[0]).join() === "Attributes,Created,Updated,Sales,Description", facts);
-  check("what the file says", facts[0] === "Attributes: Can't be sold in experiences, Particles, Sound", facts[0]);
+  check("what the file says", facts[0] === "Attributes: Can't be sold in games, Particles, Sound", facts[0]);
   await card.getByRole("button", { name: "Download" }).waitFor();
   await Promise.all([page.waitForEvent("download"), card.getByRole("button", { name: "Download" }).click()]);
   check("Download uses the file that is already here", got.length === 1 && times(/assetdelivery/) === 1, got);

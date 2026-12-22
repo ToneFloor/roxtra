@@ -210,12 +210,12 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
       const o = await write(view, unfavoriteUrl(uid, r.assetId), { as, method: "DELETE" });
       removedAt = Date.now();
       if (o.state === "done" || (o.state === "refused" && o.status === 409)) { rows.delete(r.key); note = `Removed ${r.name}.`; } // 409: it was no favorite any more
-      else note = o.state === "unknown" ? `Roblox did not answer, so ${r.name} may be removed. Reload before you try again.` : o.why === "account" || o.why === "unchecked" ? "Could not confirm that you are still signed in to the same account. Nothing was changed." : o.why === "rate" ? "Roblox is limiting requests. Nothing was changed. Try again in a minute." : "Roblox refused. Nothing was changed.";
+      else note = o.state === "unknown" ? `Roblox did not answer, so ${r.name} may be removed. Reload before you try again.` : o.why === "account" || o.why === "unchecked" ? "Could not confirm that you are still logged in to the same account. Nothing was changed." : o.why === "rate" ? "Roblox is limiting requests. Nothing was changed. Try again in a minute." : "Roblox refused. Nothing was changed.";
     } finally { removing = false; }
     draw();
   }
 
-  root.append(h("div", { class: "bar" }, kind.el, order.el, searchField({ label: "Search", placeholder: "Name, creator or id", onSearch: (q) => { text = q; draw(); } }).el),
+  root.append(h("div", { class: "bar" }, kind.el, order.el, searchField({ label: "Search", placeholder: "Name, creator or ID", onSearch: (q) => { text = q; draw(); } }).el),
     h("div", { class: "ticks" }, checkbox({ label: "Limited only", onChange: (on) => { limitedOnly = on; draw(); } }).el, hides ? checkbox({ label: "Show hidden items", onChange: (on) => { showHidden = on; draw(); } }).el : null),
     head, own ? mask(rapOnly, "robux") : rapOnly, says, body, h("div", { class: "foot" }, more.el, prices.el, save.el, hides ? wipe.el : h("span")));
   if (hides) { const stop = watchKeys([ARCHIVE], () => void readHidden().then(() => draw(true))); life.signal.addEventListener("abort", stop, { once: true }); }

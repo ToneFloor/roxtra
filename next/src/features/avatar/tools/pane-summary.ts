@@ -46,7 +46,7 @@ export const pane: Pane = (ctx, d) => {
       costBox(ctx, l.assets, { prices: true, own: !foreign, onPrices: (p) => { groups.price(p); if (!foreign) limiteds(l, p, value); } }), value,
       ...(l.colors ? [h("div", { class: "row" }, colorList(l.colors).map((c) => h("span", { class: "row small", "data-color": "" }, h("span", { class: "dots" }, h("i", { style: { background: c.hex } })), c.label, h("span", { class: "muted" }, c.hex))))] : []),
       ...(l.scales ? [h("p", { class: "small muted" }, SCALE_KEYS.map((k) => `${k === "bodyType" ? "body type" : k} ${Math.round(l.scales![k] * 100)}%`).join(" · "))] : []),
-      h("div", { class: "row" }, copyButton("Copy ids", () => assetIdsText(l)), copyButton("Copy list", () => itemListText(l)), copyButton("Copy look code", () => encodeLook(l))));
+      h("div", { class: "row" }, copyButton("Copy IDs", () => assetIdsText(l)), copyButton("Copy list", () => itemListText(l)), copyButton("Copy look code", () => encodeLook(l))));
     list.replaceChildren(groups.el);
     view?.show(l);
   }

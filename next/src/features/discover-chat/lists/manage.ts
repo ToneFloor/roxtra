@@ -59,7 +59,7 @@ export async function openPlaylists(ctx: Ctx): Promise<void> {
   const place = (it: Item) => now().items.findIndex((i) => i.universeId === it.universeId);
   const moveTo = (it: Item, to: number) => void save({ type: "move", id: at, universeId: it.universeId, to });
   function row(it: Item, drag: boolean): HTMLElement {
-    const id = at, name = it.name || `Experience ${it.universeId}`, pic = h("div", { class: "pic" }), text = h("div", { class: "tx" });
+    const id = at, name = it.name || `Game ${it.universeId}`, pic = h("div", { class: "pic" }), text = h("div", { class: "tx" });
     const line = () => [h("a", { href: `https://www.roblox.com/games/${it.rootPlaceId}` }, name), it.note ? h("div", { class: "muted small" }, it.note) : null].filter((x) => x !== null);
     const edit = () => {
       const f = textField({ label: `Note for ${name}`, hideLabel: true, placeholder: "Note, then Enter", value: it.note, maxLength: MAX_NOTE, onSubmit: (v) => { done = true; void save({ type: "note", id, universeId: it.universeId, note: v }).then((s) => { if (s) text.replaceChildren(...line()); }); } });
@@ -87,7 +87,7 @@ export async function openPlaylists(ctx: Ctx): Promise<void> {
           f.el.style.flex = "1"; title.replaceWith(f.el); f.input.focus(); (f.input as HTMLInputElement).select();
         } },
         { label: "Delete", danger: true, onPress: async () => {
-          if (!await confirm({ title: `Delete ${now().name}?`, body: `The playlist goes, with ${many(now().items.length, "experience")} in it. You can undo this right after.`, confirm: "Delete", danger: true })) return;
+          if (!await confirm({ title: `Delete ${now().name}?`, body: `The playlist goes, with ${many(now().items.length, "game")} in it. You can undo this right after.`, confirm: "Delete", danger: true })) return;
           const was = state.lists.find((x) => x.id === l.id);
           if (!was) return; // another tab was faster
           const to = state.lists.indexOf(was);
@@ -133,7 +133,7 @@ export async function openPlaylists(ctx: Ctx): Promise<void> {
       if (left && !await confirm({ title: "Not everything fits", body: `${left} The rest can be imported. Nothing you have is removed.`, confirm: "Import the rest" })) return;
       const done = await importLists(incoming);
       const missed = leftOut(done.left); // worked out again at the save: another tab may have filled a list since the question
-      toast({ text: `Imported ${many(done.addedLists, "playlist")} and ${many(done.addedItems, "experience")}`, kind: missed && missed !== left ? "bad" : "good", ...(missed ? { body: missed, ms: 12_000 } : {}) });
+      toast({ text: `Imported ${many(done.addedLists, "playlist")} and ${many(done.addedItems, "game")}`, kind: missed && missed !== left ? "bad" : "good", ...(missed ? { body: missed, ms: 12_000 } : {}) });
     })().catch(bad);
   });
   const save2 = () => {

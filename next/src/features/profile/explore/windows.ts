@@ -98,7 +98,7 @@ const FIRST = 50, AT_ONCE = 5;
 export const passes = (ctx: Ctx, uid: number): void => show(ctx, "Passes for sale", async ({ life, win }) => {
   const all = await listed(life, uid), some = all.items.slice(0, FIRST);
   if (all.error) throw all.error;
-  if (!some.length) return none("No public experiences");
+  if (!some.length) return none("No public games");
   const found: Pass[] = [], note = h("p", { class: "muted", role: "status" });
   let up = true, failed = 0, cut = all.items.length > FIRST;
   const sorted = () => [...found].sort((a, b) => (a.price - b.price) * (up ? 1 : -1) || a.name.localeCompare(b.name));
@@ -107,27 +107,27 @@ export const passes = (ctx: Ctx, uid: number): void => show(ctx, "Passes for sal
   const order = segments({ label: "Order", value: "up", choices: [{ value: "up", label: "Cheapest" }, { value: "down", label: "Dearest" }], onChange: (v) => { up = v === "up"; table.items(sorted()); } });
   void (async () => {
     for (let i = 0; i < some.length; i += AT_ONCE) {
-      note.textContent = `Looking in ${some.length} experiences…`;
+      note.textContent = `Looking in ${some.length} games…`;
       await Promise.all(some.slice(i, i + AT_ONCE).map((g) => read(life, `https://apis.roblox.com/game-passes/v1/universes/${g.id}/game-passes?pageSize=100&passView=Full`, { parse: (v) => parsePasses(v, g.name) })
         .then((p) => { found.push(...p.items); cut ||= p.more; }, () => { failed++; })));
       if (life.signal.aborted) return;
       table.items(sorted());
     }
-    note.textContent = [`${many(found.length, "pass")} on sale.`, cut && "There may be more.", failed && `Roblox did not answer for ${many(failed, "experience")}.`].filter(Boolean).join(" ");
+    note.textContent = [`${many(found.length, "pass")} on sale.`, cut && "There may be more.", failed && `Roblox did not answer for ${many(failed, "game")}.`].filter(Boolean).join(" ");
     void enter(note, { from: "fade" });
   })();
   return h("div", { class: "x-all" }, h("div", { class: "x-top" }, note, order.el), table.el);
 });
 
-export const hidden = (ctx: Ctx, uid: number): void => show(ctx, "Hidden experiences", async ({ life, win }) => {
+export const hidden = (ctx: Ctx, uid: number): void => show(ctx, "Hidden games", async ({ life, win }) => {
   const may = await read(life, `https://inventory.roblox.com/v1/users/${uid}/can-view-inventory`, { maxAge: 300_000, parse: (v) => { const can = obj(v)?.["canView"]; if (typeof can !== "boolean") throw new Error("no answer"); return can; } });
   if (!may) return none("Their inventory is private", "Without it nobody can tell what else they made.");
   const [made, open] = await Promise.all([pages(life, (cursor) => `https://inventory.roblox.com/v1/users/${uid}/places/inventory?cursor=${encodeURIComponent(cursor)}&itemsPerPage=100&placesTab=Created`, { max: 10, parse: parsePlaces }), listed(life, uid)]);
   // with half of what the profile lists, a public one would be called hidden
   if (open.error || made.error) throw open.error ?? made.error;
-  if (!open.complete) return none("Too many experiences", "This player has more public ones than ROXTRA can compare.");
+  if (!open.complete) return none("Too many games", "This player has more public ones than ROXTRA can compare.");
   const found = hiddenPlaces(made.items, open.items);
   if (!found.length) return none(made.complete ? "Nothing hidden" : "Nothing hidden so far", made.complete ? "Their profile shows everything they made." : "They made more than ROXTRA can look through.");
-  return h("div", { class: "x-all" }, h("p", { class: "muted", style: { margin: "0" } }, `${many(found.length, "experience")} not on their profile.${made.complete ? "" : " There may be more."}`),
-    list({ label: "Hidden experiences", items: found, key: (p) => String(p.universe), rowHeight: 64, scroller: win.body, signal: life.signal, row: (p) => row(`https://www.roblox.com/games/${p.place}/-`, thumb(life, "games/icons", p.universe), p.name) }).el);
+  return h("div", { class: "x-all" }, h("p", { class: "muted", style: { margin: "0" } }, `${many(found.length, "game")} not on their profile.${made.complete ? "" : " There may be more."}`),
+    list({ label: "Hidden games", items: found, key: (p) => String(p.universe), rowHeight: 64, scroller: win.body, signal: life.signal, row: (p) => row(`https://www.roblox.com/games/${p.place}/-`, thumb(life, "games/icons", p.universe), p.name) }).el);
 });

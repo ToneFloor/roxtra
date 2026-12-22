@@ -29,7 +29,7 @@ export const start: Start = (ctx) => {
     if (!game) return;
     changeHidden({ type: "hide", universeId: game.universeId, name: game.name }).then(() => {
       leave();
-      toast({ text: `${game.name || "Experience"} is hidden`, action: { label: "Undo", onPress: () => void changeHidden({ type: "unhide", universeId: game.universeId }).catch(bad) } });
+      toast({ text: `${game.name || "Game"} is hidden`, action: { label: "Undo", onPress: () => void changeHidden({ type: "unhide", universeId: game.universeId }).catch(bad) } });
     }, bad);
   } });
   const box = h("div", { class: "rx-dc-tb", [LISTS]: "" });
@@ -50,7 +50,7 @@ export const start: Start = (ctx) => {
     const host = next?.querySelector(HOST);
     if (!next || !host || !gameOf(next)) { leave(); return; }
     card = next;
-    const name = nameOf(next) || "this experience";
+    const name = nameOf(next) || "this game";
     add.set({ label: `Add ${name} to a playlist` }); hide.set({ label: `Hide ${name}` });
     host.append(box);
     void enter(box, { from: "fade" });

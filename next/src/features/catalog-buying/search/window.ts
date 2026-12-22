@@ -34,8 +34,8 @@ const CSS = `.k-wn{width:min(700px,100%)!important}.k-bd{display:flex;flex-direc
 const PICTURE: Record<Thumb["type"], readonly [ThumbKind, string]> = { headshot: ["users/avatar-headshot", "150x150"], game: ["games/icons", "150x150"], asset: ["assets", "150x150"], bundle: ["bundles/thumbnails", "150x150"], group: ["groups/icons", "150x150"] };
 /** prefix -> its group, the word in the box, the hint */
 const MODE: Record<Prefix, readonly [GroupId, string, string]> = {
-  "@": ["users", "Users", "Type a username or display name"], "#": ["games", "Experiences", "Type an experience name"], "$": ["items", "Items", "Type an item or bundle name"], "&": ["groups", "Communities", "Type a community name"], ">": ["pages", "Pages", ""],
-  "~": ["mygames", "My experiences", "Type part of the name of one of your experiences (logged in)"], "/": ["docs", "Creator Docs", "Search the Creator Docs: engine API and guides"], "?": ["devforum", "DevForum", "Search the DevForum (add #category to narrow, e.g. #bug-reports)"],
+  "@": ["users", "Users", "Type a username or display name"], "#": ["games", "Games", "Type a game name"], "$": ["items", "Items", "Type an item or bundle name"], "&": ["groups", "Communities", "Type a community name"], ">": ["pages", "Pages", ""],
+  "~": ["mygames", "My games", "Type part of the name of one of your games (logged in)"], "/": ["docs", "Creator Docs", "Search the Creator Docs: engine API and guides"], "?": ["devforum", "DevForum", "Search the DevForum (add #category to narrow, e.g. #bug-reports)"],
 };
 const SOURCES: readonly Source[] = ["exact", "users", "games", "items", "groups", "mygames", "docs", "devforum"], SWITCHES = SOURCES.filter((s): s is SourceSwitch => s !== "exact");
 const PRIVATE: ReadonlySet<GroupId> = new Set<GroupId>(["history", "bookmarks", "viewed", "mygames"]);
@@ -110,7 +110,7 @@ export function open(ctx: Ctx, text?: string): void {
     const hint = parsed.prefix && MODE[parsed.prefix][2];
     if (!parsed.text) return h("div", {}, !flat.length && hint && h("div", { class: "rx-ps-msg" }, hint), chips);
     if (flat.length) return null;
-    const text = busy.size ? "Searching…" : login ? "Log in to Roblox to search your own experiences." : parsed.text.length < MIN ? "Keep typing…" : "";
+    const text = busy.size ? "Searching…" : login ? "Log in to Roblox to search your own games." : parsed.text.length < MIN ? "Keep typing…" : "";
     return text ? h("div", { class: "rx-ps-msg" }, text) : emptyState({ title: "Nothing found", text: seeAllHref(MODE[parsed.prefix ?? "#"][0], parsed.text) ? "Press Enter to try Roblox's own search." : "Try other words." });
   }
 
@@ -173,7 +173,7 @@ export function open(ctx: Ctx, text?: string): void {
   async function act(a: ActionId, r: Result): Promise<void> {
     if (a === "copyId" || a === "copyLink") {
       const text = a === "copyId" ? r.id && String(r.id) : r.href && absoluteUrl(r.href);
-      if (text) await navigator.clipboard.writeText(text).then(() => say(a === "copyId" ? "Copied id" : "Copied link"), () => say("Couldn't copy. Click the page and try again."));
+      if (text) await navigator.clipboard.writeText(text).then(() => say(a === "copyId" ? "Copied ID" : "Copied link"), () => say("Couldn't copy. Click the page and try again."));
       return;
     }
     if (r.fill) return type(r.fill);

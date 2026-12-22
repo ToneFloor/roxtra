@@ -12,6 +12,6 @@ export const start: Start = async (ctx) => {
   if (!game) return;
   const left = await read(ctx, `https://badges.roblox.com/v1/universes/${game.universeId}/free-badges-quota`, { maxAge: 300_000, retry: false, parse: parseQuota });
   if (left === null) return; // unreadable: say nothing rather than 0
-  ctx.place(h("li", { class: "game-stat rx-bq", title: "Badges this experience can still create for free. Roblox allows 5 free badges per experience every 24 hours." },
+  ctx.place(h("li", { class: "game-stat rx-bq", title: "Badges this game can still create for free. Roblox allows 5 free badges per game every 24 hours." },
     h("p", { class: "text-label text-overflow font-caption-header" }, "Free badges"), h("p", { class: "text-lead font-caption-body rx-own" }, quotaText(left))), { at: ".game-stat-container", where: "last" });
 };

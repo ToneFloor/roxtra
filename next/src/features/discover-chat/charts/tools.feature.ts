@@ -30,7 +30,7 @@ export const start: Start = (ctx) => {
       typed(name.input, (q) => { if (q !== getView().filter.q) set({ q }); });
       const players = number("Players, at least", f.minPlayers, 1e9, (minPlayers) => set({ minPlayers })), rating = number("Rating, at least (%)", f.minRating, 100, (minRating) => set({ minRating }));
       const clear = button({ label: "Clear", kind: "quiet", size: "s", onPress: () => { setView({ filter: NO_FILTER }); name.set({ value: "" }); players.set({ value: "" }); rating.set({ value: "" }); } });
-      openPopover(at, { label: "Filter these experiences", body: h("div", { style: { display: "grid", gap: "12px", width: "220px" } }, name.el, players.el, rating.el, clear.el) });
+      openPopover(at, { label: "Filter these games", body: h("div", { style: { display: "grid", gap: "12px", width: "220px" } }, name.el, players.el, rating.el, clear.el) });
     },
   });
   ctx.undo(() => tools.set(null));

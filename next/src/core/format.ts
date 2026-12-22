@@ -27,6 +27,18 @@ export function dateTime(when: number | string | Date | null | undefined, format
   const day = date(when, format, locale);
   return day && `${day}, ${at(when)!.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" })}`;
 }
+/** "just now", "5m ago", "3h ago", "3d ago", "2w ago", "2mo ago", "1y ago". "" when it is not a date. */
+export function ago(when: number | string | Date | null | undefined, now = Date.now()): string {
+  const d = at(when);
+  if (!d) return "";
+  const minutes = Math.max(0, Math.floor((now - d.getTime()) / 60_000)), days = Math.floor(minutes / 1440);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes}m ago`;
+  if (days < 1) return `${Math.floor(minutes / 60)}h ago`;
+  if (days < 14) return `${days}d ago`;
+  if (days < 60) return `${Math.floor(days / 7)}w ago`;
+  return days < 365 ? `${Math.floor(days / 30)}mo ago` : `${Math.floor(days / 365)}y ago`;
+}
 /** 1234567 to "1,234,567". A number we don't have is "?", never 0. */
 export const number = (n: number | null | undefined): string => typeof n === "number" && Number.isFinite(n) ? grouped(n) : "?";
 export const robux = (n: number | null | undefined): string => `R$ ${number(n)}`;

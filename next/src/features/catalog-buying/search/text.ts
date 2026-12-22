@@ -22,14 +22,6 @@ export function fmtCount(n: number): string {
 }
 export const robux = (n: number): string => `R$ ${Math.round(n).toLocaleString("en-US")}`;
 export const slug = (s: string): string => s.replace(/[^\w]+/g, "-").replace(/^-|-$/g, "") || "item";
-/** "3 d ago". "" when it can't be read. */
-export function ago(iso: string, now = Date.now()): string {
-  const s = Math.max(0, now - Date.parse(iso)) / 1000, day = 86_400;
-  if (!Number.isFinite(s)) return "";
-  if (s < 60) return "just now";
-  const [size, unit] = s < 3600 ? [60, "min"] as const : s < day ? [3600, "h"] as const : s < 30 * day ? [day, "d"] as const : s < 365 * day ? [30 * day, "mo"] as const : [365 * day, "y"] as const;
-  return `${Math.floor(s / size)} ${unit} ago`;
-}
 /** Docs and forum texts are markdown with `Class.Name` references: plain words, one line. */
 export function cleanSummary(s: string, max = 140): string {
   const t = s.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/`?\b(?:Class|Enum|Datatype|Library|Global|Function|Property|Method|Event|Callback)\.([A-Za-z_][\w.]*)`?/g, "$1").replace(/[`*_]{1,2}/g, "").replace(/\s+/g, " ").trim();

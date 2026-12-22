@@ -47,7 +47,7 @@ export function openPanel(ctx: Ctx, host: HTMLElement, close: () => void): void 
   const tester = () => { const b = button({ label: "UGC Tester", kind: "quiet", onPress: () => { void import("../../catalog-buying/public").then((m) => m.openTester(ctx, [], b.el)).catch(() => desk?.say("The UGC Tester could not be opened. Reload the page and try again.", "bad")); } }); return b.el; };
   let desk: Desk | null = null;
   const head = h("div", { class: "top" }, h("h2", null, "ROXTRA avatar tools"), ctx.get("avatar.ugcTester") ? tester() : null, iconButton({ icon: iClose, label: "Close", kind: "quiet", onPress: close }).el);
-  if (!uid) { box.append(head, emptyState({ title: "Sign in to Roblox first" })); return; }
+  if (!uid) { box.append(head, emptyState({ title: "Log in to Roblox first" })); return; }
   const { el: status, say } = reporter(ctx), d = makeDesk(ctx, uid, say), mine = PANES.filter((p) => !p.on || ctx.get(p.on) === true);
   desk = d;
   const ready = d.load();

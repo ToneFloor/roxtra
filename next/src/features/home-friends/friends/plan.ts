@@ -1,4 +1,5 @@
 // Filter and order of the Friends grid. Rules only: the grid applies the result with CSS, Roblox's cards never move in the page.
+import { ago } from "../../../core/format";
 import { isBest, type CategoryState } from "../data/cats";
 import type { Kind } from "../data/presence";
 import { id, isObj, list } from "../data/read";
@@ -28,11 +29,10 @@ export function readView(raw: string | null, cats: CategoryState): View {
 }
 
 export const isOnline = (k: Kind | undefined): boolean => k !== undefined && k !== "offline";
-/** "Seen 3 h ago". "" when it is not known. */
+/** "Seen 3h ago". "" when it is not known. */
 export function seenText(at: unknown, now: number): string {
   if (typeof at !== "number" || !(at > 0) || at > now + 60_000) return "";
-  const m = Math.floor((now - at) / 60_000), h = Math.floor(m / 60), d = Math.floor(h / 24);
-  return m < 3 ? "Seen just now" : m < 60 ? `Seen ${m} min ago` : h < 48 ? `Seen ${h} h ago` : d < 60 ? `Seen ${d} days ago` : `Seen ${new Date(at).toLocaleDateString()}`;
+  return `Seen ${ago(at, now)}`;
 }
 export function matches(c: Card, key: FilterKey, d: Data): boolean {
   switch (key) {

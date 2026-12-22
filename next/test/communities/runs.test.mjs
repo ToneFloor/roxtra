@@ -54,7 +54,7 @@ test("another account signed in: nothing is sent, also when it changes half way 
     const list = kind === "leave" ? three : people;
     assert.deepEqual((await run(kind, list, undefined, { who: () => 8 })).sent, []);
     const r = await run(kind, list, undefined, { who: (sent) => (sent.length ? 8 : ME) });
-    assert.equal(r.sent.length, 1); assert.equal(r.t.done.length, 1); assert.equal(r.t.left.length, 1); assert.equal(r.t.refused[0].why, "another account is signed in");
+    assert.equal(r.sent.length, 1); assert.equal(r.t.done.length, 1); assert.equal(r.t.left.length, 1); assert.equal(r.t.refused[0].why, "another account is logged in");
   }
 });
 test("another community on screen, or Stop out of sight: the run ends before the next request", async () => {

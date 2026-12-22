@@ -1,5 +1,6 @@
 // What happens after a press on Buy: check, ask, pay, say what happened. The gate decides everything about money; this only talks.
 import type { Ctx } from "../../../core";
+import { dateTime } from "../../../core/format";
 import { thumb } from "../../../core/lookups";
 import { button, h, mask, type Child } from "../../../ui";
 import { rollingNumber, skeleton, swap } from "../../../ui/flow.shared";
@@ -53,7 +54,7 @@ function unclear(ctx: Ctx, viewer: number, p: Payment): Promise<"bought" | "agai
       void swap(note, r === "no" ? "Roblox says you don't own it. That can still change for a minute or two." : "Could not read it. Look at your transactions.");
     } });
     const d = openDialog({ title: "Did this go through?", size: "s", closed: true, css: CSS, onClose: () => resolve(end), body: [
-      h("p", null, h("b", null, p.name ?? "This item"), p.price === null ? "" : ` for ${p.price ? robux(p.price) : "free"}, sent ${new Date(p.at).toLocaleString()}. Roblox gave no clear answer, so it isn't sent again by itself.`), note],
+      h("p", null, h("b", null, p.name ?? "This item"), p.price === null ? "" : ` for ${p.price ? robux(p.price) : "free"}, sent ${dateTime(p.at)}. Roblox gave no clear answer, so it isn't sent again by itself.`), note],
       actions: [button({ label: "It did not go through", kind: "quiet", onPress: () => { end = "again"; d.close(); } }).el, button({ label: "Transactions", href: "/transactions" }).el, look.el] });
   });
 }

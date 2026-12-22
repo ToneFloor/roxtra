@@ -35,7 +35,7 @@ const CSS = `
 
 export function openSpending(ctx: Ctx): Dialog {
   const life = new AbortController(), view = { signal: life.signal }, host = h("div");
-  const uid = whoIs(view).then((id) => { if (!id) throw Object.assign(new Error("Signed out"), { signedOut: true }); return id; });
+  const uid = whoIs(view).then((id) => { if (!id) throw Object.assign(new Error("Logged out"), { signedOut: true }); return id; });
   uid.catch(() => undefined);
   const why = (e: unknown, what: string) => ((e as { signedOut?: boolean }).signedOut ? "Log in to Roblox to see your transactions." : sorry(e, what));
   const d = openDialog({ title: "Spending", size: "l", body: host, css: CSS, onClose: () => life.abort() });

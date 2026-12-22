@@ -101,5 +101,5 @@ export const pane: Pane = (ctx, d) => {
   return h("div", { class: "stack" },
     h("div", null, segments<ThumbKind>({ label: "Which picture", value: kept.kind, choices: THUMB_KINDS.map((k) => ({ value: k, label: THUMB_LABEL[k] })), onChange: (k) => { kept.kind = k; build(); void showNow(); } }).el),
     h("div", { class: "cols two" }, view ? h("div", null, h("h3", null, "Preview, roughly"), view.el) : null, h("div", null, h("h3", null, "On Roblox now"), now)), form, changes,
-    mayWrite ? h("div", { class: "row" }, reset.el, undo.el, go.el) : h("p", { class: "small muted" }, "This is only a preview. To save it, turn on \"Change profile thumbnail camera and pose\" in the ROXTRA settings."));
+    mayWrite ? h("div", { class: "row" }, reset.el, undo.el, go.el) : h("p", { class: "small muted" }, "This is only a preview. To save it, turn on \"Profile picture pose and camera\" in the ROXTRA settings."));
 };

@@ -76,7 +76,7 @@ export function themePacks(o: ThemePacksOptions): HTMLElement {
     if (!p) {
       void swap(look, [h("h3", null, "This pack can't be used"), h("ul", { class: "small" }, ...r.errors.map((e) => h("li", null, e))), h("div", { class: "pp-row" }, button({ label: "Close", onPress: close }).el)], { from: "up" });
     } else {
-      const ours = source.startsWith("builtin:"), low = r.warnings.filter(isLow), parts = [count(Object.keys(p.colors).length + Object.keys(p.darkColors ?? {}).length, "colour"), count(Object.keys(p.images).length, "picture"), count(Object.keys(p.icons).length, "icon"), p.fonts.body || p.fonts.heading ? "fonts" : "", p.css ? "its own CSS" : ""];
+      const ours = source.startsWith("builtin:"), low = r.warnings.filter(isLow), parts = [count(Object.keys(p.colors).length + Object.keys(p.darkColors ?? {}).length, "color"), count(Object.keys(p.images).length, "picture"), count(Object.keys(p.icons).length, "icon"), p.fonts.body || p.fonts.heading ? "fonts" : "", p.css ? "its own CSS" : ""];
       let css = ours;
       const ask = p.css && !ours && !o.embedded ? checkbox({ label: "Also use this pack's own CSS", onChange: (on) => { css = on; } }) : null;
       const go = button({ label: "Apply", kind: "primary", onPress: () => { go.set({ busy: true }); void put(seen, p, source, css && !(o.embedded && !ours)).then((ok) => { if (ok) { close(); void collapse(paste, false); } }).finally(() => go.set({ busy: false })); } });

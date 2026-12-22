@@ -43,7 +43,7 @@ export async function mountPanel(view: HTMLElement, site: Site): Promise<App> {
         return [b];
       });
       out.hidden = !found.length;
-      out.replaceChildren(...(found.length ? [h("h2", null, "Roblox"), ...found, ...(ours ? [h("h2", null, "Roxtra")] : [])] : []));
+      out.replaceChildren(...(found.length ? [h("h2", null, "Roblox"), ...found, ...(ours ? [h("h2", null, "ROXTRA")] : [])] : []));
       if (had) (found.find((b) => b.dataset["route"] === had) ?? { focus: site.search.focus }).focus({ preventScroll: true });
       return found.length;
     }

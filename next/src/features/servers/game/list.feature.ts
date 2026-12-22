@@ -7,10 +7,11 @@ import { chip, collapse, disclosure, emptyState, reorder, skeleton } from "../..
 import { checkbox, textField } from "../../../ui/forms.shared";
 import { openPopover, select } from "../../../ui/float.shared";
 import { iClose, iRefresh, iServer } from "../../../ui/icons";
+import { ago } from "../../../core/format";
 import { ApiError, viewer } from "../../../core/net";
 import { CARD_CSS, LINE_CSS, line, plain, serverCard, type Card } from "./card";
 import { heads } from "./heads";
-import { agoText, filterServers, friendLabel, isFull, joinUrl, mergeServers, sortServers, type Srv } from "./model.shared";
+import { filterServers, friendLabel, isFull, joinUrl, mergeServers, sortServers, type Srv } from "./model.shared";
 import { STALE_MS, type Kind } from "./plan";
 import { filterCount, filtersOf, PREFS_KEY, readPrefs, SORTS } from "./prefs";
 import { normalizeRecent, openRecent, recentRows, removeRecent, type RecentState } from "./recent.model";
@@ -133,9 +134,9 @@ export const start: Start = async (ctx) => {
       void reorder(recentList, () => {
         const old = new Map([...recentList.children].map((e) => [(e as HTMLElement).dataset["key"], e]));
         recentList.replaceChildren(...rows.map((r) => {
-          const k = JSON.stringify([r.id, r.live, agoText(now, r.t)]), same = old.get(k);
+          const k = JSON.stringify([r.id, r.live, ago(r.t, now)]), same = old.get(k);
           if (same && !same.hasAttribute("data-rx-leaving")) return same;
-          const el = line({ id: r.id, title: `Joined ${agoText(now, r.t)}`, sub: r.live ? `${r.live.playing} of ${r.live.max} players` : "Not in the loaded servers", end: [r.live ? joinButton(r.id, "Rejoin") : null, iconButton({ icon: iClose, label: "Forget this server", size: "s", onPress: () => forget(r.id) }).el] });
+          const el = line({ id: r.id, title: `Joined ${ago(r.t, now)}`, sub: r.live ? `${r.live.playing} of ${r.live.max} players` : "Not in the loaded servers", end: [r.live ? joinButton(r.id, "Rejoin") : null, iconButton({ icon: iClose, label: "Forget this server", size: "s", onPress: () => forget(r.id) }).el] });
           el.dataset["key"] = k;
           return el;
         }));

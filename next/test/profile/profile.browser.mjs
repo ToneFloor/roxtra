@@ -109,7 +109,7 @@ await run("profile", NEIGHBOURS, async (b, check) => {
   const keys = await now();
   check("sections in their fixed order", keys.join() === "joined,online,mutual,age,together,creator,note,verified", keys);
   check("mutual friends as text", (await row("mutual").innerText()).includes("Amy <i>A</i>") && (await row("mutual").innerText()).includes("bo"));
-  check("creator line", /200 playing now · 1\.2M visits · 2 experiences · owns 1 community \(1\.2K members\)/.test(await row("creator").innerText()), await row("creator").innerText());
+  check("creator line", /200 playing now · 1\.2M visits · 2 games · owns 1 community \(1\.2K members\)/.test(await row("creator").innerText()), await row("creator").innerText());
   check("the other account's note is nowhere", !(await page.locator("body").innerText()).includes("other account's note"));
 
   // the note

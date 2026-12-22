@@ -8,7 +8,8 @@ import { list } from "../../ui/list.shared";
 import { openDialog } from "../../ui/window.shared";
 import { parseGoing, type GameEvent } from "./logic/events";
 import { PIC, pic } from "./pic";
-import { date, whole } from "./words";
+import { date } from "../../core/format";
+import { whole } from "./words";
 
 const CSS = `.k-cd{height:100%;padding:0;overflow:hidden}${PIC}.pic{width:100%;height:148px;aspect-ratio:auto;border-radius:0}.in{display:flex;flex-direction:column;height:132px;padding:12px}
 .in :is(b,p,.when){overflow:hidden;text-overflow:ellipsis}.in :is(b,.when){white-space:nowrap}.in p{display:-webkit-box;margin:4px 0 0!important;-webkit-line-clamp:2;-webkit-box-orient:vertical}.went{min-height:16px;margin-top:auto}`;

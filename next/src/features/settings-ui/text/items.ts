@@ -34,7 +34,7 @@ export default {
   "item.placeVersions": { title: "Old versions of your places", short: "A Download button on every row of a place’s version history on the Creator Hub." },
   "item.animPreview": { title: "Play Animated Images", short: "Play the image on its Creator Store page, where Roblox shows a blank picture." },
   "item.offSalePage": { title: "Assets the Creator Store can’t find", short: "Show the name, creator, dates and picture of an off-sale asset on the “couldn’t find the page” page." },
-  "item.storeFavorite": { title: "Favourite in the Creator Store", short: "A Favourite button with the count, next to Download. It asks first.", does: "Adds or removes a favourite" },
+  "item.storeFavorite": { title: "Favorite in the Creator Store", short: "A Favorite button with the count, next to Download. It asks first.", does: "Adds or removes a favorite" },
   "inventory.panel": { title: "Inventory and favorites grid", short: "Add a button that opens ROXTRA’s grid on Inventory and Favorites pages." },
   "inventory.archive": { title: "Hide items in the grid", short: "Move items out of the ROXTRA grid without deleting them from your Roblox inventory." },
   "inventory.unfavorite": { title: "Remove favorites from the grid", short: "Add an Unfavorite button to each item in the Favorites grid.", does: "Removes favorites" },

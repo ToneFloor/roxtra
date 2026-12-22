@@ -45,8 +45,8 @@ function readAssets(xs: unknown): WAsset[] {
 /** Every part or an error: never half a set. Missing altogether is `null`. */
 function readColors(x: unknown): Colors | null {
   if (x === undefined || x === null) return null;
-  if (!isObj(x)) return bad("body colours");
-  return Object.fromEntries(COLOR_KEYS.map((k) => [k, normHex(x[k]) ?? bad("body colours")])) as Colors;
+  if (!isObj(x)) return bad("body colors");
+  return Object.fromEntries(COLOR_KEYS.map((k) => [k, normHex(x[k]) ?? bad("body colors")])) as Colors;
 }
 function readScales(x: unknown): Scales | null {
   if (x === undefined || x === null) return null;
@@ -58,7 +58,7 @@ const readType = (v: unknown): AvatarType => normType(v) ?? bad("avatar type");
 /** GET avatar.roblox.com/v2/avatar/avatar and v2/avatar/users/{id}/avatar. Always a whole avatar. */
 export function readAvatar(raw: unknown): Look {
   if (!isObj(raw)) return bad("avatar");
-  return { type: readType(raw.playerAvatarType), assets: readAssets(raw.assets), colors: readColors(raw.bodyColor3s) ?? bad("body colours"), scales: readScales(raw.scales) ?? bad("body scales") };
+  return { type: readType(raw.playerAvatarType), assets: readAssets(raw.assets), colors: readColors(raw.bodyColor3s) ?? bad("body colors"), scales: readScales(raw.scales) ?? bad("body scales") };
 }
 /** GET avatar.roblox.com/v3/outfits/{id}/details (the field is `scale`, singular). An old outfit may leave colours or scales out. */
 export function readOutfitLook(raw: unknown): Look {

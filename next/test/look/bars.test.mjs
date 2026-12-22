@@ -1,8 +1,9 @@
 // Ported from test/unit/bars.test.mjs, assertions unchanged. Its Home helpers (homePlus.ts) belong to home-friends.
 // "Hide Roblox Plus" moved from the sidebar's CSS to the look sheet, so `plus` reads that one.
 import assert from "node:assert/strict";
-import { load } from "../kit.mjs";
-const b = await load("", { code: `export * from "./features/look/nav/sidebar"; export * from "./features/look/nav/facts"; export * from "./features/look/lists/lists"; export * from "./features/look/appearance"; export { default as OPTIONS } from "./features/look/settings"; export { defaultOf } from "./core/settings/store";` });
+import { fakeChrome, load } from "../kit.mjs";
+const b = await load("", { code: `export * from "./features/look/nav/sidebar"; export * from "./features/look/nav/facts"; export * from "./features/look/lists/lists"; export * from "./features/look/appearance"; export { default as OPTIONS } from "./features/look/settings"; export { defaultOf, settingsReady } from "./core/settings/store";` });
+fakeChrome(); await b.settingsReady(); // the dates follow the "Date format" setting
 /** ctx.get with defaults, and `patch` on top. */
 const get = (patch = {}) => (id) => id in patch ? patch[id] : b.defaultOf(id);
 
@@ -62,9 +63,9 @@ assert.deepEqual(b.voiceBan({ isBanned: true, bannedUntil: null }, now), { endsA
 assert.equal(b.voiceBan({ isBanned: true, bannedUntil: (now - 1000) / 1000 }, now), null, "ended: nothing shown");
 const ban = b.voiceBan({ isBanned: true, bannedUntil: "2026-12-25T10:00:00Z" }, now);
 assert.equal(ban.endsAt, Date.UTC(2026, 11, 25, 10));
-assert.match(b.voiceBanText(ban, now, "en-US"), /^Voice banned until Dec 2[45]$/);
-assert.match(b.voiceBanText({ endsAt: Date.UTC(2027, 2, 3, 12) }, now, "en-US"), /2027/, "another year: year shown");
-assert.equal(b.voiceBanText({ endsAt: null }, now), "Voice banned");
+assert.match(b.voiceBanText(ban, "en-US"), /^Voice banned until Dec 2[45], 2026$/);
+assert.match(b.voiceBanText({ endsAt: Date.UTC(2027, 2, 3, 12) }, "en-US"), /2027/);
+assert.equal(b.voiceBanText({ endsAt: null }), "Voice banned");
 assert.match(b.voiceBanTitle({ endsAt: null }), /has not said/);
 
 // ── age group ──

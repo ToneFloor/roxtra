@@ -26,8 +26,8 @@ test("ten changes at once from two tabs: all ten are stored", async () => {
 test("signed out: nothing is written, not under any key", async () => {
   const { data, log } = start(), [a] = await two();
   net.me = null;
-  await assert.rejects(a.changeHidden({ type: "hide", universeId: 1 }), /Sign in/);
-  await assert.rejects(a.changeLists({ type: "create", name: "x" }), /Sign in/);
+  await assert.rejects(a.changeHidden({ type: "hide", universeId: 1 }), /Log in/);
+  await assert.rejects(a.changeLists({ type: "create", name: "x" }), /Log in/);
   assert.deepEqual(await a.hiddenList(), { version: 1, items: {}, keywords: [], creators: [] });
   assert.equal((await a.playlists()).lists.length, 1);
   assert.deepEqual([log.sets, Object.keys(data).length], [0, 3]);

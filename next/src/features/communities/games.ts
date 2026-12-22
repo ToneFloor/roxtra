@@ -25,7 +25,7 @@ export function merge(list: readonly Listed[], details: readonly unknown[], vote
   const det = byId(details), vot = byId(votes), ico = byId(icons, "targetId"), seen = new Set<number>();
   return list.filter((l) => !seen.has(l.id) && !!seen.add(l.id)).map((l) => {
     const d = det.get(l.id) ?? {}, v = vot.get(l.id) ?? {}, i = ico.get(l.id) ?? {};
-    return { universeId: l.id, placeId: id(d["rootPlaceId"]) || l.placeId, name: str(d["name"]) || l.name || `Experience ${l.id}`,
+    return { universeId: l.id, placeId: id(d["rootPlaceId"]) || l.placeId, name: str(d["name"]) || l.name || `Game ${l.id}`,
       playing: count(d["playing"]), visits: count(d["visits"]) ?? l.visits, favorites: count(d["favoritedCount"]) ?? favorites.get(l.id) ?? null,
       up: count(v["upVotes"]), down: count(v["downVotes"]), created: time(d["created"]) ?? l.created, updated: time(d["updated"]) ?? l.updated, active: l.active,
       icon: i["state"] === "Completed" ? image(i["imageUrl"]) : null };
@@ -60,7 +60,7 @@ export function sortGames<G extends Counts & Pick<Game, "universeId" | "name" | 
 
 export const hubUrl = (universeId: number): string => `https://create.roblox.com/dashboard/creations/experiences/${universeId}/overview`;
 export const gameUrl = (placeId: number | null): string => (placeId ? `https://www.roblox.com/games/${placeId}/-` : "");
-export const CSV_HEAD = ["Universe ID", "Place ID", "Name", "Playing", "Visits", "Favourites", "Likes", "Dislikes", "Like ratio", "Created", "Updated", "Creator Hub"] as const;
+export const CSV_HEAD = ["Universe ID", "Place ID", "Name", "Playing", "Visits", "Favorites", "Likes", "Dislikes", "Like ratio", "Created", "Updated", "Creator Hub"] as const;
 const iso = (ms: number | null) => (ms == null ? "" : new Date(ms).toISOString());
 /** Unknown is an empty cell. */
 export const gamesCsv = (games: readonly Game[]): string => csv(CSV_HEAD, games.map((g) => {

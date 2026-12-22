@@ -30,7 +30,7 @@ export async function show(ctx: Ctx): Promise<void> {
   if (ctx.signal.aborted) return;
   const price = priceInfo(it, rap), el = factsCard({
     id: "rx-hidden", name: it.name, note: "Roblox no longer shows this item in the marketplace. This is what its public records still say.", picture: thumb.url,
-    facts: [["Creator", maker(it.creator) ?? "unknown"], ["Type", it.type + (it.limited ? " (Limited)" : "")], ["Created", date(it.created)], ["Updated", date(it.updated)], [price.label, price.value], ["Item id", String(it.id)]],
+    facts: [["Creator", maker(it.creator) ?? "unknown"], ["Type", it.type + (it.limited ? " (Limited)" : "")], ["Created", date(it.created)], ["Updated", date(it.updated)], [price.label, price.value], ["Item ID", String(it.id)]],
     more: [thumb.note, it.description.slice(0, 400)],
   });
   const at = () => { const e = document.querySelector(ERROR); return e?.closest(".request-error-page-content") ?? e; };

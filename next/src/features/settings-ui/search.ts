@@ -4,8 +4,10 @@ import type { SettingDef } from "../../core/settings/types";
 /** Lower case, and everything that is not a letter or a digit becomes one space. */
 export const norm = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 export const tokens = (q: string): string[] => { const n = norm(q); return n ? n.split(" ") : []; };
+/** The words we show, and what people may type for them. */
+const OLD_WORDS: readonly (readonly [RegExp, string])[] = [[/ games?\b/, " experiences"], [/ communit/, " groups"], [/ colors?\b/, " colours"], [/ favorite/, " favourites"], [/ gray/, " grey"], [/ log(ged)? (in|out)\b/, " sign signed"]];
 /** Text to search in. The space in front lets a match begin at the first word. */
-export const hay = (...parts: (string | undefined)[]): string => ` ${norm(parts.join(" "))}`;
+export const hay = (...parts: (string | undefined)[]): string => { const t = ` ${norm(parts.join(" "))}`; return t + OLD_WORDS.filter(([now]) => now.test(t)).map(([, old]) => old).join(""); };
 export const haystack = (o: Partial<Pick<SettingDef, "label" | "desc" | "keywords" | "group" | "page" | "choices">>): string =>
   hay(o.label, o.desc, o.keywords, o.group, o.page, o.choices?.map((c) => c.label).join(" "));
 /** An empty search finds everything. */

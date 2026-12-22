@@ -4,7 +4,7 @@ import { h, type Feature, type Start } from "../../../core";
 import { iDown } from "../../../ui/icons";
 import { CONTENT, COUNTS, icon, pill, real } from "../page.shared";
 
-const TOOLS = [["profile.avatar3d", "3D avatar", "avatar3d"], ["profile.avatarDownload", "Save avatar picture", "savePicture"], ["profile.passes", "Passes for sale", "passes"], ["profile.hiddenGames", "Hidden experiences", "hidden"]] as const;
+const TOOLS = [["profile.avatar3d", "3D avatar", "avatar3d"], ["profile.avatarDownload", "Save avatar picture", "savePicture"], ["profile.passes", "Passes for sale", "passes"], ["profile.hiddenGames", "Hidden games", "hidden"]] as const;
 // profile.links. The pages have "page" in their name: the profile may show our own Inventory and Roblox's Favorites too
 const LINKS = [["Rolimons", "rolimons"], ["Inventory page", "inventory"], ["Favorites page", "favorites"], ["Copy ID", "copyId"]] as const;
 const IDS = [...TOOLS.map(([id]) => id), "profile.links"] as const;

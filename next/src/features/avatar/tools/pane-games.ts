@@ -41,10 +41,10 @@ export const pane: Pane = (ctx, d) => {
   async function load(more: boolean): Promise<void> {
     try { await own.load(more); draw(); } catch (e) { if (!ctx.signal.aborted) foot.replaceChildren(failed("Your outfits could not be loaded.", e, () => { void load(more); })); }
   }
-  const link = textField({ label: "Game link or place id", maxLength: 300, onInput: () => link.set({ error: null }), onSubmit: () => add() });
+  const link = textField({ label: "Game link or place ID", maxLength: 300, onInput: () => link.set({ error: null }), onSubmit: () => add() });
   const add = () => {
     const id = parsePlaceId(link.input.value);
-    if (!id) { link.set({ error: "That is not a Roblox game link or place id." }); return; }
+    if (!id) { link.set({ error: "That is not a Roblox game link or place ID." }); return; }
     if (games?.[String(id)]) { link.set({ error: "This game is already in the list." }); return; }
     fresh = id; link.set({ value: "" }); draw();
   };

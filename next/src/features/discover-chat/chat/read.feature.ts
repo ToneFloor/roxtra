@@ -20,7 +20,7 @@ export const start: Start = (ctx) => {
   async function press(): Promise<void> {
     if (run) { run.abort(); return; }
     const me = viewer(); // the account whose chat is on screen: every request to change something names it
-    if (!me) { rest("Sign in first"); return; }
+    if (!me) { rest("Log in first"); return; }
     const mine = run = new AbortController(), life = { signal: AbortSignal.any([ctx.signal, mine.signal]) }, STOP = "Press to stop";
     show("Looking...", STOP);
     try {

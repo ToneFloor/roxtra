@@ -48,5 +48,5 @@ export function totalsByItem(list: readonly Tx[]): (Bucket & { name: string })[]
   return group(list, key).map((b) => ({ ...b, name: names.get(b.key) ?? "" })).sort((a, b) => b.spent - a.spent || b.earned - a.earned || a.name.localeCompare(b.name));
 }
 
-export const CSV_HEADER = ["Date (UTC)", "Type", "Subtype", "Name", "Item ID", "Item type", "Counterparty", "Place", "Robux", "Currency", "Pending", "Id"];
+export const CSV_HEADER = ["Date (UTC)", "Type", "Subtype", "Name", "Item ID", "Item type", "Counterparty", "Place", "Robux", "Currency", "Pending", "ID"];
 export const toCsv = (list: readonly Tx[]): string => csv([CSV_HEADER, ...list.map((t) => [new Date(t.at).toISOString(), t.type, t.subtype, t.name, t.itemId, t.itemType, t.counterparty, t.place, t.amount, t.currency, t.pending, t.key])]);

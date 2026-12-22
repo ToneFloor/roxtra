@@ -1,5 +1,6 @@
 // Readers for what the About dialog and the community tiles show. Same rules as parse.shared.ts.
 // ID check, roles and creator stats are adapted from RoValra (GPL-3.0) src/content/features/profile, https://github.com/NotValra/RoValra. Modified for Roxtra.
+import { ago } from "../../core/format";
 import { flag, id, obj, rows, text } from "./parse.shared";
 
 export function parseVerified(v: unknown, uid: number): boolean | null {
@@ -39,17 +40,10 @@ export function compact(n: number): string {
   while (unit < 3 && Math.round(v * (unit ? 10 : 1)) / (unit ? 10 : 1) >= 1000) { v /= 1000; unit++; }
   return unit ? `${Math.round(v * 10) / 10}${"KMB"[unit - 1]}` : String(Math.round(v));
 }
-/** "5m ago"; "" when Roblox does not say (it sends the year 1). */
-export function ago(iso: unknown, now: number): string {
-  const t = typeof iso === "string" ? Date.parse(iso) : NaN;
-  if (!(t > Date.UTC(2006, 0))) return "";
-  const s = Math.max(0, Math.floor((now - t) / 1000)), m = Math.floor(s / 60), hr = Math.floor(m / 60), d = Math.floor(hr / 24);
-  return s < 60 ? "just now" : m < 60 ? `${m}m ago` : hr < 24 ? `${hr}h ago` : d < 14 ? `${d}d ago` : d < 60 ? `${Math.floor(d / 7)}w ago` : d < 365 ? `${Math.floor(d / 30)}mo ago` : `${Math.floor(d / 365)}y ago`;
-}
 /** "Last online" as Roblox tells it, "" when it does not. */
 export function parseOnline(v: unknown, uid: number, now: number): string {
   const p = rows(v, "userPresences").find((r) => Number(r["userId"]) === uid), kind = p?.["userPresenceType"], where = text(p?.["lastLocation"], 80);
-  if (kind === 0) return ago(p?.["lastOnline"], now);
+  if (kind === 0) { const at = Date.parse(String(p?.["lastOnline"])); return at > Date.UTC(2006, 0) ? ago(at, now) : ""; } // it sends the year 1 for "unknown"
   return kind === 1 ? "Online now" : kind === 2 ? `Online now · ${where ? `Playing ${where}` : "In a game"}` : kind === 3 ? `Online now · ${where ? `In Studio: ${where}` : "In Studio"}` : "";
 }
 

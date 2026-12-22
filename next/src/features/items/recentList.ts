@@ -3,9 +3,10 @@ import { h, report, type Ctx } from "../../core";
 import { button, iconButton, mask, type Child } from "../../ui";
 import { disclosure, emptyState, reorder, skeleton, swap } from "../../ui/flow.shared";
 import { iClose } from "../../ui/icons";
+import { ago } from "../../core/format";
 import { thumb } from "../../core/lookups";
 import { asker } from "./ask";
-import { agoText, currentPrice, itemHref, itemKey, manyItems, robux, type ItemDetails } from "./parse.shared";
+import { currentPrice, itemHref, itemKey, manyItems, robux, type ItemDetails } from "./parse.shared";
 import { changeRecent, clearUntil, priceChange, readRecent, type Recent } from "./recent";
 
 export const RECENT_CSS = `
@@ -58,7 +59,7 @@ export function recentList(ctx: Ctx, me: number, ready: Promise<unknown>, saved?
     return h("li", null, pic, h("div", { class: "txt" }, h("a", { href: itemHref(e, e.name), title: e.name }, e.name), line),
       iconButton({ icon: iClose, label: `Remove ${e.name} from the list`, size: "s", onPress: () => void change({ do: "remove", item: e }) }).el);
   };
-  const prices = () => { for (const e of shown) { const l = lines.get(itemKey(e)); if (l) l.textContent = [priceWords(e, now.get(itemKey(e)), ctx.get("items.recentChanges")), agoText(new Date(e.at).toISOString())].filter(Boolean).join(" · "); } };
+  const prices = () => { for (const e of shown) { const l = lines.get(itemKey(e)); if (l) l.textContent = [priceWords(e, now.get(itemKey(e)), ctx.get("items.recentChanges")), ago(e.at)].filter(Boolean).join(" · "); } };
   ctx.watch(["items.recentChanges"], prices);
 
   /** Reads the list and shows it. false: it could not be read. */

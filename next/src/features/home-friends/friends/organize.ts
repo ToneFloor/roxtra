@@ -9,7 +9,7 @@ import { CAT_PALETTE, cleanTitle, EMPTY_CATS, isBest, MAX_CATS, TITLE_MAX, title
 import { changeCategory, newCategory, onSaved, readCats, readPins, removeCategory, saveTitle, setBest, setInCategory, setPin, whyNot } from "../data/store.shared";
 import { tip } from "../data/tip";
 
-const COLOURS = ["Grey", "Blue", "Teal", "Green", "Olive", "Orange", "Rust", "Rose", "Purple", "Indigo"]; // CAT_PALETTE, same order
+const COLOURS = ["Gray", "Blue", "Teal", "Green", "Olive", "Orange", "Rust", "Rose", "Purple", "Indigo"]; // CAT_PALETTE, same order
 const BACK = "M15 6l-6 6 6 6";
 // The box may open from Roblox's own elements, in a root of the kit's making. Our few rules travel with it.
 const CSS = `.fc{width:256px}.fc .col{display:grid;grid-template-columns:minmax(0,1fr);gap:4px}.fc h3{margin:0 0 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -94,9 +94,9 @@ export function openOrganize(ctx: Pick<Ctx, "undo" | "get">, anchor: HTMLElement
     const rows = h("div", { class: "col" }), err = h("p", { class: "err small", role: "status" }), say = (e: unknown) => { err.textContent = whyNot(e); }, drawn = new Map<string, HTMLElement>();
     const row = (d: Category): HTMLElement => {
       const colour = h("div", { hidden: true, id: uid() });
-      const sw = h("button", { type: "button", class: "sw", "aria-label": `Colour of ${d.name}`, "aria-expanded": "false", "aria-controls": colour.id, style: `--c:${d.color}` });
+      const sw = h("button", { type: "button", class: "sw", "aria-label": `Color of ${d.name}`, "aria-expanded": "false", "aria-controls": colour.id, style: `--c:${d.color}` });
       const fold = (on: boolean) => { attr(sw, "aria-expanded", String(on)); void collapse(colour, on); };
-      colour.append(palette(`Colour of ${d.name}`, d.color, (c) => { changeCategory(me, d.id, { color: c }).then(() => { sw.style.setProperty("--c", c); fold(false); sw.focus(); }, say); }));
+      colour.append(palette(`Color of ${d.name}`, d.color, (c) => { changeCategory(me, d.id, { color: c }).then(() => { sw.style.setProperty("--c", c); fold(false); sw.focus(); }, say); }));
       sw.addEventListener("click", (e) => { if (real(e)) fold(sw.getAttribute("aria-expanded") !== "true"); });
       let saved = d.name;
       const rename = () => {
@@ -122,7 +122,7 @@ export function openOrganize(ctx: Pick<Ctx, "undo" | "get">, anchor: HTMLElement
     let colour: string = CAT_PALETTE[0];
     const text = textField({ label: "New category", hideLabel: true, placeholder: "New category", maxLength: 24, onSubmit: () => make() });
     const free = () => CAT_PALETTE.find((c) => !cats.defs.some((d) => d.color === c)) ?? CAT_PALETTE[0], pick = h("div");
-    const offer = () => { colour = free(); pick.replaceChildren(palette("Colour of the new category", colour, (c) => { colour = c; })); };
+    const offer = () => { colour = free(); pick.replaceChildren(palette("Color of the new category", colour, (c) => { colour = c; })); };
     const make = () => {
       err.textContent = "";
       add.set({ busy: true });

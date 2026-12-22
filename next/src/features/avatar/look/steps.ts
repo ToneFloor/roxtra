@@ -27,7 +27,7 @@ export function wearingPayload(assets: readonly WAsset[]): { assets: Record<stri
 }
 const pickAll = <K extends string, V>(keys: readonly K[], from: Record<K, V>) => Object.fromEntries(keys.map((k) => [k, from[k]]));
 export const wearStep = (assets: readonly WAsset[], label = "Set worn items"): Step => ({ label, method: "POST", url: `${AV}/v2/avatar/set-wearing-assets`, body: wearingPayload(assets) });
-export const colorsStep = (c: Colors): Step => ({ label: "Set body colours", method: "POST", url: `${AV}/v2/avatar/set-body-colors`, body: pickAll(COLOR_KEYS, c) });
+export const colorsStep = (c: Colors): Step => ({ label: "Set body colors", method: "POST", url: `${AV}/v2/avatar/set-body-colors`, body: pickAll(COLOR_KEYS, c) });
 export const scalesStep = (s: Scales): Step => ({ label: "Set body scales", method: "POST", url: `${AV}/v1/avatar/set-scales`, body: pickAll(SCALE_KEYS, s) });
 export const typeStep = (t: AvatarType): Step => ({ label: `Switch to ${t}`, method: "POST", url: `${AV}/v1/avatar/set-player-avatar-type`, body: { playerAvatarType: typeCode(t) } });
 export const layerOrderStep = (assets: readonly WAsset[]): Step => wearStep(applyLayerMeta(assets), `Set layer order (${layerSequence(assets).length} layered)`);

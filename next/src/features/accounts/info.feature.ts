@@ -38,7 +38,7 @@ export const start: Start = async (ctx) => {
       if (o.state === "done") {
         pick.set({ value: now = to });
         for (const [light, dark] of [["light-theme", "dark-theme"], ["color-mode-light", "color-mode-dark"]] as const) document.body.classList.replace(to === "Dark" ? light : dark, to === "Dark" ? dark : light);
-      } else toast({ kind: "bad", text: o.state === "unknown" ? "This may have worked, Roblox did not answer. Reload the page to see." : o.why === "account" ? "Another account is signed in now. Nothing was changed." : "Roblox did not accept the change. Nothing was changed." });
+      } else toast({ kind: "bad", text: o.state === "unknown" ? "This may have worked, Roblox did not answer. Reload the page to see." : o.why === "account" ? "Another account is logged in now. Nothing was changed." : "Roblox did not accept the change. Nothing was changed." });
     };
     return row("Theme", `Saved on your Roblox account, for every device.${pack && ` Your theme pack or look keeps this browser ${pack}.`}`, pick.el);
   };
