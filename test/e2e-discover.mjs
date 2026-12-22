@@ -74,21 +74,23 @@ try {
       if (/virtual-events/.test(u)) calls.events++; });
     await go(a, "https://www.roblox.com/discover");
     const bar = a.locator("[data-rx-tools]"), K = kit(a), CARD = "li.game-card", sort = bar.getByRole("button", { name: /^Sort/ });
-    const pick = (name) => K.choose(sort, name, "menuitemcheckbox");
+    const pick = async (name) => { const it = a.getByRole("option", { name, exact: true }); await whole(sort); await sort.click(); await whole(it); await it.click(); await a.getByRole("option").first().waitFor({ state: "detached" }); };
     // a live page: when it doesn't work, say whether Roblox's part or ours is missing
     await a.waitForSelector(CARD, { timeout: 40000 }).then(() => shows(a, sort)).catch(async (e) => { throw new Error(`${e.message}\nThe page: ${JSON.stringify(await a.evaluate(() => {
       const n = (s) => document.querySelectorAll(s).length, first = document.querySelector('li.game-card,div[id="collection-carousel-item"]')?.getBoundingClientRect();
       return { url: location.href, title: document.title, covered: document.hidden, header: n(".games-list-header"), cards: n("li.game-card"), signedInCards: n('div[id="collection-carousel-item"]'), first: first && [first.x, first.y, first.width, first.height].map(Math.round), slots: [...document.querySelectorAll("[data-rx-slot]")].map((x) => x.getAttribute("data-rx-slot")), row: n("[data-rx-tools]"), buttons: [...document.querySelector("[data-rx-tools]")?.shadowRoot?.querySelectorAll("button") ?? []].map((x) => `${x.textContent}${x.hidden ? " (off)" : ""}`), hiddenBy: document.querySelector("[data-rx-tools]")?.closest("[aria-hidden=true],[inert]")?.id ?? null, windows: [...document.querySelectorAll("[role=dialog],.foundation-web-dialog-overlay")].map((x) => x.textContent.slice(0, 80)) };
     }))}`); });
     check("/discover (logged out) lands on /charts and the bar mounts", /\/charts\?/.test(a.url()), a.url());
-    check("bar sits right after the Charts header", await a.evaluate(() => !!document.querySelector(".games-list-header")?.nextElementSibling?.hasAttribute("data-rx-tools")));
-    const filter = a.getByRole("dialog", { name: "Filter these experiences" }), least = filter.getByRole("textbox", { name: "Players, at least" }), find = filter.getByRole("searchbox", { name: "Name" });
+    // one line with Roblox's own filters, behind them (DESIGN: our tools stand in Roblox's row)
+    const [row, own] = await a.evaluate(() => { const b = document.querySelector("[data-rx-tools]"), p = b.parentElement, pill = [...p.children].find((e) => e !== b && !e.matches("[data-rx-slot]") && e.getBoundingClientRect().width); return [p.matches(".games-page-container .filter-items-container") && p.lastElementChild === b, !!pill && pill.getBoundingClientRect().left < b.getBoundingClientRect().left]; });
+    check("bar is the last thing in Roblox's own row of filters", row && own, `${row} ${own}`);
+    const filter = a.getByRole("dialog", { name: "Filter these games" }), least = filter.getByRole("textbox", { name: "Players, at least" }), find = filter.getByRole("searchbox", { name: "Name" });
     await step("the bar", async () => {
       const btns = await bar.getByRole("button").allTextContents();
-      await sort.click(); await whole(a.getByRole("menuitemcheckbox").first()); const sorts = await a.getByRole("menuitemcheckbox").allTextContents(); await K.close(a.getByRole("menu"));
+      await sort.click(); await whole(a.getByRole("option").first()); const sorts = await a.getByRole("option").allTextContents(); await K.close(a.getByRole("option").first());
       await bar.getByRole("button", { name: /^Filter/ }).click(); await least.waitFor();
       const fields = [await find.count(), await least.count(), await filter.getByRole("textbox", { name: "Rating, at least (%)" }).count()]; await K.close(filter);
-      check("bar has playlists, sort, direction, filters, hidden, and no Surprise me button (roulette was cut)", !btns.some((t) => /surprise/i.test(t)) && ["Playlists", "Sort", "Filter", "Hidden"].every((n) => btns.some((t) => t.startsWith(n))) && ["Players", "Rating", "Name", "High to low", "Low to high"].every((n) => sorts.includes(n)) && fields.join() === "1,1,1", [btns, sorts, fields].join(" / "));
+      check("bar has playlists, sort, direction, filters, hidden, and no Surprise me button (roulette was cut)", !btns.some((t) => /surprise/i.test(t)) && ["Playlists", "Roblox order", "Filter", "Hidden"].every((n) => btns.some((t) => t.includes(n))) && ["Roblox order", "Most players", "Fewest players", "Highest rating", "Lowest rating", "Name: A to Z", "Name: Z to A"].every((n) => sorts.includes(n)) && fields.join() === "1,1,1", [btns, sorts, fields].join(" / "));
     });
     await step("votes", async () => {
       await a.waitForTimeout(2500);
@@ -114,19 +116,19 @@ try {
     const orig = await firstList();
     let L;
     await step("sort", async () => {
-      await pick("Players");
+      await pick("Most players");
       L = await firstList();
       let pl = L.map((x) => parseCount(x.players));
       check("sort by players, high to low", pl.length > 5 && pl.every((v, i) => i === 0 || (pl[i - 1] ?? 0) >= (v ?? 0)), pl.slice(0, 8).join(","));
       check("sorting changed the order but not the set of cards", L.map((x) => x.u).sort().join() === orig.map((x) => x.u).sort().join() && L.map((x) => x.u).join() !== orig.map((x) => x.u).join());
-      await pick("Low to high");
+      await pick("Fewest players");
       L = await firstList(); pl = L.map((x) => parseCount(x.players));
-      check("direction toggle: low to high", pl.every((v, i) => i === 0 || (pl[i - 1] ?? 0) <= (v ?? 0)), pl.slice(0, 8).join(","));
-      await pick("Rating"); // a new sort starts high to low
+      check("sort by players, low to high", pl.every((v, i) => i === 0 || (pl[i - 1] ?? 0) <= (v ?? 0)), pl.slice(0, 8).join(","));
+      await pick("Highest rating");
       await a.waitForTimeout(500);
       L = await firstList(); const rt = L.map((x) => parseInt(x.rating));
       check("sort by rating, high to low", rt.every((v, i) => i === 0 || rt[i - 1] >= v), rt.slice(0, 10).join(","));
-      await pick("Name"); // names start with A
+      await pick("Name: A to Z");
       L = await firstList();
       check("sort by name, A to Z", L.every((x, i) => i === 0 || L[i - 1].name.localeCompare(x.name, undefined, { sensitivity: "base" }) <= 0), L.slice(0, 4).map((x) => x.name).join(" | "));
       await pick("Roblox order");
@@ -165,7 +167,7 @@ try {
     const shownCopies = (u) => copies(u).evaluateAll((l) => l.filter((x) => getComputedStyle(x).display !== "none").length);
     const goes = (u) => until("every copy is gone", async () => (await copies(u).count()) > 0 && (await shownCopies(u)) === 0).then(() => true, () => false);
     const comes = (u) => until("every copy is back", async () => (await shownCopies(u)) === (await copies(u).count())).then(() => true, () => false);
-    const first = a.locator(CARD).first(), hiddenList = a.getByRole("dialog", { name: "Hidden experiences" });
+    const first = a.locator(CARD).first(), hiddenList = a.getByRole("dialog", { name: "Hidden games" });
     const hid = await idOf(first);
     /** A step that stopped half-way must not leave a window or a filter in the way of the next ones. */
     const fresh = async () => { if (await a.locator("dialog[open]").count() || !(await bar.getByRole("button", { name: "Filter", exact: true }).count())) { await go(a, a.url()); await shows(a, sort); } };

@@ -193,7 +193,7 @@ try {
     await $('li[id="77"]').evaluate(el => el.id = "78");
     finish();
     await $('li[id="78"] .rx-pc').waitFor();
-    check("recycled ID ignores the old response", await $('li[id="78"] .rx-pc').textContent() === "78 playing");
+    check("recycled ID ignores the old response", await $('li[id="78"] .rx-pc').textContent() === "78" && await $('li[id="78"] .rx-pc').getAttribute("title") === "78 playing now");
     await $('li[id="78"] .wide-game-tile-metadata').evaluate(el => el.prepend("80 playing"));
     await $('li[id="78"] .rx-pc').waitFor({ state: "detached" });
     await page.unroute(games);
@@ -251,7 +251,7 @@ try {
     await $("li").evaluate(li => li.id = "44");
     await page.waitForTimeout(900);
     check("reused friend updates", await $(".rx-hm-user").textContent() === "@friend102");
-    check("reused games update", (await $(".rx-pc").allTextContents()).join() === "33 playing,44 playing");
+    check("reused games update", (await $(".rx-pc").evaluateAll(l => l.map(e => `${e.textContent}|${e.title}`))).join() === "33|33 playing now,44|44 playing now");
     check("pin hit area at least 24px", (await $(".rx-pin").boundingBox()).width >= 24);
     await $(".rx-pin").evaluate(b => b.click());
     await page.waitForTimeout(200);

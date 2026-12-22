@@ -55,9 +55,9 @@ await closeWelcome(ctx); // before our tab: it may open in an empty one
 const a = await ctx.newPage(); a.on("pageerror", (e) => errs.push(e.message));
 const names = (sel) => a.$$eval(`${sel} #collection-carousel-item`, (els) => els.filter((e) => getComputedStyle(e).display !== "none").map((e) => ({ n: e.querySelector(".text-title-medium").textContent, x: e.getBoundingClientRect().x })).sort((p, q) => p.x - q.x).map((o) => o.n));
 /** The kit's windows and menus are found by role and name. Run it on a `--test` build: there the closed boxes are open. */
-const bar = a.locator("[data-rx-tools]"), tiles = (sel = "") => a.locator(`${sel} #collection-carousel-item`), menu = a.getByRole("menu");
+const bar = a.locator("[data-rx-tools]"), tiles = (sel = "") => a.locator(`${sel} #collection-carousel-item`);
 const tileOf = (row, u) => a.locator(`${row} #collection-carousel-item:has(a[href*="universeId=${u}"])`);
-const pick = async (...names) => { for (const name of names) { await bar.getByRole("button", { name: /^Sort/ }).click(); await menu.getByRole("menuitemcheckbox", { name, exact: true }).click(); await menu.waitFor({ state: "detached" }); } };
+const pick = async (name) => { const it = a.getByRole("option", { name, exact: true }); await bar.getByRole("button", { name: /^Sort/ }).click(); await whole(it); await it.click(); await a.getByRole("option").first().waitFor({ state: "detached" }); };
 const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
 /** Cards glide to their place: the order counts once they are there. */
 const order = async (n, sel, want) => { await until(n, async () => same(await names(sel), want)).catch(() => {}); const got = await names(sel); check(n, same(got, want), got.join()); };
@@ -98,16 +98,16 @@ try {
   await step("sort", async () => {
     // sort: only inside its own carousel; the block row cannot be re-ordered
     const row2Before = await names("#c2");
-    await pick("Players");
+    await pick("Most players");
     await order("flex row: sorted by players high to low (visual order)", "#c1", ["Gamma", "Delta", "Alpha", "Beta"]);
     check("block row (CSS order would do nothing): left alone", (await names("#c2")).join() === row2Before.join() && (await a.$$eval("#c2 #collection-carousel-item", (e) => e.every((x) => x.style.order === ""))), (await names("#c2")).join());
     check("status says one row cannot be re-ordered", /1 row can't be sorted/.test(await status()), await status());
     check("sorting stayed inside the carousel (same 4 tiles)", (await a.$$eval("#c1 #collection-carousel-item", (e) => e.length)) === 4);
-    await pick("Low to high");
+    await pick("Fewest players");
     await order("low to high", "#c1", ["Beta", "Alpha", "Delta", "Gamma"]);
-    await pick("Rating"); // a new sort starts high to low
+    await pick("Highest rating");
     await order("rating sort uses the exact votes (Gamma 99 > Alpha 95 > Delta 70 > Beta 60), not the labels", "#c1", ["Gamma", "Alpha", "Delta", "Beta"]);
-    await pick("Name"); // names start with A
+    await pick("Name: A to Z");
     await order("name A to Z", "#c1", ["Alpha", "Beta", "Delta", "Gamma"]);
     await pick("Roblox order");
     await order("default restores the order", "#c1", ["Alpha", "Beta", "Gamma", "Delta"]);
@@ -115,7 +115,7 @@ try {
   await step("filter", async () => {
     // filters (work in both rows, including the non-flex one)
     await bar.getByRole("button", { name: /^Filter/ }).click();
-    const filter = a.getByRole("dialog", { name: "Filter these experiences" }), least = filter.getByRole("textbox", { name: "Players, at least" }), rating = filter.getByRole("textbox", { name: "Rating, at least (%)" }), find = filter.getByRole("searchbox", { name: "Name" });
+    const filter = a.getByRole("dialog", { name: "Filter these games" }), least = filter.getByRole("textbox", { name: "Players, at least" }), rating = filter.getByRole("textbox", { name: "Rating, at least (%)" }), find = filter.getByRole("searchbox", { name: "Name" });
     await least.fill("10000");
     await order("min players 10000 filters both rows (players read from the footer text)", "#c1", ["Alpha", "Gamma", "Delta"]);
     await order("min players 10000: the second row too", "#c2", ["Delta", "Alpha"]);
@@ -130,7 +130,7 @@ try {
   });
   await step("later tile", async () => {
     // a tile that appears later is picked up and obeys an active sort
-    await pick("Players");
+    await pick("Most players");
     await a.evaluate((html) => { document.querySelector("#c1").insertAdjacentHTML("beforeend", html); }, tile(1005, 555, "Epsilon", "88%", "9M", 9));
     await until("sorted in", async () => (await names("#c1"))[0] === "Epsilon").catch(() => {});
     check("a later tile is found and sorted in (Epsilon 9M first)", (await names("#c1"))[0] === "Epsilon" && (await names("#c1")).length === 5, (await names("#c1")).join());

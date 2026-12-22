@@ -109,7 +109,7 @@ try {
   const found = await names(a);
   check("search is case-insensitive and keeps the match", found.length >= 1 && found.includes(first), found.join("|"));
   await search(a, "zzzzqqqq");
-  check("search with no match says so", (await cards(a)).length === 0 && await part(a, PASSES).getByText(/Nothing matches/).isVisible());
+  check("search with no match says so", (await cards(a)).length === 0 && await part(a, PASSES).getByText("No game passes match", { exact: true }).isVisible());
   await search(a, "");
   // pass links
   const href = (await cards(a))[0]?.href;

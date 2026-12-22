@@ -20,7 +20,7 @@ const off = { "profileExtras.enabled": false, "tags.profile": false, "profile.we
 
 const theme = (t) => `<!doctype html><title>p</title><meta name='user-data' data-userid='10'><body class='${t}-theme' style='font:16px sans-serif;margin:0;background:${t === "dark" ? "#121215" : "#fff"}'>
 <div style='max-width:970px;margin:0 auto'><div class='profile-header-overlay'><div style='height:80px;background:#456;color:#fff'>Header (stub)</div></div>
-<div class='profile-content'><div class='profile-currently-wearing' style='height:60px'>Currently wearing (stub)</div></div></div></body>`;
+<div class='profile-content'><div class='profile-currently-wearing' style='height:60px'>Currently wearing (stub)</div><div class='profile-carousel'><a id='badges' href='/users/42/inventory/#!/badges' style='display:inline-flex;height:28px'><h2 style='margin:0'>Badges</h2></a><div style='height:120px'>Badges (stub)</div></div></div></div></body>`;
 let pageTheme = "light";
 const b = (id, place, awarded = 100, rate = 0.3, enabled = true) => ({ id, name: "b" + id, displayName: "Badge " + id, enabled, iconImageId: 1, statistics: { awardedCount: awarded, winRatePercentage: rate }, awarder: { id: place, type: "Place" } });
 // player 42 owns: game A (place 10): 1,2,3 of 1..5 (5 has 1 winner); game B (place 20): 11 of 11..12; game C (place 30, many badges -> unknown)
@@ -33,9 +33,10 @@ await closeWelcome(ctx); // a covered tab draws one frame a second
 const step = inParts(check);
 try {
   const page = await ctx.newPage(); const errs = [];
-  const box = page.locator("#rx-gc"), summary = box.locator(".sums"), button = (name) => box.getByRole("button", { name, exact: true });
+  // since 2026-12 a window behind a button beside the Badges heading
+  const box = page.getByRole("dialog", { name: "Game completion", exact: true }), summary = box.locator(".sums"), button = (name) => box.getByRole("button", { name, exact: true }), door = page.getByRole("button", { name: "Game completion", exact: true });
   const rowsNow = () => box.locator("[role=listitem] .g").evaluateAll((l) => l.map((x) => [x.querySelector("b").textContent, x.querySelector(".small").textContent, x.querySelector(".num").textContent].join("|")));
-  const says = async () => (await summary.locator("div").evaluateAll((l) => l.map((x) => `${(x.querySelector(".sr") ?? x.querySelector("b")).textContent} ${x.querySelector(".muted").textContent}`))).join(", ");
+  const says = async () => (await summary.locator("> div:not(.again)").evaluateAll((l) => l.map((x) => `${(x.querySelector(".sr") ?? x.querySelector("b")).textContent} ${x.querySelector(".muted").textContent}`))).join(", ");
   page.on("pageerror", (e) => errs.push(e.message));
   await page.route(/^https:\/\/www\.roblox\.com\/users\/42\/profile/, (r) => r.fulfill({ status: 200, contentType: "text/html", body: theme(pageTheme) }));
   await page.route(/badges\.roblox\.com\/v1\/users\/42\/badges\?/, (r) => {
@@ -60,13 +61,14 @@ try {
 
   await setSettings(off);
   await page.goto("https://www.roblox.com/users/42/profile", { waitUntil: "load" });
-  await whole(button("Load game completion"), 10000);
+  await whole(door, 10000);
   await page.waitForTimeout(600);
-  check("default ON: section with a Load button, no badge request before the click", counts.owned === 0 && counts.uni === 0);
-  check("section sits inside .profile-content, after Roblox's sections", await page.evaluate(() => document.querySelector(".profile-content").lastElementChild === document.getElementById("rx-gc")?.parentElement));
+  check("default ON: a button, no badge request before the press", counts.owned === 0 && counts.uni === 0 && await box.count() === 0);
+  const [head, at] = [await page.locator("#badges").boundingBox(), await door.boundingBox()];
+  check("the button is on the line of the Badges heading, behind it", at.x >= head.x + head.width && Math.abs(at.y + at.height / 2 - head.y - head.height / 2) < 3, JSON.stringify([head, at]));
   await page.screenshot({ path: path.join(OUT, "completion-idle.png") });
 
-  await press(button("Load game completion"));
+  await press(door);
   await whole(summary, 20000);
   check("one scan: both owned pages, one place call", counts.owned === 2 && counts.places === 1, JSON.stringify(counts));
   check("game C capped at 10 universe pages", counts.uni === 2 + 10, String(counts.uni));
@@ -90,7 +92,7 @@ try {
   await step("one game", async () => {
 
   const uniBefore = counts.uni;
-  // a game opens in a window of its own now, not below its row
+  // a game opens in a window of its own, over the list
   await press(box.locator(".g[data-place='10']"));
   const game = page.getByRole("dialog", { name: "Alpha Obby" });
   await whole(game.locator(".bd").first());
@@ -105,7 +107,7 @@ try {
   // cache: a reload shows the saved scan without reading badges again
   const before = { ...counts };
   await page.reload({ waitUntil: "load" });
-  await whole(summary, 10000);
+  await press(door); await whole(summary, 10000);
   await page.waitForTimeout(500);
   check("reload: saved scan shown, no badge requests", counts.owned === before.owned && counts.uni === before.uni && /^Read .+\.$/.test(await box.locator(".note").textContent()));
   });
@@ -114,9 +116,9 @@ try {
   // dark theme
   pageTheme = "dark";
   await page.reload({ waitUntil: "load" });
-  await whole(summary, 10000);
-  // no panel behind it any more: it stands on Roblox's own page. So the words must be light, and no part of it may bring a light surface
-  const dark = await page.$$eval("#rx-gc h2, #rx-gc .g, #rx-gc .g b, #rx-gc .sums b, #rx-gc .k-in, #rx-gc .k-se", (l) => l.map((e) => { const c = getComputedStyle(e), rgb = (s) => (/^rgba?\(([^)]+)\)/.exec(s)?.[1] ?? "").split(",").map(Number); const [r, g, b] = rgb(c.color), [R, G, B, a = 1] = rgb(c.backgroundColor); return { words: r + g + b > 450, light: a > 0.5 && R + G + B > 500, seen: `${e.className || e.tagName} ${c.color} on ${c.backgroundColor}` }; }));
+  await press(door); await whole(summary, 10000);
+  // the words must be light, and no part of the window may bring a light surface
+  const dark = await box.locator("h2, .g, .g b, .sums b, .k-in, .k-se").evaluateAll((l) => l.map((e) => { const c = getComputedStyle(e), rgb = (s) => (/^rgba?\(([^)]+)\)/.exec(s)?.[1] ?? "").split(",").map(Number); const [r, g, b] = rgb(c.color), [R, G, B, a = 1] = rgb(c.backgroundColor); return { words: r + g + b > 450, light: a > 0.5 && R + G + B > 500, seen: `${e.className || e.tagName} ${c.color} on ${c.backgroundColor}` }; }));
   check("dark theme: light words, no light surface", dark.length >= 8 && dark.every((x) => x.words && !x.light), JSON.stringify(dark.filter((x) => !x.words || x.light)));
   await page.screenshot({ path: path.join(OUT, "completion-dark.png"), fullPage: true });
   });
@@ -138,10 +140,10 @@ try {
 
   // setting off: section removed live, and not added on the next visit
   await setSettings({ "completion.enabled": false });
-  await page.waitForFunction(() => !document.getElementById("rx-gc"), null, { timeout: 5000 });
+  await box.waitFor({ state: "detached", timeout: 5000 }); await door.waitFor({ state: "detached", timeout: 5000 });
   await page.reload({ waitUntil: "load" });
   await page.waitForTimeout(1200);
-  check("setting off: no section", !(await page.$("#rx-gc")));
+  check("setting off: no button, Roblox's Badges stay", await door.count() === 0 && await page.locator("#badges").isVisible());
   check("no page errors", errs.length === 0, errs.join(" | "));
   });
 } finally {

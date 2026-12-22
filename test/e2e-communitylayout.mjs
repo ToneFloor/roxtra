@@ -154,7 +154,7 @@ try {
     const l1 = await labels();
     check("editor lists the top of the page and the Home-tab sections by their real names", JSON.stringify(l1) === JSON.stringify(["cover", "stats", "about", "cards", "group-announcements", "group-events", "group-games", "group-forums-discovery", "group-payouts"]), JSON.stringify(l1));
     check("editor labels: Experiences, Top Community Posts, owner card title; empty Events marked", await lay.evaluate((box) => {
-      const t = (k) => box.querySelector(`[data-key="${k}"] > span`).textContent;
+      const t = (k) => box.querySelector(`[data-key="${k}"] > b`).textContent;
       return t("group-games") === "Experiences" && t("group-forums-discovery") === "Top Community Posts" && /Complete your community/.test(t("cards")) && t("group-events") === "Events (empty now)";
     }));
     await until("the panel has its full size", () => pop.evaluate((p) => getComputedStyle(p).opacity === "1" && Math.abs(p.getBoundingClientRect().width - p.offsetWidth) < 1));

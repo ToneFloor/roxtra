@@ -18,7 +18,7 @@ const rouletteFiles = () => loads.filter((u) => /servers-(roulette|window)\.js/.
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
 const setSettings = (p) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, p);
 const CHARTS = "https://www.roblox.com/charts?device=computer&country=us";
-const page = (theme) => `<!doctype html><html><head><title>Charts</title><style>body{margin:0;font:16px Arial,sans-serif}body.dark-theme{background:#121215;color:#eee}
+const page = (theme) => `<!doctype html><html><head><title>Charts</title><style>body{margin:0;font:16px Arial,sans-serif}.filter-items-container{display:flex;gap:4px}.filter-items-container>button{height:32px}body.dark-theme{background:#121215;color:#eee}
 #chat-container{position:fixed;right:0;bottom:0;width:260px;height:48px;background:#888}</style></head>
 <body class="${theme}-theme rbx-body"><div id="content" class="content"><div id="game-carousel-web-app"><div class="games-page-container"><div class="section">
 <div class="games-list-header"><h1>Charts</h1></div><div><div class="filters-container"><div class="filter-items-container"><button>Computer</button><button>United States</button></div></div>
@@ -69,11 +69,11 @@ try {
   await step("roulette, light", async () => {
   p = await open("light");
   await p.waitForSelector("#rx-roul-banner button", { timeout: 8000 });
-  const placed = await p.evaluate(() => { const b = document.getElementById("rx-roul-banner"); return b.previousElementSibling?.classList.contains("filters-container") && getComputedStyle(b).position === "static"; });
-  check("banner sits in the page flow right under the filter pills", placed);
+  const placed = await soon(() => p.evaluate(() => { const b = document.getElementById("rx-roul-banner"), m = (e) => { const r = e.getBoundingClientRect(); return r.y + r.height / 2; }; return b.closest(".filter-items-container") !== null && getComputedStyle(b).position === "static" && Math.abs(m(b) - m(document.querySelector(".filter-items-container > button"))) < 3; }), Boolean);
+  check("the button stands in Roblox's own row of filters, on one line with them", placed);
   check("nothing asked for before Open roulette", log.sorts.length === 0, JSON.stringify(log.sorts));
-  const lightLook = await p.evaluate(() => { const b = document.getElementById("rx-roul-banner"), r = b.shadowRoot; return { bg: getComputedStyle(b).backgroundColor, row: getComputedStyle(r.querySelector(".row")).backgroundColor, color: getComputedStyle(r.querySelector("b")).color, btn: getComputedStyle(r.querySelector("button")).backgroundColor }; });
-  check("light: banner uses neutral tokens (no blue)", !blue(lightLook.bg) && !blue(lightLook.row) && !blue(lightLook.color) && !blue(lightLook.btn), JSON.stringify(lightLook));
+  const lightLook = await p.evaluate(() => { const b = document.getElementById("rx-roul-banner"), r = b.shadowRoot; const btn = getComputedStyle(r.querySelector("button")); return { bg: getComputedStyle(b).backgroundColor, color: btn.color, btn: btn.backgroundColor }; });
+  check("light: banner uses neutral tokens (no blue)", !blue(lightLook.bg) && !blue(lightLook.color) && !blue(lightLook.btn), JSON.stringify(lightLook));
   const [br, cr] = await p.evaluate(() => ["rx-roul-banner", "chat-container"].map((id) => document.getElementById(id).getBoundingClientRect().toJSON()));
   check("banner is clear of the chat box", !hit(br, cr), JSON.stringify({ br, cr }));
   await p.screenshot({ path: path.join(OUT, "roulette-banner-light.png") });
@@ -141,14 +141,14 @@ try {
   await setSettings({ "discover.simple": true });
   p = await open("light");
   await p.waitForSelector("#rx-roul-banner button", { timeout: 8000 }); // the title it stood under is hidden from the start
-  const simple = await p.evaluate(() => { const css = (sel) => getComputedStyle(document.querySelector(sel)).display, r = document.getElementById("rx-roul-banner").shadowRoot;
-    return { head: css(".games-list-header"), filters: css(".filters-container"), rows: css(".games-list-container"), txt: getComputedStyle(r.querySelector(".row > span")).display, btn: r.querySelector("button").getBoundingClientRect().height }; });
-  check("Simple: title and filter pills hidden, game rows stay", simple.head === "none" && simple.filters === "none" && simple.rows !== "none", JSON.stringify(simple));
-  check("Simple: roulette shrinks to one button", simple.txt === "none" && simple.btn >= 30, JSON.stringify(simple));
+  const simple = await p.evaluate(() => { const css = (sel) => getComputedStyle(document.querySelector(sel)).display, pill = document.querySelector(".filter-items-container > button"), b = document.getElementById("rx-roul-banner").shadowRoot.querySelector("button");
+    return { head: css(".games-list-header"), pills: pill.checkVisibility(), rows: css(".games-list-container"), btn: b.checkVisibility() && b.getBoundingClientRect().height }; });
+  check("Simple: title and filter pills hidden, game rows stay", simple.head === "none" && !simple.pills && simple.rows !== "none", JSON.stringify(simple));
+  check("Simple: the roulette button stays, in full size", simple.btn >= 30, JSON.stringify(simple));
   await p.screenshot({ path: path.join(OUT, "roulette-simple.png") });
   await setSettings({ "discover.simple": false });
   await p.waitForTimeout(300);
-  check("turning Simple off live restores the page", await p.locator(".games-list-header").isVisible() && await p.locator("#rx-roul-banner b").isVisible());
+  check("turning Simple off live restores the page", await p.locator(".games-list-header").isVisible() && await p.locator(".filter-items-container > button").first().isVisible() && await p.locator("#rx-roul-banner button").isVisible());
   await setSettings({ "discover.roulette": false });
   await p.waitForTimeout(300);
   check("turning the roulette off live removes the banner", !(await p.$("#rx-roul-banner")));
