@@ -105,7 +105,7 @@ try {
     check(`sidebar ${key}: only ROXTRA opens and Escape returns the focus to the arrow`, await native() === 0 && await site.evaluate(() => document.activeElement.id === "side-switch"), `${await native()}`);
   }
   await site.locator("#left-navigation-container").evaluate((el) => el.remove());
-  await gear(); const from = await site.locator("#out").boundingBox(), to = await site.locator("#sw").boundingBox();
+  await gear(); await site.locator("[data-rx-gear]").waitFor(); /* our items push the others down */ const from = await site.locator("#out").boundingBox(), to = await site.locator("#sw").boundingBox();
   await site.mouse.move(from.x + 20, from.y + 8); await site.mouse.down(); await site.mouse.move(to.x + 20, to.y + 8); await site.mouse.up(); await win.locator("#manage").waitFor();
   check("press, slide onto the item, release: ours too", await native() === 0); await shut();
   await site.evaluate(() => { document.documentElement.lang = "fr"; }); await gear(); await site.evaluate(() => { document.querySelector("#sw span").textContent = "Changer de compte"; }); await site.click("#sw"); await win.locator("#manage").waitFor();
