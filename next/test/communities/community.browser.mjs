@@ -46,6 +46,7 @@ await run("community", {}, async (b, check, step) => {
     await pop.locator('[data-key="group-payouts"]').getByText("Payouts").waitFor();
     await press(pop.getByRole("switch", { name: "Show Payouts" }));
     await page.waitForFunction(() => !document.querySelector("group-payouts").offsetHeight);
+    check("a hidden section is dimmed in the list", await pop.locator('[data-key="group-payouts"].off').count() === 1 && await pop.locator('[data-key="group-games"].off').count() === 0);
     await pop.locator('[data-key="group-games"] [data-rx-grip]').focus();
     for (const k of ["Space", "ArrowUp", "Space"]) { await page.keyboard.press(k); await page.waitForTimeout(150); }
     await page.waitForFunction(upside);

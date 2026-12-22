@@ -41,6 +41,7 @@ export const BASE = `
 .rx :focus{outline:none}
 .rx :focus-visible{outline:2px solid var(--rx-focus);outline-offset:2px}
 .rx .muted{color:var(--rx-text-muted)}
+.rx :where(small){font-size:12px;line-height:16px}
 .rx .small{font-size:12px;line-height:16px}
 .rx .num{font-variant-numeric:tabular-nums}
 .rx .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}

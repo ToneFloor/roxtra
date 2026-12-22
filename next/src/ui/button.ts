@@ -2,6 +2,7 @@ import type { Button, ButtonOptions, ButtonState, Handle, IconButton, Tooltip } 
 import { attr, h } from "./dom";
 import { real } from "./guard";
 import { icon } from "./icon";
+import { iDown } from "./icons";
 import { EASE, run } from "./motion/engine";
 import { bar } from "./bar";
 import { use } from "./style";
@@ -43,7 +44,7 @@ function make(o: ButtonOptions, square: boolean): Handle<ButtonState> {
     const off = s.disabled || s.busy;
     if (!was || was.icon !== s.icon) {
       el.querySelector(".k-ic")?.remove();
-      if (s.icon) el.prepend(icon(s.icon, px));
+      if (s.icon) el[s.icon === iDown ? "append" : "prepend"](icon(s.icon, px)); // the arrow of what opens stands after the word, as in `select`
     }
     if (!was || was.label !== s.label) {
       if (square) attr(el, "aria-label", s.label);

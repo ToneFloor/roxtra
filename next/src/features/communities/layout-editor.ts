@@ -15,7 +15,7 @@ const CHAT = 48; // Roblox's chat bar in the bottom right corner: the panel ends
 const CSS = `.rc-le{display:grid;gap:12px;width:min(320px,calc(100vw - 40px));padding:10px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}.rc-le h3,.rc-le h4,.rc-le p{margin:0}
 .rc-le h4{margin-bottom:4px;font-size:13px;color:var(--rx-text-muted)}.rc-le p{font-size:13px;color:var(--rx-text-muted)}
 .rc-lr{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 4px;border-radius:var(--rx-r2);background:var(--rx-surface-2)}
-.rc-lr>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--rx-text-strong)}.rc-lr small{color:var(--rx-text-muted)}
+.rc-lr>b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rc-lr.off>b{color:var(--rx-text-muted);font-weight:400}.rc-lr small{color:var(--rx-text-muted)}
 .rc-lr>[data-rx-grip],.rc-lr>i{display:grid;place-items:center;flex:none;width:28px;height:36px;padding:0;border:0;border-radius:var(--rx-r1);background:none;color:var(--rx-text-muted)}`;
 
 export async function editLayout(ctx: Ctx, id: string, anchor: HTMLElement): Promise<void> {
@@ -37,12 +37,13 @@ export async function editLayout(ctx: Ctx, id: string, anchor: HTMLElement): Pro
     let shown: string[] = [];
     const store2 = (edit: (parts: (LivePart & { hidden: boolean })[]) => { key: string; hidden: boolean }[]) => store((now) => { const l = listFor(now, id); return put(now, save(l, edit(entries(l, read())), entries(l, others()))); });
     const make = (p: LivePart) => {
-      const name = h("span"), on = toggle({ label: `Show ${p.label}`, hideLabel: true, onChange: (yes) => store2((parts) => parts.map((x) => (x.key === p.key ? { ...x, hidden: !yes } : x))) });
-      const grip = p.fixed ? h("i") : h("button", { type: "button", "data-rx-grip": "", "aria-label": `Move ${p.label}` }, icon(iGrip, 16));
-      return { el: h("div", { class: "rc-lr", "data-key": p.key }, grip, name, on.el), set(x: LivePart & { hidden: boolean }) { name.replaceChildren(x.label, ...(x.empty ? [" ", h("small", null, "(empty now)")] : [])); on.set({ checked: !x.hidden }); } };
+      const name = h("b"), on = toggle({ label: `Show ${p.label}`, hideLabel: true, onChange: (yes) => store2((parts) => parts.map((x) => (x.key === p.key ? { ...x, hidden: !yes } : x))) });
+      const grip = p.fixed ? h("i") : h("button", { type: "button", "data-rx-grip": "", "aria-label": `Move ${p.label}` }, icon(iGrip));
+      const el = h("div", { class: "rc-lr", "data-key": p.key }, grip, name, on.el);
+      return { el, set(x: LivePart & { hidden: boolean }) { name.replaceChildren(x.label, ...(x.empty ? [" ", h("small", null, "(empty now)")] : [])); on.set({ checked: !x.hidden }); el.classList.toggle("off", x.hidden); } };
     };
     const box = h("section", null, h("h4", null, title), still, list, none);
-    sortable(list, { grip: "[data-rx-grip]", signal: gone.signal, label: (el) => el.querySelector("span")?.textContent ?? "Section", onMove: (from, to) => {
+    sortable(list, { grip: "[data-rx-grip]", signal: gone.signal, label: (el) => el.querySelector("b")?.textContent ?? "Section", onMove: (from, to) => {
       const keys = [...shown], [key] = keys.splice(from, 1);
       if (!key) return;
       keys.splice(to, 0, key); shown = keys; // the rows are already there
@@ -72,7 +73,7 @@ export async function editLayout(ctx: Ctx, id: string, anchor: HTMLElement): Pro
     top.draw(); home.draw();
   }
   draw();
-  const body = h("div", { class: "rc-le", id: "rx-cl-lay" }, h("h3", null, "Community layout"), h("div", null, own.el, note), top.box, home.box, h("p", null, "Sections Roblox adds later appear below the ones you placed."), h("div", null, reset.el));
+  const body = h("div", { class: "rc-le", id: "rx-cl-lay" }, h("h3", null, "Community layout"), h("div", null, own.el, note), h("p", null, "Drag to arrange. Switch off to hide."), top.box, home.box, h("p", null, "Sections Roblox adds later appear below the ones you placed."), h("div", null, reset.el));
   const fit = () => { const a = anchor.getBoundingClientRect(), up = a.top, down = innerHeight - a.bottom; body.style.maxHeight = `${Math.max(120, Math.round(up > down ? up - 54 : down - 38 - CHAT))}px`; }; // the panel's padding (32) and its gaps are in these numbers
   fit();
   const pop = openPopover(anchor, { label: "Community layout", body, side: "up" }); // away from the chat bar; down only when there is more room, and then the height above keeps clear of it

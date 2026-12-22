@@ -1,6 +1,6 @@
 // ROXTRA's own pages: node next/build.mjs --test && RX_OUT=dist-next-test node next/test/settings-ui/pages.browser.mjs
 // Breaks if: the settings page jumps while it fills, a reload loses the tab, Back does not go back, a file can switch on something risky or
-// apply its CSS, reset can't be undone, the activity page loses a change or shows another account's, the popup saves nothing,
+// apply its CSS, reset can't be undone, the activity page loses a change, shows another account's or says a name in streamer mode, the popup saves nothing,
 // or a page does not load Roblox's font, or tells its server the extension's id.
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -80,6 +80,9 @@ try {
   assert.deepEqual(await get("rx.nt.friends@1"), [8]); assert.equal((await get("rx.nt.names"))[8].n, "Dan the Man");
   await p.locator("#vu-select").click(); await p.waitForTimeout(300); await p.getByRole("option", { name: /Zed/ }).or(p.getByRole("menuitemradio", { name: /Zed/ })).click(); await p.waitForTimeout(500);
   assert.match(await p.locator("#vu-bar").textContent(), /Not the signed-in account/); assert.ok(await p.locator("#ac-choose").isDisabled(), "another account's friends can't be chosen");
+  await p.getByRole("tab", { name: "Friend activity" }).click(); await p.waitForTimeout(500); const was = await get("roxtra.settings"); await put({ "roxtra.settings": { ...was, "streamer.preset": "streaming" } }); await p.waitForTimeout(500);
+  await p.locator("#ac-delete").click(); await p.locator("dialog").waitFor(); assert.match(await p.locator("dialog").textContent(), /log of this account on/, "streamer mode switched on later: the question says no name");
+  await p.locator("dialog").getByRole("button", { name: "Cancel" }).click(); await p.locator("dialog").waitFor({ state: "detached" }); await put({ "roxtra.settings": was }); await p.waitForTimeout(300);
 
   // ── popup ──
   p = await open("popup.html"); await p.locator("#streamer").click(); await p.waitForTimeout(400); assert.equal((await get("roxtra.settings"))["streamer.preset"], "streaming");

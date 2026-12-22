@@ -1,5 +1,5 @@
 // The Playtime page and the label on game pages:  node next/build.mjs --test && RX_OUT=dist-next-test node next/test/servers/playtime.browser.mjs
-// Breaks if: totals mix two accounts, a new minute closes a menu, delete touches another account, or a web page's click opens the page.
+// Breaks if: streamer mode leaves a name, a date, a total or the calendar readable, totals mix two accounts, a new minute closes a menu, delete touches another account, or a web page's click opens the page.
 import { openBrowser } from "../browser.mjs";
 import { checker, foreign, gamePage, ME, ours, PLACE, press, roblox } from "./mock.mjs";
 
@@ -18,11 +18,14 @@ try {
   await b.worker.evaluate((d) => chrome.storage.local.set(d), store);
   const id = new URL(b.worker.url()).host, errors = [], json = (body) => (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": `chrome-extension://${id}`, "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token" }, body: JSON.stringify(typeof body === "function" ? body(r.request()) : body) });
   const p = await b.ctx.newPage(); p.on("pageerror", (e) => errors.push(String(e)));
-  await p.route(/^https?:/, (r) => r.abort());
-  await p.route("https://users.roblox.com/v1/users/authenticated", json({ id: ME, name: "me", displayName: "Me" }));
-  await p.route("https://users.roblox.com/v1/users", json({ data: [{ id: ME, name: "me", displayName: "Me" }, { id: 888, name: "alt", displayName: "Alt" }] }));
-  await p.route("https://games.roblox.com/v1/games?*", json({ data: [{ id: 50, name: "Tower <b>Climb</b>", rootPlaceId: 5 }, { id: 51, name: "Pet Shop", rootPlaceId: 6 }] }));
-  await p.route("https://thumbnails.roblox.com/**", json({ data: [] }));
+  const routes = async (p) => {
+    await p.route(/^https?:/, (r) => r.abort());
+    await p.route("https://users.roblox.com/v1/users/authenticated", json({ id: ME, name: "me", displayName: "Me" }));
+    await p.route("https://users.roblox.com/v1/users", json({ data: [{ id: ME, name: "me", displayName: "Me" }, { id: 888, name: "alt", displayName: "Alt" }] }));
+    await p.route("https://games.roblox.com/v1/games?*", json({ data: [{ id: 50, name: "Tower <b>Climb</b>", rootPlaceId: 5 }, { id: 51, name: "Pet Shop", rootPlaceId: 6 }] }));
+    await p.route("https://thumbnails.roblox.com/**", json({ data: [] }));
+  };
+  await routes(p);
   await p.goto(`chrome-extension://${id}/options/playtime.html`);
   await p.waitForSelector(".pt-game"); await p.waitForTimeout(900);
   const fmt = (m) => [Math.floor(m / 60) ? `${Math.floor(m / 60)}h` : "", m % 60 ? `${m % 60}m` : ""].filter(Boolean).join(" "), stat = async (i) => (await p.locator(".pt-stat b").nth(i).innerText()).split("\n")[0].trim();
@@ -40,6 +43,42 @@ try {
   await p.keyboard.press("Escape"); await p.getByRole("tab", { name: "Recent sessions" }).click(); await p.waitForTimeout(500);
   if (shots) await p.screenshot({ path: `${shots}/playtime-recent.png`, fullPage: true });
   check("recent sessions, newest first", (await p.locator("#pt-recent > li").allTextContents())[0]?.startsWith("Pet Shop"), await p.locator("#pt-recent > li").allTextContents());
+
+  // Streamer mode, switched on while the page and the list of accounts are open
+  const PRIVATE = { "#vu-select": /\bMe\b|@me/, ".pt-stat b": /\d/, ".year": /Jan|Jul/, "#pt-heat [role=status]": /Played|:/, "#pt-recent": /Pet Shop/ };
+  const readable = async (q = p) => {
+    const out = [];
+    for (const [sel, words] of Object.entries(PRIVATE)) if (await q.locator(sel).evaluateAll((all, re) => all.some((e) => {
+      for (let x = e; x; x = x.parentElement) if (/blur/.test(getComputedStyle(x).filter)) return false;
+      return new RegExp(re).test(e.textContent);
+    }), words.source)) out.push(sel);
+    return out;
+  };
+  const plain = await readable(); check("streamer mode off: everything can be read", plain.length === 5, plain);
+  await p.click("#vu-bar button"); await p.getByRole("option", { name: /Alt/ }).waitFor();
+  await b.set({ "streamer.preset": "streaming" }); await p.waitForTimeout(500);
+  check("on, with the page open: no name, date, total or calendar", !(await readable()).length && /Account 1/.test(await p.locator("#vu-select").textContent()), await readable());
+  const pointer = () => p.locator("#pt-recent a").first().evaluate((e) => getComputedStyle(e).pointerEvents);
+  check("a hidden game's link takes no pointer, so its address is not shown", await pointer() === "none", await pointer());
+  check("the open list with the names is gone", await p.getByRole("option", { name: /Alt/ }).count() === 0);
+  await p.getByRole("tab", { name: "Top games" }).click(); await p.waitForTimeout(400);
+  check("the top games too", await p.locator("#pt-top").evaluate((e) => /blur/.test(getComputedStyle(e.parentElement).filter)));
+  if (shots) await p.screenshot({ path: `${shots}/playtime-streamer.png`, fullPage: true });
+  await p.click("#pt-toggle"); await p.waitForTimeout(500); check("the switch still works, and is not blurred", /Tracking is on/.test(await p.locator("#pt-status").textContent()) && await p.locator("#pt-status").evaluate((e) => !e.querySelector("[data-rx-private]")));
+  await p.click("#pt-toggle"); await p.click("#pt-more"); await press(p.getByRole("menuitem", { name: /Delete/ })); await p.getByRole("alertdialog").waitFor(); await p.waitForTimeout(300);
+  const asks = await p.getByRole("alertdialog").textContent();
+  check("the delete question says no name", /playtime of this account/.test(asks) && !/@me/.test(asks), asks);
+  await p.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click(); await p.waitForTimeout(500);
+  const fresh = await b.ctx.newPage(); await fresh.route(/^https?:/, (r) => r.abort()); await fresh.goto(p.url()); await fresh.waitForSelector(".pt-stat"); await fresh.getByRole("tab", { name: "Recent sessions" }).click(); await fresh.waitForTimeout(300);
+  check("opened with streamer mode on: the same", !(await readable(fresh)).length, await readable(fresh)); await fresh.close();
+  await b.set({ "streamer.preset": "off" });
+  // switched on while the page loads: it waits at its last read, the names are known by then
+  const slow = await b.ctx.newPage(); await routes(slow);
+  await slow.addInitScript(() => { const area = chrome.storage.local, get = area.get.bind(area); area.get = async (k) => { if ([k].flat().includes("rx.pt.names") && !window.__go) { window.__held = true; while (!window.__go) await new Promise((r) => setTimeout(r, 20)); } return get(k); }; });
+  await slow.goto(p.url()); await slow.waitForFunction(() => window.__held); await slow.waitForTimeout(800); await b.set({ "streamer.preset": "streaming" }); await slow.waitForTimeout(500);
+  await slow.evaluate(() => { window.__go = true; }); await slow.waitForSelector(".pt-stat"); await slow.waitForTimeout(400);
+  check("switched on while it loads: no name", /Account 1/.test(await slow.locator("#vu-select").textContent()) && !(await readable(slow)).length, await slow.locator("#vu-select").textContent()); await slow.close();
+  await b.set({ "streamer.preset": "off" }); await p.waitForTimeout(500); check("off again: the names are back, and the links", /Me/.test(await p.locator("#vu-select").textContent()) && await p.locator("#pt-top a").first().evaluate((e) => getComputedStyle(e).pointerEvents) === "auto");
 
   await p.click("#vu-bar button"); await press(p.getByRole("option", { name: /Alt/ })); await p.waitForTimeout(900);
   check("the other account: only its own minutes", await stat(0) === "17m" && await stat(3) === "17m", await stat(3));

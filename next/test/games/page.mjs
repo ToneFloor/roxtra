@@ -32,6 +32,7 @@ export const game = (over = {}) => ({ id: UNIVERSE, rootPlaceId: PLACE, name: "R
 export const badge = (id, over = {}) => ({ id, name: `Badge ${id}`, displayName: `Badge ${id}`, description: "", created: ago((100 - id) * DAY), updated: ago(id * DAY), awarder: { id: PLACE, type: "Place" }, enabled: true, statistics: { pastDayAwardedCount: id, awardedCount: 1000 - id, winRatePercentage: id / 10 }, ...over });
 /** Every read a plain game page makes. Give your own answers after these: `{ ...ROUTES, "https://...": ... }` replaces one by its address. */
 export const ROUTES = {
+  "https://apis.roblox.com/virtual-events/v2/universes/7/experience-events*": { data: [] },
   "https://games.roblox.com/v1/games?universeIds=7": { data: [game()] },
   "https://games.roblox.com/v1/games/votes*": { data: [{ id: UNIVERSE, upVotes: 9000, downVotes: 1000 }] },
   "https://friends.roblox.com/v1/users/1/friendsWhoPlayed": { data: [] },

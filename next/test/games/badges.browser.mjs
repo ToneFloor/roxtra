@@ -46,7 +46,7 @@ await checks(b, {
   async "a failed sort says so"() {
     const p = await show(gamePage(), { ...ROUTES, [LIST]: record((q, n) => n === 1 ? { status: 500 } : { json: { data: many, nextPageCursor: null } }) });
     await pick(p, "Name (A-Z)"); await until(() => inside(p, ".rx-bsort"), /Couldn't load all badges/, "message"); assert.equal(await p.locator(".game-badges-list > ul.stack-list").isVisible(), true);
-    await press(p.locator(".rx-bsort").getByRole("button", { name: "Retry" })); await until(() => names(p).then((x) => x.length), 15, "after Retry");
+    await press(p.locator(".rx-bsort").getByRole("button", { name: "Try again" })); await until(() => names(p).then((x) => x.length), 15, "after Try again");
   },
   async "hidden badges"() {
     const mine = record({ data: [badge(1), badge(77, { enabled: false }), badge(78, { awarder: { id: 999, type: "Place" } })], nextPageCursor: null });

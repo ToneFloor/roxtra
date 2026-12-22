@@ -111,7 +111,7 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ "Played X h" chip on game pages: last 7 days from Roblox's own screen time; falls back to your tracked total
 
 ## Discover and Charts
-- ✅ Sort and filter chart cards, exact like ratio, price on paid games
+- ✅ Sort and filter chart cards, in Roblox's own row of filters, exact like ratio, price on paid games
 - ✅ Hide experiences with an X on chart cards, with a Hidden list to bring them back
 - ✅ Block list: hide experiences and Catalog items by keyword or by creator
 - ✅ Local playlists: save games into your own lists; the built-in Bookmarks playlist comes first and holds your old bookmarks

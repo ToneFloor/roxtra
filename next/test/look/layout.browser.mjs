@@ -38,6 +38,12 @@ await checks(() => b.close(), {
     await e.getByRole("button", { name: "Reset sidebar" }).click(); await until(() => seen(p), "me,Home,Friends,Avatar,Trade,Plus", "Roblox's own order");
     await p.getByRole("button", { name: "Undo" }).last().click(); await until(() => seen(p), /Groups/, "undone"); await p.close();
   },
+  async "an own link stands like Roblox's rows, with an icon, also in the small menu"() {
+    await store(b, { "roxtra.layout": layout({ sidebar: list({ links: [{ key: "custom:1", label: "Hub", url: "https://www.roblox.com/hub" }] }) }) });
+    const p = await b.page("/x", sitePage()), hub = p.locator("li[data-rx-custom]>a"), home = p.locator('#left-navigation-container a[href="/home"]'); await hub.waitFor();
+    const x = (a) => a.locator(":scope>span").nth(1).evaluate((e) => e.getBoundingClientRect().x); assert.ok(await x(hub) > await x(home) - 1 && await hub.locator("svg").isVisible(), "the name behind an icon");
+    await b.set({ "bar.sidebarTiny": true }); await until(() => hub.locator(":scope>span").nth(1).isVisible(), false, "no name"); assert.equal(await hub.locator("svg").isVisible(), true, "the icon stays"); await b.set({ "bar.sidebarTiny": false }); await p.close();
+  },
   async "scripts can't: a fake click on the switch or the menu item changes nothing"() {
     await store(b, { "roxtra.layout": layout() });
     const p = await b.page("/x", sitePage()); await open(p); const was = JSON.stringify(await saved());

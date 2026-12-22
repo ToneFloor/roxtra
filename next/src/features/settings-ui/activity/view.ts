@@ -14,7 +14,7 @@ import * as S from "./store";
 import { type Alert, type Creator, type CreatorType, K, keyOf, MAX_CREATORS, MAX_FRIENDS, MAX_ITEMS, type Name, parseCreator, Refused, type Row, searchLog, targetOf, watched, type Watch } from "./model";
 
 export type Data = { readonly uid: number; readonly log: readonly Row[]; readonly alerts: readonly Alert[]; readonly friends: readonly number[]; readonly pins: readonly number[]; readonly items: readonly Watch[]; readonly creators: readonly Creator[]; readonly names: Readonly<Record<string, Name>> };
-export type Env = { readonly uid: number; /** Is this the account signed in now? */ readonly mine: boolean; /** Who, for a question; "this account" in streamer mode. */ readonly who: string; readonly signal: AbortSignal; data(): Data };
+export type Env = { readonly uid: number; /** Is this the account signed in now? */ readonly mine: boolean; /** Who, for a question; "this account" in streamer mode. Ask at the press. */ who(): string; readonly signal: AbortSignal; data(): Data };
 export type Panel = { readonly el: HTMLElement; /** The data changed. */ sync(): void };
 
 const usePins = () => setting("notify.friendsPinned") !== false;
@@ -48,13 +48,13 @@ function rows<T>(box: HTMLElement, key: (x: T) => string, make: (x: T) => { el: 
 }
 
 /** A long list with its own search and a red button that empties it. */
-function longList<T>(e: Env, o: { id: string; label: string; all(): readonly T[]; key(x: T): string; row(x: T): HTMLElement; find?(all: readonly T[], q: string): readonly T[]; search?: string; note: string; none: [string, string]; wipe: string; ask: string; stored: typeof K.log | typeof K.alerts }): Panel {
+function longList<T>(e: Env, o: { id: string; label: string; all(): readonly T[]; key(x: T): string; row(x: T): HTMLElement; find?(all: readonly T[], q: string): readonly T[]; search?: string; note: string; none: [string, string]; wipe: string; ask(): string; stored: typeof K.log | typeof K.alerts }): Panel {
   let q = "";
   const shown = () => (o.find ? o.find(o.all(), q) : o.all());
   const all = list({ label: o.label, items: shown(), key: o.key, rowHeight: 44, row: o.row, signal: e.signal });
   const empty = h("div", { class: "ac-empty" }), count = h("p", { class: "muted", role: "status" });
   const clear = button({ label: o.wipe, kind: "danger", onPress: async () => {
-    if (await confirm({ title: `${o.wipe}?`, body: o.ask, confirm: o.wipe, danger: true })) void act(() => S.wipe(e.uid, o.stored), "Deleted");
+    if (await confirm({ title: `${o.wipe}?`, body: o.ask(), confirm: o.wipe, danger: true })) void act(() => S.wipe(e.uid, o.stored), "Deleted");
   } });
   clear.el.id = o.id === "ac-log" ? "ac-delete" : "ac-clear-alerts";
   const find = o.search ? searchField({ label: o.search, onSearch: (v) => { q = v; sync(); } }) : null;
@@ -77,13 +77,13 @@ const log = (e: Env) => longList<Row>(e, {
   id: "ac-log", label: "Friend activity", all: () => e.data().log, key: (r) => `${r.t}:${r.id}:${r.k}`, find: searchLog, search: "Search by friend or game", stored: K.log,
   row: (r) => eventRow(r.t, h("b", null, r.n || `User ${r.id}`), r.k === "online" ? " came online" : " started ", r.k === "online" ? "" : r.rp ? link(`https://www.roblox.com/games/${r.rp}`, r.g || "a game") : r.g || "a game"),
   note: "Kept for 30 days, at most 500.", none: ["Nothing logged yet.", "Events appear here when friend notifications are on."],
-  wipe: "Delete all", ask: `The whole friend activity log of ${e.who} on this device goes. Other accounts are not touched. This cannot be undone.`,
+  wipe: "Delete all", ask: () => `The whole friend activity log of ${e.who()} on this device goes. Other accounts are not touched. This cannot be undone.`,
 });
 const alerts = (e: Env) => longList<Alert>(e, {
   id: "ac-alerts", label: "Item alerts", all: () => e.data().alerts, key: (a) => `${a.t}:${keyOf(a)}`, stored: K.alerts,
   row: (a) => h("div", { class: "ac-row" }, h("time", { class: "muted small num" }, dateTime(a.t)), h("p", null, link(itemUrl(a), a.name), ` · ${a.message}`)),
   note: "Kept for 30 days, at most 100.", none: ["No alerts yet.", "Price drops and new releases show up here."],
-  wipe: "Clear alerts", ask: `The item alerts of ${e.who} on this device go. This cannot be undone.`,
+  wipe: "Clear alerts", ask: () => `The item alerts of ${e.who()} on this device go. This cannot be undone.`,
 });
 
 function friends(e: Env): Panel {

@@ -37,7 +37,7 @@ export function pickOutfit(ctx: Ctx, uid: number): void {
     } catch {
       if (life.signal.aborted) return;
       if (all.length) said.textContent = "Couldn't load more outfits. Try again.";
-      else void swap(box, emptyState({ title: "Couldn't load your outfits", text: "Roblox didn't answer.", action: button({ label: "Retry", onPress: () => void load() }).el }));
+      else void swap(box, emptyState({ title: "Couldn't load your outfits", text: "Roblox didn't answer.", action: button({ label: "Try again", onPress: () => void load() }).el }));
     } finally { more.set({ busy: false }); }
   }
   async function wear(o: Outfit): Promise<void> {

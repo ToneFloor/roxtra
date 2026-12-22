@@ -16,7 +16,8 @@ export const feature: Feature = { on: { all: ["home.pins", "home.pinnedRow"] }, 
 const CSS = `.head{margin:0 0 8px;font-weight:600}.row{display:flex;gap:8px;overflow-x:auto;padding:4px;scrollbar-width:thin}
 .one{position:relative;flex:none;width:92px;text-align:center}.one>a{display:grid;justify-items:center;gap:2px;padding:4px 0;border-radius:var(--rx-r2);color:inherit;text-decoration:none}
 .one b,.one .small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pin{position:absolute;top:0;right:0;opacity:0;transition:opacity var(--rx-dur-1) var(--rx-ease)}.one:is(:hover,:focus-within)>.pin{opacity:1}@media (hover:none){.pin{opacity:1}}`;
+/* the round pin of the row below (row.feature.ts) */
+.pin.k-btn{position:absolute;top:0;right:0;width:24px;height:24px;border-radius:50%;background:var(--rx-surface-2);color:var(--rx-text-strong);box-shadow:var(--rx-shadow-1),0 0 0 1px var(--rx-line);opacity:0;transition:opacity var(--rx-dur-1) var(--rx-ease)}.one:is(:hover,:focus-within)>.pin.k-btn{opacity:1}@media (hover:none){.pin.k-btn{opacity:1}}`;
 
 export const start: Start = async (ctx) => {
   const me = await whoIs(ctx);

@@ -12,7 +12,7 @@ export const feature: Feature = { on: { all: ["home.friendsArrows", { id: "home.
 // 45px: the middle of Roblox's 90 px picture. The arrows take the place of the scrollbar that `home.friendsWheel` shows.
 const CSS = `[data-rx-arrows]{position:relative}
 [data-rx-arrows]>[data-rx-line]{flex-wrap:nowrap!important;overflow-x:auto!important;overflow-y:hidden!important;scrollbar-width:none!important}[data-rx-line]>*{flex:none}
-[data-rx-arrows]>.rx-tile{position:absolute!important;top:33px!important;z-index:4!important}[data-rx-arrows]>.rx-tile[hidden]{display:none!important}`;
+[data-rx-arrows]>.rx-tile{position:absolute!important;top:29px!important;width:40px!important;height:40px!important;z-index:4!important}[data-rx-arrows]>.rx-tile[hidden]{display:none!important}`;
 
 export const start: Start = (ctx) => {
   pageCss(CSS);

@@ -20,8 +20,8 @@ export function sidebarCss(o: BarOpts): string {
   const css: string[] = [], w = o.tiny ? TINY_W : FULL_W;
   if (o.tiny) css.push(`${DRAWER}>div{width:${w}px!important}${DRAWER}>div>div:first-child{width:${w - 1}px!important}${DRAWER}>div>div:first-child>div{padding-left:12px!important;padding-right:12px!important}`,
     `${LI}>:is(a,button){justify-content:center;padding-left:0!important;padding-right:0!important;position:relative}`,
-    // the label, the account switch button, our own links (they have no icon) and the promo go; a count becomes a mark on the icon's corner
-    `${LI}>:is(a,button)>span:nth-of-type(2),${LI}:first-child>a>div,${LI}:first-child>:not(a),${LI}[data-rx-custom],${LI}>a[class=flex]{display:none!important}`,
+    // the label, the account switch button and the promo go; a count becomes a mark on the icon's corner
+    `${LI}>:is(a,button)>span:nth-of-type(2),${LI}:first-child>a>div,${LI}:first-child>:not(a),${LI}>a[class=flex]{display:none!important}`,
     `${LI}>a>span:nth-of-type(3){position:absolute;top:-4px;right:-2px;padding:0!important;pointer-events:none}${LI}:first-child{justify-content:center}`);
   if (o.toggle && o.hidden) css.push(`${DRAWER}{visibility:hidden!important;transform:translateX(-100%)!important}`, reserve(0));
   else {

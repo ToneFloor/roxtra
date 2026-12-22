@@ -1,6 +1,6 @@
 // What other areas may use of the settings area. Nothing runs on import and it brings no UI kit along: hand yours to accountBar.
 // accounts: SETTINGS_TAB and nextMenuIndex for the gear menu, pageHead. servers: accountBar and pageHead for the Playtime page.
-import { h, hides, type Part, watchSettings } from "../../core";
+import { h, hides } from "../../core";
 import type { Badge, Select } from "../../ui/api";
 
 /** Roblox's settings router rewrites a hash it does not know, so the way in is a query, which it ignores. The header reads and removes it. */
@@ -61,8 +61,3 @@ export function accountBar(kit: { select: Select; badge: Badge }, o: AccountBar)
 }
 /** The accounts with data under keys that start with `prefix` ("rx.pt."), their names, and who is signed in now. For ROXTRA's own pages. */
 export const accountsWithData = async (life: { readonly signal: AbortSignal }, prefix: string): Promise<import("./people").Accounts> => (await import("./people")).accountsWithData(life, prefix);
-/** Streamer mode on ROXTRA's own pages: makes the kit's `mask(el, part)` work there for these parts, now and after every change. */
-export function maskOwnPage(parts: readonly Part[]): void {
-  const draw = () => { for (const p of parts) document.documentElement.style.setProperty(`--rx-mask-${p}`, hides(p) ? "blur(9px)" : "none"); };
-  watchSettings(draw); draw();
-}
