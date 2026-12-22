@@ -15,7 +15,7 @@ import { iClock, iDownload, iMore, iTrash } from "../../../ui/icons";
 import { ownPage } from "../../../ui/own-page";
 import { toast } from "../../../ui/toast.shared";
 import { confirm } from "../../../ui/window.shared";
-import { accountBar, personLabel, type Person } from "../../settings-ui/public";
+import { accountBar, maskOwnPage, personLabel, type Person } from "../../settings-ui/public";
 import { buildGrid, dayKey, dayTotals, formatDuration, K_META, K_NAMES, K_PREFIX, OTHER, playedDays, playtimeKeys, topGames, totalInWindow, UNKNOWN, type Session } from "../playtime/model";
 import { adoptPlaytime, allKeys, deletePlaytime, readMeta, readPlaytime, type Kept } from "../playtime/store";
 
@@ -57,16 +57,16 @@ const who = h("div", { class: "who" });
 const track = toggle({ label: "Record what I play", checked: false, onChange: (on) => saveSettings({ "playtime.track": on }).catch((e) => { toast({ text: "Could not save the setting. Nothing was changed.", kind: "bad" }); throw e; }) });
 track.el.id = "pt-toggle";
 const stateTitle = h("b"), stateText = h("div", { class: "muted small", role: "status" });
-const STATS = [["Today", 1], ["7 days", 7], ["30 days", 30], ["365 days", 365]] as const;
-const stats = STATS.map(([label, n]) => { const roll = rollingNumber(0, formatDuration); return { n, roll, el: h("div", { class: "pt-stat" }, h("b", { class: "num" }, roll.el), h("span", { class: "muted small" }, label)) }; });
-const months = h("div", { class: "months", "aria-hidden": "true" }), grid = h("div", { class: "pt-grid" }), readout = h("span", { class: "muted small num", role: "status" });
+const STATS = [["Today", 1], ["7 days", 7], ["30 days", 30], ["1 year", 365]] as const;
+const stats = STATS.map(([label, n]) => { const roll = rollingNumber(0, formatDuration); return { n, roll, el: h("div", { class: "pt-stat" }, mask(h("b", { class: "num" }, roll.el), "roxtra"), h("span", { class: "muted small" }, label)) }; });
+const months = h("div", { class: "months", "aria-hidden": "true" }), grid = h("div", { class: "pt-grid" }), readout = mask(h("span", { class: "muted small num", role: "status" }), "roxtra");
 const year = h("div", { class: "year", tabindex: "0", role: "group", "aria-label": "Playtime per day, last year. Use the arrow keys." }, months, grid);
 const top = h("ul", { class: "rows", id: "pt-top" }), topNone = h("div"), recent = h("ul", { class: "rows", id: "pt-recent" }), recentNone = h("div");
 const more = iconButton({ icon: iMore, label: "Export or delete", onPress() { openMenu(more.el, { label: "Playtime data", items: [
   { label: "Export as a file", icon: iDownload, disabled: viewing === null || !readable, onPress: exportAll }, "line", { label: "Delete this account's playtime…", icon: iTrash, danger: true, disabled: viewing === null, onPress: () => void remove() }] }); } });
 more.el.id = "pt-more";
 const rangePick = segments({ label: "Time", value: range, choices: [{ value: "7", label: "7 days" }, { value: "30", label: "30 days" }, { value: "365", label: "1 year" }], onChange(v) { range = v; drawTop(); } });
-const topPanel = h("div", { class: "part" }, h("div", null, rangePick.el), top, topNone), recentPanel = h("div", { class: "part" }, recent, recentNone);
+const topPanel = h("div", { class: "part" }, h("div", null, rangePick.el), mask(h("div", null, top, topNone), "roxtra")), recentPanel = mask(h("div", null, recent, recentNone), "roxtra");
 const lists = tabs({ label: "Games", value: "top", tabs: [{ value: "top", label: "Top games" }, { value: "recent", label: "Recent sessions" }], panel(v) { if (v === "recent") void lookup(sessions().map((s) => s.u)); return v === "top" ? topPanel : recentPanel; } });
 
 // ── drawing: numbers and rows in place ──
@@ -154,7 +154,7 @@ async function drawState(): Promise<void> {
 }
 function drawWho(): void {
   const bar = accountBar({ select, badge }, { signedIn: me, viewing, ids: users, names: people, what: "playtime", onPick(id) { viewing = id; picked = true; drawWho(); void load(); } });
-  who.replaceChildren(mask(bar, "ownName"));
+  who.replaceChildren(bar);
 }
 
 // ── reading ──
@@ -202,18 +202,19 @@ function exportAll(): void {
 async function remove(): Promise<void> {
   const uid = viewing;
   if (uid === null) return;
-  if (!await confirm({ title: "Delete playtime?", confirm: "Delete", danger: true, body: `All recorded playtime of ${personLabel(uid, people)} on this computer. Other accounts are not touched. This can't be undone.` })) return;
+  if (!await confirm({ title: "Delete playtime?", confirm: "Delete", danger: true, body: h("p", null, "All recorded playtime of ", mask(h("span", null, personLabel(uid, people)), "ownName"), " on this computer. Other accounts are not touched. This can't be undone.") })) return;
   try { await deletePlaytime(uid); toast({ text: "Deleted", kind: "good" }); } catch { toast({ text: "Could not delete it. Your playtime is still here.", kind: "bad" }); }
   await load();
 }
 
 async function start(): Promise<void> {
   await settingsReady();
+  maskOwnPage(["roxtra"]);
   const { box } = root, shell = h("main", { class: "pg" });
   shell.append(h("div", { class: "top" }, h("div", null, h("h1", null, "Playtime"), h("p", { class: "muted" }, "Recorded on this computer only. Nothing is uploaded.")), h("div", { style: { display: "flex", gap: "8px" } }, button({ label: "Settings", href: "options.html", kind: "quiet" }).el, more.el)),
     who, h("section", { class: "state", id: "pt-status" }, h("div", null, stateTitle, stateText), track.el),
     h("section", { class: "stats", id: "pt-stats", "aria-label": "Totals" }, stats.map((s) => s.el)),
-    h("section", { class: "part", id: "pt-heat" }, h("div", { class: "head" }, h("h2", null, "Last year"), readout), h("div", { class: "wrap" }, year),
+    h("section", { class: "part", id: "pt-heat" }, h("div", { class: "head" }, h("h2", null, "Last year"), readout), mask(h("div", { class: "wrap" }, year), "roxtra"),
       h("div", { class: "leg muted small", "aria-hidden": "true" }, h("span", null, "Less"), [0, 1, 2, 3, 4].map((l) => h("div", { class: `pt-c l${l}` })), h("span", null, "More"))),
     h("section", null, lists.el));
   await Promise.all([loadPeople(), drawState()]);
@@ -221,7 +222,9 @@ async function start(): Promise<void> {
   void swap(box, shell, { from: "fade" });
   const wrap = year.parentElement!; wrap.scrollLeft = wrap.scrollWidth; // today is at the right
   watchKeys([K_META], () => void drawState());
-  watchSettings((changed) => { if (changed("playtime.track") || changed("ui.dateFormat")) void drawState(); if (changed("ui.dateFormat")) draw(); });
+  watchSettings((changed) => { if (changed("playtime.track") || changed("ui.dateFormat")) void drawState(); if (changed("ui.dateFormat")) draw();
+    // the names are words in the picker, not blurred; a list of them that is open closes at a resize, because its button is gone
+    if (changed("streamer.preset") || changed("streamer.p.ownName")) { drawWho(); dispatchEvent(new Event("resize")); } });
   // another account may have been switched to in another tab
   let looked = Date.now();
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Date.now() - looked > 60_000) { looked = Date.now(); void loadPeople().then(load); } });

@@ -1,5 +1,5 @@
 // The Playtime page and the label on game pages:  node next/build.mjs --test && RX_OUT=dist-next-test node next/test/servers/playtime.browser.mjs
-// Breaks if: totals mix two accounts, a new minute closes a menu, delete touches another account, or a web page's click opens the page.
+// Breaks if: streamer mode leaves a name, a date, a total or the calendar readable, totals mix two accounts, a new minute closes a menu, delete touches another account, or a web page's click opens the page.
 import { openBrowser } from "../browser.mjs";
 import { checker, foreign, gamePage, ME, ours, PLACE, press, roblox } from "./mock.mjs";
 
@@ -40,6 +40,32 @@ try {
   await p.keyboard.press("Escape"); await p.getByRole("tab", { name: "Recent sessions" }).click(); await p.waitForTimeout(500);
   if (shots) await p.screenshot({ path: `${shots}/playtime-recent.png`, fullPage: true });
   check("recent sessions, newest first", (await p.locator("#pt-recent > li").allTextContents())[0]?.startsWith("Pet Shop"), await p.locator("#pt-recent > li").allTextContents());
+
+  // Streamer mode, switched on while the page and the list of accounts are open
+  const PRIVATE = { "#vu-select": /\bMe\b|@me/, ".pt-stat b": /\d/, ".year": /Jan|Jul/, "#pt-heat [role=status]": /Played|:/, "#pt-recent": /Pet Shop/ };
+  const readable = async (q = p) => {
+    const out = [];
+    for (const [sel, words] of Object.entries(PRIVATE)) if (await q.locator(sel).evaluateAll((all, re) => all.some((e) => {
+      for (let x = e; x; x = x.parentElement) if (/blur/.test(getComputedStyle(x).filter)) return false;
+      return new RegExp(re).test(e.textContent);
+    }), words.source)) out.push(sel);
+    return out;
+  };
+  const plain = await readable(); check("streamer mode off: everything can be read", plain.length === 5, plain);
+  await p.click("#vu-bar button"); await p.getByRole("option", { name: /Alt/ }).waitFor();
+  await b.set({ "streamer.preset": "streaming" }); await p.waitForTimeout(500);
+  check("on, with the page open: no name, date, total or calendar", !(await readable()).length && /Account 1/.test(await p.locator("#vu-select").textContent()), await readable());
+  check("the open list with the names is gone", await p.getByRole("option", { name: /Alt/ }).count() === 0);
+  await p.getByRole("tab", { name: "Top games" }).click(); await p.waitForTimeout(400);
+  check("the top games too", await p.locator("#pt-top").evaluate((e) => /blur/.test(getComputedStyle(e.parentElement).filter)));
+  if (shots) await p.screenshot({ path: `${shots}/playtime-streamer.png`, fullPage: true });
+  await p.click("#pt-toggle"); await p.waitForTimeout(500); check("the switch still works, and is not blurred", /Tracking is on/.test(await p.locator("#pt-status").textContent()) && await p.locator("#pt-status").evaluate((e) => !e.querySelector("[data-rx-private]")));
+  await p.click("#pt-toggle"); await p.click("#pt-more"); await press(p.getByRole("menuitem", { name: /Delete/ })); await p.getByRole("alertdialog").waitFor(); await p.waitForTimeout(300);
+  check("the delete question hides the name", await p.getByRole("alertdialog").locator("[data-rx-private=ownName]").evaluate((e) => /blur/.test(getComputedStyle(e).filter)));
+  await p.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click(); await p.waitForTimeout(500);
+  const fresh = await b.ctx.newPage(); await fresh.route(/^https?:/, (r) => r.abort()); await fresh.goto(p.url()); await fresh.waitForSelector(".pt-stat"); await fresh.getByRole("tab", { name: "Recent sessions" }).click(); await fresh.waitForTimeout(300);
+  check("opened with streamer mode on: the same", !(await readable(fresh)).length, await readable(fresh)); await fresh.close();
+  await b.set({ "streamer.preset": "off" }); await p.waitForTimeout(500); check("off again: the names are back", /Me/.test(await p.locator("#vu-select").textContent()));
 
   await p.click("#vu-bar button"); await press(p.getByRole("option", { name: /Alt/ })); await p.waitForTimeout(900);
   check("the other account: only its own minutes", await stat(0) === "17m" && await stat(3) === "17m", await stat(3));
