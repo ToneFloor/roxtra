@@ -41,6 +41,9 @@ await run("plus", { "profile.usernameColor": true }, async (b, check, part) => {
     check(`${name}: Trade is a plain link to Roblox`, await page.locator("[data-rx=trade]").getAttribute("href") === `/users/${THEM}/trade`);
     check(`${name}: ring and chat colour`, await page.evaluate(() => getComputedStyle(document.querySelector(".avatar-card-fullbody")).outlineStyle === "solid" && !!document.querySelector(".stylistic-alts-username").style.color));
     await page.waitForTimeout(500); await shot(page, `profile-${name}`);
+    await b.set({ "streamer.preset": "streaming" }); const blurred = () => pills.evaluateAll((es) => es.filter((e) => getComputedStyle(e).filter !== "none").map((e) => e.dataset.rx).join());
+    await until(page, "streamer mode", async () => await blurred() !== ""); check(`${name}: streamer mode hides how long we are friends, not the buttons`, await blurred() === "friends", await blurred()); await shot(page, `profile-streamer-${name}`);
+    await b.set({ "streamer.preset": "off" }); await until(page, "streamer mode off", async () => await blurred() === "");
 
     // one button, one menu
     await press(page.locator("[data-rx=explore]"));

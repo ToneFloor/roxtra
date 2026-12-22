@@ -1,6 +1,7 @@
 // Adapted from RoValra (GPL-3.0) content/features/catalog/{pricefloor,ownedSince,lastEquipped,recentlyViewed}.js @284a706 and src/content/features/sitewide/PreviousPrice.js @4c2206d, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Everything the item pages work out from Roblox's answers. Pure: no page, no requests, no storage.
 
+import { grouped } from "../../core/whole";
 export type ItemType = "Asset" | "Bundle";
 export type ItemRef = { readonly type: ItemType; readonly id: number };
 export const itemKey = (r: ItemRef): string => `${r.type}:${r.id}`;
@@ -27,7 +28,7 @@ export const parseItemPath = (path: string): ItemRef | null => cardItem(path);
 const slug = (s: string) => encodeURIComponent(s.replace(/[^\w]+/g, "-").replace(/^-|-$/g, "") || "item");
 export const itemHref = (r: ItemRef, name: string): string => `/${r.type === "Bundle" ? "bundles" : "catalog"}/${r.id}/${slug(name)}`;
 export const gameHref = (placeId: number, name: string): string => `/games/${placeId}/${slug(name)}`;
-export const robux = (n: number): string => `R$ ${Math.round(n).toLocaleString("en-US")}`;
+export const robux = (n: number): string => `R$ ${grouped(Math.round(n))}`;
 
 // ── the item's details ──
 /** The part of `catalog/v1/catalog/items/{id}/details` (and of the batch answer) we use. Roblox leaves out what does not apply. */
