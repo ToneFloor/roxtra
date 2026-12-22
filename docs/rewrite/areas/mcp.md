@@ -738,3 +738,28 @@ Uploads, bundles and bulk edits don't settle by themselves; `force` is the way o
 - `next/test/core/parts.browser.mjs`: parts after a browser restart and an update. MCP depends on it.
 - `RX_OUT=dist-next-test node test/e2e-groupconfig.mjs`: Share, from 0.8.0.
 - By hand: the installer over an installed 0.8.0, and one read and one dry run from a real chat.
+
+## 12. Sharing one account from a server (guests)
+
+For everybody who runs ROXTRA on a server: a partner uses the one account signed in there from their own MCP client, over SSH. No port, page or password of ours.
+
+**The way of a call:** partner's `ssh` → `authorized_keys` line `restrict,command="env -i node mcp.mjs --guest <name>"` → helper → op `guest` `{guest, op, params}` on the pipe → worker. An older helper or worker does not know that op and refuses it.
+
+| Guard | File (under `next/src/features/`) |
+|---|---|
+| Allow-list by op and action, switches, arguments that are never open. Used by both sides | `mcp/helper/tools/guest.mjs` |
+| Who the guest is (command line only), `guests.json` read again for every call, short `tools/list`, no tool runs in this process | `mcp/helper/oc/guest.mjs` |
+| One name after `--guest`, nothing else | `mcp/helper/mcp.mjs` |
+| The same list again, the guest's shape, the call's log line | `mcp/worker/call.ts` (`guestCall`), `mcp/worker/guest.ts` |
+| The shared account must be signed in: asked before the cache and again in the write's own slot; each request is bound to that login | `mcp/worker/call.ts` (`run`), `mcp/worker/guest.ts` (`wrongAccount`) |
+| A known amount for every payment | `mcp/worker/guest.ts` (`limited`) |
+| The daily limit, counted under the lock that saves the payment; today's payments stay in the record | `catalog-buying/buy/ledger.ts` |
+| Cut off: no new request goes out | `mcp/helper/oc/host.mjs`, `mcp/worker/bridge.ts` (`gone`) |
+| Own log lines only; a guest's reads leave the list first when it is full | `mcp/worker/log.ts` |
+| Key format, a key that has a shell already, typed yes, limits saved before the key, removal | `mcp/helper/guests.mjs` |
+
+- Never open, whatever the owner turns on: what outlives the guest (ads, webhooks, recurring payouts, renewing a private server), and Robux inside a trade.
+- `guests.json`: `{ guests: [{ name, account, robuxPerDay, allow }] }`, 0600. Damaged, or writable by others: nobody gets in.
+- Added to stored data: `guest` on a payment (`mcp.jobs`) and on a line of `mcp.log`. Without a guest nothing is added.
+- Tests: `next/test/mcp/guest.test.mjs` (every call, each switch alone), `guests.test.mjs` (the command), and `ssh.check.mjs --throwaway` (real SSH, on a throwaway Linux computer only).
+- Left out on purpose: a web panel, more kinds of roles, files from the partner's computer, sharing the vault, anything that hides an address or gets round Roblox's checks.

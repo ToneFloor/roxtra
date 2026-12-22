@@ -225,6 +225,72 @@ cd ~/roxtra && git pull && npm ci && npm run build && node scripts/install-mcp.m
 
 **Something wrong?** `systemctl --user status roxtra` shows whether the browser runs. If a chat says "not connected", the browser is not running or step 3.3 is missing.
 
+### Share an account on a server
+
+You can let somebody use one Roblox account from their own chat app, without giving them its login.
+
+**Read this first**
+
+- **Whoever has the server has the account.** Share from your own server only, never from one somebody else runs for you.
+- **Never add a key that somebody sends you unless you know them.** "Just run this command and add me" is how accounts get stolen.
+- Roblox sees everything they do as you. Whether you may share an account under Roblox's rules is your own risk.
+- 2-step verification stays with you. Never pass a code on.
+- For daily community work, a role on their own account is safer than this.
+
+**1. Set up the server** with [On a server](#on-a-server), steps 1 to 4, and sign in there to the account you want to share.
+Use a browser profile that holds only this account.
+
+**2. They make a key** on their own computer (Windows, macOS or Linux), in a terminal:
+
+```
+ssh-keygen -t ed25519
+cat ~/.ssh/id_ed25519.pub
+```
+
+They press Enter at each question, without a passphrase. If it asks to overwrite a file, they answer `n`: they have a key already.
+They send you the line that starts with `ssh-ed25519`. It is not a secret. The file without `.pub` is: nobody should ever send that one.
+
+**3. You add them**, on the server:
+
+```sh
+node ~/.local/share/Roxtra/MCP/guests.mjs add partner
+```
+
+It asks for their key and your server's address, shows what they will be able to do, and waits until you type `yes`.
+
+**4. They paste the block** it prints into their chat app's MCP settings. They install nothing of ROXTRA. Windows 10 and newer have `ssh` built in.
+
+**What they can do**
+
+- Always: look at what the account sees, except private chats; friends; avatar; accept people into communities; follow and favourite games.
+- Buying: nothing that costs Robux, until you set a daily limit with `--robux 500`. Days change at midnight UTC. A payment without a clear answer counts as spent.
+- Only when you turn it on by name, such as `--allow trades,selling`:
+
+| Name | What it opens |
+|---|---|
+| `trades` | Send, answer, accept and cancel trades. The Robux limit does not count limiteds they give away |
+| `payouts` | Send out a community's Robux. Each payment counts for the Robux limit |
+| `selling` | Make and sell items, passes and products, change prices, resell limiteds |
+| `deleting` | Delete items, badges, outfits, events, posts, empty roles, friends |
+| `kicking` | Kick and ban community members |
+| `roles` | Change roles, who has them, who can edit your games, and community settings. Such a role can hold the right to spend |
+| `joining` | Join communities |
+| `games` | Change your games and their servers |
+| `messages` | Read private chats, and write as the account |
+
+- Never: see the login, get a shell on the server, use another account, use API keys, read or upload files, send any other request to Roblox, cash out, or change the password, e-mail, 2-step, privacy or who owns a community.
+
+**Look, change, end**
+
+```sh
+node ~/.local/share/Roxtra/MCP/guests.mjs list
+node ~/.local/share/Roxtra/MCP/guests.mjs add partner --allow trades --robux 500
+node ~/.local/share/Roxtra/MCP/guests.mjs remove partner
+```
+
+`list` shows what is on and what they did last. `add` again replaces the earlier choice. `remove` also cuts a connection that is open.
+A private server they buy keeps renewing after that, and what they changed stays changed: look through `list` first.
+
 ## Compare roles with a local agent
 
 1. Open **Configure Community → Community tools → Roles → Load permissions**.
