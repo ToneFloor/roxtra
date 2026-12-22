@@ -2,18 +2,14 @@
 import { h, type Feature, type Start } from "../../core";
 import { thumb } from "../../core/lookups";
 import { read } from "../../core/net";
-import { mount } from "../../ui";
-import { enterAll } from "../../ui/flow.shared";
 import { feedsOf, gameOf } from "./game.shared";
 import { creatorGames } from "./logic/places";
 import { rows } from "./logic/read";
 import { compact, type Creator } from "./logic/stats";
-import { PIC, pic } from "./pic";
+import { pic } from "./pic";
 
-export const feature: Feature = { on: { all: ["games.overview", "games.creatorMore"] }, pages: ["game"], when: { near: '[data-rx-slot="games/studio"]' }, slot: { at: ".rbx-tab-content > #about", where: "last", height: 260 } };
+export const feature: Feature = { on: { all: ["games.overview", "games.creatorMore"] }, pages: ["game"], when: { near: '[data-rx-slot="games/studio"]' }, slot: { at: ".rbx-tab-content > #about", where: "last", height: 300 } };
 
-const CSS = `h2{margin:24px 0 12px!important}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px}a{min-width:0;color:inherit;text-decoration:none}a:hover b{text-decoration:underline}
-b{display:-webkit-box;margin-top:8px;overflow:hidden;-webkit-line-clamp:2;-webkit-box-orient:vertical}small{display:block}${PIC}.pic{border-radius:var(--rx-r3)}`;
 export const start: Start = async (ctx) => {
   const game = await gameOf(ctx);
   if (!game || !ctx.slot) return;
@@ -22,9 +18,14 @@ export const start: Start = async (ctx) => {
   const url = by.type === "Group" ? `https://games.roblox.com/v2/groups/${by.id}/gamesV2` : `https://games.roblox.com/v2/users/${by.id}/games`;
   const games = await read(ctx, `${url}?accessFilter=2&limit=50&sortOrder=Desc`, { maxAge: 600_000, retry: false, parse: (r) => { rows(r); return creatorGames(r, game.universeId, 6); } });
   if (!games.length) return;
-  const host = h("section", { id: "rx-ovm", "aria-label": "More from this creator" });
-  const cards = games.map((g) => h("a", { href: `https://www.roblox.com/games/${g.placeId}`, title: g.name }, pic(thumb(ctx, "games/icons", g.universeId)), h("b", null, g.name), h("small", { class: "muted" }, `${compact(g.visits)} visits`)));
-  mount(host, { signal: ctx.signal, css: CSS }).box.append(h("h2", null, `More from ${by.name || "this creator"}`), h("div", { class: "grid" }, cards));
+  const host = h("section", { id: "rx-ovm", class: "container-list games-detail", "aria-label": "More from this creator" });
+  // Roblox's own classes: the row looks like its "People Also Join", and the buttons of game tiles find it there
+  const tile = (g: (typeof games)[number]) => {
+    const image = pic(thumb(ctx, "games/icons", g.universeId));
+    image.className = "thumbnail-2d-container game-tile-thumb";
+    return h("div", { class: "grid-item-container game-card-container" }, h("a", { class: "game-card-link", href: `https://www.roblox.com/games/${g.placeId}?universeId=${g.universeId}` },
+      h("div", { class: "game-card-thumb-container" }, image), h("div", { class: "game-card-name game-name-title", title: g.name }, g.name), h("div", { class: "game-card-info" }, h("span", { class: "info-label" }, `${compact(g.visits)} visits`))));
+  };
+  host.append(h("h3", null, `More from ${by.name || "this creator"}`), h("div", { class: "game-carousel dynamic-layout-sizing-disabled" }, games.map(tile)));
   ctx.slot.append(host);
-  void enterAll(cards);
 };

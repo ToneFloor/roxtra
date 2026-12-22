@@ -178,4 +178,6 @@ Live 2026-12-18 only the selected row got a W/L chip. Cause reproduced on the st
 Community page, Experiences (signed in): `ul.hlist.game-cards > li.list-item > group-games-item.game-card.game-tile > div.game-card-container > a.game-card-link[href=".../games/<placeId>"]` > `thumbnail-2d.game-card-thumb-container`, `.game-card-name`, `.game-card-info`. No universe id in the link.
 Profile, Games (signed in): `div#collection-carousel-item > div > div.game-card-container[data-testid=game-tile] > a.game-card-link#<universeId>`. Worn items and communities use the same `#collection-carousel-item`.
 Favorites, Places (logged out): `ul#assetsItems > li.list-item.item-card.place-item > div.item-card-container > a.item-card-link[href*="/games/"]`.
-NOT checked: search results (`/search/experiences` answers 404 logged out).
+Search, `/discover/?Keyword=…` (signed in): `div.search-game-grid > li.list-item.hover-game-tile.grid-tile.old-hover#<universeId> > div.featured-game-container.game-card-container > a.game-card-link[href*="/games/<placeId>/"][href*="universeId="]` > `.featured-game-icon-container`.
+Game page, People Also Join (signed in): `div.games-detail > div.game-carousel > div.grid-item-container.game-card-container > a.game-card-link#<universeId>` > `.game-card-thumb-container`, `.game-card-name`, `.game-card-info`. No `li` around it.
+Game page, Events (signed in): `#about .virtual-event-game-details-container > .container-header > h3`, cards `li.experience-events-tile a[href*="/events/<id>"]` with Roblox's own Join Event and Notify Me.

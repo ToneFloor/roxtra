@@ -73,26 +73,19 @@ try {
   await page.addInitScript(() => { try { if (!sessionStorage.getItem("rx.ov.sp.4242")) sessionStorage.setItem("rx.ov.sp.4242", JSON.stringify([[Date.now() - 120_000, 12000]])); localStorage.setItem("rx.gameTabOrder", JSON.stringify(["tab-game-instances", "tab-about"])); } catch {} });
   gamesCalls = 0;
   await page.goto(GAME, { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("#rx-ov .rx-ov-like:not([hidden])", { timeout: 15000 });
-  // votes and numbers come in on their own: until then the strip says "–"
-  await page.waitForFunction(() => /\d/.test(document.querySelector("#rx-ov .rx-ov-pl > b")?.textContent ?? "") && document.querySelectorAll(".rx-live").length >= 2, null, { timeout: 15000 });
+  await page.waitForSelector("#rx-ov-more", { timeout: 15000 });
+  await page.waitForFunction(() => document.querySelectorAll(".rx-live").length >= 2, null, { timeout: 15000 });
   await page.waitForSelector("#rx-quick-chev", { timeout: 15000 });
   await page.waitForSelector("#rx-quick-rand", { timeout: 15000 });
   const R = await page.evaluate(() => {
-    const t = (s) => document.querySelector(s)?.textContent?.trim() ?? "";
-    const vals = [...document.querySelectorAll("#rx-ov .rx-ov-c > b, #rx-ov .rx-ov-pl > b")].map((b) => b.textContent);
     const box = (s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r && { t: r.top, b: r.bottom, l: r.left, r: r.right }; };
     const live = [...document.querySelectorAll(".game-stat")].map((li) => [li.querySelector(".text-label").textContent, li.querySelector(".rx-live")?.textContent ?? null, getComputedStyle(li.querySelector(".text-lead:not(.rx-live)")).display]);
-    return { vals, like: t("#rx-ov .rx-ov-like span"), bar: document.querySelector("#rx-ov .rx-ov-bar > i").style.width, meta: t("#rx-ov .rx-ov-meta"),
-      spark: document.querySelector("#rx-ov svg path")?.getAttribute("d") ?? "",
+    return { text: document.querySelector("#rx-ov").textContent.trim(),
       strip: box("#rx-ov"), play: box("#game-details-play-button-container"), cta: box(".game-calls-to-action"), live,
       dice: !!document.querySelector("#game-details-play-button-container > #rx-quick-rand"), playBtn: box("#rbx-play"), diceBox: box("#rx-quick-rand"), chev: box("#rx-quick-chev"),
       order: [...document.querySelectorAll("#horizontal-tabs > li")].map((li) => li.id + ":" + li.style.order) };
   });
-  check("strip: playing / visits / favorites", R.vals[0] === "12.3K" && R.vals[1] === "9.1M" && R.vals[2] === "5.6K", JSON.stringify(R.vals));
-  check("strip: like ratio 92.0% with a 92% bar", R.like === "92.0% liked" && R.bar === "92%", R.like + " " + R.bar);
-  check("strip: server size, genre, created, updated", /12 per server · Obby & Platformer · Created .*2020 · Updated 10 minutes ago/.test(R.meta), R.meta);
-  check("sparkline: drawn from the session's samples", /^M2\.0 \d.*L38\.0/.test(R.spark), R.spark);
+  check("strip: repeats none of Roblox's numbers", R.text === "Details", R.text);
   check("layout: strip inside the details column, above Play, no overlap", R.strip.l >= R.cta.l - 1 && R.strip.r <= R.cta.r + 1 && R.strip.b <= R.play.t, JSON.stringify(R));
   const act = R.live.find((x) => x[0] === "Active"), vis = R.live.find((x) => x[0] === "Visits");
   check("live stats: Active and Visits follow the games read (Roblox's value hidden)", act[1] === "12,346" && act[2] === "none" && vis[1] === "9.1M+", JSON.stringify(R.live));
@@ -117,21 +110,23 @@ try {
   await page.waitForTimeout(600);
   await page.screenshot({ path: path.join(OUT, "gameoverview-light.png"), clip: { x: 140, y: 0, width: 1000, height: 480 } });
 
-  // the copy buttons are behind Details (after the strip was read: pointing at it swaps in the rolling numbers)
-  await page.hover("#rx-ov");
+  // the copy buttons and the players' line are behind Details
+  await page.hover("#rx-ov-more");
   await page.click("#rx-ov-more");
   await page.locator("#rx-ov dl").waitFor({ timeout: 8000 }).catch(() => {});
   const ids = await page.locator("#rx-ov dl").innerText().catch(() => ""), btns = await page.locator("#rx-ov .acts button").allInnerTexts();
   check("strip: copy place / universe ID buttons", btns.includes("Copy place ID") && btns.includes("Copy universe ID") && /Place ID\s+1818\b/.test(ids) && /Universe ID\s+4242\b/.test(ids), JSON.stringify({ btns, ids }));
+  const spark = await page.locator("#rx-ov dl path").getAttribute("d", { timeout: 2000 }).catch(() => "");
+  check("sparkline: drawn from the session's samples", /^M2\.0 \d.*L38\.0/.test(spark), spark);
   await page.click("#rx-ov-more");
 
   // creator row + songs: only once scrolled to
-  // what ROXTRA draws there is in a shadow root: Playwright's own selectors see it, document.querySelector does not
+  // the songs are in a shadow root: Playwright's own selectors see it, document.querySelector does not
   const before = [await page.locator("#rx-ovm a").count(), await page.locator("#rx-songs a").count()];
   for (const slot of ["songs", "studio"]) await page.evaluate((s) => document.querySelector(`[data-rx-slot="games/${s}"]`)?.scrollIntoView(), slot);
   await page.waitForSelector("#rx-ovm a", { timeout: 10000 }).catch(() => {});
   await page.waitForSelector("#rx-songs a", { timeout: 10000 }).catch(() => {});
-  const C = { games: await page.locator("#rx-ovm a b").allTextContents(), h: await page.locator("#rx-ovm h2").textContent({ timeout: 1000 }).catch(() => ""),
+  const C = { games: await page.locator("#rx-ovm .game-card-name").allTextContents(), h: await page.locator("#rx-ovm h3").textContent({ timeout: 1000 }).catch(() => ""),
     songs: await page.locator("#rx-songs article").evaluateAll((all) => all.map((c) => c.querySelector("b").textContent + "|" + (c.querySelector("small.num")?.textContent ?? "") + "|" + c.querySelector("a").getAttribute("href"))) };
   check("creator row: lazy, other games by visits", before[0] === 0 && C.h === "More from Mock Studio" && C.games.join() === "Sequel,Spin-off", JSON.stringify({ before, C }));
   check("top songs: lazy, title, length, link", before[1] === 0 && C.songs[0] === "Song A|3:57|https://www.roblox.com/music/900" && C.songs.length === 2, JSON.stringify(C.songs));
@@ -158,7 +153,7 @@ try {
   dark = true;
   page = await ctx.newPage(); await setup(page);
   await page.goto(GAME, { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("#rx-ov .rx-ov-like:not([hidden])", { timeout: 15000 });
+  await page.waitForSelector("#rx-ov-more", { timeout: 15000 });
   await page.waitForTimeout(600);
   await page.screenshot({ path: path.join(OUT, "gameoverview-dark.png"), clip: { x: 140, y: 0, width: 1000, height: 480 } });
   await page.close();

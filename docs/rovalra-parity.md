@@ -59,7 +59,7 @@ Counted per table row (one row can fold several RoValra settings, e.g. a parent 
 | QuickPlayEnable (+ private servers, paid price, play button region) | Quick Play | has `discover.quickPlay`, `discover.quickPlayPrivate`, `games.paidPrice`, `servers.joinMode` | private servers: a lock on the game picture |
 | wideGameTileStatsEnabled | Player counts on wide tiles | has `home.playerCounts` | |
 | whatamIJoiningEnabled (+ always get info, close on background) | Join info dialog | has `games.joinInfo` | in the launch notice: public or private, server ID, known city; no extra gamejoin request |
-| EnableImprovedEvents (+ events tab) | Better experience events | done (rewrite) `games.events`, `games.eventsTab`, `games.eventNotify` | own tab or the end of About; Roblox's own events block is left alone. Not seen live |
+| EnableImprovedEvents (+ events tab) | Better experience events | done (rewrite), past events only: `games.events` | a button beside Roblox's own events block, or at the end of About. Upcoming events and Notify Me are in Roblox's block |
 | EnableGameTrailer (+ autoplay) | Plays the trailer video in the carousel | done (rewrite, off) `games.trailer`, `games.trailerAutoplay` | an overlay with Play trailer, not a takeover of the carousel. Not seen live |
 | EnableDevProducts | Developer products | has `store.passes` | |
 | storeSaleFilterEnabled | Sale filter | has `store.saleFilter` | |
