@@ -12,7 +12,7 @@ import { detail, isKnown, price, robux, sidesOf, signed, values, verdict, myId, 
 const CSS = `.tp{display:grid;gap:12px;width:288px}.tp-top{display:flex;justify-content:space-between;gap:12px}.tp-top>:first-child,.tp-it>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tp [data-verdict=win]{color:var(--rx-pos)}.tp [data-verdict=loss]{color:var(--rx-neg)}.tp section{display:grid;gap:4px}.tp header{display:flex;justify-content:space-between;gap:8px}
 .tp-it{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:8px;align-items:center}.tp-it>i{width:36px;height:36px;border-radius:var(--rx-r1);overflow:hidden;background:var(--rx-surface-3)}.tp-it img{display:block;width:100%;height:100%}
-.tp-do{display:flex;align-items:center;gap:4px;padding-top:8px;border-top:1px solid var(--rx-line)}.tp-do:empty{display:none}`;
+.tp-do{display:flex;align-items:center;gap:4px;padding-top:8px;border-top:1px solid var(--rx-line)}.tp-do:empty{display:none}.tp-do>:first-child{margin-left:-12px}`;
 
 /** The foot of the card: links to this partner, the trade's id, and its proof picture. */
 function quick(ctx: View, t: Trade): HTMLElement {

@@ -46,6 +46,9 @@ export default {
   // Roblox Plus
   "plus.tier": { title: "Plus discount estimate", short: "Auto uses the discount Roblox reports or assumes 10% when none is available.", choices: {10: "10% for months 1–2", 20: "20% from month 3", auto: "Auto (10% fallback)", off: "Off"} },
   "plus.showFor": { title: "When to show Plus prices", short: "Compare prices even without a subscription or show estimates only if you have Plus.", choices: {member: "Only with Plus", always: "Always"} },
+  "plus.stats": { title: "Your savings with Plus", short: "Show on the Plus page how many Robux your subscription has saved you so far." },
+  "plus.transferLimits": { title: "Robux you can still send", short: "Show on the Plus page what is left of your 24-hour and 30-day sending limits." },
+  "plus.sendRobux": { title: "Send Robux from a profile", short: "Add a Send Robux button to profiles. You type the amount and confirm it before anything leaves.", does: "Sends Robux" },
   // Trading
   "trades.insights": { title: "Trade values", short: "Compare both sides of an offer on the Trades page before you decide." },
   "trades.fairBand": { title: "Fair value range", short: "Treat a trade as fair when the two sides differ by no more than this percentage." },
@@ -63,6 +66,10 @@ export default {
   "trades.showSerials": { title: "Limited serial numbers", short: "Show the copy number in item tooltips or the full table when Roblox provides it." },
   "trades.robuxAfterTax": { title: "Subtract the Robux fee", short: "Count received Robux after the 30% fee when comparing both sides." },
   "trades.native": { title: "Values on the standard Trades page", short: "Show item values, demand and trends directly inside Roblox’s trade view." },
+  "trades.confirm": { title: "Warning before you trade", short: "Show both sides’ values in Roblox’s own confirmation box. It never presses a button for you." },
+  "trades.proof": { title: "Proof picture", short: "Save a picture of a completed trade from the result card under it." },
+  "trades.preview": { title: "Trade card on hover", short: "Point at a trade in the list to see both sides without opening it." },
+  "trades.quick": { title: "Links in the trade card", short: "Add the partner’s profile, a new trade, their Rolimons page and Copy trade ID to the hover card." },
   // Spending
   "transactions.panel": { title: "Spending chart", short: "Add daily or monthly spending totals and a chart to Transactions." },
   "transactions.analytics": { title: "Revenue breakdown", short: "Show how much you earned under the Summary table on Transactions." },
@@ -70,6 +77,7 @@ export default {
   "creator.gearItem": { title: "Dashboard shortcut", short: "Open the Creator dashboard from Roblox’s gear menu." },
   "money.mode": { title: "Cash value on hover", short: "Hover over a price or balance to see the estimated cash value of those Robux.", choices: {buy: "Purchase price", premium: "Premium price", devex: "DevEx cash-out"} },
   "money.currency": { title: "Currency for estimates", short: "Choose the currency for price tips. Exchange rates are fixed estimates." },
+  "money.style": { title: "Cash value text style", short: "Choose how the cash value stands out in the price tip." },
   "ui.robuxExact": { title: "Exact balance on hover", short: "Point at your balance to see every digit without changing the top bar." },
   "ui.robuxPrecision": { title: "Balance digits in the top bar", short: "Choose how much of a large Robux balance stays visible without hovering.", choices: {3: "3 decimals (1.234M)", full: "Full count (1,234,567)"} },
   // Items
