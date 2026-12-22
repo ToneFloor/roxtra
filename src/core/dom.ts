@@ -23,6 +23,8 @@ type Placed = { el: HTMLElement; put: () => void };
 const waits = new Map<string, Set<(el: Element) => void>>();
 const lives = new Set<Live>();
 const placed = new Set<Placed>();
+const early = new Set<HTMLElement>(); // put last in a box of which Roblox's page may still bring the rest
+export const loading = () => document.readyState === "loading";
 const flushed = new Set<() => void>(); // one-shot: the next time Roblox changed something
 
 let observer: MutationObserver | undefined;
@@ -67,6 +69,11 @@ function look(): void {
     for (const l of lives) for (const el of [...l.seen.keys()]) if (!el.isConnected) lose(l, el);
   }
   if (gone || grew) for (const p of [...placed]) if (!p.el.isConnected) p.put();
+  if (grew) {
+    // the page brought something behind ours: ours go last again, in the order they were put. Over once the page is whole
+    if ([...early].some((el) => !early.has((el.nextElementSibling ?? el) as HTMLElement))) for (const el of early) el.parentElement?.append(el);
+    if (!loading()) early.clear();
+  }
   if (grew && lives.size) {
     // most of what Roblox adds is of no interest to anybody: ask that once per element, not once per listener
     const any = [...lives].map((l) => l.sel).join(), some = whole ? roots : (roots as Element[]).filter((r) => r.isConnected && (r.matches(any) || r.querySelector(any)));
@@ -130,7 +137,8 @@ export function place(el: HTMLElement, { at, where = "after" }: Place): () => vo
   } };
   p.put();
   placed.add(p); wake();
-  return () => { placed.delete(p); el.remove(); rest(); };
+  if (where === "last" && loading()) early.add(el);
+  return () => { placed.delete(p); early.delete(el); el.remove(); rest(); };
 }
 
 /** The next frame in which Roblox added something, or after `ms`. */

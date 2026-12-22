@@ -1,5 +1,5 @@
 // Which features run on this page, and their whole life: start at the right moment, stop when the setting goes off or the page changes.
-import { each, find, h, layout, near, place, report, settled } from "./dom";
+import { loading, each, find, h, layout, near, place, report, settled } from "./dom";
 import type { Page, PageName } from "./pages";
 import { isOn } from "./on";
 export { isOn };
@@ -61,7 +61,7 @@ export function createRuntime(host: Host) {
     return off;
   };
   const parsed = (run: () => void): (() => void) => {
-    if (document.readyState !== "loading") { run(); return () => {}; }
+    if (!loading()) { run(); return () => {}; }
     return doc("DOMContentLoaded", run);
   };
 
