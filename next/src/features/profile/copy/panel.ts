@@ -156,9 +156,9 @@ function panel(page: Ctx, t: CopyTarget): Panel {
     const note = [out.length && `Left out, you don't own them (${out.length}): ${names(out)}.`, kept.length && `Kept from your avatar for those slots: ${names(kept)}.`].filter(Boolean).join(" ");
     let saved: { ok: boolean; text: string } | null = null as { ok: boolean; text: string } | null;
     const end = await offerLook(page, next, { title: "Wear what you own of this look?", ...(note ? { note } : {}), ...(name.el.hidden ? {} : { saveAs: name.input.value, onSaved: (ok: boolean, text: string) => { saved = { ok, text }; } }) });
-    if (!open || end === "cancelled") return;
-    if (end === "refused" && saved) return tell(saved.text, true); // the name can't be used: nothing was sent
-    tell([{ done: "Done. Your avatar now wears what you own of this look.", refused: "Roblox did not accept the change.", unknown: "Roblox did not answer, so it may have worked. Look at your avatar before you try again." }[end], saved?.text].filter(Boolean).join(" "), end !== "done" || saved?.ok === false);
+    if (!open || end.state === "cancelled") return;
+    if (end.state !== "done") return tell(end.text, true);
+    tell(["Done. Your avatar now wears what you own of this look.", saved?.text].filter(Boolean).join(" "), saved?.ok === false);
   }
 
   async function buy(thenWear: boolean): Promise<void> {

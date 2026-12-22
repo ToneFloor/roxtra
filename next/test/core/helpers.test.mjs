@@ -39,25 +39,34 @@ test("pictures: one still being drawn is asked again, alone; other hosts are ref
 
 const wait = { state: "refused", why: "rate", status: 429, retryAfter: 0.01 }, done = { state: "done", value: 1 }, no = { state: "refused", why: "answer", status: 400, retryAfter: null };
 test("a bulk run: the list can't change, only one at a time, a rate limit waits, an unknown outcome is not repeated", async () => {
-  const { bulk, bulkRunning } = await load("core/bulk.ts"), list = [1, 2, 3, 4], sent = [], waits = [];
+  const { bulk } = await load("core/bulk.ts"), list = [1, 2, 3, 4], sent = [], waits = [];
   const answers = { 1: [done], 2: [wait, wait, done], 3: [{ state: "unknown", status: 0 }], 4: [no] };
-  const p = bulk(life, list, async (n) => { sent.push(n); return answers[n].shift(); }, { gap: 1, onWait: (s) => waits.push(s) });
+  const p = bulk(life, list, async (n) => { sent.push(n); return answers[n].shift(); }, { as: 10, gap: 1, onWait: (s) => waits.push(s) });
   list.push(5);
-  assert.equal(bulkRunning(), true);
-  assert.equal(await bulk(life, [9], async () => { sent.push("second run"); return done; }, { gap: 1 }), null);
+  assert.equal(await bulk(life, [9], async () => { sent.push("second run"); return done; }, { as: 10, gap: 1 }), null);
   assert.deepEqual((await p).map((r) => [r.item, r.outcome.state]), [[1, "done"], [2, "done"], [3, "unknown"], [4, "refused"]]);
-  assert.deepEqual([sent, waits, bulkRunning()], [[1, 2, 2, 2, 3, 4], [0.01, 0.01], false]);
+  assert.deepEqual([sent, waits], [[1, 2, 2, 2, 3, 4], [0.01, 0.01]]);
+});
+test("one bulk run for an account over all tabs; another account is free, and so is the next run after it", async () => {
+  const tabs = await Promise.all([load("core/bulk.ts"), load("core/bulk.ts")]), sent = [], held = Promise.withResolvers(), begun = Promise.withResolvers();
+  const run = (tab, as, name, wait) => tabs[tab].bulk(life, [name], async (n) => { sent.push(n); begun.resolve(); await wait; return done; }, { as, gap: 1 });
+  const first = run(0, 10, "first", held.promise); await begun.promise;
+  assert.equal(await run(1, 10, "same account"), null);
+  assert.equal((await run(1, 20, "other account")).length, 1);
+  held.resolve(); assert.equal((await first).length, 1);
+  assert.equal((await run(1, 10, "after")).length, 1);
+  assert.deepEqual(sent, ["first", "other account", "after"]);
 });
 
 test("Stop is checked before every request, also while waiting for a rate limit; a wrong account ends the run", async () => {
   const { bulk } = await load("core/bulk.ts"), sent = [];
-  let r = await bulk(life, [1, 2, 3], async (n) => { sent.push(n); if (n === 2) life.abort(); return done; }, { gap: 1 });
+  let r = await bulk(life, [1, 2, 3], async (n) => { sent.push(n); if (n === 2) life.abort(); return done; }, { as: 10, gap: 1 });
   assert.deepEqual([r.map((x) => x.item), sent], [[1, 2], [1, 2]]);
   life = new AbortController(); setTimeout(() => life.abort(), 15); const t = Date.now();
-  r = await bulk(life, [1, 2], async () => ({ ...wait, retryAfter: 60 }), { gap: 1 });
+  r = await bulk(life, [1, 2], async () => ({ ...wait, retryAfter: 60 }), { as: 10, gap: 1 });
   assert.ok(Date.now() - t < 500); assert.deepEqual(r, []);
   life = new AbortController(); sent.length = 0;
-  r = await bulk(life, [1, 2], async (n) => { sent.push(n); return { state: "refused", why: "account", status: 0, retryAfter: null }; }, { gap: 1 });
+  r = await bulk(life, [1, 2], async (n) => { sent.push(n); return { state: "refused", why: "account", status: 0, retryAfter: null }; }, { as: 10, gap: 1 });
   assert.deepEqual([r.length, sent], [1, [1]]);
 });
 

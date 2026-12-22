@@ -22,8 +22,10 @@ export const start: Start = (ctx) => {
   const session = crypto.randomUUID();
   let turn = 0, stop = () => {}, asking = false;
   const pulse = async (me: number, mine: number) => {
-    // while you play, here or on another device, that is what others should see
-    if (document.hidden || (await statusOf(ctx, me).catch(() => null))?.kind === "ingame") return;
+    if (document.hidden) return;
+    // while you play, here or on another device, that is what others should see; not readable: you may be playing
+    const now = await statusOf(ctx, me).catch(() => null);
+    if (!now || now.kind === "ingame" || document.hidden || mine !== turn) return;
     const o = await write(ctx, PULSE, { as: me, body: { clientSideTimestampEpochMs: Date.now(), locationInfo: { studioLocationInfo: { placeId: 0 } }, sessionInfo: { sessionId: session } } });
     if (o.state === "refused" && o.why !== "rate" && mine === turn) stop(); // another account, or Roblox does not want it: don't knock every 30 seconds
   };

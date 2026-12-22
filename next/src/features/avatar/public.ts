@@ -64,8 +64,10 @@ export type OfferLook = {
   /** How that ended, one sentence for the user. */
   onSaved?(ok: boolean, text: string): void;
 };
-/** Offers to wear a whole look: shows what would change, asks, then wears it. Call it from a real press. Resolves to what happened. */
-export const offerLook = async (ctx: Ctx, look: Look, o: OfferLook): Promise<WearOutcome> => (await import("./pieces/wear")).look(ctx, look, o);
+/** What happened, and one sentence for the user: show it, it also says when only a part went through. */
+export type WearEnd = { state: WearOutcome; text: string };
+/** Offers to wear a whole look: shows what would change, asks, then wears it. Call it from a real press. */
+export const offerLook = async (ctx: Ctx, look: Look, o: OfferLook): Promise<WearEnd> => (await import("./pieces/wear")).look(ctx, look, o);
 /** Someone put on an outfit by hand on this game's page: Play does not ask for the outfit saved for that game before the next visit. */
 export const keepOutfitFor = (placeId: number): void => { picked.place = placeId; };
 /** unknown: Roblox did not answer, so it may have worked. Say that; never send it again by yourself. */

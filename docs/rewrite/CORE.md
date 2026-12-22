@@ -117,7 +117,7 @@ For the design lead: `next/src/ui/index.ts` is the kit's one entry. Set `motion.
 
 **Shared lookups** (`"../../core/lookups"`), one by one, sent in groups: `person` (names, by user id), `presence`, `thumb(ctx, kind, id, size?)`, `item(ctx, "Asset:12")`, `experience`, `votes`, `hasPlus(ctx)`. `null` means Roblox did not say, never "gone" or "none". A failed request rejects.
 
-**Many account changes** (`"../../core/bulk"`): `bulk(ctx, list, (x) => write(...), { gap, onResult, onWait })`. One run per tab, list fixed at the start, Stop (`ctx.signal`) checked before each send, only a 429 is tried again.
+**Many account changes** (`"../../core/bulk"`): `bulk(ctx, list, (x) => write(...), { as, gap, onResult, onWait })`. One run per account over all tabs (`null`: another one is going), list fixed at the start, Stop (`ctx.signal`) checked before each send, only a 429 is tried again.
 
 ## Saved data (`"../../core/store"`)
 - Change a list only like this. Two tabs can't erase each other's change:

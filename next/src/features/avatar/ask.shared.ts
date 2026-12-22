@@ -40,11 +40,12 @@ async function finish(life: Life, me: number, r: Outcome): Promise<Answer> {
   if (r.state === "unknown") return { state: "unknown", text: r.why, look: r.look };
   if (r.state !== "partly") return { state: "refused", text: r.state === "refused" ? r.why : "", look: null };
   // half of it went through: one offer to go back, never by itself
-  const { before } = r, back = await preview(life, () => before);
-  if ("error" in back || back.diff.noop) return { state: "refused", text: r.why, look: r.look };
+  const { before } = r, part = `Only part of it worked. ${r.why}`, back = await preview(life, () => before);
+  if ("error" in back) return { state: "refused", text: part, look: r.look };
+  if (back.diff.noop) return { state: "refused", text: r.why, look: r.look };
   const yes = await confirm({ title: "Only part of it worked", confirm: "Go back", cancel: "Leave it",
     body: h("div", null, h("p", null, r.why), h("p", null, "Go back to what you wore before?"), h("ul", null, back.lines.map((l) => h("li", null, l)))) });
-  if (!yes) return { state: "refused", text: `Only part of it worked. ${r.why}`, look: r.look };
+  if (!yes) return { state: "refused", text: part, look: r.look };
   const b = await change(life, me, () => before, { shown: back }).catch(failedTurn);
-  return b.state === "done" ? { state: "cancelled", text: "You wear what you wore before.", look: b.look } : { state: b.state === "unknown" ? "unknown" : "refused", text: "why" in b ? b.why : "Your avatar changed somewhere else, so nothing more was sent.", look: "look" in b ? b.look : null };
+  return b.state === "done" ? { state: "cancelled", text: "You wear what you wore before.", look: b.look } : { state: b.state === "unknown" ? "unknown" : "refused", text: b.state === "unknown" ? b.why : `Only part of it worked, and going back did not. ${"why" in b ? b.why : "Your avatar changed somewhere else, so nothing more was sent."}`, look: "look" in b ? b.look : null };
 }

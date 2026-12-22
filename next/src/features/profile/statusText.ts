@@ -10,6 +10,7 @@ export const statusFrom = (about: unknown): string => text(LINE.exec(typeof abou
 /** The About text with only its status line changed: in its place, or as a new last line. An empty status takes the line out. null: too long for Roblox. */
 export function withStatus(about: string, status: string): string | null {
   const line = text(status, STATUS_MAX), now = LINE.exec(about);
+  if (line === statusFrom(about)) return about; // not edited: one longer than we show is not cut
   let out = about;
   if (line) out = now ? about.slice(0, now.index) + `s:${line}` + about.slice(now.index + now[0].length) : `${about}${about && !about.endsWith("\n") ? "\n" : ""}s:${line}`;
   else if (now) { // with the line break before it, or after it when it was the first line

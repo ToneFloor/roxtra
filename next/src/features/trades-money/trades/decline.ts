@@ -1,5 +1,6 @@
 // The questions before a decline, a cancel or a block, and the window that shows the run. What is sent, and when it stops: act.ts.
 import { h, hides } from "../../../core";
+import { alone } from "../../../core/alone";
 import { button, type Child } from "../../../ui";
 import { progress, rollingNumber } from "../../../ui/flow.shared";
 import { checkbox } from "../../../ui/forms.shared";
@@ -22,7 +23,7 @@ const hidden = (): boolean => {
   return false;
 };
 
-/** One run at a time in this tab (plan decision 20). */
+/** One question at a time in this tab; the run itself is one at a time for the account, over all tabs (plan decision 20). */
 let running = false;
 export async function declineFlagged(view: View, flagged: Agreed[], direction: Direction, auto: typeof Auto, gone: (id: number) => void): Promise<void> {
   const me = myId(), out = direction === "outbound", verb = out ? "Cancel" : "Decline", past = out ? "Cancelled" : "Declined", n = flagged.length;
@@ -39,13 +40,13 @@ export async function declineFlagged(view: View, flagged: Agreed[], direction: D
     const end = button({ label: "Stop", onPress: () => { if (life.signal.aborted || finished) win.close(); else { stop(); end.set({ busy: true }); } } });
     let at = 0, finished = false;
     const win = openDialog({ title: out ? "Cancelling trades" : "Declining trades", size: "s", closed: true, body: [says, bar.el], actions: [end.el], onClose: stop });
-    const r = await declineAll(list, direction, me, roblox(life, auto.addLog), (s) => {
+    const r = await alone(`account@${me}`, () => declineAll(list, direction, me, roblox(life, auto.addLog), (s) => {
       done.set({ value: ++at }); bar.set({ value: at / n });
       if (s.what === "done") { gone(s.tradeId); drop(s.tradeId); }
-    });
+    }));
     finished = true;
     view.signal.removeEventListener("abort", stop);
-    bar.set({ value: 1 }); says.textContent = report(r, past); end.set({ label: "Close", busy: false });
+    bar.set({ value: 1 }); says.textContent = r ? report(r, past) : "Another list of changes is still running. Nothing was sent."; end.set({ label: "Close", busy: false });
   } finally { running = false; }
 }
 /** What happened, and what didn't. */

@@ -92,6 +92,17 @@ test("switched off while the answer was on its way: no rule stays", async () => 
   assert.equal(await yes(), null);
   assert.equal(rules.size, 0);
 });
+for (const [name, change] of [["off", [{ "presence.offline": false }]], ["off and on again", [{ "presence.offline": false }, { "presence.offline": true }]], ["to In Studio", [{ "presence.offline": false, "presence.studio": true }]]])
+  test(`a yes that comes after the switch went ${name} is not kept: the next time asks again`, async () => {
+    const held = Promise.withResolvers(), begun = Promise.withResolvers();
+    fakeRoblox(async () => { begun.resolve(); await held.promise; return { json: { id: uid } }; });
+    const late = yes(); await begun.promise;
+    for (const c of change) await set(c);
+    held.resolve(); assert.equal(await late, null);
+    assert.equal(chrome.storage.local.data[YES], undefined); assert.equal(rules.size, 0);
+    await set({ "presence.offline": true, "presence.studio": false });
+    assert.equal(await ask(), "ask");
+  });
 test("only a page of www.roblox.com may ask", async () => {
   const r = await w.send("rx-presence", { said: null }, { id: "roxtra-test", frameId: 0, url: "https://evil.example/", tab: { id: 8 } });
   assert.equal(r.ok, false);

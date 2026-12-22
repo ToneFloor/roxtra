@@ -102,7 +102,7 @@ export const start: Start = async (ctx) => {
           forget(me, [id]).catch((e: unknown) => { toast({ text: whyNot(e), kind: "bad" }); });
         },
       });
-      if (!all) return void toast({ text: "Another removal is still running in this tab.", kind: "bad" });
+      if (!all) return void toast({ text: "Another list of changes is still running. Nobody was removed.", kind: "bad" });
       const said = bulkSummary(all, total);
       // nobody knows about these: if they are gone, it was you. If they are still friends, the next visit puts them back on the list
       if (said.unclear.length) forget(me, said.unclear).catch(() => {});

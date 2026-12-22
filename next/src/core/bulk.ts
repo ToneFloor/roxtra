@@ -1,18 +1,15 @@
-// Many account changes in a row: unfriend, unblock, leave, decline. One run at a time in a tab, the list is fixed when it starts, and Stop is
+// Many account changes in a row: unfriend, unblock, leave, decline. One run at a time for an account, over all tabs, the list is fixed when it starts, and Stop is
 // checked before every single request (plan decision 20).
+import { alone } from "./alone";
 import { sleep, type Life, type Outcome } from "./net";
 
 export type BulkResult<T> = { readonly item: T; readonly outcome: Outcome<unknown> };
-let busy = false;
-export const bulkRunning = (): boolean => busy;
 
 /** `step` does one item, with write(). A rate limit waits and tries that item again, up to three times; nothing else is ever repeated.
- *  Ends early when `life` ends: what is not in the result was not sent. null: another run is still going. */
-export async function bulk<T>(life: Life, list: readonly T[], step: (item: T) => Promise<Outcome<unknown>>, o: { gap: number; onResult?(r: BulkResult<T>, done: number, total: number): void; onWait?(seconds: number): void }): Promise<BulkResult<T>[] | null> {
-  if (busy) return null;
-  busy = true;
+ *  Ends early when `life` ends: what is not in the result was not sent. null: another run is still going for `as`, here or in another tab. */
+export function bulk<T>(life: Life, list: readonly T[], step: (item: T) => Promise<Outcome<unknown>>, o: { as: number; gap: number; onResult?(r: BulkResult<T>, done: number, total: number): void; onWait?(seconds: number): void }): Promise<BulkResult<T>[] | null> {
   const items = [...list], out: BulkResult<T>[] = [];
-  try {
+  return alone(`account@${o.as}`, async () => { try {
     for (const [i, item] of items.entries()) {
       let outcome: Outcome<unknown> | undefined;
       for (let tries = 0; tries < 4; tries++) {
@@ -33,5 +30,5 @@ export async function bulk<T>(life: Life, list: readonly T[], step: (item: T) =>
   } catch (e) {
     if ((e as Error).name === "AbortError") return out;
     throw e;
-  } finally { busy = false; }
+  } });
 }
