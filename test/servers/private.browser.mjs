@@ -91,5 +91,7 @@ try {
   check("and No pays nothing", sent.length === 0);
   await b.set({ "servers.privateManage": false }); await two.waitForTimeout(500);
   check("read-only without a reload", !await two.locator('[data-do="remove"]').first().isVisible().catch(() => false) && !await two.locator('[data-do="renew"]').isVisible());
+  await b.set({ "streamer.preset": "streaming" }); await two.waitForTimeout(500);
+  check("streamer mode hides the whole overview, its text too", await two.locator("#rx-ps .ps").evaluate((e) => getComputedStyle(e).visibility) === "hidden");
   check("no other request of ours, no page errors", !ours(b).length && !b.errors.filter((e) => !foreign(e)).length, { leaks: ours(b), errors: b.errors });
 } finally { await b.close(); end(); }

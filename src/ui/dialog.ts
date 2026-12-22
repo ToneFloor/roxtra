@@ -28,7 +28,7 @@ const deep = (): Element | null => { let a = document.activeElement; while (a?.s
 
 function open(o: DialogOptions & { sealed?: boolean }): Dialog {
   const host = h("div"), back = deep(), id = uid(), side = o.at === "side";
-  host.style.cssText = "display:block!important;content-visibility:visible!important"; // no page or theme pack rule can hide it
+  host.style.cssText = "display:block!important;visibility:visible!important;content-visibility:visible!important"; // no page or theme pack rule can hide it
   use(CSS);
   document.body.append(host);
   const root = mount(host, { closed: o.closed, css: o.css, sealed: o.sealed });
@@ -90,7 +90,12 @@ const tops = () => new Set(document.querySelectorAll(":popover-open,:modal,:full
 // It is looked at in every frame the page draws, and a page that draws none for a while could show anything: that counts as moved.
 // shortcut: a cover that only the compositor moves, back out of the way for every frame we look at, is not seen. Upgrade when a browser reports it.
 
+let questions = 0;
+/** An "are you sure?" is open. A slow computer needs its frames for that: anything that draws all the time waits. */
+export const asking = (): boolean => questions > 0;
+
 export const confirm: Confirm = (o) => new Promise((resolve) => {
+  questions++;
   let yes = false, typed = !o.word, byHand = false, moved = performance.now(), shown = moved, since = Infinity, timer = 0, raised = 0, was = "", under = tops(), blind = false, last = performance.now(), next = 0, slow = 0;
   const hidden = new Set<HTMLElement>();
   const word = o.word ? h("input", { type: "text", class: "k-word", autocomplete: "off", spellcheck: "false" }) : null;
@@ -106,7 +111,7 @@ export const confirm: Confirm = (o) => new Promise((resolve) => {
   if (o.danger) ok.el.classList.add("k-fill");
   (word ?? no.el).setAttribute("data-rx-first", ""); // the safe choice has the focus
   const note = h("p", { class: "k-ask", role: "alert" }, "Something on the page covered this window. Read it again before you go on.");
-  const d = open({ title: o.title, size: "s", sealed: true, body: word ? [o.body, h("label", { class: "k-ask" }, `Type ${o.word} to continue`, word)] : o.body, actions: [no.el, ok.el], onClose: () => { cancelAnimationFrame(next); gone.abort(); io.disconnect(); ro.disconnect(); removeEventListener("resize", settle); clearTimeout(timer); for (const t of hidden) try { t.showPopover(); } catch { /* gone, or open again */ } resolve(yes); } });
+  const d = open({ title: o.title, size: "s", sealed: true, body: word ? [o.body, h("label", { class: "k-ask" }, `Type ${o.word} to continue`, word)] : o.body, actions: [no.el, ok.el], onClose: () => { questions--; cancelAnimationFrame(next); gone.abort(); io.disconnect(); ro.disconnect(); removeEventListener("resize", settle); clearTimeout(timer); for (const t of hidden) try { t.showPopover(); } catch { /* gone, or open again */ } resolve(yes); } });
   const el = d.el as HTMLDialogElement, win = el.querySelector<HTMLElement>(".k-wn") ?? el;
   el.setAttribute("role", "alertdialog");
 

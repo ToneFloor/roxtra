@@ -26,9 +26,9 @@ html[data-rx-still] body{--rx-dur-1:0ms;--rx-dur-2:0ms;--rx-dur-3:0ms;--rx-steps
 @media (prefers-reduced-motion:reduce){body{--rx-dur-1:0ms!important;--rx-dur-2:0ms!important;--rx-dur-3:0ms!important;--rx-steps:0s!important}}
 ${NEW}`;
 
-/** Inside every shadow root. `all:initial` keeps the page's inherited styles out. */
+/** Inside every shadow root. `all:initial` keeps the page's inherited styles out, except `visibility`: a part in a hidden tab, or one that streamer mode hides, is hidden too. */
 export const BASE = `
-.rx{all:initial;display:block;font:400 14px/20px var(--rx-font);color:var(--rx-text);color-scheme:var(--rx-scheme);-webkit-font-smoothing:antialiased;text-size-adjust:none}
+.rx{all:initial;visibility:inherit;display:block;font:400 14px/20px var(--rx-font);color:var(--rx-text);color-scheme:var(--rx-scheme);-webkit-font-smoothing:antialiased;text-size-adjust:none}
 .rx *,.rx ::before,.rx ::after{box-sizing:border-box}
 .rx :where(button,input){font:inherit;color:inherit;margin:0;letter-spacing:inherit}
 .rx :where(h1,h2,h3,p,ul,ol){margin:0;padding:0;font:inherit;list-style:none}

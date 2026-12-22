@@ -24,7 +24,7 @@ await run("search", {}, async (b, check, step) => {
   const input = page.locator("#navbar-search-input"), rows = page.getByRole("option"), texts = () => rows.allInnerTexts(), power = page.getByRole("option", { name: /Open in Power Search/ }), box = page.getByRole("combobox", { name: "Search Roblox" }), type = async (text) => { await input.click(); await input.fill(text); };
   await step("typing", async () => {
     await page.waitForTimeout(800); check("nothing is asked before the box is used", asked.length === 0, asked);
-    await input.click(); await input.pressSequentially("nod", { delay: 5 });
+    await input.click(); await input.evaluate((e) => { for (const v of ["n", "no", "nod"]) { e.value = v; e.dispatchEvent(new Event("input", { bubbles: true })); } }); // in one go: a slow computer pauses between real keys
     await until("all sources", async () => (await rows.count()) >= 6);
     const t = await texts();
     check("friends first, with the name that was looked up", /Noda[\s\S]*@nodwick/.test(t[0]), t);

@@ -78,7 +78,8 @@ try { await checks("full editor", b, async (check) => {
   const ask = async () => { await f.getByRole("button", { name: "More for Kept one" }).click(); await f.getByRole("menuitem", { name: "Delete" }).click(); return f.getByRole("alertdialog").getByRole("button", { name: "Delete" }); };
   const lies = await chat(page, false); await page.evaluate(() => { const d = document.createElement("div"); d.id = "cover"; d.style.cssText = "position:fixed;inset:0;z-index:99999;background:#fff;opacity:.9;pointer-events:none"; document.body.append(d); });
   const yes = await ask(); await page.waitForTimeout(3000); check("something over the window that asks: its button stays asleep, and it says why", await yes.isDisabled() && await f.getByText(/covered this window/).isVisible());
-  await page.evaluate(() => document.getElementById("cover").remove()); await until("the button wakes up beside the chat bar", () => yes.isEnabled(), 5000); await yes.click();
+  await page.evaluate(() => document.getElementById("cover").remove()); const gaps = yes.evaluate(() => new Promise((done) => { const all = [], from = performance.now(); let last = from; const tick = () => { const now = performance.now(); all.push(Math.round(now - last)); last = now; if (now - from < 4000) requestAnimationFrame(tick); else done(all.filter((n) => n > 100)); }; requestAnimationFrame(tick); })).then((all) => console.log("     frames over 100 ms after the cover left:", all.join()), () => {});
+  if (process.env.CI) await gaps; await until("the button wakes up beside the chat bar", () => yes.isEnabled(), 5000); await yes.click();
   await kept.waitFor({ state: "detached" }); check("and with only the chat bar over the frame it works", lies > 0, lies);
 
   // ── an outfit: asks for a name, one request ──

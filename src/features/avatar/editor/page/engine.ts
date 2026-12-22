@@ -6,6 +6,7 @@ import { AllHeadShapes, API, Asset, AttachmentWrapper, Authentication, CFrame, F
   getThumbnailCameraCFrame, HumanoidDescriptionWrapper, lerpCFrame, lerpVec3, LocalOutfit, multiply, normalize, dot, Outfit, OutfitModel, OutfitRenderer, RBXRenderer, RegularBodyColors, specialClamp, Vector3 as Vec, type AnimatorWrapper, type BasePartWrapper, type Instance } from "roavatar-renderer";
 import { Color, Matrix4, Quaternion, Vector3 } from "three";
 import { isStill } from "../../../../ui";
+import { asking } from "../../../../ui/window.shared";
 import { readOutfitLook } from "../../look/read";
 import type { Look, WAsset } from "../../look/types";
 import type { Doc } from "./state";
@@ -197,6 +198,7 @@ export async function startEngine(box: HTMLElement, o: Options, say: (s: Said) =
   function frame(now: number): void {
     asked = 0;
     if (stopped || document.hidden) return;
+    if (asking()) { last = now; asked = requestAnimationFrame(frame); return; } // the picture stands still behind the question
     const busy = draw(now, Math.min(0.1, Math.max(0, now - last) / 1000)) || API.Misc.getCurrentlyLoading() || !!outfit?.currentlyUpdating || !scene.isFullyCompiled();
     last = now;
     if (busy || now < until) asked = requestAnimationFrame(frame);
