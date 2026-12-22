@@ -7,7 +7,7 @@ let code = "";
 export const setCode = (c: string): void => { code = c; };
 export const getCode = (): string => code;
 
-const CDN = /^https:\/\/(?:[a-z0-9-]+\.)*rbxcdn\.com\//;
+const CDN = /^https:\/\/(?:(?:[a-z0-9-]+\.)*rbxcdn|contentdelivery\.roblox)\.com\//; // the second one serves newer files
 const lost = (e: unknown) => new TypeError(e instanceof Error ? e.message : "No answer");
 /** Like fetch(). core/netcore.ts and the 3D engine use it without knowing. */
 export async function fetch(input: string | URL | Request, init: RequestInit = {}): Promise<Response> {
