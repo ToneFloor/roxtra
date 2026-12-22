@@ -44,10 +44,10 @@ async function tabs(b, check) {
 
   const two = await open(["Games"]); await two.p.waitForTimeout(700);
   check("one section: no tabs, Roblox's own heading", await two.tab.count() === 0 && await two.p.getByRole("heading", { name: "Games" }).isVisible());
-  const y = await top(two.p, "Games"); await late(two.p, "Favorites"); await two.tab.nth(1).waitFor();
+  const y = await top(two.p, "Games"); await late(two.p, "Favorites"); await two.tab.nth(1).waitFor(); await still(two.p, ".profile-favorite-experiences");
   check("a late one in front is chosen, in the same place, as long as nobody picked", (await two.tab.allTextContents()).join() === "Favorites,Games" && await shown(two.p) === "Favorites" && await top(two.p, "Favorites") === y, [y, await shown(two.p)]);
-  await two.tab.nth(1).click(); await late(two.p, "Store"); await two.tab.nth(2).waitFor();
-  check("a third keeps the picked one, the place and the focus", (await two.tab.allTextContents()).join() === "Favorites,Store,Games" && await shown(two.p) === "Games" && await top(two.p, "Games") === y && await focused(two.tab.nth(2)));
+  await two.tab.nth(1).click(); await late(two.p, "Store"); await two.tab.nth(2).waitFor(); await still(two.p, ".profile-experiences");
+  check("a third keeps the picked one, the place and the focus", (await two.tab.allTextContents()).join() === "Favorites,Store,Games" && await shown(two.p) === "Games" && await top(two.p, "Games") === y && await focused(two.tab.nth(2)), [y, await top(two.p, "Games"), await shown(two.p)]);
   await two.p.evaluate(() => document.querySelectorAll(".profile-store,.profile-experiences").forEach((e) => e.remove())); await two.p.locator("#rx-ptabs").waitFor({ state: "detached" });
   check("back to one: its heading is back", await shown(two.p) === "Favorites" && await two.p.getByRole("heading", { name: "Favorites" }).isVisible());
   await two.p.close();
