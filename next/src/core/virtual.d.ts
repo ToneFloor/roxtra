@@ -14,12 +14,8 @@ declare module "rx:limits" {
   export const SAFETY: Readonly<Record<string, "keep-on" | "keep-low">>;
 }
 declare module "rx:features" {
-  /** Features for every page. The others are in one small file per page (f/page-<name>.js), so no page carries another page's list. */
-  export const EVERYWHERE: readonly import("./types").Row[];
-  /** Pages that have such a file. */
-  export const LISTED: readonly import("./pages").PageName[];
-  /** One regular expression with a named group per page. */
-  export const PATTERN: string;
+  /** Pages with features of their own: their list is a small file (f/page-<name>.js), so no page carries another page's. "all": the features of every page. */
+  export const LISTED: readonly (import("./pages").PageName | "all")[];
 }
 declare module "rx:worker" {
   export const MODULES: readonly (import("./worker/shell").WorkerModule | readonly import("./worker/shell").WorkerModule[])[];
