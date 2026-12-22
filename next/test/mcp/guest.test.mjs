@@ -192,7 +192,8 @@ test("another account signed in: nothing is read or changed, also when it change
   assert.deepEqual([...new Set(calls.map(([k]) => k))], ["GET /v1/users/authenticated"]);
   const s = await ask(Real, roles, "guest.status", {}); assert.equal(s.data.ready, false);
   signedIn = ME; login = "login-c"; calls = [];
-  const first = ask(Real, roles, "group.createRole", role("slow")), next = ask(Real, roles, "group.createRole", { ...role("late"), rank: 21 });
+  const plenty = { ...roles, robuxPerDay: 1000 }; // so only the account can stop the second one
+  const first = ask(Real, plenty, "group.createRole", role("slow")), next = ask(Real, plenty, "group.createRole", { ...role("late"), rank: 21 });
   wire[POST] = async () => { signedIn = 5; login = "login-d"; return json({ id: 5 }); }; // somebody signs in to another account meanwhile
   await first; assert.notEqual((await next).ok, true); assert.equal(posts(), 1);
 });
