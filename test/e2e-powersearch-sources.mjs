@@ -30,10 +30,11 @@ const devLimit = (on) => sw.evaluate((v) => { self.__dev.limited = v; }, on);
 const part = partsOf(results); // one part that stops does not end the others
 try {
   await closeWelcome(ctx);
+  await sw.evaluate(async () => { const k = "roxtra.settings", g = await chrome.storage.local.get(k); await chrome.storage.local.set({ [k]: { ...g[k], "search.button": true } }); }); // the button is off by default
   await ctx.addInitScript(deepQuery);
   const page = await ctx.newPage(); const errs = [];
   const box = searchBox(page), shut = async () => { await page.keyboard.press("Escape"); await box.gone().catch(() => {}); };
-  page.on("pageerror", (e) => errs.push(e.message));
+  page.on("pageerror", (e) => { if (!/^Response from https:\/\/apis\.roblox\.com\/rotating-client-service\//.test(e.message)) errs.push(e.message); }); // that one is Roblox's own page being told "too many" by Roblox
   const reqs = [];
   page.on("request", (r) => {
     const u = r.url(); const s = /creator-resources-search-api/.test(u) ? "docs" : /universes\/v1\/search/.test(u) ? "mygames" : /groups\.roblox\.com\/v2\/users\/\d+\/groups\/roles/.test(u) ? "owned" : /devforum\.roblox\.com/.test(u) ? "devforum-page" : /omni-search|search\/items|groups\/search|usernames\/users/.test(u) ? "other" : null;
@@ -59,7 +60,7 @@ try {
   await page.fill(".rx-ps-in", "");
   await page.waitForTimeout(300);
   const help = await page.$$eval("#rx-ps-list .chips button", (b) => b.map((x) => x.textContent));
-  check("the empty-state help lists the three new prefixes", ["~my experiences", "/Creator Docs", "?DevForum"].every((x) => help.includes(x)), help.join("|"));
+  check("the empty-state help lists the three new prefixes", ["~my games", "/Creator Docs", "?DevForum"].every((x) => help.includes(x)), help.join("|"));
   await shot("0-help");
   from = reqs.length;
   await page.keyboard.type("/datastore", { delay: 30 });
@@ -98,12 +99,12 @@ try {
   check("worker request: one search.json URL on devforum.roblox.com, no cookies sent", /^https:\/\/devforum\.roblox\.com\/search\.json\?q=datastore$/.test(st.urls.at(-1)) && st.creds.at(-1) === "omit", st.urls.at(-1) + " " + st.creds.at(-1));
   check("one group, DevForum, rows link to devforum topics", hd.length === 1 && hd[0] === "DevForum" && r.length >= 3 && r.every((x) => /^https:\/\/devforum\.roblox\.com\/t\/[\w%-]+\/\d+$/.test(x.href)), hd.join("|") + " " + (r[0]?.href ?? ""));
   check("rows carry category / age text and a snippet", /ago|just now/.test(r[0].s) && r[0].s.length > 30, r[0].s);
-  check("DevForum rows offer no 'Copy id'", !r[0].acts.includes("Copy id") && r[0].acts.includes("Copy link"), r[0].acts.join("|"));
+  check("DevForum rows offer no 'Copy ID'", !r[0].acts.includes("Copy ID") && r[0].acts.includes("Copy link"), r[0].acts.join("|"));
   await shot("2-devforum");
   // the browser would refuse a direct page read: this is why the worker route exists
   const direct = await page.evaluate(() => fetch("https://devforum.roblox.com/search.json?q=ab", { credentials: "include" }).then(() => "readable", () => "blocked"));
   check("a direct read from the page is blocked by CORS (the reason for the worker route)", direct === "blocked", direct);
-  check("category names came from one categories.json request (once per worker life) and show in the rows", (await devStat()).cats === 1 && r.slice(0, 5).some((x) => !/^\d+ repl|^\d+ (min|h|d|mo|y) ago|^just now/.test(x.s)), `cats ${(await devStat()).cats} | ${r[0].s}`);
+  check("category names came from one categories.json request (once per worker life) and show in the rows", (await devStat()).cats === 1 && r.slice(0, 5).some((x) => !/^\d+ repl|^\d+(m|h|d|w|mo|y) ago|^just now/.test(x.s)), `cats ${(await devStat()).cats} | ${r[0].s}`);
 
   });
   await part("DevForum 429", async () => {
@@ -119,8 +120,8 @@ try {
   await shut();
 
   });
-  await part("My experiences, logged out", async () => {
-  // ── My experiences (~), logged out: a polite note, no request ────────────────
+  await part("My games, logged out", async () => {
+  // ── My games (~), logged out: a polite note, no request ────────────────
   await box.open(); from = reqs.length;
   await page.keyboard.type("~obby", { delay: 30 });
   await waitRows(() => /Log in to Roblox/.test(__q("#rx-ps-list")?.textContent ?? ""), 8000);
@@ -130,7 +131,7 @@ try {
   check("no page errors so far", errs.length === 0, errs.join(" | "));
 
   });
-  // ── My experiences (~), MOCK ONLY: logged in as user 777 owning one community ─
+  // ── My games (~), MOCK ONLY: logged in as user 777 owning one community ─
   const mk = (id, place, name, extra = {}) => ({ id, name, description: null, isArchived: false, rootPlaceId: place, privacyType: "Public", creatorType: "User", creatorTargetId: 777, creatorName: "me", created: "2026-01-01T00:00:00Z", updated: "2026-12-01T00:00:00Z", ...extra });
   await ctx.route(/www\.roblox\.com\/charts/, (rt) => rt.fulfill({ status: 200, contentType: "text/html", body: html(777) }));
   await ctx.route(/thumbnails\.roblox\.com/, (rt) => rt.fulfill({ status: 200, headers: CORS, body: '{"data":[]}' }));
@@ -149,12 +150,12 @@ try {
   from = reqs.length;
   await box.open();
   await page.keyboard.type("~obby", { delay: 30 });
-  await waitRows(() => /My experiences/.test(__q("#rx-ps-list")?.textContent ?? "") && __qa("#rx-ps-list [role=option]").length >= 3);
+  await waitRows(() => /My games/.test(__q("#rx-ps-list")?.textContent ?? "") && __qa("#rx-ps-list [role=option]").length >= 3);
   await page.waitForTimeout(400);
   r = await rows(); hd = await headers();
   check("mock: ~ asks owned communities once, then user + owned community, each once", cnt("owned", from) === 1 && cnt("mygames", from) === 2 && JSON.stringify(asked) === '["User:777:obby","Group:55:obby"]', JSON.stringify(asked) + cnt("owned", from));
   check("mock: only the user's own query shape, never other sources", cnt("other", from) === 0);
-  check("mock: one group, My experiences, exact title first then newest first, archived dropped", hd.length === 1 && hd[0] === "My experiences" && r.map((x) => x.t).join("|") === "obby|Team Obby Showdown|Obby Tower", r.map((x) => x.t).join("|"));
+  check("mock: one group, My games, exact title first then newest first, archived dropped", hd.length === 1 && hd[0] === "My games" && r.map((x) => x.t).join("|") === "obby|Team Obby Showdown|Obby Tower", r.map((x) => x.t).join("|"));
   check("mock: rows show community, privacy and age; links go to the experience", /^Private · updated/.test(r[0].s) && /^Obby Team · updated/.test(r[1].s) && r[0].href === "/games/101/obby", r.map((x) => x.s).join(" ## "));
   check("mock: every row has a Creator Hub button", r.every((x) => x.acts.includes("Creator Hub")), r[0].acts.join("|"));
   await shot("5-mygames-mock");
@@ -183,7 +184,7 @@ try {
   await page.waitForTimeout(1500);
   check("switches off: the three prefixes make no request at all", reqs.length === from && (await devStat()).n === d1, `${reqs.length - from} page, ${(await devStat()).n - d1} worker`);
   const help2 = await (async () => { await page.fill(".rx-ps-in", ""); await page.waitForTimeout(200); return page.$$eval("#rx-ps-list .chips button", (b) => b.map((x) => x.textContent)); })();
-  check("switches off: the help no longer advertises them", !help2.some((x) => /my experiences|Creator Docs|DevForum/.test(x)), help2.join("|"));
+  check("switches off: the help no longer advertises them", !help2.some((x) => /my games|Creator Docs|DevForum/.test(x)), help2.join("|"));
   check("no page errors", errs.length === 0, errs.join(" | "));
 } catch (e) { console.log("FAIL  exception", e?.stack ?? e); results.push(false); }
 await ctx.close();
