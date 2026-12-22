@@ -3,7 +3,7 @@
 // never overlaps the chat, the left menu or each other (the kit's dock and side windows). Every Roblox call is stubbed.
 // The chat markup is a stand-in: Roblox's real chat is only drawn logged in (docs/port/specs/live-selectors.md "Chat").
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, deepPages, GEAR, parts, press, soon } from "../next/test/look/page.mjs";
+import { closeWelcome, deepPages, GEAR, parts, press, soon } from "./look/page.mjs";
 import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

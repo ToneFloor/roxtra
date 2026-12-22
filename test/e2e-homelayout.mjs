@@ -5,7 +5,7 @@
 // test measures that the page stays responsive while sections and tiles change.
 // Everything on roblox.com except the stand-in page is aborted and counted.
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, deepPages, overColour, parts, press, settled, soon } from "../next/test/look/page.mjs";
+import { closeWelcome, deepPages, overColour, parts, press, settled, soon } from "./look/page.mjs";
 import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

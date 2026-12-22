@@ -1,11 +1,11 @@
 // Limited value card (trades-money, inside the items area's Market insights) and UGC Tester (catalog-buying), in the built extension. ALL MOCK: pages,
 // Roblox APIs, the render route and the CDN are page.route mocks; the Rolimons table is seeded into the worker's storage (the worker's
 // own fetch is not routable from here), so no request reaches api.rolimons.com or roblox.com.
-// Run: node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e-itemvalue.mjs   (SHOTS=<dir> for screenshots)
+// Run: node build.mjs --test && RX_OUT=dist-test node test/e2e-itemvalue.mjs   (SHOTS=<dir> for screenshots)
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { barCount, inParts, press, soon, whole } from "../next/test/trades-money/steps.mjs";
-import { closeWelcome } from "../next/test/discover-chat/world.mjs";
+import { barCount, inParts, press, soon, whole } from "./trades-money/steps.mjs";
+import { closeWelcome } from "./discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 import { makeAvatarFixture } from "./fixtures/avatar3d/fixture.mjs";
 

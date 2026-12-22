@@ -1,5 +1,5 @@
 // User tag chips on profiles, against REAL public Roblox data, logged out (read-only GETs / public POST lookups only).
-// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-usertags.mjs   (needs the internet)
+// Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-usertags.mjs   (needs the internet)
 // Real accounts (verified live 2026-12-15, see docs/port/specs/usertags.md):
 //   26542 Guru        member of "Official Group of Roblox" (Team Member)          -> Roblox Staff only
 //   3991272 Pokediger1 verified + member of "Roblox Video Stars" (Video Star)       -> Video Star only
@@ -11,7 +11,7 @@
 // that is the only thing that makes the extension see "account 10": the page itself stays a logged-out public page, and account 77 has its own data.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, shown as whole, until } from "../next/test/discover-chat/world.mjs";
+import { closeWelcome, shown as whole, until } from "./discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

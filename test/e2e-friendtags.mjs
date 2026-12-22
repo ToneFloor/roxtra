@@ -1,10 +1,10 @@
-// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-friendtags.mjs
+// Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-friendtags.mjs
 // Mocked-API test for tags + categories in the friend REQUESTS panel (the floating panel only has the Requests view now: its Friends and Categories
 // tabs and `tags.panel` were removed in WP3; pins and categories are edited on Roblox's own grid, see e2e-friendcat.mjs). Every Roblox call is stubbed: nothing real is touched.
 // (The real-data signals are proven separately in test/e2e-usertags.mjs.)
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, shown as whole, until } from "../next/test/discover-chat/world.mjs";
+import { closeWelcome, shown as whole, until } from "./discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

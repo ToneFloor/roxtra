@@ -2,9 +2,9 @@
 // page by the header button, and the user pauses mid-word so two experience searches overlap. Whatever order the two
 // responses arrive in (stale first or stale last, fast or slow), the list must end on the LAST query's results, never
 // on "Nothing found" and never on the stale query's rows. Also: results that arrive while the module is still loading.
-// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-powersearch-race.mjs
+// Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-powersearch-race.mjs
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, deepQuery, searchBox } from "../next/test/catalog-buying/world.mjs";
+import { closeWelcome, deepQuery, searchBox } from "./catalog-buying/world.mjs";
 import path from "node:path";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const ctx = await launchTempContext("rx-psr-", {

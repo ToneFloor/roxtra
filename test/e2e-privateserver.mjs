@@ -1,9 +1,9 @@
-// Private server overview (next/src/features/servers/private) on a stand-in /private-server/configure page with every Roblox API mocked: no live
+// Private server overview (src/features/servers/private) on a stand-in /private-server/configure page with every Roblox API mocked: no live
 // page load, no live call. Checks: mounts at the top of #content (page flow, clear of the chat bar), light + dark, read-only by default
 // (one GET), with servers.privateManage on every PATCH waits for a confirm that states the change, Cancel sends nothing, bodies match.
-// Run: node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e-privateserver.mjs
+// Run: node build.mjs --test && RX_OUT=dist-test node test/e2e-privateserver.mjs
 import { launchTempContext } from "./temp-profile.mjs";
-import { press, soon } from "../next/test/servers/mock.mjs";
+import { press, soon } from "./servers/mock.mjs";
 import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

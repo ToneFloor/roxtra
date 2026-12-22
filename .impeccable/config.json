@@ -2,16 +2,6 @@
   "detector": {
     "ignoreRules": [],
     "ignoreFiles": [],
-    "ignoreValues": [
-      {
-        "rule": "side-tab",
-        "value": "*",
-        "files": [
-          "src/content/servers.ts"
-        ],
-        "createdAt": "2026-12-19T23:47:02.912Z",
-        "reason": "Codex triage found the 1px line separates Play and its adjacent More ways to join menu in a split button."
-      }
-    ]
+    "ignoreValues": []
   }
 }

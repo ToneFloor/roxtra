@@ -1,8 +1,8 @@
-// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-social.mjs
+// Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-social.mjs
 // Reused cards and late responses across social pages. All requests are intercepted, including writes.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, shown as whole, until } from "../next/test/discover-chat/world.mjs";
+import { closeWelcome, shown as whole, until } from "./discover-chat/world.mjs";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";

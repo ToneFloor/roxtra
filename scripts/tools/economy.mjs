@@ -124,6 +124,4 @@ const favorites = needs(live("roxtra_favorites", "eco.favorites",
   game_unfavorite: ["universeId"], vote_get: ["universeId"], vote: ["universeId", "vote"], follow_get: ["universeId"], follow_game: ["universeId"], unfollow_game: ["universeId"] });
 
 export const DEFS = [wallet, trades, buy, inventory, privateServers, payouts, watch, favorites];
-// Item names, descriptions, seller and trade partner names, server names come from Roblox users.
-export const UNTRUSTED = ["roxtra_wallet", "roxtra_trades", "roxtra_buy", "roxtra_inventory", "roxtra_private_servers", "roxtra_group_payouts", "roxtra_watch", "roxtra_favorites"];
 export const HELP = [["Economy, trades and buying", /^roxtra_(wallet|trades|buy|inventory|private_servers|group_payouts|watch|favorites)$/]];

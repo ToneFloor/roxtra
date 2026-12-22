@@ -1,10 +1,10 @@
 # The core: what an area owner needs
 
-Everything here is in `next/`. Build: `node next/build.mjs` (writes `dist-next/`, or `RX_OUT`). Types: `npx tsc -p next`.
+Build: `node build.mjs` (writes `dist/`, or `RX_OUT`). Types: `npm run typecheck`.
 Everything here is in and tested. Newest: the answers to your "Needs from core" at the end, `adopt`, frames, `--sizes`, limits for early scripts and worker parts.
 
 ## Your folder
-`next/src/features/<area>/`. The build finds files by name; there is no list to edit.
+`src/features/<area>/`. The build finds files by name; there is no list to edit.
 
 | File | What it is |
 | --- | --- |
@@ -25,7 +25,7 @@ Names must be unique in your area.
 
 ## A feature
 ```ts
-// next/src/features/games/updated.feature.ts
+// src/features/games/updated.feature.ts
 import { h, type Feature, type Start } from "../../core";
 import { read } from "../../core/net";
 import { agoText, parseUpdated } from "./updated";
@@ -61,7 +61,7 @@ Rules:
 - A `parent` setting is not checked for you. If 0.8.0 checked it, write `{ all: ["avatar.tools", "avatar.rotator"] }`.
 
 ### `pages`
-`"*"` (every www page) or names from `next/src/core/pages.ts`: home, game, item, bundle, catalog, profile, friends, inventory, communities, avatar, account, messages, charts, trades, transactions, pass, privateServer, search, banned, other, create (create.roblox.com). `ctx.page` is `{ name, id, path }`. `"*"` features keep running when Roblox changes page without a reload; the others stop and start again.
+`"*"` (every www page) or names from `src/core/pages.ts`: home, game, item, bundle, catalog, profile, friends, inventory, communities, avatar, account, messages, charts, trades, transactions, pass, privateServer, search, banned, other, create (create.roblox.com). `ctx.page` is `{ name, id, path }`. `"*"` features keep running when Roblox changes page without a reload; the others stop and start again.
 
 ### `when`
 Pick the latest one that works. Only the first four count against the page budget.
@@ -102,7 +102,7 @@ const root = mount(host, { signal: ctx.signal });
 root.box.append(button({ label: "Sort", onPress }).el);
 ```
 
-For the design lead: `next/src/ui/index.ts` is the kit's one entry. Set `motion.leave = (el) => ...` (from `"../core"`) and the core plays it on everything placed when a setting is switched off, up to 400 ms, with the element `inert`. `next/src/ui/theme.css`, if it exists, is on every page before the first paint. Import `h` from `"../core"`.
+For the design lead: `src/ui/index.ts` is the kit's one entry. Set `motion.leave = (el) => ...` (from `"../core"`) and the core plays it on everything placed when a setting is switched off, up to 400 ms, with the element `inert`. `src/ui/theme.css`, if it exists, is on every page before the first paint. Import `h` from `"../core"`.
 
 ## Requests (`"../../core/net"`)
 - `read(ctx, url, { parse, maxAge?, body?, headers?, fresh?, private?, keep?, retry?, gap?, hidden? })`: anything that changes nothing, also lookups by POST. Equal requests at the same time are sent once. An answer up to `maxAge` ms old is fine (default 2 min; 0 still shares a running request). A 429 holds the whole endpoint and is retried; `retry: false` fails at once. `ctx` can be any `{ signal }`: pass the view's own signal, and closing the view cancels everything.
@@ -159,9 +159,9 @@ await send(openLog, { id: 5 });   // rejects with a text you can show
 `export const early: Early = { pages: ["communities"] }` and `export function run() {}`. It is loaded on its pages **even when the setting is off**, so keep it under 2 KB and only for what the first paint needs. `world: "MAIN"` runs in Roblox's own world: no core, no `chrome`, and Roblox can see and change everything it does. Settings are not read yet in an early script: `setting()` throws.
 
 ## Budgets
-The build fails when a page starts with more than half of 0.8.0's bytes, and prints every page. Counted: core, theme, early scripts, and all default-on features with `when` now, dom, idle or appears, with the shared files they need (the UI kit too). `node next/build.mjs --sizes` lists every file. Numbers: `next/budgets.json`. The tight pages are messages, search, private server and other: the limit is 21.3 KB, about 1 KB is left for all areas together. The UI kit alone (15 KB) does not fit there at page start, so load it on `near`, `hover`, a message or a click.
+The build fails when a page starts with more than half of 0.8.0's bytes, and prints every page. Counted: core, theme, early scripts, and all default-on features with `when` now, dom, idle or appears, with the shared files they need (the UI kit too). `node build.mjs --sizes` lists every file. Numbers: `build/budgets.json`. The tight pages are messages, search, private server and other: the limit is 21.3 KB, about 1 KB is left for all areas together. The UI kit alone (15 KB) does not fit there at page start, so load it on `near`, `hover`, a message or a click.
 
-**Packs** (`next/build/packs.mjs`): the build puts what a page starts with into two scripts that the manifest places right after the core: `pack-all` (every page) and `pack-<page>`. Features with `near` are in `pack-<page>-near`, fetched whole when the first of them is due. There is no list to edit: a new feature that is on by default is in its page's pack by its `when`. Everything else stays a file of its own, and so does every file in a pack, for a pack that will not load.
+**Packs** (`build/packs.mjs`): the build puts what a page starts with into two scripts that the manifest places right after the core: `pack-all` (every page) and `pack-<page>`. Features with `near` are in `pack-<page>-near`, fetched whole when the first of them is due. There is no list to edit: a new feature that is on by default is in its page's pack by its `when`. Everything else stays a file of its own, and so does every file in a pack, for a pack that will not load.
 
 **Two feature lists**: a page's list (`page-<page>`) holds the features that can run with default settings, and the ids of the settings the others wait for. Those others are in `later-<page>`, fetched only when one of these settings is not at its default: at page start, or the moment it changes in an open tab. The build decides it from `on` (all, any, not), so there is no list to edit. The second list comes in `pack-later-<page>` with the code of its `when: "now"` features, so a theme is there as early as before. If it will not load, the core reports it and tries again at the next settings change.
 
@@ -175,12 +175,12 @@ The build fails when a page starts with more than half of 0.8.0's bytes, and pri
 - Feature files are web-accessible, because loading them later in any other way needs a new permission. In Chromium their address changes every session, so a page can't look for ROXTRA by its id. A page that learns one gets public source code that does nothing without the core. The core, settings and `chrome` live in a private world. Pages can still notice our elements.
 
 ## Tests
-- Logic: `next/test/<area>/<name>.test.mjs` with `import { load } from "../kit.mjs"`; `const { agoText } = await load("features/games/updated.ts")`. Run `node --test next/test/<area>/*.test.mjs`.
-- Requests: `fakeRoblox((q) => ({ json }))` answers every fetch and lists what was sent; `"lost"` breaks the connection. Storage: `fakeChrome({ local })`. Worker: `startWorker('export { worker } from "./features/<area>/worker"')` gives `send(name, data, sender?)`. Examples: `next/test/core/`.
-- A feature in a real browser, everything mocked: `openBrowser()` from `../browser.mjs`; see `next/test/foundation/autoplay.browser.mjs`. Whatever you did not mock fails and is in `leaks`.
+- Logic: `test/<area>/<name>.test.mjs` with `import { load } from "../kit.mjs"`; `const { agoText } = await load("features/games/updated.ts")`. Run `node --test test/<area>/*.test.mjs`.
+- Requests: `fakeRoblox((q) => ({ json }))` answers every fetch and lists what was sent; `"lost"` breaks the connection. Storage: `fakeChrome({ local })`. Worker: `startWorker('export { worker } from "./features/<area>/worker"')` gives `send(name, data, sender?)`. Examples: `test/core/`.
+- A feature in a real browser, everything mocked: `openBrowser()` from `../browser.mjs`; see `test/foundation/autoplay.browser.mjs`. Whatever you did not mock fails and is in `leaks`.
 - Every setting on at once, on 17 pages: `test/all-on.browser.mjs` (GitHub, about 3 minutes). A new page or a new thing on a crowded spot: add it to `test/all-on/pages.mjs`. What is meant to overlap goes into that page's `known`, with the reason.
-- Closed roots: `node next/build.mjs --test` writes `dist-next-test/`, where they are open, so Playwright's `page.locator()` sees inside; in `evaluate` use `deep`: `import { deep } from "../browser.mjs"`. Never ship it: a release build that contains test code fails.
-- Old e2e scripts, on the owner's PC: `node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e-<name>.mjs`.
+- Closed roots: `node build.mjs --test` writes `dist-test/`, where they are open, so Playwright's `page.locator()` sees inside; in `evaluate` use `deep`: `import { deep } from "../browser.mjs"`. Never ship it: a release build that contains test code fails.
+- Old e2e scripts, on the owner's PC: `node build.mjs --test && RX_OUT=dist-test node test/e2e-<name>.mjs`.
 
 ## Answers to "Needs from core"
 Not named here: it is in the core as you asked, see above. **No** means: use what stands behind it. For everybody:
@@ -200,7 +200,7 @@ Not named here: it is in the core as you asked, see above. **No** means: use wha
 - **home-friends:** `presence`, `person`, `bulk` as asked. After an import in the worker: `changed: { keys, run }`. To follow the text of one small element, your own `MutationObserver` with `ctx.undo` is fine.
 - **items:** `download` now takes `contentdelivery.roblox.com` too. Status 413: too large. 0: no answer. So `files/fetch.shared.ts` can drop its copy. create.roblox.com: `pages: ["create"]`. **No** "on screen" helper: your own `IntersectionObserver` with `ctx.undo`, as `near` fires once.
 - **look:** **no** single start read for settings and layout: `readKeys([...])` in one call. The mirror: an early script. `rx-panel-write` is gone: `update()`. Hotkeys: `ctx.on(document, "keydown", ...)`. Hidden parts: `hides(part)` in `ctx.watch`.
-- **mcp:** `loadWorkerPart(name)` is `await import("./name")`; a failed load rejects. "Not after this time": `AbortSignal.timeout(ms)` in the life you pass. Login changed: abort in `onForget`. Status and headers: `raw`. Files: `write` with `FormData` and `timeout`. Size per part: `"worker mcp/runtime"` in `budgets.json`. `helper/` and the tools: your `build.mjs`. Jobs and payments: `catalog-buying/public`.
+- **mcp:** `loadWorkerPart(name)` is `await import("./name")`; a failed load rejects. "Not after this time": `AbortSignal.timeout(ms)` in the life you pass. Login changed: abort in `onForget`. Status and headers: `raw`. Files: `write` with `FormData` and `timeout`. Size per part: `"worker mcp/runtime"` in `budgets.json`. `scripts/` and the tools: your `build.mjs`. Jobs and payments: `catalog-buying/public`.
 - **profile:** the families live in `adopt(uid, "fr")`, so `userStore.ts` needs no list and no lock of its own. Copy ID: `copy` from `foundation/public` with `ctx.receive`. Record of open payments: yes, and it is `catalog-buying`'s.
 - **servers:** pictures by player token: your own `batch`. Values that survive a sleeping worker: `chrome.storage.session`. Armed queue: `hidden: true` and a plain `setTimeout`. Page: `pages/playtime.html`. Sizes: `--sizes`.
 - **settings-ui:** `saveSettings`, `resetSettings(ids?)` and `planImport` are in the core. The import no longer stores a value that is set already. JSON for the panel: write it to `f/` in your `build.mjs`. `openPage`: `foundation/public`. `enabledParts`, `togglePreset`: `look/public`. `mcpCall`: `mcp/public`.

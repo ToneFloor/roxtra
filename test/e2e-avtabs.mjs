@@ -1,4 +1,4 @@
-// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-avtabs.mjs
+// Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-avtabs.mjs
 // MOCK ONLY: /my/avatar needs a login, so the page and every API are stubbed (nothing reaches Roblox; any unstubbed Roblox request fails the run).
 // Markup mirrors the owner's live page (docs/port/specs/live-selectors.md, /my/avatar 2026-12-18): .avatar-tabs-scroller > .tab-wrapper >
 // .right-wrapper > ul#horizontal-tabs (nine 134 px tabs in 938 px, overflow-x hidden, flex nowrap, a right-arrow scroller), item cards
@@ -10,7 +10,7 @@
 // scrolls in, a healthy card keeps Roblox's own click, the broken one shows the unavailable items and wears the rest only after the confirm.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { answer, closeWelcome, steps } from "../next/test/discover-chat/world.mjs";
+import { answer, closeWelcome, steps } from "./discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

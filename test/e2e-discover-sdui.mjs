@@ -4,9 +4,9 @@
 //     footer: [data-testid=tile-footer-left] span[data-sdui-text] (rating) and [data-testid=tile-footer-right] span[data-sdui-text] (players)
 // Row 1 sits in a flex overflow-x:auto container (CSS order works); row 2 in a plain block container (it does not).
 // All Roblox API calls are mocked; the extension is the real build. Each check below fails on code that only knows li.game-card.
-// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-discover-sdui.mjs
+// Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-discover-sdui.mjs
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, shown as whole, steps, until } from "../next/test/discover-chat/world.mjs";
+import { closeWelcome, shown as whole, steps, until } from "./discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

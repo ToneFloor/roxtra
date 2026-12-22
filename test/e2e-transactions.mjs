@@ -1,10 +1,10 @@
 // Mocked-API test: /transactions needs login, so the page and the transaction APIs are stubbed.
-// Run: node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e-transactions.mjs
+// Run: node build.mjs --test && RX_OUT=dist-test node test/e2e-transactions.mjs
 // Spending is a kit window with tabs now. Its table draws only the rows near the screen, so counts come from the line that says them.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { barCount, inParts, choose, press, soon, typeDate, whole } from "../next/test/trades-money/steps.mjs";
-import { closeWelcome } from "../next/test/discover-chat/world.mjs";
+import { barCount, inParts, choose, press, soon, typeDate, whole } from "./trades-money/steps.mjs";
+import { closeWelcome } from "./discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

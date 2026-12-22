@@ -1,9 +1,9 @@
-// Creator dashboard (next/src/features/communities/dashboard*.ts) and the Spending panel's Community revenue section.
+// Creator dashboard (src/features/communities/dashboard*.ts) and the Spending panel's Community revenue section.
 // Every Roblox call is mocked (the dashboard needs a logged-in owner); www.roblox.com pages are tiny stubs. Headless only.
-// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-creator.mjs
+// Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-creator.mjs
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { choices, closeWelcome, colours, pick, press, steps, table, until } from "../next/test/communities/kit.mjs";
+import { choices, closeWelcome, colours, pick, press, steps, table, until } from "./communities/kit.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

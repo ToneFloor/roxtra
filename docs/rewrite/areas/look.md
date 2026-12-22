@@ -1,5 +1,7 @@
 # Area spec: Themes, layout and streamer mode (`look`)
 
+> Written before and during the rewrite. `src/shared`, `src/content`, `src/background`, `src/options`, `src/avatarapp`, `src/assets`, `test/unit` and line numbers in `scripts/` are 0.8.0's: look in tag `v0.8.0`.
+
 Phase 1 spec, 2026-12-21, written from 0.8.0 (`8921a19`). Line numbers refer to the old files.
 Labels: **ran** = I executed the old code and saw it. **read** = seen in the code only. **Guess** = not proven.
 Nothing here was checked on a signed-in Roblox page. Most signed-in selectors below were never checked there either.
@@ -231,7 +233,7 @@ Sizes set `--rxt-radius --rx-radius --radius-medium --radius-large`, `--radius-s
 | Pack CSS cannot leave its `@scope` or reach dialogs and our panels | same |
 | Pack CSS off unless ticked; never tickable inside the Roblox settings tab; built-in packs always on | `e2e-themepacks` 92-96; tab half untested here |
 | Stored CSS is re-checked at compile | **untested** |
-| Pack is in the page before `DOMContentLoaded`. Light-only or dark-only switches Roblox's body class, again when the page writes it later (at most 20 times) | `next/test/look/page.test.mjs`, `e2e-themepacks` 119-121 (live, PC only) |
+| Pack is in the page before `DOMContentLoaded`. Light-only or dark-only switches Roblox's body class, again when the page writes it later (at most 20 times) | `test/look/page.test.mjs`, `e2e-themepacks` 119-121 (live, PC only) |
 | Order: settings CSS, then pack, then the user's own CSS. AMOLED still wins | `appearance.browser`, `sheet.test`. In 0.8.0 the pack came after the user's CSS and won when both were equally specific |
 | A pack changed in another tab while a preview is open: not overwritten, user told | **untested by my scripts** |
 | Creator: light and dark edited apart, undo, clamp, keep alpha, two clicks to discard, no colour lost | `unit/themecreator`, `e2e-themecreator` |
@@ -330,7 +332,7 @@ A change while pages are open goes through step 3 live. The pack stays its own `
 After an extension update the compiler also rebuilds `roxtra.themeCss` from `roxtra.themePack`, in the same shape. So new security rules reach old packs.
 If anything fails, the page keeps Roblox's own look. Streamer mode does not depend on this path (5.3).
 
-### 5.2 Files in `next/src/features/look/`
+### 5.2 Files in `src/features/look/`
 
 | File | Job | Loads |
 |---|---|---|
@@ -347,7 +349,7 @@ If anything fails, the page keeps Roblox's own look. Streamer mode does not depe
 | `pack/format.ts` | Tokens, validate, compile | settings and creator, shared once |
 | `pack/svg.ts` | SVG cleaner | with `format` |
 | `pack/builtin.ts`, `pack/panel.ts`, `pack/creator.ts` | The UI | settings; creator on click |
-| `motd.ts`, `motdData.ts`, `next/test/look/motd-build` hook | Greeting messages | greeting on |
+| `motd.ts`, `motdData.ts`, `test/look/motd-build` hook | Greeting messages | greeting on |
 
 How it gets lighter (targets, to be measured in phase 2):
 
@@ -364,7 +366,7 @@ How it gets lighter (targets, to be measured in phase 2):
 - **Sidebar and top bar:** each row gets `data-rx-key` from its link. CSS uses only that tag, so it is built from the saved layout alone. Rows are tagged in the shared page observer, which runs before the next paint, so late rows obey and no `:has()` is needed. The same tags serve hide counts and Roblox Plus.
 - **Saving a layout:** keys that are not on the page keep their place (after their old neighbour) and their hidden state. Only Reset or the 60-item cap removes them.
 - **Streamer mode:** core reads the mirror synchronously and injects it. Then settings confirm or clear it. If settings cannot be read, the mask stays. Masks are never animated in or out.
-- **One marker for our own UI:** the kit's `Private(el)`, but with a part: `Private(el, "robux")`, which writes `data-rx-private="robux"`. **As drafted in `next/src/ui/api.ts` it takes no part.** Then Recording and Custom could only mask all of our UI or none of it, and the ticks would stop working for our panels. With the part, streamer mode needs no list of our ids any more.
+- **One marker for our own UI:** the kit's `Private(el)`, but with a part: `Private(el, "robux")`, which writes `data-rx-private="robux"`. **As drafted in `src/ui/api.ts` it takes no part.** Then Recording and Custom could only mask all of our UI or none of it, and the ticks would stop working for our panels. With the part, streamer mode needs no list of our ids any more.
 - **One question for code:** `privacy.hides(part)` replaces the text search and the copied rule.
 - **Icons:** `validatePack` accepts our own SVG addresses on icon slots only, decodes them and cleans them again. Export writes `{svg, mono}`, which 0.8.0 can read too.
 - **Accent text:** black or white, whichever has more contrast.
@@ -406,7 +408,7 @@ The core and the kit now cover almost everything this list asked for. Still open
 
 ## 7. Tests
 
-**Old browser scripts that cover me** (run on the owner's PC with `RX_OUT=dist-next-test`; what changed in them is in section 10):
+**Old browser scripts that cover me** (run on the owner's PC with `RX_OUT=dist-test`; what changed in them is in section 10):
 `e2e-streamer`, `e2e-layout`, `e2e-homelayout`, `e2e-bars`, `e2e-motion`, `e2e-lookextras`, `e2e-themepacks`, `e2e-themecreator`, `e2e-motd`, `e2e-dock`. Also `e2e-rovalraports` (hide switches), and streamer checks in `e2e-accounts`, `e2e-navbal`, `e2e-btrextras`, `e2e-settings`.
 `e2e-streamer` part B and `e2e-themepacks` open live logged-out Roblox pages. `unit/themepack-svg` starts Chromium. None of these three run in Cloud.
 
@@ -480,7 +482,7 @@ Money and logins: this area makes no purchase and reads no login. Its only risks
 | `test/unit/layout.test.mjs` | Used, one check changed |
 | `test/unit/motd.test.mjs` | Used |
 | `test/unit/streamer.test.mjs` | Used |
-| `test/unit/theme.test.mjs` | Contrast, colour and motion scans go to `ui`, over all of `next/src` |
+| `test/unit/theme.test.mjs` | Contrast, colour and motion scans go to `ui`, over all of `src` |
 | `test/unit/themecreator.test.mjs` | Used |
 | `test/unit/themepack-svg.test.mjs` | Used, needs Chromium |
 | `test/unit/themepack.test.mjs` | Used, plus the icon round trip |
@@ -533,17 +535,17 @@ Money and logins: this area makes no purchase and reads no login. Its only risks
 **Browser scripts to run on the PC**
 
 ```
-node next/build.mjs --test
-RX_OUT=dist-next-test node next/test/look/streamer.browser.mjs
-RX_OUT=dist-next-test node next/test/look/layout.browser.mjs
-RX_OUT=dist-next-test node next/test/look/appearance.browser.mjs
-SHOTS=<folder> node next/test/look/themes.browser.mjs
-node --test next/test/look/svg.browser.mjs
+node build.mjs --test
+RX_OUT=dist-test node test/look/streamer.browser.mjs
+RX_OUT=dist-test node test/look/layout.browser.mjs
+RX_OUT=dist-test node test/look/appearance.browser.mjs
+SHOTS=<folder> node test/look/themes.browser.mjs
+node --test test/look/svg.browser.mjs
 ```
 
-**Old browser scripts (phase 3).** All ten of mine fit the new pages: `e2e-bars`, `dock`, `homelayout`, `layout`, `lookextras`, `motd`, `motion`, `streamer`, `themecreator`, `themepacks`. Syntax-checked only, never run. Same build, then `RX_OUT=dist-next-test node test/e2e-<name>.mjs`. `layout`, `themepacks` and part B of `streamer` open live logged-out Roblox pages.
+**Old browser scripts (phase 3).** All ten of mine fit the new pages: `e2e-bars`, `dock`, `homelayout`, `layout`, `lookextras`, `motd`, `motion`, `streamer`, `themecreator`, `themepacks`. Syntax-checked only, never run. Same build, then `RX_OUT=dist-test node test/e2e-<name>.mjs`. `layout`, `themepacks` and part B of `streamer` open live logged-out Roblox pages.
 
-- They share `closeWelcome` (the settings tab of a fresh install lies over the page), `press`, `soon` and `deepPages` from `next/test/look/page.mjs`.
+- They share `closeWelcome` (the settings tab of a fresh install lies over the page), `press`, `soon` and `deepPages` from `test/look/page.mjs`.
 - `e2e-rovalraports` and the streamer checks in `e2e-accounts`, `e2e-navbal`, `e2e-btrextras` and `e2e-settings` belong to other areas.
 
 Checks that differ, apart from selectors and waits:
@@ -581,7 +583,7 @@ Checks that differ, apart from selectors and waits:
 **Start bytes.** Every page pays for `look/page` and `look/hotkey`. So `look/worn` (watching the mode class, renewing an old pack) loads only when a pack is worn, and `look/toggle` with the first Alt+Shift+S. The first switch of the mode stays in `look/page`: before the first paint nothing may wait for another file.
 
 Gaps these scripts showed, now built:
-- Age group and voice notice asked Roblox again on every page. The answer is kept for the tab for 10 minutes again (`nav/fact.ts`, `next/test/look/fact.test.mjs`).
+- Age group and voice notice asked Roblox again on every page. The answer is kept for the tab for 10 minutes again (`nav/fact.ts`, `test/look/fact.test.mjs`).
 - Pressing Customize Home again did not refresh an open editor.
 
 **For FEATURES.md at cut-over** (decision 41): section 1.5, all lines.
@@ -632,7 +634,7 @@ Built: `bar.friendsButton`, `bar.messagesButton`, `bar.privacy`, `bar.betaProgra
 - No number while `hide.friendCount` or `hide.messageCount` is on.
 - `bar.privacy` opens the two buttons of `home-friends` (one code, one state). Beta programs: unreadable is an error, never "none"; the one you are in can always be left.
 - The verified mark is only in the left menu: Roblox's top bar shows its own (its Navigation bundle, not seen signed in).
-- Test: `node next/test/look/topbar.browser.mjs`, `topbar.test.mjs`.
+- Test: `node test/look/topbar.browser.mjs`, `topbar.test.mjs`.
 - Only on real Roblox: every signed-in selector, the shapes of `test-pilot-api`, the two counts, and the classes of the Normal and Select looks (only `age-kids-theme` is in Roblox's public stylesheet).
 
 ### Looks (draft PR #35, written new; 2026-12-21)

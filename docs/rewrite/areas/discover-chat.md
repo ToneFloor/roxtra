@@ -1,5 +1,7 @@
 # Discover, chat, search and notifications (`discover-chat`)
 
+> Written before and during the rewrite. `src/shared`, `src/content`, `src/background`, `src/options`, `src/avatarapp`, `src/assets`, `test/unit` and line numbers in `scripts/` are 0.8.0's: look in tag `v0.8.0`.
+
 Spec for the rewrite. Old code read at `8921a19`. All 19 source files and 13 tests of this area were read in full, plus `bookmarkMove.ts` and the settings search, which the plan's newer decisions moved. Decision numbers below are PLAN's.
 
 How sure each statement is:
@@ -265,7 +267,7 @@ Query check, result trimming, category names, no cookies, own sender only: no te
 
 ## 5. New design
 
-### Files, in `next/src/features/discover-chat/`
+### Files, in `src/features/discover-chat/`
 | File | Job | Loads |
 |---|---|---|
 | `index.ts` | registers pages, settings and triggers; no logic | with core |
@@ -393,7 +395,7 @@ No longer in this area: `src/shared/optionsearch.ts` and its test (settings-ui, 
 7. **Settings:** read, watch, and the parent rule (`notify.newReleases` needs `notify.items`).
 8. **Migration** of old keys without `@id`, before the first read.
 
-### From ui (checked against `next/src/ui/api.ts` at `b1caaf6`)
+### From ui (checked against `src/ui/api.ts` at `b1caaf6`)
 Used as they are: `Mount`, `Button`, `IconButton`, `Toggle`, `Checkbox`, `Select`, `TextField`, `SearchField`, `Tabs`, `OpenMenu`, `OpenPopover`, `OpenDialog`, `Confirm`, `Toast`, `List`, `Sortable`, `Skeleton`, `EmptyState`, `Badge`, `RollingNumber`, `Private`, `Reorder`, `Collapse`, `Swap`, `Exit`, `Enter`.
 
 Missing or unclear:
@@ -433,7 +435,7 @@ Missing or unclear:
 ### Old unit tests
 | Test | Fate |
 |---|---|
-| `discover` | rules kept in `next/test/discover-chat/`; events and calendar cases dropped with the dead code |
+| `discover` | rules kept in `test/discover-chat/`; events and calendar cases dropped with the dead code |
 | `navsuggest`, `chatread`, `messages`, `msgnotify`, `notify`, `notify-bg` | every rule kept against the new files |
 | `msglimit` | goes with the message router (core) |
 | `bookmarkmove` | kept in full, against `lists/bookmarks.ts` |
@@ -532,7 +534,7 @@ Other:
 One other agent read the saved-data, account and worker code once and found six bugs. All six are fixed; five have a test that failed before the fix. For Stop in the chat, the test covers the count, not that a waiting request is dropped. The import that no longer fits, because another tab filled the list meanwhile, now says what was left out; it has no test.
 
 ### Browser checks to run on the owner's PC
-`node next/build.mjs --test`, then with `RX_OUT=dist-next-test`: `node next/test/discover-chat/{charts,search,messages,watch}.browser.mjs`. They were written without being run, so a first failure may be the script.
+`node build.mjs --test`, then with `RX_OUT=dist-test`: `node test/discover-chat/{charts,search,messages,watch}.browser.mjs`. They were written without being run, so a first failure may be the script.
 Old ones of this area, with the same `RX_OUT`: `e2e-discover` (live public pages), `e2e-discover-sdui`, `e2e-navsuggest`, `e2e-messages`, `e2e-notify`. Not run yet either. Partly this area: `e2e-tiles`, `e2e-gameextras`, `e2e-dock`, `e2e-servers`, `e2e-inventory`.
 Run of 2026-12-21, build 948f8c0: `messages` stopped twice, both times on the script's timing (a confirm window still fading, Stop pressed after the next 20 had gone out). All nine scripts now run in steps: a step that stops is a FAIL and the next one starts, so one run shows everything. Run of build a5561b1 (from before the steps): 155 passed, 10 failed. Nine were the scripts (found by reading, not yet seen to pass): a menu pressed while it faded in; the welcome tab, which opens in an empty tab of ours and was closed with it; a row looked up in a way that never matches; a mocked avatar without body colours, which the avatar reader refuses on purpose (real answers have them); a replaced `fetch` that also broke the picture of our pop-ups; and "Delete all" standing right before the number of entries. Open: `e2e-discover` on the live Charts page never saw our row; the script now says what the page had. Not run since.
 Round 11: `e2e-messages` (33) and `e2e-navsuggest` (42) pass. `e2e-discover-sdui` never saw our row because the script itself blocked our own files; it lets them through now and goes on without the row. Charts cards, row, card buttons and the list windows watch every setting they read: one going off takes away only its piece. The check is "one switch at a time, live" in `charts.browser.mjs`. Not run since.

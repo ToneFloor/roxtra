@@ -2,10 +2,10 @@
 // allows 3 per minute: wait ~45 s between runs). Part B: the same page with a faked sign-in meta tag and MOCKED Roblox answers
 // (servers, friends, private servers): quick join, recent servers, friends, health, one Private servers block (pin/hide, saved links, own-server renewal, copy link, regenerate). Nothing touches a real account;
 // the join link (games/start) is answered with 204 so the page never leaves.
-// Run: node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e-servers.mjs
+// Run: node build.mjs --test && RX_OUT=dist-test node test/e2e-servers.mjs
 import { launchTempContext } from "./temp-profile.mjs";
 import { mockLaunch, parsePlayer, TICKET } from "./launch-mock.mjs";
-import { escape, press, pressBeside, soon, steps } from "../next/test/servers/mock.mjs";
+import { escape, press, pressBeside, soon, steps } from "./servers/mock.mjs";
 import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

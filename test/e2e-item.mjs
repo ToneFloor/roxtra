@@ -1,9 +1,9 @@
 // Market insights on a live Limited, signed out, and nothing of it on an ordinary item.
-// Run: node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e-item.mjs   (SHOTS=<dir> for screenshots)
-import { live, soon, words } from "../next/test/items/old.mjs";
+// Run: node build.mjs --test && RX_OUT=dist-test node test/e2e-item.mjs   (SHOTS=<dir> for screenshots)
+import { live, soon, words } from "./items/old.mjs";
 import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs";
-const EXT = path.resolve(process.env.RX_OUT ?? "dist-next-test", "chrome");
+const EXT = path.resolve(process.env.RX_OUT ?? "dist-test", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
 const ctx = await launchTempContext("rx-prof-", { channel: "chromium", headless: true, viewport: { width: 1280, height: 1000 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });

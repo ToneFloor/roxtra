@@ -1,6 +1,8 @@
 # Full avatar editor (`avatar.studio`)
 
-Code: `next/src/features/avatar/editor/`. Tests: `next/test/avatar-editor/`. The rest of the avatar area is `areas/avatar.md`.
+> Written before and during the rewrite. `src/shared`, `src/content`, `src/background`, `src/options`, `src/avatarapp`, `src/assets`, `test/unit` and line numbers in `scripts/` are 0.8.0's: look in tag `v0.8.0`.
+
+Code: `src/features/avatar/editor/`. Tests: `test/avatar-editor/`. The rest of the avatar area is `areas/avatar.md`.
 Behaviour of each tool and the known problems (P numbers) are described there, sections 1, 4 and 5.
 
 ## Needs
@@ -12,7 +14,7 @@ From the avatar area:
 2. Done: one lock for the page's tools and this editor. `turn` in `api/turn.ts` asks the worker (`turns.ts`), on the page and in the frame alike. The editor never
    names the lock: its writes call `send`, and `send` takes the turn, so nothing about it is needed in `public.ts`.
    A tab that closes gives its turn back only when the worker has sent that tab's change (`ended.then(idle)` in `turns.ts`, added by the avatar area).
-3. **Open. CREDITS.md** (not mine to edit): the line for RoAvatar and roavatar-renderer (GPL-3.0) should name `next/src/features/avatar/editor/`.
+3. Done: CREDITS.md names this folder.
 
 The editor's build gives `api/change.ts` the editor's own table of allowed changes (`page/door.ts`) and its own request file in the place of `core/net`.
 `api/`, `look/`, `ask.shared.ts` and `view.shared.ts` run unchanged inside the frame.
@@ -43,7 +45,7 @@ The editor's build gives `api/change.ts` the editor's own table of allowed chang
 
 ## What writes, for a review
 
-Reviewed once from outside (2026-12-21). The faults in this folder are fixed, each with a test in `review.test.mjs` or `review-tools.test.mjs`. All paths are in `next/src/features/avatar/editor/`.
+Reviewed once from outside (2026-12-21). The faults in this folder are fixed, each with a test in `review.test.mjs` or `review-tools.test.mjs`. All paths are in `src/features/avatar/editor/`.
 
 To the account at Roblox. Each one through `send` of `api/avatar.shared.ts`:
 
@@ -87,9 +89,9 @@ Different from 0.8.0:
 
 ## Tests
 
-- `node --test next/test/avatar-editor/*.test.mjs`: Save, taking turns (`lock`), what the review found (`review`, `review-tools`), the worker's gate, the look and its table, device avatars, tools and lists, the host, sizes.
+- `node --test test/avatar-editor/*.test.mjs`: Save, taking turns (`lock`), what the review found (`review`, `review-tools`), the worker's gate, the look and its table, device avatars, tools and lists, the host, sizes.
   `size.test.mjs` bundles only this page and prints what the first screen is made of.
-- After `node next/build.mjs --test`, with `RX_OUT=dist-next-test`: `node next/test/avatar-editor/editor.browser.mjs` and `gate.browser.mjs`.
+- After `node build.mjs --test`, with `RX_OUT=dist-test`: `node test/avatar-editor/editor.browser.mjs` and `gate.browser.mjs`.
 - `test/unit/avapp*` and `test/unit/gpose*`, named in the task, do not exist. `test/e2e-accadjust.mjs` is covered by the two browser scripts.
 
 ## Not known yet

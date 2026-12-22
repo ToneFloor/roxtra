@@ -1,0 +1,44 @@
+// "Opening Roblox…" notice: the detail line says only what the caller knows, Streamer Mode hides friend names, thumbnails only from the page.
+import assert from "node:assert/strict";
+import { load } from "../kit.mjs";
+const m = await load("features/servers/launch/words.ts");
+const st = await import("../fixtures/old-0.8.0.mjs");
+const ld = await load("features/servers/launch/thumb.ts");
+
+const line = (l, hide = false) => m.launchLine(l, hide);
+// automatic matchmaking never names a place or a person, whatever the caller passes
+assert.equal(line({ kind: "auto", names: ["Maya"], region: "Frankfurt, Germany" }), "Automatic server");
+// an explicitly picked server
+assert.equal(line({ kind: "server" }), "Selected server");
+assert.equal(line({ kind: "server", names: [], region: "" }), "Selected server");
+assert.equal(line({ kind: "server", region: " Frankfurt,\n Germany " }), "Selected server · Frankfurt, Germany");
+assert.equal(line({ kind: "server", names: ["Maya Chen"] }), "Server with Maya Chen");
+assert.equal(line({ kind: "server", names: ["A", "B"], region: "Paris, France" }), "Server with A, B · Paris, France");
+assert.equal(line({ kind: "server", names: ["A", "B", "C", "D"] }), "Server with A, B +2");
+assert.equal(line({ kind: "server", names: ["", "  "] }), "Selected server", "blank names are no friend");
+// Streamer Mode: no names, only that a friend is there
+assert.equal(line({ kind: "server", names: ["Maya Chen"] }, true), "Server with a friend");
+assert.equal(line({ kind: "server", names: ["A", "B"], region: "Paris, France" }, true), "Server with friends · Paris, France");
+// Queue to join: the profile's friend, named only when known and allowed
+assert.equal(line({ kind: "friend", names: ["Maya Chen"] }), "Joining Maya Chen");
+assert.equal(line({ kind: "friend", names: [] }), "Joining your friend");
+assert.equal(line({ kind: "friend", names: ["Maya Chen"] }, true), "Joining your friend");
+
+// namesHidden follows streamer.ts exactly for the "friends" part
+for (const preset of [undefined, "off", "streaming", "recording", "custom", "bogus"])
+  for (const on of [undefined, false, true]) {
+    const s = { "streamer.preset": preset, [st.partKey("friends")]: on };
+    // changed on purpose: a preset nobody knows hides. The old code showed the names then
+    const unknown = preset === undefined || preset === "bogus";
+    assert.equal(m.namesHidden(s), unknown || st.enabledParts(s).includes("friends"), JSON.stringify(s));
+  }
+
+// thumbnails: only an image the page already loaded from Roblox's CDN
+const img = (src, o = {}) => ({ complete: true, naturalWidth: 150, currentSrc: src, src, ...o });
+assert.equal(ld.shownThumb(img("https://tr.rbxcdn.com/abc/150/150/Image/Webp")), "https://tr.rbxcdn.com/abc/150/150/Image/Webp");
+assert.equal(ld.shownThumb(img("https://tr.rbxcdn.com/abc", { complete: false })), "", "not loaded yet: would be a new request");
+assert.equal(ld.shownThumb(img("https://tr.rbxcdn.com/abc", { naturalWidth: 0 })), "", "broken image");
+for (const bad of ["http://tr.rbxcdn.com/a", "data:image/png;base64,AA", "https://evil.example/tr.rbxcdn.com/a", "https://tr.rbxcdn.com.evil.example/a", ""])
+  assert.equal(ld.shownThumb(img(bad)), "", bad);
+assert.equal(ld.shownThumb(null), "");
+console.log("launchnotice ok");

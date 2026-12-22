@@ -1,13 +1,13 @@
 // BTRoblox-style extras: the item page's own rows, File row and Explorer (items), badge stats (games), ticks, stock and Hide owned (catalog-buying),
 // player counts and the game link on Home (home-friends), the exact balance (trades-money), and the right-click menu (foundation, profile).
-// Run: node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e-btrextras.mjs   (SHOTS=<dir> for screenshots)
+// Run: node build.mjs --test && RX_OUT=dist-test node test/e2e-btrextras.mjs   (SHOTS=<dir> for screenshots)
 // Phase A: live roblox.com, logged out (public APIs only): item Updated row + File row + Explorer/Content window + Download,
 //          bundle page untouched, compact badge stats, settings off, catalog without ticks.
 // Phase B: logged-in parts MOCKED: injected <meta name="user-data">, stubbed is-owned / versions / Home APIs, a stand-in Home page.
-import { live, shows, signIn, soon } from "../next/test/items/old.mjs";
+import { live, shows, signIn, soon } from "./items/old.mjs";
 import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs";
-const EXT = path.resolve(process.env.RX_OUT ?? "dist-next-test", "chrome");
+const EXT = path.resolve(process.env.RX_OUT ?? "dist-test", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
 const ctx = await launchTempContext("rx-btr-", { channel: "chromium", headless: true, viewport: { width: 1280, height: 1000 }, acceptDownloads: true, locale: "en-US",
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });

@@ -1,6 +1,6 @@
 # ROXTRA design
 
-The kit is `next/src/ui/`. Every signature is in `api.ts`. See it: `node next/test/ui/demo.mjs`, pictures in `docs/rewrite/shots/`.
+The kit is `src/ui/`. Every signature is in `api.ts`. See it: `node test/ui/demo.mjs`, `--shots` writes pictures to `test/shots/kit/`.
 It should look like Roblox on a good day. The quality comes from spacing, type and motion, not from decoration.
 One accent and one filled button per view. No gradients, glows, glass, icon tiles, coloured left borders. A colour never speaks alone: add a word or a sign.
 
@@ -142,5 +142,5 @@ void collapse(box, false); void enter(card1, { from: "down" }); void exit(card1)
 - `look`: a small feature that sets `data-rx-still` on `<html>` for `perf.reduceMotion`, and `--rx-mask-<part>` (a CSS filter) for streamer mode. An accent needs `--rx-accent-on` with a contrast of 4.5 or more.
 
 ## Checks
-Anywhere: `npx tsc -p next && npx tsc -p next/test/ui` types · `node --test next/test/ui/*.test.mjs` logic · `node next/test/ui/size.mjs` sizes.
-They start a browser, so only on the owner's PC, never on Cloud: `node next/test/ui/kit-check.mjs [part]` · `node next/test/ui/demo.mjs --shots` pictures.
+Anywhere: `npx tsc -p . && npx tsc -p test/ui` types · `node --test test/ui/*.test.mjs` logic · `node test/ui/size.mjs` sizes.
+They start a browser, so only on the owner's PC, never on Cloud: `node test/ui/kit-check.mjs [part]` · `node test/ui/demo.mjs --shots` pictures.

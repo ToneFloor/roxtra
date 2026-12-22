@@ -1,5 +1,5 @@
-// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-aved.mjs
-// MOCK ONLY: the staged avatar editor (avatar.aved, next/src/features/avatar/staged) on a stand-in /my/avatar that copies Roblox's REAL markup (captured
+// Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-aved.mjs
+// MOCK ONLY: the staged avatar editor (avatar.aved, src/features/avatar/staged) on a stand-in /my/avatar that copies Roblox's REAL markup (captured
 // live 2026-12-19: #avatar-react-container, .left-wrapper > .avatar-back > .avatar-thumbnail > #UserAvatar.thumbnail-holder, .section-sliders,
 // .redraw-avatar; .right-wrapper > .tab-wrapper (ul#horizontal-tabs) + .tab-content (tab panes, item grid); Foundation tokens on the body
 // theme class; left column 300 px, right 940 px at a 1280 px window). The 2026-12-19 live break (editor swallowed both columns) is checked
@@ -10,7 +10,7 @@
 // fallbacks (setting off, avatar unreadable) leave Roblox's editor (and the Advanced button) as they were.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, shown, steps, until } from "../next/test/discover-chat/world.mjs";
+import { closeWelcome, shown, steps, until } from "./discover-chat/world.mjs";
 import { press } from "./fixtures/profile.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 import { makeAvatarFixture } from "./fixtures/avatar3d/fixture.mjs";

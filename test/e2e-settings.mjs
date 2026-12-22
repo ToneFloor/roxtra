@@ -1,8 +1,8 @@
 // The settings page of the built extension: every setting drawn, saved, searched, reset, exported and imported, and two pages open at once.
-// The first part looks at a real Roblox page, logged out. Run: node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e-settings.mjs   (SHOTS=<dir> for screenshots)
+// The first part looks at a real Roblox page, logged out. Run: node build.mjs --test && RX_OUT=dist-test node test/e2e-settings.mjs   (SHOTS=<dir> for screenshots)
 import path from "node:path"; import fs from "node:fs";
 import { launchTempContext, makeTempProfile } from "./temp-profile.mjs";
-import { SETTINGS as OPTIONS, arrow, changedCount, choose, closeImport, closeInstallTab, focused, go, isOn, picker, putFile, report, row, sayReset, search, shownRows, slider, still, sw as swOf, tab, undo, undoButton, until } from "../next/test/settings-ui/page.mjs";
+import { SETTINGS as OPTIONS, arrow, changedCount, choose, closeImport, closeInstallTab, focused, go, isOn, picker, putFile, report, row, sayReset, search, shownRows, slider, still, sw as swOf, tab, undo, undoButton, until } from "./settings-ui/page.mjs";
 const EXPECTED_ROWS = OPTIONS.length;
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

@@ -1,4 +1,4 @@
-// Roblox Plus prices. Run: node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e-plus.mjs
+// Roblox Plus prices. Run: node build.mjs --test && RX_OUT=dist-test node test/e2e-plus.mjs
 // New words: "R$ 15,300 with Plus saves R$ 1,700 (10%)". Where the percentage comes from is in the line's title (hover), and "assumed" in the line itself.
 // Phase A: live roblox.com, logged out, plus.showFor="always" (the Plus-subscriber path cannot be exercised live).
 //          Only 4 live page loads: Roblox throttles its own item-details calls if the same page is reloaded many times.
@@ -7,7 +7,7 @@
 //          and a synthetic /my/avatar page (the real one needs a login).
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome } from "../next/test/discover-chat/world.mjs";
+import { closeWelcome } from "./discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

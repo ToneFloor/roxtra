@@ -1,9 +1,9 @@
 // "View outfits" on profiles (profile.viewOutfits): the button in the Currently Wearing header, the item in the "..." menu, the dialog.
-// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-viewoutfits.mjs   (SHOTS=<dir> for screenshots)
+// Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-viewoutfits.mjs   (SHOTS=<dir> for screenshots)
 // Stand-in profile (fixtures/profile.mjs, live structure 2026-12-15); the "..." menu is a stand-in with Roblox's role=menu/menuitem shape.
 import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs";
-import { closeWelcome, steps } from "../next/test/discover-chat/world.mjs";
+import { closeWelcome, steps } from "./discover-chat/world.mjs";
 import { press, routeProfiles } from "./fixtures/profile.mjs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

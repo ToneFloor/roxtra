@@ -7,10 +7,10 @@
 // Checks: order/hide persist across reloads, no wrong-order frame while sections stream in (and a probe that the frame sampler
 // does see Roblox's order with the feature off), per-community override, other tabs untouched, the chat bar never covered,
 // light + dark, broken storage, the setting off, no :has().
-// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-communitylayout.mjs
+// Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-communitylayout.mjs
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, colours, dragGrip, flip, press, steps, until } from "../next/test/communities/kit.mjs";
+import { closeWelcome, colours, dragGrip, flip, press, steps, until } from "./communities/kit.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

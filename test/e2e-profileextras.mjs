@@ -44,7 +44,7 @@ const state = { csrfSeen: 0, userDetails: 0 };
 
 try {
   await setSettings({ "profile.rolimons": false,
-    "profile.status": false, "profile.avatar3d": false, "profile.avatarDownload": false, "profile.passes": false, "profile.hiddenGames": false }); // newer: their own pill and About read, checked in next/test/profile/plus.browser.mjs
+    "profile.status": false, "profile.avatar3d": false, "profile.avatarDownload": false, "profile.passes": false, "profile.hiddenGames": false }); // newer: their own pill and About read, checked in test/profile/plus.browser.mjs
   await welcomed(ctx);
   const page = await ctx.newPage(); const errs = [];
   page.on("pageerror", (e) => errs.push(e.message));

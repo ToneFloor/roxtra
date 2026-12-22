@@ -1,7 +1,7 @@
 // Layout editor + retro touches. Real logged-out roblox.com/charts (one load) for the top bar and header;
 // the logged-in sidebar is a mock injected into Roblox's real #left-navigation-container.
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, deepPages, press, settled, soon } from "../next/test/look/page.mjs";
+import { closeWelcome, deepPages, press, settled, soon } from "./look/page.mjs";
 import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

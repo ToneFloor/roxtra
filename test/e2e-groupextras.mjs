@@ -1,12 +1,12 @@
 // Group tools on a stand-in community page (test/fixtures/community.mjs) with every Roblox API stubbed: no live page load,
 // no live call (Roblox rate-limits this PC). Part A: logged-out pills, hidden games, layout. Part B: member check, funds, bulk leave.
 // Part C: the Communities list (pending join requests, folders and drag order; the list must stay beside the header).
-// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-groupextras.mjs
+// Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-groupextras.mjs
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 import { routeCommunities, listOverlapsHeader } from "./fixtures/community.mjs";
-import { closeWelcome, flip, noWindow, pick, picked, press, steps, until, win } from "../next/test/communities/kit.mjs";
+import { closeWelcome, flip, noWindow, pick, picked, press, steps, until, win } from "./communities/kit.mjs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
 const ctx = await launchTempContext("rx-gx-", { channel: "chromium", headless: true, viewport: { width: 1200, height: 1000 },

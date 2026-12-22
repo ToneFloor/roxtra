@@ -1,5 +1,5 @@
 // Discovery tools. Everything runs against the LIVE public pages, logged out (no account, no mocks):
-// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-discover.mjs
+// Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-discover.mjs
 //   Part A  /charts : bar, lazy requests, like-ratio tooltip, sort + filter, hide, playlists
 //   Part B  /games/<id> : the removed Event reminders section stays gone, Playlist button.
 //           Its events are mocked (one live, one upcoming), only to prove nothing asks for them. RX_GAME_HTML=<file> replays a saved copy of the page instead of loading it.
@@ -7,7 +7,7 @@
 // The pages are public logged-out pages, but every page gets a stand-in <meta name="user-data" data-userid="10"> so the extension sees "account 10":
 // hidden games, playlists, bookmarks, reminders and playtime are per account (key@<id>). Account 77 shares the browser; its data must never apply.
 import { launchTempContext, makeTempProfile, removeTempProfile } from "./temp-profile.mjs";
-import { answer as confirmWith, closeWelcome, shown as whole, steps, until } from "../next/test/discover-chat/world.mjs";
+import { answer as confirmWith, closeWelcome, shown as whole, steps, until } from "./discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

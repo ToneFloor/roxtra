@@ -1,4 +1,4 @@
-// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-friendcat.mjs
+// Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-friendcat.mjs
 // E2E for friend categorizing (friends.categorize / friends.titles) and the banned-friend reveal on the native Friends page. MOCK ONLY.
 // The Friends page copies the REAL logged-in markup (docs/port/specs/live-selectors.md "/users/friends", 2026-12-16): `div.friends-content.section >
 // ul.hlist.avatar-cards > li#<id>.list-item.avatar-card`, normal cards with links, banned cards with NO link (name div "Account Deleted", labels
@@ -7,7 +7,7 @@
 // Every Roblox host is stubbed or aborted; the signed-in account is 10 (meta user-data); account 77 shares the browser with its own data.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, shown as whole, until } from "../next/test/discover-chat/world.mjs";
+import { closeWelcome, shown as whole, until } from "./discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

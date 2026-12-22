@@ -4,7 +4,7 @@
 // (Navigation bundle + stylesheet, read 2026-12-19), 150 friends and 300+ game tiles. Every roblox.com request except the stand-in page
 // and the mocked APIs is aborted and counted.
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, deepPages, overColour, parts, press, soon } from "../next/test/look/page.mjs";
+import { closeWelcome, deepPages, overColour, parts, press, soon } from "./look/page.mjs";
 import path from "node:path"; import fs from "node:fs"; 
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

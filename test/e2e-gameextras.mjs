@@ -3,7 +3,7 @@
 // friends who played, the Bookmarks playlist (old bookmark key moved in), and the bot chip (mocked identical headshots). Nothing here touches a real account.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { choose, until, whole } from "../next/test/games/page.mjs";
+import { choose, until, whole } from "./games/page.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os"; import zlib from "node:zlib";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

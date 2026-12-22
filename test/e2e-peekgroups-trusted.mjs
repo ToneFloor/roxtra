@@ -1,9 +1,9 @@
 // Mocked e2e (MOCK ONLY, no live Roblox writes): the community hover card (peek.groups) in light and dark, and the Trusted friend control on a
 // profile (friends.trusted, default OFF): nothing is sent with the setting off, nothing without a confirm, and the live status is re-read first.
-// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-peekgroups-trusted.mjs
+// Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-peekgroups-trusted.mjs
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, colours, press, shown, steps, until } from "../next/test/communities/kit.mjs";
+import { closeWelcome, colours, press, shown, steps, until } from "./communities/kit.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

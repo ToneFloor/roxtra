@@ -1,5 +1,7 @@
 # Servers, joining and playtime (`servers`)
 
+> Written before and during the rewrite. `src/shared`, `src/content`, `src/background`, `src/options`, `src/avatarapp`, `src/assets`, `test/unit` and line numbers in `scripts/` are 0.8.0's: look in tag `v0.8.0`.
+
 Phase 1 spec. No feature code exists yet. Reference: the old code at 0.8.0. Line numbers are from that code.
 
 How to read the evidence labels:
@@ -303,7 +305,7 @@ Export file: `{ format: "roxtra-playtime", version: 1, exportedAt, userId, days,
 
 ### 5.1 Files
 
-Folder `next/src/features/servers/`. Tests in `next/test/servers/`.
+Folder `src/features/servers/`. Tests in `test/servers/`.
 
 | New file | Job | Replaces |
 |---|---|---|
@@ -351,7 +353,7 @@ Main-thread work, at least twice as light:
 
 ### 5.3 The launcher
 
-Other areas import only this, through `next/src/features/servers/public.ts` (plan decision 1). It has types and small functions, and the heavy parts load on demand:
+Other areas import only this, through `src/features/servers/public.ts` (plan decision 1). It has types and small functions, and the heavy parts load on demand:
 
 - `launch(target, { event, notice })`: target is a game, a server, a private server or a friend. Returns `opened`, `fallback`, `blocked` or `duplicate`. "Opened" means the link was handed over, never that the game runs.
 - `buildUri(target)`, `browserTrackerId()`, `ticketFrom()`, `validTarget()`: for the MCP worker code. No DOM.
@@ -469,7 +471,7 @@ All motion uses the kit. No feature writes its own transition. With reduced moti
 | `test/e2e-queuejoin.mjs` | Used, selectors only |
 | `test/e2e-roulette.mjs` | Used, selectors only |
 | `test/e2e-servers.mjs` | Used. Changes in 7.2 |
-| `test/unit/launchnotice.test.mjs` | Ported to `next/test/servers/` |
+| `test/unit/launchnotice.test.mjs` | Ported to `test/servers/` |
 | `test/unit/playtime-bg.test.mjs` | Ported |
 | `test/unit/playtime.test.mjs` | Ported |
 | `test/unit/privateserver.test.mjs` | Ported and extended |
@@ -530,7 +532,7 @@ Missing or unclear:
 
 ### 7.1 Old browser scripts that cover this area
 
-Build first with `node next/build.mjs`. Then on the owner's PC: `RX_OUT=dist-next node test/<name>.mjs`.
+Build first with `node build.mjs`. Then on the owner's PC: `RX_OUT=dist node test/<name>.mjs`.
 
 - **Mine:** `e2e-servers`, `e2e-queuejoin`, `e2e-playtime`, `e2e-privateserver`, `e2e-roulette`.
 - **Others that touch my code:** `e2e-gameoverview` (dice, arrow, notice), `e2e-tiles` (tile Play), `e2e-home` (tile Play, playtime strip), `e2e-play-layout` (notice and focus), `e2e-streamer` (masks), `e2e-accounts` (playtime per account), `e2e-settings` (import blocks).
@@ -626,7 +628,7 @@ Browser check: `extras.browser.mjs`, in two halves (`tiles`, `pages`) that can r
 
 ### Checked, and not checked
 
-- Unit tests: `node --test next/test/servers/*.test.mjs`, 33 pass on the last full run in Cloud. After it only the account check in `queue/card.ts` and its browser line were added. Those two never ran. The same goes for the two new questions before removing a link and clearing recents.
+- Unit tests: `node --test test/servers/*.test.mjs`, 33 pass on the last full run in Cloud. After it only the account check in `queue/card.ts` and its browser line were added. Those two never ran. The same goes for the two new questions before removing a link and clearing recents.
 - Browser scripts with mocks: `list`, `private`, `playtime` and `join` each passed once in Cloud, before later merges. They now run on the owner's PC only, and passed there on 2026-12-21: list 28, private 23, join 19, playtime 17. That was before the renewal fix below and the switch to the kit's `reorder`.
 - Outside review, fault 5: two tabs could both send the same renewal. Fixed on 2026-12-21, tried in unit tests only (`pschange.test.mjs`). See "Renewal in two tabs".
 - Nobody else reviewed the money, login and saved-data code. I reread it myself: `private/change.ts`, `private/io.ts`, `playtime/tracker.ts`, `playtime/store.ts`, `worker.ts`, `queue/card.ts`, `launch/*`. Found and fixed: the queue could open Roblox for another account when you switched while it waited.
@@ -634,9 +636,9 @@ Browser check: `extras.browser.mjs`, in two halves (`tiles`, `pages`) that can r
 
 ### Scripts for the PC
 
-`node next/build.mjs --test`, then `RX_OUT=dist-next-test node next/test/servers/<name>.browser.mjs` for `list`, `private`, `playtime`, `join`. `RX_SHOTS=<folder>` saves pictures.
+`node build.mjs --test`, then `RX_OUT=dist-test node test/servers/<name>.browser.mjs` for `list`, `private`, `playtime`, `join`. `RX_SHOTS=<folder>` saves pictures.
 
-Old scripts of this area: `RX_OUT=dist-next-test node test/e2e-<name>.mjs` for `servers`, `queuejoin`, `playtime`, `privateserver`, `roulette`. All five are rewritten for the new pages. On the owner's PC, build 253e7af (with the renewal fix): `e2e-playtime` 45, `e2e-roulette` 24, `e2e-queuejoin` 31, `e2e-privateserver` 25 all pass, and so do `list` 28, `private` 23 and `playtime` 17. `e2e-servers`: 130 pass, 6 failed. Three read a card that was still fading out. Two were on the tab without frames; for one of them, "Join smallest", that is a guess. One was the product: after a rate limit the menu on Play came back up to a second after the list. All six are changed since, not run yet. They go on after a part that stops now. `e2e-servers` part A loads one real game page, logged out: wait 45 seconds between runs, or set `RX_GAME_HTML`. These touch the area too: `e2e-gameoverview`, `e2e-tiles`, `e2e-home`, `e2e-play-layout`, `e2e-streamer`, `e2e-accounts`, `e2e-settings`.
+Old scripts of this area: `RX_OUT=dist-test node test/e2e-<name>.mjs` for `servers`, `queuejoin`, `playtime`, `privateserver`, `roulette`. All five are rewritten for the new pages. On the owner's PC, build 253e7af (with the renewal fix): `e2e-playtime` 45, `e2e-roulette` 24, `e2e-queuejoin` 31, `e2e-privateserver` 25 all pass, and so do `list` 28, `private` 23 and `playtime` 17. `e2e-servers`: 130 pass, 6 failed. Three read a card that was still fading out. Two were on the tab without frames; for one of them, "Join smallest", that is a guess. One was the product: after a rate limit the menu on Play came back up to a second after the list. All six are changed since, not run yet. They go on after a part that stops now. `e2e-servers` part A loads one real game page, logged out: wait 45 seconds between runs, or set `RX_GAME_HTML`. These touch the area too: `e2e-gameoverview`, `e2e-tiles`, `e2e-home`, `e2e-play-layout`, `e2e-streamer`, `e2e-accounts`, `e2e-settings`.
 
 ### Different from the spec
 

@@ -1,5 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 64" width="96" height="64" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-  <!-- written by scripts/icons.mjs from src/shared/icons.ts -->
-  <g opacity=".55"><path d="M29 24a7 7 0 1 0 14 0a7 7 0 1 0 -14 0"/><path d="M23 47c0-7.5 5.8-12 13-12s13 4.5 13 12"/><path d="M51.5 22a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0"/><path d="M53 33.3c1.2-.5 2.6-.8 4-.8 4.8 0 8.5 3 9.6 7.5"/></g>
-  <g stroke="#c8161d"><path d="M65 44a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/><path d="M74 40v8M70 44h8"/></g>
-</svg>

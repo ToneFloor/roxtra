@@ -1,13 +1,13 @@
 // MOCK ONLY: /my/avatar needs a login, so the page (markup copied from docs/port/specs/live-selectors.md) and every avatar API are stubbed.
 // Phase A: default settings = read-only: summary, outfits (batched thumbs, details 10 at a time, diff), owned-item search (one page per click, auto cap).
 // Phase B: all four state-changing settings ON: every action must send nothing before Confirm, and the exact payloads after it.
-// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-avatareditor.mjs   (about 4 minutes; SHOTS=<dir> for screenshots)
+// Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-avatareditor.mjs   (about 4 minutes; SHOTS=<dir> for screenshots)
 // Phase C: logged-out / failing avatar API shows a message. Anything not stubbed is aborted and fails the run (nothing reaches Roblox).
 // Phase D (RoGold-derived additions, settings avatar.emotes / avatar.rotator / avatar.outfitPerGame): into the plan by button, layered order, emote slots,
 // outfit rotator (timers: ~2 minutes of real waiting), outfit per game on a mocked game page. Every state-changing action: nothing before Confirm, exact payload after.
 import { launchTempContext } from "./temp-profile.mjs";
 import { press } from "./fixtures/profile.mjs";
-import { answer, closeWelcome, steps, until } from "../next/test/discover-chat/world.mjs";
+import { answer, closeWelcome, steps, until } from "./discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs";
 import { makeAvatarFixture } from "./fixtures/avatar3d/fixture.mjs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
@@ -174,7 +174,7 @@ const realWrites = () => writes.filter((w) => w.csrf).length;
 
 try {
   await closeWelcome(ctx);
-  await setSettings({ "avatar.studio": false }); // the full editor covers Roblox's page and hides the tab row (e2e of its own: next/test/avatar-editor)
+  await setSettings({ "avatar.studio": false }); // the full editor covers Roblox's page and hides the tab row (e2e of its own: test/avatar-editor)
   await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: "https://www.roblox.com" });
   const page = await ctx.newPage();
   page.on("pageerror", (e) => { if (!/rbxcdn\.com/.test(e.stack || "")) errs.push(e.message); });

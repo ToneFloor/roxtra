@@ -2,9 +2,9 @@
 // exported runTick); never polls Roblox for real (the profile has no Roblox session and tracking is switched off
 // before the first real alarm could fire). The game page for the chip is a mock too (playtime is per Roblox account, so the chip
 // needs a signed-in id, which the page's own user-data meta tag provides); the id lookups of the options pages are mocked.
-// Run: node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e-playtime.mjs
+// Run: node build.mjs --test && RX_OUT=dist-test node test/e2e-playtime.mjs
 import { launchTempContext } from "./temp-profile.mjs";
-import { press, soon, steps } from "../next/test/servers/mock.mjs";
+import { press, soon, steps } from "./servers/mock.mjs";
 import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

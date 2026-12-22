@@ -3,9 +3,9 @@
 // until "Open roulette", two get-sorts pages merged, chart + Top N selects, Spin shows a game from the chosen top N, Open game goes to the
 // game page, Escape closes, light + dark look (no blue), clear of a stand-in chat box, Simple mode hides the title and the filter pills and
 // shrinks the banner to one button, and with both settings off the module is never loaded.
-// Run: node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e-roulette.mjs
+// Run: node build.mjs --test && RX_OUT=dist-test node test/e2e-roulette.mjs
 import { launchTempContext } from "./temp-profile.mjs";
-import { press, soon, steps } from "../next/test/servers/mock.mjs";
+import { press, soon, steps } from "./servers/mock.mjs";
 import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

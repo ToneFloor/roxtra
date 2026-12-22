@@ -3,12 +3,12 @@
 // 429 once on the FIRST request and once more later. Checks: the first page is drawn within 2 s of opening the tab, the rate limit is
 // shown and retried, totals are exact once loading ends, the DevEx value is left out until known, Stop halts loading, and an error is shown (with
 // Try again) instead of an endless "Loading records…".
-// Run: node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e-revenueload.mjs
+// Run: node build.mjs --test && RX_OUT=dist-test node test/e2e-revenueload.mjs
 // The card is the communities area's ("Community tools"), the view in its "Revenue analytics" tab is ours.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { barCount, inParts, choose, press, soon, whole } from "../next/test/trades-money/steps.mjs";
-import { closeWelcome } from "../next/test/discover-chat/world.mjs";
+import { barCount, inParts, choose, press, soon, whole } from "./trades-money/steps.mjs";
+import { closeWelcome } from "./discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const ctx = await launchTempContext("rx-rl-", { channel: "chromium", headless: true, viewport: { width: 1280, height: 1000 },

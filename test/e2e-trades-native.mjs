@@ -5,8 +5,8 @@
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs";
-import { inParts, soon } from "../next/test/trades-money/steps.mjs";
-import { closeWelcome } from "../next/test/discover-chat/world.mjs";
+import { inParts, soon } from "./trades-money/steps.mjs";
+import { closeWelcome } from "./discover-chat/world.mjs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
 const ctx = await launchTempContext("rx-tn-", { channel: "chromium", headless: true, viewport: { width: 1280, height: 900 },

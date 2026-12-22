@@ -3,7 +3,7 @@
 // the page scrolls smoothly, the content fades in, a tile lifts 2 px on hover, a dropdown slides in, a button presses. A system
 // "reduce motion" request or ROXTRA's "Reduce animations" wins (nothing moves; with the latter the rules are not even there).
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, soon } from "../next/test/look/page.mjs";
+import { closeWelcome, soon } from "./look/page.mjs";
 import path from "node:path";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };

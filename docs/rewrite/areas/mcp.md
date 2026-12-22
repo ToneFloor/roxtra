@@ -1,5 +1,7 @@
 # Remote control (MCP): area spec
 
+> Written before and during the rewrite. `src/shared`, `src/content`, `src/background`, `src/options`, `src/avatarapp`, `src/assets`, `test/unit` and line numbers in `scripts/` are 0.8.0's: look in tag `v0.8.0`.
+
 Phase 1. No feature code exists yet. Source read: every file listed for `mcp` in `owners.json`, at commit `8921a19`.
 
 Checks behind this page:
@@ -219,7 +221,7 @@ Total: 84 tools. The 40 area tools hold 460 actions, 266 of them writes. Appendi
 ### Files
 
 ```
-next/src/features/mcp/
+src/features/mcp/
   gate.ts            always in the worker: messages, permission, reconnect
   runtime.ts         port, calls, deadlines, queue
   log.ts             activity log
@@ -301,7 +303,7 @@ All motion comes from the shared kit. No transition is written here.
 - **From accounts:** `loginMark()` and the six account actions as functions, loaded on demand.
 - **Storage:** an atomic "read, change, write" for one key, with the old shapes.
 - **Updater:** a "busy" check that MCP can join. Today `updates.ts` calls `mcpBusy`.
-- **Build:** a size budget per part, `helper/` copied unbundled, and `tools/*.mjs` written from the contract.
+- **Build:** a size budget per part, `scripts/` copied unbundled, and `tools/*.mjs` written from the contract.
 
 ### Needs from ui
 
@@ -384,7 +386,7 @@ All answered by the plan. 1: role creation got `expectedPrice`, no `force` (27).
 
 | File | Fate |
 |---|---|
-| `scripts/mcp.mjs` | rewritten as `helper/mcp.mjs`, same installed name |
+| `scripts/mcp.mjs` | rewritten as `scripts/mcp.mjs`, same installed name |
 | `scripts/agent.mjs` | rewritten, same commands and output, same name |
 | `scripts/install-mcp.ps1` | kept in behaviour, paths changed at cut-over |
 | `scripts/bench-mcp-cloud.mjs` | kept, new paths |
@@ -693,7 +695,7 @@ To accounts: yes, recovery `status` may stop restoring (your 4.14).
 The popup row and list are drawn by settings-ui (`popup/remote.ts`), the Share button by communities (`config-roles.ts`). Both use `mcp/public.ts`.
 
 Where things are: `gate.ts` is the only part that is always loaded. `worker/` holds the bridge, queue, login check, spending rule, log and cache. `groups/<name>/<name>.ts` is
-one tool group and loads with its first call: community, cloud, dev, create, exp, ops, economy, social. `helper/` is what is installed on the computer.
+one tool group and loads with its first call: community, cloud, dev, create, exp, ops, economy, social. `scripts/` is what is installed on the computer.
 
 **Fixed against 0.8.0:** B1 to B8, S1 to S10 where they are ours, and these:
 - An owner id that can't be used (`groupId: "abc"`, a `creatorId` without its type, another user's id) is refused for API keys. It used to mean "my own keys".
@@ -703,11 +705,10 @@ one tool group and loads with its first call: community, cloud, dev, create, exp
 - `translate_text` honours `dryRun`.
 
 **Not done, and why**
-- `helper/oc/{file,request,create,experience,ops}.mjs`, `helper/tools/{create,economy,experience,ops,social}.mjs`, `agent.mjs` and the installer are 0.8.0's files, carried over as they
+- `scripts/oc/{file,request,create,experience,ops}.mjs`, `scripts/tools/{create,economy,experience,ops,social}.mjs`, `agent.mjs` and the installer are 0.8.0's files, carried over as they
   are (one line changed). Decision 29 asks for newly written logic. They work and their old tests pass; writing them again changes nothing for the user, so I left it for last. The lead decides.
-- `test/mcp-bench.mjs` and `scripts/bench-mcp-cloud.mjs` still measure the old files. `queue.test.mjs` checks what they were for: six reads run side by side.
+- `test/mcp-bench.mjs` and `scripts/bench-mcp-cloud.mjs` measured the old files and went with them. `queue.test.mjs` checks what they were for: six reads run side by side.
 - `contract/` (one table that writes the tool list) was not built: the tool list is frozen byte for byte, so the old tables are the contract. `dispatch.test.mjs` compares their limits with the worker's.
-- FEATURES.md has no MCP lines (decision 41): the table in section 1 is what is missing there.
 
 **Limits that stay lower than the tool list says** (both answer with the real limit and send nothing): bundles take 50 assets, a blocked word 100 characters.
 
@@ -717,10 +718,10 @@ Uploads, bundles and bulk edits don't settle by themselves; `force` is the way o
 **Sizes** (minified; the first two are the last build on Cloud, the new groups were not built): `background.js` 60,324 of 61,440 bytes, which is close and shared by all areas. Economy
 48.5, create 41.9, social 37.3 of 64 KB. Guess: ops, cloud and dev 15 to 25 KB each. At page start MCP loads 0 bytes, as in 0.8.0. In 0.8.0 its 227 KB ran at every worker start.
 
-**Tests** (`node --test next/test/mcp/*.test.mjs`; `old.mjs` is the harness, `samples.mjs` a valid call for every action)
+**Tests** (`node --test test/mcp/*.test.mjs`; `old.mjs` is the harness, `samples.mjs` a valid call for every action)
 - 0.8.0's 17 files are ported with their assertions unchanged, `mcp-accounts` by the accounts area.
 - `same.test.mjs` runs 495 calls through 0.8.0's worker and this one: dry and real, with good, unreadable and refused answers. Answers (error texts aside) and everything sent to Roblox
-  must match. What differs on purpose is named there with its reason. It goes away together with `src/`. Calls that upload a file are not in it; their groups' own tests cover them.
+  must match. What differs on purpose is named there with its reason. It went away with 0.8.0's code. Calls that upload a file are not in it; their groups' own tests cover them.
 - Changed set-up, not assertions: helper (the too long line is 17 million characters, as the limit is 16 MiB now; lock tests patch `oc/state.mjs`; the damaged keys file is damaged after the
   call started), economy (a new login per run; item 9 has its own sale id), social and dispatch (Roblox answers with a real avatar, outfit and "is owned"; 0.8.0's test had answers that the
   avatar bug B2 accepted), create (the second user has a second login), money (the fake browser has session storage).
@@ -741,9 +742,9 @@ Uploads, bundles and bulk edits don't settle by themselves; `force` is the way o
   that one is refused, and the "200 without an operation" part uses another community. Set-up: the game pass in `economy` has its `TargetId`.
 
 **For the owner's PC**
-- `node next/build.mjs --test && RX_OUT=dist-next-test node next/test/mcp/remote.browser.mjs`: passes, 20 of 20 parts, 2026-12-21. Connect, one call to each group, the list, streamer mode, Share, a failed and a good disconnect.
-- `next/test/core/parts.browser.mjs`: parts after a browser restart and an update. MCP depends on it.
-- `RX_OUT=dist-next-test node test/e2e-groupconfig.mjs`: Share, from 0.8.0.
+- `node build.mjs --test && RX_OUT=dist-test node test/mcp/remote.browser.mjs`: passes, 20 of 20 parts, 2026-12-21. Connect, one call to each group, the list, streamer mode, Share, a failed and a good disconnect.
+- `test/core/parts.browser.mjs`: parts after a browser restart and an update. MCP depends on it.
+- `RX_OUT=dist-test node test/e2e-groupconfig.mjs`: Share, from 0.8.0.
 - By hand: the installer over an installed 0.8.0, and one read and one dry run from a real chat.
 
 ## 12. Sharing one account from a server (guests)
@@ -752,24 +753,24 @@ For everybody who runs ROXTRA on a server: a partner uses the one account signed
 
 **The way of a call:** partner's `ssh` → `authorized_keys` line `restrict,command="env -i node mcp.mjs --guest <name>"` → helper → op `guest` `{guest, op, params}` on the pipe → worker. An older helper or worker does not know that op and refuses it.
 
-| Guard | File (under `next/src/features/`) |
+| Guard | File (under `src/features/`) |
 |---|---|
-| Allow-list by op and action, switches, arguments that are never open. Used by both sides. `OPEN`: what is open without a switch, in the words the owner reads | `mcp/helper/tools/guest.mjs` |
-| Who the guest is (command line only), limits read again for every call, short `tools/list`, no tool runs in this process | `mcp/helper/oc/guest.mjs`, `oc/guests-file.mjs` |
-| Every change (before and after), refused and unclear call, in `guest-<name>.log`. Can't be written: the change does not happen | `mcp/helper/oc/record.mjs` |
-| One name after `--guest`, nothing else | `mcp/helper/mcp.mjs` |
+| Allow-list by op and action, switches, arguments that are never open. Used by both sides. `OPEN`: what is open without a switch, in the words the owner reads | `mcp/scripts/tools/guest.mjs` |
+| Who the guest is (command line only), limits read again for every call, short `tools/list`, no tool runs in this process | `mcp/scripts/oc/guest.mjs`, `oc/guests-file.mjs` |
+| Every change (before and after), refused and unclear call, in `guest-<name>.log`. Can't be written: the change does not happen | `mcp/scripts/oc/record.mjs` |
+| One name after `--guest`, nothing else | `mcp/scripts/mcp.mjs` |
 | The same list again, the guest's shape, the call's log line | `mcp/worker/call.ts` (`guestCall`), `mcp/worker/guest.ts` |
 | The shared account must be signed in: asked before the cache and again in the write's own slot; each request is bound to that login | `mcp/worker/call.ts` (`run`), `mcp/worker/guest.ts` (`wrongAccount`) |
 | A known amount for every payment | `mcp/worker/guest.ts` (`limited`) |
 | The daily limit, counted under the lock that saves the payment; today's payments stay in the record | `catalog-buying/buy/ledger.ts` |
-| Cut off: no new request goes out | `mcp/helper/oc/host.mjs`, `mcp/worker/bridge.ts` (`gone`) |
+| Cut off: no new request goes out | `mcp/scripts/oc/host.mjs`, `mcp/worker/bridge.ts` (`gone`) |
 | Own log lines only; guests have 100 lines of their own, so the owner's stay | `mcp/worker/log.ts` |
 | A community may pay for this item: needs `payouts`, known only after the item is read | `mcp/groups/create/listing.ts` (`community`), `mcp/worker/guest.ts` (`limited`) |
-| Who still has access: told on connect, status and disconnect, shown in the popup | `mcp/helper/oc/host.mjs` (`shared`), `settings-ui/popup/remote.ts` |
-| Key format, stored anew; a key that has a shell already, however it is written; typed yes, limits saved before the key, removal | `mcp/helper/guests.mjs` |
+| Who still has access: told on connect, status and disconnect, shown in the popup | `mcp/scripts/oc/host.mjs` (`shared`), `settings-ui/popup/remote.ts` |
+| Key format, stored anew; a key that has a shell already, however it is written; typed yes, limits saved before the key, removal | `mcp/scripts/guests.mjs` |
 
 - Never open, whatever the owner turns on: what outlives the guest (ads, webhooks, recurring payouts, renewing a private server), and Robux inside a trade.
 - `guests.json`: `{ guests: [{ name, account, robuxPerDay, allow }] }`, 0600. Damaged, or writable by others: nobody gets in.
 - Added to stored data: `guest` on a payment (`mcp.jobs`) and on a line of `mcp.log`. Without a guest nothing is added.
-- Tests: `next/test/mcp/guest.test.mjs` (every call, each switch alone), `guests.test.mjs` (the command), and `ssh.check.mjs --throwaway` (real SSH, on a throwaway Linux computer only).
+- Tests: `test/mcp/guest.test.mjs` (every call, each switch alone), `guests.test.mjs` (the command), and `ssh.check.mjs --throwaway` (real SSH, on a throwaway Linux computer only).
 - Left out on purpose: a web panel, more kinds of roles, files from the partner's computer, sharing the vault, anything that hides an address or gets round Roblox's checks.

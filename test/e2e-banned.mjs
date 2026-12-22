@@ -1,11 +1,12 @@
 // Banned-user profile. Case 1 is REAL (public logged-out roblox.com + APIs, user xg7a 83410246, banned; what they wear is compared with Roblox's own answer).
 // Cases 2-4 are mocked (page.route): banned via redirect chain, not-banned stays put, direct visit to a non-banned id.
 // Case 5 is mocked: the logged-in 3D route (render POST polled Pending->Completed, CDN JSON/OBJ/MTL/PNG) + the WebGL viewer.
-// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-banned.mjs
-import { makeIcon } from "../scripts/icons.mjs";
+// Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-banned.mjs
+import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, press, steps, until } from "../next/test/communities/kit.mjs";
+import { closeWelcome, press, steps, until } from "./communities/kit.mjs";
+const ICON = readFileSync("src/core/public/icons/128.png");
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -212,7 +213,7 @@ try {
       renders++; renderBody = body;
       json(r, renders === 1 ? { targetId: 0, state: "Pending" } : { targetId: 0, state: "Completed", imageUrl: "https://t1.rbxcdn.com/mockjson" });
     });
-    const cdn = { mockjson: ["application/json", JSON.stringify(manifest)], objhash: ["text/plain", obj], mtlhash: ["text/plain", mtl], texhash: ["image/png", makeIcon(64)], portrait: ["image/png", makeIcon(64)] };
+    const cdn = { mockjson: ["application/json", JSON.stringify(manifest)], objhash: ["text/plain", obj], mtlhash: ["text/plain", mtl], texhash: ["image/png", ICON], portrait: ["image/png", ICON] };
     let cdnHits = [];
     await page.route("https://*.rbxcdn.com/*", (r) => {
       const u = new URL(r.request().url()); const k = u.pathname.slice(1); cdnHits.push(u.host + "/" + k);

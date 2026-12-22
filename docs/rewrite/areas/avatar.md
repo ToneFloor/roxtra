@@ -1,5 +1,7 @@
 # Area: Avatar page and 3D editor (`avatar`)
 
+> Written before and during the rewrite. `src/shared`, `src/content`, `src/background`, `src/options`, `src/avatarapp`, `src/assets`, `test/unit` and line numbers in `scripts/` are 0.8.0's: look in tag `v0.8.0`.
+
 Written from the 0.8.0 source at commit 8921a19. Paths are under `src/` unless they start with `test/`, `docs/` or `next/`.
 
 Proof words: **ran** = executed here. **read** = seen in the code, not executed. **guess** = neither. No test suite and no browser was run for this spec.
@@ -8,7 +10,7 @@ Proof words: **ran** = executed here. **read** = seen in the code, not executed.
 
 ## 0. Objections to the brief
 
-**Decided since** (docs/rewrite/PLAN.md): the full editor gets the Tools menu (1), `avatar.aved` stays and is off by default (2, 5), the 3D viewer lives here (7). Item 6 went to `catalog-buying`. The text below is the original.
+**Decided since** (docs/rewrite/DECISIONS.md): the full editor gets the Tools menu (1), `avatar.aved` stays and is off by default (2, 5), the 3D viewer lives here (7). Item 6 went to `catalog-buying`. The text below is the original.
 
 1. **Most promised avatar tools cannot be reached by default. [read]**
    - `avatar.studio` is on. `content/pages/avatar.ts:76-83` then opens the full editor and never starts `classic()`.
@@ -265,7 +267,7 @@ Line numbers checked at 8921a19. All **read** unless marked.
 
 ## 5. New design
 
-### 5.1 Files (all in `next/src/features/avatar/`)
+### 5.1 Files (all in `src/features/avatar/`)
 
 ```
 public.ts       small typed door for other areas (section 6.4)
@@ -461,7 +463,7 @@ Already done there: the UGC Tester opener and `#rx-ugc` (`catalog-buying`), outf
 | `perf-avatar` | times, asserts nothing | gives the before and after numbers |
 | avatar sections of `e2e-item-timing` | lazy loading | as is |
 
-Command: `RX_OUT=dist-next node test/<file>.mjs` after the build. Run `perf-avatar` on old and new with the same machine and settings.
+Command: `RX_OUT=dist node test/<file>.mjs` after the build. Run `perf-avatar` on old and new with the same machine and settings.
 
 ### Test changes I expect, with reasons
 
@@ -475,7 +477,7 @@ Command: `RX_OUT=dist-next node test/<file>.mjs` after the build. Run `perf-avat
 
 Ported with their assertions unchanged first: `avatar3d` (86 assertions), `avatareditor` (340), `avatarstore` (28), `aved` (73), `brokenoutfit` (32), `emotePreview` (25), `gridmerge` (32), `gridwear` (42), `outfits` (60), `rendermeta` (8), `thumbcam` (67). Plus the Wear cases of `itemblock.test.mjs`.
 
-New, all in `next/test/avatar/`, for logins, saved data and account changes:
+New, all in `test/avatar/`, for logins, saved data and account changes:
 
 1. Unreadable avatar and unreadable outfit, every odd shape from P1: no write from any path (P1).
 2. Account switched between load and Save, for each writer: nothing sent (P2).
@@ -626,7 +628,7 @@ Proof: types, all unit tests and the build passed at `7181e10`. Later work only 
 - Save a look as a new outfit, for other areas: `offerLook(ctx, look, { title, note?, saveAs?, onSaved?(ok, text) })` in `public.ts`.
   - `saveAs` is the outfit's name. After one yes the look is worn, then saved through the one writer, which checks the account.
   - `onSaved` gives one sentence for the user. It returns "done", "cancelled", "refused" or "unknown". It can't save without wearing.
-- Full editor (`avatar.studio`, all 21 tools): written by its own thread in `editor/`; notes in `avatar-editor.md`, tests in `next/test/avatar-editor/`.
+- Full editor (`avatar.studio`, all 21 tools): written by its own thread in `editor/`; notes in `avatar-editor.md`, tests in `test/avatar-editor/`.
   - I saw a screen in the code for each tool. I did not review it line by line.
   - This area's build step and worker now use it. The steps 1 to 3 asked for there are done.
   - It was built twice for a short time. The second copy (3D frame, Save, lists, device avatars) and its tests are removed. `public/avatar/assets/` stays.
@@ -635,7 +637,7 @@ Proof: types, all unit tests and the build passed at `7181e10`. Later work only 
   - `avatar.gridSearch` + `avatar.gridFilters`: `grid.feature.ts`, the rules in `gridFilter.ts` (prices through `look/cost.ts`), the window in `gridFilters.ts`. Off while `aved.recent` shows its own search.
   - `avatar.stickyPreview`: `sticky.feature.ts`. CSS only, no scroll listener. Off with `avatar.aved` and where Roblox pins the column. A column taller than the window scrolls by itself, so the quick tools stay in reach.
   - `avatar.r6NoWarn`: `r6.feature.ts`. Answers one dialog, once, within 1.5 s of a real click on the switch, and only when it is the single open dialog. No 2D/3D flip after it, as RoValra does: **not checked** if Roblox's preview redraws by itself.
-  - Check: `next/test/avatar/grid.browser.mjs`, `gridfilter.test.mjs`.
+  - Check: `test/avatar/grid.browser.mjs`, `gridfilter.test.mjs`.
 
 ### Not built
 
@@ -702,8 +704,8 @@ list; a confirm before "Save as new outfit"; exact numbers for the camera; both 
     behind the 2D picture (`away` in `view.shared.ts`); the outfits in the hover card were one column of big pictures, now three.
   - Test: `avatargrid` had no signed-in user; `avside` read the text of a host, which is always empty; `avatareditor` wanted the pictures asked for in one order;
     `accadjust` had a body of one colour, so the engine asked for default clothes, got a mesh and dropped the figure.
-  Start them with `node next/build.mjs --test`, then `RX_OUT=dist-next-test node next/test/avatar/<name>.browser.mjs` for `classic`, `stack`, `tools`, `staged`, `timed`, `outfits`.
-- Full editor, new, never run: `next/test/avatar-editor/editor.browser.mjs` and `gate.browser.mjs`, started the same way.
+  Start them with `node build.mjs --test`, then `RX_OUT=dist-test node test/avatar/<name>.browser.mjs` for `classic`, `stack`, `tools`, `staged`, `timed`, `outfits`.
+- Full editor, new, never run: `test/avatar-editor/editor.browser.mjs` and `gate.browser.mjs`, started the same way.
 - Old scripts that cover this area: `avatareditor`, `avatargrid`, `aved`, `avside`, `avtabs`, `copyoutfit`, `outfitrepair`, `outfits`, `viewoutfits`, `accadjust`, `perf-avatar`. `view3d` belongs to `items`.
   - Nine of them fit the new pages (above). `copyoutfit` and `perf-avatar` were not given to this area in Phase 3.
   - `accadjust` failed in 0.8.0 too (7 checks passed). Its last check wants every request mocked: a new request of another area's feature on this page would fail it.

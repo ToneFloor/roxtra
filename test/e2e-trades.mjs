@@ -3,14 +3,14 @@
 //         B) rules ON, dry run  C) live mode + confirmation  D) every trade extra switched off.
 //         E) Rolimons values (default ON): background fetch mocked with context.route on api.rolimons.com.
 // The panel is the kit's side window in a layer of its own; Playwright's locators look into it on a --test build.
-// Run: node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e-trades.mjs
+// Run: node build.mjs --test && RX_OUT=dist-test node test/e2e-trades.mjs
 // Every non-www roblox.com request is stubbed; anything unstubbed is aborted and fails the run (no live calls).
 // Phases A-D run with trades.rolimons OFF (so their RAP expectations are unchanged) and assert zero Rolimons requests.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs";
-import { inParts, choose, press, soon } from "../next/test/trades-money/steps.mjs";
-import { closeWelcome } from "../next/test/discover-chat/world.mjs";
+import { inParts, choose, press, soon } from "./trades-money/steps.mjs";
+import { closeWelcome } from "./discover-chat/world.mjs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
 const ctx = await launchTempContext("rx-prof-", { channel: "chromium", headless: true, viewport: { width: 1100, height: 900 },

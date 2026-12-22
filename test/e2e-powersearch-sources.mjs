@@ -1,9 +1,9 @@
 // Power Search extra sources (ported from RoGold's Docs / DevForum / My Games tabs): `/` Creator Docs, `?` DevForum, `~` my experiences.
 // Real, logged-out, read-only queries for the two public sources (Creator Docs search API, devforum.roblox.com through the
 // background worker). "~" is logged-in only, so it is MOCK ONLY here (never run against a real account).
-// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-powersearch-sources.mjs
+// Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-powersearch-sources.mjs
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, deepQuery, searchBox, until, partsOf } from "../next/test/catalog-buying/world.mjs";
+import { closeWelcome, deepQuery, searchBox, until, partsOf } from "./catalog-buying/world.mjs";
 import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

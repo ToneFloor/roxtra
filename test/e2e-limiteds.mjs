@@ -1,11 +1,11 @@
-// Limiteds card on profiles (profile.limiteds, next/src/features/trades-money/inventory): lazy (nothing read until the slot is on screen), public
+// Limiteds card on profiles (profile.limiteds, src/features/trades-money/inventory): lazy (nothing read until the slot is on screen), public
 // inventories only, ONE paginated collectibles read with a cache, Rolimons values through the worker, top 5 by Value with links.
 // Stand-in profile page (fixtures/profile.mjs); every Roblox and Rolimons call is mocked.
-// Run: node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e-limiteds.mjs
+// Run: node build.mjs --test && RX_OUT=dist-test node test/e2e-limiteds.mjs
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { soon, tipOn, whole } from "../next/test/trades-money/steps.mjs";
-import { closeWelcome } from "../next/test/discover-chat/world.mjs";
+import { soon, tipOn, whole } from "./trades-money/steps.mjs";
+import { closeWelcome } from "./discover-chat/world.mjs";
 import { routeProfiles } from "./fixtures/profile.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");

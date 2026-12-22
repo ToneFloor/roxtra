@@ -2,9 +2,9 @@
 // Phase A: LIVE roblox.com, logged out: paid-access badge on /charts, hidden item /catalog/1028604, restricted experience /games/134080000.
 // Phase B: MOCK ONLY: the purchase dialog (needs a login to open for real), Plus lines, laziness/batching of the card lookup, a hidden bundle,
 //          a moderated (Blocked) thumbnail, a restricted experience with no public record, settings switches. Nothing is ever confirmed or bought.
-// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-buy.mjs   (SHOTS=<dir> for screenshots)
+// Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-buy.mjs   (SHOTS=<dir> for screenshots)
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, partsOf } from "../next/test/catalog-buying/world.mjs";
+import { closeWelcome, partsOf } from "./catalog-buying/world.mjs";
 import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

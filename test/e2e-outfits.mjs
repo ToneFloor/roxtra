@@ -2,12 +2,12 @@
 // The outfits live in the profile's Inventory section. Stand-in profile page (fixtures/profile.mjs); real: thumbnails.
 // Recorded real responses (avatar.roblox.com, see test/fixtures/outfits/mock.mjs) because logged out that host allows ~1 request/min.
 // MOCK: outfit-list page 2 ("Mock ..." outfits) and the synthetic details of outfits with no recording.
-// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-outfits.mjs   (SHOTS=<dir> for screenshots)
+// Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-outfits.mjs   (SHOTS=<dir> for screenshots)
 // The gallery and the hover card stand in open shadow roots of a --test build: locators see into them, document.querySelector does not.
 import path from "node:path";
 import fs from "node:fs";
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, shown, steps, until } from "../next/test/discover-chat/world.mjs";
+import { closeWelcome, shown, steps, until } from "./discover-chat/world.mjs";
 import { installAvatarMocks } from "./fixtures/outfits/mock.mjs";
 import { press, routeProfiles } from "./fixtures/profile.mjs";
 

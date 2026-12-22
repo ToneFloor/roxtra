@@ -1,10 +1,10 @@
-// Game completion on profiles. Run: node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e-completion.mjs
+// Game completion on profiles. Run: node build.mjs --test && RX_OUT=dist-test node test/e2e-completion.mjs
 // Everything mocked: no request before Load,
 // one scan, totals from the public universe lists, expand shows earned / not earned, Stop, 7-day cache, setting off removes it.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { inParts, choose, press, soon, tick, whole } from "../next/test/trades-money/steps.mjs";
-import { closeWelcome } from "../next/test/discover-chat/world.mjs";
+import { inParts, choose, press, soon, tick, whole } from "./trades-money/steps.mjs";
+import { closeWelcome } from "./discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

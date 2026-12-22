@@ -1,4 +1,4 @@
-// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-home.mjs
+// Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-home.mjs
 // Home page e2e. MOCK ONLY: the real Home page needs a login, so this serves a stand-in page at https://www.roblox.com/home
 // built from RoValra's selectors/class names (#HomeContainer .react-friends-carousel-container .friends-carousel-tile ...)
 // and mocks every Roblox API. The Continue row mirrors the logged-in SDUI tile markup of docs/port/specs/live-selectors.md ("/charts LOGGED IN":
@@ -7,7 +7,7 @@
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
 import { mockLaunch, captureLaunches, isLaunch, TICKET } from "./launch-mock.mjs";
-import { closeWelcome, shown as whole, until } from "../next/test/discover-chat/world.mjs";
+import { closeWelcome, shown as whole, until } from "./discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

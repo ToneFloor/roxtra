@@ -2,9 +2,9 @@
 // "Create a theme": the lazy module loads, a click on the preview's top bar selects it, a typed colour re-draws the preview, the
 // dark palette is edited separately, Undo steps back, Apply stores the compiled pack; the Classic mode lists every colour; the
 // creator's own chrome is neutral (no blue/purple) and its preview and side panel never overlap, in light and dark.
-// Build first: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-themecreator.mjs  (SHOTS=<dir>)
+// Build first: node build.mjs --test, then RX_OUT=dist-test node test/e2e-themecreator.mjs  (SHOTS=<dir>)
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, deepPages, overColour, parts, press, settled, soon } from "../next/test/look/page.mjs";
+import { closeWelcome, deepPages, overColour, parts, press, settled, soon } from "./look/page.mjs";
 import path from "node:path"; import fs from "node:fs";
 
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");

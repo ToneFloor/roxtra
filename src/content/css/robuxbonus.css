@@ -1,6 +1,0 @@
-/* Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. styles/v2-main.css (html.rgu-hide-robux-bonus-banner rules), src/main-1.js:147820-147826 */
-/* "Hide the Buy Robux bonus banner" (ui.hideRobuxBonus), @import-ed by global.ts only while on. Checked logged out 2026-12-19: /upgrades/robux has
-   #robux-redesign-page and sections [data-section-type=PAYMENTS_PRODUCT_SECTION_TYPE_*]; the personalised bonus section is logged-in only (NOT seen live).
-   The theme wrapper inside the bonus section that holds no product (the experience banner) is hidden; the packages ([data-product-id]) stay.
-   :has() looks only inside that one section. */
-#robux-redesign-page [data-section-type$=_PERSONALIZED_BONUS] :is(.dark-theme,.light-theme):not(:has([data-product-id])),#robux-redesign-page .personalized-bonus-items__banner-container{display:none!important}

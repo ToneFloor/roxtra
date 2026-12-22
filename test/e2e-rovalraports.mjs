@@ -4,9 +4,9 @@
 //            roles on community tiles (profile.communityRoles); all off -> no element and no request
 //   game:    ALT button (games.altText), free badge quota (games.badgeQuota), server restart/shutdown (games.serverControls, default OFF,
 //            confirm first, only with canManage), the hide.* Cleanup sheet (Play in browser, sidebar counts, Download app)
-// Run: node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e-rovalraports.mjs   (SHOTS=<dir> for screenshots)
+// Run: node build.mjs --test && RX_OUT=dist-test node test/e2e-rovalraports.mjs   (SHOTS=<dir> for screenshots)
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeInstallTab, report, until } from "../next/test/settings-ui/page.mjs";
+import { closeInstallTab, report, until } from "./settings-ui/page.mjs";
 import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

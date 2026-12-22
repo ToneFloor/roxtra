@@ -1,10 +1,10 @@
-// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-friends.mjs
+// Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-friends.mjs
 // Mocked-API test for the friend tools that live on Roblox's own Friends page (WP3): "Select friends to remove" (confirmed bulk unfriend),
 // the "No longer friends" notice, "Seen 3 h ago", and on the Requests tab the "Sent <date>" lines plus the slim sort/filter panel.
 // The floating panel's Friends and Categories tabs are gone (pins and categories: see e2e-friendcat.mjs). Every Roblox call is stubbed: nothing real is touched.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, shown as whole, until } from "../next/test/discover-chat/world.mjs";
+import { closeWelcome, shown as whole, until } from "./discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

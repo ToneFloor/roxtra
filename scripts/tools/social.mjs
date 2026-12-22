@@ -1,5 +1,5 @@
 // Area tools (scripts/mcp.mjs spreads these). DEFS: tool definitions (tools/shared.mjs live/local/needs).
-// UNTRUSTED: names of tools whose results carry user-written text. HELP: [group title, regex on tool names] for roxtra_help.
+// HELP: [group title, regex on tool names] for roxtra_help.
 // Part E: social, avatar, account and community. Worker side: src/background/mcpSocial.ts (ops social.*).
 import { spawn, execFileSync } from "node:child_process";
 import { BOOL, CURSOR, FILE, FORCE, ID, INT, PATH_ID, ROBUX, STR, STR0, TWO_STEP, action, live, needs, obj } from "./shared.mjs";
@@ -28,20 +28,21 @@ const messages = needs(live("roxtra_messages", "social.messages",
 /** The OS launcher; tests replace it so nothing opens. */
 export const launcher = {
   installed() {
-    if (process.platform !== "win32") return true; // shortcut: only Windows checks the protocol handler; add macOS/Linux checks if they are ever used
+    if (process.platform === "darwin") try { execFileSync("open", ["-Ra", "Roblox"], { stdio: "ignore" }); return true; } catch { return false; }
+    if (process.platform !== "win32") try { return !!execFileSync("xdg-mime", ["query", "default", "x-scheme-handler/roblox-player"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return false; } // a server has no xdg-mime
     try { execFileSync("reg", ["query", "HKCU\\Software\\Classes\\roblox-player"], { stdio: "ignore" }); return true; } catch { /* not per-user */ }
     try { execFileSync("reg", ["query", "HKCR\\roblox-player"], { stdio: "ignore" }); return true; } catch { return false; }
   },
   open(uri) {
     // No shell: the URI holds % and + that cmd would mangle.
     const [cmd, args] = process.platform === "win32" ? ["rundll32", ["url.dll,FileProtocolHandler", uri]] : process.platform === "darwin" ? ["open", [uri]] : ["xdg-open", [uri]];
-    spawn(cmd, args, { detached: true, stdio: "ignore" }).unref();
+    spawn(cmd, args, { detached: true, stdio: "ignore" }).on("error", () => {}).unref(); // unheard, an error would end the helper
   },
 };
 const JOINS = new Set(["join_game", "join_server", "join_user"]);
 async function playRun(args, ctx) {
   if (!JOINS.has(args.action) || args.dryRun === true) return ctx.bridge("social.play", args);
-  if (!launcher.installed()) return { ok: false, code: "not_installed", error: "The Roblox player is not installed on this PC (no roblox-player handler). Install Roblox, then retry." };
+  if (!launcher.installed()) return { ok: false, code: "not_installed", error: "Roblox isn't on this computer (nothing here opens roblox-player links), so no game was joined. Join on a computer with Roblox." };
   const d = await ctx.bridge("social.play", args);
   if (typeof d?.uri !== "string" || !d.uri.startsWith("roblox-player:")) return { ok: false, code: "error", error: "The browser did not return a launch link." };
   launcher.open(d.uri);
@@ -126,7 +127,5 @@ const groupModeration = needs({ ...live("roxtra_group_moderation", "social.group
   assign_role: ["userId", "roleId"], unassign_role: ["userId", "roleId"] });
 
 export const DEFS = [friends, messages, play, avatar, outfits, profile, groupSettings, groupModeration];
-// Every Part E result can carry text other users wrote: names, aliases, messages, chat, descriptions, forum posts.
-export const UNTRUSTED = DEFS.map((d) => d.tool.name);
 export const HELP = [["Social, avatar and account", /^roxtra_(friends|messages|play|avatar|outfits|profile)$/], ["Run and moderate a community", /^roxtra_group_(settings|moderation)$/]];
 export { playRun, roleRun };

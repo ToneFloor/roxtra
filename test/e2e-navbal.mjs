@@ -1,9 +1,9 @@
-// Top-bar Robux balance precision. Run: node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e-navbal.mjs
+// Top-bar Robux balance precision. Run: node build.mjs --test && RX_OUT=dist-test node test/e2e-navbal.mjs
 // Mocked page + economy API: default "2" shows
 // 1.23M for Roblox's "1M+", one request, exact numbers left alone, "full" and "default" choices, Streamer mode hides it.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome } from "../next/test/discover-chat/world.mjs";
+import { closeWelcome } from "./discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

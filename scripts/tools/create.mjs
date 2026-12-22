@@ -1,5 +1,5 @@
 // Area tools (scripts/mcp.mjs spreads these). DEFS: tool definitions (tools/shared.mjs live/local/needs).
-// UNTRUSTED: names of tools whose results carry user-written text. HELP: [group title, regex on tool names] for roxtra_help.
+// HELP: [group title, regex on tool names] for roxtra_help.
 // Part A, create and sell. Cookie actions run in the browser worker (src/background/mcpCreate.ts); Open Cloud key actions
 // of roxtra_cloud_assets and roxtra_creator_store run here (scripts/oc/create.mjs).
 import { BOOL, CURSOR, FILE, FORCE, ID, PATH_ID, PATH_STR, ROBUX, STR, STR0, TWO_STEP, action, live, needs, obj } from "./shared.mjs";
@@ -79,5 +79,4 @@ export const DEFS = [
     share_revoke: ["assetId", "subjectType", "subjectId"], package_notes: ["assetId"], set_package_note: ["assetId", "version", "message"], packages: ["universeId"] }),
   needs(creatorStoreDef, { get: ["assetId"], publish: ["assetId", "assetType"], update: ["assetId"] }),
 ];
-export const UNTRUSTED = ["roxtra_upload", "roxtra_listing", "roxtra_creations", "roxtra_cloud_assets", "roxtra_creator_store", "roxtra_badge"];
 export const HELP = [["Create and sell (uploads, listings, creations, badges, Creator Store)", /^roxtra_(upload|listing|creations|cloud_assets|creator_store|badge)$/]];

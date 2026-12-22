@@ -1,7 +1,7 @@
 // Copy outfit (profile.copyOutfit): header button, "..." item, per-outfit button in View outfits, the panel, Wear what I own, Buy missing.
 // MOCK ONLY: stand-in profile (fixtures/profile.mjs). EVERY Roblox API is mocked here, including every purchase and avatar write;
 // any unmocked request is recorded as a leak and refused. Nothing real is ever bought or worn.
-// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-copyoutfit.mjs   (SHOTS=<dir> for screenshots)
+// Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-copyoutfit.mjs   (SHOTS=<dir> for screenshots)
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";

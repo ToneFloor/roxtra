@@ -3,10 +3,10 @@
 // div.avatar-back > div.avatar-thumbnail > #UserAvatar, then div.section-sliders, then div.redraw-avatar ("Avatar isn't loading correctly? Redraw");
 // right: div.right-panel > div.right-wrapper > div.tab-wrapper > ul#horizontal-tabs > li.rbx-tab, then div.tab-content with the item grid.
 // Roblox's chat bar is a fixed box bottom-right. Every Roblox API outside www is stubbed; anything else is aborted and fails the run.
-// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-avside.mjs   (Brave: RX_BROWSER=brave node --import ./test/brave-preload.mjs test/e2e-avside.mjs)
+// Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-avside.mjs   (Brave: RX_BROWSER=brave node --import ./test/brave-preload.mjs test/e2e-avside.mjs)
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { answer, closeWelcome, shown, steps } from "../next/test/discover-chat/world.mjs";
+import { answer, closeWelcome, shown, steps } from "./discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

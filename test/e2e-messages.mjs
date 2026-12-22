@@ -1,10 +1,10 @@
-// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-messages.mjs
+// Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-messages.mjs
 // The messages view (discover-chat/messages) on a stand-in /my/messages page with every Roblox API mocked: no live page load, no live call.
 // Checks: mounts at the top of #content (in the page flow, clear of the chat bar), light + dark, tabs and paging, opening a message sends
 // nothing, no action buttons while messages.actions is off, with it on every write waits for a confirm (Cancel sends nothing), the
 // confirmed write sends exactly the ticked ids, and Hide folds the view.
 import { launchTempContext } from "./temp-profile.mjs";
-import { answer as confirmWith, closeWelcome, shown as whole, steps, until } from "../next/test/discover-chat/world.mjs";
+import { answer as confirmWith, closeWelcome, shown as whole, steps, until } from "./discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

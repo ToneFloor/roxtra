@@ -1,14 +1,14 @@
-// MOCK ONLY: the full ROXTRA Avatar Editor (setting avatar.studio, next/src/features/avatar/editor) on a stand-in /my/avatar. Every Roblox API is
+// MOCK ONLY: the full ROXTRA Avatar Editor (setting avatar.studio, src/features/avatar/editor) on a stand-in /my/avatar. Every Roblox API is
 // stubbed with context routes (they also catch the extension worker's fetches, where the editor's API calls go); anything not stubbed answers 404
 // and is listed. The worn hat is a tiny XML accessory (a Head-mesh Handle + HatAttachment) so the real renderer draws it.
 // Proves: the editor loads in place of Roblox's (hidden, not removed), wear / unwear in the editor sends nothing, accessory adjustment
 // moves the hat in the live preview, Save sends exactly ONE PATCH v4/avatar with the adjusted meta (after the CSRF handshake),
 // "Use Roblox's editor" brings Roblox's editor back at once, a failing editor falls back to Roblox's by itself, and with the setting off
 // Roblox's editor is untouched. Light + dark screenshots go to test/shots.
-// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-accadjust.mjs
+// Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-accadjust.mjs
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, steps } from "../next/test/discover-chat/world.mjs";
+import { closeWelcome, steps } from "./discover-chat/world.mjs";
 import { press } from "./fixtures/profile.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");

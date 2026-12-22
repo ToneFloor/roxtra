@@ -1,12 +1,12 @@
 // Late answers, second presses and settings that change halfway, on the pages where that once went wrong. The real extension, everything mocked.
-// Run: node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e-item-timing.mjs     ONLY=<section> runs one part, SHOTS=<dir> saves pictures.
+// Run: node build.mjs --test && RX_OUT=dist-test node test/e2e-item-timing.mjs     ONLY=<section> runs one part, SHOTS=<dir> saves pictures.
 // Sections: tabs game switch rotation inventory avatar early pending item block stock copy details watch target
 import fs from "node:fs";
 import path from "node:path";
 import { makeAvatarFixture } from "./fixtures/avatar3d/fixture.mjs";
-import { asset, avatarPage, colors, SHOP, world } from "../next/test/avatar/mocks.mjs";
-import { browser, doc, gate, hasFocus, held, inExtension, ME, roblox, soon, words } from "../next/test/items/old.mjs";
-import { profilePage, profileRoutes } from "../next/test/profile/mocks.mjs";
+import { asset, avatarPage, colors, SHOP, world } from "./avatar/mocks.mjs";
+import { browser, doc, gate, hasFocus, held, inExtension, ME, roblox, soon, words } from "./items/old.mjs";
+import { profilePage, profileRoutes } from "./profile/mocks.mjs";
 
 const only = process.env.ONLY, b = await browser({ width: 360, height: 700 }), failed = [];
 const check = (ok, name, more = "") => { console.log(ok ? "PASS" : "FAIL", name, ok ? "" : more); if (!ok) failed.push(name); };

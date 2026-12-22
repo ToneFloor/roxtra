@@ -1,12 +1,14 @@
 # Home and friends (`home-friends`): spec
 
+> Written before and during the rewrite. `src/shared`, `src/content`, `src/background`, `src/options`, `src/avatarapp`, `src/assets`, `test/unit` and line numbers in `scripts/` are 0.8.0's: look in tag `v0.8.0`.
+
 Sections 0 to 7 are the plan from phase 1. What is built, open and different is in section 8. Facts are from the 0.8.0 source at `8921a19`; every `file:line` was opened. Paths are under `src/` unless they start with `test/` or `next/`.
 
 Marks used: **[repro]** = I ran the old module in Node against in-memory storage and saw it. **[read]** = seen in the code only. **[live?]** = needs a look on real Roblox. "Guess:" = a guess.
 
 ## 0. What is wrong with the brief
 
-1. **Settled by PLAN.md:** `homePlus` is now mine (decision 17), so one area writes the friend tiles. Old bookmarks go to discover-chat (decision 12). Both files stay in my list below so they are not lost.
+1. **Settled by DECISIONS.md:** `homePlus` is now mine (decision 17), so one area writes the friend tiles. Old bookmarks go to discover-chat (decision 12). Both files stay in my list below so they are not lost.
 2. **Home sections and the greeting are still split with look.** Look owns the layout model, the editor and the message rules. I own what applies them. Look proposes to take the section part too. My view: it must run before the first paint together with the space I reserve, so I keep it and import look's model from its `public.ts`. Lead decides.
 3. **"Twice as light" for the whole Home page cannot be reached by this area alone.** Much of the 133 KB is shared code and other areas' code (quick play, tile buttons, reveal).
 4. **A simpler build exists.** Most of the byte win comes from two things: shared code in one file, and loading on demand. Both could be done in the old tree. The rewrite is still the better place to fix section 4, because the bugs come from three writers per store.
@@ -342,7 +344,7 @@ Main-thread time was not measured: that needs a browser on the owner's PC.
 
 ## 5. The new design
 
-### Files, all in `next/src/features/home-friends/`
+### Files, all in `src/features/home-friends/`
 
 | File | Loads when | Target, minified | Replaces |
 | --- | --- | --- | --- |
@@ -500,7 +502,7 @@ As asked in phase 1. What is still open is in section 8.
 
 ### From ui
 
-Checked against `next/src/ui/api.ts` at `b1caaf6`.
+Checked against `src/ui/api.ts` at `b1caaf6`.
 
 - Used as they are: `mount`, `button`, `iconButton`, `toggle`, `checkbox`, `select`, `textField`, `searchField`, `openMenu`, `openPopover`, `confirm`, `toast`, `list`, `rollingNumber`, `skeleton`, `emptyState`, `progress`, `private`, `enter`, `exit`, `swap`, `collapse`, `reorder`.
 - Missing or unclear:
@@ -615,7 +617,7 @@ The address of the trusted friends list; that Roblox's unfriend call withdraws a
 
 ### Browser scripts to run
 
-After `node next/build.mjs --test`, with `RX_OUT=dist-next-test`, in `next/test/home-friends/`: `home`, `friends`, `requests`, `profile`, and `hover`.
+After `node build.mjs --test`, with `RX_OUT=dist-test`, in `test/home-friends/`: `home`, `friends`, `requests`, `profile`, and `hover`.
 
 - `home.browser.mjs` failed on "@kit" because that tile is outside the row's scroll box, and tiles nobody sees are not dressed. The product is right; the check now scrolls there first.
 - Its later checks were read against the code too: the playtime text is now read inside its own layer, and places are read after the glide. Requests of other areas on the same page no longer fail my scripts; friend requests and errors of ours still do.
@@ -656,7 +658,7 @@ Old scripts: mine are done, see section 9. Partly mine: `e2e-homelayout`, `e2e-m
 | `orderFriends`, `filterFriends`, `groupByTag` | dropped | no code used them |
 | `togglePin` | now `togglePinned`; writes go through `setPin` | a double press can't undo itself |
 | `runAction` | two unused arguments gone | |
-| `runBulkUnfriend` block | replaced by tests of `removeFriends` and `next/test/core/helpers.test.mjs` | core's shared run: 3 repeats after a rate limit instead of 4, waits Roblox's own time or 30 s |
+| `runBulkUnfriend` block | replaced by tests of `removeFriends` and `test/core/helpers.test.mjs` | core's shared run: 3 repeats after a rate limit instead of 4, waits Roblox's own time or 30 s |
 | `parseProfiles`, `PROFILE_BATCH` | dropped | "verified" comes from core's `person` |
 | `chunk` | uses the number 100 | the constant is gone |
 | `friendinline` guard check | reads `profile/friend-actions.ts` | the file moved |
@@ -669,7 +671,7 @@ To change there (section 1 has the reasons): the hover card is in this area; `ho
 
 ## 9. Phase 3: the old browser scripts
 
-All nine are adapted and pass `node --check`. They run in steps too: a wait that throws counts as one failed check (`step "..." ran to its end`) and the next part still runs. **None has run in this form.** Build with `node next/build.mjs --test`, then `RX_OUT=dist-next-test node test/<name>.mjs`:
+All nine are adapted and pass `node --check`. They run in steps too: a wait that throws counts as one failed check (`step "..." ran to its end`) and the next part still runs. **None has run in this form.** Build with `node build.mjs --test`, then `RX_OUT=dist-test node test/<name>.mjs`:
 `e2e-friendactions`, `e2e-friendcat`, `e2e-friends`, `e2e-friendtags`, `e2e-home`, `e2e-homeorder`, `e2e-peekyield`, `e2e-social`, `e2e-usertags`. The last one reads public Roblox pages, logged out, so it needs the internet.
 
 ### Gaps the old scripts found, now built
@@ -731,5 +733,5 @@ New checks: the unticked privacy choice, "nobody's old minutes", a script's pres
 Built: `home.friendsArrows` (`home/arrows.feature.ts`), `home.continueRefresh` (in `home/continue.feature.ts`: a fresh read on return, at most once a minute; no answer leaves the order as it is).
 - `home/privacybuttons.shared.ts` is the quick privacy of Home and of the top bar. A change in one shows in the other.
 - Arrows only in the one-row layout; they hide the scrollbar that `home.friendsWheel` shows.
-- Test: `node next/test/home-friends/row-extras.browser.mjs`.
+- Test: `node test/home-friends/row-extras.browser.mjs`.
 - Only on real Roblox: if its row scrolls by itself or already has arrows, and if its recently-played list is up to date when you come back.

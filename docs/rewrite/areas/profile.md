@@ -1,5 +1,7 @@
 # Area: Profiles (`profile`)
 
+> Written before and during the rewrite. `src/shared`, `src/content`, `src/background`, `src/options`, `src/avatarapp`, `src/assets`, `test/unit` and line numbers in `scripts/` are 0.8.0's: look in tag `v0.8.0`.
+
 Phase 1 spec. Old code read in full: 21 source files, 14 tests. "Ran" = I ran the old code against stubs. "Read" = seen in the source only. "Guess" = not checked.
 
 ## 0. Challenges to the brief
@@ -9,8 +11,8 @@ Phase 1 spec. Old code read in full: 21 source files, 14 tests. "Ran" = I ran th
    - `bots.ts`: used only by the game page and the communities member check. Not by any profile code.
    - `reveal*.ts`: used on Home, the Friends page, the hover card, search, nav suggestions and the banned page. Never on `/users/N/profile`.
    - `copyhelper.ts`: the right-click Copy ID end, on every page.
-   - I will build the last three unless told otherwise, exported through `public.ts`. PLAN.md has no rule for imports between areas. Proposed rule: only from another area's `public.ts`.
-2. **`profile.copyOutfit` is on by default and can spend Robux.** PLAN.md says such things are off by default, and also that defaults never change. I keep it on: the owner asked for it (`SECURITY-REVIEW.md:258`, `settingsimport.test.mjs:16`).
+   - I will build the last three unless told otherwise, exported through `public.ts`. DECISIONS.md has no rule for imports between areas. Proposed rule: only from another area's `public.ts`.
+2. **`profile.copyOutfit` is on by default and can spend Robux.** DECISIONS.md says such things are off by default, and also that defaults never change. I keep it on: the owner asked for it (`SECURITY-REVIEW.md:258`, `settingsimport.test.mjs:16`).
 3. **"Reserve the space" cannot hold for maybe-content.** Most players have no social links and no limiteds. Reserving would leave a permanent gap. See 5.3 for the one exception I plan.
 4. **`e2e-profile-requests.mjs` reads the live site** (logged out, read-only). It may only run on the owner's PC.
 5. **Simpler build:** none for the profile page itself. But the payment runner should be one shared piece, not three (copy outfit, quick buy, MCP). See section 6.
@@ -206,7 +208,7 @@ Test names: `pr` = e2e-profile, `px` = e2e-profileextras, `co` = e2e-copyoutfit,
 
 ### 5.1 Files and when they load
 
-All under `next/src/features/profile/`.
+All under `src/features/profile/`.
 
 | File | Job | Loads |
 |---|---|---|
@@ -376,7 +378,7 @@ Old unit tests move over with their assertions: `copyoutfit`, `unblock`, `reveal
 | `shared/revealDom.ts`, `revealFcard.ts`, `revealRun.ts` | `reveal/find.ts`, `paint.ts`, `friendsCard.ts`, and a small runner in `paint.ts` |
 | `shared/userData.ts`, `shared/userStores.ts` | core (section 0) |
 | `e2e-copyoutfit`, `e2e-profile`, `e2e-profile-requests`, `e2e-profileextras`, `e2e-reveal`, `e2e-unblock` | kept as the yardstick, section 7 |
-| `unit/bots`, `copyhelper`, `copyoutfit`, `profileextras`, `reveal`, `unblock` | `next/test/profile/` |
+| `unit/bots`, `copyhelper`, `copyoutfit`, `profileextras`, `reveal`, `unblock` | `test/profile/` |
 | `unit/userstores` | with core |
 | `unit/e2e-profile-cleanup` | not about profiles: it guards the browser scripts' temp folders. Kept as is, moves with `test/` |
 
@@ -390,7 +392,7 @@ Sections 0 to 8 are the phase 1 spec. Where they differ from this section, this 
 
 ### Needs
 
-- **core:** the build should stop when an on-demand file and a shared file get the same name. `hear` in `next/build.mjs` compares on-demand files with each other only. It has bitten avatar and catalog-buying; both have renamed their files.
+- **core:** the build should stop when an on-demand file and a shared file get the same name. `hear` in `build.mjs` compares on-demand files with each other only. It has bitten avatar and catalog-buying; both have renamed their files.
 - **foundation:** the `rx-copy` message has no length limit. I refuse more than 300 letters on my side.
 - **core:** `core.js` is almost full. Every feature with `pages: "*"` adds a row to it.
 - **Everybody on the profile page:** the limit is shared. 3.6 KB were left at 37b3b08.
@@ -432,12 +434,12 @@ Every other old assertion moved over as it was.
 - `unblock`: the page limit is 200, not 20. The old limit cut the list at 1,000 people (old bug).
 - `unblock`: the runner is core's `bulk`. Too many requests without a time given: 30 s wait and 4 tries, before 2 s doubling and 5 tries. The exact 400 and 2000 ms waits and the first "waiting" status are not checked any more.
 - `profileextras`: `accountCreated` is gone, because Roblox's users answer has the date. `playedTogether` is a number. Unreadable insights, follows and ID checks throw instead of being empty. `insightsBody`, the game `count` and `links.type` are gone; a link is judged by its address.
-- `copyoutfit`: the checks of the purchase runner and the resale request live in `next/test/catalog-buying/gate.test.mjs`, with the gate.
+- `copyoutfit`: the checks of the purchase runner and the resale request live in `test/catalog-buying/gate.test.mjs`, with the gate.
 - `copyhelper`: the menu and frame check belongs to foundation. The check "an idle bundle ships no request code" is not ported: the code is a file of its own that loads with the first use.
 
 ### Phase 3: the old browser scripts
 
-All six are changed for the new build and pass `node --check`. **None has run yet.** They need `node next/build.mjs --test` and `RX_OUT=dist-next-test`: `node test/e2e-{profile,profileextras,copyoutfit,reveal,unblock}.mjs`, and `node test/e2e-profile-requests.mjs`, which reads the live site logged out.
+All six are changed for the new build and pass `node --check`. **None has run yet.** They need `node build.mjs --test` and `RX_OUT=dist-test`: `node test/e2e-{profile,profileextras,copyoutfit,reveal,unblock}.mjs`, and `node test/e2e-profile-requests.mjs`, which reads the live site logged out.
 
 Product gaps they showed, now built:
 
@@ -470,8 +472,8 @@ Assertions that changed, with the reason:
 
 ### Tests
 
-- Unit: `node --test next/test/profile/*.test.mjs`, 57 checks in 10 files.
-- Browser, on the owner's PC only: `node next/build.mjs --test`, then with `RX_OUT=dist-next-test`: `node next/test/profile/{profile,copy,reveal,unblock,copyid}.browser.mjs`. Run at fe7318b: `copy` 14 of 14 and `copyid` 6 of 6 pass. `reveal` and `unblock` stopped on a fault in `mocks.mjs` (its own names replaced the ones of the check). `profile` stopped on the missing outfit gallery (see Needs). The mocks are fixed, avatar has renamed its file and fixed links to one outfit. All of it waits for a new run.
+- Unit: `node --test test/profile/*.test.mjs`, 57 checks in 10 files.
+- Browser, on the owner's PC only: `node build.mjs --test`, then with `RX_OUT=dist-test`: `node test/profile/{profile,copy,reveal,unblock,copyid}.browser.mjs`. Run at fe7318b: `copy` 14 of 14 and `copyid` 6 of 6 pass. `reveal` and `unblock` stopped on a fault in `mocks.mjs` (its own names replaced the ones of the check). `profile` stopped on the missing outfit gallery (see Needs). The mocks are fixed, avatar has renamed its file and fixed links to one outfit. All of it waits for a new run.
 - Old scripts that cover me: `e2e-profile`, `e2e-profileextras`, `e2e-rovalraports`, `e2e-copyoutfit`, `e2e-reveal`, `e2e-unblock`, `e2e-btrextras`, `e2e-profile-requests` (reads the live site), and `unit/e2e-profile-cleanup`.
 
 ### FEATURES.md, for whoever edits it
@@ -483,13 +485,13 @@ Assertions that changed, with the reason:
 
 - Cause: the window's stop signal reached the gate's loop, but not the purchase request. `copy/run.ts` now gives it to both, so the core looks at it right before a request leaves.
 - A line that was stopped is told as "Not bought", never as bought. A purchase that had already left still tells its true end; an unknown end stays open and blocked.
-- `next/test/profile/copyrun.test.mjs` closes at every step before the purchase. It fails when the gate gets the page's signal only.
+- `test/profile/copyrun.test.mjs` closes at every step before the purchase. It fails when the gate gets the page's signal only.
 - `catalog-buying` has added its own last look at the signal, right before the request goes out (ce846d5).
 
 ### After round 11 (22f9d81)
 
 - About read its six settings once per dialog. Each section now belongs to one setting (`pieces.ts`): a flip loads or takes away that section only. An answer that comes after its section went off is not drawn. Switching notes off saves what was being typed.
-- `next/test/profile/pieces.test.mjs` tests that rule; `profile.browser.mjs` flips settings with the dialog open.
+- `test/profile/pieces.test.mjs` tests that rule; `profile.browser.mjs` flips settings with the dialog open.
 - Order reads no setting: the whole order stands while either of its two is on, as in 0.8.0. Nothing to watch.
 - `e2e-reveal`, focus ring: a fault of ours. The colours are only put on a page by the kit, and on the Friends page nothing did, so the ring had no colour and was not drawn. `reveal`, `since` and `rolimons` now use `pageCss`.
 - `e2e-reveal`, usernames: the script answered only for banned friends, so there were never more than two names. It now knows the normal friends too.
@@ -555,4 +557,4 @@ Assertions that changed, with the reason:
 
 **Only real Roblox can tell:** the class of the header avatar (the outline), whether a Communities row holds all tiles at once (the grid shows those that are there), the two age check items, the answers of `can-trade-with`, `places/inventory` and `game-passes`, whether Roblox lets you buy a pass from its page, and the limit and filter answers of the About text.
 
-**Tests:** `node --test next/test/profile/{status,badges,plus}.test.mjs`; in a browser `next/test/profile/{plus,own,badges}.browser.mjs`, with the neighbours at their defaults (`SHOTS=folder` takes pictures).
+**Tests:** `node --test test/profile/{status,badges,plus}.test.mjs`; in a browser `test/profile/{plus,own,badges}.browser.mjs`, with the neighbours at their defaults (`SHOTS=folder` takes pictures).

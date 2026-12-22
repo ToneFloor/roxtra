@@ -3,7 +3,7 @@
 // meta user-data carrying the (made-up) viewer's names; every Roblox API is mocked and anything else is aborted and counted.
 // RX_OUT=dist-motd node test/e2e-motd.mjs   (SHOTS=<dir> for the screenshots)
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, deepPages, parts, soon } from "../next/test/look/page.mjs";
+import { closeWelcome, deepPages, parts, soon } from "./look/page.mjs";
 import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

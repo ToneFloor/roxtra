@@ -2,10 +2,10 @@
 // classic `li.game-card` markup, copied from the live page 2026-12-17, see docs/port/specs/live-selectors.md) and /home (signed-in SDUI tiles
 // + friends row, same mock markup as e2e-home.mjs) pages, and every Roblox API mocked. Anything not mocked is aborted and counted.
 // The pages carry a stand-in <meta name="user-data" data-userid="10">: hidden games and playlists are per account (key@10).
-// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-tiles.mjs   (SHOTS=<dir> for screenshots)
+// Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-tiles.mjs   (SHOTS=<dir> for screenshots)
 import { launchTempContext } from "./temp-profile.mjs";
 import { mockLaunch, captureLaunches, isLaunch, TICKET } from "./launch-mock.mjs";
-import { closeWelcome, settled, until, partsOf } from "../next/test/catalog-buying/world.mjs";
+import { closeWelcome, settled, until, partsOf } from "./catalog-buying/world.mjs";
 import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

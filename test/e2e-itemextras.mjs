@@ -1,12 +1,12 @@
 // The ROXTRA card on item pages: facts, calculator, bundles, history, friends and Wear.
-// Run: node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e-itemextras.mjs   (SHOTS=<dir> for screenshots)
+// Run: node build.mjs --test && RX_OUT=dist-test node test/e2e-itemextras.mjs   (SHOTS=<dir> for screenshots)
 // Phase A: live roblox.com, logged out (public APIs): placement, fee maths, calculator, bundles, recently viewed, no price floor / owned.
 // Phase B: logged-in features are MOCKED (price floor, owned-since / last-equipped, recent price change): stubbed APIs + injected user-data meta.
-import { live, shows, signIn, soon, words } from "../next/test/items/old.mjs";
-import { rows } from "../next/test/items/world.mjs";
+import { live, shows, signIn, soon, words } from "./items/old.mjs";
+import { rows } from "./items/world.mjs";
 import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs";
-const EXT = path.resolve(process.env.RX_OUT ?? "dist-next-test", "chrome");
+const EXT = path.resolve(process.env.RX_OUT ?? "dist-test", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
 const ctx = await launchTempContext("rx-ix-", { channel: "chromium", headless: true, viewport: { width: 1280, height: 1000 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });

@@ -122,5 +122,4 @@ export const DEFS = [
     cancel: ["universeId^groupId"], reject: ["universeId^groupId"],
   }),
 ];
-export const UNTRUSTED = DEFS.map((d) => d.tool.name);
 export const HELP = [["Experiences and developer", /^roxtra_(experience|experience_media|places|game_store|collaborators|localization|experience_comms|ownership_transfer)$/]];

@@ -1,9 +1,9 @@
 // E2E smoke test: loads the built extension into Chromium; Roblox's own data for the hover card is live, the avatar answers are recorded.
-// Run: node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e.mjs
+// Run: node build.mjs --test && RX_OUT=dist-test node test/e2e.mjs
 import path from "node:path";
 import fs from "node:fs";
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeInstallTab, until } from "../next/test/settings-ui/page.mjs";
+import { closeInstallTab, until } from "./settings-ui/page.mjs";
 import { installAvatarMocks } from "./fixtures/outfits/mock.mjs";
 import { routeProfiles } from "./fixtures/profile.mjs";
 

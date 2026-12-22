@@ -2,9 +2,9 @@
 // MOCK ONLY: a stand-in /catalog with Roblox's card markup (hover mounts `.add-to-cart-btn-container` like Roblox's React card) and
 // Roblox's chat header markup. EVERY purchase and chat-write endpoint is mocked; any other roblox.com / rbxcdn.com request is aborted.
 // Nothing real is ever bought or marked read.
-// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-quickbuy.mjs   (SHOTS=<dir> for screenshots)
+// Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-quickbuy.mjs   (SHOTS=<dir> for screenshots)
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, confirmOf, settled, until, partsOf } from "../next/test/catalog-buying/world.mjs";
+import { closeWelcome, confirmOf, settled, until, partsOf } from "./catalog-buying/world.mjs";
 import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

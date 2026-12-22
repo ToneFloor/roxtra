@@ -2,9 +2,9 @@
 // applies and removes packs; the stored CSS is in the page before DOMContentLoaded (no flash); a light pack (Paper) and a dark
 // pack (Midnight Red, which also switches Roblox to dark) re-colour charts, catalog, a game, a profile and the login page with
 // no page errors and main text at >= 4.5:1. Screenshots: SHOTS=<dir> (default test/shots/themepacks).
-// Build first: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-themepacks.mjs
+// Build first: node build.mjs --test, then RX_OUT=dist-test node test/e2e-themepacks.mjs
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, deepPages, press, settled, soon } from "../next/test/look/page.mjs";
+import { closeWelcome, deepPages, press, settled, soon } from "./look/page.mjs";
 import path from "node:path"; import fs from "node:fs";
 
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");

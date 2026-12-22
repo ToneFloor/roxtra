@@ -1,8 +1,8 @@
-// J3 Queue to join (node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e-queuejoin.mjs), everything mocked: zero gamejoin/play-with-user calls,
+// J3 Queue to join (node build.mjs --test && RX_OUT=dist-test node test/e2e-queuejoin.mjs), everything mocked: zero gamejoin/play-with-user calls,
 // exactly one launch (Roblox's own: ticket + roblox-player:, launch-mock.mjs), no repeat, cancel stops polling, default OFF.
 import { launchTempContext } from "./temp-profile.mjs";
 import { mockLaunch, captureLaunches, isLaunch, TICKET } from "./launch-mock.mjs";
-import { press, soon, steps } from "../next/test/servers/mock.mjs";
+import { press, soon, steps } from "./servers/mock.mjs";
 import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

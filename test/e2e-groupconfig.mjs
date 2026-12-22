@@ -1,13 +1,13 @@
-// Community tools on the Configure page (next/src/features/communities/config*.ts, and the revenue view of trades-money) on a stand-in page with every Roblox API
+// Community tools on the Configure page (src/features/communities/config*.ts, and the revenue view of trades-money) on a stand-in page with every Roblox API
 // mocked: no live page load, no live call. Checks: nothing loads before the section is opened; members (role filter, search, CSV);
 // bulk role change / exile are off by default, need the option AND the on-page tick, confirm the exact count, never reach the owner,
 // yourself or higher ranks, are spaced and can be stopped; roles + permission compare; audit log filter/CSV; revenue analytics;
 // and no write request without a confirm.
-// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-groupconfig.mjs
+// Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-groupconfig.mjs
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { choices, closeWelcome, flip, pick, picked, press, steps, table, until, words as says } from "../next/test/communities/kit.mjs";
-import { barCount } from "../next/test/trades-money/steps.mjs";
+import { choices, closeWelcome, flip, pick, picked, press, steps, table, until, words as says } from "./communities/kit.mjs";
+import { barCount } from "./trades-money/steps.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

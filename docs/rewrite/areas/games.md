@@ -1,5 +1,7 @@
 # Area: Game pages (`games`)
 
+> Written before and during the rewrite. `src/shared`, `src/content`, `src/background`, `src/options`, `src/avatarapp`, `src/assets`, `test/unit` and line numbers in `scripts/` are 0.8.0's: look in tag `v0.8.0`.
+
 Written from the 0.8.0 source at commit 8921a19. Line numbers point at `src/` unless a path says otherwise.
 Proof words used below: **ran** = old code executed here with stubs; **read** = seen in the code, not executed; **guess** = neither.
 
@@ -259,7 +261,7 @@ Test names: **gx** = `test/e2e-gameextras.mjs`, **ov** = `test/e2e-gameoverview.
 
 ## 5. The new design
 
-### Files, all in `next/src/features/games/`
+### Files, all in `src/features/games/`
 
 - `index.ts`: registration only. Setting ids, route, trigger and `import()` for each part below.
 - `game.ts`: page facts and the one game-data store. Ids, name, creator, the minute read, votes, permission.
@@ -383,7 +385,7 @@ No assertion is dropped or loosened. Each change gets confirmed when it happens.
 - `e2e-gameoverview`, copy buttons: open Details first, then also check that the copied text is right.
 - `e2e-gameoverview`, strip numbers: new selectors for the new markup, same expected values.
 - `e2e-gamestore`, sort and filter menus: new selectors if the ui kit's select is not a native one.
-- Unit imports move from `src/shared/*` to `next/src/features/games/logic/*`.
+- Unit imports move from `src/shared/*` to `src/features/games/logic/*`.
 
 ### New unit tests, each with the break it must catch
 
@@ -485,11 +487,11 @@ Different from 0.8.0's version in PR #34, on purpose: a list of events that fail
 
 ### Checks
 
-- `node --test next/test/games/*.test.mjs`. Ported tests keep their assertions unchanged.
-- Browser, only on the owner's PC (all five last passed on 2026-12-21): `node next/build.mjs --test`, then with `RX_OUT=dist-next-test`: `node next/test/games/overview.browser.mjs`, `tabs.browser.mjs`, `badges.browser.mjs`, `store.browser.mjs`, `servers.browser.mjs`.
+- `node --test test/games/*.test.mjs`. Ported tests keep their assertions unchanged.
+- Browser, only on the owner's PC (all five last passed on 2026-12-21): `node build.mjs --test`, then with `RX_OUT=dist-test`: `node test/games/overview.browser.mjs`, `tabs.browser.mjs`, `badges.browser.mjs`, `store.browser.mjs`, `servers.browser.mjs`.
 - In a test, wait until a menu of the kit can be seen before pressing in it (`choose` in `page.mjs`): the kit refuses a press on something that is still fading in.
 - No check at all: bot check, free badge quota, all-ages line, songs, creator row, Playlist button, small thumbnail, hover tips. The rules behind most of them have unit tests, the page part has not.
-- Old scripts of this area: `e2e-gameextras`, `e2e-gameoverview-live`, `e2e-gameoverview`, `e2e-gamestore`, `e2e-gameupdated`, `e2e-play-layout` (it tests the Play code of `servers`). Run them on the test build: `RX_OUT=dist-next-test node test/e2e-<name>.mjs`. They touch this area too: `e2e-rovalraports`, `e2e-btrextras`.
+- Old scripts of this area: `e2e-gameextras`, `e2e-gameoverview-live`, `e2e-gameoverview`, `e2e-gamestore`, `e2e-gameupdated`, `e2e-play-layout` (it tests the Play code of `servers`). Run them on the test build: `RX_OUT=dist-test node test/e2e-<name>.mjs`. They touch this area too: `e2e-rovalraports`, `e2e-btrextras`.
 
 ### Old scripts, changed for the new pages (phase 3)
 

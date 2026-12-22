@@ -1,9 +1,9 @@
 // Headless e2e for the notification features. MOCK ONLY: no Roblox session, every roblox.com request is either
 // fulfilled with a mock or aborted. The background logic is driven through the worker's exported test hooks with an
 // injected fetch; alarms are only checked for registration and cleared again before the first one could fire.
-//   node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-notify.mjs
+//   node build.mjs --test, then RX_OUT=dist-test node test/e2e-notify.mjs
 import { launchTempContext } from "./temp-profile.mjs";
-import { answer as confirmWith, closeWelcome, shown as whole, steps, until } from "../next/test/discover-chat/world.mjs";
+import { answer as confirmWith, closeWelcome, shown as whole, steps, until } from "./discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

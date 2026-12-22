@@ -4,10 +4,10 @@
 // answers 400 when it is sent meta it does not take (ASSUMED rule: the route's exact validation was not seen live), and stays Pending for
 // 8 polls (the old loop gave up after 8). Checks: the broken card's img ends up with the rendered picture; the body sent is cleaned; a
 // failed render records why on the card (data-rx-ob-err) and is asked again later.
-// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-outfitrepair.mjs
+// Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-outfitrepair.mjs
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, steps } from "../next/test/discover-chat/world.mjs";
+import { closeWelcome, steps } from "./discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

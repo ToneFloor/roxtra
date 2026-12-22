@@ -1,12 +1,14 @@
 # Area: Saved accounts and switching (`accounts`)
 
+> Written before and during the rewrite. `src/shared`, `src/content`, `src/background`, `src/options`, `src/avatarapp`, `src/assets`, `test/unit` and line numbers in `scripts/` are 0.8.0's: look in tag `v0.8.0`.
+
 Phase 1 spec, corrected where phase 2 built it differently. What is built: section 8. Behaviour source: 0.8.0 (`src/`, `test/`). "Ran" means I executed the old code with made-up logins. "Read" means I confirmed it in the code only.
 
 ## 0. Where the brief does not fit
 
 1. **"Lock on reload" is not a page reload.** The key lives in `chrome.storage.session`. It goes away when the browser closes, when the extension reloads or updates, and on Lock now. Reloading a Roblox tab or the Accounts page keeps it unlocked. I keep that.
 2. **"A feature that is off is never loaded" cannot hold for the worker part.** Crash recovery must run at every worker start, even with the switcher off. An MV3 service worker also cannot use `import()`. Only page code can cost zero.
-3. **Two of my files belong in core.** `src/shared/session.ts` has about 50 importers and `src/shared/userScope.ts` about 25, nearly all in other areas. An area folder is the wrong home. Proposal: `next/src/core/session.ts` and `next/src/core/userScope.ts`, with the rules in 3.7 and 3.8.
+3. **Two of my files belong in core.** `src/shared/session.ts` has about 50 importers and `src/shared/userScope.ts` about 25, nearly all in other areas. An area folder is the wrong home. Proposal: `src/core/session.ts` and `src/core/userScope.ts`, with the rules in 3.7 and 3.8.
 4. **The Settings header is half of `settings-ui`.** `accountHeader.ts` is the shell around that area's panel, and its only browser test (`test/e2e-rxsettings.mjs`) is owned by `settings-ui`. I build the shell; the contract is in 5.6. Giving all of it to `settings-ui` would be simpler.
 5. **The gear menu serves three areas** (settings, creator dashboard, layout). I build one insertion module; the other areas only declare an item.
 6. **The login swap and recovery state machine should not be redesigned.** It is the part that can lose a login, and it is the best tested. I write new code with the same states, and port `accounts-bg.test.mjs` first, scenario by scenario.
@@ -273,7 +275,7 @@ Data loss first.
 
 ## 5. New design
 
-### 5.1 Files (`next/src/features/accounts/`), as built
+### 5.1 Files (`src/features/accounts/`), as built
 
 | File | Job | Loads |
 |---|---|---|
@@ -385,11 +387,11 @@ Everything I asked of core and the kit in phase 1 has landed. Open:
 
 ### Browser scripts (owner's PC)
 
-New, mocked, after `node next/build.mjs --test`:
+New, mocked, after `node build.mjs --test`:
 
-- `node next/test/accounts/page.browser.mjs`: features 5 to 11 (not the recovery view) and who may ask.
-- `node next/test/accounts/window.browser.mjs`: features 1 to 4, hostile frames, Streamer mode, setting off.
-- `node next/test/accounts/gear.browser.mjs`: features 15 and 16.
+- `node test/accounts/page.browser.mjs`: features 5 to 11 (not the recovery view) and who may ask.
+- `node test/accounts/window.browser.mjs`: features 1 to 4, hostile frames, Streamer mode, setting off.
+- `node test/accounts/gear.browser.mjs`: features 15 and 16.
 
 `SHOTS=<folder>` saves pictures. Old scripts that cover this area: `test/e2e-accounts.mjs`, and parts of `e2e-rxsettings`, `e2e-creator` and `e2e-playtime`. `e2e-accounts.mjs` cannot pass as it is: see "Changed old checks".
 
@@ -488,5 +490,5 @@ Built: `account.firstAccount`, `account.trustedCreator`, `account.themeSwitcher`
 - **Appear offline** is one session rule (id 91001) for the one address `apis.roblox.com/user-heartbeats-api/pulse`. It is there only after a yes in the page, for that account and login. Gone when the switch goes off, on an install or update, on an account change, when signed out, and when it is not certain who is signed in. After a browser start it comes back for the same login only. The yes is `roxtra.presence` `{uid, mode, mark}`, "not now" is `rx.presence.no` in session storage.
 - **In Studio** is sent every 30 s while a Roblox page is visible, never while Roblox says you are in a game. Switching one on switches the other off (`settings-ui/save.ts`); offline wins if both are on.
 - The theme is `accountsettings /v1/themes/User/<id>`, as MCP uses it. With a theme pack for one mode the row says that the pack decides here.
-- Test: `presence.test.mjs`, `info.test.mjs`, `node next/test/accounts/status.browser.mjs`.
+- Test: `presence.test.mjs`, `info.test.mjs`, `node test/accounts/status.browser.mjs`.
 - Only on real Roblox: if others really see you offline or In Studio, and the answers of the three account questions.

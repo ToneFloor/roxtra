@@ -1,9 +1,9 @@
-// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-friendactions.mjs
+// Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-friendactions.mjs
 // Mocked-API test for the two profile safety nets (WP3): confirm before Roblox's own Unfriend, and "Cancel request" next to the greyed Pending button.
 // The profile header is a minimal stand-in (Roblox's real markup for these buttons was never seen: the script matches on button text). MOCK ONLY.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, shown as whole, until } from "../next/test/discover-chat/world.mjs";
+import { closeWelcome, shown as whole, until } from "./discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

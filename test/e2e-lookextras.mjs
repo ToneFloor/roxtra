@@ -2,7 +2,7 @@
 // (perf.lighter) and "Hide the Buy Robux bonus banner" (ui.hideRobuxBonus). `imports` names the ones whose rules are in our style elements. A stub /upgrades/robux page (only the always-on scripts run there; no Roblox request
 // leaves the browser). Off (default): none of them is there and nothing changes. On: each rule does its one job and leaves the rest alone.
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, deepPages, soon } from "../next/test/look/page.mjs";
+import { closeWelcome, deepPages, soon } from "./look/page.mjs";
 import path from "node:path";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };

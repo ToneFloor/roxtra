@@ -1,4 +1,4 @@
-// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-avatargrid.mjs
+// Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-avatargrid.mjs
 // MOCK ONLY: "Equip multiple accessories in the editor" (avatar.gridMulti) and the "Advanced" panel (avatar.advanced) on a stand-in /my/avatar.
 // The page copies Roblox's card markup (live 2026-12-19: li.item-card > ... > a.item-card-thumb-container > .item-card-thumb + .item-card-caption >
 // a.item-card-name-link) and runs a small React-like stand-in for Roblox's editor: it reads v2/avatar/avatar once, keeps its OWN worn list,
@@ -7,7 +7,7 @@
 // the other accessories. Every avatar API is stubbed; anything else outside www is aborted and fails the run.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { answer, closeWelcome, steps } from "../next/test/discover-chat/world.mjs";
+import { answer, closeWelcome, steps } from "./discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -27,7 +27,7 @@ const ITEMS = { 101: [8, "Cool Cap"], 201: [8, "Red Fedora"], 202: [8, "Top Hat"
   ...Object.fromEntries([41, 42, 43, 44, 45, 46, 47, 8, 8].map((t, i) => [401 + i, [t, "Filler " + (i + 1)]])), 500: [43, "Eleventh Scarf"], 601: [8, "Ears"], 602: [8, "Traffic Cone"] };
 const asset = (id, extra = {}) => ({ id, name: ITEMS[id][1], assetType: { id: ITEMS[id][0], name: TYPES[ITEMS[id][0]] }, currentVersionId: id * 10, ...extra });
 const START = () => [asset(101), asset(104), asset(106, { meta: { order: 10, version: 1 } }), asset(107, { meta: { order: 12, version: 1 } })];
-// whole, as Roblox answers: half an avatar is an error to the new build, never "no colours" (PLAN.md, decision 40)
+// whole, as Roblox answers: half an avatar is an error to the new build, never "no colours" (DECISIONS.md, decision 40)
 const AV = { playerAvatarType: "R15", bodyColor3s: Object.fromEntries(["head", "torso", "rightArm", "leftArm", "rightLeg", "leftLeg"].map((p) => [p + "Color3", "FFCC99"])), scales: { height: 1, width: 1, head: 1, depth: 1, proportion: 0, bodyType: 0 }, assets: START(), emotes: [] };
 const bound = (p, r, s) => ({ position: { xPosition: p, yPosition: p, zPosition: p }, rotation: { xRotation: r, yRotation: r, zRotation: r }, scale: { xScale: s, yScale: s, zScale: s } });
 const RULES = { wearableAssetTypes: [[2, 1], [8, 3], [11, 1], [12, 1], [41, 1], [42, 1], [43, 1], [44, 1], [45, 1], [46, 1], [47, 1], [61, 0], [64, 1], [65, 1], [66, 1], [67, 1], [68, 1], [69, 1], [70, 1], [71, 1], [72, 1]].map(([id, maxNumber]) => ({ id, name: TYPES[id] ?? "T" + id, maxNumber })),

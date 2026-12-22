@@ -1,8 +1,8 @@
 // The hover peek must never cover Roblox's own friend hover card (Home carousel: game + Join). Offline: every request is mocked.
-//   node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-peekyield.mjs   (real Brave: add RX_BROWSER=brave and --import ./test/brave-preload.mjs)
+//   node build.mjs --test, then RX_OUT=dist-test node test/e2e-peekyield.mjs   (real Brave: add RX_BROWSER=brave and --import ./test/brave-preload.mjs)
 import path from "node:path";
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome } from "../next/test/discover-chat/world.mjs";
+import { closeWelcome } from "./discover-chat/world.mjs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const ctx = await launchTempContext("rx-peekyield-", {
   channel: "chromium", headless: true, viewport: { width: 1280, height: 800 }, args: [

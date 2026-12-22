@@ -1,9 +1,9 @@
-// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-navsuggest.mjs
+// Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-navsuggest.mjs
 // Top-bar search suggestions (search.navSuggest) and banned users in People search (search.bannedUsers).
 // Stand-in pages copying Roblox's live markup (2026-12-17, logged out: the navbar search box with its fixed `ul.new-dropdown-menu`,
 // and /search/users' `div.player-search-results-grid > article.player-search-card`). Every Roblox API is mocked; nothing goes live.
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, steps, until } from "../next/test/discover-chat/world.mjs";
+import { closeWelcome, steps, until } from "./discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

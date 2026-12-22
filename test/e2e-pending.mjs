@@ -1,9 +1,9 @@
 // Mocked-API test for the "Pending" tab of the Spending window. Every Roblox call is stubbed: nothing real is touched.
-// Run: node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e-pending.mjs
+// Run: node build.mjs --test && RX_OUT=dist-test node test/e2e-pending.mjs
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { press, soon, whole } from "../next/test/trades-money/steps.mjs";
-import { closeWelcome } from "../next/test/discover-chat/world.mjs";
+import { press, soon, whole } from "./trades-money/steps.mjs";
+import { closeWelcome } from "./discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

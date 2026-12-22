@@ -1,9 +1,9 @@
 // MOCK ONLY: the Play button on game tiles (discover.quickPlay) on a made-up Charts page, with the built extension. Nothing reaches Roblox.
 // The carousel clips overflow, and Roblox can reuse a tile for another game without moving the pointer.
-// node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e-play-layout.mjs
+// node build.mjs --test && RX_OUT=dist-test node test/e2e-play-layout.mjs
 import path from "node:path"; import fs from "node:fs";
-import { openBrowser } from "../next/test/browser.mjs";
-import { until } from "../next/test/games/page.mjs";
+import { openBrowser } from "./browser.mjs";
+import { until } from "./games/page.mjs";
 import { captureLaunches, isLaunch, mockLaunch, TICKET } from "./launch-mock.mjs";
 
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

@@ -1,5 +1,7 @@
 # Items: item pages, 3D view and downloads
 
+> Written before and during the rewrite. `src/shared`, `src/content`, `src/background`, `src/options`, `src/avatarapp`, `src/assets`, `test/unit` and line numbers in `scripts/` are 0.8.0's: look in tag `v0.8.0`.
+
 Area key `items`. Written from the 0.8.0 source at `8921a19`. Line numbers point at that commit.
 How a fact was checked is marked: **[run]** I ran code and measured it, **[code]** read in the source, **[guess]** not proven.
 
@@ -202,7 +204,7 @@ Sizes are minified bytes from a 0.8.0 build **[run]**.
 
 ## 5. The new design
 
-### 5.1 Files (`next/src/features/items/`), as built
+### 5.1 Files (`src/features/items/`), as built
 
 | File | Job |
 |---|---|
@@ -409,7 +411,7 @@ Seen in a real Chromium with a stand-in Roblox only: the four browser checks bel
 - The favourite is sent by the worker: catalog.roblox.com gives create.roblox.com no token. The message carries the account that saw the question.
 - What works there: `read`, `whoIs` (asks Roblox, the page does not say), `download` from file servers, `f/` files, worker messages with an own `from`. What does not: `write` to catalog.roblox.com, `from: "roblox"`.
 - The store page's test ids were read signed out on 2026-12-21. **Guesses:** the version history table and the animated image's file (both from RoValra).
-- Checks: `next/test/items/create.browser.mjs`, `create.test.mjs`.
+- Checks: `test/items/create.browser.mjs`, `create.test.mjs`.
 
 ### Built later: four RoValra features (decision 48)
 
@@ -452,7 +454,7 @@ Who else is there, and how it is solved:
 
 ### Browser checks to run on the owner's PC
 
-`node next/build.mjs --test`, then with `RX_OUT=dist-next-test`: `node next/test/items/card.browser.mjs`, `market.browser.mjs`, `files.browser.mjs`, `view.browser.mjs`. All mocked.
+`node build.mjs --test`, then with `RX_OUT=dist-test`: `node test/items/card.browser.mjs`, `market.browser.mjs`, `files.browser.mjs`, `view.browser.mjs`. All mocked.
 
 Old scripts that cover this area: `e2e-view3d`, `e2e-item-layout`, `e2e-item-timing` (`ONLY=pending`, `item`, `copy`, `details`), and live, logged out: `e2e-itemextras`, `e2e-btrextras`, `e2e-item`. They need the new selectors: `#rx-item` (was `#rx-more`, `#rx-item-stack`), `#rx-item-3d` (`.rx-i3d-*`), `#rx-item-tools`, `#rx-recent`, `#rx-create-download`; the Explorer is the kit's dialog with `role=tree` (`.rx-ex*`).
 
@@ -486,7 +488,7 @@ Passing in the second run: `items/market`, `card`, `files`, `view`, `e2e-item-la
 
 ### How to run
 
-`node next/build.mjs --test`, then `RX_OUT=dist-next-test node test/<name>.mjs`. That folder is also the default.
+`node build.mjs --test`, then `RX_OUT=dist-test node test/<name>.mjs`. That folder is also the default.
 
 | Script | Data |
 |---|---|
@@ -497,7 +499,7 @@ Passing in the second run: `items/market`, `card`, `files`, `view`, `e2e-item-la
 | `e2e-itemextras` | live and mocked parts |
 | `e2e-btrextras` | live and mocked parts |
 
-Shared helpers: `next/test/items/old.mjs`. The two scripts that used to test loose modules (`timing`, `layout`) now test the built extension.
+Shared helpers: `test/items/old.mjs`. The two scripts that used to test loose modules (`timing`, `layout`) now test the built extension.
 
 ### First run: what was wrong
 

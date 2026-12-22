@@ -1,8 +1,8 @@
 // Power Search e2e, logged out, against the real www.roblox.com public pages and public APIs (users, experiences, items,
 // communities). Only read-only requests are made. Section "mock" stubs 429s and local storage.
-// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-powersearch.mjs
+// Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-powersearch.mjs
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, deepQuery, searchBox, until, partsOf } from "../next/test/catalog-buying/world.mjs";
+import { closeWelcome, deepQuery, searchBox, until, partsOf } from "./catalog-buying/world.mjs";
 import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

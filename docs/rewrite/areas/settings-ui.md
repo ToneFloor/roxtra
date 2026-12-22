@@ -1,5 +1,7 @@
 # Settings, popup and activity pages (`settings-ui`)
 
+> Written before and during the rewrite. `src/shared`, `src/content`, `src/background`, `src/options`, `src/avatarapp`, `src/assets`, `test/unit` and line numbers in `scripts/` are 0.8.0's: look in tag `v0.8.0`.
+
 Spec for Phase 2. No feature code exists yet. Old code read at commit `8921a19`.
 
 How to read the proof marks:
@@ -10,7 +12,7 @@ How to read the proof marks:
 ## 0. Disagreements with the brief
 
 1. **"Every setting has a preview" is not true today.** 72 of 312 settings have one. All 72 stay. I will not invent 240 more unless the owner asks.
-2. **The plan and the tests disagree.** `PLAN.md` says long lists render only what is visible. S, R and N count or read rows that are not on screen (all 312 on load, 278 in the panel). Building rows only on visit would change about ten assertions. Plan: draw the visible rows first, then build the rest in short slices. The first paint is fast and the assertions stand.
+2. **The plan and the tests disagree.** `DECISIONS.md` says long lists render only what is visible. S, R and N count or read rows that are not on screen (all 312 on load, 278 in the panel). Building rows only on visit would change about ten assertions. Plan: draw the visible rows first, then build the rest in short slices. The first paint is fast and the assertions stand.
 3. **Two owners share one screen.** The Roblox settings header (`accountHeader.ts`, `accountsettings.ts`) belongs to `accounts`. Its CSS, its search box's results and its only browser test (R) belong here. Suggest: move both files to `settings-ui`. If not, section 5.4 is the contract.
 4. **`shared/optionsearch.ts` and its unit test belong to `discover-chat`, but only settings files import them.** Suggest: move both here.
 5. **"Twice as light" fits three of the four surfaces.** The activity page is already 26 KB. Its real problem is lost data, not weight.
@@ -248,7 +250,7 @@ Other area: "Delete all" on the log can come back if the worker is looking up na
 
 ## 5. New design
 
-### 5.1 Files (`next/src/features/settings-ui/`)
+### 5.1 Files (`src/features/settings-ui/`)
 
 | File | Job | Loads |
 |---|---|---|
@@ -363,11 +365,11 @@ What is still open. Nothing here blocks a feature.
 ## 7. Test plan
 
 ### Browser scripts that cover this area
-For the owner's PC, after `RX_OUT=dist-next node next/build.mjs`:
+For the owner's PC, after `RX_OUT=dist node build.mjs`:
 ```
-RX_OUT=dist-next node test/e2e-settings.mjs
-RX_OUT=dist-next node test/e2e-rxsettings.mjs
-RX_OUT=dist-next node test/e2e-notify.mjs
+RX_OUT=dist node test/e2e-settings.mjs
+RX_OUT=dist node test/e2e-rxsettings.mjs
+RX_OUT=dist node test/e2e-notify.mjs
 ```
 Also touching these pages: `e2e-friendcat` (export and import), `e2e-playtime` (links and search), `e2e-themepacks` and `e2e-themecreator` (Appearance), `e2e-accounts`, `e2e-social` (opens on install).
 
@@ -451,7 +453,7 @@ Browser scripts of 0.8.0, `e2e-settings`, `e2e-rxsettings`, `e2e-notify`:
 - `rovalra-parity.md`: notes backup is marked as covered by the settings export. The file does not hold private notes.
 
 ### Checks
-Browser checks run on the owner's PC only, never in Cloud: `node next/build.mjs --test`, then with `RX_OUT=dist-next-test`: `node next/test/settings-ui/panel.browser.mjs` and `node next/test/settings-ui/pages.browser.mjs`. Both passed in Cloud at `b98cc54`, before that rule.
+Browser checks run on the owner's PC only, never in Cloud: `node build.mjs --test`, then with `RX_OUT=dist-test`: `node test/settings-ui/panel.browser.mjs` and `node test/settings-ui/pages.browser.mjs`. Both passed in Cloud at `b98cc54`, before that rule.
 Also there, with the changes above: `e2e-settings`, `e2e-rxsettings`, `e2e-notify`. Partly covering this area: `e2e-friendcat`, `e2e-playtime`, `e2e-themepacks`, `e2e-themecreator`, `e2e-accounts`, `e2e-social`.
 
 ### Not checked
@@ -459,7 +461,7 @@ Firefox, the live Roblox settings page (the stand-in markup was last compared on
 
 ## 10. Phase 3: the old browser scripts
 
-Rewritten for the new pages: `e2e-settings`, `e2e-rxsettings`, `e2e`, `e2e-rovalraports`. Run with `node next/build.mjs --test`, then `RX_OUT=dist-next-test node test/<name>.mjs`. Presses shared by the first two are in `next/test/settings-ui/page.mjs`.
+Rewritten for the new pages: `e2e-settings`, `e2e-rxsettings`, `e2e`, `e2e-rovalraports`. Run with `node build.mjs --test`, then `RX_OUT=dist-test node test/<name>.mjs`. Presses shared by the first two are in `test/settings-ui/page.mjs`.
 
 Third run on the PC, build 4939fb1 (2026-12-21): `rxsettings` passes (95). `settings` 82 passed, the same 2 failed, now with details. Fixed, not run again yet:
 - Test: the check looked for "Beginner". That choice has been called "Verdict and totals" since 0.8.0. The focus was right.

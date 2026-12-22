@@ -1,5 +1,7 @@
 # Trades, inventory and money (`trades-money`)
 
+> Written before and during the rewrite. `src/shared`, `src/content`, `src/background`, `src/options`, `src/avatarapp`, `src/assets`, `test/unit` and line numbers in `scripts/` are 0.8.0's: look in tag `v0.8.0`.
+
 Phase 1 spec. Paths without a folder are under `src/content/` or `src/shared/` of the old code.
 
 How to read the proof marks:
@@ -303,7 +305,7 @@ Quirk for every host: `Retry-After` is often unreadable from the page. The old r
 
 ## 5. The new design
 
-### Files, in `next/src/features/trades-money/`
+### Files, in `src/features/trades-money/`
 
 - `money/`: `fee.ts`, `format.ts` (one full form, one short form), `sum.ts` (one side sum, one verdict), `plus.ts`, `fiat.ts`, `csv.ts`.
 - `rolimons/`: `table.ts` (parse, labels), `worker.ts`, `client.ts`.
@@ -365,7 +367,7 @@ Each fixes a bug from section 4 (plan decision 6). Problem 17, the chart's date,
 
 ### Look and motion
 
-All motion comes from `next/src/ui/motion`: transform and opacity, 120 to 320 ms, interruptible, off with reduced motion. Colours are theme tokens: one accent, green for gain, red for loss, always with a sign or a word too.
+All motion comes from `src/ui/motion`: transform and opacity, 120 to 320 ms, interruptible, off with reduced motion. Colours are theme tokens: one accent, green for gain, red for loss, always with a sign or a word too.
 
 - **Trade item line:** one line in Roblox's card: value, then one chip. The rest is in the tooltip. Space is reserved; it fades in.
 - **Trade result card:** under both sides. The result is large, the two totals are small, with a give/get bar. The number rolls and the bar slides when another trade is picked. Item table only in expert.
@@ -419,7 +421,7 @@ All motion comes from `next/src/ui/motion`: transform and opacity, 120 to 320 ms
 
 ### Old browser scripts, for the owner's PC
 
-Run each with `RX_OUT=dist-next node test/<name>.mjs`:
+Run each with `RX_OUT=dist node test/<name>.mjs`:
 `e2e-trades`, `e2e-trades-native`, `e2e-transactions`, `e2e-pending`, `e2e-revenueload`, `e2e-inventory`, `e2e-limiteds`, `e2e-itemvalue`, `e2e-navbal`, `e2e-plus`, `e2e-robuxconv`, `e2e-completion`.
 
 `e2e-inventory` and `e2e-robuxconv` have "live" parts that open real Roblox pages, signed out.
@@ -429,7 +431,7 @@ Changes already known:
 - `e2e-trades`: one more trade read before each decline. Checks on declines sent stay the same.
 - Selectors where the panel changes.
 
-### Unit tests to add, in `next/test/trades-money/`
+### Unit tests to add, in `test/trades-money/`
 
 Each names the break it must catch.
 
@@ -591,7 +593,7 @@ No check was dropped. Each script is cut into parts: one that stops is a FAIL an
 
 ### The outside review, 17 findings, all fixed
 
-Tested, in `next/test/trades-money/review.test.mjs` and `act.test.mjs`:
+Tested, in `test/trades-money/review.test.mjs` and `act.test.mjs`:
 - A rules form open in one tab no longer wipes what another tab saved. Only what was changed in the form is saved.
 - When the move of old rules or dates fails, nothing is written.
 - Limiteds kept in the tab belong to the account that looked.
@@ -636,9 +638,9 @@ Built, not tested and not seen in a browser:
 ### Browser checks to run on the owner's PC
 
 New, syntax-checked only, never run:
-`node next/build.mjs --test`, then `RX_OUT=dist-next-test node next/test/trades-money/<name>.browser.mjs` for `trades`, `money`, `inventory`, `profile-end`, `transactions`, `value`.
+`node build.mjs --test`, then `RX_OUT=dist-test node test/trades-money/<name>.browser.mjs` for `trades`, `money`, `inventory`, `profile-end`, `transactions`, `value`.
 
-Old, same way with `node test/e2e-<name>.mjs`. All 12 fit the new pages now, `node --check` only, never run: `navbal`, `robuxconv`, `plus`, `itemvalue`, `limiteds`, `completion`, `inventory`, `transactions`, `pending`, `revenueload`, `trades-native`, `trades`. `inventory`, `plus` and `robuxconv` have parts on live Roblox pages, signed out. Shared steps: `next/test/trades-money/steps.mjs`.
+Old, same way with `node test/e2e-<name>.mjs`. All 12 fit the new pages now, `node --check` only, never run: `navbal`, `robuxconv`, `plus`, `itemvalue`, `limiteds`, `completion`, `inventory`, `transactions`, `pending`, `revenueload`, `trades-native`, `trades`. `inventory`, `plus` and `robuxconv` have parts on live Roblox pages, signed out. Shared steps: `test/trades-money/steps.mjs`.
 
 ### Doubts
 

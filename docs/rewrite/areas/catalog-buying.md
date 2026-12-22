@@ -1,5 +1,7 @@
 # Catalog, search and buying (`catalog-buying`)
 
+> Written before and during the rewrite. `src/shared`, `src/content`, `src/background`, `src/options`, `src/avatarapp`, `src/assets`, `test/unit` and line numbers in `scripts/` are 0.8.0's: look in tag `v0.8.0`.
+
 Phase 1 spec. Read against the old code at `8921a19`, and the PLAN decisions of `948d1f5`. Line numbers are in the old files.
 "Run" = I ran it here with mocks. "Read" = seen in the code only.
 
@@ -313,7 +315,7 @@ reserve(payment), settle(payment, outcome)           // worker only: MCP, fees, 
 
 The page part only sends messages. The worker part is a separate small file, so the worker does not load page code.
 
-### 5.2 Files (`next/src/features/catalog-buying/`)
+### 5.2 Files (`src/features/catalog-buying/`)
 
 | File | Job | Loads | Replaces |
 |---|---|---|---|
@@ -414,7 +416,7 @@ Solved by the core since phase 1: messages and lock, requests with a clear "not 
 
 ### Needs from ui
 
-Checked against `next/src/ui/api.ts`. I use: `Mount`, `Real`, `Enter`, `Exit`, `Reorder`, `Swap`, `Button`, `IconButton`, `Toggle`, `Select`, `OpenDialog`, `Confirm`, `Toast`, `Tooltip`, `OpenPopover`, `RollingNumber`, `Skeleton`, `Badge`, `EmptyState`, `Private`.
+Checked against `src/ui/api.ts`. I use: `Mount`, `Real`, `Enter`, `Exit`, `Reorder`, `Swap`, `Button`, `IconButton`, `Toggle`, `Select`, `OpenDialog`, `Confirm`, `Toast`, `Tooltip`, `OpenPopover`, `RollingNumber`, `Skeleton`, `Badge`, `EmptyState`, `Private`.
 
 Missing or unclear there:
 
@@ -607,7 +609,7 @@ The new numbers leave out the shared kit; the old files had their own copy of it
 
 ### Browser scripts to run on the owner's PC
 
-`node next/build.mjs --test`, then `RX_OUT=dist-next-test node next/test/catalog-buying/<name>.browser.mjs`:
+`node build.mjs --test`, then `RX_OUT=dist-test node test/catalog-buying/<name>.browser.mjs`:
 
 - `buy`: quick buy, no clear answer, reload, second tab, account switch, keyboard.
 - `cards`: ticks, stock, Hide owned, block list, a failed list.
@@ -625,7 +627,7 @@ Second run (build 948f8c0, older than the phase 3 changes): `search` passed, and
 
 A failed check or step no longer ends a script: it goes on and lists all failures at the end.
 
-Old scripts of this area, rewritten for the new pages (phase 3), parsed but not run: `RX_OUT=dist-next-test node test/<name>.mjs` for `e2e-quickbuy`, `e2e-tiles`, `e2e-powersearch-race` (all mocked), `e2e-buy` (first half live), `e2e-powersearch` and `e2e-powersearch-sources` (live, except their mock parts). They share helpers in `next/test/catalog-buying/world.mjs`. Scripts of other areas that also touch this one: `e2e-btrextras`, `e2e-item-timing`, `e2e-item-layout`, `e2e-gameoverview`, `e2e-itemvalue`, `e2e-dock`, `e2e-navsuggest`.
+Old scripts of this area, rewritten for the new pages (phase 3), parsed but not run: `RX_OUT=dist-test node test/<name>.mjs` for `e2e-quickbuy`, `e2e-tiles`, `e2e-powersearch-race` (all mocked), `e2e-buy` (first half live), `e2e-powersearch` and `e2e-powersearch-sources` (live, except their mock parts). They share helpers in `test/catalog-buying/world.mjs`. Scripts of other areas that also touch this one: `e2e-btrextras`, `e2e-item-timing`, `e2e-item-layout`, `e2e-gameoverview`, `e2e-itemvalue`, `e2e-dock`, `e2e-navsuggest`.
 
 Gaps the old scripts showed, built in phase 3:
 

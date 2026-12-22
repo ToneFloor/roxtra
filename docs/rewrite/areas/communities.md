@@ -1,6 +1,8 @@
 # Communities and creator tools
 
-Owner key: `communities`. Status: built, see section 10. Sections 0 to 9 are the phase 1 spec; where they differ from section 10 or from the decisions in PLAN.md, those win. Old code read at 0.8.0 (`8921a19`).
+> Written before and during the rewrite. `src/shared`, `src/content`, `src/background`, `src/options`, `src/avatarapp`, `src/assets`, `test/unit` and line numbers in `scripts/` are 0.8.0's: look in tag `v0.8.0`.
+
+Owner key: `communities`. Status: built, see section 10. Sections 0 to 9 are the phase 1 spec; where they differ from section 10 or from the decisions in DECISIONS.md, those win. Old code read at 0.8.0 (`8921a19`).
 
 How each claim was checked:
 
@@ -266,7 +268,7 @@ Unsure, needs a signed-in look:
 
 ## 5. The new design
 
-### Files, in `next/src/features/communities/`
+### Files, in `src/features/communities/`
 
 | File | Job | Loads when |
 |---|---|---|
@@ -498,7 +500,7 @@ Configure page markup, `/communities` for a member of several communities, real 
 
 **Built: 26 of 26 features.** Nothing was looked at in a browser: built, not yet checked in the app.
 
-### Files, in `next/src/features/communities/`
+### Files, in `src/features/communities/`
 
 - Community page: `layout.early`, `layout.feature`, `layout-editor`, `layout-parts`, `created`, `visits`, `funds`, `hidden-button`, `check-button` (each `.feature.ts`), `pill`, `hidden-games`, `member-check`.
 - List: `list.feature`, `list-rows`, `list-folders`, `pending.feature`, `leave.feature`, `leave-window`.
@@ -570,11 +572,11 @@ Not covered by any check: the picture swap in the banned header, and that a page
 
 ### Browser scripts
 
-First `node next/build.mjs --test`, then each with `RX_OUT=dist-next-test`:
+First `node build.mjs --test`, then each with `RX_OUT=dist-test`:
 
-- New: `next/test/communities/{community,list,configure,creator,banned}.browser.mjs`.
+- New: `test/communities/{community,list,configure,creator,banned}.browser.mjs`.
 - Old, all six ported: `test/e2e-communitylayout`, `e2e-groupextras`, `e2e-groupconfig`, `e2e-creator`, `e2e-banned` (its first case reads live Roblox, as before), `e2e-peekgroups-trusted`.
-- The old ones share `next/test/communities/kit.mjs`: press, pick, switch, drag, read a table, colours as people see them.
+- The old ones share `test/communities/kit.mjs`: press, pick, switch, drag, read a table, colours as people see them.
 
 First run on the PC (build 948f8c0): all five new scripts stopped at their first problem. By reading, all five causes were in the scripts:
 
@@ -585,7 +587,7 @@ First run on the PC (build 948f8c0): all five new scripts stopped at their first
 Second run on the PC (build 22f9d81, without the two pushes that rewrote and split the scripts):
 
 - Passed: `configure`, `e2e-peekgroups-trusted`.
-- `banned`, `community`, `list` and `creator` in `next/test` stopped at lines that were already replaced. They need a run on a newer build.
+- `banned`, `community`, `list` and `creator` in `test` stopped at lines that were already replaced. They need a run on a newer build.
 - Product, one fault: the layout panel opened downward over Roblox's chat bar. It opens upward now, or ends above the bar. Passed in the third run.
 - Scripts: `e2e-communitylayout` found every button of the open panel; `e2e-creator` read the middle of a long table; `e2e-groupconfig` expected other words for "still pending"; `e2e-groupextras` waited for a button that is pale until the mouse is on it; `e2e-banned` had half an avatar in its mocks.
 - `e2e-creator`, Spending button: nothing changed here. trades-money made it float clear of the chat after that build.

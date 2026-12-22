@@ -1,10 +1,10 @@
 // ROXTRA settings inside Roblox: the tab on /my/account and the gear-menu item. ALL MOCK: /my/account and the gear menu need a
 // login, so both pages are mocked (page.route) with markup copied from docs/port/specs/live-selectors.md ("/my/account" and
 // "Gear menu"). Not proven in a real logged-in browser: see the report for the live checklist.
-// Run: node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e-rxsettings.mjs   (SHOTS=<dir> for screenshots)
+// Run: node build.mjs --test && RX_OUT=dist-test node test/e2e-rxsettings.mjs   (SHOTS=<dir> for screenshots)
 import path from "node:path"; import fs from "node:fs";
 import { launchTempContext, makeTempProfile } from "./temp-profile.mjs";
-import { SETTINGS as OPTIONS, closeImport, closeInstallTab, go, isOn, putFile, report, sayReset, search, sleep, slider, still, sw as swOf, tab, undo, until } from "../next/test/settings-ui/page.mjs";
+import { SETTINGS as OPTIONS, closeImport, closeInstallTab, go, isOn, putFile, report, sayReset, search, sleep, slider, still, sw as swOf, tab, undo, until } from "./settings-ui/page.mjs";
 
 const eligible = OPTIONS.filter(o => o.id !== "adv.customCss" && o.risk !== "acts-on-account");
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");

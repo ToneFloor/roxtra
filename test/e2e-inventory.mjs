@@ -1,12 +1,12 @@
 // Inventory / favorites panel. Part A: a REAL public inventory, logged out (user 3, read-only GETs; user 1 is private).
 // Part B: mocked API for everything that needs a login (own account, archive, unfavorite DELETE: mock only).
-// Run: node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e-inventory.mjs
+// Run: node build.mjs --test && RX_OUT=dist-test node test/e2e-inventory.mjs
 // The panel is a kit window now (a <dialog> in an open shadow root). Its list draws only the cards near the screen, so a check on every
 // loaded item walks the whole list (`everyCard`).
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { inParts, choose, press, soon, tick, tipOn, whole } from "../next/test/trades-money/steps.mjs";
-import { closeWelcome } from "../next/test/discover-chat/world.mjs";
+import { inParts, choose, press, soon, tick, tipOn, whole } from "./trades-money/steps.mjs";
+import { closeWelcome } from "./discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

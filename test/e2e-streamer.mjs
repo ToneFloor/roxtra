@@ -2,7 +2,7 @@
 // Phase B: one live logged-out page (community page) for the selectors that exist there. CSS-only feature: no network besides the live page.
 // Masks: the class names ROXTRA 0.8.0 used are still covered, and the new kit's own mark (data-rx-private plus its --rx-mask-<part>) is checked per part.
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, parts, press, soon } from "../next/test/look/page.mjs";
+import { closeWelcome, parts, press, soon } from "./look/page.mjs";
 import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

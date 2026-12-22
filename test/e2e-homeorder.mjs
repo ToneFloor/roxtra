@@ -1,10 +1,10 @@
-// Run: node next/build.mjs --test, then RX_OUT=dist-next-test node test/e2e-homeorder.mjs
+// Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-homeorder.mjs
 // Home order: friends row, Continue, Favorites, then the rest; the Event banner hidden. CSS only, so a React re-render must not undo it.
 // MOCK ONLY: stand-in page at https://www.roblox.com/home with the section wrappers captured live on 2026-12-16 (docs/port/specs/live-selectors.md);
 // everything else on roblox.com is aborted and counted. The "Favorites" row's markup is ASSUMED from the Continue row (same header link, other name).
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome } from "../next/test/discover-chat/world.mjs";
+import { closeWelcome } from "./discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });

@@ -1,11 +1,11 @@
 // The ROXTRA card on a Limited's page: every number once, late and missing answers, focus and keyboard, narrow windows, and each setting alone.
 // Then stock and Owned on cards that Roblox uses again. The real extension, everything mocked.
-// Run: node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e-item-layout.mjs   (SHOTS=<dir> for screenshots)
+// Run: node build.mjs --test && RX_OUT=dist-test node test/e2e-item-layout.mjs   (SHOTS=<dir> for screenshots)
 import fs from "node:fs";
 import path from "node:path";
-import { browser, doc, gate, hasFocus, roblox, soon, status, words } from "../next/test/items/old.mjs";
-import { rows } from "../next/test/items/world.mjs";
-import { barCount } from "../next/test/trades-money/steps.mjs";
+import { browser, doc, gate, hasFocus, roblox, soon, status, words } from "./items/old.mjs";
+import { rows } from "./items/world.mjs";
+import { barCount } from "./trades-money/steps.mjs";
 
 const b = await browser({ width: 1280, height: 900 }), failed = [];
 const check = (ok, name, more = "") => { console.log(ok ? "PASS" : "FAIL", name, ok ? "" : more); if (!ok) failed.push(name); };

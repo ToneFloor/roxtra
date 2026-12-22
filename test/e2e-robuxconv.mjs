@@ -1,13 +1,13 @@
-// Robux to real money hover tip (next/src/features/trades-money/page/tips.ts).
+// Robux to real money hover tip (src/features/trades-money/page/tips.ts).
 // LIVE logged out: a real item page (/catalog/1192464705, 100 Robux) and the real catalog grid (tiles).
 // MOCK ONLY: game-pass store card and the navbar balance (both need a login or an opened Store tab, so the markup Roblox uses is injected into
 //           a real /games page), the Developer Exchange answer (login only), setting switches. Nothing is bought, clicked or sent.
-// Run: node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e-robuxconv.mjs   (SHOTS=<dir> for screenshots)
+// Run: node build.mjs --test && RX_OUT=dist-test node test/e2e-robuxconv.mjs   (SHOTS=<dir> for screenshots)
 // The tip is the kit's own now: .k-tip in a layer of its own at the end of <body>, one line "main. sub. note.", 0.4 s after the hover.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { inParts, soon, tipOn, tipText, visit } from "../next/test/trades-money/steps.mjs";
-import { closeWelcome } from "../next/test/discover-chat/world.mjs";
+import { inParts, soon, tipOn, tipText, visit } from "./trades-money/steps.mjs";
+import { closeWelcome } from "./discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
