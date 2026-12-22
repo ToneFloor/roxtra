@@ -180,6 +180,9 @@ On your own computer, run `ssh -L 5900:127.0.0.1:5900 USER@SERVER` and open `127
 2. Sign in to Roblox. In ROXTRA's settings, open **Accounts**, choose a passphrase and save your account.
 3. Open ROXTRA's toolbar popup, then **Remote control → Connect MCP → Allow**. ROXTRA restarts once; open the popup again to see "Connected".
 4. Close the browser window. The command on the server ends.
+5. Delete the VNC password you chose: `rm -f ~/.vnc/passwd`. You choose a new one next time.
+
+`--password-store=basic` is needed because a server has no keyring. It also means that anyone who can read this user's files can use the Roblox login in that browser. So give ROXTRA a user of its own on the server, and don't let Chrome save passwords there.
 
 **4. Keep it running, also after a reboot**
 
@@ -216,13 +219,26 @@ claude mcp add --scope user roxtra -- ssh -T USER@SERVER /usr/bin/node /home/USE
 A chat on the server itself uses the same line without `ssh -T USER@SERVER`.
 
 Your saved accounts lock at every browser start. Ask the chat to unlock them with your passphrase.
-The passphrase is stored nowhere, but the chat and its provider see it. After five wrong tries it waits 10 minutes.
+ROXTRA stores the passphrase nowhere, but your chat app keeps the conversation on its computer and its provider sees it. Use a passphrase you use nowhere else. After five wrong tries it waits 10 minutes.
 
 **Update** (your accounts lock again):
 
 ```sh
 cd ~/roxtra && git pull && npm ci && npm run build && node scripts/install-mcp.mjs dist/chrome && systemctl --user restart roxtra
 ```
+
+Then restart your chat app: an open chat still uses the old helper. If the update stops halfway, for example because the disk is full, run the same line again.
+
+**Remove it:** remove everybody you share with first, see below. Then:
+
+```sh
+systemctl --user disable --now roxtra
+sudo loginctl disable-linger "$USER"
+rm ~/.config/systemd/user/roxtra.service ~/.config/*/NativeMessagingHosts/com.roxtra.roles.json
+rm -r ~/.local/share/Roxtra ~/roxtra
+```
+
+Your Roblox login is still in the browser's own folder. Sign out there first, or delete `~/.config/google-chrome` too if you use that browser for nothing else.
 
 **Not on a server:** joining a game. It needs Roblox itself, and the chat gets "Roblox isn't on this computer".
 

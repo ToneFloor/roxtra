@@ -28,6 +28,8 @@ test("install: every browser is told about the helper, and the helper answers", 
   const data = join(dir, "guests.json"); writeFileSync(data, "kept", { mode: 0o600 });
   assert.ok(put(home).includes(ID), "again, over itself: the way to update"); assert.equal(readFileSync(data, "utf8"), "kept", "data next to the helper stays");
   assert.match(said, /Warning: no browser/); writeFileSync(join(home, "google-chrome"), ""); assert.doesNotMatch(put(home, [ID], { env: { PATH: home } }), /Warning/);
+  const gap = newHome("rx home "), line = put(gap).match(/starts: +ssh -T USER@THIS-SERVER (.+)/)[1];
+  assert.equal(line, `'${put(gap).match(/this computer starts: +(.+)/)[1].replaceAll("'", "'\\''")}'`, "a folder with a space: the server's own shell gets the whole line as one word");
   const mac = newHome(); put(mac, [ID], { platform: "darwin" });
   for (const b of ["Google/Chrome", "Chromium", "BraveSoftware/Brave-Browser", "Microsoft Edge", "Vivaldi"]) assert.ok(existsSync(join(mac, "Library/Application Support", b, "NativeMessagingHosts/com.roxtra.roles.json")), b);
   const xdg = newHome(); put(xdg, [ID], { env: { XDG_CONFIG_HOME: join(xdg, "cfg") } }); assert.ok(existsSync(join(xdg, "cfg/chromium/NativeMessagingHosts/com.roxtra.roles.json")));
