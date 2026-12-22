@@ -9,4 +9,4 @@ export { collectFriendData, FRIEND_DATA_KEY, isFriendDataKey, mergeFriendData, t
 /** Status texts, the same words on Home, profiles and the hover card. */
 export { presenceHref, presenceMap, statusLine, type Kind, type Presence } from "./data/presence";
 /** "Who can join me" and "Who sees me online", as on Home, with what is set today. Changes the account, only after its own confirm. */
-export const privacyButtons = (life: Life, me: number): Promise<HTMLElement[]> => import("./home/privacy.shared").then((m) => m.privacyButtons(life, me, true));
+export const privacyButtons = (life: Life, me: number): Promise<HTMLElement[]> => import("./home/privacybuttons.shared").then((m) => m.privacyButtons(life, me, true));

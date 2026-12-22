@@ -1,10 +1,10 @@
-// CHANGES THE ACCOUNT, off by default: two buttons under the friends row, "Who can join me" and "Who sees me online" (privacy.shared.ts).
+// CHANGES THE ACCOUNT, off by default: two buttons under the friends row, "Who can join me" and "Who sees me online" (privacybuttons.shared.ts).
 import { h, type Feature, type Start } from "../../../core";
 import { whoIs } from "../../../core/net";
 import { mount } from "../../../ui";
 import { homeBox } from "./box";
 import { FRIENDS } from "./dom";
-import { privacyButtons } from "./privacy.shared";
+import { privacyButtons } from "./privacybuttons.shared";
 
 export const feature: Feature = { on: "home.privacy", pages: ["home"], when: { near: FRIENDS } };
 
