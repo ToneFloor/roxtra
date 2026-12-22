@@ -7,7 +7,7 @@ import { robux } from "../money/format";
 import { balance } from "../transactions/api";
 import { sumOf, type Fund } from "./fundsRead";
 
-const CSS = `.fp{display:grid;gap:16px;width:min(300px,calc(100vw - 60px))}.fp h3,.fp p{margin:0}.fp-big{font:700 24px/30px var(--rx-font);color:var(--rx-text-strong)}.fp-list{display:grid;gap:12px;padding-top:16px;border-top:1px solid var(--rx-line)}
+const CSS = `.fp{display:grid;gap:16px;width:min(300px,calc(100vw - 60px))}.fp h3,.fp p{margin:0}.fp-big{font:700 20px/26px var(--rx-font);color:var(--rx-text-strong)}.fp-list{display:grid;gap:12px;padding-top:16px;border-top:1px solid var(--rx-line)}
 .fp-g{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px}.fp-g a{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--rx-text-strong);text-decoration:none}.fp-g a:hover{text-decoration:underline}.fp-g>.small{grid-column:1/-1;min-height:16px}`;
 
 export async function openFunds(ctx: Ctx, by: HTMLElement, me: number, list: readonly Fund[] | null): Promise<void> {

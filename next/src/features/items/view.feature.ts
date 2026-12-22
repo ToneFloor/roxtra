@@ -14,7 +14,7 @@ import { modeOf, stages, type Mode, type Stage } from "./stages";
 const PICTURE = ".item-details-thumbnail-container", NATIVE = "button.enable-three-dee";
 const CSS = `
 :host{position:absolute;inset:0;z-index:6;pointer-events:none;border-radius:inherit}
-.open3d{position:absolute;left:8px;top:8px;pointer-events:auto}.wait{position:absolute;left:12px;top:12px;width:96px}
+.open3d{position:absolute;right:8px;bottom:8px;pointer-events:auto;background:var(--rx-surface-2)}.wait{position:absolute;left:12px;top:12px;width:96px}
 .view{position:absolute;inset:0;overflow:hidden;pointer-events:auto;border-radius:inherit;background:var(--rx-surface-1)}
 .view.behind{opacity:0;pointer-events:none}
 .stage{position:absolute;inset:0}.stage.behind{opacity:0;pointer-events:none}

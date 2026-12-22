@@ -57,14 +57,14 @@ export function calculateItemRisk(points: readonly Point[] | null | undefined, c
   // RAP against what people really pay and ask
   const over = stable > 0 ? rap / stable : 0;
   if (over > 1.2 + swing * 1.5) {
-    if (best > rap) add(-0.1, "RAP is higher than sales, but the lowest listing validates it."); else add(0.2, "RAP is unusually high compared to recent stable sales price.");
+    if (best > rap) add(-0.1, "RAP is higher than sales, but the lowest resale validates it."); else add(0.2, "RAP is unusually high compared to recent stable sales price.");
   } else if (over > 1.05) add(-0.15, "RAP is higher than stable price (gradually increasing).");
   if (best && rap) {
     const r = best / rap;
-    if (r < 0.75) add(0.3, "Lowest listing is significantly lower than RAP.");
-    else if (r < 0.95) add(0.15, "Lowest listing is lower than RAP.");
-    else if (r > 1.1) add(-0.2, "Lowest listing is higher than RAP.");
-    else if (r > 1.02) add(-0.1, "Lowest listing is slightly higher than RAP.");
+    if (r < 0.75) add(0.3, "Lowest resale is significantly lower than RAP.");
+    else if (r < 0.95) add(0.15, "Lowest resale is lower than RAP.");
+    else if (r > 1.1) add(-0.2, "Lowest resale is higher than RAP.");
+    else if (r > 1.02) add(-0.1, "Lowest resale is slightly higher than RAP.");
   }
 
   // how many are sold
@@ -115,7 +115,7 @@ export function assessTrade(t: TradeDetail, myId: number | null, items: Readonly
   if (!got.length) reasons.push("You receive no items, only Robux, so there is no item price risk.");
   if (total && darkRap / total >= 0.5) {
     score += 0.1;
-    reasons.push(`${dark.length} of the ${got.length} items you receive (${share(darkRap)} of their RAP) have too little sales history to judge, so treat their RAP with care.`);
+    reasons.push(got.length === 1 ? "The item you receive has too little sales history to judge, so treat its RAP with care." : `${dark.length} of the ${got.length} items you receive (${share(darkRap)} of their RAP) have too little sales history to judge, so treat their RAP with care.`);
   } else if (dark.length) reasons.push(`${dark.length} received item${one ? " has" : "s have"} too little sales history to score and ${one ? "is" : "are"} not counted.`);
 
   const rare = (sides.mine.userAssets ?? []).filter((a) => a.serialNumber && a.serialNumber > 0 && a.serialNumber <= LOW_SERIAL);

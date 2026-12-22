@@ -1,4 +1,4 @@
-// Values on Roblox's own trade page: a line per item, totals per side, the result under both, a chip on every row of the list.
+// Values on Roblox's own trade page: a line per item, the result with both totals under the two sides, a chip on every row of the list.
 // The detail levels and the received-Robux option follow RoGold 2.1.2 (Alrovi ApS), used with the owner's permission; not covered by ROXTRA's
 // GPL grant. Nothing here sends anything to Roblox.
 import { h, type Ctx, type Feature, type Start } from "../../../core";
@@ -6,7 +6,7 @@ import { enter, pageCss } from "../../../ui";
 import { sameTrades, type Both } from "./opened.shared";
 import { appOf, chipPlace, MARK, openedTrade, ROW, rowsIn, rowText, tabsIn, under, type ListRow, type PageSide } from "./page.shared";
 import {
-  arrow, chipLabel, detail, isAbort, isKnown, itemInfo, itemLink, itemTitle, listing, matchRows, more, myId, onTrades, outcome, partnerNames, price, result, robux, short, sidesOf, sideSum, signed, tabOfStatus, values, verdict, waitAfter, who,
+  arrow, brief, chipLabel, detail, isAbort, isKnown, itemInfo, itemLink, itemTitle, listing, matchRows, more, myId, onTrades, outcome, partnerNames, price, result, sidesOf, sideSum, signed, tabOfStatus, values, verdict, waitAfter, who,
   type ItemInfo, type Outcome, type Side, type Trade, type TradeDetail, type TradeList,
 } from "./store.shared";
 
@@ -16,10 +16,9 @@ const CSS = `
 .rx-tn-item{display:flex!important;align-items:center;gap:4px;max-width:100%;height:16px;margin-top:2px;overflow:hidden;font:12px/16px var(--rx-font)!important;color:var(--rx-text)!important;text-decoration:none!important;white-space:nowrap;cursor:pointer}
 .rx-tn-item b{font-weight:700;color:var(--rx-text-strong);font-variant-numeric:tabular-nums}.rx-tn-item:hover b{text-decoration:underline}
 .rx-tn-item:focus-visible{outline:2px solid var(--rx-focus);outline-offset:-2px;border-radius:4px}
-.rx-tn-flag{flex:none;padding:0 5px;border-radius:var(--rx-r1);background:var(--rx-surface-3);color:var(--rx-text);font-size:10px;font-weight:600;line-height:14px}
-.rx-tn-flag[data-flag=Projected]{background:var(--rx-neg-soft);color:var(--rx-neg)}.rx-tn-flag:is([data-flag=Rare],[data-trend=Unstable],[data-trend=Fluctuating]){background:var(--rx-warn-soft);color:var(--rx-warn)}.rx-tn-flag[data-trend=Raising]{background:var(--rx-pos-soft);color:var(--rx-pos)}.rx-tn-flag[data-trend=Lowering]{background:var(--rx-neg-soft);color:var(--rx-neg)}
-.rx-tn-tot{display:flex;flex-wrap:wrap;gap:2px 14px;margin-top:8px;font:13px/18px var(--rx-font)!important;color:var(--rx-text-muted)}.rx-tn-tot b{color:var(--rx-text-strong);font-weight:600;font-variant-numeric:tabular-nums}
-.rx-tn-chip{flex:none;align-self:center;box-sizing:border-box;min-width:56px;margin-left:auto;padding:0 7px;border-radius:var(--rx-r1);background:var(--rx-surface-3);color:var(--rx-text);font:700 11px/18px var(--rx-font)!important;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
+.rx-tn-flag{flex:none;padding:0 5px;border-radius:var(--rx-r1);background:var(--rx-surface-3);color:var(--rx-text);font-size:12px;font-weight:600;line-height:16px}
+.rx-tn-flag[data-flag=Projected]{background:var(--rx-neg-soft);color:var(--rx-neg)}.rx-tn-flag:is([data-flag=Rare],[data-flag=Hyped],[data-trend=Unstable],[data-trend=Fluctuating]){background:var(--rx-warn-soft);color:var(--rx-warn)}.rx-tn-flag[data-trend=Raising]{background:var(--rx-pos-soft);color:var(--rx-pos)}.rx-tn-flag[data-trend=Lowering]{background:var(--rx-neg-soft);color:var(--rx-neg)}
+.rx-tn-chip{flex:none;align-self:center;box-sizing:border-box;min-width:56px;margin-left:auto;padding:0 7px;border-radius:var(--rx-r1);background:var(--rx-surface-3);color:var(--rx-text);font:700 12px/20px var(--rx-font)!important;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
 .rx-tn-chip.rx-tn-inl{display:inline-block;margin-left:6px;vertical-align:middle}
 .rx-tn-chip[data-verdict=win]{background:var(--rx-pos-soft);color:var(--rx-pos)}.rx-tn-chip[data-verdict=loss]{background:var(--rx-neg-soft);color:var(--rx-neg)}`;
 const SIDES = ["give", "get"] as const;
@@ -47,12 +46,11 @@ export const start: Start = async (ctx) => {
     const same = sameTrades(o), match = same.length === 1 ? same[0]! : null, known = match?.shown ? sidesOf(match.shown, myId()) : null, level = ctx.get("trades.level");
     const sums = {} as Both<Side>, infos = {} as Both<ItemInfo[]>;
     for (const side of SIDES) {
-      const { cards, box, robux: amount, total } = o[side], assets = known?.[side === "give" ? "mine" : "theirs"].userAssets ?? [];
+      const { cards, robux: amount } = o[side], assets = known?.[side === "give" ? "mine" : "theirs"].userAssets ?? [];
       infos[side] = cards.map((c) => itemInfo(values.items.get(c.id), assets.find((a) => a.assetId === c.id)?.recentAveragePrice ?? null));
       sums[side] = sideSum(infos[side], known ? known[side === "give" ? "mine" : "theirs"].robux : amount, side === "get", ctx.get("trades.robuxAfterTax"));
       if (level !== "beginner") cards.forEach((c, i) => itemLine(c.el, c.id, infos[side][i]!));
       else for (const c of cards) c.el.querySelector(`[${MARK}=item]`)?.remove();
-      totals(sums[side], side, total, box);
     }
     const s = match ? verdict(ctx, match.shown) : null, basis = ctx.get("trades.valueBasis") === "rap" ? "rap" : "value";
     const out: Outcome = s ? { basis: s.basis, gave: s.giveTotal, got: s.getTotal, diff: s.diff, pct: s.diffPct, verdict: s.verdict } : outcome(sums.give, sums.get, basis, ctx.get("trades.fairBand"));
@@ -118,7 +116,7 @@ function itemLine(card: HTMLElement, id: number, i: ItemInfo): void {
   const old = card.querySelector<HTMLElement>(`[${MARK}=item]`), key = `${id}:${i.value}:${i.rap}`;
   if (old?.dataset.k === key) return;
   const url = itemLink(id), nested = !!card.closest("a"), flag = i.flags[0], acronym = values.items.get(id)?.acronym, title = `${acronym ? `Short name: ${acronym}\n` : ""}${itemTitle(i)}`;
-  const parts = [i.value ? h("span", null, "Val ", h("b", null, short(i.value, 100_000))) : h("span", null, i.rap ? "No value" : "No price"),
+  const parts = [i.value ? h("span", null, "Val ", h("b", null, brief(i.value))) : h("span", null, i.rap ? "No value" : "No price"),
     flag && h("span", { class: "rx-tn-flag", "data-flag": flag }, flag), i.demand && h("span", { class: "rx-tn-flag", "data-demand": i.demand }, i.demand), i.trend && h("span", { class: "rx-tn-flag", "data-trend": i.trend }, arrow(i.trend))];
   const props = { class: "rx-tn-item", [MARK]: "item", "data-k": key, title, "aria-label": title.replaceAll("\n", ". ") };
   // a link inside Roblox's own link is not allowed: then it is a span that opens the same page
@@ -126,12 +124,6 @@ function itemLine(card: HTMLElement, id: number, i: ItemInfo): void {
   const line = nested ? h("span", { ...props, role: "link", tabindex: 0, onclick: go, onkeydown: (e: KeyboardEvent) => { if (e.key === "Enter") go(e); } }, parts) : h("a", { ...props, href: url, target: "_blank", rel: "noopener noreferrer", onclick: go }, parts);
   if (old) old.replaceWith(line); else { card.append(line); void enter(line, { from: "fade" }); }
   for (const c of [...line.querySelectorAll(".rx-tn-flag")].reverse()) if (line.scrollWidth > line.clientWidth + 1) c.remove();
-}
-function totals(s: Side, side: "give" | "get", after: Element | null, box: Element): void {
-  const old = box.querySelector(`[${MARK}=tot]`), robuxNote = s.unknownRobux ? "Robux amount not readable" : !s.robux ? null : s.robuxNet !== s.robux ? `incl. ${robux(s.robuxNet)} after Roblox's 30% fee` : `incl. ${robux(s.robux)} Robux`;
-  const el = h("div", { class: "rx-tn-tot", [MARK]: "tot", "data-side": side }, h("span", null, "Value ", h("b", null, robux(s.value + s.robuxNet))), h("span", null, "RAP ", h("b", null, robux(s.rap + s.robuxNet))), robuxNote && h("span", null, robuxNote));
-  if (old?.textContent === el.textContent) return;
-  if (old) old.replaceWith(el); else { if (after) after.after(el); else box.append(el); void enter(el, { from: "fade" }); }
 }
 
 /** Reads the trades of rows on screen, one after another. A row that left before its turn waits until it is back. */

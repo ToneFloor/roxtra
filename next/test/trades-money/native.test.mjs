@@ -50,7 +50,7 @@ t("sideSum + outcome: W/L in Robux and %, received Robux after the 30% fee", () 
   assert.equal(fair.verdict, "fair");
   const unk = T.outcome(T.sideSum([T.itemInfo(undefined)], 0, false), got, "value", 5);
   assert.equal(unk.verdict, "unknown");
-  assert.equal(T.chipLabel(unk), "?");
+  assert.equal(T.chipLabel(unk), "Can't tell");
   assert.equal(T.chipLabel(v), "W +74%");
   assert.equal(T.chipLabel(l), "L -43%");
   assert.equal(T.chipLabel(fair), "Fair");

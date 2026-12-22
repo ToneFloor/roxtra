@@ -14,7 +14,7 @@ const look = async (page, name) => { await page.waitForTimeout(500); await page.
 await run("profile end", {}, async (b, check) => {
   const asked = []; b.ctx.on("request", (r) => { if (/collectibles|badges\.roblox/.test(r.url())) asked.push(r.url()); });
   const page = await b.page("/users/21/profile", profile, routes()); await page.waitForTimeout(2500); check("nothing is asked before the end is near", asked.length === 0, asked);
-  await page.evaluate(() => scrollTo(0, 9e9)); const end = page.locator("#rx-limiteds"); await end.getByRole("heading", { name: "Limiteds" }).waitFor(); check("Limiteds with the value", /Value\s*1\.5K/.test((await end.innerText()).replace(/\n/g, " ")) || await end.getByText("1.5K").count() > 0);
+  await page.evaluate(() => scrollTo(0, 9e9)); const end = page.locator("#rx-limiteds"); await end.getByRole("heading", { name: "Limiteds" }).waitFor(); check("Limiteds with the value", /Value\s*R\$ 1,500/.test((await end.innerText()).replace(/\n/g, " ")) || await end.getByText("R$ 1,500").count() > 0);
   check("dollars on the total and on the tile", await dollars(end) === "1,1", await dollars(end)); await look(page, "limiteds-dark");
   check("no badge is read before the press", !asked.some((u) => /badges\.roblox/.test(u)), asked);
   check("the end holds Limiteds alone", await end.getByText("Game completion").count() === 0);

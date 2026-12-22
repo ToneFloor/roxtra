@@ -19,5 +19,7 @@ export function short(n: number, from = 1000): string {
   const v = a / d, keep = v >= 100 ? 1 : v >= 10 ? 10 : 100;
   return s + Math.floor((a * keep) / d) / keep + u;
 }
+/** A value in a card or a tile: in full below 100,000, "R$ 123K" from there. */
+export const brief = (n: number): string => `R$ ${short(n, 100_000)}`;
 /** "+8.2%", "-3.0%", "0.0%" */
 export const percent = (n: number): string => `${sign(n)}${Math.abs(n).toFixed(1)}%`;

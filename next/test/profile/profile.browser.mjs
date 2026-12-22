@@ -66,7 +66,7 @@ await run("profile", NEIGHBOURS, async (b, check) => {
 
   // Currently Wearing
   await page.locator("#rx-wear .rx-wr-limited").waitFor();
-  const wear = await page.evaluate(() => ({ cards: document.querySelectorAll("#rx-wear .item-card").length, tabs: [...document.querySelectorAll("#rx-wear .rx-cats button")].map((x) => x.textContent), roblox: document.querySelector(".profile-currently-wearing>.profile-carousel").offsetHeight,
+  const wear = await page.evaluate(() => ({ cards: document.querySelectorAll("#rx-wear .item-card").length, tabs: [...document.querySelector("#rx-wear .rx-cats").shadowRoot.querySelectorAll("button")].map((x) => x.textContent), roblox: document.querySelector(".profile-currently-wearing>.profile-carousel").offsetHeight,
     prices: [...document.querySelectorAll("#rx-wear .item-card-price")].map((x) => x.textContent), cost: document.querySelector("#rx-wear .rx-wr-cost").textContent }));
   check("six cards in Roblox's place, Roblox's own row hidden but there", wear.cards === 6 && wear.roblox === 0, wear);
   check("the Limited shows its resale price, the scarf Off sale", wear.prices.includes((25000).toLocaleString()) && wear.prices.includes("Off sale"), wear.prices);
@@ -148,9 +148,9 @@ await run("profile", NEIGHBOURS, async (b, check) => {
   const shut = await b.page(PROFILE, profilePage(), profileRoutes([], { [`https://inventory.roblox.com/v1/users/${THEM}/can-view-inventory`]: { canView: false } }));
   await shut.locator("#rx-pinv").scrollIntoViewIfNeeded();
   await shut.getByText("This inventory is private.").waitFor(); await shut.close();
-  const down = await b.page(PROFILE, profilePage(), profileRoutes([], { [`https://inventory.roblox.com/v2/users/${THEM}/inventory*`]: () => ({ status: 500 }) }));
+  let tries = 0; const down = await b.page(PROFILE, profilePage(), profileRoutes([], { [`https://inventory.roblox.com/v2/users/${THEM}/inventory*`]: () => { tries++; return { status: 500 }; } }));
   await down.locator("#rx-pinv").scrollIntoViewIfNeeded();
-  await down.getByText("Couldn't load the inventory. Try again in a moment.").waitFor(); await down.close();
+  await down.getByText("Roblox did not answer").waitFor(); const before = tries; await still(down, "#rx-pinv-body"); await down.getByRole("button", { name: "Try again" }).click(); await until(down, "Try again asks again", async () => tries > before); await down.close();
   check("private and unreadable are told apart", true);
 
   await tabs(b, check);

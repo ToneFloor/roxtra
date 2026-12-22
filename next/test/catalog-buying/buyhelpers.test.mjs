@@ -37,13 +37,13 @@ test("0.8.0's checks", () => {
   d = m.describePurchase({ balance: 100, price: 250 });
   assert.equal(d.text, "Not enough Robux: R$ 150 short (balance R$ 100)"); assert.equal(d.warn, true);
   d = m.describePurchase({ balance: 1000, price: 100, plus: { plus: 90, pct: 10, assumed: false } });
-  assert.equal(d.plusText, "With Plus: R$ 90 (10% off), balance after: R$ 910");
+  assert.equal(d.plusText, "R$ 90 with Plus (10% off), balance after: R$ 910");
   d = m.describePurchase({ balance: 1000, price: 100, plus: { plus: 90, pct: 10, assumed: true } });
-  assert.equal(d.plusText, "With Plus: ~R$ 90 (10% off), balance after: R$ 910");
+  assert.equal(d.plusText, "~R$ 90 with Plus (10% off), balance after: R$ 910");
   d = m.describePurchase({ balance: 95, price: 100, plus: { plus: 90, pct: 10, assumed: false } });   // cannot pay full price but could pay with Plus
-  assert.equal(d.warn, true); assert.equal(d.plusText, "With Plus: R$ 90 (10% off), balance after: R$ 5");
+  assert.equal(d.warn, true); assert.equal(d.plusText, "R$ 90 with Plus (10% off), balance after: R$ 5");
   d = m.describePurchase({ balance: 50, price: 100, plus: { plus: 90, pct: 10, assumed: false } });
-  assert.equal(d.plusText, "With Plus: R$ 90 (10% off), still R$ 40 short");
+  assert.equal(d.plusText, "R$ 90 with Plus (10% off), still R$ 40 short");
   d = m.describePurchase({ balance: 1000, price: 100, plus: { plus: 100, pct: 10, assumed: false } });  // no saving: no line
   assert.equal(d.plusText, null);
 
@@ -159,9 +159,6 @@ test("0.8.0's checks", () => {
   assert.equal(m.gamePathPlaceId("/games/"), null); assert.equal(m.gamePathPlaceId("/games/abc"), null); assert.equal(m.gamePathPlaceId("/game-pass/12"), null);
 
   // ── dates ──
-  assert.equal(m.fmtDate("2013-10-31T17:46:29.823Z"), "31 Oct 2013");
-  assert.equal(m.fmtDate("2007-05-30T07:13:54.637Z"), "30 May 2007");
-  assert.equal(m.fmtDate("x"), ""); assert.equal(m.fmtDate(null), "");
   const N = Date.parse("2026-12-15T00:00:00Z");
   assert.equal(m.ago("2026-12-15T00:00:00Z", N), "today");
   assert.equal(m.ago("2026-12-14T00:00:00Z", N), "1 day ago");

@@ -13,7 +13,11 @@ test("an amount of Robux nobody can read makes the trade unknown, not a win or a
     assert.equal(S.summarize(trade([item(1, 1000)], [item(2, 5000)], 0, bad), 10).verdict, "unknown", String(bad));
     assert.equal(S.summarize(trade([item(1, 1000)], [item(2, 5000)], bad, 0), 10).verdict, "unknown", String(bad));
   }
-  assert.equal(S.chipLabel(S.outcome(S.sideSum([{ rap: 5, worth: 5 }], null, false), S.sideSum([{ rap: 50, worth: 50 }], 0, true), "rap")), "?");
+  assert.equal(S.chipLabel(S.outcome(S.sideSum([{ rap: 5, worth: 5 }], null, false), S.sideSum([{ rap: 50, worth: 50 }], 0, true), "rap")), "Can't tell");
+});
+test("an amount with a price missing is Unknown or a least amount (breaks if it reads as R$ 0, or as the whole sum)", () => {
+  const side = (...raps) => S.sideSum(raps.map((rap) => ({ rap, worth: rap ?? 0 })), 0, false), say = (s) => S.known(s.rap, s.unknownRap);
+  assert.deepEqual([say(side(null)), say(side(900, null)), say(side(900)), say(side())], ["Unknown", "at least R$ 900", "R$ 900", "R$ 0"]);
 });
 test("card, chip and panel say the same about one trade, with and without a Rolimons row (breaks if one of them prices items its own way)", () => {
   const rows = new Map([[1, { value: 1500, defaultValue: 1500, rap: 1200, demand: 3, trend: 2, flags: [] }]]), t = trade([item(1, 1000)], [item(2, 2000)], 0, 300);

@@ -20,7 +20,7 @@ await run("card", {}, async (b, check, part) => {
   check("the rows and their order", JSON.stringify(await rows(page)) === JSON.stringify(["Details", "File", "History"]), await rows(page));
 
   // friends
-  await card.getByRole("button", { name: "Check which friends own this" }).click();
+  await card.getByRole("button", { name: "Check friends" }).click();
   await card.getByText("1 friend owns this").waitFor();
   const name = card.getByText("SecretFriend");
   check("a missing name is looked up; the private inventory is counted", await name.isVisible() && (await text()).includes("1 has a private inventory."), await text());
@@ -30,7 +30,7 @@ await run("card", {}, async (b, check, part) => {
   check("streamer mode hides friends' names, live", true);
   await b.set({ "streamer.preset": "off" });
   await card.getByRole("button", { name: "When did I get it?" }).click();
-  await card.getByText(/Owned since .* Last equipped 3 days ago/).waitFor(); check("owned since", true);
+  const since = card.locator(".fact", { hasText: "Owned since" }); await since.getByText(/ago\. Last equipped 3 days ago/).waitFor(); check("owned since, as a fact like the others", await since.locator(".v").last().evaluate((e) => getComputedStyle(e).fontWeight === "600" && /^Owned since [^()]+$/.test(e.textContent)));
 
   // history
   await card.getByRole("button", { name: "Recently viewed" }).click();

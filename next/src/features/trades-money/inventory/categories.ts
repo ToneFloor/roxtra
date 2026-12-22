@@ -8,7 +8,7 @@ export type Order = "Asc" | "Desc";
 // Asset types as Roblox's own category list has them (checked 2026-12-15). 0 is ours: the Limiteds list, which has RAP.
 // A mark after the id: "-" not in the catalog, "i" only in inventories, "f" only in favourites.
 const TABLE: [string, string][] = [
-  ["Limiteds", "0i Limiteds (with RAP)"],
+  ["Limiteds", "0i Limiteds"],
   ["Accessories", "8 Head accessories|42 Face accessories|43 Neck|44 Shoulder|45 Front|46 Back|47 Waist|19 Gear|41 Hair"],
   ["Clothing", "64 T-shirts (layered)|65 Shirts (layered)|68 Sweaters|67 Jackets|66 Pants (layered)|69 Shorts|72 Skirts|70 Left shoe|71 Right shoe"],
   ["Classic clothing", "2 Classic T-shirts|11 Classic shirts|12 Classic pants"],
