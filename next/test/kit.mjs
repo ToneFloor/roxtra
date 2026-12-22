@@ -7,12 +7,12 @@ import * as esbuild from "esbuild";
 import fs from "node:fs";
 import path from "node:path";
 import { SRC, tablesPlugin, workerPlugin } from "../build/plugins.mjs";
-import { pageTables, settingsTables } from "../build/tables.mjs";
+import { settingsTables } from "../build/tables.mjs";
 
 let tables;
 /** Import a file of next/src (or `code`, resolved from there). Every call gives a fresh copy with its own state. */
 export async function load(file, { code, extra = {}, worker = false } = {}) {
-  tables ??= Promise.all([settingsTables(), pageTables()]).then(([s, p]) => ({ "rx:settings": s["rx:settings"], "rx:limits": s["rx:limits"], "rx:features": { EVERYWHERE: [], LISTED: [], PATTERN: p.all }, "rx:worker": { MODULES: [], PARTS: [] } }));
+  tables ??= settingsTables().then((s) => ({ "rx:settings": s["rx:settings"], "rx:limits": s["rx:limits"], "rx:features": { LISTED: [] }, "rx:worker": { MODULES: [], PARTS: [] } }));
   const r = await esbuild.build({ stdin: { contents: code ?? `export * from ${JSON.stringify("./" + file)};`, resolveDir: SRC, loader: "ts" }, bundle: true, format: "esm", target: "es2022", write: false, logLevel: "error", define: { __RX_TEST__: "true" }, plugins: [tablesPlugin({ ...await tables, ...extra }), ...(worker ? [aliasNet] : [])] });
   return import(`data:text/javascript;base64,${Buffer.from(r.outputFiles[0].text).toString("base64")}#${n++}`);
 }

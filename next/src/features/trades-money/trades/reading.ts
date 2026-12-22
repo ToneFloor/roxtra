@@ -3,10 +3,10 @@
 const flat = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
 export type TradeList = "Inbound" | "Outbound" | "Completed" | "Inactive";
 
-/** "Items you gave", "Items you will receive": whose side is it? */
+/** "Items you gave", "Items you will receive", and "Your Offer", "Your Request" where a trade is made: whose side is it? */
 export function sideOfHeading(text: string): "give" | "get" | null {
   const t = flat(text).toLowerCase();
-  if (t.length > 40 || !/^items? you\b/.test(t)) return null;
+  if (t.length > 40 || !/^(items? you|your (offer|request))\b/.test(t)) return null;
   return /\b(gave|give|giving|offer(ed|ing)?)\b/.test(t) ? "give" : /\b(received?|receiving|get|got|getting|request(ed)?)\b/.test(t) ? "get" : null;
 }
 export const partnerOf = (text: string): string | null => /^trade with\s+@?(.{1,40})$/i.exec(flat(text))?.[1] ?? null;

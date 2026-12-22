@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { fakeChrome, fakePage, later, load } from "../kit.mjs";
 
 const CODE = `export * as page from "./features/look/page.feature"; export * as mode from "./features/look/streamer/mode.feature"; export * as first from "./features/look/first.early";
-export { createRuntime } from "./core/runtime"; export { settingsReady } from "./core/settings/store"; export { readPage } from "./core/pages"; export { PATTERN } from "rx:features"; export { swapIn } from "./core/lock"; export * from "./features/look/public"; export { editLayout } from "./features/look/editor/store";`;
+export { createRuntime } from "./core/runtime"; export { settingsReady } from "./core/settings/store"; export { readPage } from "./core/pages"; export { swapIn } from "./core/lock"; export * from "./features/look/public"; export { editLayout } from "./features/look/editor/store";`;
 let m, page, chrome, css;
 async function boot(features, local = {}, { path = "/home", body } = {}) {
   page = fakePage("https://www.roblox.com" + path);
@@ -21,9 +21,9 @@ async function boot(features, local = {}, { path = "/home", body } = {}) {
   body?.();
   m = await load(null, { code: CODE });
   const rows = features.map((n) => ["look/" + n, m[n].feature.on, "*", m[n].feature.when, []]);
-  const rt = m.createRuntime({ everywhere: rows, rowsFor: async () => [], page: () => m.readPage(location, m.PATTERN), load: async (f) => m[f.slice(5)] });
+  const rt = m.createRuntime({ rowsFor: async () => [], page: () => m.readPage(location), load: async (f) => m[f.slice(5)] });
   chrome.runtime.sendMessage = async ({ type, data }) => { try { return { ok: true, value: type === "swap" ? await m.swapIn(data) : undefined }; } catch (e) { return { ok: false, error: e.message }; } }; // the worker's side
-  await m.settingsReady(); rt.start([]); await page.calm(40);
+  await m.settingsReady(); rt.start(rows); await page.calm(40);
   css = (id) => document.querySelector("#" + id)?.textContent ?? "";
   return rt;
 }
