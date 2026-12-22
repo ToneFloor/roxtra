@@ -42,7 +42,7 @@ section{border:1px solid #ccc;border-radius:8px;margin:8px 0;padding:8px}h4{marg
   <div id="rx-spend"><button class="rx-pill" id="spend-pill">Spending</button><div class="rx-panel" id="spend-panel">Spent R$ 9,999 this month</div></div>
   <div id="rx-trades"><button class="rx-pill">Trade insights</button><div class="rx-panel" id="trades-panel">Net +R$ 400</div></div>
   <div id="rx-friends"><button class="rx-pill">Friend tools</button><div class="rx-panel" id="friends-panel">Pinned: BestFriend42</div></div>
-  <span class="rx-stat" id="stat">Friends for 5y</span><div id="rx-about"><div id="note">note: owes me 5</div></div>
+  <span class="rx-stat" data-rx="friends" id="stat">Friends for 5y</span><div id="rx-about"><div id="note">note: owes me 5</div></div>
   <div class="pills"><span class="rx-playtime-chip" id="chip">Played 412 h</span><button id="rx-gx-friends">3 friends played</button><span class="rx-gx-funds" id="funds">R$ 88,000</span></div></section>
 <section><h4>kit</h4>${PART_IDS.map((p) => `<span id="kit-${p}" data-rx-private="${p}" style="filter:var(--rx-mask-${p},none)">KitSecret</span>`).join(" ")}</section>
 </body></html>`;
