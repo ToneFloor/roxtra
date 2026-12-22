@@ -18,11 +18,11 @@ const CSS = `.b-top{position:sticky;top:-4px;z-index:1;display:grid;gap:8px;padd
 .b-row{display:flex;align-items:center;gap:12px}.b-row>i{flex:none;width:40px;height:40px;border-radius:50%;background:var(--rx-surface-3);overflow:hidden}.b-row img{display:block;width:100%;height:100%}.b-row img:not([src]){display:none}
 .b-row>div{min-width:0}.b-row b,.b-row small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.b-row small{font-size:12px;line-height:16px;color:var(--rx-text-muted)}`;
 
-/** Removes `chosen` one by one. Ends at Stop and at the first answer that did not come. null: another run is going in this tab. */
+/** Removes `chosen` one by one. Ends at Stop and at the first answer that did not come. null: another run is going. */
 export async function removeBadges(life: Life, me: number, chosen: readonly Badge[], onResult: (r: BulkResult<Badge>, done: number) => void, onWait?: (seconds: number) => void): Promise<BulkResult<Badge>[] | null> {
   const lost = new AbortController();
   return bulk({ signal: AbortSignal.any([life.signal, lost.signal]) }, chosen, (b): Promise<Outcome<unknown>> => write(life, `${API}/user/badges/${b.id}`, { as: me, method: "DELETE" }),
-    { gap: GAP, onResult(r, done) { if (r.outcome.state === "unknown") lost.abort(); onResult(r, done); }, ...onWait ? { onWait } : {} });
+    { as: me, gap: GAP, onResult(r, done) { if (r.outcome.state === "unknown") lost.abort(); onResult(r, done); }, ...onWait ? { onWait } : {} });
 }
 /** What happened, in words. `total`: how many the user said yes to. */
 export function summary(all: readonly BulkResult<Badge>[], total: number): string {
@@ -79,7 +79,7 @@ export function badgesWindow(ctx: Ctx, me: number): Dialog {
     }, (s) => { said.textContent = `Roblox asks to wait ${s} seconds`; });
     running = false;
     if (life.signal.aborted) return;
-    said.textContent = end ? summary(end, list.length) : "Another list of changes is still running in this tab. Nothing was removed.";
+    said.textContent = end ? summary(end, list.length) : "Another list of changes is still running. Nothing was removed.";
     if (end?.some((r) => r.outcome.state === "unknown")) await load(); else { count(); table.refresh(); }
   }
   void load().catch(() => {});

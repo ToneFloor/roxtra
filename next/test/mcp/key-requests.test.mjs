@@ -38,6 +38,7 @@ test("inspectFile: clothing template size, image limits, types, sizes and hash",
 });
 
 const keysFile = join(dir, "keys.json");
+process.umask(0o077); // a keys file that others can read is refused
 writeFileSync(keysFile, JSON.stringify({ keys: [
   { creatorType: "Group", creatorId: 7, cloudAuthInfo: { id: "k-group", scopes: [{ scopeType: "universe-datastores.objects", targetParts: ["123"], operations: ["read"] }] }, apikeySecret: "SECRET-G" },
   { name: "mine", cloudAuthInfo: { id: "k-user", scopes: [{ scopeType: "asset", targetParts: ["*"], operations: ["read", "write"] }] }, apikeySecret: "SECRET-U" },

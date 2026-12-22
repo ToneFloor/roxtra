@@ -70,6 +70,7 @@ globalThis.fetch = async (u, i = {}) => { log((i.method ?? "GET").toUpperCase(),
   // One personal and one community key that may do everything, so key actions get past key picking.
   const src = ["create", "experience", "ops"].map((f) => readFileSync(join(HELPER, "oc", f + ".mjs"), "utf8")).join("\n") + readFileSync(join(HELPER, "tools", "economy.mjs"), "utf8") + '"group"';
   const scopes = [...new Set([...src.matchAll(/"([a-z][a-z.-]+)(?::[a-z]+)?"/g)].map((m) => m[1]))].map((scopeType) => ({ scopeType, targetParts: ["*"], allowAllOperations: true }));
+  process.umask(0o077); // a keys file that others can read is refused
   writeFileSync(join(dir, "keys.json"), JSON.stringify({ keys: [{ cloudAuthInfo: { id: "k-user", scopes }, apikeySecret: "S1" }, { creatorType: "Group", creatorId: 5, cloudAuthInfo: { id: "k-group", scopes }, apikeySecret: "S2" }] }));
 
   ({ isWrite, mcpBusy, dispatchRpc } = await loadOld({ listen: true }));

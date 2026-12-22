@@ -109,14 +109,14 @@ function panel(page: Ctx): { close(): void } {
     table.items(who); table.refresh();
     box.replaceChildren(h("div", { class: "ub-top" }, said), table.el);
     tell(`0 of ${who.length} done`);
-    const ids = who.map((p) => p.id), end = await runBulkUnblock({ signal: AbortSignal.any([view.signal, halt.signal]) }, ids, async (id) => {
+    const ids = who.map((p) => p.id), end = await runBulkUnblock({ signal: AbortSignal.any([view.signal, halt.signal]) }, as, ids, async (id) => {
       const o = await write(page, `${API}/${id}/unblock-user`, { as });
       if (o.state === "refused" && o.why === "account") why = "account";
       return o;
     }, (id, s, info) => { set(id, s, info ?? WORDS[s]); if (s !== "waiting" && s !== "working") said.textContent = `${++ended} of ${who.length} done`; });
     running = false;
     if (view.signal.aborted) return;
-    if (!end) { only(back); return tell("Another list of changes is still running in this tab. Nothing was sent. Try again when it is done."); }
+    if (!end) { only(back); return tell("Another list of changes is still running. Nothing was sent. Try again when it is done."); }
     if (halt.signal.aborted) why ??= "you";
     const reason = stopReason(end, why);
     // what was sent is not what happened: only the list itself says who is unblocked

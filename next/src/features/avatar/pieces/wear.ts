@@ -6,7 +6,7 @@ import { capsFrom, getRules, isWorn, onWorn, planWear, wornNow, type Look } from
 import { viewer } from "../net";
 import { checkOutfitName, saveOutfit } from "../api/outfits.shared";
 import { confirm } from "../../../ui/window.shared";
-import type { OfferLook, WearItem, WearOutcome } from "../public";
+import type { OfferLook, WearEnd, WearItem } from "../public";
 
 export async function item(ctx: Ctx, host: HTMLElement, t: WearItem): Promise<boolean> {
   if (!viewer()) return false;
@@ -28,14 +28,14 @@ export async function item(ctx: Ctx, host: HTMLElement, t: WearItem): Promise<bo
   root.box.append(h("div", null, go.el, say));
   return true;
 }
-export async function look(ctx: Ctx, l: Look, o: OfferLook): Promise<WearOutcome> {
+export async function look(ctx: Ctx, l: Look, o: OfferLook): Promise<WearEnd> {
   const { saveAs } = o, name = saveAs?.trim() ?? "", wrong = saveAs === undefined ? null : checkOutfitName(name);
-  if (wrong) { o.onSaved?.(false, wrong); return "refused"; }
+  if (wrong) return { state: "refused", text: wrong };
   const also = saveAs === undefined ? null : `Then it is saved as a new outfit called "${name}".`, note = [o.note, also].filter(Boolean).map((t) => h("p", null, t));
   const r = await askAndWear(ctx, { title: o.title, confirm: saveAs === undefined ? "Wear it" : "Wear and save", edit: () => l, ...(note.length ? { note: h("div", null, note) } : {}) });
-  if (r.state !== "done" || saveAs === undefined) return r.state;
-  if (r.same && !await confirm({ title: `Save "${name}"?`, body: "You already wear this look. It is saved as a new outfit.", confirm: "Save outfit" })) return "cancelled";
+  if (r.state !== "done" || saveAs === undefined) return r;
+  if (r.same && !await confirm({ title: `Save "${name}"?`, body: "You already wear this look. It is saved as a new outfit.", confirm: "Save outfit" })) return { state: "cancelled", text: "" };
   const saved = await saveOutfit(ctx, name, r.look ?? l).catch(() => ({ ok: false, text: "The outfit was not saved. Try again." }));
   o.onSaved?.(saved.ok, saved.text);
-  return "done";
+  return r;
 }

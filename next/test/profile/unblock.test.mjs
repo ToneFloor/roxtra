@@ -47,7 +47,7 @@ assert.deepEqual(m.resolveSelection([{ id: 3 }, { id: 1 }, { id: 2 }], [2, 3, 99
 
 // ── run: 0.8.0's own runner is gone: the core's one runner does it now (plan decision 20). Same checks, changed where marked ──
 const err = (status, retryAfter = null) => ({ state: "refused", why: status === 429 ? "rate" : "answer", status, retryAfter }), ok = { state: "done", value: {} };
-const run = (who, act, onStatus) => m.runBulkUnblock({ signal: new AbortController().signal }, who, act, onStatus, 1);
+const run = (who, act, onStatus) => m.runBulkUnblock({ signal: new AbortController().signal }, 10, who, act, onStatus, 1);
 {
   const order = [], st = [], waits = [];
   const r = await run([1, 2, 2, 3], async (id) => { order.push(id); return id === 2 && order.filter((x) => x === 2).length === 1 ? err(429, 0.01) : ok; },
@@ -83,7 +83,7 @@ test("more than 1,000 blocked: the whole list is read, so the result can be told
 });
 test("Roblox says no in the middle: the earlier ones keep their result, and the reason is the true one", async () => {
   const seen = {}, life = { signal: new AbortController().signal };
-  const r = await m.runBulkUnblock(life, [1, 2, 3], async (id) => id === 2 ? no(403) : done, (id, s) => { seen[id] = s; }, 1);
+  const r = await m.runBulkUnblock(life, 10, [1, 2, 3], async (id) => id === 2 ? no(403) : done, (id, s) => { seen[id] = s; }, 1);
   assert.deepEqual(seen, { 1: "done", 2: "failed", 3: "skipped" });
   assert.equal(m.stopReason(r, null), "Roblox did not allow it, so ROXTRA stopped."); // 0.8.0 said the account could not be checked
   assert.match(m.stopReason({ ...r, failed: [{ id: 2, status: 401 }] }, null), /logged out/);
@@ -91,11 +91,11 @@ test("Roblox says no in the middle: the earlier ones keep their result, and the 
 });
 test("Stop: the one being sent ends, nothing more is sent, not even after a wait", async () => {
   const sent = [], stop = new AbortController();
-  const r = await m.runBulkUnblock({ signal: stop.signal }, [1, 2, 3], async (id) => { sent.push(id); if (id === 2) { stop.abort(); return { ...no(429), why: "rate", retryAfter: 1 }; } return done; }, undefined, 1);
+  const r = await m.runBulkUnblock({ signal: stop.signal }, 10, [1, 2, 3], async (id) => { sent.push(id); if (id === 2) { stop.abort(); return { ...no(429), why: "rate", retryAfter: 1 }; } return done; }, undefined, 1);
   assert.deepEqual(sent, [1, 2]); assert.deepEqual(r, { done: [1], failed: [], skipped: [2, 3] });
 });
 test("two runs at once: the second one sends nothing and says so", async () => {
-  const sent = [], life = { signal: new AbortController().signal }, slow = m.runBulkUnblock(life, [1, 2], async (id) => { sent.push(id); return done; }, undefined, 5);
-  assert.equal(await m.runBulkUnblock(life, [9], async (id) => { sent.push(id); return done; }), null);
+  const sent = [], life = { signal: new AbortController().signal }, slow = m.runBulkUnblock(life, 10, [1, 2], async (id) => { sent.push(id); return done; }, undefined, 5);
+  assert.equal(await m.runBulkUnblock(life, 10, [9], async (id) => { sent.push(id); return done; }), null);
   await slow; assert.deepEqual(sent, [1, 2]);
 });

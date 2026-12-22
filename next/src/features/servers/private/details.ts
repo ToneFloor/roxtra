@@ -1,5 +1,5 @@
 // What the private servers block shows about your own server. Every field may be missing in Roblox's answer, and missing is never "no".
-import { gameOf, type Ps } from "./parse";
+import { gameOf, isExpired, type Ps } from "./parse";
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | null => v && typeof v === "object" && !Array.isArray(v) ? v as Obj : null;
@@ -12,7 +12,7 @@ export function normalizeVipDetails(raw: unknown): VipDetails | null {
   if (!r) return null;
   const date = s?.["expirationDate"] ?? r["expirationDate"], end = Date.parse(typeof date === "string" ? date : ""), price = s?.["price"] ?? r["priceInRobux"], known = Number.isFinite(end);
   return {
-    link: typeof r["link"] === "string" ? r["link"] : "", active: flag(r["active"]), expired: s?.["expired"] === true || (s?.["active"] === false && known && end < Date.now()),
+    link: typeof r["link"] === "string" ? r["link"] : "", active: flag(r["active"]), expired: isExpired({ ...s, expirationDate: date }),
     expiresAt: known ? end : null, price: typeof price === "number" && Number.isFinite(price) ? price : null,
     renews: flag(s?.["hasRecurringProfile"] ?? s?.["willRenew"] ?? r["willRenew"]), friendsAllowed: flag(obj(r["permissions"])?.["friendsAllowed"]),
   };

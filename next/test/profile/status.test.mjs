@@ -63,6 +63,20 @@ test("too long: refused before the question", async () => {
   assert.equal((await saveStatus(life, 10, "x", async () => { asked = true; return true; })).ok, false);
   assert.equal(asked || posts().length > 0, false);
 });
+test("two tabs save at once: one writes, the other says so", async () => {
+  const other = await load("features/profile/status/statusEdit.ts"), held = Promise.withResolvers(), begun = Promise.withResolvers();
+  answer = async (q) => { begun.resolve(); await held.promise; text = q.body.description; return { json: {} }; };
+  const first = saveStatus(life, 10, "first", yes); await begun.promise;
+  const second = await other.saveStatus(life, 10, "second", yes);
+  held.resolve(); assert.equal((await first).ok, true);
+  assert.equal(second.ok, false); assert.match(second.text, /still running\. Nothing was changed/);
+  assert.deepEqual(posts().map((q) => q.body.description), ["I like cats\ns:first"]);
+});
+test("a status longer than we show, not edited: nothing is cut and nothing is sent", async () => {
+  const old = text = `Bio\ns:${"a".repeat(128)}KEEP`; let asked = false;
+  assert.equal((await saveStatus(life, 10, statusFrom(old), async () => { asked = true; return true; })).ok, true);
+  assert.deepEqual([text, asked, posts().length], [old, false, 0]);
+});
 test("no answer is not called saved, and is not sent again", async () => {
   answer = () => "lost";
   const r = await saveStatus(life, 10, "x", yes);

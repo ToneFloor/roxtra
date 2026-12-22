@@ -1,6 +1,7 @@
 // CHANGES THE ACCOUNT: writes the "s:" line of your own About text. The text is read right before the question, shown whole, read again after the yes,
 // and written only if nobody changed it meanwhile. An About text that can't be read is never written.
 import { h, type Ctx } from "../../../core";
+import { alone } from "../../../core/alone";
 import { read, write, type Life } from "../../../core/net";
 import { button } from "../../../ui";
 import { textField } from "../../../ui/forms.shared";
@@ -24,11 +25,15 @@ export async function saveStatus(life: Life, me: number, wanted: string, ask: (n
   if (next === null) return no(`Your About text would get longer than the ${ABOUT_MAX} letters Roblox allows. Nothing was changed.`);
   if (next === old) return { ok: true, status: statusFrom(old) };
   if (!await ask(next) || life.signal.aborted) return null;
-  if (await about(life).catch(() => null) !== old) return no("Your About text changed meanwhile, or can't be read. Nothing was changed. Try again.");
-  const o = await write(life, URL, { as: me, body: { description: next } });
-  if (o.state === "unknown") return no("Roblox did not answer, so this may have worked. Reload the page to see.");
-  if (o.state === "refused") return no(o.why === "account" ? "Another account is signed in now. Nothing was changed." : o.why === "rate" ? "Roblox asks you to wait a moment. Nothing was changed." : "Roblox refused the text. Nothing was changed.");
-  return { ok: true, status: statusFrom(await about(life).catch(() => next)) }; // Roblox may have put # over words
+  const end = await alone(`account@${me}`, async (): Promise<Saved> => {
+    // Roblox has no compare-and-save: an edit made elsewhere between this read and the write is lost
+    if (await about(life).catch(() => null) !== old) return no("Your About text changed meanwhile, or can't be read. Nothing was changed. Try again.");
+    const o = await write(life, URL, { as: me, body: { description: next } });
+    if (o.state === "unknown") return no("Roblox did not answer, so this may have worked. Reload the page to see.");
+    if (o.state === "refused") return no(o.why === "account" ? "Another account is signed in now. Nothing was changed." : o.why === "rate" ? "Roblox asks you to wait a moment. Nothing was changed." : "Roblox refused the text. Nothing was changed.");
+    return { ok: true, status: statusFrom(await about(life).catch(() => next)) }; // Roblox may have put # over words
+  });
+  return end ?? no("Another change to your account is still running. Nothing was changed. Try again when it is done.");
 }
 
 export function editStatus(ctx: Ctx, me: number, onSaved: (status: string) => void): void {

@@ -28,20 +28,21 @@ const messages = needs(live("roxtra_messages", "social.messages",
 /** The OS launcher; tests replace it so nothing opens. */
 export const launcher = {
   installed() {
-    if (process.platform !== "win32") return true; // shortcut: only Windows checks the protocol handler; add macOS/Linux checks if they are ever used
+    if (process.platform === "darwin") try { execFileSync("open", ["-Ra", "Roblox"], { stdio: "ignore" }); return true; } catch { return false; }
+    if (process.platform !== "win32") try { return !!execFileSync("xdg-mime", ["query", "default", "x-scheme-handler/roblox-player"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return false; } // a server has no xdg-mime
     try { execFileSync("reg", ["query", "HKCU\\Software\\Classes\\roblox-player"], { stdio: "ignore" }); return true; } catch { /* not per-user */ }
     try { execFileSync("reg", ["query", "HKCR\\roblox-player"], { stdio: "ignore" }); return true; } catch { return false; }
   },
   open(uri) {
     // No shell: the URI holds % and + that cmd would mangle.
     const [cmd, args] = process.platform === "win32" ? ["rundll32", ["url.dll,FileProtocolHandler", uri]] : process.platform === "darwin" ? ["open", [uri]] : ["xdg-open", [uri]];
-    spawn(cmd, args, { detached: true, stdio: "ignore" }).unref();
+    spawn(cmd, args, { detached: true, stdio: "ignore" }).on("error", () => {}).unref(); // unheard, an error would end the helper
   },
 };
 const JOINS = new Set(["join_game", "join_server", "join_user"]);
 async function playRun(args, ctx) {
   if (!JOINS.has(args.action) || args.dryRun === true) return ctx.bridge("social.play", args);
-  if (!launcher.installed()) return { ok: false, code: "not_installed", error: "The Roblox player is not installed on this PC (no roblox-player handler). Install Roblox, then retry." };
+  if (!launcher.installed()) return { ok: false, code: "not_installed", error: "Roblox isn't on this computer (nothing here opens roblox-player links), so no game was joined. Join on a computer with Roblox." };
   const d = await ctx.bridge("social.play", args);
   if (typeof d?.uri !== "string" || !d.uri.startsWith("roblox-player:")) return { ok: false, code: "error", error: "The browser did not return a launch link." };
   launcher.open(d.uri);

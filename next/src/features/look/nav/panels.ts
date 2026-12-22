@@ -20,11 +20,12 @@ export async function privacy(ctx: Ctx, me: number, at: HTMLElement): Promise<vo
 const API = "https://apis.roblox.com/test-pilot-api/v1";
 export async function beta(ctx: Ctx, me: number, at: HTMLElement): Promise<void> {
   const box = h("div", null, skeleton("text", { count: 3 })), pop = panel("Beta programs", at, box);
+  // fresh: the user may have joined on another device
+  const joinedNow = () => read(ctx, `${API}/opt-in`, { private: true, fresh: true, retry: false, parse: parseJoined });
   const load = async () => {
     try {
-      // fresh: the user may have joined on another device
       const [offered, joined, kept] = await Promise.all([
-        read(ctx, `${API}/beta-programs`, { private: true, retry: false, parse: parsePrograms }), read(ctx, `${API}/opt-in`, { private: true, fresh: true, retry: false, parse: parseJoined }),
+        read(ctx, `${API}/beta-programs`, { private: true, retry: false, parse: parsePrograms }), joinedNow(),
         readFor(me, [SEEN]).then((g) => g[SEEN]).catch(() => null)]);
       if (offered.length) void updateFor(me, [SEEN], (have) => ({ [SEEN]: keepSeen(offered, have[SEEN]) })).catch(() => {});
       const rows = betaRows(offered, joined, kept);
@@ -40,6 +41,12 @@ export async function beta(ctx: Ctx, me: number, at: HTMLElement): Promise<void>
       const yes = await confirm({ title: `${leave ? "Leave" : "Join"} ${r.name}?`, confirm: leave ? "Leave program" : "Join program",
         body: leave ? "This changes your Roblox account. You stop getting this program's test versions." : `This changes your Roblox account. Your Roblox app gets this program's test versions, which can be less stable.${current ? ` You leave ${current.name}.` : ""}` });
       if (!yes || ctx.signal.aborted) return;
+      const now = await joinedNow().catch(() => null);
+      if (now !== (current?.id ?? "")) {
+        toast({ kind: "bad", ms: 0, text: now === null ? "Your programs can't be read right now. Nothing was changed." : "Your programs changed meanwhile. Nothing was changed." });
+        if (pop.el.isConnected) void load();
+        return;
+      }
       const o = await write(ctx, `${API}/opt-in`, { as: me, body: { programId: leave ? "" : r.id } });
       toast(o.state === "done" ? { text: leave ? `You left ${r.name}.` : `You joined ${r.name}.`, kind: "good" } : { kind: "bad", ms: 0, text:
         o.state === "unknown" ? "This may have worked, Roblox did not answer. Open Beta programs again to see." : o.why === "account" ? "Another account is signed in now. Nothing was changed. Reload the page."

@@ -10,10 +10,11 @@ import { SRC, tablesPlugin, workerPlugin } from "../build/plugins.mjs";
 import { settingsTables } from "../build/tables.mjs";
 
 let tables;
-/** Import a file of next/src (or `code`, resolved from there). Every call gives a fresh copy with its own state. */
-export async function load(file, { code, extra = {}, worker = false } = {}) {
+/** Import a file of next/src (or `code`, resolved from there). Every call gives a fresh copy with its own state, like another tab. `stub`: files that
+ *  get other code, by their path in next/src: { "ui/window.shared": "export const confirm = ..." }. */
+export async function load(file, { code, extra = {}, worker = false, stub } = {}) {
   tables ??= settingsTables().then((s) => ({ "rx:settings": s["rx:settings"], "rx:limits": s["rx:limits"], "rx:features": { LISTED: [] }, "rx:worker": { MODULES: [], PARTS: [] } }));
-  const r = await esbuild.build({ stdin: { contents: code ?? `export * from ${JSON.stringify("./" + file)};`, resolveDir: SRC, loader: "ts" }, bundle: true, format: "esm", target: "es2022", write: false, logLevel: "error", define: { __RX_TEST__: "true" }, plugins: [tablesPlugin({ ...await tables, ...extra }), ...(worker ? [aliasNet] : [])] });
+  const r = await esbuild.build({ stdin: { contents: code ?? `export * from ${JSON.stringify("./" + file)};`, resolveDir: SRC, loader: "ts" }, bundle: true, format: "esm", target: "es2022", write: false, logLevel: "error", define: { __RX_TEST__: "true" }, plugins: [tablesPlugin({ ...await tables, ...extra }), ...(worker ? [aliasNet] : []), ...(stub ? [stubs(stub)] : [])] });
   return import(`data:text/javascript;base64,${Buffer.from(r.outputFiles[0].text).toString("base64")}#${n++}`);
 }
 let n = 0;
@@ -22,6 +23,10 @@ export function copyCore(to) {
   fs.cpSync(SRC, to, { recursive: true, filter: (f) => { const m = /^features[\\/]([^\\/]+)(?:[\\/](.+))?$/.exec(path.relative(SRC, f)); return !m || m[1] === "foundation" || !m[2] || m[2] === "settings.ts"; } });
 }
 const aliasNet = { name: "alias", setup(b) { b.onResolve({ filter: /\/net$/ }, (a) => path.resolve(a.resolveDir, a.path) === path.join(SRC, "core/net") ? { path: path.join(SRC, "core/worker/net.ts") } : undefined); } };
+const stubs = (list) => ({ name: "stub", setup(b) {
+  b.onResolve({ filter: /^\.\.?\// }, (a) => { const p = path.relative(SRC, path.resolve(a.resolveDir, a.path)).replaceAll("\\", "/"); return p in list ? { path: p, namespace: "stub" } : undefined; });
+  b.onLoad({ filter: /.*/, namespace: "stub" }, (a) => ({ contents: list[a.path], resolveDir: SRC, loader: "ts" }));
+} });
 export const later = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 
 /** An event like chrome.x.onY, with `fire(...)`. */

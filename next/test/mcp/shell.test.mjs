@@ -26,6 +26,16 @@ test("MCP on: a browser start opens the port again", async () => {
   c.runtime.onStartup.fire(); await later(50);
   assert.equal(ports.length, 1); assert.equal(ports[0].name, "com.roxtra.roles");
 });
+// Break: connect() without the restart (Connect fails for everybody who just pressed Allow), or a restart from a browser start (it never ends).
+test("the permission was just allowed: ROXTRA restarts once, and that start opens the port", async () => {
+  const { c, w, ports } = await start(); let reloads = 0;
+  c.runtime.reload = () => { reloads++; }; const native = c.runtime.connectNative; delete c.runtime.connectNative;
+  c.runtime.onStartup.fire(); await later(20); assert.equal(reloads, 0, "not connected: nothing to restart for");
+  void w.send(w.mod.mcpAsk, { op: "connect" }, EXT); await later(50);
+  assert.deepEqual([reloads, ports.length, c.storage.local.data["mcp.connected"]], [1, 0, true]);
+  c.runtime.onStartup.fire(); await later(50); assert.equal(reloads, 1, "a start never restarts");
+  c.runtime.connectNative = native; c.runtime.onStartup.fire(); await later(50); assert.equal(ports.length, 1);
+});
 // Break: from: "any" on mcpAsk.
 test("a page on roblox.com cannot connect MCP or empty the list; our own page can", async () => {
   const { w, ports } = await start(), page = { id: "roxtra-test", url: "https://www.roblox.com/home", frameId: 0, tab: { id: 1 } };
