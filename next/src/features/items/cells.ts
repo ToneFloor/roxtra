@@ -8,14 +8,15 @@ import { person } from "../../core/lookups";
 import type { Ask } from "./ask";
 import { fact, factWaiting } from "./bits";
 import { bundleIds } from "./bundleIds";
-import { resaleOf } from "./data";
+import { bundlesOf, resaleOf } from "./data";
+import { datedAs, since } from "./friendsSince";
 import { cachedFriends, friendsNote, friendsHeadline, friendsOwn, ownerNames, type FriendOwners } from "./friends";
 import { ownedSince } from "./owned";
 import { statusOf } from "./ask";
 import { marketShows } from "./page.shared";
-import { afterFee, feeRows, floorStatus, gameHref, isLimitedItem, itemHref, listedPrice, normalizeBundles, ownedPrice, parseFloor, parseGames, parsePrice, priceFloorQuery, rapAfter, remainingText, resalePrice, robux, saleTimer, soldInUniverses, type ItemDetails, type ItemRef } from "./parse.shared";
+import { afterFee, feeRows, floorStatus, gameHref, isLimitedItem, itemHref, listedPrice, ownedPrice, parseFloor, parseGames, parsePrice, priceFloorQuery, rapAfter, remainingText, resalePrice, robux, saleTimer, soldInUniverses, type ItemDetails, type ItemRef } from "./parse.shared";
 
-export const CELLS: readonly SettingId[] = ["items.fee", "items.priceFloor", "items.saleTimer", "items.ownedPrice", "items.rapAfter", "items.friendsOwn", "items.soldIn", "items.owned", "items.bundles", "items.bundleIds"];
+export const CELLS: readonly SettingId[] = ["items.fee", "items.priceFloor", "items.saleTimer", "items.ownedPrice", "items.rapAfter", "items.friendsOwn", "items.friendsOwnSince", "items.soldIn", "items.owned", "items.bundles", "items.bundleIds"];
 export type Need = { ctx: Ctx; ask: Ask; item: ItemRef; d: ItemDetails; me: number | null; /** Ends when the row is drawn again or the page changes. */ signal: AbortSignal };
 
 /** The row's content. `onEmpty`: nothing (left) to say. */
@@ -116,19 +117,18 @@ function sellAt(n: Need): HTMLElement {
 }
 export const SELL_CSS = `.sell{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:16px}.sell>.k-fd{width:144px}`;
 
-function friends({ ctx, ask, item, signal }: Need, me: number): HTMLElement {
-  const box = h("div", { class: "fact" });
+function friends({ ctx, ask, item, d, signal }: Need, me: number): HTMLElement {
+  const box = h("div", { class: "fact" }), stop = AbortSignal.any([signal, ctx.signal]), nameOf = async (id: number) => (await person({ signal: stop }, id))?.displayName ?? null;
   const answer = (f: FriendOwners): Child => {
-    const names = ownerNames(f), note = friendsNote(f);
-    return [...fact("Who owns this", friendsHeadline(f), [names ? mask(h("span", null, names), "friends") : null, names && note ? " " : null, note]).childNodes];
+    const names = ownerNames(f), note = friendsNote(f), part = f.owners.length && ctx.get("items.friendsOwnSince") ? datedAs(item, d) : null;
+    return [...fact("Who owns this", friendsHeadline(f), [names ? mask(h("span", null, names), "friends") : null, names && note ? " " : null, note]).childNodes, part && since(ask, stop, f.owners, part, nameOf)];
   };
   const kept = cachedFriends(me, item);
-  if (kept) { box.append(...answer(kept) as Node[]); return box; }
+  if (kept) { box.append(...(answer(kept) as (Node | null)[]).filter((x) => x !== null)); return box; }
   const say = h("div", { class: "small", role: "status" });
   const b = button({ label: "Check which friends own this", size: "s", onPress: async () => {
-    const stop = AbortSignal.any([signal, ctx.signal]);
     b.set({ busy: true }); say.textContent = "";
-    try { const f = await friendsOwn(ask, me, item, stop, async (id) => (await person({ signal: stop }, id))?.displayName ?? null); void swap(box, answer(f)); }
+    try { const f = await friendsOwn(ask, me, item, stop, nameOf); void swap(box, answer(f)); }
     catch (e) { if (signal.aborted) return; report("items", e); b.set({ busy: false, label: "Try again" }); say.textContent = "Roblox did not answer."; }
   } });
   b.el.title = "Asks Roblox about up to 100 of your friends, a few at a time";
@@ -161,7 +161,7 @@ async function games({ ask, d }: Need): Promise<HTMLElement | null> {
   return list.length ? links("Also sold in these games", list.map((g) => ({ label: g.name, href: gameHref(g.placeId, g.name), tip: g.name }))) : null;
 }
 async function bundles({ ask, item }: Need): Promise<HTMLElement | null> {
-  const list = await ask(`https://catalog.roblox.com/v1/assets/${item.id}/bundles?limit=25&sortOrder=Asc`, { parse: normalizeBundles, maxAge: 600_000 });
+  const list = await bundlesOf(ask, item.id);
   return list.length ? links(`Comes in ${list.length} bundle${list.length === 1 ? "" : "s"}`, list.map((b) => {
     const price = b.price === null ? "" : ` · ${robux(b.price)}`;
     return { label: b.name + price, href: itemHref({ type: "Bundle", id: b.id }, b.name), tip: `${b.name}: ${b.count} items${price}` };

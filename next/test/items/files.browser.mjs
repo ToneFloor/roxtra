@@ -1,4 +1,5 @@
 // The File row, the icons next to the cart, Explorer, Content, versions, and the Creator Store button. See world.mjs for how to run it.
+// "More item attributes" reads the file by itself and is off here: extras.browser.mjs has both together.
 // Breaks if: a file is fetched before a press or with cookies, twice for the same item, a broken file is shown as a network problem, the tree can't be
 // used by keyboard, or someone who can't edit the item sees Versions.
 import { head, itemPage, ME, routes, run, until } from "./world.mjs";
@@ -10,7 +11,7 @@ const place = { "https://assetdelivery.roblox.com/v2/assetId/*": async (q) => ({
 /** The file server. `body`: what the item's own file holds. */
 const cdn = async (page, body, origin = "https://www.roblox.com") => { const got = []; await page.route("https://c0.rbxcdn.com/**", (r) => { got.push({ url: r.request().url(), cookie: r.request().headers().cookie }); return r.fulfill({ headers: { "access-control-allow-origin": origin }, body: r.request().url().endsWith("/5") ? body : "\u0089PNG" }); }); return got; };
 
-await run("files", {}, async (b, check) => {
+await run("files", { "item.attributes": false }, async (b, check) => {
   const page = await b.page("/catalog/5/Blue-hat", itemPage(), routes(undefined, place)), got = await cdn(page, XML), row = page.locator("#rx-item > [slot=file]");
   await row.getByRole("button", { name: "Explorer" }).waitFor(); await row.getByRole("button", { name: "Versions" }).waitFor();
   check("the buttons of a hat", (await row.getByRole("button").allInnerTexts()).map((t) => t.trim()).join() === "Download,Texture,Mesh,Content,Explorer,Versions", await row.getByRole("button").allInnerTexts());
