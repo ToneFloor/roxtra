@@ -25,7 +25,8 @@ test("install: every browser is told about the helper, and the helper answers", 
   assert.ok(said.includes(process.execPath) && said.includes(join(dir, "mcp.mjs")) && said.includes("ssh -T "), said);
   const r = spawnSync(process.execPath, [join(dir, "mcp.mjs")], { input: '{"jsonrpc":"2.0","id":1,"method":"tools/list"}\n', encoding: "utf8", maxBuffer: 1e8 });
   assert.ok(JSON.parse(r.stdout).result.tools.length > 50, r.stderr);
-  assert.ok(put(home).includes(ID), "again, over itself: the way to update");
+  const data = join(dir, "guests.json"); writeFileSync(data, "kept", { mode: 0o600 });
+  assert.ok(put(home).includes(ID), "again, over itself: the way to update"); assert.equal(readFileSync(data, "utf8"), "kept", "data next to the helper stays");
   assert.match(said, /Warning: no browser/); writeFileSync(join(home, "google-chrome"), ""); assert.doesNotMatch(put(home, [ID], { env: { PATH: home } }), /Warning/);
   const mac = newHome(); put(mac, [ID], { platform: "darwin" });
   for (const b of ["Google/Chrome", "Chromium", "BraveSoftware/Brave-Browser", "Microsoft Edge", "Vivaldi"]) assert.ok(existsSync(join(mac, "Library/Application Support", b, "NativeMessagingHosts/com.roxtra.roles.json")), b);

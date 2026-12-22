@@ -48,8 +48,8 @@ export function install(args, { platform = process.platform, home = homedir(), e
     if (allowed?.length !== 1 || allowed[0] !== origin) throw new Refused(`The installed helper belongs to a different extension (${allowed}). To move it to this one, delete ${own} first. Nothing changed.`);
   }
 
-  // mcp.mjs imports the area tools (tools/) and the Open Cloud helpers (oc/); tweetnacl seals experience secrets.
-  const files = ["agent.mjs", "mcp.mjs", ...["tools", "oc"].flatMap((d) => readdirSync(join(FROM, d)).filter((f) => f.endsWith(".mjs")).map((f) => join(d, f)))];
+  // Every program here but this one; tweetnacl seals experience secrets. What the helper wrote itself (*.json, roxtra-mcp/) is never touched.
+  const files = ["", "tools", "oc"].flatMap((d) => readdirSync(join(FROM, d)).filter((f) => f.endsWith(".mjs") && f !== "install-mcp.mjs").map((f) => join(d, f)));
   let nacl; try { nacl = dirname(createRequire(import.meta.url).resolve("tweetnacl/nacl-fast.js")); } catch { throw new Refused("Run npm ci first: tweetnacl is missing. Nothing changed."); }
   for (const f of files) if (spawnSync(node, ["--check", join(FROM, f)]).status !== 0) throw new Refused(`Cannot install ${f}. Nothing changed.`);
 

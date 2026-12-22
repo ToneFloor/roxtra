@@ -156,6 +156,8 @@ Brave, Edge and Vivaldi work the same way from their own `.deb`. Ubuntu's `chrom
 
 **2. Install ROXTRA and its helper**
 
+This repository is private, so git needs a GitHub account that may read it. Sign in once: `sudo apt-get install -y gh && gh auth login`, and say yes when it asks to sign in Git.
+
 ```sh
 git clone https://github.com/ToneFloor/roxtra.git ~/roxtra
 cd ~/roxtra && npm ci && npm run build
