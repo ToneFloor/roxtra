@@ -1,0 +1,19 @@
+// "Game completion" beside the heading of Roblox's Badges section. The window loads, and reads, on a press only.
+import { h, type Feature, type Start } from "../../../core";
+import { button, mount } from "../../../ui";
+
+// by its link: the heading's text is in the viewer's language
+const BADGES = `.profile-content>.profile-carousel a[href*="/inventory"][href$="#!/badges"]:has(h2)`;
+export const feature: Feature = { on: "completion.enabled", pages: ["profile"], when: { near: BADGES } };
+
+export const start: Start = (ctx) => {
+  const uid = ctx.page.id;
+  if (!uid) return;
+  const host = h("div", { style: "float:inline-end;margin:-2px 0" }), root = mount(host, { signal: ctx.signal }); // 32 px in a line of 28: nothing below moves
+  const open = button({ label: "Game completion", kind: "quiet", size: "s", onPress: () => {
+    open.set({ busy: true });
+    void import("../completion/view").then((m) => { if (!ctx.signal.aborted) m.openCompletion(ctx, uid); }).finally(() => open.set({ busy: false }));
+  } });
+  root.box.append(open.el);
+  ctx.place(host, { at: BADGES, where: "after" });
+};

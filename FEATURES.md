@@ -51,6 +51,7 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Limiteds card at the end of a profile: total Value, RAP, number of limiteds and the five most valuable items with Rolimons links. Reads nothing until it is scrolled to, public inventories only, one paginated read cached for 10 minutes.
 - ✅ US dollars next to limited values (on by default, setting "US dollars next to limited values": off, cost to buy, DevEx): on the trade card, a Limited's item page, the Limiteds card and the inventory. Fixed rates; it says that it is not a sale price
 - ✅ Friends row on profiles that have none, between Currently Wearing and Communities
+- ✅ Favorites, Store and Games of a profile as tabs, one at a time, with Roblox's link to the whole list at the right (stand-in pages only)
 - ✅ Outfits on profiles. About shows age band, most-played-together game and a join date when Roblox omits it.
 - ✅ View outfits on profiles: a button in the Currently Wearing header and an item in the profile's "..." menu open the player's public outfits in a dialog. Nothing loads until you click (stand-in test; needs a check on a real profile's "..." menu)
 - ✅ Copy outfit on profiles (next to View outfits, in the "..." menu, and on each outfit in View outfits): every item of the look with what you own, prices, Plus estimate, Limited resale price, balance after; Wear what I own (with an optional Save as new outfit) and Buy missing (one item at a time with a fresh price check, ticks per item, Limiteds only when ticked), each behind a confirm (mocked tests; live purchase not yet tried)
@@ -66,7 +67,7 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Where you became friends ("Friended from an experience"), on your friends list and in About; "Age checked" in About
 - ✅ Your playtime on your own profile: the last half year and your most played games, from the log on this computer
 - ✅ Remove several badges from your own inventory after a question that names each one (off by default, stand-in pages only)
-- ✅ Game completion on profiles: for every game the player has a badge in, owned vs total badges (obtainable only, or all), search, sort by completion, badge count, name or recently earned; open a game for its earned and missing badges. Starts only on Load, can be stopped, kept on this computer for 7 days (tested with stand-in data; needs a check on a real profile)
+- ✅ Game completion on profiles, a window behind a button beside the Badges heading: for every game the player has a badge in, owned vs total badges (obtainable only, or all), search, sort by completion, badge count, name or recently earned; open a game for its earned and missing badges. Reads only when you open it, can be stopped, stops when you close it, kept on this computer for 7 days (tested with stand-in data; needs a check on a real profile)
 
 ## Games
 - ✅ Server browser: friends marked, server health chips, a Join link on every server that has room, recent servers with the start of their ID

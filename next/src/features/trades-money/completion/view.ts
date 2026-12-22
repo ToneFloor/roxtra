@@ -1,9 +1,9 @@
-// "Game completion" at the end of a profile: a button, then a progress bar with Stop, then every game with how many of its badges this
+// The "Game completion" window of a profile (page/completion.feature.ts): a progress bar with Stop, then every game with how many of its badges this
 // player has. A game opens in a window with the badges themselves. Follows RoGold (CREDITS.md), rewritten for ROXTRA.
 import { h, type Ctx } from "../../../core";
 import { date } from "../../../core/format";
 import { thumb, type ThumbKind } from "../../../core/lookups";
-import { button, mount, real, seen, type Child } from "../../../ui";
+import { button, real, seen, type Child } from "../../../ui";
 import { collapse, emptyState, progress, rollingNumber, skeleton, swap } from "../../../ui/flow.shared";
 import { select } from "../../../ui/float.shared";
 import { checkbox, searchField } from "../../../ui/forms.shared";
@@ -17,10 +17,10 @@ import { figure, isObtainable, MAX_OWNED, overall, rarity, sortBadges, sortGames
 
 const FEW = 20;
 const CSS = `
-header{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:32px;margin-bottom:8px}.in{padding:8px 0 24px}.start{display:grid;gap:12px;justify-items:start;max-width:560px}
+.start{display:grid;gap:12px;justify-items:start;max-width:560px}
 .go{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:center}.go>p{grid-column:1/-1;margin:0}
-.sums{display:flex;flex-wrap:wrap;gap:8px 40px}.sums b{display:block;font-size:20px;line-height:26px;color:var(--rx-text-strong)}.note{margin:8px 0 0}
-.bar{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;gap:12px 16px;align-items:end;margin:16px 0 8px}.bar>:last-child{padding-bottom:10px}@media(width<700px){.bar{grid-template-columns:1fr}}
+.sums{display:flex;flex-wrap:wrap;gap:8px 40px}.sums b{display:block;font-size:20px;line-height:26px;color:var(--rx-text-strong)}.again{margin-inline-start:auto}.note{margin:8px 0 0}
+.bar{display:grid;grid-template-columns:minmax(0,1fr) 200px auto;gap:12px 16px;align-items:end;margin:16px 0 8px}.bar>:last-child{padding-bottom:10px}@media(width<700px){.bar{grid-template-columns:1fr}}
 .g{display:grid;grid-template-columns:40px minmax(0,1fr) minmax(60px,160px) 56px;gap:12px;align-items:center;width:100%;height:100%;padding:0 8px;border:0;border-radius:var(--rx-r2);background:none;color:var(--rx-text);text-align:start;cursor:pointer}.g:hover{background:var(--rx-hover)}
 .g img,.bd img{display:block;border-radius:var(--rx-r2);background:var(--rx-surface-3)}.cut{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .th{height:4px;border-radius:2px;background:var(--rx-line-strong);overflow:hidden}.th>i{display:block;height:100%;border-radius:2px;background:var(--rx-emph)}.th.all>i{background:var(--rx-pos)}.num{text-align:end}
@@ -50,44 +50,45 @@ function openGame(uid: number, g: Game, mode: Mode, from: Element): void {
   })().catch((e: unknown) => { if (!isAbort(e)) void swap(body, h("p", { role: "alert" }, "Roblox did not share this game's badges.")); });
 }
 
-export async function completionCard(ctx: Ctx, host: HTMLElement, uid: number): Promise<void> {
-  const root = mount(host, { signal: ctx.signal, css: CSS }), body = h("div"), again = button({ label: "Refresh", size: "s", kind: "quiet", onPress: () => void start() });
+/** Opens the window and reads at once, unless a result of the last seven days is saved. Closing it stops the reading. */
+export function openCompletion(ctx: Ctx, uid: number): void {
+  const life = new AbortController(), view = { signal: life.signal }, body = h("div");
   let mode: Mode = "obtainable", by: SortBy = "completion", query = "", many = FEW, run: AbortController | null = null, now: Scan | null = null;
-  again.el.hidden = true;
+  const d = openDialog({ title: "Game completion", size: "l", css: CSS, body, onClose: () => { life.abort(); ctx.signal.removeEventListener("abort", close); } }), close = () => d.close();
+  ctx.signal.addEventListener("abort", close, { once: true }); // switched off, or another page
 
-  const idle = (note: Child) => { again.el.hidden = true; return h("div", { class: "start" }, h("p", { class: "muted", role: "status" }, note), button({ label: "Load game completion", onPress: () => void start() }).el); };
+  const idle = (note: Child) => h("div", { class: "start" }, h("p", { class: "muted", role: "status" }, note), button({ label: "Read again", onPress: () => void start() }).el);
   async function start(): Promise<void> {
     if (run) return;
-    const life = run = new AbortController(), stop = () => life.abort();
-    ctx.signal.addEventListener("abort", stop, { once: true });
+    const mine = run = new AbortController(), stop = () => mine.abort();
+    life.signal.addEventListener("abort", stop, { once: true });
     const bar = progress({ label: "Reading badges", value: 0 }), says = h("p", { class: "small muted", role: "status" }, "Starting…");
-    again.el.hidden = true;
     void swap(body, h("div", { class: "go" }, bar.el, button({ label: "Stop", size: "s", onPress: stop }).el, says));
     try {
-      const got = await scan({ signal: life.signal }, uid, (n, text) => { bar.set({ value: n }); says.textContent = text; });
+      const got = await scan({ signal: mine.signal }, uid, (n, text) => { bar.set({ value: n }); says.textContent = text; });
+      if (life.signal.aborted) return;
       if (!got) return void swap(body, idle("This player has no badges yet."));
       now = got; many = FEW;
       if (!got.missed) void saveScan(got.data).catch(() => undefined);
       void swap(body, result(got));
     } catch (e) {
-      if (ctx.signal.aborted) return;
+      if (life.signal.aborted) return;
       void swap(body, now ? result(now) : idle(isAbort(e) ? "Stopped. Nothing was saved." : statusOf(e) === 429 ? "Roblox is limiting requests. Try again in a minute." : "Roblox did not share this player's badges. Try again later."));
-    } finally { run = null; ctx.signal.removeEventListener("abort", stop); }
+    } finally { run = null; life.signal.removeEventListener("abort", stop); }
   }
 
   function result({ data, missed }: Scan): HTMLElement {
-    again.el.hidden = false;
     const n = [0, 1, 2].map(() => rollingNumber(0, whole)), part = h("b", { class: "num", style: "text-align:start" });
     const line = [missed ? "Some of it could not be read, so this is incomplete and was not saved. " : "", data.badges >= MAX_OWNED ? `Only the newest ${whole(MAX_OWNED)} badges are counted. ` : "", `Read ${ageLabel(Date.now(), data.t)}.`].join("");
     const row = (g: Game) => {
       const f = figure(g, mode), full = f.total !== null && f.owned >= f.total;
-      const el = h("button", { type: "button", class: "g", "data-place": g.placeId }, pic(ctx, "games/icons", g.universeId, 40, "50x50"),
+      const el = h("button", { type: "button", class: "g", "data-place": g.placeId }, pic(view, "games/icons", g.universeId, 40, "50x50"),
         h("span", { style: "min-width:0" }, h("b", { class: "cut" }, g.name), h("span", { class: "small muted cut" }, f.total === null ? `${plural(f.owned, "badge")}, total unknown` : `${whole(f.owned)} of ${plural(f.total, "badge")}${full ? ", complete" : ""}`)),
         h("span", { class: `th${full ? " all" : ""}`, "aria-hidden": "true" }, h("i", { style: `width:${f.percent ?? 0}%` })), h("span", { class: "num" }, pct(f.percent)));
       el.addEventListener("click", (e) => { if (real(e) && seen(el)) openGame(uid, g, mode, el); });
       return el;
     };
-    const games = list<Game>({ label: "Games", items: [], key: (g) => String(g.placeId), row, rowHeight: 56, signal: ctx.signal }), none = h("p", { class: "muted", hidden: true }, "No game matches."), rest = button({ label: "Show more", size: "s", onPress: () => { many += 50; draw(); } });
+    const games = list<Game>({ label: "Games", items: [], key: (g) => String(g.placeId), row, rowHeight: 56, scroller: d.body, signal: life.signal }), none = h("p", { class: "muted", hidden: true }, "No game matches."), rest = button({ label: "Show more", size: "s", onPress: () => { many += 50; draw(); } });
     function draw(redraw = false): void {
       const q = query.trim().toLowerCase(), all = sortGames(data.games, by, mode).filter((g) => !q || g.name.toLowerCase().includes(q)), o = overall(data.games, mode);
       [o.games, o.badges, o.complete].forEach((v, i) => n[i]!.set({ value: v })); part.textContent = pct(o.percent);
@@ -97,7 +98,7 @@ export async function completionCard(ctx: Ctx, host: HTMLElement, uid: number): 
       rest.el.hidden = all.length <= many; rest.set({ label: `Show more (${whole(Math.max(0, all.length - many))})` });
     }
     const sum = (el: HTMLElement, label: string) => h("div", null, h("b", { class: "num", style: "text-align:start" }, el), h("span", { class: "muted" }, label));
-    const out = h("div", null, h("div", { class: "sums" }, sum(n[0]!.el, "games"), sum(n[1]!.el, "badges"), sum(n[2]!.el, "completed"), h("div", null, part, h("span", { class: "muted" }, "overall"))), h("p", { class: "small muted note", role: "status" }, line),
+    const out = h("div", null, h("div", { class: "sums" }, sum(n[0]!.el, "games"), sum(n[1]!.el, "badges"), sum(n[2]!.el, "completed"), h("div", null, part, h("span", { class: "muted" }, "overall")), h("div", { class: "again" }, button({ label: "Refresh", size: "s", kind: "quiet", onPress: () => void start() }).el)), h("p", { class: "small muted note", role: "status" }, line),
       h("div", { class: "bar" }, searchField({ label: "Search games", value: query, onSearch: (q) => { query = q; many = FEW; draw(); } }).el,
         select<SortBy>({ label: "Sort", value: by, choices: [{ value: "completion", label: "Most complete" }, { value: "badges", label: "Most badges" }, { value: "name", label: "Name" }, { value: "recent", label: "Earned last" }], onChange: (v) => { by = v; draw(); } }).el,
         checkbox({ label: "Only badges you can still get", checked: mode === "obtainable", onChange: (on) => { mode = on ? "obtainable" : "all"; draw(true); } }).el), none, games.el, h("div", { class: "foot" }, rest.el));
@@ -105,11 +106,11 @@ export async function completionCard(ctx: Ctx, host: HTMLElement, uid: number): 
     return out;
   }
 
-  const kept = await loadScan(uid).catch(() => null);
-  if (ctx.signal.aborted) return;
-  if (kept) now = { data: kept, missed: false };
-  body.append(now ? result(now) : idle("See how many badges this player has in every game, and what is left to get. It reads all their badges, so a big profile takes a minute."));
-  const card = h("div", { hidden: true }, h("div", { class: "in" }, h("header", null, h("h2", null, "Game completion"), again.el), body));
-  root.box.append(card);
-  void collapse(card, true);
+  void (async () => {
+    const kept = await loadScan(uid).catch(() => null);
+    if (life.signal.aborted) return;
+    if (!kept) return start();
+    now = { data: kept, missed: false };
+    void swap(body, result(now));
+  })();
 }
