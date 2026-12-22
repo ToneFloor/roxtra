@@ -16,10 +16,10 @@ export const feature: Feature = { on: "discover.quickPlay", pages: ["home", "cha
 
 // :where() keeps Roblox's own emphasis classes in charge of the colour
 const CSS = `:where([data-rx-qp]){position:relative}:where(.rx-qp){background:var(--rx-primary);color:var(--rx-on-primary)}
-.rx-qp{display:none;position:absolute;z-index:4;box-sizing:border-box;margin:0;padding:0;border:0;border-radius:var(--rx-r1);font:600 13px/1 var(--rx-font);cursor:pointer;align-items:center;justify-content:center}
-.rx-qp:hover{box-shadow:inset 0 0 0 99px rgb(0 0 0/.14)}.rx-qp:focus-visible{outline:2px solid var(--rx-text-strong);outline-offset:1px}
-[data-rx-qp]:hover>.rx-qp,[data-rx-qp]:focus-within>.rx-qp,[data-rx-qp=open]>.rx-qp{display:flex}
-.rx-qp-l{background:var(--rx-surface-2);color:var(--rx-text-strong)}.rx-qp-l>.k-ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}`;
+:is(.rx-qp,.rx-qpl){display:none;position:absolute;z-index:4;box-sizing:border-box;margin:0;padding:0;border:0;border-radius:var(--rx-r1);font:600 13px/1 var(--rx-font);cursor:pointer;align-items:center;justify-content:center}
+:is(.rx-qp,.rx-qpl):hover{box-shadow:inset 0 0 0 99px rgb(0 0 0/.14)}:is(.rx-qp,.rx-qpl):focus-visible{outline:2px solid var(--rx-text-strong);outline-offset:1px}
+[data-rx-qp]:is(:hover,:focus-within,[data-rx-qp=open])>:is(.rx-qp,.rx-qpl){display:flex}
+.rx-qpl{background:var(--rx-surface-2);color:var(--rx-text-strong)}.rx-qpl>.k-ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}`;
 
 const link = (tile: Element) => tile.querySelector(LINK);
 const placeOf = (tile: Element): number => { const m = /\/games\/(\d+)|[?&]placeId=(\d+)/.exec(link(tile)?.getAttribute("href") ?? ""); return Number(m?.[1] ?? m?.[2] ?? 0); };
@@ -43,7 +43,7 @@ export const start: Start = (ctx) => {
   ctx.style(CSS);
   const btn = h("button", { type: "button", class: "rx-qp bg-action-emphasis content-action-emphasis", title: "Start in any server" }, "Play");
   // private servers sit beside Play while there are no buttons over the picture; with them it is one of those (private.feature.ts)
-  const lock = h("button", { type: "button", class: "rx-qp rx-qp-l", "data-act": "private", title: "Private servers", "aria-label": "Private servers" }, icon(iLock, 16));
+  const lock = h("button", { type: "button", class: "rx-qpl", "data-act": "private", title: "Private servers", "aria-label": "Private servers" }, icon(iLock, 16));
   const locked = () => !!viewer() && ctx.get("discover.quickPlayPrivate") && !ctx.get("discover.tileButtons");
   let tile: HTMLElement | null = null, universe = 0, found = 0, open = false;
   const fit = () => ctx.frame(() => tile && measure(tile), (at) => {

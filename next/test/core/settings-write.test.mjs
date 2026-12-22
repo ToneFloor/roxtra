@@ -77,9 +77,10 @@ test("import: the same plan as 0.8.0, except that values already set are not wri
   const { SETTINGS } = await load("core/settings/registry.ts"), { planImport } = await load("core/settings/import.ts");
   const old = await oldCode(`export { planImport } from "./settingsImport"; export { OPTIONS } from "./settings"; export { DEFAULTS } from "./settingsDefaults";`);
   const plain = new Set(SETTINGS.filter((s) => !s.risk && s.id !== "adv.customCss").map((s) => s.id));
+  const both = SETTINGS.filter((s) => old.OPTIONS.some((o) => o.id === s.id)); // a newer setting is unknown to 0.8.0
   let same = 0;
   for (let i = 0; i < 1500; i++) {
-    const file = pick([null, [], "x"].concat(Array(60).fill(0))) || some([...SETTINGS]), full = rnd(2), stored = Object.fromEntries(Object.entries(some([...SETTINGS])).filter(([id, v]) => typeof v === typeof old.DEFAULTS[id]));
+    const file = pick([null, [], "x"].concat(Array(60).fill(0))) || some([...both]), full = rnd(2), stored = Object.fromEntries(Object.entries(some([...both])).filter(([id, v]) => typeof v === typeof old.DEFAULTS[id]));
     const now = full ? { ...old.DEFAULTS, ...stored } : stored, a = old.planImport(old.OPTIONS, file, now, i % 2 === 1), b = planImport(file, now, i % 2 === 1);
     const already = Object.keys(a.apply).filter((id) => plain.has(id) && a.apply[id] === (now[id] ?? old.DEFAULTS[id]));
     for (const id of already) { delete a.apply[id]; delete a.expected[id]; same++; }

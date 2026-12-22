@@ -139,7 +139,7 @@ try {
     check("narrow window: no overlap, nothing outside", apart(slim[0], slim[1]) && slim.slice(0, 2).every((x) => x.l >= 0 && x.r <= 420) && await p.evaluate(() => document.documentElement.scrollWidth <= 420), slim); await shot(p, "title-narrow", { x: 0, y: 0, width: 420, height: 220 });
     await p.setViewportSize({ width: 1280, height: 900 }); await b.set({ "inventory.panel": false }); await p.waitForTimeout(600);
     check("the neighbour off: ours takes the end", (await spot(open)).r === alone.r && await browse.count() === 0); await b.set({ "inventory.panel": true }); await browse.waitFor(); await p.waitForTimeout(500);
-    const late = [await spot(browse), await spot(open)]; check("the neighbour comes later: still side by side", apart(...late) && Math.abs(late[0].t - late[1].t) < 1, late);
+    const late = [await spot(browse), await spot(open)]; check("the neighbour comes later: the same places", JSON.stringify(late) === JSON.stringify(both), [late, both]);
     check("nothing asked before the press", !s.calls.length && !sent.length); await press(open); const w = p.getByRole("dialog"); await w.locator(".one").first().waitFor(); await p.waitForTimeout(500);
     check("only your own servers", (await w.locator(".one b").allTextContents()).join() === "Mine,Also mine,Old one,Last", await w.locator(".one b").allTextContents());
     await w.getByText("Choose all").click(); await p.waitForTimeout(300); check("each button counts only what it would change", await w.getByRole("button", { name: "Turn off 2" }).count() === 1 && await w.getByRole("button", { name: "Turn on 2" }).count() === 1); await shot(p, "bulk");
@@ -154,7 +154,7 @@ try {
     for (const [kind, title] of [["line", "<h1>My Inventory</h1>"], ["row", '<div style="display:flex;align-items:center"><h1>My Inventory</h1><i id="own">x</i></div>']]) {
       const m = await b.page(`/users/${ME}/inventory#!/private-servers`, html(`${title}<p id="list">Roblox's list</p>`), { ...s.routes, "https://*.roblox.com/v2/*": { data: [] } }), ours = m.locator("#rx-ps-bulk button"), view = m.locator("#rx-inv-open button");
       await m.locator("#rx-inv").waitFor({ state: "attached" }); await ours.waitFor(); await m.waitForTimeout(500);
-      check(`page mode, title in a ${kind}: both buttons there, apart`, await view.isVisible() && apart(await spot(view), await spot(ours)), [await spot(view), await spot(ours)]); await shot(m, `title-pagemode-${kind}`, { x: 0, y: 0, width: 1280, height: 300 });
+      check(`page mode, title in a ${kind}: both buttons there, apart`, await view.isVisible() && (await spot(view)).l - (await spot(ours)).r === 8, [await spot(view), await spot(ours)]); await shot(m, `title-pagemode-${kind}`, { x: 0, y: 0, width: 1280, height: 300 });
       await press(ours); await m.getByRole("dialog").locator(".one").first().waitFor(); check(`page mode, title in a ${kind}: the window opens`, true); await m.close();
     }
     await b.set({ "inventory.redesign": false });
