@@ -1,5 +1,6 @@
 // The Plus page's two sections, and sending Robux from a profile. See world.mjs for how to run it.
 // Breaks if: a script can send, Cancel sends, the amount or receiver differs from the question, a lost answer can be sent again without the user's own "It was not sent", or an unread number shows as 0.
+import { shown } from "../discover-chat/world.mjs";
 import { answer, html, run, shot, until, usual } from "./world.mjs";
 
 const T = "https://apis.roblox.com/transfer/v1/robux-transfer", HISTORY = "https://apis.roblox.com/transaction-records/v1/users/10/transactions*";
@@ -19,7 +20,7 @@ await run("Plus page", {}, async (b, check, step) => {
   await step("unreadable history", async () => { const p = await b.page("/plus", plus(false), { ...routes, [HISTORY]: { data: [{ created: "x", currency: { amount: -5 } }], nextPageCursor: null } }); const left = p.getByRole("region", { name: "Robux you can still send" }); await left.getByText(/what is left is unknown/).waitFor(); check("no invented rest", !/left of/.test(await left.innerText())); await p.close(); });
 });
 await run("send Robux", { settings: { "plus.sendRobux": true, "profile.sendTrade": true, "money.mode": "buy", "bar.groupFunds": true } }, async (b, check, step) => {
-  const go = async (p, n) => { const win = p.getByRole("dialog", { name: "Send Robux" }); await p.getByRole("button", { name: "Send Robux" }).click(); await win.getByText(/You have R\$ 12,345/).waitFor(); await win.getByLabel("Robux to send").fill(n); await win.getByRole("button", { name: "Review" }).click(); return win; };
+  const go = async (p, n) => { const win = p.getByRole("dialog", { name: "Send Robux" }); await p.getByRole("button", { name: "Send Robux" }).click(); await win.getByText(/You have R\$ 12,345/).waitFor(); await win.getByLabel("Robux to send").fill(n); const review = win.getByRole("button", { name: "Review" }); await shown(review); await review.click(); return win; };
   for (const light of [false, true]) await step(light ? "light" : "dark", async () => {
     const w = world(), p = await b.page("/users/42/profile", profile(light), w.routes); await p.getByRole("button", { name: "Send Robux" }).waitFor(); await p.locator("[data-rx=trade]").waitFor(); await shot(p, `send-button-${light ? "light" : "dark"}`);
     const pills = await p.locator(".user-profile-header .flex-nowrap>*").evaluateAll((l) => l.map((e) => [e.textContent.trim(), e.getBoundingClientRect()]).sort((x, y) => x[1].x - y[1].x).map(([t, r]) => [t, r.y, r.height]));
@@ -40,7 +41,7 @@ await run("send Robux", { settings: { "plus.sendRobux": true, "profile.sendTrade
     await q.getByText(/R\$ 30 to @bob was sent/).waitFor(); check("Roblox's history settles it, nothing more is sent", v.posts.length === 0, v.posts); await q.close();
   });
   for (const light of [false, true]) await step(`it was not sent, ${light ? "light" : "dark"}`, async () => {
-    const w = world({ end: { status: 504 } }), p = await b.page("/users/42/profile", profile(light), w.routes), win = await go(p, "40"), lost = win.getByRole("button", { name: "It was not sent" }), ask = p.getByRole("alertdialog"); await answer(ask, "Send R$ 40"); await win.getByText(/it may have been sent/).waitFor();
+    const w = world({ end: { status: 504 } }), p = await b.page("/users/42/profile", profile(light), w.routes), win = await go(p, "40"), lost = win.getByRole("button", { name: "It was not sent" }), ask = p.getByRole("alertdialog"); await ask.waitFor().catch(async (e) => { await shot(p, "send-lost-stuck"); throw e; }); await answer(ask, "Send R$ 40"); await win.getByText(/it may have been sent/).waitFor();
     await b.worker.evaluate(async () => { const k = "mcp.jobs", all = (await chrome.storage.local.get(k))[k]; for (const j of Object.values(all)) if (j.state === "unknown") j.at -= 20 * 60_000; await chrome.storage.local.set({ [k]: all }); });
     await win.getByRole("button", { name: "Look again" }).click(); await lost.waitFor(); await shot(p, `send-lost-${light ? "light" : "dark"}`); await lost.evaluate((e) => e.click()); await p.waitForTimeout(400); check("a script can't press it", await ask.count() === 0);
     await b.set({ "streamer.preset": "streaming" }); await p.waitForTimeout(600); const have = win.getByText(/You have R\$/); check("streamer mode: my balance can't be read", !await have.evaluate((e) => { const c = getComputedStyle(e); return c.filter === "none" && c.visibility === "visible" && c.color !== "rgba(0, 0, 0, 0)"; }));
