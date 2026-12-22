@@ -1,5 +1,5 @@
 // RoGold ports: sidebar modes (tiny / menu-button toggle / closed / pinned / hide Plus), age group + voice-ban notice, game card size +
-// lock scroll (the look area), and the Home extras (home-friends: Games you develop + Edit in Studio, friends order, pinned
+// lock scroll (the look area), and the Home extras (home-friends: friends order, pinned
 // row, wheel, title, width). On a BIG mocked logged-in Home: Roblox's real left-menu markup and the CSS that reserves its width
 // (Navigation bundle + stylesheet, read 2026-12-19), 150 friends and 300+ game tiles. Every roblox.com request except the stand-in page
 // and the mocked APIs is aborted and counted.
@@ -110,9 +110,7 @@ try {
     const row = pinrow?.getBoundingClientRect(), list = document.querySelector(".friends-carousel-container").getBoundingClientRect();
     return { sorted, n: vis.length, first: ranks.slice(0, 3), pinIds, pinnedInRow: vis.some((w) => [1005, 1009].includes(id(w))), above: !!row && row.height > 0 && row.bottom <= list.top + 1, dupIds: document.querySelectorAll("#friend-tile-button").length };
   });
-  const isClean = (c) => !c.bars && !c.lists && !c.vb && !c.age && !c.pin && !c.hiddenFriends && !c.dev && c.w === "1338px" && c.margin === 289;
-  const devText = (tab = main) => tab.evaluate(() => rxDeep.text(document.getElementById("rx-dev")));
-  const openDev = async (tab = main) => { await press(tab.locator("#rx-dev button").first()); return soon(() => devText(tab), (t) => /Tycoon Test/.test(t), 8000); };
+  const isClean = (c) => !c.bars && !c.lists && !c.vb && !c.age && !c.pin && !c.hiddenFriends && c.w === "1338px" && c.margin === 289;
   const saved = (key, want) => soon(async () => (await getSettings())[key], (v) => v === want);
   const blueish = (c) => { const m = c.match(/\d+(\.\d+)?/g)?.map(Number) ?? []; return m.length >= 3 && m[2] > m[0] + 40 && m[2] > m[1] + 20; };
 
@@ -122,8 +120,6 @@ try {
     const d = await nav();
     check("defaults: Roblox's menu untouched (289 px, page margin 289)", d.w === 289 && d.margin === 289 && d.vis === "visible", JSON.stringify(d));
     check("defaults: no bars CSS, no voice/age request", !(await page.evaluate(() => rxDeep.css().includes("--left-nav-reserved-width"))) && voiceCalls === 0 && ageCalls === 0);
-    check("defaults: Games you develop card under the friends row, collapsed, nothing requested", await soon(() => page.evaluate(() => { const c = document.getElementById("rx-dev"); return !!c && c.offsetHeight > 0 && !!c.previousElementSibling?.matches(".friend-carousel-container") && !/My Obby|Tycoon Test/.test(rxDeep.text(c)); })) && gamesCalls === 0);
-    check("the card is a Home section Customize Home knows (key develop)", await soon(() => page.$eval("#rx-dev", (e) => e.dataset.rxHs === "develop")));
   });
 
   await part("tiny", async () => {
@@ -211,24 +207,6 @@ try {
     await page.screenshot({ path: path.join(OUT, "bars-compact.png") });
   });
 
-  await part("games you develop", async () => {
-    // ── Home extras ──
-    const dev = [...(await openDev()).matchAll(/My Obby|Tycoon Test|[\d.,]+K? visits/g)].map((m) => m[0]);
-    // "Edit in Studio" is a button. The browser then asks before it opens Studio, and that question blocks its whole tab: so one tab per press, thrown away after
-    const studio = [];
-    for (let i = 0; i < 2; i++) {
-      const tab = await ctx.newPage(), cdp = await ctx.newCDPSession(tab);
-      try {
-        await cdp.send("Page.enable"); cdp.on("Page.frameRequestedNavigation", (e) => { if (e.url.startsWith("roblox-studio:")) studio[i] ??= e.url; });
-        await open(tab); await openDev(tab); await press(tab.locator("#rx-dev").getByRole("button", { name: /edit/i }).nth(i)); await soon(() => !!studio[i]);
-      } catch (e) { studio[i] ??= String(e.message).split("\n")[0]; } finally { await tab.close(); }
-    }
-    await main.bringToFront();
-    check("Games you develop: newest first, with visits", JSON.stringify(dev) === JSON.stringify(["My Obby", "12.3K visits", "Tycoon Test", "12 visits"]), JSON.stringify(dev));
-    check("Games you develop: Edit in Studio goes to Studio's EditPlace", JSON.stringify(studio) === JSON.stringify(["roblox-studio:1+launchmode:edit+task:EditPlace+placeId:770+universeId:77", "roblox-studio:1+launchmode:edit+task:EditPlace+placeId:780+universeId:78"]), JSON.stringify(studio));
-    await setSettings({ "home.quickEdit": false }); await page.waitForTimeout(300);
-  });
-
   await part("friends row", async () => {
     await setSettings({ "home.friendsOrder": "game,studio,online,offline", "home.pinnedRow": true, "home.friendsWheel": true, "home.hideTitle": true, "home.width": "wide" });
     const fr = await soon(friendsNow, (f) => f.sorted && f.first[0] === 1 && f.pinIds.length === 2 && !f.pinnedInRow, 8000);
@@ -292,23 +270,22 @@ try {
 
   await part("dark theme", async () => {
     // ── dark theme ──
-    theme = "dark"; await setSettings({ "bar.sidebarTiny": true, "home.quickEdit": true }); await open();
-    await page.waitForSelector(".rx-vb", { timeout: 8000, state: "attached" }); await page.waitForSelector(".rx-age", { timeout: 8000 }); await openDev(); await page.waitForTimeout(400);
-    const look = await page.evaluate(() => { const host = document.getElementById("rx-dev"), all = [document.querySelector(".rx-age"), host, ...rxDeep.all(host)].filter((e) => e.getClientRects().length);
+    theme = "dark"; await setSettings({ "bar.sidebarTiny": true }); await open();
+    await page.waitForSelector(".rx-vb", { timeout: 8000, state: "attached" }); await page.waitForSelector(".rx-age", { timeout: 8000 }); await page.waitForTimeout(400);
+    const look = await page.evaluate(() => { const all = [document.querySelector(".rx-age"), document.querySelector(".rx-vb")];
       const cols = all.flatMap((e) => { const c = getComputedStyle(e); return [c.color, c.backgroundColor, c.borderTopColor]; });
-      const panel = all.find((e) => e.offsetWidth >= host.offsetWidth / 2 && !/^rgba\(.*, 0\)$/.test(getComputedStyle(e).backgroundColor)); // the card itself, inside its shadow root
-      return { n: all.length, cols: [...new Set(cols)], page: getComputedStyle(document.body).backgroundColor, panel: panel ? getComputedStyle(panel).backgroundColor : "" }; });
+      return { n: all.length, cols: [...new Set(cols)], page: getComputedStyle(document.body).backgroundColor }; });
     look.blue = look.cols.filter((c) => blueish(overColour(c, look.page)));
-    check("dark theme: theme tokens, no blue/purple", look.blue.length === 0 && look.n > 5 && look.panel !== "", JSON.stringify(look));
+    check("dark theme: theme tokens, no blue/purple", look.blue.length === 0 && look.n === 2, JSON.stringify(look));
     await page.screenshot({ path: path.join(OUT, "bars-home-dark.png") });
   });
 
   await part("all off", async () => {
     // ── everything off again: Roblox untouched ──
-    await setSettings({ "bar.sidebarTiny": false, "bar.hidePlus": false, "bar.ageGroup": false, "bar.voiceBan": false, "list.cardSize": "", "list.lockScroll": false, "home.friendsOrder": "", "home.pinnedRow": false, "home.friendsWheel": false, "home.hideTitle": false, "home.width": "", "home.develop": false });
+    await setSettings({ "bar.sidebarTiny": false, "bar.hidePlus": false, "bar.ageGroup": false, "bar.voiceBan": false, "list.cardSize": "", "list.lockScroll": false, "home.friendsOrder": "", "home.pinnedRow": false, "home.friendsWheel": false, "home.hideTitle": false, "home.width": "" });
     const clean = await soon(() => page.evaluate(() => { const css = rxDeep.css(); return { bars: css.includes("--left-nav-reserved-width"), lists: /data-rx-(gl|lock)/.test(css), vb: !!document.querySelector(".rx-vb"), age: !!document.querySelector(".rx-age"),
-      pin: !!document.getElementById("rx-pinrow"), hiddenFriends: [...document.querySelectorAll(".friends-carousel-list-container > *")].filter((w) => !w.offsetWidth).length, dev: !!document.getElementById("rx-dev"), w: getComputedStyle(document.querySelector(".content")).maxWidth, margin: parseFloat(getComputedStyle(document.querySelector("main")).marginLeft) }; }), isClean);
-    check("all off: no CSS left, no chips, no pinned row, card gone, every friend back in the row, Roblox's width and menu back", isClean(clean), JSON.stringify(clean));
+      pin: !!document.getElementById("rx-pinrow"), hiddenFriends: [...document.querySelectorAll(".friends-carousel-list-container > *")].filter((w) => !w.offsetWidth).length, w: getComputedStyle(document.querySelector(".content")).maxWidth, margin: parseFloat(getComputedStyle(document.querySelector("main")).marginLeft) }; }), isClean);
+    check("all off: no CSS left, no chips, no pinned row, every friend back in the row, Roblox's width and menu back", isClean(clean), JSON.stringify(clean));
   });
 
   check("no page errors", errs.length === 0, errs.join("|"));

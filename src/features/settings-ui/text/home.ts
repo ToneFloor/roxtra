@@ -22,8 +22,6 @@ export default {
   "home.greetingUsername": { title: "Username under the greeting", short: "Put your @username below the greeting on Home." },
   "home.greetingSource": { title: "Greeting message", short: "Use built-in messages, your own list, both or no message." },
   "home.greetingMine": { title: "Your greeting messages", short: "Enter one message per line, up to 140 characters each." },
-  "home.develop": { title: "Your creations on Home", short: "Add a collapsible list of your public games below the friends row." },
-  "home.quickEdit": { title: "Studio shortcuts", short: "Add Edit in Studio buttons to games you develop." },
   "home.friendsOrder": { title: "Sort friends by activity", short: "Choose which activities come first. Custom orders put offline friends last.", choices: {"studio,game,online,offline": "Studio, game, online", "game,studio,online,offline": "Game, Studio, online", "game,online,studio,offline": "Game, online, Studio", "online,game,studio,offline": "Online, game, Studio"} },
   "home.pinnedRow": { title: "Separate pinned row", short: "Give pinned friends their own row above everyone else." },
   "home.friendsArrows": { title: "Arrows on the friends row", short: "Move one line of friends with an arrow at each end, like in the Roblox app. For the one-row layout." },

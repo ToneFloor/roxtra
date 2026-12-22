@@ -27,6 +27,6 @@ for (const key of ["/b", "custom:1", "/a", "/c"]) for (let to = 0; to < 4; to++)
 // Home without a layout: starts from the default order. The banner's switch is never saved in the layout, sections not loaded yet stay placed.
 const home = live("friends", "event", "text:recommended", "sort:continue");
 next = m.shown("home", L({}), home, get(), "text:recommended", false);
-assert.deepEqual(next, { order: ["greeting", "friends", "roxtra", "develop", "sort:continue", "sort:favorites", "event", "text:recommended"], hidden: ["text:recommended"], links: [] });
+assert.deepEqual(next, { order: ["greeting", "friends", "roxtra", "sort:continue", "sort:favorites", "event", "text:recommended"], hidden: ["text:recommended"], links: [] });
 assert.deepEqual(m.homePlan(m.homeFrom({ home: next }), true, false).hidden, ["text:recommended"], "read back by Home");
 console.log("editor: ok");

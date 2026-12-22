@@ -68,7 +68,7 @@ try {
     await until(page, () => document.querySelectorAll("[data-rx-cont]").length === 2);
     await page.waitForTimeout(700);
     const sections = await page.evaluate(() => [...document.querySelectorAll(".wrap>*")].filter((e) => e.getBoundingClientRect().height).sort((x, y) => x.getBoundingClientRect().y - y.getBoundingClientRect().y).map((e) => e.dataset.rxHs));
-    assert.deepEqual(sections, ["friends", "roxtra", "develop", "sort:continue", "sort:favorites", "sort:recommended"], "event banner hidden, Continue and Favorites under the friends");
+    assert.deepEqual(sections, ["friends", "roxtra", "sort:continue", "sort:favorites", "sort:recommended"], "event banner hidden, Continue and Favorites under the friends");
     const cont = await page.$$eval("#Continue>*", (cs) => ({ all: cs.length, seen: cs.filter((c) => c.offsetWidth).sort((x, y) => x.getBoundingClientRect().x - y.getBoundingClientRect().x).map((c) => c.querySelector(".text-title-medium").textContent) }));
     assert.deepEqual(cont, { all: 6, seen: ["Gamma", "Alpha", "Sevens <b>x</b>", "Test Place"] }, "played order, private game added, Roblox's four tiles still there");
     assert.equal(await page.locator("#Recommended [style*=order]").count(), 0, "the same games elsewhere are left alone");
@@ -80,12 +80,8 @@ try {
     await until(page, () => !document.querySelector("#Recommended .rx-pc"));
   });
 
-  await step("playtime and games you develop", async () => {
+  await step("playtime", async () => {
     assert.equal(await page.locator('[data-rx="playtime"] .num .sr').first().textContent(), "55m", "today, of this account only");
-    assert.equal(log.includes("develop"), false, "closed: nothing asked");
-    await page.locator("#rx-dev button").first().click();
-    await page.locator("#rx-dev h3").first().waitFor();
-    assert.deepEqual(await page.locator("#rx-dev h3").allInnerTexts(), ["New <i>one</i>", "Old one"], "newest first");
   });
 
   await step("pins", async () => {
@@ -129,9 +125,9 @@ try {
 
   await step("everything off leaves nothing", async () => {
     // everything off: nothing left
-    await b.set(Object.fromEntries(["home.usernames", "home.status", "home.pins", "friends.categorize", "home.order", "home.hideEvent", "home.playtime", "home.develop", "home.playerCounts", "home.continueAccurate", "home.continuePrivate", "home.customizeButton", "home.privacy"].map((k) => [k, false])));
+    await b.set(Object.fromEntries(["home.usernames", "home.status", "home.pins", "friends.categorize", "home.order", "home.hideEvent", "home.playtime", "home.playerCounts", "home.continueAccurate", "home.continuePrivate", "home.customizeButton", "home.privacy"].map((k) => [k, false])));
     await page.waitForTimeout(1200);
-    assert.deepEqual(await page.evaluate(() => ({ left: document.querySelectorAll(".rx-home-meta,.rx-pin,.rx-hm-title,.rx-hm-best,.rx-pc,[data-rx-cont],[data-rx-cont-off],#rx-dev,#rx-home,#rx-hl-btn").length, styled: document.querySelectorAll('.game-home-page-container [style*="order"]').length })), { left: 0, styled: 0 });
+    assert.deepEqual(await page.evaluate(() => ({ left: document.querySelectorAll(".rx-home-meta,.rx-pin,.rx-hm-title,.rx-hm-best,.rx-pc,[data-rx-cont],[data-rx-cont-off],#rx-home,#rx-hl-btn").length, styled: document.querySelectorAll('.game-home-page-container [style*="order"]').length })), { left: 0, styled: 0 });
     assert.deepEqual([posts, wrong(b)], [[], []]);
   });
   done();
