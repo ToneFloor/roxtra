@@ -76,6 +76,7 @@ const some = (SETTINGS) => { // 0.8.0's own settings: it does not know the newer
 test("import: the same plan as 0.8.0, except that values already set are not written again", { skip: !OLD }, async () => {
   const { SETTINGS } = await load("core/settings/registry.ts"), { planImport } = await load("core/settings/import.ts");
   const old = await oldCode(`export { planImport } from "./settingsImport"; export { OPTIONS } from "./settings"; export { DEFAULTS } from "./settingsDefaults";`), OPTIONS = old.OPTIONS.filter((o) => SETTINGS.some((s) => s.id === o.id)); // without the ones taken out since
+  old.DEFAULTS["search.button"] = OPTIONS.find((o) => o.id === "search.button").default = false; // off by default since 0.8.0, on purpose
   const plain = new Set(SETTINGS.filter((s) => !s.risk && s.id !== "adv.customCss").map((s) => s.id));
   let same = 0;
   for (let i = 0; i < 1500; i++) {
