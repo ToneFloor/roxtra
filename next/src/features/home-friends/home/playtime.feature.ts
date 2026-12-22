@@ -17,7 +17,7 @@ import { tip } from "../data/tip";
 export const feature: Feature = { on: "home.playtime", pages: ["home"], when: { near: FRIENDS } };
 
 const CSS = `.line{display:flex;flex-wrap:wrap;align-items:center;gap:4px 20px;min-height:40px;color:var(--rx-text-muted)}
-.top{flex:1 1 200px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.end{margin-left:auto;margin-right:-12px}`;
+.top{flex:1 1 200px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.end{margin-left:auto;margin-right:-10px}`;
 
 export const start: Start = async (ctx) => {
   const me = await whoIs(ctx);
