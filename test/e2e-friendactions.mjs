@@ -93,7 +93,7 @@ try {
     check("Keep it: nothing sent", posts.length === 0);
     await pressCancel();
     await answer("Cancel request");
-    await cancelReq.getByText(/cancelled/i).waitFor();
+    await cancelReq.getByText(/canceled/i).waitFor();
     check("Yes: the live status was asked first, then one POST to unfriend for that user, only", statusCalls.length === 1 && posts.join() === "103", posts.join());
   });
   await step("they accepted while the page still says Pending", async () => {

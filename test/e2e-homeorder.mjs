@@ -76,7 +76,7 @@ try {
   });
   await step("nothing else happened", async () => {
     check("only the stand-in page was loaded; no page errors", errs.length === 0, errs.join("|"));
-    const stray = unexpected.filter((u) => !/users\.roblox\.com\/v1\/users\/authenticated/.test(u)); // who-am-I, asked by every bundle
+    const stray = unexpected.filter((u) => !/users\.roblox\.com\/v1\/users\/authenticated|^https:\/\/cdn\.foundation\.roblox\.com\/current\/fonts\/builder-sans\//.test(u)); // who-am-I, asked by every bundle; the font of our own pages
     check("no other Roblox request was attempted", stray.length === 0, stray.join(" "));
   });
 } catch (e) { console.log("FAIL  exception", e); results.push(false); }

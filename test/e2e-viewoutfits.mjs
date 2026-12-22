@@ -48,9 +48,10 @@ try {
   const b = await page.evaluate(() => {
     const btn = document.querySelector("#rx-wear .rx-wr-acts [data-rx=view-outfits]"); if (!btn) return null;
     const head = btn.closest(".rx-wr-head"), h2 = head.querySelector("h2").getBoundingClientRect(), r = btn.getBoundingClientRect();
-    return { text: btn.textContent, right: Math.round(head.getBoundingClientRect().right - btn.parentElement.lastElementChild.getBoundingClientRect().right) /* Copy outfit (profile.copyOutfit) may follow it */, overlap: r.left < h2.right, cls: btn.className };
+    return { right: Math.round(head.getBoundingClientRect().right - btn.parentElement.lastElementChild.getBoundingClientRect().right) /* Copy outfit (profile.copyOutfit) may follow it */, overlap: r.left < h2.right };
   });
-  check("button in the Currently Wearing header, right side, no overlap", b && b.text === "View outfits" && b.right <= 1 && !b.overlap && b.cls.includes("btn-control-xs"), JSON.stringify(b));
+  if (b) b.named = await page.locator("#rx-wear [data-rx=view-outfits]").getByRole("button", { name: "View outfits", exact: true }).isVisible();
+  check("button in the Currently Wearing header, right side, no overlap", b?.named && b.right <= 1 && b.right >= -12 /* a quiet button's text, not its box, ends at the edge */ && !b.overlap, JSON.stringify(b));
   check("nothing loaded before the click", outfitCalls === 0 && !scripts.has("avatar-gallery.js"));
   let win, cards, focusIn;
   // the window is the kit's, in an open shadow root of a --test build: locators see into it, document.querySelector does not

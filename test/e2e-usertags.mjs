@@ -30,7 +30,7 @@ try {
   await closeWelcome(ctx);
   const page = await ctx.newPage(); const errs = [];
   page.on("pageerror", (e) => { if (!/rbxcdn\.com/.test(e.stack ?? "")) errs.push(e.message); });
-  const chips = () => page.$$eval("#rx-tags .tag[data-tag]", (els) => els.map((e) => e.dataset.tag));
+  const chips = () => page.$$eval("#rx-tags [data-tag]", (els) => els.map((e) => e.dataset.tag));
   const settle = async (want) => { // wait until chips stop changing (lookups are async), max 12 s
     let last = "", stable = 0;
     for (let i = 0; i < 48 && stable < 6; i++) { await page.waitForTimeout(250); const c = (await chips()).join(); stable = c === last && c.length >= want ? stable + 1 : 0; last = c; }
@@ -65,9 +65,9 @@ try {
       const page = getComputedStyle(document.body).backgroundColor;
       const px = (c) => { const g = document.createElement("canvas").getContext("2d"); g.fillStyle = page; g.fillRect(0, 0, 1, 1); g.fillStyle = c; g.fillRect(0, 0, 1, 1); return [...g.getImageData(0, 0, 1, 1).data].slice(0, 3); };
       const lum = (v) => { const l = v.map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]; };
-      const cs = getComputedStyle(e), a = lum(px(cs.color)), b = lum(px(cs.backgroundColor)), dot = e.querySelector("i"), want = document.createElement("i");
-      want.style.color = dot.style.getPropertyValue("--c");
-      return { varSet: /^--c:\s*#[0-9a-f]{3,8};?$/i.test(dot.getAttribute("style") ?? ""), dot: !!want.style.color && getComputedStyle(dot).backgroundColor === want.style.color && dot.offsetWidth >= 6, contrast: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) };
+      const cs = getComputedStyle(e), a = lum(px(cs.color)), b = lum(px(cs.backgroundColor)), dot = e.querySelector(".k-dot"), want = document.createElement("i");
+      want.style.color = e.style.getPropertyValue("--c");
+      return { varSet: /^--c:\s*#[0-9a-f]{3,8};?$/i.test(e.getAttribute("style") ?? ""), dot: !!want.style.color && getComputedStyle(dot).backgroundColor === want.style.color && dot.offsetWidth >= 6, contrast: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) };
     });
     check("chip colour is ROXTRA's (the tag's own colour on its dot, not overridden by Roblox CSS) and readable (>= 4.5:1)", tagInfo.varSet && tagInfo.dot && tagInfo.contrast >= 4.5, JSON.stringify(tagInfo));
     const staffTip = await page.getAttribute('#rx-tags [data-tag="staff"]', "title");

@@ -143,7 +143,7 @@ try {
     check("MOCK banned: R15 chip", d.type === "R15");
     check("MOCK banned: games sorted by visits, K/M format", d.games.map((x) => x.name).join("|") === "Top game|Zero visits" && d.games.map((x) => x.sub).join("|") === "1.2M visits|0 visits", row(d.games));
     check("MOCK banned: Roblox error text replaced", !errorText);
-    check("MOCK banned: no tabs; Currently Wearing, Friends, Groups, Games sections in order", d.tabs === 0 && d.heads.join("|") === "Currently Wearing|Friends (2)|Groups (2)|Games (2)", d.heads.join("|"));
+    check("MOCK banned: no tabs; Currently Wearing, Friends, Communities, Games sections in order", d.tabs === 0 && d.heads.join("|") === "Currently Wearing|Friends (2)|Communities (2)|Games (2)", d.heads.join("|"));
     check("MOCK banned: friends by id get names, round-card links", row(d.friends) === "/users/31/profile|Buddy|@buddy;/users/32/profile|Pal|@pal", row(d.friends));
     check("MOCK banned: groups link to communities, role only when given", row(d.groups) === "/communities/41/|Builders|Owner;/communities/42/|Fans|", row(d.groups));
     check("MOCK banned: short Friends/Groups lists have no \"Show all\"", d.moreHidden.length === 2 && d.moreHidden.every(Boolean), String(d.moreHidden));

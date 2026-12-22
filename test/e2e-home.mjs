@@ -342,14 +342,14 @@ try {
     await openPriv(/^Who can join me/);
     await choose("No one");
     const conf = await said();
-    check("confirm box lists the exact change; still no POST", /Who can join me in experiences: Friends . No one/.test(conf) && posts.length === 0, conf);
+    check("confirm box lists the exact change; still no POST", /Who can join me in games: Friends . No one/.test(conf) && posts.length === 0, conf);
     await page.screenshot({ path: path.join(OUT, "home-privacy-confirm.png") });
     await answer("Cancel");
     await page.waitForTimeout(300);
     check("Cancel sends nothing", posts.length === 0 && (await ask.count()) === 0);
     await openPriv(/^Who can join me/);
     await choose("No one"); await answer("Change");
-    await page.getByText(/^Saved\. Who can join me in experiences: No one/).waitFor({ timeout: 5000 });
+    await page.getByText(/^Saved\. Who can join me in games: No one/).waitFor({ timeout: 5000 });
     check("confirm sends exactly one POST with only that field", posts.length === 1 && JSON.stringify(posts[0].b) === '{"whoCanJoinMeInExperiences":"NoOne"}', JSON.stringify(posts));
     check("button label shows the new value", (await priv.getByRole("button", { name: "Who can join me: No one", exact: true }).count()) === 1);
     // cascade: join is "No one"; narrow online from Everyone to Friends: join already narrower => no extra change. Reset join wider to test cascade.
@@ -357,10 +357,10 @@ try {
     await openPriv(/^Who sees me online/);
     await choose("Friends");
     const conf2 = await said();
-    check("narrowing online below join lists BOTH changes", /Who can join me in experiences: Everyone . Friends/.test(conf2) && /Who can see my online status: Everyone . Friends/.test(conf2) && posts.length === 0, conf2);
+    check("narrowing online below join lists BOTH changes", /Who can join me in games: Everyone . Friends/.test(conf2) && /Who can see my online status: Everyone . Friends/.test(conf2) && posts.length === 0, conf2);
     failPost = true;
     await answer("Change");
-    const refused = page.getByText(/^Not changed: Who can join me in experiences/); await refused.waitFor({ timeout: 5000 });
+    const refused = page.getByText(/^Not changed: Who can join me in games/); await refused.waitFor({ timeout: 5000 });
     check("a refused change shows an error, join sent first, and nothing after the refusal", posts.length === 1 && "whoCanJoinMeInExperiences" in posts[0].b && /Check your privacy settings on Roblox/.test(await refused.innerText()), JSON.stringify(posts));
     const shut = page.getByRole("alert").filter({ hasText: "Not changed" }).getByRole("button", { name: "Close message" }); await whole(shut); await shut.click(); // bad news stays until someone closes it
     await refused.waitFor({ state: "detached", timeout: 5000 });
