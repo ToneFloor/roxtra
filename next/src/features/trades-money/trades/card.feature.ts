@@ -18,7 +18,7 @@ const CSS = `
 .warn{margin-top:12px;padding:8px 12px;border-radius:var(--rx-r2);background:var(--rx-neg-soft);color:var(--rx-neg);font-weight:600}
 .items{display:grid;gap:4px;margin-top:12px;padding-top:12px;border-top:1px solid var(--rx-line)}.items>div{display:grid;grid-template-columns:32px minmax(0,1fr) auto auto auto;gap:8px;align-items:center;min-height:24px}
 .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.items a,td a{color:var(--rx-text-strong);text-decoration:none}a:hover{text-decoration:underline}
-.wide{margin-top:12px;overflow-x:auto;contain:inline-size}table{width:100%;border-collapse:collapse}th,td{padding:8px;text-align:start;white-space:nowrap;border-top:1px solid var(--rx-line)}th{color:var(--rx-text-muted);font-weight:600;font-size:12px}
+.wide{margin-top:12px;overflow-x:auto;contain:inline-size}table{width:100%;border-collapse:collapse}th,td{padding:8px 6px;text-align:start;white-space:nowrap;border-top:1px solid var(--rx-line)}:is(th,td):first-child{padding-inline-start:0}:is(th,td):last-child{padding-inline-end:0}th{color:var(--rx-text-muted);font-weight:600;font-size:12px}
 .flag{padding:0 7px;border-radius:var(--rx-r1);background:var(--rx-warn-soft);color:var(--rx-warn);font-size:12px;font-weight:600}.flag[data-flag=Projected]{background:var(--rx-neg-soft);color:var(--rx-neg)}
 .more{margin-top:12px}.more ul{list-style:disc;margin:4px 0 0;padding-inline-start:18px}[data-tone=good],[data-tone=good]::marker{color:var(--rx-pos)}[data-tone=bad],[data-tone=bad]::marker{color:var(--rx-neg)}.more li{color:var(--rx-text)}.usd{white-space:nowrap}
 .foot{margin-top:12px}`;

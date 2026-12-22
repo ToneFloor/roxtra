@@ -5,7 +5,7 @@ import type { OwnPage } from "./api";
 const FILES = "https://cdn.foundation.roblox.com/current/fonts/builder-sans/BuilderSans-";
 const face = (weight: string, name: string) => {
   const load = (from: string | ArrayBuffer) => new FontFace("Builder Sans", from, { weight }).load();
-  return load(`local("Builder Sans ${name}")`).catch(async () => load(await (await fetch(`${FILES}${name}.woff2`, { credentials: "omit", cache: "force-cache" })).arrayBuffer()));
+  return load(`local("Builder Sans ${name}")`).catch(async () => { const r = await fetch(`${FILES}${name}.woff2`, { credentials: "omit", cache: "force-cache" }); return r.ok ? load(await r.arrayBuffer()) : Promise.reject(new Error("no font")); });
 };
 /** All weights at once, so the text changes one time at most. Offline it stays the next font of --rx-font. */
 const font = () => Promise.all([face("400", "Regular"), face("500", "Medium"), face("600", "SemiBold"), face("700", "Bold")]).then((all) => all.forEach((f) => document.fonts.add(f)), () => {});

@@ -43,6 +43,7 @@ const common = {
   "https://groups.roblox.com/v1/users/*/groups/roles*": { data: [{ group: { id: 609, name: "Redwing Works", memberCount: 5, owner: { userId: ME } }, role: { id: 609, name: "Owner", rank: 255 } }] }, "https://economy.roblox.com/v1/groups/*/currency": { robux: 7000 },
   "https://presence.roblox.com/v1/presence/users": { userPresences: [] }, "https://voice.roblox.com/*": { isBanned: false }, "https://premiumfeatures.roblox.com/*": true,
   ...usual, "https://thumbnails.roblox.com/v1/batch*": { data: [] }, "https://tr.rbxcdn.com/*": svg, "https://t0.rbxcdn.com/*": svg, "https://t1.rbxcdn.com/*": svg,
+  "https://cdn.foundation.roblox.com/*": () => ({ status: 404 }), // the font of our own pages
   "https://*": () => ({ json: { data: [], nextPageCursor: null } }),
 };
 /** First match answers: the page's own, then the common ones, "https://*" last. */
