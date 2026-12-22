@@ -4,7 +4,7 @@
 import { h, type Feature, type Start } from "../../../core";
 import { experience } from "../../../core/lookups";
 import { viewer } from "../../../core/net";
-import { enter, icon } from "../../../ui";
+import { enter, icon, pageCss } from "../../../ui";
 import { iLock } from "../../../ui/icons";
 import { tileHasPlay } from "../../catalog-buying/public";
 import { join, shownThumb } from "../public";
@@ -40,7 +40,7 @@ function measure(tile: HTMLElement): Record<string, string> | null {
 }
 
 export const start: Start = (ctx) => {
-  ctx.style(CSS);
+  pageCss(CSS); // brings the kit's colours: this can be the first thing of ours on the page
   const btn = h("button", { type: "button", class: "rx-qp bg-action-emphasis content-action-emphasis", title: "Start in any server" }, "Play");
   // private servers sit beside Play while there are no buttons over the picture; with them it is one of those (private.feature.ts)
   const lock = h("button", { type: "button", class: "rx-qpl", "data-act": "private", title: "Private servers", "aria-label": "Private servers" }, icon(iLock, 16));
