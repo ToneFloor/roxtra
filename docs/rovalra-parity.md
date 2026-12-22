@@ -56,9 +56,9 @@ Counted per table row (one row can fold several RoValra settings, e.g. a parent 
 | gameBookmarksEnabled (+ card buttons) | Bookmarks | has `discover.playlists`, `discover.tilePlaylist` | |
 | PreferredRegionEnabled (+ region, latency, local search) | Join a preferred region | partial `servers.region` (Join closest) | RoValra's region data is backend; ROXTRA uses its own region rule |
 | hidePlayInBrowserEnabled | Hide Play in browser | ported `hide.playInBrowser` | |
-| QuickPlayEnable (+ private servers, paid price, play button region) | Quick Play | has `discover.quickPlay`, `games.paidPrice`, `servers.joinMode` | private servers not in the Quick Play menu |
+| QuickPlayEnable (+ private servers, paid price, play button region) | Quick Play | has `discover.quickPlay`, `discover.quickPlayPrivate`, `games.paidPrice`, `servers.joinMode` | private servers: a lock on the game picture |
 | wideGameTileStatsEnabled | Player counts on wide tiles | has `home.playerCounts` | |
-| whatamIJoiningEnabled (+ always get info, close on background) | Join info dialog | partial launch notice (`content/launch-notice`) | server info list not shown |
+| whatamIJoiningEnabled (+ always get info, close on background) | Join info dialog | has `games.joinInfo` | in the launch notice: public or private, server ID, known city; no extra gamejoin request |
 | EnableImprovedEvents (+ events tab) | Better experience events | missing | official virtual-events API; medium |
 | EnableGameTrailer (+ autoplay) | Plays the trailer video in the carousel | missing | needs RoValra's HLS video streamer port; medium-large |
 | EnableDevProducts | Developer products | has `store.passes` | |
@@ -84,7 +84,7 @@ Counted per table row (one row can fold several RoValra settings, e.g. a parent 
 | ServerlistmodificationsEnabled (+ grid, pin, share, uptime, region, version, full id, full, performance, misc, datacenter) | Server card extras | partial `servers.private`, `servers.health`, `servers.region` | uptime/version/datacenter are backend; full ID + pin + share link has |
 | HidePrivateServersEnabled | Hide private servers | has `servers.private` | |
 | PrivateQuickLinkCopy (+ friends toggle) | Copy / regenerate link, friends toggle | has `servers.private`, `servers.psRegen`, `servers.psQuick` | |
-| autoFriendsAllowedEnabled | Friends allowed on new private servers | missing | needs a page-world XHR hook on the purchase; acts on account (would default OFF) |
+| autoFriendsAllowedEnabled | Friends allowed on new private servers | ported `servers.psAutoFriends` | default OFF, asks first; no page-world hook. Not checked on a real purchase |
 | thumbnailAltTextEnabled | ALT text on thumbnails | ported `games.altText` | |
 | thumbnailAiDisclosureEnabled | AI disclosure on thumbnails | missing | economy v2 asset details; small |
 
@@ -117,7 +117,7 @@ Counted per table row (one row can fold several RoValra settings, e.g. a parent 
 | bulkUnfriendEnabled | Bulk unfriend | has `friends.bulkUnfriend` | |
 | bulkBadgeRemoverEnabled | Bulk badge removal | missing | acts on account (default OFF); medium |
 | unfriendDetectorEnabled | Unfriend detector | has `friends.unfriendNotice` | |
-| PrivateServerBulkEnabled | Bulk private server actions | partial `servers.privatePage` | no bulk |
+| PrivateServerBulkEnabled | Bulk private server actions | ported `servers.privateBulk` | default OFF, asks first; on or off only, never renews |
 | idVerificationBadgeEnabled | ID verified | ported `profile.idVerified` | |
 | ageVerificationBadgeEnabled | Age checked | partial `profileExtras.extras` (verified age band) | |
 | statusBubbleEnabled (+ home, images) | Status bubble | missing | large (789 lines) |
@@ -211,7 +211,7 @@ Counted per table row (one row can fold several RoValra settings, e.g. a parent 
 | RoValra setting | ROXTRA | Notes |
 |---|---|---|
 | reducePlusAds (+ remove all) | partial `bar.hidePlus` | only the sidebar link |
-| PlusPrivateServerTooltipEnabled | missing | small |
+| PlusPrivateServerTooltipEnabled | ported `plus.psTooltip` | |
 | currencyTransferEnabled / sendRobuxEnabled (+ app button) | missing | acts on account (sends Robux); would default OFF; large |
 | plusStatsEnabled | missing | roblox-plus benefits API; small |
 | plusTransferLimitsEnabled | missing | medium |

@@ -11,6 +11,7 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ An accurate Continue row that can include private games
 - ✅ Friends row layout: one row, two rows, or all rows
 - ✅ Quick Play on supported Home, Charts and Search cards. Hover or focus a game to see Play.
+- ✅ Private servers on game pictures (on by default, logged in): a small lock on a hovered game on Home, Charts or Discover lists the private servers you can join, with Join. Your pins and hidden servers count. Nothing is asked before the press
 - ✅ Hide ads: the ad boxes on pages and the Marketplace ads in the notifications tray
 - ✅ Hide the sidebar promo: the event picture Roblox puts in the left menu under Buy Gift Cards (off by default; selector from Roblox's Navigation script, not yet checked on a signed-in page)
 - ✅ Hide Premium, verification, phone-number and desktop-app banners (off by default)
@@ -68,11 +69,15 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Developer products show their dates in the Store tab
 - ✅ Quick-join menu on the Play button and an optional bot warning (off by default). Creator stats appear on profiles.
 - ✅ "Opening Roblox…" notice after ROXTRA's own Quick Play, server Join, quick join and Queue to join launches: the game, automatic or selected server, and a friend or region only when known (Streamer Mode hides names). It never says the game opened.
+- ✅ Server details in that notice (on by default): public or private, and the server's ID with Copy. After a normal Play the ID comes from your own online status, a few seconds later; joining sends no extra request to Roblox's join service. Streamer Mode covers the ID
 - ✅ One game launcher for every ROXTRA Play/Join (Quick Play, tile Play and random server, server Join/quick join/dice/Join closest/default join mode, private server Join, private link confirm, Queue to join): Roblox's own launch (fresh auth ticket + `roblox-player:` URI, `src/shared/robloxLaunch.ts`), started inside the click; the `roblox://` deep link only if no ticket comes back.
 - ✅ Hidden or private games show their public details
 - ✅ Private servers block: pin, hide, save links people gave you; your own servers show renewal date, price and Copy invite link
 - ✅ Private server overview on the Configure Private Server page (on by default, read-only): game, status, renewal, price, friends access, link and allowed players; rename, on/off, friends, remove a player and renewal only with "Change private server settings from the overview" (off by default) and a confirm
 - ✅ Regenerate private-server invite link: new link, old one stops working; asks first (off by default)
+- ✅ Friends allowed on new private servers (off by default): right after you create one, asks whether your friends may join it. Not yet checked on a real purchase
+- ✅ Bulk private servers (off by default): on your inventory's Private Servers tab, pick several and turn them on or off after a confirm that lists them, with a Stop button. Expired servers are skipped, never renewed. Not yet checked on real servers
+- ✅ Private server price without Plus (on by default, Roblox Plus members): an info mark beside the price
 - ✅ Server region (off by default). City names need a successful lookup. Join closest chooses the lowest reported ping.
 - ✅ Automatic lookups start as cards appear when Server region is enabled. Turn them off for manual checks. Limit of 12 automatic lookups per page.
 - ✅ Avatar type note above Play: says your avatar will change when a game forces R6 or R15

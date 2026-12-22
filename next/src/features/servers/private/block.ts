@@ -5,7 +5,7 @@
 import { h, type Ctx } from "../../../core";
 import { date, number } from "../../../core/format";
 import { thumb } from "../../../core/lookups";
-import { ApiError, pages, read, viewer } from "../../../core/net";
+import { ApiError, read, viewer } from "../../../core/net";
 import { button, iconButton, mask } from "../../../ui";
 import type { MenuItem } from "../../../ui/api";
 import { openMenu } from "../../../ui/float.shared";
@@ -20,16 +20,10 @@ import { changeSaved, readSaved, SAVED, watchSaved, type ServerStore } from "../
 import { join } from "../public";
 import { canRegenerate, renewalText, safeInviteLink, seenServer, type VipDetails } from "./details";
 import { change } from "./io";
+import { serversOf } from "./lists";
 import { psUrl, type Change, type Ps } from "./model";
-import { addLink, arrangePrivate, linksFor, LINK_CAP, normalizePrivate, normalizePrivateRows, openPrivate, PRIVATE_CAP, removeLink, toggleHide, togglePin, type PrivateState, type PrivRow, type SavedLink } from "./saved";
+import { addLink, arrangePrivate, linksFor, LINK_CAP, normalizePrivate, openPrivate, PRIVATE_CAP, removeLink, toggleHide, togglePin, type PrivateState, type PrivRow, type SavedLink } from "./saved";
 
-const API = "https://games.roblox.com/v1/games/", MAX_PAGES = 5;
-/** Not a list: the read failed, which is not the same as "you have none". */
-function parseRows(raw: unknown): { items: unknown[]; next: string | null } {
-  const o = raw as { data?: unknown; nextPageCursor?: unknown } | null;
-  if (!Array.isArray(o?.data)) throw new Error("Roblox did not send a list");
-  return { items: o.data, next: typeof o.nextPageCursor === "string" && o.nextPageCursor ? o.nextPageCursor : null };
-}
 type Mine = { d: VipDetails; ps: Ps };
 type Row = { el: HTMLElement; draw(): void };
 
@@ -169,9 +163,9 @@ export function block(ctx: Ctx, store: ServerStore): HTMLElement {
     }
     drawLinks();
     try {
-      const got = await pages(ctx, (cursor) => `${API}${placeId}/private-servers?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { max: MAX_PAGES, private: true, retry: false, parse: parseRows });
-      if (got.error && !got.items.length) await store.limited(Promise.reject(got.error));
-      list = normalizePrivateRows(got.items);
+      const got = await serversOf(ctx, placeId);
+      if (got.error && !got.rows.length) await store.limited(Promise.reject(got.error));
+      list = got.rows;
       short = !got.complete;
       wait.remove(); draw();
     } catch (e) {
