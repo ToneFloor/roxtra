@@ -1,10 +1,10 @@
-// Your own friends list on /users/friends: pins, Best friends, titles and categories on Roblox's cards, and a bar to filter and sort them.
+// Your own friends list on /users/friends: pins, Best friends, titles and categories on Roblox's cards, and a Filter and a Sort button.
 // Roblox's list is never rebuilt: order and hiding are CSS. Nothing is asked before Online, In game, Recently online or Trusted is used.
 import { h, type Feature, type Start } from "../../../core";
 import { whoIs } from "../../../core/net";
-import { button, enter, icon, mask, mount, pageCss, real } from "../../../ui";
-import type { Reorder } from "../../../ui";
-import { iDown, iMore, iPin } from "../../../ui/icons";
+import { button, enter, icon, iconButton, mask, mount, pageCss, real } from "../../../ui";
+import type { OpenMenu, Reorder } from "../../../ui";
+import { iClose, iDown, iFilter, iMore, iPin } from "../../../ui/icons";
 import { categoriesOf, EMPTY_CATS, HEART, isBest, titleOf } from "../data/cats";
 import { isObj } from "../data/read";
 import type { Kind } from "../data/presence";
@@ -36,9 +36,7 @@ li:is(:hover,:focus-within) .rx-fc-btn,.rx-fc-btn[aria-expanded=true]{opacity:1}
 .rx-fc-seen{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:16px;color:var(--rx-text-muted)}
 .rx-fc-tags{display:flex;flex-wrap:wrap;gap:4px;max-width:100%;margin-top:6px}
 .rx-fc-tags>span{box-sizing:border-box;max-width:100%;padding:2px 7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:var(--rx-r1);background:color-mix(in srgb,var(--c,var(--rx-text-muted)) 18%,var(--rx-surface-1));color:var(--rx-text-strong);font-size:12px;line-height:16px;font-weight:600}`;
-const BAR = `.bar{display:flex;align-items:center;gap:16px;height:48px}.chips{display:flex;gap:4px;flex:1;min-width:0;padding:4px 0;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain}.chips>*{flex:none}.tools{display:flex;gap:4px;flex:none}
-.chips>.own{padding-left:24px;background-image:radial-gradient(circle,var(--c) 3.5px,transparent 4px);background-repeat:no-repeat;background-position:6px 50%;background-size:16px 16px}
-.note{padding:8px 0 16px}`;
+const BAR = `.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:4px 12px;min-height:32px}.bar>p{margin:0}.tools{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px}`;
 
 type Entry = { readonly li: HTMLElement; readonly id: number; button: HTMLButtonElement | null; parts: Map<string, { sig: string; el: HTMLElement }> };
 
@@ -105,36 +103,28 @@ export const start: Start = async (ctx) => {
 
   // ── the bar ──
   const host = h("div", { id: "rx-fc-bar" }), root = mount(host, { signal: ctx.signal, css: BAR });
-  const chips = h("div", { class: "chips" }), said = h("p", { class: "note muted", role: "status", hidden: true });
+  const said = h("p", { class: "muted small", role: "status", hidden: true });
   const sortName = () => `Sort: ${SORTS.find((s) => s.key === view.sort)?.label ?? ""}`;
   // menus, messages and requests are fetched at the first press that needs them: most visits need none
-  const sort = button({ label: sortName(), icon: iDown, kind: "quiet", size: "s", onPress: () => void later(async () => {
-    (await import("../../../ui/float.shared")).openMenu(sort.el, { label: "Sort", items: SORTS.map((s) => ({ label: s.label, checked: s.key === view.sort, onPress: () => void choose(view.key, s.key) })) });
+  const menu = (at: HTMLElement, label: string, items: () => Parameters<OpenMenu>[1]["items"]) => void later(async () => { (await import("../../../ui/float.shared")).openMenu(at, { label, items: items() }); });
+  const sort = button({ label: sortName(), icon: iDown, kind: "quiet", size: "s", onPress: () => menu(sort.el, "Sort", () => SORTS.map((s) => ({ label: s.label, checked: s.key === view.sort, onPress: () => void choose(view.key, s.key) }))) });
+  const filter = button({ label: "Filter", icon: iFilter, kind: "quiet", size: "s", onPress: () => menu(filter.el, "Filter the friends on this page", () => {
+    const row = (i: Offer) => ({ label: i.label, ...(i.count === undefined ? {} : { hint: String(i.count) }), checked: i.key === view.key, onPress: () => void choose(i.key === view.key ? "all" : i.key, view.sort) });
+    const own = offers.filter((i) => i.key.startsWith("cat:")), rest = offers.filter((i) => !own.includes(i));
+    return [...rest.map(row), ...(own.length && rest.length ? ["line" as const] : []), ...own.map(row)];
   }) });
-  const tools = h("div", { class: "tools" }, sort.el);
-  root.box.append(h("div", { class: "bar", role: "group", "aria-label": "Your friends on this page" }, chips, tools), said);
-  let shown = "", all = new Map<FilterKey, ReturnType<typeof button>>();
+  const clear = iconButton({ icon: iClose, label: "Clear the filter", size: "s", onPress: () => { filter.el.focus(); void choose("all", view.sort); } });
+  const tools = h("div", { class: "tools" }, filter.el, clear.el, sort.el);
+  root.box.append(h("div", { class: "bar", role: "group", "aria-label": "Your friends on this page" }, said, tools));
+  type Offer = { key: FilterKey; label: string; count: number | undefined };
+  let offers: Offer[] = [];
   const drawBar = (cards: Card[], left: number) => {
-    const count = countAll(cards, data);
-    const items: { key: FilterKey; label: string; color?: string }[] = [
-      { key: "all", label: "All" }, { key: "pinned", label: "Pinned" }, { key: "best", label: "Best friends" },
-      ...data.cats.defs.map((d) => ({ key: `cat:${d.id}` as const, label: d.name, color: d.color })),
-      ...(native ? [] : [{ key: "trusted" as const, label: "Trusted" }]), { key: "online", label: "Online" }, { key: "ingame", label: "In game" },
-      ...(count.banned || view.key === "banned" ? [{ key: "banned" as const, label: "Banned" }] : []),
-    ];
-    const text = (i: { key: FilterKey; label: string }) => (count[i.key] === undefined ? i.label : `${i.label} ${count[i.key]}`), sig = JSON.stringify(items);
-    if (sig !== shown) {
-      const focus = [...all].find(([, b]) => b.el === (host.shadowRoot?.activeElement ?? null))?.[0];
-      shown = sig; all = new Map();
-      chips.replaceChildren(...items.map((i) => {
-        const b = button({ label: text(i), kind: "quiet", size: "s", pressed: view.key === i.key, onPress: () => void choose(i.key, view.sort) });
-        b.el.setAttribute("data-key", i.key); b.el.title = "Friends on this page";
-        if (i.color) { b.el.classList.add("own"); b.el.style.setProperty("--c", i.color); }
-        all.set(i.key, b);
-        return b.el;
-      }));
-      if (focus) all.get(focus)?.el.focus();
-    } else for (const i of items) all.get(i.key)?.set({ label: text(i), pressed: i.key === view.key });
+    const count = countAll(cards, data), all: [FilterKey, string][] = [["pinned", "Pinned"], ["best", "Best friends"], ...(native ? [] : [["trusted", "Trusted"] as [FilterKey, string]]), ["online", "Online"], ["ingame", "In game"], ["banned", "Banned"]];
+    // nobody in it: not offered. The user's own categories always are, and so is a count nobody asked for yet
+    offers = [...all.filter(([key]) => count[key] !== 0 || key === view.key), ...data.cats.defs.map((d): [FilterKey, string] => [`cat:${d.id}`, d.name])].map(([key, label]) => ({ key, label, count: count[key] }));
+    const now = offers.find((i) => i.key === view.key);
+    filter.set({ label: now ? `Filter: ${now.label}${now.count === undefined ? "" : ` (${now.count})`}` : "Filter", pressed: now ? true : null, disabled: !offers.length });
+    clear.el.hidden = !now;
     sort.set({ label: sortName() });
     const line = note || (cards.length && !left ? "No friends on this page match this filter." : "");
     if (said.textContent !== line) said.textContent = line;
@@ -152,10 +142,16 @@ export const start: Start = async (ctx) => {
       const next = [...extra].filter(([e, r]) => r > rank && e.isConnected).sort((a, b) => a[1] - b[1])[0]?.[0] ?? ul;
       extra.set(el, rank); next.before(el);
     };
-    host.style.clear = "both";
     grid = { ul, put, tools, card: (user) => list().find((e) => e.id === user)?.li, remove(users) { for (const u of users) gone.add(u); sync(true); } };
-    put(host, 2);
+    seat();
     setGrid(grid);
+  };
+  /** At the end of Roblox's own row of pills when it is there, so ours takes no row; else above the cards. */
+  const seat = () => {
+    const row = native?.parentElement;
+    if (row ? host.parentElement === row : extra.has(host)) return;
+    host.style.cssText = row ? "min-width:0;margin-inline-start:auto" : "clear:both;margin-block:8px";
+    if (row) { extra.delete(host); row.append(host); } else grid?.put(host, 2);
   };
   const detach = () => {
     if (!grid) return;
@@ -163,6 +159,7 @@ export const start: Start = async (ctx) => {
     grid = null; setGrid(null);
     for (const e of entries.values()) undress(e);
     for (const el of extra.keys()) el.remove();
+    host.remove();
     extra.clear(); drawn = false;
   };
   ctx.undo(detach);
@@ -170,7 +167,7 @@ export const start: Start = async (ctx) => {
   const sync = (glide = false) => {
     const now = list(), ul = onFriends() ? now[0]?.li.parentElement ?? (grid?.ul.isConnected ? grid.ul : null) : null; // between two pages of the list there are no cards: the bar stays
     if (!ul) return detach();
-    if (grid?.ul !== ul || !host.isConnected) { detach(); attach(ul); }
+    if (grid?.ul !== ul || !host.isConnected) { detach(); attach(ul); } else seat();
     const at = new Map([...ul.children].map((c, i) => [c, i])), first = new Set<number>(), byId = new Map<number, Entry>();
     const cards: Card[] = now.filter((e) => !first.has(e.id) && first.add(e.id)).map((e) => { byId.set(e.id, e); return { id: e.id, name: cardName(e.li), idx: at.get(e.li) ?? 0, banned: isBanned(e.li) }; });
     view = { key: validKey(view.key, data.cats), sort: view.sort };
@@ -196,7 +193,7 @@ export const start: Start = async (ctx) => {
     const ids = [...new Set(list().map((e) => e.id))], need = ids.filter((i) => !asked.has(i) || (again && !doing.has(i)));
     for (const i of need) asked.add(i); // by itself only once per visit; a press asks again for those Roblox left out
     if (need.length) for (const [i, k] of await import("./lookups").then((m) => m.kinds(ctx, need), () => new Map<number, Kind>())) doing.set(i, k);
-    if (doing.size) data.presence = doing; // no answer at all stays unknown: no chip says 0
+    if (doing.size) data.presence = doing; // no answer at all stays unknown: no filter says 0
     return !ids.length || ids.some((i) => doing.has(i));
   };
   const loadTrusted = async (): Promise<boolean> => {
@@ -211,12 +208,12 @@ export const start: Start = async (ctx) => {
     note = "";
     // wait for the answer first, so the grid is never empty in between
     if (needsPresence(key, by) || key === "trusted") {
-      all.get(key)?.set({ busy: true });
-      const old = key;
+      const b = key === view.key ? sort : filter;
+      b.set({ busy: true });
       if (needsPresence(key, by) && !await loadPresence(true)) { note = "Could not check who is online."; key = needsPresence(key, "pinned") ? "all" : key; by = by === "recent" ? "pinned" : by; }
       if (key === "trusted" && !await loadTrusted()) { note = "Could not load your Trusted friends from Roblox."; key = view.key === "trusted" ? "all" : view.key; }
       if (ctx.signal.aborted) return;
-      all.get(old)?.set({ busy: false });
+      b.set({ busy: false });
       if (mine !== turn) return; // something else was chosen meanwhile
     }
     view = { key, sort: by };
@@ -246,14 +243,12 @@ export const start: Start = async (ctx) => {
     return () => { undress(e); if (entries.get(li) === e) entries.delete(li); soon(); };
   }, { attrs: ["id"] });
   ctx.each(`${GRID} a.rx-rv-link`, soon); // a banned friend's real name came in: labels and the order by name change
-  // Roblox is rolling out its own Trusted filter: then ours goes, and the focus moves along
+  // Roblox is rolling out its own Trusted filter: then ours goes
   ctx.each<HTMLButtonElement>(".friends-content .container-header>.chip-filters-container>button[aria-pressed]", (b) => {
     if (b.textContent?.trim() !== "Trusted" || b.disabled || !b.checkVisibility({ visibilityProperty: true })) return;
-    const had = !!all.get("trusted")?.el.contains(host.shadowRoot?.activeElement ?? null);
     native = b; note = "";
     if (view.key === "trusted") { view = { ...view, key: "all" }; save(); }
     soon();
-    if (had) b.focus();
     return () => { if (native === b) { native = null; soon(); } };
   }, { attrs: ["disabled", "hidden"] });
   ctx.url(() => soon());
