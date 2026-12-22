@@ -79,7 +79,7 @@ Parents in the options page: native → rolimons → insights; valueBasis → ro
 ### Profile
 
 38. Limiteds card. `profile.limiteds` = true.
-39. Game completion. `completion.enabled` = true. Starts only on Load.
+39. Game completion. `completion.enabled` = true. A button beside Badges opens a window; it reads only then.
 
 ### Buy Robux page
 
@@ -325,7 +325,7 @@ Rules that shape it:
 - `/trades`: entry and native values. Insights on its button. Risk, dates, history and rules each on first use.
 - `/transactions`: a small entry that adds the button and the section head. Spending, revenue, pending and chart on click.
 - Inventory and favourites: entry only; the panel on click, or at once in page mode.
-- Profile: the Limiteds card near the screen; completion on Load.
+- Profile: the Limiteds card near the screen; completion when its window opens.
 - Item: value card near the screen. Plus line only if the tier is not off and it applies to this user.
 - Every page: the balance code only if Roblox shortened the number; the money tip on first hover.
 - A setting that is off: nothing is fetched, not even the entry.
@@ -381,7 +381,7 @@ All motion comes from `next/src/ui/motion`: transform and opacity, 120 to 320 ms
 - **Item value card:** value first; demand and trend as words with a small meter; the chart below with a 30/90/180 switch that redraws in place.
 - **Plus line:** small text under the price. **Money tip:** a tooltip, also on keyboard focus.
 - **Top-bar balance:** Roblox's own text style; digits roll on change. Hidden in streamer mode, and so is the tip.
-- **Completion:** a Load button, then a progress bar with Stop, then a list with thin bars. A stopped or broken scan says "partial" and is not saved as complete.
+- **Completion:** in a window that reads at once and stops when closed: a progress bar with Stop, then a list with thin bars. A stopped or broken scan says "partial" and is not saved as complete.
 
 ## 6. Needs
 
@@ -538,7 +538,7 @@ The lead's three requests are in: the bonus-banner switch, the price chart and v
 ### Differs from the plan above
 
 - One public file, `public.ts`. The files in sections 5 and 8 are the plan; some names differ in the code.
-- Balance and amount tips are one feature (`page/top`). Limiteds and Game completion are one feature (`page/end`). This keeps each page inside its budget.
+- Balance and amount tips are one feature (`page/top`). Limiteds is `page/end`; Game completion is `page/completion`, a button beside Roblox's Badges heading, and its window loads on the press. This keeps each page inside its budget.
 - The Plus line needs the item's details. Without them it shows no line.
 - A partial game scan is shown, but never saved as complete.
 - Clear archive clears every account on this device, after a confirm.
