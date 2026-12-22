@@ -402,9 +402,8 @@ test("assign_role / unassign_role: finds the membership, then POSTs :assignRole 
   assert.deepEqual(bridged, ["social.group_moderation", "bans"]);
 });
 
-test("registry: 8 tools, all untrusted, write tools are not read-only", () => {
+test("registry: 8 tools, write tools are not read-only", () => {
   assert.equal(T.DEFS.length, 8);
-  assert.deepEqual(T.UNTRUSTED, T.DEFS.map((d) => d.tool.name));
   assert.ok(T.DEFS.every((d) => d.tool.annotations.readOnlyHint === false));
   assert.equal(T.DEFS.find((d) => d.tool.name === "roxtra_group_settings").fileKind(), "Image");
 });

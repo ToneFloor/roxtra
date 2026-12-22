@@ -107,7 +107,7 @@ export async function disconnect(): Promise<McpStatus> {
     if (r.ok !== true) return reply(r);
     close(true);
     await remember(false);
-    return { ok: true, connected: false, hasReport: false, takenAt: null };
+    return toStatus({ ...r, connected: false, hasReport: false, takenAt: null }, REFUSED);
   } catch { return DOWN; }
 }
 /** The browser permission went away: same as Disconnect, as far as it still works. */

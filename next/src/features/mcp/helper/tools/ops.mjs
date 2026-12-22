@@ -134,8 +134,6 @@ export const DEFS = [
     { list: U, public_key: U, create: [...U, "secretId", "value"], update: [...U, "secretId", "value"], delete: [...U, "secretId"] }),
 ];
 
-// Data store and memory store values, server logs, Luau output and player reviews carry text written by players.
-export const UNTRUSTED = ["roxtra_datastores", "roxtra_memorystore", "roxtra_servers", "roxtra_luau", "roxtra_analytics"];
 export const HELP = [
   ["Experience data and servers (Open Cloud key)", /^roxtra_(datastores|memorystore|servers|luau|bans|secrets)$/],
   ["Live config, analytics, webhooks and ads", /^roxtra_(configs|analytics|webhooks|ads)$/],

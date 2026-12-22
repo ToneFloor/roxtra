@@ -86,7 +86,7 @@ Total: 84 tools. The 40 area tools hold 460 actions, 266 of them writes. Appendi
 
 - Success: `{ok: true, data}`. Failure: `{ok: false, code, error, details?}` with `isError`.
 - Dry run: `{dryRun: true, method, url, body?}` plus live quote or current values. Older group tools return current and new values.
-- `untrustedContent` marks text written by Roblox users.
+- `untrustedContent` marks text that can come from Roblox users: on every answer but those of the saved-account tools, and on every error with `details`. (0.8.0 marked a list of tools.)
 - `roxtra_help` holds the error code list. Codes not listed there also exist, such as `insufficient_funds`, `trade_changed`, `target_mismatch`, `not_eligible`, `filtered`, `file_exists`, `not_found`, `signed_out`.
 - Undo hints go to the log, not the result.
 
@@ -752,16 +752,19 @@ For everybody who runs ROXTRA on a server: a partner uses the one account signed
 
 | Guard | File (under `next/src/features/`) |
 |---|---|
-| Allow-list by op and action, switches, arguments that are never open. Used by both sides | `mcp/helper/tools/guest.mjs` |
-| Who the guest is (command line only), `guests.json` read again for every call, short `tools/list`, no tool runs in this process | `mcp/helper/oc/guest.mjs` |
+| Allow-list by op and action, switches, arguments that are never open. Used by both sides. `OPEN`: what is open without a switch, in the words the owner reads | `mcp/helper/tools/guest.mjs` |
+| Who the guest is (command line only), limits read again for every call, short `tools/list`, no tool runs in this process | `mcp/helper/oc/guest.mjs`, `oc/guests-file.mjs` |
+| Every change (before and after), refused and unclear call, in `guest-<name>.log`. Can't be written: the change does not happen | `mcp/helper/oc/record.mjs` |
 | One name after `--guest`, nothing else | `mcp/helper/mcp.mjs` |
 | The same list again, the guest's shape, the call's log line | `mcp/worker/call.ts` (`guestCall`), `mcp/worker/guest.ts` |
 | The shared account must be signed in: asked before the cache and again in the write's own slot; each request is bound to that login | `mcp/worker/call.ts` (`run`), `mcp/worker/guest.ts` (`wrongAccount`) |
 | A known amount for every payment | `mcp/worker/guest.ts` (`limited`) |
 | The daily limit, counted under the lock that saves the payment; today's payments stay in the record | `catalog-buying/buy/ledger.ts` |
 | Cut off: no new request goes out | `mcp/helper/oc/host.mjs`, `mcp/worker/bridge.ts` (`gone`) |
-| Own log lines only; a guest's reads leave the list first when it is full | `mcp/worker/log.ts` |
-| Key format, a key that has a shell already, typed yes, limits saved before the key, removal | `mcp/helper/guests.mjs` |
+| Own log lines only; guests have 100 lines of their own, so the owner's stay | `mcp/worker/log.ts` |
+| A community may pay for this item: needs `payouts`, known only after the item is read | `mcp/groups/create/listing.ts` (`community`), `mcp/worker/guest.ts` (`limited`) |
+| Who still has access: told on connect, status and disconnect, shown in the popup | `mcp/helper/oc/host.mjs` (`shared`), `settings-ui/popup/remote.ts` |
+| Key format, stored anew; a key that has a shell already, however it is written; typed yes, limits saved before the key, removal | `mcp/helper/guests.mjs` |
 
 - Never open, whatever the owner turns on: what outlives the guest (ads, webhooks, recurring payouts, renewing a private server), and Robux inside a trade.
 - `guests.json`: `{ guests: [{ name, account, robuxPerDay, allow }] }`, 0600. Damaged, or writable by others: nobody gets in.

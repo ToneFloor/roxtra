@@ -9,9 +9,10 @@ import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { callBridge } from "./oc/bridge.mjs";
-import { NAME, readGuests } from "./oc/guest.mjs";
+import { NAME, readGuests } from "./oc/guests-file.mjs";
+import { newest, recordFile } from "./oc/record.mjs";
 import { isObj } from "./oc/state.mjs";
-import { SWITCHES } from "./tools/guest.mjs";
+import { OPEN, SWITCHES } from "./tools/guest.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const USAGE = `Share the Roblox account of this server's browser with somebody, without giving them its login.
@@ -21,7 +22,7 @@ const USAGE = `Share the Roblox account of this server's browser with somebody, 
        --allow trades,selling       turn on more (see below). Each add replaces the earlier choice
        --robux 500                  Robux they may spend a day (0 unless you set it)
        --account 123 --host server.example --port 22
-  node guests.mjs list            who has access, what is on, and what they did
+  node guests.mjs list            who has access, what is on, what they did last, and the file with all of it
   node guests.mjs remove <name>   ends the access and cuts open connections
 
 Off unless you turn it on with --allow:
@@ -32,7 +33,14 @@ const stop = (/** @type {string} */ why) => { throw new Refused(why); };
 
 // ── the key ──
 const TYPES = ["ssh-ed25519", "ssh-rsa", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521", "sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com"];
-/** Type and key only: options in front and the comment behind never reach the file. @param {string} given */
+/** The key's parts, the same for every way to write one key: SSH reads it with too many or too few "=", and a number with zeros in front.
+ *  @param {string} data */
+function partsOf(data) {
+  const bytes = Buffer.from(data, "base64"), parts = [];
+  for (let i = 0; i + 4 <= bytes.length;) { const n = bytes.readUInt32BE(i); parts.push(bytes.toString("hex", i + 4, i + 4 + n).replace(/^(?:00)+/, "")); i += 4 + n; }
+  return parts.join(" ");
+}
+/** Type and key only, the key written anew: options in front and the comment behind never reach the file. @param {string} given */
 export function checkKey(given) {
   const text = given.trim();
   if (/PRIVATE KEY/.test(text)) stop("That is a PRIVATE key. Nobody may ever send that one: they should make a new key, and send you the file that ends in .pub. Nothing changed.");
@@ -41,7 +49,7 @@ export function checkKey(given) {
   if (!TYPES.includes(type)) stop(`The key must start with its type, such as ssh-ed25519, with nothing in front. Nothing changed.`);
   const bytes = Buffer.from(data, "base64"), size = bytes.length > 4 ? bytes.readUInt32BE(0) : 0;
   if (bytes.toString("base64").replace(/=+$/, "") !== data.replace(/=+$/, "") || bytes.toString("latin1", 4, 4 + size) !== type || bytes.length < 4 + size + 32) stop("The key is not complete. Copy the whole line of the .pub file. Nothing changed.");
-  return `${type} ${data}`;
+  return `${type} ${bytes.toString("base64")}`;
 }
 
 // ── files ──
@@ -107,7 +115,8 @@ async function add(w, o, given) {
   const guests = readGuests(join(w.here, "guests.json")), known = guests.some((g) => g.name === name);
 
   const key = checkKey(o.key ?? await w.ask("Their public SSH key, one line that starts with ssh-: "));
-  const others = ["authorized_keys", "authorized_keys2"].flatMap((f) => read(join(w.home, ".ssh", f)).split("\n")).filter((l) => !isOurs(l, name) && l.includes(key.split(" ")[1] ?? key));
+  const mine = partsOf(key.split(" ")[1] ?? "");
+  const others = ["authorized_keys", "authorized_keys2"].flatMap((f) => read(join(w.home, ".ssh", f)).split("\n")).filter((l) => !isOurs(l, name) && l.split(/\s+/).some((word) => word.length > 40 && partsOf(word) === mine));
   if (others.length) stop("This key can already sign in to this server, so their limits would not hold. Take its line out of ~/.ssh/authorized_keys, or ask them for a new key. Nothing changed.");
   const host = o.host ?? ((await w.ask(`The address of this server, as they reach it${ip ? ` [${ip}]` : ""}: `)).trim() || ip || "");
   if (!OK_HOST.test(host)) stop("That is not an address, such as server.example or 203.0.113.5. Nothing changed.");
@@ -118,8 +127,7 @@ async function add(w, o, given) {
 ${known ? "Change what" : "From now on"} "${name}" ${known ? "can do" : "can act"} as ${me.name} (${me.id}), from their own computer.
 
 They can   look at everything this account sees on Roblox: communities, games, money, trades
-           send and accept friend requests, change the avatar, accept people into communities
-           spend ${robux ? `up to ${robux} Robux a day` : "no Robux"}
+${Object.keys(OPEN).map((k) => `           ${k}\n`).join("")}           spend ${robux ? `up to ${robux} Robux a day` : "no Robux"}
 ${allow.map((k) => `           ${SWITCHES[k]}\n`).join("")}
 Off        ${off.length ? `${off.join(", ")}\n           (turn on with --allow ${off[0]})` : "nothing: you turned everything on"}
 Never      see the login, switch accounts, use API keys, read files here, cash out, change the password,
@@ -150,13 +158,18 @@ End it any time:    node ${join(w.here, "guests.mjs")} remove ${name}
 async function list(w) {
   const guests = readGuests(join(w.here, "guests.json"));
   if (!guests.length) return w.say("Nobody has access.\n");
+  let live = true;
   for (const g of guests) {
+    const file = recordFile(g.name, w.here), did = newest(g.name, w.here, 10);
     const r = await w.call("guest", { guest: g, op: "guest.status", params: {} }, 30_000), d = isObj(r.data) ? r.data : null;
     w.say(`${g.name}: account ${g.account}, ${g.robuxPerDay} Robux a day${d ? ` (${d.robuxSpentToday} spent today)` : ""}
   on:  ${g.allow.join(", ") || "nothing extra"}
   off: ${Object.keys(SWITCHES).filter((k) => !g.allow.includes(k)).join(", ") || "nothing"}
-${d ? `${d.problem ? `  not working now: ${d.problem}\n` : ""}${(Array.isArray(d.activity) ? d.activity : []).slice(0, 10).map((/** @type {any} */ e) => `  ${e.t}  ${e.tool}  ${e.target}  ${e.result}${e.code ? ` (${e.code})` : ""}\n`).join("")}` : "  what they did: the browser does not answer\n"}`);
+${d?.problem ? `  not working now: ${d.problem}\n` : ""}  ${did.length ? `changes and refused calls, newest first (all of them: ${file}):` : "has changed nothing yet"}
+${did.map((e) => `  ${e.t}  ${e.tool}  ${e.cut ?? JSON.stringify(e.args ?? {})}  ${e.result}${e.why ? `: ${e.why}` : ""}\n`).join("")}`);
+    if (r.code === "not_connected") live = false;
   }
+  w.say(live ? "ROXTRA is connected: these people can use the account now.\n" : "ROXTRA is not connected now. As soon as it connects again, these people can use the account again. To end that: node guests.mjs remove <name>\n");
 }
 /** @param {World} w @param {string | undefined} name */
 function remove(w, name) {
@@ -170,7 +183,7 @@ function remove(w, name) {
   if (known) saveGuests(w, guests.filter((g) => g.name !== name)); // from here on every call is refused, also on open connections
   keyLine(w, name, null);
   const n = w.cut(name);
-  w.say(known || marked || n ? `${name} has no access any more.${n ? ` Open connections cut: ${n}.` : ""}\n` : `There is no guest "${name}".\n`);
+  w.say(known || marked || n ? `${name} has no access any more.${n ? ` Open connections cut: ${n}.` : ""}\n${existsSync(recordFile(name, w.here)) ? `What they did stays in ${recordFile(name, w.here)}\n` : ""}` : `There is no guest "${name}".\n`);
 }
 
 /** @param {string[]} argv @param {World} w */

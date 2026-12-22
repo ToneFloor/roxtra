@@ -99,7 +99,7 @@ test("mcp.mjs stages a local file in chunks before the op and hands the worker a
   writeFileSync(join(d, "tools", "create.mjs"), `import { live, local, obj, action, FILE, STR } from "./shared.mjs";
 export const DEFS = [live("roxtra_test_upload", "create.test_upload", "t", obj({ action: action("upload"), file: FILE, assetType: STR }, ["action"])),
   local("roxtra_test_throw", async () => { throw Object.assign(new Error("No saved key."), { code: "no_key", details: { a: 1 } }); }, "t", obj({}))];
-export const UNTRUSTED = []; export const HELP = [];`);
+export const HELP = [];`);
   const ORIGIN = `chrome-extension://${"a".repeat(32)}/`;
   writeFileSync(join(d, "native-host.json"), JSON.stringify({ name: "com.roxtra.roles", type: "stdio", path: "x.cmd", allowed_origins: [ORIGIN] }));
   const bytes = Buffer.concat([png(585, 559), Buffer.alloc(1_100_000, 3)]), src = file("stage.png", bytes);
@@ -142,7 +142,7 @@ export const UNTRUSTED = []; export const HELP = [];`);
     const t = spawnSync(process.execPath, [join(d, "mcp.mjs")], { input: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "roxtra_test_throw", arguments: {} } }) + "\n", encoding: "utf8" });
     const res = JSON.parse(t.stdout.trim()).result;
     assert.equal(res.isError, true);
-    assert.deepEqual(res.structuredContent, { ok: false, error: "No saved key.", code: "no_key", details: { a: 1 } });
+    { const { untrustedContent, ...rest } = res.structuredContent; assert.ok(untrustedContent); assert.deepEqual(rest, { ok: false, error: "No saved key.", code: "no_key", details: { a: 1 } }); }
     const logged = await next();
     assert.deepEqual([logged.op, logged.params], ["meta.log", { tool: "roxtra_test_throw", result: "error", code: "no_key", ms: logged.params.ms }], "the node-side call is reported to the worker log");
   } finally { host.stdin.end(); host.kill(); }

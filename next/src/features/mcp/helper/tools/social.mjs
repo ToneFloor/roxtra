@@ -1,5 +1,5 @@
 // Area tools (scripts/mcp.mjs spreads these). DEFS: tool definitions (tools/shared.mjs live/local/needs).
-// UNTRUSTED: names of tools whose results carry user-written text. HELP: [group title, regex on tool names] for roxtra_help.
+// HELP: [group title, regex on tool names] for roxtra_help.
 // Part E: social, avatar, account and community. Worker side: src/background/mcpSocial.ts (ops social.*).
 import { spawn, execFileSync } from "node:child_process";
 import { BOOL, CURSOR, FILE, FORCE, ID, INT, PATH_ID, ROBUX, STR, STR0, TWO_STEP, action, live, needs, obj } from "./shared.mjs";
@@ -127,7 +127,5 @@ const groupModeration = needs({ ...live("roxtra_group_moderation", "social.group
   assign_role: ["userId", "roleId"], unassign_role: ["userId", "roleId"] });
 
 export const DEFS = [friends, messages, play, avatar, outfits, profile, groupSettings, groupModeration];
-// Every Part E result can carry text other users wrote: names, aliases, messages, chat, descriptions, forum posts.
-export const UNTRUSTED = DEFS.map((d) => d.tool.name);
 export const HELP = [["Social, avatar and account", /^roxtra_(friends|messages|play|avatar|outfits|profile)$/], ["Run and moderate a community", /^roxtra_group_(settings|moderation)$/]];
 export { playRun, roleRun };

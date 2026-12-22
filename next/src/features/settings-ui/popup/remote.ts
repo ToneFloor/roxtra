@@ -11,7 +11,7 @@ const DONE = "Disconnected. Waiting actions were denied, the shared report is de
 
 /** Stored by the worker, but storage is storage: only rows that look like one. */
 export function logRows(v: unknown): McpLogEntry[] {
-  return (Array.isArray(v) ? v : []).filter((e): e is McpLogEntry => !!e && typeof e === "object" && ["tool", "target", "result"].every((k) => typeof e[k] === "string") && !Number.isNaN(Date.parse(e.t))).slice(-100).reverse();
+  return (Array.isArray(v) ? v : []).filter((e): e is McpLogEntry => !!e && typeof e === "object" && ["tool", "target", "result"].every((k) => typeof e[k] === "string") && !Number.isNaN(Date.parse(e.t))).slice(-200).reverse();
 }
 
 export function remote(): HTMLElement {
@@ -25,7 +25,8 @@ export function remote(): HTMLElement {
   const show = (r: McpStatus, done = "") => {
     connected = r.ok && r.connected;
     act.set({ label: connected ? "Disconnect + revoke" : "Connect MCP", busy: false });
-    says.textContent = !r.ok ? r.error : done || (connected ? ON : OFF);
+    const who = r.ok && r.guests ? hides("roxtra") ? "somebody" : r.guests.join(", ") : "";
+    says.textContent = !r.ok ? r.error : (done || (connected ? ON : OFF)) + (who ? ` This account is shared with ${who}: they ${connected ? "can use it now" : "can use it again as soon as you connect"}. To end that, run guests.mjs remove on the server.` : "");
   };
   async function connect(): Promise<void> {
     if (!await chrome.permissions.request(PERM).catch(() => false)) return show({ ok: false, error: "Not connected: the browser permission was not given." });
