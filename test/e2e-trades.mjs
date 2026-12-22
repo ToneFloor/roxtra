@@ -176,7 +176,7 @@ try {
   const would = () => L().locator(".row[data-trade]").evaluateAll((els) => els.filter((e) => !e.closest("[data-rx-leaving]") && e.querySelector(".would")).map((e) => `${e.dataset.trade}:${e.querySelector(".would").textContent}`));
   const said = () => P.locator(".note").last().textContent();
   const q = P.getByRole("searchbox"), pop = page.locator(`.k-pp[aria-label="Filters"]${live}`);
-  const filters = async (run) => { await press(P.getByRole("button", { name: "Filters", exact: true })); await pop.waitFor(); await run(); await page.keyboard.press("Escape"); await goneNow(pop); };
+  const filters = async (run) => { await press(P.getByRole("button", { name: /^Filter( \(\d\))?$/ })); await pop.waitFor(); await run(); await page.keyboard.press("Escape"); await goneNow(pop); };
   const RESULT = /^Result/, RISK = /^Risk of what you receive/, filter = (label, option) => filters(() => choose(page, pop, label, option));
   const clear = async () => { await press(btn("Clear filters")); await goneNow(btn("Clear filters")); };
   const saveRules = async () => { await press(btn("Save rules")); await P.getByText(/^Saved\./).waitFor({ timeout: 8000 }); };
@@ -271,10 +271,10 @@ try {
   check("Outbound fetched lazily on first open", listCalls.length === 2 && listCalls[1].type === "Outbound");
   await goTab("Inbound", 3); await goTab("Outbound", 1);
   check("re-opening a tab does not refetch", listCalls.length === 2);
-  // risk filter on a tab that is not scored yet scores it by itself (user action = choosing the filter)
+  // the risk filter never asks by itself: Score does
   before = resaleCalls.length;
   check("Outbound not scored yet", await riskCount() === 0 && before === 3);
-  await filter(RISK, "Medium or higher");
+  await filters(async () => { await choose(page, pop, RISK, "Medium or higher"); await press(pop.getByRole("button", { name: /^Score the risk/ })); });
   const shown5 = await seen("5"), ob = await riskBox(5, "Medium Risk");
   check("risk filter scored Outbound on demand: trade 5 (price drop +0.30, RAP above the lowered stable price -0.15 = 0.15) is Medium and shown", resaleCalls.slice(before).join() === "8" && shown5 && /Medium Risk \(score 0\.15\)/.test(ob) && /Recent price drop detected \(-47% vs 30-day stable\)/.test(ob), `${resaleCalls.slice(before)} | ${await vis()} | ${ob}`);
   await clear();
@@ -639,7 +639,7 @@ try {
   await setSettings({ "trades.rules": false, "trades.live": false, "trades.filter": false, "trades.risk": false, "trades.pills": false, "trades.completedDate": false, "trades.recentItems": false });
   const resaleBefore = resaleCalls.length, thumbsBefore = thumbCalls; msgCalls = 0;
   await open(); await show(3);
-  check("extras off: no search/filter bar", await count(q) === 0 && await count(P.getByRole("button", { name: "Filters", exact: true })) === 0);
+  check("extras off: no search/filter bar", await count(q) === 0 && await count(P.getByRole("button", { name: /^Filter( \(\d\))?$/ })) === 0);
   await openRow(1);
   check("extras off: no risk box or risk badge", await count(P.locator("[data-risk]")) === 0 && await riskCount() === 0);
   check("extras off: the difference has no colour", (await rows()).every((r) => r.cls && !/\b(win|loss)\b/.test(r.cls)));

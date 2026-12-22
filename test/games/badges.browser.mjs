@@ -21,6 +21,7 @@ await checks(b, {
   async "a failed read dims nothing"() {
     const p = await show(gamePage(), { ...ROUTES, [DATES]: () => ({ status: 500 }) }); await p.waitForTimeout(1500);
     assert.equal(await p.locator(".rx-badge-unowned, .rx-badge-earned, .rx-badge-progress").count(), 0);
+    b.errors.splice(0, b.errors.length, ...b.errors.filter((e) => !/games\/badges ApiError: 500/.test(e))); // the refusal above
   },
   async "list and grid, with sort, dates and progress"() {
     for (const light of [true, false]) {

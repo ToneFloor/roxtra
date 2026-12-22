@@ -78,9 +78,10 @@ export const start: Start = async (ctx) => {
 
   // ── what is shown ──
   const friends = () => ctx.get("servers.friends") ? store.friends ?? [] : [];
-  /** Roblox's own order, or everything that is loaded until that order is there. */
+  /** Roblox's own order, or everything that is loaded until that order is there. The friends' servers alone are not a list. */
   const source = (): Srv[] => {
     const { Asc, Desc, Open } = store.lists;
+    if (!Asc && !Desc && !Open) return [];
     return p.sort === "fewest" && Asc ? [...Asc.servers] : p.sort === "most" && (Desc || Open) ? mergeServers(Desc?.servers ?? [], Open?.servers ?? []) : store.all;
   };
   const rules = () => filtersOf(p, ctx.get("servers.health"), friends());

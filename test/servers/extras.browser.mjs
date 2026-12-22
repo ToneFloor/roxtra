@@ -53,7 +53,7 @@ try {
     mode = "none"; await c.mouse.move(5, 700); await c.waitForTimeout(300); await c.hover("#two"); await c.waitForTimeout(400); await lock("two").click(); await soon(() => c.locator(".rx-pv").textContent(), (t) => /No private servers/.test(t));
     check("none: says so", /No private servers/.test(await c.locator(".rx-pv").textContent())); await c.keyboard.press("Escape"); await c.waitForTimeout(500);
     mode = "limit"; await c.mouse.move(5, 700); await c.waitForTimeout(300); await c.hover("#wide"); await c.waitForTimeout(400); await lock("wide").click(); await soon(() => c.locator(".rx-pv").textContent(), (t) => /Try again/.test(t));
-    check("a limit is a limit, not an empty list", /Roblox limits/.test(await c.locator(".rx-pv").textContent())); await c.keyboard.press("Escape"); mode = "ok"; await c.waitForTimeout(500);
+    check("a limit is a limit, not an empty list", /Roblox asks us to wait/.test(await c.locator(".rx-pv").textContent())); await c.keyboard.press("Escape"); mode = "ok"; await c.waitForTimeout(500);
   });
   await part("tile neighbours", async () => {
     const all = Object.fromEntries(["Playlist", "Hide", "Random", "Info", "Servers"].map((k) => [`discover.tile${k}`, true]));

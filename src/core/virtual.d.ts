@@ -1,6 +1,6 @@
 // Tables written by build/tables.mjs from the area folders. Never edited by hand, never committed.
 declare module "rx:settings" {
-  /** The switches that are on by default, packed: "peek:enabled,outfits games:badges". A switch in neither list is off by default. */
+  /** The codes (settings/code.ts) of the switches that are on by default: "0a1 zk9". A switch in neither list is off by default. */
   export const ON: string;
   export const VALUES: Readonly<Record<string, string | number>>;
 }
@@ -9,7 +9,7 @@ declare module "rx:limits" {
   export const RANGES: Readonly<Record<string, readonly [number, number]>>;
   export const COLORS: readonly string[];
   export const ACCOUNT: readonly string[];
-  /** Packed like ON. */
+  /** Every switch, packed: "peek:enabled,outfits games:badges". */
   export const SWITCHES: string;
   export const RISK: Readonly<Record<string, "acts-on-account" | "background" | "launches">>;
   export const SAFETY: Readonly<Record<string, "keep-on" | "keep-low">>;

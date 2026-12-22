@@ -14,7 +14,7 @@ const CSS = `[data-rx-pin]{position:relative}
 .catalog-search-options-filters:has(>.rx-filters){flex-wrap:wrap}.catalog-search-options-filters>.rx-filters{align-self:stretch}
 .rx-filter.rx-filter{display:inline-flex;align-items:center;gap:6px;min-height:32px;height:auto;margin:0;padding:0 12px;border:0;border-radius:var(--rx-r2);background:var(--color-action-standard-background,var(--rx-hover));color:var(--rx-text-strong);font:600 14px/20px var(--rx-font);white-space:nowrap;cursor:pointer;transition:opacity var(--rx-dur-1) var(--rx-ease),scale var(--rx-dur-1) var(--rx-ease)}
 .rx-filter:hover{opacity:.85}.rx-filter:active{scale:.97}.rx-filter:focus-visible{outline:2px solid var(--rx-focus);outline-offset:2px}
-.rx-filter[aria-pressed=true]{background:var(--rx-emph);color:var(--rx-accent-on,var(--rx-surface-0))}
+.rx-filter[aria-pressed=true]{background:var(--rx-accent,var(--rx-text-strong));color:var(--rx-accent-on,var(--rx-surface-0))}
 .rx-filter>span{color:inherit;opacity:.7;font-variant-numeric:tabular-nums}`;
 export const styles = (): void => pageCss(CSS);
 
