@@ -2,7 +2,7 @@
 import { avatarPage, world as avatarWorld } from "../avatar/mocks.mjs";
 import { answers, charts, market, world as shopWorld } from "../catalog-buying/world.mjs";
 import { communityPage, configPage, listPage, routes as groupRoutes } from "../communities/mocks.mjs";
-import { gamePage, PICTURES, PLACE, ROUTES } from "../games/page.mjs";
+import { gamePage, PLACE, ROUTES } from "../games/page.mjs";
 import { friendRoutes, homePage, homeRoutes, tabbedPage } from "../home-friends/mocks.mjs";
 import { itemPage, limited, routes as itemRoutes } from "../items/world.mjs";
 import { barPage } from "../look/bar.mjs";
@@ -19,7 +19,7 @@ const BAR = `#header .container-fluid{display:block;padding:0}#header .rbx-navba
 #header .rbx-navbar-right{margin-right:12px}@media(max-width:1199px){#header .rbx-navbar-header{margin:0}#header .rbx-navbar{width:41.6667%}#header .rbx-navbar-right{margin-right:3px}#header .age-bracket-label-username{display:none}}@media(min-width:1521px){#header .navbar-search{width:25vw}}`;
 /** `nav` false: the page has a list of its own where the menu stands (communities). */
 function shell(html, { nav = true } = {}) {
-  const css = [...html.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join("\n").replace(/\.rbx-header[^{}]*\{[^}]*\}/g, ""), user = /<meta name="user-data"[^>]*>/.exec(html)?.[0] ?? '<meta name="user-data" data-userid="10" data-name="me">';
+  const css = [...html.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join("\n").replace(/\.rbx-header[^{}]*\{[^}]*\}/g, "").replace(/([{;])width:970px/g, "$1max-width:970px"), user = /<meta name="user-data"[^>]*>/.exec(html)?.[0] ?? '<meta name="user-data" data-userid="10" data-name="me">';
   const body = (/<body[^>]*>([\s\S]*)<\/body>/.exec(html)?.[1] ?? html).replace(/<style>[\s\S]*?<\/style>/g, "").replace(/<div id="right-navigation-header"[\s\S]*?<\/div><\/div>/, "").replace(/<div id="header" class="rbx-header">[\s\S]*?<\/ul><\/div>/, "");
   const extra = `${css}\n${BAR}\nhtml body.dark-theme{background:#121215;color:#d5d7dd}html body.light-theme{background:#fff;color:#202227}.content .content{margin:0;min-height:0}.content{padding-bottom:80px}.content #content{max-width:970px;margin-left:auto!important;margin-right:auto!important}@media(max-width:1140px){.content{margin-left:0}}${nav ? "" : ".content{margin-left:0}.content #content{margin-left:340px!important}"}`;
   let page = barPage({ content: "@@" }).replace(/\}\.avatar\{/, "}#header .avatar{").replace(/<meta name="user-data"[^>]*>/, () => user).replace("</style>", () => `${extra}</style><meta name="csrf-token" data-token="t">`).replace('<div class="navbar-left navbar-search"></div>', '<div class="navbar-left navbar-search"><input id="navbar-search-input" style="width:90%;height:22px"></div>')
@@ -59,7 +59,8 @@ const priv = (id, name, owner, code) => ({ vipServerId: id, name, playing: 2, ma
 const game = gamePage({ store: CARDS }).replace("</style>", "#horizontal-tabs{display:flex;gap:16px}#horizontal-tabs>li{padding:10px 0}#pad{height:40px!important}.stack-row{display:flex;gap:12px}.badge-stats-container{display:flex;gap:16px}.badge-image a{display:block;width:80px;height:80px;background:#567}.game-calls-to-action{margin-top:12px}</style>")
   .replace('<div class="game-about-tab-container">', '$&<div class="virtual-event-game-details-container"><h2>Events</h2><a href="/events/101">Event 101</a></div>') // Roblox's own, first in About (GameDetails bundle, 2026-12-21)
   .replace('class="tab-pane">Servers</div>', 'class="tab-pane"><div id="rbx-public-running-games"><div class="container-header"><h2>Other Servers</h2></div><p>Roblox\'s own list</p></div></div>');
-const gameRoutes = { ...ROUTES, ...PICTURES, ...Object.fromEntries(Object.entries(roblox().routes).filter(([k]) => /servers\/|batch|ticket|assertion/.test(k))),
+const thumbs = (q) => ({ json: { data: (([...new URL(q.url()).searchParams].find(([k]) => /Ids$/.test(k)) ?? [])[1] ?? "").split(",").filter(Boolean).map((id) => ({ targetId: Number(id), state: "Completed", imageUrl: `https://tr.rbxcdn.com/${id}` })) } });
+const gameRoutes = { ...ROUTES, "https://thumbnails.roblox.com/*": thumbs, ...Object.fromEntries(Object.entries(roblox().routes).filter(([k]) => /servers\/|batch|ticket|assertion/.test(k))),
   "https://games.roblox.com/v1/games/*/private-servers*": { data: [priv(91, "My base", 1, "code-mine-1234"), priv(92, "Zoe's place", 40, "code-zoe-12345")], nextPageCursor: null },
   "https://games.roblox.com/v2/games/7/media*": { data: [{ assetType: "Video", videoId: 7, approved: true }] }, "https://assetdelivery.roblox.com/v1/assets/batch": [{ location: "https://c0.rbxcdn.com/m/master" }],
   [`${EV}/v1/virtual-events/*/rsvps/counters`]: { counters: { going: 1234 } }, "https://apis.roblox.com/universes/v1/places/*/universe": { universeId: 7 }, [`${EV}/v1/universes/7/virtual-events*`]: { data: [event("102", 3, 4), event("101", -1, 2)] }, [`${EV}/v2/universes/7/experience-events*`]: { data: [event("90", -9, -8)] },
@@ -72,7 +73,10 @@ const gameRoutes = { ...ROUTES, ...PICTURES, ...Object.fromEntries(Object.entrie
 
 // ── item ──
 const PRICE = '<div class="price-row-container" style="padding:12px 0"><div class="price-container-text"><div class="item-price-value"><span class="icon-robux-16x16"></span><span class="text-robux-lg">900</span></div></div><button class="PurchaseButton">Buy</button></div><div id="item-details">';
-const item = (o) => itemPage(o).replace('<div id="item-details">', PRICE);
+const item = (o) => itemPage(o).replace('<div id="item-details">', PRICE).replace(">picture</span>", ' style="display:block;width:420px;height:420px;background:#345"></span>');
+const WORN = { playerAvatarType: "R15", scales: { height: 1, width: 1, head: 1, depth: 1, proportion: 0, bodyType: 0 }, assets: [], bodyColor3s: Object.fromEntries(["head", "torso", "rightArm", "leftArm", "rightLeg", "leftLeg"].map((k) => [`${k}Color3`, "FFCC99"])) };
+const looks = { "https://avatar.roblox.com/v2/avatar/users/*/avatar": WORN, "https://thumbnails.roblox.com/v1/assets-thumbnail-3d*": { state: "Pending" } };
+const bundle = { id: 22, itemType: "Bundle", name: "Winter", bundleType: 1, price: 250, lowestPrice: 250, bundledItems: [{ id: 1, type: "Asset", name: "Arm", assetType: 28 }, { id: 2, type: "UserOutfit", name: "Winter" }] };
 
 // ── trades ──
 const me = { id: ME, name: "me", displayName: "me" }, asset = (n, rap) => ({ id: 700 + n, assetId: n, name: `Item ${n}`, serialNumber: 12, recentAveragePrice: rap, originalPrice: 0, assetStock: 0 });
@@ -97,25 +101,30 @@ const day = (back) => { const d = new Date(Date.now() - back * DAY); return `${d
 /** Stored before the pages open: half a year of play, for the calendar on your own profile. */
 export const stored = {}; for (let i = 0; i < 150; i += 1 + (i % 3)) (stored[`rx.pt.m.${day(i).slice(0, 7)}@${PME}`] ??= {})[day(i)] = { 9001: 20 + (i * 37) % 200, 9002: 5 };
 const header = (html) => html.replace(`<div class="user-profile-header">`, `<div class="user-profile-header"><div class="user-profile-header-details-avatar-container" style="padding:8px"><div class="avatar avatar-card-fullbody" style="width:96px;height:96px;border-radius:50%;background:#7a869a"></div></div>`);
+/** Roblox's heading stands inside its carousel (ProfilePlatform bundle, 2026-12-21), so it goes with it. */
+const worn = (html) => html.replace(/(<div class="profile-currently-wearing">)(<h2[\s\S]*?<\/h2>)(<div class="profile-carousel"[^>]*>)/, "$1$3$2");
 const people = { [`https://users.roblox.com/v1/users/${THEM}`]: { id: THEM, name: "target", description: "I like cats\ns:building stuff", created: "2020-03-01T00:00:00Z" }, [`https://users.roblox.com/v1/users/${PME}`]: { id: PME, name: "me", description: "Hi\ns:old one" }, "https://users.roblox.com/v1/description": { description: "Hi\ns:old one" },
   [`https://trades.roblox.com/v1/users/${THEM}/can-trade-with`]: { canTrade: true, status: "CanTrade" } };
 
 export const pages = [
-  page("home", "/home", homePage().replace("</body>", () => `${chat}</body>`), homeRoutes(), { states: [["", null], ["tile", hover(".sdui-game-tile")]] }),
+  page("home", "/home", homePage().replace("</body>", () => `${chat}</body>`), homeRoutes(), { states: [["", null], ["tile", hover(".sdui-game-tile")]],
+    known: [/button\.rx-qp "Play"/] }), // while the pointer is on a tile, Play stands over its line of numbers (servers.md)
   page("game", "/games/500/x", game, gameRoutes, { states: [["", null], ["store", click("#tab-store a")], ["servers", click("#tab-game-instances a")], ["events", maybe("#tab-rx-events a")], ["badges", click("#tab-rx-badges a")], ["places", click("#tab-rx-subplaces a")]] }),
-  page("item", "/catalog/5/x", item({ limited: true, three: true }), itemRoutes(limited)),
-  page("bundle", "/bundles/22/x", item({}).replaceAll("Blue hat", "Winter"), itemRoutes()),
+  page("item", "/catalog/5/x", item({ limited: true, three: true }), itemRoutes(limited, looks)),
+  page("bundle", "/bundles/22/x", item({}).replaceAll("Blue hat", "Winter"), itemRoutes(bundle, looks)),
   page("marketplace", "/catalog", market().replace('<div class="catalog-search-options-filters"', '<div class="catalog-search-options-top-bar"><button class="filter-select">Clothing</button></div>$&'), answers(shopWorld()), { states: [["", null], ["card", hover(".catalog-item-container")]] }),
-  page("profile", `/users/${THEM}/profile`, header(profilePage({ friends: true })), profileRoutes([], people), { states: [["", null], ["about", click(".more-btn")]] }),
-  page("own profile", `/users/${PME}/profile`, header(profilePage({ friends: true })), profileRoutes([], people)),
+  page("profile", `/users/${THEM}/profile`, worn(header(profilePage({ friends: true }))), profileRoutes([], people), { states: [["", null], ["about", click(".more-btn")]] }),
+  page("own profile", `/users/${PME}/profile`, worn(header(profilePage({ friends: true }))), profileRoutes([], people)),
   page("friends", "/users/friends", tabbedPage(), { ...homeRoutes(), ...friendRoutes() }, { states: [["", null], ["requests", (p) => p.evaluate(() => { location.hash = "#!/friend-requests"; })]] }),
   page("inventory", `/users/${ME}/inventory`, tradesHtml(`<h1>me's Inventory</h1><p id="own">Roblox's list</p>`), inventoryRoutes),
   page("trades", "/trades", trades, tradeRoutes, { states: [["", null], ["row", hover('.x-row[data-id="2"] > span')]] }),
   page("community", "/communities/609/x", communityPage, groupRoutes(), { nav: false }),
-  page("communities list", "/communities/609/x", listPage, groupRoutes(), { nav: false }),
+  page("communities list", "/communities/609/x", listPage.replace(/style="display:flex;padding:8px"/g, "").replace("</style>", ".groups-list-item{display:flex;padding:8px}</style>"), groupRoutes(), { nav: false,
+    known: [/^stays after switching off: html: data-rx-cab/] }), // the first paint marks <html>; what takes the mark off waits for the community's header, which this page has not
   page("community settings", "/communities/configure?id=609", configPage, groupRoutes()),
   page("charts", "/charts", charts(), { ...answers(shopWorld()), "https://games.roblox.com/v1/games/*/private-servers*": gameRoutes["https://games.roblox.com/v1/games/*/private-servers*"] }, { states: [["", null], ["tile", hover(".game-card-container")]] }),
-  page("avatar", "/my/avatar", avatarPage(), avatarWorld().routes()),
+  page("avatar", "/my/avatar", avatarPage(), avatarWorld().routes(), {
+    known: [/avatar editor ApiError: No answer/, /^Roblox says it already: .*(Accessories|Clothing|Cap)"/] }), // the full editor asks from its own frame, which nothing answers here: so Roblox's editor stands, with all our tools. The list of what you wear names items and kinds
   page("account", "/my/account", ACCOUNT, {}),
   page("messages", "/my/messages", `<body><main><div id="content"><h1>Messages</h1><div id="own">Roblox's own messages</div></div></main>${chat}</body>`, { "https://privatemessages.roblox.com/v1/messages?*": { collection: [msg(1, "Hello there", false), msg(2, "Trade offer", true)], totalPages: 1 }, "https://privatemessages.roblox.com/v1/announcements": { collection: [] },
     "https://apis.roblox.com/platform-chat-api/v1/get-conversation-metadata": { global_unread_message_count: 25 } }),

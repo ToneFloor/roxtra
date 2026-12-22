@@ -49,7 +49,7 @@ async function part(list) {
       p = await b.page(address, html, routes); await p.evaluate(audit);
       await setup?.(p); await p.evaluate(() => rxAll.quiet(900));
       for (const [state, go] of states) {
-                if (go) { await go(p); await p.evaluate(() => rxAll.quiet(700)); }
+        if (go) { await go(p); await p.evaluate(() => rxAll.quiet(700)); }
         for (const mode of ["dark", "light"]) {
           await p.evaluate((m) => { document.body.classList.remove("dark-theme", "light-theme"); document.body.classList.add(`${m}-theme`); }, mode);
           for (const width of mode === "dark" ? SIZES : [...SIZES].reverse()) {

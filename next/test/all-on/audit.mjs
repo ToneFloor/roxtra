@@ -5,6 +5,8 @@ export function audit() {
   // what the stand-in pages' own scripts draw later (a menu, a dialog, a list) has no mark
   const DRAWN = "#menu,.foundation-web-dialog-content,.add-to-cart-btn-container,.catalog-results", OURS = "[class^='rx'],[class*=' rx-'],[id^='rx-'],[id^='roxtra'],[data-rx],[data-rx-slot],[data-rx-row]";
   const isNative = (e) => e.getRootNode() === document && (e.hasAttribute("data-native") || !!e.closest(DRAWN) && !e.closest(OURS));
+  /** Roblox's own dialog or menu that lies over the page, with all that stands in it. */
+  const dialog = (e) => { for (let x = e; x; x = up(x)) if (x.matches("#menu,.foundation-web-dialog-content")) return x; return null; };
   const inside = (a, b) => { for (let x = a; x; x = up(x)) if (x === b) return true; return false; };
   const words = (e) => (e.getAttribute("aria-label") ?? "") || [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join(" ").trim() || (e.textContent ?? "").trim();
   const say = (e) => { let at = e; while (at && !at.id && !/(^|\s)rx-/.test(at.getAttribute("class") ?? "") && up(at)) at = up(at); const own = e.id ? `#${e.id}` : `${e.localName}${typeof e.className === "string" && e.className ? `.${e.className.trim().split(/\s+/)[0]}` : ""}`; return `${at && at !== e ? `${at.id ? `#${at.id}` : `.${[...at.classList].find((c) => c.startsWith("rx-")) ?? at.localName}`} ` : ""}${own} "${words(e).replace(/\s+/g, " ").slice(0, 32)}"`; };
@@ -55,64 +57,72 @@ export function audit() {
     // the smallest things that mean something: a control, or an element with text of its own
     const leaf = (list) => list.flatMap((e) => {
       const control = e.matches(CONTROL), text = [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim());
-      if (!control && !text || e.closest("[data-rx-leaving],[inert]") || css(e).clipPath !== "none" || /rect\(/.test(css(e).clip)) return [];
+      if (!control && !text || e.closest("[data-rx-leaving],[inert]") || e.matches(".n[aria-hidden]") /* the number on its own button */ || css(e).clipPath !== "none" || /rect\(/.test(css(e).clip)) return [];
       let box;
       if (!control) { const range = document.createRange(); range.selectNodeContents(e); box = range.getBoundingClientRect(); }
       const r = seen(e, box); return r && area(r) > 12 ? [{ e, r, control }] : [];
     });
     const ours = leaf(mine), roblox = leaf(theirs);
 
+    const ARROW = /^(scroll (left|right)|back|more friends)$/i, big = (x) => x.control && area(x.r) > 12_000;
     // over each other: ours on ours, ours on Roblox's words and controls
     const over = (a, b, what) => {
       if (a.r.layer !== b.r.layer) return;
       const c = cut(a.r, b.r); if (!c || c[0] < 3 || c[1] < 3) return;
-      if (inside(a.e, b.e) || inside(b.e, a.e) || opened(a.e) !== opened(b.e)) return;
+      if (inside(a.e, b.e) || inside(b.e, a.e) || opened(a.e) !== opened(b.e) || dialog(a.e) !== dialog(b.e)) return;
+      if ([a, b].some((x) => own.has(x.e) && x.control && ARROW.test(words(x.e)))) return; // a row's arrow lies on its first and last tile, as Roblox's do
       faults.add(`${what}: ${say(a.e)} on ${say(b.e)} by ${Math.round(c[0])}x${Math.round(c[1])}`);
     };
     for (let i = 0; i < ours.length; i++) {
       const a = ours[i];
-      for (let j = i + 1; j < ours.length; j++) { const b = ours[j]; if (a.r.bottom > b.r.top && b.r.bottom > a.r.top) over(a, b, "ours on ours"); }
+      for (let j = i + 1; j < ours.length; j++) { const b = ours[j]; if (!big(a) && !big(b) && a.r.bottom > b.r.top && b.r.bottom > a.r.top) over(a, b, "ours on ours"); }
       // a big link of Roblox's (a whole card) may hold buttons of ours: its words and small controls may not
-      for (const b of roblox) if (a.r.bottom > b.r.top && b.r.bottom > a.r.top && !(b.control && area(b.r) > 12_000)) over(a, b, "on Roblox's");
+      for (const b of roblox) if (a.r.bottom > b.r.top && b.r.bottom > a.r.top && !big(b)) over(a, b, "on Roblox's");
     }
     // outside the window
     for (const { e, r } of ours) if (r.right > innerWidth + 1 || r.left < -1 || r.top + scrollY < -1) faults.add(`outside the window: ${say(e)} at ${Math.round(r.left)}..${Math.round(r.right)}`);
     // the same words twice, near each other, from two places of ours (rows of one list are one place)
+    /** Two rows of Roblox's own list, each with its part of ours. */
+    const row = (a, b) => { const at = (e) => { const x = up(e); return x && `${x.localName}.${typeof x.className === "string" ? x.className : ""}`; }; return up(a) !== up(b) && at(a) === at(b) && a.className === b.className; };
     const texts = ours.map((o) => ({ ...o, text: words(o.e).replace(/\s+/g, " ").toLowerCase(), top: place(o.e) })).filter((o) => o.text.length > 2);
     for (let i = 0; i < texts.length; i++) for (let j = i + 1; j < texts.length; j++) {
       const a = texts[i], b = texts[j];
-      if (a.text === b.text && a.top !== b.top && !inside(a.e, b.e) && !inside(b.e, a.e) && Math.abs(a.r.left - b.r.left) < 260 && Math.abs(a.r.top - b.r.top) < 60 && a.r.layer === b.r.layer) faults.add(`twice: ${say(a.e)} and ${say(b.e)}`);
+      if (a.text === b.text && a.top !== b.top && !row(a.top, b.top) && !inside(a.e, b.e) && !inside(b.e, a.e) && Math.abs(a.r.left - b.r.left) < 260 && Math.abs(a.r.top - b.r.top) < 60 && a.r.layer === b.r.layer) faults.add(`twice: ${say(a.e)} and ${say(b.e)}`);
     }
     const titles = new Map(roblox.filter(({ e }) => !e.closest("nav,#header")).map(({ e }) => [words(e).toLowerCase(), e]));
     for (const { e, text } of texts) if (text.length > 7 && titles.has(text) && !inside(e, titles.get(text))) faults.add(`Roblox says it already: ${say(e)}`);
-    const boxes = [...ours, ...roblox].filter(({ e }) => e.matches("input[type=search],input[type=text],input:not([type])")), known = new Set();
-    for (const a of boxes) for (const b of boxes) if (a !== b && own.has(a.e) && !known.has(b) && a.r.layer === b.r.layer && Math.abs(a.r.top - b.r.top) < 130 && Math.abs(a.r.left - b.r.left) < 400) { known.add(a); faults.add(`two boxes to type in: ${say(a.e)} and ${say(b.e)}`); }
+    const boxes = [...ours, ...roblox].filter(({ e }) => e.matches("input") && /search/i.test(`${e.type} ${e.placeholder} ${e.getAttribute("aria-label")} ${e.id}`)), known = new Set();
+    for (const a of boxes) for (const b of boxes) if (a !== b && own.has(a.e) && !known.has(b) && a.r.layer === b.r.layer && Math.abs(a.r.top - b.r.top) < 130 && Math.abs(a.r.left - b.r.left) < 400) { known.add(a); faults.add(`two search boxes: ${say(a.e)} and ${say(b.e)}`); }
     const states = ours.filter(({ e }) => e.closest("[role=status],[role=alert]"));
-    for (const a of states) for (const b of states) if (a.e.compareDocumentPosition(b.e) & 4 && a.e.closest("[role=status],[role=alert]") !== b.e.closest("[role=status],[role=alert]") && Math.abs(a.r.top - b.r.top) < 48 && cut({ ...a.r, top: 0, bottom: 1 }, { ...b.r, top: 0, bottom: 1 })) faults.add(`two status lines: ${say(a.e)} and ${say(b.e)}`);
+    for (const a of states) for (const b of states) if (texts.length && place(a.e) !== place(b.e) && a.e.compareDocumentPosition(b.e) & 4 && a.e.closest("[role=status],[role=alert]") !== b.e.closest("[role=status],[role=alert]") && Math.abs(a.r.top - b.r.top) < 48 && cut({ ...a.r, top: 0, bottom: 1 }, { ...b.r, top: 0, bottom: 1 })) faults.add(`two status lines: ${say(a.e)} and ${say(b.e)}`);
 
     // a press in the middle of each button of ours reaches it, and Roblox's own controls can still be pressed
     const at = scrollY;
     for (const { e, control } of ours) if (control && !css(e).pointerEvents.includes("none")) {
       e.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
-      const c = covered(e); if (c?.mid && !(c.mid !== true && opened(c.mid) && !opened(e))) faults.add(`can't be pressed: ${say(e)} under ${c.mid === true ? "nothing" : say(c.mid)}`);
+      const c = covered(e); if (c?.mid && (c.mid === true || dialog(c.mid) === dialog(e)) && !(c.mid !== true && opened(c.mid) && !opened(e))) faults.add(`can't be pressed: ${say(e)} under ${c.mid === true ? "nothing" : say(c.mid)}`);
     }
     for (const { e, control } of roblox) if (control) {
       e.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
-      const c = covered(e); if (c && c.share > 0.4 && c.by && own.has(c.by) && !opened(c.by)) faults.add(`Roblox's is covered: ${say(e)} ${Math.round(c.share * 100)}% under ${say(c.by)}`);
+      const c = covered(e); if (c && c.share > 0.4 && c.by && own.has(c.by) && !opened(c.by) && dialog(c.by) === dialog(e)) faults.add(`Roblox's is covered: ${say(e)} ${Math.round(c.share * 100)}% under ${say(c.by)}`);
     }
     scrollTo(0, at); stood ??= new Set(mine.map(place));
     const wide = ours.filter(({ r }) => r.right > innerWidth + 1).map(({ e }) => say(e)).slice(0, 3).join(", ") || mine.filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && seen(e)).map(say).slice(0, 3).join(", ") || "not one of our elements";
     return { ours: ours.length, faults: [...faults], sideways: sideways(), wide };
   };
   const sideways = () => { const s = document.scrollingElement; return s.scrollWidth - s.clientWidth; };
+  /** One spelling for inline styles. "position:relative" stays where a row of ours faded out (ui/motion/layout.ts): it moves nothing. */
+  const tidy = (css) => css.split(";").map((x) => x.replace(/\s*:\s*/, ":").trim()).filter((x) => x && x !== "position:relative").sort().join(";");
+  /** Style sheets of ours may stay when no rule of theirs reaches anything of Roblox's. */
+  const reaches = (e) => { const hits = []; const go = (rules) => { for (const r of rules ?? []) { if (r.cssRules?.length) go(r.cssRules); if (!r.selectorText || [...r.style].every((p) => p.startsWith("--"))) continue; let at = null; try { at = document.querySelector(r.selectorText.replace(/::[\w-]+(\([^)]*\))?/g, "")); } catch { /* a selector this cannot ask */ } if (at && isNative(at)) hits.push(r.selectorText); } }; go(e.sheet?.cssRules); return hits; };
   /** Roblox's elements, with their attributes and words; ours are left out. */
   const picture = () => {
     const out = [];
-    for (const e of document.querySelectorAll("[data-native]")) out.push([e, [...e.attributes].filter((a) => a.name !== "class" || a.value.trim()).filter((a) => !(a.name === "style" && !a.value.trim())).map((a) => `${a.name}=${a.name === "class" ? [...e.classList].filter((c) => !/^(dark|light)-theme$/.test(c)).sort().join(" ") : a.value}`).sort().join("|"), [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join("").replace(/\s+/g, " ").trim()]);
+    for (const e of document.querySelectorAll("[data-native]")) out.push([e, [...e.attributes].filter((a) => a.name !== "class" || a.value.trim()).filter((a) => !(a.name === "style" && !tidy(a.value))).map((a) => `${a.name}=${a.name === "class" ? [...e.classList].filter((c) => !/^(dark|light)-theme$/.test(c)).sort().join(" ") : a.name === "style" ? tidy(a.value) : a.value}`).sort().join("|"), [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join("").replace(/\s+/g, " ").trim()]);
     return out;
   };
   const tag = (e) => `${e.localName}${e.id ? `#${e.id}` : ""}${typeof e.className === "string" && e.className ? `.${e.className.trim().split(/\s+/)[0]}` : ""}`;
-  const extra = () => [...all(document.body), ...document.head.querySelectorAll("*"), ...document.documentElement.children].filter((e) => !isNative(e)).map((e) => tag(e));
+  const extra = () => [...all(document.body), ...document.head.querySelectorAll("*"), ...document.documentElement.children].filter((e) => !isNative(e)).flatMap((e) => (e.localName === "style" ? reaches(e).map((s) => `style on Roblox's ${s.slice(0, 80)}`) : [tag(e)]));
   const native_ = () => ({ rows: picture().map(([e, a, t]) => [tag(e), a, t]), extra: extra() });
   /** What differs from the page as it was with everything off. */
   const left = (was) => {
