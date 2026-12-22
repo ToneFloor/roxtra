@@ -1,0 +1,7 @@
+ONLY=browser
+all-on
+profile/profile
+profile/own
+profile/plus
+trades-money/trades
+settings-ui/pages

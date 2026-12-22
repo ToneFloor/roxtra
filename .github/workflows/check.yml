@@ -1,0 +1,38 @@
+# Throwaway: exists only on check/* branches, pushed by the owner's helpers and deleted after the run. No secrets, no Roblox account.
+name: check
+on: { push: { branches: ["check/**"] } }
+permissions: { contents: read }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - name: Checks
+        shell: bash
+        run: |
+          set +e +o pipefail; mkdir -p out; S=out/summary.txt; bad=0; touch start
+          only=$(sed -n 's/^ONLY=//p' .github/check-list); list=$(grep -v '^ONLY=' .github/check-list | grep . || true)
+          if [ -n "$list" ]; then npx playwright install --with-deps chromium > out/install.log 2>&1 || { tail -5 out/install.log; exit 1; }; fi
+          if [ "$only" != browser ]; then
+            (npx tsc -p next > out/types.log 2>&1; echo $? > t.x) & (node next/build.mjs --sizes > out/build.log 2>&1; echo $? > b.x) & wait
+            node --test --test-concurrency=4 $(git ls-files next/test | grep '\.test\.mjs$') > out/unit.log 2>&1; echo $? > u.x
+            echo "types exit $(cat t.x) ($(grep -c 'error TS' out/types.log) errors)   release build exit $(cat b.x)   unit exit $(cat u.x) $(grep -E '^(# |ℹ )(pass|fail) ' out/unit.log | tr '\n' ' ')" | tee -a $S
+            grep 'error TS' out/types.log | head -20 | tee -a $S; [ "$(cat b.x)" = 0 ] || tail -8 out/build.log | tee -a $S
+            grep -E '^\s*(not ok|✖)' out/unit.log | sort -u | head -40 | tee -a $S
+            [ "$(cat t.x)$(cat b.x)$(cat u.x)" = 000 ] || bad=1
+          fi
+          if [ -n "$list" ]; then
+            node next/build.mjs chrome --test > out/testbuild.log 2>&1 || { tail -20 out/testbuild.log | tee -a $S; exit 1; }
+            one() { l=out/$(echo "$1" | tr / -).log; RX_OUT=dist-next-test timeout 420 node "next/test/$1.browser.mjs" > "$l" 2>&1; x=$?; echo "browser $1 exit $x"; [ $x = 0 ] || { grep -iE 'fail|error|✖|not ok' "$l" | head -15; echo ...; tail -6 "$l"; }; return $x; }
+            export -f one; echo "$list" | xargs -P 2 -I{} bash -c 'one {} > "out/r-$(echo {} | tr / -).txt" 2>&1' || bad=1
+            cat out/r-*.txt | tee -a $S; rm -f out/r-*.txt
+            i=0; find . -name '*.png' -newer start -not -path './node_modules/*' -not -path './dist*' -not -path './out/*' | while read -r f; do i=$((i+1)); cp "$f" "out/$(basename "$(dirname "$f")")-$(basename "$f")"; done
+          fi
+          exit $bad
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: logs, path: out, retention-days: 1, if-no-files-found: ignore }
