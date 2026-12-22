@@ -1,4 +1,5 @@
 // One way to write dates, numbers, Robux and CSV. Dates follow the "Date format" setting (ui.dateFormat).
+import { grouped } from "./whole";
 import { setting } from "./index";
 
 const two = (n: number) => String(n).padStart(2, "0");
@@ -27,7 +28,7 @@ export function dateTime(when: number | string | Date | null | undefined, format
   return day && `${day}, ${at(when)!.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" })}`;
 }
 /** 1234567 to "1,234,567". A number we don't have is "?", never 0. */
-export const number = (n: number | null | undefined): string => typeof n === "number" && Number.isFinite(n) ? n.toLocaleString("en-US") : "?";
+export const number = (n: number | null | undefined): string => typeof n === "number" && Number.isFinite(n) ? grouped(n) : "?";
 export const robux = (n: number | null | undefined): string => `R$ ${number(n)}`;
 /** 1234567 to "1.2M". Rounds down, so 999,999 is never "1M". */
 export function short(n: number | null | undefined): string {

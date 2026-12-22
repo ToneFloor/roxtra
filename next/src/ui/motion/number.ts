@@ -1,3 +1,4 @@
+import { grouped } from "../../core/whole";
 import type { RollingNumber } from "../api";
 import { EASE, h, isStill as still, MS, run, use } from "../index";
 
@@ -8,7 +9,7 @@ const CSS = `
 .k-roll i[data-out]{position:absolute;inset:0 auto auto 0}`;
 
 /** Only the digits that change roll: up when the number grows, down when it shrinks. Screen readers get the plain number. */
-export const rollingNumber: RollingNumber = (value, format = (v) => v.toLocaleString("en-US")) => {
+export const rollingNumber: RollingNumber = (value, format = grouped) => {
   use(CSS);
   const cells = h("span", { class: "k-roll", "aria-hidden": "true" }), plain = h("span", { class: "sr" }, format(value));
   const el = h("span", null, plain, cells);
