@@ -6,7 +6,7 @@ export const feature: Feature = { on: { all: ["layout.editor", "home.customizeBu
 
 // A plain button in the page: the kit would cost 65 KB for one button at page start. Same tokens, same sizes, same feedback.
 const CSS = `
-#HomeContainer div:has(>h1+#rx-hl-btn){display:flex;align-items:center;gap:4px;&>h1{min-width:0}&::before,&::after{content:none}}
+[data-rx-hl]{display:flex;align-items:center;gap:4px;&>h1{min-width:0}&::before,&::after{content:none}}
 #rx-hl-bar{margin:0 0 8px -12px}
 #rx-hl-btn{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:var(--rx-r2,8px);cursor:pointer;white-space:nowrap;
 font:600 13px/1 var(--rx-font,inherit);color:var(--rx-text-muted,inherit);transition:background-color .12s,color .12s,scale .12s}
@@ -25,6 +25,7 @@ export const start: Start = (ctx) => {
   // only when the heading is alone in its row and outside the sections: nothing of Roblox's is rearranged
   const title = document.querySelector("#HomeContainer h1"), row = title?.parentElement;
   if (title && row && row.children.length === 1 && !row.closest(".game-home-page-container")) {
-    ctx.place(button, { at: "#HomeContainer h1", where: "after" }); // the row's look hangs on the button, not on a mark: Roblox draws this row again
+    ctx.place(button, { at: "#HomeContainer h1", where: "after" });
+    ctx.each("#HomeContainer h1+#rx-hl-btn", (b) => { const at = b.parentElement; at?.setAttribute("data-rx-hl", ""); return () => at?.removeAttribute("data-rx-hl"); }); // again when Roblox draws this row again; no :has(), Home changes too often
   } else ctx.place(h("div", { id: "rx-hl-bar" }, button), { at: "#HomeContainer .game-home-page-container", where: "before" });
 };
