@@ -94,5 +94,6 @@
   {"id":"look.hero","default":false,"type":"toggle","group":"Appearance","parent":"look.style","parentValue":["stage","ember","black","daylight","block"]},
   {"id":"trades.check","default":true,"type":"toggle","group":"Trading","parent":"trades.native"},
   {"id":"profile.links","default":true,"type":"toggle","group":"Profiles"},
+  {"id":"profile.sectionTabs","default":true,"type":"toggle","group":"Profiles"},
   {"id":"limiteds.usd","default":"buy","type":"select","group":"Profiles","choices":["off","buy","devex"]}
 ]

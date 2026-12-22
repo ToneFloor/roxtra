@@ -9,18 +9,25 @@ export const PIXEL = "https://tr.rbxcdn.com/x.webp";
 const ago = (days) => new Date(Date.now() - days * DAY).toISOString();
 const H2 = "content-emphasis text-heading-small padding-none inline-block";
 const section = (cls, title) => `<div class="${cls}"><h2 class="${H2}">${title}</h2><div class="profile-carousel" style="height:150px;background:#223">${title} (Roblox)</div></div>`;
+/** Roblox's own markup of a carousel section (2026-12-22): the heading is inside, a link when there is a page with all of it. The carousel measures itself once, a moment after it is drawn. */
+const LISTS = { Favorites: ["profile-favorite-experiences", `/users/${THEM}/favorites#!/places`], Store: ["profile-store", "/catalog?CreatorName=target&CreatorType=User"], Games: ["profile-experiences"], Badges: ["profile-carousel", `/users/${THEM}/inventory/#!/badges`] };
+export const carousel = (title) => {
+  const [cls, href] = LISTS[title], head = `<h2 class="${H2}" style="display:inline-block;margin:0;font:700 20px/24px Arial">${title}</h2>`, inner = `<div style="display:flex;flex-direction:column;gap:14px;padding-bottom:24px">${href ? `<div style="height:28px"><a href="${href}" class="items-center inline-flex">${head}<span class="icon-chevron-heavy-right">&gt;</span></a></div>` : head}<div class="row" style="height:150px;background:#223">${title} (Roblox)</div></div>`;
+  return `<div class="${cls}">${cls === "profile-carousel" ? inner : `<div class="profile-carousel">${inner}</div>`}</div>`;
+};
+const MEASURE = `<script>new MutationObserver(() => setTimeout(() => { for (const r of document.querySelectorAll(".row:not([data-fit])")) r.dataset.fit = Math.floor(r.clientWidth / 164); }, 700)).observe(document, { childList: true, subtree: true });</script>`;
 const communities = `<div class="profile-communities"><h2 class="${H2}">Communities</h2><div style="display:flex;gap:12px">${[[700, "Builders"], [701, "Traders"], [702, "Said already", "<div>Guard</div>"]].map(([id, name, own = ""]) =>
   `<div id="collection-carousel-item" style="width:152px"><div class="base-tile"><a href="https://www.roblox.com/communities/${id}/x"><div class="base-tile-metadata"><div><span>${name}</span>${own}</div></div></a></div></div>`).join("")}</div></div>`;
 const friends = `<div class="react-friends-carousel-container"><h2 class="${H2}">Friends (Roblox)</h2><div style="height:120px"></div></div>`;
 
-/** `friends`: Roblox shows its own Friends section. The About dialog is built anew on every click, like Roblox does. */
-export const profilePage = ({ me = ME, friends: own = false } = {}) => `<!doctype html><html><head><title>Target</title>${me ? `<meta name="user-data" data-userid="${me}" data-name="me" data-displayname="Me">` : ""}<meta name="csrf-token" data-token="t">
-<style>body{margin:0;font:14px/20px Arial,sans-serif;background:#121215;color:#d5d7dd}a{color:inherit}.radius-circle{display:inline-flex;align-items:center;height:32px;padding:0 12px;border-radius:99px;background:#333}</style></head>
+/** `friends`: Roblox shows its own Friends section. `made`: which of Favorites, Store and Games it shows, in this order. The About dialog is built anew on every click, like Roblox does. */
+export const profilePage = ({ me = ME, friends: own = false, made = ["Favorites"] } = {}) => `<!doctype html><html><head><title>Target</title>${me ? `<meta name="user-data" data-userid="${me}" data-name="me" data-displayname="Me">` : ""}<meta name="csrf-token" data-token="t">
+${MEASURE}<style>body{margin:0;font:14px/20px Arial,sans-serif;background:#121215;color:#d5d7dd}a{color:inherit}.radius-circle{display:inline-flex;align-items:center;height:32px;padding:0 12px;border-radius:99px;background:#333}</style></head>
 <body class="rbx-body dark-theme"><div class="profile-platform-container" style="width:970px;margin:auto">
 <div class="user-profile-header"><div class="user-profile-header-info"><h1>Target</h1><span class="stylistic-alts-username">@target</span></div><button id="user-profile-header-contextual-menu-button" type="button">...</button>
 <div class="flex flex-nowrap" style="display:flex;gap:8px"><a class="radius-circle" href="#">28 Friends</a><a class="radius-circle" href="#">0 Followers</a></div>
 <div><p>No bio yet</p><button class="more-btn" type="button">more</button></div></div>
-<div class="profile-content">${section("profile-currently-wearing", "Currently Wearing")}${section("profile-favorite-experiences", "Favorites")}${section("profile-carousel", "Badges")}${communities}${own ? friends : ""}</div></div>
+<div class="profile-content">${section("profile-currently-wearing", "Currently Wearing")}${made.map(carousel).join("")}${carousel("Badges")}${communities}${own ? friends : ""}</div></div>
 <script>
 document.querySelector(".more-btn").onclick = () => {
   const d = document.createElement("div"); d.className = "foundation-web-dialog-content"; d.style.cssText = "position:fixed;top:20px;left:200px;width:480px;max-height:860px;overflow:auto;background:#222;padding:24px;z-index:9";

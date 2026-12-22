@@ -229,7 +229,7 @@ All under `next/src/features/profile/`.
 
 ### 5.2 Section order
 
-I own one table; other areas give their section a slot name. 1 Wearing, 2 Friends, 3 Communities, 4 Favorites, 5 Roblox's other sections, 6 Limiteds, 7 Game completion, 9 Inventory. Active under the same condition as today.
+I own one table; other areas give their section a slot name. 1 Wearing, 2 Friends, 3 Communities, 4 Favorites, 6 Roblox's other sections, 7 Limiteds, 8 your playtime, 9 Inventory. With tabs (`profile.sectionTabs`, `sections.feature.ts`) their row is 4 and Favorites, Store and Games are 5, of which CSS shows one. Active under the same condition as today.
 
 ### 5.3 How it gets twice as light
 
@@ -407,7 +407,7 @@ Sections 0 to 8 are the phase 1 spec. Where they differ from this section, this 
 
 ### Parts that can move
 
-`#rx-wear`, `#rx-friends`, `#rx-pinv` and Roblox's own sections, all children of `.profile-content`. Their order is CSS `order` in `order.feature.ts`; `#rx-limiteds` and `#rx-gc` have their place there too.
+`#rx-wear`, `#rx-friends`, `#rx-pinv` and Roblox's own sections, all children of `.profile-content`. Their order is CSS `order` in `order.feature.ts`; `#rx-limiteds` has its place there too.
 
 ### Bytes
 

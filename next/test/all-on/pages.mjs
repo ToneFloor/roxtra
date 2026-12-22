@@ -118,7 +118,7 @@ export const pages = [
   page("item", "/catalog/5/x", item({ limited: true, three: true }), itemRoutes(limited, looks), { known: [NO3D] }),
   page("bundle", "/bundles/22/x", item({}).replaceAll("Blue hat", "Winter"), itemRoutes(bundle, looks), { known: [NO3D] }),
   page("marketplace", "/catalog", market().replace('<div class="catalog-search-options-filters"', '<div class="catalog-search-options-top-bar"><button class="filter-select">Clothing</button></div>$&'), answers(shopWorld()), { states: [["", null], ["card", hover(".catalog-item-container")]] }),
-  page("profile", `/users/${THEM}/profile`, worn(header(profilePage({ friends: true }))), profileRoutes([], people), { states: [["", null], ["about", click(".more-btn")]] }),
+  page("profile", `/users/${THEM}/profile`, worn(header(profilePage({ friends: true, made: ["Store", "Games", "Favorites"] }))), profileRoutes([], people), { states: [["", null], ["about", click(".more-btn")]] }),
   page("own profile", `/users/${PME}/profile`, worn(header(profilePage({ friends: true }))), profileRoutes([], people)),
   page("friends", "/users/friends", tabbedPage(), { ...homeRoutes(), ...friendRoutes() }, { states: [["", null], ["requests", (p) => p.evaluate(() => { location.hash = "#!/friend-requests"; })]], back: (p) => p.evaluate(() => { location.hash = ""; }) }),
   page("inventory", `/users/${ME}/inventory`, tradesHtml(`<h1>me's Inventory</h1><p id="own">Roblox's list</p>`), inventoryRoutes),
