@@ -27,7 +27,7 @@ const FREE = /^(?:bulk|trade(?:[_.]\w+)?)$/;
 /** Runs one writing call. Every payment in it needs a known amount and room under the limit. Only while nothing else writes: queue.ts `alone`. */
 export async function limited<T>(g: Guest, run: () => Promise<T>): Promise<T> {
   const h = host(), { ledger } = h;
-  use({ ...h, ledger: { ...ledger, reserve: (s, o) => {
+  use({ ...h, ledger: { ...ledger, reserve: async (s, o) => {
     const amount = FREE.test(s.kind) ? 0 : robux(isObj(s.quote) ? s.quote.cost : s.quote);
     if (amount === null) throw fail("price_unknown", "A guest must pass the exact expected price. Nothing was spent.");
     return ledger.reserve(s, { ...o, guest: { name: g.name, robux: amount, perDay: g.robuxPerDay } });
