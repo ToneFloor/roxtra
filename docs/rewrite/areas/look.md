@@ -585,3 +585,12 @@ Gaps these scripts showed, now built:
 - Pressing Customize Home again did not refresh an open editor.
 
 **For FEATURES.md at cut-over** (decision 41): section 1.5, all lines.
+
+### From RoValra: top bar and left menu (2026-12-21)
+Built: `bar.friendsButton`, `bar.messagesButton`, `bar.privacy`, `bar.betaPrograms`, `bar.ageTheme`, `bar.ageBadge`, `bar.ageBadgeText`, `bar.webClient`, `ui.verifiedBadge`.
+- One group in the top bar, `nav/button.shared.ts`, left of your name: friends, messages, funds, privacy, beta, whichever loads first. Other areas add theirs with `(await topBar()).topBarButton(ctx, {...})` from `public.ts`. Keys `bar:<id>` are in the top bar's saved layout; Roblox's own icons are not. The blue retro bar colours them too.
+- No number while `hide.friendCount` or `hide.messageCount` is on.
+- `bar.privacy` opens the two buttons of `home-friends` (one code, one state). Beta programs: unreadable is an error, never "none"; the one you are in can always be left.
+- The verified mark is only in the left menu: Roblox's top bar shows its own (its Navigation bundle, not seen signed in).
+- Test: `node next/test/look/topbar.browser.mjs`, `topbar.test.mjs`.
+- Only on real Roblox: every signed-in selector, the shapes of `test-pilot-api`, the two counts, and the classes of the Normal and Select looks (only `age-kids-theme` is in Roblox's public stylesheet).

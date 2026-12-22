@@ -11,11 +11,11 @@ import { DAY, MONTH, room, type Room } from "../transfer/limits";
 
 const BOX = "#roblox-subscription-container", CSS = `section{max-width:640px;margin-top:32px}h2{margin:0 0 12px}.big{margin:0;font:700 28px/34px var(--rx-font);color:var(--rx-text-strong)}
 dl{display:grid;grid-template-columns:1fr auto;gap:8px 16px;margin:16px 0 0}dd{margin:0;text-align:end;color:var(--rx-text-strong);font-weight:600}
-.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:24px}.two h3{margin:0 0 4px}.two p{margin:8px 0 0}.end{margin:16px 0 0}`;
-export const feature: Feature = { on: { any: ["plus.stats", "plus.transferLimits"] }, pages: ["other"], when: { near: BOX } };
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:24px}.two h3{margin:0 0 4px}.two p{margin:8px 0 0}.two .num:not(p){margin-bottom:8px}.end{margin:16px 0 0}`;
+export const feature: Feature = { on: { any: ["plus.stats", "plus.transferLimits"] }, pages: ["plus"], when: { near: BOX } };
 
 export const start: Start = async (ctx) => {
-  const me = /^\/plus(\/|$)/i.test(ctx.page.path) ? await whoIs(ctx) : null;
+  const me = await whoIs(ctx);
   if (!me) return;
   const host = h("div"), box = mount(host, { signal: ctx.signal, css: CSS }).box;
   ctx.place(host, { at: BOX, where: "last" });

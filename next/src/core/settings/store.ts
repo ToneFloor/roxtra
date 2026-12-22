@@ -8,9 +8,9 @@ export type Stored = Record<string, unknown>;
 export type Patch = { [K in SettingId]?: SettingValue<K> };
 export interface Snapshot { get<K extends SettingId>(id: K): SettingValue<K> }
 
-/** "a:x,y b:z" is a.x, a.y and b.z. */
-const idsIn = (packed: string): string[] => packed.split(" ").flatMap((g) => { const [p, names = ""] = g.split(":"); return names.split(",").map((n) => `${p}.${n}`); });
-const on = new Set(idsIn(ON));
+/** "a:x,y b:z" to ["a.x", "a.y", "b.z"]. */
+export const unpack = (list: string): string[] => list.split(" ").flatMap((g) => { const [p, names = ""] = g.split(":"); return names.split(",").map((n) => `${p}.${n}`); });
+const on = new Set(unpack(ON));
 export const defaultOf = (id: string): boolean | string | number => Object.hasOwn(VALUES, id) ? VALUES[id]! : on.has(id);
 /** The stored value when it has the right type, else the default. */
 export function valueIn(stored: Stored, id: string): boolean | string | number {
@@ -49,7 +49,7 @@ export function setting<K extends SettingId>(id: K): SettingValue<K> {
   return valueIn(now, id) as SettingValue<K>;
 }
 /** Does one of these packed ids have another value than its default? */
-export const isChanged = (packed: string): boolean => idsIn(packed).some((id) => setting(id as SettingId) !== defaultOf(id));
+export const isChanged = (packed: string): boolean => unpack(packed).some((id) => setting(id as SettingId) !== defaultOf(id));
 /** `run` after every save; ask `changed(id)` what moved. Returns the way to stop. */
 export function watchSettings(run: (changed: (id: string) => boolean) => void): () => void {
   watchers.add(run);

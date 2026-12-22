@@ -21,7 +21,7 @@ export async function openFunds(ctx: Ctx, by: HTMLElement, me: number, list: rea
   ctx.signal.addEventListener("abort", pop.close, { once: true });
   void pop.closed.then(() => { life.abort(); ctx.signal.removeEventListener("abort", pop.close); });
   if (!all) return;
-  void balance(life, me).then((n) => { own.textContent = `${robux(total + n)} with your own ${robux(n)}`; }, () => { own.textContent = "Your own Robux could not be read"; });
+  void balance(life, me).then((n) => { own.textContent = `${unread ? "At least " : ""}${robux(total + n)} with your own ${robux(n)}`; }, () => { own.textContent = "Your own Robux could not be read"; });
   const api = await communityApi();
   for (const { g, more } of lines) if (typeof g.robux === "number") { // one after another, and none once the panel is closed
     const r = await api.groupRevenue(life, g.id, "Day").catch(() => undefined);

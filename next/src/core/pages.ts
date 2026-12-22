@@ -15,11 +15,13 @@ export const PAGES = {
   messages: ["/my/messages*"],
   charts: ["/charts*", "/discover*"],
   trades: ["/trades*"],
+  tradeWith: ["/users/*/trade", "/users/*/trade/*"],
   transactions: ["/transactions*"],
   pass: ["/game-pass/*", "/library/*"],
   privateServer: ["/private-server/*"],
   search: ["/search/*"],
   banned: ["/banned-users/*", "/request-error*"],
+  plus: ["/plus", "/plus/*"],
 } as const satisfies Record<string, readonly string[]>;
 
 /** "other": any other www.roblox.com page. "create": create.roblox.com. */
