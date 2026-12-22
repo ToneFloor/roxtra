@@ -1,9 +1,10 @@
 // The worker's side of Rolimons: one table for the whole extension, one player's value for the profile. Nothing is asked unless a page asks,
 // one try per 10 minutes at most, 30 minutes off after a refusal. A saved table is served at once and refreshed behind it.
+// The player lookup can be refused on its own (403, seen on 2026-12-21): that pauses only itself, or the table would grow old with it.
 import { parseRolimonsPlayer, type RolimonsPlayer } from "./table";
 import { checkRolimonsItems, classifyRolStatus, emptyRolMeta, isRolimonsTable, planRolFetch, PLAYER_URL, ROL_TABLE_LIMITS, ROLIMONS_BACKOFF_MS, ROLIMONS_TTL_MS, rolMetaAfter, TABLE_URL, type RolMeta, type RolOutcome } from "./policy";
 
-const META = "rx.rol.meta", ITEMS = "rx.rol.items", PLAYERS = "rx.rol.players", MAX_IDS = 400, PLAYERS_KEPT = 30, TIMEOUT_MS = 20_000;
+const META = "rx.rol.meta", ITEMS = "rx.rol.items", PLAYERS = "rx.rol.players", PLAYER_PAUSE = "rx.rol.playerPause", PLAYER_PAUSE_MS = 6 * 3_600_000, MAX_IDS = 400, PLAYERS_KEPT = 30, TIMEOUT_MS = 20_000;
 export type Deps = { fetch?: typeof fetch; now?: number; /** The work that goes on after the answer. */ behind?(p: Promise<unknown>): void };
 export type RolAnswer = { ok: true; rows: Record<string, unknown>; fetchedAt: number; stale: boolean } | { ok: false };
 
@@ -62,7 +63,8 @@ export async function rolimonsRows(ids: unknown, d: Deps = {}): Promise<RolAnswe
   if (!all) return { ok: false };
   const out: Record<string, unknown> = {};
   for (const id of list) if (Object.hasOwn(all, id)) out[id] = all[id];
-  return { ok: true, rows: out, fetchedAt: meta.fetchedAt, stale: meta.failed };
+  // paused with an old copy is "could not be reached" too, even when the last try itself went fine
+  return { ok: true, rows: out, fetchedAt: meta.fetchedAt, stale: meta.failed || (now < meta.backoffUntil && now - meta.fetchedAt >= ROLIMONS_TTL_MS) };
 }
 
 type Seen = Record<string, { at: number; p: RolimonsPlayer | null }>;
@@ -76,10 +78,12 @@ async function player(id: unknown, d: Deps): Promise<RolimonsPlayer | null> {
   if (!Number.isSafeInteger(id) || (id as number) <= 0) return null;
   const now = d.now ?? Date.now(), seen = (await get(PLAYERS) ?? {}) as Seen, hit = seen[id as number], meta = await readMeta();
   if (hit && now >= hit.at && now - hit.at < ROLIMONS_TTL_MS) return hit.p;
-  if (now < meta.backoffUntil) return null;
+  const paused = Number(await get(PLAYER_PAUSE) ?? 0) - now; // longer than we ever set it: the clock was set back
+  if (now < meta.backoffUntil || (paused > 0 && paused <= PLAYER_PAUSE_MS)) return null;
   let p: RolimonsPlayer | null = null;
   try {
     const res = await (d.fetch ?? fetch)(`${PLAYER_URL}${id as number}`, { credentials: "omit", signal: AbortSignal.timeout(TIMEOUT_MS) }), o = classifyRolStatus(res.status, null, Number(res.headers.get("retry-after")) || 0);
+    if (res.status === 403) { await chrome.storage.local.set({ [PLAYER_PAUSE]: now + PLAYER_PAUSE_MS }); return null; }
     if (o.kind === "blocked") { await chrome.storage.local.set({ [META]: { ...await readMeta(), backoffUntil: now + Math.max(ROLIMONS_BACKOFF_MS, (o.retryAfterSec ?? 0) * 1000) } }); return null; }
     if (o.kind === "ok") p = parseRolimonsPlayer(JSON.parse(await textUpTo(res, 100_000) ?? "null"));
   } catch { /* nothing to show */ }

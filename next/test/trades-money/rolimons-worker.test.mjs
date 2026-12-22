@@ -123,6 +123,18 @@ wipe(); behave = () => res(304, null); assert.deepEqual(await run([1], T), { ok:
   wipe(); behave = () => res(429, {}, { "retry-after": "60" });
   assert.equal(await runP(9, T), null); assert.equal(await runP(10, T + 20 * M), null); assert.equal(calls.length, 1, "429: nothing for 30 minutes, for every player and the item table");
   behave = () => res(200, player); assert.deepEqual(await runP(10, T + 31 * M), { value: 500, rap: 300 });
+
+  // 11b. a refused player lookup pauses that lookup only: the item table goes on being refreshed (it stood still for 29 hours)
+  wipe(); behave = () => res(200, table); await run([1], T); behave = () => res(403, {});
+  assert.equal(await runP(11, T + M), null); assert.equal(calls.length, 2);
+  behave = () => res(200, table); r = await run([1], T + 11 * M); assert.equal(calls.length, 3, "the table is asked again"); assert.equal(r.fetchedAt, T + 11 * M); assert.equal(r.stale, false);
+  behave = () => res(200, player); assert.equal(await runP(12, T + 5 * 60 * M), null); assert.equal(calls.length, 3, "no player is asked for within 6 hours");
+  assert.deepEqual(await runP(12, T + 6 * 60 * M + 2 * M), { value: 500, rap: 300 });
+  wipe(); behave = () => res(403, {}); await runP(11, T + 48 * 60 * M); behave = () => res(200, player); assert.deepEqual(await runP(11, T), { value: 500, rap: 300 }, "the clock was set back: not paused for days");
+
+  // 11c. a 429 on a player does pause the table, and an old copy says so
+  wipe(); behave = () => res(200, table); await run([1], T); behave = () => res(429, {}); await runP(11, T + 9 * M);
+  r = await run([1], T + 9 * M); assert.equal(r.stale, false, "still fresh"); r = await run([1], T + 12 * M); assert.equal(calls.length, 2); assert.equal(r.stale, true, "old and paused");
   assert.equal(calls.length, 2);
 }
 // 12. new: with a saved table nobody waits for Rolimons, also when it hangs
