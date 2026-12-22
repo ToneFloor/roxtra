@@ -77,7 +77,8 @@ const SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="768" height="432"><r
 /** Every picture there is, for routes and for the page that shows them: `await pictures(p)` right after opening it. */
 export const PICTURES = { "https://thumbnails.roblox.com/*": (q) => ({ json: { data: [...new URL(q.url()).searchParams].find(([k]) => /Ids$/.test(k))[1].split(",").map((id) => ({ targetId: Number(id), state: "Completed", imageUrl: `https://tr.rbxcdn.com/${id}` })) } }) };
 export const pictures = (p) => p.route("https://tr.rbxcdn.com/*", (r) => r.fulfill({ contentType: "image/svg+xml", body: SVG }));
-/** Only with SHOTS=<folder>. */
+/** Only with SHOTS=<folder>; GitHub keeps them with the logs. */
+if (process.env.CI) process.env.SHOTS ??= "shots/games";
 export const shot = async (p, name, o = {}) => { if (process.env.SHOTS) { await p.waitForTimeout(700); await p.screenshot({ path: `${process.env.SHOTS}/${name}.png`, ...o }); } };
 /** Run the parts one after the other in one browser and say which passed. */
 export async function checks(b, parts) {
