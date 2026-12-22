@@ -1,0 +1,96 @@
+// The shared reads. Breaks if: two features ask twice, the pace is not the fastest one's, a failed first read never recovers (0.8.0 lost the
+// whole strip), a failed ownership read counts as "not owned" or asks again in a loop, or old bot results pile up.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { later, load } from "../kit.mjs";
+const { feed } = await load("features/games/logic/feed.ts");
+const { ownership } = await load("features/games/logic/ownership.ts");
+const { readBots, saveBots } = await load("features/games/logic/botcache.ts");
+
+/** A clock with the core's `every`: it sleeps while hidden and catches up once. */
+function world(answers) {
+  const w = { now: 1e12, hidden: false, reads: [], timers: new Set() };
+  w.ctx = (name) => {
+    const stop = new AbortController(), undos = [];
+    return { name, signal: stop.signal, undo: (f) => undos.push(f), every(ms, run) { const t = { ms, run, at: w.now + ms }; w.timers.add(t); undos.push(() => w.timers.delete(t)); return () => w.timers.delete(t); }, stop() { stop.abort(); for (const f of undos) f(); } };
+  };
+  w.go = async (ms) => {
+    const end = w.now + ms;
+    for (;;) {
+      const t = [...w.timers].filter((x) => x.at <= end).sort((a, b) => a.at - b.at)[0];
+      if (!t || w.hidden) break;
+      w.now = Math.max(w.now, t.at); t.at = w.now + t.ms; t.run(); await later();
+    }
+    w.now = end;
+  };
+  w.feed = feed(async (ctx, maxAge) => { w.reads.push([ctx.name, w.now, maxAge]); const a = answers.length > 1 ? answers.shift() : answers[0]; if (a instanceof Error) throw a; return a; }, () => w.now);
+  return w;
+}
+
+test("one read for everybody, as often as the most eager one asks", async () => {
+  const w = world([1]), a = w.ctx("strip"), b = w.ctx("updated"), seen = [];
+  w.feed.follow(b, 300_000, (v) => seen.push(["b", v])); w.feed.follow(a, 60_000, (v) => seen.push(["a", v]));
+  await later();
+  assert.equal(w.reads.length, 1, "shared"); assert.deepEqual(seen, [["b", 1], ["a", 1]]);
+  await w.go(600_000);
+  assert.equal(w.reads.length, 11, "10 minutes: 10 more, the slow one adds none");
+  a.stop();
+  await w.go(600_000);
+  assert.equal(w.reads.length, 13, "only the 5 minute reader is left");
+  b.stop(); await w.go(600_000);
+  assert.equal(w.reads.length, 13);
+});
+
+test("a late follower gets the value at once, without a read", async () => {
+  const w = world([7]), got = [];
+  w.feed.follow(w.ctx("a"), 60_000, () => {}); await later();
+  w.feed.follow(w.ctx("tips"), 0, (v) => got.push(v));
+  assert.deepEqual([got, w.reads.length], [[7], 1]);
+});
+
+test("nothing is read while hidden", async () => {
+  const w = world([1]);
+  w.feed.follow(w.ctx("a"), 60_000, () => {}); await later();
+  w.hidden = true; await w.go(3_600_000); assert.equal(w.reads.length, 1);
+  w.hidden = false; await w.go(0); assert.equal(w.reads.length, 2, "read at once on return, one time");
+});
+
+test("a failed first read recovers; a later failure keeps the value", async () => {
+  const w = world([new Error("503"), 5, new Error("503"), 6]), got = [];
+  w.feed.follow(w.ctx("a"), 60_000, (v) => got.push(v)); await later();
+  assert.deepEqual([got, w.feed.value], [[], null]);
+  await w.go(15_000); assert.deepEqual(got, [5], "tried again after 15 s");
+  await w.go(110_000); assert.deepEqual([w.reads.length, w.feed.value], [3, 5], "failed: the last value stays");
+  await w.go(60_000); assert.equal(w.feed.value, 6);
+});
+
+test("the reader leaves in the middle of the first read: the next one takes over", async () => {
+  let fail; const seen = [];
+  const f = feed((ctx) => ctx.name === "a" ? new Promise((_, no) => { fail = () => no(new Error("aborted")); }) : Promise.resolve(3));
+  const w = world([0]), a = w.ctx("a"), b = w.ctx("b");
+  f.follow(a, 0, () => {}); f.follow(b, 0, (v) => seen.push(v));
+  a.stop(); fail(); await later();
+  assert.deepEqual(seen, [3]);
+});
+
+test("ownership: batches of 100, each badge once, a failure stays unknown until the user acts", async () => {
+  const asks = [], o = ownership();
+  let fail = true;
+  const ask = async (ids) => { asks.push(ids.length); if (fail && ids.includes(150)) throw new Error("429"); return new Map([[1, "2024-01-01T00:00:00Z"]]); };
+  await o.want(Array.from({ length: 180 }, (_, i) => i + 1), ask);
+  assert.deepEqual(asks, [100, 80]);
+  assert.deepEqual([o.known.get(1), o.known.get(2), o.known.has(150)], ["2024-01-01T00:00:00Z", null, false]);
+  await o.want([1, 2, 150], ask); assert.equal(asks.length, 2, "no loop");
+  fail = false; o.retry(); await o.want([1, 2, 150], ask);
+  assert.deepEqual([asks.at(-1), o.known.get(150)], [80 - 79, null], "only the unknown one that is wanted");
+});
+
+test("bot results: 0.8.0's shape is read, old and broken ones go when a new one is written", () => {
+  const m = new Map(), store = { get length() { return m.size; }, key: (i) => [...m.keys()][i] ?? null, getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) };
+  const now = 1e12, s = { sampled: 250, bots: 40, pct: 16, level: "some" }, put = (id, age, x = s) => m.set(`rx.bot.${id}`, JSON.stringify({ t: now - age, s: x }));
+  put(1, 60_000); put(2, 31 * 60_000); put(3, 6 * 60_000, { ...s, level: "unknown" }); m.set("rx.bot.4", "{oops"); m.set("rx.bot.5", '{"t":1}'); m.set("other", "x"); put(6, 0, { ...s, level: "<b>" });
+  assert.deepEqual(readBots(store, 1, now), s);
+  for (const id of [2, 3, 4, 5, 6, 7]) assert.equal(readBots(store, id, now), null, `rx.bot.${id}`);
+  saveBots(store, 9, s, now);
+  assert.deepEqual([...m.keys()].sort(), ["other", "rx.bot.1", "rx.bot.9"]);
+});

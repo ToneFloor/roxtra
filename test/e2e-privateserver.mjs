@@ -1,9 +1,10 @@
-// Private server overview (content/privateServer.ts) on a stand-in /private-server/configure page with every Roblox API mocked: no live
+// Private server overview (src/features/servers/private) on a stand-in /private-server/configure page with every Roblox API mocked: no live
 // page load, no live call. Checks: mounts at the top of #content (page flow, clear of the chat bar), light + dark, read-only by default
 // (one GET), with servers.privateManage on every PATCH waits for a confirm that states the change, Cancel sends nothing, bodies match.
-import { chromium } from "playwright";
+// Run: node build.mjs --test && RX_OUT=dist-test node test/e2e-privateserver.mjs
 import { launchTempContext } from "./temp-profile.mjs";
-import path from "node:path"; import fs from "node:fs"; import os from "node:os";
+import { press, soon } from "./servers/mock.mjs";
+import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
 const ctx = await launchTempContext("rx-ps-", { channel: "chromium", headless: true, viewport: { width: 1280, height: 1000 },
@@ -19,7 +20,6 @@ const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome
 // Roblox's own theme tokens (the stand-in has none of Roblox's CSS): the values Roblox ships for light and dark
 const TOKENS = `<style>body.light-theme{--color-surface-0:#fff;--color-surface-100:#f7f7f8;--color-surface-200:#f2f2f3;--color-content-default:#393b3d;--color-content-emphasis:#121215;--color-content-muted:#606162;--color-stroke-default:rgba(0,0,0,.12);--color-stroke-emphasis:rgba(0,0,0,.3);background:#fff}
 body.dark-theme{--color-surface-0:#121215;--color-surface-100:#191a1f;--color-surface-200:#202227;--color-content-default:#d5d7dd;--color-content-emphasis:#f7f7f8;--color-content-muted:#9a9ca3;--color-stroke-default:rgba(255,255,255,.12);--color-stroke-emphasis:rgba(255,255,255,.3);background:#121215}</style>`;
-const notBlue = (c) => { const [r, g, b] = c.match(/\d+(\.\d+)?/g).map(Number); return !(b > r + 40 && b > g + 20); };
 const html = (theme) => `<!doctype html><title>Configure Private Server</title><meta name="user-data" data-userid="10">${TOKENS}<body class="rbx-body ${theme}-theme" style="margin:0;font:14px sans-serif">
 <div id="header" style="height:40px;background:#444"></div><main><div id="content" style="max-width:1100px;margin:0 auto;padding:16px"><h1>Configure Private Server</h1><form id="roblox-ps-form">Roblox's own form</form></div></main>
 <div id="chat-container" style="position:fixed;right:0;bottom:0;width:260px;height:40px;background:#888;z-index:1060"></div></body>`;
@@ -51,62 +51,68 @@ try {
     json(r, { ...server(), ...body });
   });
 
+  // the confirm window, its buttons, and the change buttons a user can see
+  const dialog = page.getByRole("alertdialog"), answer = (name) => press(dialog.getByRole("button", { name, exact: true }));
+  const actions = () => page.locator("#rx-ps [data-do]").evaluateAll((e) => e.filter((x) => x.checkVisibility()).map((x) => x.dataset.do));
+  const act = (what) => press(page.locator(`#rx-ps [data-do=${what}]`)), nameField = page.locator("#rx-ps input[type=text]");
+  const note = (want) => soon(() => page.locator("#rx-ps .rx-note").textContent(), (x) => x === want);
   for (const t of ["dark", "light"]) {
     theme = t;
     await page.goto(`${ORIGIN}/private-server/configure?privateServerId=${PSID}&t=${t}`, { waitUntil: "domcontentloaded" });
-    await page.waitForFunction(() => document.querySelectorAll("#rx-ps li[data-uid]").length === 2, null, { timeout: 15000 });
+    await soon(() => page.locator("#rx-ps li[data-uid]").count(), (n) => n === 2, 15000);
+    await page.locator("#rx-ps h2").waitFor();
     check(`${t}: overview is the first child of #content, Roblox's form still below`, await page.$eval("#content", c => c.firstElementChild?.id === "rx-ps" && !!c.querySelector("#roblox-ps-form")));
-    const txt = await page.$eval("#rx-ps", e => e.textContent);
+    const txt = await page.$eval("#rx-ps .ps", e => e.textContent);
     check(`${t}: name, game, status, renewal, price, friends, link`, ["Hangout", "Obby World", "Active", "Renews on", "R$ 100 a month", "Only the players below", "On: anyone with the link"].every(x => txt.includes(x)), txt.slice(0, 200));
-    const fg = await page.$eval("#rx-ps h2", e => [getComputedStyle(e).color, getComputedStyle(document.querySelector("#rx-ps")).backgroundColor]);
+    const fg = await page.$eval("#rx-ps h2", e => [getComputedStyle(e).color, getComputedStyle(e.closest(".ps")).backgroundColor]);
     check(`${t}: text and surface follow the theme`, t === "dark" ? fg[0] === "rgb(247, 247, 248)" && fg[1] === "rgb(25, 26, 31)" : fg[0] === "rgb(18, 18, 21)" && fg[1] === "rgb(247, 247, 248)", fg.join(" / "));
-    check(`${t}: status pill is green, not blue`, notBlue(await page.$eval("#rx-ps .rx-st", e => getComputedStyle(e).color)));
+    check(`${t}: status pill is green, not blue`, await page.$eval("#rx-ps .k-bg", e => { const [r, g, b] = getComputedStyle(e).color.match(/\d+(\.\d+)?/g).map(Number); return e.textContent === "Active" && g > r + 30 && g > b + 30; }));
     await page.screenshot({ path: path.join(OUT, `privateserver-${t}.png`) });
   }
   check("only the one GET (plus login check and thumbnails)", calls.every(c => /^GET /.test(c) && /vip-servers\/777$|users\/authenticated|thumbnails/.test(c)), calls.join(" "));
   check("in the page flow: nothing fixed or sticky", await page.$$eval("#rx-ps, #rx-ps *", e => e.every(x => !["fixed", "sticky"].includes(getComputedStyle(x).position))));
   check("overview does not sit under the chat bar", await page.evaluate(() => { const a = document.querySelector("#rx-ps").getBoundingClientRect(), b = document.querySelector("#chat-container").getBoundingClientRect(); return a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom; }));
-  check("read-only by default: no change buttons, only Copy link", (await page.$$eval("#rx-ps [data-do]", e => e.map(x => x.dataset.do))).join() === "copy" && !(await page.$("#rx-ps input[type=text]")));
+  check("read-only by default: no change buttons, only Copy link", (await actions()).join() === "copy" && !(await nameField.isVisible()));
 
   await setSettings({ "servers.privateManage": true });
-  await page.waitForSelector("#rx-ps [data-do=rename]", { timeout: 5000 });
-  check("with the option on, change buttons appear", (await page.$$eval("#rx-ps [data-do]", e => e.map(x => x.dataset.do))).sort().join() === "active,copy,friends,remove,remove,rename,renew");
-  await page.click("#rx-ps [data-do=active]");
-  await page.waitForSelector("#rx-confirm");
-  const cf = await page.$eval("#rx-confirm", e => e.textContent);
+  await page.locator("#rx-ps [data-do=rename]").waitFor({ timeout: 5000 });
+  check("with the option on, change buttons appear", (await actions()).sort().join() === "active,copy,friends,remove,remove,rename,renew");
+  await act("active");
+  await dialog.waitFor();
+  const cf = await dialog.textContent();
   check("Turn off confirm states the change and the request", /Turn this private server off\?/.test(cf) && cf.includes('{"active":false}'), cf);
-  await page.click("#rx-confirm .rx-cf-no");
+  await answer("Cancel");
+  await dialog.waitFor({ state: "detached" });
   await page.waitForTimeout(400);
   check("Cancel sends nothing", writes.length === 0, writes.join(" "));
-  await page.fill("#rx-ps input[type=text]", "  ");
-  await page.click("#rx-ps [data-do=rename]");
+  await nameField.fill("  ");
+  await act("rename");
   await page.waitForTimeout(200);
-  check("an empty name is refused before any confirm", !(await page.$("#rx-confirm")) && (await page.$eval("#rx-ps .rx-note", e => e.textContent)) === "Type a name first.");
-  await page.fill("#rx-ps input[type=text]", "Chill zone");
-  await page.click("#rx-ps [data-do=rename]");
-  await page.waitForSelector("#rx-confirm");
-  await page.click("#rx-confirm .rx-cf-yes");
-  await page.waitForFunction(() => document.querySelector("#rx-ps h2")?.textContent === "Chill zone", null, { timeout: 8000 });
-  check("confirmed rename sends one PATCH {name}", patched.length === 1 && /vip-servers\/777$/.test(patched[0].url) && JSON.stringify(patched[0].body) === '{"name":"Chill zone"}', JSON.stringify(patched));
-  await page.click("#rx-ps li[data-uid='5'] [data-do=remove]");
-  await page.waitForSelector("#rx-confirm");
-  check("remove confirm names the player", (await page.$eval("#rx-confirm", e => e.textContent)).includes("Remove Ann?"));
-  await page.click("#rx-confirm .rx-cf-yes");
-  await page.waitForFunction(() => !document.querySelector("#rx-ps li[data-uid='5']"), null, { timeout: 8000 });
+  check("an empty name is refused before any confirm", await dialog.count() === 0 && await note("Type a name first.") === "Type a name first." && writes.length === 0);
+  await nameField.fill("Chill zone");
+  await act("rename");
+  await answer("Rename");
+  check("confirmed rename sends one PATCH {name}", await soon(() => page.locator("#rx-ps h2").first().textContent(), (x) => x === "Chill zone", 8000) === "Chill zone" && patched.length === 1 && /vip-servers\/777$/.test(patched[0].url) && JSON.stringify(patched[0].body) === '{"name":"Chill zone"}', JSON.stringify(patched));
+  await dialog.waitFor({ state: "detached" });
+  await press(page.locator("#rx-ps li[data-uid='5'] [data-do=remove]"));
+  await dialog.waitFor();
+  check("remove confirm names the player", (await dialog.textContent()).includes("Remove Ann?"));
+  await answer("Remove");
+  await page.locator("#rx-ps li[data-uid='5']").waitFor({ state: "detached", timeout: 8000 });
+  await dialog.waitFor({ state: "detached" });
   check("remove sends usersToRemove [5] to /permissions", patched.length === 2 && /permissions$/.test(patched[1].url) && JSON.stringify(patched[1].body) === '{"usersToRemove":[5]}');
-  await page.click("#rx-ps [data-do=renew]");
-  await page.waitForSelector("#rx-confirm");
-  check("Stop renewal confirm says it stays usable until the date", /Stop renewing this server\?/.test(await page.$eval("#rx-confirm", e => e.textContent)));
-  await page.click("#rx-confirm .rx-cf-yes");
-  await page.waitForFunction(() => /Ends on/.test(document.querySelector("#rx-ps").textContent), null, { timeout: 8000 });
-  check("Stop renewal sends {active:false, price:100} to /subscription", patched.length === 3 && /subscription$/.test(patched[2].url) && JSON.stringify(patched[2].body) === '{"active":false,"price":100}');
+  await act("renew");
+  await dialog.waitFor();
+  check("Stop renewal confirm says it stays usable until the date", /Stop renewing this server\?/.test(await dialog.textContent()));
+  await answer("Stop renewal");
+  check("Stop renewal sends {active:false, price:100} to /subscription", /Ends on/.test(await soon(() => page.locator("#rx-ps .ps").textContent(), (x) => /Ends on/.test(x), 8000)) && patched.length === 3 && /subscription$/.test(patched[2].url) && JSON.stringify(patched[2].body) === '{"active":false,"price":100}');
   check("every write followed a confirm (3 confirmed + 1 csrf handshake)", writes.length === 4, writes.join(" "));
-  await page.evaluate(() => document.querySelector("#rx-ps [data-do=friends]")?.click());
+  await dialog.waitFor({ state: "detached" });
+  await page.evaluate(() => document.getElementById("rx-ps").shadowRoot.querySelector("[data-do=friends]").click());
   await page.waitForTimeout(300);
-  check("a page script click() does nothing", !(await page.$("#rx-confirm")) && patched.length === 3);
+  check("a page script click() does nothing", await dialog.count() === 0 && patched.length === 3);
   await setSettings({ "servers.privatePage": false });
-  await page.waitForFunction(() => !document.querySelector("#rx-ps"), null, { timeout: 5000 });
-  check("turning the option off removes the overview", true);
+  check("turning the option off removes the overview", await page.locator("#rx-ps").waitFor({ state: "detached", timeout: 5000 }).then(() => true, () => false));
   check("no page errors", errs.length === 0, errs.join(" | "));
 } catch (e) { check("run", false, e.stack); }
 await ctx.close();

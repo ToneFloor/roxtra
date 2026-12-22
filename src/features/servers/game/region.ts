@@ -1,0 +1,138 @@
+// Where servers are: a line on every card, "Show regions", "Join closest", and quiet lookups as cards come on screen. Loads only while the
+// setting is on. Each lookup is one request, one at a time, and Roblox's answer is read and dropped: it holds a join ticket.
+// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-210.js (region line and queue place ~9819-9860, the lookup ~8190).
+import { h, type Ctx } from "../../../core";
+import { read, sleep } from "../../../core/net";
+import { button } from "../../../ui";
+import { badge, swap } from "../../../ui/flow.shared";
+import { isFull, pickClosest, type Srv } from "./model.shared";
+import { AutoRegion, describeAnswer, joinProbeBody, pickRegionBatch, REGION_BATCH_CAP, REGION_BATCH_PAUSE_MS, REGION_KEY, RegionBook, type AskResult } from "./region.model";
+import { REGION_JOIN_URL } from "./regionRule";
+import { goTo, type ServerStore } from "./store.shared";
+
+export type RegionPart = { readonly bar: HTMLElement; cell(s: Srv): HTMLElement; /** The cards on the page: what "Show regions" asks about. */ shown(list: readonly Srv[]): void };
+const TIP = "Asks Roblox where this server is. It does not start the game.";
+
+export function regionPart(ctx: Ctx, store: ServerStore): RegionPart {
+  const book = new RegionBook({
+    load: () => { try { const v: unknown = JSON.parse(sessionStorage.getItem(REGION_KEY) ?? "{}"); return v && typeof v === "object" ? v as Record<string, unknown> : {}; } catch { return {}; } },
+    save: (all) => sessionStorage.setItem(REGION_KEY, JSON.stringify(all)),
+  });
+  const cells = new Map<string, { el: HTMLElement; full: boolean; was: string }>(), asking = new Set<string>(), auto = new AutoRegion();
+  let until = 0, note = "", rows: readonly Srv[] = [], run: AbortController | null = null, queue: string[] = [], pumping = false;
+  const wait = () => Math.max(0, Math.ceil((until - Date.now()) / 1000));
+  store.region = (id) => { const a = book.get(id), d = a && describeAnswer(a); return d?.kind === "region" && d.view?.known ? d.text : ""; };
+  ctx.undo(() => { store.region = null; run?.abort(); });
+
+  // ── one card ──
+  function draw(id: string): void {
+    const c = cells.get(id);
+    if (!c) return;
+    const a = book.get(id), key = a ? "answer" : asking.has(id) ? "asking" : wait() ? "wait" : "ask";
+    if (key === c.was) return;
+    const first = !c.was; c.was = key;
+    let next: HTMLElement;
+    if (a) {
+      const d = describeAnswer(a);
+      next = h("span", { class: "rx-rg-val", title: d.kind === "region" ? "Roughly: the nearest big city of the server's address" : null, style: { display: "inline-flex", gap: "8px", alignItems: "center" } },
+        h("span", null, d.view?.place ? `${d.view.place.cc.toUpperCase()} · ${d.text}` : d.text), d.kind === "region" && d.queue > 0 ? badge(`Queue ${d.queue}`) : null);
+    } else {
+      const b = button({ label: key === "asking" ? "Asking Roblox…" : "Show region", kind: "quiet", size: "s", disabled: key !== "ask", onPress() { note = ""; void ask(id); } });
+      b.el.classList.add("rx-rg-btn"); b.el.title = TIP; b.el.style.marginLeft = "-12px";
+      next = b.el;
+    }
+    if (first) c.el.replaceChildren(next); else void swap(c.el, next, { from: "fade" });
+  }
+  const drawAll = () => { for (const [id, c] of cells) if (c.el.isConnected || !c.was) draw(id); else cells.delete(id); };
+
+  /** null: nothing was sent. */
+  async function ask(id: string): Promise<AskResult | null> {
+    if (book.has(id) || asking.has(id) || wait()) return null;
+    asking.add(id); draw(id); bars();
+    // fresh: the answer holds a join ticket, so no cache may keep it
+    const r = await book.ask(id, () => read(ctx, REGION_JOIN_URL, { body: joinProbeBody(store.placeId, id), fresh: true, retry: false, parse: (v) => v }));
+    asking.delete(id);
+    if (ctx.signal.aborted) return r;
+    if (!r.ok) { if (r.reason === "rate-limit") cool(r.retryAfter); else note = r.text; }
+    draw(id); bars();
+    return r;
+  }
+  function cool(seconds: number): void {
+    until = Date.now() + Math.max(1, seconds) * 1000; drawAll();
+    const stop = ctx.every(1000, () => { if (!wait()) { stop(); drawAll(); void pump(); } bars(); });
+  }
+
+  // ── cards that come on screen, slowly, and never more than a few ──
+  async function pump(): Promise<void> {
+    if (pumping) return;
+    pumping = true;
+    try {
+      while (queue.length && ctx.get("servers.regionAuto") && auto.left > 0 && !wait() && !run) {
+        const id = queue.shift()!, c = cells.get(id);
+        if (!c?.el.isConnected || c.full || book.has(id) || asking.has(id)) continue; // gone, full or known: no request
+        auto.take();
+        const r = await ask(id);
+        if (!r?.ok) { queue.unshift(id); break; }
+        auto.record(r.answer);
+        if (auto.stopped) { note = "Roblox is not sharing server locations right now, so automatic lookups stopped. Show region still works on each card."; bars(); break; }
+        await sleep(ctx, REGION_BATCH_PAUSE_MS);
+      }
+    } catch { /* the page is gone */ } finally { pumping = false; }
+  }
+
+  // really on screen: ctx.near also counts the row below it, and every lookup is a request about the account
+  const eyes = new IntersectionObserver((list) => {
+    for (const { isIntersecting, target } of list) if (isIntersecting) { eyes.unobserve(target); const id = (target as HTMLElement).dataset["rid"]!; if (!book.has(id) && !queue.includes(id)) queue.push(id); }
+    void pump();
+  });
+  ctx.undo(() => eyes.disconnect());
+
+  // ── the buttons above the list ──
+  async function batch(): Promise<void> {
+    if (run) return;
+    const ids = pickRegionBatch(rows, (id) => book.has(id));
+    if (!ids.length) { note = "Nothing to ask: every shown server is full or already answered."; return bars(); }
+    const me = run = new AbortController(), stopped = AbortSignal.any([me.signal, ctx.signal]);
+    let done = 0;
+    for (const id of ids) {
+      note = `Asking Roblox, ${done + 1} of ${ids.length}…`; bars();
+      const said = note, r = await ask(id);
+      if (r && !r.ok) break;
+      note = said; done++;
+      if (done < ids.length) await sleep({ signal: stopped }, REGION_BATCH_PAUSE_MS).catch(() => {});
+      if (stopped.aborted) break;
+    }
+    run = null;
+    if (ctx.signal.aborted) return;
+    note = me.signal.aborted ? `Stopped after ${done} of ${ids.length}.` : wait() ? "" : done === ids.length ? `Done: ${done} server${done === 1 ? "" : "s"} asked.` : note;
+    bars(); void pump();
+  }
+  const all = button({ label: "Show regions", size: "s", onPress: () => void batch() }), stop = button({ label: "Stop", size: "s", onPress: () => run?.abort() });
+  const closest = button({ label: "Join closest", size: "s", onPress(e) {
+    const s = pickClosest(store.all);
+    if (s) void goTo(ctx, store, s.id, e); else { note = "No loaded server has a ping yet. Load more servers first."; bars(); }
+  } });
+  all.el.id = "rx-rg-all"; stop.el.id = "rx-rg-stop"; closest.el.id = "rx-closest";
+  all.el.title = `Asks about up to ${REGION_BATCH_CAP} shown servers, one at a time, with a pause. ${TIP}`;
+  closest.el.title = "Joins the open server with the lowest ping. ROXTRA does not know where you are, so ping is the best sign there is.";
+  const line = h("span", { class: "muted small rx-rgmsg", role: "status" });
+  const bar = h("div", { id: "rx-region-bar", style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px" } }, all.el, stop.el, closest.el, line);
+  function bars(): void {
+    all.set({ disabled: !!run || wait() > 0 || !rows.length }); stop.el.hidden = !run;
+    const text = wait() ? `Roblox limits region lookups. Try again in ${wait()}s.` : note;
+    if (line.textContent !== text) line.textContent = text;
+  }
+  bars();
+  ctx.watch(["servers.regionAuto"], () => void pump());
+
+  return {
+    bar,
+    cell(s) {
+      const el = h("div", { class: "rx-region", "data-rid": s.id, style: { minHeight: "32px", fontSize: "13px", display: "flex", alignItems: "center" } });
+      cells.set(s.id, { el, full: isFull(s), was: "" }); draw(s.id);
+      if (!book.has(s.id)) eyes.observe(el);
+      return el;
+    },
+    shown(list) { rows = list; queue = queue.filter((id) => list.some((s) => s.id === id)); bars(); },
+  };
+}

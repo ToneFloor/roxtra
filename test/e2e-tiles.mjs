@@ -1,11 +1,12 @@
-// Game tile hover buttons (src/content/tileHover.ts gate + src/content/tileButtons.ts overlay). MOCK ONLY: stand-in /charts (logged-out
+// Game tile hover buttons (catalog-buying: tiles/). MOCK ONLY: stand-in /charts (logged-out
 // classic `li.game-card` markup, copied from the live page 2026-12-17, see docs/port/specs/live-selectors.md) and /home (signed-in SDUI tiles
 // + friends row, same mock markup as e2e-home.mjs) pages, and every Roblox API mocked. Anything not mocked is aborted and counted.
 // The pages carry a stand-in <meta name="user-data" data-userid="10">: hidden games and playlists are per account (key@10).
-import { chromium } from "playwright";
+// Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-tiles.mjs   (SHOTS=<dir> for screenshots)
 import { launchTempContext } from "./temp-profile.mjs";
 import { mockLaunch, captureLaunches, isLaunch, TICKET } from "./launch-mock.mjs";
-import path from "node:path"; import fs from "node:fs"; import os from "node:os";
+import { closeWelcome, settled, until, partsOf } from "./catalog-buying/world.mjs";
+import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
 const ctx = await launchTempContext("rx-tiles-", { channel: "chromium", headless: true, viewport: { width: 1200, height: 900 },
@@ -49,7 +50,10 @@ const HOME = `<!doctype html><html><head><meta charset="utf-8"><title>Home (mock
 const calls = { friends: 0, presence: 0, servers: 0, serverUrls: [], info: 0, user: 0, counts: 0 }; const unexpected = [];
 const json = (route, body, status = 200) => route.fulfill({ status, headers: cors, body: JSON.stringify(body) });
 const api = (re, fn) => ctx.route(re, (r) => (r.request().method() === "OPTIONS" ? r.fulfill({ status: 204, headers: pre }) : fn(r)));
+const part = partsOf(results); // one part that stops does not end the others
+ctx.setDefaultTimeout(12_000);
 try {
+  await closeWelcome(ctx);
   await ctx.route(/(roblox\.com|rbxcdn\.com)/, (r) => { unexpected.push(r.request().method() + " " + r.request().url()); r.abort(); });
   const auth = await mockLaunch(ctx); // auth.roblox.com ticket (Roblox's own launch path)
   await ctx.route(/^https:\/\/www\.roblox\.com\/charts/, (r) => r.fulfill({ status: 200, contentType: "text/html", body: CHARTS }));
@@ -63,7 +67,8 @@ try {
     const ids = JSON.parse(r.request().postData()).userIds;
     json(r, { userPresences: ids.filter((i) => PRES[i]).map((i) => { const [t, u, pl, gid] = PRES[i]; return { userId: i, userPresenceType: t, lastLocation: t === 2 ? "A game" : "", placeId: pl || null, rootPlaceId: u === 99 ? 10 : u === 55 ? 20 : null, universeId: u || null, gameId: gid || null, lastOnline: new Date().toISOString() }; }) });
   });
-  await api(/thumbnails\.roblox\.com\/v1\/users\/avatar(-headshot)?\?/, (r) => { const ids = new URL(r.request().url()).searchParams.get("userIds").split(",").map(Number); json(r, { data: ids.map((id) => ({ targetId: id, state: "Completed", imageUrl: "https://mock.invalid/av.svg" })) }); });
+  await api(/thumbnails\.roblox\.com\/v1\/users\/avatar(-headshot)?\?/, (r) => { const ids = new URL(r.request().url()).searchParams.get("userIds").split(",").map(Number); json(r, { data: ids.map((id) => ({ targetId: id, state: "Completed", imageUrl: "https://tr.rbxcdn.com/mock/av.png" })) }); });
+  await api(/users\.roblox\.com\/v1\/users$/, (r) => { const ids = JSON.parse(r.request().postData()).userIds; json(r, { data: FR.filter(([id]) => ids.includes(id)).map(([id, name, displayName]) => ({ id, name, displayName, hasVerifiedBadge: false })) }); }); // names for the tips
   await api(/users\.roblox\.com\/v1\/users\/\d+$/, (r) => { calls.user++; const id = Number(/users\/(\d+)$/.exec(r.request().url())[1]); const f = FR.find((x) => x[0] === id); json(r, { id, name: f?.[1] ?? "x", displayName: f?.[2] ?? "X", hasVerifiedBadge: false, created: "2016-03-03T12:00:00Z" }); });
   await api(/friends\.roblox\.com\/v1\/users\/\d+\/(friends|followers|followings)\/count$/, (r) => { calls.counts++; const k = /\/(friends|followers|followings)\/count$/.exec(r.request().url())[1]; json(r, { count: { friends: 12, followers: 1234, followings: 34 }[k] }); });
   await api(/games\.roblox\.com\/v1\/games\/\d+\/servers\/Public/, (r) => { calls.servers++; calls.serverUrls.push(r.request().url());
@@ -73,19 +78,24 @@ try {
   await api(/games\.roblox\.com\/v1\/games\/votes/, (r) => json(r, { data: [] }));
   await api(/games\.roblox\.com\/v1\/games\/multiget-place-details/, (r) => json(r, [])); // Home's subplace names (friend 103 is in place 11)
 
+  // on the tile, its buttons there and faded in: a press on something half visible does not count
+  const on = async (tile, act) => { await tile.hover(); return settled(tile.locator(`.rx-tb [data-act="${act}"]`)); };
+  await part("/charts", async () => {
   // ───────────── /charts (classic cards) ─────────────
   // only Play is on by default (owner, 2026-12-17); this suite covers every button, so switch them all on
   await setSettings({ "discover.tilePlaylist": true, "discover.tileHide": true, "discover.tileRandom": true, "discover.tileInfo": true, "discover.tileServers": true, "discover.tileFriends": true });
   const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message));
   await page.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("li.game-card[data-rx-dc]", { timeout: 15000 });
-  await page.waitForTimeout(600);
-  check("nothing built or asked before a hover", (await page.locator(".rx-tb, #rx-tb-style").count()) === 0 && calls.friends + calls.presence + calls.servers + calls.user + calls.counts === 0, JSON.stringify(calls));
+  await page.waitForSelector("li.game-card", { timeout: 15000 });
+  await page.waitForTimeout(1500);
+  check("nothing built or asked before a hover", (await page.locator(".rx-tb").count()) === 0 && calls.friends + calls.presence + calls.servers + calls.user + calls.counts === 0, JSON.stringify(calls));
   await page.evaluate(captureLaunches()); // stands in for the protocol prompt
   await page.evaluate(() => { window.__link = 0;
     document.querySelectorAll("a.game-card-link").forEach((a) => a.addEventListener("click", (e) => { window.__link++; e.preventDefault(); })); });
 
   const t0 = page.locator("#row li.game-card").nth(0);
+  // the kit moves things with animations, not transitions: note what runs on the buttons, frame by frame
+  await page.evaluate(() => { window.__fades = []; const f = () => { for (const a of document.getAnimations()) { const e = a.effect; if (e?.target?.classList?.contains("rx-tb") && e.getKeyframes().some((k) => "opacity" in k)) window.__fades.push(Number(e.getTiming().duration)); } if (window.__fades.length < 40) requestAnimationFrame(f); }; f(); });
   await t0.hover();
   await page.waitForSelector("#row .rx-tb", { state: "visible", timeout: 8000 });
   await page.waitForTimeout(350); // the 180 ms fade
@@ -100,13 +110,20 @@ try {
       clear: o.bottom <= nm.top + 0.5 && o.bottom <= st.top + 0.5, inside, centred, round, size: Math.round(R(btns[0]).width),
       top: [...ov.querySelectorAll(".rx-tb-top [data-act]")].map((b) => b.dataset.act), bottom: [...ov.querySelectorAll(".rx-tb-bot [data-act]")].map((b) => b.dataset.act),
       pill: ov.querySelector(".rx-tb-pill").getAttribute("href"), pillText: ov.querySelector(".rx-tb-pill").innerText.trim(), opacity: getComputedStyle(ov).opacity,
-      fade: getComputedStyle(ov).transitionDuration, playCls: ov.querySelector(".rx-tb-play").className, playBg: getComputedStyle(ov.querySelector(".rx-tb-play")).backgroundColor, btnBg: getComputedStyle(ov.querySelector('.rx-tb-b[data-act="hide"]')).backgroundColor,
-      qp: document.querySelectorAll(".rx-qp").length, legacy: [...li.querySelectorAll(".rx-dc-cardbtn")].filter((b) => getComputedStyle(b).display !== "none").length };
+      fade: [...new Set(window.__fades)], playCls: ov.querySelector(".rx-tb-play").className, playBg: getComputedStyle(ov.querySelector(".rx-tb-play")).backgroundColor, btnBg: getComputedStyle(ov.querySelector('.rx-tb-b[data-act="hide"]')).backgroundColor,
+      qp: document.querySelectorAll(".rx-qp").length, legacy: [...li.querySelectorAll(".rx-dc-tb")].filter((b) => getComputedStyle(b).display !== "none").length };
   });
   check("overlay: a child of the tile, exactly over the picture, clear of the title and the stats row", lay.parent && lay.onThumb && lay.clear, JSON.stringify(lay));
-  check("top row: playlist, hide, random server, Play; bottom: info + View Servers", lay.top.join() === "playlist,hide,random,play" && lay.bottom.join() === "info,servers" && lay.pillText === "View Servers", `${lay.top} / ${lay.bottom} / ${lay.pillText}`);
+  // discover.quickPlayPrivate (on by default since 2026-12-21) puts a lock at the free end of the bottom row; on a small picture the pill then says "Servers"
+  check("top row: playlist, hide, random server, Play; bottom: info + Servers + private servers", lay.top.join() === "playlist,hide,random,play" && lay.bottom.join() === "info,servers,private" && lay.pillText === "Servers", `${lay.top} / ${lay.bottom} / ${lay.pillText}`);
+  const bottom = () => t0.evaluate((li) => `${[...li.querySelectorAll(".rx-tb-bot [data-act]")].map((b) => b.dataset.act)} / ${li.querySelector(".rx-tb-pill")?.innerText.trim()}`);
+  await setSettings({ "discover.quickPlayPrivate": false });
+  let without = ""; for (let i = 0; i < 40 && without !== "info,servers / View Servers"; i++) { await page.waitForTimeout(100); without = await bottom(); }
+  check("without the private servers' lock the pill has room for View Servers", without === "info,servers / View Servers", without);
+  await setSettings({ "discover.quickPlayPrivate": true });
+  await page.mouse.move(2, 2); await page.waitForTimeout(400); await on(t0, "private"); // the lock comes with the next tile that is pointed at
   check("buttons round, 28 px on a 150 px picture, icons centred, all inside the picture", lay.round && lay.size === 28 && lay.centred && lay.inside, JSON.stringify({ r: lay.round, s: lay.size, c: lay.centred, i: lay.inside }));
-  check("fade 120-180 ms, fully shown on hover", lay.opacity === "1" && /^0\.1[2-8]s/.test(lay.fade), lay.fade);
+  check("fade 120-180 ms, fully shown on hover", lay.opacity === "1" && lay.fade.length > 0 && lay.fade.every((ms) => ms >= 120 && ms <= 180), JSON.stringify(lay.fade));
   // owner: Play is not red or blue; it matches the other round buttons
   check("Play matches the other buttons (no Roblox blue / brand red)", !/bg-action-emphasis/.test(lay.playCls) && lay.playBg !== "rgba(0, 0, 0, 0)" && lay.playBg === lay.btnBg, `${lay.playBg} vs ${lay.btnBg}`);
   check("View Servers goes to the game's server list", lay.pill === "https://www.roblox.com/games/10/#!/game-instances", lay.pill);
@@ -115,11 +132,11 @@ try {
 
   // tooltip
   await t0.locator('[data-act="hide"]').hover();
-  await page.waitForSelector("#rx-tb-tip.rx-show", { timeout: 3000 });
-  await page.waitForTimeout(200);
-  const tip = await page.evaluate(() => { const t = document.getElementById("rx-tb-tip"), b = document.querySelector('.rx-tb [data-act="hide"]').getBoundingClientRect(), r = t.getBoundingClientRect(); return { text: t.textContent, above: r.bottom <= b.top, op: getComputedStyle(t).opacity }; });
-  check('tooltip reads exactly "Hide from recommendations", above the button', tip.text === "Hide from recommendations" && tip.above && tip.op === "1", JSON.stringify(tip));
-  check("hide button has the same accessible name", (await t0.locator('[data-act="hide"]').getAttribute("aria-label")) === "Hide from recommendations");
+  await settled(page.locator(".k-tip"));
+  await page.waitForFunction(() => { const t = document.querySelector(".k-tip"); return t && getComputedStyle(t).opacity === "1"; }, null, { timeout: 3000 }).catch(() => {}); // its fade ends when the PC has drawn it, not after a fixed time
+  const tip = await page.locator(".k-tip").evaluate((t) => { const b = document.querySelector('.rx-tb [data-act="hide"]').getBoundingClientRect(), r = t.getBoundingClientRect(); return { text: t.textContent, above: r.bottom <= b.top, op: getComputedStyle(t).opacity }; });
+  check('tooltip reads exactly "Hide this game", above the button', tip.text === "Hide this game" && tip.above && tip.op === "1", JSON.stringify(tip));
+  check("hide button has the same accessible name", (await t0.locator('[data-act="hide"]').getAttribute("aria-label")) === "Hide this game");
 
   // friends in this game: no Home presence on Charts -> ONE friends list + ONE presence lookup on the first hover
   await page.waitForFunction(() => document.querySelectorAll("#row .rx-tb-av").length > 0, null, { timeout: 8000 });
@@ -130,19 +147,22 @@ try {
   await page.waitForFunction(() => document.querySelector("#row li.game-card:nth-child(2) .rx-tb-av"), null, { timeout: 5000 });
   check("moving to another tile: the one overlay moves, its friends redraw from the same answer (no new request)",
     (await page.locator(".rx-tb").count()) === 1 && (await t1.locator(".rx-tb-av").count()) === 1 && calls.friends === 1 && calls.presence === 1, JSON.stringify(calls));
+  await t1.locator('.rx-tb-av[aria-label^="Dee "]').waitFor({ timeout: 5000 }).catch(() => {}); // the name is looked up once the face is there
   await t1.locator(".rx-tb-av").hover();
-  await page.waitForSelector("#rx-tb-tip.rx-show", { timeout: 3000 });
-  check("friend avatar tooltip: their name", (await page.textContent("#rx-tb-tip")) === "Dee");
-  await page.waitForSelector("#rx-tb-card.rx-show .rx-pc-dn", { timeout: 5000 });
-  const pc = await page.evaluate(() => { const c = document.getElementById("rx-tb-card"); return { dn: c.querySelector(".rx-pc-dn").textContent, un: c.querySelector(".rx-pc-un").textContent, stats: c.querySelector(".rx-pc-stats").innerText.replace(/\s+/g, " "), foot: c.querySelector(".rx-pc-foot").innerText, img: !!c.querySelector("img.rx-pc-av") }; });
+  const theirs = page.locator(".k-tip").filter({ hasNotText: "Hide this" }).first();
+  await theirs.waitFor({ timeout: 3000 }).catch(() => {});
+  check("friend avatar tooltip: their name", (await theirs.textContent({ timeout: 500 }).catch(() => null)) === "Dee");
+  const cardBox = page.locator(".rx-tb-card"); await cardBox.locator(".n").waitFor({ timeout: 5000 });
+  await cardBox.locator(".w img[src]").waitFor({ timeout: 3000 }).catch(() => {});
+  // label and number are read as pairs: the number stands above its label on screen
+  const pc = { dn: await cardBox.locator(".n").textContent(), un: await cardBox.locator(".u").textContent(), stats: (await cardBox.locator("dl > div").evaluateAll((all) => all.map((d) => `${d.querySelector("dd").textContent} ${d.querySelector("dt").textContent}`))).join(" "), foot: await cardBox.locator(".f").innerText(), img: (await cardBox.locator(".w img[src]").count()) === 1 };
   check("player card: display name, @username, Friends / Followers / Following, join date, avatar", pc.dn === "Dee" && pc.un === "@dee" && /12 Friends 1\.2K Followers 34 Following/.test(pc.stats) && /Joined .*2016/.test(pc.foot) && pc.img, JSON.stringify(pc));
   await page.screenshot({ path: path.join(OUT, "tiles-playercard.png"), clip: { x: 0, y: 0, width: 900, height: 420 } });
   await page.mouse.move(600, 700);
-  await page.waitForFunction(() => !document.querySelector("#rx-tb-card.rx-show"), null, { timeout: 3000 });
+  await until("the player card is gone", async () => (await cardBox.count()) === 0, 3000);
 
   // Play: Roblox's own launch (one fresh ticket, roblox-player: URI for place 10), no card-link navigation
-  await t0.hover();
-  await t0.locator('[data-act="play"]').click();
+  await (await on(t0, "play")).click();
   await page.waitForFunction(() => window.__launch.length >= 1, null, { timeout: 5000 }).catch(() => {});
   await page.waitForTimeout(300);
   let L = await page.evaluate(() => ({ launch: window.__launch, link: window.__link }));
@@ -154,63 +174,61 @@ try {
   check("Play: a script-made click launches nothing", (await page.evaluate(() => window.__launch.length)) === 1);
 
   // Random server: ONE servers/Public page on click, a non-full server, launched with its gameInstanceId
-  await t0.hover();
-  await t0.locator('[data-act="random"]').click();
+  await (await on(t0, "random")).click();
   await page.waitForFunction(() => window.__launch.length === 2, null, { timeout: 5000 });
   L = await page.evaluate(() => window.__launch[1]);
   check("Random server: one GET servers/Public for place 10, joins an open server by job id (RequestGameJob)", calls.servers === 1 && /games\/10\/servers\/Public\?/.test(calls.serverUrls[0]) && isLaunch(L, { request: "RequestGameJob", placeId: "10", gameId: /^open-[12]$/ }), `${calls.serverUrls[0]} -> ${L}`);
 
   // ticket refused (signed out): the old roblox:// deep link opens instead
   auth.fail = true;
-  await t0.hover();
-  await t0.locator('[data-act="play"]').click();
+  await (await on(t0, "play")).click();
   await page.waitForFunction(() => window.__launch.length === 3, null, { timeout: 5000 }).catch(() => {});
   L = await page.evaluate(() => window.__launch[2]);
   check("Play with no ticket falls back to roblox://experiences/start?placeId=10", L === "roblox://experiences/start?placeId=10", String(L));
   auth.fail = false;
 
   // Info
-  await t0.hover();
-  await t0.locator('[data-act="info"]').click();
-  await page.waitForSelector(".rx-tb-info h4", { timeout: 5000 });
-  const info = await page.textContent(".rx-tb-info");
+  await (await on(t0, "info")).click();
+  await settled(page.locator(".rx-ti h3"));
+  const info = await page.locator(".rx-ti").textContent();
   check("(i): game details popover (creator, players, visits, description), buttons stay up while it is open",
     /Alpha/.test(info) && /By Maker Co/.test(info) && /2\.5M/.test(info) && /A test game/.test(info) && (await t0.locator(".rx-tb").evaluate((o) => getComputedStyle(o).opacity)) === "1", info.slice(0, 120));
   await page.screenshot({ path: path.join(OUT, "tiles-info.png"), clip: { x: 0, y: 0, width: 900, height: 520 } });
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape"); await page.locator(".rx-ti").waitFor({ state: "detached" });
 
   // Add to playlist: ROXTRA's playlists menu; ticking Bookmarks stores the game for account 10
-  await t0.hover();
-  await t0.locator('[data-act="playlist"]').click();
-  await page.waitForSelector('.rx-dc-pop[data-rx-add] input[data-list="bookmarks"]', { timeout: 5000 });
-  await page.check('.rx-dc-pop[data-rx-add] input[data-list="bookmarks"]');
+  await (await on(t0, "playlist")).click();
+  const menu = page.getByRole("dialog", { name: "Add to playlist" }), tick = menu.getByRole("checkbox", { name: /^Bookmarks/ });
+  await settled(tick); await tick.click();
+  await until("Bookmarks is ticked", () => tick.isChecked()).catch(() => {});
   await page.waitForTimeout(400);
   const pl = await getKey("roxtra.playlists");
   check("Add to playlist: the local playlists menu, Bookmarks now holds the game", !!pl?.lists?.find((l) => l.id === "bookmarks")?.items?.some((i) => i.universeId === 99 && i.rootPlaceId === 10), JSON.stringify(pl).slice(0, 160));
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape"); await menu.waitFor({ state: "detached" });
 
   // Hide: the tile folds away, Undo toast; Undo brings it back
   const t2 = page.locator("#row li.game-card").nth(2);
-  await t2.hover();
-  await t2.locator('[data-act="hide"]').click();
-  await page.waitForSelector("#rx-tb-toast", { timeout: 3000 });
-  const mid = await t2.evaluate((li) => ({ anim: li.getAnimations().length, op: Number(getComputedStyle(li).opacity) }));
+  // watched from before the press: the whole fade is over in a tenth of a second
+  await t2.evaluate((li) => { const o = window.__mid = { anim: 0, op: 1 }; const f = () => { o.anim = Math.max(o.anim, li.getAnimations().length); if (getComputedStyle(li).display === "none") return; o.op = Math.min(o.op, Number(getComputedStyle(li).opacity)); requestAnimationFrame(f); }; f(); });
+  await (await on(t2, "hide")).click();
+  const toast = page.locator(".k-ts").filter({ hasText: "is hidden" }), undo = toast.getByRole("button", { name: "Undo" });
+  await toast.waitFor({ timeout: 3000 });
   await page.waitForFunction(() => getComputedStyle(document.querySelectorAll("#row li.game-card")[2]).display === "none", null, { timeout: 4000 });
   await page.waitForTimeout(300);
+  const mid = await page.evaluate(() => window.__mid);
   check("Hide: the tile animates out (fade + fold), then is gone; toast with Undo", mid.anim > 0 || mid.op < 1, JSON.stringify(mid));
-  check("toast text", /Hidden from recommendations: Gamma/.test(await page.textContent("#rx-tb-toast")) && (await page.locator("#rx-tb-toast button").textContent()) === "Undo");
+  check("toast text", /Gamma is hidden/.test(await toast.textContent()) && (await undo.innerText()).trim() === "Undo");
   check("Hide: stored on the local hidden list (account 10)", !!(await getKey("roxtra.hiddenGames"))?.items?.[300]);
-  await page.locator("#rx-tb-toast button").click();
+  await (await settled(undo)).click();
   await page.waitForFunction(() => getComputedStyle(document.querySelectorAll("#row li.game-card")[2]).display !== "none", null, { timeout: 4000 });
   await page.waitForTimeout(400);
   check("Undo: the tile is back and the hidden list is empty again", !(await getKey("roxtra.hiddenGames"))?.items?.[300]);
-  await t2.hover();
-  await t2.locator('[data-act="hide"]').click();
-  await page.waitForFunction(async () => true);
+  await (await on(t2, "hide")).click();
   await page.waitForTimeout(900);
+  await page.mouse.move(600, 700); // off the tiles: the reload must not begin with a hover
   await page.reload({ waitUntil: "domcontentloaded" });
-  await page.waitForSelector("li.game-card[data-rx-dc]", { timeout: 15000 });
-  await page.waitForTimeout(600);
+  await page.waitForSelector("li.game-card", { state: "attached", timeout: 15000 });
+  await page.waitForTimeout(1500);
   check("after a reload the hidden game's tile stays hidden, before any hover", await page.evaluate(() => getComputedStyle(document.querySelector('a.game-card-link[id="300"]').closest("li")).display === "none") && (await page.locator(".rx-tb").count()) === 0);
   await sw.evaluate(async () => { await chrome.storage.local.remove("roxtra.hiddenGames@10"); });
   await page.waitForFunction(() => getComputedStyle(document.querySelector('a.game-card-link[id="300"]').closest("li")).display !== "none", null, { timeout: 4000 });
@@ -255,12 +273,15 @@ try {
   check("sub-switches: random server and friends gone, Play back, quick play gone", (await t0.locator('[data-act="random"], .rx-tb-av').count()) === 0 && (await t0.locator('[data-act="play"]').count()) === 1 && (await page.locator(".rx-qp").count()) === 0);
   await setSettings({ "discover.tileButtons": false });
   await page.waitForFunction(() => !document.querySelector(".rx-tb"), null, { timeout: 5000 });
-  await page.mouse.move(2, 2); await t1.hover(); await page.waitForTimeout(400);
-  check("master off: no overlay, Charts' own + / X show again, quick play back", (await page.locator(".rx-tb").count()) === 0 && (await t1.locator(".rx-dc-hidebtn").isVisible()) && (await page.locator("#row .rx-qp").count()) === 1);
+  await page.mouse.move(2, 2); await t1.hover();
+  const chartsHide = t1.locator(".rx-dc-tb").getByRole("button", { name: /^Hide / }); await chartsHide.waitFor({ timeout: 4000 }).catch(() => {}); await page.waitForTimeout(400);
+  check("master off: no overlay, Charts' own + / X show again, quick play back", (await page.locator(".rx-tb").count()) === 0 && (await chartsHide.isVisible()) && (await page.locator("#row .rx-qp").count()) === 1);
   await setSettings({ "discover.tileButtons": true, "discover.tileRandom": true, "discover.tileFriends": true });
   check("charts: no page errors", errs.length === 0, errs.join(" | "));
   await page.close();
 
+  });
+  await part("/home", async () => {
   // ───────────── /home (SDUI tiles): friends come from the presence the friends row already asked for ─────────────
   const before = { ...calls };
   const home = await ctx.newPage(); const herrs = []; home.on("pageerror", (e) => herrs.push(e.message));
@@ -280,8 +301,7 @@ try {
   await home.screenshot({ path: path.join(OUT, "tiles-home-dark.png"), clip: { x: 0, y: 0, width: 900, height: 600 } });
   // the owner's live case (2026-12-19): Play on a Home tile opens Roblox through Roblox's own launch, not the roblox:// link
   await home.evaluate(captureLaunches());
-  await h0.hover();
-  await h0.locator('[data-act="play"]').click();
+  await (await on(h0, "play")).click();
   await home.waitForFunction(() => window.__launch.length >= 1, null, { timeout: 5000 }).catch(() => {});
   const HL = await home.evaluate(() => window.__launch);
   check("home tile Play: one roblox-player: launch for place 10 with a fresh ticket", HL.length === 1 && isLaunch(HL[0], { request: "RequestGame", placeId: "10" }), JSON.stringify(HL).replace(TICKET, "<ticket>"));
@@ -289,7 +309,8 @@ try {
   check("home: no page errors", herrs.length === 0, herrs.join(" | "));
   await home.close();
 
-  check("only mocked requests were made (nothing real reached)", unexpected.length === 0, unexpected.slice(0, 3).join(" | "));
+  });
+  check("only mocked requests were made (nothing real reached)", unexpected.length === 0, [...new Set(unexpected)].join(" | "));
 } catch (e) { console.log("FAIL  crashed:", e.message); results.push(false); }
 await ctx.close();
 console.log(`${results.filter(Boolean).length}/${results.length} passed`);

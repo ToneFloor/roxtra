@@ -1,0 +1,125 @@
+// All friend requests in a panel at the side: search, sort, and filter by what is known about the people. Reads only: it answers no request.
+import { h, type Ctx } from "../../../core";
+import { dateTime } from "../../../core/format";
+import { button, iconButton, mask, type Dialog } from "../../../ui";
+import { badge, chip, emptyState, skeleton } from "../../../ui/flow.shared";
+import { select } from "../../../ui/float.shared";
+import { checkbox, searchField } from "../../../ui/forms.shared";
+import { iFolder, iPeople } from "../../../ui/icons";
+import { list } from "../../../ui/list.shared";
+import { openDialog } from "../../../ui/window.shared";
+import { people, type Person } from "../data/api.shared";
+import { EMPTY_CATS } from "../data/cats";
+import { factsOf, loadCache, lookUp } from "../data/facts.shared";
+import { onSaved, readCats } from "../data/saved.shared";
+import { computeTags, TAG_KINDS, type Cache, type Tag, type TagKind } from "../data/tagrules.shared";
+import { inbox, moreRequests, MOST } from "./inbox.shared";
+import { countTags, filterByTag, filterRequests, priorityRank, requestSentText, sortRequests, type FriendRequest, type RequestSort } from "./requests-model";
+import { tip } from "../data/tip";
+
+const SORTS = [["newest", "Newest first"], ["oldest", "Oldest first"], ["name", "Name"], ["mutual", "Most mutual friends"], ["priority", "Notable first"]] as const;
+const CSS = `.top{display:grid;gap:12px;margin-bottom:12px}.line{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px}.chips{display:flex;flex-wrap:wrap;gap:6px}
+.who{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;height:100%;box-shadow:inset 0 -1px var(--rx-line)}.who>div{display:grid;gap:2px;min-width:0}.who>div>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.who a{color:var(--rx-text-strong);font-weight:600;text-decoration:none}.who a:hover{text-decoration:underline}.tags{display:flex;gap:4px;height:20px}`;
+
+export function openRequests(ctx: Ctx, me: number): Dialog {
+  const life = new AbortController(), stop = () => life.abort();
+  const read = () => Object.fromEntries([...TAG_KINDS.map((t) => [t.kind, ctx.get(t.setting)]), ["custom", ctx.get("tags.custom")]]) as Record<TagKind, boolean>;
+  let on = read();
+  let cache: Cache = {}, cats = EMPTY_CATS, sort: RequestSort = "newest", tag = "all", query = "", mutual = false, hideBanned = false, note = "", loading = true;
+  const names = new Map<number, Person>(), checked = new Set<number>(), checkedRoles = new Set<number>();
+
+  // ── what is known ──
+  const rows = (): FriendRequest[] => inbox().all.map((r) => { const p = names.get(r.id); return p ? { ...r, name: p.name, displayName: p.displayName, verified: r.verified || p.verified } : { ...r }; }); // new objects: the list looks at a row again only then
+  const tagsOf = (r: FriendRequest): Tag[] => computeTags({ ...factsOf(cache, r.id), ...(r.verified ? { verified: true } : {}), ...(r.banned ? { banned: true } : {}), mutual: r.mutual.length }, { now: Date.now(), on, cats });
+  const need = () => on.staff || on.star || on.new || on.veteran;
+  const lookAll = async (everyone: boolean) => {
+    const roles = on.staff || on.star, ids = inbox().all.map((r) => r.id).filter((i) => !checked.has(i) || (everyone && roles && !checkedRoles.has(i)));
+    if (!need() || !ids.length) return;
+    for (const i of ids) checked.add(i);
+    const got = await lookUp({ signal: life.signal }, ids, { groups: roles, everyone, account: on.new || on.veteran ? "many" : null }, draw).catch(() => ({ failed: true, skipped: false }));
+    if (life.signal.aborted) return;
+    if (got.failed) for (const i of ids) checked.delete(i); else if (!got.skipped) for (const i of ids) checkedRoles.add(i);
+    note = got.failed ? "Some tags failed to load." : "";
+    draw();
+  };
+
+  // ── the panel ──
+  const chips = h("div", { class: "chips", role: "group", "aria-label": "Tags" }), info = h("p", { class: "muted small", role: "status" }), all = h("div");
+  const every = button({ label: "Check everyone", kind: "quiet", size: "s", onPress: () => { every.set({ busy: true }); void lookAll(true).finally(() => every.set({ busy: false })); } });
+  const top = h("div", { class: "top" }, searchField({ label: "Search requests", onSearch: (q) => { query = q; draw(); } }).el,
+    h("div", { class: "line" }, select<RequestSort>({ label: "Sort", value: sort, choices: SORTS.map(([value, label]) => ({ value, label })), onChange: (v) => { sort = v; if (v === "priority") void lookAll(false); draw(); } }).el,
+      checkbox({ label: "Has mutual friends", onChange: (v) => { mutual = v; draw(); } }).el, checkbox({ label: "Hide banned", onChange: (v) => { hideBanned = v; draw(); } }).el),
+    chips, h("div", { class: "line" }, info, every.el));
+  const d = openDialog({ title: "Friend requests", at: "side", body: [top, all], css: CSS, onClose: stop });
+
+  /** One row stays the same element while it is there: tags arrive later, and the Organize box may be open on its button. */
+  const paint = new WeakMap<Element, (r: FriendRequest) => void>();
+  const row = (first: FriendRequest): HTMLElement => {
+    let name = "", sig = "";
+    const link = h("a", { href: `https://www.roblox.com/users/${first.id}/profile`, target: "_blank", rel: "noopener" }), under = h("p", { class: "muted small" }), marks = h("div", { class: "tags" });
+    const more = iconButton({ icon: iFolder, label: "Organize", size: "s", onPress: () => { import("./organize").then((m) => m.openOrganize(ctx, more.el, { me, id: first.id, name, friend: false }), () => {}); } });
+    const el = h("div", { class: "who" }, h("div", null, mask(link, "friends"), under, marks), more.el);
+    const draw = (r: FriendRequest) => {
+      const tags = tagsOf(r).filter((t) => t.kind !== "mutual"), now = JSON.stringify([r, tags, on.custom]);
+      if (now === sig) return;
+      sig = now; more.el.hidden = !on.custom; name = r.displayName || r.name || `User ${r.id}`;
+      link.textContent = name; more.set({ label: `Organize ${name}` });
+      under.textContent = [r.name && `@${r.name}`, r.mutual.length ? `${r.mutual.length} mutual` : "", requestSentText(r.sentAt, Date.now()) || "Date unknown"].filter(Boolean).join(" · ");
+      tip(under, "friends", [r.sentAt ? dateTime(r.sentAt) : "", r.mutual.join(", ")].filter(Boolean).join("\n"));
+      marks.replaceChildren(...tags.map((t) => { const b = badge(t.label, { color: t.color }); b.title = t.tooltip; return b; }));
+    };
+    paint.set(el, draw); draw(first);
+    return el;
+  };
+  const shownList = list<FriendRequest>({ label: "Friend requests", items: [], key: (r) => String(r.id), row, update: (el, r) => paint.get(el)?.(r), rowHeight: 76, scroller: d.body, signal: life.signal });
+  all.append(skeleton("box", { height: 60, count: 5 }));
+
+  let drawn = "", pills = new Map<string, ReturnType<typeof chip>>();
+  function draw(): void {
+    if (life.signal.aborted) return;
+    const people = rows(), base = filterRequests(people, { query, minMutual: mutual ? 1 : 0, hideBanned }), index = new Map(people.map((r) => [r.id, tagsOf(r).map((t) => t.key)])), count = countTags(base, index);
+    const kinds: { key: string; label: string; n: number | undefined }[] = [{ key: "all", label: "All", n: base.length }, ...TAG_KINDS.filter((t) => t.kind !== "mutual" && on[t.kind] && (count[t.kind] || tag === t.kind || t.kind === "staff" || t.kind === "star")).map((t) => ({ key: t.kind, label: t.label, n: (t.kind === "staff" || t.kind === "star") && people.some((r) => !checkedRoles.has(r.id)) && !count[t.kind] ? undefined : count[t.kind] ?? 0 })), // nobody found yet is not 0
+      ...(on.custom ? cats.defs.map((c) => ({ key: `cat:${c.id}`, label: c.name, n: count[`cat:${c.id}`] ?? 0 })) : [])];
+    if (!kinds.some((k) => k.key === tag)) tag = "all";
+    const sig = JSON.stringify(kinds.map((k) => [k.key, k.label, k.n === undefined]));
+    if (sig !== drawn) {
+      drawn = sig;
+      pills = new Map(kinds.map((k) => [k.key, chip({ label: k.label, ...(k.n === undefined ? {} : { count: k.n }), pressed: k.key === tag, onPress: () => { tag = k.key; if (tag === "staff" || tag === "star") void lookAll(true); draw(); } })]));
+      chips.replaceChildren(...[...pills.values()].map((p) => p.el));
+    } else for (const k of kinds) pills.get(k.key)?.set({ ...(k.n === undefined ? {} : { count: k.n }), pressed: k.key === tag });
+
+    const shown = sortRequests(filterByTag(base, index, tag), sort, (id) => priorityRank(index.get(id))), known = people.filter((r) => checkedRoles.has(r.id) || (checked.has(r.id) && !(on.staff || on.star))).length;
+    const left = need() && !loading && known < people.length;
+    info.textContent = [loading ? `Loading ${people.length}…` : `${shown.length} of ${people.length}`, inbox().full && `Only the newest ${MOST} are listed`, left && `Tags known for ${known}`, note].filter(Boolean).join(". ");
+    every.el.hidden = !left;
+    // a filter that hides everybody, or nobody there at all
+    const empty = !shown.length && !loading;
+    if (empty) all.replaceChildren(emptyState({ icon: iPeople, title: people.length ? "Nobody matches" : "No friend requests" }));
+    else if (shown.length && !shownList.el.isConnected) all.replaceChildren(shownList.el);
+    shownList.items(shown);
+  }
+
+  /** Roblox often sends no names. They are asked for before the rows are drawn, so nobody is "User 201" for a moment first. */
+  const asked = new Set<number>();
+  const nameAll = async () => {
+    const blank = inbox().all.filter((r) => !r.name && !asked.has(r.id)).map((r) => r.id);
+    for (const i of blank) asked.add(i);
+    if (blank.length) for (const [id, p] of await people({ signal: life.signal }, blank)) names.set(id, p);
+  };
+
+  // ── start ──
+  void (async () => {
+    [cache, cats] = await Promise.all([loadCache(), readCats(me).catch(() => EMPTY_CATS)]);
+    if (life.signal.aborted) return;
+    onSaved(ctx, me, { cats(c) { cats = c; draw(); } });
+    await nameAll(); draw();
+    try { for (let i = inbox(); !i.complete && !i.full && !life.signal.aborted; ) { i = await moreRequests({ signal: life.signal }); await nameAll(); draw(); } }
+    catch { if (life.signal.aborted) return; note = inbox().all.length ? "Roblox stopped answering, so the list is not complete" : "Could not load your friend requests"; }
+    loading = false; draw();
+    await lookAll(false);
+  })().catch(() => {});
+  ctx.watch([...TAG_KINDS.map((t) => t.setting), "tags.custom"], () => { on = read(); checked.clear(); checkedRoles.clear(); draw(); if (!loading && !life.signal.aborted) void lookAll(false); });
+  ctx.undo(() => d.close());
+  return d;
+}

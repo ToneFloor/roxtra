@@ -1,17 +1,17 @@
-// E2E smoke test: loads dist/chrome into Chromium and drives real roblox.com pages.
-import { chromium } from "playwright";
+// E2E smoke test: loads the built extension into Chromium; Roblox's own data for the hover card is live, the avatar answers are recorded.
+// Run: node build.mjs --test && RX_OUT=dist-test node test/e2e.mjs
 import path from "node:path";
 import fs from "node:fs";
-import os from "node:os";
+import { launchTempContext } from "./temp-profile.mjs";
+import { closeInstallTab, until } from "./settings-ui/page.mjs";
 import { installAvatarMocks } from "./fixtures/outfits/mock.mjs";
 import { routeProfiles } from "./fixtures/profile.mjs";
 
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots");
 fs.mkdirSync(OUT, { recursive: true });
-const userDir = fs.mkdtempSync(path.join(os.tmpdir(), "rx-prof-"));
 
-const ctx = await chromium.launchPersistentContext(userDir, {
+const ctx = await launchTempContext("rx-prof-", {
   channel: "chromium", headless: true, viewport: { width: 1280, height: 1000 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`],
 });
@@ -22,6 +22,7 @@ try {
   let [sw] = ctx.serviceWorkers();
   sw ??= await ctx.waitForEvent("serviceworker", { timeout: 15000 }).catch(() => null);
   check("extension loaded (service worker up)", !!sw);
+  await closeInstallTab(ctx);
 
   // avatar.roblox.com answers from recorded real responses (logged out it allows ~1 request/min); the rest is live
   await installAvatarMocks(ctx, { noMore: true });
@@ -41,27 +42,28 @@ try {
     document.body.append(a);
   });
   await page.hover("#t-link");
-  const card = await page.waitForSelector("#rx-peek.rx-show .rx-grid, #rx-peek.rx-show .rx-msg", { timeout: 15000 }).catch(() => null);
-  check("peek card appears on hover", !!card);
-  await page.waitForTimeout(2000);
-  const peek = await page.evaluate(() => ({
-    name: document.querySelector("#rx-peek .rx-dn")?.textContent,
-    tiles: document.querySelectorAll("#rx-peek .rx-tile").length,
-    imgs: [...document.querySelectorAll("#rx-peek .rx-tile img")].filter((i) => i.src).length,
-  }));
+  const card = page.locator("#rx-peek:popover-open"), items = card.locator('a[href*="/catalog/"], a[href*="/bundles/"]');
+  await card.getByText("@Roblox", { exact: true }).waitFor({ timeout: 15000 }).catch(() => {});
+  check("peek card appears on hover", await card.count() === 1);
+  await until(() => items.locator("img").count(), Boolean, 5000);
+  await page.waitForTimeout(500);
+  const peek = {
+    name: await card.getByText("Roblox", { exact: true }).count() > 0 ? "Roblox" : (await card.innerText().catch(() => "")).slice(0, 80),
+    tiles: await items.count(),
+    imgs: await items.locator("img").evaluateAll((list) => list.filter((i) => i.src).length),
+  };
   console.log("   ", JSON.stringify(peek));
   check("peek shows name + items", peek.name === "Roblox" && peek.tiles > 0 && peek.imgs > 0);
   await page.screenshot({ path: path.join(OUT, "peek.png"), clip: { x: 0, y: 80, width: 520, height: 420 } });
   await page.mouse.move(900, 700);
   await page.waitForTimeout(600);
-  check("peek hides on mouse leave", await page.evaluate(() => !document.querySelector("#rx-peek.rx-show")));
+  check("peek hides on mouse leave", await card.count() === 0);
 
   check("no uncaught page errors", errors.length === 0, errors.join(" | "));
 } catch (e) {
   console.log("FAIL  exception:", e.message); results.push(false);
 } finally {
   await ctx.close();
-  fs.rmSync(userDir, { recursive: true, force: true });
 }
 console.log(results.every(Boolean) ? "\nALL PASS" : "\nSOME FAILED");
 process.exit(results.every(Boolean) ? 0 : 1);

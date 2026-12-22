@@ -1,4 +1,5 @@
-// MOCK ONLY: the ROXTRA avatar editor (avatar.aved, src/content/aved.ts) on a stand-in /my/avatar that copies Roblox's REAL markup (captured
+// Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-aved.mjs
+// MOCK ONLY: the staged avatar editor (avatar.aved, src/features/avatar/staged) on a stand-in /my/avatar that copies Roblox's REAL markup (captured
 // live 2026-12-19: #avatar-react-container, .left-wrapper > .avatar-back > .avatar-thumbnail > #UserAvatar.thumbnail-holder, .section-sliders,
 // .redraw-avatar; .right-wrapper > .tab-wrapper (ul#horizontal-tabs) + .tab-content (tab panes, item grid); Foundation tokens on the body
 // theme class; left column 300 px, right 940 px at a 1280 px window). The 2026-12-19 live break (editor swallowed both columns) is checked
@@ -9,6 +10,8 @@
 // fallbacks (setting off, avatar unreadable) leave Roblox's editor (and the Advanced button) as they were.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
+import { closeWelcome, shown, steps, until } from "./discover-chat/world.mjs";
+import { press } from "./fixtures/profile.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 import { makeAvatarFixture } from "./fixtures/avatar3d/fixture.mjs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
@@ -16,10 +19,12 @@ const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, {
 const ctx = await launchTempContext("rx-aved-", { channel: "chromium", headless: true, viewport: { width: 1280, height: 900 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };
+const step = steps(check, () => ctx.pages().at(-1)); // a step that stops is one FAIL, and the next one starts
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,PATCH,OPTIONS", "access-control-expose-headers": "x-csrf-token,retry-after", "content-type": "application/json" };
 const json = (route, body, status = 200, extra = {}) => route.fulfill({ status, headers: { ...cors, ...extra }, body: JSON.stringify(body) });
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
+await closeWelcome(ctx);
 const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);
 
 // ── mock world ──
@@ -140,62 +145,78 @@ async function setup(page) {
 }
 const real = () => st.writes.filter((w) => w.csrf);
 const open = async (p) => { await p.goto("https://www.roblox.com/my/avatar", { waitUntil: "domcontentloaded" }); };
-const mounted = (p) => p.waitForSelector("#rx-aved-left [data-rx=aved-wearing] [data-rx=aved-worn]", { timeout: 15000 }).then(() => true, () => false);
-const val = (p, sel) => p.$eval(sel, (e) => e.value);
-const gizmoO = (p) => p.evaluate(() => { const l = document.querySelector("[data-rx=aved-gizmo] line"); return l ? [Number(l.getAttribute("x1")), Number(l.getAttribute("y1"))] : null; });
-const status = (p) => p.$eval("[data-rx=aved-status]", (e) => e.textContent);
-const fillNum = async (p, sel, v) => { await p.fill(sel, String(v)); await p.press(sel, "Tab"); await sleep(120); };
-
 const errs = [];
 try {
   const page = await ctx.newPage();
+  page.setDefaultTimeout(15_000);
   page.on("pageerror", (e) => errs.push(e.message));
-  const reqLog = [], T0 = Date.now(); page.on("request", (r) => reqLog.push((Date.now() - T0) + " " + r.method() + " " + r.url().slice(0, 90))); page.on("requestfinished", (r) => reqLog.push((Date.now() - T0) + " done " + r.url().slice(0, 60))); page.on("console", (m) => { if (m.type() === "error") reqLog.push("console: " + m.text().slice(0, 200)); });
-  await setSettings({ "avatar.aved": true }); // the shipped default may be off; this file tests the editor itself
+  // Roblox's page and our three blocks. Playwright looks into our open shadow roots (a --test build); page.evaluate has to go in by itself.
+  const left = page.locator("#rx-aved-left"), right = page.locator("#rx-aved-right"), stage = page.locator("#rx-aved-view .stage"), canvas = stage.locator("canvas").first(), adjust = right.locator("section.adjust");
+  const btn = (where, name) => where.getByRole("button", { name, exact: true });
+  const save = btn(left, "Save"), discard = btn(left, "Discard"), undo = btn(left, "Undo"), redo = btn(left, "Redo"), axes = stage.locator("svg [data-axis]");
+  const mounted = () => left.locator(".tiles .worn").first().waitFor({ timeout: 15000 }).then(() => true, () => false);
+  const ok = (what, run, ms = 8000) => until(what, run, ms).then(() => true, () => false);
+  const count = async () => Number.parseInt(await left.locator("[data-rx=aved-count]").innerText(), 10);
+  const worn = () => left.locator(".tiles .worn").evaluateAll((l) => l.map((e) => e.dataset.id).sort().join());
+  const status = () => left.locator("[role=status]").first().evaluate((e) => e.textContent);
+  const number = (label) => adjust.getByLabel(`${label} number`, { exact: true }), val = (label) => number(label).inputValue();
+  const fillNum = async (label, v) => { await number(label).fill(String(v)); await number(label).press("Tab"); await sleep(120); };
+  const mode = async (name) => { await press(adjust.getByRole("radio", { name, exact: true })); };
+  const changed = () => adjust.getByText("Changed", { exact: true }).isVisible();
+  const gizmoO = () => stage.evaluate((s) => { const l = s.querySelector("svg line[stroke^='#']"); return l ? [Number(l.getAttribute("x1")), Number(l.getAttribute("y1"))] : null; });
+  const view = async (item) => { await press(btn(left, "View")); await press(page.getByRole("menuitemcheckbox", { name: item, exact: true })); await sleep(300); };
+  // the full editor hides the page this one lives in, so it is off here
+  await setSettings({ "avatar.aved": true, "avatar.studio": false });
   await setup(page);
   await open(page);
+  let o0, r0, said, w, body, hat, n1, name;
 
   // ── A. mount ──
-  check("A mounts: Currently Wearing tiles appear", await mounted(page));
+  await step("A. mount", async () => {
+  check("A mounts: Currently Wearing tiles appear", await mounted());
+  await ok("tab icons", () => page.evaluate(() => document.querySelectorAll("ul#horizontal-tabs > li[data-rx-ico]").length === 8));
   const lay = await page.evaluate(() => {
     const q = (x) => document.querySelector(x), shown = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
-    const V = q("#rx-aved-view"), L = q("#rx-aved-left"), R = q("#rx-aved-right");
+    const V = q("#rx-aved-view"), L = q("#rx-aved-left"), R = q("#rx-aved-right"), inL = (x) => [...L.shadowRoot.querySelectorAll(x)];
     return { viewIn: V?.parentElement === q(".avatar-thumbnail"), leftAfterRedraw: q(".redraw-avatar").nextElementSibling === L, rightBeforeGrid: R?.nextElementSibling === q(".right-wrapper > .tab-content") && R?.parentElement === q(".right-wrapper"),
       pic: shown(q("#UserAvatar")), toggle: shown(q("[data-mock=toggle2d3d]")), sliders: shown(q(".section-sliders")), redraw: shown(q(".redraw-avatar")), header: shown(q(".avatar-editor-header")),
       tabs: shown(q("ul#horizontal-tabs")), grid: shown(q("#recent ul.item-cards-stackable")), crumbs: shown(q("#tab-content-top")),
       hidden: [...document.querySelectorAll("[data-rx-aved-hide]")].map((e) => e.id || e.dataset.mock || e.className).join(","),
-      icons: document.querySelectorAll("ul#horizontal-tabs > li[data-rx-ico]").length, count: q("[data-rx=aved-count]")?.textContent,
-      groups: [...document.querySelectorAll("[data-rx=aved-wearing] .rx-ae-sub")].map((e) => e.textContent).join(","), gears: [...document.querySelectorAll("[data-rx=aved-adjust]")].map((b) => b.closest("[data-id]").dataset.id).join(",") };
+      icons: document.querySelectorAll("ul#horizontal-tabs > li[data-rx-ico]").length, count: inL("[data-rx=aved-count]")[0]?.textContent,
+      groups: inL("section > h4").map((e) => e.textContent).join(","), gears: inL("button[aria-label^='Adjust ']").map((b) => b.closest("[data-id]").dataset.id).join(",") };
   });
   check("A placement: preview inside .avatar-thumbnail, toolbar right under .redraw-avatar, right panel inside .right-wrapper right above .tab-content", lay.viewIn && lay.leftAfterRedraw && lay.rightBeforeGrid, JSON.stringify(lay));
   check("A only Roblox's picture + its 2D/3D toggle hidden; header, sliders, Redraw, tabs, breadcrumb and grid all still shown", !lay.pic && !lay.toggle && lay.sliders && lay.redraw && lay.header && lay.tabs && lay.grid && lay.crumbs && lay.hidden === "UserAvatar,toggle2d3d", JSON.stringify(lay));
   check("A tabs: icons on all 8 of Roblox's tabs", lay.icons === 8, String(lay.icons));
-  check("A Currently Wearing: count 4, grouped Clothing / Accessories, adjust (⚙) only on the hat and the glasses", lay.count === "4" && lay.groups === "Clothing,Accessories" && lay.gears === "101,203", JSON.stringify(lay));
-  await page.waitForSelector("[data-rx=aved-offsale]", { timeout: 6000 }).catch(() => null);
-  check("A Off Sale badge on the glasses only", (await page.$$eval("[data-rx=aved-offsale]", (l) => l.map((b) => b.closest("[data-id]").dataset.id).join(","))) === "203");
-  await page.waitForSelector("[data-rx=aved-quick] [data-rx=aved-quick-item]", { timeout: 6000 }).catch(() => null);
-  const q = await page.$$eval("[data-rx=aved-quick] [data-rx=aved-quick-item]", (l) => l.map((b) => b.dataset.id + (b.hasAttribute("data-worn") ? "w" : "")).join(","));
+  check("A Currently Wearing: count 4, grouped Clothing / Accessories, adjust only on the hat and the glasses", lay.count === "4 items" && lay.groups === "Clothing,Accessories" && lay.gears === "101,203", JSON.stringify(lay));
+  const offSale = () => left.locator(".tiles .worn").filter({ has: page.getByText("Off sale", { exact: true }) }).evaluateAll((l) => l.map((e) => e.dataset.id).join());
+  await ok("off sale", async () => (await offSale()) !== "", 6000);
+  check("A Off Sale badge on the glasses only", (await offSale()) === "203", await offSale());
+  await right.locator("button.press").first().waitFor({ timeout: 6000 }).catch(() => null);
+  const q = await right.locator("button.press").evaluateAll((l) => l.map((b) => b.dataset.id + (b.getAttribute("aria-pressed") === "true" ? "w" : "")).join(","));
   check("A Recently Equipped: assets only (outfit left out), worn one checked", q === "201,401,101w", q);
-  await page.waitForFunction(() => Number(document.querySelector("[data-rx=aved-stage] canvas")?.dataset.frames) > 0 && document.querySelector("[data-rx=aved-stage]")?.dataset.parts, null, { timeout: 15000 }).catch(() => null);
-  const s0 = await page.evaluate(() => ({ frames: Number(document.querySelector("[data-rx=aved-stage] canvas")?.dataset.frames), parts: document.querySelector("[data-rx=aved-stage]")?.dataset.parts }));
-  check("A 3D preview drawn, both Handle parts mapped to the hat and the glasses", s0.frames > 0 && s0.parts === "2", JSON.stringify(s0));
+  const s0 = async () => ({ frames: Number(await canvas.evaluate((c) => c.dataset.frames, null, { timeout: 500 }).catch(() => 0)), parts: await stage.evaluate((e) => e.dataset.parts) });
+  await ok("the model", async () => { const s = await s0(); return s.frames > 0 && s.parts; }, 15000);
+  const s1 = await s0();
+  check("A 3D preview drawn, both Handle parts mapped to the hat and the glasses", s1.frames > 0 && s1.parts === "2", JSON.stringify(s1));
   check("A opening wrote nothing; one 3D model built", real().length === 0 && st.writes.length === 0 && st.renders.length === 1, `${st.writes.length} writes, ${st.renders.length} renders`);
-  check("A Save / Discard / Undo disabled while nothing changed", await page.evaluate(() => ["save", "discard", "undo", "redo"].every((k) => document.querySelector(`[data-rx=aved-${k}]`).disabled)));
+  check("A Save / Discard / Undo / Redo disabled while nothing changed", (await Promise.all([save, discard, undo, redo].map((b) => b.isDisabled()))).every(Boolean));
+  });
 
   // ── A2. inside Roblox's columns, Roblox's tabs + grid usable ──
-  const bounds = async () => page.evaluate(() => {
-    const box = (s) => document.querySelector(s).getBoundingClientRect(), out = [];
+  await step("A2. inside Roblox's columns, Roblox's tabs + grid usable", async () => {
+  const b0 = await page.evaluate(() => {
+    const box = (s) => document.querySelector(s).getBoundingClientRect(), out = [], host = (id) => document.getElementById(id);
     const L = box(".left-wrapper"), R = box(".right-wrapper");
-    const inside = (root, b) => { for (const e of [root, ...root.querySelectorAll("*")]) { if (!e.getClientRects().length || e.closest("[hidden]")) continue; const r = e.getBoundingClientRect(); if (!r.width && !r.height) continue;
-      if (r.left < b.left - 1 || r.right > b.right + 1) out.push(`${e.dataset?.rx || e.className?.baseVal || e.className || e.tagName}:${Math.round(r.left)}-${Math.round(r.right)} not in ${Math.round(b.left)}-${Math.round(b.right)}`); } };
-    inside(document.getElementById("rx-aved-view"), L); inside(document.getElementById("rx-aved-left"), L); inside(document.getElementById("rx-aved-right"), R);
-    const w = (s) => Math.round(box(s).width);
-    return { out: out.slice(0, 6), n: out.length, lw: w(".left-wrapper"), lp: w(".left-wrapper-placeholder"), rw: w(".right-wrapper"), rp: w(".right-panel"), th: w(".avatar-thumbnail"), stage: [w("[data-rx=aved-stage]"), Math.round(box("[data-rx=aved-stage]").height)],
-      search: w("[data-rx=aved-search]"), page: document.documentElement.scrollWidth <= innerWidth };
+    const inside = (root, b) => { for (const e of [root, ...root.shadowRoot.querySelectorAll("*")]) { if (!e.getClientRects().length || e.closest("[hidden]")) continue; const r = e.getBoundingClientRect(); if (!r.width && !r.height) continue;
+      if (r.left < b.left - 1 || r.right > b.right + 1) out.push(`${e.className?.baseVal || e.className || e.tagName}:${Math.round(r.left)}-${Math.round(r.right)} not in ${Math.round(b.left)}-${Math.round(b.right)}`); } };
+    inside(host("rx-aved-view"), L); inside(host("rx-aved-left"), L); inside(host("rx-aved-right"), R);
+    const w = (s) => Math.round(box(s).width), stage = host("rx-aved-view").shadowRoot.querySelector(".stage").getBoundingClientRect();
+    return { out: out.slice(0, 6), n: out.length, lw: w(".left-wrapper"), lp: w(".left-wrapper-placeholder"), rw: w(".right-wrapper"), rp: w(".right-panel"), th: w(".avatar-thumbnail"), stage: [Math.round(stage.width), Math.round(stage.height)],
+      search: Math.round(host("rx-aved-right").shadowRoot.querySelector("input[type=search]").closest("label").getBoundingClientRect().width), page: document.documentElement.scrollWidth <= innerWidth };
   });
-  const b0 = await bounds();
   check("A2 Roblox's columns keep their widths (left 300, right 940), no sideways page scroll", b0.lw === 300 && b0.lp === 300 && b0.rw === 940 && b0.rp === 940 && b0.page, JSON.stringify(b0));
-  check("A2 every ROXTRA element stays inside its column (.left-wrapper / .right-wrapper); preview = Roblox's picture box (300 x 300)", b0.n === 0 && b0.stage[0] === 300 && b0.stage[1] === 300 && b0.search < 940, JSON.stringify(b0));
+  check("A2 every ROXTRA element stays inside its column (.left-wrapper / .right-wrapper); preview = Roblox's picture box (300 x 300)", b0.n === 0 && b0.stage[0] === 300 && b0.stage[1] === 300 && b0.search > 0 && b0.search < 940, JSON.stringify(b0));
   const tabHit = await page.evaluate(() => [...document.querySelectorAll("ul#horizontal-tabs > li:not(.rx-studio-tab) button")].slice(0, 7).map((b) => { const r = b.getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.width > 40 && !!e && b.contains(e); }));
   check("A2 Roblox's first 7 tabs visible and on top (nothing of ours over them)", tabHit.every(Boolean) && tabHit.length === 7, JSON.stringify(tabHit));
   await page.click("ul#horizontal-tabs button.clothing-dropdown");
@@ -205,79 +226,96 @@ try {
   const gridHit = await page.evaluate(() => [...document.querySelectorAll("#recent li.item-card .item-card-thumb")].map((t) => { t.scrollIntoView({ block: "center" }); const r = t.getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.width > 60 && !!e && t.contains(e); }));
   await page.evaluate(() => scrollTo(0, 0));
   check("A2 Roblox's item grid cards visible and on top", gridHit.length === 4 && gridHit.every(Boolean), JSON.stringify(gridHit));
+  });
 
   // ── B. select an accessory: card + gizmo ──
-  await page.click('[data-rx=aved-worn][data-id="101"] [data-rx=aved-adjust]');
-  await page.waitForSelector("[data-rx=aved-card]:not([hidden])", { timeout: 4000 }).catch(() => null);
-  const c0 = await page.evaluate(() => ({ name: document.querySelector("[data-rx=aved-card-name]")?.textContent, type: document.querySelector("[data-rx=aved-card] .rx-ae-card-title span")?.textContent,
-    giz: document.querySelectorAll("[data-rx=aved-gizmo] [data-axis]").length, cols: [...document.querySelectorAll("[data-rx=aved-gizmo] line[stroke^='#']")].map((l) => l.getAttribute("stroke")).join(",") }));
-  check("B card: 'Cool Cap / Hat' with move / rotate / scale, Snap, sliders", c0.name === "Cool Cap" && c0.type === "Hat" && !!(await page.$("[data-rx=aved-mode-rotate]")) && !!(await page.$("[data-rx=aved-snap]")) && !!(await page.$("[data-rx=aved-pos-X]")), JSON.stringify(c0));
+  await step("B. select an accessory: card + gizmo", async () => {
+  await press(btn(left, "Adjust Cool Cap"));
+  await ok("three handles", async () => (await axes.count()) === 3);
+  const c0 = { name: await adjust.locator(".what b").innerText(), type: await adjust.locator(".what span").innerText(), giz: await axes.count(),
+    cols: await stage.locator("svg line[stroke^='#']").evaluateAll((l) => l.map((e) => e.getAttribute("stroke")).join(",")), modes: await adjust.getByRole("radio").allInnerTexts() };
+  check("B card: 'Cool Cap / Hat' with move / turn / resize, Snap, sliders", c0.name === "Cool Cap" && c0.type === "Hat" && c0.modes.join() === "Move,Turn,Resize" && await adjust.getByRole("switch", { name: "Snap to steps" }).isVisible() && await adjust.getByRole("slider", { name: "Left and right", exact: false }).isVisible(), JSON.stringify(c0));
   check("B gizmo: three move arrows on the hat, X red / Y green / Z blue", c0.giz === 3 && c0.cols === "#e5484d,#30a46c,#3e7bfa", JSON.stringify(c0));
 
-  await page.$eval("[data-rx=aved-stage]", (e) => e.scrollIntoView()); await sleep(200);
+  await stage.evaluate((e) => e.scrollIntoView()); await sleep(200);
   await page.screenshot({ path: path.join(OUT, "aved-gizmo.png") });
+  });
   // ── C. sliders: preview only ──
-  const o0 = await gizmoO(page), r0 = st.renders.length;
-  await fillNum(page, "[data-rx=aved-pos-Y-num]", 0.2);
+  await step("C. sliders: preview only", async () => {
+  o0 = await gizmoO(), r0 = st.renders.length;
+  await fillNum("Up and down", 0.2);
   await sleep(900);
-  const o1 = await gizmoO(page);
+  const o1 = await gizmoO();
   check("C slider Up/Down 0.2: the hat (gizmo origin) moved up in the preview", o0 && o1 && o1[1] < o0[1] - 2 && Math.abs(o1[0] - o0[0]) < 2, `${o0} -> ${o1}`);
   check("C slider: no write and no new 3D model (client-side transform)", st.writes.length === 0 && st.renders.length === r0, `${st.writes.length} writes, ${st.renders.length - r0} renders`);
-  check("C Position MODIFIED badge + unsaved status, Save enabled", await page.evaluate(() => !document.querySelector("[data-rx=aved-modified-position]").hidden && !document.querySelector("[data-rx=aved-save]").disabled) && /Unsaved/.test(await status(page)), await status(page));
-  await fillNum(page, "[data-rx=aved-rot-Z-num]", 90);
-  check("C rotation typed 90 is clamped to the avatar-rules bound (30)", (await val(page, "[data-rx=aved-rot-Z-num]")) === "30", await val(page, "[data-rx=aved-rot-Z-num]"));
-  await fillNum(page, "[data-rx=aved-scale-num]", 110);
-  check("C scale 110 %: Scale MODIFIED badge", await page.evaluate(() => !document.querySelector("[data-rx=aved-modified-scale]").hidden));
-  await page.click("[data-rx=aved-reset-scale]");
-  check("C Reset Scale: back to 100 %, badge gone", (await val(page, "[data-rx=aved-scale-num]")) === "100" && await page.evaluate(() => document.querySelector("[data-rx=aved-modified-scale]").hidden));
-  await page.click("[data-rx=aved-undo]");
-  check("C Undo: scale 110 % again", (await val(page, "[data-rx=aved-scale-num]")) === "110", await val(page, "[data-rx=aved-scale-num]"));
-  await page.click("[data-rx=aved-redo]");
-  check("C Redo: 100 % again", (await val(page, "[data-rx=aved-scale-num]")) === "100");
-  await fillNum(page, "[data-rx=aved-scale-num]", 110);
+  check("C position marked Changed + unsaved note, Save enabled", await changed() && await save.isEnabled() && await left.getByText("Not saved", { exact: true }).isVisible(), await status());
+  await mode("Turn");
+  await fillNum("Roll", 90);
+  check("C rotation typed 90 is clamped to the avatar-rules bound (30)", (await val("Roll")) === "30°", await val("Roll"));
+  await mode("Resize");
+  check("C an untouched size is not marked Changed", !(await changed()) && (await val("Size")) === "100%", await val("Size"));
+  await fillNum("Size", 110);
+  check("C size 110 %: marked Changed", await changed() && (await val("Size")) === "110%", await val("Size"));
+  await press(btn(adjust, "Reset this")); await sleep(150);
+  check("C Reset this: back to 100 %, mark gone", (await val("Size")) === "100%" && !(await changed()), await val("Size"));
+  await press(undo); await sleep(150);
+  check("C Undo: size 110 % again", (await val("Size")) === "110%", await val("Size"));
+  await press(redo); await sleep(150);
+  check("C Redo: 100 % again", (await val("Size")) === "100%", await val("Size"));
+  await fillNum("Size", 110);
+  await mode("Move");
+  });
 
   // ── D. gizmo drag (real mouse) ──
-  const hit = await page.evaluate(() => { const l = document.querySelector("[data-rx=aved-gizmo] line[stroke^='#']"), r = document.querySelector("[data-rx=aved-gizmo]").getBoundingClientRect();
+  await step("D. gizmo drag (real mouse)", async () => {
+  await stage.evaluate((e) => e.scrollIntoView({ block: "center" })); await sleep(200);
+  const hit = await stage.evaluate((s) => { const l = s.querySelector("svg line[stroke^='#']"), r = s.querySelector("svg").getBoundingClientRect();
     const [x1, y1, x2, y2] = ["x1", "y1", "x2", "y2"].map((k) => Number(l.getAttribute(k))); const len = Math.hypot(x2 - x1, y2 - y1);
-    return { x: r.left + (x1 + x2) / 2, y: r.top + (y1 + y2) / 2, ux: (x2 - x1) / len, uy: (y2 - y1) / len }; });
-  const x0 = Number(await val(page, "[data-rx=aved-pos-X-num]")), yaw0 = await page.$eval("[data-rx=aved-stage] canvas", (c) => c.dataset.yaw);
+    return { x: r.left + x1 + (x2 - x1) * 0.7, y: r.top + y1 + (y2 - y1) * 0.7, ux: (x2 - x1) / len, uy: (y2 - y1) / len }; });
+  const yaw = () => canvas.evaluate((c) => c.dataset.yaw), x0 = Number(await val("Left and right")), yaw0 = await yaw();
   await page.mouse.move(hit.x, hit.y); await page.mouse.down();
   for (let i = 1; i <= 6; i++) await page.mouse.move(hit.x + hit.ux * 6 * i, hit.y + hit.uy * 6 * i);
   await page.mouse.up(); await sleep(200);
-  const x1 = Number(await val(page, "[data-rx=aved-pos-X-num]")), yaw1 = await page.$eval("[data-rx=aved-stage] canvas", (c) => c.dataset.yaw);
+  const x1 = Number(await val("Left and right")), yaw1 = await yaw();
   check("D dragging the red arrow moves the hat along X (within bounds), the camera does not turn", x1 > x0 && x1 <= 0.25 && yaw1 === yaw0, `${x0} -> ${x1}, yaw ${yaw0} -> ${yaw1}`);
-  await page.click("[data-rx=aved-undo]");
-  check("D one Undo takes back the whole drag", Number(await val(page, "[data-rx=aved-pos-X-num]")) === x0);
-  await page.click("[data-rx=aved-redo]");
-  await page.click("[data-rx=aved-mode-rotate]");
-  check("D Rotate mode: three rings", (await page.$$("[data-rx=aved-gizmo] polygon[data-axis]")).length === 3);
-  await page.click("[data-rx=aved-mode-move]");
+  await press(undo); await sleep(150);
+  check("D one Undo takes back the whole drag", Number(await val("Left and right")) === x0, await val("Left and right"));
+  await press(redo);
+  await mode("Turn");
+  await ok("rings", async () => (await stage.locator("svg polygon[data-axis]").count()) === 3, 3000);
+  check("D Turn: three rings", (await stage.locator("svg polygon[data-axis]").count()) === 3);
+  await mode("Move");
   check("D still nothing written", st.writes.length === 0);
+  });
 
   // ── E. staging from Roblox's grid and our list ──
+  await step("E. staging from Roblox's grid and our list", async () => {
   await page.click('#recent .item-card-thumb[data-thumbnail-target-id="201"] img');
-  await page.waitForFunction(() => document.querySelector("[data-rx=aved-count]")?.textContent === "5", null, { timeout: 5000 }).catch(() => null);
-  check("E Roblox grid card (2nd hat): staged (count 5), Roblox's own handler did not run, nothing written", (await page.$eval("[data-rx=aved-count]", (e) => e.textContent)) === "5" && (await page.evaluate(() => (window.__native ?? []).join())) === "" && st.writes.length === 0);
-  await page.waitForFunction(() => document.querySelector('#recent li.item-card:first-child')?.dataset.rxWorn === "1", null, { timeout: 3000 }).catch(() => null);
-  check("E Roblox's card shows ROXTRA's worn mark", (await page.$eval("#recent li.item-card", (li) => li.dataset.rxWorn)) === "1");
-  await page.waitForFunction((n) => true, r0); await sleep(1500);
+  await ok("5 items", async () => (await count()) === 5, 5000);
+  check("E Roblox grid card (2nd hat): staged (count 5), Roblox's own handler did not run, nothing written", (await count()) === 5 && (await page.evaluate(() => (window.__native ?? []).join())) === "" && st.writes.length === 0);
+  const mark = () => page.$eval("#recent li.item-card", (li) => li.dataset.rxStaged);
+  await ok("mark", async () => (await mark()) === "1", 3000);
+  check("E Roblox's card shows ROXTRA's worn mark", (await mark()) === "1", String(await mark()));
+  await ok("a new model", () => st.renders.length > r0); await sleep(1500);
   check("E a changed worn list builds a new 3D model (read-only render)", st.renders.length === r0 + 1, String(st.renders.length - r0));
   await page.click('#recent .item-card-thumb[data-thumbnail-target-id="9001"] img'); await sleep(300);
   check("E outfit card: still Roblox's (its handler ran)", (await page.evaluate(() => (window.__native ?? []).join())) === "9001");
-  check("E Facial Animation switch disabled without a dynamic head", await page.$eval("[data-rx=aved-facial]", (e) => e.disabled));
+  check("E Facial animation switch disabled without a dynamic head", await left.getByRole("switch", { name: "Facial animation" }).isDisabled());
+  });
 
   // ── F. light / dark contrast, chat ──
   // every visible text of ours (own text node, not disabled) against the colour actually behind it (alpha layers composited up the tree)
+  await step("F. light / dark contrast, chat", async () => {
   const contrast = () => page.evaluate(() => {
     const parse = (c) => { const m = c.match(/^rgba?\(([^)]+)\)/), n = c.match(/^color\(srgb ([^)]+)\)/);
       if (m) { const [r, g, b, a = 1] = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return [r, g, b, a]; }
       if (n) { const [r, g, b, a = 1] = n[1].split(/[ /]+/).filter(Boolean).map(Number); return [r * 255, g * 255, b * 255, a]; } return null; };
     const over = (top, under) => top.slice(0, 3).map((v, i) => v * top[3] + under[i] * (1 - top[3])).concat(1);
-    const bgOf = (e) => { const layers = []; for (let x = e; x; x = x.parentElement) { const c = parse(getComputedStyle(x).backgroundColor); if (c && c[3] > 0) { layers.push(c); if (c[3] >= 1) break; } } let base = [255, 255, 255, 1]; for (const l of layers.reverse()) base = over(l, base); return base; };
+    const bgOf = (e) => { const layers = []; for (let x = e; x; x = x.parentElement ?? x.getRootNode().host) { const c = parse(getComputedStyle(x).backgroundColor); if (c && c[3] > 0) { layers.push(c); if (c[3] >= 1) break; } } let base = [255, 255, 255, 1]; for (const l of layers.reverse()) base = over(l, base); return base; };
     const L = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
     const bad = [], seen = [];
-    for (const e of document.querySelectorAll("#rx-aved-view *, #rx-aved-left *, #rx-aved-right *")) {
-      if (![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) || !e.getClientRects().length || e.closest("[hidden], :disabled, .rx-ae-ax, svg")) continue;
+    for (const e of ["rx-aved-view", "rx-aved-left", "rx-aved-right"].flatMap((id) => [...document.getElementById(id).shadowRoot.querySelectorAll(".rx *")])) {
+      if (![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) || !e.getClientRects().length || e.closest("[hidden], :disabled, svg")) continue;
       const cs = getComputedStyle(e), fg = parse(cs.color);
       if (!fg || fg[3] === 0 || parseFloat(cs.fontSize) < 9 || cs.visibility === "hidden") { bad.push(`${e.dataset.rx || e.className}: invisible (${cs.color}, ${cs.fontSize})`); continue; }
       const bg = bgOf(e), f = over(fg, bg), a = L(f), b = L(bg), ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
@@ -290,93 +328,109 @@ try {
   const cl = await contrast();
   await page.screenshot({ path: path.join(OUT, "aved-light.png"), fullPage: true });
   await page.evaluate(() => document.body.classList.replace("light-theme", "dark-theme"));
-  await sleep(150);
+  await sleep(500);
   const cd = await contrast();
   await page.screenshot({ path: path.join(OUT, "aved-dark.png"), fullPage: true });
   check("F light: every ROXTRA text visible with contrast >= 4.5", cl.n > 20 && cl.bad.length === 0, JSON.stringify(cl));
   check("F dark: every ROXTRA text visible with contrast >= 4.5", cd.n > 20 && cd.bad.length === 0, JSON.stringify(cd));
   const chat = async () => page.evaluate(() => {
     const c = document.getElementById("chat-container"), cr = c.getBoundingClientRect();
-    const ours = [...document.querySelectorAll("#rx-aved-view, #rx-aved-left, #rx-aved-right, #rx-aved-view *, #rx-aved-left *, #rx-aved-right *")];
+    const ours = ["rx-aved-view", "rx-aved-left", "rx-aved-right"].flatMap((id) => { const e = document.getElementById(id); return [e, ...e.shadowRoot.querySelectorAll("*")]; });
     const fixed = ours.filter((e) => /fixed|sticky/.test(getComputedStyle(e).position)).length;
     const pts = [[0.1, 0.5], [0.5, 0.5], [0.9, 0.5]].map(([x, y]) => document.elementFromPoint(cr.left + cr.width * x, cr.top + cr.height * y)).every((e) => e && c.contains(e));
-    const purple = ours.filter((e) => { const m = getComputedStyle(e).backgroundColor.match(/\d+/g); if (!m) return false; const [r, g, b] = m.map(Number); return b > 150 && b > r + 60 && b > g + 40 && e.closest("[data-rx=aved-gizmo]") === null && !e.classList.contains("rx-ae-ax"); }).length; // axis badges are the gizmo colours
-    return { fixed, chatOnTop: pts, purple };
+    const purple = ours.filter((e) => { const m = getComputedStyle(e).backgroundColor.match(/\d+/g); if (!m) return false; const [r, g, b] = m.map(Number); return b > 150 && b > r + 60 && b > g + 40 && !e.closest("svg"); }).length; // the handles are blue on purpose
+    return { n: ours.length, fixed, chatOnTop: pts, purple };
   });
   const ch = [];
-  for (const sel of ["#rx-aved-right [data-rx=aved-quick]", "#rx-aved-left [data-rx=aved-wearing]"]) { await page.$eval(sel, (e) => { const r = e.getBoundingClientRect(); scrollBy(0, r.bottom - innerHeight + 10); }); await sleep(80); ch.push(await chat()); }
+  for (const id of ["#rx-aved-right", "#rx-aved-left"]) { await page.$eval(id, (e) => { const r = e.getBoundingClientRect(); scrollBy(0, r.bottom - innerHeight + 10); }); await sleep(80); ch.push(await chat()); }
   await page.evaluate(() => scrollTo(0, 0));
-  check("F in the page flow: no fixed layer of ours, the chat bar stays on top while our panels scroll under it, no blue/purple surfaces", ch.every((c) => c.fixed === 0 && c.chatOnTop && c.purple === 0), JSON.stringify(ch));
+  check("F in the page flow: no fixed layer of ours, the chat bar stays on top while our panels scroll under it, no blue/purple surfaces", ch.every((c) => c.n > 60 && c.fixed === 0 && c.chatOnTop && c.purple === 0), JSON.stringify(ch));
+  });
 
   // ── G. Save ──
+  await step("G. Save", async () => {
   const n0 = st.writes.length;
-  await page.evaluate(() => document.querySelector("[data-rx=aved-save]").click()); await sleep(600);
+  await save.evaluate((b) => b.click()); await sleep(600);
   check("G an untrusted Save click (script) writes nothing", st.writes.length === n0);
-  await page.click("[data-rx=aved-save]");
-  await page.waitForFunction(() => /Saved/.test(document.querySelector("[data-rx=aved-status]")?.textContent ?? ""), null, { timeout: 8000 }).catch(() => null);
-  const w = real(), body = w[0]?.body, hat = body?.assets.find((a) => a.id === 101);
+  await press(save);
+  await ok("saved", async () => /Saved/.test(await status()));
+  said = await status(), w = real(), body = w[0]?.body, hat = body?.assets.find((a) => a.id === 101);
   check("G Save: exactly ONE set-wearing-assets (after the CSRF handshake) with the whole list", w.length === 1 && body.assets.map((a) => a.id).sort((a, b) => a - b).join() === "101,104,106,201,203", JSON.stringify(body?.assets.map((a) => a.id)));
   check("G Save: hat meta = staged position / rotation / scale, clamped (rotation 90 -> 30)", hat && hat.meta.position.Y === 0.2 && hat.meta.rotation.Z === 30 && hat.meta.scale.X === 1.1 && hat.meta.scale.Z === 1.1 && hat.meta.position.X > 0 && hat.meta.position.X <= 0.25, JSON.stringify(hat?.meta));
-  check("G Save: layered tee keeps its order meta; status says saved; Save disabled again", body?.assets.find((a) => a.id === 106).meta.order === 10 && await page.$eval("[data-rx=aved-save]", (b) => b.disabled), await status(page));
+  check("G Save: layered tee keeps its order meta; status says saved; Save disabled again", body?.assets.find((a) => a.id === 106)?.meta?.order === 10 && /Saved to your avatar/.test(said) && await save.isDisabled(), said);
   check("G Roblox's Redraw pressed once after the save", (await page.evaluate(() => window.__redraws ?? 0)) === 1);
   check("G no other write route was hit", st.otherWrites.length === 0 && st.outfits.length === 0, st.otherWrites.join(" "));
+  });
 
   // ── H. Discard sends nothing ──
-  const n1 = st.writes.length;
-  await page.click('[data-rx=aved-worn][data-id="203"] [data-rx=aved-takeoff]');
-  check("H take off (preview): count 4", (await page.$eval("[data-rx=aved-count]", (e) => e.textContent)) === "4");
-  await page.click("[data-rx=aved-quick] [data-rx=aved-quick-item][data-id='401']");
-  check("H Recently Equipped item staged: count 5", (await page.$eval("[data-rx=aved-count]", (e) => e.textContent)) === "5");
-  await page.click("[data-rx=aved-discard]"); await sleep(300);
-  const ids = await page.$$eval("[data-rx=aved-worn]", (l) => l.map((e) => e.dataset.id).sort().join());
-  check("H Discard: back to the saved list, nothing sent", ids === "101,104,106,201,203" && st.writes.length === n1 && await page.$eval("[data-rx=aved-discard]", (b) => b.disabled), ids);
+  await step("H. Discard sends nothing", async () => {
+  n1 = st.writes.length;
+  await press(btn(left, "Take off Round Glasses"));
+  await ok("4 items", async () => (await count()) === 4, 3000);
+  check("H take off (preview): count 4", (await count()) === 4);
+  await press(right.locator('button.press[data-id="401"]'));
+  await ok("5 items", async () => (await count()) === 5, 3000);
+  check("H Recently Equipped item staged: count 5", (await count()) === 5);
+  await press(discard); await sleep(300);
+  check("H Discard: back to the saved list, nothing sent", (await worn()) === "101,104,106,201,203" && st.writes.length === n1 && await discard.isDisabled(), await worn());
+  });
 
   // ── I. Save as new outfit (menu) ──
-  await page.click('[data-rx=aved-worn][data-id="201"] [data-rx=aved-takeoff]');
-  await page.click("[data-rx=aved-save-menu]");
-  await page.fill("[data-rx=aved-outfit-name]", "Test look");
-  reqLog.push((Date.now() - T0) + " CLICK create"); await page.click("[data-rx=aved-outfit-create]");
-  await page.waitForFunction(() => /Saved as the outfit|refused|Could not/.test(document.querySelector("[data-rx=aved-status]")?.textContent ?? ""), null, { timeout: 10000 }).catch(() => null);
+  await step("I. Save as new outfit (menu)", async () => {
+  await press(btn(left, "Take off Red Fedora"));
+  await press(btn(left, "More ways to save"));
+  name = page.getByLabel("Save this look as a new outfit");
+  await shown(name); await name.fill("Test look");
+  await press(page.getByRole("button", { name: "Save outfit", exact: true }));
+  await ok("outfit saved", async () => /Saved the outfit|refused|did not|could not/i.test(await status()), 10000);
   const of = st.outfits.filter((o) => o.csrf);
-  if (of.length !== 1) { await sleep(8000); console.log("debug outfit:", st.outfits.length, await status(page), reqLog.slice(-30).join("\n")); }
-  check("I Save as new outfit: one v3/outfits/create with the preview's items; the avatar itself not written", of.length === 1 && of[0].body.name === "Test look" && of[0].body.assets.map((a) => a.id).sort().join() === "101,104,106,203" && st.writes.length === n1, JSON.stringify(of[0]?.body?.assets?.map((a) => a.id)));
-  await page.click("[data-rx=aved-discard]");
+  check("I Save as new outfit: one v3/outfits/create with the preview's items; the avatar itself not written", of.length === 1 && of[0].body.name === "Test look" && of[0].body.assets.map((a) => a.id).sort().join() === "101,104,106,203" && st.writes.length === n1, `${JSON.stringify(of[0]?.body?.assets?.map((a) => a.id))} ${await status()}`);
+  check("I it says the avatar itself is not saved yet", /Saved the outfit "Test look"\. Your avatar itself is not saved yet\./.test(await status()), await status());
+  });
 
-  // ── J. views ──
-  await page.click("[data-rx=aved-view-2d]");
-  check("J 2D: the saved picture is shown, gizmo hidden", !!(await page.$("[data-rx=aved-2d]")) && (await page.$$("[data-rx=aved-gizmo] *")).length === 0);
-  await page.click("[data-rx=aved-view-2d]");
-  await page.click("[data-rx=aved-view-scene]");
-  check("J Scene and Thumbnail toggles", await page.$eval("[data-rx=aved-stage]", (e) => e.classList.contains("rx-ae-scene")));
-  await page.$eval("[data-rx=aved-stage]", (e) => e.scrollIntoView()); await sleep(200);
-  await page.click("[data-rx=aved-view-thumb]"); await page.waitForFunction(() => !!document.querySelector("[data-rx=aved-stage] canvas")?.dataset.fov, null, { timeout: 5000 }).catch(() => null);
-  check("J Thumbnail view sets the thumbnail camera on the viewer", !!(await page.$eval("[data-rx=aved-stage] canvas", (c) => c.dataset.fov)));
+  // ── J. views (still without the second hat: the stand-in model has parts for two accessories) ──
+  await step("J. views (still without the second hat: the stand-in model has parts f", async () => {
+  await ok("handles", async () => (await axes.count()) === 3);
+  check("J the handles are there before", (await axes.count()) === 3);
+  await view("Saved 2D picture");
+  check("J 2D: the saved picture is shown, gizmo hidden", await stage.getByRole("img", { name: "Your saved avatar" }).count() === 1 && (await stage.locator("svg *").count()) === 0 && await canvas.evaluate((c) => { let o = 1; for (let x = c; x; x = x.parentElement ?? x.getRootNode().host) o *= getComputedStyle(x).visibility === "hidden" ? 0 : Number(getComputedStyle(x).opacity); return o; }) === 0); // what is seen: a hidden box does not hide a kit root inside it
+  await view("Saved 2D picture");
+  await press(discard);
+  await view("Backdrop and floor");
+  check("J Backdrop and floor", await stage.evaluate((e) => e.classList.contains("scene")));
+  await stage.evaluate((e) => e.scrollIntoView()); await sleep(200);
+  await view("Framed like the thumbnail"); await ok("camera", () => canvas.evaluate((c) => !!c.dataset.fov), 5000);
+  check("J Framed like the thumbnail sets the thumbnail camera on the viewer", await canvas.evaluate((c) => !!c.dataset.fov));
   await page.screenshot({ path: path.join(OUT, "aved-dark-views.png") });
   check("J still exactly one avatar write in the whole run", real().length === 1);
+  });
 
   // ── K. fallbacks ──
+  await step("K. fallbacks", async () => {
   const untouched = (p) => p.evaluate(() => ({ ed: !!document.querySelector("#rx-aved-view,#rx-aved-left,#rx-aved-right"), hid: document.querySelectorAll("[data-rx-aved-hide]").length,
-    pic: !!document.querySelector(".thumbnail-holder") && getComputedStyle(document.querySelector(".thumbnail-holder")).display !== "none", adv: !!document.querySelector("[data-rx=advanced-btn], #rx-side") /* avatar.quick (default on) folds Advanced into the quick tools */,
+    pic: !!document.querySelector(".thumbnail-holder") && getComputedStyle(document.querySelector(".thumbnail-holder")).display !== "none", adv: !!document.querySelector("#rx-adv, #rx-side") /* avatar.quick (default on) folds Advanced into the quick tools */,
     tabs: document.querySelector("ul#horizontal-tabs").getClientRects().length > 0 }));
   await setSettings({ "avatar.aved": false });
   await open(page); await sleep(2500);
   const off = await untouched(page);
-  check("K setting off: Roblox's editor untouched, the Advanced button is back under Redraw", !off.ed && off.hid === 0 && off.pic && off.adv && off.tabs, JSON.stringify(off));
+  check("K setting off: Roblox's editor untouched, Advanced is offered under Redraw", !off.ed && off.hid === 0 && off.pic && off.adv && off.tabs, JSON.stringify(off));
   await setSettings({ "avatar.aved": true }); st.avatarFail = true;
   await open(page); await sleep(4000);
   const fb = await untouched(page);
   check("K avatar unreadable: nothing mounted, Roblox's picture visible, Advanced offered", !fb.ed && fb.hid === 0 && fb.pic && fb.adv, JSON.stringify(fb));
   st.avatarFail = false;
-  // Roblox's markup changed: a container the editor needs is missing -> it gives up (about 21 s of retries) and leaves the page as it was
+  // Roblox's markup changed: a container the editor needs is missing -> it gives up (after 10 s of retries) and leaves the page as it was
   for (const missing of ["thumb", "tabcontent"]) {
     pageOpts = { missing };
     await open(page);
-    await page.waitForSelector("[data-rx=advanced-btn], #rx-side", { timeout: 30000 }).catch(() => null);
+    await page.waitForSelector("#rx-adv, #rx-side", { timeout: 30000 }).catch(() => null);
+    await sleep(12_000); // past the last retry
     const m = await untouched(page);
     if (missing === "thumb") await page.screenshot({ path: path.join(OUT, "aved-fallback.png") });
     check(`K no ${missing === "thumb" ? ".avatar-thumbnail" : ".tab-content"}: nothing mounted or hidden, Roblox's tabs as they were, Advanced offered instead`, !m.ed && m.hid === 0 && m.tabs && m.adv && (missing === "thumb" || m.pic), JSON.stringify(m));
   }
   pageOpts = {};
+  });
 
   check("no page errors", errs.length === 0, errs.join(" | "));
   console.log("other (stubbed, read-only) requests:", [...st.others].join(" ") || "none");

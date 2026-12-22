@@ -1,15 +1,17 @@
 // Mocked e2e (MOCK ONLY, no live Roblox writes): the community hover card (peek.groups) in light and dark, and the Trusted friend control on a
 // profile (friends.trusted, default OFF): nothing is sent with the setting off, nothing without a confirm, and the live status is re-read first.
+// Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-peekgroups-trusted.mjs
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
+import { closeWelcome, colours, press, shown, steps, until } from "./communities/kit.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
 const ctx = await launchTempContext("rx-pg-", { channel: "chromium", headless: true, viewport: { width: 1100, height: 760 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
-// first install opens the options page (background.ts onInstalled): let it open and close it, so it cannot take over a test tab
-await ctx.waitForEvent("page", { predicate: (p) => p.url().includes("options.html"), timeout: 3000 }).then((p) => p.close(), () => {});
+await closeWelcome(ctx); // the first install opens the options page: closed, so it cannot take over a test tab
+await ctx.route((u) => u.protocol !== "chrome-extension:", (r) => r.abort()); // what no route below answers never reaches Roblox
 const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "content-type": "application/json" };
@@ -39,67 +41,85 @@ try {
   await page.route(/www\.roblox\.com\/list-(light|dark)/, (r) => r.fulfill({ status: 200, contentType: "text/html", body: LIST(/dark/.test(r.request().url()) ? "dark" : "light") }));
   await page.route(/www\.roblox\.com\/users\/102\/profile/, (r) => r.fulfill({ status: 200, contentType: "text/html", body: PROFILE }));
 
+  const stage = steps(check, () => page); // a part that stops is a failure, and the parts after it still run
+  const control = page.locator('[data-rx="trusted"]'), add = control.getByRole("button", { name: /add/i }), remove = control.getByRole("button", { name: /remove/i });
+  const ask = page.locator("dialog[open][role=alertdialog]"), no = ask.getByRole("button", { name: "Cancel" }), yes = ask.locator("footer button").last();
+  const says = (re) => until(String(re), async () => re.test(await page.evaluate(() => { const go = (n) => (n.nodeType === 3 ? n.data : n.localName === "style" || n.localName === "script" ? "" : [...(n.shadowRoot?.childNodes ?? []), ...n.childNodes].map(go).join(" ")); return go(document.body); })), 8000); // beside the control or in a message, whichever it is
   // ── community card ──
+  const card = page.locator("#rx-peek:popover-open");
   await setSettings({ "peek.enabled": true, "peek.delay": 100 });
-  for (const theme of ["light", "dark"]) {
+  for (const theme of ["light", "dark"]) await stage(`card, ${theme}`, async () => {
     await page.goto(`https://www.roblox.com/list-${theme}`, { waitUntil: "domcontentloaded" }); await page.waitForTimeout(500);
     await page.mouse.move(5, 5); await page.hover("#g");
-    await page.waitForSelector("#rx-peek.rx-show .rx-gstats", { timeout: 8000 });
-    const t = await page.textContent("#rx-peek");
+    await card.getByText("Builders Guild").first().waitFor({ timeout: 8000 });
+    await until("visits and date", async () => /visits[\s\S]*Created|Created[\s\S]*visits/.test(await card.locator(".card").innerText()), 8000).catch(() => {});
+    const t = (await card.locator(".card").innerText()).replace(/\s+/g, " ");
     check(`${theme}: card shows name, owner, members, visits, created, description, shout`, /Builders Guild/.test(t) && /@owner1/.test(t) && /12\.3K\s*members/.test(t) && /1\.5M\s*visits/.test(t) && /Created/.test(t) && /We build/.test(t) && /Event on Saturday/.test(t), t);
-    const colors = await page.evaluate(() => { const c = getComputedStyle(document.getElementById("rx-peek")); return [c.backgroundColor, c.color]; });
-    check(`${theme}: card follows the theme`, theme === "dark" ? colors[0] !== "rgb(255, 255, 255)" : true, colors.join());
+    const look = await colours(card.locator(".card")), lum = (c) => (c[0] + c[1] + c[2]) / 3;
+    check(`${theme}: card follows the theme`, look.back[3] === 1 && (theme === "dark" ? lum(look.back) < 90 && lum(look.text) > 150 : lum(look.back) > 200 && lum(look.text) < 110), JSON.stringify(look));
     await page.screenshot({ path: path.join(OUT, `peekgroups-${theme}.png`) });
-  }
-  check("10 min cache: the community was fetched once for two hovers", groupCalls === 1, String(groupCalls));
-  await page.mouse.move(600, 600); await page.waitForTimeout(400);
-  await page.hover("#own"); await page.waitForTimeout(600);
-  check("links inside ROXTRA panels do not open a card", !(await page.$("#rx-peek.rx-show")));
-  await page.mouse.move(600, 600); await page.waitForTimeout(400);
-  await page.hover("#cfg"); await page.waitForTimeout(600);
-  check("configure links (no numeric id) do not open a card", !(await page.$("#rx-peek.rx-show")));
-  await setSettings({ "peek.groups": false });
-  await page.goto("https://www.roblox.com/list-light", { waitUntil: "domcontentloaded" }); await page.waitForTimeout(500);
-  await page.hover("#g"); await page.waitForTimeout(800);
-  check("peek.groups off: no community card", !(await page.$("#rx-peek.rx-show")));
+  });
+  await stage("card: once per community, and where it stays away", async () => {
+    check("10 min cache: the community was fetched once for two hovers", groupCalls === 1, String(groupCalls));
+    await page.mouse.move(600, 600); await page.waitForTimeout(400);
+    await page.hover("#own"); await page.waitForTimeout(600);
+    check("links inside ROXTRA panels do not open a card", (await card.count()) === 0);
+    await page.mouse.move(600, 600); await page.waitForTimeout(400);
+    await page.hover("#cfg"); await page.waitForTimeout(600);
+    check("configure links (no numeric id) do not open a card", (await card.count()) === 0);
+    await setSettings({ "peek.groups": false });
+    await page.goto("https://www.roblox.com/list-light", { waitUntil: "domcontentloaded" }); await page.waitForTimeout(500);
+    await page.hover("#g"); await page.waitForTimeout(800);
+    check("peek.groups off: no community card", (await card.count()) === 0);
+  });
   await setSettings({ "peek.groups": true });
 
   // ── trusted friend: OFF by default ──
-  await page.goto("https://www.roblox.com/users/102/profile", { waitUntil: "domcontentloaded" }); await page.waitForTimeout(1500);
-  check("friends.trusted default off: no control, no status read, nothing sent", !(await page.$(".rx-trust")) && statusCalls.length === 0 && posts.length === 0);
+  await stage("trusted: off", async () => {
+    await page.goto("https://www.roblox.com/users/102/profile", { waitUntil: "domcontentloaded" }); await page.waitForTimeout(1500);
+    check("friends.trusted default off: no control, no status read, nothing sent", (await control.count()) === 0 && statusCalls.length === 0 && posts.length === 0);
+  });
   await setSettings({ "friends.trusted": true });
-  await page.goto("https://www.roblox.com/users/102/profile", { waitUntil: "domcontentloaded" });
-  await page.waitForSelector(".rx-trust button[data-act=add]", { timeout: 8000 });
-  check("control sits after Roblox's own buttons", await page.evaluate(() => document.querySelector(".rx-trust").previousElementSibling?.id === "fr"));
-  await page.click(".rx-trust button[data-act=add]"); await page.waitForSelector("#rx-confirm");
-  check("nothing sent before the confirm is answered", posts.length === 0);
-  await page.screenshot({ path: path.join(OUT, "trusted-confirm.png") });
-  await page.click("#rx-confirm .rx-cf-no"); await page.waitForFunction(() => !document.getElementById("rx-confirm"));
-  check("Cancel: nothing sent", posts.length === 0);
-  await page.click(".rx-trust button[data-act=add]"); await page.waitForSelector("#rx-confirm");
-  await page.evaluate(() => document.querySelector("#rx-confirm .rx-cf-yes").click()); await page.waitForTimeout(300);
-  check("a script click on the confirm sends nothing", posts.length === 0);
-  const before = statusCalls.length;
-  await page.click("#rx-confirm .rx-cf-yes");
-  await page.waitForFunction(() => /request sent/i.test(document.querySelector(".rx-trust")?.textContent ?? ""));
-  check("Yes: live status re-read, then exactly one send-trusted-friend-request", statusCalls.length === before + 1 && posts.join() === "send-trusted-friend-request", posts.join());
+  await stage("trusted: ask, then send once", async () => {
+    await page.goto("https://www.roblox.com/users/102/profile", { waitUntil: "domcontentloaded" });
+    await add.waitFor({ timeout: 8000 });
+    check("control sits after Roblox's own buttons", await page.evaluate(() => document.querySelector('[data-rx="trusted"]').previousElementSibling?.id === "fr"));
+    await press(add); await ask.waitFor();
+    check("nothing sent before the confirm is answered", posts.length === 0);
+    await page.screenshot({ path: path.join(OUT, "trusted-confirm.png") });
+    await press(no); await until("the question closes", async () => (await ask.count()) === 0); await page.waitForTimeout(300);
+    check("Cancel: nothing sent", posts.length === 0);
+    await press(add); await ask.waitFor();
+    await shown(yes); await until("the button is awake", () => yes.isEnabled()); // or the click below would prove nothing
+    await yes.evaluate((b) => b.click()); await page.waitForTimeout(300);
+    check("a script click on the confirm sends nothing", posts.length === 0 && (await ask.count()) === 1);
+    const before = statusCalls.length;
+    await press(yes);
+    await says(/request sent/i);
+    check("Yes: live status re-read, then exactly one send-trusted-friend-request", statusCalls.length === before + 1 && posts.join() === "send-trusted-friend-request", posts.join());
+  });
   // stale page: the page says Friends, Roblox now says TrustedFriends -> nothing sent
-  posts.length = 0;
-  await page.goto("https://www.roblox.com/users/102/profile", { waitUntil: "domcontentloaded" });
-  await page.waitForSelector(".rx-trust button[data-act=add]", { timeout: 8000 });
-  trust = "TrustedFriends";
-  await page.click(".rx-trust button[data-act=add]"); await page.waitForSelector("#rx-confirm"); await page.click("#rx-confirm .rx-cf-yes");
-  await page.waitForFunction(() => /changed meanwhile/i.test(document.querySelector(".rx-trust")?.textContent ?? ""));
-  check("status changed meanwhile: zero writes", posts.length === 0, posts.join());
-  check("after the re-read it offers Remove", !!(await page.$(".rx-trust button[data-act=remove]")));
-  await page.click(".rx-trust button[data-act=remove]"); await page.waitForSelector("#rx-confirm");
-  check("remove confirm warns they stay a friend", /stay your friend/.test(await page.textContent("#rx-confirm")));
-  await page.click("#rx-confirm .rx-cf-yes");
-  await page.waitForFunction(() => /no longer a trusted friend/i.test(document.querySelector(".rx-trust")?.textContent ?? ""));
-  check("remove: one remove-trusted-friend", posts.join() === "remove-trusted-friend", posts.join());
-  trust = "NotFriends"; posts.length = 0;
-  await page.goto("https://www.roblox.com/users/102/profile", { waitUntil: "domcontentloaded" }); await page.waitForTimeout(1500);
-  check("not friends: nothing shown", !(await page.$(".rx-trust:not([hidden])")));
+  await stage("trusted: changed meanwhile, then remove", async () => {
+    posts.length = 0; trust = "Friends";
+    await page.goto("https://www.roblox.com/users/102/profile", { waitUntil: "domcontentloaded" });
+    await add.waitFor({ timeout: 8000 });
+    trust = "TrustedFriends";
+    await press(add); await ask.waitFor(); await press(yes);
+    await says(/changed/i);
+    check("status changed meanwhile: zero writes", posts.length === 0, posts.join());
+    await remove.waitFor({ timeout: 8000 }).catch(() => {});
+    check("after the re-read it offers Remove", (await remove.count()) === 1);
+    await press(remove); await ask.waitFor();
+    check("remove confirm warns they stay a friend", /stay your friend/.test(await ask.textContent()));
+    await press(yes);
+    await says(/no longer a trusted friend/i);
+    check("remove: one remove-trusted-friend", posts.join() === "remove-trusted-friend", posts.join());
+  });
+  await stage("trusted: not friends", async () => {
+    trust = "NotFriends"; posts.length = 0;
+    await page.goto("https://www.roblox.com/users/102/profile", { waitUntil: "domcontentloaded" }); await page.waitForTimeout(1500);
+    check("not friends: nothing shown", (await control.getByRole("button").count()) === 0);
+  });
   check("no page errors", errs.length === 0, errs.join("|"));
 } catch (e) { console.log("FAIL exception:", e.message); results.push(false); }
 finally { await ctx.close(); }

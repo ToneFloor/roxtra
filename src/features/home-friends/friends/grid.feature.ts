@@ -1,0 +1,255 @@
+// Your own friends list on /users/friends: pins, Best friends, titles and categories on Roblox's cards, and a Filter and a Sort button.
+// Roblox's list is never rebuilt: order and hiding are CSS. Nothing is asked before Online, In game, Recently online or Trusted is used.
+import { h, type Feature, type Start } from "../../../core";
+import { whoIs } from "../../../core/net";
+import { button, enter, icon, iconButton, mask, mount, pageCss, real } from "../../../ui";
+import type { Reorder } from "../../../ui";
+import { openMenu, select } from "../../../ui/float.shared";
+import { iClose, iFilter, iMore, iPin } from "../../../ui/icons";
+import { categoriesOf, EMPTY_CATS, HEART, isBest, titleOf } from "../data/cats";
+import { isObj } from "../data/read";
+import type { Kind } from "../data/presence";
+import { onSaved, readCats, readPins } from "../data/saved.shared";
+import { readFor, watchFor, type Items } from "../../../core/store";
+import { avatarBox, CARD, cardId, cardName, GRID, isBanned, onFriends, ownPage, putLast, putUnderName } from "./cards";
+import { setGrid, type Grid } from "./tab.shared";
+import { countAll, isOnline, needsPresence, plan, readView, seenText, SORTS, validKey, type Card, type Data, type FilterKey, type SortKey, type View } from "./plan";
+import { tip } from "../data/tip";
+
+export const feature: Feature = { on: "friends.categorize", pages: ["friends"], when: { near: CARD } };
+
+const VIEW = "rx.fc.view"; // sessionStorage: the filter and sort of this tab
+const SEEN = "rx.nt.lastSeen"; // written by the Notifications check (discover-chat), only read here
+const CSS = `
+ul[data-rx-flex]{display:flex!important;flex-wrap:wrap}
+li[data-rx-out]{display:none!important}
+[data-rx-av]{position:relative}
+.rx-fc-btn{all:unset;box-sizing:border-box;position:absolute;top:6px;right:6px;z-index:2;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--rx-surface-2);color:var(--rx-text-strong);box-shadow:var(--rx-shadow-1);cursor:pointer;opacity:0;transition:opacity var(--rx-dur-1) var(--rx-ease),scale var(--rx-dur-1) var(--rx-ease)}
+.rx-fc-btn .k-ic{display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.rx-fc-btn:focus-visible{outline:2px solid var(--rx-focus);outline-offset:2px}.rx-fc-btn:active{scale:.94}
+li:is(:hover,:focus-within) .rx-fc-btn,.rx-fc-btn[aria-expanded=true]{opacity:1}
+@media (hover:none){.rx-fc-btn{opacity:1}}
+.rx-fc-marks{position:absolute;top:6px;left:6px;z-index:2;display:flex;gap:4px;pointer-events:none}
+.rx-fc-marks>span{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--rx-surface-2);box-shadow:var(--rx-shadow-1)}
+.rx-fc-marks .k-ic{display:block;fill:currentColor;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
+.rx-fc-star{color:var(--rx-text-strong)}.rx-fc-heart{color:var(--rx-neg)}
+.rx-fc-title{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:16px;color:var(--rx-text-strong)}
+.rx-fc-seen{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:16px;color:var(--rx-text-muted)}
+.rx-fc-tags{display:flex;flex-wrap:wrap;gap:4px;max-width:100%;margin-top:6px}
+.rx-fc-tags>span{box-sizing:border-box;max-width:100%;padding:2px 7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:var(--rx-r1);background:color-mix(in srgb,var(--c,var(--rx-text-muted)) 18%,var(--rx-surface-1));color:var(--rx-text-strong);font-size:12px;line-height:16px;font-weight:600}
+.rx-fc-tags>span[style]::before{content:"";display:inline-block;width:6px;height:6px;margin-right:5px;border-radius:50%;vertical-align:1px;background:var(--c)}`; // the kit's badge, which can't stand outside our roots
+const BAR = `.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:4px 12px;min-height:32px}.bar>p{margin:0}.tools{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px}.tools>.k-se{height:32px}`;
+
+type Entry = { readonly li: HTMLElement; readonly id: number; button: HTMLButtonElement | null; parts: Map<string, { sig: string; el: HTMLElement }> };
+
+export const start: Start = async (ctx) => {
+  if (!ownPage()) return;
+  const me = await whoIs(ctx);
+  if (!me || ctx.signal.aborted) return; // everything here belongs to an account
+  pageCss(CSS);
+
+  const entries = new Map<HTMLElement, Entry>(), doing = new Map<number, Kind>(), asked = new Set<number>(), gone = new Set<number>();
+  let seen: Items = {}; // person -> when the Notifications check last saw them online
+  const data = { pins: [] as number[], cats: EMPTY_CATS, presence: null, trusted: null } as { -readonly [K in keyof Data]: Data[K] };
+  let view: View = { key: "all", sort: "pinned" }, native: HTMLElement | null = null, note = "", drawn = false;
+  const titles = () => ctx.get("friends.titles");
+
+  // ── one card ──
+  /** Puts, changes or removes one of our elements. The same content leaves the element alone, so nothing blinks. */
+  const part = (e: Entry, key: string, sig: string, make: () => HTMLElement, put: (el: HTMLElement) => void) => {
+    const old = e.parts.get(key);
+    if (old?.sig === sig && old.el.isConnected) return;
+    old?.el.remove(); e.parts.delete(key);
+    if (!sig) return;
+    const el = make();
+    put(el); e.parts.set(key, { sig, el });
+    if (!old && drawn) void enter(el, { from: "fade" });
+  };
+  const dress = (e: Entry) => {
+    const { li, id } = e, box = avatarBox(li), pinned = data.pins.includes(id), best = isBest(data.cats, id), title = titles() ? titleOf(data.cats, id) : "", mine = categoriesOf(data.cats, id);
+    box.setAttribute("data-rx-av", "");
+    const label = `Organize ${cardName(li)}: pin, best friend, title, categories`;
+    // in Roblox's own card, so no root of its own: the look is a few rules above
+    e.button ??= h("button", { type: "button", class: "rx-fc-btn", title: "Organize", onclick: (ev: MouseEvent) => {
+      ev.preventDefault(); ev.stopPropagation(); // the card around it is a link
+      if (real(ev) && e.button) void organize(e.button, id, cardName(li));
+    } }, icon(iMore, 18));
+    if (e.button.getAttribute("aria-label") !== label) e.button.setAttribute("aria-label", label);
+    if (e.button.parentElement !== box) box.append(e.button);
+    part(e, "marks", `${pinned ? "p" : ""}${best ? "b" : ""}`, () => mask(h("div", { class: "rx-fc-marks" },
+      pinned && h("span", { class: "rx-fc-star", role: "img", "aria-label": "Pinned", title: "Pinned" }, icon(iPin, 12)),
+      best && h("span", { class: "rx-fc-heart", role: "img", "aria-label": "Best friend", title: "Best friend" }, icon(HEART, 12))), "friends"), (el) => box.append(el));
+    part(e, "title", title, () => mask(tip(h("div", { class: "rx-fc-title" }, title), "friends", title), "friends"), (el) => putUnderName(li, el));
+    const at = ctx.get("friends.lastSeen") && !isOnline(doing.get(id)) ? seenText(seen[id], Date.now()) : "";
+    part(e, "seen", at && `${at}${title}`, () => h("div", { class: "rx-fc-seen", title: "From the last time the Notifications check saw them online" }, at), (el) => { const t = e.parts.get("title")?.el; if (t) t.after(el); else putUnderName(li, el); });
+    part(e, "tags", mine.map((c) => `${c.id}:${c.name}:${c.color}`).join("|"), () => {
+      const more = mine.slice(2);
+      return mask(h("div", { class: "rx-fc-tags" }, mine.slice(0, 2).map((c) => tip(h("span", { style: `--c:${c.color}` }, c.name), "friends", `Your category: ${c.name}`)),
+        more.length > 0 && tip(h("span", null, `+${more.length}`), "friends", more.map((c) => c.name).join(", "))), "friends");
+    }, (el) => { putLast(li, el); lineUp(el); });
+  };
+  const sides = new Map<string, string>(); // the caption's classes -> where its text stands. Read once, not once per card
+  const lineUp = (el: HTMLElement) => {
+    const box = el.parentElement;
+    if (!box) return;
+    let side = sides.get(box.className);
+    if (!side) { const a = getComputedStyle(box).textAlign; side = /center/.test(a) ? "center" : /right|end/.test(a) ? "flex-end" : "flex-start"; sides.set(box.className, side); }
+    el.style.justifyContent = side;
+  };
+  const undress = (e: Entry) => {
+    for (const p of e.parts.values()) p.el.remove();
+    e.parts.clear(); e.button?.remove(); e.button = null;
+    e.li.querySelector("[data-rx-av]")?.removeAttribute("data-rx-av");
+    e.li.removeAttribute("data-rx-out"); e.li.style.order = "";
+  };
+
+  // ── the bar ──
+  const host = h("div", { id: "rx-fc-bar" }), root = mount(host, { signal: ctx.signal, css: BAR });
+  const said = h("p", { class: "muted small", role: "status", hidden: true });
+  const sort = select<SortKey>({ label: "Sort", hideLabel: true, value: view.sort, choices: SORTS.map((s) => ({ value: s.key, label: s.label })), onChange: (v) => void choose(view.key, v) });
+  const filter = button({ label: "Filter", icon: iFilter, kind: "quiet", size: "s", onPress: () => {
+    const row = (i: Offer) => ({ label: i.label, ...(i.count === undefined ? {} : { hint: String(i.count) }), checked: i.key === view.key, onPress: () => void choose(i.key === view.key ? "all" : i.key, view.sort) });
+    const own = offers.filter((i) => i.key.startsWith("cat:")), rest = offers.filter((i) => !own.includes(i));
+    openMenu(filter.el, { label: "Filter the friends on this page", items: [...rest.map(row), ...(own.length && rest.length ? ["line" as const] : []), ...own.map(row)] });
+  } });
+  const clear = iconButton({ icon: iClose, label: "Clear the filter", size: "s", onPress: () => { filter.el.focus(); void choose("all", view.sort); } });
+  const tools = h("div", { class: "tools" }, filter.el, clear.el, sort.el);
+  root.box.append(h("div", { class: "bar", role: "group", "aria-label": "Your friends on this page" }, said, tools));
+  type Offer = { key: FilterKey; label: string; count: number | undefined };
+  let offers: Offer[] = [];
+  const drawBar = (cards: Card[], left: number) => {
+    const count = countAll(cards, data), all: [FilterKey, string][] = [["pinned", "Pinned"], ["best", "Best friends"], ...(native ? [] : [["trusted", "Trusted"] as [FilterKey, string]]), ["online", "Online"], ["ingame", "In game"], ["banned", "Banned"]];
+    // nobody in it: not offered. The user's own categories always are, and so is a count nobody asked for yet
+    offers = [...all.filter(([key]) => count[key] !== 0 || key === view.key), ...data.cats.defs.map((d): [FilterKey, string] => [`cat:${d.id}`, d.name])].map(([key, label]) => ({ key, label, count: count[key] }));
+    const now = offers.find((i) => i.key === view.key);
+    filter.set({ label: now ? `Filter: ${now.label}${now.count === undefined ? "" : ` (${now.count})`}` : "Filter", pressed: now ? true : null, disabled: !offers.length });
+    clear.el.hidden = !now;
+    sort.set({ value: view.sort });
+    const line = note || (cards.length && !left ? "No friends on this page match this filter." : "");
+    if (said.textContent !== line) said.textContent = line;
+    said.hidden = !line;
+  };
+
+  // ── the grid ──
+  let grid: Grid | null = null;
+  const extra = new Map<HTMLElement, number>(); // what stands above the cards, and its rank
+  const list = (): Entry[] => [...entries.values()].filter((e) => e.li.isConnected);
+  const attach = (ul: HTMLElement) => {
+    const d = getComputedStyle(ul).display;
+    ul.toggleAttribute("data-rx-flex", !/flex|grid/.test(d)); // CSS order needs one of those
+    const put = (el: HTMLElement, rank: number) => {
+      const next = [...extra].filter(([e, r]) => r > rank && e.isConnected).sort((a, b) => a[1] - b[1])[0]?.[0] ?? ul;
+      extra.set(el, rank); next.before(el);
+    };
+    grid = { ul, put, tools, card: (user) => list().find((e) => e.id === user)?.li, remove(users) { for (const u of users) gone.add(u); sync(true); } };
+    seat();
+    setGrid(grid);
+  };
+  /** At the end of Roblox's own row of pills when it is there, so ours takes no row; else above the cards. */
+  const seat = () => {
+    const row = native?.parentElement;
+    if (row ? host.parentElement === row : extra.has(host)) return;
+    host.style.cssText = row ? "min-width:0;margin-inline-start:auto" : "clear:both;margin-block:8px";
+    if (row) { extra.delete(host); row.append(host); } else grid?.put(host, 2);
+  };
+  const detach = () => {
+    if (!grid) return;
+    grid.ul.removeAttribute("data-rx-flex");
+    grid = null; setGrid(null);
+    for (const e of entries.values()) undress(e);
+    for (const el of extra.keys()) el.remove();
+    host.remove();
+    extra.clear(); drawn = false;
+  };
+  ctx.undo(detach);
+  /** Brings cards, order and bar in line with what we know. `glide`: the user changed something, so cards on screen move to their new place. */
+  const sync = (glide = false) => {
+    const now = list(), ul = onFriends() ? now[0]?.li.parentElement ?? (grid?.ul.isConnected ? grid.ul : null) : null; // between two pages of the list there are no cards: the bar stays
+    if (!ul) return detach();
+    if (grid?.ul !== ul || !host.isConnected) { detach(); attach(ul); } else seat();
+    const at = new Map([...ul.children].map((c, i) => [c, i])), first = new Set<number>(), byId = new Map<number, Entry>();
+    const cards: Card[] = now.filter((e) => !first.has(e.id) && first.add(e.id)).map((e) => { byId.set(e.id, e); return { id: e.id, name: cardName(e.li), idx: at.get(e.li) ?? 0, banned: isBanned(e.li) }; });
+    view = { key: validKey(view.key, data.cats), sort: view.sort };
+    for (const e of now) dress(e);
+    const p = plan(cards, data, view.key, view.sort), out = (id: number) => p.hidden.has(id) || gone.has(id);
+    const move = () => { for (const [id, e] of byId) { const o = String(p.order.get(id) ?? 0); if (e.li.style.order !== o) e.li.style.order = o; e.li.toggleAttribute("data-rx-out", out(id)); } };
+    if (glide && drawn && slide) void slide(ul, move); else move();
+    const here = cards.filter((c) => !gone.has(c.id));
+    drawBar(here, here.filter((c) => !out(c.id)).length);
+    drawn = true;
+    if (needsPresence(view.key, view.sort) && cards.some((c) => !asked.has(c.id))) void loadPresence().then((ok) => { if (!ok && !note) { note = "Could not check who is online."; if (needsPresence(view.key, "pinned")) view = { key: "all", sort: view.sort }; } if (!ctx.signal.aborted) sync(true); });
+  };
+  // The motion comes with the first sign that something will move: the pointer or the focus on the bar or on a card's button.
+  let slide: Reorder | null = null;
+  const ready = () => { import("../../../ui/flow.shared").then((m) => { slide = m.reorder; }, () => {}); };
+  for (const type of ["pointerover", "focusin"] as const) ctx.on(host, type, ready, { once: true });
+  let due = false;
+  /** Many cards arrive at once: one pass for all of them, still before the paint. */
+  const soon = () => { if (due) return; due = true; queueMicrotask(() => { due = false; if (!ctx.signal.aborted) sync(); }); };
+
+  // ── what Roblox knows, only when a filter needs it ──
+  const loadPresence = async (again = false): Promise<boolean> => {
+    const ids = [...new Set(list().map((e) => e.id))], need = ids.filter((i) => !asked.has(i) || (again && !doing.has(i)));
+    for (const i of need) asked.add(i); // by itself only once per visit; a press asks again for those Roblox left out
+    if (need.length) for (const [i, k] of await import("./lookups").then((m) => m.kinds(ctx, need), () => new Map<number, Kind>())) doing.set(i, k);
+    if (doing.size) data.presence = doing; // no answer at all stays unknown: no filter says 0
+    return !ids.length || ids.some((i) => doing.has(i));
+  };
+  const loadTrusted = async (): Promise<boolean> => {
+    if (data.trusted) return true;
+    const got = await import("./lookups").then((m) => m.trustedFriends(ctx, me)).catch(() => null);
+    data.trusted = got;
+    return !!got;
+  };
+  let turn = 0;
+  const choose = async (key: FilterKey, by: SortKey) => {
+    const mine = ++turn;
+    note = "";
+    // wait for the answer first, so the grid is never empty in between
+    if (needsPresence(key, by) || key === "trusted") {
+      const b = key === view.key ? sort : filter;
+      b.set({ busy: true });
+      if (needsPresence(key, by) && !await loadPresence(true)) { note = "Could not check who is online."; key = needsPresence(key, "pinned") ? "all" : key; by = by === "recent" ? "pinned" : by; }
+      if (key === "trusted" && !await loadTrusted()) { note = "Could not load your Trusted friends from Roblox."; key = view.key === "trusted" ? "all" : view.key; }
+      if (ctx.signal.aborted) return;
+      b.set({ busy: false });
+      if (mine !== turn) return; // something else was chosen meanwhile
+    }
+    view = { key, sort: by };
+    save(); sync(true);
+  };
+  const save = () => { try { sessionStorage.setItem(VIEW, JSON.stringify(view)); } catch { /* blocked: only this page remembers it */ } };
+
+  const later = async (run: () => Promise<unknown>) => {
+    try { await run(); } catch { note = "Could not open this. Reload the page and try again."; sync(); } // a part that would not load
+  };
+  const organize = (anchor: HTMLElement, id: number, name: string) => later(async () => { ready(); (await import("./organize")).openOrganize(ctx, anchor, { me, id, name }); });
+
+  // ── start ──
+  // A list we can't read shows Roblox's own cards; an edit then says why it was refused.
+  const open = (v: Items): Items => (isObj(v[SEEN]) ? v[SEEN] : {});
+  await Promise.all([readPins(me).then((p) => { data.pins = p; }, () => {}), readCats(me).then((c) => { data.cats = c; }, () => {}), readFor(me, [SEEN]).then((v) => { seen = open(v); }, () => {})]);
+  if (ctx.signal.aborted) return;
+  try { view = readView(sessionStorage.getItem(VIEW), data.cats); } catch { /* blocked */ }
+  if (view.key === "trusted") view = { ...view, key: "all" }; // needs its own request: only after a press
+  onSaved(ctx, me, { pins(p) { data.pins = p; sync(true); }, cats(c) { data.cats = c; sync(true); } });
+  ctx.undo(watchFor(me, [SEEN], (v) => { seen = open(v); sync(); }));
+  ctx.each(CARD, (li) => {
+    const id = cardId(li);
+    if (!id) return;
+    const e: Entry = { li, id, button: null, parts: new Map() };
+    entries.set(li, e); soon();
+    return () => { undress(e); if (entries.get(li) === e) entries.delete(li); soon(); };
+  }, { attrs: ["id"] });
+  ctx.each(`${GRID} a.rx-rv-link`, soon); // a banned friend's real name came in: labels and the order by name change
+  // Roblox is rolling out its own Trusted filter: then ours goes
+  ctx.each<HTMLButtonElement>(".friends-content .container-header>.chip-filters-container>button[aria-pressed]", (b) => {
+    if (b.textContent?.trim() !== "Trusted" || b.disabled || !b.checkVisibility({ visibilityProperty: true })) return;
+    native = b; note = "";
+    if (view.key === "trusted") { view = { ...view, key: "all" }; save(); }
+    soon();
+    return () => { if (native === b) { native = null; soon(); } };
+  }, { attrs: ["disabled", "hidden"] });
+  ctx.url(() => soon());
+  ctx.watch(["friends.titles", "friends.lastSeen"], () => sync());
+};

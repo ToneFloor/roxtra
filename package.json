@@ -4,8 +4,9 @@
   "description": "Free, fast Roblox website extension",
   "scripts": {
     "build": "node build.mjs",
-    "typecheck": "tsc -p . && tsc -p src/avatarapp",
-    "watch": "node build.mjs chrome --watch"
+    "typecheck": "tsc -p . && tsc -p test/ui",
+    "watch": "node build.mjs chrome --watch",
+    "test": "node --test \"test/**/*.test.mjs\""
   },
   "keywords": [],
   "author": "",
@@ -13,8 +14,6 @@
   "type": "module",
   "devDependencies": {
     "@types/chrome": "^0.3.10",
-    "@types/react": "^19.3.4",
-    "@types/react-dom": "^19.3.0",
     "@types/three": "^0.185.4",
     "esbuild": "^0.28.2",
     "playwright": "^1.66.0",
@@ -22,9 +21,6 @@
   },
   "private": true,
   "dependencies": {
-    "react": "^19.2.4",
-    "react-dom": "^19.2.4",
-    "react-tooltip": "^5.30.0",
     "roavatar-renderer": "^1.11.1",
     "three": "^0.185.1",
     "tweetnacl": "^1.0.3"

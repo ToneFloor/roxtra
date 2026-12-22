@@ -1,0 +1,49 @@
+// Reading Roblox's own trade page: by its words and links, because its class names change. Unsure means null, never a guess.
+
+const flat = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
+export type TradeList = "Inbound" | "Outbound" | "Completed" | "Inactive";
+
+/** "Items you gave", "Items you will receive", and "Your Offer", "Your Request" where a trade is made: whose side is it? */
+export function sideOfHeading(text: string): "give" | "get" | null {
+  const t = flat(text).toLowerCase();
+  if (t.length > 40 || !/^(items? you|your (offer|request))\b/.test(t)) return null;
+  return /\b(gave|give|giving|offer(ed|ing)?)\b/.test(t) ? "give" : /\b(received?|receiving|get|got|getting|request(ed)?)\b/.test(t) ? "get" : null;
+}
+export const partnerOf = (text: string): string | null => /^trade with\s+@?(.{1,40})$/i.exec(flat(text))?.[1] ?? null;
+const TABS: Readonly<Record<string, TradeList>> = { received: "Inbound", inbound: "Inbound", sent: "Outbound", outbound: "Outbound", completed: "Completed", closed: "Inactive", inactive: "Inactive" };
+export const tabType = (text: string): TradeList | null => { const t = flat(text).toLowerCase(); return Object.hasOwn(TABS, t) ? TABS[t]! : null; };
+/** A row's status words, for when no tab says that it is the open one. */
+export function tabOfStatus(text: string): TradeList | null {
+  const t = normName(text);
+  return t === "completed" ? "Completed" : /^(declined|expired|countered|cancell?ed|rejected)$/.test(t) ? "Inactive" : null;
+}
+/** "R$ 1,234" is 1234. "1.2K" is null: the real amount isn't on the page. So is "1 234" with a plain space: that can be two numbers. */
+export function wholeNumber(text: string): number | null {
+  const t = text ?? "", n = /\d{1,3}(?:[,.'\u2019\u00a0\u2009\u202f]\d{3})+(?!\d)|\d+/.exec(t);
+  return n && !/^(?:\s\d{3}(?!\d)|[,.'\u2019]\d)/.test(t.slice(n.index + n[0].length)) && !/\d[.,]?\d*\s*[kmb]\+?\b/i.test(t) ? Number(n[0].replace(/\D/g, "")) : null;
+}
+export function assetIdOf(href: string | null | undefined): number | null {
+  const n = Number(/\/catalog\/(\d{1,15})(?:[/?#]|$)/i.exec(href ?? "")?.[1]);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
+/** A name the way rows show it. */
+export const normName = (s: string | null | undefined): string => flat(s).replace(/^@/, "").toLowerCase();
+type Named = { user: { id: number; name?: string; displayName?: string } };
+const namesOf = (t: { user: { name?: string; displayName?: string } }): string[] => [...new Set([normName(t.user.name), normName(t.user.displayName)])].filter((n) => n.length >= 3);
+export const partnerNames = (trades: readonly { user: { name?: string; displayName?: string } }[]): Set<string> => new Set(trades.flatMap(namesOf));
+/** Roblox's trade list leaves names out for some users. */
+export const namelessUsers = (trades: readonly Named[]): number[] => [...new Set(trades.filter((t) => t.user?.id > 0 && !(t.user.name && t.user.displayName)).map((t) => t.user.id))];
+
+/** Which trade is which row. `rows`: their texts in page order; `trades`: Roblox's list, same order. A name must stand alone in the row:
+ *  "bob" is not in "Bobby" and "ted" is not in "Completed". Two trades with one partner keep their order. */
+export function matchRows(rows: readonly string[], trades: readonly { id: number; user: { name: string; displayName?: string } }[]): Map<number, number> {
+  const out = new Map<number, number>(), low = rows.map((r) => flat(r).toLowerCase());
+  const letter = /[\p{L}\p{N}_]/u;
+  const has = (row: string, name: string) => { for (let i = row.indexOf(name); i >= 0; i = row.indexOf(name, i + 1)) if (!letter.test(row[i - 1] ?? "") && !letter.test(row[i + name.length] ?? "")) return true; return false; };
+  for (const t of trades) {
+    const names = namesOf(t), i = names.length ? low.findIndex((r, k) => !out.has(k) && names.some((n) => has(r, n))) : -1;
+    if (i >= 0) out.set(i, t.id);
+  }
+  return out;
+}

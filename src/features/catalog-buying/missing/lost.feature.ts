@@ -1,0 +1,9 @@
+// Roblox answered 404 with an error page we don't know: after a while the card comes anyway. A normal page ends at the second line.
+import type { Feature, Start } from "../../../core";
+
+export const feature: Feature = { on: "items.hidden", pages: ["item", "bundle"], when: "idle" };
+export const start: Start = (ctx) => {
+  const nav = performance.getEntriesByType("navigation")[0] as (PerformanceNavigationTiming & { responseStatus?: number }) | undefined;
+  if (nav?.responseStatus !== 404 || new URL(nav.name).pathname !== location.pathname) return;
+  ctx.after(6000, () => void import("./item-card").then((m) => m.show(ctx)));
+};

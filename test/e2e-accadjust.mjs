@@ -1,14 +1,15 @@
-// MOCK ONLY: the ROXTRA Avatar Editor (setting avatar.studio; src/content/avatarApp.ts frames avatar/page/index.html = src/avatarapp,
-// RoAvatar's editor, GPL-3.0) on a stand-in /my/avatar. Every Roblox API is stubbed with page routes (they also catch the extension
-// service worker's fetches, which is where the editor's API calls go: src/background/avatarFetch.ts); anything not stubbed answers 404
+// MOCK ONLY: the full ROXTRA Avatar Editor (setting avatar.studio, src/features/avatar/editor) on a stand-in /my/avatar. Every Roblox API is
+// stubbed with context routes (they also catch the extension worker's fetches, where the editor's API calls go); anything not stubbed answers 404
 // and is listed. The worn hat is a tiny XML accessory (a Head-mesh Handle + HatAttachment) so the real renderer draws it.
 // Proves: the editor loads in place of Roblox's (hidden, not removed), wear / unwear in the editor sends nothing, accessory adjustment
-// moves the hat's 3D mesh in the live preview, Save sends exactly ONE PATCH v4/avatar with the adjusted meta (after the CSRF handshake),
+// moves the hat in the live preview, Save sends exactly ONE PATCH v4/avatar with the adjusted meta (after the CSRF handshake),
 // "Use Roblox's editor" brings Roblox's editor back at once, a failing editor falls back to Roblox's by itself, and with the setting off
 // Roblox's editor is untouched. Light + dark screenshots go to test/shots.
-// Run: RX_OUT=dist-n node test/e2e-accadjust.mjs   (Brave: RX_BROWSER=brave node --import ./test/brave-preload.mjs test/e2e-accadjust.mjs)
+// Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-accadjust.mjs
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
+import { closeWelcome, steps } from "./discover-chat/world.mjs";
+import { press } from "./fixtures/profile.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -16,8 +17,10 @@ const TAG = process.env.RX_BROWSER === "brave" ? "brave" : "chromium";
 const ctx = await launchTempContext("rx-avapp-", { channel: "chromium", headless: true, viewport: { width: 1280, height: 900 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const results = []; const check = (n, ok, x = "") => { results.push(!!ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };
+const step = steps(check, () => ctx.pages().at(-1)); // a step that stops is one FAIL, and the next one starts
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
+const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker", { timeout: 60_000 });
+await closeWelcome(ctx);
 const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);
 
 // ── mock world ──
@@ -25,8 +28,10 @@ const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-
 const json = (route, body, status = 200, extra = {}) => route.fulfill({ status, headers: { ...cors, "content-type": "application/json", ...extra }, body: JSON.stringify(body) });
 const ITEMS = { 101: [8, "Hat", "Cool Cap"], 201: [8, "Hat", "Red Fedora"], 104: [11, "Shirt", "Old Shirt"] };
 const assetJson = (id, meta) => ({ id, name: ITEMS[id][2], assetType: { id: ITEMS[id][0], name: ITEMS[id][1] }, currentVersionId: id * 10, ...(meta ? { meta } : {}) });
-const COLORS = { headColor3: "FFCC99", torsoColor3: "FFCC99", rightArmColor3: "FFCC99", leftArmColor3: "FFCC99", rightLegColor3: "FFCC99", leftLegColor3: "FFCC99" };
-const AVATAR = () => ({ avatarModel: { playerAvatarType: "R15", scales: { height: 1, width: 1, head: 1, depth: 1, proportion: 0, bodyType: 0 }, bodyColor3s: COLORS, assets: [assetJson(101)] }, avatarConfigurations: { emotes: [], profileFrame: null } });
+const COLORS = { headColor3: "FFCC99", torsoColor3: "FFCC99", rightArmColor3: "FFCC99", leftArmColor3: "FFCC99", rightLegColor3: "1B2A35", leftLegColor3: "1B2A35" }; // other legs: on a body of one colour the engine puts default clothes, and one file it can't read takes the whole figure away
+// what is worn, with a memory: the editor reads it back after a Save
+const WORN = { playerAvatarType: "R15", scales: { height: 1, width: 1, head: 1, depth: 1, proportion: 0, bodyType: 0 }, bodyColor3s: COLORS, assets: [assetJson(101)] };
+const AVATAR = () => ({ avatarModel: WORN, avatarConfigurations: { emotes: [], profileFrame: null } });
 const bound = (p, r, s) => ({ position: { xPosition: p, yPosition: p, zPosition: p }, rotation: { xRotation: r, yRotation: r, zRotation: r }, scale: { xScale: s, yScale: s, zScale: s } });
 const RULES = { playerAvatarTypes: ["R6", "R15"], scales: {}, wearableAssetTypes: [[8, 10], [11, 1], [12, 1], [41, 1], [42, 1], [43, 1], [44, 1], [45, 1], [46, 1], [47, 1]].map(([id, maxNumber]) => ({ id, name: ITEMS[id === 8 ? 101 : 0]?.[1] ?? "T" + id, maxNumber })),
   bodyColorsPalette: [{ brickColorId: 125, hexColor: "#EAB892", name: "Light orange" }], basicBodyColorsPalette: [], minimumDeltaEBodyColorDifference: 11.4, proportionsAndBodyTypeEnabledForUser: true, defaultClothingAssetLists: { defaultShirtAssetIds: [], defaultPantAssetIds: [] }, bundlesEnabledForUser: true, emotesEnabledForUser: true,
@@ -58,11 +63,13 @@ await ctx.route(/^https:\/\/[^/]*\.(roblox|rbxcdn)\.com\//, async (route) => {
   if (host === "www.roblox.com" && p === "/my/avatar") return route.fulfill({ status: 200, contentType: "text/html", body: PAGE(dark) });
   if (host === "users.roblox.com" && p === "/v1/users/authenticated") return json(route, { id: 10, name: "tester", displayName: "Tester" });
   if (host === "users.roblox.com" && /^\/v1\/users\/\d+$/.test(p)) return json(route, { id: 10, name: "tester", displayName: "Tester", hasVerifiedBadge: false });
+  if (host === "avatar.roblox.com" && p === "/v2/avatar/avatar" && m === "GET") return st.avatarStatus === 200 ? json(route, WORN) : json(route, { errors: [{ code: 0 }] }, st.avatarStatus);
   if (host === "avatar.roblox.com" && p === "/v4/avatar" && m === "GET") return st.avatarStatus === 200 ? json(route, AVATAR()) : json(route, { errors: [{ code: 0 }] }, st.avatarStatus);
   if (host === "avatar.roblox.com" && p === "/v4/avatar" && m === "PATCH") {
     st.patches.push({ token: r.headers()["x-csrf-token"] ?? "", body: r.postData() ?? "" });
     if (r.headers()["x-csrf-token"] !== st.csrf) return json(route, { errors: [{ code: 0, message: "Token Validation Failed" }] }, 403, { "x-csrf-token": st.csrf });
-    st.writes.push(JSON.parse(r.postData() ?? "{}"));
+    const sent = JSON.parse(r.postData() ?? "{}"); st.writes.push(sent);
+    if (sent.updateTypes?.includes("UpdateAssets")) WORN.assets = sent.avatarDefinition.updateAvatarModel.assets.map((a) => assetJson(a.id, a.meta));
     return json(route, { success: true });
   }
   if (host === "avatar.roblox.com" && p === "/v1/avatar-rules") return json(route, RULES);
@@ -88,6 +95,7 @@ await ctx.route(/^https:\/\/[^/]*\.(roblox|rbxcdn)\.com\//, async (route) => {
   }
   // every other model asset (the R15 rig's body-part meshes): the renderer's own head mesh, so the body draws without any real asset
   if (host === "assetdelivery.roblox.com" && /\/v1\/asset\/?$/.test(p)) return route.fulfill({ status: 200, headers: { ...cors, "content-type": "application/octet-stream" }, body: HEAD_MESH });
+  if (host === "cdn.foundation.roblox.com" && p.startsWith("/current/fonts/builder-sans/")) return route.fulfill({ status: 404 }); // the font of our own pages
   st.others.add(`${m} ${host}${p}${u.search}`);
   return json(route, { errors: [{ code: 0, message: "not mocked" }] }, 404);
 });
@@ -103,11 +111,14 @@ async function open(opts = {}) {
 }
 const appFrame = (page) => page.frames().find((f) => f.url().includes("/avatar/page/index.html"));
 const waitReady = (page, ms = 40000) => page.waitForFunction(() => document.getElementById("rx-avapp")?.dataset.state === "ready", null, { timeout: ms }).then(() => true, () => false);
-// every mesh in the editor's 3D scene, name -> world matrix
-const meshes = (f) => f.evaluate(() => { const o = {}; window.RBXRenderer?.scene?.traverse((x) => { if (x.isMesh) { x.updateWorldMatrix(true, false); o[x.name] = Array.from(x.matrixWorld.elements).map((n) => Math.round(n * 1000) / 1000); } }); return o; });
+const waitFor = async (fn, ms = 15000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return true; await sleep(250); } return false; };
+/** The avatar has been read too. */
+const loaded = async (page) => await waitReady(page) && await waitFor(() => appFrame(page)?.getByText("Everything is saved").isVisible().catch(() => false), 20000);
 const robloxVisible = (page) => page.evaluate(() => { const e = document.getElementById("avatar-react-container"); return !!e && getComputedStyle(e).display !== "none" && e.getBoundingClientRect().height > 0; });
+let page, f, btn, save, card, worn, adjust, pick, place, openAdjust, back, fedora1, cap1;
 
 // ── A: setting off → Roblox's editor untouched ──
+await step("A: setting off → Roblox's editor untouched", async () => {
 await setSettings({ "avatar.studio": false });
 {
   const page = await open();
@@ -117,72 +128,99 @@ await setSettings({ "avatar.studio": false });
   check("A3 setting off: no write", st.patches.length === 0);
   await page.close();
 }
+});
 
 // ── B: setting on → the editor loads ──
+await step("B: setting on → the editor loads", async () => {
 await setSettings({ "avatar.studio": true });
-const page = await open();
+page = await open(); page.setDefaultTimeout(15000);
 const t0 = Date.now();
-const ready = await waitReady(page);
+const ready = await loaded(page);
 check("B1 editor says ready", ready, `state=${await page.evaluate(() => document.getElementById("rx-avapp")?.dataset.state)}`);
 console.log(`      (ready after ${Date.now() - t0} ms)`);
 check("B2 Roblox's editor hidden, not removed", !(await robloxVisible(page)) && await page.evaluate(() => !!document.querySelector("[data-mock=roblox-card]")));
-const f = appFrame(page);
+f = appFrame(page);
 check("B3 the editor frame is the extension page", !!f);
-await f?.waitForSelector(".save-button", { timeout: 20000 }).catch(() => {});
-// wait until the hat is drawn
-let m0 = {};
-for (let i = 0; i < 60 && f; i++) { m0 = await meshes(f); if (Object.keys(m0).some((k) => /^Handle_/.test(k))) break; await sleep(500); }
-const hatKey = Object.keys(m0).find((k) => /^Handle_/.test(k));
-check("B4 the worn hat is drawn in the 3D preview", !!hatKey, JSON.stringify(Object.keys(m0)));
-if (process.env.RX_DEBUG && f) console.log(await f.evaluate(() => { const o = []; window.RBXRenderer?.scene?.traverse((x) => o.push(x.type + ":" + x.name)); return o.join(" | ") + " ERR " + String(window.RBXRenderer?.error); }));
-const box = await page.locator("#rx-avapp iframe").boundingBox();
-check("B5 the editor stays clear of the chat bar (bottom right)", box && box.y + box.height <= 900 - 40 + 1 || (box && box.x + box.width < 1280 - 266), JSON.stringify(box));
+btn = (where, name) => where.getByRole("button", { name, exact: true });
+save = btn(f, "Save"), card = (name) => f.locator("button.main").filter({ has: f.getByText(name, { exact: true }) });
+worn = () => f.getByRole("group", { name: "What this avatar wears" }).locator("button.mini").evaluateAll((l) => l.map((e) => e.getAttribute("aria-label")).filter((t) => t.includes(", ")).map((t) => t.slice(0, t.lastIndexOf(", "))).sort().join());
+// The handles of the adjust tool sit on the chosen accessory's own part in the 3D scene; an accessory the renderer has not built has none.
+adjust = f.locator('[data-view="adjust"]');
+const spot = () => f.locator("svg.handles").evaluate((s) => { const m = [...s.querySelectorAll("path:not(.hit)")].map((x) => /^M(-?[\d.]+) (-?[\d.]+)L/.exec(x.getAttribute("d") ?? "")).filter(Boolean)[0]; return m ? [Number(m[1]), Number(m[2])] : null; });
+pick = async (name) => { await press(btn(adjust, name)); await adjust.getByRole("heading", { name, exact: true }).waitFor(); };
+/** Where an accessory stands on the screen, once the camera and the figure are still. null: not drawn. */
+place = async function place(name, ms = 20000) {
+  await pick(name);
+  let was = null, now = null;
+  const still = await waitFor(async () => { await page.mouse.move(400 + Math.random() * 20, 300); was = now; now = await spot(); return was && now && Math.abs(was[0] - now[0]) < 0.3 && Math.abs(was[1] - now[1]) < 0.3; }, ms);
+  return still ? now : null;
+};
+openAdjust = async () => { await press(btn(f, "Move, turn, resize")); await adjust.getByRole("heading", { level: 3 }).waitFor(); };
+back = () => press(btn(f, "Back to your items"));
+await openAdjust();
+const m0 = await place("Cool Cap", 45000);
+check("B4 the worn hat is drawn in the 3D preview", !!m0 && await f.locator(".stage canvas").first().isVisible(), JSON.stringify(m0));
+await back();
+const chat = await page.locator("#chat-container").boundingBox(), bar = f.locator(".bar button"), covered = [];
+for (const b of await bar.all()) { const r = await b.boundingBox(); if (r && r.x + r.width > chat.x && r.y + r.height > chat.y && r.x < chat.x + chat.width) covered.push(await b.innerText() || await b.getAttribute("aria-label")); }
+check("B5 the editor stays clear of the chat bar (bottom right): it covers no button of the editor's bar, and lies on top", await bar.count() >= 5 && covered.length === 0
+  && await page.evaluate(() => { const c = document.getElementById("chat-container"), r = c.getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === c; }), JSON.stringify({ chat, covered, n: await bar.count() }));
 await page.screenshot({ path: path.join(OUT, `avapp-light-${TAG}.png`) });
 check("B6 no write on open", st.patches.length === 0);
+});
 
 // ── C: wear / unwear in the editor (preview only, nothing sent) ──
-const worn = () => f.evaluate(() => window.outfit.assets.map((a) => a.id).sort((x, y) => x - y));
-const handles = async () => Object.entries(await meshes(f)).filter(([k]) => /^Handle_/.test(k));
-// a real mouse click on an item card in the grid
-const clickCard = async (title) => {
-  // the card in the item grid (worn accessories also have a card in the collapsed adjust list at the left, under the 3D preview)
-  const fb = await page.locator("#rx-avapp iframe").boundingBox();
-  const c = await f.evaluate((t) => { const a = [...document.querySelectorAll(`a[title="${t}"]`)].find((x) => !x.closest(".accessory-select") && x.offsetParent); const r = a.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, title);
-  await page.mouse.click(fb.x + c.x, fb.y + c.y);
-};
-const waitFor = async (fn, ms = 15000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return true; await sleep(250); } return false; };
-check("C0 brand red Save button, no RoAvatar name in the editor", await f.evaluate(() => getComputedStyle(document.querySelector(".save-button")).backgroundColor) !== "" && await f.evaluate(() => !/roavatar/i.test(document.body.innerText)),
-  await f.evaluate(() => document.body.innerText.slice(0, 200)));
-await clickCard("Red Fedora");
-check("C1 click Red Fedora: worn next to Cool Cap (2 hats)", await waitFor(async () => JSON.stringify(await worn()) === "[101,201]"), JSON.stringify(await worn()));
-check("C2 both hats drawn", await waitFor(async () => (await handles()).length === 2), String((await handles()).length));
-await clickCard("Red Fedora");
-check("C3 click again: Red Fedora off", await waitFor(async () => JSON.stringify(await worn()) === "[101]") && await waitFor(async () => (await handles()).length === 1), JSON.stringify(await worn()));
-await clickCard("Red Fedora");
-check("C4 and on again (2 hats)", await waitFor(async () => JSON.stringify(await worn()) === "[101,201]") && await waitFor(async () => (await handles()).length === 2));
+await step("C: wear / unwear in the editor (preview only, nothing sent)", async () => {
+const primary = await save.evaluate((e) => { const x = document.createElement("i"); x.style.background = "var(--rx-primary)"; e.parentElement.append(x); const want = getComputedStyle(x).backgroundColor, is = getComputedStyle(e).backgroundColor; x.remove(); return { want, is }; });
+const words = await f.evaluate(() => { const out = []; const go = (r) => { for (const e of r.querySelectorAll("*")) { if (!/^(STYLE|SCRIPT)$/.test(e.tagName)) for (const n of e.childNodes) if (n.nodeType === 3) out.push(n.textContent); if (e.shadowRoot) go(e.shadowRoot); } }; go(document.body); return out.join(" "); });
+check("C0 Save has the main button's colour, no RoAvatar name in the editor", primary.is === primary.want && primary.is !== "rgba(0, 0, 0, 0)" && words.includes("Save") && !/roavatar/i.test(words), JSON.stringify(primary) + words.slice(0, 200));
+await press(card("Red Fedora"));
+check("C1 click Red Fedora: worn next to Cool Cap (2 hats)", await waitFor(async () => await worn() === "Cool Cap,Red Fedora"), await worn());
+await openAdjust();
+const fedora0 = await place("Red Fedora"), cap0 = await place("Cool Cap");
+check("C2 both hats drawn", !!fedora0 && !!cap0, JSON.stringify([fedora0, cap0]));
+await back();
+await press(card("Red Fedora"));
+const off = await waitFor(async () => await worn() === "Cool Cap");
+await openAdjust();
+check("C3 click again: Red Fedora off, Cool Cap still drawn", off && await btn(adjust, "Red Fedora").count() === 0 && !!await place("Cool Cap"), await worn());
+await back();
+await press(card("Red Fedora"));
+const on = await waitFor(async () => await worn() === "Cool Cap,Red Fedora");
+await openAdjust();
+fedora1 = await place("Red Fedora"), cap1 = await place("Cool Cap");
+check("C4 and on again (2 hats)", on && !!fedora1 && !!cap1, await worn());
 check("C5 wear / unwear sent nothing", st.patches.length === 0 && ![...st.others].some((x) => !x.startsWith("GET")), JSON.stringify(st.patches));
+});
 
 // ── D: accessory adjustment moves Cool Cap in the live preview ──
-const before = Object.fromEntries(await handles());
-await f.click(".menu-open");
-await f.click('button[data-tooltip-content="Accessory Adjustment"]');
-await f.click('.accessory-select a[title="Cool Cap"]');
-await f.waitForSelector(".adjustment-menu input", { timeout: 5000 }).catch(() => {});
-check("D1 the adjust panel opens for Cool Cap with X / Y / Z", await f.locator(".adjustment-menu input").count() === 3, String(await f.locator(".adjustment-menu input").count()));
-await f.locator(".adjustment-menu input").nth(1).fill("0.2"); // Y position
-check("D2 Cool Cap's meta: position Y 0.2", await waitFor(() => f.evaluate(() => window.outfit.getAssetId(101)?.meta?.position?.Y === 0.2)), await f.evaluate(() => JSON.stringify(window.outfit.getAssetId(101)?.meta)));
-let moved = [];
-await waitFor(async () => { const now = Object.fromEntries(await handles()); moved = Object.keys(now).filter((k) => before[k] && JSON.stringify(before[k]) !== JSON.stringify(now[k])).map((k) => [k, before[k][13], now[k][13]]); return moved.length === 1; });
-check("D3 exactly one hat moved in the 3D preview, upwards", moved.length === 1 && moved[0][2] > moved[0][1], JSON.stringify(moved));
-await f.locator(".adjustment-menu input").nth(1).fill("9"); // beyond Roblox's limit: refused
-check("D4 out-of-range value is not applied (stays 0.2)", await f.evaluate(() => window.outfit.getAssetId(101)?.meta?.position?.Y === 0.2));
-await f.click('button[data-tooltip-content="Scale"]').catch(() => {});
+await step("D: accessory adjustment moves Cool Cap in the live preview", async () => {
+const exact = adjust.getByRole("textbox"), up = adjust.getByLabel("Up and down, exact", { exact: true }), upNow = async () => Number(await adjust.locator("input[type=range]").nth(1).inputValue());
+check("D1 the adjust panel opens for Cool Cap with X / Y / Z", await exact.count() === 3 && await adjust.getByRole("heading", { level: 3 }).innerText() === "Cool Cap", String(await exact.count()));
+await up.fill("0.2"); await up.press("Enter");
+check("D2 Cool Cap: position Y 0.2 in the draft", await waitFor(async () => await upNow() === 0.2 && await f.getByText("2 changes not saved").isVisible()), String(await upNow()));
+const cap2 = await place("Cool Cap"), fedora2 = await place("Red Fedora");
+check("D3 exactly one hat moved in the 3D preview, upwards", !!cap1 && !!cap2 && !!fedora1 && !!fedora2 && cap2[1] < cap1[1] - 1 && Math.abs(cap2[0] - cap1[0]) < 1 && Math.abs(fedora2[1] - fedora1[1]) < 1 && Math.abs(fedora2[0] - fedora1[0]) < 1, JSON.stringify({ cap1, cap2, fedora1, fedora2 }));
+await pick("Cool Cap");
+await up.fill("9"); await up.press("Enter"); // beyond Roblox's limit
+check("D4 an out-of-range value never gets past Roblox's limit (0.25), and the limits are named", await waitFor(async () => await upNow() === 0.25) && await waitFor(() => adjust.getByRole("alert").filter({ hasText: "-0.25 to 0.25" }).isVisible(), 3000), String(await upNow()));
+await up.fill("0.2"); await up.press("Enter"); await waitFor(async () => await upNow() === 0.2);
+await press(adjust.getByRole("radio", { name: "Resize", exact: true }));
 await page.screenshot({ path: path.join(OUT, `avapp-adjust-${TAG}.png`) });
 check("D5 adjusting sent nothing", st.patches.length === 0);
+await back();
+});
 
 // ── E: Save = one PATCH v4/avatar ──
-await f.click(".save-button");
-check("E1 Save went through", await waitFor(() => st.writes.length >= 1, 10000));
+await step("E: Save = one PATCH v4/avatar", async () => {
+await press(save);
+const said = new Set(), told = f.getByText(/covers this button|Nothing was sent|nothing was (sent|changed)|Try again|Reload the page/i);
+check("E1 Save went through", await waitFor(async () => { for (const t of await told.allInnerTexts().catch(() => [])) said.add(t); return st.writes.length >= 1; }, 10000), JSON.stringify([...said]));
+if (!st.writes.length) { // still a FAIL. Once more without Roblox's chat bar, to know if that is why, and so that the steps below have a saved avatar
+  await page.evaluate(() => { document.getElementById("chat-container").style.display = "none"; }); await sleep(1500);
+  await press(save); console.log(`      without the chat bar over the frame's corner, Save goes out: ${await waitFor(() => st.writes.length >= 1, 10000)}`);
+}
+check("E1 and the editor says so", await waitFor(() => f.getByText("Your avatar is saved.").isVisible().catch(() => false)));
 await sleep(1500);
 const w = st.writes[0] ?? {};
 check("E2 exactly ONE write (after Roblox's CSRF handshake)", st.writes.length === 1 && st.patches.length === 2 && st.patches[0].token !== st.csrf && st.patches[1].token === st.csrf, JSON.stringify(st.patches.map((x) => x.token)));
@@ -191,49 +229,77 @@ const sent = w.avatarDefinition?.updateAvatarModel?.assets ?? [];
 const cap = sent.find((a) => a.id === 101);
 check("E4 both hats sent, Cool Cap with its adjusted position (v4 meta: position {X,Y,Z}, as RoAvatar sends it)", sent.length === 2 && sent.some((a) => a.id === 201) && cap?.meta?.position?.Y === 0.2, JSON.stringify(sent));
 check("E5 no other write anywhere", ![...st.others].some((x) => !x.startsWith("GET")), [...st.others].join(","));
-await f.click(".save-button");
+await save.click({ force: true, timeout: 3000 }).catch(() => {});
 await sleep(800);
-check("E6 Save again with nothing changed sends nothing", st.writes.length === 1 && st.patches.length === 2);
+check("E6 Save again with nothing changed sends nothing (Save is off)", await save.isDisabled() && st.writes.length === 1 && st.patches.length === 2);
 console.log("      sent body:", JSON.stringify(w).slice(0, 400));
+});
 
 // ── F: "Use Roblox's editor" (after a Save: reloads once so Roblox's editor shows the saved avatar) ──
-await Promise.all([page.waitForEvent("load", { timeout: 15000 }).catch(() => {}), page.click("[data-rx=avapp-roblox]")]);
+await step("F: \"Use Roblox's editor\" (after a Save: reloads once so Roblox's edito", async () => {
+await press(btn(f, "Settings"));
+await Promise.all([page.waitForEvent("load", { timeout: 15000 }).catch(() => {}), press(btn(f, "Use Roblox's editor"))]);
 await sleep(1500);
 check("F1 after switching: Roblox's editor shown, ROXTRA editor gone", await robloxVisible(page) && !(await page.evaluate(() => !!document.getElementById("rx-avapp"))) && !appFrame(page));
 await page.close();
 {
   const p2 = await open();
-  check("F2 the setting is still on: the next visit opens the ROXTRA editor", await waitReady(p2));
-  const t = Date.now();
-  await p2.click("[data-rx=avapp-roblox]");
-  check("F3 without a Save the switch is instant (no reload)", await robloxVisible(p2) && Date.now() - t < 1000 && await p2.evaluate(() => !document.getElementById("rx-avapp")));
-  check("F4 a note offers to open the ROXTRA editor again", await p2.locator("[data-rx=avapp-reopen]").isVisible());
-  await p2.click("[data-rx=avapp-reopen]");
+  check("F2 the setting is still on: the next visit opens the ROXTRA editor", await loaded(p2));
+  const f2 = appFrame(p2);
+  await p2.evaluate(() => { window.__same = true; new MutationObserver((_, o) => { if (!document.getElementById("rx-avapp")) { window.__goneAt = Date.now(); o.disconnect(); } }).observe(document, { childList: true, subtree: true }); });
+  await press(btn(f2, "Settings")); await btn(f2, "Use Roblox's editor").waitFor(); await sleep(600); // the tool has slid in
+  const pressedAt = f2.evaluate(() => new Promise((r) => addEventListener("click", () => r(Date.now()), { capture: true, once: true })));
+  await btn(f2, "Use Roblox's editor").click();
+  const t = await pressedAt; await waitFor(() => robloxVisible(p2), 3000);
+  check("F3 without a Save the switch is instant (no reload)", await robloxVisible(p2) && await p2.evaluate(() => window.__goneAt) - t < 1000 && await p2.evaluate(() => window.__same === true && !document.getElementById("rx-avapp")));
+  check("F4 a note offers to open the ROXTRA editor again", await waitFor(() => p2.locator("[data-rx=avapp-reopen]").isVisible(), 5000)); // its code loads now
+  await press(p2.locator("[data-rx=avapp-reopen]"));
   check("F5 …and it comes back", await waitReady(p2) && !(await robloxVisible(p2)));
   await p2.close();
 }
+});
 
 // ── G: the editor fails (avatar unreadable) → Roblox's editor by itself ──
-st.avatarStatus = 500;
+await step("G: the editor fails (avatar unreadable) → Roblox's editor by itself", async () => {
+st.avatarStatus = 500; const sentBefore = st.writes.length;
 {
   const p3 = await open();
   check("G1 failure: Roblox's editor shown again by itself", await waitFor(() => robloxVisible(p3), 32000) && await p3.evaluate(() => !document.getElementById("rx-avapp")));
-  check("G2 with a short notice", /could not load/.test(await p3.locator("[data-rx=avapp-note]").textContent().catch(() => "")));
+  check("G2 with a short notice", /could not load/.test(await p3.locator("[data-rx=avapp-note] .n").textContent({ timeout: 3000 }).catch(() => "")));
   await p3.screenshot({ path: path.join(OUT, `avapp-fallback-${TAG}.png`) });
+  check("G3 nothing was sent for an avatar nobody could read", st.writes.length === sentBefore);
   await p3.close();
 }
 st.avatarStatus = 200;
+{
+  // the editor's page itself does not stay up: the frame starts again and again
+  const p3 = await open();
+  await waitReady(p3);
+  for (let i = 0; i < 12 && await p3.locator("#rx-avapp").count(); i++) {
+    await p3.evaluate(() => { const i = document.getElementById("rx-avapp")?.shadowRoot.querySelector("iframe"); i?.setAttribute("src", i.getAttribute("src")); });
+    await sleep(700);
+  }
+  check("G4 a frame that keeps starting again: Roblox's editor by itself, with a notice", await waitFor(() => robloxVisible(p3), 10000) && /could not load/.test(await p3.locator("[data-rx=avapp-note] .n").textContent({ timeout: 3000 }).catch(() => "")));
+  await p3.close();
+}
+});
 
 // ── H: dark theme ──
+await step("H: dark theme", async () => {
 {
   const p4 = await open({ dark: true });
-  check("H1 dark: editor ready", await waitReady(p4));
+  check("H1 dark: editor ready", await loaded(p4));
   const f4 = appFrame(p4);
-  check("H2 dark: the editor page is dark", await f4.evaluate(() => document.documentElement.dataset.theme === "dark" && getComputedStyle(document.body).backgroundColor !== "rgb(255, 255, 255)"));
+  check("H2 dark: the editor page is dark", await f4.evaluate(() => {
+    const deep = (r) => { for (const e of r.querySelectorAll("*")) { if (e.matches(".bar")) return e; const d = e.shadowRoot && deep(e.shadowRoot); if (d) return d; } return null; };
+    const m = getComputedStyle(deep(document)).backgroundColor.match(/[\d.]+/g)?.map(Number) ?? [];
+    return document.body.classList.contains("dark-theme") && m.length >= 3 && m.slice(0, 3).every((v) => v < 90);
+  }));
   await sleep(3000);
   await p4.screenshot({ path: path.join(OUT, `avapp-dark-${TAG}.png`) });
   await p4.close();
 }
+});
 check("Z no uncaught errors", errs.length === 0, errs.slice(0, 3).join(" | "));
 check("Z only stubbed Roblox APIs were asked for", st.others.size === 0, [...st.others].join(", "));
 console.log(`\n${results.filter(Boolean).length}/${results.length} passed`);

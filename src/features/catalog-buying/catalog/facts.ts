@@ -1,0 +1,122 @@
+// What a Marketplace card needs to know about its item: do I own it, how many are left, who made it, what it cost. One lookup answers all four.
+// Pure except for `io`: the queue, retries and ages run in a test.
+import { cardItem, itemKey, parseDetails, wasPrice } from "../../items/public";
+import { posInt, row } from "../buy/offer";
+
+export { cardItem, itemKey };
+export type Left = { left: number; total: number };
+export type Maker = { id: number; type: "User" | "Group"; name: string };
+export type Facts = { owned?: boolean; left?: Left | null; maker?: Maker | null; /** An off-sale item's last price. */ was?: number | null };
+export type Need = keyof Facts;
+
+const LIMITED = /^(Collectible|Limited|LimitedUnique)$/;
+const count = (v: unknown): number | null => typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : null;
+export function leftOf(r: Record<string, unknown>): Left | null {
+  const kinds = r["itemRestrictions"], left = count(r["unitsAvailableForConsumption"]), total = count(r["totalQuantity"]);
+  return Array.isArray(kinds) && kinds.some((k) => LIMITED.test(String(k))) && left !== null && total && left <= total ? { left, total } : null;
+}
+export const leftText = (l: Left): string => l.left === 0 ? "Sold out" : `${l.left.toLocaleString("en-US")} left`;
+
+/** POST catalog/v1/catalog/items/details: "Asset:1" to its facts. `owned` is only there when Roblox sent it. */
+export function readFacts(json: unknown): Map<string, Facts> {
+  const data = row(json)?.["data"], out = new Map<string, Facts>();
+  if (!Array.isArray(data)) throw new Error("not a list of items");
+  for (const x of data) {
+    const d = parseDetails(x), r = row(x), id = posInt(r?.["id"]), who = posInt(r?.["creatorTargetId"]);
+    if (!r || !id) continue;
+    out.set(itemKey({ type: r["itemType"] === "Bundle" ? "Bundle" : "Asset", id }), { left: leftOf(r), was: d && wasPrice(d), ...(typeof r["owned"] === "boolean" ? { owned: r["owned"] } : {}),
+      maker: who ? { id: who, type: r["creatorType"] === "Group" || r["creatorType"] === 2 ? "Group" : "User", name: typeof r["creatorName"] === "string" ? r["creatorName"].slice(0, 80) : "" } : null });
+  }
+  return out;
+}
+
+// ── the tab's memory of what is owned (sessionStorage "rx.btr.owned", the shape of 0.8.0). It only decides ticks, never a purchase. ──
+export const AGE = 10 * 60_000;
+type Owned = Map<string, { owned: boolean; at: number }>;
+export function readOwned(raw: string | null, uid: number, now: number): Owned {
+  const out: Owned = new Map();
+  let c: Record<string, unknown> | null = null;
+  try { c = row(JSON.parse(raw ?? "null")); } catch { /* not ours */ }
+  const at = c?.["at"], v = row(c?.["v"]);
+  if (!v || c?.["uid"] !== uid || typeof at !== "number" || at > now || now - at > AGE) return out;
+  for (const [k, owned] of Object.entries(v).slice(0, 2000)) if (/^(Asset|Bundle):\d{1,20}$/.test(k) && typeof owned === "boolean") out.set(k, { owned, at });
+  return out;
+}
+/** `at` is the oldest entry's time, so nothing in it outlives its ten minutes. */
+export function writeOwned(all: Owned, uid: number, now: number): string {
+  const keep = [...all].filter(([, e]) => now - e.at < AGE).sort((a, b) => b[1].at - a[1].at).slice(0, 2000);
+  return JSON.stringify({ uid, at: Math.min(now, ...keep.map(([, e]) => e.at)), v: Object.fromEntries(keep.map(([k, e]) => [k, e.owned])) });
+}
+
+export interface FactsIO {
+  /** At most 120 items. Rejects on failure, with `retryAfter` (s) when Roblox said how long to wait. */
+  ask(items: { itemType: string; id: number }[]): Promise<Map<string, Facts>>;
+  /** One item, for the day Roblox leaves `owned` out of its list. */
+  owns(uid: number, key: string): Promise<boolean>;
+  now(): number;
+  after(ms: number, run: () => void): void;
+  store: { get(): string | null; set(v: string): void };
+}
+const MAX = 120, TRIES = 3, SINGLE = 60;
+
+/** `changed(keys)` after every answer. */
+export function createFacts(io: FactsIO, changed: (keys: readonly string[]) => void) {
+  const known = new Map<string, Facts>(), queue = new Map<string, number>(), asked = new Set<string>();
+  let owned: Owned = new Map(), uid: number | null = null, timer = false, busy = false, singles = SINGLE;
+
+  const get = (key: string): Facts => {
+    const o = owned.get(key);
+    return { ...known.get(key), owned: o && io.now() - o.at < AGE ? o.owned : undefined };
+  };
+  const wake = (ms: number) => { if (timer) return; timer = true; io.after(ms, () => { timer = false; void flush(); }); };
+
+  async function flush(): Promise<void> {
+    if (busy || !queue.size) return;
+    busy = true;
+    const me = uid, batch = [...queue].slice(0, MAX), keys = batch.map(([k]) => k);
+    for (const k of keys) queue.delete(k);
+    let wait = 50;
+    try {
+      const got = await io.ask(keys.map((k) => ({ itemType: k.split(":")[0]!, id: Number(k.split(":")[1]) })));
+      for (const k of keys) {
+        const f = got.get(k);
+        if (me) asked.add(k); // logged out: whether it is owned was never answered
+        known.set(k, { left: f?.left ?? null, maker: f?.maker ?? null, was: f?.was ?? null }); // Roblox knows nothing about it: asked once
+        if (me && uid === me && f?.owned !== undefined) own(k, f.owned);
+      }
+      changed(keys);
+      if (me && uid === me && got.size && ![...got.values()].some((f) => f.owned !== undefined)) await oneByOne(keys);
+      save();
+    } catch (e) {
+      const s = (e as { retryAfter?: number }).retryAfter ?? 0, tries = Math.max(...batch.map(([, n]) => n)) + 1;
+      wait = Math.max(s * 1000, 2000 * 2 ** (tries - 1));
+      if ((e as Error).name !== "AbortError") for (const [k, n] of batch) if (n + 1 < TRIES && !queue.has(k)) queue.set(k, n + 1);
+    }
+    busy = false;
+    if (queue.size) wake(wait);
+  }
+  async function oneByOne(keys: readonly string[]): Promise<void> {
+    const me = uid;
+    for (const k of keys) {
+      if (singles <= 0 || uid !== me || !me) return;
+      if (get(k).owned !== undefined) continue;
+      singles--;
+      try { const yes = await io.owns(me, k); if (uid !== me) return; own(k, yes); save(); changed([k]); } catch { return; } // refused or too fast: the rest is not worth more requests
+    }
+  }
+  const own = (k: string, yes: boolean) => { owned.set(k, { owned: yes, at: io.now() }); };
+  const save = () => { if (uid) io.store.set(writeOwned(owned, uid, io.now())); };
+
+  return {
+    get,
+    /** Whose ticks. null: logged out, `owned` stays unknown. */
+    user(id: number | null): void { if (id === uid) return; uid = id; owned = id ? readOwned(io.store.get(), id, io.now()) : new Map(); },
+    want(key: string, need: Need): void {
+      if (queue.has(key) || get(key)[need] !== undefined || (need === "owned" && (!uid || (asked.has(key) && !owned.has(key))))) return;
+      queue.set(key, 0);
+      wake(50);
+    },
+    /** After a purchase. */
+    bought(key: string): void { own(key, true); save(); changed([key]); },
+  };
+}

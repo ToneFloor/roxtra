@@ -1,0 +1,122 @@
+// The right side: your things, the Marketplace and your favorites. A press puts something on; nothing is sent until Save.
+import { h, type Ctx } from "../../../../core";
+import { button, iconButton } from "../../../../ui";
+import { chip, emptyState, segments, skeleton, swap } from "../../../../ui/flow.shared";
+import { openPopover, select } from "../../../../ui/float.shared";
+import { searchField, textField, toggle } from "../../../../ui/forms.shared";
+import { iFilter } from "../../../../ui/icons";
+import { list } from "../../../../ui/list.shared";
+import { failed } from "../../view.shared";
+import type { Editor, Screen } from "./app";
+import { cardEl, cardPicture, mark, priceLine, worn } from "./cards";
+import { baseFilter, FAVORITES, INVENTORY, isFiltered, listOf, nextFilled, shopMenu, SORTS, type Card, type Category, type Filter, type Source, type Sub, type Tool } from "./lists";
+import { part } from "./life";
+import { catalogLink, openTab } from "./worn";
+
+const TOOLS: Readonly<Record<Tool, () => Promise<{ screen: Screen }>>> = {
+  device: () => import("./tools/device"), looks: () => import("./tools/looks"), others: () => import("./tools/others"), colors: () => import("./tools/colors"), scale: () => import("./tools/scale"), head: () => import("./tools/head"), emotes: () => import("./tools/emotes"),
+};
+/** Where the lists were, so coming back from a tool lands in the same place. */
+export type Spot = { src: Source; cat: number; sub: number; filter: Filter };
+/** `others`: start at "View others" (a link with ?avatarHistory). */
+export function firstSpot(others = false): Spot {
+  const at = (c: Category) => c.subs.findIndex((s) => s.tool === "others"), cat = others ? INVENTORY.findIndex((c) => at(c) >= 0) : 0;
+  return { src: "Inventory", cat, sub: others ? at(INVENTORY[cat]!) : 0, filter: baseFilter("Inventory") };
+}
+
+export function browse(e: Editor, ctx: Ctx, at: Spot): HTMLElement {
+  const cats = h("div", { class: "cats", role: "toolbar", "aria-label": "Categories" }), subs = h("div", { class: "cats", role: "toolbar", "aria-label": "Kinds" }), scroll = h("div", { class: "scroll" }), box = h("div");
+  scroll.append(box);
+  let shop: readonly Category[] | null = null, shown = part(ctx);
+  const menu = (): readonly Category[] | null => at.src === "Inventory" ? INVENTORY : at.src === "Favorites" ? FAVORITES : shop;
+  const source = segments<Source>({ label: "Where from", value: at.src, choices: (["Inventory", "Marketplace", "Favorites"] as const).map((value) => ({ value, label: value })), onChange: (v) => { at.src = v; at.cat = at.sub = 0; at.filter = { ...baseFilter(v), q: "" }; find.set({ value: "" }); draw(); } });
+  const find = searchField({ label: "Search", placeholder: "Search", value: at.filter.q, onSearch: (q) => { if (q === at.filter.q) return; at.filter = { ...at.filter, q }; show(); } });
+  const filter = iconButton({ icon: iFilter, label: "Filters", kind: "quiet", onPress: () => openFilters() });
+
+  function openFilters(): void {
+    let f = { ...at.filter };
+    const set = (p: Partial<Filter>) => { f = { ...f, ...p }; }, num = (v: string) => { const n = Number(v); return v.trim() && Number.isFinite(n) && n >= 0 ? Math.floor(n) : null; };
+    const use = () => { const own = { ...f, q: at.filter.q }; if (own.min !== null && own.max !== null && own.min > own.max) [own.min, own.max] = [own.max, own.min]; at.filter = own; pop.close(); show(); };
+    const pop = openPopover(filter.el, { label: "Filters", side: "down", body: h("div", { class: "form", style: { width: "280px" } },
+      toggle({ label: "Show items that are off sale", checked: f.offSale, onChange: (v) => set({ offSale: v }) }).el, toggle({ label: "Only Limiteds", checked: f.limited, onChange: (v) => set({ limited: v }) }).el,
+      at.src === "Marketplace" ? select({ label: "Sort by", value: String(f.sort), choices: SORTS.map((s) => ({ value: String(s.v), label: s.label })), onChange: (v) => set({ sort: Number(v) }) }).el : null,
+      textField({ label: "Creator", placeholder: "Name of a player or community", value: f.creator, onInput: (v) => set({ creator: v.trim() }), onSubmit: use }).el,
+      h("div", { class: "fields" }, textField({ label: "Lowest price", type: "number", value: f.min === null ? "" : String(f.min), onInput: (v) => set({ min: num(v) }), onSubmit: use }).el, textField({ label: "Highest price", type: "number", value: f.max === null ? "" : String(f.max), onInput: (v) => set({ max: num(v) }), onSubmit: use }).el),
+      h("div", { class: "actions" }, button({ label: "Clear", kind: "quiet", onPress: () => { f = { ...baseFilter(at.src), q: at.filter.q }; use(); } }).el, button({ label: "Show", onPress: use }).el)) });
+  }
+  function draw(): void {
+    const m = menu();
+    if (!m) {
+      cats.replaceChildren(); subs.replaceChildren(); void swap(box, skeleton("box", { height: 240 }), { from: "fade" });
+      shopMenu(ctx).then((c) => { shop = c; if (at.src === "Marketplace") draw(); }, (x: unknown) => { if (!ctx.signal.aborted) box.replaceChildren(failed("The Marketplace could not be loaded.", x, draw)); });
+      return;
+    }
+    at.cat = Math.min(at.cat, m.length - 1);
+    const c = m[at.cat]!;
+    at.sub = Math.min(at.sub, c.subs.length - 1);
+    cats.replaceChildren(...m.map((x, i) => chip({ label: x.name, pressed: i === at.cat, onPress: () => { at.cat = i; at.sub = 0; draw(); } }).el));
+    subs.hidden = c.subs.length < 2;
+    subs.replaceChildren(...c.subs.map((x, i) => chip({ label: x.name, pressed: i === at.sub, onPress: () => { at.sub = i; draw(); } }).el));
+    const move = ({ Walk: "walk", Run: "run", Fall: "fall", Jump: "jump", Swim: "swim", Climb: "climb" } as Record<string, string>)[c.subs[at.sub]!.name];
+    if (c.name === "Animations") e.stage.act(move ?? "idle", e.store.look.type);
+    show();
+  }
+  function show(): void {
+    shown.end(); shown = part(ctx);
+    const c = menu()![at.cat]!, sub = c.subs[at.sub]!, life = shown.ctx;
+    filter.set({ pressed: isFiltered(at.filter, at.src) });
+    find.el.hidden = filter.el.hidden = !!sub.tool;
+    scroll.scrollTop = 0;
+    if (sub.tool) {
+      const out = h("div", null, skeleton("box", { height: 240 }));
+      void swap(box, out, { from: "fade" });
+      const go = () => TOOLS[sub.tool!]().then((m) => { if (!life.signal.aborted) out.replaceChildren(m.screen(e, life)); }, (x: unknown) => { if (!life.signal.aborted) out.replaceChildren(failed("This could not be loaded.", x, () => void go())); });
+      void go();
+      return;
+    }
+    void swap(box, items(e, life, scroll, listOf(e.me, at.src, c, sub, at.filter), sub, () => show(), at.src), { from: "fade" });
+  }
+  ctx.undo(() => shown.end());
+  const el = h("div", { class: "page" }, h("div", { class: "head" }, source.el, h("div", { class: "grow" }, find.el), filter.el), cats, subs, scroll);
+  draw();
+  return el;
+}
+
+function items(e: Editor, ctx: Ctx, scroller: HTMLElement, next: ReturnType<typeof listOf>, sub: Sub, again: () => void, src: Source): HTMLElement {
+  const own = src === "Inventory" && sub.name === "Creations", foot = h("div", { role: "status" }), all: Card[] = [];
+  const grid = list<Card>({ label: sub.name, items: [], key: (c) => c.key, rowHeight: 162, minWidth: 116, gap: 12, scroller, signal: ctx.signal, row: (c) => cardEl(e, {
+    name: c.name, line: priceLine(c) || (c.limited ? "Limited" : ""), on: worn(e, c), pic: cardPicture(ctx, c), key: c.key,
+    press: () => import("./add").then((m) => m.wearCard(e, c)).then(() => { if (c.offSale && c.price === null && src !== "Inventory") e.say(`${c.name} is off sale. Save only works for things you own.`); }),
+    menu: () => [
+      ...(c.kind === "Asset" ? [] : [{ label: "What is in it", onPress: () => void import("./tools/contents").then((m) => m.contents(e, c)) }]),
+      ...(c.kind !== "Outfit" ? [{ label: "Item page", onPress: () => openTab(catalogLink(c.id, c.kind)) }] : []),
+      ...(own ? [
+        { label: "Rename", onPress: () => void import("./tools/outfits").then((m) => m.rename(e, Number(c.id), c.name, again)) },
+        { label: "Replace with this avatar", onPress: () => void import("./tools/outfits").then((m) => m.replace(e, Number(c.id), again)) },
+        "line" as const, { label: "Delete", danger: true, onPress: () => void import("./tools/outfits").then((m) => m.remove(e, Number(c.id), again)) }] : []),
+    ],
+  }) });
+  let token: string | null = "", busy = false;
+  const more = async (): Promise<void> => {
+    if (busy || token === null) return;
+    busy = true;
+    if (!all.length) foot.replaceChildren(skeleton("box", { height: 240 })); else foot.replaceChildren(skeleton("text", { count: 1 }));
+    try {
+      const p = await nextFilled(ctx, next, token);
+      if (ctx.signal.aborted) return;
+      token = p.next && p.next !== token ? p.next : null;
+      const have = new Set(all.map((c) => c.key));
+      all.push(...p.cards.filter((c) => !have.has(c.key)));
+      grid.items([...all]);
+      foot.replaceChildren(...(all.length ? [] : [emptyState({ title: "Nothing here", text: token ? "Nothing on these pages. There is more to look through." : "Try another category or search." })]), ...(token !== null && !p.cards.length ? [button({ label: "Look further", onPress: () => void more() }).el] : []));
+      busy = false;
+      if (token !== null && p.cards.length) check();
+    } catch (x) { busy = false; if (!ctx.signal.aborted) foot.replaceChildren(failed("This list could not be loaded.", x, () => void more())); }
+  };
+  const end = h("div", { style: { height: "1px" } }), io = new IntersectionObserver((es) => { if (es.some((x) => x.isIntersecting)) void more(); }, { root: scroller, rootMargin: "600px" });
+  const check = () => { io.unobserve(end); io.observe(end); };
+  ctx.undo(() => io.disconnect());
+  check();
+  e.store.on(() => { for (const el of grid.el.querySelectorAll<HTMLElement>("[data-key]")) { const c = all.find((x) => x.key === el.dataset["key"]); if (c) mark(el, worn(e, c)); } }, ctx.signal);
+  return h("div", { class: "form", style: { maxWidth: "none" } }, own ? h("div", { class: "actions" }, button({ label: "Save this avatar as an outfit", onPress: () => void import("./tools/outfits").then((m) => m.create(e, again)) }).el) : null, grid.el, foot, end);
+}

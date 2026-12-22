@@ -1,0 +1,75 @@
+// What the outside review of 2026-12-21 found in the parts that touch money and saved data. The review reproduced each of these on the old code.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { fakeChrome, fakePage, fakeRoblox, load } from "../kit.mjs";
+const F = "./features/trades-money/", life = () => ({ signal: new AbortController().signal });
+const { mergeRules, normalizeRules } = await load("features/trades-money/trades/rules.ts");
+const { assessTrade } = await load("features/trades-money/trades/risk.ts");
+const { wholeNumber } = await load("features/trades-money/trades/reading.ts");
+const P = await load("features/trades-money/transactions/parse.ts");
+const locks = () => { let line = Promise.resolve(); Object.defineProperty(globalThis, "navigator", { configurable: true, value: { locks: { request(_k, run) { const p = line.then(run); line = p.catch(() => {}); return p; } } } }); };
+
+test("a form that is open in one tab keeps what another tab saved meanwhile", () => {
+  const was = normalizeRules({ protectedAssetIds: [1, 2], maxLossPct: 5 }), now = normalizeRules({ protectedAssetIds: [1, 2, 3], whitelist: "bob", maxLossPct: 5 });
+  const one = mergeRules(now, was, normalizeRules({ protectedAssetIds: "1, 2", maxLossPct: "9" }));
+  assert.deepEqual([one.protectedAssetIds, one.whitelistNames, one.maxLossPct], [[1, 2, 3], ["bob"], 9]);
+  const same = mergeRules(now, was, normalizeRules({ protectedAssetIds: "2, 4", maxLossPct: "" }));
+  assert.deepEqual([same.protectedAssetIds, same.maxLossPct], [[2, 3, 4], null], "the same list changed in both: 1 removed here, 3 added there, 4 added here");
+});
+test("the move of 0.7's rules fails: nothing is written over them, and later they come along", async () => {
+  locks();
+  const c = fakeChrome({ local: { "roxtra.tradeRules": { rules: { maxLossPct: 3 }, evaluated: [], audit: [] } } }), area = c.storage.local, get = area.get, set = area.set, writes = [];
+  area.set = async (o) => { writes.push(o); return set.call(area, o); };
+  const m = await load("features/trades-money/trades/automation.shared.ts"), entry = { at: "x", tradeId: 5, userId: 1, userName: "p", mode: "live", outcome: "blocked", reasons: [] };
+  area.get = async () => { throw new Error("read failed"); };
+  await m.loadAutomation(life(), 10, () => {}); assert.ok(m.automation.error);
+  await assert.rejects(m.addLog([entry])); assert.equal(writes.length, 0);
+  area.get = get; await m.addLog([entry]);
+  assert.equal(area.data["roxtra.tradeRules@10"].rules.maxLossPct, 3, "defaults were saved in their place"); assert.equal(area.data["roxtra.tradeRules@10"].audit.length, 1);
+});
+test("items without any price: a calm rest never makes the trade 'No Risk'", () => {
+  const a = (assetId, rap) => ({ id: assetId, assetId, name: `i${assetId}`, recentAveragePrice: rap }), side = (id, userAssets) => ({ user: { id, name: "u" }, robux: 0, userAssets });
+  const calm = { level: "No Risk", score: 0, reasons: [], insufficient: false, metrics: {} }, go = (...got) => assessTrade({ id: 1, offers: [side(10, [a(9, 100)]), side(20, got)] }, 10, new Map([[1, calm]])).level;
+  assert.equal(go(a(1, 100), a(2, null), a(3, null), a(4, null)), "Not enough sales data"); assert.equal(go(a(1, 100)), "No Risk");
+});
+test("three sales with id 0 are three sales, each with its own key; the same id twice is one", () => {
+  const r = (o) => ({ id: 0, transactionType: "Sale", created: "2026-12-01T00:00:00Z", currency: { amount: 7, type: "Robux" }, ...o }), all = P.normaliseAll([r(), r(), r()]);
+  assert.equal(all.length, 3); assert.equal(new Set(all.map((t) => t.key)).size, 3); assert.equal(P.normaliseAll([r({ id: 4 }), r({ id: 4 })]).length, 1);
+});
+test("Roblox's minus counts: a correction is not income", () => {
+  assert.equal(P.signedAmount("CSAdjustment", -500), -500); assert.equal(P.signedAmount("CSAdjustment", 500), 500); assert.equal(P.signedAmount("CurrencyPurchase", -800), -800); assert.equal(P.signedAmount("Purchase", 25), -25);
+});
+test("amounts with spaces are read whole or not at all", () => {
+  for (const sep of ["\u00a0", "\u202f", "\u2009", "\u2019"]) assert.equal(wholeNumber(`R$ 1${sep}234${sep}567`), 1234567, JSON.stringify(sep));
+  assert.equal(wholeNumber("1 234 567"), null, "0.8.0 and we read 1"); assert.equal(wholeNumber("1.5"), null); assert.equal(wholeNumber(" 500 "), 500);
+});
+test("Limiteds one account may see are not shown to the next one in this tab", async () => {
+  fakeChrome(); fakePage();
+  const box = new Map(); Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: new Proxy({}, { get: (_, k) => ({ getItem: (x) => box.get(x) ?? null, setItem: (x, v) => void box.set(x, v), removeItem: (x) => void box.delete(x) })[k], ownKeys: () => [...box.keys()], getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }) }) });
+  const L = await load("features/trades-money/inventory/limiteds.ts"), row = { userAssetId: 1, assetId: 1, name: "L", serialNumber: null, recentAveragePrice: 100, assetStock: null };
+  fakeRoblox(() => ({ json: { data: [row], nextPageCursor: null } })); await L.limiteds(life(), 50);
+  const kept = JSON.parse(box.get("rx.lim.50")); assert.ok("by" in kept); box.set("rx.lim.50", JSON.stringify({ ...kept, by: 999 }));
+  const M = await load("features/trades-money/inventory/limiteds.ts"); fakeRoblox(() => ({ status: 403 })); // a new page, another login
+  const l = await M.limiteds(life(), 50); assert.deepEqual([l.private, l.rows.length], [true, 0]);
+});
+test("a badge scan without the games' names, or with an odd answer, is incomplete; a game that is gone is not", async () => {
+  fakeChrome(); fakePage();
+  const list = (data) => ({ json: { data, nextPageCursor: null } }), go = async (place, names) => {
+    const M = await load("", { code: `export * from "${F}completion/run.ts";` });
+    fakeRoblox(({ url }) => /users\/\d+\/badges\?/.test(url) ? list([{ id: 1, name: "b", enabled: true, statistics: { awardedCount: 1, winRatePercentage: 1 }, awarder: { id: 11 } }]) : /multiget/.test(url) ? { status: 401 } : /\/universe$/.test(url) ? place : /v1\/games\?/.test(url) ? names : list([]));
+    return (await M.scan(life(), 5, () => {})).missed;
+  }, ok = list([{ id: 7, name: "One" }]);
+  assert.equal(await go({ json: { universeId: 7 } }, ok), false); assert.equal(await go({ json: { universeId: 7 } }, { status: 400 }), true); assert.equal(await go({ json: {} }, ok), true); assert.equal(await go({ json: { universeId: null } }, ok), false);
+});
+test("an inbox answer without its page count is an error, not the last page", async () => {
+  fakeChrome(); fakePage();
+  const { inboxPage } = await load("features/trades-money/trades/api.ts"); fakeRoblox(() => ({ json: { collection: [] } })); await assert.rejects(inboxPage(life(), 0));
+});
+
+// Breaks if a row's words are glued together: "LoserPending" matches no partner, and no row of Roblox's trade list gets its result.
+test("rows whose spans touch still find their partner", async () => {
+  const { rowText } = await load("features/trades-money/trades/page.shared.ts"), { matchRows } = await load("features/trades-money/trades/reading.ts");
+  const word = (textContent) => ({ nodeType: 3, textContent, childNodes: [] }), box = (...childNodes) => ({ nodeType: 1, childNodes });
+  const row = (name) => box(box(), box(box(word(name)), box(word("Pending"))), box(word("Dec 1, 2026")));
+  assert.deepEqual([...matchRows([row("Loser"), row("Fair Pal")].map(rowText), [{ id: 1, user: { name: "loser" } }, { id: 2, user: { name: "fp", displayName: "Fair Pal" } }])], [[0, 1], [1, 2]]);
+});

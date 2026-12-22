@@ -8,8 +8,9 @@ const communities = `<div class="profile-communities" style="margin-bottom:24px"
 <div class="scroll-arrow next" role="button" tabindex="0" style="position:absolute;inset-block:calc((100% - 40px)/2);right:-20px;width:40px;height:40px;border-radius:50%;background:#202227;color:#fff;display:flex;align-items:center;justify-content:center;opacity:.9;z-index:5">&rsaquo;</div></div></div></div></div>`;
 const friends = `<div class="react-friends-carousel-container" style="margin-bottom:24px"><div class="container-header people-list-header"><a class="items-center inline-flex" href="#"><h2 class="content-emphasis text-heading-small padding-none inline-block">Friends<span class="friends-count">(9)</span></h2></a></div>
 <div style="display:flex;gap:16px">${Array.from({ length: 9 }, (_, i) => `<div style="width:92px;text-align:center"><span style="display:block;width:90px;height:90px;border-radius:50%;background:#c9ccd3"></span>Friend ${i}</div>`).join("")}</div></div>`;
-export const fixtureOpts = { friends: true }; // false: Roblox shows no Friends section on this profile (seen live 2026-12-16)
-const profileHtml = () => `<!doctype html><title>profile</title><style>.radius-circle{display:inline-flex;align-items:center;height:32px;padding:0 12px;border-radius:99px;background:#e3e5e8;color:#202227;font:600 14px sans-serif;text-decoration:none}</style><body class="rbx-body light-theme" style="font:16px sans-serif;margin:0"><div class="profile-platform-container" style="width:970px;margin:auto">
+// `me`: the signed-in viewer. Roblox writes it into every page, and that is where ROXTRA looks first. Unset or 0: no such tag.
+export const fixtureOpts = { friends: true, me: 0 }; // false: Roblox shows no Friends section on this profile (seen live 2026-12-16)
+const profileHtml = () => `<!doctype html><title>profile</title>${fixtureOpts.me ? `<meta name="user-data" data-userid="${fixtureOpts.me}" data-name="viewer" data-displayname="viewer">` : ""}<style>.radius-circle{display:inline-flex;align-items:center;height:32px;padding:0 12px;border-radius:99px;background:#e3e5e8;color:#202227;font:600 14px sans-serif;text-decoration:none}</style><body class="rbx-body light-theme" style="font:16px sans-serif;margin:0"><div class="profile-platform-container" style="width:970px;margin:auto">
 <div class="profile-header-overlay"><div class="user-profile-header"><h1>Target</h1>
 <div class="flex flex-nowrap" style="display:flex;gap:8px">${["28 Friends", "0 Followers", "0 Following"].map((t) => `<a class="radius-circle" href="#">${t}</a>`).join("")}</div>
 <p>No bio yet</p><button class="more-btn" type="button">more</button></div></div>
@@ -22,3 +23,27 @@ document.querySelector(".more-btn").onclick = () => {
 };
 </script></body>`;
 export const routeProfiles = (target) => target.route(/^https:\/\/www\.roblox\.com\/users\/\d+\/profile/, (r) => r.fulfill({ contentType: "text/html", body: profileHtml() }));
+
+/** The extension opens its settings tab when it is installed, and that takes over a blank tab. Let it open before the first page. */
+export async function welcomed(ctx) {
+  for (let i = 0; i < 50 && !ctx.pages().some((p) => p.url().startsWith("chrome-extension:")); i++) await new Promise((r) => setTimeout(r, 100));
+}
+/** Runs one part of a script. A part that stops is one FAIL with its name and line, and the script goes on. Gives false then: put the page right for the next part. */
+export const parts = (results) => async (name, run) => {
+  try { await run(); return true; } catch (e) {
+    results.push(false);
+    const at = String(e.stack).split("\n").find((l) => /(?:e2e-[\w-]+|[\w-]+\.browser)\.mjs:\d+/.test(l))?.trim() ?? "";
+    console.log(`FAIL  stopped in "${name}": ${String(e.message).split("\n").slice(0, 5).join(" ")} ${at}`);
+    return false;
+  }
+};
+/** One press, once the button stands. The kit ignores a press on something less than half visible, and a button that wakes up starts below that. */
+export async function press(l, ms = 15_000) {
+  const stands = (e) => {
+    if (e.disabled || !e.checkVisibility()) return false;
+    for (let x = e; x; x = x.parentElement ?? x.getRootNode().host) if (x.getAnimations().some((a) => a.playState === "running")) return false;
+    return true;
+  };
+  for (const end = Date.now() + ms; Date.now() < end && !await l.evaluate(stands).catch(() => false);) await new Promise((r) => setTimeout(r, 30));
+  await l.click();
+}

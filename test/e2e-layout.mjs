@@ -1,14 +1,15 @@
 // Layout editor + retro touches. Real logged-out roblox.com/charts (one load) for the top bar and header;
 // the logged-in sidebar is a mock injected into Roblox's real #left-navigation-container.
-import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import path from "node:path"; import fs from "node:fs"; import os from "node:os";
+import { closeWelcome, deepPages, press, settled, soon } from "./look/page.mjs";
+import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
 const ctx = await launchTempContext("rx-prof-", { channel: "chromium", headless: true, viewport: { width: 1280, height: 820 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${x}`); };
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
+await closeWelcome(ctx); await deepPages(ctx);
 const setSettings = (p) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, p);
 const setLayout = (v) => sw.evaluate(async (v) => chrome.storage.local.set({ "roxtra.layout": v }), v);
 const getLayout = () => sw.evaluate(async () => (await chrome.storage.local.get("roxtra.layout"))["roxtra.layout"]);
@@ -37,13 +38,15 @@ try {
   });
   const menuItems = () => page.$$eval("#radix-9 [role=menuitem]", (a) => a.map((x) => x.textContent.trim()));
   let gearItems = [];
+  const lay = page.locator("#rx-lay"), tab = (name) => lay.getByRole("tab", { name, exact: true }), show = (name) => lay.getByRole("switch", { name: `Show ${name}`, exact: true });
+  const css = (id) => page.evaluate((i) => document.getElementById(i)?.textContent ?? "", id);
   const openEditor = async () => { await page.click("#navbar-settings button"); await page.waitForSelector("#radix-9 [data-rx-gear-layout]", { timeout: 4000 }); gearItems = await menuItems();
-    await page.click("#radix-9 [data-rx-gear-layout]"); await page.waitForSelector("#rx-lay .rx-lay-panel", { timeout: 8000 }); };
+    await page.click("#radix-9 [data-rx-gear-layout]"); await tab("Sidebar").waitFor({ timeout: 8000 }); await settled(tab("Sidebar")); };
   check("no floating Layout pill on the page", (await page.locator(".rx-lay-btn").count()) === 0 && (await page.locator("#rx-lay").count()) === 0);
   const headerBg = () => page.evaluate(() => getComputedStyle(document.querySelector("#header.rbx-header")).backgroundColor);
   const before = await headerBg();
-  const styles = await page.evaluate(() => ["roxtra-retro", "roxtra-layout-topbar", "roxtra-layout-sidebar"].map((id) => document.getElementById(id)?.textContent ?? ""));
-  check("defaults inject no layout/retro CSS", styles.every((s) => s === ""), JSON.stringify(styles.map((s) => s.length)));
+  const styles = [await css("roxtra-layout-topbar"), await css("roxtra-layout-sidebar")], global = await css("roxtra-global"); // the retro touches live in the one appearance sheet now
+  check("defaults inject no layout/retro CSS", styles.every((s) => s === "") && !/#0074bd|1px solid rgba\(0,0,0,\.35\)|min-height:0!important/i.test(global), JSON.stringify([...styles.map((s) => s.length), global.length]));
 
   // Which retro selectors match anything on this real logged-out page (for the report)
   const matchInfo = await page.evaluate(() => Object.fromEntries(Object.entries({
@@ -52,37 +55,34 @@ try {
   }).map(([k, s]) => [k, document.querySelectorAll(s).length])));
   console.log("    retro selector matches on /charts:", JSON.stringify(matchInfo));
 
-  // ── Top bar via the editor UI (keyboard-friendly buttons) ──
+  // ── Top bar via the editor UI (moved with the keyboard) ──
   const topX = () => page.evaluate(() => [...document.querySelector("#header ul.rbx-navbar").children].filter((li) => getComputedStyle(li).display !== "none")
     .sort((a, b) => a.getBoundingClientRect().x - b.getBoundingClientRect().x).map((li) => li.textContent.trim()));
   const orig = await topX();
   await openEditor();
   check("gear menu: Layout item is present and after Settings (real menu has more items)", gearItems.includes("Settings") && gearItems.includes("Layout") && gearItems.indexOf("Layout") > gearItems.indexOf("Settings"), JSON.stringify(gearItems));
-  await page.click("#rx-lay .rx-tab:has-text('Top bar')");
-  await page.click("#rx-lay [aria-label='Move Marketplace up']");
-  await page.waitForFunction(() => (document.getElementById("roxtra-layout-topbar")?.textContent ?? "") !== "", null, { timeout: 5000 });
-  let now = await topX();
+  await press(tab("Top bar"));
+  const grip = lay.getByRole("button", { name: "Move Marketplace", exact: true });
+  await grip.waitFor(); await settled(grip); await grip.focus(); for (const key of ["Space", "ArrowUp", "Space"]) { await page.keyboard.press(key); await page.waitForTimeout(150); }
+  let now = await soon(topX, (l) => l[0] === "Marketplace");
   check("Marketplace moved before Charts (visual order)", now[0] === "Marketplace" && now[1] === "Charts", JSON.stringify(orig) + " -> " + JSON.stringify(now));
-  check("focus stays on the moved control", await page.evaluate(() => document.activeElement?.getAttribute("aria-label")) === "Move Marketplace down");
-  await page.uncheck("#rx-lay [aria-label='Show Create']");
-  await page.waitForFunction(() => /display:none/.test(document.getElementById("roxtra-layout-topbar").textContent), null, { timeout: 5000 });
-  now = await topX();
+  check("focus stays on the moved control", await grip.evaluate((el) => el.getRootNode().activeElement === el));
+  await press(show("Create"));
+  now = await soon(topX, (l) => !l.includes("Create"));
   check("Create hidden", !now.includes("Create"), JSON.stringify(now));
   const nodesMoved = await page.evaluate(() => [...document.querySelector("#header ul.rbx-navbar").children].map((li) => li.textContent.trim()).slice(0, 2).join(","));
   check("Roblox DOM nodes not moved", nodesMoved === "Charts,Marketplace", nodesMoved);
 
   // javascript: link refused in the UI
-  await page.fill("#rx-lay [aria-label='Link name']", "Evil");
-  await page.fill("#rx-lay [aria-label='Link address']", "javascript:alert(1)");
-  await page.click("#rx-lay button:has-text('Add link')");
-  await page.waitForFunction(() => document.querySelector("#rx-lay .rx-err")?.textContent, null, { timeout: 5000 });
-  const err = await page.textContent("#rx-lay .rx-err");
+  await press(lay.getByRole("button", { name: "Add your own link" }));
+  const linkName = lay.getByLabel("Link name"), linkUrl = lay.getByLabel("Link address"), addLink = lay.getByRole("button", { name: "Add link", exact: true });
+  await linkName.waitFor(); await settled(linkName);
+  await linkName.fill("Evil"); await linkUrl.fill("javascript:alert(1)"); await press(addLink);
+  const err = await soon(() => lay.getByRole("alert").allTextContents().then((l) => l.join(" ")), (t) => /https/i.test(t));
   check("javascript: link refused with message", /only https/i.test(err) && !(await getLayout()).topbar.links.length, err);
-  await page.fill("#rx-lay [aria-label='Link address']", "/trades");
-  await page.fill("#rx-lay [aria-label='Link name']", "Trades");
-  await page.click("#rx-lay button:has-text('Add link')");
+  await linkUrl.fill("/trades"); await linkName.fill("Trades"); await press(addLink);
   await page.waitForSelector("#header ul.rbx-navbar > li[data-rx-custom] a[href='/trades']", { timeout: 5000 });
-  now = await topX();
+  now = await soon(topX, (l) => l[l.length - 1] === "Trades");
   check("custom top-bar link shown last", now[now.length - 1] === "Trades", JSON.stringify(now));
 
   // ── Sidebar: stored config incl. a smuggled javascript: link, then mock list appears ──
@@ -91,29 +91,28 @@ try {
   await setSettings({ "retro.header": true, "theme.roundness": "square", "theme.font": "verdana" }); // square corners and Verdana now live in the theme selects
   await page.waitForTimeout(300);
   await page.evaluate((html) => document.getElementById("left-navigation-container").insertAdjacentHTML("beforeend", html), SIDEBAR);
-  await page.waitForFunction(() => (document.getElementById("roxtra-layout-sidebar")?.textContent ?? "") !== "", null, { timeout: 5000 });
-  const side = await page.evaluate(() => [...document.querySelectorAll("#left-navigation-container nav > ul > li")].filter((li) => getComputedStyle(li).display !== "none")
-    .sort((a, b) => a.getBoundingClientRect().y - b.getBoundingClientRect().y).map((li) => li.textContent.trim()));
-  check("sidebar order: profile row pinned, saved first (absolute hrefs matched), 2nd Plus distinct, new live after", JSON.stringify(side) === JSON.stringify(["Me", "Trade", "Home", "Create hub", "Get Plus", "Profile", "Messages", "Friends", "Inventory", "Communities", "Blog", "Gift Cards"]), JSON.stringify(side));
+  const SIDE = ["Me", "Trade", "Home", "Create hub", "Get Plus", "Profile", "Messages", "Friends", "Inventory", "Communities", "Blog", "Gift Cards"];
+  const side = await soon(() => page.evaluate(() => [...document.querySelectorAll("#left-navigation-container nav > ul > li")].filter((li) => getComputedStyle(li).display !== "none")
+    .sort((a, b) => a.getBoundingClientRect().y - b.getBoundingClientRect().y).map((li) => li.textContent.trim())), (l) => JSON.stringify(l) === JSON.stringify(SIDE));
+  check("sidebar order: profile row pinned, saved first (absolute hrefs matched), 2nd Plus distinct, new live after", JSON.stringify(side) === JSON.stringify(SIDE), JSON.stringify(side));
   const hiddenNow = await page.evaluate(() => [...document.querySelectorAll("#left-navigation-container nav > ul > li")].filter((li) => getComputedStyle(li).display === "none").map((li) => li.textContent.trim()));
   check("hiding '/plus' hides only the first Plus row and Avatar", JSON.stringify(hiddenNow) === JSON.stringify(["Avatar", "Plus"]), JSON.stringify(hiddenNow));
-  await page.click("#rx-lay .rx-tab:has-text('Sidebar')");
-  const rows = await page.$$eval("#rx-lay .rx-row .rx-lbl", (els) => els.map((e) => e.textContent.trim()));
+  await press(tab("Sidebar"));
+  const rows = await soon(() => lay.locator("[data-key] > b").allTextContents().then((l) => l.map((t) => t.trim())), (l) => l.includes("Profile"));
   check("editor lists both Profile rows? no: pinned 'Me' row not editable", !rows.includes("Me") && rows.includes("Profile") && rows.filter((r) => /Plus/.test(r)).length === 2, JSON.stringify(rows));
   check("no javascript: href anywhere in the page", await page.evaluate(() => ![...document.querySelectorAll("a[href]")].some((a) => /^\s*javascript:/i.test(a.getAttribute("href")) && a.closest("[data-rx-custom]"))));
-  const bg = await headerBg();
+  const bg = await soon(headerBg, (c) => c === "rgb(0, 116, 189)");
   check("retro header blue", bg === "rgb(0, 116, 189)", `${before} -> ${bg}`);
-  await page.click("#rx-lay .rx-tab:has-text('Sidebar')");
   await page.screenshot({ path: path.join(OUT, "layout.png") });
   check("Square corners and Verdana font apply from the theme selects", await page.evaluate(() => /Verdana/.test(getComputedStyle(document.body).fontFamily) && /--rx-radius:\s*0/.test(document.getElementById("roxtra-global")?.textContent ?? "")));
   await setSettings({ "retro.header": false, "theme.roundness": "default", "theme.font": "default" });
-  await page.waitForFunction(() => document.getElementById("roxtra-retro").textContent === "", null, { timeout: 5000 });
-  check("retro off restores Roblox header", (await headerBg()) === before, await headerBg());
+  check("retro off restores Roblox header", (await soon(headerBg, (c) => c === before)) === before, await headerBg());
   // layout.editor off: no gear item, and the open panel's holder goes away
   await setSettings({ "layout.editor": false });
   await page.waitForFunction(() => !document.getElementById("rx-lay"), null, { timeout: 5000 });
   await page.waitForTimeout(300);
-  await page.click("#navbar-settings button"); await page.waitForSelector("#radix-9 [role=menuitem]", { timeout: 3000 }); await page.waitForTimeout(600);
+  if (!(await page.locator("#radix-9").count())) await page.click("#navbar-settings button"); // pressing it again would close it
+  await page.waitForSelector("#radix-9 [role=menuitem]", { timeout: 3000 }); await page.waitForTimeout(600);
   const offItems = await menuItems();
   check("layout.editor off: no Layout gear item (Settings still there), no panel", offItems.includes("Settings") && !offItems.includes("Layout") && (await page.locator("#rx-lay").count()) === 0, JSON.stringify(offItems));
 } catch (e) { console.log("FAIL exception:", e.message); results.push(false); }

@@ -32,13 +32,12 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24   # the tests use navigator.locks, which Node 22 does not have
           cache: npm
 
       - name: Install
         run: |
           npm ci --no-audit --no-fund
-          npx playwright install --with-deps chromium   # a few unit tests (SVG sanitizer, theme scope) use real Chromium
 
       - name: Version
         id: v
@@ -55,11 +54,14 @@ jobs:
 
       - name: Unit tests
         run: |
-          node --test test/unit/*.test.mjs
+          npm test
           python3 -B -m unittest discover -s test -p test_update.py
 
       - name: Build
         run: npm run build
+
+      - name: The updater takes this release # it refuses one whose manifest names a missing file, on every computer that updates by itself
+        run: python3 -B -c "import sys, pathlib; sys.path.insert(0, 'scripts'); import update; d = pathlib.Path('dist/chrome'); update.check_files(d, update.manifest(d))"
 
       - name: Package Chrome (zip)
         run: |

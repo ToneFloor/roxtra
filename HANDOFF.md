@@ -1,7 +1,8 @@
-# Roxtra: handoff (updated 2026-12-19)
+# Roxtra: handoff (updated 2026-12-21, after the rewrite)
 
-Free, fast Roblox website extension. Repo: `C:/Repos/roxtra` (git, remote `ToneFloor/roxtra`). Vivaldi loads the unpacked Chromium build from `dist/chrome`.
+Free, fast Roblox website extension. Remote: `ToneFloor/roxtra`. Vivaldi loads the unpacked Chromium build from `dist/chrome`.
 Do not publish to a store unless the owner says so. The feature list is `FEATURES.md`; the code is the source of truth.
+The code was written new after 0.8.0. The old code is in tag `v0.8.0`; notes that name `src/shared`, `src/content`, `src/background`, `src/options` or `test/unit` mean that tag.
 
 ## Rules
 - This is the owner's own single-user tool running on their own Windows PC, in their own Vivaldi browser, with their own Roblox accounts and groups. The owner asked for the whole MCP toolset in `scripts/mcp.mjs` (saved-account control, group/role management, Open Cloud API keys, authenticated Roblox requests) plus the 3 role-report tools. Do not drop or argue against features the popup discloses and the owner uses.
@@ -11,76 +12,56 @@ Do not publish to a store unless the owner says so. The feature list is `FEATURE
 
 ## Build and test
 ```
-npm ci
-npm run build          # -> dist/chrome and dist/firefox (also regenerates src/shared/settingsDefaults.ts)
+npm ci                 # Node.js 24.5 or newer: the tests use navigator.locks
+npm run build          # -> dist/chrome and dist/firefox
 npm run typecheck
-node --test test/unit/*.test.mjs   # unit tests; no network
-node test/e2e-<feature>.mjs        # headless Chromium; most hit live roblox.com. SHOTS=<dir> sets the screenshot folder
+npm test               # unit tests; no network, no browser
+node build.mjs --test  # -> dist-test: for browser tests only, never ship it
+RX_OUT=dist-test node test/e2e-<feature>.mjs           # headless Chromium; some hit live roblox.com. SHOTS=<dir> sets the screenshot folder
+RX_OUT=dist-test node test/<area>/<name>.browser.mjs   # the same, everything mocked
 ```
 Vivaldi loads `dist/chrome`. The local hourly updater checks published GitHub releases and stores backups in `dist/chrome.roxtra-updates`.
-When that folder exists, builds default to `dist-dev` to protect the live install. Set `RX_OUT=dist-dev` for browser tests.
-For parallel work, use the same unique `RX_OUT=dist-<name>` for both build and tests.
+When that folder exists, builds default to `dist-dev` to protect the live install.
+For parallel work, use a unique `RX_OUT=dist-<name>` for both build and tests.
 After a manual install, reload Roxtra in `vivaldi://extensions` and reopen the popup to check MCP status.
 
+## Where things are
+- `docs/rewrite/CORE.md` first: how a feature, a setting, a request, saved data, a worker part and a test are written. `DESIGN.md`: the UI kit. `DECISIONS.md`: the rules and numbered decisions comments refer to.
+- `docs/rewrite/areas/<area>.md`: what each area does, its known gaps, and which checks have run.
+- `src/core/`: the loader, requests (cache, in-flight sharing, CSRF, rate limits), settings, saved data, the worker's shell. `src/ui/`: the kit. `src/features/<area>/`: the features.
+- `build.mjs` and `build/`: finds features by file name, writes the manifest, checks imports between areas and the size limits in `build/budgets.json`.
+- `docs/rovalra-parity.md` and `docs/port/` are from before the rewrite. Their file names are those of tag `v0.8.0`.
+
+## The updater (`scripts/update.py`)
+- It runs on other people's computers in the version they took. It refuses a release that asks for a new permission, or whose manifest names a file that is not in the ZIP. So `web_accessible_resources` lists every file in `f/` by name, never `f/*`. The release workflow checks this.
+- A refused ZIP is remembered by its digest: it is not tried again, only a new ZIP is.
+- `src/core/worker/updates.ts` restarts ROXTRA after a swap when nothing is going on: no open vault, no call running, no active Roblox tab.
+
 ## MCP bridge (local-only, owner-requested)
-- `scripts/mcp.mjs` is two programs in one file: MCP server on stdio (newline JSON-RPC 2.0; 3 report tools + 28 live tools = 31; since 2026-12-18 also 12 developer/exile tools and `roxtra_help` = 44) and the native messaging host `com.roxtra.roles` (`--native <origin>`), which only accepts origins listed in `scripts/native-host.json`.
-- `scripts/install-mcp.ps1 -ExtensionId <id>` copies `mcp.mjs` and `agent.mjs` to `%LOCALAPPDATA%\Roxtra\MCP`, writes `native-host.json` (allowed_origins = that extension ID), registers `com.roxtra.roles` under `HKCU\Software\Google\Chrome\NativeMessagingHosts` (Vivaldi reads the Chrome key), and adds the `roxtra` MCP server to Cloudroom.
-- Extension side: `src/background/mcp.ts` (one persistent native port, 20 s ping, RPC dispatch), `src/background/mcpRoblox.ts` (groups, roles, Roblox requests), `src/background/mcpCloud.ts` (Open Cloud metadata, individual key changes, experience and user lookups), `src/background/accounts.ts` (`mcpAccounts`: list, unlock, switchTo, saveCurrent, exportAll, recovery), `src/options/popup.ts` Connect/Disconnect MCP button, `src/content/groupConfig.ts` Share with MCP button. Only popup and worker reach the helper (`src/shared/mcp.ts`); the share route checks sender tab, frame, URL and community ID.
-- Use `roxtra_batch` for up to 50 group steps as the active account. Run up to four independent reads together. Writes and references run in order. New writes stop after 90 seconds. Inspect progress before retrying a partial job.
-- Use `roxtra_user_groups` with `{"savedAccounts":true,"groupId":12345}` to compare visible roles by saved user ID. This never switches accounts. Errors are per user.
-- Use `roxtra_apikeys_list` for paginated key metadata. Use `dryRun:true` to preview individual key changes. Creating a key with `savePath` returns a receipt on successful save. A failed save retains the creation result so the owner can recover it.
-- Run `node test/mcp-bench.mjs` and `node scripts/bench-mcp-cloud.mjs` for simulated timings. Neither contacts Roblox.
-- Permissions: `nativeMessaging` is optional (`build.mjs`), requested on the popup's Connect MCP click. `host_permissions` includes `https://*.roblox.com/*` for the live tools.
-- Storage: `%LOCALAPPDATA%\Roxtra\MCP\roxtra-mcp\link-<16 hex>\report.json` (the one shared report) and `bridge.json` (IPC pipe + token while live). Disconnect deletes `roxtra-mcp`. A dropped native port is reopened before disconnect so success is only reported after the helper deletes the store.
+- `scripts/mcp.mjs` with `scripts/tools/` and `scripts/oc/` is the MCP server on stdio and, with `--native <origin>`, the native messaging host `com.roxtra.roles`. 84 tools. `scripts/agent.mjs` reads a role report offline.
+- `scripts/install-mcp.ps1 -ExtensionId <id>` copies them and `node_modules/tweetnacl` to `%LOCALAPPDATA%\Roxtra\MCP`, writes `native-host.json` (allowed_origins = that extension ID) and registers the host for Chrome, Chromium and Vivaldi. The file names there are frozen: installed helpers and registered servers point at them.
+- The installed helper must match `scripts/`. After changes: `.\scripts\install-mcp.ps1 -ExtensionId EXTENSION_ID`, then `room-cli mcp restart roxtra`.
+- Extension side: `src/features/mcp/`. `gate.ts` is all that is always loaded; `worker/` holds the bridge, queue, login check, spending rule, log and cache; `groups/<name>/` is one tool group and loads with its first call. The worker reads the action lists in `scripts/tools/shared.mjs`, so both sides agree.
+- `nativeMessaging` is optional (`build/manifest.mjs`), asked for on the popup's Connect MCP click.
+- No approval prompts (2026-12-20, owner's call: the bridge is for controlling accounts remotely). Every call runs at once.
+- Money: a purchase needs the exact expected price. A payment is recorded before it is sent; one without a clear answer blocks the next until a live read settles it or `force: true` (`worker/spend.ts`, shared with the pages through `src/features/catalog-buying/buy/record.ts`).
+- Activity log `chrome.storage.local["mcp.log"]`: the last 100 calls. Targets are IDs and host+path only: never params, passphrases, cookies, query strings or tokens.
+- Storage: `%LOCALAPPDATA%\Roxtra\MCP\roxtra-mcp\link-<16 hex>\report.json` (the one shared report) and `bridge.json` (IPC pipe + token while live). Disconnect deletes `roxtra-mcp`. Saved Open Cloud keys: `%LOCALAPPDATA%\Roxtra\apikeys.json` or `ROXTRA_KEYS`.
 - Saved accounts vault: the extension's existing account switcher stores Roblox session cookies locally, encrypted with AES-256-GCM under a key derived from the owner's passphrase (PBKDF2-SHA256, 600k iterations). It starts locked; `roxtra_accounts_unlock` takes the passphrase; `list` and `export` with `includeCookies:false` work locked.
-- Installed helper must match `scripts/mcp.mjs`. After changes: `.\scripts\install-mcp.ps1 -ExtensionId nokgioofllbnjoddndkhmcpjpjihpblp`, then `room-cli mcp restart roxtra`.
-- Dry runs, log, dev tools (2026-12-18, added on top of foodcel's bridge; every earlier tool and output kept):
-  - No approval prompts (2026-12-20, owner's call: the bridge is for controlling accounts remotely). Every call runs at once; `src/background/mcpLog.ts` holds `isWrite` (cache invalidation, undo hint), `callProblem`, `dryRunValid`, the log and the cache. The old `mcp.approval` key is removed on update.
-  - The worker has no `storage.onChanged` or `windows.onRemoved` listener (`worker-wakes.test.mjs`). Only ROXTRA pages under `options/` may send `clearLog`.
-  - Activity log `chrome.storage.local["mcp.log"]`: last 100 calls `{t, tool, target, result, code, undo, ms}`, buffered in memory, written at most every 500 ms. Targets are IDs and host+path only: never params, passphrases, cookies, query strings or tokens.
-  - Read cache in `handleRpc`: identical read ops (`group.info/members`, `users.*`, `universes.*`, `apikeys.scopes/list/get`, `dev.*` except transactions) share one in-flight request and a 15 s cache keyed by login mark + op + stable args. Successes only; any write and any login change empties it. Batches and `roblox.fetch` are never cached.
-  - Dry run: `dryRun:true` on group writes, exile, `roblox.fetch` (non-GET), `apikeys.revoke`, `account_switch` and `batch` returns `{dryRun, tool, title, target, changes:[{field,from,to}], request, notes, undo}` from `previewAction`; `apikeys.create/update` keep their own dry run.
-  - New tools (`DEV_DEFS` in `mcp.mjs`, appended after foodcel's so the order is unchanged; `dev.*` ops in `src/background/mcpDev.ts`): `roxtra_group_exile`, `roxtra_my_experiences`, `roxtra_game_stats`, `roxtra_universe_places`, `roxtra_asset_info` (+ published/saved versions), `roxtra_monetization`, `roxtra_group_revenue`, `roxtra_group_transactions`, `roxtra_group_audit_log`, `roxtra_group_member_lookup`, `roxtra_badges`, `roxtra_user_lookup`, `roxtra_help` (local; pings the worker via `meta.capabilities`). 31 -> 44 tools. Throttled endpoints (transaction-records, audit log, revenue) use `getPatient`: extra 429 backoff that never waits less than Retry-After, gives up past 8 s, and returns partial rows with `rateLimited` + `nextCursor`.
-  - `mcp.mjs`: failures now carry `code` (`not_connected`, `bad_params`, `no_report`, `unknown_tool`, plus the worker's codes). `RPC_TIMEOUT` 210 s (queued account calls have no worker deadline). `bridge.json` is cached and re-read once only when nothing was sent (refused connect or `unauthorized`); live tools no longer read `report.json`.
-  - Security report 2026-12-19 fixes (H2, M3, M4, M5 and the MCP lows):
-    - `apikeys.create`/`update` dry runs come from the handler itself (`mcpCloud.ts`). `rawBody` combined with any other field (other than `dryRun`/`savePath`) is refused in `mcp.mjs`, in `callProblem` and in `mcpCloud.ts`; `handleRpc` strips `savePath` before dispatch.
-    - `accounts.switch`: more than one of id/userId/name is refused everywhere. The dry-run preview resolves the account through `mcpAccounts.resolve` (same picker `mcpPick` as `switchTo`) and shows force and reloadTabs.
-    - Batch previews list every step in full; `$ref`s to earlier read steps (group.info/members, max 10) are resolved by running those reads now; refs to writes say "known only at run time". `roblox.fetch` previews show method, full URL with query, caller headers, full body, csrf, all.
-    - `handleRpc` allows 5 failed unlocks per 10 min (then `rate_limited`), each logged. `mcpAccounts` respects `accounts.enabled` (list returns `enabled:false` and no accounts; recovery status still answers).
-    - `mcp.mjs`: `roxtra_accounts_export` is `readOnlyHint:false`; results with Roblox-user text (`UNTRUSTED` set: report tools, group info/members, batch, fetch, lookups, audit log ...) get a leading `untrustedContent` note; other fields unchanged.
-  - Tests: `test/unit/mcp-worker.test.mjs` (no prompt for any op, dry runs, cache, log cap, unlock limit), `test/unit/mcp-dev.test.mjs` (new tools and previews on fake responses), new checks in `mcp.test.mjs`; `mcp-bg.test.mjs` stubs `./mcpDev`. Security-report tests: the "Security report 2026-12-19" sections of `mcp-dev`, `mcp-cloud` and `mcp.test.mjs`, plus `test/unit/mcp-accounts.test.mjs` (switcher-off gate, resolve order). `test/mcp-bench.mjs` adds a repeated-read row.
-- Review history: Opus and Gemini reviewed the 0.5.2 role export. MCP reviews found and fixed: Vivaldi native-host registry key, first-time Connect dropping when the permission dialog closes the popup, expired-login switcher lockout, and disconnect reporting success while the shared report remained on disk (fixed in `a49e1c0`, regression test in `test/unit/mcp-bg.test.mjs`). Astra reviewed the whole extension and MCP bridge on 2026-12-18; its two findings are fixed in `c5b00de`: a failed disconnect delete now keeps the live bridge up, and a failed local API-key save still returns the created key (tests in `test/unit/mcp.test.mjs`).
-- Full control (2026-12-20, 40 more tools, 84 in all): one file per area. `scripts/tools/{create,experience,ops,economy,social}.mjs` register tools (`live()` = worker op, `local()` = node side; `needs()` = per-action required args). Worker ops `<area>.<tool without roxtra_>` with an `action` argument run in `src/background/mcp{Create,Experience,Ops,Economy,Social}.ts`; each lists its read actions with `readActions()` (mcpLog.ts), every other action is a write and honours `dryRun`.
-  - Shared (step 0): `mcpRoblox.ts` has `rbxMultipart`, `takeFile` (files arrive from the helper in 512 KiB `file.chunk` messages, 20 MB cap, sha256-checked), the job store (`mcp.jobs`), `priceGuard` (exact match of `expectedPrice`/`expectedFee`, else `price_changed`) and `floorGuard`. `rbxRequest` takes `twoStepCode` and answers a 2-step challenge itself (verify, continue, resend); captcha is code `captcha`. The code is never stored.
-  - Guards (2026-12-20 reviews): every browser call that spends or pays out goes through `priorSpend()` then `spend()` (mcpRoblox.ts): job saved before sending, keyed user + kind + target, refused as `unknown_outcome` until a live re-read settles it or `force:true`. Paid key uploads use `paidOnce()` (`scripts/oc/create.mjs`). Ids in a URL path go through `pathId()`/`posInt()`, conflicting targets through `onlyOne()`.
-  - `needs()` grammar: `"a|b"` at least one, `"a^b"` exactly one, `"x|dryRun"` not needed for a dry run (use it for every expected price).
-  - `OWNER_ARGS` (`scripts/tools/shared.mjs`) lists which actions use `groupId`/`userId`; any other action refuses them (`bad_params`). A new action that takes one needs an entry, and the sweep in `mcp-dispatch` fails if it is missing or the value is dropped.
-  - Money words: `agreedFee`/`agreedPrice` until a live read confirms, only then `feePaid`/`pricePaid`. The cash-out cap is min(Roblox's limit, balance, eligible Robux); one unreadable = refused.
-  - `onInstalled`/`onStartup` reopen the bridge only when `mcp.connected` is true and the permission is there. `tracked()`/`mcpBusy()` (mcpLog.ts) make `updates.ts` wait during a call and 60 s after it.
-  - Removed after the live check (Roblox refuses them): creations `prefs_*` (500), ownership `universe_details` (403), outfits `look_preview` (403) and `look_create` (same body).
-  - Node side: `scripts/oc/request.mjs` (saved Open Cloud keys from `%LOCALAPPDATA%\Roxtra\apikeys.json` or `ROXTRA_KEYS`, written by `roxtra_apikey_create savePath`; a 403 names the exact `roxtra_apikey_update` fix), `scripts/oc/file.mjs` (Roblox's per-type limits), `scripts/oc/{create,experience,ops}.mjs` (key actions). Node-side calls report to the activity log through `meta.log`.
-  - `tweetnacl` (owner-approved, only for experience secrets) is a runtime dependency; `install-mcp.ps1` copies `tools/`, `oc/` and `node_modules/tweetnacl` next to the helper.
-  - Tests: `mcp-shared`, `mcp-oc`, `mcp-create*`, `mcp-experience`, `mcp-ops-*`, `mcp-economy`, `mcp-social` (mocked fetch only; corrected reads were also run live on 2026-12-20, no write was). `mcp-dispatch` runs helper + native host + real worker over a fake Roblox: every action as a dry run, and a hostile id in every argument. A new write action needs an `ARGS` or `DRY_ROUTES` entry there if its dry run stops early.
-
-## Architecture
-- Manifest V3, TypeScript, esbuild. `build.mjs` writes the manifests; every page match also gets a `/*/<path>` twin for language-prefixed URLs.
-- One content-script bundle per feature, scoped by URL in `build.mjs`. Settings: `src/shared/settings.ts` is the registry (options page is generated from it); content and background code read `settingsCore.ts`.
-- `src/shared/api.ts`: TTL cache (ttl 0 = not stored), in-flight dedupe, 4 requests at a time, 15 s timeout, CSRF refresh, 429 backoff.
-- Background worker (`src/background/`): playtime and notification polling (alarms, off until enabled), Rolimons cache, account switcher (swaps login cookies; needs a passphrase), context menus, banned-profile and DevForum routing, MCP bridge.
-
-- RoValra parity (2026-12-20): `docs/rovalra-parity.md` maps every RoValra setting (commit 4c2206d) to ROXTRA. Ported: `content/profilemore-ui.js` (src/content/profileMore.ts: social links, Follows you, ID verification, community roles), `content/gametools-ui.js` (src/content/gameTools.ts: ALT text, free badge quota, server restart/shutdown, default OFF) and the `hide.*` Cleanup switches (lazy `content/hide.css`, keyed on `html[data-rx-hide~=<name>]` set by global.ts: a new `hide.<name>` setting only needs its rule). Tests: `test/unit/rovalraports.test.mjs`, `test/e2e-rovalraports.mjs` (mocked).
+- Use `roxtra_batch` for up to 50 group steps as the active account. New writes stop after 90 seconds. Inspect progress before retrying a partial job.
+- A new action needs its row in `scripts/tools/`, and a sample in `test/mcp/samples.mjs` if its dry run stops early: `test/mcp/dispatch.test.mjs` runs every action through helper, host and worker, also with hostile ids.
+- More, with every tool, action and limit: `docs/rewrite/areas/mcp.md`.
 
 ## Known limits
 - Firefox: built, never tested.
-- The account-check restore marker holds the previous session in plain text for a moment (crash recovery needs it).
-- The performance benchmarks simulate Roblox. They do not verify real account switches, visibility changes, or key writes.
+- The account-check restore marker (`rx.accounts.restore`) keeps the previous session encrypted under the vault's key. A plain one left by an old version is still read, then encrypted or used once.
+- Many features were only tested on stand-in pages. FEATURES.md and the Status part of each area file say which need a signed-in check.
 
 ## Gotchas
-- Launching Roblox: every ROXTRA Play/Join goes through `joinGame()` in `src/shared/launch.ts` (lazy `content/roblox-launch.js`): auth ticket (POST auth.roblox.com/v1/authentication-ticket, CSRF handshake, HBA bound token) -> `roblox-player:` URI -> hidden anchor click. Call it synchronously in the trusted click and pass lookups as a promise target (Chromium's user activation lasts 5 s). Never use `roblox://experiences/start` directly: the owner's `roblox:` protocol key went stale after a Roblox update (2026-12-19); it is only the no-ticket fallback. E2E: `test/launch-mock.mjs`.
+- Launching Roblox: every ROXTRA Play/Join goes through `pressPlay()` from `src/features/servers/public.ts`, or `join()` of `src/features/servers/launch/join.ts` inside that area: auth ticket (POST auth.roblox.com/v1/authentication-ticket, CSRF handshake, HBA bound token) -> `roblox-player:` URI -> hidden anchor click. Call it synchronously in the trusted click and pass lookups as a promise target (Chromium's user activation lasts 5 s). Never use `roblox://experiences/start` directly: the owner's `roblox:` protocol key went stale after a Roblox update (2026-12-19); it is only the no-ticket fallback. E2E: `test/launch-mock.mjs`.
 - `games.roblox.com/.../servers/Public` allows 3 requests per 60 s: never fetch it on page load.
 - Roblox's own scripts throw "Maximum call stack size exceeded" on game pages; tests ignore page errors from `rbxcdn.com`.
 - Roblox theme tokens are `--color-surface-0..300`, `--color-content-*` on `body.light-theme` / `body.dark-theme`; override with `body.rbx-body`.
-- `catalog.roblox.com/v1/catalog/items/details` is POST and needs the CSRF handshake. Thumbnails can return `Pending`; `thumb()` retries.
-- /my/avatar quick tools (2026-12-19, `avatar.quick`, default ON by owner): block after `.redraw-avatar` in the left column (src/content/avatarSide.ts, bundled into lazy content/avatar-grid.js via `mountQuick`). Nothing is requested at load; the avatar type is read on first hover/focus. Outfit pictures: grey placeholders on Avatars > Creations are Roblox `Blocked` (outfits holding moderated items, e.g. "F6 1.0 Classic" torso/arms); avatar.repair now re-scans after tab clicks and retries 429/Pending asset states instead of giving up (test/e2e-avside.mjs).
-- Community page layout (2026-12-20, `groups.layout`, default ON, local only): `src/shared/communityLayout.ts` (keys, normalizer, CSS), `src/content/communityEarly.ts` (its own ~2.4 KB document_start script on /communities and /groups only, NOT in core: pure CSS keyed on Roblox's custom element names in `.group-details .tab-content` + header classes, gated by `html[data-rx-cab]` = Home tab; synchronous localStorage cache `rx.cl` so the first paint is right), `src/content/groupLayoutUi.ts` (lazy `content/grouplayout-ui.js`: "Edit layout" button prepended to `.group-profile-header-info .actions-container`, panel docked bottom-left). Storage `roxtra.communityLayout` `{v,global:{order,hidden},per:{<gid>:...}}`, max 50 own layouts, 40 keys. Shared panel look + sortable rows: `src/shared/layoutPanel.ts` (also used by the Home tab of layoutEditor.ts). Test: `test/e2e-communitylayout.mjs` (mock from the live markup; frame-by-frame flicker check).
-- Communities list (groupList.ts): Roblox now draws a one-row "Primary" list above "My Communities" and its own search box; only the biggest list is arranged, the tools bar goes right above `.groups-list-items-container`. Pin buttons swallow mousedown (a focus move used to shift the row and open the community instead).
+- `catalog.roblox.com/v1/catalog/items/details` is POST and needs the CSRF handshake. Thumbnails can return `Pending`: ask again later.
+- Outfit pictures: grey placeholders on Avatars > Creations are Roblox `Blocked` (outfits holding moderated items).
+- Communities list: Roblox draws a one-row "Primary" list above "My Communities" and its own search box; only the biggest list is arranged. Pin buttons swallow mousedown (a focus move used to shift the row and open the community instead).

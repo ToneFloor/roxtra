@@ -57,3 +57,10 @@ export async function launchTempContext(prefix, options, launcher = defaultLaunc
   };
   return ctx;
 }
+
+/** Adds a style to a live page: `page.evaluate(addCss, css)`. Not addStyleTag: that fails when any script of Roblox breaks the page's security policy at that moment. */
+export const addCss = (css) => { document.head.append(Object.assign(document.createElement("style"), { textContent: css })); };
+/** Opens a live page, or without `url` loads it again. Now and then Roblox or one of its scripts never answers: it is asked again, at most twice. */
+export async function openLive(page, url) {
+  for (let left = 2; ; left--) try { return await (url ? page.goto(url, { waitUntil: "domcontentloaded" }) : page.reload({ waitUntil: "domcontentloaded" })); } catch (e) { if (!left || e.name !== "TimeoutError") throw e; console.log(`  (no answer from Roblox for ${url ?? page.url()}, asked again)`); }
+}

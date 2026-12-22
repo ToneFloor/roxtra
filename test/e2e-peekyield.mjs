@@ -1,12 +1,10 @@
 // The hover peek must never cover Roblox's own friend hover card (Home carousel: game + Join). Offline: every request is mocked.
-//   RX_OUT=dist-peek node test/e2e-peekyield.mjs   (real Brave: add RX_BROWSER=brave and --import ./test/brave-preload.mjs)
-import { chromium } from "playwright";
+//   node build.mjs --test, then RX_OUT=dist-test node test/e2e-peekyield.mjs   (real Brave: add RX_BROWSER=brave and --import ./test/brave-preload.mjs)
 import path from "node:path";
-import fs from "node:fs";
-import os from "node:os";
+import { launchTempContext } from "./temp-profile.mjs";
+import { closeWelcome } from "./discover-chat/world.mjs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rx-peekyield-"));
-const ctx = await chromium.launchPersistentContext(dir, {
+const ctx = await launchTempContext("rx-peekyield-", {
   channel: "chromium", headless: true, viewport: { width: 1280, height: 800 }, args: [
     "--disable-background-networking", "--host-resolver-rules=MAP * ~NOTFOUND", "--proxy-server=127.0.0.1:9",
     "--proxy-bypass-list=<-loopback>", "--disable-quic", `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
@@ -23,10 +21,10 @@ try {
     if (req.method() === "OPTIONS") return r.fulfill({ status: 204, headers: { ...headers, "access-control-allow-headers": "content-type,x-csrf-token" } });
     const json = (d) => r.fulfill({ headers, json: d });
     if (p.endsWith("/avatar")) return json({ assets: [], playerAvatarType: "R6", bodyColors: {} });
-    const m = /\/users\/(\d+)$/.exec(p);
-    if (m) return json({ id: +m[1], name: "friend" + m[1], displayName: "Friend " + m[1] });
+    if (p === "/v1/users") return json({ data: JSON.parse(req.postData()).userIds.map((id) => ({ id, name: "friend" + id, displayName: "Friend " + id })) }); // names come by id, in one batch
     return json({ data: [] });
   });
+  await closeWelcome(ctx);
   await sw.evaluate((s) => chrome.storage.local.set({ "roxtra.settings": s }), { "peek.enabled": true, "peek.delay": 150, "peek.outfits": true });
   const page = await ctx.newPage();
   const errors = [];
@@ -51,65 +49,89 @@ try {
   const state = () => page.evaluate(() => {
     const j = document.getElementById("join").getBoundingClientRect(), pop = document.getElementById("pop").getBoundingClientRect();
     const peek = document.getElementById("rx-peek"), pr = peek?.getBoundingClientRect();
-    const shown = !!peek?.classList.contains("rx-show") && getComputedStyle(peek).visibility !== "hidden";
+    const shown = !!peek?.matches(":popover-open") && getComputedStyle(peek).visibility !== "hidden";
     const hit = document.elementFromPoint(j.left + j.width / 2, j.top + j.height / 2);
     const overlap = !!pr && pr.left < pop.right && pr.right > pop.left && pr.top < pop.bottom && pr.bottom > pop.top;
     return { shown, joinHit: hit?.id === "join", overlap, inView: !!pr && pr.left >= 0 && pr.right <= innerWidth && pr.top >= 0 && pr.bottom <= innerHeight, side: pr && pr.left >= pop.right ? "right" : pr && pr.right <= pop.left ? "left" : "other" };
   });
-  const hoverAvatar = async () => { await page.hover(".avatar-card-link"); await page.waitForSelector("#rx-peek.rx-show .rx-dn"); await page.waitForTimeout(450); };
+  const hoverAvatar = async () => { await page.hover(".avatar-card-link"); await page.locator("#rx-peek:popover-open .name", { hasText: "Friend 101" }).waitFor(); await page.waitForTimeout(450); };
 
-  await visit();
-  await hoverAvatar();
-  let s = await state();
-  check("peek opens next to Roblox's card", s.shown && s.side === "right" && s.inView, JSON.stringify(s));
-  check("Join button not covered (elementFromPoint = Join)", s.joinHit && !s.overlap);
+  /** One run shows everything: when a wait throws, that step is counted as failed and the next one still runs. After the first failure nothing waits long. */
+  const step = async (what, run) => {
+    try { await run(); } catch (e) {
+      check(`step "${what}" ran to its end`, false, e.message);
+      ctx.setDefaultTimeout(8000); ctx.setDefaultNavigationTimeout(30_000);
+      for (const p of ctx.pages()) await p.keyboard.press("Escape").catch(() => {});
+    }
+  };
+  let s; // set in one step, used in another
+  await step("beside Roblox's card", async () => {
+    await visit();
+    await hoverAvatar();
+    s = await state();
+    check("peek opens next to Roblox's card", s.shown && s.side === "right" && s.inView, JSON.stringify(s));
+    check("Join button not covered (elementFromPoint = Join)", s.joinHit && !s.overlap);
+  });
 
-  await visit({ lateMs: 700 }); // Roblox opens its card after ours is already up
-  await hoverAvatar();
-  await page.waitForTimeout(700);
-  s = await state();
-  check("late Roblox card: peek moves out of the way", s.shown && s.joinHit && !s.overlap, JSON.stringify(s));
+  await step("Roblox's card comes late", async () => {
+    await visit({ lateMs: 700 }); // Roblox opens its card after ours is already up
+    await hoverAvatar();
+    await page.waitForTimeout(700);
+    s = await state();
+    check("late Roblox card: peek moves out of the way", s.shown && s.joinHit && !s.overlap, JSON.stringify(s));
+  });
 
-  await visit({ left: 1150 }); // no room on the right
-  await hoverAvatar();
-  s = await state();
-  check("right edge: peek goes left of Roblox's card, in view", s.shown && s.side === "left" && s.joinHit && s.inView, JSON.stringify(s));
+  await step("at the right edge", async () => {
+    await visit({ left: 1150 }); // no room on the right
+    await hoverAvatar();
+    s = await state();
+    check("right edge: peek goes left of Roblox's card, in view", s.shown && s.side === "left" && s.joinHit && s.inView, JSON.stringify(s));
+  });
 
-  await visit();
-  await hoverAvatar();
-  await page.hover("#join");
-  await page.waitForTimeout(100);
-  check("pointer into Roblox's card closes the peek", !(await state()).shown);
-  await page.click("#join");
-  check("Join click reaches Roblox", await page.evaluate(() => document.getElementById("join").dataset.clicked === "1"));
-  await page.hover("#pop a");
-  await page.waitForTimeout(500);
-  check("links inside Roblox's card don't open a peek", !(await state()).shown);
+  await step("the pointer goes into Roblox's card", async () => {
+    await visit();
+    await hoverAvatar();
+    await page.hover("#join");
+    await page.waitForTimeout(350); // it fades out first
+    check("pointer into Roblox's card closes the peek", !(await state()).shown);
+    await page.click("#join");
+    check("Join click reaches Roblox", await page.evaluate(() => document.getElementById("join").dataset.clicked === "1"));
+    await page.hover("#pop a");
+    await page.waitForTimeout(500);
+    check("links inside Roblox's card don't open a peek", !(await state()).shown);
+  });
 
-  await visit({ cls: "unknown-card" }); // Roblox renames its classes: a portaled floating card is still respected
-  await hoverAvatar();
-  s = await state();
-  check("unknown class, portaled card: still not covered", s.shown && s.joinHit && !s.overlap, JSON.stringify(s));
+  await step("a card of an unknown class", async () => {
+    await visit({ cls: "unknown-card" }); // Roblox renames its classes: a portaled floating card is still respected
+    await hoverAvatar();
+    s = await state();
+    check("unknown class, portaled card: still not covered", s.shown && s.joinHit && !s.overlap, JSON.stringify(s));
+  });
 
-  // Break tests: the probe must be able to fail. A card ROXTRA can't recognise (unknown class, not portaled) is covered
-  // (the old behaviour), and with no Roblox card the peek still opens straight below the avatar.
-  await visit({ cls: "unknown-card", wrap: true });
-  await hoverAvatar();
-  s = await state();
-  check("break test: unrecognised card IS covered (probe can fail)", s.shown && !s.joinHit && s.overlap, JSON.stringify(s));
-  await visit({ lateMs: 60000 });
-  await hoverAvatar();
-  check("no Roblox card: peek directly below avatar", await page.evaluate(() => {
-    const a = document.querySelector(".avatar-card-link").getBoundingClientRect(), p = document.getElementById("rx-peek").getBoundingClientRect();
-    return Math.abs(p.top - (a.bottom + 8)) < 2 && Math.abs(p.left - a.left) < 2;
-  }));
-  check("no page errors", !errors.length, errors.join(" | "));
+  await step("break test", async () => {
+    // Break tests: the probe must be able to fail. A card ROXTRA can't recognise (unknown class, not portaled) is covered
+    // (the old behaviour), and with no Roblox card the peek still opens straight below the avatar.
+    await visit({ cls: "unknown-card", wrap: true });
+    await hoverAvatar();
+    s = await state();
+    check("break test: unrecognised card IS covered (probe can fail)", s.shown && !s.joinHit && s.overlap, JSON.stringify(s));
+  });
+  await step("no Roblox card", async () => {
+    await visit({ lateMs: 60000 });
+    await hoverAvatar();
+    check("no Roblox card: peek directly below avatar", await page.evaluate(() => {
+      const a = document.querySelector(".avatar-card-link").getBoundingClientRect(), p = document.getElementById("rx-peek").getBoundingClientRect();
+      return Math.abs(p.top - (a.bottom + 8)) < 2 && Math.abs(p.left - a.left) < 2;
+    }));
+  });
+  await step("no errors", async () => {
+    check("no page errors", !errors.length, errors.join(" | "));
+  });
 } catch (e) {
   check("exception", false, e.message);
 } finally {
   clearTimeout(watchdog);
   await ctx.close();
-  fs.rmSync(dir, { recursive: true, force: true });
 }
 console.log(failures.length ? "\nSOME FAILED" : "\nALL PASS");
 process.exit(failures.length ? 1 : 0);

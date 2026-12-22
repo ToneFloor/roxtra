@@ -1,0 +1,23 @@
+// What a run of account actions did, in words. Three endings are kept apart: done, refused (nothing happened) and unknown (it may have worked).
+import type { BulkResult } from "../../core/bulk";
+import { full } from "./format";
+
+export type Tally<T> = { readonly done: T[]; readonly refused: { readonly item: T; readonly why: string }[]; readonly unknown: T[]; /** Never sent. */ readonly left: T[] };
+const WHY: Readonly<Record<string, string>> = { account: "another account is logged in", unchecked: "Roblox did not say who is logged in", rate: "Roblox limits requests", challenge: "Roblox wants a security check first", cancelled: "stopped" };
+
+export function tally<T>(all: readonly T[], results: readonly BulkResult<T>[]): Tally<T> {
+  const sent = new Set(results.map((r) => r.item)), t: Tally<T> = { done: [], refused: [], unknown: [], left: all.filter((x) => !sent.has(x)) };
+  for (const { item, outcome: o } of results) {
+    if (o.state === "done") t.done.push(item);
+    else if (o.state === "unknown") t.unknown.push(item);
+    else if (o.why === "cancelled") t.left.push(item);
+    else t.refused.push({ item, why: WHY[o.why] ?? `Roblox said no (${o.status})` });
+  }
+  return t;
+}
+/** "Exiled 1 of 3. 1 refused (Roblox said no (403)). 1 may or may not have worked, check them on Roblox: @ada. 0 not done." */
+export function afterRun<T>(verb: string, total: number, t: Tally<T>, name: (x: T) => string): string {
+  const why = [...new Set(t.refused.map((r) => r.why))].join(", ");
+  return [`${verb} ${full(t.done.length)} of ${full(total)}.`, t.refused.length && `${full(t.refused.length)} refused: ${why}.`,
+    t.unknown.length && `${full(t.unknown.length)} may or may not have worked, check them on Roblox: ${t.unknown.map(name).join(", ")}.`, t.left.length && `${full(t.left.length)} not done.`].filter(Boolean).join(" ");
+}

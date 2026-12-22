@@ -1,6 +1,10 @@
 // Mocked-API test: /transactions needs login, so the page and the transaction APIs are stubbed.
+// Run: node build.mjs --test && RX_OUT=dist-test node test/e2e-transactions.mjs
+// Spending is a kit window with tabs now. Its table draws only the rows near the screen, so counts come from the line that says them.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
+import { barCount, inParts, choose, press, soon, typeDate, whole } from "./trades-money/steps.mjs";
+import { closeWelcome } from "./discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -19,12 +23,14 @@ page1[3] = mk(3, { details: { id: 999, name: '=HYPERLINK("http://x"),evil', type
 page1[5] = mk(5, { details: { id: 998, name: "Hat, Red", type: "Asset" } });
 const page2 = Array.from({ length: 50 }, (_, i) => mk(100 + i));
 const reqs = []; const nonGet = [];
+await closeWelcome(ctx); // a covered tab draws one frame a second
+const step = inParts(check);
 try {
   const page = await ctx.newPage(); const errs = [];
   page.on("pageerror", e => errs.push(e.message));
   page.on("request", r => { if (/roblox\.com/.test(r.url()) && r.method() !== "GET") nonGet.push(r.method() + " " + r.url()); });
   const json = (route, body, status = 200) => route.fulfill({ status, headers: cors, body: JSON.stringify(body) });
-  await page.route("https://www.roblox.com/transactions**", r => r.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>t</title><body style='font:16px sans-serif'><h1>Transactions (stub)</h1></body>" }));
+  await page.route("https://www.roblox.com/transactions**", r => r.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>t</title><body style='font:16px sans-serif'><div id='content'><h1>Transactions (stub)</h1></div></body>" }));
   await page.route("https://users.roblox.com/v1/users/authenticated", r => json(r, me));
   await page.route("https://apis.roblox.com/transaction-records/v1/users/10/transactions**", r => {
     const u = new URL(r.request().url()); reqs.push(u.search);
@@ -43,48 +49,63 @@ try {
       : [{ privateServerId: 2, placeId: 6, name: "Friend VIP", ownerId: 99, priceInRobux: 50, expirationDate: "2027-01-06T12:00:00Z", willRenew: true }], nextPageCursor: null });
   });
   await page.goto("https://www.roblox.com/transactions", { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("#rx-spend .rx-pill", { timeout: 8000 });
+  const P = page.locator("dialog.k-md"), btn = (name) => P.getByRole("button", { name, exact: true }), info = () => P.getByRole("tabpanel").getByRole("status").innerText(), tab = (name) => press(P.getByRole("tab", { name }));
+  const says = (re) => soon(info, (t) => re.test(t)), bars = () => barCount(P);
+  let line;
+  await step("the list", async () => {
+  await whole(page.locator("#rx-spend button"));
   await page.waitForTimeout(600);
-  check("nothing fetched before the pill is clicked", reqs.length === 0 && !totalsUrl);
-  await page.click("#rx-spend .rx-pill");
-  await page.waitForFunction(() => document.querySelectorAll("#rx-spend .rx-panel table tr").length > 5, null, { timeout: 8000 });
+  check("nothing fetched before the button is pressed", reqs.length === 0 && !totalsUrl);
+  await press(page.locator("#rx-spend button"));
+  await soon(() => P.getByRole("row").count(), (n) => n > 5);
   check("page 1 only (limit=100), no auto page 2", reqs.length === 1 && /limit=100/.test(reqs[0]) && /transactionType=Purchase/.test(reqs[0]), reqs.join(" "));
-  const txt = () => page.textContent("#rx-spend .rx-note:last-of-type, #rx-spend .rx-bar .rx-note");
-  let info = await page.textContent("#rx-spend .rx-bar .rx-note");
-  check("shows 'Showing 100 of 100 loaded'", /Showing 100 of 100 loaded/.test(info), info);
-  const spent0 = await page.textContent("#rx-spend .rx-tile:nth-child(1) b");
+  line = await says(/100 of 100 loaded/);
+  check("shows '100 of 100 loaded'", /^100 of 100 loaded transactions/.test(line), line);
+  const spent0 = await P.locator(".gone .sr").textContent();
   const expSpent1 = page1.reduce((a, r) => a + Math.abs(r.currency.amount), 0);
   check("spent total matches data", spent0.replace(/\D/g, "") === String(expSpent1), `${spent0} vs ${expSpent1}`);
-  check("chart has bars", (await page.locator("#rx-spend svg rect").count()) > 5);
+  check("chart has bars", (await bars()) > 5);
   await page.screenshot({ path: path.join(OUT, "transactions-1.png") });
-  await page.click("#rx-spend .rx-bar button:has-text('Load more')");
-  await page.waitForFunction(() => /of 150 loaded/.test(document.querySelector("#rx-spend .rx-bar .rx-note")?.textContent ?? ""), null, { timeout: 8000 });
-  check("chart labels stay outside the scaling graphic", await page.locator("#rx-spend .rx-axis").count() === 1);
+  await press(btn("Load more"));
+  await says(/of 150 loaded/);
+  check("chart labels stay outside the scaling graphic", await P.locator(".t-ch .t-xx").count() === 1 && await P.locator(".t-ch .t-gr span").count() === 3 && await P.locator(".t-ch svg text, .t-ch svg span").count() === 0);
   check("Load more fetched page 2 with cursor", reqs.length === 2 && /cursor=c1/.test(reqs[1]), reqs[1]);
-  check("Load more disabled when no cursor", await page.isDisabled("#rx-spend .rx-bar button:has-text('Load more')"));
+  check("Load more disabled when no cursor", await btn("Load more").isDisabled());
+  });
+  await step("search", async () => {
   // search
-  await page.fill("#rx-spend .rx-search", "item 11");
-  await page.waitForTimeout(400);
+  const search = P.getByRole("searchbox", { name: "Search transactions" });
+  await search.fill("item 11");
   const expSearch = [...page1, ...page2].filter(r => r.details.name === "Item 11").length;
-  info = await page.textContent("#rx-spend .rx-bar .rx-note");
-  check("search narrows list", new RegExp(`Showing ${expSearch} of 150`).test(info) && expSearch > 0 && expSearch < 150, `${info} (expected ${expSearch})`);
-  await page.fill("#rx-spend .rx-search", "");
+  line = await says(new RegExp(`^${expSearch} of 150`));
+  check("search narrows list", new RegExp(`^${expSearch} of 150 `).test(line) && expSearch > 0 && expSearch < 150, `${line} (expected ${expSearch})`);
+  await search.fill("");
+  await says(/^150 of 150/);
+  });
+  let all, from;
+  await step("dates", async () => {
   // date filter: local day keys, as the panel uses them
   const dayOf = r => { const d = new Date(r.created); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-  const all = [...page1, ...page2];
+  all = [...page1, ...page2];
   const fromDay = dayOf(all[10]);
-  await page.fill("#rx-spend input[aria-label='From date']", fromDay);
-  await page.waitForTimeout(300);
+  from = P.getByLabel("From", { exact: true });
+  await typeDate(page, from, fromDay);
   const expFrom = all.filter(r => dayOf(r) >= fromDay).length;
-  info = await page.textContent("#rx-spend .rx-bar .rx-note");
-  check("from-date filter", new RegExp(`Showing ${expFrom} of 150`).test(info) && expFrom < 150, `${info} (expected ${expFrom})`);
-  await page.fill("#rx-spend input[aria-label='From date']", "");
-  await page.fill("#rx-spend input[aria-label='To date']", "");
+  line = await says(new RegExp(`^${expFrom} of 150`));
+  check("from-date filter", new RegExp(`^${expFrom} of 150 `).test(line) && expFrom < 150, `${line} (expected ${expFrom}, box ${await from.inputValue()} for ${fromDay})`);
+  await typeDate(page, from, "");
+  await says(/^150 of 150/);
+  });
+  await step("per month", async () => {
   // month grain
-  await page.selectOption("#rx-spend select >> nth=1", "month");
-  check("month chart renders", (await page.locator("#rx-spend svg rect").count()) >= 1);
+  const dayBars = await bars();
+  await press(P.getByRole("radio", { name: "Per month" }));
+  const monthBars = await soon(bars, (n) => n < dayBars);
+  check("month chart renders", monthBars >= 1 && monthBars < dayBars, `${dayBars} -> ${monthBars}`);
+  });
+  await step("CSV", async () => {
   // CSV
-  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#rx-spend button:has-text('Download CSV')")]);
+  const [dl] = await Promise.all([page.waitForEvent("download"), press(btn("Download CSV"))]);
   const file = path.join(OUT, "tx.csv"); await dl.saveAs(file);
   const csv = fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "");
   const lines = csv.split("\r\n");
@@ -94,22 +115,30 @@ try {
   check("csv: filename", /^roxtra-transactions-Purchase-\d{4}-\d\d-\d\d\.csv$/.test(dl.suggestedFilename()), dl.suggestedFilename());
   // totals + private servers lazy
   check("totals not fetched until opened", totalsUrl === "");
-  await page.click("#rx-spend summary:has-text('Roblox totals')");
-  await page.waitForFunction(() => /Purchases/.test(document.querySelector("#rx-spend details")?.textContent ?? ""), null, { timeout: 8000 });
+  });
+  let body;
+  await step("totals and private servers", async () => {
+  await tab("Roblox totals");
+  const sums = P.getByRole("tabpanel").locator(".line");
+  await whole(sums.first());
   check("totals url (Month, summary)", /timeFrame=Month/.test(totalsUrl) && /transactionType=summary/.test(totalsUrl), totalsUrl);
-  const tt = await page.textContent("#rx-spend details");
+  const tt = (await sums.allInnerTexts()).join(" ; ");
   check("totals list shows nonzero + humanised unknown key", /Purchases/.test(tt) && /Robux stipends/.test(tt) && /Weird New/.test(tt) && !/Sales of goods/.test(tt), tt.slice(0, 160));
-  await page.click("#rx-spend summary:has-text('Private-server')");
-  await page.waitForFunction(() => /My VIP/.test(document.querySelector("#rx-spend")?.textContent ?? ""), null, { timeout: 8000 });
-  const body = await page.textContent("#rx-spend");
+  await tab("Private servers");
+  await whole(P.getByText("My VIP"));
+  body = (await P.getByRole("tabpanel").innerText()).replace(/\s+/g, " ");
   console.log("   body tail:", body.slice(-300));
-  check("private servers: mine shown, someone else's hidden", /Cool Game - My VIP/.test(body) && /R\$ 100\/mo/.test(body) && /Renews 2027-01-05/.test(body) && /Expires 2027-02-28/.test(body) && !/Friend VIP|Inactive/.test(body));
-  await page.evaluate(() => document.querySelector("#rx-spend .rx-panel").scrollTo(0, 0));
+  check("private servers: mine shown, someone else's hidden", /My VIP Cool Game R\$ 100 a month Renews Jan 5, 2027/.test(body) && /Date Only R\$ 33 a month Paid until Feb 28, 2027/.test(body) && !/Friend VIP|Inactive/.test(body));
   await page.screenshot({ path: path.join(OUT, "transactions-2.png") });
+  });
+  await step("another kind", async () => {
   // switching type resets
-  await page.selectOption("#rx-spend select >> nth=0", "Sale");
-  await page.waitForFunction(() => /No transactions match|of 0 loaded/.test(document.querySelector("#rx-spend")?.textContent ?? ""), null, { timeout: 8000 });
+  await tab("Transactions");
+  await choose(page, P, /^Kind/, "Sales");
+  await says(/^0 of 0 loaded/);
   check("type switch refetches", /transactionType=Sale/.test(reqs[reqs.length - 1]), reqs[reqs.length - 1]);
+  });
+  await step("revenue analytics", async () => {
   // ── Revenue analytics: a section under Roblox's Summary table (selector from RoValra), nothing loads before Show ──
   const pa = await ctx.newPage(); const aReqs = [];
   pa.on("pageerror", e => errs.push(e.message));
@@ -129,20 +158,26 @@ try {
   await pa.waitForTimeout(500);
   check("analytics section sits right after Roblox's Summary table", await pa.$eval("table.summary", t => t.nextElementSibling?.id === "rx-revenue"));
   check("analytics: nothing requested before Show", aReqs.length === 0, aReqs.join(" "));
-  await pa.click("#rx-revenue .rx-sec-head button:has-text('Show')");
-  await pa.waitForSelector("#rx-revenue .rx-an-chart svg", { timeout: 10000 });
-  await pa.waitForFunction(() => /everything Roblox has/.test(document.querySelector("#rx-revenue .rx-an-note")?.textContent ?? ""), null, { timeout: 10000 });
+  const R = pa.locator("#rx-revenue"), V = R.locator("[data-rx-revenue]");
+  await press(R.getByRole("button", { name: "Show", exact: true }));
+  await V.locator(".t-ch svg").first().waitFor({ state: "attached", timeout: 10000 });
+  await soon(() => V.locator(".says [role=status]").innerText(), (t) => /everything Roblox has/.test(t), 10000);
   check("analytics asks for Sale records, newest first", aReqs.some(u => /transactions\?transactionType=Sale&limit=100&sortOrder=Desc/.test(u)), aReqs.join(" "));
-  const at = await pa.$$eval("#rx-revenue .rx-an-tile", e => e.map(x => x.textContent));
-  check("analytics headline names the chosen type (Sales:), not all revenue", /^Sales:R\$ 150/.test(at[0]), at[0]);
-  check("analytics tiles: 30-day revenue 150, previous 60, balance 777", /R\$ 150/.test(at[0]) && /\+150%/.test(at[0]) && /R\$ 60/.test(at[1]) && at.some(t => /R\$ 777/.test(t) && /balance/i.test(t)), at.join(" | "));
-  const cats = await pa.textContent("#rx-revenue .rx-an-cols section:nth-child(1)");
+  // one number with its change under it, then a line of facts: they were tiles
+  const big = V.locator(".big").locator("xpath=.."), head = async () => ({ name: await big.locator(":scope > div").first().innerText(), total: await big.locator(".sr").textContent(), change: await big.locator(":scope > span").innerText(), facts: await V.locator(".facts").innerText() });
+  const at = await soon(head, (x) => /777/.test(x.facts) && /60/.test(x.change));
+  check("analytics headline names the chosen type (Sales), not all revenue", at.name === "Sales" && at.total === "R$ 150", JSON.stringify(at));
+  check("analytics: 30-day revenue 150, previous 60, balance 777", at.total === "R$ 150" && /^\+150\.0% against R\$ 60 in the 30 days before$/.test(at.change) && /Balance: R\$ 777/.test(at.facts), JSON.stringify(at));
+  await press(V.getByRole("tab", { name: "Categories" }));
+  await whole(V.getByRole("tabpanel").getByText("Sales of goods"));
+  const cats = await V.getByRole("tabpanel").innerText();
   check("analytics categories: income only (no purchases)", /Sales of goods/.test(cats) && /Engagement payouts/.test(cats) && !/Purchases/.test(cats), cats.slice(0, 120));
   await pa.screenshot({ path: path.join(OUT, "transactions-analytics.png"), fullPage: true });
-  await pa.click("#rx-revenue .rx-sec-head button:has-text('Hide')");
-  check("Hide collapses the section", await pa.$eval("#rx-revenue .rx-an", e => !e.offsetParent));
+  await press(R.getByRole("button", { name: "Hide", exact: true }));
+  check("Hide collapses the section", await soon(() => V.isVisible(), (v) => !v, 3000) === false);
   check("only GET requests to roblox.com", nonGet.length === 0, nonGet.join("|"));
   check("no page errors", errs.length === 0, errs.join("|"));
+  });
 } catch (e) { console.log("FAIL exception:", e.message); results.push(false); }
 finally { await ctx.close(); }
 console.log(results.every(Boolean) ? "\nALL PASS" : "\nSOME FAILED"); process.exit(results.every(Boolean) ? 0 : 1);

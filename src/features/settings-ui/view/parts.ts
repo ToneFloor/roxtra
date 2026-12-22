@@ -1,0 +1,31 @@
+// The pieces both views load when they are first needed. Each is one file in f/ (build.mjs), so the full page and the panel share them.
+import type { More, Opt, Values } from "../model";
+
+/** On our own page a plain path: getURL answers with a changing address there (use_dynamic_url), which the page's own script rules refuse. */
+export const url = (file: string) => location.protocol.endsWith("extension:") ? `/f/${file}` : chrome.runtime.getURL(`f/${file}`);
+async function json<T>(file: string): Promise<T> {
+  const r = await fetch(url(file));
+  if (!r.ok) throw new Error(`${file}: ${r.status}`);
+  return r.json() as Promise<T>; // our own file, made by the build
+}
+/** What the build left out because nearly every setting has it. */
+export const unpack = (list: readonly Partial<Opt>[]): Opt[] => list.map((o) => ({ type: "toggle", default: false, ...o }) as Opt);
+export const loadSettings = async (): Promise<Opt[]> => unpack(await json<Partial<Opt>[]>("settings.json"));
+
+/** Load once; a failed load may be tried again. */
+export function once<T>(load: () => Promise<T>): () => Promise<T> {
+  let p: Promise<T> | null = null;
+  return () => { if (!p) { p = load(); p.catch(() => { p = null; }); } return p; };
+}
+export const loadMore = once(() => json<Record<string, More>>("settings-more.json"));
+
+export type Previews = {
+  /** Draw the example of one setting. Draws it again by itself when the account's own data arrives. */
+  draw(id: string, box: HTMLElement, cur: Values): void;
+  /** These settings changed: bring what is on screen up to date. */
+  sync(cur: Values): void;
+  /** `box` is gone or empty now. */
+  drop(box: HTMLElement): void;
+};
+export const loadPreviews = once(async () => (await import(url("settings-previews.js"))) as typeof import("../previews/index"));
+export const loadManage = once(async () => (await import(url("settings-manage.js"))) as typeof import("./manage"));

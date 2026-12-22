@@ -173,3 +173,11 @@ Profile: Roblox's own 2D/3D switch is `div.relative.currently-wearing-avatar-wit
 
 ## /trades list chips, 2026-12-19 fix (stand-in page only, NOT yet checked live)
 Live 2026-12-18 only the selected row got a W/L chip. Cause reproduced on the stand-in (test/e2e-trades-native.mjs): the partner's name also appears in the opened trade's own header (avatar + display name + @name, outside the "Trade with" line), so the common ancestor of all name hits was the whole app and the code fell back to one row. Rows are now chosen by scoring every ancestor of the hits (most row-like children holding a name and no tab / no part of the opened trade). Check live: every visible row has a chip, one `trades/v1/trades/<id>` GET per visible row (sessionStorage `rx.tn.d.<viewer>` keeps them for the tab), and where the trade card sits under the two sides.
+
+## Game tiles outside Home and Charts, 2026-12-22
+Community page, Experiences (signed in): `ul.hlist.game-cards > li.list-item > group-games-item.game-card.game-tile > div.game-card-container > a.game-card-link[href=".../games/<placeId>"]` > `thumbnail-2d.game-card-thumb-container`, `.game-card-name`, `.game-card-info`. No universe id in the link.
+Profile, Games (signed in): `div#collection-carousel-item > div > div.game-card-container[data-testid=game-tile] > a.game-card-link#<universeId>`. Worn items and communities use the same `#collection-carousel-item`.
+Favorites, Places (logged out): `ul#assetsItems > li.list-item.item-card.place-item > div.item-card-container > a.item-card-link[href*="/games/"]`.
+Search, `/discover/?Keyword=…` (signed in): `div.search-game-grid > li.list-item.hover-game-tile.grid-tile.old-hover#<universeId> > div.featured-game-container.game-card-container > a.game-card-link[href*="/games/<placeId>/"][href*="universeId="]` > `.featured-game-icon-container`.
+Game page, People Also Join (signed in): `div.games-detail > div.game-carousel > div.grid-item-container.game-card-container > a.game-card-link#<universeId>` > `.game-card-thumb-container`, `.game-card-name`, `.game-card-info`. No `li` around it.
+Game page, Events (signed in): `#about .virtual-event-game-details-container > .container-header > h3`, cards `li.experience-events-tile a[href*="/events/<id>"]` with Roblox's own Join Event and Notify Me.

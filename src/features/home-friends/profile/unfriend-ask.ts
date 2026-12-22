@@ -1,0 +1,32 @@
+// CHANGES THE ACCOUNT: the question before Unfriend on a profile. After a real Yes the unfriend is sent for the id in the question.
+// Roblox's own button is never pressed for you: its page swaps profiles without a reload, so that button may still belong to somebody else.
+import { h, type Ctx } from "../../../core";
+import { mask } from "../../../ui";
+import { toast } from "../../../ui/toast.shared";
+import { confirm } from "../../../ui/window.shared";
+import { must, NotDone } from "../data/outcome";
+import { forget } from "../data/store.shared";
+import { unfriend } from "../friends/unfriend";
+import { nameOf, target } from "./header";
+
+/** They never show up as "no longer your friend": that was you. If Roblox did not remove them after all, the next visit lists them as a friend again. */
+export const removed = (me: number, user: number): Promise<unknown> => forget(me, [user]).catch(() => {});
+
+/** `ui` is there for the unit test. */
+export async function ask(ctx: Pick<Ctx, "signal">, me: number, user: number, ui = { confirm, toast }): Promise<void> {
+  const name = await nameOf(ctx, user);
+  if (ctx.signal.aborted) return;
+  const yes = await ui.confirm({ title: "Unfriend?", confirm: "Unfriend", danger: true, body: h("p", null, "You will no longer be friends with ", mask(h("b", null, name), "friends"), ". To be friends again, you would have to send a new friend request.") });
+  if (!yes || ctx.signal.aborted) return;
+  if (target() !== user) return void ui.toast({ text: "Another page is open now. Nothing was changed.", kind: "bad", ms: 0 });
+  const reload = { label: "Reload", onPress: () => location.reload() };
+  try {
+    must(await unfriend(ctx, me, user)); // checks first that `me` is still signed in
+    await removed(me, user);
+    if (!ctx.signal.aborted) ui.toast({ text: "Unfriended. Roblox's buttons show it after a reload.", kind: "good", ms: 0, action: reload });
+  } catch (e) {
+    const unclear = e instanceof NotDone && e.unclear;
+    if (unclear) await removed(me, user);
+    if (!ctx.signal.aborted) ui.toast({ text: unclear ? "This may have worked, Roblox did not answer. Reload the page to see." : e instanceof NotDone ? `Not unfriended. ${e.message}` : "Could not reach Roblox. Nothing was changed.", kind: "bad", ms: 0, ...(unclear ? { action: reload } : {}) });
+  }
+}

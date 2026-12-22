@@ -73,23 +73,19 @@ try {
   await page.addInitScript(() => { try { if (!sessionStorage.getItem("rx.ov.sp.4242")) sessionStorage.setItem("rx.ov.sp.4242", JSON.stringify([[Date.now() - 120_000, 12000]])); localStorage.setItem("rx.gameTabOrder", JSON.stringify(["tab-game-instances", "tab-about"])); } catch {} });
   gamesCalls = 0;
   await page.goto(GAME, { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("#rx-ov .rx-ov-like:not([hidden])", { timeout: 15000 });
+  await page.waitForSelector("#rx-ov-more", { timeout: 15000 });
+  await page.waitForFunction(() => document.querySelectorAll(".rx-live").length >= 2, null, { timeout: 15000 });
+  await page.waitForSelector("#rx-quick-chev", { timeout: 15000 });
+  await page.waitForSelector("#rx-quick-rand", { timeout: 15000 });
   const R = await page.evaluate(() => {
-    const t = (s) => document.querySelector(s)?.textContent?.trim() ?? "";
-    const vals = [...document.querySelectorAll("#rx-ov .rx-ov-c > b, #rx-ov .rx-ov-pl > b")].map((b) => b.textContent);
     const box = (s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r && { t: r.top, b: r.bottom, l: r.left, r: r.right }; };
     const live = [...document.querySelectorAll(".game-stat")].map((li) => [li.querySelector(".text-label").textContent, li.querySelector(".rx-live")?.textContent ?? null, getComputedStyle(li.querySelector(".text-lead:not(.rx-live)")).display]);
-    return { vals, like: t("#rx-ov .rx-ov-like span"), bar: document.querySelector("#rx-ov .rx-ov-bar > i").style.width, meta: t("#rx-ov .rx-ov-meta"),
-      btns: [...document.querySelectorAll("#rx-ov .rx-ov-btn")].map((b) => b.textContent), spark: document.querySelector("#rx-ov svg path")?.getAttribute("d") ?? "",
+    return { text: document.querySelector("#rx-ov").textContent.trim(),
       strip: box("#rx-ov"), play: box("#game-details-play-button-container"), cta: box(".game-calls-to-action"), live,
       dice: !!document.querySelector("#game-details-play-button-container > #rx-quick-rand"), playBtn: box("#rbx-play"), diceBox: box("#rx-quick-rand"), chev: box("#rx-quick-chev"),
       order: [...document.querySelectorAll("#horizontal-tabs > li")].map((li) => li.id + ":" + li.style.order) };
   });
-  check("strip: playing / visits / favorites", R.vals[0] === "12.3K" && R.vals[1] === "9.1M" && R.vals[2] === "5.6K", JSON.stringify(R.vals));
-  check("strip: like ratio 92.0% with a 92% bar", R.like === "92.0% liked" && R.bar === "92%", R.like + " " + R.bar);
-  check("strip: server size, genre, created, updated", /12 per server · Obby & Platformer · Created .*2020 · Updated 10 minutes ago/.test(R.meta), R.meta);
-  check("strip: copy place / universe ID buttons", R.btns.includes("Place ID") && R.btns.includes("Universe ID"), JSON.stringify(R.btns));
-  check("sparkline: drawn from the session's samples", /^M2\.0 \d.*L38\.0/.test(R.spark), R.spark);
+  check("strip: repeats none of Roblox's numbers", R.text === "Details", R.text);
   check("layout: strip inside the details column, above Play, no overlap", R.strip.l >= R.cta.l - 1 && R.strip.r <= R.cta.r + 1 && R.strip.b <= R.play.t, JSON.stringify(R));
   const act = R.live.find((x) => x[0] === "Active"), vis = R.live.find((x) => x[0] === "Visits");
   check("live stats: Active and Visits follow the games read (Roblox's value hidden)", act[1] === "12,346" && act[2] === "none" && vis[1] === "9.1M+", JSON.stringify(R.live));
@@ -107,20 +103,31 @@ try {
     await page.waitForFunction(() => window.__launch.length > 0, null, { timeout: 6000 }).catch(() => {});
     const DL = await page.evaluate(() => window.__launch);
     check("dice: one roblox-player: launch into the open server (RequestGameJob, place 1818, open-1), one ticket, one list read", DL.length === 1 && isLaunch(DL[0], { request: "RequestGameJob", placeId: "1818", gameId: "open-1" }) && auth.tickets.length === 1 && pubCalls === 1, JSON.stringify(DL).replace(TICKET, "<ticket>") + ` pub=${pubCalls}`);
-    check("dice: the \"Opening Roblox\" notice shows", await page.locator("#rx-launch").isVisible().catch(() => false));
+    check("dice: the \"Opening Roblox\" notice shows", await page.locator("#rx-launch").waitFor({ timeout: 3000 }).then(() => true, () => false) && await page.getByText("Opening Roblox…").first().isVisible());
   }
   check("tab order: saved order applied with CSS order", R.order.join(",").startsWith("tab-about:1,tab-store:2,tab-game-instances:0"), R.order.join(","));
   check("one games read at load (shared)", gamesCalls === 1, String(gamesCalls));
   await page.waitForTimeout(600);
   await page.screenshot({ path: path.join(OUT, "gameoverview-light.png"), clip: { x: 140, y: 0, width: 1000, height: 480 } });
 
+  // the copy buttons and the players' line are behind Details
+  await page.hover("#rx-ov-more");
+  await page.click("#rx-ov-more");
+  await page.locator("#rx-ov dl").waitFor({ timeout: 8000 }).catch(() => {});
+  const ids = await page.locator("#rx-ov dl").innerText().catch(() => ""), btns = await page.locator("#rx-ov .acts button").allInnerTexts();
+  check("strip: copy place / universe ID buttons", btns.includes("Copy place ID") && btns.includes("Copy universe ID") && /Place ID\s+1818\b/.test(ids) && /Universe ID\s+4242\b/.test(ids), JSON.stringify({ btns, ids }));
+  const spark = await page.locator("#rx-ov dl path").getAttribute("d", { timeout: 2000 }).catch(() => "");
+  check("sparkline: drawn from the session's samples", /^M2\.0 \d.*L38\.0/.test(spark), spark);
+  await page.click("#rx-ov-more");
+
   // creator row + songs: only once scrolled to
-  const before = await page.evaluate(() => [document.querySelectorAll("#rx-ovm a").length, document.querySelectorAll("#rx-songs a").length]);
-  await page.evaluate(() => document.getElementById("rx-ovm")?.scrollIntoView());
+  // the songs are in a shadow root: Playwright's own selectors see it, document.querySelector does not
+  const before = [await page.locator("#rx-ovm a").count(), await page.locator("#rx-songs a").count()];
+  for (const slot of ["songs", "studio"]) await page.evaluate((s) => document.querySelector(`[data-rx-slot="games/${s}"]`)?.scrollIntoView(), slot);
   await page.waitForSelector("#rx-ovm a", { timeout: 10000 }).catch(() => {});
   await page.waitForSelector("#rx-songs a", { timeout: 10000 }).catch(() => {});
-  const C = await page.evaluate(() => ({ games: [...document.querySelectorAll("#rx-ovm .rx-ovm-nm")].map((x) => x.textContent), h: document.querySelector("#rx-ovm h2")?.textContent,
-    songs: [...document.querySelectorAll("#rx-songs a")].map((a) => a.querySelector("b").textContent + "|" + (a.querySelector(".rx-dur")?.textContent ?? "") + "|" + a.getAttribute("href")) }));
+  const C = { games: await page.locator("#rx-ovm .game-card-name").allTextContents(), h: await page.locator("#rx-ovm h3").textContent({ timeout: 1000 }).catch(() => ""),
+    songs: await page.locator("#rx-songs article").evaluateAll((all) => all.map((c) => c.querySelector("b").textContent + "|" + (c.querySelector("small.num")?.textContent ?? "") + "|" + c.querySelector("a").getAttribute("href"))) };
   check("creator row: lazy, other games by visits", before[0] === 0 && C.h === "More from Mock Studio" && C.games.join() === "Sequel,Spin-off", JSON.stringify({ before, C }));
   check("top songs: lazy, title, length, link", before[1] === 0 && C.songs[0] === "Song A|3:57|https://www.roblox.com/music/900" && C.songs.length === 2, JSON.stringify(C.songs));
 
@@ -132,8 +139,8 @@ try {
   check("badges tab: only the badge list shows", B.list === "block" && B.desc === "none", JSON.stringify(B));
   await page.click("#tab-about a");
   await page.waitForTimeout(300);
-  const B2 = await page.evaluate(() => ({ list: getComputedStyle(document.querySelector(".game-badges-list")).display, desc: getComputedStyle(document.querySelector(".rx-desc")).display, cls: document.querySelector(".tab-content").className }));
-  check("about tab: badges hidden there, the rest back", B2.list === "none" && B2.desc !== "none" && !/rx-btab\b/.test(B2.cls), JSON.stringify(B2));
+  const B2 = await page.evaluate(() => ({ list: getComputedStyle(document.querySelector(".game-badges-list")).display, desc: getComputedStyle(document.querySelector(".rx-desc")).display, btab: document.documentElement.hasAttribute("data-rx-btab") }));
+  check("about tab: badges hidden there, the rest back", B2.list === "none" && B2.desc !== "none" && !B2.btab, JSON.stringify(B2));
 
   // the minute timer: exactly one more games read after ~60 s, the sparkline grows
   const n0 = gamesCalls;
@@ -146,7 +153,7 @@ try {
   dark = true;
   page = await ctx.newPage(); await setup(page);
   await page.goto(GAME, { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("#rx-ov .rx-ov-like:not([hidden])", { timeout: 15000 });
+  await page.waitForSelector("#rx-ov-more", { timeout: 15000 });
   await page.waitForTimeout(600);
   await page.screenshot({ path: path.join(OUT, "gameoverview-dark.png"), clip: { x: 140, y: 0, width: 1000, height: 480 } });
   await page.close();
@@ -156,31 +163,34 @@ try {
   await setSettings({ "games.psConfirm": true });
   page = await ctx.newPage(); await setup(page);
   await page.goto(GAME + "?privateServerLinkCode=abc123", { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("#rx-psc", { timeout: 10000 }).catch(() => {});
-  let P = await page.evaluate(() => ({ modal: !!document.getElementById("rx-psc"), url: location.href }));
+  // the kit's confirm: a <dialog>, buttons by name; Join wakes up half a second after it opens (Playwright waits for that)
+  const box = page.locator("dialog"), press = (name) => box.getByRole("button", { name, exact: true }).click();
+  await box.waitFor({ timeout: 10000 }).catch(() => {});
+  const modal = async () => (await box.count()) > 0;
+  let P = { modal: await modal(), url: page.url() };
   check("invite link: code taken out of the address, confirm shown", P.modal && !P.url.includes("privateServerLinkCode"), JSON.stringify(P));
-  await page.click("#rx-psc .rx-psc-no");
-  await page.waitForTimeout(500);
-  P = await page.evaluate(() => ({ modal: !!document.getElementById("rx-psc-bg"), url: location.href }));
+  await press("Cancel");
+  await box.waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+  P = { modal: await modal(), url: page.url() };
   check("Cancel: stays on the game page without the code", !P.modal && !P.url.includes("privateServerLinkCode"), JSON.stringify(P));
   // Join with a ticket: Roblox's own launch with the link code, the page stays
   const psAuth = await mockLaunch(page, { handshake: false });
   await page.addInitScript(captureLaunches());
   await page.goto(GAME + "?privateServerLinkCode=abc123", { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("#rx-psc", { timeout: 10000 });
+  await box.waitFor({ timeout: 10000 });
   check("invite link: nothing launched or asked before Join", psAuth.tickets.length === 0 && (await page.evaluate(() => window.__launch.length)) === 0);
-  await page.click("#rx-psc .rx-psc-go");
+  await press("Join");
   await page.waitForFunction(() => window.__launch.length > 0, null, { timeout: 6000 }).catch(() => {});
   await page.waitForTimeout(700); // the confirm's close animation
-  P = await page.evaluate(() => ({ modal: !!document.getElementById("rx-psc"), url: location.href, L: window.__launch }));
+  P = { modal: await modal(), ...await page.evaluate(() => ({ url: location.href, L: window.__launch })) };
   check("Join: one roblox-player: launch (RequestPrivateGame, place 1818, linkCode abc123), confirm closed, page stays", P.L.length === 1 && isLaunch(P.L[0], { request: "RequestPrivateGame", placeId: "1818", linkCode: "abc123" }) && !P.modal && P.url === GAME, JSON.stringify(P).replace(TICKET, "<ticket>"));
   // Join with no ticket (signed out): the link is opened again for Roblox's own page launch
   psAuth.fail = true;
   await page.goto(GAME + "?privateServerLinkCode=abc123", { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("#rx-psc", { timeout: 10000 });
-  await Promise.all([page.waitForNavigation({ timeout: 10000 }), page.click("#rx-psc .rx-psc-go")]);
+  await box.waitFor({ timeout: 10000 });
+  await Promise.all([page.waitForNavigation({ timeout: 10000 }), press("Join")]);
   await page.waitForTimeout(1500);
-  P = await page.evaluate(() => ({ modal: !!document.getElementById("rx-psc"), url: location.href, L: window.__launch }));
+  P = { modal: await modal(), ...await page.evaluate(() => ({ url: location.href, L: window.__launch })) };
   check("Join without a ticket: reopens the link with the code kept for Roblox, no second confirm, no roblox:// link", !P.modal && P.url.endsWith("privateServerLinkCode=abc123") && P.L.length === 0, JSON.stringify(P));
   await page.close();
 
@@ -188,7 +198,7 @@ try {
   page = await ctx.newPage(); await setup(page);
   await page.goto(GAME + "?privateServerLinkCode=zz9", { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(2500);
-  P = await page.evaluate(() => ({ modal: !!document.getElementById("rx-psc"), url: location.href }));
+  P = { modal: await page.locator("dialog").count() > 0, url: page.url() };
   check("setting off: address restored, no confirm", !P.modal && P.url.endsWith("privateServerLinkCode=zz9"), JSON.stringify(P));
   await page.close();
   check("no public server list request on load (3 per minute limit)", !leaks.some((u) => /servers\/(Public|0)/.test(u)), JSON.stringify([...new Set(leaks)].slice(0, 8)));

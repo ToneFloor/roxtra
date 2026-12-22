@@ -1,0 +1,76 @@
+// Members: by role, search, last online, CSV. The bulk part is another file, loaded only when its setting is on.
+import { h } from "../../core";
+import { dateTime } from "../../core/format";
+import { button } from "../../ui";
+import { select } from "../../ui/float.shared";
+import { emptyState, swap } from "../../ui/flow.shared";
+import { checkbox, searchField } from "../../ui/forms.shared";
+import { table } from "../../ui/list.shared";
+import { lastOnline, readPage, roles as readRoles, sorry, usersUrl } from "./api";
+import type { Tools } from "./config-tabs";
+import { day, download, full, known } from "./format";
+import { filterMembers, membersCsv, mergeMembers, parseMembers, type Member, type Role } from "./members";
+import { pager } from "./pager";
+import { person } from "./picture";
+
+const ALL = 100, ASK = 200; // pages of 100 for "Load all"; members asked at once about when they were last online
+type Row = { readonly m: Member; readonly seen: string | undefined; readonly picked: boolean };
+
+/** Drawn again when the bulk setting changes. The old view ends, and a run in it too. */
+export async function members(c: Tools): Promise<HTMLElement> {
+  let life = new AbortController();
+  const make = () => { life.abort(); const mine = life = new AbortController(); c.life.signal.addEventListener("abort", () => mine.abort(), { signal: mine.signal }); return view({ ...c, life: mine }); };
+  const box = h("div", null, await make());
+  if (c.my?.changeRank || c.my?.remove) c.page.watch(["groups.configBulk"], () => {
+    if (c.life.signal.aborted) return;
+    const next = make(), mine = life;
+    next.catch(() => emptyState({ title: "Could not load the members", text: "Reload the page and try again." })).then((el) => { if (!mine.signal.aborted) void swap(box, el); });
+  });
+  return box;
+}
+
+async function view(c: Tools): Promise<HTMLElement> {
+  const roles: Role[] = await readRoles(c.life, c.gid).catch(() => []); // without them the list still works, only the filter is empty
+  const seen = new Map<number, string>(), picked = new Set<number>(), drawn = new Map<number, Row>();
+  let roleId = 0, q = "", note = "", asking = false;
+  const list = pager<Member>(c.life, { gap: 250, draw: () => draw(), add: mergeMembers, read: (raw) => parseMembers(raw, roles.find((r) => r.id === roleId)) });
+  const visible = () => filterMembers(list.all, { q, roleId });
+  const go = () => { note = ""; picked.clear(); const id = roleId; void list.restart((life, cursor) => readPage(life, usersUrl(c.gid, id), cursor, { private: true })); };
+
+  const rights = c.page.get("groups.configBulk") && c.my && (c.my.changeRank || c.my.remove) ? c.my : null;
+  const bulk = rights && (await import("./config-bulk")).bulkBar(c, rights, roles, { picked, all: () => list.all, shown: visible, draw: () => draw(), edit: (f) => list.edit(f) });
+  const may = (m: Member) => !!rights && !!bulk?.on() && m.userId !== c.me && m.rank < rights.rank;
+
+  const rolePick = select({ label: "Role", value: "0", choices: [{ value: "0", label: "All roles (newest first)" }, ...roles.filter((r) => r.rank > 0).map((r) => ({ value: String(r.id), label: r.name, hint: known(r.members, full) }))], onChange: (v) => { roleId = Number(v); go(); } });
+  const find = searchField({ label: "Search members", placeholder: "Name, username or ID", onSearch: (v) => { q = v; draw(); } });
+  const more = button({ label: "Load more", onPress: () => { void list.load(1); } }), every = button({ label: `Load all (up to ${full(ALL * 100)})`, onPress: () => { void list.load(ALL); } });
+  const stop = button({ label: "Stop", onPress: () => list.stop() });
+  const online = button({ label: "Last online", onPress: async () => {
+    asking = true; draw();
+    try { const got = await lastOnline(c.life, visible().slice(0, ASK).map((m) => m.userId).filter((x) => !seen.has(x))); for (const [k, v] of got) seen.set(k, v); note = seen.size ? "" : "Roblox did not share last-online times."; } catch (e) { note = sorry(e, "last-online times"); }
+    asking = false; draw();
+  } });
+  online.el.title = `When the first ${ASK} members shown were last online`;
+  const save = button({ label: "Download CSV", onPress: () => download(`roxtra-members-${c.gid}-${day(Date.now())}.csv`, membersCsv(visible(), seen)) });
+  const say = h("p", { class: "small muted say", role: "status" }), scroller = h("div", { class: "scroll" });
+  /** The same object while nothing about it changed, so the table leaves the drawn row alone. */
+  const row = (m: Member): Row => { const old = drawn.get(m.userId), now = { m, seen: seen.get(m.userId), picked: picked.has(m.userId) }; if (old && old.m === m && old.seen === now.seen && old.picked === now.picked) return old; drawn.set(m.userId, now); return now; };
+  const grid = table<Row>({ label: "Members", items: [], key: (r) => String(r.m.userId), rowHeight: 52, scroller, signal: c.life.signal, columns: [
+    ...(bulk ? [{ label: "", width: "52px", cell: (r: Row) => checkbox({ label: `Select ${r.m.username}`, hideLabel: true, checked: r.picked, disabled: !may(r.m), onChange: (on) => { if (on) picked.add(r.m.userId); else picked.delete(r.m.userId); bulk.draw(); } }).el }] : []),
+    { label: "Member", width: "2fr", cell: (r) => person(c.life, r.m) }, { label: "Role", width: "1.2fr", cell: (r) => r.m.role }, { label: "Rank", width: "72px", num: true, cell: (r) => String(r.m.rank) },
+    { label: "Last online", width: "180px", cell: (r) => dateTime(r.seen) }, { label: "User ID", width: "120px", num: true, cell: (r) => String(r.m.userId) }] });
+  scroller.append(grid.el);
+  let may0 = "";
+  function draw(): void {
+    const v = visible(), now = `${bulk?.on()}`;
+    if (now !== may0) { may0 = now; drawn.clear(); } // every tick box changes
+    grid.items(v.map(row));
+    say.textContent = list.error ? sorry(list.error, "the members") : list.busy ? `Loading… ${full(list.all.length)} members` : `${full(v.length)} shown of ${full(list.all.length)} loaded.${list.more ? "" : " That is every member in this view."} Roblox does not tell when someone joined.${note && ` ${note}`}`;
+    const busy = list.busy || !!bulk?.running();
+    more.set({ disabled: busy || !list.more }); every.set({ disabled: busy || !list.more }); stop.el.hidden = !list.busy; rolePick.set({ disabled: !!bulk?.running() });
+    save.set({ disabled: !v.length }); online.set({ disabled: busy || !v.length, busy: asking });
+    bulk?.draw();
+  }
+  go();
+  return h("div", null, h("div", { class: "bar" }, rolePick.el, h("div", { class: "grow" }, find.el), more.el, every.el, stop.el, online.el, save.el), bulk?.el, say, scroller);
+}
