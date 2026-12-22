@@ -13,15 +13,22 @@ const { isOnByDefault } = await evaluate(`
     return d[on.id] !== on.not;
   }`);
 
-export function pageCosts({ out, parts, features, early, pages, settings, needs }) {
-  const defaults = Object.fromEntries(settings.map((s) => [s.id, s.default])), size = (f) => out.has(f) ? Buffer.byteLength(out.get(f)) : 0;
-  const selfStart = (f) => typeof f.when === "string" || "appears" in f.when;
+/** The features that start by themselves on `page` with default settings, those of every page too. `page` "all": only those. `when` "near": the ones that wait for the screen. */
+export function selfStarters(features, settings, page, when = "alone") {
+  const defaults = Object.fromEntries(settings.map((s) => [s.id, s.default]));
+  return features.filter((f) => (f.pages === "*" || f.pages.includes(page)) && (when === "near" ? typeof f.when === "object" && "near" in f.when : typeof f.when === "string" || "appears" in f.when) && isOnByDefault(f.on, defaults));
+}
+
+export function pageCosts({ out, parts, features, early, pages, settings, needs, packs }) {
+  const size = (f) => out.has(f) ? Buffer.byteLength(out.get(f)) : 0;
   const costs = {};
   for (const page of [...pages, "other"]) {
     const here = (f) => f.pages === "*" || f.pages.includes(page);
-    const run = features.filter((f) => here(f) && selfStart(f) && isOnByDefault(f.on, defaults));
+    const run = selfStarters(features, settings, page), inPacks = [...packs.all.files, ...(packs[page]?.files ?? [])];
     const files = new Set(run.flatMap((f) => [f.name, ...needs(f.name)]));
-    const list = [["core.js", size("content/core.js")], ["theme.css", size("content/theme.css")], [`feature list`, size(`f/page-${page}.js`)], ...early.filter(here).map((e) => [e.name + " (early)", e.bytes]), ...[...files].map((n) => [n, parts.get(n).bytes])];
+    const list = [["core.js", size("content/core.js")], ["theme.css", size("content/theme.css")], ["feature list", size("f/page-all.js") + size(`f/page-${page}.js`)], ...early.filter(here).map((e) => [e.name + " (early)", e.bytes]), ...[...files].map((n) => [n, parts.get(n).bytes])];
+    const loose = inPacks.reduce((n, f) => n + (parts.get(f)?.bytes ?? size(`f/${f}.js`)), 0);
+    list.push(["packing", size("f/pack-all.js") + size(`f/pack-${page}.js`) - loose]); // what the packs weigh more than their files
     costs[page] = { bytes: list.reduce((n, [, b]) => n + b, 0), files: list.filter(([, b]) => b) };
   }
   return costs;

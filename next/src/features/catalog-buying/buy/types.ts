@@ -36,7 +36,8 @@ export type PayResult = Outcome | { kind: "open"; payment: Payment; message: str
 export type Order = {
   /** The account that saw the confirm. */
   readonly viewer: number;
-  /** "buy" (target "Asset:1", "Bundle:2"), "buy_resale" (target: collectible id), "ps_renew" (server id), "ps_create" ("<universe>:<name>"). */
+  /** "buy" (target "Asset:1", "Bundle:2"), "buy_resale" (target: collectible id), "ps_renew" (server id), "ps_create" ("<universe>:<name>"),
+   *  "transfer" (Robux to a person; target always "robux", so one unclear transfer blocks every other). */
   readonly kind: PageKind; readonly target: string;
   readonly name: string; readonly price: number;
   /** Date.now() from right BEFORE your last read of the price and state (not after it, not when the page opened). The same thing paid for since
@@ -48,7 +49,7 @@ export type Order = {
   /** Default: the marketplace's answers. "status": the HTTP status says it all (private servers). */
   answer?: "status" | ((status: number, body: unknown) => Outcome);
 };
-export type PageKind = "buy" | "buy_resale" | "ps_renew" | "ps_create";
+export type PageKind = "buy" | "buy_resale" | "ps_renew" | "ps_create" | "transfer";
 
 export type Checked =
   | { ok: true; order: Order; offer: Offer; listing: Listing | null; balance: number }
@@ -72,6 +73,8 @@ export interface Gate {
   recheck(viewer: number, payment: Payment): Promise<"bought" | "no" | "unreadable">;
   /** Your own read proved that it went through (a renewed server, a new private server). */
   proven(viewer: number, payment: Payment): Promise<void>;
+  /** Your own read proved that it never happened. A request that is still on its way keeps it open. */
+  disproven(viewer: number, payment: Payment): Promise<void>;
 }
 
 // ── the worker's side ──

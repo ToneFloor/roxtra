@@ -3,7 +3,8 @@
 // GPL grant. Nothing here sends anything to Roblox.
 import { h, type Ctx, type Feature, type Start } from "../../../core";
 import { enter, pageCss } from "../../../ui";
-import { appOf, chipPlace, MARK, openedTrade, rowsIn, rowText, tabsIn, under, type ListRow, type PageSide } from "./page";
+import { sameTrades, type Both } from "./opened.shared";
+import { appOf, chipPlace, MARK, openedTrade, ROW, rowsIn, rowText, tabsIn, under, type ListRow, type PageSide } from "./page.shared";
 import {
   chipLabel, detail, isAbort, isKnown, itemInfo, itemLink, itemTitle, listing, matchRows, more, myId, onTrades, outcome, partnerNames, price, result, robux, short, sidesOf, sideSum, signed, tabOfStatus, values, verdict, waitAfter, who,
   type ItemInfo, type Outcome, type Side, type Trade, type TradeDetail, type TradeList,
@@ -21,7 +22,6 @@ const CSS = `
 .rx-tn-chip{flex:none;align-self:center;box-sizing:border-box;min-width:56px;margin-left:auto;padding:0 7px;border-radius:var(--rx-r1);background:var(--rx-surface-3);color:var(--rx-text);font:700 11px/18px var(--rx-font)!important;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
 .rx-tn-chip.rx-tn-inl{display:inline-block;margin-left:6px;vertical-align:middle}
 .rx-tn-chip[data-verdict=win]{background:var(--rx-pos-soft);color:var(--rx-pos)}.rx-tn-chip[data-verdict=loss]{background:var(--rx-neg-soft);color:var(--rx-neg)}`;
-type Both<T> = { give: T; get: T };
 const SIDES = ["give", "get"] as const;
 
 export const start: Start = async (ctx) => {
@@ -44,7 +44,7 @@ export const start: Start = async (ctx) => {
     void price(ctx, ids);
     // never the last trade's result, and never RAP in the place of a value that didn't come
     if (values.state !== "ok" || !ids.every(isKnown)) return host.remove();
-    const match = sameItems(o), known = match?.shown ? sidesOf(match.shown, myId()) : null, level = ctx.get("trades.level");
+    const same = sameTrades(o), match = same.length === 1 ? same[0]! : null, known = match?.shown ? sidesOf(match.shown, myId()) : null, level = ctx.get("trades.level");
     const sums = {} as Both<Side>, infos = {} as Both<ItemInfo[]>;
     for (const side of SIDES) {
       const { cards, box, robux: amount, total } = o[side], assets = known?.[side === "give" ? "mine" : "theirs"].userAssets ?? [];
@@ -65,18 +65,6 @@ export const start: Start = async (ctx) => {
     if (!(spot.where === "last" ? host.parentElement === spot.at : host.previousElementSibling === spot.at)) { if (spot.where === "last") spot.at.append(host); else spot.at.after(host); }
     result.draw?.(host);
   }
-  /** The trade that has exactly these items. Two that do: only good when their Robux are the same too. */
-  function sameItems(o: Both<PageSide>): Trade | null {
-    const key = (ids: number[]) => ids.sort((a, b) => a - b).join(), give = key(o.give.cards.map((c) => c.id)), get = key(o.get.cards.map((c) => c.id));
-    if (!give && !get) return null;
-    const hits = (["Inbound", "Outbound", "Completed", "Inactive"] as const).flatMap((l) => listing(l).rows).filter((t) => {
-      const s = t.shown && sidesOf(t.shown, myId());
-      return s && key(s.mine.userAssets.map((a) => a.assetId)) === give && key(s.theirs.userAssets.map((a) => a.assetId)) === get
-        && (o.give.robux === null || o.give.robux === s.mine.robux) && (o.get.robux === null || o.get.robux === s.theirs.robux);
-    });
-    return hits.length === 1 ? hits[0]! : null;
-  }
-
   /** Which list Roblox shows is in its tabs, else in the rows' own words, else it is the one whose names fit. */
   async function paintList(app: Element, open: TradeList | null): Promise<void> {
     const order: TradeList[] = open ? [open] : listed ? [listed] : ["Completed", "Inbound", "Outbound", "Inactive"];
@@ -93,11 +81,11 @@ export const start: Start = async (ctx) => {
       }
       listed = open ? null : type;
       const now = new Set(rows.map((r) => r.el));
-      for (const el of shown.keys()) if (!now.has(el as HTMLElement)) { shown.delete(el); queue.forget(el); }
+      for (const el of shown.keys()) if (!now.has(el as HTMLElement)) { shown.delete(el); el.removeAttribute(ROW); queue.forget(el); }
       rows.forEach((row, i) => {
         const trade = l.rows.find((t) => t.id === found.get(i));
-        if (!trade) { shown.delete(row.el); row.el.querySelector(`[${MARK}=chip]`)?.remove(); return; }
-        if (shown.get(row.el)?.trade !== trade) { shown.set(row.el, { trade, row }); queue.want(row.el, trade); }
+        if (!trade) { shown.delete(row.el); row.el.removeAttribute(ROW); row.el.querySelector(`[${MARK}=chip]`)?.remove(); return; }
+        if (shown.get(row.el)?.trade !== trade) { shown.set(row.el, { trade, row }); row.el.setAttribute(ROW, String(trade.id)); queue.want(row.el, trade); }
       });
       paintChips();
       // Roblox shows more rows than we read: get the next page, at most 4 for a page nobody scrolls
@@ -112,7 +100,7 @@ export const start: Start = async (ctx) => {
       const label = chipLabel({ verdict: s.verdict, pct: s.diffPct, diff: s.diff });
       if (old?.dataset.trade === String(trade.id) && old.textContent === label) continue;
       const place = chipPlace(row), chip = h("span", { class: `rx-tn-chip${place.end ? "" : " rx-tn-inl"}`, [MARK]: "chip", "data-verdict": s.verdict, "data-trade": trade.id,
-        title: `${s.verdict === "unknown" ? "Some items have no price" : signed(s.diff, s.diffPct)} on ${s.basis === "value" ? "Rolimons Value" : "RAP"}` }, label);
+        title: ctx.get("trades.preview") ? null : `${s.verdict === "unknown" ? "Some items have no price" : signed(s.diff, s.diffPct)} on ${s.basis === "value" ? "Rolimons Value" : "RAP"}` }, label);
       if (old) old.replaceWith(chip); else { place.el.append(chip); void enter(chip, { from: "fade" }); }
     }
   }
@@ -121,7 +109,7 @@ export const start: Start = async (ctx) => {
   ctx.on(document, "click", () => { plan(); ctx.after(500, plan); }, { capture: true, passive: true });
   ctx.watch(["trades.level", "trades.fairBand", "trades.valueBasis", "trades.showSerials", "trades.robuxAfterTax"], plan);
   onTrades(ctx, plan);
-  ctx.undo(() => { for (const el of document.querySelectorAll(`[${MARK}]`)) el.remove(); });
+  ctx.undo(() => { for (const el of document.querySelectorAll(`[${MARK}]`)) el.remove(); for (const el of shown.keys()) el.removeAttribute(ROW); });
   plan();
 };
 
