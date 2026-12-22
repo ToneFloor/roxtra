@@ -10,7 +10,7 @@ import { bad, type Failure, fail, isFail, isObj, type Obj, ok, type Result, robu
  *  `product` (Roblox's sale ids) the same thing is also found when it was bought by another address.
  *  `since`: Date.now() from right before the first read of price, ownership or state in this call. The same thing paid for after that stops this one.
  *  `check`: what the chat must look at before force:true. `noForce`: this tool has no force argument; `check` is the whole way out. */
-export type Spend = { uid: number; kind: string; target: string; check: string; since: number; noForce?: boolean; quote?: unknown; ids?: Obj };
+export type Spend = { uid: number; kind: string; target: string; check: string; since: number; noForce?: boolean; quote?: unknown; ids?: Obj; /** A community may pay for it: a guest needs a switch for that. */ community?: boolean };
 /** For what belongs to the target whoever asks: a community's money, an item's copies. One record for all its managers. An open one that an older
  *  version kept under one person is found too, and goes on under that person. */
 export async function shared(s: Omit<Spend, "uid">): Promise<Spend> {
@@ -61,7 +61,7 @@ async function pending(id: string): Promise<void> {
 export async function spend(s: Spend, p: Obj, post: (token: string) => Promise<Answer>, verdict: (r: Answer) => Verdict = byStatus): Promise<{ ok: true; r: Answer; jobId: string; pending: boolean } | Failure> {
   const attempt = crypto.randomUUID(); // the answer belongs to this try: a late refusal must not close a payment that was sent again meanwhile
   const got = await host().ledger.reserve({ uid: s.uid, kind: s.kind, target: s.target, quote: s.quote, ids: s.ids,
-    since: s.since + 0.5 }, { again: p.force === true, id: attempt }).catch((e: unknown) => { if (isFail(e)) return fail(e.code ?? "error", e.error); throw e; }); // a guest's limit // half a millisecond: what ended in the very moment our read began is in that read
+    since: s.since + 0.5 }, { again: p.force === true, id: attempt, community: s.community }).catch((e: unknown) => { if (isFail(e)) return fail(e.code ?? "error", e.error); throw e; }); // a guest's limit // half a millisecond: what ended in the very moment our read began is in that read
   if ("error" in got) return got;
   if (!got.ok && got.open.state === "done") return fail("paid_meanwhile", "The same thing was paid for while this call was reading the price. Nothing was sent now. Call again only if you want another one on top.", { jobId: got.open.id });
   if (!got.ok) return unresolved(s, got.open.id);

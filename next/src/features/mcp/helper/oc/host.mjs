@@ -6,6 +6,7 @@ import net from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { Bad, parseSnapshot } from "../agent.mjs";
+import { guestNames } from "./guests-file.mjs";
 import { HOST_FILE, connect, disconnect, inLink, isObj, link, linkExists, load, onlyKeys, quietRm, readBridge, replaceFile, status } from "./state.mjs";
 
 const MAX_FRAME = 2 * 1024 * 1024, MAX_LINE = 1024 * 1024; // Chrome takes at most 1 MB per message to the extension
@@ -106,9 +107,11 @@ async function closeBridge(forget) {
 }
 
 // ── the browser's requests ──
+/** The people this account is shared with: they can use it whenever the browser is connected. */
+const shared = () => { const guests = guestNames(); return guests.length ? { guests } : {}; };
 /** Each gives the answer, or throws the text of the refusal. @type {Record<string, (m: any) => object | Promise<object>>} */
 const OPS = {
-  status: () => status(),
+  status: () => ({ ...status(), ...shared() }),
   ping: () => ({ ok: true, pong: true }),
   connect() { try { return status(connect()); } catch { throw "could not connect"; } },
   async hello() {
@@ -116,7 +119,7 @@ const OPS = {
       const st = connect();
       if (bridge && bridge.link !== st.link) await closeBridge(false);
       if (!bridge) await openBridge(st.link);
-      return { ...status(), live: true };
+      return { ...status(), ...shared(), live: true };
     } catch { throw "could not connect"; }
   },
   async disconnect() {
@@ -125,7 +128,7 @@ const OPS = {
       throw "could not disconnect";
     }
     await closeBridge(false);
-    return status(null);
+    return { ...status(null), ...shared() };
   },
   share({ snapshot }) {
     const l = link(); if (!l) throw "not connected";

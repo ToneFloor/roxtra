@@ -14,7 +14,7 @@ const NOTE = "A snapshot the user shared at takenAt, not live. Only these 2 role
 export const out = (/** @type {any} */ o, isError = false) => ({ content: [{ type: "text", text: JSON.stringify(o) }], structuredContent: o, ...(isError ? { isError: true } : {}) });
 export const no = (/** @type {string} */ error, code = "bad_params") => out({ ok: false, code, error }, true);
 /** A failure from the browser or a key tool, in one shape. @param {any} r */
-export const failed = (r, or = "failed") => out({ ok: false, error: typeof r?.error === "string" ? r.error : or, code: typeof r?.code === "string" ? r.code : "error", ...(r?.details !== undefined ? { details: r.details } : {}) }, true);
+export const failed = (r, or = "failed") => out({ ok: false, error: typeof r?.error === "string" ? r.error : or, code: typeof r?.code === "string" ? r.code : "error", ...(r?.details !== undefined ? label("", { details: r.details }) : {}) }, true);
 export const asObject = (/** @type {unknown} */ v) => isObj(v) ? v : v === undefined ? { ok: true } : { data: v };
 
 /** Tools without a browser op. @type {Record<string, (args: any) => object | Promise<object>>} */
@@ -87,7 +87,7 @@ export async function callTool(name, given) {
   if (def.op === "batch" && data?.summary?.failed > 0) return out(label(name, data), true);
   if (keep !== undefined) {
     try { await saveKey(keep, args, data); } catch (e) { // the key exists by now: hand it over, so nobody makes a second one
-      return out({ ...(data === undefined ? {} : asObject(data)), savedTo: null, saveError: /** @type {Error} */ (e).message === "bad keys file" ? "bad keys file" : "could not save API key record" });
+      return out({ ...label(name, data === undefined ? {} : asObject(data)), savedTo: null, saveError: /** @type {Error} */ (e).message === "bad keys file" ? "bad keys file" : "could not save API key record" });
     }
     const info = data?.cloudAuthInfo ?? data;
     return out({ apiKeyId: info?.id ?? info?.apiKeyId, savedTo: keep, savedCount: 1 });

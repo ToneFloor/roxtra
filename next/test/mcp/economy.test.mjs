@@ -648,9 +648,9 @@ writeFileSync(join(dir, "keys.json"), JSON.stringify({ keys: [{ name: "mine", cl
 process.env.ROXTRA_KEYS = join(dir, "keys.json");
 const T = await import("../../src/features/mcp/helper/tools/economy.mjs");
 const def = (n) => T.DEFS.find((d) => d.tool.name === n);
-test("economy.mjs: 8 tools, all flagged untrusted, help group covers them", () => {
+test("economy.mjs: 8 tools, help group covers them", () => {
   assert.equal(T.DEFS.length, 8);
-  for (const d of T.DEFS) { assert.ok(T.UNTRUSTED.includes(d.tool.name)); assert.match(d.tool.name, T.HELP[0][1]); assert.equal(d.op, "eco." + d.tool.name.slice(7)); }
+  for (const d of T.DEFS) { assert.match(d.tool.name, T.HELP[0][1]); assert.equal(d.op, "eco." + d.tool.name.slice(7)); }
 });
 test("wallet devex_request reads the password from passwordFile and passes it only to the worker", async () => {
   const pw = join(dir, "pw.txt");

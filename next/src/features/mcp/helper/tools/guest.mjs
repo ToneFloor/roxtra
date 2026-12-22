@@ -5,23 +5,33 @@
 /** What the owner can turn on by name. Off for a new guest. @type {Record<string, string>} */
 export const SWITCHES = {
   trades: "send, answer, accept and cancel trades (this can give away limiteds, and the Robux limit does not count those; never Robux)",
-  payouts: "send out a community's Robux: payouts to people, and payments from its funds (each one counts for the Robux limit)",
-  selling: "make and sell items, passes and products, change prices, resell limiteds (Roblox's fees count for the Robux limit)",
-  deleting: "delete things for good: items, badges, outfits, events, posts, empty roles, friends",
-  kicking: "kick and ban members of communities",
+  payouts: "send out a community's Robux: payouts to people, and payments from its funds (each one counts for the Robux limit); see the DevEx numbers",
+  selling: "make and sell items, passes and products, change prices, resell limiteds (Roblox's fees count for the Robux limit); sort creations into folders, edit public looks, see the seller ledger",
+  deleting: "delete things for good: items, badges, outfits, events, posts, empty roles, friends; block people (that ends a friendship too)",
+  kicking: "kick and ban members of communities, and turn away people who ask to join",
   roles: "change roles, who has them, who can edit your games, and a community's settings (this can hand somebody a role that spends its Robux)",
   joining: "join communities",
-  games: "change your games: settings, places, badges, texts, live configs, servers",
-  messages: "read private chats, and write as the account: chats, shouts, announcements, profile text",
+  games: "change your games: settings, places, badges, texts, live configs, servers; make and change private servers, their links and who may join",
+  messages: "read private chats, and act in public as the account: chats, shouts, announcements, profile, favourites, votes",
 };
 
-/** Op -> the switches it needs, "" for none, "a+b" for both. With actions: switches -> actions.
+/** What a guest can change without any switch, in the words the owner reads before the yes -> the calls. The only place where such a call is opened. */
+export const OPEN = {
+  "send, accept and decline friend requests, follow people, give friends nicknames": { "social.friends": "send_request accept decline follow unfollow alias_set" },
+  "change the avatar and the saved outfits": { "social.avatar": "wear remove body_colors scales rig emotes thumbnail_camera redraw", "social.outfits": "create update wear pin unpin" },
+  "accept people into communities": { "group.acceptJoin": "" },
+  "follow and unfollow games": { "eco.favorites": "follow_game unfollow_game" },
+  "take free items, and buy for as much as the daily Robux limit allows": { "eco.buy": "buy buy_resale" },
+};
+
+/** Op -> the switches it needs, "" for none, "a+b" for both. With actions: switches -> actions. Under "" stand only calls that change nothing:
+ *  the others come from OPEN.
  *  Left out on purpose, so never possible: saved accounts, API keys and all that runs with one, raw requests, files on this computer, DevEx (it needs
  *  the password), ownership changes, privacy and login settings, starting Roblox here, and what goes on after the guest is gone: ads, webhooks, recurring payouts,
  *  renewals of private servers.
  *  @type {Record<string, string | Record<string, string>>} */
 export const GUEST = {
-  "group.info": "", "group.members": "", "group.acceptJoin": "", "group.join": "joining", "group.exile": "kicking",
+  "group.info": "", "group.members": "", "group.join": "joining", "group.exile": "kicking",
   "group.createRole": "roles", "group.updateRole": "roles", "group.setRolePermissions": "roles", "group.setMemberRole": "roles",
   batch: "", // each step is checked by itself
   "universes.list": "", "universes.fromPlace": "", "users.byNames": "", "users.get": "", "users.groups": "", "users.groupSearch": "",
@@ -30,11 +40,11 @@ export const GUEST = {
 
   "create.upload": { "": "preflight status" },
   "create.listing": { "": "quote get restock_quote", selling: "publish update unschedule rename restock bulk_update", "selling+deleting": "delist_permanently" },
-  "create.creations": { "": "list details folders folder_items folder_create folder_rename folder_add folder_remove bundle_quote bundle_status violations appeal_eligibility appeal_status",
-    selling: "bundle_create", messages: "appeal_item appeal_metadata", deleting: "folder_delete" },
+  "create.creations": { "": "list details folders folder_items bundle_quote bundle_status violations appeal_eligibility appeal_status",
+    selling: "bundle_create folder_create folder_rename folder_add folder_remove", messages: "appeal_item appeal_metadata", deleting: "folder_delete" },
   "create.badge": { "": "quota", games: "create update reorder", deleting: "delete_owned" },
   "create.cloud_assets": { "": "dependencies deep_copy_status audio_metadata share_get package_notes packages", games: "deep_copy set_package_note", roles: "share_grant share_revoke" },
-  "create.creator_store": { "": "search seller_ledger" },
+  "create.creator_store": { "": "search", selling: "seller_ledger" },
 
   "exp.experience": { "": "get eligibility playability start_place_get age_restriction geo_restriction templates",
     games: "update place_update activate deactivate start_place_set start_place_clear rating_submit age_restriction_set geo_restriction_set create add_place" },
@@ -54,26 +64,29 @@ export const GUEST = {
     games: "draft_update publish restore experiment_create experiment_schedule experiment_start experiment_complete" },
   "ops.analytics": { "": "insights scorecard alerts incidents dashboards play_sessions price_experiments product_volumes reviews creator_stats" },
 
-  "eco.wallet": { "": "balance transactions totals sales_by_item devex_info premium" },
+  "eco.wallet": { "": "balance transactions totals sales_by_item premium", payouts: "devex_info" },
   "eco.trades": { "": "list count get can_trade tradable_items values value_settings_get", trades: "send counter accept decline cancel value_settings_set" },
-  "eco.buy": { "": "search details resellers resale_data owners is_owned buy buy_resale" }, // buying stops at the Robux limit
-  "eco.inventory": { "": "list collectibles can_view resellable_copies collection_add collection_remove", selling: "sell unsell", deleting: "delete_item" },
-  "eco.private_servers": { "": "list_game list_mine get create update rotate_link access" },
+  "eco.buy": { "": "search details resellers resale_data owners is_owned" },
+  "eco.inventory": { "": "list collectibles can_view resellable_copies", messages: "collection_add collection_remove", selling: "sell unsell", deleting: "delete_item" },
+  "eco.private_servers": { "": "list_game list_mine get", games: "create update rotate_link access" },
   "eco.group_payouts": { "": "restriction eligibility recurring_get", payouts: "one_time" },
-  "eco.favorites": { "": "item_get item_add item_remove game_get game_favorite game_unfavorite vote_get vote follow_get follow_game unfollow_game" },
+  "eco.favorites": { "": "item_get game_get vote_get follow_get", messages: "item_add item_remove game_favorite game_unfavorite vote" },
 
-  "social.friends": { "": "list online requests request_count send_request accept decline status follow unfollow followers followings trusted block unblock blocked block_check alias_get alias_set", deleting: "unfriend" },
+  "social.friends": { "": "list online requests request_count status followers followings trusted blocked block_check alias_get", deleting: "unfriend block unblock" },
   "social.messages": { messages: "chats chat_unread chat_mark_read chat_messages chat_send inbox inbox_get inbox_mark notifications notifications_unread notifications_clear creator_notifications creator_notifications_read" },
   "social.play": { "": "presence" },
-  "social.avatar": { "": "get rules wear remove body_colors scales rig emotes thumbnail_camera redraw" },
-  "social.outfits": { "": "list get create update wear pin_get pin unpin looks look_update", deleting: "delete look_delete" },
-  "social.profile": { "": "display_name_check favorite_games username_history badge_dates theme_get theme_set locale_get locale_set promotion_channels",
-    messages: "display_name_set about_set promotion_channels_set" },
-  "social.group_settings": { "": "settings_get social_links notification_pref pending primary_set primary_clear", messages: "shout description social_link_add social_link_update",
+  "social.avatar": { "": "get rules" },
+  "social.outfits": { "": "list get pin_get looks", selling: "look_update", deleting: "delete look_delete" },
+  "social.profile": { "": "display_name_check favorite_games username_history badge_dates theme_get locale_get promotion_channels",
+    messages: "theme_set locale_set display_name_set about_set promotion_channels_set" },
+  "social.group_settings": { "": "settings_get social_links pending", messages: "notification_pref primary_set primary_clear shout description social_link_add social_link_update",
     "messages+deleting": "social_link_delete", roles: "settings_set", "roles+deleting": "delete_role" },
-  "social.group_moderation": { "": "bans keywords forums forum_posts forum_comments announcements relationships decline_join",
-    kicking: "ban unban", roles: "keyword_add keyword_update relationship_request relationship_accept relationship_decline relationship_remove", "roles+deleting": "keyword_delete", messages: "announcement_draft announcement_publish announcement_update", "messages+deleting": "announcement_delete" },
+  "social.group_moderation": { "": "bans keywords forums forum_posts forum_comments announcements relationships",
+    kicking: "ban unban decline_join", roles: "keyword_add keyword_update relationship_request relationship_accept relationship_decline relationship_remove", "roles+deleting": "keyword_delete", messages: "announcement_draft announcement_publish announcement_update", "messages+deleting": "announcement_delete" },
 };
+for (const calls of Object.values(OPEN)) for (const [op, actions] of Object.entries(calls)) {
+  const rule = GUEST[op]; if (!actions) GUEST[op] = ""; else if (typeof rule === "object") rule[""] = `${rule[""]} ${actions}`;
+}
 
 /** Arguments no guest may give, whatever the tool: files on this computer, saved keys and other accounts, the owner's 2-step codes, and sending a
  *  payment again whose end nobody knows. */

@@ -26,7 +26,7 @@ try {
     const port = globalThis.fakePort = { sent: [], opened: 0, refuse: "", ls: new Set(), say: (m) => { for (const f of port.ls) f(m); } };
     chrome.permissions.contains = async () => true;
     chrome.runtime.connectNative = () => { port.opened++; port.ls.clear(); return {
-      postMessage(m) { port.sent.push(m); if (m.reqId) setTimeout(() => port.say({ reqId: m.reqId, ok: m.op !== port.refuse, connected: true, live: true, hasReport: m.op === "share", takenAt: null }), 5); },
+      postMessage(m) { port.sent.push(m); if (m.reqId) setTimeout(() => port.say({ reqId: m.reqId, ok: m.op !== port.refuse, connected: true, live: true, hasReport: m.op === "share", takenAt: null, ...(port.guests ? { guests: port.guests } : {}) }), 5); },
       disconnect() {}, onMessage: { addListener: (f) => port.ls.add(f) }, onDisconnect: { addListener() {} },
     }; };
   });
@@ -79,6 +79,11 @@ try {
   await step("a guest's call is listed with who made it", ["the list in the open popup follows"], async () => {
     const r = await rpc("guest", { guest: { name: "partner", account: ME, robuxPerDay: 0, allow: [] }, op: "accounts.list", params: {} }); assert.equal(r.code, "forbidden");
     await p.locator("#mcp-log-list").getByText("by partner").waitFor();
+  });
+  await step("the window says who the account is shared with", ["connect"], async () => {
+    await b.worker.evaluate(() => { globalThis.fakePort.guests = ["partner"]; });
+    const q = await popup(); await reads(() => q.locator("#mcp-st").textContent(), /shared with partner: they can use it now/, "the popup says", 5000); await q.close();
+    await b.set({ "streamer.preset": "streaming" }); try { const z = await popup(); await reads(() => z.locator("#mcp-st").textContent(), /shared with somebody/, "the popup says", 5000); await z.close(); } finally { await b.set({ "streamer.preset": "off" }); await b.worker.evaluate(() => { delete globalThis.fakePort.guests; }); }
   });
   await step("share, connected", ["two roles picked", "connect"], async () => {
     await share("Shared Mod → Admin with MCP.");

@@ -39,6 +39,8 @@ const costs = (t: Target, c: ReturnType<typeof sale>, f: Fetch) => Promise.all([
   askObject(`${COL}/price-floor${qs({ ...cap(t), PublishingType: c.publishingType })}`, f),
   askObject(`${COL}/publishing-fees${qs({ TargetType: t.type, TargetID: t.id, Quantity: c.quantity, SaleLocation: c.saleLocationConfiguration.saleLocationType, ResaleRestriction: c.resaleRestriction, IsFree: c.isFree, PublishingType: c.publishingType })}`, f),
 ]);
+/** Who pays Roblox's fee is not said anywhere: only an item that is clearly a person's own is not paid by a community. */
+const community = (item: Obj): boolean => item.creatorType !== "User" && item.creatorType !== 1;
 const copies = (item: Obj): number | null => isObj(item.collectibleDetails) ? robux(item.collectibleDetails.totalQuantity) : null;
 const added = (p: Obj): number => posInt(p.quantity) ?? wrong("quantity (the number of copies to add) is required.");
 const restockCosts = (url: string, add: number, f: Fetch) => Promise.all([askObject(`${url}/restock-eligibility`, f), askObject(`${url}/restocking-fees?AdditionalQuantity=${add}`, f)]);
@@ -80,7 +82,7 @@ const publish: Action = async (p, f) => {
   };
   if (p.dryRun === true) return shown(req("POST", COL, { idempotencyToken: "<set when sent>", ...body }), { quote: { publishingFee: fee, priceFloor: floor.ok ? floor.data.priceFloorInRobux : null } });
   // 200 with 0 is published, 1 failed, 2 still busy. Anything else says nothing.
-  const x = await spend({ ...s, quote: fee, ids: { C: it.C, onSale: it.item.saleStatus === 0 } }, p, (idempotencyToken) => transmit(req("POST", COL, { idempotencyToken, ...body }), f, code), (r) => {
+  const x = await spend({ ...s, community: !!G || community(it.item), quote: fee, ids: { C: it.C, onSale: it.item.saleStatus === 0 } }, p, (idempotencyToken) => transmit(req("POST", COL, { idempotencyToken, ...body }), f, code), (r) => {
     const status = isObj(r.data) ? r.data.status : undefined;
     return !r.ok ? byStatus(r) : status === 0 ? "done" : status === 2 ? "pending" : status === 1 ? fail("publish_failed", "Roblox reported that publishing failed.", { result: r.data }) : "unknown";
   });
@@ -151,7 +153,7 @@ const restock: Action = async (p, f) => {
   if (total === null) return stop("bad_response", "Could not read the item's current total quantity. Nothing was spent.");
   const to = total + add, r = req("POST", `${url}/restock`, { newTotalQuantity: to, agreedRestockingFee: fee });
   if (p.dryRun === true) return shown(r, { quote: { restockingFee: fee, currentTotal: total } });
-  const x = await spend({ ...s, quote: fee, ids: { from: total, to } }, p, () => transmit(r, f, code));
+  const x = await spend({ ...s, community: community(item), quote: fee, ids: { from: total, to } }, p, () => transmit(r, f, code));
   if (!x.ok) return x;
   const now = await read(t, f).then((v) => copies(v.item), () => null);
   return { jobId: x.jobId, ...(now === to ? { newTotalQuantity: now, feePaid: fee } : { agreedTotal: to, agreedFee: fee, note: "Roblox accepted the restock, but the new total does not show yet. Check it with the get action." }), result: x.r.data };

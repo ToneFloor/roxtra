@@ -313,7 +313,7 @@ try {
   rt = await roundTrip(H, "roxtra_group_set_role_permissions", { groupId: 111, roleId: 5, permissions: perms }, { roleId: 5, permissions: perms });
   assert.equal(rt.rpc.op, "group.setRolePermissions");
   assert.deepEqual(rt.rpc.params, { groupId: 111, roleId: 5, permissions: perms });
-  assert.deepEqual(JSON.parse(rt.result.content[0].text), { roleId: 5, permissions: perms });
+  { const { untrustedContent, ...rest } = JSON.parse(rt.result.content[0].text); assert.ok(untrustedContent); assert.deepEqual(rest, { roleId: 5, permissions: perms }); }
 
   // New tools reach the worker as their op with the same arguments; exile is allowed in a batch; help reads the live mode.
   rt = await roundTrip(H, "roxtra_group_exile", { groupId: 7, userId: 15, dryRun: true }, { dryRun: true, changes: [] });

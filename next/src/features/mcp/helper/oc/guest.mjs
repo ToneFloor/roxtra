@@ -1,31 +1,19 @@
 // A guest's side of the helper: `mcp.mjs --guest <name>`, started by the server's SSH with a fixed command line (guests.mjs writes it). Who the guest
 // is comes from that line alone, what they may do from guests.json, read again for every call. Every call goes to the browser's worker, which checks
 // it all again: no tool ever runs in this process, so nothing here reads a file or a key for a guest.
-import { readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
-import { LIVE, TOOLS, label } from "../tools/all.mjs";
+// What they change and what they were refused goes into a file of its own first (record.mjs).
+import { randomUUID } from "node:crypto";
+import { LIVE, TOOLS, isRead, label } from "../tools/all.mjs";
 import { checkArgs } from "../tools/args.mjs";
-import { GUEST, NEVER_ARGS, SWITCHES, neededFor, whyNot } from "../tools/guest.mjs";
+import { GUEST, NEVER_ARGS, neededFor, whyNot } from "../tools/guest.mjs";
 import { help } from "../tools/help.mjs";
 import { callBridge } from "./bridge.mjs";
 import { asObject, failed, no, out } from "./call.mjs";
-import { HOME, isObj } from "./state.mjs";
+import { readGuests } from "./guests-file.mjs";
+import { begin, end, refusal } from "./record.mjs";
+import { isObj } from "./state.mjs";
 
-/** @typedef {{name: string, account: number, robuxPerDay: number, allow: string[]}} Guest */
-export const GUESTS_FILE = join(HOME, "guests.json");
-export const NAME = /^[a-z0-9][a-z0-9_-]{0,31}$/;
-const whole = (/** @type {unknown} */ v, /** @type {number} */ min) => typeof v === "number" && Number.isSafeInteger(v) && v >= min;
-/** @param {any} g @returns {g is Guest} */
-const isGuest = (g) => isObj(g) && typeof g.name === "string" && NAME.test(g.name) && whole(g.account, 1) && whole(g.robuxPerDay, 0) && Array.isArray(g.allow) && g.allow.every((k) => typeof k === "string" && Object.hasOwn(SWITCHES, k));
-/** Throws when the file is damaged, or when somebody else on this computer could have written it. @returns {Guest[]} */
-export function readGuests(file = GUESTS_FILE) {
-  let text; try { text = readFileSync(file, "utf8"); } catch (e) { if (/** @type {any} */ (e).code === "ENOENT") return []; throw e; }
-  if (process.platform !== "win32" && (statSync(file).mode & 0o022) !== 0) throw new Error(`${file} can be changed by other users of this computer. Run: chmod 600 ${file}`);
-  let list; try { list = JSON.parse(text).guests; } catch { list = null; }
-  if (!Array.isArray(list) || !list.every(isGuest) || new Set(list.map((g) => g.name)).size !== list.length) throw new Error(`${file} is damaged.`);
-  return list;
-}
-/** @param {string} name @returns {Guest | null} */
+/** @param {string} name @returns {import("./guests-file.mjs").Guest | null} */
 const find = (name) => { try { return readGuests().find((g) => g.name === name) ?? null; } catch { return null; } };
 
 /** As in the worker's calls.ts: only community steps can run in a batch. @param {any} s */
@@ -60,9 +48,13 @@ export function guestDesk(name) {
         return out(help(r.ok === true, /** @type {any} */ (toolsFor(g.allow)), ["You are a guest: the owner shares this one account with you. roxtra_status shows what is open to you, the Robux left today and your last calls."]));
       }
       const def = /** @type {any} */ (LIVE.get(tool)), why = def ? whyNot(g.allow, def.op, args, stepOp) : "A guest can never do this."; // the shared role report too
-      if (why) return no(why, "forbidden");
-      const problem = checkArgs(def, args); if (problem) return no(problem);
+      if (why) { refusal(name, tool, args, why); return no(why, "forbidden"); }
+      const problem = checkArgs(def, args); if (problem) { refusal(name, tool, args, "The arguments were wrong."); return no(problem); }
+      const id = randomUUID(), read = isRead(tool, args);
+      if (!read) try { begin(name, id, tool, args); } catch { return no("Nothing was done: the owner's record of your calls can't be written. When it filled up, it takes new calls again 7 days later. Ask the owner.", "record_full"); }
       const r = await callBridge("guest", { guest: g, op: def.op, params: args }), { data } = r;
+      if (read && r.code === "unknown_outcome") try { begin(name, id, tool, args); } catch { /* it changed nothing itself */ }
+      if (!read || r.code === "unknown_outcome") end(name, id, tool, r.ok !== true ? typeof r.code === "string" ? r.code : "error" : def.op === "batch" && data?.summary?.failed > 0 ? `ok, but ${data.summary.failed} steps failed` : "ok");
       if (r.ok !== true) return failed(r, "bridge error");
       return out(label(tool, asObject(data)), def.op === "batch" && data?.summary?.failed > 0);
     },

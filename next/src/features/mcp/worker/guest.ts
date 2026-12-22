@@ -28,6 +28,7 @@ const FREE = /^(?:bulk|trade(?:[_.]\w+)?)$/;
 export async function limited<T>(g: Guest, run: () => Promise<T>): Promise<T> {
   const h = host(), { ledger } = h;
   use({ ...h, ledger: { ...ledger, reserve: async (s, o) => {
+    if (o?.community && !g.allow.includes("payouts")) throw fail("forbidden", "This is not the account's own item, so a community may pay for it. The owner has not turned on: payouts. Nothing was spent.");
     const amount = FREE.test(s.kind) ? 0 : robux(isObj(s.quote) ? s.quote.cost : s.quote);
     if (amount === null) throw fail("price_unknown", "A guest must pass the exact expected price. Nothing was spent.");
     return ledger.reserve(s, { ...o, guest: { name: g.name, robux: amount, perDay: g.robuxPerDay } });

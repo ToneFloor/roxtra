@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { checkKey, run } from "../../src/features/mcp/helper/guests.mjs";
-import { SWITCHES } from "../../src/features/mcp/helper/tools/guest.mjs";
+import { OPEN, SWITCHES } from "../../src/features/mcp/helper/tools/guest.mjs";
 
 const dirs = [], kids = []; after(() => { for (const k of kids) k.kill("SIGKILL"); for (const d of dirs) rmSync(d, { recursive: true, force: true }); });
 const blob = (type, fill) => { const t = Buffer.from(type), n = Buffer.alloc(4); n.writeUInt32BE(t.length); const k = Buffer.alloc(36, fill); k.writeUInt32BE(32); return Buffer.concat([n, t, k]).toString("base64"); };
@@ -35,7 +35,7 @@ test("add: one restricted line, nothing on, and only after a typed yes", async (
   await run(ADD, x.w);
   assert.equal(x.keys(), `ssh-rsa AAAAowner me@laptop\n${LINE(x.w)}\n`); assert.deepEqual(x.guests(), [{ name: "partner", account: 77, robuxPerDay: 0, allow: [] }]);
   assert.equal(readFileSync(join(x.w.home, ".ssh/authorized_keys.before-roxtra"), "utf8"), "ssh-rsa AAAAowner me@laptop");
-  assert.match(x.text(), /Shared \(77\)/); assert.match(x.text(), /no Robux/); for (const k of Object.keys(SWITCHES)) assert.match(x.text(), new RegExp(`Off .*${k}`));
+  assert.match(x.text(), /Shared \(77\)/); assert.match(x.text(), /no Robux/); for (const k of Object.keys(SWITCHES)) assert.match(x.text(), new RegExp(`Off .*${k}`)); for (const k of Object.keys(OPEN)) assert.ok(x.text().slice(0, x.text().indexOf('Type "yes"')).includes(k), k);
   const block = JSON.parse(/\{\n[\s\S]*?\n\}\n/.exec(x.text())[0]).mcpServers["roxtra-shared"];
   assert.equal(block.command, "ssh"); assert.equal(block.args.at(-1), "me@server.example"); assert.ok(block.args.includes("-T")); assert.ok(!block.args.some((a) => /["'\\$ ]/.test(a)), "the same on every system");
   for (const answers of [["no"], ["y"], [""], []]) { const y = slash(world({ answers })); y.setKeys("x\n"); await assert.rejects(run(ADD, y.w), /Not shared/); assert.equal(y.keys(), "x\n"); assert.equal(y.guests(), null); }
@@ -64,7 +64,12 @@ test("keys with options, a line break, a private key or half a key are refused",
 // Break: add a second line for a key that has a shell already: SSH takes the first line it finds.
 test("a key that can already sign in is refused", async () => {
   for (const file of ["authorized_keys", "authorized_keys2"]) { const x = slash(world()); x.setKeys(""); writeFileSync(join(x.w.home, ".ssh", file), `from="10.*" ${KEY} old\n`); await assert.rejects(run(ADD, x.w), /already sign in/); assert.equal(x.guests(), null); }
-  const x = slash(world({ answers: ["yes", "yes"] })); await run(ADD, x.w); await assert.rejects(run(["add", "second", ...ADD.slice(2)], x.w), /already sign in/);
+  // the same key written another way: too many "=", none, or a number in it with zeros in front
+  const rsa = (zeros) => { const part = (b) => { const n = Buffer.alloc(4); n.writeUInt32BE(b.length); return Buffer.concat([n, b]); }; return `ssh-rsa ${Buffer.concat([part(Buffer.from("ssh-rsa")), part(Buffer.from([...Array(zeros).fill(0), 1, 0, 1])), part(Buffer.alloc(256, 9))]).toString("base64")}`; };
+  for (const [had, given] of [[KEY, `${KEY}=`], [KEY, `${KEY}==`], [rsa(0), rsa(3)], [rsa(0), rsa(0).replace(/=+$/, "")], [rsa(0).replace(/=+$/, ""), rsa(0)]]) {
+    const x = slash(world()); x.setKeys(`${had} old\n`); await assert.rejects(run(["add", "partner", "--key", given, "--host", "server.example"], x.w), /already sign in/, given.slice(-12)); assert.equal(x.guests(), null);
+  }
+  const x = slash(world({ answers: ["yes", "yes"] })); await run([...ADD.slice(0, 3), `${KEY}==`, ...ADD.slice(4)], x.w); assert.equal(x.keys(), LINE(x.w) + "\n", "stored the way SSH writes it"); await assert.rejects(run(["add", "second", ...ADD.slice(2)], x.w), /already sign in/);
 });
 test("each missing step has its own words, and nothing changes", async () => {
   const off = (r, list = { ok: true, data: {} }) => ({ call: async (op) => op === "users.get" ? r : list });
@@ -78,11 +83,28 @@ test("each missing step has its own words, and nothing changes", async () => {
 test("list shows what is on and what they did; a damaged list still lets you remove", async () => {
   const x = slash(world({ answers: ["yes"] })); await run(["list"], x.w); assert.match(x.text(), /Nobody has access/);
   await run([...ADD, "--allow", "kicking"], x.w);
-  await run(["list"], { ...x.w, call: async () => ({ ok: true, data: { robuxSpentToday: 3, activity: [{ t: "2026-01-01T00:00:00Z", tool: "roxtra_group_exile", target: "user 5", result: "ok" }] } }) });
-  assert.match(x.text(), /on: {2}kicking\n {2}off: trades, payouts/); assert.match(x.text(), /3 spent today/); assert.match(x.text(), /group_exile {2}user 5/);
+  await run(["list"], { ...x.w, call: async () => ({ ok: true, data: { robuxSpentToday: 3 } }) }); assert.match(x.text(), /on: {2}kicking\n {2}off: trades, payouts/); assert.match(x.text(), /3 spent today/); assert.match(x.text(), /changed nothing yet/); assert.match(x.text(), /can use the account now/);
+  const log = join(x.w.here, "guest-partner.log"), at = (i) => new Date(1e12 + i * 1e3).toISOString();
+  writeFileSync(log, [...Array.from({ length: 12 }, (_, i) => [{ t: at(i), id: `i${i}`, tool: "roxtra_group_exile", args: { groupId: 7, userId: 100 + i }, result: "started" }, { t: at(i), id: `i${i}`, tool: "roxtra_group_exile", result: "ok" }]).flat(),
+    { t: at(20), tool: "roxtra_trades", args: { action: "send" }, result: "refused", why: "The owner has not turned on: trades." }, { t: at(21), id: "cut", tool: "roxtra_group_exile", args: { userId: 200 }, result: "started" }].map((e) => JSON.stringify(e)).join("\n") + "\n");
+  x.w.said.length = 0; await run(["list"], x.w); const rows = x.text().split("\n").filter((l) => l.includes("roxtra_")); assert.equal(rows.length, 10);
+  assert.match(rows[0], /"userId":200.*no end/); assert.match(rows[1], /roxtra_trades.*refused: The owner has not turned on/); assert.match(rows[2], /"userId":111\} {2}ok/); assert.ok(x.text().includes(log)); assert.match(x.text(), /not connected now. As soon as it connects again, these people can use/);
+  assert.match(x.text(), /partner: account 77/); x.w.said.length = 0; await run(["remove", "partner"], x.w); assert.ok(x.text().includes(`stays in ${log}`)); assert.ok(existsSync(log)); await run([...ADD, "--allow", "kicking"], { ...x.w, ask: async () => "yes" });
   writeFileSync(join(x.w.here, "guests.json"), "{"); await assert.rejects(run(["list"], x.w), /damaged/); await assert.rejects(run(["remove", "partner"], x.w), /key is removed/); assert.equal(x.keys(), "");
 });
 
+// Break: say nothing: after Disconnect and Connect the old guests work again, and the owner thinks they are gone.
+const HOST = async (o, run) => {
+  const dir = mkdtempSync(join(tmpdir(), "rx-host-")), ORIGIN = `chrome-extension://${"a".repeat(32)}/`; dirs.push(dir); cpSync("next/src/features/mcp/helper", dir, { recursive: true });
+  writeFileSync(join(dir, "native-host.json"), JSON.stringify({ name: "com.roxtra.roles", allowed_origins: [ORIGIN] })); if (o) writeFileSync(join(dir, "guests.json"), o, { mode: 0o600 });
+  const p = spawn(process.execPath, [join(dir, "mcp.mjs"), "--native", ORIGIN]); kids.push(p); let buf = Buffer.alloc(0); const got = [];
+  p.stdout.on("data", (c) => { buf = Buffer.concat([buf, c]); while (buf.length >= 4 && buf.length >= 4 + buf.readUInt32LE(0)) { const n = buf.readUInt32LE(0); got.push(JSON.parse(buf.subarray(4, 4 + n))); buf = buf.subarray(4 + n); } });
+  await run(async (op) => { const b = Buffer.from(JSON.stringify({ op, reqId: op })), h = Buffer.alloc(4); h.writeUInt32LE(b.length); p.stdin.write(Buffer.concat([h, b])); for (let i = 0; i < 1000; i++) { const m = got.find((x) => x.reqId === op); if (m) return m; await new Promise((r) => setTimeout(r, 10)); } throw new Error(op); }); p.kill("SIGKILL");
+};
+test("the browser is told who still has access, on connect, on status and on disconnect", async () => {
+  await HOST(JSON.stringify({ guests: [{ name: "partner", account: 77, robuxPerDay: 0, allow: [] }] }), async (send) => { for (const op of ["hello", "status", "disconnect"]) { const r = await send(op); assert.equal(r.ok, true); assert.deepEqual(r.guests, ["partner"], op); } });
+  for (const none of [null, '{"guests":[]}', "{"]) await HOST(none, async (send) => assert.deepEqual(await send("hello"), { ok: true, connected: true, hasReport: false, takenAt: null, live: true, reqId: "hello" }, "nothing is added without guests"));
+});
 // Break: leave the browser working for a guest whose connection is cut, or do the same to the owner's own chats (they finish today).
 test("the helper's host tells the browser when a guest is cut off, and only then", async () => {
   const dir = mkdtempSync(join(tmpdir(), "rx-host-")), ORIGIN = `chrome-extension://${"a".repeat(32)}/`; dirs.push(dir); cpSync("next/src/features/mcp/helper", dir, { recursive: true });

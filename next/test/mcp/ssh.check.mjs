@@ -4,7 +4,7 @@
 // The guest and the browser are made up. Every "refused" has a control: the same thing with an ordinary key works, so the check itself is good.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { homedir, tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
@@ -57,6 +57,9 @@ assert.ok(tools.length < all - 15 && tools.includes("roxtra_group_info")); for (
 done(`tools/list: ${tools.length} tools for the guest, ${all} for the owner`);
 assert.equal((await tool(c, 2, "roxtra_group_info", { groupId: 7 })).echo.guest.name, "made-up"); assert.equal((await tool(c, 3, "roxtra_accounts_export")).code, "forbidden"); assert.equal((await tool(c, 4, "roxtra_group_exile", { groupId: 7, userId: 5 })).code, "forbidden");
 done("a call reaches the browser under the guest's name; closed tools don't");
+await tool(c, 5, "roxtra_group_accept_join", { groupId: 7, userId: 6 }); const file = join(MCP, "guest-made-up.log"), did = readFileSync(file, "utf8").trim().split("\n").map((l) => JSON.parse(l)); assert.equal(statSync(file).mode & 0o777, 0o600);
+assert.deepEqual(did.map((e) => [e.tool, e.result]), [["roxtra_accounts_export", "refused"], ["roxtra_group_exile", "refused"], ["roxtra_group_accept_join", "started"], ["roxtra_group_accept_join", "ok"]]); done("the server's own file has the refused calls and the change, for this user only");
+const shell = readFileSync(join(dir, "owner.pub"), "utf8").trim().split(" "), twice = await owner(["add", "second", "--key", `${shell[0]} ${shell[1]}=`, "--host", "localhost"], "yes\n"); assert.equal(twice.status, 1); assert.match(twice.stderr, /already sign in/); done("a key that has a shell is refused, also with a = behind it");
 
 /** Does `go(key)` get through? Yes for an ordinary key, no for the guest's. */
 async function only(what, go) { assert.equal(await go("owner"), true, `control: ${what} works with an ordinary key`); assert.equal(await go("guest"), false, `${what} with the guest's key`); done(`refused: ${what}`); }

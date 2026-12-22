@@ -99,7 +99,7 @@ export type End = "done" | "failed" | "unknown";
 export interface Ledger {
   /** Looks for an open payment for the same thing and saves "sending", in one step. `again`: true, or the id of the open payment to send again with its own token. `id`: this try.
    *  `guest`: their limit for one day (UTC). Counted in the same step; over it nothing is saved and it rejects with an MCP failure. */
-  reserve(s: Spend, o?: { again?: boolean | string; id?: string; guest?: { name: string; robux: number; perDay: number } }): Promise<Reserved>;
+  reserve(s: Spend, o?: { again?: boolean | string; id?: string; /** A community may pay for it. */ community?: boolean; guest?: { name: string; robux: number; perDay: number } }): Promise<Reserved>;
   /** `by`: the try that got this answer (the `id` given to reserve), or "proof": a read of Roblox showed the end. "failed" from a try closes only a
    *  payment with no other try; without `by` it counts as a try. Nothing closes as failed while another try waits for its answer. */
   settle(uid: number, id: string, end: End, by?: string): Promise<void>;

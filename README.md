@@ -265,21 +265,26 @@ It asks for their key and your server's address, shows what they will be able to
 
 **What they can do**
 
-- Always: look at what the account sees, except private chats; friends; avatar; accept people into communities; follow and favourite games.
-- Buying: nothing that costs Robux, until you set a daily limit with `--robux 500`. Days change at midnight UTC. A payment without a clear answer counts as spent.
+- Always, without any switch: look at what the account sees, except private chats, DevEx numbers and the seller ledger. They can also:
+  - send, accept and decline friend requests, follow people, give friends nicknames
+  - change the avatar and the saved outfits
+  - accept people into communities
+  - follow and unfollow games
+  - take free items, and buy for as much as the daily Robux limit allows
+- The Robux limit is 0 until you set it with `--robux 500`. Days change at midnight UTC. A payment without a clear answer counts as spent.
 - Only when you turn it on by name, such as `--allow trades,selling`:
 
 | Name | What it opens |
 |---|---|
 | `trades` | Send, answer, accept and cancel trades. The Robux limit does not count limiteds they give away |
-| `payouts` | Send out a community's Robux. Each payment counts for the Robux limit |
-| `selling` | Make and sell items, passes and products, change prices, resell limiteds |
-| `deleting` | Delete items, badges, outfits, events, posts, empty roles, friends |
-| `kicking` | Kick and ban community members |
+| `payouts` | Send out a community's Robux, also as Roblox's fee for a community's item. Each payment counts for the Robux limit. See DevEx numbers |
+| `selling` | Make and sell items, passes and products, change prices, resell limiteds. Sort creations into folders, edit public looks, see the seller ledger |
+| `deleting` | Delete items, badges, outfits, events, posts, empty roles, friends. Block people |
+| `kicking` | Kick and ban community members, decline join requests |
 | `roles` | Change roles, who has them, who can edit your games, and community settings. Such a role can hold the right to spend |
 | `joining` | Join communities |
-| `games` | Change your games and their servers |
-| `messages` | Read private chats, and write as the account |
+| `games` | Change your games and their servers. Make and change private servers, their links and who may join |
+| `messages` | Read private chats, write as the account, change its profile, favourites and votes |
 
 - Never: see the login, get a shell on the server, use another account, use API keys, read or upload files, send any other request to Roblox, cash out, or change the password, e-mail, 2-step, privacy or who owns a community.
 
@@ -292,6 +297,14 @@ node ~/.local/share/Roxtra/MCP/guests.mjs remove partner
 ```
 
 `list` shows what is on and what they did last. `add` again replaces the earlier choice. `remove` also cuts a connection that is open.
+
+**What they did** is written to `guest-partner.log` in the same folder, before each change goes out and again with its end. Refused calls are in it too.
+It holds the tool, ids and numbers, never a message or a code. They can't reach or change it.
+One file takes 5 MB, about 15,000 changes; then it becomes `guest-partner.log.old` and a new one starts. The one before that is deleted, but never when it is younger than 7 days.
+Somebody who fills both files sooner can change nothing until then. To let them go on, move the `.old` file away.
+
+**When you stop using it:** run `remove` for everybody in `list`. **Disconnect** in ROXTRA only pauses them: after the next Connect they are back.
+Did you delete ROXTRA already? Then take every line that ends in `roxtra-guest:` and a name out of `~/.ssh/authorized_keys`.
 A private server they buy keeps renewing after that, and what they changed stays changed: look through `list` first.
 
 ## Compare roles with a local agent
