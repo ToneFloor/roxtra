@@ -48,6 +48,11 @@ export async function managed(ctx: Ctx, universeId: number): Promise<boolean> {
   return read(ctx, `https://develop.roblox.com/v1/universes/multiget/permissions?ids=${universeId}`, { private: true, maxAge: 10 * MINUTE, retry: false, parse: (r) => canManage(r, universeId) }).catch(() => false);
 }
 
+// ── your avatar changed on this page ──
+const wearers = new Set<() => void>();
+export const wore = (): void => { for (const run of [...wearers]) run(); };
+export function onWore(ctx: Ctx, run: () => void): void { wearers.add(run); ctx.undo(() => { wearers.delete(run); }); }
+
 // ── Roblox's stats row ──
 export const VALUES = ".game-stat-container > .game-stat > .text-lead:not(.rx-own)";
 export type Stat = { box: HTMLElement; theirs: HTMLElement; text: string };
