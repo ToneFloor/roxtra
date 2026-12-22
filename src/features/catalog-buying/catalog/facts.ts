@@ -101,7 +101,7 @@ export function createFacts(io: FactsIO, changed: (keys: readonly string[]) => v
       if (singles <= 0 || uid !== me || !me) return;
       if (get(k).owned !== undefined) continue;
       singles--;
-      try { own(k, await io.owns(me, k)); save(); changed([k]); } catch { return; } // refused or too fast: the rest is not worth more requests
+      try { const yes = await io.owns(me, k); if (uid !== me) return; own(k, yes); save(); changed([k]); } catch { return; } // refused or too fast: the rest is not worth more requests
     }
   }
   const own = (k: string, yes: boolean) => { owned.set(k, { owned: yes, at: io.now() }); };

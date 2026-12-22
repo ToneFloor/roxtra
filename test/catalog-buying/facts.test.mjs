@@ -70,6 +70,11 @@ test("a purchase shows at once and is remembered; a reload asks nothing", async 
   const again = make(); again.want("Asset:1", "owned"); await run(100);
   assert.deepEqual([again.get("Asset:1").owned, asks.length], [true, 1]);
 });
+test("an answer that comes after another account signed in is not that account's", async () => {
+  let answer; const x = m.createFacts({ ask: async (items) => rows({ owned: undefined })(items), owns: () => new Promise((ok) => { answer = ok; }), now: () => t, after: (ms, r) => timers.push({ at: t + ms, run: r }), store: { get: () => store, set: (v) => { store = v; } } }, () => {});
+  x.user(10); x.want("Asset:1", "owned"); await run(100); x.user(11); answer(true); await run(100);
+  assert.equal(x.get("Asset:1").owned, undefined); x.user(10); assert.equal(x.get("Asset:1").owned, undefined);
+});
 test("left in the middle of asking one by one: a reload asks only for the rest", async () => {
   let release; const asked = [], owns = (_, k) => { asked.push(k); return k === "Asset:3" ? new Promise((ok) => { release = ok; }) : Promise.resolve(true); };
   const fresh = () => { const x = m.createFacts({ ask: async (items) => rows({ owned: undefined })(items), owns, now: () => t, after: (ms, r) => timers.push({ at: t + ms, run: r }), store: { get: () => store, set: (v) => { store = v; } } }, () => {}); x.user(10); return x; };
