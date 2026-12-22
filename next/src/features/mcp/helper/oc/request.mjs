@@ -1,7 +1,7 @@
 // Open Cloud requests with a saved API key, from the node side (no bridge, no cookie).
 // Keys come from the file roxtra_apikey_create writes with savePath; the default is KEYS_FILE. Secrets never leave this module
 // except in the x-api-key header: results and errors name the key ID only.
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -13,7 +13,11 @@ export class OcError extends Error { constructor(code, message, details) { super
 /** Saved keys: [{id, name, creatorType, creatorId, scopes, secret}]. Missing file = no keys. */
 export function loadKeys(file = KEYS_FILE) {
   let j;
-  try { j = JSON.parse(readFileSync(file, "utf8")); } catch (e) {
+  try {
+    if (process.platform !== "win32" && statSync(file).mode & 0o077) throw new OcError("bad_keys_file", `Other users of this computer may open the keys file, so it is not used. Run: chmod 600 ${JSON.stringify(file)}`);
+    j = JSON.parse(readFileSync(file, "utf8"));
+  } catch (e) {
+    if (e instanceof OcError) throw e;
     if (e?.code === "ENOENT") return [];
     throw new OcError("bad_keys_file", `Could not read the keys file ${file}.`);
   }

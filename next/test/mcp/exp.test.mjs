@@ -11,6 +11,7 @@ import { loadOld } from "./old.mjs";
 const dir = mkdtempSync(join(tmpdir(), "rx-exp-"));
 process.env.ROXTRA_KEYS = join(dir, "keys.json");
 const scope = (scopeType) => ({ scopeType, targetParts: ["*"], allowAllOperations: true });
+process.umask(0o077); // a keys file that others can read is refused
 writeFileSync(process.env.ROXTRA_KEYS, JSON.stringify({ keys: [{ creatorType: "User", creatorId: 1, apikeySecret: "sek-123",
   cloudAuthInfo: { id: "k1", name: "test", scopes: ["asset", "universe-places", "universe.place.instance", "universe", "user.user-notification"].map(scope) } }] }));
 
