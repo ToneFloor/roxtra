@@ -33,6 +33,10 @@ await run("grid tools", {}, async (b, check, step) => {
     await shot(p, "search");
     await find.fill(""); await until(p, "all of them again", async () => await shown(p) === 64);
   });
+  await step("hidden at first, as behind the full editor", async () => {
+    const two = await b.page("/my/avatar", page('const box = document.querySelector(".right-wrapper"); box.style.display = "none"; setTimeout(() => { box.style.display = ""; }, 2500);'), routes);
+    await two.locator(".right-wrapper").waitFor(); await two.locator('[data-rx-slot="avatar/grid"] input').waitFor({ timeout: 4000 }); check("the search is there once Roblox's items are", true); await two.close();
+  });
   await step("filters", async () => {
     await bar.getByRole("button", { name: "Filter" }).click(); const win = p.getByRole("dialog", { name: "Filters" });
     await win.getByLabel("Lowest price").fill("1000"); await until(p, "the Limited by its real price", async () => await shown(p) === 1);

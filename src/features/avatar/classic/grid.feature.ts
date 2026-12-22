@@ -56,7 +56,12 @@ export const start: Start = (ctx) => {
     note.textContent = failed ? "Couldn't load the item details, so the filters are not used. Change a filter to try again." : `${shown} of ${total} loaded items.${unsure ? ` ${unsure} without details are hidden.` : ""} Scroll down to load more.`;
   };
   /** Cards come and go one by one: look once when it is quiet. */
-  const later = (ms = 80): void => { soon?.(); soon = ctx.after(ms, () => { soon = null; const some = lists().length > 0; void collapse(host, some); if (some && (words || inUse(filter))) void apply(); }); };
+  const later = (ms = 80): void => { soon?.(); soon = ctx.after(ms, () => {
+    soon = null; const pane = document.querySelector(PANE);
+    if (pane && !pane.checkVisibility()) { ctx.near(pane, again); return; } // the full editor is there instead: look when Roblox's comes back
+    const some = lists().length > 0; void collapse(host, some); if (some && (words || inUse(filter))) void apply();
+  }); };
+  const again = () => later();
 
   const find = searchField({ label: "Search these items", size: "s", placeholder: "Search these items", onSearch: (q) => { words = q.trim(); void apply(); } });
   const open = button({ label: "Filter", icon: iFilter, size: "s", onPress: () => { void import("./gridFilters").then((m) => { if (!ctx.signal.aborted) m.openFilters(open.el, filter, (f) => {
