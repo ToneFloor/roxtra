@@ -240,6 +240,7 @@ test("cut off in the middle of a long call: no new request goes out", async () =
 });
 // Break: leave out who did it, show a guest the others, or let a guest's reads push out what they changed.
 test("the activity list says which guest did it; each sees their own; reads can't push out changes", async () => {
+  await new Promise((r) => setTimeout(r, 600)); store = {}; // the lists of the tests before this one are saved half a second late
   login = "login-i"; const S = await loadOld({ groups: true, more: MORE + "\nexport {};//log" });
   await ask(S, G({ allow: ["kicking"] }), "group.exile", { groupId: 7, userId: 55 });
   await ask(S, G({ allow: ["kicking"] }), "batch", { steps: [{ op: "group.exile", params: { groupId: 7, userId: 56 } }] });
