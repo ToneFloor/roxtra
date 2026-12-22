@@ -647,3 +647,50 @@ Old, same way with `node test/e2e-<name>.mjs`. All 12 fit the new pages now, `no
 - The new browser checks may need small fixes at their first run. So may the old scripts.
 - Date boxes are typed in the order of the browser's own language (`typeDate`). A PC with another order could trip `transactions`.
 - `limiteds`, `trades` and `trades-native` say "nothing unmocked was asked". A request by another area's feature on the same page would fail them.
+
+## 11. Wave 2: the RoValra features (status)
+
+**Built: 10 of 10.** `trades.confirm`, `trades.proof`, `trades.preview`, `trades.quick`, `plus.stats`, `plus.transferLimits`, `plus.sendRobux`, `money.style`, `bar.groupFunds`, `bar.groupFundsIds`. Checked with stand-in pages only.
+
+### Where
+
+- `trades/opened.shared.ts`: the open trade or the one being made. Used by the warning (`confirm.feature.ts`) and the proof (`proof.feature.ts`, `proofPicture.ts`).
+- `trades/peek.ts`: the hover card. `hover.feature.ts` opens it on Roblox's rows, `insights.ts` on its own.
+- `transfer/`: limits, the two sections' reads, the send flow and its window. `page/plusPage.feature.ts` draws the Plus page.
+- `page/funds*`: the top-bar button and its panel.
+
+### Next to what was there
+
+- One verdict everywhere: the warning uses the page card's `outcome()` and its three settings (basis, fair band, Robux after the fee).
+- One card at a time on a trade row: the player card on the partner's link, the trade card elsewhere. An open row in Trade insights gets none.
+- `trades.quick` is only the foot of the trade card. The proof button stands in the result card, or under both sides when that card is off.
+- The result chip loses its own tip while the trade card is on.
+
+### Sending Robux
+
+- One unclear transfer blocks every other one of that account, in any tab and after a reload. The record is the payment gate's.
+- Order: settle an old one, look at account, balance and limit, ask, compare the typed amount, look again, Roblox's first step, then the one request that sends.
+- Only a clear yes is "sent" and only a clear no is "not sent". A security check is refused.
+- Roblox's history settles an unclear one: the same amount since then counts as sent. Not there after 15 minutes: it never happened. An unreadable history settles nothing.
+
+### Fixes against RoValra
+
+- Its history request had no order and could read the oldest first. Ours asks for the newest and refuses the other order.
+- An item it could not read was left out of the sum. Ours counts it as unknown, and there is no verdict.
+- Received Robux count after the fee, as everywhere else in this area.
+
+### Changes in other areas
+
+- `catalog-buying/buy`: a page kind `transfer`, and `Gate.disproven` for a payment that Roblox's history does not have.
+- `communities/public.ts`: `communityApi`, so the funds use the same cached requests as the community pages.
+- `ui/tooltip.ts`: a tip can hold elements, and `card` draws it as a panel.
+
+### Private parts, for streamer mode
+
+- The hover card, the warning: `trades`. The top-bar total, the panel's amounts, the balance in the send window: `robux`. The Plus page's numbers: `amounts`. Community names in the panel: `groups`.
+
+### Only real Roblox can show
+
+- The trade window's and confirm box's markup, and `tradableitems`' answer. If they differ the warning says "Can't judge" or stays away.
+- That Roblox's first transfer step moves nothing, the fields of a transfer in the history, and how late the history is.
+- The Plus page's box and the spot after the balance.
