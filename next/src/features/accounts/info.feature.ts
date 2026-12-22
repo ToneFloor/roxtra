@@ -11,14 +11,15 @@ import { confirm } from "../../ui/window.shared";
 import { packMode } from "../look/public";
 import { firstAccount, savedTheme, trustedCreator, type Theme } from "./info";
 
-const TAB = "#settings-container .rbx-tab-content";
+const TAB = "#settings-container .rbx-tab-content", PANE = `${TAB}>.tab-pane`;
 export const feature: Feature = { on: { any: ["account.firstAccount", "account.trustedCreator", "account.themeSwitcher"] }, pages: ["account"], when: { near: TAB } };
 
-const CSS = `.all{display:grid;gap:16px;padding:24px 0}.all h3{margin:0}.row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 16px}.row>:first-child{flex:1 1 240px}`;
+// the sizes of Roblox's own headings and cards on this page
+const CSS = `.all{padding:3px 0 24px}.all h3{margin-bottom:11px;font-weight:700}.card{border:1px solid var(--rx-line);border-radius:16px}.row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 24px;padding:16px 20px}.row+.row{border-top:1px solid var(--rx-line)}.row>:first-child{flex:1 1 240px}b{font-weight:700}.small{line-height:18px}`;
 export const start: Start = async (ctx) => {
   const me = await whoIs(ctx);
   if (!me || ctx.signal.aborted) return;
-  const host = h("section", { id: "rx-account-info" }), all = h("div", { class: "all", hidden: true }, h("h3", null, "More about this account")), rows = new Map<SettingId, HTMLElement>();
+  const host = h("section", { id: "rx-account-info" }), card = h("div", { class: "card" }), all = h("div", { class: "all", hidden: true }, h("h3", null, "More about this account"), card), rows = new Map<SettingId, HTMLElement>();
   mount(host, { closed: true, signal: ctx.signal, css: CSS }).box.append(all);
   const THEME = `https://accountsettings.roblox.com/v1/themes/User/${me}`;
   const ask = <T>(url: string, parse: (raw: unknown) => T, fresh = false) => read(ctx, url, { private: true, maxAge: 600_000, fresh, retry: false, parse });
@@ -57,8 +58,9 @@ export const start: Start = async (ctx) => {
       asked.add(id);
       void make().then((made) => {
         if (!asked.has(id) || rows.has(id)) return;
-        rows.set(id, made); made.style.order = String(ROWS.findIndex(([x]) => x === id) + 1);
-        all.hidden = false; all.append(made);
+        rows.set(id, made);
+        all.hidden = false;
+        card.insertBefore(made, ROWS.slice(ROWS.findIndex(([x]) => x === id) + 1).map(([x]) => rows.get(x)).find(Boolean) ?? null);
         void enter(made, { from: "fade" });
       }).catch(() => {});
     }
@@ -66,5 +68,7 @@ export const start: Start = async (ctx) => {
   const show = () => { host.hidden = !/^(?:#!?\/?|#!\/info(?:[/?].*)?)?$/.test(location.hash); if (!host.hidden) draw(); };
   show(); ctx.url(show);
   ctx.watch(ROWS.map(([id]) => id), show);
-  ctx.place(host, { at: TAB, where: "last" });
+  // Not "last" in the tab: that is empty when we come first, and Roblox adds its pane after us. A pane that comes later goes above us again.
+  ctx.place(host, { at: PANE, where: "after" });
+  ctx.each(PANE, () => { if (host.isConnected && host.nextElementSibling) host.parentElement!.append(host); });
 };
