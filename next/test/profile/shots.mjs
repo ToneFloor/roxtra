@@ -1,4 +1,5 @@
-// Pictures for looking at: SHOTS=folder. Without it nothing is taken.
+// Pictures for looking at: SHOTS=folder. GitHub always takes them. Else nothing is taken.
 import fs from "node:fs";
 import path from "node:path";
-export async function shot(page, name) { if (!process.env.SHOTS) return; fs.mkdirSync(process.env.SHOTS, { recursive: true }); await page.screenshot({ path: path.join(process.env.SHOTS, `${name}.png`) }); }
+const DIR = process.env.SHOTS || (process.env.CI && "shots/profile");
+export async function shot(page, name) { if (!DIR) return; fs.mkdirSync(DIR, { recursive: true }); await page.screenshot({ path: path.join(DIR, `${name}.png`) }); }

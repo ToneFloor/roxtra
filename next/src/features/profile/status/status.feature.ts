@@ -6,7 +6,7 @@ import { mask } from "../../../ui";
 import { enter, MORE, pageCss, real } from "../page.shared";
 import { readStatus } from "../statusText";
 
-export const feature: Feature = { on: "profile.status", pages: ["profile"], when: "idle" };
+export const feature: Feature = { on: "profile.status", pages: ["profile"], when: { near: MORE } };
 
 const CSS = `.rx-bubble{display:inline-block;max-width:min(420px,100%);margin:12px 0 0;padding:8px 16px;border:0;border-radius:4px 16px 16px;background:var(--rx-surface-3);color:var(--rx-text-strong);font:500 14px/20px var(--rx-font);text-align:start;overflow-wrap:anywhere}
 button.rx-bubble{cursor:pointer;transition:background-color var(--rx-dur-1) var(--rx-ease)}button.rx-bubble:hover{background:var(--rx-press)}button.rx-bubble:focus-visible{outline:2px solid var(--rx-focus);outline-offset:2px}button.rx-bubble.rx-empty{color:var(--rx-text-muted)}`;

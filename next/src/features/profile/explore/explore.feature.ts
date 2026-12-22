@@ -2,11 +2,11 @@
 // is that one. Nothing is loaded or asked before a press.
 import { h, type Feature, type Start } from "../../../core";
 import { iDown } from "../../../ui/icons";
-import { icon, pill, real } from "../page.shared";
+import { COUNTS, icon, pill, real } from "../page.shared";
 
 const TOOLS = [["profile.avatar3d", "3D avatar", "avatar3d"], ["profile.avatarDownload", "Save avatar picture", "savePicture"], ["profile.passes", "Passes for sale", "passes"], ["profile.hiddenGames", "Hidden experiences", "hidden"]] as const;
 const IDS = TOOLS.map(([id]) => id);
-export const feature: Feature = { on: { any: IDS }, pages: ["profile"], when: "idle" };
+export const feature: Feature = { on: { any: IDS }, pages: ["profile"], when: { near: COUNTS } };
 
 export const start: Start = async (ctx) => {
   const uid = ctx.page.id;

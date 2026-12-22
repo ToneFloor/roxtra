@@ -2,10 +2,10 @@
 // Adapted from RoValra (GPL-3.0) src/content/features/trading/sendTrade.js, https://github.com/NotValra/RoValra. Modified for Roxtra.
 import { h, type Feature, type Start } from "../../core";
 import { read, viewer } from "../../core/net";
-import { icon, pill } from "./page.shared";
+import { COUNTS, icon, pill } from "./page.shared";
 import { obj } from "./parse.shared";
 
-export const feature: Feature = { on: "profile.sendTrade", pages: ["profile"], when: "idle" };
+export const feature: Feature = { on: "profile.sendTrade", pages: ["profile"], when: { near: COUNTS } };
 
 export const start: Start = async (ctx) => {
   const uid = ctx.page.id, me = viewer();
