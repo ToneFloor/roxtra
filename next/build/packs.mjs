@@ -6,7 +6,7 @@ import { selfStarters } from "./budget.mjs";
 /** { all: { files }, game: { files }, "game-near": { files, starts }, ... }. No page gets a file twice. `starts`: the features that fetch the pack. */
 export function makePacks({ features, settings, listed, needs }) {
   const files = (list, had) => [...new Set(list.flatMap((f) => [...needs(f.name), f.name]))].filter((n) => !had.includes(n));
-  const packs = { all: { files: ["page-all", ...files(selfStarters(features, settings, "all"), [])] } };
+  const packs = { all: { files: [...(listed.includes("all") ? ["page-all"] : []), ...files(selfStarters(features, settings, "all"), [])] } };
   for (const page of listed) if (page !== "all") {
     const own = files(selfStarters(features, settings, page), packs.all.files), late = selfStarters(features, settings, page, "near"), near = files(late, [...packs.all.files, ...own]);
     packs[page] = { files: [`page-${page}`, ...own] };
