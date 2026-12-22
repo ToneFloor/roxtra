@@ -10,9 +10,9 @@ const chat = `<div id="chat-container" style="position:fixed;right:0;bottom:0;wi
 await run("messages", {}, async (b, check, step) => {
   const sent = [], ids = Array.from({ length: 25 }, (_, i) => `c${i}`), marked = [];
   let let20 = () => {}; const held = new Promise((r) => { let20 = r; }); // the first 20 chats: Roblox answers when the script says so
-  let broken = false;
+  let broken = false, wait = 0;
   const page = await b.page("/my/messages", doc(`<main><div class="private-message-page" style="max-width:1000px;margin:0 auto"><h1 style="margin:0;font-size:28px;line-height:34px">Messages</h1><div id="own">Roblox's own messages</div></div></main>${chat}`), {
-    "https://privatemessages.roblox.com/v1/messages?*": (q) => broken ? { status: 500, json: {} } : ({ json: q.url().includes("Archive") ? { collection: [], totalPages: 0 } : inbox }), "https://privatemessages.roblox.com/v1/announcements": { collection: [] },
+    "https://privatemessages.roblox.com/v1/messages?*": async (q) => await new Promise((r) => setTimeout(r, wait)) || broken ? { status: 500, json: {} } : ({ json: q.url().includes("Archive") ? { collection: [], totalPages: 0 } : inbox }), "https://privatemessages.roblox.com/v1/announcements": { collection: [] },
     "https://privatemessages.roblox.com/v1/messages/*": (q) => { sent.push([new URL(q.url()).pathname.split("/").pop(), q.postDataJSON().messageIds]); return { json: { failedMessages: [] } }; },
     "https://users.roblox.com/v1/users/authenticated": { id: 10 }, "https://thumbnails.roblox.com/*": { data: [] },
     "https://apis.roblox.com/platform-chat-api/v1/get-conversation-metadata": { global_unread_message_count: 25 },
@@ -63,6 +63,8 @@ await run("messages", {}, async (b, check, step) => {
     broken = true; await page.getByRole("tab", { name: "Sent" }).click(); await page.getByText("ROXTRA's view could not load.").waitFor(); await sees("a folder that fails to load: Roblox's inbox", THEIRS);
     await page.reload(); await page.getByText("ROXTRA's view could not load.").waitFor(); await sees("a first load that fails: Roblox's inbox", THEIRS);
     broken = false; await press("Try again"); await sees("Try again works", OURS);
+    wait = 7000; await page.reload(); await page.getByRole("tab", { name: "Inbox" }).waitFor(); check("while ours loads: never two", await inboxes() === OURS, await inboxes());
+    await sees("no answer after 4 s: Roblox's inbox is there too", `${OURS},${THEIRS}`); await sees("and gone when ours has drawn", OURS); wait = 0;
     await b.set({ "messages.view": false }); await sees("switched off: Roblox's inbox", THEIRS); check("and nothing of ours", await page.getByRole("button", { name: "Roblox's view" }).count() === 0);
   });
 

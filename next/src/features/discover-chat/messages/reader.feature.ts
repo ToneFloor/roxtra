@@ -1,5 +1,5 @@
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-238.js:280-520 (messages page: tabs, paging, selection, batch actions, list and reading pane)
-// The messages view on /my/messages, or Roblox's own inbox: one at a time. Roblox's is only hidden, and only once our list has drawn.
+// The messages view on /my/messages, or Roblox's own inbox: one at a time. Roblox's is only hidden, and comes back when ours fails or takes over 4 s.
 // It only reads: opening a message does not mark it read.
 // With messages.actions: mark read or unread, archive, move back; each asks first and names the messages.
 import { h, type Feature, type Start } from "../../../core";
@@ -46,7 +46,7 @@ export const start: Start = (ctx) => {
   ctx.undo(() => close.abort());
   ctx.style(`[${ONLY}]~*{display:none!important}`);
   ctx.watch(["messages.view"], () => host.removeAttribute(ONLY)); // switched off: Roblox's inbox is back before ours has faded
-  let shut = folded(), ready = false, failed = false, on = route.tab, reload = () => {};
+  let shut = folded(), ready = false, late = false, failed = false, on = route.tab, reload = () => {};
 
   // ── one folder ──
   function folder(tab: M.Tab): HTMLElement {
@@ -180,11 +180,12 @@ export const start: Start = (ctx) => {
     card.hidden = title.hidden = theirs; top.classList.toggle("bare", theirs);
     say.textContent = failed && !shut ? "ROXTRA's view could not load." : "";
     swapViews.set({ label: !theirs ? "Roblox's view" : shut ? "ROXTRA's view" : "Try again" });
-    host.toggleAttribute(ONLY, !theirs && ready);
+    host.toggleAttribute(ONLY, !theirs && (ready || !late));
     Object.assign(host.style, { position: "relative", minHeight: theirs ? "0" : "56px", marginBottom: theirs ? "0" : "24px" });
   }
   root.box.append(top, card);
   if (!shut) fill();
   draw();
+  ctx.after(4_000, () => { late = true; draw(); }); // Roblox doesn't answer: nobody waits without an inbox
   ctx.url(() => { const r = M.parseRoute(location.hash); if (r.tab !== route.tab) { route = r; if (!shut && !failed) bar?.set({ value: r.tab }); } }); // Roblox's own folders were used
 };
