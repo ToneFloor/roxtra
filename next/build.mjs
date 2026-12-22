@@ -18,7 +18,7 @@ const ROOT = path.resolve(NEXT, ".."), root = path.resolve(process.env.RX_OUT ??
 const base = { bundle: true, target: "es2022", minify: !watch, legalComments: "none", write: false, metafile: true, logLevel: "error", loader: { ".html": "text", ".css": "text", ".svg": "text" }, define: { __RX_TEST__: String(test) } };
 const testing = test ? { inject: [path.join(NEXT, "test/open-roots.ts")] } : {}; // for every script that draws
 
-/** One self-contained ES module as a factory the core links: `export default $ => { ...; return { start } }`. */
+/** One self-contained ES module as a factory the core links: `export default(function($) { ...; return { start } })`. */
 function toFactory(code, name) {
   const m = /export\s*\{([^}]*)\};?\s*$/.exec(code);
   if (!m) throw new Error(`${name}: exports nothing`);
@@ -139,7 +139,7 @@ async function build() {
       more = true;
       const r = await esbuild.build({ ...base, stdin: { contents: `export * from ${JSON.stringify("./" + rel(file))};`, resolveDir: SRC, loader: "ts" }, format: "esm", outdir: "x", plugins: [tablesPlugin(tables), rulesPlugin, workerPlugin(exportsOf, hear(heard), true)] });
       checkWorker(name, Object.values(r.metafile.outputs)[0].inputs);
-      const code = `__rxPut(${JSON.stringify(name)},${partCall(toFactory(left(r.outputFiles[0].text), name)).replace(/^export default /, "").replace(/;\n$/, "")});\n`, at = `w/${name.replace("/", "-")}.js`;
+      const code = `__rxPut(${JSON.stringify(name)},${partCall(toFactory(left(r.outputFiles[0].text), name)).replace(/^export default ?/, "").replace(/;\n$/, "")});\n`, at = `w/${name.replace("/", "-")}.js`;
       out.set(at, code);
       parts.set("worker " + name, { file: at, bytes: Buffer.byteLength(code), needs: [], inputs: new Map() });
     }

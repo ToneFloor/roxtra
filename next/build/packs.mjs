@@ -14,7 +14,7 @@ export function makePacks({ features, settings, listed, needs }) {
   }
   return packs;
 }
-/** One pack as a script. `code(name)`: `export default $=>{...};` */
+/** One pack as a script. `code(name)`: `export default(function($){...});` */
 export const packCode = (name, files, near, code) => `__rx.pack(${JSON.stringify(name)},{${files.map((f) => `${JSON.stringify(f)}:${code(f).replace(/^export default ?/, "").replace(/;\s*$/, "")}`).join(",")}}${near.length ? "," + JSON.stringify(near) : ""});\n`;
 
 /** Where the browser puts a page's pack: its exact addresses, with and without a language in front. */

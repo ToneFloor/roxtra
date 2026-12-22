@@ -5,6 +5,7 @@ import { execFile } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import vm from "node:vm";
 import { after, test } from "node:test";
 import { copyCore } from "../kit.mjs";
 import { isOnByDefault, wakers } from "../../build/budget.mjs";
@@ -49,6 +50,7 @@ test("each piece of code is in its own file, once, and is loaded with what it ne
   assert.ok(b.read(files[6]).includes("PLAIN") && !b.has("chrome/w/yy-later.js"), "page code loaded by a public.ts function the worker does not use stays out of it");
   assert.ok(b.read(files[6]).includes(`__rxPart("zz/heavy")`) && b.read(files[7]).includes(`__rxPart("zz/heavier")`) && b.read(files[7]).startsWith(`__rxPut("zz/heavy",`));
   assert.match(b.read(files[6]), /\["zz\/heavier","zz\/heavy"\]/);
+  for (const f of [...files.filter((f) => /core\.js|background|\/w\//.test(f)), "chrome/f/pack-all.js", "chrome/f/pack-game.js"]) new vm.Script(b.read(f), { filename: f }); // a browser says nothing about a worker part it can't read
   assert.equal(b.read(files[7]).includes("x-csrf-token"), false, "a part uses the worker's request layer, not a second one");
   assert.deepEqual(JSON.parse(b.read("firefox/manifest.json")).background.scripts, ["background.js", "w/zz-heavier.js", "w/zz-heavy.js"]);
   assert.equal(JSON.parse(b.read("chrome/manifest.json")).web_accessible_resources.some((r) => r.resources.some((x) => x.startsWith("w/"))), false, "web pages can't see worker files");
