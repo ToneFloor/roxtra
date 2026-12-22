@@ -122,7 +122,7 @@ function friends({ ctx, ask, item, d, signal }: Need, me: number): HTMLElement {
   const kept = cachedFriends(me, item);
   if (kept) { box.append(...(answer(kept) as (Node | null)[]).filter((x) => x !== null)); return box; }
   const say = h("div", { class: "small", role: "status" });
-  const b = button({ label: "Check which friends own this", size: "s", onPress: async () => {
+  const b = button({ label: "Check friends", size: "s", onPress: async () => {
     b.set({ busy: true }); say.textContent = "";
     try { const f = await friendsOwn(ask, me, item, stop, nameOf); void swap(box, answer(f)); }
     catch (e) { if (signal.aborted) return; report("items", e); b.set({ busy: false, label: "Try again" }); say.textContent = "Roblox did not answer."; }
@@ -136,7 +136,9 @@ function owned({ ask, item, d, signal }: Need): HTMLElement {
   const say = h("div", { class: "small", role: "status" }), box = h("div", { class: "fact" });
   const b = button({ label: "When did I get it?", size: "s", onPress: async () => {
     b.set({ busy: true }); say.textContent = "";
-    try { const text = await ownedSince(ask, item, d); if (!signal.aborted) void swap(box, [h("div", { class: "small" }, "You own this"), mask(h("div", { role: "status" }, text), "roxtra")]); }
+    try { const text = await ownedSince(ask, item, d); if (signal.aborted) return;
+      const m = /^(Owned since .+?) \((.+?)\)\. (.*)$/.exec(text), f = m && fact("You own this", m[1], `${m[2]}. ${m[3]}`);
+      void swap(box, f ? [f.firstElementChild, ...[...f.children].slice(1).map((x) => mask(x as HTMLElement, "roxtra"))] : [h("div", { class: "small" }, "You own this"), mask(h("div", { role: "status" }, text), "roxtra")]); }
     catch (e) { if (signal.aborted) return; report("items", e); b.set({ busy: false, label: "Try again" }); say.textContent = [401, 403].includes(statusOf(e)) ? "Roblox would not share your inventory here." : "Could not look this up right now."; }
   } });
   box.append(h("div", { class: "small" }, "You own this"), h("div", { class: "v" }, b.el), say);
