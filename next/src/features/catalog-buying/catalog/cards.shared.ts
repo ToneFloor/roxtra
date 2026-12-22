@@ -27,8 +27,9 @@ export const bought = (key: string): void => facts.bought(key);
 
 export type Drawn = { card: HTMLElement; key: string; facts: Facts };
 /** `draw` gets every card that is new, reused for another item, redrawn by Roblox, or has new facts: put your marks on it, or take them off.
- *  `need`: what to look up when a card comes near the screen; null: nothing. The result draws all of them again. */
-export function onCards(ctx: Ctx, need: () => Need | null, draw: (list: readonly Drawn[]) => void, clear: (card: HTMLElement) => void): () => void {
+ *  `need`: what to look up when a card comes near the screen; null: nothing. The result draws all of them again.
+ *  `on`: which cards, and the part of a card your marks are in. */
+export function onCards(ctx: Ctx, need: () => Need | null, draw: (list: readonly Drawn[]) => void, clear: (card: HTMLElement) => void, on: { cards: string; part: string } = { cards: CARD, part: PICTURE }): () => void {
   const cards = new Map<HTMLElement, string>(), dirty = new Set<HTMLElement>();
   const flush = () => {
     const list = [...dirty].flatMap((card) => { const key = cards.get(card); return key ? [{ card, key, facts: facts.get(key) }] : []; });
@@ -43,7 +44,7 @@ export function onCards(ctx: Ctx, need: () => Need | null, draw: (list: readonly
   if (!runs.size) life = new AbortController();
   runs.add(run);
   ctx.undo(() => { runs.delete(run); if (!runs.size) life.abort(); });
-  ctx.each<HTMLElement>(CARD, (card) => {
+  ctx.each<HTMLElement>(on.cards, (card) => {
     const ref = cardItem(linkOf(card)?.getAttribute("href"));
     if (!ref) return;
     const key = itemKey(ref);
@@ -52,7 +53,7 @@ export function onCards(ctx: Ctx, need: () => Need | null, draw: (list: readonly
     if (seen.has(card)) ask(card); else ctx.near(card, () => { seen.add(card); ask(card); });
     return () => { cards.delete(card); delete card.dataset["rxKey"]; clear(card); };
   }, { attrs: ["href"] });
-  // Roblox can swap just the picture box, with our marks in it
-  ctx.each<HTMLElement>(`${CARD} ${PICTURE}`, (box) => { const card = box.closest<HTMLElement>(CARD); if (card) soon(card); });
+  // Roblox can swap just the picture box or the price, with our marks in it
+  ctx.each<HTMLElement>(`:is(${on.cards}) ${on.part}`, (box) => { const card = box.closest<HTMLElement>(on.cards); if (card) soon(card); });
   return again;
 }

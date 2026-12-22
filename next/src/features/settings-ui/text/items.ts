@@ -10,6 +10,7 @@ export default {
   "items.ownedPrice": { title: "Prices for items you own", short: "Restore the current price on item pages after you buy them." },
   "items.rapAfter": { title: "Price after a resale", short: "See how buying the cheapest resale could change the recent average price (RAP)." },
   "items.friendsOwn": { title: "Check which friends own an item", short: "Add a link under Details that looks up owners among your friends when clicked." },
+  "items.friendsOwnSince": { title: "When friends got the item", short: "Add a button that looks up when up to 10 of those friends got it." },
   "items.soldIn": { title: "Games selling this item", short: "List game links where you can buy the item." },
   "items.wear": { title: "Wear or remove from the item page", short: "Add an avatar control on items you own so you can change your look without opening the editor.", does: "Changes worn items" },
   "items.priceFloor": { title: "Minimum listing price", short: "Compare the current price with Roblox’s minimum for this type of item." },
@@ -20,11 +21,14 @@ export default {
   "item3d.enabled": { title: "3D item viewer", short: "Rotate and zoom an item or try it on your avatar from a Marketplace page." },
   "item3d.on": { title: "Starting view", short: "Open on your avatar, the item alone or the regular 2D picture." },
   "items.recent": { title: "Recently viewed items", short: "Remember the last 30 items you opened so you can return to them." },
+  "items.recentChanges": { title: "Price changes in Recently viewed", short: "Say when a recently viewed item got cheaper or dearer, went off sale or came back." },
+  "items.previousPrice": { title: "Previous price of off-sale items", short: "Show what an off-sale item cost, on its page and on Marketplace cards." },
   "catalog.ownedMarker": { title: "Owned checkmarks", short: "Mark items and bundles you already have in Marketplace results." },
   "catalog.hideOwned": { title: "Hide owned items button", short: "Add a control above search results to hide cards marked Owned." },
   "catalog.quickBuy": { title: "Buy from Marketplace cards", short: "Hover over an item for a Buy or Get button that opens a confirmation.", does: "Can spend Robux" },
   "catalog.leftCount": { title: "Remaining stock", short: "See how many copies of a Limited item are left on its Marketplace card." },
   "item.updatedSales": { title: "Last update and sales", short: "Show when an item changed and how many sold when those numbers are available." },
+  "item.attributes": { title: "More item attributes", short: "List particles, scripts, sounds, lights and other effects found in an item’s file." },
   "item.assetTools": { title: "Item files", short: "Add Download, Content and Explorer to inspect an item’s files and components." },
   "item.versions": { title: "Versions of your creations", short: "Show earlier versions of items made by you or a community you manage." },
   "inventory.panel": { title: "Inventory and favorites grid", short: "Add a button that opens ROXTRA’s grid on Inventory and Favorites pages." },
@@ -67,4 +71,5 @@ export default {
   "ui.robuxPrecision": { title: "Balance digits in the top bar", short: "Choose how much of a large Robux balance stays visible without hovering.", choices: {3: "3 decimals (1.234M)", full: "Full count (1,234,567)"} },
   // Items
   "items.hover": { title: "Item previews on hover", short: "Hover over or focus a supported item to rotate it or play its emote." },
+  "catalog.heroUnits": { title: "Featured collections", short: "Show Roblox’s featured collections above the Marketplace’s front page, with when they end." },
 } satisfies Record<string, Text>;

@@ -7,7 +7,8 @@ const LIM = { itemRestrictions: ["Collectible"], unitsAvailableForConsumption: 1
 
 test("reading Roblox's list", () => {
   const got = m.readFacts({ data: [{ id: 1, itemType: "Asset", owned: true, creatorTargetId: 7, creatorType: "Group", creatorName: "Hats" }, { id: 2, itemType: "Bundle", ...LIM }, { id: "x", owned: true }, null] });
-  assert.deepEqual([...got], [["Asset:1", { left: null, owned: true, maker: { id: 7, type: "Group", name: "Hats" } }], ["Bundle:2", { left: { left: 12, total: 500 }, maker: null }]]);
+  assert.deepEqual([...got], [["Asset:1", { left: null, was: null, owned: true, maker: { id: 7, type: "Group", name: "Hats" } }], ["Bundle:2", { left: { left: 12, total: 500 }, was: null, maker: null }]]);
+  assert.deepEqual([...m.readFacts({ data: [{ id: 3, isOffSale: true, price: 75 }, { id: 4, price: 75 }, { id: 5, isOffSale: true, price: 1 }] }).values()].map((f) => f.was), [75, null, null], "only an off-sale item has a price from before");
   assert.throws(() => m.readFacts(null)); assert.throws(() => m.readFacts({ errors: [] }));
   // same assertions as test/unit/itemextras.test.mjs
   assert.deepEqual(m.leftOf(LIM), { left: 12, total: 500 });

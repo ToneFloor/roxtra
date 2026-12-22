@@ -516,6 +516,15 @@ New browser checks (mocked): purchase with no answer, then reload; every setting
 
 All 33 settings in the tables of section 1 are built, plus the payment gate and the exports for other areas. Types and all 113 unit tests passed at `b590cc3`. After the review fixes only the two changed test files ran (39 pass). **Not checked on a real account.** The new browser scripts ran once on the owner's PC; the results are below.
 
+### Built later: featured collections (`catalog.heroUnits`, decision 48)
+
+`catalog/heroes.ts` (the parser) and `catalog/heroes.feature.ts`. Off by default. Tested on a stand-in page only (`heroes.browser.mjs`, `heroes.test.mjs`): **Roblox's real answer was never seen**, its shape is RoValra's.
+
+- One collection at a time, with arrows, so the height is known before the answer: RoValra stacks them. It starts at `now` and waits for the results, so the space is there in the same frame. The core's `slot` can't be used: it would also open on every search.
+- The picture comes through the thumbnails service (768x432), not straight from the asset server. Words stand on their own surface, never on the picture.
+- With its neighbours: above Recently viewed, which stays next to the results. Blocked keywords and makers count here too. "Owned" stands in the place of the price while the Owned tick is on. "Hide owned" does not reach in here.
+- Movable part: `#rx-hero`.
+
 ### Built, but different from the spec
 
 - **Test on avatar button and Avatar Studio tab.** The tester opens from `#rx-ugc` and from `openTester`. The button on item pages belongs to `items`, who waited for that export. `avatar`'s own spec only opens the tester, so there is no inline version for a Studio tab.
