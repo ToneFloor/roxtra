@@ -2,7 +2,7 @@
 // Breaks if: a row gets two tips, a trade is read again at each hover, the open insights row repeats itself in a card, or a picture is made for a trade that isn't completed.
 import fs from "node:fs";
 import { whole } from "./steps.mjs";
-import { html, ME, run, shot, until, usual } from "./world.mjs";
+import { html, ME, run, shot, SHOTS, until, usual } from "./world.mjs";
 
 const me = { id: ME, name: "me", displayName: "me" }, asset = (n, rap, serialNumber = null) => ({ id: 700 + n, assetId: n, name: `Item ${n}`, serialNumber, recentAveragePrice: rap });
 const deal = (id, uid, name, mine, theirs, status) => ({ id, status, created: "2026-12-01T00:00:00Z", offers: [{ user: me, userAssets: mine, robux: 0 }, { user: { id: uid, name, displayName: name }, userAssets: theirs, robux: 100 }] });
@@ -19,7 +19,7 @@ const routes = { "https://trades.roblox.com/v1/trades/Inbound?*": list(T[1]), "h
 await run("trade rows", { settings: { "trades.rules": true, "trades.live": true, "trades.blockUser": true, "money.mode": "buy" } }, async (b, check, step) => {
   for (const light of [false, true]) await step(light ? "light" : "dark", async () => {
     asked.length = 0;
-    const p = await b.page("/trades", pageOf(T[1], "Inbound", light), routes), row = p.locator(".x-row"), tip = p.locator(".k-pp:visible");
+    const p = await b.page("/trades", pageOf(T[1], "Inbound", light), routes), row = p.locator(".x-row"), tip = p.locator(".k-pp:visible:not([inert])");
     await row.locator("[data-rx-tn=chip]").waitFor(); await row.hover(); await tip.getByText("You give").waitFor();
     const words = await tip.innerText(); check("both sides with their worth", /R\$ 1,500/.test(words) && /R\$ 970/.test(words) && /#7/.test(words) && /-35/.test(words), words); // 900 (its RAP) + 70 after the fee
     check("one panel, and the result's own tip is gone", await tip.count() === 1 && !(await row.locator("[data-rx-tn=chip]").getAttribute("title")));
@@ -37,11 +37,11 @@ await run("trade rows", { settings: { "trades.rules": true, "trades.live": true,
     await p.close();
   });
   await step("proof", async () => {
-    const p = await b.page("/trades", pageOf(T[2], "Completed", false), routes), save = p.getByRole("button", { name: "Save proof picture" }); await p.locator("[data-rx-tn=res]").getByRole("button", { name: "Save proof picture" }).waitFor(); check("one button, in the result card", await save.count() === 1); await p.waitForTimeout(500); await shot(p, "proof-button");
+    const p = await b.page("/trades", pageOf(T[2], "Completed", false), routes), save = p.getByRole("button", { name: "Save proof picture" }); await p.locator("[data-rx-tn=res]").getByRole("button", { name: "Save proof picture" }).waitFor(); check("one button, in the result card", await save.count() === 1); await save.scrollIntoViewIfNeeded(); await p.waitForTimeout(500); await shot(p, "proof-button");
     const [file] = await Promise.all([p.waitForEvent("download"), save.first().click()]); check("named after the trade", file.suggestedFilename() === "roxtra-trade-2.png", file.suggestedFilename());
-    const png = fs.readFileSync(await file.path()); check("a PNG, twice as sharp", png.readUInt32BE(0) === 0x89504e47 && png.readUInt32BE(16) === 1920, png.length); if (process.env.SHOTS) fs.writeFileSync(`${process.env.SHOTS}/proof.png`, png);
-    await p.locator(".x-row").hover(); await p.locator(".k-pp:visible").getByRole("button", { name: "Save proof picture" }).waitFor(); check("also on its row", true); await p.close();
+    const png = fs.readFileSync(await file.path()); check("a PNG, twice as sharp", png.readUInt32BE(0) === 0x89504e47 && png.readUInt32BE(16) === 1920, png.length); if (SHOTS) fs.writeFileSync(`${SHOTS}/proof.png`, png);
+    await p.locator(".x-row").hover(); await p.locator(".k-pp:visible:not([inert])").getByRole("button", { name: "Save proof picture" }).waitFor(); check("also on its row", true); await p.close();
   });
-  await step("streamer mode", async () => { await b.set({ "streamer.preset": "streaming" }); const p = await b.page("/trades", pageOf(T[1], "Inbound", false), routes); await p.waitForTimeout(1500); await p.locator(".x-row").hover(); await p.waitForTimeout(1200); await shot(p, "card-streamer"); const t = p.locator(".k-pp:visible"); check("no amount is readable in the card", !await t.count() || await t.getByText("R$ 1,500").count() === 0 || await t.locator(".tp").evaluate((e) => { const c = getComputedStyle(e); return c.filter !== "none" || c.visibility === "hidden"; })); await p.close(); await b.set({ "streamer.preset": "off" }); });
+  await step("streamer mode", async () => { await b.set({ "streamer.preset": "streaming" }); const p = await b.page("/trades", pageOf(T[1], "Inbound", false), routes); await p.waitForTimeout(1500); await p.locator(".x-row").hover(); await p.waitForTimeout(1200); await shot(p, "card-streamer"); const t = p.locator(".k-pp:visible:not([inert])"); check("no amount is readable in the card", !await t.count() || await t.getByText("R$ 1,500").count() === 0 || await t.locator(".tp").evaluate((e) => { const c = getComputedStyle(e); return c.filter !== "none" || c.visibility === "hidden"; })); await p.close(); await b.set({ "streamer.preset": "off" }); });
   check("nothing was accepted, declined or sent", !b.leaks.some((l) => /^POST .*trades/.test(l)), b.leaks);
 });

@@ -5,8 +5,12 @@ import { button, mount, type Dialog } from "../../../ui";
 
 type Window = Pick<Dialog, "close" | "closed">;
 const TITLE = "#content h1", GRACE = 1200;
-/** `open` hears if the page has a title. `atOnce`: also open it now, without a press, when there is one. */
-export async function titleButton(ctx: Ctx, id: string, label: string, open: (titled: boolean) => Promise<Window>, atOnce = false): Promise<void> {
+// Several of them share the line, side by side at its end. Whichever loads first, the page's own button is the last one and those of a single tab come
+// before it. A hidden one leaves no gap.
+const SIDE = "[data-rx-title]{margin-inline-start:8px}[data-rx-title=row]{margin-inline-start:auto}[data-rx-title]:not([hidden])~[data-rx-title]{margin-inline-start:8px}";
+/** `open` hears if the page has a title. `atOnce`: also open it now, without a press, when there is one. `here`: for one tab of the page only, asked again
+ *  when the address changes; elsewhere the button is hidden and its window closes. */
+export async function titleButton(ctx: Ctx, id: string, label: string, open: (titled: boolean) => Promise<Window>, atOnce = false, here?: () => boolean): Promise<void> {
   let now: Window | null = null, titled = false, busy = false, b: ReturnType<typeof button>;
   const press = async () => {
     if (busy) return;
@@ -22,13 +26,17 @@ export async function titleButton(ctx: Ctx, id: string, label: string, open: (ti
     finally { busy = false; }
   };
   // a new one for each place: the old one is still fading out when the title comes
-  const make = (style: string) => {
-    const host = h("div", { id, style });
+  let host: HTMLElement | undefined;
+  const sync = () => { if (!host) return; host.hidden = here?.() === false; if (host.hidden) now?.close(); };
+  const make = (style: string, at?: "row" | "line") => {
+    host = h("div", { id, style, "data-rx-title": at });
+    sync();
     b = button({ label, size: "s", pressed: !!now, busy, onPress: () => void press() });
     mount(host, { signal: ctx.signal }).box.append(b.el);
     return host;
   };
   ctx.undo(() => now?.close());
+  ctx.style(SIDE); ctx.url(() => sync());
 
   let title = await ctx.find(TITLE, GRACE);
   if (!title && !ctx.signal.aborted) {
@@ -43,6 +51,8 @@ export async function titleButton(ctx: Ctx, id: string, label: string, open: (ti
   titled = true;
   // in Roblox's title row: at its end. Else floated on the title's own line. Either way nothing below it moves
   const row = title.parentElement, inRow = !!row && row.id !== "content" && getComputedStyle(row).display.endsWith("flex") && row.getBoundingClientRect().height <= 120;
-  ctx.place(make(inRow ? "margin-inline-start:auto" : "float:inline-end"), inRow ? { at: () => document.querySelector(TITLE)?.parentElement ?? null, where: "last" } : { at: TITLE, where: "before" });
+  const other = () => document.querySelector<HTMLElement>(`[data-rx-title]:not(#${id})`);
+  if (inRow) ctx.place(make("", "row"), { at: () => (here ? other()?.previousElementSibling : null) ?? document.querySelector(TITLE)?.parentElement?.lastElementChild ?? null, where: "after" });
+  else ctx.place(make("float:inline-end", "line"), { at: () => (here ? null : other()) ?? document.querySelector<HTMLElement>(TITLE), where: "before" });
   if (atOnce && !now) void press();
 }

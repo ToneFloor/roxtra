@@ -631,6 +631,12 @@ Proof: types, all unit tests and the build passed at `7181e10`. Later work only 
   - This area's build step and worker now use it. The steps 1 to 3 asked for there are done.
   - It was built twice for a short time. The second copy (3D frame, Save, lists, device avatars) and its tests are removed. `public/avatar/assets/` stays.
 
+- Roblox's own editor, from PR #34 (`classic/`). Only a stand-in page was used; the selectors are RoValra's and the old specs'. All four rest while `avatar.studio` hides Roblox's editor.
+  - `avatar.gridSearch` + `avatar.gridFilters`: `grid.feature.ts`, the rules in `gridFilter.ts` (prices through `look/cost.ts`), the window in `gridFilters.ts`. Off while `aved.recent` shows its own search.
+  - `avatar.stickyPreview`: `sticky.feature.ts`. CSS only, no scroll listener. Off with `avatar.aved` and where Roblox pins the column. A column taller than the window scrolls by itself, so the quick tools stay in reach.
+  - `avatar.r6NoWarn`: `r6.feature.ts`. Answers one dialog, once, within 1.5 s of a real click on the switch, and only when it is the single open dialog. No 2D/3D flip after it, as RoValra does: **not checked** if Roblox's preview redraws by itself.
+  - Check: `next/test/avatar/grid.browser.mjs`, `gridfilter.test.mjs`.
+
 ### Not built
 
 - No feature line is left out in the code, as far as reading it shows.
