@@ -37,7 +37,7 @@ await run("trade rows", { settings: { "trades.rules": true, "trades.live": true,
     await p.close();
   });
   await step("proof", async () => {
-    const p = await b.page("/trades", pageOf(T[2], "Completed", false), routes), save = p.getByRole("button", { name: "Save proof picture" }); await p.locator("[data-rx-tn=res]").getByRole("button", { name: "Save proof picture" }).waitFor(); check("one button, in the result card", await save.count() === 1); await p.waitForTimeout(500); await shot(p, "proof-button");
+    const p = await b.page("/trades", pageOf(T[2], "Completed", false), routes), save = p.getByRole("button", { name: "Save proof picture" }); await p.locator("[data-rx-tn=res]").getByRole("button", { name: "Save proof picture" }).waitFor(); check("one button, in the result card", await save.count() === 1); await save.scrollIntoViewIfNeeded(); await p.waitForTimeout(500); await shot(p, "proof-button");
     const [file] = await Promise.all([p.waitForEvent("download"), save.first().click()]); check("named after the trade", file.suggestedFilename() === "roxtra-trade-2.png", file.suggestedFilename());
     const png = fs.readFileSync(await file.path()); check("a PNG, twice as sharp", png.readUInt32BE(0) === 0x89504e47 && png.readUInt32BE(16) === 1920, png.length); if (SHOTS) fs.writeFileSync(`${SHOTS}/proof.png`, png);
     await p.locator(".x-row").hover(); await p.locator(".k-pp:visible").getByRole("button", { name: "Save proof picture" }).waitFor(); check("also on its row", true); await p.close();

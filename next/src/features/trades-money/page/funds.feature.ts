@@ -11,7 +11,7 @@ export const feature: Feature = { on: "bar.groupFunds", when: { near: "#navbar-r
   pages: ["home", "game", "item", "bundle", "catalog", "profile", "friends", "inventory", "communities", "avatar", "account", "messages", "charts", "trades", "transactions", "pass", "privateServer", "search", "banned", "tradeWith", "plus", "other"] };
 // Roblox's own size and colour, so it follows the page's theme and the old header colours
 const CSS = `#rx-funds>button{display:flex;align-items:center;gap:4px;height:28px;margin:6px 4px;padding:0 6px;border:0;border-radius:var(--rx-r2);background:none;color:inherit;font:inherit;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;cursor:pointer;transition:background-color var(--rx-dur-1) var(--rx-ease)}
-#rx-funds>button:hover,#rx-funds>button[aria-expanded=true]{background:var(--rx-hover)}#rx-funds>button:focus-visible{outline:2px solid var(--rx-focus);outline-offset:-2px}`;
+#rx-funds svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}#rx-funds>button:hover,#rx-funds>button[aria-expanded=true]{background:var(--rx-hover)}#rx-funds>button:focus-visible{outline:2px solid var(--rx-focus);outline-offset:-2px}`;
 
 export const start: Start = async (ctx) => {
   const me = await whoIs(ctx);
