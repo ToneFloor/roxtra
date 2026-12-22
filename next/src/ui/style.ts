@@ -10,7 +10,7 @@ const roots = new Set<WeakRef<ShadowRoot>>();
 
 // A sealed root shares no name with the page. Page CSS can set or @property any --name it knows, so there every --name gets a random one.
 const sealed = new WeakSet<ShadowRoot>(), KEY = `--k${crypto.getRandomValues(new Uint32Array(2)).join("")}-`;
-const OWN = TOKENS.replace(":where(body){", ".rx{direction:ltr;").replace(":where(body.dark-theme){", ".rx.k-dark{").replace("html[data-rx-still] body{", ".rx.k-still{").replace("reduce){body{", "reduce){.rx{").replace(/--rx-font:[^;]+/, "--rx-font:system-ui,sans-serif");
+const OWN = TOKENS.replace(":where(body){", ".rx{direction:ltr;").replace(":where(body.dark-theme){", ".rx.k-dark{").replace("html[data-rx-still] body{", ".rx.k-still{").replace("reduce){body{", "reduce){.rx{").replace(/--rx-font:[^;]+/, (own) => (globalThis.location?.protocol.endsWith("extension:") ? own : "--rx-font:system-ui,sans-serif")); // a page could swap its font to fake a price
 
 function adopt(root: ShadowRoot, css: string): void {
   if (sealed.has(root)) css = css.replace(/--(?=[a-z])/g, KEY);

@@ -12,6 +12,7 @@ import { ownPage } from "../../../ui/own-page";
 import { toast } from "../../../ui/toast.shared";
 import { confirm, openDialog } from "../../../ui/window.shared";
 import { maskOwnPage } from "../../look/public";
+import { pageHead } from "../../settings-ui/public";
 import { ask, LEAVE, type PublicAccount, type Question, type Refusal, type State, type Who } from "../link";
 import { moderationLink } from "../moderationLink";
 import CSS from "./accounts.view.css";
@@ -325,7 +326,7 @@ function draw(): void {
   if (name !== "wait") next.querySelector<HTMLElement>(".gate input")?.focus({ preventScroll: true });
 }
 
-box.append(h("div", { class: "page" }, h("header", null, h("div", null, h("h1", null, "Accounts"), h("p", { class: "muted" }, "Your own Roblox accounts, saved on this computer only.")), button({ label: "All settings", kind: "quiet", href: "options.html#accounts" }).el),
+box.append(h("div", { class: "page" }, pageHead("Accounts", "Your own Roblox accounts, saved on this computer only.", button({ label: "All settings", kind: "quiet", href: "options.html#accounts" }).el),
   alert, view, h("p", { class: "muted small", id: "ax-safety", role: "note" }, "A saved login works like a password. Anyone who can use this browser while your accounts are unlocked can use them. Only save accounts that are yours, and never share an export.")));
 alert.hidden = true;
 draw();
