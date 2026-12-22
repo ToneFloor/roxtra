@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { checkBudgets } from "./build/budget.mjs";
 import { manifest } from "./build/manifest.mjs";
+import { makePacks, packCode } from "./build/packs.mjs";
 import { checkWorker, linkPlugin, NEXT, rel, rulesPlugin, sharedName, SRC, tablesPlugin, workerPlugin } from "./build/plugins.mjs";
 import { pageTables, scan, settingsTables } from "./build/tables.mjs";
 
@@ -98,15 +99,17 @@ async function build() {
     return `((${[...as.values()]})=>${code(value, (s) => as.get(s) ?? JSON.stringify(s))})(${often.map((s) => JSON.stringify(s))})`;
   };
   const row = (f) => [f.name, f.on, f.pages, f.when, allNeeds(f.name), ...(f.slot ? [f.slot] : [])];
-  const EVERYWHERE = found.features.filter((f) => f.pages === "*").map(row), LISTED = [];
-  for (const page of [...Object.keys(pages.PAGES), "other", "create"]) {
-    const list = found.features.filter((f) => f.pages !== "*" && f.pages.includes(page)).map(row);
+  const LISTED = [];
+  for (const page of ["all", ...Object.keys(pages.PAGES), "other", "create"]) {
+    const list = found.features.filter((f) => page === "all" ? f.pages === "*" : f.pages !== "*" && f.pages.includes(page)).map(row);
     if (!list.length) continue;
     LISTED.push(page);
     out.set(`f/page-${page}.js`, `export default()=>({ROWS:${short(list)}});\n`);
   }
+  const packs = makePacks({ features: found.features, settings: settings.all, listed: LISTED, needs: allNeeds });
+  for (const [name, { files }] of Object.entries(packs)) out.set(`f/pack-${name}.js`, packCode(name, files, packs[name + "-near"]?.starts ?? [], (f) => out.get(`f/${f.replace("/", "-")}.js`)));
   const bundle = async (file, { extra = {}, ...options }, plugins = []) => {
-    const r = await esbuild.build({ ...base, format: "iife", outdir: "x", ...options, plugins: [tablesPlugin({ ...tables, "rx:features": `export const EVERYWHERE = ${short(EVERYWHERE)}, LISTED = ${JSON.stringify(LISTED)}, PATTERN = ${JSON.stringify(pages.all)};`,
+    const r = await esbuild.build({ ...base, format: "iife", outdir: "x", ...options, plugins: [tablesPlugin({ ...tables, "rx:features": `export const LISTED = ${JSON.stringify(LISTED)};`,
       ...extra }), rulesPlugin, ...plugins] });
     out.set(file, r.outputFiles[0].text);
     return Object.values(r.metafile.outputs)[0].inputs;
@@ -161,13 +164,13 @@ async function build() {
     for (const [file, data] of out) { fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.writeFileSync(path.join(dir, file), data); }
     for (const hook of found.hooks) await (await import(new URL(`file://${hook.replace(/\\/g, "/")}`).href)).build({ out: dir, target, esbuild, watch, base });
     const has = (f) => fs.existsSync(path.join(dir, f));
-    const m = manifest(target, { version, early, pages: pages.PAGES, has, shared: [...out.keys()].some((f) => f.startsWith("f/")), workerParts: [...out.keys()].filter((f) => f.startsWith("w/")).sort() });
+    const m = manifest(target, { version, early, pages: pages.PAGES, has, shared: [...out.keys()].some((f) => f.startsWith("f/")), packs: Object.keys(packs), workerParts: [...out.keys()].filter((f) => f.startsWith("w/")).sort() });
     // Chrome refuses the whole extension, without a word in the tests, when one of these is missing
     const listed = [m.action.default_popup, m.options_ui.page, ...Object.values(m.icons), ...m.content_scripts.flatMap((c) => [...c.js, ...(c.css ?? [])]), m.background.service_worker ?? m.background.scripts[0]];
     for (const f of listed) if (!has(f)) throw new Error(`The manifest lists ${f}, which nobody built`);
     fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify(m, null, 2));
   }
-  checkBudgets({ out, parts, limits: found.limits, sizes, features: found.features, early, pages: Object.keys(pages.PAGES), settings: settings.all, needs: allNeeds, strict: !watch && !test, dir: path.join(root, targets[0]) });
+  checkBudgets({ out, parts, limits: found.limits, sizes, features: found.features, early, pages: Object.keys(pages.PAGES), settings: settings.all, needs: allNeeds, packs, strict: !watch && !test, dir: path.join(root, targets[0]) });
   console.log(`built ${targets.join(", ")} in ${path.relative(process.cwd(), root) || root}`);
 }
 
