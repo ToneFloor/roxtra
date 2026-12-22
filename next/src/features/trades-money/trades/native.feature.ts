@@ -3,8 +3,8 @@
 // GPL grant. Nothing here sends anything to Roblox.
 import { h, type Ctx, type Feature, type Start } from "../../../core";
 import { enter, pageCss } from "../../../ui";
-import { sameTrades, type Both } from "./opened";
-import { appOf, chipPlace, MARK, openedTrade, ROW, rowsIn, rowText, tabsIn, under, type ListRow, type PageSide } from "./page";
+import { sameTrades, type Both } from "./opened.shared";
+import { appOf, chipPlace, MARK, openedTrade, ROW, rowsIn, rowText, tabsIn, under, type ListRow, type PageSide } from "./page.shared";
 import {
   chipLabel, detail, isAbort, isKnown, itemInfo, itemLink, itemTitle, listing, matchRows, more, myId, onTrades, outcome, partnerNames, price, result, robux, short, sidesOf, sideSum, signed, tabOfStatus, values, verdict, waitAfter, who,
   type ItemInfo, type Outcome, type Side, type Trade, type TradeDetail, type TradeList,

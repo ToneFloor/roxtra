@@ -3,7 +3,7 @@
 import { h, type Feature, type Start } from "../../../core";
 import { button, enter, mount } from "../../../ui";
 import { iDownload } from "../../../ui/icons";
-import { putUnder, sameTrades, shownTrade } from "./opened";
+import { putUnder, sameTrades, shownTrade } from "./opened.shared";
 import { normName, partnerOf } from "./reading";
 import { detail, listing, more, sorry, who, type Trade } from "./store.shared";
 

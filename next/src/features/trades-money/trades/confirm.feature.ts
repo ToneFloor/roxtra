@@ -3,8 +3,8 @@
 // Adapted from RoValra (GPL-3.0) src/content/features/trading/confirmtrade.js @4c2206d, https://github.com/NotValra/RoValra. Modified for Roxtra.
 import { h, type Feature, type Start } from "../../../core";
 import { enter, mask, mount } from "../../../ui";
-import { judge, nameCopies, readOffer, sameTrades, type Both, type Judged, type Offer } from "./opened";
-import { openedTrade } from "./page";
+import { judge, nameCopies, readOffer, sameTrades, type Both, type Judged, type Offer } from "./opened.shared";
+import { openedTrade } from "./page.shared";
 import { isAbort, isKnown, price, robux, sidesOf, signed, values, who } from "./store.shared";
 
 export const feature: Feature = { on: "trades.confirm", pages: ["trades", "other"], when: { near: ".trade-request-window-offer,[data-collectibleiteminstanceid],#content a[href*='/catalog/']" } };

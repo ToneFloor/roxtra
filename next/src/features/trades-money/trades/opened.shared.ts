@@ -1,7 +1,7 @@
 // The trade that is open on Roblox's page, or being made on /users/<id>/trade: what is on each side, as far as it can be read, and which trade of
 // our lists it is. What can't be read is counted, so that nobody takes the rest for the whole trade.
 import { pages, type Life } from "../../../core/net";
-import { tabsIn, appOf, openedTrade, under, MARK, type PageSide, type Tabs } from "./page";
+import { tabsIn, appOf, openedTrade, under, MARK, type PageSide, type Tabs } from "./page.shared";
 import { wholeNumber } from "./reading";
 import { itemInfo, listing, myId, outcome, sidesOf, sideSum, type Outcome, type Side, type Trade, type TradeList } from "./store.shared";
 import type { Basis, RolimonsItem } from "../rolimons/table";

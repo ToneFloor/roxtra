@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { fakeChrome, load } from "../kit.mjs";
 
 fakeChrome();
-const M = await load("", { code: `export * from "./features/trades-money/trades/opened"; export { sideOfHeading } from "./features/trades-money/trades/reading"; export * from "./features/trades-money/page/fundsRead";` });
+const M = await load("", { code: `export * from "./features/trades-money/trades/opened.shared"; export { sideOfHeading } from "./features/trades-money/trades/reading"; export * from "./features/trades-money/page/fundsRead";` });
 const it = (value, rap = value) => ({ value, rap, defaultValue: null }), VALUES = new Map([[1, it(1500, 1100)], [4, it(600)]]);
 const offer = (ids, robux = 0, unread = 0) => ({ items: ids.map((id) => ({ id, copy: null, rap: null })), robux, unread });
 const judge = (give, get, basis = "value") => M.judge({ give, get }, VALUES, basis, 5, true);

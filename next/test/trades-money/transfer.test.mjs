@@ -49,6 +49,7 @@ test("two tabs with the question open: only the first press sends", async () => 
   let go; const wait = new Promise((r) => { go = r; }), b = send(tab({ confirm: () => wait }));
   await new Promise((r) => setTimeout(r, 20));
   assert.equal((await send(tab())).state, "done");
+  await new Promise((r) => setTimeout(r, 30)); // as with a person: the other tab was done before this press
   go(true);
   const second = await b;
   assert.equal(second.state, "refused"); assert.match(second.text, /Another tab/); assert.equal(R.sent.length, 1);
