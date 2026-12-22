@@ -427,8 +427,8 @@ try {
     check("Quick play: no button before any hover (rows look like Roblox's)", (await page.locator(".rx-qp").count()) === 0);
     await qpTile.hover();
     await page.waitForSelector("#cont-row .rx-qp", { state: "visible", timeout: 5000 });
-    const qp = await qpTile.evaluate((c) => { const b = c.querySelector(".rx-qp").getBoundingClientRect(), t = c.querySelector(".text-title-medium").getBoundingClientRect(), n = document.querySelectorAll(".rx-qp").length; return { n, own: c.querySelectorAll(".rx-qp").length, under: b.top >= t.bottom - 1, w: Math.round(b.width), cw: Math.round(c.getBoundingClientRect().width), text: c.querySelector(".rx-qp").textContent }; });
-    check("Quick play: hover shows ONE Play button, full card width, under the title", qp.n === 1 && qp.own === 1 && qp.under && qp.w === qp.cw && qp.text === "Play", JSON.stringify(qp));
+    const qp = await qpTile.evaluate((c) => { const b = c.querySelector(".rx-qp").getBoundingClientRect(), t = c.querySelector(".text-title-medium").getBoundingClientRect(), n = document.querySelectorAll(".rx-qp").length; return { n, own: c.querySelectorAll(".rx-qp").length, under: b.top >= t.bottom - 1, w: Math.round((c.querySelector(".rx-qpl")?.getBoundingClientRect().right ?? b.right) - b.left), cw: Math.round(c.getBoundingClientRect().width), text: c.querySelector(".rx-qp").textContent }; });
+    check("Quick play: hover shows ONE Play button, with the private servers' lock as wide as the card, under the title", qp.n === 1 && qp.own === 1 && qp.under && qp.w === qp.cw && qp.text === "Play", JSON.stringify(qp));
     await page.screenshot({ path: path.join(OUT, "home-quickplay.png") });
     await page.mouse.move(2, 2);
     check("Quick play: pointer leaves the card -> button hidden again", !(await page.locator("#cont-row .rx-qp").isVisible()));

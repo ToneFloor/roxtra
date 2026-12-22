@@ -8,14 +8,20 @@ export type Day = { day: string; price: number | null; volume: number; rap: numb
 /** RAP moves a tenth of the way to each sale. Widely documented; Roblox publishes no formula. */
 export const RAP_STEP = 0.1;
 
+/** The UTC day of a date. Roblox writes them as 2026-01-31T00:00:00Z: reading that as a time and writing it back, for every point, is slow. */
+const dayOf = (date: string): string | null => {
+  if (/^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(date)) return date.slice(0, 10);
+  const at = Date.parse(date);
+  return Number.isFinite(at) ? new Date(at).toISOString().slice(0, 10) : null;
+};
 /** Oldest first. A doubled day keeps its last price and adds up its sales. */
 export function mergeSeries(prices: readonly Point[], volumes: readonly Point[]): Day[] {
-  const by = new Map<number, { price: number | null; volume: number }>();
+  const by = new Map<string, { price: number | null; volume: number }>();
   const put = (list: readonly Point[], set: (d: { price: number | null; volume: number }, v: number) => void) => {
     for (const p of list) {
-      const at = Date.parse(p?.date);
-      if (!Number.isFinite(at) || !Number.isFinite(p.value) || p.value < 0) continue;
-      const key = Math.floor(at / 864e5), d = by.get(key) ?? { price: null, volume: 0 };
+      const key = dayOf(p?.date);
+      if (!key || !Number.isFinite(p.value) || p.value < 0) continue;
+      const d = by.get(key) ?? { price: null, volume: 0 };
       set(d, p.value);
       by.set(key, d);
     }
@@ -23,9 +29,9 @@ export function mergeSeries(prices: readonly Point[], volumes: readonly Point[])
   put(prices, (d, v) => { d.price = v || null; });
   put(volumes, (d, v) => { d.volume += Math.round(v); });
   let rap = 0;
-  const out = [...by].sort(([a], [b]) => a - b).map(([key, d]): Day => {
+  const out = [...by].sort(([a], [b]) => (a < b ? -1 : 1)).map(([day, d]): Day => {
     if (d.price) rap = rap ? d.price + (rap - d.price) * (1 - RAP_STEP) ** Math.max(1, d.volume) : d.price;
-    return { day: new Date(key * 864e5).toISOString().slice(0, 10), ...d, rap: Math.round(rap) };
+    return { day, ...d, rap: Math.round(rap) };
   });
   const first = out.find((d) => d.rap)?.rap ?? 0;
   for (const d of out) { if (d.rap) break; d.rap = first; }
