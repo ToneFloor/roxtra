@@ -1,8 +1,8 @@
 // Part D worker ops (src/background/mcpEconomy.ts) and node-side runs (scripts/tools/economy.mjs). Fake responses only; no network.
 // Every action asserts its endpoint, method and key body fields; every money path also proves a mismatch sends nothing.
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { after, test } from "node:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as esbuild from "esbuild";
@@ -573,6 +573,7 @@ test("watch: add stores a baseline, check twice (the second shows no changes), c
 
 // ── Node side (scripts/tools/economy.mjs) ──
 const dir = mkdtempSync(join(tmpdir(), "rx-eco-"));
+after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
 writeFileSync(join(dir, "keys.json"), JSON.stringify({ keys: [{ name: "mine", cloudAuthInfo: { id: "k-user", scopes: [{ scopeType: "user.inventory-item", targetParts: ["*"], operations: ["read"] }] }, apikeySecret: "SECRET-U" }] }));
 process.env.ROXTRA_KEYS = join(dir, "keys.json");
 const T = await import("../../scripts/tools/economy.mjs");

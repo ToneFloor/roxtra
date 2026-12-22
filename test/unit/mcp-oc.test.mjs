@@ -1,9 +1,9 @@
 // Node side of the full-control MCP tools: local file checks (scripts/oc/file.mjs), saved Open Cloud keys and requests
 // (scripts/oc/request.mjs), and chunked file staging through a real mcp.mjs and native host. Throwaway files; no network.
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { spawn, spawnSync } from "node:child_process";
-import { copyFileSync, cpSync, mkdtempSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
@@ -11,6 +11,7 @@ import { inspectFile } from "../../scripts/oc/file.mjs";
 import { loadKeys, ocRequest, pickKey } from "../../scripts/oc/request.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "rx-oc-"));
+after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
 const png = (w, h, extra = 0) => {
   const b = Buffer.alloc(33 + extra);
   Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(b, 0);
@@ -92,29 +93,32 @@ test("ocRequest: key header, JSON body, retry on 429, and errors that never carr
 
 test("mcp.mjs stages a local file in chunks before the op and hands the worker a descriptor", async () => {
   const d = mkdtempSync(join(tmpdir(), "rx-stage-"));
-  for (const f of ["mcp.mjs", "agent.mjs"]) copyFileSync(join("scripts", f), join(d, f));
-  for (const f of ["tools", "oc"]) cpSync(join("scripts", f), join(d, f), { recursive: true });
-  // A test-only tool with a file argument stands in for the area tools.
-  writeFileSync(join(d, "tools", "create.mjs"), `import { live, local, obj, action, FILE, STR } from "./shared.mjs";
+  let host = null;
+  let hostClosed = null;
+  try {
+    for (const f of ["mcp.mjs", "agent.mjs"]) copyFileSync(join("scripts", f), join(d, f));
+    for (const f of ["tools", "oc"]) cpSync(join("scripts", f), join(d, f), { recursive: true });
+    // A test-only tool with a file argument stands in for the area tools.
+    writeFileSync(join(d, "tools", "create.mjs"), `import { live, local, obj, action, FILE, STR } from "./shared.mjs";
 export const DEFS = [live("roxtra_test_upload", "create.test_upload", "t", obj({ action: action("upload"), file: FILE, assetType: STR }, ["action"])),
   local("roxtra_test_throw", async () => { throw Object.assign(new Error("No saved key."), { code: "no_key", details: { a: 1 } }); }, "t", obj({}))];
 export const UNTRUSTED = []; export const HELP = [];`);
-  const ORIGIN = `chrome-extension://${"a".repeat(32)}/`;
-  writeFileSync(join(d, "native-host.json"), JSON.stringify({ name: "com.roxtra.roles", type: "stdio", path: "x.cmd", allowed_origins: [ORIGIN] }));
-  const bytes = Buffer.concat([png(585, 559), Buffer.alloc(1_100_000, 3)]), src = file("stage.png", bytes);
+    const ORIGIN = `chrome-extension://${"a".repeat(32)}/`;
+    writeFileSync(join(d, "native-host.json"), JSON.stringify({ name: "com.roxtra.roles", type: "stdio", path: "x.cmd", allowed_origins: [ORIGIN] }));
+    const bytes = Buffer.concat([png(585, 559), Buffer.alloc(1_100_000, 3)]), src = file("stage.png", bytes);
 
-  const host = spawn(process.execPath, [join(d, "mcp.mjs"), "--native", ORIGIN]);
-  let buf = Buffer.alloc(0);
-  const frames = [];
-  let wake = null;
-  host.stdout.on("data", (c) => {
-    buf = Buffer.concat([buf, c]);
-    while (buf.length >= 4 && buf.length >= 4 + buf.readUInt32LE(0)) { const n = buf.readUInt32LE(0); frames.push(JSON.parse(buf.subarray(4, 4 + n))); buf = buf.subarray(4 + n); }
-    if (frames.length && wake) { const w = wake; wake = null; w(); }
-  });
-  const next = () => new Promise((res) => { if (frames.length) return res(frames.shift()); wake = () => res(frames.shift()); });
-  const send = (o) => { const b = Buffer.from(JSON.stringify(o)), h = Buffer.alloc(4); h.writeUInt32LE(b.length); host.stdin.write(Buffer.concat([h, b])); };
-  try {
+    host = spawn(process.execPath, [join(d, "mcp.mjs"), "--native", ORIGIN]);
+    hostClosed = new Promise((r) => host.once("close", r));
+    let buf = Buffer.alloc(0);
+    const frames = [];
+    let wake = null;
+    host.stdout.on("data", (c) => {
+      buf = Buffer.concat([buf, c]);
+      while (buf.length >= 4 && buf.length >= 4 + buf.readUInt32LE(0)) { const n = buf.readUInt32LE(0); frames.push(JSON.parse(buf.subarray(4, 4 + n))); buf = buf.subarray(4 + n); }
+      if (frames.length && wake) { const w = wake; wake = null; w(); }
+    });
+    const next = () => new Promise((res) => { if (frames.length) return res(frames.shift()); wake = () => res(frames.shift()); });
+    const send = (o) => { const b = Buffer.from(JSON.stringify(o)), h = Buffer.alloc(4); h.writeUInt32LE(b.length); host.stdin.write(Buffer.concat([h, b])); };
     send({ op: "hello" });
     assert.equal((await next()).live, true);
     const server = spawn(process.execPath, [join(d, "mcp.mjs")]);
@@ -144,5 +148,8 @@ export const UNTRUSTED = []; export const HELP = [];`);
     assert.deepEqual(res.structuredContent, { ok: false, error: "No saved key.", code: "no_key", details: { a: 1 } });
     const logged = await next();
     assert.deepEqual([logged.op, logged.params], ["meta.log", { tool: "roxtra_test_throw", result: "error", code: "no_key", ms: logged.params.ms }], "the node-side call is reported to the worker log");
-  } finally { host.stdin.end(); host.kill(); }
+  } finally {
+    if (host) { host.stdin.end(); host.kill(); await hostClosed; }
+    rmSync(d, { recursive: true, force: true, maxRetries: 5 });
+  }
 });

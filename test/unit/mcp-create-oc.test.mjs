@@ -1,14 +1,15 @@
 // Part A node side (scripts/oc/create.mjs): Open Cloud key actions of roxtra_cloud_assets and roxtra_creator_store.
 // Throwaway keys file and files; fake fetch; no network. Checks URL, method, key body fields, dry runs and the price guard.
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const dir = mkdtempSync(join(tmpdir(), "rx-create-"));
+after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
 process.env.ROXTRA_KEYS = join(dir, "keys.json");
 writeFileSync(process.env.ROXTRA_KEYS, JSON.stringify({ keys: [
   { creatorType: "User", creatorId: 15, cloudAuthInfo: { id: "k1", scopes: [
@@ -276,21 +277,25 @@ test("ids that would change a URL path are refused on the key side", async () =>
 test("mcp.mjs: one target per call, and dryRun needs no expected price (GPT 8, 13)", () => {
   // A copy in an empty folder has no bridge: an accepted call answers "not connected", a refused one names the argument.
   const d = mkdtempSync(join(tmpdir(), "rx-needs-"));
-  for (const n of ["mcp.mjs", "agent.mjs"]) copyFileSync(join("scripts", n), join(d, n));
-  for (const n of ["tools", "oc"]) cpSync(join("scripts", n), join(d, n), { recursive: true });
-  const img = join(d, "i.png"); writeFileSync(img, (() => { const b = png(); b.writeUInt32BE(585, 16); b.writeUInt32BE(559, 20); return b; })());
-  const T = { assetId: 1 }, B = { bundleId: 2 };
-  const conflicts = [["roxtra_listing", { action: "delist_permanently", ...T, ...B }], ["roxtra_listing", { action: "get", ...T, ...B }], ["roxtra_creations", { action: "appeal_item", violationId: "v", ...T }],
-    ["roxtra_creations", { action: "appeal_status", ...T, ...B, metadataAppealType: 1 }], ["roxtra_upload", { action: "status", jobId: "j", ...T }], ["roxtra_cloud_assets", { action: "audio_metadata", ...T, assetIds: [2] }]];
-  const priced = [["roxtra_upload", { action: "upload", assetType: "Shirt", file: img, name: "n" }], ["roxtra_listing", { action: "publish", ...T, price: 5 }], ["roxtra_listing", { action: "restock", ...T, quantity: 1 }],
-    ["roxtra_creations", { action: "bundle_create", bundleType: "Body", name: "n", assetIds: [1] }], ["roxtra_badge", { action: "create", universeId: 1, name: "n" }]];
-  const bad = [["roxtra_creations", { action: "folder_delete", folderId: "../x" }], ["roxtra_upload", { action: "status", operationId: "a/b" }]];
-  const calls = [...conflicts, ...bad, ...priced, ...priced.map(([t, a]) => [t, { ...a, dryRun: true }]), ...priced.map(([t, a]) => [t, { ...a, expectedFee: 1, force: true }])];
-  const r = spawnSync(process.execPath, [join(d, "mcp.mjs")], { encoding: "utf8", input: calls.map(([name, args], id) => JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } })).join("\n") + "\n" });
-  const text = new Map(r.stdout.trim().split("\n").map((l) => JSON.parse(l)).map((m) => [m.id, JSON.stringify(m.result ?? m.error)]));
-  let i = 0;
-  for (const [t, a] of conflicts) assert.match(text.get(i++), /takes only one of/, `${t} ${a.action}`);
-  for (const [t, a] of bad) assert.match(text.get(i++), /wrong format/, `${t} ${a.action}`);
-  for (const [t, a] of priced) assert.match(text.get(i++), /needs expectedFee or dryRun/, `${t} ${a.action}`);
-  for (; i < calls.length; i++) assert.doesNotMatch(text.get(i), /needs|not allowed|only one of|wrong format/, JSON.stringify(calls[i]));
+  try {
+    for (const n of ["mcp.mjs", "agent.mjs"]) copyFileSync(join("scripts", n), join(d, n));
+    for (const n of ["tools", "oc"]) cpSync(join("scripts", n), join(d, n), { recursive: true });
+    const img = join(d, "i.png"); writeFileSync(img, (() => { const b = png(); b.writeUInt32BE(585, 16); b.writeUInt32BE(559, 20); return b; })());
+    const T = { assetId: 1 }, B = { bundleId: 2 };
+    const conflicts = [["roxtra_listing", { action: "delist_permanently", ...T, ...B }], ["roxtra_listing", { action: "get", ...T, ...B }], ["roxtra_creations", { action: "appeal_item", violationId: "v", ...T }],
+      ["roxtra_creations", { action: "appeal_status", ...T, ...B, metadataAppealType: 1 }], ["roxtra_upload", { action: "status", jobId: "j", ...T }], ["roxtra_cloud_assets", { action: "audio_metadata", ...T, assetIds: [2] }]];
+    const priced = [["roxtra_upload", { action: "upload", assetType: "Shirt", file: img, name: "n" }], ["roxtra_listing", { action: "publish", ...T, price: 5 }], ["roxtra_listing", { action: "restock", ...T, quantity: 1 }],
+      ["roxtra_creations", { action: "bundle_create", bundleType: "Body", name: "n", assetIds: [1] }], ["roxtra_badge", { action: "create", universeId: 1, name: "n" }]];
+    const bad = [["roxtra_creations", { action: "folder_delete", folderId: "../x" }], ["roxtra_upload", { action: "status", operationId: "a/b" }]];
+    const calls = [...conflicts, ...bad, ...priced, ...priced.map(([t, a]) => [t, { ...a, dryRun: true }]), ...priced.map(([t, a]) => [t, { ...a, expectedFee: 1, force: true }])];
+    const r = spawnSync(process.execPath, [join(d, "mcp.mjs")], { encoding: "utf8", input: calls.map(([name, args], id) => JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } })).join("\n") + "\n" });
+    const text = new Map(r.stdout.trim().split("\n").map((l) => JSON.parse(l)).map((m) => [m.id, JSON.stringify(m.result ?? m.error)]));
+    let i = 0;
+    for (const [t, a] of conflicts) assert.match(text.get(i++), /takes only one of/, `${t} ${a.action}`);
+    for (const [t, a] of bad) assert.match(text.get(i++), /wrong format/, `${t} ${a.action}`);
+    for (const [t, a] of priced) assert.match(text.get(i++), /needs expectedFee or dryRun/, `${t} ${a.action}`);
+    for (; i < calls.length; i++) assert.doesNotMatch(text.get(i), /needs|not allowed|only one of|wrong format/, JSON.stringify(calls[i]));
+  } finally {
+    rmSync(d, { recursive: true, force: true, maxRetries: 5 });
+  }
 });
