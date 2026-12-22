@@ -15,6 +15,7 @@ import { sectionHead } from "../shared/sectionHead";
 import { canViewUrl, collectiblesUrl } from "../shared/inventory";
 import { getRolimons } from "../shared/rolimonsClient";
 import { creditParts, rolimonsItemLink, rolimonsPlayerLink, type RolimonsItem } from "../shared/rolimons";
+import { readUsdMode, usdText, usdTitle, type UsdMode } from "../shared/limitedUsd";
 import { abbr, bestItems, exact, parseCollectibles, slim, unslim, valueRows, valueTotals, type Collectible, type SlimRow, type Valued } from "../shared/values";
 
 const CSS = `
@@ -23,6 +24,7 @@ const CSS = `
 .rx-lv .rx-lv-stat{min-width:0;padding:10px 12px;border-radius:var(--rx-r2);background:var(--rx-surface-3)}
 .rx-lv .rx-lv-k{display:block;font-size:12px;color:var(--rx-text-muted)}
 .rx-lv .rx-lv-n{display:block;font-size:20px;font-weight:700;line-height:28px;color:var(--rx-text-strong);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rx-lv .rx-lv-usd,.rx-lv .rx-lv-row .rx-lv-usd{display:block;font-size:12px;line-height:16px;color:var(--rx-text-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .rx-lv .rx-lv-best{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px;margin-top:8px}
 .rx-lv .rx-lv-it{position:relative;min-width:0;display:flex;flex-direction:column;gap:4px;padding:6px;border-radius:var(--rx-r2);border:1px solid var(--rx-line);color:inherit;text-decoration:none}
 .rx-lv .rx-lv-it:hover{background:var(--rx-hover)}
@@ -137,8 +139,11 @@ export function valueChips(r: Pick<Valued, "value" | "source" | "demand" | "flag
 }
 export const injectValuesCss = () => injectStyle("rx-lv-style", CSS);
 
+let usd: UsdMode = "off"; // limiteds.usd, read before the first card is drawn
+void readUsdMode().then((m) => { usd = m; });
+const usdLine = (n: number) => { const t = usdText(n, usd); return t ? h("span", { class: "rx-lv-usd", title: usdTitle(usd) }, t) : null; };
 const stat = (k: string, n: number, money = true) =>
-  h("div", { class: "rx-lv-stat", title: money ? exact(n) : n.toLocaleString("en-US") }, h("span", { class: "rx-lv-k" }, k), h("span", { class: "rx-lv-n" }, money ? abbr(n) : n.toLocaleString("en-US")));
+  h("div", { class: "rx-lv-stat", title: money ? exact(n) : n.toLocaleString("en-US") }, h("span", { class: "rx-lv-k" }, k), h("span", { class: "rx-lv-n" }, money ? abbr(n) : n.toLocaleString("en-US")), money ? usdLine(n) : null);
 
 function bestTile(b: { row: Valued; copies: number }): HTMLElement {
   const r = b.row;
@@ -149,7 +154,7 @@ function bestTile(b: { row: Valued; copies: number }): HTMLElement {
   return h("div", { class: "rx-lv-it", "data-asset": String(r.assetId) },
     h("a", { href: `https://www.roblox.com/catalog/${r.assetId}/`, title: tip, style: { display: "contents", color: "inherit", textDecoration: "none" } },
       img, h("span", { class: "rx-lv-nm" }, r.name),
-      h("span", { class: "rx-lv-row" }, h("span", { class: "rx-lv-v", title: exact(r.value) }, abbr(r.value)), ...valueChips(r, false))),
+      h("span", { class: "rx-lv-row" }, h("span", { class: "rx-lv-v", title: exact(r.value) }, abbr(r.value)), ...valueChips(r, false)), usdLine(r.value)),
     h("a", { class: "rx-lv-rol", href: rolimonsItemLink(r.assetId), target: "_blank", rel: "noopener noreferrer", title: "Open on Rolimons" }, b.copies > 1 ? `x${b.copies} · Rolimons` : "Rolimons"));
 }
 
@@ -185,6 +190,7 @@ export function limitedsBody(l: Limiteds, rol: Awaited<ReturnType<typeof rolimon
 /** Build the whole card into `card` (header + body). `uid` for the Rolimons player link. false = nothing to show (remove the card). */
 export async function fillCard(card: HTMLElement, uid: number, title: string, maxPages: number): Promise<boolean> {
   injectValuesCss();
+  usd = await readUsdMode();
   const link = h("a", { href: rolimonsPlayerLink(uid), target: "_blank", rel: "noopener noreferrer", style: { fontSize: "14px" } }, "Open on Rolimons");
   card.replaceChildren(sectionHead(title, "Limiteds value", [link]), h("div", { class: "rx-lv-msg" }, "Loading limiteds…"));
   const l = await loadLimiteds(uid, maxPages);

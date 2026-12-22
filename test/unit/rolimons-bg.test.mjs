@@ -143,6 +143,22 @@ assert.equal(reply[0]?.ok, true);
   behave = () => res(200, player); assert.deepEqual(await runP(10, T + 31 * M), { value: 500, rap: 300 });
   assert.equal(calls.length, 2);
 }
+// 11b. a refused player lookup (403) pauses only itself for 6 hours; the item table keeps refreshing (live bug 2026-12-21: values 29 h old)
+{
+  const { rolimonsPlayer } = globalThis.__rxRolimons;
+  const runP = (id, now) => rolimonsPlayer(id, { fetch: fake, now });
+  wipe(); behave = () => res(200, table, { etag: "e" }); await run([1], T);
+  behave = () => res(403, {}); assert.equal(await runP(9, T + M), null); assert.equal(calls.length, 2);
+  behave = () => res(200, table, { etag: "e2" }); const f = await run([1], T + 11 * M);
+  assert.equal(calls.length, 3, "table still refreshes"); assert.deepEqual([f.fetchedAt, f.stale], [T + 11 * M, false]);
+  assert.equal(await runP(10, T + 5 * 60 * M), null); assert.equal(calls.length, 3, "no other player is asked for either");
+  await runP(10, T + 6 * 60 * M + 2 * M); assert.equal(calls.length, 4, "asked again after 6 hours");
+  // a 429 on the player lookup pauses everything, keeps a table record written meanwhile, and an old copy says so
+  wipe(); behave = () => res(200, table, { etag: "e" }); await run([1], T);
+  behave = async () => { d["rx.rol.meta"] = { ...d["rx.rol.meta"], fetchedAt: T + 5 * M }; return res(429, {}); };
+  await runP(9, T + 5 * M); assert.equal(d["rx.rol.meta"].fetchedAt, T + 5 * M, "newer table record kept");
+  const g = await run([1], T + 20 * M); assert.equal(calls.length, 2); assert.equal(g.stale, true, "paused with an old copy: marked");
+}
 // 12. rx-rolimons-player is rate limited per sender (a looping content script gets { ok: false } without any work)
 {
   wipe();

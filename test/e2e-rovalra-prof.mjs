@@ -79,7 +79,9 @@ try {
   await page.waitForSelector(".rx-gbar", { timeout: 10000 }).catch(() => {});
   await page.waitForSelector(".rx-status", { timeout: 10000 }).catch(() => {});
   let R = await page.evaluate(() => [...document.querySelectorAll(".rx-ptools button")].map((b) => b.textContent));
-  check("profile: the four tool buttons", JSON.stringify(R) === JSON.stringify(["Download picture", "3D avatar", "Passes", "Hidden experiences"]), JSON.stringify(R));
+  check("profile: Copy ID and the four tool buttons", JSON.stringify(R) === JSON.stringify(["Copy ID", "Download picture", "3D avatar", "Passes", "Hidden experiences"]), JSON.stringify(R));
+  R = await page.evaluate(() => [...document.querySelectorAll(".rx-ptools a")].map((x) => [x.textContent, x.getAttribute("href"), x.rel]));
+  check("profile: quick links open the right pages for this player", JSON.stringify(R) === JSON.stringify([["Rolimons", "https://www.rolimons.com/player/42", "noopener noreferrer"], ["Inventory", "https://www.roblox.com/users/42/inventory", ""], ["Favorites", "https://www.roblox.com/users/42/favorites", ""]]), JSON.stringify(R));
   check("profile: nothing asked for passes / pictures / 3D / hidden before a click", !calls.some((c) => /game-passes|format=Png|avatar-3d|places\/inventory/.test(c)), calls.join("\n"));
   R = await page.evaluate(() => ({ t: document.querySelector(".rx-status")?.textContent, tag: document.querySelector(".rx-status")?.tagName, html: document.querySelector(".rx-status b") }));
   check("profile: status bubble shows the s: line as plain text, not a button", R.t === "building <b>stuff</b>" && R.tag === "DIV" && !R.html, JSON.stringify(R));

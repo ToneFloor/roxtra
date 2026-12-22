@@ -15,7 +15,7 @@ import { freshViewerId, viewerId } from "../shared/session";
 import { ensureMigrated } from "../shared/userData";
 import { scopedKey } from "../shared/userScope";
 import { G_TRADEDATES, G_TRADERULES } from "../shared/userStores";
-import { ApiError, blockUser, checkBlocked, declineTrade, getCatalogDetails, getResaleData, getTrade, getTrades, rbx, thumb, type TradeRow } from "../shared/api";
+import { ApiError, blockUser, checkBlocked, declineTrade, getCatalogDetails, getResaleHistory, getTrade, getTrades, rbx, thumb, type TradeRow } from "../shared/api";
 import { emptyFilter, isFiltering, recentItems, rowMatches, sidesOf, summarize, tally, type FilterSpec, type PriceOpts, type Summary, type TradeAsset, type TradeDetail, type Verdict } from "../shared/trade";
 import { ROLIMONS_SITE, creditParts, demandLabel, itemWorth, parseBasis, rolimonsItemLink, trendLabel, type Basis, type RolimonsItem } from "../shared/rolimons";
 import { getRolimons } from "../shared/rolimonsClient";
@@ -329,7 +329,7 @@ async function openPanel(panel: HTMLElement, band: number, rulesOn: boolean, liv
         const cat = await getCatalogDetails(need).catch(() => new Map());
         await Promise.all(need.map(async (id) => {
           try {
-            const rd = await getResaleData(id);
+            const rd = await getResaleHistory(id);
             itemRisk.set(id, calculateItemRisk(rd.priceDataPoints, { rap: rd.recentAveragePrice, bestPrice: cat.get(id)?.lowestResalePrice ?? null }, rd.volumeDataPoints));
           } catch (e) { if (!(e instanceof ApiError && (e.status === 429 || e.status === 0))) itemRisk.set(id, null); }
         }));
@@ -722,7 +722,7 @@ loadSettings().then((s) => {
   CFG = { filter: !!s["trades.filter"], risk: !!s["trades.risk"], pills: !!s["trades.pills"], completedDate: !!s["trades.completedDate"], recentItems: !!s["trades.recentItems"], rolimons: !!s["trades.rolimons"], basis: parseBasis(s["trades.valueBasis"]), blockUser: !!s["trades.blockUser"] };
   const band = Number(s["trades.fairBand"]);
   // Values on Roblox's own trade page (content/tradesNative.ts): a lazy module, it needs the Rolimons list.
-  if (s["trades.native"] && CFG.rolimons) void native().then((m) => m.start({ basis: CFG.basis, band, level: s["trades.level"], serials: s["trades.showSerials"] !== false, afterTax: s["trades.robuxAfterTax"] !== false })).catch(String);
+  if (s["trades.native"] && CFG.rolimons) void native().then((m) => m.start({ basis: CFG.basis, band, level: s["trades.level"], serials: s["trades.showSerials"] !== false, afterTax: s["trades.robuxAfterTax"] !== false, check: s["trades.check"] !== false, risk: CFG.risk })).catch(String);
   const rulesOn = !!s["trades.rules"], liveOn = rulesOn && !!s["trades.live"];
   const root = h("div", { id: "rx-trades" });
   const pill = h("button", { class: "rx-pill", onclick: () => {

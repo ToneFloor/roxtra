@@ -53,7 +53,7 @@ document.querySelectorAll('.x-tabs button').forEach(b=>b.onclick=()=>list(b.text
 setTimeout(()=>list('Received'),300);
 </script></body></html>`;
 await ctx.route("https://www.roblox.com/trades*", (r) => r.fulfill({ contentType: "text/html", body: PAGE }));
-const calls = { list: [], detail: [], live: [], users: [] }; let throttled = false;
+const calls = { resale: [], list: [], detail: [], live: [], users: [] }; let throttled = false;
 await ctx.route(/^https:\/\/(?!www\.)[a-z0-9-]+\.(roblox|rbxcdn)\.com\//, (r) => {
   const u = new URL(r.request().url());
   if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
@@ -72,6 +72,16 @@ await ctx.route(/^https:\/\/(?!www\.)[a-z0-9-]+\.(roblox|rbxcdn)\.com\//, (r) =>
   }
   if (u.pathname === "/v1/users/authenticated") return json(r, { id: 10, name: "me" });
   if (/\/v1\/trades\/Inbound\/count/.test(u.pathname)) return json(r, { count: 2 });
+  // sales history of the received items (risk line): item 2 jumped from 800 to 1,600 in the last days
+  if (u.pathname === "/v1/catalog/items/details") return json(r, { data: [] });
+  const cd = /^\/v1\/catalog\/items\/(\d+)\/details$/.exec(u.pathname);
+  if (cd) return json(r, { id: Number(cd[1]), collectibleItemId: `00000000-0000-4000-8000-00000000000${cd[1]}` });
+  const rh = /^\/marketplace-sales\/v1\/item\/[0-9a-f-]+(\d)\/resale-data$/.exec(u.pathname);
+  if (rh) {
+    calls.resale.push(Number(rh[1]));
+    const pts = (f) => Array.from({ length: 90 }, (_, i) => ({ value: f(89 - i), date: new Date(Date.now() - (89 - i) * 86_400_000 - 3_600_000).toISOString() }));
+    return json(r, { recentAveragePrice: 900, priceDataPoints: pts((ago) => (rh[1] === "2" && ago < 3 ? 1600 : 800 + (ago % 3) * 10)), volumeDataPoints: pts(() => 5) });
+  }
   calls.live.push(u.href); return json(r, {}, 404);
 });
 try {
@@ -98,6 +108,12 @@ try {
   check("trade card: give/get bar 57.5% / 42.5% with labels", JSON.stringify(card.bar) === JSON.stringify(["57.5%", "42.5%"]) && /You give 57.5%.*You get 42.5%/.test(card.barl), JSON.stringify(card));
   check("trade card: per-item rows with names and an Open on Rolimons link each (links only)", card.names.join("|") === "Item 1|Item 2" && card.links.length === 2 && card.links.every((l) => /^https:\/\/www\.rolimons\.com\/item\/\d+$/.test(l)), JSON.stringify(card));
   check("trade card: tabular figures, credit line, as wide as the sides", /tabular-nums/.test(card.nums) && /Values from Rolimons/.test(card.foot) && Math.abs(card.w - card.sides) < 2, JSON.stringify(card));
+  await page.waitForSelector("[data-rx-tn=res] [data-risk]", { timeout: 8000 }).catch(() => {});
+  const ck = await page.$eval("[data-rx-tn=res]", (e) => ({ label: e.querySelector("[data-check]")?.dataset.check, notes: e.querySelector("[data-check]")?.textContent, risk: e.querySelector("[data-risk]")?.dataset.risk, why: e.querySelector("[data-risk]")?.textContent,
+    trends: [...e.querySelectorAll(".rx-tn-li [data-trend]")].map((x) => x.textContent), short: [...e.querySelectorAll(".rx-tn-ac")].map((x) => x.textContent), usd: [...e.querySelectorAll(".rx-tn-col .rx-tn-usd")].map((x) => x.textContent) }));
+  check("trade card: trend on every item, short name where Rolimons has one, dollars per side", JSON.stringify([ck.trends, ck.short, ck.usd]) === JSON.stringify([["→ Stable", "↘ Lowering"], ["I1"], ["≈ $18.75", "≈ $13.88"]]), JSON.stringify(ck));
+  check("demand + trend verdict with its reasons", ck.label === "Bad trade" && /worse demand \(High to Low\)/.test(ck.notes) && /Going down: Item 2/.test(ck.notes), JSON.stringify(ck));
+  check("risk: only the received item's sales history is read, and the price spike is named", JSON.stringify(calls.resale) === "[2]" && /High Risk|Insane Risk/.test(ck.risk) && /price spike/.test(ck.why), JSON.stringify([ck, calls.resale]));
   check("loss is red (theme loss tone), not blue or purple", res.c === "rgb(168, 35, 27)", res.c);
   await page.waitForSelector("[data-rx-tn=chip]", { timeout: 8000 }).catch(() => {});
   await page.waitForFunction(() => document.querySelectorAll("[data-rx-tn=chip]").length === 5, null, { timeout: 12000 }).catch(() => {});

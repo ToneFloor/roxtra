@@ -45,7 +45,7 @@ await ctx.route(/^https:\/\/(?!www\.)[a-z0-9-]+\.(roblox|rbxcdn)\.com\//, (r) =>
 
 try {
   // other profile features off: this test only looks at the Limiteds card and its requests
-  await setSettings({ "profile.rolimons": false, "profile.inventory": false, "completion.enabled": false, "profileExtras.enabled": false, "profile.friendsRow": false });
+  await setSettings({ "profile.rolimons": false, "profile.inventory": false, "completion.enabled": false, "profileExtras.enabled": false, "profile.friendsRow": false, "profile.socialLinks": false, "profile.followsYou": false, "profile.idVerified": false, "profile.ageChecked": false, "profile.communityRoles": false, "profile.sendTrade": false, "plus.sendRobux": false, "profile.status": false, "profile.friendedFrom": false });
   const page = await ctx.newPage(); const errs = [];
   page.on("pageerror", (e) => errs.push(e.message));
   await page.goto("https://www.roblox.com/users/42/profile", { waitUntil: "domcontentloaded" });
@@ -57,6 +57,8 @@ try {
   await page.$eval("#rx-limiteds", (e) => e.scrollIntoView({ block: "center" }));
   await page.waitForSelector("#rx-limiteds .rx-lv-stat", { timeout: 10000 }).catch(() => {});
   await page.waitForFunction(() => document.querySelectorAll("#rx-limiteds .rx-lv-it img[src]").length === 5, null, { timeout: 8000 }).catch(() => {});
+  const usd = await page.$eval("#rx-limiteds", (e) => [...e.querySelectorAll(".rx-lv-stat")].map((x) => [Number(x.title.replace(/[^0-9]/g, "")), x.querySelector(".rx-lv-usd")?.textContent ?? ""]));
+  check("dollars under Value and RAP, none under the item count", usd.length === 3 && usd.slice(0, 2).every(([n, t]) => { const v = n * 0.0125; return n > 0 && t === `≈ $${v >= 1000 ? Math.round(v).toLocaleString("en-US") : v.toFixed(2)}`; }) && usd[2][1] === "", JSON.stringify(usd));
   const card = await page.$eval("#rx-limiteds", (e) => ({
     stats: [...e.querySelectorAll(".rx-lv-stat")].map((x) => [x.querySelector(".rx-lv-k").textContent, x.querySelector(".rx-lv-n").textContent, x.title]),
     best: [...e.querySelectorAll(".rx-lv-it")].map((x) => [x.dataset.asset, x.querySelector(".rx-lv-v").textContent, x.querySelector(".rx-lv-rol").href, x.querySelector(".rx-lv-rol").textContent]),

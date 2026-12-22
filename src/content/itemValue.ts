@@ -10,6 +10,7 @@
 import { h, injectStyle } from "../shared/dom";
 import { rbx, type CatalogItem } from "../shared/api";
 import type { Point } from "../shared/market";
+import { readUsdMode, usdText, usdTitle, type UsdMode } from "../shared/limitedUsd";
 import { getRolimons } from "../shared/rolimonsClient";
 import { creditParts, demandLabel, rolimonsItemLink, trendLabel, type RolimonsItem } from "../shared/rolimons";
 import {
@@ -195,12 +196,15 @@ function tile(k: string | Node, v: Node | string, sub: Node | string = "", cls =
 }
 const TREND_GLYPH = ["↘", "↕", "→", "↗", "∿"];
 
+let usd: UsdMode = "off"; // limiteds.usd
+const usdReady = readUsdMode().then((m) => { usd = m; }, () => {});
+
 function stripFor(it: RolimonsItem | undefined, rap: number, best: number | null, fetchedAt: number, stale: boolean, id: number): HTMLElement[] {
   const value = it?.value ?? null;
   const f = valueFacts(value, rap, best);
   const tiles: HTMLElement[] = [];
   tiles.push(value
-    ? tile("Value", fig(value), "Rolimons", "rx-value", `Rolimons value: ${robux(value)}`)
+    ? tile("Value", fig(value), usdText(value, usd) || "Rolimons", "rx-value", `Rolimons value: ${robux(value)}${usd === "off" ? "" : `\n${usdTitle(usd)}`}`)
     : tile("Value", "—", it ? "Not valued: worth = RAP" : "Not on Rolimons", "rx-value"));
   const vr = f.valueVsRap;
   tiles.push(tile("Value vs RAP", vr ? h("span", { class: tone(vr) }, pct(vr.pct)) : "—", vr ? signedShort(vr.abs) : "", "rx-vsrap",
@@ -260,7 +264,7 @@ export function mount(section: HTMLElement, ctx: ValueCtx): void {
     head.insertBefore(h("a", { class: "rx-btn rx-rl", href: rolimonsItemLink(ctx.id), target: "_blank", rel: "noopener noreferrer", title: "Open this item on Rolimons (new tab)" }, "Rolimons ↗"), idBtn ?? null);
   const box = h("div", { class: "rx-vbox" }, h("div", { class: "rx-skel", role: "status" }, "Loading Rolimons value…"));
   if (head) head.after(box); else section.prepend(box);
-  void Promise.all([getRolimons([ctx.id]), best]).then(([rol, b]) => {
+  void Promise.all([getRolimons([ctx.id]), best, usdReady]).then(([rol, b]) => {
     if (!rol) { box.replaceChildren(h("div", { class: "rx-skel" }, "Rolimons value unavailable right now.")); return; }
     const it = rol.items.get(ctx.id);
     box.replaceChildren(...stripFor(it, ctx.rap, b, rol.fetchedAt, rol.stale, ctx.id));

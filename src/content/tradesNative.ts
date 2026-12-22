@@ -17,8 +17,11 @@
 // Trade card (under both sides, Rolimons-style): Value and RAP per side, a give/get bar, the result in Robux and %, Projected
 // warnings and, by detail level (trades.level), an item list or a full item table with Rolimons links (links only).
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. Roxtra-ref/rogold-deob/src/main-1.js:113694-113800 (Trading Interface: experience levels beginner/advanced/expert, value source, display options showSerials/showRobuxAfterTax)
+import { readUsdMode, usdText, usdTitle, type UsdMode } from "../shared/limitedUsd";
 import { h, injectStyle } from "../shared/dom";
-import { ApiError, getTrades, getUsersByIds, rbx, type TradeRow } from "../shared/api";
+import { checkTrade, type CheckItem } from "../shared/tradeCheck";
+import { assessTrade, calculateItemRisk, type ItemRisk } from "../shared/tradeRisk";
+import { ApiError, getCatalogDetails, getResaleHistory, getTrades, getUsersByIds, rbx, type TradeRow } from "../shared/api";
 import { viewerId } from "../shared/session";
 import { getRolimons } from "../shared/rolimonsClient";
 import { creditParts, rolimonsItemLink, type Basis, type RolimonsItem } from "../shared/rolimons";
@@ -57,6 +60,7 @@ const CSS = `
 .rx-tn-card[data-verdict=win] .rx-tn-big{color:var(--rx-pos)}.rx-tn-card[data-verdict=loss] .rx-tn-big{color:var(--rx-neg)}
 .rx-tn-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}
 .rx-tn-col{padding:8px 10px;border-radius:var(--rx-r2);background:var(--rx-surface-3);min-width:0}
+.rx-tn-card .rx-tn-usd{font-size:12px;font-weight:400;color:var(--rx-text-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .rx-tn-col .rx-tn-k{font-size:12px;color:var(--rx-text-muted)}
 .rx-tn-nums{display:flex;flex-wrap:wrap;gap:2px 14px}
 .rx-tn-nums b{font-size:16px;color:var(--rx-text-strong);font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -67,6 +71,15 @@ const CSS = `
 .rx-tn-card[data-verdict=win] .rx-tn-bar .rx-tn-get{background:var(--rx-pos)}.rx-tn-card[data-verdict=loss] .rx-tn-bar .rx-tn-get{background:var(--rx-neg)}
 .rx-tn-barl{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--rx-text-muted);font-variant-numeric:tabular-nums}
 .rx-tn-warn{margin-top:8px;padding:6px 10px;border-radius:var(--rx-r2);background:var(--rx-warn-soft);color:var(--rx-warn);font-weight:600;font-size:12px}
+.rx-tn-flag[data-trend=Raising]{border-color:transparent;background:var(--rx-pos-soft);color:var(--rx-pos)}
+.rx-tn-flag[data-trend=Lowering]{border-color:transparent;background:var(--rx-neg-soft);color:var(--rx-neg)}
+.rx-tn-flag[data-trend=Unstable],.rx-tn-flag[data-trend=Fluctuating]{border-color:transparent;background:var(--rx-warn-soft);color:var(--rx-warn)}
+.rx-tn-ck{margin-top:8px;padding:8px 10px;border-radius:var(--rx-r2);background:var(--rx-surface-3);font-size:13px}
+.rx-tn-ck b{color:var(--rx-text-strong)}
+.rx-tn-ck b[data-tone=good],.rx-tn-ck li[data-tone=good]::marker{color:var(--rx-pos)}
+.rx-tn-ck b[data-tone=bad],.rx-tn-ck li[data-tone=bad]::marker{color:var(--rx-neg)}
+.rx-tn-ck ul{margin:4px 0 0;padding-left:18px;list-style:disc}
+.rx-tn-ck li{display:list-item;margin:0;padding:0;font-size:12px;line-height:1.5}
 .rx-tn-list{margin-top:10px;display:grid;gap:4px}
 .rx-tn-li{display:flex;align-items:center;gap:6px;min-width:0;font-size:12px}
 .rx-tn-li .rx-tn-side{flex:none;width:34px;color:var(--rx-text-muted)}
@@ -150,8 +163,9 @@ function itemLine(info: ItemInfo, id: number, inLink: boolean): HTMLElement {
   const v = info.value ? h("span", { class: "rx-tn-v" }, h("span", { class: "rx-tn-m" }, "Val "), h("b", null, shortAmount(info.value)))
     : h("span", { class: "rx-tn-v rx-tn-m" }, info.rap ? "No value" : "No price");
   const flag = info.flags[0];
-  const chips = [flag ? h("span", { class: "rx-tn-flag", "data-flag": flag }, flag) : null, info.demand ? h("span", { class: "rx-tn-flag", "data-demand": info.demand }, info.demand) : null];
-  const url = rolimonsItemLink(id), title = itemTitle(info);
+  const chips = [flag ? h("span", { class: "rx-tn-flag", "data-flag": flag }, flag) : null, info.demand ? h("span", { class: "rx-tn-flag", "data-demand": info.demand }, info.demand) : null,
+    info.trend ? h("span", { class: "rx-tn-flag", "data-trend": info.trend, "aria-label": `Trend: ${info.trend}` }, TREND_ARROW[info.trend]) : null];
+  const url = rolimonsItemLink(id), short = rol.get(id)?.acronym, title = (short ? `Short name: ${short}\n` : "") + itemTitle(info);
   // inside Roblox's own catalog link (a card that is one <a>) a nested link is invalid: a span that opens Rolimons instead
   const open = (e: Event) => { e.stopPropagation(); if (inLink) { e.preventDefault(); window.open(url, "_blank", "noopener,noreferrer"); } };
   return inLink
@@ -161,14 +175,16 @@ function itemLine(info: ItemInfo, id: number, inLink: boolean): HTMLElement {
 }
 /** The line never wraps: drop chips that do not fit the card's width; if the card still clips its content, let it grow (never overlap). */
 function fitCard(card: HTMLElement, line: HTMLElement) {
-  for (const c of [...line.querySelectorAll<HTMLElement>("[data-demand],[data-flag]")].reverse()) if (line.scrollWidth > line.clientWidth + 1) c.remove();
+  for (const c of [...line.querySelectorAll<HTMLElement>("[data-demand],[data-flag],[data-trend]")].reverse()) if (line.scrollWidth > line.clientWidth + 1) c.remove();
   for (const el of [card, card.parentElement]) {
     if (!el || el === document.body || !el.contains(line)) continue;
     if (el.scrollHeight > el.clientHeight + 1 && el.clientHeight > 0) el.style.minHeight = `${el.scrollHeight}px`;
   }
 }
 
-function paintDetail(root: Element): number[] {
+let openGet: number[] = []; // items an open trade on screen would give you
+function paintDetail(root: Element, open = false): number[] {
+  openGet = [];
   const heads = sideHeadings(root);
   const give = heads.find((x) => x.side === "give"), get = heads.find((x) => x.side === "get");
   if (!give || !get) return [];
@@ -204,7 +220,8 @@ function paintDetail(root: Element): number[] {
   }
   if (rolOk) {
     const o = outcome(sums.give, sums.get, basis, band);
-    const res = tradeCard(o, sums, sideIds);
+    const res = tradeCard(o, sums, sideIds, open);
+    openGet = open ? sideIds.get : [];
     // the card goes under BOTH sides, full width: at the end of their common container when that stacks its children (live
     // 2026-12-19: the Completed tab's floated .col-xs-12 detail panel; a sibling after it sat beside the float at width 0), after
     // it when it lays the sides out in a row; inside the received side if there is neither
@@ -224,6 +241,50 @@ function swap(box: Element, kind: string, node: HTMLElement, insert: () => void)
   old?.remove(); insert();
 }
 
+let usd: UsdMode = "off"; // limiteds.usd, read in start()
+const TREND_ARROW: Record<string, string> = { Lowering: "↘", Unstable: "↕", Stable: "→", Raising: "↗", Fluctuating: "∿" };
+let check = true, riskOn = true;
+
+// Sales-history risk of the items an OPEN trade would give you (trades.risk), the same score as the Trade insights panel.
+const itemRisk = new Map<number, ItemRisk | null>();
+const riskAsked = new Set<number>();
+/** Reads the sales history of items not read yet. true = something new to draw. */
+async function ensureRisk(ids: number[]): Promise<boolean> {
+  const need = [...new Set(ids)].filter((id) => !riskAsked.has(id));
+  if (!need.length) return false;
+  need.forEach((id) => riskAsked.add(id));
+  const cat = await getCatalogDetails(need).catch(() => null);
+  await Promise.all(need.map(async (id) => {
+    try {
+      const rd = await getResaleHistory(id);
+      itemRisk.set(id, calculateItemRisk(rd.priceDataPoints, { rap: rd.recentAveragePrice, bestPrice: cat?.get(id)?.lowestResalePrice ?? null }, rd.volumeDataPoints));
+    } catch { itemRisk.set(id, null); }
+  }));
+  return true;
+}
+/** The demand + trend result and the risk line, or null when neither has anything to say. */
+function checkBox(o: Outcome, ids: { give: number[]; get: number[] }, open: boolean): HTMLElement | null {
+  const kids: Node[] = [];
+  const list = (notes: { text: string; tone: string }[]) => h("ul", null, ...notes.map((n) => h("li", { "data-tone": n.tone }, n.text)));
+  if (check) {
+    const items = (side: "give" | "get"): CheckItem[] => ids[side].map((id) => {
+      const it = rol.get(id);
+      return { name: it?.name ?? `Item ${id}`, worth: itemInfo(it).worth, demand: it?.demand ?? null, trend: it?.trend ?? null, projected: !!it?.projected };
+    });
+    const c = checkTrade(o, items("give"), items("get"));
+    if (c) kids.push(h("div", { "data-check": c.label }, "With demand and trend: ", h("b", { "data-tone": c.tone }, c.label), c.notes.length ? list(c.notes) : null));
+  }
+  if (riskOn && open && ids.get.length && ids.get.every((id) => itemRisk.has(id))) {
+    const asset = (id: number) => ({ id: 0, assetId: id, name: rol.get(id)?.name ?? `Item ${id}`, recentAveragePrice: rol.get(id)?.rap ?? 0, serialNumber: null });
+    const d = detailFor(ids), serial = (id: number) => d?.g.find((x) => x[0] === id)?.[2] ?? null;
+    const fake = { id: 0, offers: [{ user: { id: 1 }, userAssets: ids.give.map((id) => ({ ...asset(id), serialNumber: serial(id) })) }, { user: { id: 2 }, userAssets: ids.get.map(asset) }] } as unknown as Parameters<typeof assessTrade>[0];
+    const r = assessTrade(fake, 1, itemRisk, { projected: (id) => rol.get(id)?.projected === true });
+    // nothing could be scored = we do not know, which is not the same as "No Risk"
+    if (r) kids.push(h("div", { "data-risk": r.scored ? r.level : "Unknown", style: { marginTop: kids.length ? "8px" : "0" } }, "Risk from sales history: ",
+      h("b", { "data-tone": !r.scored ? "even" : r.rank >= 3 ? "bad" : r.rank <= 1 ? "good" : "even" }, r.scored ? r.level : "Unknown"), list(r.reasons.map((text) => ({ text, tone: "info" })))));
+  }
+  return kids.length ? h("div", { class: "rx-tn-ck" }, ...kids) : null;
+}
 /** R$ amount: exact below 100K, else K/M with the exact amount in the tooltip. */
 const money = (n: number) => (Math.abs(n) < 100_000 ? h("b", null, R(n)) : h("b", { title: R(n) }, `R$ ${abbr(n)}`));
 const isLevel = (v: unknown): v is Level => v === "beginner" || v === "advanced" || v === "expert";
@@ -238,12 +299,13 @@ function detailFor(ids: { give: number[]; get: number[] }): Slim | null {
 }
 
 /** Rolimons-style summary of the selected trade: both sides' Value and RAP, the bar, the result, warnings, items by level. */
-function tradeCard(o: Outcome, sums: Record<"give" | "get", ReturnType<typeof sideSum>>, ids: { give: number[]; get: number[] }): HTMLElement {
+function tradeCard(o: Outcome, sums: Record<"give" | "get", ReturnType<typeof sideSum>>, ids: { give: number[]; get: number[] }, open: boolean): HTMLElement {
+  const usdSpan = (n: number) => { const t = usdText(n, usd); return t ? h("span", { class: "rx-tn-usd", title: usdTitle(usd) }, t) : null; };
   const word = o.verdict === "win" ? "Win" : o.verdict === "loss" ? "Loss" : o.verdict === "fair" ? "Fair" : "Incomplete prices";
   const col = (side: "give" | "get") => {
     const s = sums[side];
     return h("div", { class: "rx-tn-col" }, h("div", { class: "rx-tn-k" }, side === "give" ? "You give" : "You get"),
-      h("div", { class: "rx-tn-nums" }, h("span", null, "Value ", money(s.value + s.robuxNet)), h("span", null, "RAP ", money(s.rap + s.robuxNet))),
+      h("div", { class: "rx-tn-nums" }, h("span", null, "Value ", money(s.value + s.robuxNet)), h("span", null, "RAP ", money(s.rap + s.robuxNet)), usdSpan(s.value + s.robuxNet)),
       s.robux ? h("div", { class: "rx-tn-k" }, side === "get" && afterTax ? `incl. ${R(s.robuxNet)} Robux after the 30% fee` : `incl. ${R(s.robux)} Robux`) : null);
   };
   const kids: (HTMLElement | null)[] = [
@@ -261,6 +323,7 @@ function tradeCard(o: Outcome, sums: Record<"give" | "get", ReturnType<typeof si
     if (proj.length) kids.push(h("div", { class: "rx-tn-warn", "data-rx-warn": "projected" },
       `Projected: ${[...new Set(proj.map(([, id]) => rol.get(id)!.name))].join(", ")}. Its RAP is being pushed up, so RAP totals overstate it.`));
   }
+  if (level !== "beginner") kids.push(checkBox(o, ids, open));
   const d = detailFor(ids);
   const name = (side: "give" | "get", id: number) => rol.get(id)?.name ?? (side === "give" ? d?.g : d?.t)?.find((x) => x[0] === id)?.[3] ?? `Item ${id}`;
   const serialOf = (side: "give" | "get", id: number, nth: number) => (serials && d ? (side === "give" ? d.g : d.t).filter((x) => x[0] === id)[nth]?.[2] ?? null : null);
@@ -271,8 +334,11 @@ function tradeCard(o: Outcome, sums: Record<"give" | "get", ReturnType<typeof si
       const info = itemInfo(rol.get(id)), sn = serialOf(side, id, nth(side, id));
       return h("div", { class: "rx-tn-li", "data-asset": String(id) }, h("span", { class: "rx-tn-side" }, side === "give" ? "Give" : "Get"),
         h("span", { class: "rx-tn-nm", title: itemTitle(info) + (sn ? `\nSerial #${sn.toLocaleString("en-US")}` : "") }, name(side, id)),
+        rol.get(id)?.acronym ? h("span", { class: "rx-tn-m rx-tn-ac", title: "Short name" }, rol.get(id)!.acronym) : null,
         info.value ? h("b", { title: R(info.value) }, abbr(info.value)) : h("span", { class: "rx-tn-m" }, info.rap ? `RAP ${abbr(info.rap)}` : "No price"),
+        usdSpan(info.value || info.rap || 0),
         ...[...info.flags.slice(0, 1), ...(info.demand ? [info.demand] : [])].map((t) => h("span", { class: "rx-tn-flag", ...(info.flags.includes(t) ? { "data-flag": t } : { "data-demand": t }) }, t)),
+        info.trend ? h("span", { class: "rx-tn-flag", "data-trend": info.trend, title: `Trend: ${info.trend}` }, `${TREND_ARROW[info.trend]} ${info.trend}`) : null,
         h("a", { href: rolimonsItemLink(id), target: "_blank", rel: "noopener noreferrer", title: "Open on Rolimons" }, "Rolimons"));
     })));
   }
@@ -575,9 +641,11 @@ async function paintList(app: Element, tabs: Element[], active: ReturnType<typeo
 }
 
 // ── wiring ───────────────────────────────────────────────────────────────────
-export async function start(opts: { basis: Basis; band: number; level?: unknown; serials?: boolean; afterTax?: boolean }): Promise<void> {
+export async function start(opts: { basis: Basis; band: number; level?: unknown; serials?: boolean; afterTax?: boolean; check?: boolean; risk?: boolean }): Promise<void> {
   basis = opts.basis; band = opts.band;
   level = isLevel(opts.level) ? opts.level : "advanced"; serials = opts.serials !== false; afterTax = opts.afterTax !== false;
+  check = opts.check !== false; riskOn = opts.risk !== false;
+  usd = await readUsdMode();
   myId = await viewerId();
   loadDetails();
   injectStyle("rx-tn-style", CSS);
@@ -595,8 +663,11 @@ export async function start(opts: { basis: Basis; band: number; level?: unknown;
       do {
         again = false;
         const b = tabBar(app);
-        const ids = paintDetail(app);
-        if (await ensureRol(ids)) paintDetail(app);
+        const open = b?.active === "Inbound" || b?.active === "Outbound";
+        const ids = paintDetail(app, open);
+        if (await ensureRol(ids)) paintDetail(app, open);
+        // not awaited: the list keeps painting while the sales history loads
+        if (riskOn && level !== "beginner" && openGet.length) void ensureRisk(openGet).then((fresh) => { if (fresh) void run(); });
         if (b) await paintList(app, b.tabs, b.active);
       } while (again);
     } finally { busy = false; }

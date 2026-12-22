@@ -4,6 +4,7 @@
 //   profile.avatar3d       - "3D avatar": their avatar in ROXTRA's own viewer (content/view3d.js), from Roblox's avatar-3d thumbnail
 //   profile.passes         - "Passes": passes on sale in their public experiences; buying happens on Roblox's own pass page
 //   profile.hiddenGames    - "Hidden experiences": places they made that the profile does not list (public inventory only)
+//   profile.links          - Rolimons, Inventory and Favorites links, and Copy ID (nothing is requested)
 //   profile.groupFilters   - sort and grid view for the Communities row
 //   profile.avatarCard     - a gap around the header avatar
 //   profile.usernameColor  - @username in the colour classic chat gives it
@@ -17,6 +18,7 @@ import { loadSettings, type Settings } from "../shared/settingsCore";
 import { h, injectStyle, waitFor, watchList } from "../shared/dom";
 import { rbx, thumb } from "../shared/api";
 import { openDialog } from "../shared/rvDialog";
+import { rolimonsPlayerLink } from "../shared/rolimons";
 import { loadViewer } from "../shared/view3dLoader";
 import type { ViewerHandle } from "./view3d";
 import { hiddenPlaces, parsePasses, parsePlaces, sortOrder, sortPasses, usernameColor, type GroupSort, type Pass, type Place } from "../shared/rvProfile";
@@ -26,7 +28,8 @@ const uid = Number(/\/users\/(\d+)\//.exec(location.pathname)?.[1] ?? 0);
 const CSS = `
 .rx-ptools{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .rx-ptools button,.rx-gbar button{height:32px;padding:0 12px;border:0;border-radius:var(--rx-pill);background:var(--rx-surface-3);color:var(--rx-text-strong);font:600 13px/1 var(--rx-font);cursor:pointer}
-.rx-ptools button:hover,.rx-gbar button:hover{background:var(--rx-hover)}
+.rx-ptools a{display:inline-flex;align-items:center;height:32px;padding:0 12px;border-radius:var(--rx-pill);background:var(--rx-surface-3);color:var(--rx-text-strong);font:600 13px/1 var(--rx-font);text-decoration:none}
+.rx-ptools a:hover,.rx-ptools button:hover,.rx-gbar button:hover{background:var(--rx-hover)}
 .rx-ptools button[aria-pressed=true],.rx-gbar button[aria-pressed=true]{background:var(--rx-primary);color:var(--rx-on-primary)}
 .rx-p3d{position:relative;width:min(360px,100%);height:380px;margin-top:10px;border-radius:var(--rx-r3);overflow:hidden;background:var(--rx-surface-3)}
 .rx-gbar{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
@@ -173,6 +176,23 @@ async function hiddenDialog() {
   } catch { failed(d.body, "Couldn't load their experiences."); }
 }
 
+// ── quick links ──
+function quickLinks(): HTMLElement[] {
+  const link = (key: string, label: string, href: string, title: string, out = false) =>
+    h("a", { href, title, "data-do": key, ...(out ? { target: "_blank", rel: "noopener noreferrer" } : {}) }, label);
+  const copy: HTMLElement = h("button", { type: "button", "data-do": "copyid", title: `Copy user ID ${uid}`, onclick: async (e: Event) => {
+    if (!e.isTrusted) return;
+    try { await navigator.clipboard.writeText(String(uid)); copy.textContent = "Copied"; } catch { copy.textContent = String(uid); }
+    setTimeout(() => { copy.textContent = "Copy ID"; }, 2500);
+  } }, "Copy ID");
+  return [
+    link("rolimons", "Rolimons", rolimonsPlayerLink(uid), "Open this player on Rolimons in a new tab", true),
+    link("inventory", "Inventory", `https://www.roblox.com/users/${uid}/inventory`, "Their Roblox inventory"),
+    link("favorites", "Favorites", `https://www.roblox.com/users/${uid}/favorites`, "Their favorite items and experiences"),
+    copy,
+  ];
+}
+
 // ── the button row under the bio ──
 async function buttons(s: Settings) {
   const defs: [boolean, string, string, (row: HTMLElement, btn: HTMLElement) => void][] = [
@@ -181,11 +201,13 @@ async function buttons(s: Settings) {
     [!!s["profile.passes"], "passes", "Passes", () => void passesDialog()],
     [!!s["profile.hiddenGames"], "hidden", "Hidden experiences", () => void hiddenDialog()],
   ];
-  if (!defs.some((d) => d[0])) return;
+  const links = !!s["profile.links"];
+  if (!links && !defs.some((d) => d[0])) return;
   const more = await waitFor(".profile-platform-container .more-btn", 10_000);
   const root = more?.closest(".profile-platform-container");
   if (!root) return;
   const row: HTMLElement = h("div", { class: "rx-ptools", "data-rx": "ptools" });
+  if (links) row.append(...quickLinks());
   for (const [on, key, label, run] of defs) {
     if (!on) continue;
     const b: HTMLElement = h("button", { type: "button", "data-do": key, onclick: () => run(row, b) }, label);

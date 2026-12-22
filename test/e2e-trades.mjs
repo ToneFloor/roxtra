@@ -79,6 +79,8 @@ try {
   const blockPosts = [], blockChecks = []; const alreadyBlocked = new Set([21]);
   const leaks = []; const resaleCalls = []; let catalogCalls = 0, catalogChallenges = 0, msgCalls = 0, robuxCalls = 0, thumbCalls = 0;
   await page.route(/^https:\/\/(?!www\.)[a-z0-9-]+\.(roblox|rbxcdn)\.com\//, r => { leaks.push(r.request().url()); r.abort(); });
+  // no collectible id: getResaleHistory falls back to economy's resale-data, mocked next
+  await page.route(/^https:\/\/catalog\.roblox\.com\/v1\/catalog\/items\/\d+\/details/, r => json(r, {}));
   await page.route("https://economy.roblox.com/v1/assets/*/resale-data", r => { const id = Number(/assets\/(\d+)\//.exec(r.request().url())[1]); resaleCalls.push(id); json(r, resale(id)); });
   await page.route("https://catalog.roblox.com/v1/catalog/items/details", r => {
     const req = r.request();
