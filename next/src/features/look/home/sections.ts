@@ -1,14 +1,14 @@
 // Home's sections: the names they have in a saved layout, and what to apply. Keys, stored by 0.8.0 too:
-//   friends, greeting, roxtra, develop, event      fixed kinds
+//   friends, greeting, roxtra, develop, hero, event   fixed kinds
 //   sort:<name>      a game row, by its /charts/v2/<Name> link, so the language does not matter
 //   text:<title>     any other section with a title.       "#2" marks a repeated one.
 import { numberKeys, orderCss, type Plan } from "../layout/order";
 
 /** Our own boxes: on top until the user places them. */
-export const TOP_KEYS = ["develop", "greeting", "roxtra"] as const;
+export const TOP_KEYS = ["hero", "develop", "greeting", "roxtra"] as const;
 /** home.order: the friends row, Continue and Favorites first. */
 export const DEFAULT_ORDER = ["greeting", "friends", "roxtra", "develop", "sort:continue", "sort:favorites"] as const;
-const OURS: Readonly<Record<string, string>> = { "rx-motd": "greeting", "rx-home": "roxtra", "rx-dev": "develop" };
+const OURS: Readonly<Record<string, string>> = { "rx-motd": "greeting", "rx-home": "roxtra", "rx-dev": "develop", "rx-hero": "hero" };
 
 const clean = (s: string | null | undefined) => (s ?? "").replace(/["\\\s]+/g, " ").trim().slice(0, 60);
 const sortName = (href: string | null | undefined) => clean(/\/charts\/v2\/([\w-]+)/i.exec(href ?? "")?.[1]);
@@ -28,7 +28,7 @@ export function sectionKey(el: Element): string | null {
   return name ? `sort:${name.toLowerCase()}` : title ? `text:${title.toLowerCase()}` : null;
 }
 
-const NAMES: Readonly<Record<string, string>> = { friends: "Friends", greeting: "Retro greeting", roxtra: "ROXTRA panels", develop: "Games you develop", event: "Event banner" };
+const NAMES: Readonly<Record<string, string>> = { friends: "Friends", greeting: "Retro greeting", roxtra: "ROXTRA panels", develop: "Games you develop", hero: "Big banner", event: "Event banner" };
 export function sectionLabel(el: Element, key: string): string {
   if (NAMES[key]) return NAMES[key]!;
   const { name, title } = header(el);

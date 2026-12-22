@@ -39,9 +39,9 @@ export function start(ctx: Ctx, was: string): (p: Pack) => void {
     if (!css || early?.textContent !== css) { early = null; put(css); }
     mode = ["light", "dark"].includes(p?.mode as string) ? p?.mode as string : "";
     follow();
-    if (checked) return;
+    if (checked || !css) return;
     checked = true;
-    if (css && !isCurrent(css)) import("./store").then((m) => m.renew()).catch((e) => report("theme pack", e)); // made by an older ROXTRA. Until then the old CSS stays
+    if (!isCurrent(css)) import("./store").then((m) => m.renew()).catch((e) => report("theme pack", e)); // made by an older ROXTRA. Until then the old CSS stays
   };
   let first = true;
   return (p) => {
