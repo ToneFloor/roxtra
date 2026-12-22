@@ -713,7 +713,6 @@
   "src/shared/waitin.ts",
   "test/e2e-playtime.mjs",
   "test/e2e-privateserver.mjs",
-  "test/e2e-queuejoin.mjs",
   "test/e2e-roulette.mjs",
   "test/e2e-servers.mjs",
   "test/unit/launchnotice.test.mjs",

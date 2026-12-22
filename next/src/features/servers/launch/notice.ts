@@ -21,7 +21,7 @@ export function showLaunch(l: LaunchNotice, t: JoinTarget): void {
     progress({ label: "Opening Roblox", value: null }).el, hint);
   const more = setting("games.joinInfo"), shown = toast({ text: "Opening Roblox…", body, ms: more ? 0 : SHOW_MS });
   only(shown);
-  if (more) void import("./info").then((m) => m.details(body, line, !l.names?.length && !l.region && l.kind !== "friend", t, l.region ?? "")).catch(() => new Promise((go) => setTimeout(go, SHOW_MS))).then(() => shown.close());
+  if (more) void import("./info").then((m) => m.details(body, line, !l.names?.length && !l.region, t, l.region ?? "")).catch(() => new Promise((go) => setTimeout(go, SHOW_MS))).then(() => shown.close());
   setTimeout(() => { hint.hidden = false; }, HINT_MS);
 }
 

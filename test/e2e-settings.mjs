@@ -503,13 +503,13 @@ try {
     check("import: blocked settings use their visible names", blockedName && body.includes(blockedName));
     // M6 (security report 2026-12-19): a file cannot switch off a safety prompt or turn on what can start Roblox. Fails before the fix.
     await closeImport(o2);
-    await putS({ "games.psConfirm": true, "friends.confirmUnfriend": true, "queueJoin.enabled": false, "servers.joinMode": "roblox", "profile.copyOutfitCap": 1000 }); await o2.waitForTimeout(150);
+    await putS({ "games.psConfirm": true, "friends.confirmUnfriend": true, "servers.joinMode": "roblox", "profile.copyOutfitCap": 1000 }); await o2.waitForTimeout(150);
     const weakPath = path.join(files, "weak.json");
-    fs.writeFileSync(weakPath, JSON.stringify({ "games.psConfirm": false, "friends.confirmUnfriend": false, "queueJoin.enabled": true, "servers.joinMode": "random", "profile.copyOutfitCap": 50000, "buy.balanceAfter": false }));
+    fs.writeFileSync(weakPath, JSON.stringify({ "games.psConfirm": false, "friends.confirmUnfriend": false, "servers.joinMode": "random", "profile.copyOutfitCap": 50000, "buy.balanceAfter": false }));
     await putFile(o2, weakPath); await o2.waitForSelector("#imp[open]"); await o2.waitForTimeout(250);
     const sW = await getS(); const wBody = await o2.locator("#imp-body").textContent();
-    check("M6: import keeps confirmations on, the Robux cap low, queue-to-join off and Play as Roblox's", sW["games.psConfirm"] === true && sW["friends.confirmUnfriend"] === true && sW["buy.balanceAfter"] !== false && sW["profile.copyOutfitCap"] === 1000 && sW["queueJoin.enabled"] === false && sW["servers.joinMode"] === "roblox", JSON.stringify(sW));
-    const warningNames = await Promise.all(["friends.confirmUnfriend", "queueJoin.enabled"].map(id => o2.locator(`[data-id="${id}"] .lbl`).textContent()));
+    check("M6: import keeps confirmations on, the Robux cap low and Play as Roblox's", sW["games.psConfirm"] === true && sW["friends.confirmUnfriend"] === true && sW["buy.balanceAfter"] !== false && sW["profile.copyOutfitCap"] === 1000 && sW["servers.joinMode"] === "roblox", JSON.stringify(sW));
+    const warningNames = await Promise.all(["friends.confirmUnfriend", "servers.joinMode"].map(id => o2.locator(`[data-id="${id}"] .lbl`).textContent()));
     check("M6: the summary names the preserved and blocked settings", warningNames.every(name => name && wBody.includes(name)), wBody.slice(0, 300));
     await closeImport(o2);
     await putFile(o2, evilPath); await o2.waitForSelector("#imp[open]"); await o2.waitForTimeout(250);

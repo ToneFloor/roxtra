@@ -51,8 +51,6 @@ export default {
   "profile.limiteds": { title: "Limited items on profiles", short: "Add a collection breakdown at the bottom of a profile, including item counts and value." },
   "profile.friendsRow": { title: "Restore missing friend lists", short: "Show a Friends section on profiles where Roblox leaves it out." },
   "profile.viewOutfits": { title: "View saved outfits on profiles", short: "Add View outfits beside Currently Wearing and in the profile menu." },
-  "queueJoin.enabled": { title: "Wait for a friend’s server", short: "After you start a queue, Roblox opens automatically if a spot frees up within an hour." },
-  "queueJoin.interval": { title: "Seconds between server checks", short: "Choose how often to check for an open spot while you’re queued." },
   "profile.inventory": { title: "Browse inventory on profiles", short: "Add an expandable section for public inventory items at the bottom of the profile." },
   "profile.status": { title: "Status messages", short: "Show the short message a player keeps in their About text in a bubble under their bio." },
   "profile.statusHome": { title: "Friends’ status messages on Home", short: "Read a friend’s status message when you rest the mouse on them." },

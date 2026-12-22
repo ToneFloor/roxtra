@@ -101,7 +101,7 @@ Counted per table row (one row can fold several RoValra settings, e.g. a parent 
 | socialLinksEnabled | Social links | ported `profile.socialLinks` | |
 | profileCustomizationEnabled / profileShowcaseEnabled | Custom profile | skip | backend |
 | profilePlaytimeEnabled (+ public) | Public playtime | ported `profile.playtime` | own profile only, from the local log; public sharing is backend |
-| userSniperEnabled (+ deeplinks) | Instant joiner | has `queueJoin.enabled` | |
+| userSniperEnabled (+ deeplinks) | Instant joiner | no: Queue to join was removed | |
 | profile3DRenderEnabled (+ rotate, post processing) | 3D profile avatar | ported `profile.avatar3d` | in "Explore", ROXTRA's viewer; the header picture is not replaced |
 | groupFiltersEnabled | Community filters on profiles | ported `profile.groupFilters` | A to Z, Z to A, grid; no join dates (Roblox does not publish them) |
 | trustedConnectionsEnabledv3 | Trusted friends | has `friends.trusted` | |

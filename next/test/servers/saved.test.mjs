@@ -54,8 +54,8 @@ test("damaged entries are dropped and the rest stays; a value that can't be read
 
 test("a settings file never starts Roblox, tracks or acts on the account", async () => {
   const { SETTINGS } = await load("core/settings/registry.ts"), { planImport } = await load("core/settings/import.ts");
-  const risky = SETTINGS.filter((s) => s.risk && /^(servers|playtime|queueJoin|discover)\./.test(s.id)), on = (s) => s.type === "select" ? s.choices.map((o) => o.value).find((v) => v !== s.default) : true;
-  for (const must of ["servers.joinMode", "queueJoin.enabled", "servers.psRegen", "servers.psQuick", "servers.privateManage", "servers.region", "playtime.track"]) assert.ok(risky.some((s) => s.id === must), `${must} lost its risk mark`);
+  const risky = SETTINGS.filter((s) => s.risk && /^(servers|playtime|discover)\./.test(s.id)), on = (s) => s.type === "select" ? s.choices.map((o) => o.value).find((v) => v !== s.default) : true;
+  for (const must of ["servers.joinMode", "servers.psRegen", "servers.psQuick", "servers.privateManage", "servers.region", "playtime.track"]) assert.ok(risky.some((s) => s.id === must), `${must} lost its risk mark`);
   const file = Object.fromEntries(risky.map((s) => [s.id, on(s)])), plan = planImport(file, {});
   for (const s of risky) { assert.ok(plan.apply[s.id] === undefined || plan.apply[s.id] === s.default || plan.apply[s.id] === false, `${s.id} switched on by a file`); assert.ok(plan.blocked.includes(s.id), `${s.id} not named as blocked`); }
 });

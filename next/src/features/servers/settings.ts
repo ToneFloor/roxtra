@@ -101,11 +101,4 @@ export default [
     label: "Simple Charts page",
     desc: "Charts and Discover show only the game rows: the big banner and the filter bar above them are hidden. Styling only.",
     keywords: "simple clean minimal charts discover only games hide banner header" },
-  { id: "queueJoin.enabled", group: "Profiles", type: "toggle", default: false, risk: "launches", needs: "login", page: "/profile",
-    label: "Queue to join on profiles",
-    desc: "Wait up to an hour for room in a friend's server. Roblox opens automatically only after a confirmed match. Five consecutive failed checks stop the queue.",
-    keywords: "join follow wait queue friend game launch" },
-  { id: "queueJoin.interval", group: "Profiles", type: "range", default: 15, parent: "queueJoin.enabled", page: "/profile", min: 5, max: 60, step: 5,
-    label: "Queue check interval (seconds)",
-    desc: "How often to check status and server capacity. ROXTRA waits longer after failed checks or unknown capacity." },
 ] as const satisfies readonly SettingDef[];
