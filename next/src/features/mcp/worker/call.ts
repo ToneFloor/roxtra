@@ -61,7 +61,7 @@ export async function answerCall(op: string, given: unknown, connected: () => bo
   try {
     if (write) invalidate();
     r = await run(op, params, write, connected, guest);
-  } catch (e) { r = isFail(e) ? e : { ok: false, error: errorText(e) }; } finally {
+  } catch (e) { r = isFail(e) ? e : { ok: false, ...(isObj(e) && e.code === "locked" ? { code: "locked" } : {}), error: errorText(e) }; } finally {
     if (write) invalidate();
     if (isObj(given)) dropFile(given.file);
   }

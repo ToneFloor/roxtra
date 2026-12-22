@@ -643,6 +643,7 @@ test("watch: ten items are checked with one request; damaged watches are never o
 
 // ── Node side (scripts/tools/economy.mjs) ──
 const dir = mkdtempSync(join(tmpdir(), "rx-eco-"));
+process.umask(0o077); // a keys file that others can read is refused
 writeFileSync(join(dir, "keys.json"), JSON.stringify({ keys: [{ name: "mine", cloudAuthInfo: { id: "k-user", scopes: [{ scopeType: "user.inventory-item", targetParts: ["*"], operations: ["read"] }] }, apikeySecret: "SECRET-U" }] }));
 process.env.ROXTRA_KEYS = join(dir, "keys.json");
 const T = await import("../../src/features/mcp/helper/tools/economy.mjs");

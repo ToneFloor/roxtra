@@ -191,6 +191,13 @@ test("accounts.unlock is rate limited after 5 wrong passphrases", async () => {
   assert.ok(!JSON.stringify(log).includes("guess"), "passphrase never logged");
 });
 
+// Fails if a chat can't tell "locked" from another refusal: after a browser restart that is how it learns to ask for the passphrase.
+test("a locked vault is told by its code", async () => {
+  const t = await setup();
+  t.env.accounts.switchTo = async () => { throw Object.assign(new Error("Accounts are locked."), { code: "locked" }); };
+  assert.deepEqual((({ ok, code, error }) => ({ ok, code, error }))(await t.rpc("l1", "accounts.switch", { userId: 2 })), { ok: false, code: "locked", error: "Accounts are locked." });
+});
+
 // M3 + H2 (worker side). Fails if an ambiguous switch or a mixed rawBody call runs, or savePath reaches Roblox.
 test("ambiguous switches and rawBody mixed with fields are refused; savePath never reaches Roblox", async () => {
   const s = await setup();

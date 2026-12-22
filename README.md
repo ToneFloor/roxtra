@@ -131,6 +131,100 @@ Cloudroom starts the reader over [standard input and output](https://modelcontex
 No network port is opened. Turn on **roxtra** in the MCP menu of each chat that should see reports.
 After a new build, rerun the installer to update the helper, then use `room-cli mcp restart roxtra` instead of adding the server again.
 
+### On a server
+
+ROXTRA also runs on a Linux server without a screen, so a chat can reach it when your own computer is off.
+You need an Ubuntu or Debian server (64-bit Intel or AMD, 2 GB of memory) and a [VNC viewer](https://tigervnc.org) on your computer.
+
+**Read this first**
+
+- **The server then holds your Roblox logins.** Whoever gets into it can act as you. Use a server that only you can sign in to.
+- **Never use root.** Got only a root login? Run `adduser me && adduser me sudo`, then sign in as `me`.
+- **Never add `--no-sandbox`**, whatever a guide says. It lets a bad web page out of the browser.
+- **Never open a browser debugging port or the VNC port to the internet.** Everything below goes through SSH.
+- Roblox may ask for a check, because the login comes from a new place.
+
+**1. Install Chrome, Node.js and a screen for the first sign-in**
+
+```sh
+curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
+curl -fsSLO https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+sudo apt-get install -y ./google-chrome-stable_current_amd64.deb nodejs git xvfb x11vnc
+```
+
+Brave, Edge and Vivaldi work the same way from their own `.deb`. Ubuntu's `chromium` does not: it is a snap, and a snap can't start the helper.
+
+**2. Install ROXTRA and its helper**
+
+This repository is private, so git needs a GitHub account that may read it. Sign in once: `sudo apt-get install -y gh && gh auth login`, and say yes when it asks to sign in Git.
+
+```sh
+git clone https://github.com/ToneFloor/roxtra.git ~/roxtra
+cd ~/roxtra && npm ci && npm run build
+node scripts/install-mcp.mjs dist/chrome
+```
+
+The last command prints the line your chat needs in step 5.
+
+**3. Sign in once, on a borrowed screen**
+
+On the server. It asks you to choose a VNC password, then waits:
+
+```sh
+xvfb-run -s "-screen 0 1280x900x24" sh -c "x11vnc -localhost -usepw -forever -bg -q && google-chrome --password-store=basic --no-first-run chrome://extensions"
+```
+
+On your own computer, run `ssh -L 5900:127.0.0.1:5900 USER@SERVER` and open `127.0.0.1:5900` in the VNC viewer. In the browser you see there:
+
+1. Turn on **Developer mode**, click **Load unpacked** and pick `roxtra/dist/chrome` in your home folder.
+2. Sign in to Roblox. In ROXTRA's settings, open **Accounts**, choose a passphrase and save your account.
+3. Open ROXTRA's toolbar popup, then **Remote control → Connect MCP → Allow**.
+4. Close the browser window. The command on the server ends.
+
+**4. Keep it running, also after a reboot**
+
+```sh
+mkdir -p ~/.config/systemd/user
+cat > ~/.config/systemd/user/roxtra.service <<'EOF'
+[Unit]
+Description=Browser with ROXTRA
+
+[Service]
+ExecStart=/usr/bin/google-chrome --headless=new --password-store=basic about:blank
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+EOF
+sudo loginctl enable-linger "$USER"
+systemctl --user daemon-reload
+systemctl --user enable --now roxtra
+```
+
+**5. Connect a chat and unlock**
+
+A chat on another computer starts the helper through SSH, with a key that needs no password prompt. In Claude Code:
+
+```
+claude mcp add --scope user roxtra -- ssh -T USER@SERVER /usr/bin/node /home/USER/.local/share/Roxtra/MCP/mcp.mjs
+```
+
+A chat on the server itself uses the same line without `ssh -T USER@SERVER`.
+
+Your saved accounts lock at every browser start. Ask the chat to unlock them with your passphrase.
+The passphrase is stored nowhere, but the chat and its provider see it. After five wrong tries it waits 10 minutes.
+
+**Update** (your accounts lock again):
+
+```sh
+cd ~/roxtra && git pull && npm ci && npm run build && node scripts/install-mcp.mjs dist/chrome && systemctl --user restart roxtra
+```
+
+**Not on a server:** joining a game. It needs Roblox itself, and the chat gets "Roblox isn't on this computer".
+
+**Something wrong?** `systemctl --user status roxtra` shows whether the browser runs. If a chat says "not connected", the browser is not running or step 3.3 is missing.
+
 ## Compare roles with a local agent
 
 1. Open **Configure Community → Community tools → Roles → Load permissions**.

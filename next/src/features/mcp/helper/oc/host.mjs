@@ -1,8 +1,10 @@
 // The native messaging host "com.roxtra.roles": the browser starts it and talks in frames (4-byte length + JSON). It opens one local pipe,
 // passes calls from chats on to the browser, and the browser's answers back. Only origins in native-host.json, which the installer writes.
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import net from "node:net";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { Bad, parseSnapshot } from "../agent.mjs";
 import { HOST_FILE, connect, disconnect, inLink, isObj, link, linkExists, load, onlyKeys, quietRm, readBridge, replaceFile, status } from "./state.mjs";
 
@@ -62,17 +64,29 @@ function onChat(b, sock) {
   });
 }
 
+/** Where chats reach us, and what to delete afterwards. Our number is in the name: a helper that is still closing must not take away the socket
+ *  of the one that follows it. @param {string} l @returns {{pipe: string, file: string | null}} */
+function place(l) {
+  if (process.platform === "win32") return { pipe: `\\\\.\\pipe\\roxtra-mcp-${l}-${process.pid}`, file: null };
+  const pipe = inLink(l, `bridge-${process.pid}.sock`), dir = dirname(pipe);
+  for (const f of readdirSync(dir)) if (f.endsWith(".sock")) quietRm(join(dir, f)); // left by a crash or a reboot
+  if (Buffer.byteLength(pipe) < 104) return { pipe, file: pipe };
+  const file = mkdtempSync(join(tmpdir(), "roxtra-")); // the system takes no longer path
+  return { pipe: join(file, "s"), file };
+}
+const drop = (/** @type {string} */ file) => { try { rmSync(file, { recursive: true, force: true }); } catch { /* already gone */ } };
+
 /** @param {string} l */
 async function openBridge(l) {
-  const win = process.platform === "win32", pipe = win ? `\\\\.\\pipe\\roxtra-mcp-${l}-${process.pid}` : inLink(l, "bridge.sock");
-  if (!win) quietRm(pipe);
+  const { pipe, file } = place(l);
   /** @type {Bridge} */
-  const b = { link: l, pipe, token: randomBytes(32).toString("hex"), server: net.createServer((s) => onChat(b, s)), socks: new Set(), file: win ? null : pipe };
+  const b = { link: l, pipe, token: randomBytes(32).toString("hex"), server: net.createServer((s) => onChat(b, s)), socks: new Set(), file };
   try {
     await new Promise((done, failed) => { b.server.once("error", failed).listen(pipe, () => { b.server.off("error", failed); done(null); }); });
     b.server.on("error", () => {});
+    if (file) chmodSync(pipe, 0o600);
     announce(b);
-  } catch (e) { b.server.close(() => {}); if (b.file) quietRm(b.file); throw e; }
+  } catch (e) { b.server.close(() => {}); if (file) drop(file); throw e; }
   bridge = b;
 }
 /** Tells chats where the pipe is. @param {Bridge} b */
@@ -86,7 +100,7 @@ async function closeBridge(forget) {
   if (!b) return;
   for (const s of b.socks) if (!waiting.has(s)) s.destroy();
   if (forget) { const now = readBridge(b.link); if (!now || now.pid === process.pid) quietRm(inLink(b.link, "bridge.json")); }
-  if (b.file) quietRm(b.file);
+  if (b.file) drop(b.file);
   await new Promise((done) => { const t = setTimeout(done, 300); b.server.close(() => { clearTimeout(t); done(null); }); }); // a chat that never closes does not hold us
   for (const s of b.socks) s.destroy();
 }

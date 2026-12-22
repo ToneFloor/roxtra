@@ -7,6 +7,7 @@ import { guestDesk } from "./oc/guest.mjs";
 import { native } from "./oc/host.mjs";
 import { server } from "./oc/server.mjs";
 
+process.umask(0o077); // what we write is for this user only: keys, the shared report, the bridge
 const [mode, ...rest] = process.argv.slice(2);
 if (mode === "--native") native(rest);
 else if (mode === undefined) server();
