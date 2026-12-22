@@ -1,11 +1,12 @@
 // Home in the built extension, everything mocked: node build.mjs && node test/home-friends/home.browser.mjs
 // Breaks if: Roblox is asked before the row is near, names come from the (empty) friends list, a game's name is read as HTML, a script's click pins or
 // changes privacy, sections jump out of order, Continue loses one of Roblox's tiles, Customize Home falls below the heading,
+// a friend's line stays "Offline" after Roblox's own badge changed,
 // or switching everything off leaves something behind.
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
 import { closeWelcome, shown as whole } from "../discover-chat/world.mjs";
-import { day, homePage, homeRoutes, ME, month, put, stored, steps, wrong } from "./mocks.mjs";
+import { day, FRIENDS, homePage, homeRoutes, ME, month, put, stored, steps, wrong } from "./mocks.mjs";
 
 const PINS = `roxtra.friends.pins@${ME}`, SETTINGS = "https://apis.roblox.com/user-settings-api/v1/user-settings";
 const until = (page, run, arg) => page.waitForFunction(run, arg, { timeout: 8000 });
@@ -47,6 +48,18 @@ try {
     const first = () => page.$$eval(".friends-carousel-tile", (ts) => ts.sort((x, y) => x.getBoundingClientRect().x - y.getBoundingClientRect().x).slice(0, 3).map((t) => t.querySelector(".text-truncate-end").textContent));
     assert.deepEqual(await first(), ["Add Friends", "Ivy", "Zed Z"], "my pin first, the other account's pin nowhere");
     assert.equal(await page.locator("#friend-tile-button .rx-pin").count(), 0, "no button inside Roblox's button");
+  });
+
+  await step("a friend who starts playing while the page is open", async () => {
+    const fay = FRIENDS.find((f) => f[2] === "Fay"), old = fay.slice(), asks = log.length;
+    fay.splice(3, 2, 2, "Tower");
+    const badge = page.locator(`.friends-carousel-tile:has(a[href*="/${fay[0]}/"]) .avatar-status`);
+    await badge.evaluate((e) => { e.innerHTML = '<span class="game icon-game" title="Tower"></span>'; });
+    await until(page, () => [...document.querySelectorAll(".rx-hm-status")].some((e) => e.textContent.startsWith("Playing Tower")));
+    assert.deepEqual(log.slice(asks).filter((l) => l.startsWith("status")), [`status ${fay[0]}`], "only that friend is asked for again, once");
+    fay.splice(0, fay.length, ...old);
+    await badge.evaluate((e) => e.replaceChildren());
+    await until(page, () => ![...document.querySelectorAll(".rx-hm-status")].some((e) => e.textContent.includes("Tower")));
   });
 
   await step("sections and Continue", async () => {

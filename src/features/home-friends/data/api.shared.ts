@@ -4,7 +4,7 @@ import { experience, person, presence, thumb, type Person, type Presence as Doin
 import { read, type Life } from "../../../core/net";
 import { normalizeFriends } from "../friends/bulk-run";
 import { parsePlaceNames, PlaceNames } from "../home/row-model";
-import type { Presence } from "./presence";
+import { presenceMap, type Presence } from "./presence";
 import { chunk, isObj, num, text } from "./read";
 
 export type { Person } from "../../../core/lookups";
@@ -19,6 +19,9 @@ export const fullName = (p: Person | null | undefined, id: number): string => !p
 
 const plain = (p: Doing): Presence => ({ ...p, placeId: p.placeId ?? 0, rootPlaceId: p.rootPlaceId ?? 0, universeId: p.universeId ?? 0, gameId: p.gameId ?? "", lastOnline: p.lastOnline ?? "" });
 export const presences = (life: Life, ids: readonly number[]): Promise<Map<number, Presence>> => many(ids, (i) => presence(life, i).then((p) => p && plain(p)));
+/** The same without the shared answer of the last 20 seconds: for when we know it is out of date. */
+export const presencesNow = (life: Life, ids: readonly number[]): Promise<Map<number, Presence>> =>
+  read(life, "https://presence.roblox.com/v1/presence/users", { body: { userIds: ids }, parse: (v) => presenceMap([v]), maxAge: 0 });
 
 const places = new PlaceNames();
 /** Names of places inside games. An unknown one is just missing. */
