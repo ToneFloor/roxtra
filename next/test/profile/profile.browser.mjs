@@ -44,13 +44,18 @@ async function tabs(b, check) {
 
   const two = await open(["Games"]); await two.p.waitForTimeout(700);
   check("one section: no tabs, Roblox's own heading", await two.tab.count() === 0 && await two.p.getByRole("heading", { name: "Games" }).isVisible());
-  const y = await top(two.p, "Games"); await late(two.p, "Favorites"); await two.tab.nth(1).waitFor();
+  await two.p.locator(".profile-experiences").scrollIntoViewIfNeeded(); const y = await top(two.p, "Games"); await late(two.p, "Favorites"); await two.tab.nth(1).waitFor();
   check("a late one adds its tab in front, Games stays chosen and does not move", (await two.tab.allTextContents()).join() === "Favorites,Games" && await shown(two.p) === "Games" && await top(two.p, "Games") === y, [y, await top(two.p, "Games")]);
   await two.tab.nth(1).focus(); await late(two.p, "Store"); await two.tab.nth(2).waitFor();
   check("a third keeps the choice, the place and the focus", (await two.tab.allTextContents()).join() === "Favorites,Store,Games" && await shown(two.p) === "Games" && await top(two.p, "Games") === y && await focused(two.tab.nth(2)));
   await two.p.evaluate(() => document.querySelectorAll(".profile-store,.profile-experiences").forEach((e) => e.remove())); await two.p.locator("#rx-ptabs").waitFor({ state: "detached" });
   check("back to one: its heading is back", await shown(two.p) === "Favorites" && await two.p.getByRole("heading", { name: "Favorites" }).isVisible());
   await two.p.close();
+
+  const low = await open(["Games"]); await low.p.setViewportSize({ width: 1280, height: 200 }); await low.p.evaluate(() => scrollTo(0, 0)); await low.p.waitForTimeout(700);
+  await late(low.p, "Favorites"); await low.tab.nth(1).waitFor();
+  check("still below the window: the first tab is chosen, whatever Roblox added first", await shown(low.p) === "Favorites", await shown(low.p));
+  await low.p.close();
 }
 await run("profile", NEIGHBOURS, async (b, check) => {
   await put(b, { "roxtra.profile.notes@77": { [THEM]: "the other account's note" } });
