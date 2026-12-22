@@ -17,7 +17,7 @@ import { bestItems, valueRows, valueTotals, type Valued } from "./values";
 export const VALUES_CSS = `
 .sums{display:flex;flex-wrap:wrap;gap:8px 40px}.sums b{display:block;font-size:20px;line-height:26px;color:var(--rx-text-strong)}
 .best{margin-top:16px}.tile{position:relative;width:152px}.tile>a:first-child{display:block;color:inherit;text-decoration:none;border-radius:var(--rx-r2)}.tile>a:first-child:hover .nm{text-decoration:underline}
-.pic{display:block;width:100%;height:152px;overflow:hidden;border-radius:var(--rx-r2);background:var(--color-common-shimmer,var(--rx-surface-3))}.pic img{display:block;width:100%;height:100%;object-fit:contain}
+.pic{display:block;width:100%;height:152px;overflow:hidden;border-radius:var(--rx-r2);--b:var(--color-common-shimmer,var(--rx-surface-3));background:linear-gradient(var(--b),var(--b)) var(--b)}.pic img{display:block;width:100%;height:100%;object-fit:contain}
 .nm{display:block;margin-top:8px;font-weight:600;color:var(--rx-text-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tile .nm{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;margin:6px 0 4px;font:500 16px/20px var(--rx-font);white-space:normal;overflow-wrap:anywhere}.tile .is{display:block;font:500 16px/20px var(--rx-font);color:var(--rx-text-muted)}
 .marks{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;height:20px;overflow:hidden}
