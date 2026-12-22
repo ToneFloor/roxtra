@@ -9,7 +9,7 @@ import { openBrowser } from "../browser.mjs";
 import { load } from "../kit.mjs";
 import { checks, closeWelcome, sitePage, store, style, until } from "./page.mjs";
 
-const T = await load("features/look/pack/pack.shared.ts"), b = await openBrowser(), out = process.env.SHOTS ?? path.resolve("test/shots");
+const T = await load("features/look/pack/pack.shared.ts"), { ACCENTS: COLOURS } = await load("features/look/looks/looks.ts"), b = await openBrowser(), out = process.env.SHOTS ?? path.resolve("test/shots");
 fs.mkdirSync(out, { recursive: true });
 b.ctx.setDefaultTimeout(8000);
 // Roblox's own names and measures, as on its public pages (2026-12-21); trades, friends and inventory from signed-in notes. Words invented
@@ -73,15 +73,18 @@ const parts = {
 };
 LOOKS.forEach((look, i) => {
   parts[`${look}: six pages, no sideways scroll, everything reads`] = async () => {
-    await b.set({ "look.style": look }); const wrong = [];
-    for (const [j, name] of Object.keys(PAGES).entries()) {
-      const accent = ACCENTS[(i + j) % 5]; await b.set({ "look.accent": accent }); const p = await open(name);
-      await until(() => p.locator("#roxtra-look").count(), 1, "the look"); await until(() => p.locator("body").getAttribute("class"), i > 2 ? /light-theme/ : /dark-theme/, "mode"); await p.waitForTimeout(500);
+    await b.set({ "look.style": look, "look.accent": ACCENTS[i] }); const wrong = [];
+    const pages = await Promise.all(Object.keys(PAGES).map(async (name) => {
+      const p = await open(name); await p.emulateMedia({ reducedMotion: "reduce" }); // colours land at once
+      await until(() => p.locator("#roxtra-look").count(), 1, "the look"); await until(() => p.locator("body").getAttribute("class"), i > 2 ? /light-theme/ : /dark-theme/, "mode"); await until(() => p.evaluate(() => document.readyState), "complete", name);
       if (name === "game") { const [a, d] = await Promise.all(["#game-details-carousel-container", ".game-calls-to-action"].map((s) => p.locator(s).boundingBox())); if (!(a.x + a.width < d.x && a.y === d.y && a.width > d.width)) wrong.push(`game: picture ${JSON.stringify(a)}, details ${JSON.stringify(d)}`); }
-      const over = await sideways(p); if (over > 0) wrong.push(`${name}: ${over} px sideways`);
-      for (const a of ACCENTS) { await b.set({ "look.accent": a }); await p.waitForTimeout(350); for (const w of await weak(p)) wrong.push(`${name} ${a}: ${w}`); }
-      await b.set({ "look.accent": accent }); await p.waitForTimeout(350); await shot(p, `${look}-${name}`); await p.close();
+      return [name, p];
+    }));
+    for (const a of [...ACCENTS.filter((x) => x !== ACCENTS[i]), ACCENTS[i]]) { // its own accent last: that one is on the pictures
+      await b.set({ "look.accent": a });
+      await Promise.all(pages.map(async ([name, p]) => { await until(() => p.locator("#roxtra-look").textContent(), (css) => css.includes(`--rx-accent:${COLOURS[a].fill}`), a); for (const w of await weak(p)) wrong.push(`${name} ${a}: ${w}`); }));
     }
+    await Promise.all(pages.map(async ([name, p]) => { const over = await sideways(p); if (over > 0) wrong.push(`${name}: ${over} px sideways`); await shot(p, `${look}-${name}`); }));
     assert.deepEqual(wrong, []);
   };
 });
