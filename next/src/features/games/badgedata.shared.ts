@@ -1,11 +1,17 @@
 // What the badge features of one game page share: the full list, and which badges the viewer has.
-import type { Ctx } from "../../core";
+import { h, type Ctx } from "../../core";
 import { read, viewer } from "../../core/net";
 import { pages, type Pages } from "./cursor";
 import { normalizeBadges, parseAwardedDates, type BadgeInfo } from "./logic/badges";
 import { ownership } from "./logic/ownership";
 
 export const BOX = ".game-badges-list";
+/** Something for the right end of the list's header. One row for all of it: a lower `order` stands further left, whatever arrives first. */
+export function inHeader(ctx: Ctx, el: HTMLElement, order: number): void {
+  ctx.style(`${BOX}>.container-header{display:flex;flex-wrap:wrap;align-items:center;gap:8px}${BOX}>.container-header>:not(.rx-bhead){order:-1}${BOX}>.container-header>:first-child{margin-right:auto}`);
+  el.classList.add("rx-bhead"); el.style.order = String(order);
+  ctx.place(el, { at: `${BOX} > .container-header`, where: "last" });
+}
 export type BadgeList = { badges: BadgeInfo[]; raw: unknown[]; whole: boolean };
 
 const lists = new Map<number, Promise<BadgeList>>();

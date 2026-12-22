@@ -6,7 +6,7 @@ import { thumb } from "../../core/lookups";
 import { button, mount } from "../../ui";
 import { select } from "../../ui/float.shared";
 import { swap } from "../../ui/flow.shared";
-import { badgeList, BOX, setSorted, type BadgeList } from "./badgedata.shared";
+import { badgeList, BOX, inHeader, setSorted, type BadgeList } from "./badgedata.shared";
 import { gameOf } from "./game.shared";
 import { BADGE_SORTS, PAGE_SIZE, pageCount, rarityLabel, readSort, sortBadges, type BadgeInfo, type BadgeSort } from "./logic/badges";
 import { pic } from "./pic";
@@ -22,8 +22,7 @@ export const start: Start = async (ctx) => {
   try { sort = readSort(localStorage.getItem(KEY)); } catch { /* blocked: default order */ }
   const paged = () => ctx.get("games.badgePaging");
 
-  ctx.style(`${BOX}>.container-header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
-${BOX}[data-rx-sorted]>:not(.container-header,.rx-sorted-list,.rx-bmore,.rx-badge-progress){display:none!important}.rx-sorted-list{position:relative}.rx-sorted-list .rx-pic{display:block;width:100%;max-width:150px;aspect-ratio:1}`);
+  ctx.style(`${BOX}[data-rx-sorted]>:not(.container-header,.rx-sorted-list,.rx-bmore,.rx-badge-progress){display:none!important}.rx-sorted-list{position:relative}.rx-sorted-list .rx-pic{display:block;width:100%;max-width:150px;aspect-ratio:1}`);
   const menuHost = h("div", { class: "rx-bsort" }), menu = mount(menuHost, { signal: ctx.signal });
   const pick = select({ label: "Sort badges", hideLabel: true, value: sort, choices: BADGE_SORTS, onChange: (v) => {
     sort = v;
@@ -31,7 +30,7 @@ ${BOX}[data-rx-sorted]>:not(.container-header,.rx-sorted-list,.rx-bmore,.rx-badg
     void apply();
   } });
   menu.box.append(pick.el);
-  ctx.place(menuHost, { at: `${BOX} > .container-header`, where: "last" });
+  inHeader(ctx, menuHost, 1);
 
   const list = h("div", { class: "rx-sorted-list" }), footHost = h("div", { class: "rx-bmore" });
   const foot = mount(footHost, { signal: ctx.signal, css: ":host{display:block;margin:12px 0}.bar{display:flex;align-items:center;justify-content:center;gap:12px;min-height:40px}" });

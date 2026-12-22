@@ -6,6 +6,7 @@ import type { Look } from "./look/types";
 import { asAvatar3dError } from "./viewer/model.shared";
 import type { ViewerApi } from "./viewer/types";
 import type { Life } from "./net";
+import { picked } from "./timed/picked.shared";
 
 // ── looks: one shape for avatars and outfits ──
 //   readAvatar(raw), readOutfitLook(raw)   Roblox's answer into a Look. Throws UnreadableError on anything it can't read whole: never act on that.
@@ -65,5 +66,7 @@ export type OfferLook = {
 };
 /** Offers to wear a whole look: shows what would change, asks, then wears it. Call it from a real press. Resolves to what happened. */
 export const offerLook = async (ctx: Ctx, look: Look, o: OfferLook): Promise<WearOutcome> => (await import("./pieces/wear")).look(ctx, look, o);
+/** Someone put on an outfit by hand on this game's page: Play does not ask for the outfit saved for that game before the next visit. */
+export const keepOutfitFor = (placeId: number): void => { picked.place = placeId; };
 /** unknown: Roblox did not answer, so it may have worked. Say that; never send it again by yourself. */
 export type WearOutcome = "done" | "cancelled" | "refused" | "unknown";

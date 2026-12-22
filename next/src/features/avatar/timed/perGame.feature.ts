@@ -9,6 +9,7 @@ import { gameStartInfoUrl } from "../look/steps";
 import { placeIdFromPath, parseGameStartType, resolveGameOutfit, type GameAvatarType, type GameEntry } from "../look/games";
 import { posInt } from "../look/types";
 import { read, viewer, type Life } from "../net";
+import { picked } from "./picked.shared";
 import { readGames, watchGames } from "./store.shared";
 
 export const feature: Feature = { on: { all: ["avatar.tools", "avatar.outfitPerGame"] }, pages: ["game"], when: "now" };
@@ -18,10 +19,10 @@ export const start: Start = async (ctx) => {
   const uid = viewer(), place = placeIdFromPath(location.pathname);
   if (!uid || !place) return;
   let entry: GameEntry | undefined, through = false, open: { close(): void } | null = null;
-  watchGames(ctx, uid, (g) => { entry = g[String(place)]; });
+  watchGames(ctx, uid, (g) => { const next = g[String(place)]; if (JSON.stringify(next) !== JSON.stringify(entry)) picked.place = null; entry = next; }); // chosen after a pick by hand: that one counts
   // before Roblox's own handler
   ctx.on(document, "click", (e) => {
-    if (through || !entry) return;
+    if (through || !entry || picked.place === place) return;
     const b = (e.target as Element | null)?.closest?.<HTMLElement>(PLAY);
     if (!b || b.closest("[id^='rx-'],[class*='rx-']")) return;
     e.preventDefault(); e.stopImmediatePropagation();
