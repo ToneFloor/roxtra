@@ -3,7 +3,7 @@ import { MCP_HOST, MCP_PERM, type McpStatus, type RoleSnapshot, toStatus } from 
 import type { AccountsForMcp } from "../areas";
 import { tracked } from "./busy";
 import { invalidate } from "./cache";
-import { answerCall, sideCall } from "./call";
+import { answerCall, guestCall, sideCall } from "./call";
 import { use } from "./host";
 import { makeHost } from "./own";
 import { shareRequest } from "./share";
@@ -47,10 +47,13 @@ function open(): chrome.runtime.Port | null {
   ping = unref(setInterval(() => { void send("ping").catch(() => undefined); }, 20_000));
   return p;
 }
+/** Calls of guests that were cut off: no new request goes out for them. The helper gives every call a new id. */
+const gone = new Set<string>();
 function receive(p: chrome.runtime.Port, m: Obj): void {
   if (m.type !== "rpc") { if (typeof m.reqId === "string") settle(m.reqId)?.done(m); return; }
+  if (m.op === "guest.gone") { if (isObj(m.params) && typeof m.params.id === "string") { gone.add(m.params.id); if (gone.size > 500) gone.delete(gone.keys().next().value!); } return; }
   void tracked(async () => {
-    const r = await sideCall(m.op, m.params) ?? await answerCall(typeof m.op === "string" ? m.op : "", m.params, () => port === p);
+    const r = m.op === "guest" ? await guestCall(m.params, () => port === p && !gone.has(String(m.id))) : await sideCall(m.op, m.params) ?? await answerCall(typeof m.op === "string" ? m.op : "", m.params, () => port === p);
     if (r) try { p.postMessage({ op: "rpc_result", id: m.id, ...r }); } catch { /* the port closed meanwhile */ }
   });
 }

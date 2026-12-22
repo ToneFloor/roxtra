@@ -3,6 +3,7 @@ import { loginMark } from "./host";
 import { cachedRead, invalidate } from "./cache";
 import { callProblem, isWrite, targetOf, toolName, undoText } from "./calls";
 import { dispatch, errorText } from "./dispatch";
+import { type Guest, guestOf, guestStatus, guestTarget, limited, refused, wrongAccount } from "./guest";
 import { dropFile, LOGIN_CHANGED, stageChunk, stagedLogin } from "./files";
 import { record } from "./log";
 import { alone, type Place, together } from "./queue";
@@ -33,7 +34,7 @@ async function wrongTries(): Promise<number[]> {
   return (Array.isArray(v) ? v : []).filter((t): t is number => typeof t === "number" && Date.now() - t < WINDOW);
 }
 
-async function run(op: string, params: unknown, write: boolean, connected: () => boolean): Promise<Result> {
+async function run(op: string, params: unknown, write: boolean, connected: () => boolean, guest?: Guest): Promise<Result> {
   if (op === "meta.capabilities") return ok({});
   const problem = callProblem(op, params); if (problem) return fail("bad_params", problem);
   if (op === "accounts.unlock" && write) {
@@ -44,28 +45,43 @@ async function run(op: string, params: unknown, write: boolean, connected: () =>
   if (op.startsWith("accounts.")) return dispatch(op, params, fetch);
   const mark = await loginMark(), sentBy = stagedLogin(isObj(params) ? params.file : undefined);
   if (sentBy !== undefined && sentBy !== mark) return LOGIN_CHANGED; // never upload one account's file as another
-  if (write) { const f = boundFetch(mark, connected); return alone(() => dispatch(op, params, f)); }
+  if (guest) { const wrong = await together((place) => wrongAccount(guest, boundFetch(mark, connected, place))); if (wrong) return wrong; } // before the cache, too
+  if (write) {
+    const f = boundFetch(mark, connected);
+    return alone(async () => guest ? await wrongAccount(guest, f) ?? limited(guest, () => dispatch(op, params, f)) : dispatch(op, params, f));
+  }
   return cachedRead(op, params, mark, () => together((place) => dispatch(op, params, boundFetch(mark, connected, place))));
 }
 
 /** `connected`: the bridge that asked is still the open one. The answer is null when it is not. */
-export async function answerCall(op: string, given: unknown, connected: () => boolean): Promise<Result | null> {
+export async function answerCall(op: string, given: unknown, connected: () => boolean, guest?: Guest): Promise<Result | null> {
   const started = Date.now(), write = isWrite(op, given);
   let params = given, r: Result;
   if (op === "apikeys.create" && isObj(given)) { const { savePath: _, ...rest } = given; params = rest; } // the helper's own file for the secret
   try {
     if (write) invalidate();
-    r = await run(op, params, write, connected);
+    r = await run(op, params, write, connected, guest);
   } catch (e) { r = isFail(e) ? e : { ok: false, error: errorText(e) }; } finally {
     if (write) invalidate();
     if (isObj(given)) dropFile(given.file);
   }
   const dry = isObj(given) && given.dryRun === true;
-  void record({ t: new Date(started).toISOString(), tool: toolName(op), target: targetOf(op, given), result: !r.ok ? "error" : dry ? "dry-run" : "ok",
+  void record({ t: new Date(started).toISOString(), tool: toolName(op), target: guest ? guestTarget(op, given) : targetOf(op, given), ...(guest ? { guest: guest.name } : {}), result: !r.ok ? "error" : dry ? "dry-run" : "ok",
     ...(!r.ok && r.code ? { code: r.code } : {}), ...(write && r.ok ? { undo: undoText(op, r) } : {}), ms: Date.now() - started }).catch(() => undefined);
   if (!connected()) return null;
   const size = JSON.stringify(r).length; // a character is one to three bytes: count exactly only when it could matter
   return size * 3 > FRAME && new TextEncoder().encode(JSON.stringify(r)).length > FRAME - 200 ? fail("too_large", "Reply too large. Use compact results or fewer pages.") : r;
+}
+
+/** A call from somebody the owner shares this account with: { guest, op, params }. Nothing in `params` can change who that is. */
+export async function guestCall(m: unknown, connected: () => boolean): Promise<Result | null> {
+  const g = isObj(m) ? guestOf(m.guest) : null;
+  if (!g || !isObj(m) || typeof m.op !== "string") return fail("forbidden", "This guest is not set up right.");
+  if (m.op === "guest.status") { const mark = await loginMark(); return ok(await together((place) => guestStatus(g, boundFetch(mark, connected, place)))); }
+  const why = refused(g, m.op, m.params);
+  if (!why) return answerCall(m.op, m.params, connected, g);
+  void record({ t: new Date().toISOString(), tool: toolName(m.op).slice(0, 60), target: "", guest: g.name, result: "error", code: "forbidden", ms: 0 }).catch(() => undefined);
+  return fail("forbidden", why);
 }
 
 /** Calls that are not a tool: file pieces, and the helper's report on a key call it ran itself. null: a normal call. */

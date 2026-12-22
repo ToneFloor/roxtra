@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MAX_BYTES, parseSnapshot } from "../agent.mjs";
 
-const HOME = join(dirname(fileURLToPath(import.meta.url)), "..");
+export const HOME = join(dirname(fileURLToPath(import.meta.url)), "..");
 export const HOST_FILE = join(HOME, "native-host.json");
 const ROOT = join(HOME, "roxtra-mcp");
 /** @param {unknown} v @returns {v is Record<string, any>} */

@@ -38,7 +38,8 @@ function call(token, sock, line) {
   if (!short(m.id, 200) || !short(m.op, 100) || pending.has(m.id)) return "bad request";
   const id = m.id;
   pending.set(id, { sock, timer: setTimeout(() => { if (take(id)) reply(sock, { ok: false, code: "timeout", error: "timeout" }); }, RPC_MS) });
-  sock.on("close", () => { if (pending.get(id)?.sock === sock) take(id); });
+  const { op } = m; // a guest who is cut off: the browser starts nothing more for them
+  sock.on("close", () => { if (pending.get(id)?.sock !== sock) return; take(id); if (op === "guest") send({ type: "rpc", id: `${id}-gone`, op: "guest.gone", params: { id } }); });
   send({ type: "rpc", id, op: m.op, params: m.params ?? {} });
   return null;
 }

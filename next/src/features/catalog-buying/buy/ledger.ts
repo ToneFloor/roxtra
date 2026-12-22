@@ -22,10 +22,15 @@ async function readJobs(): Promise<Jobs> {
 export const isOpen = (j: Job): boolean => j.state === "sending" || j.state === "unknown";
 const newest = (jobs: Jobs, match: (j: Job) => boolean): Job | null => Object.values(jobs).filter((j) => row(j) && match(j)).sort((a, b) => b.at - a.at)[0] ?? null;
 
-/** Open payments outlive the 7 days and the cap: forgetting one would allow a second charge. */
+const day = (t: number): string => new Date(t).toISOString().slice(0, 10);
+/** What a guest paid today. Everything counts that Roblox did not clearly refuse, also a payment with no answer. */
+const spentBy = (jobs: Jobs, name: string): number => Object.values(jobs).reduce((n, j) => n + (row(j) && j.guest?.name === name && j.state !== "failed" && day(j.at) === day(Date.now()) ? j.guest.robux : 0), 0);
+export const guestSpent = (name: string): Promise<number> => locked(async () => spentBy(await readJobs(), name));
+
+/** Open payments outlive the 7 days and the cap: forgetting one would allow a second charge. So do a guest's payments of today: they count for the limit. */
 async function write(jobs: Jobs): Promise<void> {
-  const now = Date.now(), all = Object.values(jobs), open = all.filter(isOpen);
-  const rest = all.filter((j) => !isOpen(j) && now - j.at < TTL).sort((a, b) => b.at - a.at).slice(0, Math.max(0, MAX - open.length));
+  const now = Date.now(), all = Object.values(jobs), keep = (j: Job): boolean => isOpen(j) || ((j.guest?.robux ?? 0) > 0 && day(j.at) === day(now)), open = all.filter(keep);
+  const rest = all.filter((j) => !keep(j) && now - j.at < TTL).sort((a, b) => b.at - a.at).slice(0, Math.max(0, MAX - open.length));
   await chrome.storage.local.set({ [KEY]: Object.fromEntries([...open, ...rest].map((j) => [j.id, j])) });
 }
 const put = (jobs: Jobs, j: Partial<Job> & { kind: string; state: string }): Job => {
@@ -71,8 +76,12 @@ export const ledger: Ledger = {
     const paid = open ? null : newest(jobs, (j) => j.state === "done" && Number(j.ids?.["ended"]) >= s.since && same(j, s));
     if (paid) return { ok: false, open: paid };
     if (!open && Object.values(jobs).filter(isOpen).length >= MAX) throw new Error("Too many unclear payments");
+    if (o.guest) {
+      const left = o.guest.perDay - spentBy(jobs, o.guest.name);
+      if (o.guest.robux > Math.max(0, left)) { const error = `This costs ${o.guest.robux} Robux, and the owner's limit leaves ${Math.max(0, left)} for today. Nothing was spent.`; throw Object.assign(new Error(error), { ok: false, code: "limit_reached", error }); }
+    }
     const token = open?.token ?? crypto.randomUUID(), payer = payerOf(s);
-    const job = put(jobs, { id: open?.id ?? o.id ?? crypto.randomUUID(), kind: s.kind, creator: open?.creator ?? `user:${s.uid}`, state: "sending", token, ...(s.quote === undefined ? {} : { quote: s.quote }), ids: { ...open?.ids, ...s.ids, ...(payer ? { payer } : {}), target: open?.ids?.["target"] ?? s.target, ...(open ? { again: 1 } : {}) } });
+    const job = put(jobs, { id: open?.id ?? o.id ?? crypto.randomUUID(), kind: s.kind, creator: open?.creator ?? `user:${s.uid}`, state: "sending", token, ...(s.quote === undefined ? {} : { quote: s.quote }), ...(o.guest ? { guest: { name: o.guest.name, robux: o.guest.robux } } : {}), ids: { ...open?.ids, ...s.ids, ...(payer ? { payer } : {}), target: open?.ids?.["target"] ?? s.target, ...(open ? { again: 1 } : {}) } });
     await write(jobs);
     await flying(job.id, o.id ?? "", true);
     return { ok: true, job: { ...job, token }, again: !!open };
