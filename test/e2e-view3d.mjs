@@ -140,6 +140,8 @@ function goodShot(label, a, o = {}) {
 }
 const readCanvas = (c) => ({ frames: Number(c.dataset.frames), yaw: Number(c.dataset.yaw), pitch: Number(c.dataset.pitch), dist: Number(c.dataset.dist), zoom: Number(c.dataset.zoom), tris: c.dataset.tris, w: c.width, cw: c.clientWidth });
 const counters = async (page, sel) => await count(page, sel) ? page.locator(sel).first().evaluate(readCanvas) : null;
+/** Counts again until it has drawn on. A slow machine draws few frames a second; one that stands still never gets there and fails the check. */
+const drawsOn = async (page, sel, f0, ok) => { for (const end = Date.now() + 4000; ;) { const f = await counters(page, sel); if (ok(f, f0) || Date.now() > end) return f; await sleep(100); } };
 const openPage = async (url, st, { reduce = true, html = htmlFor } = {}) => {
   const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message + " " + (e.stack ?? "")));
   page.on("console", (m) => { if (m.type() === "error" && !/rbxcdn|Failed to load resource/.test(m.text())) errs.push("console: " + m.text()); });
@@ -246,13 +248,13 @@ try {
     await page.waitForSelector(PILL, { timeout: 15000 }); await page.click(PILL);
     await page.waitForSelector(DRAWN, { timeout: 20000 }); await page.locator(OV).scrollIntoViewIfNeeded(); await sleep(300);
     const pressed = () => page.getAttribute(`${OV} .rx-3d-bar button[aria-pressed]:has-text('rotat')`, "aria-pressed");
-    const s0 = await counters(page, CV); let s1 = s0; for (const end = Date.now() + 4000; Date.now() < end && !(s1.frames > s0.frames + 8 && s1.yaw > s0.yaw + 0.05);) { await sleep(250); s1 = await counters(page, CV); } // a slow machine draws fewer a second
+    const s0 = await counters(page, CV); const s1 = await drawsOn(page, CV, s0, (a, b) => a.frames > b.frames + 8 && a.yaw > b.yaw + 0.05);
     check("B auto-rotate: on by default without reduced motion, turns the model (frames and yaw advance)", (await pressed()) === "true" && s1.frames > s0.frames + 8 && s1.yaw > s0.yaw + 0.05, `frames ${s0.frames}->${s1.frames} yaw ${s0.yaw}->${s1.yaw}`);
     await page.evaluate(() => window.scrollTo(0, 2200)); await sleep(500);
     const o0 = await counters(page, CV); await sleep(800); const o1 = await counters(page, CV);
     check("B off-screen: rendering pauses (no frames while the viewer is scrolled out of view)", o1.frames === o0.frames, `${o0.frames}->${o1.frames}`);
-    await page.locator(OV).scrollIntoViewIfNeeded(); await sleep(500);
-    const o2 = await counters(page, CV);
+    await page.locator(OV).scrollIntoViewIfNeeded();
+    const o2 = await drawsOn(page, CV, o1, (a, b) => a.frames > b.frames + 5);
     check("B off-screen: resumes when scrolled back", o2.frames > o1.frames + 5, `${o1.frames}->${o2.frames}`);
     // auto-rotate stops by itself (~20 s) so an open viewer never burns GPU forever
     await sleep(21000);
@@ -267,14 +269,14 @@ try {
     await setSettings({ "item3d.on": "item" });
     const st = { model: "mockjson" }; const { page, errs } = await openPage(`${HOME}/catalog/1028606/Red-Baseball-Cap`, st, { reduce: false });
     await page.waitForSelector(DRAWN, { timeout: 20000 }); await page.locator(OV).scrollIntoViewIfNeeded(); await sleep(400);
-    const g0 = await counters(page, CV); await sleep(400); const g1 = await counters(page, CV);
+    const g0 = await counters(page, CV), g1 = await drawsOn(page, CV, g0, (a, b) => a.frames > b.frames + 5);
     check("B2 module: mountViewer(container, <thumbnail-3d JSON url>) draws without any render request, auto-rotating", Number(g0.tris) === FX.tris && g1.frames > g0.frames + 5 && st.renderPosts.length === 0, `frames ${g0.frames}->${g1.frames} posts=${st.renderPosts.length}`);
     const hide = (on) => inExtension(page, `Object.defineProperty(document, "hidden", { configurable: true, get: () => ${on} }); document.dispatchEvent(new Event("visibilitychange")); document.hidden`);
     const hidden = await hide(true);
     await sleep(300); const h0 = await counters(page, CV); await sleep(700); const h1 = await counters(page, CV);
     check("B2 hidden tab: rendering pauses (document.hidden)", hidden === true && h1.frames === h0.frames, `${h0.frames}->${h1.frames}`);
     await hide(false);
-    await sleep(600); const h2 = await counters(page, CV);
+    const h2 = await drawsOn(page, CV, h1, (a, b) => a.frames > b.frames + 5);
     check("B2 hidden tab: resumes when visible again", h2.frames > h1.frames + 5, `${h1.frames}->${h2.frames}`);
     const canvas = await page.locator(CV).elementHandle(); // kept: closing takes it off the page
     await page.click(TWO_D); await sleep(600);

@@ -180,7 +180,7 @@ try {
   // keyboard: Enter opens the game page; the Creator Hub button goes to the dashboard page of that experience
   await page.keyboard.press("ArrowDown");
   await page.locator(".rx-ps-row[aria-selected=true] .rx-ps-acts button", { hasText: "Creator Hub" }).click();
-  await page.waitForURL(/create\.roblox\.com/, { timeout: 15000 });
+  await page.waitForURL(/create\.roblox\.com/, { waitUntil: "commit", timeout: 15000 });
   check("mock: Creator Hub opens that experience's overview page", page.url() === "https://create.roblox.com/dashboard/creations/experiences/30/overview", page.url());
   // same query again (cache) and the settings switch
   await page.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" });

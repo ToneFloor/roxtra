@@ -166,9 +166,9 @@ try {
 
   // Enter opens in the same tab, and the search is remembered
   await page.bringToFront();
-  await Promise.all([page.waitForURL(/\/users\/156\/profile/, { timeout: 30000 }), page.keyboard.press("Enter")]);
+  await Promise.all([page.waitForURL(/\/users\/156\/profile/, { waitUntil: "commit", timeout: 30000 }), page.keyboard.press("Enter")]);
   check("Enter opens the selected user in this tab", /\/users\/156\/profile/.test(page.url()));
-  const hist = await getKey("roxtra.searchHistory");
+  let hist; await until("the search is saved", async () => (hist = await getKey("roxtra.searchHistory"))?.length > 0, 5000).catch(() => {});
   check("search saved to local history", hist?.[0]?.q === "builderman");
 
   });
@@ -275,7 +275,8 @@ try {
   // use a local page result so no network is needed
   await page.fill(".rx-ps-in", ">robux"); await page.waitForTimeout(300);
   await page.bringToFront(); await page.waitForTimeout(400); // let the switch settle; the earlier Ctrl+Enter left its tab in front; browsers block new tabs from a background tab
-  await Promise.all([page.waitForURL((u) => !/\/charts/.test(u.pathname), { timeout: 30000 }), page.keyboard.press("Enter")]); // same-tab open (a new tab is not needed to reach remember())
+  await Promise.all([page.waitForURL((u) => !/\/charts/.test(u.pathname), { waitUntil: "commit", timeout: 30000 }), page.keyboard.press("Enter")]); // same-tab open (a new tab is not needed to reach remember())
+  await page.waitForTimeout(1500); // time enough for a save that should not come
   check("history off: nothing saved", ((await getKey("roxtra.searchHistory")) ?? []).length === 0);
   await page.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" }); await page.waitForSelector("#rx-ps-btn", { timeout: 15000 });
 
