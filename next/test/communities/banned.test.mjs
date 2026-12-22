@@ -27,7 +27,10 @@ test("banned decision is strict", () => {
   assert.deepEqual(m.parseAccount({ id: 5, name: "x", displayName: " ", isBanned: "yes" }, 5), { id: 5, name: "x", displayName: "x", about: "", created: "", banned: false });
 });
 
-test("joined date is UTC-stable", () => {
+test("joined date is UTC-stable", async () => {
+  fakeChrome();
+  const m = await load(null, { code: `export * from "./features/communities/public"; export * from "./features/communities/banned"; export { settingsReady } from "./core/settings/store";` });
+  await m.settingsReady();
   assert.equal(m.joinedLabel("2015-04-22T22:38:02.363Z"), "Joined Apr 22, 2015"); assert.equal(m.joinedLabel("2015-01-01T00:00:00Z"), "Joined Jan 1, 2015"); assert.equal(m.joinedLabel("nope"), ""); assert.equal(m.joinedLabel(undefined), "");
 });
 

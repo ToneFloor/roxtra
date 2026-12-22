@@ -3,9 +3,10 @@
 // Its "last seen" and bot blocks belong to discover-chat and profile. The check that the old panel's code is gone went with that file.
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { load } from "../kit.mjs";
+import { fakeChrome, load } from "../kit.mjs";
 const F = await load("", { code: "export * from \"./features/home-friends/friends/plan.ts\";export * from \"./features/home-friends/data/friendData.ts\";export * from \"./features/home-friends/data/pins.ts\";" });
-const FR = await load("", { code: "export * from \"./features/home-friends/friends/requests-model.ts\";export * from \"./features/home-friends/data/track.ts\";" });
+const FR = await load("", { code: "export * from \"./features/home-friends/friends/requests-model.ts\";export * from \"./features/home-friends/data/track.ts\";export { settingsReady } from \"./core/settings/store\";" });
+fakeChrome(); await FR.settingsReady(); // the dates follow the "Date format" setting
 const A = await load("features/home-friends/profile/labels.ts");
 const T = await load("", { code: "export * from \"./features/home-friends/data/cats.ts\";export * from \"./features/home-friends/data/tagrules.shared.ts\";" });
 

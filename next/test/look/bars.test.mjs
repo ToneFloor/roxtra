@@ -1,8 +1,9 @@
 // Ported from test/unit/bars.test.mjs, assertions unchanged. Its Home helpers (homePlus.ts) belong to home-friends.
 // "Hide Roblox Plus" moved from the sidebar's CSS to the look sheet, so `plus` reads that one.
 import assert from "node:assert/strict";
-import { load } from "../kit.mjs";
-const b = await load("", { code: `export * from "./features/look/nav/sidebar"; export * from "./features/look/nav/facts"; export * from "./features/look/lists/lists"; export * from "./features/look/appearance"; export { default as OPTIONS } from "./features/look/settings"; export { defaultOf } from "./core/settings/store";` });
+import { fakeChrome, load } from "../kit.mjs";
+const b = await load("", { code: `export * from "./features/look/nav/sidebar"; export * from "./features/look/nav/facts"; export * from "./features/look/lists/lists"; export * from "./features/look/appearance"; export { default as OPTIONS } from "./features/look/settings"; export { defaultOf, settingsReady } from "./core/settings/store";` });
+fakeChrome(); await b.settingsReady(); // the dates follow the "Date format" setting
 /** ctx.get with defaults, and `patch` on top. */
 const get = (patch = {}) => (id) => id in patch ? patch[id] : b.defaultOf(id);
 

@@ -23,7 +23,7 @@ const stubs = {
 const DIR = "./features/avatar/editor/page", m = await loadPage(["outfits", "emotes"].map((f) => `export * as ${f} from "${DIR}/tools/${f}";`).join("\n") + `export { makeStore } from "${DIR}/state"; export { setMe } from "${DIR}/net"; export { setCode } from "${DIR}/wire";`, stubs);
 const dev = await loadPage(`export * from "${DIR}/tools/device";`, { ...stubs, "./outfits": `export const askName = (title, label, first, max, note, run) => { ui.renamed = run(ui.name()); };` });
 m.setCode(CODE); m.setMe(ME);
-const D = (...n) => ({ look: look(n.map((x) => A(x))), bg: null }), ctx = () => ({ signal: new AbortController().signal, undo() {} });
+const D = (...n) => ({ look: look(n.map((x) => A(x))), bg: null }), ctx = () => ({ signal: new AbortController().signal, undo() {}, get: () => "language" });
 function editor(d = D(1, 2)) { step.ahead += 60_000; const store = m.makeStore(d), said = []; store.reset(d); return { store, said, me: ME, ctx: ctx(), issues: () => [], say: (text, kind) => said.push({ text, kind }), oops: (text, x) => said.push({ text, kind: "bad", x }), host() {}, stage: { act() {}, started: Promise.resolve({}) } }; }
 
 /** Roblox with one outfit, 5. */

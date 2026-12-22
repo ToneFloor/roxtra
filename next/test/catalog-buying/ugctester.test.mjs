@@ -51,7 +51,7 @@ const frozen = JSON.stringify(me);
 assert.equal(m.layeredOnR6({ base: me, items: [{ id: 1, name: "", assetTypeId: 67, on: true }], rig: "R6", color: null }), true);
 assert.equal(m.layeredOnR6({ base: me, items: [{ id: 1, name: "", assetTypeId: 67, on: true }], rig: null, color: null }), false);
 assert.equal(m.hex6("#abcdef"), "ABCDEF"); assert.equal(m.hex6("abc"), null);
-assert.match(m.whyNot(1), /Shirt, Pants or T-Shirt id/);
+assert.match(m.whyNot(1), /Shirt, Pants or T-Shirt ID/);
 assert.match(m.whyNot(61), /emotes/i);
 });
 

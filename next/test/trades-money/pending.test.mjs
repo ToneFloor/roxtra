@@ -1,8 +1,10 @@
 // Ported from test/unit/unpending.test.mjs: same assertions, new code. Extra ones are in the other files of this folder.
+import { fakeChrome } from "../kit.mjs";
 import { old } from "./old.mjs";
 // Unpending Robux estimate (logic ported from RoGold c151:2074-2424). Each block states what would break if the logic were wrong.
 import assert from "node:assert/strict";
 const m = await old("unpending");
+fakeChrome(); await m.settingsReady(); // the dates follow the "Date format" setting
 
 const H = 3600000, D = 24 * H;
 const NOW = Date.UTC(2026, 11, 15, 12);

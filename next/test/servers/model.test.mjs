@@ -185,14 +185,14 @@ assert.equal(ans.place.city, "Seattle");
 let d = m.describeAnswer(ans);
 assert.equal(d.kind, "region"); assert.equal(d.text, "Seattle, United States"); assert.equal(d.flag, "\u{1F1FA}\u{1F1F8}");
 d = m.describeAnswer(m.answerFromJoin(m.parseJoinInfo({ status: 2, joinScript: { DataCenterId: 99, MachineAddress: "10.1.2.3" } })));
-assert.equal(d.text, "Unknown (data centre 99)", "an unmapped server is Unknown, never guessed"); assert.equal(d.flag, "");
+assert.equal(d.text, "Unknown (data center 99)", "an unmapped server is Unknown, never guessed"); assert.equal(d.flag, "");
 d = m.describeAnswer(m.answerFromJoin(m.parseJoinInfo({ status: 22, queuePosition: 4 })));
 assert.deepEqual([d.kind, d.queue], ["queue", 4]); assert.match(d.text, /position 4/);
 assert.equal(m.describeAnswer(m.answerFromJoin(m.parseJoinInfo({ status: 12, message: "Private" }))).kind, "private");
 assert.equal(m.describeAnswer(m.answerFromJoin(m.parseJoinInfo({ status: 6, message: "Game is full" }))).text, "Roblox says: Game is full", "other answers show what Roblox says");
 assert.match(m.describeAnswer(m.answerFromJoin(m.parseJoinInfo({}))).text, /no location/);
 assert.equal(m.joinErrorText(400, { errors: [{ message: "Bad thing" }] }), "Roblox says: Bad thing");
-assert.match(m.joinErrorText(401, undefined), /signed in/);
+assert.match(m.joinErrorText(401, undefined), /logged in/);
 
 // batch picking: skips full + answered + duplicates, honours the cap of 10
 const batchRows = [S("f", 35), S("a", 3), S("a", 3), S("b", 4), ...Array.from({ length: 20 }, (_, i) => S("r" + i, 5))];
@@ -235,12 +235,12 @@ assert.equal(lk(1, "128.116.120.1").label, "Tokyo, Japan");
 assert.equal(lk(1, "209.206.43.9").label, "San Jose, United States");
 assert.equal(lk(1, "128.116.51.77").flag, "\u{1F1E6}\u{1F1FA}");
 assert.equal(lk(1, "128.116.115.200").known, true);
-assert.equal(lk(42, "128.116.200.1").label, "Unknown (data centre 42)", "unmapped prefix -> Unknown with the id");
+assert.equal(lk(42, "128.116.200.1").label, "Unknown (data center 42)", "unmapped prefix -> Unknown with the id");
 assert.equal(lk(42, "128.116.115.200.1").known, false, "not an IPv4 address");
 assert.equal(lk(42, "128.116.256.1").known, false);
 assert.equal(lk(null, null).label, "Unknown");
 assert.equal(lk(7, "128.116.95.1").known, false, "128.116.95 (Dallas) was deliberately left out");
-assert.equal(lk(5, undefined).label, "Unknown (data centre 5)");
+assert.equal(lk(5, undefined).label, "Unknown (data center 5)");
 assert.equal(rg.DATACENTER_TABLE.size, 0, "no sourced DataCenterId mapping exists; the table stays empty until one is documented");
 assert.equal(rg.PREFIX_TABLE.size, 34, "table size is documented in docs/port/specs/server-region.md");
 for (const [k, pl] of rg.PREFIX_TABLE) { assert.match(k, /^(128\.116|209\.206)\.\d{1,3}$/); assert.ok(pl.city && pl.country && /^[A-Z]{2}$/.test(pl.cc)); }
@@ -254,7 +254,7 @@ const L2 = "https://www.roblox.com/games/920587237/Adopt-Me?privateServerLinkCod
 assert.deepEqual(m.parsePrivateLink(` ${L1}&extra=1 `, 5), { ok: true, url: L1 }, "share link is cut down to code + type");
 assert.deepEqual(m.parsePrivateLink("https://roblox.com/share?type=server&code=abcdef0123456789abcdef0123456789", 5), { ok: true, url: L1 }, "type is case-free, bare roblox.com host ok");
 assert.deepEqual(m.parsePrivateLink(L2, 920587237), { ok: true, url: "https://www.roblox.com/games/920587237?privateServerLinkCode=1234567890" });
-assert.match(m.parsePrivateLink(L2, 111).error, /different experience/);
+assert.match(m.parsePrivateLink(L2, 111).error, /different game/);
 for (const bad of ["", "nope", "javascript:alert(1)", "http://www.roblox.com/share?code=abcdef0123456789&type=Server", "https://evil.example/share?code=abcdef0123456789&type=Server",
   "https://www.roblox.com.evil.example/share?code=abcdef0123456789&type=Server", "https://www.roblox.com/share?code=abcdef0123456789&type=ExperienceDetails", "https://www.roblox.com/share?code=<x>&type=Server",
   "https://www.roblox.com/games/920587237", "https://www.roblox.com/users/1/profile"]) assert.equal(m.parsePrivateLink(bad, 920587237).ok, false, bad);
