@@ -34,6 +34,8 @@ async function tabs(b, check) {
   await p.keyboard.press("ArrowRight");
   check("the arrow key goes to Games, which has no link", await shown(p) === "Games" && await link.count() === 0 && await focused(tab.nth(3)), await shown(p));
   const row = (after, before) => p.evaluate(([a, z]) => { const y = (s) => document.querySelector(s).getBoundingClientRect().top; return y(a) < y("#rx-ptabs") && y("#rx-ptabs") <= y(".profile-experiences") && y(".profile-experiences") < y(z); }, [after, before]);
+  await b.set({ "completion.enabled": true }); await tab.nth(4).click(); const done = p.getByRole("button", { name: "Game completion" }); await done.waitFor();
+  check("Badges: Game completion can be pressed through the row, and stands left of See all", await done.click({ trial: true, timeout: 3000 }).then(() => true, () => false) && await done.evaluate((e) => e.getBoundingClientRect().right) <= await link.evaluate((a) => a.getBoundingClientRect().left)); await b.set({ "completion.enabled": false }); await tab.nth(3).click();
   await p.waitForTimeout(400); check("the block stands under the communities", await row(".profile-communities", "#rx-pinv"));
   await b.set({ "profile.wearing": false, "profile.friendsRow": false }); await p.waitForTimeout(600);
   check("without our order of the page the block stays together, where Roblox has it", await row(".profile-currently-wearing", ".profile-communities"));
