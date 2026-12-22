@@ -132,7 +132,8 @@ export type Disclosure = (o: DisclosureOptions) => Handle<{ open: boolean }>;
 export type RollingNumber = (value: number, format?: (v: number) => string) => Handle<{ value: number }>;
 /** Grey blocks the size of what is coming, so nothing jumps. "text" rows, a "box", or a "circle". */
 export type Skeleton = (shape: "text" | "box" | "circle", o?: { width?: number | string; height?: number; count?: number }) => HTMLElement;
-/** "Couldn't load ..." with a way to try again. `e` adds how long Roblox asks to wait. */
+/** "Couldn't load ..." with a way to try again. `e`, the error: adds how long Roblox asks to wait, and when Roblox just did not answer, `retry` also runs by itself
+ *  after 15 s and after 60 s, while this is still on screen. So `retry` only loads. null: the button alone. */
 export type Failed = (what: string, e: unknown, retry: () => void) => HTMLElement;
 export type WaitText = (e: unknown) => string;
 export type EmptyState = (o: { title: string; text?: string; icon?: IconPath; action?: HTMLElement }) => HTMLElement;

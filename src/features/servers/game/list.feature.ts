@@ -164,23 +164,23 @@ export const start: Start = async (ctx) => {
     const missing = failed && !loaded && !store.busy && !store.wait && !owed, key = missing ? "failed" : empty;
     if (key !== emptyKey) {
       emptyKey = key; none.hidden = !key;
-      if (key) { none.replaceChildren(missing ? failure("Couldn't load the servers.", null, () => void load(true)) : emptyState({ icon: iServer, title: "No servers match", text: empty })); void enter(none); }
+      if (key) { none.replaceChildren(missing ? failure("Couldn't load the servers.", failed, () => void load(true)) : emptyState({ icon: iServer, title: "No servers match", text: empty })); void enter(none); }
     }
     say(note || (missing ? "" : failed ? "Couldn't load the servers." : loaded ? (all.length ? `${rows.length} of ${all.length} shown · ` : "") + `${loaded} loaded` : store.busy ? "Loading servers…" : store.lists[kindOf()] ? "No servers found." : ""));
     more.el.hidden = !(all.length > shown || store.lists[kindOf()]?.cursor);
   }
-  let words = "", emptyKey = "", failed = false, due = false, tried = false, owed = false; // owed: Roblox made us wait, one try by itself follows
+  let words = "", emptyKey = "", failed: unknown = null, due = false, tried = false, owed = false; // owed: Roblox made us wait, one try by itself follows
   const say = (text: string) => { const t = store.wait ? store.waitText : text; if (t !== words) { words = t; status.textContent = t; } };
   const lock = () => { const off = store.wait > 0; refresh.set({ disabled: off, busy: store.busy }); more.set({ disabled: off, busy: store.busy }); if (off) say(""); };
 
   async function load(fresh: boolean, auto = false): Promise<void> {
     const ran = await store.alone(async () => {
       const again = tried && !source().length;
-      note = ""; failed = owed = false; if (again) { list.before(wait); draw(); }
+      note = ""; failed = null; owed = false; if (again) { list.before(wait); draw(); }
       shown = fresh ? PAGE : shown + PAGE; say("Loading servers…");
       const kind = kindOf(), friends = fresh && signedIn && ctx.get("servers.friends") ? ctx.again(() => store.loadFriends(ctx)) : null;
       try { await store.load(ctx, kind, fresh || !store.lists[kind]); }
-      catch { failed = true; owed = fresh && !auto && store.wait > 0; } // while Roblox makes us wait, the line above the list says so
+      catch (e) { failed = e; owed = fresh && !auto && store.wait > 0; } // while Roblox makes us wait, the line above the list says so
       tried = true;
       // the friends' servers stand above the cards: a short wait draws both at once, so they push nothing down
       if (friends) { await Promise.race([friends, new Promise<void>((go) => { ctx.after(400, go); })]); if (!ctx.signal.aborted) draw(); void friends.then(() => { if (!ctx.signal.aborted) draw(); }); } // a slow answer of theirs keeps no button busy

@@ -1,6 +1,7 @@
 // Our sections in Roblox's About dialog ("more" on a profile). Loaded when that button is pointed at, so nothing is asked before.
 // Adapted from RoValra (GPL-3.0) src/content/features/profile, https://github.com/NotValra/RoValra. Modified for Roxtra.
 import { h, type Child, type Ctx, type Feature, type Start } from "../../core";
+import { passes } from "../../core/again";
 import { read, viewer } from "../../core/net";
 import { date } from "../../core/format";
 import { thumb } from "../../core/lookups";
@@ -68,7 +69,8 @@ function mutuals(ctx: Ctx, all: readonly { id: number; name: string }[]): Child 
  *  Returns what to call after a setting changed, and with `true` when the dialog is gone. */
 function fill(ctx: Ctx, root: HTMLElement, host: Element, dialog: Element, uid: number, me: number | null): (over?: boolean) => void {
   const other = me !== null && me !== uid, extra = (id: "friends" | "extras" | "creator" | "notes") => ctx.get("profileExtras.enabled") && ctx.get(`profileExtras.${id}`);
-  const quiet = (p: Promise<unknown>) => void p.catch(() => {}); // a section whose answer fails stays away
+  /** A section whose answer gets lost comes a moment later; with a clear no it stays away. */
+  const quiet = (live: () => boolean, load: () => Promise<unknown>) => void ctx.again(async () => { if (live()) await load().catch((e: unknown) => { if (passes(e)) throw e; }); });
   const slot = (key: string, title: string, mark?: string) => {
     const body = h("div", { class: "text-body-medium" }), el = h("div", { class: "gap-small flex flex-col", "data-rx": key, hidden: true }, h("h3", { class: "group-description-dialog-body-header text-heading-small block" }, title), body);
     root.append(el);
@@ -91,10 +93,10 @@ function fill(ctx: Ctx, root: HTMLElement, host: Element, dialog: Element, uid: 
   return pieces([{
     on: () => extra("extras"),
     load(live) {
-      if (!shown()) quiet(account(ctx, uid).then((r) => Date.parse(text(obj(r)?.["created"], 40))).then((at) => { if (live() && at > 0 && !shown()) joined.show(`${date(at)} (${span(at, Date.now()) || "today"})`); }));
+      if (!shown()) quiet(live, () => account(ctx, uid).then((r) => Date.parse(text(obj(r)?.["created"], 40))).then((at) => { if (live() && at > 0 && !shown()) joined.show(`${date(at)} (${span(at, Date.now()) || "today"})`); }));
       if (!other) return;
-      quiet(read(ctx, "https://presence.roblox.com/v1/presence/users", { body: { userIds: [uid] }, maxAge: 20_000, retry: false, parse: (r) => parseOnline(r, uid, Date.now()) }).then((t) => { if (live() && t) online.show(mask(h("span", null, t), "friends")); }));
-      quiet(insights(ctx, uid, "tc_info_boost").then(async (i) => {
+      quiet(live, () => read(ctx, "https://presence.roblox.com/v1/presence/users", { body: { userIds: [uid] }, maxAge: 20_000, retry: false, parse: (r) => parseOnline(r, uid, Date.now()) }).then((t) => { if (live() && t) online.show(mask(h("span", null, t), "friends")); }));
+      quiet(live, () => insights(ctx, uid, "tc_info_boost").then(async (i) => {
         if (!live() || !i.friendsSince) return;
         const { playedTogether: u } = await insights(ctx, uid, "profile_info_boost");
         if (!live() || !u) return;
@@ -105,29 +107,29 @@ function fill(ctx: Ctx, root: HTMLElement, host: Element, dialog: Element, uid: 
     clear() { for (const s of [joined, online, together]) s.hide(); },
   }, {
     on: () => other && extra("friends"),
-    load: (live) => quiet(insights(ctx, uid, "tc_info_boost").then((i) => { if (live() && i.mutual.length) mutual.show(mutuals(ctx, i.mutual)); })),
+    load: (live) => quiet(live, () => insights(ctx, uid, "tc_info_boost").then((i) => { if (live() && i.mutual.length) mutual.show(mutuals(ctx, i.mutual)); })),
     clear: () => mutual.hide(),
   }, {
     on: () => other && ctx.get("profile.friendedFrom"),
-    load: (live) => quiet((async () => {
+    load: (live) => quiet(live, async () => {
       const words = (await insights(ctx, uid, "tc_info_boost")).origin ?? (await insights(ctx, uid, "profile_info_boost")).origin;
       if (live() && words) origin.show(mask(h("span", null, words), "friends"));
-    })()),
+    }),
     clear: () => origin.hide(),
   }, {
     // one row for two settings: a friend's age band says more than "checked", so then the reward items are not asked for
     on: () => me !== null && `${other && extra("extras") ? "band" : ""}${ctx.get("profile.ageChecked") ? "check" : ""}`,
-    load: (live) => quiet((async () => {
+    load: (live) => quiet(live, async () => {
       const band = other && extra("extras") ? (await insights(ctx, uid, "tc_info_boost").catch(() => null))?.ageBand : null;
       if (!live()) return;
       if (band) return age.show(band);
       age.hide();
       if (ctx.get("profile.ageChecked") && await ageChecked(ctx, uid) && live()) age.show("Age checked by Roblox");
-    })()),
+    }),
     clear: () => age.hide(),
   }, {
     on: () => extra("creator"),
-    load: (live) => quiet(creator(ctx, uid).then((t) => { if (live() && t) made.show(t); })),
+    load: (live) => quiet(live, () => creator(ctx, uid).then((t) => { if (live() && t) made.show(t); })),
     clear: () => made.hide(),
   }, {
     on: () => other && extra("notes"),
@@ -139,7 +141,7 @@ function fill(ctx: Ctx, root: HTMLElement, host: Element, dialog: Element, uid: 
     clear() { box?.flush(); note.hide(); }, // a note that was being typed is kept
   }, {
     on: () => me !== null && ctx.get("profile.idVerified"),
-    load: (live) => quiet(read(ctx, `https://apis.roblox.com/talent/v1/users/verification?userIds=${uid}`, { maxAge: 600_000, retry: false, parse: (r) => parseVerified(r, uid) }).then((v) => {
+    load: (live) => quiet(live, () => read(ctx, `https://apis.roblox.com/talent/v1/users/verification?userIds=${uid}`, { maxAge: 600_000, retry: false, parse: (r) => parseVerified(r, uid) }).then((v) => {
       if (live() && v !== null) verified.show(h("div", { class: v && "rx-idv-on" }, v ? "ID verified" : "Not ID verified"));
     })),
     clear: () => verified.hide(),

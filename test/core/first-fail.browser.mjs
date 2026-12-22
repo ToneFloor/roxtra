@@ -12,7 +12,7 @@ const long = process.argv.includes("long"), only = (process.argv.slice(2).find((
 const parts = () => {
   const n = {}, add = (k, by = 1) => { n[k] = (n[k] ?? 0) + by; };
   for (const e of document.querySelectorAll("[class^='rx'],[class*=' rx-'],[id^='rx-'],[id^='roxtra'],[data-rx-slot]")) {
-    if (e.hasAttribute("data-native") || !e.checkVisibility()) continue; // what is behind a closed tab loads when the tab is opened
+    if (e.hasAttribute("data-native") || !e.checkVisibility({ visibilityProperty: true })) continue; // what is behind a closed tab loads when the tab is opened
     const name = /^(rx-|roxtra)/.test(e.id) ? `#${e.id}` : e.dataset.rxSlot ? `slot ${e.dataset.rxSlot}` : `.${[...e.classList].find((c) => c.startsWith("rx"))}`;
     add(name);
     const all = [...e.shadowRoot?.querySelectorAll("button,a[href],input,.k-fa") ?? []].filter((x) => x.checkVisibility({ visibilityProperty: true })), wrong = all.filter((x) => x.matches(".k-fa")).length;

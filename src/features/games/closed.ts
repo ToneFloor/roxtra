@@ -33,7 +33,7 @@ export async function passes(ctx: Ctx, at: At): Promise<void> {
 const FACTS = `:host{display:block;box-sizing:border-box;width:100%;max-width:560px;margin:24px auto;text-align:start}.rx{padding:16px;border-radius:var(--rx-r3);background:var(--rx-surface-1)}h3,dd,p{overflow-wrap:anywhere}p{margin:4px 0 0!important;white-space:pre-line}
 .one{display:flex;gap:16px;margin:12px 0}dl{display:grid;grid-template-columns:max-content minmax(0,1fr);align-content:start;gap:4px 16px;margin:0}dt{color:var(--rx-text-muted)}dd{margin:0;color:var(--rx-text-strong)}${PIC}`;
 export async function pass(ctx: Ctx, id: number, at: At): Promise<void> {
-  const p = await read(ctx, `https://apis.roblox.com/game-passes/v1/game-passes/${id}/product-info`, { maxAge: 300_000, retry: false, parse: parsePassRecord }).catch(noIs(null)); // no record: Roblox's error stands alone
+  const p = await read(ctx, `https://apis.roblox.com/game-passes/v1/game-passes/${id}/product-info`, { maxAge: 300_000, retry: false, parse: (r) => { try { return parsePassRecord(r); } catch { return null; } } }).catch(noIs(null)); // no record: Roblox's error stands alone
   if (!p) return;
   const link = (path: string, text: string) => h("a", { href: `https://www.roblox.com${path}` }, text), by = p.maker, host = h("section", { id: "rx-closed-pass", "aria-label": p.name });
   const fact = (name: string, value: Node | string | null) => value && [h("dt", null, name), h("dd", null, value)];

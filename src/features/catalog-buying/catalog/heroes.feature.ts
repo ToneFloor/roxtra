@@ -36,12 +36,12 @@ export const start: Start = async (ctx) => {
   host.hidden = !front();
   const out = ctx.place(host, { at: () => document.querySelector('[data-rx-slot="items/landing"]') ?? document.querySelector(RESULTS), where: "before" }); // above Recently viewed
   let asked = false, none = false;
-  const look = () => { const on = front() && !none; void collapse(host, on); if (on && !asked) { asked = true; void ctx.again(load); } };
+  const look = () => { const on = front() && !none; void collapse(host, on); if (on && !asked) { asked = true; void ctx.again(load).then(() => { if (none) out(); }); } }; // still nothing after the last try: the place goes too
   /** No answer: folded away until it is asked again. */
   const load = async () => {
-    try { none = !(await fill()).length; } catch (e) { none = true; if (!ctx.signal.aborted) void collapse(host, false); throw e; }
+    try { none = !(await fill()).length; } catch (e) { none = true; if (!ctx.signal.aborted) await collapse(host, false); throw e; }
     if (ctx.signal.aborted) return;
-    if (none) void collapse(host, false).then(out); else void collapse(host, front());
+    await collapse(host, !none && front());
   };
 
   type Ready = Omit<Hero, "items"> & { cards: readonly Tile[] };

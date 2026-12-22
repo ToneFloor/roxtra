@@ -1,3 +1,4 @@
+import { AGAIN, passes } from "../core/again";
 import type { Avatar, Badge, Card, Child, Chip, Disclosure, EmptyState, Failed, Shelf, Skeleton, TileButton, WaitText } from "./api";
 import { iClose, iDown } from "./icons";
 import { add, attr, button, enter, exit, h, icon, iconButton, isStill, pageCss, real, uid, use } from "./index";
@@ -61,9 +62,18 @@ export const waitText: WaitText = (e) => {
   const s = (e as { status?: unknown; retryAfter?: unknown } | null) ?? {};
   return s.status === 429 ? (typeof s.retryAfter === "number" ? ` Roblox asks us to wait ${Math.ceil(s.retryAfter)} seconds.` : " Roblox asks us to wait a moment.") : "";
 };
+const tries = new Map<string, number>(); // how often each message pressed its own button on this page
 export const failed: Failed = (what, e, retry) => {
   use(".k-fa{display:grid;gap:var(--rx-s3);justify-items:start}");
-  return h("div", { class: "k-fa", role: "alert" }, h("p", null, what + waitText(e)), button({ label: "Try again", onPress: retry }).el);
+  const el = h("div", { class: "k-fa", role: "alert" }, h("p", null, what + waitText(e)), button({ label: "Try again", onPress: retry }).el);
+  const n = tries.get(what) ?? 0, ms = e && passes(e) ? AGAIN[n] : 0;
+  const go = (): void => {
+    if (!el.isConnected || !el.checkVisibility()) return; // the user was faster, or left
+    if (document.hidden) { document.addEventListener("visibilitychange", go, { once: true }); return; }
+    tries.set(what, n + 1); retry();
+  };
+  if (ms) setTimeout(go, Math.max(ms, (Number((e as { retryAfter?: unknown }).retryAfter) || 0) * 1000));
+  return el;
 };
 
 export const badge: Badge = (text, o = {}) => {
