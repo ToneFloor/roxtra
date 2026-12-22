@@ -25,7 +25,7 @@ export function describePurchase({ balance, price, plus: p }: { balance: number;
   const a = afford(balance, price), pa = p && p.plus < price ? afford(balance, p.plus) : null;
   return {
     text: a.ok ? `Balance after: ${robux(a.after)}` : `Not enough Robux: ${robux(a.short)} short (balance ${robux(balance)})`, warn: !a.ok,
-    plusText: p && pa ? `With Plus: ${p.assumed ? "~" : ""}${robux(p.plus)} (${p.pct}% off), ${pa.ok ? `balance after: ${robux(pa.after)}` : `still ${robux(pa.short)} short`}` : null,
+    plusText: p && pa ? `${p.assumed ? "~" : ""}${robux(p.plus)} with Plus (${p.pct}% off), ${pa.ok ? `balance after: ${robux(pa.after)}` : `still ${robux(pa.short)} short`}` : null,
   };
 }
 /** null when Plus does not apply. `alreadyDiscounted`: Roblox's dialog shows the Plus price itself. */

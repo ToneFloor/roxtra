@@ -76,10 +76,10 @@ export function rulesView(view: View, live: boolean): HTMLElement {
     if (!first && all.length > before && log.firstElementChild) void enter(log.firstElementChild as HTMLElement, { from: "up" });
   };
   onTrades(view, () => { sync(); drawLog(); }); drawLog();
-  const group = (name: string, ...kids: Child[]) => h("section", { style: "display:grid;gap:12px;margin-top:24px" }, h("h3", null, name), kids);
+  const group = (name: string, ...kids: Child[]) => h("section", { style: "display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:24px" }, h("h3", null, name), kids);
   return h("div", null,
     h("div", { style: "display:flex;gap:8px;align-items:center" }, badge(live ? "Live" : "Dry run", { tone: live ? "warn" : "neutral" }), h("span", { class: "small muted" }, live ? "Nothing happens until you confirm a list." : "Trades are flagged and logged, never declined.")),
-    group("Flag a trade when", h("div", { style: "display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end" }, NUMBERS.map(([n, l]) => field(n, l, "Off", true))),
+    group("Flag a trade when", h("div", { style: "display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end" }, NUMBERS.map(([n, l]) => field(n, l, "Off", true))),
       h("div", null, h("p", { class: "small muted", style: "margin-bottom:4px" }, "With both loss limits set, flag when"), loss.el),
       field("blockedUserIds", "Always flag these user ids", "None"), field("protectedAssetIds", "Never give away these item ids", "None"), field("whitelist", "Never judge these people (names or ids)", "None")),
     group("Where", flip("autoDeclineInbound", "Incoming trades"), flip("autoCancelOutbound", "Outgoing trades that went bad"), flip("skipProjected", "Leave it alone when I would receive a projected item")),

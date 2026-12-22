@@ -4,18 +4,18 @@ import { h, type Ctx } from "../../../core";
 import { mount, type Child } from "../../../ui";
 import { badge, disclosure, skeleton, swap } from "../../../ui/flow.shared";
 import { tooltip } from "../../../ui/float.shared";
-import { percent, robux, short } from "../money/format";
+import { brief, percent, robux } from "../money/format";
 import { trendPct, windowStats } from "../money/market";
 import { usdText, usdTitle } from "../money/usd";
 import type { ValueCard } from "../public";
 import { rolimonsValues, type Values } from "../rolimons/client";
-import { demandLabel, flagsOf, trendLabel } from "../rolimons/table";
+import { demandLabel, FLAG_TONE, flagsOf, trendLabel } from "../rolimons/table";
 import { change } from "./change";
 import { demandBars, signedShort, valueFacts } from "./series";
 
 const CSS = `
 .v{container-type:inline-size}.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}@container (width<560px){.four{grid-template-columns:1fr 1fr}}
-.f b{display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;font-size:20px;line-height:26px}.f .small{overflow:hidden;text-overflow:ellipsis}
+.f b{display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;font-size:16px;line-height:24px;font-weight:600}.f .small{overflow:hidden;text-overflow:ellipsis}
 .pos{color:var(--rx-pos)}.neg{color:var(--rx-neg)}.met{display:inline-flex;gap:2px}.met i{width:6px;height:14px;border-radius:2px;background:var(--rx-line-strong)}.met .on{background:var(--rx-text-strong)}
 .k-ds{margin-top:8px}`;
 const FLAGS = ["Projected", "Hyped", "Rare"]; // what makes its price doubtful comes first
@@ -27,10 +27,10 @@ const fact = (label: string, value: Child, sub: Child, tip = "") => { const el =
 function facts(o: ValueCard, v: Values | null | undefined, mode: string): HTMLElement {
   const it = v?.items.get(o.assetId), value = it?.value ?? null, usd = usdText(value, mode), over = valueFacts(value, o.rap, null).valueVsRap, demand = demandLabel(it?.demand ?? null), n = demandBars(it?.demand ?? null);
   const trend = trendPct(o.prices), says = trendLabel(it?.trend ?? null), sold = windowStats(o.prices, o.volumes, 30);
-  const flags = flagsOf(it).sort((a, b) => FLAGS.indexOf(a) - FLAGS.indexOf(b)).map((x) => { const b = badge(x, { tone: x === "Rare" ? "good" : "warn" }); tooltip(b, WHY[x] ?? x); return b; });
+  const flags = flagsOf(it).sort((a, b) => FLAGS.indexOf(a) - FLAGS.indexOf(b)).map((x) => { const b = badge(x, { tone: FLAG_TONE[x] }); tooltip(b, WHY[x] ?? x); return b; });
   return h("div", { class: "four" },
     v === undefined ? null : [
-      fact("Value", [value ? `R$ ${short(value)}` : v ? "Not valued" : "Unknown", value && usd ? h("span", { class: "small muted" }, usd) : null, flags],
+      fact("Value", [value ? brief(value) : v ? "Not valued" : "Unknown", value && usd ? h("span", { class: "small muted" }, usd) : null, flags],
         !v ? "Rolimons can't be reached right now" : value ? (over ? [change(over, 1), ` against RAP (${signedShort(over.abs)})`] : "RAP unknown") : it ? "Worth is its RAP" : "Rolimons doesn't list it",
         value ? `Rolimons value ${robux(value)}${o.rap ? `, RAP ${robux(o.rap)}` : ""}${usd && `. ${usd}: ${usdTitle(mode)}`}` : ""),
       fact("Demand", demand ? [demand, h("span", { class: "met", "aria-hidden": "true" }, [0, 1, 2, 3, 4].map((i) => h("i", { class: i < n ? "on" : "" })))] : v ? "Not rated" : "Unknown", demand ? "Rolimons rating" : "", demand ? `${n} of 5` : "")],

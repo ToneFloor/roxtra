@@ -16,7 +16,7 @@ await run("inventory", { settings: { "inventory.unfavorite": true } }, async (b,
   await step("inventory", async () => {
   const page = await b.page(`/users/${ME}/inventory`, page_("me's Inventory"), routes()); await page.getByRole("button", { name: "Browse inventory" }).click();
   const d = page.getByRole("dialog", { name: "me's Inventory" }); await d.getByText(/2 of 2 loaded/).waitFor();
-  await until(page, "values", async () => /Value 1\.5K/.test(await d.innerText())); check("totals cover what is loaded, and say so", /At least · Value/.test(await d.innerText()) && /Covers the 2 loaded/.test(await d.innerText()));
+  await until(page, "values", async () => /Value R\$ 1,500/.test(await d.innerText())); check("totals cover what is loaded, and say so", /At least · Value/.test(await d.innerText()) && /Covers the 2 loaded/.test(await d.innerText()));
   await d.getByRole("button", { name: "Count all" }).click(); await until(page, "counted", async () => !/At least/.test(await d.innerText())); check("Count all has the whole list", /\b3\b/.test(await d.locator(".sums").innerText()));
   await d.getByLabel("Category").click(); await page.getByRole("option", { name: /^Head accessories/ }).click(); await d.getByText("Zeta Hat").waitFor(); await d.getByText("Off sale").waitFor();
   check("off sale and free are two things", await d.getByText("Free", { exact: true }).count() === 1);

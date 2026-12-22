@@ -16,7 +16,7 @@ await run("trade window", {}, async (b, check, step) => {
   const box = (p) => p.locator(".modal-window [role=status]");
   for (const light of [false, true]) await step(light ? "light" : "dark", async () => {
     const p = await b.page("/users/42/trade", page("", light), routes(bob));
-    await p.waitForTimeout(800); await p.locator("#make").click(); await box(p).getByText(/You would lose/).waitFor();
+    await p.waitForTimeout(800); await p.locator("#make").click(); await box(p).getByText(/This trade is a loss for you/).waitFor();
     const words = await box(p).innerText();
     check("both sides, by Value with RAP where there is none", /R\$ 2,400/.test(words) && /R\$ 1,200/.test(words) && /-50/.test(words), words); // 1500 + 900 (no Value: its RAP) against 1200
     check("Roblox's buttons are free and nothing was pressed", await p.locator(".modal-window .ok").isVisible() && await p.evaluate(() => window.sent) === 0);
@@ -26,9 +26,9 @@ await run("trade window", {}, async (b, check, step) => {
   });
   await step("not everything is known", async () => {
     const p = await b.page("/users/42/trade", page("", false), routes({ items: [], nextPageCursor: null }));
-    await p.waitForTimeout(800); await p.locator("#make").click(); await box(p).getByText("Can't judge this trade").waitFor(); check("a copy nobody names: no verdict", /One item or amount could not be read/.test(await box(p).innerText()) && /You get\s*Unknown/.test(await box(p).innerText()), await box(p).innerText()); await shot(p, "confirm-unknown"); await p.close();
+    await p.waitForTimeout(800); await p.locator("#make").click(); await box(p).getByText("Can't tell").waitFor(); check("a copy nobody names: no verdict", /One item or amount could not be read/.test(await box(p).innerText()) && /You get\s*Unknown/.test(await box(p).innerText()), await box(p).innerText()); await shot(p, "confirm-unknown"); await p.close();
     const q = await b.page("/users/42/trade", page("1.5k", false), routes(bob));
-    await q.waitForTimeout(800); await q.locator("#make").click(); await box(q).getByText("Can't judge this trade").waitFor(); check("Robux that can't be read: no verdict", true); await q.close();
+    await q.waitForTimeout(800); await q.locator("#make").click(); await box(q).getByText("Can't tell").waitFor(); check("Robux that can't be read: no verdict", true); await q.close();
     const r = await b.page("/users/42/trade", page("", false), { ...routes(bob), "https://trades.roblox.com/v2/users/42/tradableitems*": async () => ({ status: 500 }) });
     await r.waitForTimeout(800); await r.locator("#make").click(); await box(r).getByText("Not checked").waitFor(); check("Roblox does not answer: it says so", true); await r.close();
   });

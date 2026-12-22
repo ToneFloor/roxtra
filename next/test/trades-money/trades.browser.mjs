@@ -29,7 +29,7 @@ await run("trades", { settings: { "trades.rules": true, "trades.live": true } },
   const chip = (id) => page.locator(`.x-row[data-id="${id}"] [data-rx-tn=chip]`);
   await chip(1).waitFor(); await chip(2).waitFor();
   check("each row has its own trade's result", await chip(1).getAttribute("data-verdict") === "loss" && await chip(2).getAttribute("data-verdict") === "win" && await chip(1).getAttribute("data-trade") === "1");
-  check("a line per item with Rolimons' value", /Val 1,500/.test(await page.locator(".x-cards li").first().innerText()));
+  check("a line per item with Rolimons' value", /Val R\$ 1,500/.test(await page.locator(".x-cards li").first().innerText()));
   const res = page.locator("[data-rx-tn=res]"); await res.scrollIntoViewIfNeeded(); await res.getByText(/-R\$ 600/).first().waitFor(); check("the card says the difference", true);
   check("the table was downloaded once", b.rol.asked === 1, b.rol.asked);
   });
@@ -68,8 +68,8 @@ const market = (asked, resale) => ({ "https://catalog.roblox.com/v1/catalog/item
   "https://apis.roblox.com/marketplace-sales/v1/item/*/resale-data": async (q) => { asked.push(q.url()); return resale; } });
 const steady = { json: { recentAveragePrice: 900, priceDataPoints: sale(900), volumeDataPoints: sale(5) } };
 await run("trade card", {}, async (b, check, step) => {
-  const open = async ({ light = false, tab = "Inbound", resale = steady } = {}) => {
-    const T = world(), asked = [], html_ = pageOf(T).replace("dark-theme", light ? "light-theme" : "dark-theme").replace("</head>", light ? "<style>body{background:#fff!important;color:#202227!important}</style></head>" : "</head>");
+  const open = async ({ light = false, tab = "Inbound", resale = steady, T = world() } = {}) => {
+    const asked = [], html_ = pageOf(T).replace("dark-theme", light ? "light-theme" : "dark-theme").replace("</head>", light ? "<style>body{background:#fff!important;color:#202227!important}</style></head>" : "</head>");
     const page = await b.page("/trades", tab === "Inbound" ? html_ : html_.replace(/aria-selected="\w+"/g, 'aria-selected="false"').replace(new RegExp(`aria-selected="false"([^>]*>${tab})`), 'aria-selected="true"$1'), { ...market(asked, resale), ...routes(T, []) });
     const res = page.locator("[data-rx-tn=res]"); await res.waitFor({ state: "attached" }); await res.scrollIntoViewIfNeeded(); await res.getByText("You give").first().waitFor();
     return { page, res, asked, ck: res.locator("[data-check]"), risk: res.locator("[data-risk]") };
@@ -80,15 +80,21 @@ await run("trade card", {}, async (b, check, step) => {
     check("each reason has its bullet, which carries its colour", await ck.locator("ul").evaluate((e) => getComputedStyle(e).listStyleType) === "disc");
     await risk.getByText(/still a loss/).waitFor(); check("a low price risk is not green on a losing trade", /items you get: (No|Low) Risk/.test(await risk.innerText()) && await tone(risk) === "info", await risk.innerText());
     check("the sales are read once, of the item you get", asked.length === 1 && asked[0].includes(cid(2)), asked);
-    const words = await res.locator(".res").innerText(); check("dollars beside the value, short name and trend per item", /Value R\$ 1,500 ≈ \$18\.75/.test(words) && /1\.5K ≈ \$18\.75/.test(words) && /Item 1 I1/.test(words) && /↘ Lowering/.test(words), words);
+    const words = await res.locator(".res").innerText(); check("dollars beside the value, short name and trend per item", /Value R\$ 1,500 ≈ \$18\.75/.test(words) && /R\$ 1,500 ≈ \$18\.75[\s\S]*R\$ 1,500 ≈ \$18\.75/.test(words) && /Item 1 I1/.test(words) && /↘ Lowering/.test(words), words);
     check("they say that it is no sale price", /cost to buy at \$0\.0125 each\. Not a sale price/.test(await res.locator(".usd").first().getAttribute("title")));
     check("the trend is on Roblox's own card too", await page.locator(".x-cards [data-trend=Lowering]").count() === 1); await shot(page, `card-${light ? "light" : "dark"}`);
     await b.set({ "trades.level": "expert" }); await res.locator("table").waitFor(); check("the table keeps the same answers and asks nothing again", asked.length === 1 && await risk.getByText(/still a loss/).count() === 1); await shot(page, `card-table-${light ? "light" : "dark"}`);
     await b.set({ "trades.level": "advanced" }); await page.close();
   });
   await step("no sales to read", async () => {
-    const { page, res, risk } = await open({ resale: { status: 404 } }); await res.locator("[data-risk=Unknown]").waitFor(); check("nothing to score is Unknown, never No Risk", !/No Risk/.test(await risk.innerText()), await risk.innerText()); await page.close();
-    const bad = await open({ resale: { status: 500 } }); await bad.risk.getByText(/could not be read/).waitFor(); check("no answer is Unknown too", await bad.risk.getAttribute("data-risk") === "Unknown"); await bad.page.close();
+    const { page, res, risk } = await open({ resale: { status: 404 } }); await res.locator("[data-risk='Not enough sales data']").waitFor(); check("nothing to score is not enough data, as in insights, never No Risk", !/No Risk/.test(await risk.innerText()), await risk.innerText()); await page.close();
+    const bad = await open({ resale: { status: 500 } }); await bad.risk.getByText(/could not be read/).waitFor(); check("no answer is Unknown", await bad.risk.getAttribute("data-risk") === "Unknown"); await bad.page.close();
+  });
+  await step("an item nobody has a price for", async () => { // unlisted, no RAP, no Robux: a total that is missing something never looks like a real one
+    const get = async (...theirs) => { const o = await open({ T: { ...world(), 1: deal(1, 21, "Loser", [asset(1, 1100)], theirs) } }), text = await o.res.locator(".res").innerText(); await shot(o.page, `card-missing-${theirs.length}`); await o.page.close(); return text; };
+    const none = await get(asset(9, 0)), some = await get(asset(9, 0), asset(2, 900));
+    check("no price at all: Unknown, no R$ 0 anywhere", /Can't tell/.test(none) && /You get\s*Value Unknown\s*RAP Unknown\s*1 without a price/.test(none) && !/R\$ 0\b/.test(none), none);
+    check("one of two: at least", /You get\s*Value at least R\$ 900 ≈ \$11\.25\s*RAP at least R\$ 900/.test(some), some);
   });
   await step("a closed trade", async () => { const { page, ck, risk, asked } = await open({ tab: "Completed" }); await page.waitForTimeout(1500); check("a finished trade has no risk and asks no sales", await risk.count() === 0 && !asked.length && await ck.count() === 1, asked); await page.close(); });
   await step("off", async () => {

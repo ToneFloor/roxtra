@@ -2,6 +2,7 @@
 // so the panel and Roblox's own page always agree. Risk, history, rules and decline load when they are first needed.
 // Search, filters and pills follow RoValra (GPL-3.0, content/features/trading @284a706), rewritten for ROXTRA.
 import { h } from "../../../core";
+import { dateTime } from "../../../core/format";
 import { sleep } from "../../../core/net";
 import { button, enter, icon, iconButton, mask, real, type Child, type Dialog } from "../../../ui";
 import { badge, collapse, emptyState, reorder, skeleton, tabs } from "../../../ui/flow.shared";
@@ -16,7 +17,7 @@ import type { Decision, Direction } from "./automation.shared";
 import { emptyFilter, isFiltering, rowMatches } from "./filter";
 import type { TradeRisk, UNKNOWN_RISK } from "./risk";
 import {
-  changed, detail, isAbort, isKnown, isProjected, judging, listing, more, myId, onTrades, price, prices, robux, sidesOf, signed, sorry, statusOf, values, verdict, waitAfter, who,
+  changed, detail, isAbort, isKnown, isProjected, judging, known, listing, more, myId, onTrades, price, prices, robux, sidesOf, signed, sorry, statusOf, values, verdict, VERDICT, waitAfter, who,
   type Side, type Trade, type TradeAsset, type View,
 } from "./store.shared";
 
@@ -38,9 +39,9 @@ const CSS = `
 
 type Tab = "Inbound" | "Outbound" | "Completed" | "Rules";
 type ListTab = Exclude<Tab, "Rules">;
-const VERDICT = { win: "In your favour", fair: "Fair", loss: "Against you", unknown: "Incomplete prices" } as const, TONE = { win: "good", loss: "bad", fair: "neutral", unknown: "neutral" } as const;
+const TONE = { win: "good", loss: "bad", fair: "neutral", unknown: "neutral" } as const;
 const NOT_JUDGED: typeof UNKNOWN_RISK = "Not enough sales data"; // the risk code loads later
-const day = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? "?" : d.toLocaleString([], { dateStyle: "medium", timeStyle: "short" }); };
+const day = (iso: string) => dateTime(iso) || "?";
 const titled = (title: string, el: HTMLElement) => { el.title = title; return el; };
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
@@ -93,7 +94,7 @@ export function openInsights(ctx: View): Dialog {
   }
 
   // ── one trade ──
-  const total = (s: Side, rap: number, value: number | null) => [value === null ? `RAP ${robux(rap)}` : `Value ${robux(value)}`, value === null ? null : `RAP ${robux(rap)}`, s.unknownRobux ? "Robux not readable" : s.robux ? s.robuxNet === s.robux ? `with ${robux(s.robux)}` : `with ${robux(s.robuxNet)} after the 30% fee` : null].filter(Boolean).join(", ");
+  const total = (s: Side, rap: number, value: number | null) => [value === null ? null : `Value ${known(value, s.unknownValue || s.unknownRobux)}`, `RAP ${known(rap, s.unknownRap || s.unknownRobux)}`, s.unknownRobux ? "Robux not readable" : s.robux ? s.robuxNet === s.robux ? `with ${robux(s.robux)}` : `with ${robux(s.robuxNet)} after the 30% fee` : null].filter(Boolean).join(", ");
   function item(a: TradeAsset): HTMLElement {
     const it = values.items.get(a.assetId), rap = a.recentAveragePrice ? `RAP ${robux(a.recentAveragePrice)}` : "No RAP", d = demandLabel(it?.demand ?? null), t = trendLabel(it?.trend ?? null);
     const more = [it?.value ? rap : it ? `No Value${it.defaultValue ? ` (Rolimons RAP ${robux(it.defaultValue)})` : ""}` : null, on.rolimons && values.state === "ok" && !it ? isKnown(a.assetId) ? "not on Rolimons" : "Rolimons value not loaded" : null, d && `Demand: ${d}`, t && `Trend: ${t}`, it?.rare && "Rare", it?.hyped && "Hyped"].filter(Boolean).join(" · ");
