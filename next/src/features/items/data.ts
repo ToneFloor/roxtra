@@ -1,6 +1,6 @@
 // The questions about an item that more than one part asks. The request layer sends the same question once.
 import { statusOf, type Ask } from "./ask";
-import { itemKey, manyItems, oneItem, type ItemDetails, type ItemRef } from "./parse.shared";
+import { itemKey, manyItems, normalizeBundles, oneItem, type BundleRef, type ItemDetails, type ItemRef } from "./parse.shared";
 
 /** Rejects when Roblox does not answer, or answers with something else than this item. */
 export const detailsOf = async (ask: Ask, item: ItemRef): Promise<ItemDetails> => {
@@ -15,6 +15,8 @@ export const detailsAnyway = (ask: Ask, item: ItemRef): Promise<ItemDetails> => 
   if (!d) throw e;
   return d;
 });
+/** The bundles an asset comes in. */
+export const bundlesOf = (ask: Ask, id: number): Promise<BundleRef[]> => ask(`https://catalog.roblox.com/v1/assets/${id}/bundles?limit=25&sortOrder=Asc`, { parse: normalizeBundles, maxAge: 600_000 });
 /** Creator, dates and sales of an asset. */
 export const economyOf = (ask: Ask, id: number): Promise<unknown> => ask(`https://economy.roblox.com/v2/assets/${id}/details`, { parse: (x) => { if (!x || typeof x !== "object") throw new Error("not an asset"); return x; }, maxAge: 300_000 });
 

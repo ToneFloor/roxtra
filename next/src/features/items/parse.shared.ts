@@ -1,4 +1,4 @@
-// Adapted from RoValra (GPL-3.0) content/features/catalog/{pricefloor,ownedSince,lastEquipped,recentlyViewed}.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
+// Adapted from RoValra (GPL-3.0) content/features/catalog/{pricefloor,ownedSince,lastEquipped,recentlyViewed}.js @284a706 and src/content/features/sitewide/PreviousPrice.js @4c2206d, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Everything the item pages work out from Roblox's answers. Pure: no page, no requests, no storage.
 
 export type ItemType = "Asset" | "Bundle";
@@ -38,7 +38,7 @@ export type ItemDetails = {
   priceStatus?: string; isOffSale?: boolean; owned?: boolean;
   bundledItems?: { id: number; type: string; name?: string; assetType?: number }[];
   offSaleDeadline?: string | null; unitsAvailableForConsumption?: number | null; totalQuantity?: number | null;
-  collectibleItemId?: string | null; saleLocation?: { universeIds?: unknown; enabledUniverseIds?: unknown } | null;
+  collectibleItemId?: string | null; saleLocation?: { universeIds?: unknown; enabledUniverseIds?: unknown; saleLocationType?: unknown } | null; saleLocationType?: unknown;
 };
 /** Checks one item of an answer. null: not an item, or a field we count on has another shape. Never a half-read item with a wrong price. */
 export function parseDetails(json: unknown): (ItemDetails & { id: number }) | null {
@@ -80,6 +80,13 @@ export const listedPrice = (d: ItemDetails): number | null => (num(d.lowestPrice
 export const currentPrice = (d: ItemDetails): number | null => (offSale(d) ? null : listedPrice(d));
 /** Roblox hides the price of an item you own. null: not owned, off sale, or no price. */
 export const ownedPrice = (d: ItemDetails): number | null => (!d.owned || offSale(d) ? null : listedPrice(d));
+/** What an off-sale item was sold for. null: it is on sale, or Roblox doesn't say: 0 and 1 stand on many retired items and mean nothing. */
+export const wasPrice = (d: ItemDetails): number | null => (offSale(d) && num(d.price) && d.price > 1 ? d.price : null);
+/** The day an off-sale item left the shop, when Roblox says. Not a day that is still ahead, and not its "no date" years. */
+export function lastOnSale(d: Pick<ItemDetails, "offSaleDeadline">, now = Date.now()): number | null {
+  const t = typeof d.offSaleDeadline === "string" ? Date.parse(d.offSaleDeadline) : NaN;
+  return t <= now && t > Date.UTC(2006, 0) ? t : null;
+}
 /** The cheapest copy for sale by another player. */
 export const resalePrice = (d: ItemDetails): number | null => (num(d.lowestResalePrice) && d.lowestResalePrice > 0 ? d.lowestResalePrice : null);
 
