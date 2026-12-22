@@ -72,6 +72,8 @@ Total: 84 tools. The 40 area tools hold 460 actions, 266 of them writes. Appendi
 - Linux and macOS: everything is in `~/.local/share/Roxtra/MCP`, with `roles.sh` instead of `roles.cmd`. Each browser's own folder gets `NativeMessagingHosts/com.roxtra.roles.json`.
   Folders are 0700, files 0600. The socket is `bridge-<pid>.sock` in the link folder, or in a folder of its own under the temp folder when that path has 104 characters or more. Read `bridge.json` for it.
   A keys file that others can read is refused (`bad_keys_file`), with the `chmod` that fixes it.
+- Measured on Ubuntu 26.04 with Chrome 159 without a screen, a user limited to 1900 MB, no Roblox login (2026-12-22): Chrome and the helper use 426 MB together (Pss) right after a start. After 10 idle minutes the chat
+  was still connected and the vault still open; the memory at that moment was not measured. After a crash of the browser a chat is answered again in about 7 s.
 - After a browser start the vault is locked. `roxtra_accounts_list` says `unlocked: false`, and account calls that need it fail with code `locked`.
 
 ### Messages
