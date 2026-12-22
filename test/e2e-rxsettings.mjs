@@ -98,16 +98,19 @@ const plainHtml = (odd) => `<!doctype html><html><head><meta charset="utf-8"><ti
 
 let oddMenu = false;
 const moduleRequests = [];
-const headerRequests = [];
+/** The header comes in the page's pack, which the browser puts there itself: no request to see. The panel must not be in it. */
+const packed = fs.readFileSync(path.join(EXT, "f/pack-account.js"), "utf8"), inPack = (name) => packed.includes(`"${name}":`);
 /** The browser may ask for one file twice in a load: what counts is which files were asked for. */
 const kinds = (list) => new Set(list.map((u) => new URL(u).pathname)).size;
 const leaks = [];
 ctx.on("request", (r) => {
   if (/settings-ui-panel\.js/.test(r.url())) moduleRequests.push(r.url());
-  if (/settings-ui-header\.js/.test(r.url())) headerRequests.push(r.url());
 });
 // The settings previews read the signed-in account's own avatar, a game it played and its community (read-only GETs; one catalog POST
 // for prices). These are the ONLY other Roblox hosts the settings may reach: each is answered here, anything else is a leak.
+// Account info asks these two about your own account, each only while its setting is on.
+const factCalls = [], FACTS = { "account.firstAccount": "https://apis.roblox.com/player-hydration-service/v1/players/signed",
+  "account.trustedCreator": "https://itemconfiguration.roblox.com/v1/permissions/action-allowed-for-item-type?trustedCreatorCheck=true&action=1&assetType=61" };
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYPj/HwADAgH/jfY5tQAAAABJRU5ErkJggg==", "base64");
 const ME = 4242, previewCalls = [];
 const PREVIEW_API = [
@@ -132,6 +135,8 @@ await ctx.route(/^https:\/\/(?!www\.)[a-z0-9-]+\.(roblox|rbxcdn)\.com\//, (r) =>
     const m = url.match(re);
     if (m && (req.method() === "GET" || /catalog/.test(url))) { previewCalls.push(url); return r.fulfill({ status: 200, headers: { ...cors, "content-type": "application/json" }, body: JSON.stringify(answer(m)) }); }
   }
+  const fact = Object.keys(FACTS).find((k) => url === FACTS[k]);
+  if (fact) { factCalls.push(fact); return r.abort(); } // no answer, so nothing is kept and a later visit asks again
   leaks.push(url); r.abort();
 });
 await ctx.route("https://www.roblox.com/**", (r) => {
@@ -202,7 +207,7 @@ try {
     st = await state(page);
     check("one switcher, original Roblox menu intact", st.tabs === 1 && st.icons === TABS.length && st.a === "false");
     check("inactive at load: Roblox content visible, panel hidden, Roblox's own tab still active", st.contentHidden === false && st.panelVisible === false && st.rbxActive === 1 && snap0.includes("menu-option-content active|page"), JSON.stringify(st));
-    check("only the header loads before opening Roxtra", kinds(headerRequests) === 1 && moduleRequests.length === 0 && (await page.locator("#roxtra-panel #shell").count()) === 0, moduleRequests.join());
+    check("only the header loads before opening Roxtra", inPack("settings-ui/header") && !inPack("settings-ui/panel") && moduleRequests.length === 0 && (await page.locator("#roxtra-panel #shell").count()) === 0, moduleRequests.join());
     await page.screenshot({ path: path.join(OUT, "rxs-account-closed-dark.png") });
 
     // several hashchanges and clicks never add a second tab
@@ -680,11 +685,18 @@ try {
     await putS({ "settings.inRoblox": false }); await sleep(500);
     st = await state(page);
     check("disabling the integration restores Roblox settings", st.tabs === 0 && st.contentHidden === false && st.rbxActive === 1, JSON.stringify(st));
-    const n0 = moduleRequests.length + headerRequests.length;
+    const n0 = moduleRequests.length;
     await page.reload({ waitUntil: "domcontentloaded" }); await sleep(900);
-    check("disabled integration loads neither header nor panel", (await page.locator("#roxtra").count()) === 0 && moduleRequests.length + headerRequests.length === n0);
+    check("disabled integration: no header, and the panel is not loaded", (await page.locator("#roxtra").count()) === 0 && moduleRequests.length === n0);
     await putS({ "settings.inRoblox": true }); await sleep(600);
     check("enabling the integration restores the switcher", (await state(page)).tabs === 1);
+  }, tidy);
+
+  await part("facts about the account", async () => {
+    const asked = async (on, other) => { await putS({ "account.firstAccount": on, "account.trustedCreator": other }); await sleep(500); factCalls.length = 0;
+      await page.goto("about:blank"); await page.goto(ACCOUNT, { waitUntil: "domcontentloaded" }); await page.waitForSelector("#roxtra"); await sleep(1500); return [...new Set(factCalls)].join(); };
+    const seen = [await asked(false, false), await asked(true, false), await asked(false, true)];
+    check("first account and trusted creator are asked only while their own setting is on", JSON.stringify(seen) === JSON.stringify(["", "account.firstAccount", "account.trustedCreator"]), JSON.stringify(seen));
   }, tidy);
 
   check("no page errors on /my/account to the end", errs.length === 0, errs.join(" | "));
