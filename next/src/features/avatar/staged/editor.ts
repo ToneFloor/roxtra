@@ -39,7 +39,9 @@ function boxes(): Boxes | null {
 }
 
 export async function open(ctx: Ctx): Promise<boolean> {
-  if (!await ctx.find(".left-wrapper .redraw-avatar", 20_000)) return false;
+  const line = await ctx.find(".left-wrapper .redraw-avatar", 20_000);
+  if (!line) return false;
+  if (ctx.get("avatar.studio")) await new Promise<void>((shown) => ctx.near(line, shown)); // while the full editor hides Roblox's, the picture has no height to measure
   let b = boxes();
   for (let i = 0; !b && i < 20 && !ctx.signal.aborted; i++) { await new Promise((r) => setTimeout(r, 500)); b = boxes(); }
   const me = viewer();

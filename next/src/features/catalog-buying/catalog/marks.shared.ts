@@ -20,7 +20,7 @@ export const styles = (): void => pageCss(CSS);
 /** One pill of a kind per picture. `text` null takes it off. It fades in once and changes in place. */
 export function pill(card: HTMLElement, cls: "rx-own" | "rx-left", text: string | null, o: { title?: string; tick?: boolean; out?: boolean } = {}): void {
   const box = card.querySelector<HTMLElement>(PICTURE), old = card.querySelector<HTMLElement>(`.${cls}`);
-  if (text === null || !box) { old?.remove(); return; }
+  if (text === null || !box) { old?.remove(); if (!box?.querySelector(".rx-own,.rx-left")) box?.removeAttribute("data-rx-pin"); return; }
   if (old?.textContent === text && old.parentElement === box) return;
   old?.remove();
   const el = h("span", { class: cls, title: o.title, "data-out": !!o.out }, o.tick ? icon(iCheck, 12) : null, text);

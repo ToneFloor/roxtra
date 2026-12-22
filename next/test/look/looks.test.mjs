@@ -18,6 +18,7 @@ test("text, accents and marks read on every surface of every look", () => {
 test("a look nobody knows draws nothing; without an accent it names none", () => {
   assert.equal(lookColours("x", "red"), ""); assert.equal(lookColours("off", "red"), "");
   assert.doesNotMatch(lookColours("stage", ""), /--rx-accent|btn-primary/); assert.match(lookColours("stage", "gold"), /--rx-accent:#eab830/);
+  assert.match(lookShape("stage", false), /icon-filled-verified\]\.content-system-emphasis\{color:#335fff/, "the verified badge stays blue");
   assert.doesNotMatch(lookShape("stage", false), /left-nav-reserved-width/); assert.match(lookShape("stage", true), /left-nav-reserved-width/);
   for (const p of ["game", "trades", "profile", "friends", "inventory"]) assert.doesNotMatch(lookPage(p, false), /undefined/);
 });
