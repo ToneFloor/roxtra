@@ -75,11 +75,11 @@ try {
   assert.deepEqual((await get("rx.nt.items@1")).map((x) => x.id), [3], "both removals stick"); assert.equal(await p.locator(".ac-it input").inputValue(), "4", "a price being typed stays");
   await p.locator(".ac-it input").fill("abc"); await p.locator(".ac-save").click(); await p.waitForTimeout(200); assert.equal((await get("rx.nt.items@1"))[0].target, null); assert.match(await p.locator("#ac-items").textContent(), /whole number/);
   await p.getByRole("tab", { name: "Friends" }).click(); await p.locator("#ac-choose").click(); await p.locator("#ac-picker .ac-fr").first().waitFor();
-  await p.locator("#ac-pq").fill("dan"); await p.waitForTimeout(400); assert.equal(await p.locator("#ac-picker .ac-fr").count(), 1);
+  await p.locator("#ac-pq").fill("dan"); for (let i = 0; i < 50 && await p.locator("#ac-picker .ac-fr").count() !== 1; i++) await p.waitForTimeout(100); assert.equal(await p.locator("#ac-picker .ac-fr").count(), 1);
   await p.locator("#ac-picker").getByRole("button", { name: "Watch" }).click(); await p.waitForTimeout(400);
   assert.deepEqual(await get("rx.nt.friends@1"), [8]); assert.equal((await get("rx.nt.names"))[8].n, "Dan the Man");
   await p.locator("#vu-select").click(); await p.waitForTimeout(300); await p.getByRole("option", { name: /Zed/ }).or(p.getByRole("menuitemradio", { name: /Zed/ })).click(); await p.waitForTimeout(500);
-  assert.match(await p.locator("#vu-bar").textContent(), /Not the signed-in account/); assert.ok(await p.locator("#ac-choose").isDisabled(), "another account's friends can't be chosen");
+  assert.match(await p.locator("#vu-bar").textContent(), /Not the logged-in account/); assert.ok(await p.locator("#ac-choose").isDisabled(), "another account's friends can't be chosen");
   await p.getByRole("tab", { name: "Friend activity" }).click(); await p.waitForTimeout(500); const was = await get("roxtra.settings"); await put({ "roxtra.settings": { ...was, "streamer.preset": "streaming" } }); await p.waitForTimeout(500);
   await p.locator("#ac-delete").click(); await p.locator("dialog").waitFor(); assert.match(await p.locator("dialog").textContent(), /log of this account on/, "streamer mode switched on later: the question says no name");
   await p.locator("dialog").getByRole("button", { name: "Cancel" }).click(); await p.locator("dialog").waitFor({ state: "detached" }); await put({ "roxtra.settings": was }); await p.waitForTimeout(300);

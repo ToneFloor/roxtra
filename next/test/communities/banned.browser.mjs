@@ -36,10 +36,10 @@ await run("banned", {}, async (b, check, step) => {
     check("Roblox's error is out of sight", !(await page.getByText("Something went wrong").isVisible()));
     for (const t of ["Banned", "Joined Apr 22, 2015", "ID 66", "hello <b>you</b>"]) await says(t);
     // each part is asked for when it is almost on screen, and only cards near the screen are drawn: go there, then look
-    for (const [part, text] of [["wearing", "Cool Hat"], ["friends", "Bud <i>dy</i>"], ["groups", "Roblox did not share the groups of this player with you."], ["games", "1.2M visits"]]) await step(`banned: ${part}`, async () => {
+    for (const [part, text] of [["wearing", "Cool Hat"], ["friends", "Bud <i>dy</i>"], ["groups", "Roblox did not share the communities of this player with you."], ["games", "1.2M visits"]]) await step(`banned: ${part}`, async () => {
       await box.locator(`[data-rx-section=${part}]`).evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" })); await says(text);
     });
-    same("the parts, in order", await box.locator("h2").allInnerTexts(), ["Currently Wearing", "Friends (1)", "Groups", "Games (2+)"]);
+    same("the parts, in order", await box.locator("h2").allInnerTexts(), ["Currently Wearing", "Friends (1)", "Communities", "Games (2+)"]);
   });
 
   const results = `<div id="react-player-search-web-app"><div><div class="player-search-results-grid"><article class="player-search-card">Someone</article></div></div></div>`;
