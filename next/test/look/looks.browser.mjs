@@ -25,7 +25,7 @@ const CSS = `body.rbx-body{background:var(--color-surface-0);color:var(--color-c
 .nav-tabs{list-style:none;margin:0;padding:0;background:var(--color-surface-300);overflow:hidden}.rbx-tab{float:left;width:33.33%}.rbx-tab-heading{display:block;padding:12px;text-align:center;color:var(--color-content-emphasis);text-decoration:none}.rbx-tab.active .rbx-tab-heading,.rbx-tab-heading.active{box-shadow:inset 0 -4px 0 0 var(--color-content-emphasis)}
 .trade-row-list{float:left;width:300px;border:1px solid #8885}.trades-list-detail{float:left;width:620px;margin-left:20px}.trade-row{padding:10px;border-bottom:1px solid #8883}.trade-list-detail-offer .row{flex-wrap:wrap}.item-cards{display:flex;flex-wrap:wrap;gap:12px}
 .assets-explorer-main-content{width:780px;display:flex}.menu-vertical{width:170px;flex:none}.avatar-card-container{width:300px;padding:12px;background:var(--color-surface-300)}`;
-const card = (kind, n, name) => `<a class="${kind}-card-link" href="/${kind === "game" ? `games/${n}` : `catalog/${n}`}/x"><span class="${kind}-card-thumb-container" style="display:block"><span class="pic"></span></span><div class="${kind}-card-name game-card-name">${name}</div><div class="muted">87% · 1.2K</div></a>`;
+const card = (kind, n, name) => `<a class="${kind}-card-link" href="/${kind === "game" ? `games/${n}` : `catalog/${n}`}/x"><span class="${kind}-card-thumb-container" style="display:block"><span class="pic"></span></span><div class="${kind}-card-name game-card-name">${name}</div><div class="muted">87%, 1.2K</div></a>`;
 const row = (sort, title, games) => `<div class="game-sort-carousel-wrapper"><div class="container-header"><a data-testid="section-header-title-subtitle-container" href="/charts/v2/${sort}" aria-label="${title}"><h2>${title}</h2></a></div><div class="row">${games.map(([n, t]) => card("game", n, t)).join("")}</div></div>`;
 const GAMES = [[11, "Tower Climb"], [12, "Pet Harbour"], [13, "Night Shift"], [14, "Speed Run 4"], [15, "Cafe Tycoon"], [16, "Sky Wars"]], items = (n) => Array.from({ length: n }, (_, i) => card("item", 100 + i, `Hat number ${i + 1}`)).join("");
 const PLAY = '<button class="btn-cta-md">Play</button>', heads = (names, wrap) => names.map((t, i) => wrap ? `<li class="rbx-tab${i ? "" : " active"}"><a class="rbx-tab-heading" href="#${t}">${t}</a></li>` : `<a class="rbx-tab-heading${i ? "" : " active"}" href="#${t}">${t}</a>`).join("");
@@ -38,7 +38,7 @@ const PAGES = {
   inventory: ["/users/7/inventory", `<div id="inventory-container"><h1>Mika's inventory</h1><div class="assets-explorer-main-content"><ul class="menu-vertical"><li>Hats</li><li>Shirts</li></ul><div class="rbx-tab-content"><p class="muted">Showing 8</p><div class="item-cards">${items(8)}</div></div></div></div>`],
   catalog: ["/catalog", `<h1>Marketplace</h1><p class="muted">Everything on sale</p><div class="item-cards">${items(10)}</div><p><a class="lnk" href="/x">See all</a></p>${PLAY}`],
 };
-const LINKS = [["/my/avatar", "Avatar"], ["/users/7/inventory", "Inventory"], ["/trades", "Trade"], ["/communities", "Communities"], ["/feed", "Blog"], ["/catalog", "Marketplace"], ["/charts", "Charts"], ["/giftcards", "Gift Cards"], ["/shop", "Official Store"], ["/users/friends", "Friends"], ["/my/messages", "Messages"]];
+const LINKS = [["/users/7/inventory", "Inventory"], ["/communities", "Communities"], ["/feed", "Blog"], ["/catalog", "Marketplace"], ["/charts", "Charts"], ["/giftcards", "Gift Cards"], ["/shop", "Official Store"], ["/my/messages", "Messages"]];
 const doc = (name, mode = "dark") => sitePage({ mode, css: CSS, content: PAGES[name][1] })
   .replace('<div id="header" class="rbx-header">', '<div id="wrap" class="wrap no-gutter-ads logged-in"><div id="header" class="rbx-header"><span class="icon-logo"></span><div class="navbar-search"></div>')
   .replace("</ul></nav>", LINKS.map(([to, t]) => `<li><a href="${to}"><span class="icon"></span><span>${t}</span></a></li>`).join("") + "</ul></nav>")
@@ -77,6 +77,7 @@ LOOKS.forEach((look, i) => {
     for (const [j, name] of Object.keys(PAGES).entries()) {
       const accent = ACCENTS[(i + j) % 5]; await b.set({ "look.accent": accent }); const p = await open(name);
       await until(() => p.locator("#roxtra-look").count(), 1, "the look"); await until(() => p.locator("body").getAttribute("class"), i > 2 ? /light-theme/ : /dark-theme/, "mode"); await p.waitForTimeout(500);
+      if (name === "game") { const [a, d] = await Promise.all(["#game-details-carousel-container", ".game-calls-to-action"].map((s) => p.locator(s).boundingBox())); if (!(a.x + a.width < d.x && a.y === d.y && a.width > d.width)) wrong.push(`game: picture ${JSON.stringify(a)}, details ${JSON.stringify(d)}`); }
       const over = await sideways(p); if (over > 0) wrong.push(`${name}: ${over} px sideways`);
       for (const a of ACCENTS) { await b.set({ "look.accent": a }); await p.waitForTimeout(350); for (const w of await weak(p)) wrong.push(`${name} ${a}: ${w}`); }
       await b.set({ "look.accent": accent }); await p.waitForTimeout(350); await shot(p, `${look}-${name}`); await p.close();
@@ -91,6 +92,7 @@ Object.assign(parts, {
       const p = await open("trades"); await p.setViewportSize({ width, height: 900 }); await until(() => p.locator("[data-rx-here]").innerText(), "Trade", "marked"); await p.waitForTimeout(400);
       assert.equal(await sideways(p), 0); const at = await p.evaluate(() => { const y = [...document.querySelectorAll("#left-navigation-container nav>ul>li>a")].filter((a) => a.offsetWidth).map((a) => Math.round(a.getBoundingClientRect().top)), r = (s) => document.querySelector(s).getBoundingClientRect(); return { rows: new Set(y).size, menu: r(".left-nav").height, content: r("#content").top, header: r("#header").bottom, head: [...document.querySelectorAll("#header>*,#header ul>li")].every((e) => e.getBoundingClientRect().right <= innerWidth) }; });
       assert.equal(at.rows, 1); assert.equal(at.menu, 54); assert.ok(at.content >= at.header + 54, "the page starts below it"); assert.ok(at.head, "the top bar fits");
+      if (width === 1920) assert.equal(new Set(await p.locator(".trade-list-detail-offer").evaluateAll((l) => l.map((e) => e.getBoundingClientRect().top))).size, 1, "both sides next to each other");
       await shot(p, `top-${width}`);
       if (width === 1280) { await b.set({ "bar.sidebarToggle": true, "bar.sidebarHidden": true }); await until(() => p.evaluate(() => parseFloat(getComputedStyle(document.querySelector(".container-main")).paddingTop)), 40, "a closed menu keeps no room"); await b.set({ "bar.sidebarToggle": false, "bar.sidebarHidden": false }); }
       await p.close();

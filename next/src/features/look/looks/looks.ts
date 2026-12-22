@@ -53,18 +53,20 @@ ${NAV} nav>ul{flex-direction:row;align-items:center;gap:2px;height:54px;overflow
 ${B} .no-gutter-ads.logged-in{--left-nav-reserved-width:0px!important}${B} .container-main{margin-left:0!important;padding-top:54px}}`;
 
 const TABS = (at: string, tab: string, on: string) => `${at}{background:none!important;border-bottom:1px solid ${LINE}}${at} ${tab}{background:none!important;box-shadow:none!important;border-bottom:3px solid transparent}${at} ${on}{border-color:${EMPH}}`;
+/** Without Roblox's clearing boxes: a grid would give each of them a cell. */
+const bare = (at: string) => `${at}::before,${at}::after{content:none}`;
 const TITLE = "font-weight:800;letter-spacing:-.02em", WIDTH: Readonly<Record<string, number>> = { game: 1480, trades: 1560, profile: 1400, friends: 1480, inventory: 1480 };
 const SIDES = ".trades-list-detail div:has(>.trade-list-detail-offer)", EMPTY = ":has(.trades-empty-state)", C = "#game-details-carousel-container", G = "#game-detail-page", T = "#trades-web-app";
 const PAGE: Readonly<Record<string, string>> = {
   // the picture big on the left, everything you press on the right
-  game: `${G}.page-content{width:auto!important;max-width:none!important;margin:0;padding:0}${G}>.game-main-content{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:28px;float:none;width:100%;height:auto;padding:0;background:none}${G}>.game-main-content:is(::before,::after){content:none}
+  game: `${G}.page-content{width:auto!important;max-width:none!important;margin:0;padding:0}${G}>.game-main-content{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:28px;float:none;width:100%;height:auto;padding:0;background:none}${bare(`${G}>.game-main-content`)}
 ${C}{width:100%!important;height:auto!important;aspect-ratio:16/9;border-radius:${R};overflow:hidden;float:none}${C} :is(.carousel-item,video){max-width:none}${C}>div,${C} :is(.carousel-item,.carousel-item img){width:100%!important;height:100%!important}${C} :is(video,img){object-fit:cover}
 ${C} :is(.video-preview-wrapper,.video-preview-wrapper>div,.video-preview-wrapper>div>div,video){position:absolute!important;inset:0;width:100%!important;height:100%!important;max-height:none!important}
 ${G} .game-calls-to-action{position:static;width:auto;height:auto;float:none;padding:22px;display:flex;flex-direction:column;justify-content:space-between;gap:18px;background:var(--color-surface-100);border-radius:${R}}${G} :is(.game-title-container,.game-buttons-container){position:static;width:100%;margin:0;padding:0}${G} .game-name{font-size:32px;line-height:1.12;${TITLE}}
 ${TABS("#horizontal-tabs", ".rbx-tab-heading", ".rbx-tab.active .rbx-tab-heading")}#horizontal-tabs{display:flex;gap:6px;overflow:auto hidden;scrollbar-width:none}#horizontal-tabs .rbx-tab{width:auto;flex:none}#horizontal-tabs .rbx-tab-heading{padding:10px 20px}${G} .rbx-tabs-horizontal{float:none;width:100%;padding:0;margin-top:22px}
 @media (max-width:1100px){${G}>.game-main-content{grid-template-columns:minmax(0,1fr)!important}}`,
   // the list on the left, both sides of the trade next to each other; without trades one panel
-  trades: `${T} .trades-react{display:grid;grid-template-columns:400px minmax(0,1fr);gap:24px;align-items:start}${T} .trades-react:is(::before,::after),${SIDES}:is(::before,::after){content:none}
+  trades: `${T} .trades-react{display:grid;grid-template-columns:400px minmax(0,1fr);gap:24px;align-items:start}${bare(`${T} .trades-react`)}${bare(SIDES)}
 ${T} :is(.trade-row-list,.trades-list-detail){width:auto;float:none;border:0;background:var(--color-surface-100);border-radius:${R};padding:22px;margin:0;min-height:calc(100vh - 110px)}${T} h1{font-size:34px;${TITLE}}${T} .trade-row{border-radius:${R2}}
 ${SIDES}{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;float:none;width:100%;padding-top:14px}${SIDES}>*{grid-column:1/-1}${SIDES}>.trade-list-detail-offer{grid-column:auto;width:auto;float:none;min-width:0}
 ${T} .trades-react${EMPTY}{grid-template-columns:minmax(0,1fr)}${T} .trades-react${EMPTY} .trades-list-detail{display:none}${T} .trades-react${EMPTY} .trade-row-list{min-height:0;padding-bottom:60px}${T} #trade-row-scroll-container${EMPTY}{width:100%;height:auto!important}${T} .trades-empty-state{width:100%;display:grid;justify-items:center}
