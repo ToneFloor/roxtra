@@ -16,6 +16,7 @@ export const start: Start = async (ctx) => {
   ctx.each<HTMLAnchorElement>(TILE, (a) => {
     const role = roles.get(communityId(a.getAttribute("href")) ?? 0);
     if (!role || a.querySelector(".user-community-role")) return; // RoSeal's
+    if ([...a.querySelectorAll(".base-tile-metadata>div>div")].some((e) => e.textContent?.trim() === role)) return; // Roblox says it itself now
     const el = h("span", { class: "rx-crole", title: `Their role: ${role}` }, role);
     (a.querySelector(".base-tile-metadata>div") ?? a.querySelector(".base-tile-metadata") ?? a).append(el);
     void enter(el, { from: "fade" });

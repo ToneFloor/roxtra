@@ -1,11 +1,11 @@
-// Every look setting as CSS. Pure: settings in, one string out. `body.rbx-body` makes a rule stronger than Roblox's own.
+// Every look setting as CSS. Pure: settings in, one string out. BODY makes a rule stronger than Roblox's own.
 import type { SettingId, SettingValue } from "../../core";
-import { CORNERS, FONTS, time, VERIFIED } from "./shapes";
+import { BODY, CORNERS, FONTS, time, VERIFIED } from "./shapes";
 import { onColor } from "./color";
 import { cleanImageUrl } from "./pack/css";
 
 type Get = <K extends SettingId>(id: K) => SettingValue<K>;
-const B = "body.rbx-body";
+const B = BODY, BB = B + B.slice(4);
 
 const BUTTONS = ".btn-primary-md,.btn-secondary-md,.btn-control-md,.btn-cta-md,.btn-growth-md";
 // Guess: the phone and app banner names come from other extensions' lists, not from a live page. A wrong one hides nothing.
@@ -92,9 +92,9 @@ function backdrop(get: Get): string {
   const url = cleanImageUrl(get("theme.background")), dim = within(get("theme.backgroundDim"), 0, 90), blur = get("perf.lighter") ? 0 : within(get("theme.backgroundBlur"), 0, 20);
   if (!url) return "";
   const veil = (part: number) => `color-mix(in srgb,var(--color-surface-0,#fff) ${part}%,transparent)`, plate = veil(Math.ceil(Math.max(0, 100 - (100 - VEIL) * 100 / (100 - dim))));
-  return `${B}.rbx-body{background:none!important;--color-content-muted:var(--color-content-default)}${B}.rbx-body :is(#wrap,#container-main){background-color:transparent!important}
+  return `${BB}{background:none!important;--color-content-muted:var(--color-content-default)}${BB} :is(#wrap,#container-main){background-color:transparent!important}
 ${B}::before{content:"";position:fixed;inset:-${2 * blur}px;z-index:-1;pointer-events:none;background:linear-gradient(${veil(dim)} 0 0),url("${url}") center/cover,var(--color-surface-0,#fff)${blur ? `;filter:blur(${blur}px)` : ""}}
-${B}.rbx-body :is(#content,.container-footer){background-color:${plate}!important}${B} #content{box-shadow:0 0 0 12px ${plate}}`;
+${BB} :is(#content,.private-message-page,.container-footer){background-color:${plate}!important}${B} #content{box-shadow:0 0 0 12px ${plate}}`;
 }
 
 /** A Google Fonts family, from its name or from a link that carries it. Only letters, digits and spaces come back, so it is safe in CSS and in an address. */
@@ -125,14 +125,14 @@ ${B} :is(.btn-primary-md,.btn-cta-md,.btn-growth-md){background-color:${a}!impor
     if (shape === "square") css.push(`${B} :is(.input-field,.form-control,select,.dropdown-menu,.popover,.navbar-search,.section-content,.game-card-thumb,[class*=radius-]){border-radius:0!important}`);
   }
   const family = get("theme.font") === "google" && googleFamily(get("theme.googleFont")), font = family ? `"${family}","Builder Sans",sans-serif` : FONTS[get("theme.font")];
-  if (font) css.push(`${B}.rbx-body{--rx-font:${font}}${B}.rbx-body,${B}.rbx-body *:not(i):not([class*=icon]){font-family:${font}!important}`); // twice the class: your choice beats a worn pack
+  if (font) css.push(`${BB}{--rx-font:${font}}${BB},${BB} *:not(i):not([class*=icon]){font-family:${font}!important}`); // twice the class: your choice beats a worn pack
   const w = get("layout.width");
   if (w !== 100 && w >= 80 && w <= 140) css.push(`${B} .content,${B} .container-main>.content{max-width:${Math.round(10.4 * w)}px!important}`);
   if (get("perf.reduceMotion")) css.push(CALM); else if (get("ui.smoothMotion")) css.push(SMOOTH);
   if (get("perf.lighter")) css.push(LIGHTER);
   for (const [id, rules] of RETRO) if (get(id)) css.push(rules);
   const logo = cleanImageUrl(get("theme.logo"));
-  if (logo) css.push(`${B}.rbx-body :is(#header.rbx-header,.rbx-header) :is(.icon-logo,.icon-logo-r){background:url("${logo}") center/contain no-repeat!important}`);
+  if (logo) css.push(`${BB} :is(#header.rbx-header,.rbx-header) :is(.icon-logo,.icon-logo-r){background:url("${logo}") center/contain no-repeat!important}`);
   css.push(...[backdrop(get), scrollbar(get)].filter(Boolean));
   for (const [id, list] of GONE) if (get(id)) css.push(`:is(${list}){display:none!important}`);
   if (get("hide.playInBrowser")) css.push("#game-details-play-button-container .stacked-play-buttons-container{flex:1 1 auto}");

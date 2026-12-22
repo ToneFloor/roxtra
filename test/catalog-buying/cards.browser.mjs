@@ -15,6 +15,7 @@ await run("cards", {}, async (b, check) => {
   check("12 left", (await cell(5).locator(".rx-left").innerText()).trim() === "12 left");
 
   const row = p.locator(".catalog-search-options-filters"), hide = p.locator("#rx-hide-owned");
+  await row.locator("#rx-hide-owned").waitFor(); await row.locator("#rx-bl-pill").waitFor(); // Roblox's row comes after the first cards
   check("both buttons are in Roblox's filter row", await row.locator("#rx-hide-owned").count() === 1 && await row.locator("#rx-bl-pill").count() === 1);
   await hide.click(); await until("owned hidden", async () => !await cell(3).isVisible()); check("Hide owned hides it and is saved", await stored(b, "roxtra.catalog.hideOwned") === true);
   await p.reload(); await until("still hidden", async () => await hide.count() && !await cell(3).isVisible()); check("also after a reload", await hide.getAttribute("aria-pressed") === "true");

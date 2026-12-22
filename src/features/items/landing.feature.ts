@@ -10,5 +10,5 @@ export const start: Start = (ctx) => {
   if (!me) return;
   const host = h("div", { id: "rx-recent" });
   ctx.place(host, { at: ".catalog-results, #catalog-container", where: "before" });
-  mount(host, { signal: ctx.signal, css: `:host{display:block;margin:12px 0;padding:0 16px;border-radius:var(--rx-r3);background:var(--rx-surface-1)}${RECENT_CSS}` }).box.append(recentList(ctx, me, Promise.resolve()));
+  mount(host, { signal: ctx.signal, css: `:host{display:block;margin:12px 9px;padding:0 16px;border-radius:var(--rx-r3);background:var(--rx-surface-1)}${RECENT_CSS}` }).box.append(recentList(ctx, me, Promise.resolve()));
 };

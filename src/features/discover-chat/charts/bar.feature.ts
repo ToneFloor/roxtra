@@ -16,7 +16,7 @@ export const start: Start = async (ctx) => {
   const host = ctx.slot?.isConnected ? ctx.slot : h("div");
   if (host !== ctx.slot) ctx.place(host, { at: () => document.querySelector(UNIT)?.closest("#content,main") ?? null, where: "first" }); // no title on this page
   host.setAttribute(LISTS, ""); host.setAttribute(TOOLS, ""); // reaching for the row loads both parts
-  const root = mount(host, { signal: ctx.signal, css: `.bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--rx-s2);min-height:48px}.bar>[role=status]{margin-left:var(--rx-s1)}.bar>i{flex:1}` });
+  const root = mount(host, { signal: ctx.signal, css: `.bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--rx-s2);min-height:48px;padding-inline:10px 0}.bar>[role=status]{margin-left:var(--rx-s1)}.bar>i{flex:1}` });
   const note = h("span", { class: "muted small", role: "status" });
   const say = (e: unknown) => { note.textContent = e instanceof Error ? e.message : "That did not work."; };
   const sort = button({ label: "Sort: Roblox order", size: "s", onPress: () => void tools.get().then((t) => t.sort(sort.el), say) });

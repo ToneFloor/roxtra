@@ -27,7 +27,8 @@ async function world({ address = "https://www.roblox.com/my/avatar", login = "10
   w.hidden = () => document.documentElement.getAttribute("data-rx-avapp") !== null; w.box = () => document.querySelector("#rx-avapp"); w.stop = () => { stop.abort(); for (const f of undo.splice(0)) f(); };
   const ctx = { signal: stop.signal, get: () => true, style() {}, undo: (f) => undo.push(f), find: async (s) => document.querySelector(s), after: (ms, run) => { const t = { ms, run, on: true }; timers.push(t); return () => { t.on = false; }; },
     on: (t, type, run) => { if (type === "message") heard.push(run); else t.addEventListener(type, run); }, place: (el, { at }) => { at()?.insertAdjacentElement("beforebegin", el); undo.push(() => el.remove()); return async () => { el.remove(); }; } };
-  const m = await loadPage(`export * from "./features/avatar/editor/host.feature";`, { "./note": "export const note = (c, at, text, again) => { globalThis.__notes.push({ text, again }); };", "./tester": "export const open = async () => {};", ...stubs });
+  const m = await loadPage(`export * from "./features/avatar/editor/host.feature";`, { "./note": "export const note = (c, at, text, again) => { globalThis.__notes.push({ text, again }); };", "./tester": "export const open = async () => {};",
+    "../../../core/net": `export const viewer = () => Number(document.querySelector('meta[name="user-data"]')?.getAttribute("data-userid")) || null;`, ...stubs });
   void page; w.threw = await m.start(ctx).then(() => null, (e) => e); await later(5);
   const win = { postMessage: (data, to) => posts.push({ data, to }) }; if (w.frame()) Object.defineProperty(w.frame(), "contentWindow", { value: win, configurable: true });
   w.load = () => w.frame().dispatchEvent(new Event("load"));

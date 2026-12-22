@@ -45,7 +45,7 @@ await run("profile", NEIGHBOURS, async (b, check) => {
   // roles
   await page.locator(".profile-communities").scrollIntoViewIfNeeded();
   await page.locator(".rx-crole").nth(1).waitFor();
-  check("roles as text, never HTML", (await page.locator(".rx-crole").allTextContents()).join() === "Boss <b>x</b>,Member" && await page.locator(".rx-crole b").count() === 0);
+  check("roles as text, never HTML, and not where Roblox says it itself", (await page.locator(".rx-crole").allTextContents()).join() === "Boss <b>x</b>,Member" && await page.locator(".rx-crole b").count() === 0);
 
   // Inventory
   check("closed Inventory asks nothing", count("inventory") === 0 && count("may-see") === 0 && count("outfits") === 0, log);

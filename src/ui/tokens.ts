@@ -45,7 +45,7 @@ export const BASE = `
 .rx .num{font-variant-numeric:tabular-nums}
 .rx .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 ${NEW}
-.rx .k-ic{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.rx .k-ic{display:block;flex:none}
 .tint{position:relative;isolation:isolate;-webkit-tap-highlight-color:transparent}
 .tint::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--tint,var(--rx-hover));opacity:0;transition:opacity var(--rx-dur-1) var(--rx-ease);pointer-events:none}
 @media (hover:hover){.tint:hover::before{opacity:1}}

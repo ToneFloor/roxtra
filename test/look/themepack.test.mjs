@@ -80,15 +80,15 @@ test("compilePack: tokens reach Roblox variables, ROXTRA tokens and elements; no
     sizes: { radius: 4 }, fonts: { body: "Verdana, sans-serif" }, images: { pageBackground: { url: PNG, dim: 0.6 } }, icons: { navHome: "<svg fill='currentColor'/>", robux: PNG }, css: "h1{letter-spacing:1px}" }), SVG_STUB);
   const css = T.compilePack(pack);
   for (const s of ["--color-surface-0:#101010", "--rx-surface-0:#101010", "--color-content-emphasis:#f0f0f0", "--rx-accent:#c62f2f", "--color-action-emphasis-background:#c62f2f",
-    "body.rbx-body{color-scheme:dark}", "body.rbx-body,body.rbx-body :is(.light-theme,.dark-theme){", "#header.rbx-header", "scrollbar-color:#333333 transparent", "--rx-radius:4px",
+    "body:is(.rbx-body,.nav-slots){color-scheme:dark}", "body:is(.rbx-body,.nav-slots),body:is(.rbx-body,.nav-slots) :is(.light-theme,.dark-theme){", "#header.rbx-header", "scrollbar-color:#333333 transparent", "--rx-radius:4px",
     "font-family:Verdana, sans-serif!important", "background-attachment:fixed", "60%", ".icon-nav-home", "mask:url(\"data:image/svg+xml", "background:var(--rxt-icon,currentColor)", ".icon-robux-16x16", "background:url(\"data:image/png"]) assert.ok(css.includes(s), "compiled css has " + s);
   assert.ok(!css.includes("letter-spacing:1px"), "the pack's own css needs the user's consent");
   assert.ok(T.compilePack(pack, true).includes("letter-spacing:1px"));
   // both modes: light palette under .light-theme, dark under .dark-theme
   const both = T.validatePack({ ...base(), mode: "both", colors: { background: "#fafafa" }, darkColors: { background: "#0a0a0a" } }).pack;
   const bc = T.compilePack(both);
-  assert.match(bc, /body\.rbx-body\.light-theme,body\.rbx-body\.light-theme :is\(\.light-theme,\.dark-theme\)\{[^}]*--color-surface-0:#fafafa/);
-  assert.match(bc, /body\.rbx-body\.dark-theme,body\.rbx-body\.dark-theme :is\(\.light-theme,\.dark-theme\)\{[^}]*--color-surface-0:#0a0a0a/);
+  assert.match(bc, /body:is\(\.rbx-body,\.nav-slots\)\.light-theme,body:is\(\.rbx-body,\.nav-slots\)\.light-theme :is\(\.light-theme,\.dark-theme\)\{[^}]*--color-surface-0:#fafafa/);
+  assert.match(bc, /body:is\(\.rbx-body,\.nav-slots\)\.dark-theme,body:is\(\.rbx-body,\.nav-slots\)\.dark-theme :is\(\.light-theme,\.dark-theme\)\{[^}]*--color-surface-0:#0a0a0a/);
   assert.equal(T.storedCss(both, false).mode, "");
   assert.equal(T.storedCss(pack, false).mode, "dark");
   // a hostile name cannot end the comment

@@ -1,7 +1,7 @@
 // Requests. Each test names what goes wrong for the user when it fails.
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { fakeRoblox, later, load } from "../kit.mjs";
+import { fakeChrome, fakePage, fakeRoblox, later, load } from "../kit.mjs";
 
 const ME = 42, WHO = "https://users.roblox.com/v1/users/authenticated", GAMES = "https://games.roblox.com/v1/games?universeIds=1", PAY = "https://economy.roblox.com/v1/purchases/products/9", id = (x) => x;
 let mod, net, life, shown, live, token;
@@ -218,4 +218,13 @@ test("a fresh read, and who is signed in right before a write, skip the browser'
   await net.read(life, "https://inventory.roblox.com/v1/users/42/items/Asset/5/is-owned", { parse: id, fresh: true, private: true });
   await net.write(life, PAY, { as: ME });
   assert.deepEqual([asked[0].cache, ...asked.filter((q) => q.url === WHO).map((q) => q.cache)], ["no-store", "no-store"]);
+});
+
+test("the user this page was made for: Roblox's tag, or on its newer pages the mark on <html>", async () => { // breaks if the avatar page's tools say "Sign in first"
+  fakePage("https://www.roblox.com/my/avatar"); fakeChrome();
+  const page = await load("core/net.ts");
+  assert.equal(page.viewer(), null);
+  document.documentElement.setAttribute("data-user", String(ME)); assert.equal(page.viewer(), ME);
+  const tag = document.createElement("meta"); tag.setAttribute("name", "user-data"); tag.dataset = { userid: "7" }; document.body.append(tag);
+  assert.equal(page.viewer(), 7);
 });

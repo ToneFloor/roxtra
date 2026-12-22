@@ -9,7 +9,7 @@ const CHARTS = ".games-page-container", HEADER = ".games-page-container .games-l
 export const feature: Feature = { on: "discover.roulette", pages: ["charts"], when: { near: CHARTS }, slot: { at: FILTERS, where: "after", height: 56 } };
 
 export const start: Start = (ctx) => {
-  const host = ctx.slot ?? h("div"), root = mount(host, { signal: ctx.signal, css: ".row{display:flex;align-items:center;gap:12px;min-height:56px}" });
+  const host = ctx.slot ?? h("div"), root = mount(host, { signal: ctx.signal, css: ".row{display:flex;align-items:center;gap:12px;min-height:56px;padding-inline:10px}" });
   host.id = "rx-roul-banner";
   const open = button({ label: "Open roulette", icon: iDice, size: "s", async onPress() {
     open.set({ busy: true });

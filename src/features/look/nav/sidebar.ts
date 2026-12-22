@@ -2,11 +2,13 @@
 // grant. src/main-1.js:166090-166260 (Tiny, Enable Sidebar Toggle, Sidebar Hidden, Pinned).
 // Roblox's menu (read 2026-12-19): #left-navigation-container > .left-nav (fixed) > div 289px > div 288px > div > nav > ul > li. From 1141px
 // on it is always shown and --left-nav-reserved-width keeps its place in the page. Below, it is a drawer behind Roblox's menu button.
+import { BODY } from "../shapes";
+
 export type BarOpts = { tiny: boolean; toggle: boolean; hidden: boolean; pinned: boolean };
 export const LARGE = 1141, FULL_W = 289, TINY_W = 73;
 export const MENU_BTN = ".rbx-nav-collapse .menu-button";
 
-const DRAWER = "#left-navigation-container .left-nav", LI = "#left-navigation-container nav>ul>li", RESERVE = ".no-gutter-ads.logged-in", BTN = `body.rbx-body .rbx-header ${MENU_BTN}`;
+const DRAWER = "#left-navigation-container .left-nav", LI = "#left-navigation-container nav>ul>li", RESERVE = ".no-gutter-ads.logged-in", BTN = `${BODY} .rbx-header ${MENU_BTN}`;
 const reserve = (w: number) => `${RESERVE}{--left-nav-reserved-width:${w}px!important}`;
 
 /** A press on Roblox's menu button is ours: it opens and closes the whole menu instead of the drawer. */

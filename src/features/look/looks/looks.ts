@@ -1,8 +1,8 @@
 // The five looks as CSS. Pure: choices in, one string out. The colours are new values for Roblox's own names, so every part of Roblox and ROXTRA
 // follows. Weights stay low and !important rare: these sheets stand before all others, so a worn pack and the user's own choices win.
-import { time, VERIFIED } from "../shapes";
+import { BODY, time, VERIFIED } from "../shapes";
 
-const B = "body.rbx-body", LINE = "var(--color-stroke-default,rgba(128,128,128,.3))", R = "var(--rx-radius,14px)", R2 = `calc(${R}*.7)`, EMPH = "var(--rx-emph,currentColor)";
+const B = BODY, LINE = "var(--color-stroke-default,rgba(128,128,128,.3))", R = "var(--rx-radius,14px)", R2 = `calc(${R}*.7)`, EMPH = "var(--rx-emph,currentColor)";
 /** Page, card, floating, filled block; small text; lines; corners; the top bar (else the page's colour). */
 type Look = { readonly light?: true; readonly surface: readonly [string, string, string, string]; readonly text: string; readonly muted: string; readonly line: string; readonly radius: number; readonly bar?: string };
 const DARK = { text: "#d5d7dd", muted: "#bcbec8", line: "rgba(255,255,255,.1)" };

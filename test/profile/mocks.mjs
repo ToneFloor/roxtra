@@ -9,8 +9,8 @@ export const PIXEL = "https://tr.rbxcdn.com/x.webp";
 const ago = (days) => new Date(Date.now() - days * DAY).toISOString();
 const H2 = "content-emphasis text-heading-small padding-none inline-block";
 const section = (cls, title) => `<div class="${cls}"><h2 class="${H2}">${title}</h2><div class="profile-carousel" style="height:150px;background:#223">${title} (Roblox)</div></div>`;
-const communities = `<div class="profile-communities"><h2 class="${H2}">Communities</h2><div style="display:flex;gap:12px">${[[700, "Builders"], [701, "Traders"]].map(([id, name]) =>
-  `<div id="collection-carousel-item" style="width:152px"><div class="base-tile"><a href="https://www.roblox.com/communities/${id}/x"><div class="base-tile-metadata"><div><span>${name}</span></div></div></a></div></div>`).join("")}</div></div>`;
+const communities = `<div class="profile-communities"><h2 class="${H2}">Communities</h2><div style="display:flex;gap:12px">${[[700, "Builders"], [701, "Traders"], [702, "Said already", "<div>Guard</div>"]].map(([id, name, own = ""]) =>
+  `<div id="collection-carousel-item" style="width:152px"><div class="base-tile"><a href="https://www.roblox.com/communities/${id}/x"><div class="base-tile-metadata"><div><span>${name}</span>${own}</div></div></a></div></div>`).join("")}</div></div>`;
 const friends = `<div class="react-friends-carousel-container"><h2 class="${H2}">Friends (Roblox)</h2><div style="height:120px"></div></div>`;
 
 /** `friends`: Roblox shows its own Friends section. The About dialog is built anew on every click, like Roblox does. */
@@ -71,7 +71,7 @@ export function profileRoutes(log = [], over = {}) {
     "https://apis.roblox.com/profile-platform-api/v1/profiles/get": say("social", { profileType: "User", profileId: String(THEM), components: { About: { socialLinks: { twitch: { url: "https://www.twitch.tv/target", target: "target" }, youtube: { url: "https://www.youtube.com/@target", target: "Target TV" }, x: { url: "javascript:alert(1)", target: "bad" } } } } }),
     "https://apis.roblox.com/talent/v1/users/verification*": say("verified", { data: [{ userId: THEM, isVerified: true }] }),
     "https://presence.roblox.com/v1/presence/users": (q) => ({ json: { userPresences: (body(q).userIds ?? []).map((userId) => ({ userId, userPresenceType: 0, lastLocation: "", lastOnline: ago(3) })) } }),
-    [`https://groups.roblox.com/v1/users/${THEM}/groups/roles*`]: say("roles", { data: [{ group: { id: 700, name: "Builders", memberCount: 1200, owner: { userId: THEM } }, role: { name: "Boss <b>x</b>", rank: 255 } }, { group: { id: 701, name: "Traders", memberCount: 9 }, role: { name: "Member", rank: 1 } }] }),
+    [`https://groups.roblox.com/v1/users/${THEM}/groups/roles*`]: say("roles", { data: [{ group: { id: 700, name: "Builders", memberCount: 1200, owner: { userId: THEM } }, role: { name: "Boss <b>x</b>", rank: 255 } }, { group: { id: 701, name: "Traders", memberCount: 9 }, role: { name: "Member", rank: 1 } }, { group: { id: 702, name: "Said already", memberCount: 9 }, role: { name: "Guard", rank: 9 } }] }),
     [`https://games.roblox.com/v2/users/${THEM}/games*`]: say("made", { data: [{ id: 61 }, { id: 62 }], nextPageCursor: null }),
     "https://games.roblox.com/v1/games?universeIds=*": (q) => ({ json: { data: url(q).searchParams.get("universeIds").split(",").map((id) => ({ id: Number(id), name: id === "9001" ? "Tower Climb" : `Game ${id}`, rootPlaceId: Number(id) * 10, playing: 100, visits: 600_000 })) } }),
     "https://thumbnails.roblox.com/*": (q) => ({ json: { data: ([...url(q).searchParams].find(([k]) => /Ids$/.test(k))?.[1] ?? "").split(",").filter(Boolean).map((id) => ({ targetId: Number(id), state: "Completed", imageUrl: PIXEL })) } }),
