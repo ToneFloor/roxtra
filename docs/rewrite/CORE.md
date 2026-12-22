@@ -161,6 +161,8 @@ await send(openLog, { id: 5 });   // rejects with a text you can show
 ## Budgets
 The build fails when a page starts with more than half of 0.8.0's bytes, and prints every page. Counted: core, theme, early scripts, and all default-on features with `when` now, dom, idle or appears, with the shared files they need (the UI kit too). `node next/build.mjs --sizes` lists every file. Numbers: `next/budgets.json`. The tight pages are messages, search, private server and other: the limit is 21.3 KB, about 1 KB is left for all areas together. The UI kit alone (15 KB) does not fit there at page start, so load it on `near`, `hover`, a message or a click.
 
+**Packs** (`next/build/packs.mjs`): the build puts what a page starts with into two scripts that the manifest places right after the core: `pack-all` (every page) and `pack-<page>`. Features with `near` are in `pack-<page>-near`, fetched whole when the first of them is due. There is no list to edit: a new feature that is on by default is in its page's pack by its `when`. Everything else stays a file of its own, and so does every file in a pack, for a pack that will not load.
+
 ## Frames, and what web pages can see
 - Only `options/switcher.html` and `avatar/page/index.html` can be shown inside roblox.com: `chrome.runtime.getURL(...)` in an `<iframe>` in a closed root. In there `chrome` works and there is no `ctx` and no Roblox login. Talk to the worker with `from: "frame"` messages. `"extension"` messages refuse a frame.
 - Never `parent.postMessage` from a frame: it tells Roblox's page our extension id. Any page that learns the address can show the frame too, so an account action in it needs its own confirm. No blur, fade or filter on a frame that can ask for one (plan decision 44).

@@ -52,6 +52,7 @@ export function listing(list: TradeList): Listing {
   if (!l) lists.set(list, l = { rows: [], cursor: null, started: false, busy: false, error: "", looped: false });
   return l;
 }
+export const tradeOf = (id: number): Trade | null => byId.get(id) ?? null;
 const cursors = new Map<TradeList, Set<string>>();
 /** The next page of a list, names included. Never two at a time. */
 export async function more(ctx: View, list: TradeList): Promise<void> {

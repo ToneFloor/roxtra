@@ -44,7 +44,7 @@ export async function pageTables() {
   const { PAGES } = await evaluate(`export { PAGES } from "./core/pages";`);
   /** Whole path, language allowed in front, one named group per page. */
   const pattern = (names) => `^(?:/[a-z]{2}(?:-[a-z]{2})?)?(?:${names.map((n) => `(?<${n}>${PAGES[n].map(toRegex).join("|")})`).join("|")})$`;
-  return { PAGES, pattern, all: pattern(Object.keys(PAGES)) };
+  return { PAGES, pattern };
 }
 
 export async function scan(settings, pages) {
