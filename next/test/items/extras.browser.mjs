@@ -55,7 +55,7 @@ await run("extras", {}, async (b, check, part) => {
   const line = (name) => card.locator(".rec > li", { hasText: name }).locator(".small"); await line("Got cheaper").getByText("down").waitFor();
   const lines = {}; for (const n of ["Got cheaper", "Got dearer", "Left the shop", "Came back"]) lines[n] = await line(n).innerText();
   check("the marks", /^R\$ 60 · down R\$ 10 · /.test(lines["Got cheaper"]) && /^R\$ 60 · up R\$ 20 · /.test(lines["Got dearer"]) && /^now off sale · /.test(lines["Left the shop"]) && /^R\$ 60 · back on sale · /.test(lines["Came back"]), lines);
-  await page.waitForTimeout(500); await shot(page, "item-dark"); await card.scrollIntoViewIfNeeded(); await page.setViewportSize({ width: 1280, height: 1500 }); await page.waitForTimeout(300); await shot(page, "item-card-dark");
+  await page.waitForTimeout(500); await page.evaluate(() => scrollTo(0, 0)); await shot(page, "item-dark"); await card.scrollIntoViewIfNeeded(); await page.setViewportSize({ width: 1280, height: 1500 }); await page.waitForTimeout(300); await shot(page, "item-card-dark");
 
   await b.set({ "streamer.preset": "recording" });
   await until(page, "the names are masked", () => card.locator(".since").evaluate((e) => getComputedStyle(e).filter !== "none")); check("streamer mode hides who and when", true);
