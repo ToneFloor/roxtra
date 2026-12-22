@@ -81,6 +81,8 @@ export function audit() {
     }
     // outside the window
     for (const { e, r } of ours) if (r.right > innerWidth + 1 || r.left < -1 || r.top + scrollY < -1) faults.add(`outside the window: ${say(e)} at ${Math.round(r.left)}..${Math.round(r.right)}`);
+    // a part of the kit drawn where its sheet does not reach: the plain copy for screen readers shows too
+    for (const { e } of ours) if (e.matches(".sr") && css(e).position !== "absolute") faults.add(`shown twice, the kit's sheet is missing: ${say(e)}`);
     // Roblox's bar floats: what does not fit drops onto the page
     const bar = document.querySelector("#header").getBoundingClientRect().bottom;
     for (const { e, r } of [...ours, ...roblox]) if (e.closest("#header") && r.bottom > bar + 2) faults.add(`dropped out of the top bar: ${say(e)}`);

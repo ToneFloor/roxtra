@@ -3,7 +3,7 @@
 import { h, type Ctx, type Feature, type Start } from "../../core";
 import { read } from "../../core/net";
 import { aHash, grayGrid, scoreBots, type BotScore } from "../profile/public";
-import { addLine, creatorLine, gameOf, lineBox } from "./game.shared";
+import { addLine, creatorLine, gameOf, lineBox, noLines } from "./game.shared";
 import { readBots, saveBots } from "./logic/botcache";
 import { rec, rows, str } from "./logic/read";
 
@@ -13,6 +13,7 @@ const SERVERS = 50, HEADS = 5;
 export const start: Start = async (ctx) => {
   const game = await gameOf(ctx);
   if (!game || !await creatorLine(ctx)) return;
+  ctx.undo(noLines); // the mark below may stand alone
   let s: BotScore | null = null;
   try { s = readBots(localStorage, game.placeId, Date.now()); } catch { /* blocked: check again */ }
   if (!s) {

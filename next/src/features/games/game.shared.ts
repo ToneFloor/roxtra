@@ -95,6 +95,8 @@ export function lineBox(): HTMLElement | null {
   if (by && !lines.isConnected) by.after(lines);
   return lines.isConnected ? lines : null;
 }
+/** Takes the box away once it holds nothing. */
+export const noLines = (): void => { if (!lines?.childElementCount) lines?.remove(); };
 /** Lower numbers come first, whatever arrives first. */
 export function addLine(ctx: Ctx, order: number, el: HTMLElement): void {
   ctx.style(`#rx-gx{display:flex;flex-direction:column;align-items:flex-start}
@@ -102,6 +104,6 @@ export function addLine(ctx: Ctx, order: number, el: HTMLElement): void {
 :is(a,button).${LINE}{cursor:pointer}:is(a,button).${LINE}:hover{text-decoration:underline}.${LINE}:focus-visible{outline:2px solid ${STRONG};outline-offset:2px;border-radius:2px}
 .${LINE}.rx-warn{color:${WARN}}.${LINE}.rx-bad{color:var(--rx-neg,#d64541)}`);
   el.classList.add(LINE); el.style.order = String(order);
-  ctx.undo(() => { el.remove(); if (!lines?.childElementCount) lines?.remove(); });
+  ctx.undo(() => { el.remove(); noLines(); });
   ctx.place(el, { at: lineBox, where: "last" });
 }

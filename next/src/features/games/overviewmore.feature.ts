@@ -2,7 +2,7 @@
 import { h, type Ctx, type Feature, type Start } from "../../core";
 import { button, mount } from "../../ui";
 import { tooltip } from "../../ui/float.shared";
-import { collapse, rollingNumber } from "../../ui/flow.shared";
+import { collapse, ROLL, rollingNumber } from "../../ui/flow.shared";
 import { iCheck } from "../../ui/icons";
 import { feedsOf, gameOf, managed, type Game } from "./game.shared";
 import { exactText } from "./logic/ago";
@@ -17,6 +17,7 @@ export const start: Start = async (ctx) => {
   const game = await gameOf(ctx);
   if (!game) return;
   const { numbers, votes } = feedsOf(game.universeId);
+  ctx.style(`${ROLL}#rx-ov .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}`); // the strip stands in Roblox's page
   for (const [key, f] of figures) {
     if (f.value !== null) {
       const roll = rollingNumber(f.value, compact);
