@@ -62,7 +62,12 @@ await run("plus", { "profile.usernameColor": true }, async (b, check, part) => {
     const file = page.waitForEvent("download"); await press(save);
     check(`${name}: saved under the name Roblox gives`, (await file).suggestedFilename() === `user${THEM}_full.png`, (await file).suggestedFilename()); await close();
     await open("3D avatar"); await until(page, "a model or a plain sentence", async () => await dialog.locator("canvas").count() || /\w/.test(await dialog.locator(".x-pic").innerText().catch(() => "")));
-    await page.waitForTimeout(600); check(`${name}: 3D avatar is drawn`, await dialog.locator("canvas").evaluate((c) => c.clientWidth > 300 && c.clientHeight > 300 && Number(c.dataset.frames) > 0).catch(() => false), await dialog.innerText()); await shot(page, `3d-${name}`); await close();
+    await page.waitForTimeout(600);
+    const three = await dialog.locator(".x-pic").evaluate((box) => { // sizes from the outside in: says which layer is empty
+      const size = (e) => e && `${e.tagName}.${e.className} ${e.clientWidth}x${e.clientHeight} o${getComputedStyle(e).opacity}`, host = box.firstElementChild, view = host?.shadowRoot?.querySelector(".rx-v3d"), c = view?.querySelector("canvas");
+      return { w: c?.clientWidth ?? 0, h: c?.clientHeight ?? 0, frames: Number(c?.dataset.frames ?? 0), tris: c?.dataset.tris, dist: c?.dataset.dist, layers: [box, host, view, c, view?.querySelector(".rx-3d-bar")].map(size), text: view?.textContent ?? box.textContent };
+    });
+    check(`${name}: 3D avatar is drawn`, three.w > 300 && three.h > 300 && three.frames > 0, three); await shot(page, `3d-${name}`); await close();
 
     // communities: with the role lines of the neighbour in the tiles
     await page.locator(".profile-communities").scrollIntoViewIfNeeded();
