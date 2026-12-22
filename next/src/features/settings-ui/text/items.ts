@@ -4,7 +4,7 @@ import type { Text } from "./index";
 export default {
   // Items
   "items.extras": { title: "Item details below the price", short: "Add a ROXTRA section to Marketplace item and bundle pages for extra details and actions." },
-  "item.insights": { title: "Price history", short: "See a chart of past sales and price changes on Limited item pages." },
+  "item.insights": { title: "Price history", short: "See the trend and sales per day of a Limited, with a chart of past sales behind More." },
   "item.rolimons": { title: "Rolimon’s estimates", short: "Compare the asking price with Rolimon’s value, demand and trend for a Limited item." },
   "items.saleTimer": { title: "Sale countdown", short: "Show time remaining on item pages when Roblox provides a sale end date." },
   "items.ownedPrice": { title: "Prices for items you own", short: "Restore the current price on item pages after you buy them." },

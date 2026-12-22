@@ -16,7 +16,7 @@ function news<T>() {
     hear(ctx: Ctx, run: (v: T) => void): void { waits.add(run); ctx.undo(() => waits.delete(run)); if (now !== undefined) run(now); },
   };
 }
-/** The numbers the market part shows, so the rest of the card does not say them twice. */
+/** The numbers that Roblox's price and chart above Market insights show, so the card does not say them twice. */
 export const marketShows = news<{ readonly low: number | null; readonly rap: number | null }>();
 /** This visit is in the history: only then may its price be written. */
 export const visited = news<true>();
