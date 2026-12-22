@@ -62,7 +62,7 @@ await run("plus", { "profile.usernameColor": true }, async (b, check, part) => {
     const file = page.waitForEvent("download"); await press(save);
     check(`${name}: saved under the name Roblox gives`, (await file).suggestedFilename() === `user${THEM}_full.png`, (await file).suggestedFilename()); await close();
     await open("3D avatar"); await until(page, "a model or a plain sentence", async () => await dialog.locator("canvas").count() || /\w/.test(await dialog.locator(".x-pic").innerText().catch(() => "")));
-    await page.waitForTimeout(600); check(`${name}: 3D avatar is drawn`, await dialog.locator("canvas").count() > 0, await dialog.innerText()); await shot(page, `3d-${name}`); await close();
+    await page.waitForTimeout(600); check(`${name}: 3D avatar is drawn`, await dialog.locator("canvas").evaluate((c) => c.clientWidth > 300 && c.clientHeight > 300 && Number(c.dataset.frames) > 0).catch(() => false), await dialog.innerText()); await shot(page, `3d-${name}`); await close();
 
     // communities: with the role lines of the neighbour in the tiles
     await page.locator(".profile-communities").scrollIntoViewIfNeeded();

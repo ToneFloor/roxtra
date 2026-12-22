@@ -22,7 +22,7 @@ await run("own", {}, async (b, check, part) => {
     check("half a year of days, without play Roblox gave no game for", await card.locator(".p-days i").count() === 26 * 7 && await card.locator(".p-games li").count() === 2);
     check("the status is no button while editing is off", await page.locator("[data-rx=bubble] p").innerText() === "old one" && await page.locator("[data-rx=bubble] button").count() === 0);
     check("no Trade on your own profile", await page.locator("[data-rx=trade]").count() === 0);
-    await page.waitForTimeout(600); await shot(page, `playtime-${light ? "light" : "dark"}`);
+    await card.evaluate((e) => e.scrollIntoView({ block: "end" })); await page.waitForTimeout(600); await shot(page, `playtime-${light ? "light" : "dark"}`);
   });
   await part("not on somebody else's", async () => { const page = await b.page(`/users/${THEM}/profile`, profilePage(), profileRoutes()); await page.locator("[data-rx=explore]").waitFor(); await page.waitForTimeout(800); check("no playtime there", await page.locator("#rx-playtime").count() === 0); });
 

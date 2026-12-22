@@ -50,8 +50,8 @@ async function drawn(life: Life, path: string): Promise<string | null> {
 export const avatar3d = (ctx: Ctx, uid: number): void => show(ctx, "3D avatar", async ({ life }) => {
   const [url, api] = await Promise.all([drawn(life, `avatar-3d?userId=${uid}`), loadViewer()]);
   if (!url) return none("No 3D avatar", "Roblox has no model of this player right now.");
-  const box = h("div", { class: "x-pic", style: { position: "relative", height: "480px" } });
-  void Promise.resolve().then(() => api.mountViewer(life, box, url).ready).catch((e: unknown) => { const err = asAvatar3dError(e); if (!life.signal.aborted) box.replaceChildren(h("p", { class: "muted" }, plainNote(err.kind, err.retryAfter))); });
+  const box = h("div", { class: "x-pic", style: { display: "block", position: "relative", height: "480px" } });
+  void Promise.resolve().then(() => api.mountViewer(life, box, url).ready).catch((e: unknown) => { const err = asAvatar3dError(e); if (life.signal.aborted) return; box.style.display = ""; box.replaceChildren(h("p", { class: "muted" }, plainNote(err.kind, err.retryAfter))); });
   return box;
 }, { height: "480px" });
 
