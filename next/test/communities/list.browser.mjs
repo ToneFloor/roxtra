@@ -27,6 +27,14 @@ await run("list", { "groups.bulkLeave": true }, async (b, check, step) => {
     await open(); await above(604, 603);
   });
 
+  await step("pending requests look like Roblox's rows", async () => {
+    await b.set({ "groups.pendingRequests": true });
+    const p = await b.page("/communities", listPage, { ...all, "https://groups.roblox.com/v1/user/groups/pending": { data: [{ id: 640, name: "Waiting Room" }] }, "https://thumbnails.roblox.com/*": { data: [{ targetId: 640, state: "Completed", imageUrl: "https://tr.rbxcdn.com/640.png" }] } });
+    const row = p.locator('a.rx-gx-pend[href*="/640/"]'); await row.locator(".groups-list-item-thumbnail img").waitFor({ state: "attached" });
+    same("the name in Roblox's own style", await row.locator(".text-title-medium").innerText(), "Waiting Room"); same("its heading is 16 px", await p.locator(".rx-gx-pendh").evaluate((e) => getComputedStyle(e).fontSize), "16px");
+    await p.close(); await b.set({ "groups.pendingRequests": false });
+  });
+
   await step("a folder while the list is sorted by name", async () => { // only that community moves, the others keep Roblox's order in "Your order"
     await put(b, { [ORG]: { v: 1, top: ["fa"], folders: [{ id: "fa", name: "Friends", ids: [], open: true }] }, [`rx.groups.list@${ME}`]: { v: 1, pins: [], sort: "name", ownedFirst: false, compact: false } });
     await open();
