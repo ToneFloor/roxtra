@@ -75,8 +75,6 @@ export default {
   "notify.friendEvents": { title: "When to notify me", short: "Choose game starts only or include friends coming online.", choices: {both: "Game or online"} },
   "notify.trades": { title: "Trade alerts", short: "Notify you about incoming trades and when someone completes or declines your offer." },
   "notify.messages": { title: "Inbox alerts", short: "Show a notification when a new Roblox message arrives." },
-  "messages.view": { title: "ROXTRA inbox view", short: "Browse Inbox, Sent, News and Archive in a simplified layout on Messages." },
-  "messages.actions": { title: "Manage messages from the inbox", short: "Mark messages read or unread, archive them or move them back to the inbox.", does: "Changes your inbox" },
   "notify.items": { title: "Item price and stock alerts", short: "Add Watch this item to receive price drop, resale and back-in-stock notifications." },
   "notify.newReleases": { title: "New items from creators", short: "Get a notification when a creator you follow on Activity releases a new item." },
   "notify.quiet": { title: "Mute alerts on a schedule", short: "Silence pop-ups during local hours. Friend activity still appears in your log." },

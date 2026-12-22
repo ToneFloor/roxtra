@@ -96,7 +96,6 @@ const things = [[101, "Zeta Hat", 100], [102, "alpha Cap", 50], [104, "Beta Red"
 const inventoryRoutes = { "https://inventory.roblox.com/v1/users/*/can-view-inventory": { canView: true }, "https://inventory.roblox.com/v1/users/*/assets/collectibles*": { data: [{ userAssetId: 9001, assetId: 1, name: "Item 1", serialNumber: 42, recentAveragePrice: 1000, assetStock: 5000, isOnHold: false }], nextPageCursor: null },
   "https://inventory.roblox.com/v2/users/*/inventory/*": { data: things.map(([assetId, assetName]) => ({ userAssetId: 5000 + assetId, assetId, assetName, created: at(-90), updated: at(-60) })), nextPageCursor: null },
   "https://catalog.roblox.com/v1/catalog/items/details": (q) => ({ json: { data: JSON.parse(q.postData()).items.map(({ id }) => ({ id, itemType: "Asset", name: "x", price: things.find((x) => x[0] === id)?.[2] ?? 0, itemRestrictions: [], lowestResalePrice: 0 })) } }) };
-const msg = (id, subject, isRead) => ({ id, subject, body: `Body of ${subject}`, isRead, isSystemMessage: false, sender: { id: 20 + id, name: `user${id}`, displayName: `User ${id}` }, recipient: { id: ME, name: "me", displayName: "Me" }, created: `2026-12-0${id}T10:00:00Z` });
 const chat = `<div id="chat-container" style="position:fixed;right:0;bottom:0;width:360px"><div class="min-height-[48px]" style="display:flex;height:48px;background:#333"><div><span class="text-title-medium">Chat</span><span class="foundation-web-badge">25</span></div><button>x</button></div></div>`;
 const day = (back) => { const d = new Date(Date.now() - back * DAY); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 /** Stored before the pages open: half a year of play, for the calendar on your own profile. */
@@ -131,6 +130,5 @@ export const pages = [
   page("avatar", "/my/avatar", avatarPage().replace(/([{;])width:600px/g, "$1width:min(600px,100%)").replace(".right-wrapper{", ".right-wrapper{min-width:0;"), avatarWorld().routes(), {
     known: [/avatar editor ApiError: No answer/, /^Roblox says it already: .*(Accessories|Clothing|Cap)"/] }), // the full editor asks from its own frame, which nothing answers here: so Roblox's editor stands, with all our tools. The list of what you wear names items and kinds
   page("account", "/my/account", ACCOUNT, {}),
-  page("messages", "/my/messages", `<body><main><div id="content"><h1>Messages</h1><div id="own">Roblox's own messages</div></div></main>${chat}</body>`, { "https://privatemessages.roblox.com/v1/messages?*": { collection: [msg(1, "Hello there", false), msg(2, "Trade offer", true)], totalPages: 1 }, "https://privatemessages.roblox.com/v1/announcements": { collection: [] },
-    "https://apis.roblox.com/platform-chat-api/v1/get-conversation-metadata": { global_unread_message_count: 25 } }),
+  page("messages", "/my/messages", `<body><main><div id="content"><h1>Messages</h1><div id="own">Roblox's own messages</div></div></main>${chat}</body>`, { "https://apis.roblox.com/platform-chat-api/v1/get-conversation-metadata": { global_unread_message_count: 25 } }),
 ];
