@@ -7,7 +7,7 @@ import { say } from "./launch";
 import { TILE } from "./logic";
 import { complete, gameOf, hold, tileBtn, tilePart } from "./overlay.shared";
 
-export const feature: Feature = { on: { all: ["discover.tileButtons", "discover.tilePlaylist"] }, pages: ["home", "charts", "communities", "profile", "inventory"], when: { hover: TILE } };
+export const feature: Feature = { on: { all: ["discover.tileButtons", "discover.tilePlaylist"] }, pages: ["home", "charts", "communities", "profile", "inventory", "game"], when: { hover: TILE } };
 export const start: Start = (ctx) => {
   const el = tileBtn("playlist", "Add to playlist", iPlus, async (_, card) => {
     const g = await complete(ctx, gameOf(card));
