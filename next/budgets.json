@@ -5,5 +5,5 @@
  "early": 2048,
  "worker": 61440,
  "part": 65536,
- "old": { "home": 139073, "game": 189612, "item": 152502, "bundle": 146018, "catalog": 145872, "profile": 136799, "friends": 146563, "inventory": 51640, "communities": 85628, "avatar": 60440, "account": 73234, "messages": 45579, "charts": 127312, "trades": 118513, "transactions": 86229, "pass": 72947, "privateServer": 45579, "search": 45054, "banned": 63105, "other": 45054 }
+ "old": { "home": 139073, "game": 189612, "item": 152502, "bundle": 146018, "catalog": 145872, "profile": 136799, "friends": 146563, "inventory": 51640, "communities": 85628, "avatar": 60440, "account": 73234, "messages": 45579, "charts": 127312, "trades": 118513, "transactions": 86229, "pass": 72947, "privateServer": 45579, "search": 45054, "banned": 63105, "tradeWith": 45054, "plus": 45054, "other": 45054 }
 }

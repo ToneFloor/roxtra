@@ -7,7 +7,7 @@ import { judge, nameCopies, readOffer, sameTrades, type Both, type Judged, type 
 import { openedTrade } from "./page.shared";
 import { isAbort, isKnown, price, robux, sidesOf, signed, values, who } from "./store.shared";
 
-export const feature: Feature = { on: "trades.confirm", pages: ["trades", "other"], when: { near: ".trade-request-window-offer,[data-collectibleiteminstanceid],#content a[href*='/catalog/']" } };
+export const feature: Feature = { on: "trades.confirm", pages: ["trades", "tradeWith"], when: { near: ".trade-request-window-offer,[data-collectibleiteminstanceid],#content a[href*='/catalog/']" } };
 
 const DIALOG = ":is(.modal-window,.foundation-web-dialog-content,[role=dialog],[role=alertdialog])", PRESS = "button,[role=button],a", WORDS = /^(make offer|send( offer| trade| request| trade request)?|accept( trade)?)$/i;
 const said = (el: Element) => (el.textContent ?? "").replace(/\s+/g, " ").trim();
@@ -16,8 +16,7 @@ const CSS = `.box{box-sizing:border-box;min-height:132px;margin:12px 0;padding:1
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:8px}.two b{display:block}`;
 
 export const start: Start = async (ctx) => {
-  const making = /^\/users\/\d+\/trade(\/|$)/i.test(ctx.page.path);
-  if (ctx.page.name === "other" && !making) return;
+  const making = ctx.page.name === "tradeWith";
   let asked: { at: number; offers: Both<Offer>; known: ReturnType<typeof sameTrades>[0] | null } | null = null;
   ctx.on(document, "click", (e) => {
     const b = (e.target as Element | null)?.closest?.(PRESS);
