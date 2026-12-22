@@ -59,7 +59,7 @@ export function show(page: Ctx, me: number): void {
     const ran = await leaveAll(life, me, who, { gap: LEAVE_GAP,
       onResult: (r, n, all) => { const m = marks.get(r.item.id), s = r.outcome.state; if (m) { m.textContent = s === "done" ? "Left" : s === "unknown" ? "May have worked" : "Not left"; m.className = s === "done" ? "small good" : "small bad"; } bar.set({ value: n / all }); say.textContent = `Leaving ${full(n)} of ${full(all)}…`; },
       onWait: (s) => { say.textContent = `Roblox is limiting requests. Going on in ${Math.ceil(s)} s…`; } });
-    const text = ran ? afterRun("Left", who.length, tally(who, ran), (c) => c.name) : "Something else is still running in this tab. Nothing was left.";
+    const text = ran ? afterRun("Left", who.length, tally(who, ran), (c) => c.name) : "Another list of changes is still running. Nothing was left.";
     if (gone.signal.aborted) { toast({ text, ms: 0 }); return; } // the window is gone, what was done must still be said
     say.textContent = text;
     void swap(foot, button({ label: "Reload the page", onPress: () => location.reload() }).el);

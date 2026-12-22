@@ -22,6 +22,8 @@ export function gameOf(json: unknown): Ps["game"] {
   const game = obj(obj(json)?.["game"]);
   return { id: id(game?.["id"]), name: text(game?.["name"]).trim(), rootPlaceId: id(obj(game?.["rootPlace"])?.["id"]) };
 }
+/** Roblox's flag can be missing. One that still renews is not over: its date can be a moment behind. */
+export const isExpired = (sub: Obj | null): boolean => sub?.["expired"] === true || (sub?.["active"] === false && Date.parse(text(sub["expirationDate"])) < Date.now());
 /** null: a part is missing, so nothing may be shown or changed from it. */
 export function normalizePs(json: unknown): Ps | null {
   const o = obj(json), game = obj(o?.["game"]), root = obj(game?.["rootPlace"]), sub = obj(o?.["subscription"]), perm = obj(o?.["permissions"]);
@@ -32,7 +34,7 @@ export function normalizePs(json: unknown): Ps | null {
   return {
     id: id(o["id"]), name: text(o["name"]), active: o["active"] === true, link: text(o["link"]), joinCode: text(o["joinCode"]),
     game: gameOf(o),
-    sub: { active: sub["active"] === true, expired: sub["expired"] === true, expirationDate: text(sub["expirationDate"]), price: Number.isFinite(price) && price > 0 ? price : 0,
+    sub: { active: sub["active"] === true, expired: isExpired(sub), expirationDate: text(sub["expirationDate"]), price: Number.isFinite(price) && price > 0 ? price : 0,
       canRenew: sub["canRenew"] === true, insufficient: sub["hasInsufficientFunds"] === true, priceChanged: sub["hasPriceChanged"] === true },
     friendsAllowed: perm["friendsAllowed"] === true, users,
   };

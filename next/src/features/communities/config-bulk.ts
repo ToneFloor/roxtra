@@ -49,7 +49,7 @@ export function bulkBar(c: Tools, me: Me, roles: readonly Role[], data: Data): B
     data.draw(); say.textContent = `0 of ${full(list.length)}…`;
     const ran = await changeMembers(life, { gid: c.gid, me: me.userId, here: onScreen }, action, list, { gap: BULK_GAP, onResult: (_, n, all) => { say.textContent = `${full(n)} of ${full(all)}…`; }, onWait: (s) => { say.textContent = `Roblox is limiting requests. Going on in ${Math.ceil(s)} s…`; } });
     run = null;
-    if (!ran) { say.textContent = "Another run is still going in this tab."; data.draw(); return; }
+    if (!ran) { say.textContent = "Another list of changes is still running. Nothing was sent."; data.draw(); return; }
     const t = tally(list, ran);
     for (const m of [...t.done, ...t.unknown]) data.picked.delete(m.userId); // one that may have worked is only sent again if the user picks it again
     const text = say.textContent = afterRun(action.kind === "role" ? "Changed" : "Exiled", list.length, t, (m) => `@${m.username}`);

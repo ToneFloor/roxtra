@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fakeChrome, fakePage, load } from "../kit.mjs";
 fakeChrome(); fakePage("https://www.roblox.com/users/7/inventory");
-const { normalizeMine, switchAll, summary, settingsReady, serverIn, priceOf } = await load(null, { code: `export * from "./features/servers/private/bulk"; export { normalizeMine } from "./features/servers/private/lists"; export { settingsReady } from "./core/settings/store"; export { serverIn } from "./features/servers/launch/info"; export { priceOf } from "./features/servers/private/plusPrice.feature";` });
+const { normalizePs, normalizeVipDetails, normalizeMine, switchAll, summary, settingsReady, serverIn, priceOf } = await load(null, { code: `export * from "./features/servers/private/bulk"; export { normalizeMine } from "./features/servers/private/lists"; export { normalizePs } from "./features/servers/private/parse"; export { normalizeVipDetails } from "./features/servers/private/details"; export { settingsReady } from "./core/settings/store"; export { serverIn } from "./features/servers/launch/info"; export { priceOf } from "./features/servers/private/plusPrice.feature";` });
 await settingsReady();
 
 const full = (id, sub = {}, active = false) => ({ id, name: `S${id}`, active, link: "", game: { id: 1, name: "G", rootPlace: { id: 2 } }, permissions: { friendsAllowed: false, users: [] }, subscription: { active: false, expired: false, price: 100, ...sub } });
@@ -29,6 +29,27 @@ test("on: only the switch is sent, and only for servers that need no renewal", a
   const sent = roblox({ 1: full(1), 2: full(2, { expired: true }), 3: full(3, { hasPriceChanged: true }), 4: full(4, {}, true), 6: full(99) });
   assert.deepEqual(await run([1, 2, 3, 4, 5, 6].map(row), true), [[1, "done"], [2, "skipped"], [3, "skipped"], [4, "skipped"], [5, "skipped"], [6, "skipped"]]);
   assert.deepEqual(sent, [["PATCH", "/v1/vip-servers/1", '{"active":true}']]);
+});
+test("on: a price that is not the one the confirm showed is left alone, also when the confirm said free or unknown", async () => {
+  const says = {}, sent = roblox({ 1: full(1, { price: 250 }), 2: full(2, { price: 250 }), 3: full(3, { price: 250 }), 4: full(4, { price: 0 }), 5: full(5) });
+  const list = [row(1), { ...row(2), price: 0 }, { ...row(3), price: null }, { ...row(4), price: null }, row(5)];
+  assert.deepEqual(await run(list, true, (s, r) => { says[s.id] = r.text; }), [[1, "skipped"], [2, "skipped"], [3, "skipped"], [4, "done"], [5, "done"]]);
+  assert.equal(says[1], "Its price changed: look at it first");
+  assert.deepEqual(sent.map((s) => s[1]), ["/v1/vip-servers/4", "/v1/vip-servers/5"]);
+});
+test("on: no answer for a paid server ends the run, for a free one it goes on", async () => {
+  for (const [price, ends] of [[100, [[1, "unknown"]]], [0, [[1, "unknown"], [2, "done"]]]]) {
+    const sent = roblox({ 1: full(1, { price }), 2: full(2, { price }) }, (id) => id === 1 ? "lost" : [200, {}]);
+    assert.deepEqual(await run([1, 2].map((id) => ({ ...row(id), price })), true), ends);
+    assert.equal(sent.length, ends.length);
+  }
+});
+test("expired by its date, without the flag: not switched on, and both readers agree; one that still renews is not expired", async () => {
+  const past = { expired: undefined, expirationDate: "2020-01-01T00:00:00Z" }, sent = roblox({ 1: full(1, past), 2: full(2, { ...past, active: true }), 3: full(3, { expirationDate: "2999-01-01T00:00:00Z" }) });
+  const both = (raw) => [normalizePs(raw).sub.expired, normalizeVipDetails(raw).expired];
+  assert.deepEqual([both(full(1, past)), both(full(2, { ...past, active: true })), both(full(3, { expirationDate: "2999-01-01T00:00:00Z" }))], [[true, true], [false, false], [false, false]]);
+  assert.deepEqual(await run([1, 2, 3].map(row), true), [[1, "skipped"], [2, "done"], [3, "done"]]);
+  assert.equal(sent.length, 2);
 });
 test("off: a refusal and a lost answer are not told as done, and Stop holds the next one back", async () => {
   const stop = new AbortController(), sent = roblox({}, (id) => id === 1 ? "lost" : id === 2 ? [400, {}] : [200, {}]);

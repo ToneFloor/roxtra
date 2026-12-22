@@ -22,6 +22,11 @@ test("one DELETE for each chosen badge, in order", async () => {
   assert.deepEqual(sent(), LIST.map((b) => `https://badges.roblox.com/v1/user/badges/${b.id}`));
   assert.equal(summary(all, 4), "Removed 4 of 4.");
 });
+test("two tabs, the same badges: only one of them removes", async () => {
+  const other = await load("features/profile/badges/badgesWindow.ts"), first = go();
+  assert.equal(await other.removeBadges(new AbortController(), 10, LIST, () => {}), null);
+  assert.equal((await first).length, 4); assert.equal(sent().length, 4);
+});
 test("no answer: the run ends there and says which one", async () => {
   at[2] = "lost";
   const all = await go();

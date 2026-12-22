@@ -127,7 +127,7 @@ try {
     const mine = [[31, "Mine", true, 0], [32, "Also mine", false, 100], [33, "Old one", false, 50], [35, "Last", true, null]].map(([privateServerId, name, active, priceInRobux]) => ({ privateServerId, name, universeName: "Tower Climb", ownerId: ME, active, priceInRobux })), sent = [];
     const s = roblox({
       "https://games.roblox.com/v1/private-servers/my-private-servers*": { data: [...mine, { privateServerId: 34, name: "Theirs", ownerId: 99, active: true }], nextPageCursor: null },
-      "https://games.roblox.com/v1/vip-servers/*": (q) => { const id = Number(q.url().split("/").pop()); if (q.method() !== "GET") { sent.push([id, q.postData()]); return { json: {} }; } return { json: { id, name: "x", active: false, game: { id: 1, name: "g", rootPlace: { id: 2 } }, permissions: {}, subscription: { expired: id === 33, price: 50 } } }; },
+      "https://games.roblox.com/v1/vip-servers/*": (q) => { const id = Number(q.url().split("/").pop()); if (q.method() !== "GET") { sent.push([id, q.postData()]); return { json: {} }; } return { json: { id, name: "x", active: false, game: { id: 1, name: "g", rootPlace: { id: 2 } }, permissions: {}, subscription: { expired: id === 33, price: id === 32 ? 100 : 50 } } }; },
     });
     const p = await b.page(`/users/${ME}/inventory#!/hats`, html("<h1>My Inventory</h1><p>Roblox's list</p>"), s.routes), open = p.locator("#rx-ps-bulk button"), browse = p.locator("#rx-inv-open button");
     await browse.waitFor(); await p.waitForTimeout(700);
