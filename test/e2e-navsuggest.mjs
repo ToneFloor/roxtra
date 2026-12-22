@@ -93,16 +93,18 @@ try {
   page.on("pageerror", (e) => errs.push(e.message));
   page.on("requestfailed", (r) => { if (r.url().includes("searchQuery=slow")) calls.omniAborted++; });
   const scripts = new Set(); page.on("request", (r) => { if (r.url().startsWith("chrome-extension://")) scripts.add(r.url().split("/").pop()); });
+  /** Its own file, or a pack of the page that carries it. */
+  const loaded = (name) => [...scripts].some((f) => f === `${name.replace("/", "-")}.js` || f.startsWith("pack-") && fs.readFileSync(path.join(EXT, "f", f), "utf8").includes(`"${name}":`));
   const step = steps(check, () => page), box = page.locator("#navbar-search-input");
   await page.goto("https://www.roblox.com/upgrades/robux", { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(800);
-  check("lazy: the suggestions module is not loaded before the search box is used", scripts.size > 0 && !scripts.has("discover-chat-suggest.js") && !scripts.has("communities-banned-search.js"), [...scripts].join(","));
+  check("lazy: the suggestions module is not loaded before the search box is used", scripts.size > 0 && !loaded("discover-chat/suggest") && !loaded("communities/banned-search"), [...scripts].join(","));
 
   await step("typing", async () => {
     await box.click(); // first use
     await box.pressSequentially("nod", { delay: 40 });
     await opts.first().waitFor({ timeout: 8000 });
-    check("loaded on the first focus", scripts.has("discover-chat-suggest.js"), [...scripts].join(","));
+    check("loaded on the first focus", loaded("discover-chat/suggest"), [...scripts].join(","));
     const first = (await until("a friend", async () => { const f = await opts.first().evaluate((a) => ({ href: a.getAttribute("href"), t: a.querySelector(".t")?.textContent, s: a.querySelector(".tx > .muted")?.textContent })); return f.href?.includes("/users/11/") && f; }, 8000).catch(() => null)) ?? {};
     check("typing 'nod' shows the friend nodwick first", first.href === "https://www.roblox.com/users/11/profile" && /Noda/.test(first.t) && /@nodwick · Friend/.test(first.s), JSON.stringify(first));
     await soon(pic(FRIEND));
@@ -210,7 +212,7 @@ try {
     scripts.clear();
     await page.locator("#navbar-search-input").click(); await page.locator("#navbar-search-input").pressSequentially("nod", { delay: 30 });
     await page.waitForTimeout(900);
-    check("setting off: no module, no panel", !scripts.has("discover-chat-suggest.js") && (await list.count()) === 0);
+    check("setting off: no module, no panel", !loaded("discover-chat/suggest") && (await list.count()) === 0);
     await setSettings({ "search.navSuggest": true });
   });
   await step("People search: banned", async () => {
@@ -222,7 +224,7 @@ try {
       const g = document.querySelector(".player-search-results-grid"), c = document.getElementById("rx-sb-card");
       return c && { first: g.firstElementChild === c, chip: c.querySelector(".rx-sb-chip")?.textContent, name: c.querySelector(".player-search-profile-link")?.textContent, href: c.querySelector(".player-search-profile-link")?.getAttribute("href"), at: c.querySelector("p")?.textContent, cls: c.className };
     });
-    check("People search: its own code came with this page", scripts.has("communities-banned-search.js"), [...scripts].join(","));
+    check("People search: its own code came with this page", loaded("communities/banned-search"), [...scripts].join(","));
     check("People search: banned exact match is the first card, Roblox's markup", sb?.first && sb.cls.includes("player-search-card") && sb.name === "Banned Guy" && sb.at === "@BannedGuy" && sb.chip === "Banned" && sb.href.endsWith("/banned-users/66/profile"), JSON.stringify(sb));
     await page.waitForFunction(() => document.querySelector("#rx-sb-card img")?.src.includes("banned"), null, { timeout: 8000 }).catch(() => {});
     check("People search: real picture rebuilt", await page.$eval("#rx-sb-card img", (i) => i.src.includes("banned")).catch(() => false));
