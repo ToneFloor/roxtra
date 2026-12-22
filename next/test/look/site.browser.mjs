@@ -1,17 +1,19 @@
 // Your own pictures, font and scrollbar, plain avatar pictures, names on pasted links, layout fixes, Plus ads, the 2016 page:
-// node next/build.mjs --test && RX_OUT=dist-next-test node next/test/look/site.browser.mjs [folder for pictures]
+// node next/build.mjs --test && RX_OUT=dist-next-test node next/test/look/site.browser.mjs (pictures: SHOTS, or test/shots)
 // Breaks if: a choice comes after the first paint or stays after it is switched off, a picture is asked from another server, one of these fights
 // a neighbour (accent, AMOLED, retro, a worn pack, streamer mode), or Roblox's own requests or links are damaged.
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { openBrowser } from "../browser.mjs";
 import { load } from "../kit.mjs";
 import { checks, closeWelcome, no, sitePage, store, style, until } from "./page.mjs";
 
-const T = await load("features/look/pack/pack.shared.ts"), b = await openBrowser(), out = process.argv[2];
+const T = await load("features/look/pack/pack.shared.ts"), b = await openBrowser(), out = process.env.SHOTS ?? path.resolve("test/shots");
+fs.mkdirSync(out, { recursive: true });
 b.ctx.setDefaultTimeout(8000);
 /** With a drawn picture in place of the empty answers of the mocked file server. */
 const shot = async (p, name) => {
-  if (!out) return;
   await p.route("https://tr.rbxcdn.com/*", (r) => r.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path fill="#4a8" d="M0 0h8v8H0z"/><circle cx="4" cy="4" r="2.4" fill="#fd8"/></svg>' }));
   await p.evaluate(() => Promise.all([...document.querySelectorAll(".rx-rich img")].map((i) => { i.src += "?drawn"; return i.decode().catch(() => {}); })));
   await p.screenshot({ path: `${out}/${name}.png` });

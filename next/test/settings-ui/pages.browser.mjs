@@ -2,6 +2,7 @@
 // Breaks if: the settings page jumps while it fills, a reload loses the tab, Back does not go back, a file can switch on something risky or
 // apply its CSS, reset can't be undone, the activity page loses a change or shows another account's, or the popup saves nothing.
 import assert from "node:assert/strict";
+import { load } from "../kit.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -26,7 +27,7 @@ async function open(page) {
 try {
   // ── settings ──
   let p = await open("options.html"); await p.locator("#shell.all").waitFor();
-  assert.equal(await p.locator(".row").count(), 329, "every setting is there");
+  assert.equal(await p.locator(".row").count(), (await load("core/settings/registry.ts")).SETTINGS.length, "every setting is there");
   assert.ok(await p.evaluate(() => performance.getEntriesByType("layout-shift").reduce((n, e) => n + e.value, 0)) < 0.02);
   await p.locator("#nav-g-Games").click(); const hash = await p.evaluate(() => location.hash);
   await p.reload(); await p.locator("#shell.ready").waitFor(); assert.equal(await p.evaluate(() => location.hash), hash); assert.equal(await p.locator("#nav-g-Games").getAttribute("aria-current"), "page");
