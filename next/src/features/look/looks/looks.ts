@@ -51,8 +51,8 @@ const TOP = `
 @media (min-width:1141px){${NAV}{width:100%!important;height:54px!important;border-bottom:1px solid ${LINE}}${NAV} :is(div,nav){width:100%!important;height:auto}${NAV}>div{overflow:hidden;height:54px!important}${NAV}>div>div>div{padding:0 16px!important}
 ${NAV} nav>ul{flex-direction:row;align-items:center;gap:2px;height:54px;overflow:auto hidden;scrollbar-width:none}${NAV} nav>ul>li{flex:none}${NAV} nav>ul>li>a{padding-right:12px;position:relative;white-space:nowrap}${NAV} nav>ul>li:first-child,${NAV} nav>ul>li>a[class=flex]{display:none}
 ${B} .no-gutter-ads.logged-in{--left-nav-reserved-width:0px!important}${B} .container-main{margin-left:0!important;padding-top:54px}}`;
-/** Not wide enough for icons and names: the names stay. Our own links have no icon to lose. */
-const NAMES = `@media (min-width:1141px) and (max-width:1500px){${NAV} nav>ul>li:not([data-rx-custom])>a>span:first-of-type:not(:only-of-type){display:none}${NAV} nav>ul>li>a{padding:0 8px}}`;
+/** Not wide enough for icons and names: the names stay. */
+const NAMES = `@media (min-width:1141px) and (max-width:1500px){${NAV} nav>ul>li>a>span:first-of-type:not(:only-of-type){display:none}${NAV} nav>ul>li>a{padding:0 8px}}`;
 
 const TABS = (at: string, tab: string, on: string) => `${at}{background:none!important;border-bottom:1px solid ${LINE}}${at} ${tab}{background:none!important;box-shadow:none!important;border-bottom:3px solid transparent}${at} ${on}{border-color:${EMPH}}`;
 /** Without Roblox's clearing boxes: a grid would give each of them a cell. */

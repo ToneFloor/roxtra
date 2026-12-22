@@ -25,7 +25,7 @@ await checks(() => b.close(), {
   },
   async "the pill switches it off for a person, not for a script; Alt+Shift+S brings the same preset back"() {
     await b.set({ "streamer.preset": "recording" });
-    const p = await page(); await pill(p).waitFor();
+    const p = await page(); await pill(p).waitFor(); assert.notEqual(await style(pill(p), "background-color"), "rgb(192, 57, 43)", "the kit's red");
     await pill(p).evaluate((e) => { e.click(); e.dispatchEvent(new PointerEvent("click", { bubbles: true })); }); await p.waitForTimeout(300);
     assert.equal(await preset(), "recording", "a script can't");
     await p.evaluate(() => dispatchEvent(new KeyboardEvent("keydown", { code: "KeyS", altKey: true, shiftKey: true }))); await p.waitForTimeout(200);

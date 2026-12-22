@@ -39,9 +39,10 @@ try {
   const sits = async (what, where) => { for (let i = 0; i < 60 && await seat() !== where; i++) await c.waitForTimeout(50); await c.waitForTimeout(600); check(what, await seat() === where, await seat()); };
   const mid = async (at) => { const r = await at.boundingBox(); return r.y + r.height / 2; }, OFF = { "discover.chartTools": false, "discover.playlists": false, "discover.hide": false }, ON = Object.fromEntries(Object.keys(OFF).map((k) => [k, true]));
   await sits("beside Sort and Filter", "our row");
+  check("our row stands in Roblox's row of filters", await c.evaluate(() => document.querySelector("[data-rx-tools]").parentElement.matches(".filter-items-container")));
   check("on one line with Sort", Math.abs(await mid(c.getByRole("button", { name: /^Sort/ })) - await mid(c.locator("#rx-roul-banner button"))) < 1);
   await b.set(OFF); await sits("our row off: among Roblox's filters", "Roblox's row");
-  await b.set({ "discover.simple": true }); await sits("those hidden too: still there", "its own row");
+  await b.set({ "discover.simple": true }); await sits("those hidden too: still there", "Roblox's row");
   await b.set({ ...ON, "discover.simple": false }); await sits("back in our row", "our row");
   let go; slow = new Promise((ok) => { go = ok; });
   await c.locator("#rx-roul-banner button").click(); await c.waitForSelector("#rx-roul-spin:not(:disabled)");
@@ -55,7 +56,7 @@ try {
   await c.keyboard.press("Escape"); await c.waitForTimeout(500); await c.locator("#rx-roul-banner button").click(); await c.waitForSelector("#rx-roul-spin:not(:disabled)");
   check("opened again: nothing is asked twice", sorts.length === 2);
   await c.keyboard.press("Escape"); await b.set({ "discover.simple": true }); await c.waitForTimeout(400);
-  check("Simple Charts hides the header, the roulette stays", await c.locator(".games-list-header").isHidden() && await c.locator("#rx-roul-banner button").isVisible());
+  check("Simple Charts hides the title and Roblox's filters, the roulette stays", await c.locator(".games-list-header").isHidden() && await c.getByRole("button", { name: "Computer" }).isHidden() && await c.locator("#rx-roul-banner button").isVisible());
   await b.set({ "discover.roulette": false, "discover.simple": false }); await c.waitForTimeout(600);
   check("off: both gone without a reload", await c.locator("#rx-roul-banner").count() === 0 && await c.locator(".games-list-header").isVisible());
   await c.close();

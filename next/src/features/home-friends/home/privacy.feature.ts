@@ -11,7 +11,7 @@ export const feature: Feature = { on: "home.privacy", pages: ["home"], when: { n
 export const start: Start = async (ctx) => {
   const me = await whoIs(ctx);
   if (!me) return;
-  const host = h("section", { "data-rx": "privacy", "aria-label": "Quick privacy" }), root = mount(host, { signal: ctx.signal, closed: true, css: ".line{display:flex;flex-wrap:wrap;gap:8px;padding:0 4px}" });
+  const host = h("section", { "data-rx": "privacy", "aria-label": "Quick privacy" }), root = mount(host, { signal: ctx.signal, closed: true, css: ".line{display:flex;flex-wrap:wrap;gap:8px;margin-left:-12px}" });
   root.box.append(h("div", { class: "line" }, privacyButtons(ctx, me)));
   homeBox(ctx, host);
 };

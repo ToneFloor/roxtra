@@ -31,7 +31,7 @@ try {
     assert.deepEqual(await card(102).locator(".rx-fc-tags>span").allInnerTexts(), ["Family", "Duo", "+1"]);
     assert.match(await card(106).locator(".rx-fc-seen").innerText(), /^Seen 3 h ago$/);
     await bar.getByRole("button", { name: "Select friends" }).waitFor(); // comes when the page is quiet
-    assert.deepEqual(await bar.getByRole("button").evaluateAll((l) => l.filter((e) => e.offsetWidth).map((e) => e.textContent)), ["Filter", "Sort: Pinned first", "Select friends"], "no row of filters, no All of ours");
+    assert.deepEqual(await bar.getByRole("button").evaluateAll((l) => l.filter((e) => e.offsetWidth).map((e) => e.textContent)), ["Filter", "Pinned first", "Select friends"], "no row of filters, no All of ours");
     assert.deepEqual(await offered(), ["Pinned 2", "Best friends 1", "Trusted", "Online", "In game", "Banned 1", "Family 1", "Duo 2", "Trade 1"], "Online has no number yet, never 0");
     assert.equal(log.some((l) => l.startsWith("status")), false, "nobody's status is asked before a filter needs it");
   });

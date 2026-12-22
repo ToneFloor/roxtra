@@ -7,8 +7,8 @@ import { toggleStreamer } from "./toggle";
 
 export const feature: Feature = { on: "streamer.preset", pages: "*", when: "idle" };
 
-const CSS = `#rx-streamer-pill{display:flex;align-items:center;gap:8px;height:32px;padding:0 14px;border:0;border-radius:var(--rx-pill);background:#c0392b;color:#fff;font-size:12px;font-weight:700;cursor:pointer}
-#rx-streamer-pill:hover{background:#a93226}#rx-streamer-pill:focus-visible{outline:2px solid #fff;outline-offset:-4px}#rx-streamer-pill::before{content:"";width:8px;height:8px;border-radius:50%;background:#fff}`;
+const CSS = `#rx-streamer-pill{display:flex;align-items:center;gap:8px;height:32px;padding:0 14px;border:0;border-radius:var(--rx-pill);background:var(--rx-neg);color:var(--rx-on-neg);font-size:12px;font-weight:700;cursor:pointer}
+#rx-streamer-pill:hover{background:color-mix(in srgb,var(--rx-on-neg) 14%,var(--rx-neg))}#rx-streamer-pill:focus-visible{outline:2px solid var(--rx-focus);outline-offset:2px}#rx-streamer-pill::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}`;
 
 export const start: Start = (ctx) => {
   use(CSS);

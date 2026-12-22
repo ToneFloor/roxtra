@@ -5,7 +5,7 @@ import { h, type Ctx, type Feature, type Start } from "../../../core";
 import { thumb, type ThumbKind } from "../../../core/lookups";
 import { ApiError, read } from "../../../core/net";
 import { enter, exit, icon, mask, mount, real } from "../../../ui";
-import { iPerson } from "../../../ui/icons";
+import { iPerson, iSearch } from "../../../ui/icons";
 import { bannedPicture } from "../../profile/public";
 import { must } from "../net";
 import { findAccount } from "./exact";
@@ -60,7 +60,7 @@ function attach(ctx: Ctx, input: HTMLInputElement, session: string): () => void 
     void (s.banned ? bannedPicture(ctx, s.id) : thumb({ signal }, kind, s.thumb.id, size)).then((src) => { if (src) { pictures.set(key, src); put(src); } }, () => {});
   }
   function row(s: Sug): HTMLAnchorElement {
-    const pic = h("span", { class: `pic${s.kind === "user" ? " who" : ""}`, "aria-hidden": "true" }, s.banned ? icon(iPerson, 32) : [...s.title][0]?.toUpperCase()); // Roblox has no picture of a banned account
+    const pic = h("span", { class: `pic${s.kind === "user" ? " who" : ""}`, "aria-hidden": "true" }, s.kind === "power" ? icon(iSearch) : s.banned ? icon(iPerson, 32) : [...s.title][0]?.toUpperCase()); // Roblox has no picture of a banned account
     const el = h("a", { href: s.kind === "power" ? null : new URL(s.href, "https://www.roblox.com").href, role: "option", tabindex: -1, "aria-selected": "false" }, pic,
       h("span", { class: "tx" }, h("span", { class: "t" }, h("span", null, s.title), s.banned ? h("span", { class: "tag bad" }, "Banned") : null, s.badge ? h("span", { class: "tag" }, s.badge) : null), s.sub ? h("div", { class: "muted small" }, s.sub) : null));
     el.addEventListener("mousedown", (e) => e.preventDefault()); // the box keeps the focus until the click opens the page

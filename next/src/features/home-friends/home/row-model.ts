@@ -57,7 +57,7 @@ export const homeWidth = (v: unknown): string | null => ({ wide: "1600px", wider
 export function playingText(n: number): string {
   if (!(n >= 0) || !Number.isFinite(n)) return "";
   const [size, unit] = n >= 1e6 ? [1e6, "M"] : n >= 1e3 ? [1e3, "K"] : [1, ""];
-  return `${unit ? (n / Number(size)).toFixed(n >= 10 * Number(size) ? 0 : 1).replace(/\.0$/, "") : Math.trunc(n)}${unit} playing`;
+  return `${unit ? (n / Number(size)).toFixed(n >= 10 * Number(size) ? 0 : 1).replace(/\.0$/, "") : Math.trunc(n)}${unit}`;
 }
 /** The game id in a tile's link. */
 export function universeFromHref(href: string | null | undefined): number | null { try { return href ? num(new URL(href, "https://www.roblox.com").searchParams.get("universeId")) || null : null; } catch { return null; } }

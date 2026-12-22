@@ -18,6 +18,6 @@ function door<T>(late: string): Door<T> {
 export type Lists = { add(anchor: HTMLElement, game: Game): void; block(): void; playlists(): void; hidden(anchor: HTMLElement): void };
 export const lists = door<Lists>("Your lists did not load. Try again.");
 /** charts/tools.feature.ts, on [data-rx-tools] */
-export type Tools = { sort(anchor: HTMLElement): void; filter(anchor: HTMLElement): void };
+export type Tools = { filter(anchor: HTMLElement): void };
 export const tools = door<Tools>("The tools did not load. Try again.");
 export const LISTS = "data-rx-lists", TOOLS = "data-rx-tools";

@@ -23,13 +23,13 @@ type Sort = (typeof SORTS)[number][0];
 const NEEDS_STATS: readonly SortKey[] = ["ratio", "likes", "playing"];
 
 export function show(page: Ctx, gid: number, from: Element): void {
-  const gone = new AbortController(), count = h("p", { class: "muted", role: "status" }, "Loading experiences…");
+  const gone = new AbortController(), count = h("p", { class: "muted", role: "status" }, "Loading games…");
   const box = h("div", null, count, skeleton("box", { count: 4, height: 64 }));
   const win = openDialog({ title: "Hidden games", size: "l", from, body: box, css: CSS, onClose: () => gone.abort() });
   page.undo(win.close);
   let seen = 0;
-  allGames(gone, gid, (n) => { seen = Math.max(seen, n); count.textContent = `Loading experiences… ${full(seen)}`; }).then((r) => {
-    void swap(box, r.all.length ? view(gone, win.body, r) : emptyState({ title: "No experiences", text: "This community has no games." }));
+  allGames(gone, gid, (n) => { seen = Math.max(seen, n); count.textContent = `Loading games… ${full(seen)}`; }).then((r) => {
+    void swap(box, r.all.length ? view(gone, win.body, r) : emptyState({ title: "No games", text: "This community has no games." }));
   }).catch((e: unknown) => { if (!isAbort(e)) void swap(box, emptyState({ title: "Could not load the list", text: sorry(e, "this community's games") })); });
 }
 

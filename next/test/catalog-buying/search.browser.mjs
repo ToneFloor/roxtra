@@ -16,8 +16,10 @@ await run("search", {}, async (b, check) => {
   await p.getByText("saved 0", { exact: true }).waitFor(); check("your searches, not another account's", !(await titles()).includes("their secret"));
   await p.keyboard.press("Escape"); await input.waitFor({ state: "detached" });
 
-  slow["adop"] = 900; slow["adopt me"] = 50; await p.locator("#rx-ps-btn").click(); await input.waitFor(); await p.keyboard.type("#adop", { delay: 30 }); await still(450); await p.keyboard.type("t me", { delay: 30 });
+  const top = () => input.evaluate((e) => e.getBoundingClientRect().y);
+  slow["adop"] = 900; slow["adopt me"] = 50; await p.locator("#rx-ps-btn").click(); await input.waitFor(); await still(500); const y = await top(); await p.keyboard.type("#adop", { delay: 30 }); await still(450); await p.keyboard.type("t me", { delay: 30 });
   await until("three rows", async () => (await titles()).filter((t) => t.startsWith("Final")).length === 3); await still(1200);
+  check("the window keeps its place while the results come", Math.abs(await top() - y) < 1, [y, await top()]);
   check("the last text wins", (await titles()).every((t) => t.startsWith("Final")), await titles()); check("one request per text", omni.join() === "adop,adopt me", omni);
   const first = await rows.first().elementHandle(); await p.keyboard.press("ArrowDown"); check("arrows move, rows stay", await first.evaluate((e) => e.isConnected) && await rows.nth(1).getAttribute("aria-selected") === "true");
   await p.keyboard.press("ArrowUp"); await p.keyboard.press("ArrowUp"); check("up from the first goes to the last", await rows.last().getAttribute("aria-selected") === "true"); await p.keyboard.press("Escape");
