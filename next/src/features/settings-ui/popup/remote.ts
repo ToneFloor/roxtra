@@ -5,7 +5,7 @@ import { confirm } from "../../../ui/window.shared";
 import { mcpCall, type McpLogEntry, type McpStatus } from "../../mcp/public";
 
 const PERM: chrome.permissions.Permissions = { permissions: ["nativeMessaging"] }, LOG = "mcp.log";
-const OFF = "Nothing is shared until you connect.";
+const OFF = "Nothing is shared until you connect. Connecting restarts ROXTRA once, and that locks your saved accounts.";
 const ON = "Connected. Any chat with ROXTRA enabled can use your connected ROXTRA session: saved accounts, communities, roles, API keys and Roblox requests. Every call runs right away and shows in the activity list below.";
 const DONE = "Disconnected. Waiting actions were denied, the shared report is deleted and the helper permission is removed.";
 

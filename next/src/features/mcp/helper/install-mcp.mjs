@@ -66,7 +66,7 @@ export function install(args, { platform = process.platform, home = homedir(), e
   return `Installed for extension ${id}.
 In the browser: ROXTRA's toolbar popup, Remote control, Connect MCP.
 A chat on this computer starts:     ${run}
-A chat on another computer starts:  ssh -T USER@THIS-SERVER ${run}
+A chat on another computer starts:  ssh -T USER@THIS-SERVER ${run.includes("'") ? quote(run) : run}
 In Claude Code, for example:        claude mcp add --scope user roxtra -- <one of these lines>
 ${found ? "" : NO_BROWSER}`;
 }

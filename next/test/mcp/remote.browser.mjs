@@ -64,7 +64,7 @@ try {
 
   let p;
   await step("connect", [], async () => {
-    p = await popup(); await says(p, "Nothing is shared until you connect.");
+    p = await popup(); await says(p, "Nothing is shared until you connect. Connecting restarts ROXTRA once, and that locks your saved accounts.");
     await toggle(p); await says(p, /^Connected\./);
     assert.equal(await get("mcp.connected"), true); assert.match(await p.locator("#mcp-btn").textContent(), /Disconnect/);
   });
