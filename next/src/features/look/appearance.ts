@@ -2,10 +2,10 @@
 import type { SettingId, SettingValue } from "../../core";
 import { CORNERS, FONTS } from "./shapes";
 import { onColor } from "./color";
+import { cleanImageUrl } from "./pack/css";
 
 type Get = <K extends SettingId>(id: K) => SettingValue<K>;
 const B = "body.rbx-body";
-
 
 const BUTTONS = ".btn-primary-md,.btn-secondary-md,.btn-control-md,.btn-cta-md,.btn-growth-md";
 // Guess: the phone and app banner names come from other extensions' lists, not from a live page. A wrong one hides nothing.
@@ -18,6 +18,9 @@ const PLUS = `#left-navigation-container nav>ul>li>a[href$="/plus"],#left-naviga
 
 // Adapted from RoValra (GPL-3.0) @4c2206d, https://github.com/NotValra/RoValra: hidePlayInBrowser.scss, hide_ignore_all_requests.scss,
 // hideFriendRequestCount.scss, hideMessageCount.scss, removeDownloadButton.js, hideAddFriendsButton.js. Modified for ROXTRA.
+// lessPlus.js (the Plus adverts on pages). Roblox only shows them signed in, so these names are guesses here. A wrong one hides nothing. A box that
+// also holds something to press or the private server price (plus.psTooltip puts its mark there) stays.
+const PLUS_ADS = `.subscribe-upsell-container.subscribe-upsell-banner,:is(.buy-robux-content div div div.flex:has(a[href="/plus"]),#game-instances .padding-bottom-large:has(.icon-regular-roblox-plus)):not(:has(button,.create-server-banner-text,.private-server-price))`;
 const COUNT = ":is(.foundation-web-badge,.foundation-web-status-indicator,.notification,.nav-item-badge)", MENU = ":is(.left-nav nav,#left-navigation-container)";
 /** The link itself, or (older menus) its row. */
 const count = (href: string, old: string) => `${MENU} :is(a[href*="${href}"],li:has(a[href*="${href}"])) ${COUNT},${old} ${COUNT}`;
@@ -26,6 +29,7 @@ const GONE: readonly (readonly [SettingId, string])[] = [
   ["ui.hideChat", "#chat-container,.chat-container"],
   ["ui.hideSidebarPromo", PROMO],
   ["bar.hidePlus", PLUS],
+  ["hide.plusAds", PLUS_ADS],
   ["hide.playInBrowser", "#game-details-play-button-container .play-on-web-button-container"],
   ["hide.ignoreAll", ".request-tab-header .ignore-button"],
   ["hide.friendCount", count("/users/friends", "#nav-friends")],
@@ -41,6 +45,9 @@ ${B} #header :is(.rbx-navbar>li>a,.rbx-navbar .font-header-2,.rbx-navbar-right a
   ["retro.flat", `${B} :is(${BUTTONS},.btn-primary-lg,.btn-secondary-lg,.foundation-web-button){box-shadow:none!important;background-image:none!important;border:1px solid rgba(0,0,0,.35)!important;text-shadow:none!important}`],
   ["retro.compact", `${B} #left-navigation-container nav>ul{gap:0!important}${B} #left-navigation-container nav>ul>li>a{padding-top:3px!important;padding-bottom:3px!important;min-height:0!important}
 ${B} .container-header{margin-bottom:4px!important}${B} :is(.game-carousel,.game-grid){gap:6px!important}${B} #header .rbx-navbar>li>a{padding-left:8px!important;padding-right:8px!important}`],
+  // Light mode only: there was no dark one in 2016. Colours through Roblox's own names and weak rules, so corners and a worn pack win.
+  ["retro.page2016", `${B}:where(.light-theme){--color-surface-0:#e3e3e3;--color-surface-300:#fff;--color-content-muted:#5d6275}
+${B}:where(.light-theme) :where(.section-content:not(.remove-panel),.game-home-page-container>div){background-color:var(--color-surface-300);border-radius:var(--rx-radius,0);box-shadow:0 1px 4px rgba(25,25,25,.3)}`],
 ];
 
 // "Lighter visuals". Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by ROXTRA's GPL grant.
@@ -64,6 +71,43 @@ ${TILES}{transition:translate ${time(2)}}${TILES}:hover{translate:0 -2px}
 :where(.modal-backdrop,.tab-content>.tab-pane.active,[role=tabpanel]){animation:rx-m-fade ${time(2)}}
 ${PRESS}{transition:scale ${time(1)},background-color ${time(1)}}${PRESS}:active:not(:disabled){scale:.97}}`;
 
+// Scrollbar, tab icon, font and pictures: ideas and choices derived from RoValra (GPL-3.0) @4c2206d, https://github.com/NotValra/RoValra:
+// customScrollbar.js, customFont.js, customRobloxBanner.js. The code is ROXTRA's own.
+const within = (v: number, low: number, high: number) => Math.min(high, Math.max(low, Math.round(v) || 0));
+
+/** Chrome ignores ::-webkit-scrollbar where the standard properties are set, so those go back to auto first. Firefox has only those. */
+function scrollbar(get: Get): string {
+  const mode = get("theme.scrollbar"), thumb = get("theme.scrollbarThumb"), track = get("theme.scrollbarTrack"), w = within(get("theme.scrollbarWidth"), 1, 24);
+  if (mode === "theme") return "html{scrollbar-color:#7d808c transparent}"; // reads on dark and on light; a worn pack with its own colours is the theme then
+  if (mode === "hidden") return "*:not([class*=friends-carousel-list-container]){scrollbar-width:none!important}"; // with home.friendsWheel that row moves by its bar only
+  if (mode !== "custom" || ![thumb, track].every((c) => /^#[0-9a-f]{6}$/i.test(c))) return "";
+  return `@supports selector(::-webkit-scrollbar){*{scrollbar-width:auto!important;scrollbar-color:auto!important}::-webkit-scrollbar{width:${w}px;height:${w}px}::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:${track}}::-webkit-scrollbar-thumb{background:${thumb};border-radius:${within(get("theme.scrollbarRadius"), 0, 12)}px}}
+@supports not selector(::-webkit-scrollbar){*{scrollbar-color:${thumb} ${track}!important;scrollbar-width:${w < 10 ? "thin" : "auto"}!important}}`;
+}
+
+/** How much of the theme's own colour lies over the picture where there is text. 91% and stronger small text keep 4.5 to 1 on any picture (appearance.test.mjs). */
+export const VEIL = 91;
+/** The picture stands behind the page on its own layer, so it never reaches a window of ours. The text gets a plate: what the dimming lacks. */
+function backdrop(get: Get): string {
+  const url = cleanImageUrl(get("theme.background")), dim = within(get("theme.backgroundDim"), 0, 90), blur = get("perf.lighter") ? 0 : within(get("theme.backgroundBlur"), 0, 20);
+  if (!url) return "";
+  const veil = (part: number) => `color-mix(in srgb,var(--color-surface-0,#fff) ${part}%,transparent)`, plate = veil(Math.ceil(Math.max(0, 100 - (100 - VEIL) * 100 / (100 - dim))));
+  return `${B}.rbx-body{background:none!important;--color-content-muted:var(--color-content-default)}${B}.rbx-body :is(#wrap,#container-main){background-color:transparent!important}
+${B}::before{content:"";position:fixed;inset:-${2 * blur}px;z-index:-1;pointer-events:none;background:linear-gradient(${veil(dim)} 0 0),url("${url}") center/cover,var(--color-surface-0,#fff)${blur ? `;filter:blur(${blur}px)` : ""}}
+${B}.rbx-body :is(#content,.container-footer){background-color:${plate}!important}${B} #content{box-shadow:0 0 0 12px ${plate}}`;
+}
+
+/** A Google Fonts family, from its name or from a link that carries it. Only letters, digits and spaces come back, so it is safe in CSS and in an address. */
+export function googleFamily(v: string): string | null {
+  const link = /\/specimen\/([^/?#]+)|[?&]family=([^&:]+)/.exec(v), name = (link?.[1] ?? link?.[2] ?? v).replace(/\+|%20/g, " ").trim();
+  return /^[a-z0-9][a-z0-9 ]{0,63}$/i.test(name) ? name : null;
+}
+/** A sheet of its own: the rules beside an @import wait until Google has answered. */
+export function fontCss(get: Get): string {
+  const family = get("theme.font") === "google" && googleFamily(get("theme.googleFont"));
+  return family ? `@import url("https://fonts.googleapis.com/css?family=${family.replaceAll(" ", "+")}:400,600,700&display=swap");` : ""; // this address, not css2, allows a weight the font lacks
+}
+
 /** Order matters: later rules win, the user's own CSS is last. */
 export function lookCss(get: Get): string {
   const css: string[] = [];
@@ -80,15 +124,19 @@ ${B} :is(.btn-primary-md,.btn-cta-md,.btn-growth-md){background-color:${a}!impor
     css.push(`${B}{--rx-radius:${r}}${B} :is(${BUTTONS},.game-card-thumb-container,.thumbnail-2d-container,.card,.rbx-tab,.modal-content,input,textarea){border-radius:${r}!important}`);
     if (shape === "square") css.push(`${B} :is(.input-field,.form-control,select,.dropdown-menu,.popover,.navbar-search,.section-content,.game-card-thumb,[class*=radius-]){border-radius:0!important}`);
   }
-  const font = FONTS[get("theme.font")];
-  if (font) css.push(`${B}{--rx-font:${font}}${B},${B} *:not(i):not([class*=icon]){font-family:${font}!important}`);
+  const family = get("theme.font") === "google" && googleFamily(get("theme.googleFont")), font = family ? `"${family}","Builder Sans",sans-serif` : FONTS[get("theme.font")];
+  if (font) css.push(`${B}.rbx-body{--rx-font:${font}}${B}.rbx-body,${B}.rbx-body *:not(i):not([class*=icon]){font-family:${font}!important}`); // twice the class: your choice beats a worn pack
   const w = get("layout.width");
   if (w !== 100 && w >= 80 && w <= 140) css.push(`${B} .content,${B} .container-main>.content{max-width:${Math.round(10.4 * w)}px!important}`);
   if (get("perf.reduceMotion")) css.push(CALM); else if (get("ui.smoothMotion")) css.push(SMOOTH);
   if (get("perf.lighter")) css.push(LIGHTER);
   for (const [id, rules] of RETRO) if (get(id)) css.push(rules);
+  const logo = cleanImageUrl(get("theme.logo"));
+  if (logo) css.push(`${B}.rbx-body :is(#header.rbx-header,.rbx-header) :is(.icon-logo,.icon-logo-r){background:url("${logo}") center/contain no-repeat!important}`);
+  css.push(...[backdrop(get), scrollbar(get)].filter(Boolean));
   for (const [id, list] of GONE) if (get(id)) css.push(`:is(${list}){display:none!important}`);
   if (get("hide.playInBrowser")) css.push("#game-details-play-button-container .stacked-play-buttons-container{flex:1 1 auto}");
   return css.join("\n");
 }
-export const LOOK_IDS = ["theme.amoled", "theme.accentOn", "theme.accent", "theme.roundness", "theme.font", "layout.width", "perf.reduceMotion", "ui.smoothMotion", "perf.lighter", "adv.customCss", ...RETRO.map((x) => x[0]), ...GONE.map((x) => x[0])] as const;
+export const LOOK_IDS = ["theme.amoled", "theme.accentOn", "theme.accent", "theme.roundness", "theme.font", "theme.googleFont", "theme.logo", "theme.background", "theme.backgroundDim", "theme.backgroundBlur",
+  "theme.scrollbar", "theme.scrollbarWidth", "theme.scrollbarRadius", "theme.scrollbarThumb", "theme.scrollbarTrack", "layout.width", "perf.reduceMotion", "ui.smoothMotion", "perf.lighter", "adv.customCss", ...RETRO.map((x) => x[0]), ...GONE.map((x) => x[0])] as const;

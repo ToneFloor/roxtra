@@ -34,6 +34,9 @@ export type Row = Pick<Control, "draw" | "calm" | "drop"> & {
   focus(): void;
 };
 
+/** What an empty text box shows. These two hold many lines, the others one name or one address. */
+const HINT: Readonly<Record<string, string>> = { "adv.customCss": "/* your css */", "home.greetingMine": "One per line, e.g. {time}, {name}! Ready to play?" };
+
 function control(o: Opt, env: RowEnv): Control {
   const label = o.title, idle = { calm: () => true, drop: () => {} };
   const save = (v: Value) => { void env.set(o.id, v); };
@@ -66,7 +69,7 @@ function control(o: Opt, env: RowEnv): Control {
     return { el: c.el, draw: (v) => { if (next === null) c.set({ value: String(v) }); }, able: (on) => { c.el.inert = !on; }, calm: () => next === null, drop: () => { clearTimeout(t); next = null; } };
   }
   let t = 0, draft: string | null = null, saving: string | null = null, now = "";
-  const f = textField({ label, hideLabel: true, rows: 5, maxLength: 100_000, placeholder: o.id === "adv.customCss" ? "/* your css */" : "One per line, e.g. {time}, {name}! Ready to play?",
+  const f = textField({ label, hideLabel: true, rows: HINT[o.id] ? 5 : 2, maxLength: 100_000, placeholder: HINT[o.id] ?? "",
     onInput: (v) => { draft = v; f.set({ error: null }); again.el.hidden = true; clearTimeout(t); t = window.setTimeout(flush, 500); } });
   const again = button({ label: "Try again", kind: "quiet", size: "s", onPress: () => void flush() });
   again.el.hidden = true;

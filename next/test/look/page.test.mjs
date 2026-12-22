@@ -34,11 +34,11 @@ const row = (href, text) => page.el("li", {}, page.el("a", { href, class: "link"
 
 test("defaults: ads hidden, long lists drawn late; both switches work live", async () => {
   await boot(["page"]);
-  assert.match(css("roxtra-page"), /\.ads-container.*display:none!important.*content-visibility:auto/s);
+  assert.match(css("roxtra-page"), /\.ads-container.*display:none!important.*content-visibility:auto.*#navbar-stream/s);
   assert.ok(!/\.section[\s,{:)]/.test(css("roxtra-page")), "never the plain .section");
   await set({ "roxtra.settings": { "ui.hideAds": false } }); await page.calm();
   assert.ok(!css("roxtra-page").includes("ads-container"));
-  await set({ "roxtra.settings": { "ui.hideAds": false, "perf.skipOffscreen": false } }); await page.calm();
+  await set({ "roxtra.settings": { "ui.hideAds": false, "perf.skipOffscreen": false, "ui.siteFixes": false } }); await page.calm();
   assert.equal(css("roxtra-page"), "");
 });
 
