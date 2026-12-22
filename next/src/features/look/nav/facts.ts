@@ -30,3 +30,14 @@ export function ageLabel(raw: unknown): string | null {
   const b = (raw as { ageBracket?: unknown } | null)?.ageBracket;
   return b === 0 ? "13+" : b === 1 ? "<13" : null;
 }
+
+/** How many friend requests or messages wait. Throws when Roblox did not say: that is not "none". */
+export function waiting(raw: unknown): number { const n = (raw as { count?: unknown } | null)?.count; if (typeof n !== "number" || !Number.isSafeInteger(n) || n < 0) throw new Error("No count in the answer"); return n; }
+
+// Roblox's body classes for its age looks. Kids is in its public stylesheet (2026-12-21); the other three are RoValra's, not seen there
+const LOOK: Readonly<Record<string, string>> = { normal: "age-roblox-theme", kids: "age-kids-theme", select: "age-select-theme", startmode: "age-startmode-theme" };
+export const AGE_CLASSES: readonly string[] = Object.values(LOOK);
+export const ageClass = (theme: string): string => Object.hasOwn(LOOK, theme) ? LOOK[theme]! : "";
+/** The label beside the logo: your words, else the name of the look you chose, else "" for Roblox's own. */
+export const ageBadge = (mode: string, words: string, theme: string): string =>
+  (mode === "text" ? words.replace(/\s+/g, " ").trim().slice(0, 30) : "") || (theme === "kids" ? "Kids" : theme === "select" || theme === "startmode" ? "Select" : "");

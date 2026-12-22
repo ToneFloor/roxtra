@@ -22,7 +22,7 @@ test("own choice names belong to real choices", () => {
   for (const s of SETTINGS) for (const v of Object.keys(TEXT[s.id].choices ?? {})) assert.ok(s.choices?.some((c) => c.value === v), `${s.id}: ${v}`);
 });
 test("what the page shows keeps the registry's facts", () => {
-  assert.equal(data.settings.length, 312);
+  assert.equal(data.settings.length, ids.length);
   assert.deepEqual(data.settings.map((o) => [o.id, o.default, o.risk, o.safety, o.parent]), data.settings.map((o) => by.get(o.id)).map((s) => [s.id, s.default, s.risk, s.safety, s.parent]));
   assert.deepEqual(data.settings.map((o) => o.choices?.map((c) => c.value)), data.settings.map((o) => by.get(o.id)).map((s) => s.choices?.map((c) => c.value)));
 });
@@ -38,5 +38,5 @@ test("every setting sits in exactly one tab, and the addresses other pages link 
 test("inside Roblox: no account action and no custom CSS", () => {
   const offered = SETTINGS.filter((s) => !M.fullPageOnly(s));
   assert.ok(!offered.some((s) => s.risk === "acts-on-account" || s.id === "adv.customCss"));
-  assert.equal(SETTINGS.length - offered.length, 34);
+  assert.equal(SETTINGS.length - offered.length, SETTINGS.filter((s) => s.risk === "acts-on-account").length + 1);
 });

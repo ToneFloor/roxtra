@@ -4,7 +4,13 @@ import type { Text } from "./index";
 export default {
   // Accounts
   "accounts.enabled": { title: "Account switcher", short: "Open ROXTRA from Switch Accounts. Anyone using your unlocked browser can access saved logins.", does: "Can switch logins" },
+  "account.firstAccount": { title: "First account", short: "See in Account info if Roblox counts this as the first account you made." },
+  "account.trustedCreator": { title: "Trusted Creator Program", short: "See in Account info if Roblox counts you in its Trusted Creator Program." },
+  "account.themeSwitcher": { title: "Theme switch in Account info", short: "Choose the light or dark theme saved on your account. It asks you first.", does: "Changes your Roblox theme" },
   // Privacy
+  "presence.offline": { title: "Appear offline", short: "Stop this browser from telling Roblox you are online. In a game you still show as playing. For good: Quick privacy, Who sees me online.", does: "Changes your online status" },
+  "presence.studio": { title: "Appear as In Studio", short: "Show you as In Studio while a Roblox page is on your screen. Turns Appear offline off.", does: "Changes your online status" },
+  "ui.loginNotice": { title: "Reminder on the login page", short: "A short line above the login form: check the address before you type your password." },
   "streamer.preset": { title: "Streamer mode", short: "Streaming masks all categories below. Recording masks your balance, name, friends and chat. Custom lets you choose.", choices: {streaming: "Streaming", recording: "Recording gameplay", custom: "Custom"} },
   "streamer.p.robux": { title: "Hide your Robux balance", short: "Conceal your balance in the top bar and purchase menus." },
   "streamer.p.ownName": { title: "Hide your name and avatar", short: "Mask your username, display name and picture in Roblox navigation." },

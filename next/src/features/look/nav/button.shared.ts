@@ -1,0 +1,54 @@
+// One of ROXTRA's buttons in the top bar, left of your name. Always in the same order, whichever loads first; the Layout editor can order and hide
+// them (layout/live.ts). Other areas get this through public.ts.
+import { h, type Ctx } from "../../../core";
+import { enter, exit, iconButton, mask, mount } from "../../../ui";
+import type { Part } from "../streamer/parts";
+import { ICONS, OWN } from "../layout/live";
+
+const ORDER = ["friends", "messages", "funds", "privacy", "beta"] as const;
+export type TopBarOptions = {
+  readonly id: typeof ORDER[number]; readonly label: string; readonly icon: string;
+  /** A link, or what to open under the button (openPopover(at, ...)). While it is on its way the button waits. */
+  readonly href?: string; readonly open?: (at: HTMLElement) => unknown;
+  /** Fetch the code that `open` needs: called when the button is pointed at. */
+  readonly load?: () => unknown;
+};
+export type TopBarButton = {
+  /** A number on the button's corner, or beside the icon (`wide`). null: none. `said` is read out after the label: "3 waiting". It is masked as `part`. */
+  value(text: string | null, part: Part, said?: string, wide?: boolean): void;
+  /** Take it away before the feature stops. */
+  remove(): void;
+};
+// 32 px in Roblox's 40 px bar. A phone's bar has no room left. --rx-bar-*: the blue bar's own colours (appearance.ts)
+const css = (order: number) => `:host{order:${order};margin:4px 1px!important;padding:0!important}@media (max-width:767px){:host{display:none!important}}
+.one{position:relative;display:flex;align-items:center;height:32px;color:var(--rx-bar-ink,var(--rx-text))}.one>.k-btn{width:32px;height:32px;min-width:0;padding:0;color:inherit}.one>.k-btn:hover{color:inherit}
+.n{position:absolute;top:0;right:0;min-width:16px;box-sizing:border-box;padding:0 4px;border-radius:var(--rx-pill);background:var(--rx-bar-ink,var(--rx-text-strong));color:var(--rx-bar-paper,var(--rx-surface-1));font:700 10px/16px var(--rx-font);text-align:center;pointer-events:none}
+.n.wide{position:static;padding:0 6px 0 0;background:none;color:inherit;font:600 14px/20px var(--rx-font)}
+.panel{display:grid;gap:12px;width:320px;max-width:calc(100vw - 40px);box-sizing:border-box;padding:10px}.panel h3{margin:0}.stack{display:grid;justify-items:start;gap:4px}
+.row{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 12px;padding:10px 0;border-top:1px solid var(--rx-line)}`;
+
+/** Inside what you open, `.panel` (320 px, for an h3 and a body), `.stack` and `.row` are ready to use. */
+export function topBarButton(ctx: Pick<Ctx, "signal" | "on" | "place">, { id, label, icon, href, open, load }: TopBarOptions): TopBarButton {
+  const host = h("li", { class: OWN, "data-rx-key": `bar:${id}`, "data-rx-name": label }), root = mount(host, { signal: ctx.signal, closed: true, css: css(ORDER.indexOf(id) - ORDER.length) });
+  const press = async () => {
+    b.set({ busy: true });
+    try { await open!(b.el); b.set({ label }); } catch { if (!ctx.signal.aborted) b.set({ label: "Could not load, try again" }); } finally { b.set({ busy: false }); }
+  };
+  const b = iconButton({ label, icon, ...(href ? { href } : { onPress: () => void press() }) }), one = h("div", { class: "one" }, b.el);
+  let mark: HTMLElement | null = null;
+  root.box.append(one);
+  if (load) ctx.on(b.el, "pointerenter", () => { void Promise.resolve().then(load).catch(() => {}); }, { once: true });
+  const out = ctx.place(host, { at: ICONS, where: "first" });
+  void enter(one, { from: "fade" });
+  return {
+    value(text, part, said, wide = false) {
+      b.set({ label: text !== null && said ? `${label}, ${said}` : label });
+      if (text === null) { if (mark) void exit(mark, { to: "scale" }); mark = null; return; }
+      if (mark) { mark.textContent = text; return; }
+      mark = mask(h("span", { class: `n${wide ? " wide" : ""}`, "aria-hidden": "true" }, text), part);
+      one.append(mark);
+      void enter(mark, { from: wide ? "fade" : "scale" });
+    },
+    remove: () => void out(),
+  };
+}

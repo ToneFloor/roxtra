@@ -1,0 +1,30 @@
+// What a Roblox page should do about your status: nothing, ask you first, or go on with what you agreed to. The yes belongs to one account and one
+// choice; while it is not certain who is signed in, nothing is blocked and nothing is sent.
+import { account, login, readSettings } from "../../../core/worker";
+import type { PresenceDo, PresenceSaid } from "../messages";
+import { block, type Mode, NO, wanted, YES } from "./rule";
+
+/** `mark`: the login it was said with (a short hash), so most pages need no request. */
+type Yes = { uid: number; mode: Mode; mark: string };
+const now = async () => wanted((await readSettings()).get);
+
+export async function decide(said: PresenceSaid | null): Promise<PresenceDo> {
+  const mode = await now(), turn = login.revision(), mark = await login.mark();
+  let yes = (await chrome.storage.local.get(YES))[YES] as Yes | undefined;
+  if (mode !== "offline" || !mark || yes?.mark !== mark || yes.mode !== mode) await block(false);
+  if (!mode || !mark) return null; // off, signed out, or logins are being swapped
+  let uid = yes?.uid;
+  if (yes?.mark !== mark || said) {
+    uid = await account({ signal: AbortSignal.timeout(15_000) });
+    if (login.revision() !== turn) return null;
+    const agreed = said?.mode === mode && said.as === uid;
+    if (agreed && !said.yes) { await chrome.storage.session.set({ [NO]: `${uid} ${mode}` }); return null; }
+    yes = agreed ? { uid, mode, mark } : yes?.uid === uid ? { ...yes, mark } : undefined; // the same person with a new login, or someone else
+    if (yes) await chrome.storage.local.set({ [YES]: yes }); else await chrome.storage.local.remove(YES);
+  }
+  if (yes?.mode !== mode) return (await chrome.storage.session.get(NO))[NO] === `${uid} ${mode}` ? null : "ask";
+  if (mode === "offline") await block(true);
+  if (await now() === mode && login.revision() === turn) return mode;
+  await block(false); // switched off, or another login, while this ran
+  return null;
+}

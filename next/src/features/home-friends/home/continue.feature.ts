@@ -1,5 +1,6 @@
 // The Continue row in the order you really played, with your private games in it. Roblox's own tiles are reused and never removed.
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-1.js:195217-195384 (accurate Continue, private games)
+// The refresh after playing: adapted from RoValra (GPL-3.0) content/features/home/accurateContinue.js @4c2206d, https://github.com/NotValra/RoValra. Modified for Roxtra.
 import { h, type Feature, type Start } from "../../../core";
 import { read, whoIs } from "../../../core/net";
 import { icon, mask, pageCss } from "../../../ui";
@@ -74,13 +75,15 @@ export const start: Start = async (ctx) => {
   };
   const soon = () => { if (waiting) return; waiting = true; queueMicrotask(() => { waiting = false; if (!ctx.signal.aborted) apply(); }); };
 
-  let turn = 0;
-  const load = async () => {
+  let turn = 0, asked = 0;
+  /** `again`: ask Roblox anew. Without an answer the order stays as it is. */
+  const load = async (again = false) => {
     const my = ++turn, now = row();
     if (!now) return;
+    asked = Date.now();
     const accurate = ctx.get("home.continueAccurate"), mine = ctx.get("home.continuePrivate");
     const [visited, played] = await Promise.all([
-      accurate ? read(ctx, `https://apis.roblox.com/search-landing-page-api/v1?sessionId=${session}`, { private: true, maxAge: 300_000, retry: false, parse: parseRecentlyVisited }).catch(() => null) : null,
+      accurate ? read(ctx, `https://apis.roblox.com/search-landing-page-api/v1?sessionId=${session}`, { private: true, maxAge: again ? 0 : 300_000, retry: false, parse: parseRecentlyVisited }).catch(() => again ? recent : null) : null,
       mine ? myDays(me).then((d) => lastPlayedDays(d, dayKey(Date.now()))).catch(() => null) : null,
     ]);
     const ask = played ? privateCandidates(played, new Set([...now, ...(visited ?? [])].map((g) => g.universeId))) : [];
@@ -97,4 +100,9 @@ export const start: Start = async (ctx) => {
   // Roblox redraws the row or gives a tile another game: order it again, in the same frame
   ctx.each(`${SECTION.split(",").map((s) => `${s} ${LINK}`).join(",")}`, (a) => { if (!a.closest("[data-rx-cont]")) { soon(); return soon; } return undefined; }, { attrs: ["href"] });
   ctx.watch(["home.continueAccurate", "home.continuePrivate"], () => void load());
+  const WAIT = __RX_TEST__ ? 1_500 : 60_000; // between two refreshes
+  // Back from a game. A game in a window leaves this tab visible, so the focus counts too
+  const back = () => { if (!document.hidden && Date.now() - asked >= WAIT && ctx.get("home.continueAccurate") && ctx.get("home.continueRefresh")) void load(true); };
+  ctx.on(document, "visibilitychange", back);
+  ctx.on(window, "focus", back);
 };
