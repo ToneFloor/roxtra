@@ -39,6 +39,7 @@ export default {
   "inventory.archive": { title: "Hide items in the grid", short: "Move items out of the ROXTRA grid without deleting them from your Roblox inventory." },
   "inventory.unfavorite": { title: "Remove favorites from the grid", short: "Add an Unfavorite button to each item in the Favorites grid.", does: "Removes favorites" },
   "inventory.values": { title: "Collection values in the grid", short: "Show Rolimon’s totals and item values in the Limiteds view." },
+  "inventory.bulkBadges": { title: "Remove several badges", short: "Pick badges on your own Badges page and remove them in one go. Removed badges can’t be restored.", does: "Removes badges for good" },
   "inventory.redesign": { title: "Open the grid by default", short: "Use ROXTRA’s grid as the main Inventory and Favorites view." },
   "buy.balanceAfter": { title: "Balance after checkout", short: "See how many Robux you’ll have left before confirming a purchase." },
   "buy.plusPrice": { title: "Plus comparison at checkout", short: "Show the estimated Plus price and remaining balance alongside the normal total." },

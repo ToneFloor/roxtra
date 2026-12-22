@@ -4,7 +4,7 @@ import { read, viewer } from "../../core/net";
 import { parseFollows } from "./parse.shared";
 import { enter, pageCss, USERNAME } from "./page.shared";
 
-export const feature: Feature = { on: "profile.followsYou", pages: ["profile"], when: "dom" };
+export const feature: Feature = { on: "profile.followsYou", pages: ["profile"], when: { near: USERNAME } };
 
 export const start: Start = async (ctx) => {
   const uid = ctx.page.id, me = viewer();
