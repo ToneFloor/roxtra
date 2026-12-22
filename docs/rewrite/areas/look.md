@@ -585,3 +585,43 @@ Gaps these scripts showed, now built:
 - Pressing Customize Home again did not refresh an open editor.
 
 **For FEATURES.md at cut-over** (decision 41): section 1.5, all lines.
+
+### Your own pictures, scrollbar, pasted links (RoValra, PR #34; 2026-12-21)
+
+Built: all 18 settings. `theme.scrollbar` (+ 4), `theme.favicon`, `theme.font` = Google Font + `theme.googleFont`, `theme.logo`, `theme.background` (+ 2), `theme.noThumbBackground`, `theme.noProfileFrame`, `retro.page2016`, `ui.siteFixes`, `ui.richLinks`, `hide.plusAds`.
+
+**Where:** most of it is CSS in `appearance.ts`, loaded only while one is on. Own files: `favicon`, `fixes`, `richlinks` (+ `richlink.ts`), `thumbs.feature.ts` and `thumbs.early.ts`.
+
+**Read on Roblox's public pages, signed out (2026-12-21)**
+- Its security policy has no rule for style sheets or fonts, so Google Fonts load. Pictures may come from `data:`, rbxcdn.com and roblox.com.
+- Its scripts ask for avatar pictures with `POST thumbnails.roblox.com/v1/batch` and add `includeBackground: true` / `includeProfileFrame: true` only when they want them. So we drop those two words and touch nothing else.
+- Its text colours, for the contrast test.
+
+**Better than the reference**
+- Avatar pictures: the script is there before Roblox's first request. It is on every page, also when off, because no permission allows adding it later; off, it reads one key and ends.
+- Background: text sits on a plate that adds what the dimming lacks, so any picture keeps 4.5 to 1. The reference had no such floor.
+- Pictures come from `data:` or rbxcdn.com only (the theme packs' own check). A link on www.roblox.com would be a signed-in request to any address there.
+- The Google font has a sheet of its own: rules beside an `@import` wait for Google. It also gets the real bold.
+- Pasted links keep Roblox's own text inside, so its page code can still change them. Both the text and the address must lead to the same place. Games are looked up together, not two requests each.
+- Scrollbar "Match the theme" no longer changes the page's `color-scheme`, which turns see-through frames solid.
+
+**Overlaps, and who wins**
+
+| Neighbour | Decision |
+|---|---|
+| Theme pack: logo, page background, font, scrollbar colours | Your own choice wins; take it away and the pack's is back. Only one is ever drawn. "Match the theme" keeps the pack's scrollbar colours: they are the theme |
+| `perf.lighter` | No blur on the background picture while it is on |
+| `theme.roundness` | It also rounds the boxes of the 2016 page, which itself uses the weakest rules of all |
+| `home.friendsWheel` | Its row moves by its scrollbar only, so "Hidden" leaves that one |
+| `theme.amoled` | It paints the page boxes black; a background picture makes them see-through again. The colour behind the picture stays AMOLED's |
+| `retro.header`, `retro.flat`, `retro.compact` | `retro.page2016` only does page and boxes; no rule is shared |
+| `bar.hidePlus` | It alone hides the link in the sidebar. `hide.plusAds` only does adverts on pages |
+| Private server price (`plus.psTooltip`) | A box with the price, its text or any button is never hidden |
+| ROXTRA's own avatar pictures | Nothing to do: without the two words Roblox sends them plain. Checked on public pictures: asked with `includeBackground=true` the address ends in `-Png-Background`, without it or with `false` it is the plain one |
+| `ui.hideUpsells`, `ui.hideRobuxBonus` | Other elements: phone, app and Premium notes; the bonus picture |
+| Hover cards (`peek.*`), right-click copy | They work on the link itself, so a named link gets the same card and menu. No second card |
+| Streamer mode | Names of players and communities in a named link are masked |
+| Home sections (`home.order`) | It reads the heading that `ui.siteFixes` narrows. Nobody else styles it |
+| Equip multiple accessories | It also wraps `fetch` on /my/avatar. Each passes on what it does not know, in any order |
+
+**Not checked on the real site:** the names in `fixes.feature.ts` and `PLUS_ADS` (only shown signed in), and a picture with a profile frame: none of the 444 public pictures asked had one.
