@@ -99,6 +99,16 @@ await run("plus", { "profile.usernameColor": true }, async (b, check, part) => {
     await b.set({ "profileExtras.extras": true });
   });
 
+  await part("Roblox's own 3D avatar in the header", async () => {
+    const page = await b.page(`/users/${THEM}/profile`, page_(false).replace(`<div class="user-profile-header">`, `<div id="banner"><canvas></canvas></div><div class="user-profile-header">`), routes([])), pill = page.locator("[data-rx=explore]"), items = page.locator("[role=menuitem]");
+    const has = async () => { await press(pill); await items.first().waitFor(); const t = (await items.allInnerTexts()).join(); await page.keyboard.press("Escape"); await items.first().waitFor({ state: "detached" }); return t.includes("3D avatar"); };
+    check("Roblox shows the model: no second one in Explore", !await has());
+    await page.evaluate(() => document.querySelector("#banner canvas").remove()); await page.waitForTimeout(200); check("its picture instead: ours is back", await has());
+    await b.set({ "profile.avatarDownload": false, "profile.passes": false, "profile.hiddenGames": false, "profile.links": false }); await until(page, "3D alone", async () => await pill.innerText() === "3D avatar");
+    await page.evaluate(() => document.querySelector("#banner").append(document.createElement("canvas"))); await pill.waitFor({ state: "hidden" }); check("3D is all there is: no button beside Roblox's model", true);
+    await b.set({ "profile.avatarDownload": true, "profile.passes": true, "profile.hiddenGames": true, "profile.links": true }); await page.close();
+  });
+
   await part("some off", async () => {
     await b.set({ "profile.avatar3d": false, "profile.passes": false, "profile.hiddenGames": false, "profile.links": false, "profile.status": false, "profile.sendTrade": false });
     const log = [], page = await b.page(`/users/${THEM}/profile`, page_(false), routes(log));

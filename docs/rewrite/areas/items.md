@@ -33,7 +33,7 @@ How a fact was checked is marked: **[run]** I ran code and measured it, **[code]
 | 11 | Items in this bundle, Copy and Copy all IDs | `items.bundleIds` | on | Bundle |
 | 12 | Wear / Take off row (control is `avatar`'s `itemwear.ts`) | `items.wear` | **off** | Item |
 | 13 | Recently viewed, price changes, remove, clear (login) | `items.recent` | on | Item, Bundle, `/catalog` |
-| 14 | Market insights shell: 4 cards, 30/90/180-day table, under-RAP tag, Copy ID. The value card and chart are `trades-money`'s `itemValue.ts` | `item.insights` (child `item.rolimons` is theirs) | on | Item (Limited) |
+| 14 | Market insights shell: title and Copy ID. The row (value, demand, trend, sold per day) and what is behind More are `trades-money`'s `item/` | `item.insights` (child `item.rolimons` is theirs) | on | Item (Limited) |
 | 15 | Updated and Sales rows; exact time on Created | `item.updatedSales` | on | Item |
 | 16 | File row: main download by kind, File, Texture, Mesh, Content, Explorer | `item.assetTools` | on | Item |
 | 17 | The same main download and Explorer as icons next to the cart | `item.assetTools` | on | Item |
@@ -578,7 +578,7 @@ Every part goes on after another one fails: `part`/`step` in `old.mjs`, `part` i
 - The bundle's id list is drawn when it is opened. So Copy is checked first, then the list.
 
 `e2e-itemextras`
-- The lowest price is read in Market insights, because the calculator no longer repeats it.
+- The lowest price is read in Roblox's own price box: neither Market insights nor the calculator repeats it.
 - Real presses replace script clicks: the kit refuses script clicks on purpose.
 
 `e2e-btrextras`

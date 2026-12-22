@@ -43,11 +43,11 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Organise friends: pins, Best friends, your own categories, titles and one Filter menu
 
 ## Profiles
-- ✅ Tags on profiles: Roblox Staff, Video Star, Banned, plus your own coloured tags
+- ✅ Tags on profiles: Roblox Staff, Video Star, Banned, plus your own coloured tags (the Category button is not on your own profile)
 - ✅ Banned profiles show their public details, Currently Wearing (3D view and one row of worn items), Friends, Groups and Games, like a normal profile (each only when Roblox shares it)
 - ✅ Compact Currently Wearing on profiles (category tabs, one scrolling row with arrows, prices, total cost); Friends above Communities; Communities arrow centred on the thumbnails
-- ✅ Rolimon's value and RAP below profile counts link to the player's graph. One cached request per profile.
-- ✅ Limiteds card at the end of a profile: total Value, RAP, number of limiteds and the five most valuable items with Rolimons links. Reads nothing until it is scrolled to, public inventories only, one paginated read cached for 10 minutes.
+- ✅ Rolimon's value and RAP below profile counts link to the player's graph, only when the Limiteds card is off or has nothing to show. One cached request per profile.
+- ✅ Limiteds card at the end of a profile: total Value, RAP, number of limiteds and the five most valuable items with Rolimons links. Reads nothing until it is scrolled to, public inventories only, one paginated read cached for 10 minutes. Its tiles have the size and text of Roblox's own, and play the moving item preview.
 - ✅ US dollars next to limited values (on by default, setting "US dollars next to limited values": off, cost to buy, DevEx): on the trade card, a Limited's item page, the Limiteds card and the inventory. Fixed rates; it says that it is not a sale price
 - ✅ Friends row on profiles that have none, between Currently Wearing and Communities
 - ✅ Favorites, Store and Games of a profile as tabs, one at a time, with Roblox's link to the whole list at the right (stand-in pages only)
@@ -58,7 +58,7 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Private notes on any user; hover preview on players and communities (community card: emblem, owner, members, visits, description, shout)
 - ✅ Inventory section on profiles (accessories, clothing, heads and body, emotes, gear, places, creations; 25 per page; private inventories say so)
 - ✅ "Explore" beside the friend counts on a profile: the avatar in 3D, the avatar picture as a file (full, bust or head), passes the player sells, and experiences their profile does not list. Nothing loads until you open one (stand-in pages only)
-- ✅ Quick links in "Explore" (on by default): the player's Rolimons page, inventory page, favorites page, and Copy ID. Rolimons is left out while the value line under the counts links there already
+- ✅ Quick links in "Explore" (on by default): the player's Rolimons page, inventory page, favorites page, and Copy ID. Rolimons is left out while the value line under the counts links there already. "3D avatar" is left out while Roblox's own header shows the avatar in 3D
 - ✅ Trade button on a profile when Roblox says you can trade; it opens Roblox's own trade page (stand-in pages only)
 - ✅ Status messages: the "s:" line of a player's About text as a bubble on their profile, and in the hover card on Home. Writing your own is off by default; it shows your whole new About text before it saves (stand-in pages only)
 - ✅ Sort communities on a profile by name, or show all of them in a grid; an outline around the avatar; the @username in its classic chat colour (off by default)
@@ -138,7 +138,7 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 
 ## Items and inventory
 - ✅ Recently viewed items appear in History on item pages. The list says when one got cheaper or dearer, went off sale or came back (own switch).
-- ✅ Market insights on Limiteds (Rolimons-style value card): Rolimons Value, value vs RAP, best price vs value, demand meter, trend, Projected / Hyped / Rare / Limited U badges and an Open on Rolimons link; lowest listing with the number of resellers, RAP, 14-day trend, sales per day; a price chart with average sale price, estimated RAP and a Value line, volume bars, 30 / 90 / 180-day ranges and a hover / keyboard tooltip with exact numbers (K/M figures elsewhere, exact in tooltips); low, high and average over 30, 90 and 180 days. The card and chart are a lazy module fetched when the panel nears the screen; Rolimons is the shared 10-minute cached table (item.rolimons switches that part off)
+- ✅ Market insights on Limiteds: one row with the Rolimons Value (against RAP, with Projected / Hyped / Rare), demand, 14-day trend and sales per day. "More" opens the cheapest copy against value with the number of resellers, a Rolimons link, a price chart with average sale price, estimated RAP and a Value line, volume bars, 30 / 90 / 180-day ranges and a hover / keyboard tooltip with exact numbers, and low, high and average over 30, 90 and 180 days. The chart is loaded, and the resellers are asked for, only when More is opened; Rolimons is the shared 10-minute cached table (item.rolimons switches that part off)
 - ✅ UGC Tester: paste asset ids, item or bundle links and try them on your avatar or a grey mannequin in 3D, mix several, switch R15 / R6 and one body colour; emotes, animations and images are listed with the reason they cannot be shown. Opens from Test on avatar in an item's 3D view, the UGC Tester tab of the ROXTRA avatar tools, or roblox.com/my/avatar#rx-ugc (=ids). Render requests and reads only: your real avatar never changes (avatar.ugcTester)
 - ✅ Price floor, and the Robux you keep after Roblox's 30% fee; details of hidden or moderated items
 - ✅ Item alerts for price drops and sales (off by default), plus new releases from up to 10 watched creators (users or groups, added on the Activity page). The Activity page keeps a log.
