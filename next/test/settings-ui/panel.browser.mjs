@@ -1,6 +1,7 @@
 // The panel in Roblox's settings page: node next/build.mjs --test && RX_OUT=dist-next-test node next/test/settings-ui/panel.browser.mjs
 // Breaks if: more than the header loads before ROXTRA is opened, a script-made click or key saves something, the panel offers an account
-// action, half-typed Roblox text is lost, Roblox replacing its menu closes the panel, or switching the setting off leaves something behind.
+// action, half-typed Roblox text is lost, Roblox replacing its menu closes the panel, switching the setting off leaves something behind, or the two sides
+// of the switch differ in where the title, the menu rows and the card are, or in how they look.
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
 import { ACCOUNT, LAYOUT, TABS } from "./account.mock.mjs";
@@ -53,6 +54,36 @@ try {
   assert.deepEqual((await stored())["peek.enabled"] ?? true, true);
   await p.getByRole("button", { name: "Undo" }).click(); await p.waitForTimeout(400);
   assert.equal((await stored())["peek.enabled"], false);
+
+  // flipping the switch changes the content only
+  await b.set({ "peek.enabled": true });
+  const flat = await b.page("/my/account", ACCOUNT);
+  await flat.locator("#roxtra").click(); await flat.locator("#roxtra-panel .row").first().waitFor();
+  const looks = async (side, menu, title, card, item, name, text) => {
+    await flat.locator(side).click(); await flat.locator(title).first().waitFor(); await flat.mouse.move(2, 700); await flat.waitForTimeout(500);
+    const at = (sel, n, ...css) => flat.locator(sel).nth(n).evaluate((e, k) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return [r.x, r.y, ...k.map((x) => (x in r ? r[x] : s[x]))]; }, css), font = ["fontSize", "lineHeight", "fontWeight", "color"];
+    return { row1: await at(menu, 0, "width", "height", ...font), row2: await at(menu, 1, "width", "height", "fontSize", "lineHeight", "fontWeight"), icon: await at(`${menu} svg`, 0, "width", "color"), title: await at(title, 0, "height", ...font),
+      card: await at(card, 0, "borderTopLeftRadius", "borderTopWidth", "borderTopColor", "borderLeftWidth", "backgroundColor"), space: await at(item, 0, "paddingTop", "paddingLeft"), name: (await at(name, 0, ...font)).slice(1), text: (await at(text, 0, ...font)).slice(1) };
+  };
+  for (const mode of ["dark", "light"]) for (const width of [2554, 1440, 1100]) {
+    await flat.evaluate((m) => { document.body.className = `rbx-body ${m}-theme`; }, mode); await flat.setViewportSize({ width, height: 800 });
+    const roblox = await looks("#roblox", ".menu-option-content", ".settings-v2-header h2", "[role=list]", "[role=listitem]", "[role=listitem] b", "[role=listitem] span");
+    const roxtra = await looks("#roxtra", "#nav .k-btn", "#root h1", "#roxtra-panel .row", "#roxtra-panel .row", "#roxtra-panel .row .lbl", "#roxtra-panel .row .short");
+    // our padding starts at the card's own edge, Roblox's one line further in
+    roblox.space = roblox.space.slice(2); roxtra.space = roxtra.space.slice(2);
+    assert.deepEqual(roxtra, roblox, `${mode}, ${width} wide`);
+  }
+  // one card: round at both ends, a line between the rows; and a card per group in a search
+  const ends = () => flat.locator("#roxtra-panel .row").evaluateAll((l) => l.filter((e) => e.checkVisibility()).map((e) => { const s = getComputedStyle(e); return [parseInt(s.borderTopLeftRadius), parseInt(s.borderBottomLeftRadius)]; }));
+  const quick = await ends(); assert.ok(quick.length > 2); assert.deepEqual([quick[0], ...quick.slice(1, -1).flat(), quick.at(-1)], [[16, 0], ...quick.slice(1, -1).flat().map(() => 0), [0, 16]]);
+  await flat.locator("#q").fill("trade"); await flat.waitForTimeout(600);
+  const cards = await ends(), groups = await flat.locator("#roxtra-panel .grp").evaluateAll((l) => l.filter((e) => e.checkVisibility()).length);
+  assert.ok(groups > 1); assert.deepEqual([cards.filter((c) => c[0]).length, cards.filter((c) => c[1]).length], [groups, groups]);
+  // 800 px of room: Roblox still has two columns there, and no button for the topics
+  await flat.locator("#q").fill(""); await flat.setViewportSize({ width: 830, height: 800 }); await flat.waitForTimeout(300);
+  assert.ok(await flat.locator("#nav").isVisible() || await flat.locator("#browse").isVisible(), "the topics can be reached");
+  await flat.close();
+  await b.set({ "peek.enabled": false });
 
   // narrow: the topics open from a button, Escape closes them
   await p.setViewportSize({ width: 600, height: 800 }); await p.locator("#browse").click();

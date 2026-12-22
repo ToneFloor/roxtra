@@ -45,7 +45,7 @@ export async function importFile(text: string, e: Pick<ManageEnv, "opts" | "inRo
 
 export function mountManage(kit: typeof Kit, e: ManageEnv): { sync(): void; about(): void } {
   const { button, collapse, confirm, disclosure, h, openDialog, real, textField, toast } = kit, { box, inRoblox } = e;
-  const block = (title: string, ...rest: Kit.Child[]) => h("section", { class: "part" }, h("h2", null, title), rest);
+  const block = (title: string, ...rest: Kit.Child[]) => h("section", { class: "part" }, h("h2", null, title), h("div", { class: "in" }, rest));
   const act = (label: string, text: string, ...right: Kit.Child[]) => h("div", { class: "action" }, h("div", null, h("b", null, label), h("p", { class: "muted" }, text)), right);
   const id = <T extends { el: HTMLElement }>(name: string, c: T): T => { c.el.id = name; return c; };
 
@@ -123,11 +123,11 @@ export function mountManage(kit: typeof Kit, e: ManageEnv): { sync(): void; abou
     if (plan) e.offer(text, last === undefined || (inRoblox && plan.undo["streamer.preset"] !== "off") ? plan : { ...plan, undo: { ...plan.undo, "streamer.last": last } }); else toast({ text });
   } }));
 
-  const about = h("section", { class: "part", id: "about" }, h("h2", null, "About"),
+  const about = h("section", { class: "part", id: "about" }, h("h2", null, "About"), h("div", { class: "in" },
     h("p", null, h("b", null, `Roxtra ${chrome.runtime.getManifest().version}`), " · Licence: GPL-3.0"),
     h("p", { class: "muted" }, "Some features are adapted from RoValra (GPL-3.0) by Valra. Roxtra's feature list was informed by studying RoGold's behaviour; no RoGold code is used."),
     h("p", { class: "muted" }, "Ideas also from BTRoblox and RoSeal (no code). Roxtra is not affiliated with RoValra."),
-    h("p", { class: "muted" }, "Private build: not for distribution"));
+    h("p", { class: "muted" }, "Private build: not for distribution")));
   const page = (name: string, label: string) => id(`${name}-link`, button({ label, href: `${name}.html` })).el;
   box.replaceChildren(
     ...(inRoblox ? [] : [block("ROXTRA pages", h("div", { class: "tools" }, page("playtime", "Playtime"), page("activity", "Activity"), page("accounts", "Accounts")))]),
