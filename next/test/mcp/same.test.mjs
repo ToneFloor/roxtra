@@ -61,6 +61,7 @@ for (const m of ["rich", "empty", "refused"]) for (const dry of [true, false]) t
     if (p.file || p.icon || p.image) continue; // staged files: the group's own tests
     const key = [op, p.action].filter(Boolean).join(" "), a = await one(was, op, p), b = await one(now, op, p), r = JSON.parse(a.r), kind = r.ok ? "ok" : r.code ?? r.threw;
     kinds[kind] = (kinds[kind] ?? 0) + 1;
+    if (op === "dev.userLookup") { a.sent.sort(); b.sent.sort(); } // it asks by id and by name side by side: either may go out first
     if (a.r === b.r && a.sent.join() === b.sent.join()) same++;
     else if (!MEANT[key] && !MEANT[`${m} ${key}`]) other.push(`${m} ${key}\n  was ${a.r?.slice(0, 260)} ${a.sent.join(" | ").slice(0, 300)}\n  now ${b.r?.slice(0, 260)} ${b.sent.join(" | ").slice(0, 300)}`);
   }
