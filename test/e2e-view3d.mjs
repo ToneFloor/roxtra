@@ -165,7 +165,11 @@ try {
   check("viewer bundle is built as a web-accessible ES module", scripts.includes("f/avatar-viewer.js") && JSON.parse(built("manifest.json")).web_accessible_resources.some((w) => w.resources.includes("f/*")));
   const carry = scripts.filter((f) => /WEBGL_lose_context|createShader/.test(built(f)));
   check("the content bundles do not contain the viewer (lazy)", carry.join() === "f/avatar-viewer.js", `WebGL code is in: ${carry.join(", ") || "no file"}`);
-  check("the item 3D UI is its own lazy module (every other file carries only the hook)", built("f/items-view.js").includes("rx-item-3d") && scripts.filter((f) => f !== "f/items-view.js").every((f) => !built(f).includes("rx-item-3d")));
+  // A pack-<page>-near script holds what waits for the screen, in one file, and is fetched when the first of it is due (next/build/packs.mjs).
+  const ui = scripts.filter((f) => built(f).includes("rx-item-3d")), extra = ui.filter((f) => f !== "f/items-view.js" && !/^f\/pack-[a-z]+-near\.js$/.test(f));
+  check("the item 3D UI is a lazy module: in no script a page starts with, only in its own and the ones fetched near the screen", ui.includes("f/items-view.js") && !extra.length, `in: ${ui.join(", ")}`);
+  const start = JSON.parse(built("manifest.json")).content_scripts.flatMap((c) => c.js);
+  check("no script with the item 3D UI is in the manifest's page start", !start.some((f) => ui.includes(f)), start.filter((f) => ui.includes(f)).join());
 
   // ═══ A. The shared viewer (item page overlay): framing, drag, zoom, touch, DPR, context loss ═══
   await part("A", async () => {
