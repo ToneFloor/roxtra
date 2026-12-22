@@ -12,7 +12,7 @@ import { checkOutfitName, replaceOutfit, saveOutfit } from "../api/outfits.share
 import { assetIdsText } from "../look/text";
 import { copyText, VIEW_CSS } from "../view.shared";
 import { advanced, ADVANCED_CSS, reporter } from "./advancedPanel.shared";
-import { redraw, redrawLine, studio } from "./page.shared";
+import { redraw, redrawLine, staged, studio } from "./page.shared";
 
 export const feature: Feature = { on: "avatar.quick", pages: ["avatar"], when: { near: ".redraw-avatar, #avatar-react-container, #horizontal-tabs" } };
 
@@ -56,6 +56,7 @@ export const start: Start = (ctx) => {
 
   // ── put the current look into an outfit you have ──
   const update = button({ label: "Update outfit", size: "s", onPress: () => { void run(async () => {
+    if (staged.dirty?.()) { closeForm(); say("Save your changes first. An outfit is updated with what you wear.", "bad"); return; }
     const me = viewer();
     if (!me) { say(LOGIN, "bad"); return; }
     update.set({ busy: true });

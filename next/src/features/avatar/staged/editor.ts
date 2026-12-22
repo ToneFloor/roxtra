@@ -5,7 +5,7 @@ import { mount } from "../../../ui";
 import { change, getRules, onWorn, viewer, wornNow, type Look, type Rules } from "../api/avatar.shared";
 import { findItems } from "../api/items.shared";
 import { reporter } from "../classic/advancedPanel.shared";
-import { assetOf, onTouched, redraw } from "../classic/page.shared";
+import { assetOf, onTouched, redraw, staged } from "../classic/page.shared";
 import { tabIcon } from "../look/recent";
 import { VIEW_CSS } from "../view.shared";
 import { makeAdjust } from "./adjust";
@@ -52,6 +52,7 @@ export async function open(ctx: Ctx): Promise<boolean> {
 
   const { el: status, say } = reporter(ctx), tool: Tool = { mode: "move", snap: false };
   const s = makeStage(look, rules, { say, saved: redraw, change: (edit) => change(ctx, me, edit, { label: "Save avatar" }) });
+  staged.dirty = () => s.dirty(); ctx.undo(() => { staged.dirty = null; });
   const host = (id: string) => { const el = h("div", { id }), root = mount(el, { signal: ctx.signal, closed: true, css: CSS }); ctx.undo(() => el.remove()); return { el, box: root.box }; };
   const view = host("rx-aved-view"), left = host("rx-aved-left"), right = host("rx-aved-right"), m = makeModel(ctx, s, tool, ctx.get("aved.gizmo"));
   if (b.height >= 160) m.el.style.height = `${Math.round(Math.min(b.height, 560))}px`;
