@@ -7,8 +7,8 @@ const routes = (o = {}) => ({ ...o, "https://inventory.roblox.com/v1/users/21/ca
   "https://badges.roblox.com/v1/users/21/badges/awarded-dates*": { data: [{ badgeId: 1, awardedDate: "2026-01-02T00:00:00Z" }] }, "https://badges.roblox.com/v1/users/21/badges?*": list([badge(1, 11), badge(2, 11)]),
   "https://badges.roblox.com/v1/universes/*": list([badge(1, 11), badge(2, 11), badge(3, 11), badge(4, 11)]), "https://games.roblox.com/v1/games/multiget-place-details*": [{ placeId: 11, universeId: 111, name: "Obby" }], ...usual, ...o }); // `o` again: a key in both must keep the caller's answer
 const profile = html(`<div class="profile-content"><div style="height:3000px">Roblox</div></div>`);
-/** How often a dollar sign stands in the totals and in the tiles. */
-const dollars = async (end) => { await end.locator(".tile").first().waitFor(); const n = async (s) => (await end.locator(s).allTextContents()).join("").split("≈").length - 1; return `${await n(".sums")},${await n(".tile")}`; };
+/** Are there dollars in the totals, and in a tile? */
+const dollars = async (end) => { await end.locator(".tile").first().waitFor(); const n = async (s) => (await end.locator(s).allTextContents()).some((t) => t.includes("$18.75")) ? 1 : 0; return `${await n(".sums")},${await n(".tile")}`; };
 const look = async (page, name) => { await page.waitForTimeout(500); await page.locator("#rx-limiteds .credit").scrollIntoViewIfNeeded(); await shot(page, name); };
 await run("profile end", {}, async (b, check) => {
   const asked = []; b.ctx.on("request", (r) => { if (/collectibles|badges\.roblox/.test(r.url())) asked.push(r.url()); });

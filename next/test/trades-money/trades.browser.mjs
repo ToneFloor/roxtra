@@ -80,7 +80,7 @@ await run("trade card", {}, async (b, check, step) => {
     check("each reason has its bullet, which carries its colour", await ck.locator("ul").evaluate((e) => getComputedStyle(e).listStyleType) === "disc");
     await risk.getByText(/still a loss/).waitFor(); check("a low price risk is not green on a losing trade", /items you get: (No|Low) Risk/.test(await risk.innerText()) && await tone(risk) === "info", await risk.innerText());
     check("the sales are read once, of the item you get", asked.length === 1 && asked[0].includes(cid(2)), asked);
-    const words = await res.locator(".res").innerText(); check("dollars beside the value, short name and trend per item", /≈ \$18\.75/.test(words) && /Item 1 I1/.test(words) && /↘ Lowering/.test(words), words);
+    const words = await res.locator(".res").innerText(); check("dollars beside the value, short name and trend per item", /Value R\$ 1,500 ≈ \$18\.75/.test(words) && /1\.5K ≈ \$18\.75/.test(words) && /Item 1 I1/.test(words) && /↘ Lowering/.test(words), words);
     check("they say that it is no sale price", /cost to buy at \$0\.0125 each\. Not a sale price/.test(await res.locator(".usd").first().getAttribute("title")));
     check("the trend is on Roblox's own card too", await page.locator(".x-cards [data-trend=Lowering]").count() === 1); await shot(page, `card-${light ? "light" : "dark"}`);
     await b.set({ "trades.level": "expert" }); await res.locator("table").waitFor(); check("the table keeps the same answers and asks nothing again", asked.length === 1 && await risk.getByText(/still a loss/).count() === 1); await shot(page, `card-table-${light ? "light" : "dark"}`);
