@@ -13,6 +13,7 @@ import { DEFS } from "../../src/features/mcp/helper/tools/ops.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "rx-ops-"));
 const keysFile = join(dir, "keys.json");
+process.umask(0o077); // a keys file that others can read is refused
 writeFileSync(keysFile, JSON.stringify({ keys: [
   { cloudAuthInfo: { id: "k1", scopes: [{ scopeType: "universe.user-restriction", targetParts: ["1"], operations: ["read"] }] }, apikeySecret: "SECRET-K1" },
 ] }));

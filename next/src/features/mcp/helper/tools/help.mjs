@@ -21,6 +21,7 @@ export function help(live) {
       `Open Cloud key tools read keys saved by roxtra_apikey_create savePath:${JSON.stringify(KEYS_FILE)} (secrets never come back). Pass apiKeyId to pick one.`,
     ],
     errorCodes: {
+      locked: "The saved accounts are locked; every browser restart locks them. Ask the user for the passphrase and call roxtra_accounts_unlock. roxtra_accounts_list shows unlocked:true or false. Never save the passphrase.",
       not_connected: "Live bridge is down: ask the user to click Connect MCP in the ROXTRA toolbar panel.",
       bad_params: "Fix the arguments.", bad_request: "Fix the arguments.", bad_url: "Only https://*.roblox.com URLs.",
       forbidden: "The signed-in account lacks permission (owner or a role permission).", challenge: "Roblox wants a verification. For 2-step on a tool with a twoStepCode argument: call again with it (the 6-digit authenticator code from the user). Otherwise the user acts on roblox.com.",

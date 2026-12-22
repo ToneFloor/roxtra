@@ -10,6 +10,7 @@ import { join } from "node:path";
 
 const dir = mkdtempSync(join(tmpdir(), "rx-create-"));
 process.env.ROXTRA_KEYS = join(dir, "keys.json");
+process.umask(0o077); // a keys file that others can read is refused
 writeFileSync(process.env.ROXTRA_KEYS, JSON.stringify({ keys: [
   { creatorType: "User", creatorId: 15, cloudAuthInfo: { id: "k1", scopes: [
     { scopeType: "asset", targetParts: ["*"], operations: ["read", "write"] }, { scopeType: "legacy-asset", targetParts: ["*"], operations: ["manage"] },
