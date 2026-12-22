@@ -70,6 +70,13 @@ test("a purchase shows at once and is remembered; a reload asks nothing", async 
   const again = make(); again.want("Asset:1", "owned"); await run(100);
   assert.deepEqual([again.get("Asset:1").owned, asks.length], [true, 1]);
 });
+test("left in the middle of asking one by one: a reload asks only for the rest", async () => {
+  let release; const asked = [], owns = (_, k) => { asked.push(k); return k === "Asset:3" ? new Promise((ok) => { release = ok; }) : Promise.resolve(true); };
+  const fresh = () => { const x = m.createFacts({ ask: async (items) => rows({ owned: undefined })(items), owns, now: () => t, after: (ms, r) => timers.push({ at: t + ms, run: r }), store: { get: () => store, set: (v) => { store = v; } } }, () => {}); x.user(10); return x; };
+  const before = fresh(); for (const i of [1, 2, 3]) before.want(`Asset:${i}`, "owned"); await run(100); assert.deepEqual(asked, ["Asset:1", "Asset:2", "Asset:3"]);
+  const after = fresh(); for (const i of [1, 2, 4]) after.want(`Asset:${i}`, "owned"); await run(100);
+  assert.deepEqual(asked.slice(3), ["Asset:4"], "1 and 2 were answered before the page was left"); release(true);
+});
 test("no `owned` in the list: one by one, 60 at most, and no endless asking", async () => {
   answer = rows({ owned: undefined });
   for (let i = 1; i <= 100; i++) f.want(`Asset:${i}`, "owned");
