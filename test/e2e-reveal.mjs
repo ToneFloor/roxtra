@@ -245,13 +245,13 @@ try {
 
   // ── only the reveal is on (every other Home feature off): it still works and leaves the row alone ──
   await part("the reveal alone", async () => {
-  await setSettings({ "home.usernames": false, "home.status": false, "home.pins": false, "home.privacy": false, "home.playtime": false, "home.continueAccurate": false, "home.continuePrivate": false, "home.develop": false, "friends.categorize": false });
+  await setSettings({ "home.usernames": false, "home.status": false, "home.pins": false, "home.privacy": false, "home.playtime": false, "home.continueAccurate": false, "home.continuePrivate": false, "friends.categorize": false });
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => document.querySelectorAll(".rx-rv-meta").length === 3, null, { timeout: 10000 });
-  const decor = await page.$$eval("[data-rx-tile],.rx-pin,.rx-home-meta,#rx-home,#rx-dev", (e) => e.map((n) => n.className || n.id));
+  const decor = await page.$$eval("[data-rx-tile],.rx-pin,.rx-home-meta,#rx-home", (e) => e.map((n) => n.className || n.id));
   check("reveal alone: names revealed, but no Home decoration (no tile classes, pin buttons, panel)", decor.length === 0 && (await tileSnap(6)).label === "QA Dn", JSON.stringify(decor.slice(0, 5)));
   });
-  await setSettings({ "home.usernames": true, "home.status": true, "home.pins": true, "home.playtime": true, "home.develop": true, "friends.categorize": true });
+  await setSettings({ "home.usernames": true, "home.status": true, "home.pins": true, "home.playtime": true, "friends.categorize": true });
   // both features ask the names service: Roblox still gets one question per person, and the @username stands there once
   await part("the reveal with the usernames", async () => {
   const m5 = usersPosts.length;

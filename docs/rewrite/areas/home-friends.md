@@ -42,8 +42,6 @@ Pages: H = `/home`, F = `/users/friends`, O = `/users/<id>/friends`, P = `/users
 | `home.greetingUsername` | off | H | Username instead of display name |
 | `home.greetingSource` | `"builtin"` | H | `builtin`, `mine`, `both`, `none` |
 | `home.greetingMine` | `""` | H | Your own messages |
-| `home.develop` | on | H | "Games you develop": a closed card under the friends row |
-| `home.quickEdit` | on | H | Edit in Studio on each of those games |
 | `home.friendsOrder` | `""` | H | Friends by status, four orders; empty = Roblox's order |
 | `home.pinnedRow` | off | H | Pinned friends in their own row above (child of pins) |
 | `home.friendsWheel` | off | H | The wheel over the friends row scrolls the page |
@@ -146,7 +144,6 @@ Per account means the key ends in `@<userId>`. Shapes stay exactly as they are.
 | games `v1/games?universeIds=` | Player counts | 50 ids |
 | search-landing-page-api `v1` | Recently visited games | Can fail; the row then stays as Roblox drew it |
 | develop `v1/universes/multiget` | Private games | 40 or fewer |
-| games `v2/users/{me}/games?accessFilter=2&limit=50` | Games you develop | Cursor exists; the old code reads one page only |
 | `roblox-studio:1+launchmode:edit+task:EditPlace+placeId:…+universeId:…` | Edit in Studio | A link to an app, not a call. Numbers only |
 | user-settings-api `settings-and-options`, `user-settings` POST | Privacy buttons | Join can't be wider than online |
 | thumbnails, avatar `v1/users/{id}/avatar` | Pictures, hover card | Shared picture service |

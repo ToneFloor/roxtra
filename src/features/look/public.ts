@@ -15,7 +15,7 @@
 //
 // THEME PACKS. `root.box.append((await themes()).themePacks({ get, signal, embedded }))` in the Appearance settings, once the user opens it.
 //
-// LAYOUT. Tag the children of a box, then `ctx.style(orderCss(plan, box))`. Our own Home boxes keep their ids (#rx-motd, #rx-home, #rx-dev).
+// LAYOUT. Tag the children of a box, then `ctx.style(orderCss(plan, box))`. Our own Home boxes keep their ids (#rx-motd, #rx-home).
 import { readKeys, report, setting, watchKeys, type Ctx } from "../../core";
 
 import { PACK_CSS_KEY } from "./pack/stored";

@@ -24,9 +24,10 @@ export const start: Start = (ctx) => {
     const width = homeWidth(ctx.get("home.width"));
     return (ctx.get("home.hideTitle") ? "#HomeContainer>.section>h1,#HomeContainer>div>h1{display:none!important}" : "") + (width ? `body.rbx-body .content{max-width:${width}!important}` : "");
   };
+  // Roblox gives the row a fixed height: our lines or a second row would lie over the next section
   const rowText = () => {
     const shape = ROWS[ctx.get("home.rows")], tall = metaHeight(ctx.get("home.usernames"), ctx.get("home.status"));
-    return (shape ? `${ROW} ${LIST}{${shape};height:auto!important;max-height:none!important}` : "") + (tall ? `${ROW} #friend-tile-button>div:not([data-rx-in]){padding-bottom:${tall}px}` : "");
+    return (shape ? `${ROW} ${LIST}{${shape};height:auto!important;max-height:none!important}` : "") + (shape || tall ? `${ROW}{height:auto}` : "") + (tall ? `${ROW} #friend-tile-button>div:not([data-rx-in]){padding-bottom:${tall}px}` : "");
   };
   const tag = () => {
     if (!wrap?.isConnected) wrap = sectionWrap(document.querySelector(FRIENDS));
@@ -37,8 +38,7 @@ export const start: Start = (ctx) => {
   };
 
   page(pageText()); row(rowText()); order(orderText());
-  // our own boxes wait in their places before their code is here: name them, so they stand where the user put them
-  ctx.each('[data-rx-slot="home-friends/develop"]', (el) => { el.id = "rx-dev"; tag(); });
+  // our own box waits in its place before its code is here: name it, so it stands where the user put it
   ctx.each('[data-rx-slot="home-friends/greeting"]', (el) => { el.id = "rx-motd"; tag(); });
   ctx.each(FRIENDS, tag);
   // a section's name can come later than the section itself
