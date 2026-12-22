@@ -657,7 +657,7 @@ Old, same way with `node test/e2e-<name>.mjs`. All 12 fit the new pages now, `no
 - `trades/opened.shared.ts`: the open trade or the one being made. Used by the warning (`confirm.feature.ts`) and the proof (`proof.feature.ts`, `proofPicture.ts`).
 - `trades/peek.ts`: the hover card. `hover.feature.ts` opens it on Roblox's rows, `insights.ts` on its own.
 - `transfer/`: limits, the two sections' reads, the send flow and its window. `page/plusPage.feature.ts` draws the Plus page.
-- `page/funds*`: the top-bar button and its panel.
+- `page/funds*`: the button in the shared top-bar group (look's `topBarButton`) and its panel.
 
 ### Next to what was there
 
