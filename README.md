@@ -190,7 +190,7 @@ cat > ~/.config/systemd/user/roxtra.service <<'EOF'
 Description=Browser with ROXTRA
 
 [Service]
-ExecStart=/usr/bin/google-chrome --headless=new --password-store=basic about:blank
+ExecStart=/usr/bin/google-chrome --headless=new --user-data-dir=%h/.config/google-chrome --password-store=basic about:blank
 Restart=always
 RestartSec=5
 
@@ -201,6 +201,9 @@ sudo loginctl enable-linger "$USER"
 systemctl --user daemon-reload
 systemctl --user enable --now roxtra
 ```
+
+Keep `--user-data-dir`: without it, Chrome starts with an empty profile when it has no screen, and ROXTRA is not in it.
+To open the browser on the borrowed screen again, run `systemctl --user stop roxtra` first.
 
 **5. Connect a chat and unlock**
 
