@@ -1,8 +1,24 @@
+// "Appear offline": one rule that stops Roblox's pages from saying "I am online". It matches that one address and nothing else, so a game launch
+// never meets it. A session rule: the browser itself forgets it on a restart and on an update of ROXTRA, so it can't be left behind.
+// Adapted from RoValra (GPL-3.0) public/Assets/Rules/StatusRules.json @4c2206d, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // What a Roblox page should do about your status: nothing, ask you first, or go on with what you agreed to. The yes belongs to one account and one
 // choice; while it is not certain who is signed in, nothing is blocked and nothing is sent.
-import { account, login, readSettings } from "../../../core/worker";
+import { account, login, readSettings, type Snapshot } from "../../../core/worker";
 import type { PresenceDo, PresenceSaid } from "../messages";
-import { block, type Mode, NO, wanted, YES } from "./rule";
+
+type Mode = "offline" | "studio";
+const YES = "roxtra.presence", NO = "rx.presence.no", RULE = 91001;
+/** Offline wins when both are on. */
+const wanted = (get: Snapshot["get"]): Mode | null => get("presence.offline") ? "offline" : get("presence.studio") ? "studio" : null;
+export const block = (on: boolean): Promise<void> => chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [RULE], addRules: on ? [{
+  id: RULE, priority: 1, action: { type: "block" }, condition: { urlFilter: "||apis.roblox.com/user-heartbeats-api/pulse", initiatorDomains: ["roblox.com"], resourceTypes: ["xmlhttprequest", "ping"] },
+} as chrome.declarativeNetRequest.Rule] : [] });
+/** After every settings save. Switched off: the rule goes now, and the next time ROXTRA asks again. */
+export async function presenceSettings(get: Snapshot["get"]): Promise<void> {
+  const mode = wanted(get);
+  if (mode !== "offline") await block(false);
+  if (!mode) { await chrome.storage.local.remove(YES); await chrome.storage.session.remove(NO); }
+}
 
 /** `mark`: the login it was said with (a short hash), so most pages need no request. */
 type Yes = { uid: number; mode: Mode; mark: string };

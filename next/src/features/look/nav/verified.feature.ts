@@ -4,8 +4,8 @@ import { h, readKeys, type Feature, type Start } from "../../../core";
 import { person } from "../../../core/lookups";
 import { whoIs } from "../../../core/net";
 
-const NAME = '#left-navigation-container nav>ul>li:first-child>a[href$="/users/profile"]>div>span>span:first-child', KEY = "rx.verified", DAY = 86_400_000;
-export const feature: Feature = { on: "ui.verifiedBadge", pages: "*", when: { near: NAME } };
+const LINK = '#left-navigation-container a[href$="/users/profile"]', NAME = '#left-navigation-container nav>ul>li:first-child>a[href$="/users/profile"]>div>span>span:first-child', KEY = "rx.verified", DAY = 86_400_000;
+export const feature: Feature = { on: "ui.verifiedBadge", pages: "*", when: { near: LINK } };
 
 type Kept = { uid: number; v: boolean; at: number };
 export const start: Start = async (ctx) => {

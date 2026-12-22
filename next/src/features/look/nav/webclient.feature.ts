@@ -5,10 +5,10 @@ import { enter, icon } from "../../../ui";
 import { iPlay } from "../../../ui/icons";
 
 const ROW = "#left-navigation-container nav>ul>li", LINK = `${ROW}>a[href*="/communities"],${ROW}>a[href*="/my/groups"]`;
-export const feature: Feature = { on: "bar.webClient", pages: "*", when: { near: LINK } };
+export const feature: Feature = { on: "bar.webClient", pages: "*", when: { near: '#left-navigation-container a[href*="/communities"]' } };
 
 export const start: Start = (ctx) => {
-  const model = ctx.hit?.parentElement;
+  const model = document.querySelector(LINK)?.parentElement;
   if (!model) return;
   // a copy of the row above it: same size, hover and focus in every theme, and in the tiny menu
   const li = model.cloneNode(true) as HTMLElement, a = li.querySelector("a")!, [pic, name, ...rest] = a.querySelectorAll<HTMLElement>(":scope>span");

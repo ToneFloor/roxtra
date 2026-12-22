@@ -1,7 +1,7 @@
 // One of ROXTRA's buttons in the top bar, left of your name. Always in the same order, whichever loads first; the Layout editor can order and hide
 // them (layout/live.ts). Other areas get this through public.ts.
 import { h, type Ctx } from "../../../core";
-import { enter, exit, iconButton, mask, mount } from "../../../ui";
+import { enter, exit, iconButton, mask, mount, pageCss } from "../../../ui";
 import type { Part } from "../streamer/parts";
 import { ICONS, OWN } from "../layout/live";
 
@@ -20,16 +20,18 @@ export type TopBarButton = {
   remove(): void;
 };
 // 32 px in Roblox's 40 px bar. A phone's bar has no room left. --rx-bar-*: the blue bar's own colours (appearance.ts)
-const css = (order: number) => `:host{order:${order};margin:4px 1px!important;padding:0!important}@media (max-width:767px){:host{display:none!important}}
+const LI = `.${OWN}[data-rx-key]`, PAGE = `${LI}{margin:4px 1px;padding:0}${ORDER.map((id, i) => `${LI}[data-rx-key="bar:${id}"]{order:${i - ORDER.length}}`).join("")}@media (max-width:767px){${LI}{display:none}}`;
+const CSS = `
 .one{position:relative;display:flex;align-items:center;height:32px;color:var(--rx-bar-ink,var(--rx-text))}.one>.k-btn{width:32px;height:32px;min-width:0;padding:0;color:inherit}.one>.k-btn:hover{color:inherit}
-.n{position:absolute;top:0;right:0;min-width:16px;box-sizing:border-box;padding:0 4px;border-radius:var(--rx-pill);background:var(--rx-bar-ink,var(--rx-text-strong));color:var(--rx-bar-paper,var(--rx-surface-1));font:700 10px/16px var(--rx-font);text-align:center;pointer-events:none}
+.n{position:absolute;top:0;right:-3px;min-width:16px;box-sizing:border-box;padding:0 4px;border-radius:var(--rx-pill);background:var(--rx-bar-ink,var(--rx-text-strong));color:var(--rx-bar-paper,var(--rx-surface-1));font:700 10px/16px var(--rx-font);text-align:center;pointer-events:none}
 .n.wide{position:static;padding:0 6px 0 0;background:none;color:inherit;font:600 14px/20px var(--rx-font)}
-.panel{display:grid;gap:12px;width:320px;max-width:calc(100vw - 40px);box-sizing:border-box;padding:10px}.panel h3{margin:0}.stack{display:grid;justify-items:start;gap:4px}
-.row{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 12px;padding:10px 0;border-top:1px solid var(--rx-line)}`;
+.panel{display:grid;gap:8px;width:300px;max-width:calc(100vw - 60px)}.panel h3{margin:0}.stack{display:grid;justify-items:start;gap:4px;margin:0 -12px}
+.row{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 12px;padding:10px 0;border-top:1px solid var(--rx-line)}:not(.row)+.row{margin-top:12px}`;
 
-/** Inside what you open, `.panel` (320 px, for an h3 and a body), `.stack` and `.row` are ready to use. */
+/** Inside what you open, `.panel` (300 px, for an h3 and a body), `.stack` and `.row` are ready to use. */
 export function topBarButton(ctx: Pick<Ctx, "signal" | "on" | "place">, { id, label, icon, href, open, load }: TopBarOptions): TopBarButton {
-  const host = h("li", { class: OWN, "data-rx-key": `bar:${id}`, "data-rx-name": label }), root = mount(host, { signal: ctx.signal, closed: true, css: css(ORDER.indexOf(id) - ORDER.length) });
+  pageCss(PAGE);
+  const host = h("div"), li = h("li", { class: OWN, "data-rx-key": `bar:${id}`, "data-rx-name": label }, host), root = mount(host, { signal: ctx.signal, closed: true, css: CSS });
   const press = async () => {
     b.set({ busy: true });
     try { await open!(b.el); b.set({ label }); } catch { if (!ctx.signal.aborted) b.set({ label: "Could not load, try again" }); } finally { b.set({ busy: false }); }
@@ -38,7 +40,7 @@ export function topBarButton(ctx: Pick<Ctx, "signal" | "on" | "place">, { id, la
   let mark: HTMLElement | null = null;
   root.box.append(one);
   if (load) ctx.on(b.el, "pointerenter", () => { void Promise.resolve().then(load).catch(() => {}); }, { once: true });
-  const out = ctx.place(host, { at: ICONS, where: "first" });
+  const out = ctx.place(li, { at: ICONS, where: "first" });
   void enter(one, { from: "fade" });
   return {
     value(text, part, said, wide = false) {

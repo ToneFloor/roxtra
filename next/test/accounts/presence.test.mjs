@@ -6,7 +6,7 @@ import { event, fakeChrome, fakeRoblox, later, startWorker } from "../kit.mjs";
 
 const KEY = "roxtra.settings", YES = "roxtra.presence";
 let rules, cookie, uid, w, asked;
-const boot = async () => { w = await startWorker('export { worker } from "./features/accounts/worker"; export { block } from "./features/accounts/worker/rule";'); await later(20); };
+const boot = async () => { w = await startWorker('export { worker } from "./features/accounts/worker"; export { block } from "./features/accounts/worker/presence";'); await later(20); };
 const ask = async (said = null) => (await w.send("rx-presence", { said })).value;
 const yes = (mode = "offline", as = uid) => ask({ mode, as, yes: true });
 const set = async (patch) => { await w.as((api) => api.saveSettings(patch)); await later(20); };

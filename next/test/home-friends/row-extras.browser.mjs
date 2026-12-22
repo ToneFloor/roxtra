@@ -7,7 +7,7 @@ import { closeWelcome } from "../discover-chat/world.mjs";
 import { until } from "../look/page.mjs";
 import { homePage, homeRoutes } from "./mocks.mjs";
 
-const SHOTS = process.env.RX_SHOTS, PRIVACY = "https://apis.roblox.com/user-settings-api/v1/user-settings", options = (l) => l.map((optionValue) => ({ option: { optionValue } }));
+const SHOTS = process.env.SHOTS ?? "test/shots/topbar", PRIVACY = "https://apis.roblox.com/user-settings-api/v1/user-settings", options = (l) => l.map((optionValue) => ({ option: { optionValue } }));
 const b = await openBrowser({ settings: { "peek.enabled": false, "home.friendsArrows": true, "home.privacy": true, "bar.privacy": true } });
 const log = [], posts = [], game = (id, name) => ({ universeId: id, rootPlaceId: id * 100, name });
 let recent = [game(3, "Gamma"), game(1, "Alpha")];
@@ -33,7 +33,7 @@ try {
     const a = await next().boundingBox(), pin = await p.locator(".rx-pin").first().boundingBox();
     assert.ok(!pin || a.y >= pin.y + pin.height, "an arrow never lies on a pin");
     await p.hover(LIST); await shot(p, "arrows-dark");
-    await next().click(); await back().waitFor(); assert.ok(await left() > 100);
+    await next().click(); await back().waitFor(); await until(async () => await left() > 100, true, "moved");
     for (let i = 0; i < 8 && await next().count(); i++) { await next().click().catch(() => {}); await p.waitForTimeout(500); }
     assert.equal(await next().count(), 0, "gone at the end"); await shot(p, "arrows-end-dark");
     await b.set({ "home.rows": "2" }); await until(() => p.locator("[data-rx-arrows]").count(), 0, "two rows have their own shape");

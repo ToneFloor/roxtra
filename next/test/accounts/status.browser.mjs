@@ -6,7 +6,7 @@ import { openBrowser } from "../browser.mjs";
 import { barPage } from "../look/bar.mjs";
 import { closeWelcome, press, until } from "../look/page.mjs";
 
-const SHOTS = process.env.RX_SHOTS, THEME = "https://accountsettings.roblox.com/v1/themes/User/10", PULSE = "https://apis.roblox.com/user-heartbeats-api/pulse";
+const SHOTS = process.env.SHOTS ?? "test/shots/topbar", THEME = "https://accountsettings.roblox.com/v1/themes/User/10", PULSE = "https://apis.roblox.com/user-heartbeats-api/pulse";
 const b = await openBrowser({ settings: { "peek.enabled": false, "account.themeSwitcher": true } });
 const patched = [], pulses = [], set = { theme: "Dark", kind: 1, patch: 200 };
 const routes = {
@@ -26,6 +26,9 @@ const ACCOUNT = (mode) => barPage({ mode, content: `<div id="user-account"><div 
 const send = (p, url) => p.evaluate((u) => fetch(u, { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: "{}" }).then((r) => r.status, () => "blocked"), url);
 try {
   await closeWelcome(b.ctx);
+  // the yes belongs to a login: a made-up one, and the worker's own question who that is
+  await b.ctx.addCookies([{ name: ".ROBLOSECURITY", value: "fake-login", domain: ".roblox.com", path: "/", secure: true, httpOnly: true }]);
+  await b.ctx.route("https://users.roblox.com/v1/users/authenticated", (r) => r.fulfill({ json: { id: 10, name: "mika" }, headers: { "access-control-allow-origin": "*" } }));
   let p = await b.page("/my/account#!/info", ACCOUNT("dark"), routes);
   const info = () => p.locator("#rx-account-info"), row = (t) => info().locator(".row", { hasText: t });
   await step("Account info: three rows, on that tab only", async () => {
@@ -36,7 +39,7 @@ try {
     await p.evaluate(() => { location.hash = "#!/privacy"; }); await until(() => info().isVisible(), false, "another tab");
     await p.evaluate(() => { location.hash = "#!/info"; }); await until(() => info().isVisible(), true, "back");
     await b.set({ "streamer.preset": "streaming" });
-    await until(() => row("First account").locator("> :last-child").evaluate((e) => getComputedStyle(e).filter), /blur/, "masked");
+    await until(() => row("First account").locator("> :last-child").evaluate((e) => getComputedStyle(e).filter), /blur|opacity\(0\)/, "masked");
     await b.set({ "streamer.preset": "off" });
   });
   await step("theme: asks, Cancel changes nothing, a refusal leaves it as it was, yes saves once", async () => {
