@@ -250,3 +250,17 @@ test("the activity list says which guest did it; each sees their own; reads can'
   assert.deepEqual(log.filter((e) => e.undo !== undefined).map((e) => [e.tool, e.guest, e.target]), [["roxtra_group_exile", "partner", "community 7, user 55"], ["roxtra_batch", "partner", "group_exile community 7, user 56"]]);
   const lines = (await ask(S, { ...G(), name: "second" }, "guest.status", {})).data.activity; assert.ok(lines.every((e) => e.guest === "second"));
 });
+// Break: ignore the helper's word that the guest was cut off.
+test("the browser stops a guest's call when the helper says they were cut off, and leaves the other calls alone", async () => {
+  login = "login-j"; const event = () => { const ls = new Set(); return { addListener: (f) => ls.add(f), emit: (...a) => { for (const f of ls) f(...a); } }; };
+  const port = { sent: [], onMessage: event(), onDisconnect: event(), postMessage(m) { port.sent.push(m); if (m.reqId) queueMicrotask(() => port.onMessage.emit({ ok: true, connected: true, reqId: m.reqId })); }, disconnect() {} };
+  store["mcp.connected"] = true; chrome.runtime.connectNative = () => port; chrome.permissions = { contains: async () => true };
+  const S = await loadOld({ groups: true, more: MORE + `\nexport { mcpStart } from "./features/mcp/gate";` }); await S.mcpStart();
+  let next, out = 0; globalThis.fetch = async (u) => { if (new URL(u).pathname.endsWith("/authenticated")) return json({ id: ME }); out++; return json({}); };
+  const steps = async (op, p, f) => { await f("https://groups.roblox.com/v1/x", {}); await new Promise((r) => { next = r; }); await f("https://groups.roblox.com/v1/x", {}); return { ok: true, data: {} }; };
+  globalThis.__groups.group = steps;
+  const until = async (fn) => { for (let i = 0; i < 300 && !fn(); i++) await new Promise((r) => setTimeout(r, 5)); assert.ok(fn()); };
+  const call = (id) => port.onMessage.emit({ type: "rpc", id, op: "guest", params: { guest: G(), op: "group.info", params: { groupId: out + 1 } } });
+  call("one"); await until(() => next); port.onMessage.emit({ type: "rpc", id: "one-gone", op: "guest.gone", params: { id: "one" } }); next(); await new Promise((r) => setTimeout(r, 50)); assert.equal(out, 1);
+  next = null; call("two"); await until(() => next); next(); await until(() => port.sent.some((m) => m.id === "two" && m.ok)); assert.equal(out, 3);
+});
