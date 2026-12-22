@@ -1,8 +1,8 @@
 // What a settings file may change. It can come from anyone, so it never switches on something that acts on the account, runs in the background
 // or starts Roblox, never weakens a safety prompt, and never changes Custom CSS by itself.
-import { RISK, SAFETY, SWITCHES } from "rx:limits";
+import { RISK, SAFETY } from "rx:limits";
 import { VALUES } from "rx:settings";
-import { CSS_ID, foldMerged, validValue } from "./rules";
+import { CSS_ID, foldMerged, SWITCHES, validValue } from "./rules";
 import { defaultOf, type Stored } from "./store";
 
 export const FRIEND_DATA_KEY = "roxtra.friendData"; // a section of the file, not a setting

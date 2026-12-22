@@ -1,9 +1,9 @@
 // The one place that changes stored settings: the worker. Pages ask it (save.ts), and it checks every id and value of a page script.
-import { ACCOUNT, SWITCHES } from "rx:limits";
+import { ACCOUNT } from "rx:limits";
 import { VALUES } from "rx:settings";
 import { locked, tell } from "../lock";
 import { readKeys } from "./keys";
-import { CSS_ID, foldMerged, isSetting, validValue } from "./rules";
+import { CSS_ID, foldMerged, isSetting, SWITCHES, validValue } from "./rules";
 import type { Save } from "./save";
 import { KEY, readStored, type Stored, valueIn } from "./store";
 

@@ -8,7 +8,9 @@ export type Stored = Record<string, unknown>;
 export type Patch = { [K in SettingId]?: SettingValue<K> };
 export interface Snapshot { get<K extends SettingId>(id: K): SettingValue<K> }
 
-const on = new Set(ON.split(" ").flatMap((g) => { const [p, names = ""] = g.split(":"); return names.split(",").map((n) => `${p}.${n}`); }));
+/** "peek:enabled,outfits games:badges" to ids. */
+export const unpack = (ids: string): string[] => ids.split(" ").flatMap((g) => { const [p, names = ""] = g.split(":"); return names.split(",").map((n) => `${p}.${n}`); });
+const on = new Set(unpack(ON));
 export const defaultOf = (id: string): boolean | string | number => Object.hasOwn(VALUES, id) ? VALUES[id]! : on.has(id);
 /** The stored value when it has the right type, else the default. */
 export function valueIn(stored: Stored, id: string): boolean | string | number {

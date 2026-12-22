@@ -1,10 +1,12 @@
 // What a stored value may be, whoever sends it: file import, page script, theme pack.
-import { CHOICES, COLORS, RANGES, SWITCHES } from "rx:limits";
-import { VALUES } from "rx:settings";
-import { defaultOf, type Stored } from "./store";
+import { CHOICES, COLORS, OFF, RANGES } from "rx:limits";
+import { ON, VALUES } from "rx:settings";
+import { defaultOf, type Stored, unpack } from "./store";
 
 /** CSS can hide or move buttons, our own confirms too, so it only ever changes on our settings page. */
 export const CSS_ID = "adv.customCss";
+/** Every on/off setting. Packed, because the worker carries them: 300 plain ids cost it 4 KB more. */
+export const SWITCHES: readonly string[] = /* @__PURE__ */ [ON, OFF].flatMap(unpack);
 export const isSetting = (id: string): boolean => Object.hasOwn(VALUES, id) || SWITCHES.includes(id);
 export function validValue(id: string, v: unknown): v is boolean | string | number {
   if (!isSetting(id) || typeof v !== typeof defaultOf(id)) return false;
