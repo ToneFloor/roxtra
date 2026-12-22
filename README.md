@@ -149,7 +149,7 @@ You need an Ubuntu or Debian server (64-bit Intel or AMD, 2 GB of memory) and a 
 ```sh
 curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
 curl -fsSLO https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
-sudo apt-get install -y ./google-chrome-stable_current_amd64.deb nodejs git xvfb x11vnc
+sudo apt-get install -y ./google-chrome-stable_current_amd64.deb nodejs git xvfb openbox x11vnc
 ```
 
 Brave, Edge and Vivaldi work the same way from their own `.deb`. Ubuntu's `chromium` does not: it is a snap, and a snap can't start the helper.
@@ -171,7 +171,7 @@ The last command prints the line your chat needs in step 5.
 On the server. It asks you to choose a VNC password, then waits:
 
 ```sh
-xvfb-run -s "-screen 0 1280x900x24" sh -c "x11vnc -localhost -usepw -forever -bg -q && google-chrome --password-store=basic --no-first-run"
+xvfb-run -s "-screen 0 1280x900x24" sh -c "openbox & x11vnc -localhost -usepw -forever -bg -q && google-chrome --password-store=basic --no-first-run"
 ```
 
 On your own computer, run `ssh -L 5900:127.0.0.1:5900 USER@SERVER` and open `127.0.0.1:5900` in the VNC viewer. In the browser you see there:
