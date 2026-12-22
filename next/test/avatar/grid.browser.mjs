@@ -4,7 +4,7 @@
 // or any dialog but the R6 question is answered.
 import { avatarPage, PNG, run, until, world } from "./mocks.mjs";
 
-const SHOTS = process.env.SHOTS, NAMES = [[1, "Red Valkyrie"], [2, "Blue Cap"], [3, "Red Scarf"], ...Array.from({ length: 60 }, (_, i) => [100 + i, `Filler ${i}`])];
+const SHOTS = process.env.SHOTS ?? "test/shots/avatar", /* not in git */ NAMES = [[1, "Red Valkyrie"], [2, "Blue Cap"], [3, "Red Scarf"], ...Array.from({ length: 60 }, (_, i) => [100 + i, `Filler ${i}`])];
 const cards = [...NAMES.map(([id, n]) => [id, n, PNG, "Asset"]), [2001, "Red outfit", PNG, "Outfit"]];
 const DETAILS = "https://catalog.roblox.com/v1/catalog/items/details";
 // the switch, and the dialogs it may open: window.ask is the inside of the next one. `kinds` press a button of another dialog by mistake?

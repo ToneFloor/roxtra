@@ -5,7 +5,7 @@
 // before a press, or the wrong version is saved.
 import { run, until } from "./world.mjs";
 
-const SHOTS = process.env.SHOTS, HOST = "https://create.roblox.com", ME = 10;
+const SHOTS = process.env.SHOTS ?? "test/shots/avatar", /* not in git */ HOST = "https://create.roblox.com", ME = 10;
 // Roblox's own colours there follow color-scheme through light-dark(), with the mode as a class on <html>
 const V = { "content-default": ["#494d5a", "#d5d7dd"], "content-emphasis": ["#202227", "#f7f7f8"], "content-muted": ["#6a6f81", "#bcbec8"], "surface-0": ["#fff", "#121215"], "surface-100": ["#f7f7f8", "#191a1f"], "surface-200": ["#fff", "#202227"], "stroke-default": ["#1b254b1f", "#d0d9fb1f"], "state-hover": ["#1b254b14", "#d0d9fb14"], "action-sub-emphasis-background": ["#202227", "#f7f7f8"], "action-sub-emphasis-foreground": ["#f7f7f8", "#202227"] };
 const doc = (body) => `<!doctype html><html class="color-mode-dark"><head><title>Creator Store</title><style>html.color-mode-dark{color-scheme:dark}html.color-mode-light{color-scheme:light}
@@ -49,7 +49,7 @@ await run("create.roblox.com", { "item.storeFavorite": true }, async (b, check, 
     await star.evaluate((e) => e.click()); await p.waitForTimeout(300); check("a script's click asks nothing", await p.getByRole("alertdialog").count() === 0);
     await star.click(); await p.getByRole("alertdialog").waitFor(); check("a press asks, and names the asset", /Spinning star \(asset 555\)/.test(await p.getByRole("alertdialog").innerText()) && (await sent()).length === 0); await shot(p, "favourite-ask");
     await p.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click(); await p.waitForTimeout(300); check("Cancel sends nothing", (await sent()).length === 0);
-    const yes = async () => { await p.getByRole("button", { name: /^Favourite/ }).click(); await p.getByRole("alertdialog").getByRole("button", { name: /^(Add|Remove)$/ }).click(); };
+    const yes = async () => { await p.getByRole("button", { name: /^Favourite/ }).click(); await p.getByRole("alertdialog").getByRole("button", { name: /^(Add|Remove)$/ }).click(); await p.getByRole("alertdialog").waitFor({ state: "detached" }); /* it fades out */ };
     await mode("no"); await yes(); await p.getByText("Roblox didn't save that. Nothing changed.").waitFor(); check("refused: said so, still not a favourite", /^Favourite · 41/.test((await star.innerText()).trim()));
     await mode("lost"); await yes(); await p.getByText("still shows the old state").waitFor(); check("a lost answer: Roblox is asked what is true", (await sent()).length === 2 && /^Favourite · 41/.test((await star.innerText()).trim()));
     await mode("ok"); await yes(); await p.getByRole("button", { name: /^Favourited · 42/ }).waitFor(); check("added, once", (await sent()).filter((x) => x === "POST https://catalog.roblox.com/v1/favorites/users/10/assets/555/favorite").length === 3);

@@ -32,7 +32,7 @@ export const start: Start = async (ctx) => {
   if (ctx.signal.aborted || !name) return;
   let on = was;
   const label = () => { const n = total === null ? null : Math.max(0, total + Number(on) - Number(was)); return `${on ? "Favourited" : "Favourite"}${n === null ? "" : ` · ${n.toLocaleString()}`}`; };
-  const star = button({ label: label(), icon: iStar, kind: "quiet", pressed: on, onPress: () => { void press(); } });
+  const star = button({ label: label(), icon: iStar, kind: "quiet", size: "s", pressed: on, onPress: () => { void press(); } });
   const press = async () => {
     const want = !on;
     if (!await confirm({ title: want ? "Add to your favourites?" : "Remove from your favourites?", body: `${name} (asset ${id})`, confirm: want ? "Add" : "Remove" }) || ctx.signal.aborted) return;

@@ -22,7 +22,7 @@ export const start: Start = async (ctx) => {
   thumb(ctx, "assets", id).then((src) => { if (src) pic.src = src; else pic.remove(); }, () => { pic.remove(); });
   const host = h("div", { id: "rx-offsale" });
   mount(host, { signal: ctx.signal, css: `:host{display:block;max-width:640px;margin:0 auto 32px}.top{display:flex;gap:var(--rx-s4)}.top>div{flex:1;min-width:0;overflow-wrap:anywhere}
-img{flex:none;border-radius:var(--rx-r2);background:var(--rx-surface-3);object-fit:contain}.top p{margin-top:var(--rx-s1)}.about{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:var(--rx-s4)}` })
+img{flex:none;border-radius:var(--rx-r2);background:var(--rx-surface-3);object-fit:contain}.top p{margin-top:var(--rx-s1)}.about{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:var(--rx-s2)}` })
     .box.append(card({ body: [h("div", { class: "top" }, pic, h("div", null, h("h2", null, name),
       h("p", { class: "muted" }, [by && `By ${by}`, created && `Created ${date(created)}`, updated && `Updated ${date(updated)}`].filter(Boolean).join(" · ")),
       h("p", null, "Roblox has no store page for this asset, usually because it is off sale. These are its public details."), h("slot"))), about ? h("p", { class: "about" }, about) : null] }));
