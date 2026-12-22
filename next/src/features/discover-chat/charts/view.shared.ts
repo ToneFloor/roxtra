@@ -26,8 +26,9 @@ const tell = () => { for (const run of [...told]) run(); };
 
 const cards = () => [...document.querySelectorAll<HTMLElement>(UNIT)];
 function isHidden(card: Element): boolean {
+  if (!hidden || (!hidden.creators.length && !hidden.keywords.length && !hiddenCount())) return false; // most people hide nothing: don't read 200 cards for it
   const id = universeOf(card);
-  return !!hidden && !!id && (id in hidden.items || !!blockedBy(hidden, nameOf(card), makers.get(id)));
+  return !!id && (id in hidden.items || !!blockedBy(hidden, nameOf(card), makers.get(id)));
 }
 const mark = (card: Element, name: string, on: boolean) => { if (card.hasAttribute(name) !== on) card.toggleAttribute(name, on); };
 
@@ -52,7 +53,7 @@ export function apply(glide = false): void {
     const canOrder = !sorted || /^(inline-)?(flex|grid)$/.test(getComputedStyle(parent).display);
     if (!canOrder) stuck++;
     const at = sorted && canOrder ? new Map(orderCards(rows, view.sort, view.dir).map((key, i) => [key, String(i)])) : null;
-    return { parent, on: visible(parent), run: () => list.forEach((c, i) => {
+    return { parent, on: glide && visible(parent), run: () => list.forEach((c, i) => {
       const order = at?.get(i) ?? "";
       if (c.style.order !== order) c.style.order = order;
       mark(c, OFF, on && !passes(rows[i]!, view.filter));
@@ -69,7 +70,7 @@ export function meet(card: Element): void {
 }
 export function setHidden(s: HiddenState | null, glide = false): void {
   hidden = s;
-  put([...groups(cards())].map(([parent, list]) => { const was = list.map((c) => isHidden(c)); return { parent, on: visible(parent), run: () => list.forEach((c, i) => mark(c, HIDDEN, was[i]!)) }; }), glide);
+  put([...groups(cards())].map(([parent, list]) => { const was = list.map((c) => isHidden(c)); return { parent, on: glide && visible(parent), run: () => list.forEach((c, i) => mark(c, HIDDEN, was[i]!)) }; }), glide);
   tell();
 }
 export const hiddenCount = (): number => Object.keys(hidden?.items ?? {}).length;
