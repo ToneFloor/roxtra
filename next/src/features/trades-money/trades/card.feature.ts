@@ -24,7 +24,7 @@ const WORD = { win: "Win", loss: "Loss", fair: "Fair", unknown: "Not enough pric
 export const start: Start = (ctx) => {
   let root: ReturnType<typeof mount> | null = null, last = "", before = 0;
   const word = h("h3"), big = h("span", { class: "big num" }), give = h("i"), get = h("i"), bar = h("div", { class: "bar", role: "img" }, give, get);
-  const two = h("div", { class: "two" }), rest = h("div"), foot = h("p", { class: "foot small muted" }), box = h("div", { class: "res" }, h("div", { class: "top" }, word, big), bar, two, rest, foot);
+  const two = h("div", { class: "two" }), rest = h("div"), foot = h("p", { class: "foot small muted" }), box = h("div", { class: "res" }, h("div", { class: "top" }, word, big), bar, two, rest, foot, h("slot")); // the slot: the proof button (proof.feature.ts)
   const link = (i: ResultItem) => h("a", { href: itemLink(i.id), target: "_blank", rel: "noopener noreferrer", title: itemTitle(i.info) }, i.name);
 
   function draw(host: HTMLElement): void {
