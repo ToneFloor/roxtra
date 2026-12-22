@@ -9,11 +9,11 @@ let page, chrome, core, loads, started, stopped;
 const save = (patch) => chrome.storage.local.set({ "roxtra.settings": { ...chrome.storage.local.data["roxtra.settings"], ...patch } });
 
 /** rows: { name: [on, pages, when, start(ctx)?, slot?] } */
-async function boot(rows, { path = "/games/1818/Crossroads", stored = {} } = {}) {
+async function boot(rows, { path = "/games/1818/Crossroads", stored = {}, who } = {}) {
   page = fakePage("https://www.roblox.com" + path); chrome = fakeChrome({ local: { "roxtra.settings": stored } });
   core = await load(null, { code: CODE }); loads = []; started = []; stopped = [];
   const all = Object.entries(rows).map(([name, [on, pages, when, , slot]]) => [name, on, pages, when, [], ...(slot ? [slot] : [])]);
-  const rt = core.createRuntime({
+  const rt = core.createRuntime({ who,
     rowsFor: async (p) => all.filter((r) => r[2] !== "*" && r[2].includes(p)), page: () => core.readPage(location),
     load: async (file) => { loads.push(file); return { start: (ctx) => { started.push(`${file} ${ctx.page.name}:${ctx.page.id}`); ctx.undo(() => stopped.push(file)); return rows[file][3]?.(ctx); } }; },
   });
@@ -179,4 +179,12 @@ test("each: listeners share one question per added element, and still hear of ev
 test("conditions: switch, choice, not, all, any", async () => {
   const { isOn } = await load("core/on.ts"), get = (id) => ({ t: true, f: false, off: "off", def: "default", empty: "", "10": "10", n: 100 })[id];
   assert.deepEqual(["t", "f", "off", "def", "empty", "10", { id: "n", not: 100 }, { id: "n", not: 5 }, { all: ["t", "f"] }, { any: ["f", "10"] }, "always"].map((x) => isOn(x, get)), [true, false, false, false, false, true, false, true, false, true, true]);
+});
+
+test("a page that doesn't name its user: features wait until Roblox did, what must be there before the first paint does not", async () => {
+  let known;
+  await boot({ paint: ["always", ["game"], "now"], tools: ["always", ["game"], "dom"] }, { who: () => new Promise((ok) => { known = ok; }) });
+  assert.deepEqual(started, ["paint game:1818"]);
+  known(); await page.calm();
+  assert.deepEqual(started, ["paint game:1818", "tools game:1818"]);
 });

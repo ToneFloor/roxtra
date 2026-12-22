@@ -21,7 +21,7 @@ type Run = {
   slot: { box: HTMLElement; out: () => void } | null;
   busy: Promise<void>; // the last stop, while things animate away
 };
-type Host = { rowsFor(page: PageName, later?: boolean): Promise<readonly Row[]>; load(file: string, needs: readonly string[]): Promise<Record<string, unknown>>; page(): Page };
+type Host = { rowsFor(page: PageName, later?: boolean): Promise<readonly Row[]>; load(file: string, needs: readonly string[]): Promise<Record<string, unknown>>; page(): Page; /** Resolves when the page's user is known. */ who?(): Promise<unknown> };
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const doc = <K extends keyof DocumentEventMap>(type: K, run: (e: DocumentEventMap[K]) => void) => {
@@ -103,6 +103,7 @@ export function createRuntime(host: Host) {
     let started: Promise<boolean> | null = null;
     const launch = async (hit: Element | null): Promise<boolean> => {
       const m = await host.load(name, needs);
+      if (when !== "now") await host.who?.();
       if (!alive()) return false;
       for (const off of r.undo.splice(0)) off();
       await new Promise<void>(soon);

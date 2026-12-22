@@ -10,7 +10,8 @@ const CSS = `[data-rx-pin]{position:relative}
 .rx-own{top:8px;right:8px}.rx-left{bottom:24px;left:8px}.rx-left[data-out]{color:var(--rx-neg)}
 .rx-own>.k-ic,.rx-filter>.k-ic{fill:none;stroke:var(--rx-pos);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
 [data-rx-block="1"],[data-rx-hide-owned] [data-rx-owned]{display:none!important}
-.rx-filters{display:inline-flex;align-items:stretch;align-self:stretch;gap:8px;margin-left:auto}
+.rx-filters{display:inline-flex;align-items:stretch;gap:8px;margin-inline:9px}
+.catalog-search-options-filters:has(>.rx-filters){flex-wrap:wrap}.catalog-search-options-filters>.rx-filters{align-self:stretch;margin:0}
 .rx-filter.rx-filter{display:inline-flex;align-items:center;gap:6px;min-height:32px;height:auto;margin:0;padding:0 12px;border:0;border-radius:var(--rx-r2);background:var(--color-action-standard-background,var(--rx-hover));color:var(--rx-text-strong);font:600 14px/20px var(--rx-font);white-space:nowrap;cursor:pointer;transition:opacity var(--rx-dur-1) var(--rx-ease),scale var(--rx-dur-1) var(--rx-ease)}
 .rx-filter:hover{opacity:.85}.rx-filter:active{scale:.97}.rx-filter:focus-visible{outline:2px solid var(--rx-focus);outline-offset:2px}
 .rx-filter[aria-pressed=true]{background:var(--rx-emph);color:var(--rx-surface-0)}
@@ -42,10 +43,10 @@ export function filterButton(ctx: Ctx, el: HTMLElement, where: "first" | "last")
   styles();
   el.classList.add("rx-inpage");
   const box = group ??= h("div", { class: "rx-filters" });
-  if (!users++) {
-    const at = () => document.querySelector(ROW) ?? document.querySelector("#results, .results-container, .catalog-results")?.parentElement ?? null;
-    ctx.place(box, { at, where: document.querySelector(ROW) ? "last" : "first" });
-  }
+  if (!users++) void ctx.find(ROW, 3_000).then((row) => { // Roblox draws the row after the first cards
+    if (ctx.signal.aborted || box !== group || box.isConnected) return;
+    ctx.place(box, { at: () => document.querySelector(ROW) ?? document.querySelector("#results, .results-container, .catalog-results")?.parentElement ?? null, where: row ? "last" : "first" });
+  });
   if (where === "first") box.prepend(el); else box.append(el);
   void enter(el, { from: "fade" });
   let gone = false;

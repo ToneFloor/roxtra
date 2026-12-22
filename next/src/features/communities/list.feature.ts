@@ -57,7 +57,7 @@ async function run(page: Ctx, side: HTMLElement, me: number, tools: boolean, wan
   const editOrg = (f: (o: Org) => Org) => change(me, ORG_KEY, cleanOrg, f).catch((e: unknown) => { fail(e); return null; }); // drawn when storage says so, in every tab
   const editPrefs = (f: (p: Prefs) => Prefs) => { void change(me, PREFS_KEY, cleanPrefs, f).catch(fail); };
 
-  const style = page.style(`${ROW_CSS}${FOLDER_CSS}#rx-gl-bar{position:sticky;top:0;z-index:2;background:var(--rx-surface-0)}`);
+  const style = page.style(`${ROW_CSS}${FOLDER_CSS}#rx-gl-bar{position:sticky;top:0;z-index:2;background:var(--rx-surface-1)}`);
   ctx.undo(() => style(""));
 
   // ── the bar above the list ──

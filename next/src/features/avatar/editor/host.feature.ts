@@ -8,7 +8,11 @@ export const feature: Feature = { on: "avatar.studio", pages: ["avatar"], when: 
 // the button of tools/tab.feature.ts would push the editor down; the editor has those tools itself
 const CSS = `html[${ATTR}] :is(#${ROBLOX},[data-rx=studio-bar]),html[${ATTR}=all] #content>:not(#rx-avapp){display:none!important}
 html[${ATTR}] .content:has(>#rx-avapp){max-width:none!important;width:100%!important}#rx-avapp{display:block;margin:0}`;
-const mark: Mark = (v) => { if (v === null) document.documentElement.removeAttribute(ATTR); else document.documentElement.setAttribute(ATTR, v); };
+const mark: Mark = (v) => {
+  if (v !== null) return document.documentElement.setAttribute(ATTR, v);
+  document.documentElement.removeAttribute(ATTR);
+  dispatchEvent(new Event("resize")); // Roblox's 3D avatar measured itself while hidden: 0 by 0 until it looks again
+};
 
 export const start: Start = async (ctx) => {
   ctx.style(CSS);

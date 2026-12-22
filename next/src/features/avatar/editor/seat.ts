@@ -2,6 +2,7 @@
 // nothing for 30 seconds, or the user wants Roblox's editor. Apart from host.feature.ts, because only the hiding has to be there before the first paint.
 import { h, type Ctx } from "../../../core";
 import { send } from "../../../core/messages";
+import { whoIs } from "../../../core/net";
 import { readSay, type Hello, type Seen } from "./link";
 import { BACK, closed, newToken, opened, PAGE, ROBLOX, type Mark } from "./open";
 
@@ -9,17 +10,16 @@ const WAIT = 30_000, MAX_LOADS = 6;
 const INNER = `div{position:relative}i{position:absolute;pointer-events:none}iframe{position:relative;display:block;width:100%;height:calc(100vh - 72px);min-height:560px;border:0;background:none;color-scheme:normal}
 p{position:absolute;inset:0;height:120px;margin:0;padding-top:80px;text-align:center;font:14px/20px var(--rx-font,sans-serif);color:var(--rx-text-muted,#888)}:host([data-state=ready]) p{display:none}`;
 const anchor = () => document.getElementById(ROBLOX);
-/** The account this page was drawn for. The worker asks Roblox again before every change. */
-const shown = (m: Element | null): number => { const n = Number(m?.getAttribute("data-userid")); return Number.isSafeInteger(n) && n > 0 ? n : 0; };
 const note = (ctx: Ctx, text: string, mark: Mark) => import("./note").then((m) => m.note(ctx, () => anchor() ?? document.getElementById("content"), text, () => void open(ctx, mark)));
 /** The page was loaded again to show Roblox's editor. */
 export const stay = (ctx: Ctx, mark: Mark): Promise<void> => note(ctx, "Showing Roblox's editor.", mark);
 
 export async function open(ctx: Ctx, mark: Mark): Promise<void> {
   mark("");
-  const me = shown(await ctx.find('meta[name="user-data"]', 5_000)), box = me ? await ctx.find(`#${ROBLOX}`, 4_000) ?? document.getElementById("content") : null;
+  // the box comes after the head, so whoIs reads the page's own word, if it has one. The worker asks Roblox again before every change
+  const box = await ctx.find(`#${ROBLOX}`, 5_000) ?? document.getElementById("content"), me = box && await whoIs(ctx);
   if (ctx.signal.aborted) return;
-  if (!box) return mark(null); // signed out, or a page we don't know: Roblox's own stays
+  if (!box || !me) return mark(null); // signed out, or a page we don't know: Roblox's own stays
   const own = new URL(chrome.runtime.getURL("/")), origin = `${own.protocol}//${own.host}`, token = newToken(), off = new AbortController(), o = { signal: AbortSignal.any([ctx.signal, off.signal]) };
   const theme = document.body.classList.contains("light-theme") ? "light" : "dark", frame = h("iframe", { title: "ROXTRA avatar editor", allow: "clipboard-write" }), el = h("section", { id: "rx-avapp", "data-state": "loading", "aria-label": "ROXTRA avatar editor" });
   const inner = h("div", null, h("p", { role: "status" }, "Loading the ROXTRA editor…"), frame); // the page can move `el`, but not what is in it
