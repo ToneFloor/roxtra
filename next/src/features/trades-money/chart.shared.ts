@@ -81,7 +81,8 @@ export function chart(o: { label: string; height: number }): Chart {
     legend.replaceChildren(...(many.length > 1 ? many.map(([s, line]) => h("span", null, key(s, line), s.label)) : []));
     grid.replaceChildren(...[0, 0.5, 1].map((f) => { const v = lo + (hi - lo) * f; return h("div", { class: "t-gr", style: `top:${y(v)}px` }, h("span", null, d!.axis(v))); }));
     const box = () => svg("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", "aria-hidden": "true" }), b = box(), l = box();
-    const rect = (s: Series, left: number, width: number, top: number, height: number) => { if (height > 0) b.append(svg("rect", { x: left, y: top, width, height, style: `fill:${s.color}` })); };
+    const drawn = new Map<Series, string>(); // one shape per series: a rect per day is hundreds of elements
+    const rect = (s: Series, left: number, width: number, top: number, height: number) => { if (height > 0) drawn.set(s, `${drawn.get(s) ?? ""}M${left.toFixed(2)} ${top.toFixed(2)}h${width.toFixed(2)}v${height.toFixed(2)}h-${width.toFixed(2)}z`); };
     const wide = Math.max(1.5, Math.min(slot * 0.76, 40));
     for (let i = 0; i < n; i++) {
       let top = low;
@@ -91,6 +92,7 @@ export function chart(o: { label: string; height: number }): Chart {
       });
     }
     if (d.strip) { const most = Math.max(1, ...d.strip.values.map((v) => v ?? 0)), w = Math.max(1, Math.min(14, (W / Math.max(1, n)) * 0.7)); d.strip.values.forEach((v, i) => rect(d!.strip!, x(i) - w / 2, w, H - ((v ?? 0) / most) * 28, v ? Math.max(1.5, (v / most) * 28) : 0)); }
+    for (const [s, path] of drawn) b.append(svg("path", { d: path, style: `fill:${s.color}` }));
     for (const s of L) {
       let path = "", pen = false;
       s.values.forEach((v, i) => { if (v === null) { pen = false; return; } path += `${pen ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`; pen = true; });

@@ -84,6 +84,8 @@ export const swap: Swap = (box, next, o = {}) => {
   if (last && (old.length > 1 || !last.classList.contains("k-pane"))) { const wrap = h("div", { class: "k-pane" }, ...box.childNodes); box.append(wrap); last = wrap; }
   if (still() || !last) { box.replaceChildren(pane); if (hadFocus) refocus(box); return still() ? Promise.resolve(true) : run([{ el: pane, from: { o: 0 }, ease: EASE.enter }]); }
   const leaving = last, r = leaving.getBoundingClientRect(), p = moving(leaving) ? pose(leaving) : null;
+  // below the screen nobody sees it move, nor anything after it: moving it anyway would lay out the page twice
+  if (r.top >= innerHeight) { box.replaceChildren(pane); if (hadFocus) refocus(box); return Promise.resolve(true); }
   const near = below(box), was = near.map((s) => s.getBoundingClientRect().top);
   ghost(leaving, box, p ? new DOMRect(r.left - p.x, r.top - p.y, r.width, r.height) : r, box.getBoundingClientRect());
   box.append(pane);
