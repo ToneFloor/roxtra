@@ -16,7 +16,7 @@ const CSS = `
 .warn{margin-top:12px;padding:8px 12px;border-radius:var(--rx-r2);background:var(--rx-warn-soft);color:var(--rx-warn);font-weight:600}
 .items{display:grid;gap:4px;margin-top:12px;padding-top:12px;border-top:1px solid var(--rx-line)}.items>div{display:grid;grid-template-columns:32px minmax(0,1fr) auto auto;gap:8px;align-items:center;min-height:24px}
 .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.items a,td a{color:var(--rx-text-strong);text-decoration:none}a:hover{text-decoration:underline}
-.wide{margin-top:12px;overflow-x:auto}table{width:100%;border-collapse:collapse}th,td{padding:8px;text-align:start;white-space:nowrap;border-top:1px solid var(--rx-line)}th{color:var(--rx-text-muted);font-weight:600;font-size:12px}
+.wide{margin-top:12px;overflow-x:auto;contain:inline-size}table{width:100%;border-collapse:collapse}th,td{padding:8px;text-align:start;white-space:nowrap;border-top:1px solid var(--rx-line)}th{color:var(--rx-text-muted);font-weight:600;font-size:12px}
 .flag{padding:0 7px;border-radius:var(--rx-r1);background:var(--rx-warn-soft);color:var(--rx-warn);font-size:12px;font-weight:600}.flag[data-flag=Projected]{background:var(--rx-neg-soft);color:var(--rx-neg)}
 .foot{margin-top:12px}`;
 const WORD = { win: "Win", loss: "Loss", fair: "Fair", unknown: "Not enough prices" } as const;

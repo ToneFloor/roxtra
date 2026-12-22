@@ -174,6 +174,7 @@ The build fails when a page starts with more than half of 0.8.0's bytes, and pri
 - Logic: `next/test/<area>/<name>.test.mjs` with `import { load } from "../kit.mjs"`; `const { agoText } = await load("features/games/updated.ts")`. Run `node --test next/test/<area>/*.test.mjs`.
 - Requests: `fakeRoblox((q) => ({ json }))` answers every fetch and lists what was sent; `"lost"` breaks the connection. Storage: `fakeChrome({ local })`. Worker: `startWorker('export { worker } from "./features/<area>/worker"')` gives `send(name, data, sender?)`. Examples: `next/test/core/`.
 - A feature in a real browser, everything mocked: `openBrowser()` from `../browser.mjs`; see `next/test/foundation/autoplay.browser.mjs`. Whatever you did not mock fails and is in `leaks`.
+- Every setting on at once, on 17 pages: `test/all-on.browser.mjs` (GitHub, about 3 minutes). A new page or a new thing on a crowded spot: add it to `test/all-on/pages.mjs`. What is meant to overlap goes into that page's `known`, with the reason.
 - Closed roots: `node next/build.mjs --test` writes `dist-next-test/`, where they are open, so Playwright's `page.locator()` sees inside; in `evaluate` use `deep`: `import { deep } from "../browser.mjs"`. Never ship it: a release build that contains test code fails.
 - Old e2e scripts, on the owner's PC: `node next/build.mjs --test && RX_OUT=dist-next-test node test/e2e-<name>.mjs`.
 

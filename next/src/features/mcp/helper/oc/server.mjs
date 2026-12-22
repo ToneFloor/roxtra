@@ -23,20 +23,23 @@ function inOrder(read, run) {
 const idOk = (v) => (typeof v === "string" && v.length <= 200) || Number.isSafeInteger(v);
 /** @param {unknown} id @param {number} code @param {string} message */
 const refuse = (id, code, message) => ({ jsonrpc: "2.0", id: idOk(id) ? id : null, error: { code, message } });
-/** @param {string} line @returns {Promise<object | null>} null: a notification, no answer */
-async function answer(line) {
+/** Whose tools these are: everything for the owner, less for a guest (guest.mjs). @typedef {{tools(): object[], call(name: string, args: unknown): Promise<object>, instructions: string}} Desk */
+/** @type {Desk} */
+const OWNER = { tools: () => TOOLS, call: callTool, instructions: INSTRUCTIONS };
+/** @param {Desk} desk @param {string} line @returns {Promise<object | null>} null: a notification, no answer */
+async function answer(desk, line) {
   let m; try { m = JSON.parse(line); } catch { return refuse(null, -32700, "parse error"); }
   if (!isObj(m) || m.jsonrpc !== "2.0" || typeof m.method !== "string") return refuse(isObj(m) ? m.id : null, -32600, "invalid request");
   if (!("id" in m)) return null;
   if (!idOk(m.id)) return refuse(null, -32600, "invalid request id");
   const ok = (/** @type {object} */ result) => ({ jsonrpc: "2.0", id: m.id, result }), p = isObj(m.params) ? m.params : {};
   switch (m.method) {
-    case "initialize": return ok({ protocolVersion: VERSIONS.includes(p.protocolVersion) ? p.protocolVersion : VERSIONS[0], capabilities: { tools: {} }, serverInfo: { name: "roxtra", version: "2" }, instructions: INSTRUCTIONS });
+    case "initialize": return ok({ protocolVersion: VERSIONS.includes(p.protocolVersion) ? p.protocolVersion : VERSIONS[0], capabilities: { tools: {} }, serverInfo: { name: "roxtra", version: "2" }, instructions: desk.instructions });
     case "ping": return ok({});
-    case "tools/list": return ok({ tools: TOOLS });
+    case "tools/list": return ok({ tools: desk.tools() });
     case "tools/call": {
       if (!TOOLS.some((t) => t.name === p.name)) return refuse(m.id, -32602, "unknown tool");
-      try { return ok(await inOrder(isRead(p.name, p.arguments), () => callTool(p.name, p.arguments))); } catch { return refuse(m.id, -32603, "internal error"); } // never leave a chat waiting
+      try { return ok(await inOrder(isRead(p.name, p.arguments), () => desk.call(p.name, p.arguments))); } catch { return refuse(m.id, -32603, "internal error"); } // never leave a chat waiting
     }
     default: return refuse(m.id, -32601, "method not found");
   }
@@ -67,7 +70,7 @@ export function idFinder() {
   };
 }
 
-export function server() {
+export function server(desk = OWNER) {
   const write = (/** @type {object | null} */ o) => { if (o) process.stdout.write(JSON.stringify(o) + "\n"); };
   /** @type {string[]} */
   let parts = [], size = 0, /** @type {ReturnType<typeof idFinder> | null} */ long = null;
@@ -79,7 +82,7 @@ export function server() {
   };
   const line = () => {
     if (long) write(refuse(long.id, -32600, "message too large"));
-    else { const text = parts.join("").trim(); if (text) void answer(text).then(write); }
+    else { const text = parts.join("").trim(); if (text) void answer(desk, text).then(write); }
     parts = []; size = 0; long = null;
   };
   process.stdout.on("error", () => process.exit(0));

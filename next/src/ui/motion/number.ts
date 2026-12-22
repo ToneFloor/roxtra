@@ -2,7 +2,8 @@ import { grouped } from "../../core/whole";
 import type { RollingNumber } from "../api";
 import { EASE, h, isStill as still, MS, run, use } from "../index";
 
-const CSS = `
+/** Only needed by itself where the number stands in Roblox's page, outside a root of ours: the kit's sheets do not reach there. */
+export const ROLL = `
 .k-roll{display:inline-flex;font-variant-numeric:tabular-nums;white-space:pre}
 .k-roll>span{position:relative;display:inline-block;overflow:clip;overflow-clip-margin:1px}
 .k-roll i{display:block;font-style:normal}
@@ -10,7 +11,7 @@ const CSS = `
 
 /** Only the digits that change roll: up when the number grows, down when it shrinks. Screen readers get the plain number. */
 export const rollingNumber: RollingNumber = (value, format = grouped) => {
-  use(CSS);
+  use(ROLL);
   const cells = h("span", { class: "k-roll", "aria-hidden": "true" }), plain = h("span", { class: "sr" }, format(value));
   const el = h("span", null, plain, cells);
   const cell = (c: string) => h("span", null, h("i", null, c));

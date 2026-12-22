@@ -1,6 +1,6 @@
 // Every look setting as CSS. Pure: settings in, one string out. `body.rbx-body` makes a rule stronger than Roblox's own.
 import type { SettingId, SettingValue } from "../../core";
-import { CORNERS, FONTS, time } from "./shapes";
+import { CORNERS, FONTS, time, VERIFIED } from "./shapes";
 import { onColor } from "./color";
 import { cleanImageUrl } from "./pack/css";
 
@@ -116,7 +116,7 @@ ${B}.dark-theme,${B}.dark-theme :is(#wrap,.content,.container-main){background-c
   const a = get("theme.accent");
   if (get("theme.accentOn") && /^#[0-9a-f]{6}$/i.test(a)) {
     const on = onColor(a);
-    css.push(`${B}{--rx-accent:${a};--rx-accent-on:${on};--color-system-emphasis:${a};--color-action-emphasis-background:${a};--color-action-emphasis-border:${a};--color-action-emphasis-foreground:${on};--color-selection-start:${a};--color-selection-end:${a};--color-content-link:${a}}
+    css.push(`${B}{--rx-accent:${a};--rx-accent-on:${on};--color-system-emphasis:${a};--color-action-emphasis-background:${a};--color-action-emphasis-border:${a};--color-action-emphasis-foreground:${on};--color-selection-start:${a};--color-selection-end:${a};--color-content-link:${a}}${VERIFIED}
 ${B} :is(.btn-primary-md,.btn-cta-md,.btn-growth-md){background-color:${a}!important;border-color:${a}!important;color:${on}!important}`);
   }
   const shape = get("theme.roundness"), r = CORNERS[shape];

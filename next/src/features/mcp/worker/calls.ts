@@ -11,7 +11,7 @@ const RENAMED: Record<string, string> = {
 };
 const snake = (s: string) => s.replace(/[A-Z]/g, (c) => "_" + c.toLowerCase());
 const last = (op: string) => op.slice(op.indexOf(".") + 1);
-export const toolName = (op: string): string => RENAMED[op] ?? (ACTION_OP.test(op) ? "roxtra_" + last(op) : op.startsWith("group.") ? "roxtra_group_" + snake(last(op)) : op);
+export const toolName = (op: string): string => (Object.hasOwn(RENAMED, op) ? RENAMED[op] : undefined) ?? (ACTION_OP.test(op) ? "roxtra_" + last(op) : op.startsWith("group.") ? "roxtra_group_" + snake(last(op)) : op);
 
 export const GROUP_READS = ["group.info", "group.members"];
 export const GROUP_WRITES = ["group.join", "group.acceptJoin", "group.createRole", "group.updateRole", "group.setRolePermissions", "group.setMemberRole", "group.exile"];

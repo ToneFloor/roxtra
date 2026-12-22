@@ -512,3 +512,5 @@ Found by reading the old scripts, and built: the tip on Updated starts with "Upd
 
 - `core`: the kind `places/gameicons` in `thumb()`. Subplaces asks for it itself until then.
 - `ui`: `sortable` for a horizontal row that Roblox owns, by CSS order. Tab dragging uses its own events and the kit's `reorder` until then. A sparkline.
+
+**Everything on at once (2026-12-21, `test/all-on.browser.mjs`):** Roblox lists a game's events itself, first in About, so ours stays away there. The trailer lies over the picture and lets presses through to ALT. A kit part in Roblox's page needs its own sheet: the strip's rolling numbers showed twice.
