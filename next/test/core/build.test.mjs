@@ -7,6 +7,8 @@ import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
 import { copyCore } from "../kit.mjs";
+import { packMatches } from "../../build/packs.mjs";
+import { pageTables } from "../../build/tables.mjs";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "rx-build-"));
 after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -84,4 +86,33 @@ test("what the build refuses, with words that say what to do", async () => {
   ];
   const all = await Promise.all(cases.map(([files]) => build(files, "chrome")));
   for (const [i, b] of all.entries()) { assert.ok(!b.ok, `case ${i} was accepted`); assert.match(b.text, cases[i][1]); }
+});
+
+test("packs: what starts by itself with default settings, each file once a page, and the browser puts them where they belong", async () => {
+  const one = (pages, when, on = '"always"', imports = "", body = "") => `import type { Feature, Start } from "../../core"; import { both } from "../yy/public"; ${imports}
+export const feature: Feature = { on: ${on}, pages: ${pages}, when: ${when} }; export const start: Start = () => { both(); ${body} };`;
+  const b = await build({
+    "features/yy/public.ts": `export const both = () => console.log("BOTH_CODE");`, "features/zz/own.shared.ts": `export const own = () => console.log("OWN_CODE");`,
+    "features/zz/all.feature.ts": one('"*"', '"now"'), "features/zz/game.feature.ts": one('["game", "item"]', '{ appears: "#x" }', undefined, `import { own } from "./own.shared";`, "own();"),
+    "features/zz/near.feature.ts": one('["game"]', '{ near: "#x" }', undefined, `import { late } from "./late.shared"; import { own } from "./own.shared";`, "own(); late();"), "features/zz/late.shared.ts": `export const late = () => console.log("LATE_CODE");`,
+    "features/zz/hover.feature.ts": one('["game"]', '{ hover: "#x" }'), "features/zz/off.feature.ts": one('["game"]', '"now"', '{ id: "games.badges", not: true }'),
+  }, "--test");
+  assert.ok(b.ok, b.text);
+  const pack = (name) => { let got; new Function("__rx", b.read(`chrome/f/pack-${name}.js`))({ pack: (n, files, near = []) => { got = [n, Object.keys(files), near]; } }); return got; };
+  assert.deepEqual(pack("all"), ["all", ["page-all", "yy/public", "zz/all"], []]);
+  assert.deepEqual(pack("game"), ["game", ["page-game", "zz/own", "zz/game"], ["zz/near"]]);
+  assert.deepEqual(pack("game-near"), ["game-near", ["zz/late", "zz/near"], []], "fetched by the first feature whose place is near");
+  for (const f of ["yy-public", "zz-all", "zz-own", "zz-game", "zz-hover", "zz-off", "page-game"]) assert.ok(b.has(`chrome/f/${f}.js`), `${f} is there on its own too`);
+  for (const t of ["chrome", "firefox"]) {
+    const scripts = JSON.parse(b.read(`${t}/manifest.json`)).content_scripts, at = (f) => scripts.findIndex((c) => c.js.includes(f));
+    assert.deepEqual(scripts[0].js, ["content/core.js", "f/pack-all.js"]);
+    assert.ok(at("f/pack-game.js") > 0 && scripts[at("f/pack-game.js")].run_at === "document_start" && scripts[at("f/pack-game.js")].matches.includes("https://www.roblox.com/games/*"));
+  }
+});
+
+test("a page's pack comes to its own addresses, in every language, and the list of items is not an item", async () => {
+  const { PAGES } = await pageTables();
+  const packsAt = (url) => Object.keys(PAGES).filter((p) => packMatches(PAGES[p]).some((m) => new RegExp("^" + m.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$").test("https://www.roblox.com" + url)));
+  for (const [url, want] of [["/games/1818/x", "game"], ["/de/games/1818/x", "game"], ["/catalog?Category=1", "catalog"], ["/catalog", "catalog"], ["/pt-br/catalog?a=1", "catalog"], ["/catalog/123/x", "item"], ["/users/1/profile", "profile"],
+    ["/users/1/friends", "friends"], ["/users/friends#!/x", "friends"], ["/users/1/inventory/", "inventory"], ["/home", "home"], ["/communities/7/x", "communities"], ["/charts?x=1", "charts"], ["/my/avatar", "avatar"], ["/bundles/5/x", "bundle"]]) assert.deepEqual(packsAt(url), [want], url);
 });

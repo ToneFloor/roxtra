@@ -1,4 +1,4 @@
-// The Roblox pages, as path globs ("*" any run, "#" one digit). First match wins. The build turns them into the core's page table and into
+// The Roblox pages, as path globs ("*" any run, "#" one digit). First match wins. The build turns them into
 // manifest patterns for early scripts, always with the language prefix (/de/games/1, /pt-br/home) allowed.
 export const PAGES = {
   home: ["/home*"],
@@ -33,12 +33,16 @@ export type Page = {
   readonly path: string;
 };
 
-let made: RegExp | undefined;
-/** `pattern`: rx:features PATTERN, one named group per page. */
-export function readPage(url: URL | Location, pattern: string): Page {
+/** Does a whole path fit a glob? Nearly all globs are a plain beginning, so no page builds a pattern for all of them. */
+const fits = (path: string, glob: string): boolean => {
+  const start = glob.split(/[*#]/, 1)[0]!;
+  return path.startsWith(start) && (glob === start + "*" || (glob === start ? path === start : new RegExp(`^${glob.replace(/\*/g, ".*").replace(/#/g, "\\d")}$`).test(path)));
+};
+export function readPage(url: URL | Location): Page {
   const { pathname } = url, id = Number(/\/(\d+)(?:\/|$)/.exec(pathname)?.[1]);
-  const groups = (made ??= new RegExp(pattern, "i")).exec(pathname)?.groups ?? {};
-  const name = url.hostname === "create.roblox.com" ? "create" : (Object.keys(groups).find((k) => groups[k]) ?? "other") as PageName;
-  // "/my" looks like a language but is not one: "/my/avatar"
-  return { name, id: id > 0 && Number.isSafeInteger(id) ? id : null, path: pathname.replace(/^\/(?!my\/)[a-z]{2}(-[a-z]{2})?(?=\/)/i, "") };
+  // "/my" looks like a language, but "/my/avatar" is a page
+  const path = pathname.replace(/^\/(?!my\/)[a-z]{2}(-[a-z]{2})?(?=\/)/i, ""), low = path.toLowerCase();
+  const find = (p: string) => (Object.keys(PAGES) as (keyof typeof PAGES)[]).find((k) => PAGES[k].some((g) => fits(p, g)));
+  const name = url.hostname === "create.roblox.com" ? "create" : find(low) ?? find(low.replace(/^\/my(?=\/)/, "")) ?? "other"; // or a language after all
+  return { name, id: id > 0 && Number.isSafeInteger(id) ? id : null, path };
 }

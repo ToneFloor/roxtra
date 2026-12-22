@@ -4,7 +4,7 @@ import { beforeEach, test } from "node:test";
 import { fakeChrome, fakePage, later, load } from "../kit.mjs";
 
 const CODE = `export { createRuntime, motion } from "./core/runtime"; export { settingsReady, setting } from "./core/settings/store";
-export { readPage } from "./core/pages"; export { PATTERN } from "rx:features"; export * as dom from "./core/dom";`;
+export { readPage } from "./core/pages"; export * as dom from "./core/dom";`;
 let page, chrome, core, loads, started, stopped;
 const save = (patch) => chrome.storage.local.set({ "roxtra.settings": { ...chrome.storage.local.data["roxtra.settings"], ...patch } });
 
@@ -14,21 +14,21 @@ async function boot(rows, { path = "/games/1818/Crossroads", stored = {} } = {})
   core = await load(null, { code: CODE }); loads = []; started = []; stopped = [];
   const all = Object.entries(rows).map(([name, [on, pages, when, , slot]]) => [name, on, pages, when, [], ...(slot ? [slot] : [])]);
   const rt = core.createRuntime({
-    everywhere: all.filter((r) => r[2] === "*"), rowsFor: async (p) => all.filter((r) => r[2] !== "*" && r[2].includes(p)), page: () => core.readPage(location, core.PATTERN),
+    rowsFor: async (p) => all.filter((r) => r[2] !== "*" && r[2].includes(p)), page: () => core.readPage(location),
     load: async (file) => { loads.push(file); return { start: (ctx) => { started.push(`${file} ${ctx.page.name}:${ctx.page.id}`); ctx.undo(() => stopped.push(file)); return rows[file][3]?.(ctx); } }; },
   });
   await core.settingsReady();
-  rt.start(all.filter((r) => r[2] !== "*" && r[2].includes(core.readPage(location, core.PATTERN).name)));
+  rt.start(all.filter((r) => r[2] === "*" || r[2].includes(core.readPage(location).name)));
   await page.calm();
   return rt;
 }
 
 test("pages: language prefixes, /my, item against list, and lookalikes", async () => {
   core = await load(null, { code: CODE });
-  const at = (u) => { const p = core.readPage(new URL(u, "https://www.roblox.com"), core.PATTERN); return `${p.name}:${p.id}:${p.path}`; };
+  const at = (u) => { const p = core.readPage(new URL(u, "https://www.roblox.com")); return `${p.name}:${p.id}:${p.path}`; };
   for (const [url, want] of [
     ["/games/1818/Classic", "game:1818:/games/1818/Classic"], ["/de/games/1818", "game:1818:/games/1818"], ["/pt-br/home", "home:null:/home"], ["/my/avatar", "avatar:null:/my/avatar"], ["/fr/my/avatar", "avatar:null:/my/avatar"],
-    ["/catalog/123/x?a=/catalog", "item:123:/catalog/123/x"], ["/catalog?Keyword=/catalog/1", "catalog:null:/catalog"], ["/catalog/", "catalog:null:/catalog/"], ["/users/156/profile", "profile:156:/users/156/profile"],
+    ["/catalog/123/x?a=/catalog", "item:123:/catalog/123/x"], ["/users/friends", "friends:null:/users/friends"], ["/users/7/friends", "friends:7:/users/7/friends"], ["/my/trades", "trades:null:/my/trades"], ["/catalog?Keyword=/catalog/1", "catalog:null:/catalog"], ["/catalog/", "catalog:null:/catalog/"], ["/users/156/profile", "profile:156:/users/156/profile"],
     ["/users/friends", "friends:null:/users/friends"], ["/users/1/friends", "friends:1:/users/1/friends"], ["/communities/7/a", "communities:7:/communities/7/a"], ["/upgrades/robux", "other:null:/upgrades/robux"], ["/", "other:null:/"],
     ["https://create.roblox.com/store/asset/5/x", "create:5:/store/asset/5/x"],
   ]) assert.equal(at(url), want, url);
@@ -150,6 +150,17 @@ test("each: attrs re-runs for a recycled card, once per change", async () => {
   a.setAttribute("href", "2"); a.setAttribute("title", "t"); await page.calm();
   a.remove(); await page.calm();
   assert.deepEqual(log, ["+1", "-", "+2", "-"]);
+});
+
+// Breaks if an element is missed because it is deep inside what was added, or if every listener searches every element that is of no interest to anybody.
+test("each: listeners share one question per added element, and still hear of everything that is theirs", async () => {
+  const log = [], listen = (name, sel) => ["games.badges", ["game"], "now", (ctx) => ctx.each(sel, () => { log.push(name); })];
+  await boot({ a: listen("a", "a"), b: listen("b", "b"), c: listen("c", "b, i") });
+  const dull = page.el("p", {}), deep = page.el("div", {}), inner = page.el("section", {});
+  let asked = 0; const search = dull.querySelectorAll.bind(dull); dull.querySelectorAll = (s) => { asked++; return search(s); };
+  inner.append(page.el("b", {}), page.el("i", {})); deep.append(inner);
+  page.body.append(dull, deep); await page.calm();
+  assert.deepEqual([log.sort(), asked], [["b", "c", "c"], 1]);
 });
 
 test("conditions: switch, choice, not, all, any", async () => {
