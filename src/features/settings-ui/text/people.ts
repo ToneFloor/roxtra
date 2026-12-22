@@ -50,7 +50,7 @@ export default {
   "profile.rolimons": { title: "Collection value below the name", short: "Show Rolimon’s value and recent average price under the profile counts when the Limited items section is off or empty." },
   "profile.limiteds": { title: "Limited items on profiles", short: "Add a collection breakdown at the bottom of a profile, including item counts and value." },
   "profile.friendsRow": { title: "Restore missing friend lists", short: "Show a Friends section on profiles where Roblox leaves it out." },
-  "profile.sectionTabs": { title: "Favorites, Store and Games in tabs", short: "Pick one of the three on a profile instead of scrolling past them all." },
+  "profile.sectionTabs": { title: "Profile sections in tabs", short: "Pick Collections, Favorites, Store, Games or Badges instead of scrolling past them all." },
   "profile.viewOutfits": { title: "View saved outfits on profiles", short: "Add View outfits beside Currently Wearing and in the profile menu." },
   "profile.inventory": { title: "Browse inventory on profiles", short: "Add an expandable section for public inventory items at the bottom of the profile." },
   "profile.status": { title: "Status messages", short: "Show the short message a player keeps in their About text in a bubble under their bio." },

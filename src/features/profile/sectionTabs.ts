@@ -5,8 +5,8 @@ import { tabs } from "../../ui/flow.shared";
 import { CONTENT } from "./page.shared";
 
 export interface Section { value: string; label: string; href?: string }
-// No height of its own: it lies where the heading was, so nothing below moves when it comes. The kit's panel stays empty, the panels are Roblox's sections.
-const CSS = `:host{display:block;position:relative;z-index:1;height:0}.r{display:flex;align-items:center;gap:16px;height:36px;margin-top:-4px;box-shadow:inset 0 -1px var(--rx-line)}.t{flex:1;min-width:0}.k-tb{margin:0;box-shadow:none}.k-tb>button{height:36px}.k-tp{display:none}.end{margin-inline-end:-10px}`;
+// No height of its own: it lies where the heading was, so nothing below moves when it comes. A press goes through it to what stands in the heading's line (Game completion). The kit's panel stays empty, the panels are Roblox's sections.
+const CSS = `:host{display:block;position:relative;z-index:1;height:0;pointer-events:none}[role=tab],.end>*{pointer-events:auto}.r{display:flex;align-items:center;gap:16px;height:36px;margin-top:-4px;box-shadow:inset 0 -1px var(--rx-line)}.t{flex:1;min-width:0}.k-tb{margin:0;box-shadow:none}.k-tb>button{height:36px}.k-tp{display:none}.end{margin-inline-end:-10px}`;
 
 export function sectionTabs(ctx: Ctx, host: HTMLElement, choose: (value: string) => void): (all: Section[], now: string) => void {
   const root = mount(host, { signal: ctx.signal, css: CSS }), left = h("div", { class: "t" }), end = h("div", { class: "end" }); // its text ends where the tiles do

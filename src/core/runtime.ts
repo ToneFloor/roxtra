@@ -86,7 +86,7 @@ export function createRuntime(host: Host) {
     const sel = "near" in when ? when.near : when.appears, stop = new AbortController();
     // find: also a match that comes by an attribute set later. each: any match will do, the first can be hidden, or replaced before anybody scrolls to it
     undo.push(() => stop.abort(), shown(() => void find(sel, 2 ** 31 - 1, stop.signal).then((hit) => {
-      if (hit && !stop.signal.aborted) undo.push(each(sel, (el) => "near" in when ? near(el, () => go(el)) : go(el)));
+      if (hit && !stop.signal.aborted) undo.push(each(sel, (el) => "near" in when ? near(el, () => go(el)) : void go(el)));
     })));
   }
 

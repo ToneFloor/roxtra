@@ -1,9 +1,9 @@
-// Favorites, Store and Games as one block with tabs. Roblox's sections stay where React put them: CSS shows one of them, and our row lies over its heading.
+// Collections, Favorites, Store, Games and Badges as one block with tabs. Roblox's sections stay where React put them: CSS shows one of them, and our row lies over its heading.
 import { h, type Feature, type Start } from "../../core";
 import { CONTENT } from "./page.shared";
 
 export const feature: Feature = { on: "profile.sectionTabs", pages: ["profile"], when: "now" };
-const PARTS = ["profile-favorite-experiences", "profile-store", "profile-experiences"], at = (part: string) => `${CONTENT}>.${part}`;
+const PARTS = ["profile-collections", "profile-favorite-experiences", "profile-store", "profile-experiences", "profile-carousel"], at = (part: string) => `${CONTENT}>.${part}`;
 // The others keep their width while hidden: Roblox's carousels measure themselves right, so nothing is off when their tab is chosen.
 const HIDE = "{flex:none;height:0;min-height:0;margin:0;padding:0;overflow:hidden;visibility:hidden}";
 // Roblox gives a heading with a link 28 px and one without 24: made equal, so nothing moves by 4 px from tab to tab or when a late one comes.
