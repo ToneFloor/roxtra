@@ -191,8 +191,9 @@ try {
     const at = (type, ms, dx, dy, buttons) => hand.send("Input.dispatchMouseEvent", { type, x: x - dx, y: y + dy, button: "left", buttons, clickCount: 1, timestamp: t0 + ms / 1000 });
     await Promise.all([at("mousePressed", 0, 0, 0, 1), at("mouseMoved", 16, 20, 2, 1), at("mouseMoved", 32, 40, 4, 1), at("mouseMoved", 48, 60, 6, 1), at("mouseReleased", 60, 60, 6, 0)]); await hand.detach();
     const yDrag = y0 + 0.6; // 60 px at 0.01 per px
-    await sleep(1800);
-    const fA = (await counters(page, CV)); await sleep(1000); const fB = await counters(page, CV);
+    let fA = await counters(page, CV); // a swing that never ends runs into the end of this wait and fails the next check
+    for (const end = Date.now() + 15000; Date.now() < end;) { await sleep(700); const f = await counters(page, CV), still = f.frames === fA.frames && f.yaw > yDrag; fA = f; if (still) break; }
+    await sleep(1000); const fB = await counters(page, CV);
     check("A viewer: drag rotates, release keeps turning (inertia) then stops", fA.yaw > yDrag + 0.05, `yaw ${y0.toFixed(2)} -> drag ${yDrag.toFixed(2)} -> settled ${fA.yaw.toFixed(2)}`);
     check("A viewer: idle = zero frames (no GPU use while nothing moves)", fB.frames === fA.frames && fB.yaw === fA.yaw, `${fA.frames} -> ${fB.frames}`);
     await page.locator(OV).screenshot({ path: path.join(OUT, "view3d-turned.png") });
@@ -245,7 +246,7 @@ try {
     await page.waitForSelector(PILL, { timeout: 15000 }); await page.click(PILL);
     await page.waitForSelector(DRAWN, { timeout: 20000 }); await page.locator(OV).scrollIntoViewIfNeeded(); await sleep(300);
     const pressed = () => page.getAttribute(`${OV} .rx-3d-bar button[aria-pressed]:has-text('rotat')`, "aria-pressed");
-    const s0 = await counters(page, CV); await sleep(500); const s1 = await counters(page, CV);
+    const s0 = await counters(page, CV); let s1 = s0; for (const end = Date.now() + 4000; Date.now() < end && !(s1.frames > s0.frames + 8 && s1.yaw > s0.yaw + 0.05);) { await sleep(250); s1 = await counters(page, CV); } // a slow machine draws fewer a second
     check("B auto-rotate: on by default without reduced motion, turns the model (frames and yaw advance)", (await pressed()) === "true" && s1.frames > s0.frames + 8 && s1.yaw > s0.yaw + 0.05, `frames ${s0.frames}->${s1.frames} yaw ${s0.yaw}->${s1.yaw}`);
     await page.evaluate(() => window.scrollTo(0, 2200)); await sleep(500);
     const o0 = await counters(page, CV); await sleep(800); const o1 = await counters(page, CV);

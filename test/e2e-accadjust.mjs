@@ -246,12 +246,12 @@ await page.close();
   const p2 = await open();
   check("F2 the setting is still on: the next visit opens the ROXTRA editor", await loaded(p2));
   const f2 = appFrame(p2);
-  await p2.evaluate(() => { window.__same = true; });
+  await p2.evaluate(() => { window.__same = true; new MutationObserver((_, o) => { if (!document.getElementById("rx-avapp")) { window.__goneAt = Date.now(); o.disconnect(); } }).observe(document, { childList: true, subtree: true }); });
   await press(btn(f2, "Settings")); await btn(f2, "Use Roblox's editor").waitFor(); await sleep(600); // the tool has slid in
-  const t = Date.now();
+  const pressedAt = f2.evaluate(() => new Promise((r) => addEventListener("click", () => r(Date.now()), { capture: true, once: true })));
   await btn(f2, "Use Roblox's editor").click();
-  await waitFor(() => robloxVisible(p2), 3000);
-  check("F3 without a Save the switch is instant (no reload)", await robloxVisible(p2) && Date.now() - t < 1000 && await p2.evaluate(() => window.__same === true && !document.getElementById("rx-avapp")));
+  const t = await pressedAt; await waitFor(() => robloxVisible(p2), 3000);
+  check("F3 without a Save the switch is instant (no reload)", await robloxVisible(p2) && await p2.evaluate(() => window.__goneAt) - t < 1000 && await p2.evaluate(() => window.__same === true && !document.getElementById("rx-avapp")));
   check("F4 a note offers to open the ROXTRA editor again", await waitFor(() => p2.locator("[data-rx=avapp-reopen]").isVisible(), 5000)); // its code loads now
   await press(p2.locator("[data-rx=avapp-reopen]"));
   check("F5 …and it comes back", await waitReady(p2) && !(await robloxVisible(p2)));

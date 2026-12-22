@@ -77,6 +77,17 @@ try {
   await page.waitForTimeout(600); // that box has suggestions of its own (discover-chat): on a slow PC they were asked for before the text was gone
 
   let from, c, r, hd; // shared by the parts below
+  // each part stands on its own: its own text in the open window
+  const ready = async (fresh) => { if (fresh || !/\/charts/.test(page.url())) await page.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" }); if (!await box.count()) { await page.waitForSelector("#rx-ps-btn", { timeout: 15000 }); await box.open(); } await page.fill(".rx-ps-in", ""); await page.focus(".rx-ps-in"); };
+  // Roblox itself may say "too many" (429, often on shared build machines): then do what the window tells the user, wait and type again. On a new page,
+  // which has no answers in memory, so the requests of that try can be counted in full
+  const ask = async (text, fn) => { for (let n = 1; ; n++) {
+    await ready(n > 1); from = reqs.length; await page.keyboard.type(text, { delay: 30 });
+    const limited = await Promise.race([found(fn, 40000).then(() => false), waitRows(() => /rate-limiting/.test(__q(".rx-ps-status")?.textContent ?? ""), 40000).then(() => true, () => new Promise(() => {}))]);
+    if (!limited) return;
+    if (n === 4) throw new Error("Roblox kept answering 429: " + said.slice(-6).join(", "));
+    console.log(`    Roblox answered 429 to ${text}; waiting 20 s`); await page.waitForTimeout(20000);
+  } };
   await part("open and empty", async () => {
   // ── open, empty state ───────────────────────────────────────────────────────
   from = reqs.length;
@@ -96,10 +107,7 @@ try {
   });
   await part("people", async () => {
   // ── users: exact lookup first, one request per source ───────────────────────
-  await box.open();
-  from = reqs.length;
-  await page.keyboard.type("builderman", { delay: 35 });
-  await waitRows(() => ["Users", "Games", "Marketplace", "Communities"].every((g) => [...__qa("#rx-ps-list .rx-ps-hd span")].some((e) => e.textContent === g)), 45000);
+  await ask("builderman", () => ["Users", "Games", "Marketplace", "Communities"].every((g) => [...__qa("#rx-ps-list .rx-ps-hd span")].some((e) => e.textContent === g)));
   await page.waitForTimeout(1500); // thumbnails
   c = countSince(from);
   check("typing fast sent each source exactly once (debounced)", c.exact === 1 && c.users === 1 && c.games === 1 && c.items === 1 && c.groups === 1, JSON.stringify(c));
@@ -164,16 +172,6 @@ try {
   r = await rows(); check("empty state lists recent searches", (await headers())[0] === "Recent searches" && r[0].t === "builderman");
   await shot("3-recent");
   });
-  // each of these three stands on its own: its own text in the open window
-  const ready = async () => { if (!/\/charts/.test(page.url())) await page.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" }); if (!await box.count()) { await page.waitForSelector("#rx-ps-btn", { timeout: 15000 }); await box.open(); } await page.fill(".rx-ps-in", ""); await page.focus(".rx-ps-in"); };
-  // Roblox itself may say "too many" (429, often on shared build machines): then do what the window tells the user, wait and type again
-  const ask = async (text, fn) => { for (let n = 1; ; n++) {
-    await ready(); from = reqs.length; await page.keyboard.type(text, { delay: 30 });
-    const limited = await Promise.race([found(fn, 40000).then(() => false), waitRows(() => /rate-limiting/.test(__q(".rx-ps-status")?.textContent ?? ""), 40000).then(() => true, () => new Promise(() => {}))]);
-    if (!limited) return;
-    if (n === 4) throw new Error("Roblox kept answering 429: " + said.slice(-6).join(", "));
-    console.log(`    Roblox answered 429 to ${text}; waiting 20 s`); await page.waitForTimeout(20000);
-  } };
   await part("experiences", async () => {
   await ask("#adopt me", () => /Games/.test(__q("#rx-ps-list")?.textContent ?? "") && __qa("#rx-ps-list [role=option]").length >= 3);
   await page.waitForTimeout(1500);
