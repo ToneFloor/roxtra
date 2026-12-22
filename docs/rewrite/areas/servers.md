@@ -417,7 +417,8 @@ All motion uses the kit. No feature writes its own transition. With reduced moti
 **Playtime page**
 - Four totals on top. Then the heatmap, then tabs for Top games and Recent sessions.
 - Export and Delete are behind a menu at the account picker.
-- The heatmap uses one colour in 4 steps. It is one tab stop with arrow keys and reads out the day.
+- Streamer mode (part `roxtra`) blurs totals, heatmap, games and sessions, also while the page is open; account names become "Account 1". Settings stay usable.
+- The heatmap uses one colour in 4 steps, by quartile of the year; the block on your profile uses the same grid. It is one tab stop with arrow keys and reads out the day.
 - Range tabs glide the games to their new order and roll the numbers.
 - A live tick only changes the numbers. Menus and focus stay.
 - Delete uses the kit's confirm instead of the browser's box.

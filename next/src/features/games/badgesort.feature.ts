@@ -69,7 +69,7 @@ export const start: Start = async (ctx) => {
         if (my !== turn) return;
         const wanted = sort; // Roblox's own list stays; the menu goes back to what is really shown
         sort = "default"; pick.set({ value: sort, disabled: false });
-        const again = button({ label: "Retry", kind: "quiet", size: "s", onPress: () => { note.remove(); sort = wanted; pick.set({ value: sort }); void apply(); } });
+        const again = button({ label: "Try again", kind: "quiet", size: "s", onPress: () => { note.remove(); sort = wanted; pick.set({ value: sort }); void apply(); } });
         const note = h("span", { class: "small", role: "alert" }, "Couldn't load all badges. ", again.el);
         menu.box.querySelector("[role=alert]")?.remove(); menu.box.prepend(note);
         return;

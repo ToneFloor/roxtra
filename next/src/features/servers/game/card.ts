@@ -58,7 +58,7 @@ export function serverCard(ctx: Ctx, placeId: number, first: CardData, join: (pr
     const s = d.server, o = was?.server;
     if (!was || o?.playing !== s.playing || was.tokens.join() !== d.tokens.join()) drawFaces(d);
     if (o?.playing !== s.playing || o.max !== s.max) {
-      count.set({ value: s.playing }); max.textContent = `of ${s.max} people max`; bar.set({ value: s.playing / s.max });
+      count.set({ value: s.playing }); max.textContent = `of ${s.max} players`; bar.set({ value: s.playing / s.max });
       go.el.setAttribute("aria-label", `Join server with ${s.playing} of ${s.max} players`);
     }
     if (!was || o?.ping !== s.ping || o.fps !== s.fps || was.health !== d.health) info.replaceChildren(...facts(s, d.health));

@@ -42,7 +42,7 @@ export const start: Start = async (ctx) => {
       const places = normalizePlaces(rows);
       void swap(box, places.length ? view(ctx, places, all) : emptyState({ title: "This experience has no places" }));
     } catch {
-      if (!ctx.signal.aborted) void swap(box, emptyState({ title: "Couldn't load subplaces", text: "Roblox didn't answer.", action: button({ label: "Retry", onPress: () => void load() }).el }));
+      if (!ctx.signal.aborted) void swap(box, emptyState({ title: "Couldn't load subplaces", text: "Roblox didn't answer.", action: button({ label: "Try again", onPress: () => void load() }).el }));
     }
   };
   await load();
@@ -50,7 +50,7 @@ export const start: Start = async (ctx) => {
 
 function view(ctx: Ctx, places: readonly Place[], all: boolean): HTMLElement {
   let sort: PlaceSort = "default", order: Order = "desc", term = "";
-  const status = h("span", { class: "muted", role: "status" }), none = emptyState({ title: "No matching subplaces" });
+  const status = h("span", { class: "muted", role: "status" }), none = emptyState({ title: "No subplaces match", text: "Try another word." });
   const grid = list({ label: "Subplaces", items: places, key: (p) => String(p.id), row: (p) => tile(ctx, p), rowHeight: 84, gap: 12, minWidth: 260, signal: ctx.signal });
   const draw = () => {
     const show = filterPlaces(sortPlaces(places, sort, order), term);
