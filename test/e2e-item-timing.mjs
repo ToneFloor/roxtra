@@ -251,7 +251,7 @@ await section("details", async () => {
   }, calls));
   const card = page.locator("#rx-item"), wear = page.locator("#rx-item > [slot=wear]").getByRole("button", { name: "Wear", exact: true }); await wear.waitFor();
   check(!calls.some((x) => /friends|avatar-inventory|versions/.test(x)), "friends, inventory and versions wait for clicks", calls);
-  await card.getByRole("button", { name: "When did I get it?" }).click(); await card.getByRole("button", { name: "Check which friends own this" }).click();
+  await card.getByRole("button", { name: "When did I get it?" }).click(); await card.getByRole("button", { name: "Check friends" }).click();
   const versions = page.locator("#rx-item > [slot=file]").getByRole("button", { name: "Versions" }), more = page.locator("#rx-item > [slot=file]").getByRole("button", { name: "Load more" });
   await versions.click(); await card.getByText("v2", { exact: true }).waitFor(); await more.waitFor();
   await card.getByText(/Owned since/).waitFor(); await card.getByText(/friend owns/).waitFor(); await card.getByText("Winter").waitFor(); await pause(400); // a fact that fades over is there twice for a moment

@@ -123,7 +123,11 @@ function itemLine(card: HTMLElement, id: number, i: ItemInfo): void {
   const go = (e: Event) => { e.stopPropagation(); if (nested) { e.preventDefault(); if (e.isTrusted) window.open(url, "_blank", "noopener,noreferrer"); } };
   const line = nested ? h("span", { ...props, role: "link", tabindex: 0, onclick: go, onkeydown: (e: KeyboardEvent) => { if (e.key === "Enter") go(e); } }, parts) : h("a", { ...props, href: url, target: "_blank", rel: "noopener noreferrer", onclick: go }, parts);
   if (old) old.replaceWith(line); else { card.append(line); void enter(line, { from: "fade" }); }
-  for (const c of [...line.querySelectorAll(".rx-tn-flag")].reverse()) if (line.scrollWidth > line.clientWidth + 1) c.remove();
+  // what doesn't fit goes, last first. Never "Projected": it warns that the price is not real, so it gets shorter, then "Val" goes
+  const over = () => line.scrollWidth > line.clientWidth + 1, warns = line.querySelector("[data-flag=Projected]");
+  for (const c of [...line.querySelectorAll(".rx-tn-flag")].reverse()) if (c !== warns && over()) c.remove();
+  if (warns && over()) warns.textContent = "Proj.";
+  if (warns && i.value && over()) line.firstElementChild!.firstChild!.remove();
 }
 
 /** Reads the trades of rows on screen, one after another. A row that left before its turn waits until it is back. */

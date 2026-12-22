@@ -36,7 +36,7 @@ const cellsIn = async (page, timeout = 25000) => {
 };
 const reveal = async (page) => {
   try { await page.waitForSelector(CARD, { state: "attached", timeout: 30000 }); }
-  catch (e) { console.log("   reveal failed on", page.url(), JSON.stringify(await page.evaluate(() => Object.fromEntries(["#rx-item", "#asset-resale-data-container", "#item-details-container", "#item-container"].map((s) => [s, document.querySelectorAll(s).length])))).catch(() => "page gone")); throw e; }
+  catch (e) { console.log("   reveal failed on", page.url(), JSON.stringify(await page.evaluate(() => Object.fromEntries(["#rx-item", "#asset-resale-data-container", "#item-details-container", "#item-container"].map((s) => [s, document.querySelectorAll(s).length]))).catch(() => "page gone"))); throw e; }
   await page.locator(CARD).evaluate((e) => e.scrollIntoView({ block: "center" }));
 };
 // ── Phase A: live, logged out ──
@@ -44,7 +44,7 @@ await part("a Limited, signed out", async (page) => {
   await go(page, "/catalog/1028606/Red-Baseball-Cap");
   await reveal(page);
   await cellsIn(page);
-  await page.waitForSelector(`${CARD} > [slot=market] .four .fact`, { timeout: 25000 });
+  await page.waitForSelector(`${CARD} > [slot=market] .four .f`, { timeout: 25000 });
   // the block mounts at once and moves under Roblox's price chart when the chart is drawn; the File row needs Roblox's info rows and one
   // more request. Both come later than the first cell, so wait for them before judging the order.
   await page.waitForFunction(() => { const s = document.getElementById("rx-item"), c = document.getElementById("asset-resale-data-container"); return !!s && !!c && (c.nextElementSibling === s || c.contains(s)); }, null, { timeout: 30000 })
@@ -56,8 +56,11 @@ await part("a Limited, signed out", async (page) => {
   check("optional Details precedes File, no Wear or History logged out", order.rows.includes("File") && order.rows.indexOf("Details") >= 0 && order.rows.indexOf("Details") < order.rows.indexOf("File") && !order.rows.includes("Avatar") && !order.rows.includes("History"), JSON.stringify(order.rows));
   const cells = await facts(page);
   console.log("   ", JSON.stringify(cells));
-  // the lowest listing is said once, by the market part; the calculator starts from it
-  const lowest = await page.locator(`${CARD} > [slot=market] .four .fact`).first().locator(".v").innerText(), base = Number(lowest.replace(/\D/g, ""));
+  // the lowest listing is said by Roblox's own price; our tip behind More has the number the calculator must start from
+  const market = page.locator(`${CARD} > [slot=market]`); await press(page, market.getByRole("button", { name: "More" }));
+  const line = market.locator(".line > .num"); await line.getByText(/Lowest resale/).waitFor({ timeout: 15000 });
+  const tip = page.getByRole("tooltip").filter({ hasText: "lowest resale price" }); await clear(page); await line.hover(); await tip.waitFor({ timeout: 5000 });
+  const base = Number((await tip.innerText()).replace(/\D/g, ""));
   const amounts = (await sell(page)).match(/R\$ [\d,]+/g).map(v => Number(v.replace(/\D/g, "")));
   const [net, fee] = amounts.slice(-2);
   check("fee calculator floors proceeds and adds back to lowest resale", base > 0 && net === Math.floor(base * 0.7) && net + fee === base, amounts);
@@ -209,7 +212,7 @@ await part("price floor, owned since and the history", async (page) => {
   await strip(page).getByText(/Owned since/).first().waitFor({ timeout: 15000 });
   const own = await words(page, CARD);
   check("owned since shows the 2023-04-05 date (found on page 2)", /Owned since .*2023/.test(own), own.match(/Owned since[^\n]*/)?.[0]);
-  check("last equipped shows '3 days ago'", /Last equipped 3 days ago/.test(own));
+  check("last equipped shows '3d ago'", /Last equipped 3d ago/.test(own));
   check("inventory scan filtered by asset type 8 and followed the page token", calls.inv.length === 3 && calls.inv.every((q) => /ItemSubType=8/.test(q)) && calls.inv.some((q) => /pageToken=t2/.test(q)), JSON.stringify(calls.inv.map((q) => q.slice(0, 60))));
 
   });
@@ -249,7 +252,7 @@ await part("facts that wait for a press", async (page) => {
   const { st } = await signedIn(page); st.details = limited(st.details);
   await go(page, "/catalog/1028606/Red-Baseball-Cap");
   await reveal(page);
-  const friends = button(page, "Check which friends own this"); await friends.waitFor({ timeout: 25000 });
+  const friends = button(page, "Check friends"); await friends.waitFor({ timeout: 25000 });
   await page.waitForTimeout(2500);
   check("friends: a link is shown and NOTHING was asked about friends before the click", st.friendCalls === 0 && (await friends.count()) === 1, String(st.friendCalls));
   await press(page, friends);

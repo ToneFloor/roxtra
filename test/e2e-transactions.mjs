@@ -128,7 +128,7 @@ try {
   await whole(P.getByText("My VIP"));
   body = (await P.getByRole("tabpanel").innerText()).replace(/\s+/g, " ");
   console.log("   body tail:", body.slice(-300));
-  check("private servers: mine shown, someone else's hidden", /My VIP Cool Game R\$ 100 a month Renews 2027-01-05/.test(body) && /Date Only R\$ 33 a month Paid until 2027-02-28/.test(body) && !/Friend VIP|Inactive/.test(body));
+  check("private servers: mine shown, someone else's hidden", /My VIP Cool Game R\$ 100 a month Renews Jan 5, 2027/.test(body) && /Date Only R\$ 33 a month Paid until Feb 28, 2027/.test(body) && !/Friend VIP|Inactive/.test(body));
   await page.screenshot({ path: path.join(OUT, "transactions-2.png") });
   });
   await step("another kind", async () => {
