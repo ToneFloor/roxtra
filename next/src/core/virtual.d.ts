@@ -9,7 +9,8 @@ declare module "rx:limits" {
   export const RANGES: Readonly<Record<string, readonly [number, number]>>;
   export const COLORS: readonly string[];
   export const ACCOUNT: readonly string[];
-  export const SWITCHES: readonly string[];
+  /** Packed like ON. */
+  export const SWITCHES: string;
   export const RISK: Readonly<Record<string, "acts-on-account" | "background" | "launches">>;
   export const SAFETY: Readonly<Record<string, "keep-on" | "keep-low">>;
 }

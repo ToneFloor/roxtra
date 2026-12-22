@@ -28,6 +28,8 @@ export type Payment = {
   readonly id: string; readonly kind: string; readonly target: string; readonly name: string | null; readonly price: number | null;
   /** When the first try was sent. */
   readonly at: number;
+  /** Kind "transfer": Roblox's own id for it. */
+  readonly transfer?: string;
 };
 /** `open`: nothing was sent, because an earlier payment for the same thing is still unclear. */
 export type PayResult = Outcome | { kind: "open"; payment: Payment; message: string };

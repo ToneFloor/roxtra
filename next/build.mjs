@@ -5,7 +5,7 @@
 import * as esbuild from "esbuild";
 import fs from "node:fs";
 import path from "node:path";
-import { checkBudgets } from "./build/budget.mjs";
+import { checkBudgets, isOnByDefault, wakers } from "./build/budget.mjs";
 import { manifest } from "./build/manifest.mjs";
 import { makePacks, packCode } from "./build/packs.mjs";
 import { checkWorker, linkPlugin, NEXT, rel, rulesPlugin, sharedName, SRC, tablesPlugin, workerPlugin } from "./build/plugins.mjs";
@@ -18,12 +18,13 @@ const ROOT = path.resolve(NEXT, ".."), root = path.resolve(process.env.RX_OUT ??
 const base = { bundle: true, target: "es2022", minify: !watch, legalComments: "none", write: false, metafile: true, logLevel: "error", loader: { ".html": "text", ".css": "text", ".svg": "text" }, define: { __RX_TEST__: String(test) } };
 const testing = test ? { inject: [path.join(NEXT, "test/open-roots.ts")] } : {}; // for every script that draws
 
-/** One self-contained ES module as a factory the core links: `export default $ => { ...; return { start } }`. */
+/** One self-contained ES module as a factory the core links: `export default(function($) { ...; return { start } })`. */
 function toFactory(code, name) {
   const m = /export\s*\{([^}]*)\};?\s*$/.exec(code);
   if (!m) throw new Error(`${name}: exports nothing`);
   const list = m[1].split(",").map((s) => s.trim()).filter(Boolean).map((s) => { const [a, b = a] = s.split(/\s+as\s+/); return `${b}:${a}`; });
-  return `export default $=>{${code.slice(0, m.index)}return{${list.join(",")}}};\n`;
+  // in brackets: the browser then compiles it at once. Without them it first skips over all of it and reads it again when the core calls it
+  return `export default(function($){${code.slice(0, m.index)}return{${list.join(",")}}});\n`;
 }
 
 async function build() {
@@ -98,15 +99,20 @@ async function build() {
     const often = [...seen].filter(([s, n]) => (n - 1) * (s.length + 2) > 3 * n + 4).sort((a, b) => b[1] - a[1]).map(([s]) => s), as = new Map(often.map((s, i) => [s, "$" + i.toString(36)]));
     return `((${[...as.values()]})=>${code(value, (s) => as.get(s) ?? JSON.stringify(s))})(${often.map((s) => JSON.stringify(s))})`;
   };
-  const row = (f) => [f.name, f.on, f.pages, f.when, allNeeds(f.name), ...(f.slot ? [f.slot] : [])];
-  const LISTED = [];
+  const row = (page) => (f) => [f.name, f.on, page === "all" ? "*" : [page], f.when, allNeeds(f.name), ...(f.slot ? [f.slot] : [])];
+  // a feature that is off until the user changes something is in a second list, f/later-<page>.js. LATER: the settings that make a page fetch it
+  const LISTED = [], second = {}, defaults = Object.fromEntries(settings.all.map((s) => [s.id, s.default])), isOff = (f) => !isOnByDefault(f.on, defaults);
   for (const page of ["all", ...Object.keys(pages.PAGES), "other", "create"]) {
-    const list = found.features.filter((f) => page === "all" ? f.pages === "*" : f.pages !== "*" && f.pages.includes(page)).map(row);
+    const list = found.features.filter((f) => page === "all" ? f.pages === "*" : f.pages !== "*" && f.pages.includes(page)), later = list.filter(isOff);
     if (!list.length) continue;
     LISTED.push(page);
-    out.set(`f/page-${page}.js`, `export default()=>({ROWS:${short(list)}});\n`);
+    const wake = later.length ? `LATER:${JSON.stringify([...new Set(later.flatMap((f) => wakers(f.on, defaults)).map(settings.codeOf))].join(" "))},` : "";
+    out.set(`f/page-${page}.js`, `export default()=>({${wake}ROWS:${short(list.filter((f) => !isOff(f)).map(row(page)))}});\n`);
+    if (!later.length) continue;
+    second[page] = later;
+    out.set(`f/later-${page}.js`, `export default()=>({ROWS:${short(later.map(row(page)))}});\n`);
   }
-  const packs = makePacks({ features: found.features, settings: settings.all, listed: LISTED, needs: allNeeds });
+  const packs = makePacks({ features: found.features, settings: settings.all, listed: LISTED, later: second, needs: allNeeds });
   for (const [name, { files }] of Object.entries(packs)) out.set(`f/pack-${name}.js`, packCode(name, files, packs[name + "-near"]?.starts ?? [], (f) => out.get(`f/${f.replace("/", "-")}.js`)));
   const bundle = async (file, { extra = {}, ...options }, plugins = []) => {
     const r = await esbuild.build({ ...base, format: "iife", outdir: "x", ...options, plugins: [tablesPlugin({ ...tables, "rx:features": `export const LISTED = ${JSON.stringify(LISTED)};`,
@@ -135,7 +141,7 @@ async function build() {
       more = true;
       const r = await esbuild.build({ ...base, stdin: { contents: `export * from ${JSON.stringify("./" + rel(file))};`, resolveDir: SRC, loader: "ts" }, format: "esm", outdir: "x", plugins: [tablesPlugin(tables), rulesPlugin, workerPlugin(exportsOf, hear(heard), true)] });
       checkWorker(name, Object.values(r.metafile.outputs)[0].inputs);
-      const code = `__rxPut(${JSON.stringify(name)},${partCall(toFactory(left(r.outputFiles[0].text), name)).replace(/^export default /, "").replace(/;\n$/, "")});\n`, at = `w/${name.replace("/", "-")}.js`;
+      const code = `__rxPut(${JSON.stringify(name)},${partCall(toFactory(left(r.outputFiles[0].text), name)).replace(/^export default ?/, "").replace(/;\n$/, "")});\n`, at = `w/${name.replace("/", "-")}.js`;
       out.set(at, code);
       parts.set("worker " + name, { file: at, bytes: Buffer.byteLength(code), needs: [], inputs: new Map() });
     }

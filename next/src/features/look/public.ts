@@ -18,6 +18,8 @@
 // LAYOUT. Tag the children of a box, then `ctx.style(orderCss(plan, box))`. Our own Home boxes keep their ids (#rx-motd, #rx-home, #rx-dev).
 import { readKeys, report, setting, watchKeys, type Ctx } from "../../core";
 
+import { PACK_CSS_KEY } from "./pack/stored";
+
 export { maskOwnPage } from "./streamer/css";
 export { hiddenParts, PARTS, togglePreset, type Get, type Part } from "./streamer/parts";
 export { keepUnseen, numberKeys, orderCss, type OrderOptions, type Plan } from "./layout/order";
@@ -51,6 +53,11 @@ export async function watchLayout(ctx: Pick<Ctx, "undo" | "signal">, run: (raw: 
   await read;
   if (!told && !ctx.signal.aborted) go(now);
 }
+
+/** The mode a worn theme pack keeps Roblox in, "" for either or no pack. */
+export const packMode = (): Promise<"" | "light" | "dark"> => readKeys([PACK_CSS_KEY]).then((g) => { const m = (g[PACK_CSS_KEY] as { mode?: unknown } | undefined)?.mode; return m === "light" || m === "dark" ? m : ""; }, () => "");
+/** A button of yours in the top bar, in ROXTRA's group there: `(await topBar()).topBarButton(ctx, { id: "funds", label, icon, open })`. */
+export const topBar = (): Promise<typeof import("./nav/button.shared")> => import("./nav/button.shared");
 
 export type LayoutTab = "sidebar" | "topbar" | "home" | "more";
 /** Open the Layout editor (gear menu "Layout", "Customize Home"). Call it from a real press. Does nothing while `layout.editor` is off. */

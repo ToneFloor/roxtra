@@ -1,0 +1,74 @@
+// The status line of the About text, and the write behind "Edit my status".
+// Breaks if: anything but the "s:" line of the user's own About text changes, a text that can't be read or is too long is written, a change made in another
+// tab is overwritten, a "no" still writes, or an answer that never came is called saved.
+import assert from "node:assert/strict";
+import { beforeEach, test } from "node:test";
+import { fakeChrome, fakePage, fakeRoblox, load } from "../kit.mjs";
+
+const { statusFrom, withStatus } = await load("features/profile/statusText.ts");
+const { saveStatus } = await load("features/profile/status/statusEdit.ts");
+
+test("reading: the first s: line, plain, 128 letters at most", () => {
+  assert.equal(statusFrom("hi\ns: building stuff\r\nbye"), "building stuff");
+  for (const none of ["cats: 2", "", undefined, null, 5, "yes:no", "s:"]) assert.equal(statusFrom(none), "");
+  assert.equal(statusFrom(`s:${"a".repeat(200)}`).length, 128);
+  assert.equal(statusFrom("s:a\u202eb\u0007c"), "abc", "no direction or control characters");
+});
+
+test("writing: only that line changes, byte for byte", () => {
+  assert.equal(withStatus("hello\r\ns:old\r\n\r\n  world \n", "new\nline"), "hello\r\ns:newline\r\n\r\n  world \n");
+  assert.equal(withStatus("s:old\ns:second", "x"), "s:x\ns:second", "a later line that looks the same is the user's own text");
+  assert.equal(withStatus("cost", "$& $1"), "cost\ns:$& $1", "never read as a pattern");
+  assert.equal(withStatus("", "x"), "s:x");
+  assert.equal(withStatus("hello\n", "x"), "hello\ns:x");
+  assert.equal(withStatus("hello\ns:old", ""), "hello");
+  assert.equal(withStatus("a\ns:old\nb", ""), "a\nb");
+  assert.equal(withStatus("s:old\r\nb", " "), "b");
+  assert.equal(withStatus("hello", ""), "hello");
+  assert.equal(withStatus("a".repeat(996), "x"), "a".repeat(996) + "\ns:x");
+  assert.equal(withStatus("a".repeat(997), "x"), null, "one letter over Roblox's limit");
+});
+
+let R, text, answer, reads;
+const life = { signal: new AbortController().signal }, posts = () => R.filter((q) => q.method === "POST" && q.url.endsWith("/v1/description"));
+beforeEach(() => {
+  fakeChrome(); const page = fakePage("https://www.roblox.com/users/10/profile"), user = page.el("meta", { name: "user-data" });
+  user.dataset = { userid: "10" }; page.head.append(user);
+  text = "I like cats\ns:old"; reads = 0; answer = (q) => { text = q.body.description; return { json: {} }; };
+  R = fakeRoblox((q) => {
+    if (q.url.endsWith("/users/authenticated")) return { json: { id: 10 } };
+    if (q.method === "POST") return answer(q);
+    reads++; return typeof text === "string" ? { json: { description: text } } : text;
+  });
+});
+const yes = async () => true;
+
+test("one write with the whole text, after a yes that saw it", async () => {
+  let shown = "";
+  assert.deepEqual(await saveStatus(life, 10, "gone fishing", async (t) => { shown = t; assert.equal(posts().length, 0); return true; }), { ok: true, status: "gone fishing" });
+  assert.equal(shown, "I like cats\ns:gone fishing");
+  assert.deepEqual(posts().map((q) => q.body), [{ description: shown }]);
+});
+test("no: nothing is written", async () => { assert.equal(await saveStatus(life, 10, "x", async () => false), null); assert.equal(posts().length, 0); });
+test("an About text that can't be read is never written", async () => {
+  for (const bad of [{ status: 500 }, { json: {} }, { json: { description: null } }]) { text = bad; const r = await saveStatus(life, 10, "x", yes); assert.equal(r.ok, false); }
+  assert.equal(posts().length, 0);
+});
+test("changed in another tab while the question was open: not overwritten", async () => {
+  const r = await saveStatus(life, 10, "x", async () => { text = "a new bio"; return true; });
+  assert.equal(r.ok, false); assert.equal(posts().length, 0); assert.equal(text, "a new bio");
+});
+test("too long: refused before the question", async () => {
+  text = "a".repeat(999); let asked = false;
+  assert.equal((await saveStatus(life, 10, "x", async () => { asked = true; return true; })).ok, false);
+  assert.equal(asked || posts().length > 0, false);
+});
+test("no answer is not called saved, and is not sent again", async () => {
+  answer = () => "lost";
+  const r = await saveStatus(life, 10, "x", yes);
+  assert.equal(r.ok, false); assert.match(r.text, /may have worked/); assert.equal(posts().length, 1);
+});
+test("another account signed in meanwhile: not sent", async () => {
+  R = fakeRoblox((q) => q.url.endsWith("/users/authenticated") ? { json: { id: 11 } } : { json: { description: "their text" } });
+  assert.equal((await saveStatus(life, 10, "x", yes)).ok, false); assert.equal(posts().length, 0);
+});

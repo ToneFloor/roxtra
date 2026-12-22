@@ -7,7 +7,7 @@ const rec = (v: unknown): Rec | null => (v && typeof v === "object" && !Array.is
 const uid = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0;
 const key = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v);
 const KINDS: readonly PageKind[] = ["buy", "buy_resale", "ps_renew", "ps_create", "transfer"];
-const IDS = new Set(["name", "item", "product", "instance", "place", "universe", "server"]);
+const IDS = new Set(["name", "item", "product", "instance", "place", "universe", "server", "transfer"]);
 
 type Thing = Omit<Spend, "since">;
 /** null: refuse. Only these kinds: a page can't touch the records of MCP's payouts and uploads. */

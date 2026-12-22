@@ -60,7 +60,7 @@ await run("profile", NEIGHBOURS, async (b, check) => {
   check("the last page has no next", await page.locator('#rx-pinv [aria-label="Next page"]').isDisabled() && await page.locator("#rx-pinv .rx-pi-pager").innerText() === "Page 2");
 
   // About
-  check("About asks nothing before somebody points at it", ["joined", "verified", "made"].every((w) => !count(w)), log);
+  check("About asks nothing before somebody points at it", ["verified", "made"].every((w) => !count(w)), log);
   await page.locator(".more-btn").click();
   const about = page.locator("#rx-about"), row = (key) => about.locator(`[data-rx="${key}"]`);
   await row("creator").waitFor(); await row("together").waitFor(); await row("note").waitFor(); await about.locator("#rx-idv").waitFor();

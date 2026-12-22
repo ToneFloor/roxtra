@@ -5,8 +5,10 @@ import { execFile } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import vm from "node:vm";
 import { after, test } from "node:test";
-import { copyCore } from "../kit.mjs";
+import { copyCore, load } from "../kit.mjs";
+import { isOnByDefault, wakers } from "../../build/budget.mjs";
 import { packMatches } from "../../build/packs.mjs";
 import { pageTables } from "../../build/tables.mjs";
 
@@ -48,6 +50,7 @@ test("each piece of code is in its own file, once, and is loaded with what it ne
   assert.ok(b.read(files[6]).includes("PLAIN") && !b.has("chrome/w/yy-later.js"), "page code loaded by a public.ts function the worker does not use stays out of it");
   assert.ok(b.read(files[6]).includes(`__rxPart("zz/heavy")`) && b.read(files[7]).includes(`__rxPart("zz/heavier")`) && b.read(files[7]).startsWith(`__rxPut("zz/heavy",`));
   assert.match(b.read(files[6]), /\["zz\/heavier","zz\/heavy"\]/);
+  for (const f of [...files.filter((f) => /core\.js|background|\/w\//.test(f)), "chrome/f/pack-all.js", "chrome/f/pack-game.js"]) new vm.Script(b.read(f), { filename: f }); // a browser says nothing about a worker part it can't read
   assert.equal(b.read(files[7]).includes("x-csrf-token"), false, "a part uses the worker's request layer, not a second one");
   assert.deepEqual(JSON.parse(b.read("firefox/manifest.json")).background.scripts, ["background.js", "w/zz-heavier.js", "w/zz-heavy.js"]);
   assert.equal(JSON.parse(b.read("chrome/manifest.json")).web_accessible_resources.some((r) => r.resources.some((x) => x.startsWith("w/"))), false, "web pages can't see worker files");
@@ -101,6 +104,13 @@ export const feature: Feature = { on: ${on}, pages: ${pages}, when: ${when} }; e
   const pack = (name) => { let got; new Function("__rx", b.read(`chrome/f/pack-${name}.js`))({ pack: (n, files, near = []) => { got = [n, Object.keys(files), near]; } }); return got; };
   assert.deepEqual(pack("all"), ["all", ["page-all", "yy/public", "zz/all"], []]);
   assert.deepEqual(pack("game"), ["game", ["page-game", "zz/own", "zz/game"], ["zz/near"]]);
+  const list = (name) => new Function(b.read(`chrome/f/${name}.js`).replace("export default", "return"))()();
+  const names = (f) => list(f).ROWS.map((r) => r[0]).filter((n) => n.startsWith("zz/")); // foundation's own feature is in every build
+  assert.deepEqual([names("page-game"), names("later-game")], [["zz/game", "zz/hover", "zz/near"], ["zz/off"]]);
+  assert.ok(pack("later-game")[1].includes("later-game") && pack("later-game")[1].includes("zz/off"), "a theme comes in one fetch with its list");
+  assert.ok(list("page-game").LATER.split(" ").includes((await load("core/settings/code.ts")).codeOf("games.badges")));
+  assert.deepEqual([...list("page-game").ROWS, ...list("later-game").ROWS].filter((r) => String(r[2]) !== "game"), [], "a list names its own page only");
+  assert.deepEqual([b.has("chrome/f/later-all.js"), list("page-all").LATER], [false, undefined]);
   assert.deepEqual(pack("game-near"), ["game-near", ["zz/late", "zz/near"], []], "fetched by the first feature whose place is near");
   for (const f of ["yy-public", "zz-all", "zz-own", "zz-game", "zz-hover", "zz-off", "page-game"]) assert.ok(b.has(`chrome/f/${f}.js`), `${f} is there on its own too`);
   for (const t of ["chrome", "firefox"]) {
@@ -108,6 +118,23 @@ export const feature: Feature = { on: ${on}, pages: ${pages}, when: ${when} }; e
     assert.deepEqual(scripts[0].js, ["content/core.js", "f/pack-all.js"]);
     assert.ok(at("f/pack-game.js") > 0 && scripts[at("f/pack-game.js")].run_at === "document_start" && scripts[at("f/pack-game.js")].matches.includes("https://www.roblox.com/games/*"));
   }
+});
+
+// Breaks if a feature can be on while its page never fetched the list it is in: tried with every mix of values.
+test("the settings that fetch the second list: no `on` can come true without one of them", () => {
+  const defaults = { t: true, u: true, f: false, g: false, c: "off", n: 100 }, other = { t: false, u: false, f: true, g: true, c: "x", n: 5 }, ids = Object.keys(defaults);
+  const leaf = [...ids, { id: "t", not: true }, { id: "f", not: false }, { id: "c", not: "off" }, { id: "n", not: 100 }];
+  const pairs = leaf.flatMap((a) => leaf.flatMap((b) => [{ all: [a, b] }, { any: [a, b] }])), every = [...leaf, ...pairs, ...pairs.flatMap((p) => ["f", "t"].flatMap((x) => [{ all: [x, p] }, { any: [x, p] }]))];
+  let tried = 0;
+  for (const on of every) if (!isOnByDefault(on, defaults)) {
+    const wake = wakers(on, defaults);
+    for (let mix = 0; mix < 2 ** ids.length; mix++) {
+      const now = Object.fromEntries(ids.map((id, i) => [id, (mix >> i) & 1 ? other[id] : defaults[id]]));
+      if (isOnByDefault(on, now)) { tried++; assert.ok(wake.some((id) => now[id] !== defaults[id]), JSON.stringify({ on, now, wake })); }
+    }
+  }
+  assert.ok(tried > 1000);
+  assert.deepEqual([wakers({ all: ["t", "f"] }, defaults), wakers({ any: ["f", "g"] }, defaults), wakers({ id: "c", not: "off" }, defaults)], [["f"], ["f", "g"], ["c"]]);
 });
 
 test("a page's pack comes to its own addresses, in every language, and the list of items is not an item", async () => {

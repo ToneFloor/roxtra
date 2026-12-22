@@ -3,7 +3,7 @@
 // your own badges are read before you ask for the hidden ones.
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
-import { badge, checks, choose, gamePage, inside, press, record, ROUTES, until } from "./page.mjs";
+import { badge, checks, choose, dress, gamePage, inside, PICTURES, pictures, press, record, ROUTES, shot, until } from "./page.mjs";
 
 const b = await openBrowser(), many = Array.from({ length: 40 }, (_, i) => badge(i + 1));
 const DATES = "https://badges.roblox.com/v1/users/1/badges/awarded-dates*", LIST = "https://badges.roblox.com/v1/universes/7/badges*", MINE = "https://badges.roblox.com/v1/users/1/badges?*";
@@ -21,6 +21,18 @@ await checks(b, {
   async "a failed read dims nothing"() {
     const p = await show(gamePage(), { ...ROUTES, [DATES]: () => ({ status: 500 }) }); await p.waitForTimeout(1500);
     assert.equal(await p.locator(".rx-badge-unowned, .rx-badge-earned, .rx-badge-progress").count(), 0);
+  },
+  async "list and grid, with sort, dates and progress"() {
+    for (const light of [true, false]) {
+      const p = await show(dress(gamePage({ badges: [1, 2, 3, 4, 5, 6] }), light), { ...ROUTES, ...PICTURES, [LIST]: { data: many, nextPageCursor: null } }), columns = (at) => p.locator(at).evaluate((e) => new Set([...e.children].map((x) => Math.round(x.getBoundingClientRect().x))).size); await pictures(p);
+      const head = p.locator(".game-badges-list > .container-header"), view = head.getByText("Grid", { exact: true }), menu = head.getByRole("button", { name: "Sort badges" }); await view.waitFor(); await menu.waitFor(); await p.locator(".rx-badge-progress").waitFor();
+      const [h2, sort, grid] = [await head.locator("h2").boundingBox(), await menu.boundingBox(), await view.boundingBox()]; assert.ok(h2.x < sort.x && sort.x + sort.width <= grid.x, "title, sort, view: one row, one order");
+      assert.equal(await columns(".game-badges-list > ul.stack-list"), 1, "a list first"); await press(view); await until(() => columns(".game-badges-list > ul.stack-list").then((n) => String(n > 2)), "true", "a grid"); await shot(p, `badges-grid-${light ? "light" : "dark"}`, { fullPage: true });
+      await pick(p, "Easiest"); await until(() => columns(".rx-sorted-list ul.stack-list >> nth=-1").then((n) => String(n > 2)), "true", "the sorted list too"); if (!light) await shot(p, "badges-sorted-dark", { fullPage: true });
+      await p.reload(); await p.locator(".game-badges-list").scrollIntoViewIfNeeded(); await until(() => p.locator(".game-badges-list[data-rx-grid]").count(), 1, "remembered");
+      await b.set({ "games.badgeSort": false }); await until(() => menu.count(), 0, "sort off"); assert.ok(await view.isVisible(), "the view stays"); await b.set({ "games.badgeGrid": false }); await until(() => p.locator(".game-badges-list[data-rx-grid]").count(), 0, "off: as Roblox drew it");
+      await b.set({ "games.badgeSort": true, "games.badgeGrid": true }); await p.evaluate(() => localStorage.clear());
+    }
   },
   async "sort and pages"() {
     const p = await show(gamePage(), { ...ROUTES, [LIST]: { data: many, nextPageCursor: null } });

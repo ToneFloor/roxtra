@@ -7,7 +7,7 @@ const walk = (dir) => !fs.existsSync(dir) ? [] : fs.readdirSync(dir, { withFileT
 const FEATURES = path.join(SRC, "features");
 
 /** ["a.x","a.y","b.z"] to "a:x,y b:z": a third smaller, on every page. */
-function packIds(ids) {
+export function packIds(ids) {
   const groups = new Map();
   for (const id of ids) {
     const m = /^([^.\s,:]+)\.([^\s,:]+)$/.exec(id);
@@ -18,7 +18,7 @@ function packIds(ids) {
 }
 
 export async function settingsTables() {
-  const { SETTINGS, GROUPS } = await evaluate(`export { SETTINGS } from "./core/settings/registry"; export { GROUPS } from "./core/settings/types";`);
+  const { SETTINGS, GROUPS, codeOf } = await evaluate(`export { SETTINGS } from "./core/settings/registry"; export { codeOf } from "./core/settings/code"; export { GROUPS } from "./core/settings/types";`);
   const pick = (test, value) => Object.fromEntries(SETTINGS.filter(test).map((s) => [s.id, value(s)]));
   const seen = new Set();
   for (const s of SETTINGS) {
@@ -27,13 +27,13 @@ export async function settingsTables() {
     if (!GROUPS.includes(s.group)) throw new Error(`Setting ${s.id}: unknown group ${s.group}`);
   }
   return {
-    all: SETTINGS,
+    all: SETTINGS, codeOf,
     "rx:settings": { ON: packIds(SETTINGS.filter((s) => s.default === true).map((s) => s.id)), VALUES: pick((s) => typeof s.default !== "boolean", (s) => s.default) },
     "rx:limits": {
       CHOICES: pick((s) => s.choices, (s) => s.choices.map((c) => c.value)), RANGES: pick((s) => s.type === "range", (s) => [s.min, s.max]),
       COLORS: SETTINGS.filter((s) => s.type === "color").map((s) => s.id), ACCOUNT: SETTINGS.filter((s) => s.risk === "acts-on-account").map((s) => s.id),
       RISK: pick((s) => s.risk, (s) => s.risk), SAFETY: pick((s) => s.safety, (s) => s.safety),
-      SWITCHES: SETTINGS.filter((s) => typeof s.default === "boolean").map((s) => s.id),
+      SWITCHES: packIds(SETTINGS.filter((s) => typeof s.default === "boolean").map((s) => s.id)),
     },
   };
 }

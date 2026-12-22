@@ -82,3 +82,9 @@ test("dates, numbers and CSV", async () => {
   assert.deepEqual([f.robux(1234567), f.robux(null), f.robux(0)], ["R$ 1,234,567", "R$ ?", "R$ 0"]);
   assert.equal(f.csv([["=1+1", " =cmd", "-5", -5, 'a"b', "x,y", null, true, NaN]]), `'=1+1,' =cmd,'-5,-5,"a""b","x,y",,true,\r\n`);
 });
+
+// Breaks if an amount reads differently than the browser would write it.
+test("grouped: the same text as the browser's, for whole, negative and broken numbers", async () => {
+  const { grouped } = await load("core/whole.ts");
+  for (const n of [0, 7, 999, 1000, -1000, 12345, 999999, 1e6, 1234567890, 2 ** 53 - 1, 2 ** 60, 0.5, 1234.5678, -98765.4, NaN, Infinity]) assert.equal(grouped(n), n.toLocaleString("en-US"));
+});

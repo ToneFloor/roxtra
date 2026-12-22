@@ -2,7 +2,7 @@
 import { linkId } from "../home/dom";
 import { num } from "../data/read";
 
-export const GRID = "ul.hlist.avatar-cards", CARD = `${GRID}>li.avatar-card`;
+export const GRID = "ul.hlist.avatar-cards", CARD = "ul.hlist.avatar-cards>li.avatar-card"; // plain words: public.ts hands it on, and may run nothing
 /** Roblox's tab is in the hash. No hash is the friends list. */
 export const onFriends = (): boolean => /^(?:#?|#!\/friends(?:[/?].*)?)$/i.test(location.hash);
 export const onRequests = (): boolean => /friend-requests/i.test(location.hash);

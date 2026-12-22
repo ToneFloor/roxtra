@@ -42,7 +42,7 @@ export const ROUTES = {
   "https://badges.roblox.com/v1/users/1/badges/awarded-dates*": { data: [{ badgeId: 1, awardedDate: "2026-01-02T03:04:05Z" }] },
   "https://games.roblox.com/v2/users/9/games*": { data: [] },
   "https://apis.roblox.com/music-discovery/*": { songs: [] },
-  "https://thumbnails.roblox.com/*": { data: [] },
+  "https://thumbnails.roblox.com/*": { data: [] }, "https://apis.roblox.com/checkout/v1/offers*": { offers: [] },
   "https://apis.roblox.com/user-profile-api/v1/user/profiles/get-profiles": { profileDetails: [{ userId: USER, hasRobloxSubscription: false }] },
   "https://users.roblox.com/v1/users/authenticated": { id: USER, name: "me", displayName: "me" },
 };
@@ -69,6 +69,17 @@ export async function choose(p, at, label, option) {
 }
 /** The text in our own box. innerText of the element that holds it is empty: what we draw is in its shadow root. */
 export const inside = (p, at) => p.locator(`${at} .rx`).first().innerText();
+/** The page with some of Roblox's looks, dark or light, for pictures a person looks at. */
+export const dress = (html, light = false) => html.replace("dark-theme", light ? "light-theme" : "dark-theme").replace("</style>", `body{margin:0;font:16px/1.4 "Builder Sans",Arial,sans-serif;${light ? "background:#fff;color:#202227" : "background:#121215;color:#d5d7dd"}}a{color:inherit}#content{width:970px;margin:0 auto;padding:16px 0}
+#horizontal-tabs{display:flex;margin:16px 0}#horizontal-tabs>li{padding:12px 0;text-align:center;border-bottom:2px solid #8884}#horizontal-tabs>li.active{border-color:currentColor}#horizontal-tabs a{text-decoration:none}#pad{height:40px!important}
+#game-details-carousel-container{width:600px;height:338px;background:linear-gradient(#345,#8a6)}.stack-row{display:flex;gap:12px;padding:12px;margin-bottom:8px;background:#8882;border-radius:8px}.badge-content{display:flex;flex:1;justify-content:space-between}.badge-stats-container{display:flex;gap:24px}.badge-image a{display:block;width:80px;height:80px;border-radius:50%;background:#8886;overflow:hidden;color:transparent}</style>`);
+const SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="768" height="432"><rect width="768" height="432" fill="#4a6fa5"/><circle cx="560" cy="130" r="70" fill="#f4c95d"/><path d="M0 432 260 170 430 330 540 240 768 432Z" fill="#2d4a3e"/></svg>`;
+/** Every picture there is, for routes and for the page that shows them: `await pictures(p)` right after opening it. */
+export const PICTURES = { "https://thumbnails.roblox.com/*": (q) => ({ json: { data: [...new URL(q.url()).searchParams].find(([k]) => /Ids$/.test(k))[1].split(",").map((id) => ({ targetId: Number(id), state: "Completed", imageUrl: `https://tr.rbxcdn.com/${id}` })) } }) };
+export const pictures = (p) => p.route("https://tr.rbxcdn.com/*", (r) => r.fulfill({ contentType: "image/svg+xml", body: SVG }));
+/** Into an ignored folder; GitHub keeps them with the logs. */
+process.env.SHOTS ??= "test/shots/games";
+export const shot = async (p, name, o = {}) => { await p.waitForTimeout(700); await p.screenshot({ path: `${process.env.SHOTS}/${name}.png`, ...o }); };
 /** Run the parts one after the other in one browser and say which passed. */
 export async function checks(b, parts) {
   let bad = 0;
