@@ -16,18 +16,19 @@ import { bestItems, valueRows, valueTotals, type Valued } from "./values";
 
 export const VALUES_CSS = `
 .sums{display:flex;flex-wrap:wrap;gap:8px 40px}.sums b{display:block;font-size:20px;line-height:26px;color:var(--rx-text-strong)}
-.best{margin-top:16px}.tile{position:relative;width:128px}.tile>a:first-child{display:block;color:inherit;text-decoration:none;border-radius:var(--rx-r2)}.tile>a:first-child:hover .nm{text-decoration:underline}
-.pic{display:block;width:100%;height:128px;object-fit:contain;border-radius:var(--rx-r2);background:var(--rx-surface-3)}
+.best{margin-top:16px}.tile{position:relative;width:152px}.tile>a:first-child{display:block;color:inherit;text-decoration:none;border-radius:var(--rx-r2)}.tile>a:first-child:hover .nm{text-decoration:underline}
+.pic{display:block;width:100%;height:152px;overflow:hidden;border-radius:var(--rx-r2);background:var(--color-common-shimmer,var(--rx-surface-3))}.pic img{display:block;width:100%;height:100%;object-fit:contain}
 .nm{display:block;margin-top:8px;font-weight:600;color:var(--rx-text-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tile .nm{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;margin:6px 0 4px;font:500 16px/20px var(--rx-font);white-space:normal;overflow-wrap:anywhere}.tile .is{display:block;font:500 16px/20px var(--rx-font);color:var(--rx-text-muted)}
 .marks{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;height:20px;overflow:hidden}
 .ext{position:absolute;top:4px;inset-inline-end:4px;display:grid;place-items:center;width:28px;height:28px;border-radius:var(--rx-r2);background:var(--rx-surface-2);color:var(--rx-text)}
 .credit{margin-top:12px}.credit a{color:var(--rx-link)}`;
 
-/** Its picture, once Roblox has one. Lives on a grey square of the same size, so nothing moves. */
+/** Its picture, once Roblox has one, on a grey square of the same size: nothing moves, and the square stays under the moving preview. */
 export function picture(life: Life, assetId: number): HTMLElement {
-  const img = h("img", { class: "pic", alt: "", loading: "lazy" });
+  const img = h("img", { alt: "", loading: "lazy" });
   void thumb(life, "assets", assetId).then((u) => { if (u) img.src = u; }).catch(() => undefined);
-  return img;
+  return h("span", { class: "pic" }, img);
 }
 const TONE: Record<string, "good" | "bad"> = { Amazing: "good", High: "good", Low: "bad", Terrible: "bad" };
 /** First what makes the value doubtful, then how wanted it is. */
@@ -46,7 +47,7 @@ export function worth(r: Pick<Valued, "value" | "source">): HTMLElement | null {
 }
 function tile(life: Life, { row: r, copies }: { row: Valued; copies: number }, usd: string): HTMLElement {
   const link = h("a", { href: `https://www.roblox.com/catalog/${r.assetId}/` }, picture(life, r.assetId), h("span", { class: "nm" }, r.name),
-    h("span", { class: "small" }, worth(r), copies > 1 ? ` · ${copies} copies` : r.serial ? ` · #${whole(r.serial)}` : ""), usd !== "off" && h("span", { class: "small muted num", style: "display:block" }, usdText(r.value, usd)), h("span", { class: "marks" }, marks(r)));
+    h("span", { class: "is" }, worth(r), copies > 1 ? ` · ${copies} copies` : r.serial ? ` · #${whole(r.serial)}` : ""), usd !== "off" && h("span", { class: "small muted num", style: "display:block" }, usdText(r.value, usd)), h("span", { class: "marks" }, marks(r)));
   tooltip(link, [r.name, `Value ${r.rolValue ? robux(r.rolValue) : "none"}, RAP ${r.rap ? robux(r.rap) : "none"}`, r.trend && `Trend: ${r.trend}`, usd !== "off" && `${usdText(r.value, usd)}: ${usdTitle(usd)}`].filter(Boolean).join(". "));
   return h("div", { class: "tile" }, link, h("a", { class: "ext", href: itemLink(r.assetId), target: "_blank", rel: "noopener noreferrer", "aria-label": `${r.name} on Rolimons` }, icon(iExternal, 16)));
 }
