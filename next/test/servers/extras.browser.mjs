@@ -154,7 +154,9 @@ try {
     for (const [kind, title] of [["line", "<h1>My Inventory</h1>"], ["row", '<div style="display:flex;align-items:center"><h1>My Inventory</h1><i id="own">x</i></div>']]) {
       const m = await b.page(`/users/${ME}/inventory#!/private-servers`, html(`${title}<p id="list">Roblox's list</p>`), { ...s.routes, "https://*.roblox.com/v2/*": { data: [] } }), ours = m.locator("#rx-ps-bulk button"), view = m.locator("#rx-inv-open button");
       await m.locator("#rx-inv").waitFor({ state: "attached" }); await ours.waitFor(); await m.waitForTimeout(500);
-      check(`page mode, title in a ${kind}: both buttons there, apart`, await view.isVisible() && (await spot(view)).l - (await spot(ours)).r === 8, [await spot(view), await spot(ours)]); await shot(m, `title-pagemode-${kind}`, { x: 0, y: 0, width: 1280, height: 300 });
+      check(`page mode, title in a ${kind}: both buttons there, apart`, await view.isVisible() && (await spot(view)).l - (await spot(ours)).r === 8, [await spot(view), await spot(ours)]);
+      const head = await spot(m.locator("#content>h1,#content>div:has(>h1)")), panel = await spot(m.locator("#rx-inv")), h1 = await spot(m.locator("h1")), but = await spot(view);
+      check(`page mode, title in a ${kind}: the panel below the title at full width, the buttons in its line, Roblox's list away`, panel.l === head.l && panel.r === head.r && panel.t >= head.b && but.t < h1.b && but.b > h1.t && !await m.locator("#list").isVisible(), [head, panel, h1, but]); await shot(m, `title-pagemode-${kind}`, { x: 0, y: 0, width: 1280, height: 300 });
       // on after the panel is open: the panel made a title row tall, which once sent this button to the wrong end
       const was = JSON.stringify(await spot(ours)); await b.set({ "servers.privateBulk": false }); await ours.waitFor({ state: "detached" }); await b.set({ "servers.privateBulk": true }); await ours.waitFor(); await m.waitForTimeout(500);
       check(`page mode, title in a ${kind}: on later, the same place`, JSON.stringify(await spot(ours)) === was, [was, await spot(ours)]);

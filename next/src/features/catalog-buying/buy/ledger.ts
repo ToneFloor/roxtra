@@ -97,4 +97,4 @@ export const ledger: Ledger = {
   }),
 };
 
-export const paymentOf = (j: Job): Payment => ({ id: j.id, kind: j.kind, target: String(j.ids?.["target"] ?? ""), name: typeof j.ids?.["name"] === "string" ? j.ids["name"] : null, price: typeof j.quote === "number" ? j.quote : null, at: j.at });
+export const paymentOf = (j: Job): Payment => ({ id: j.id, kind: j.kind, target: String(j.ids?.["target"] ?? ""), name: typeof j.ids?.["name"] === "string" ? j.ids["name"] : null, price: typeof j.quote === "number" ? j.quote : null, at: j.at, ...(typeof j.ids?.["transfer"] === "string" ? { transfer: j.ids["transfer"] } : {}) });
