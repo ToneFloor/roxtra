@@ -241,6 +241,7 @@ The read-only dashboard loads data on demand. Cache times range from 1 to 10 min
 - ✅ Your own pictures (off by default): page background with dimming and blur (text stays readable), top bar logo, browser tab icon. From a data:image value or a link on rbxcdn.com, never another server
 - ✅ Any Google Font by name or link (off by default; your browser gets it from Google)
 - ✅ Scrollbar: match the theme, your own width, corners and colors, or hidden (off by default)
+- ✅ Looks (off by default): restyle all of Roblox as Stage, Ember, True black, Daylight or Block, with five highlight colors, the menu on the side or along the top, and an optional big banner with Play on Home. A theme pack or your own font, corners, colors, background and logo still win
 - ✅ Avatar pictures without the backgrounds or frames players chose (off by default, from the next page on)
 - ✅ Names on pasted Roblox links (on by default): a pasted link to a player, community, game or item in a description shows its picture and name
 - ✅ Small layout fixes (on by default): Home headings clickable on their words only, full game names on profiles, a bigger remove button in the cart, the bell closer to its neighbors

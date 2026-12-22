@@ -32,6 +32,10 @@ export default {
   "home.hideTitle": { title: "Hide the Home heading", short: "Remove Roblox’s page title to make room for content." },
   "home.width": { title: "Home width", short: "Choose how much of a wide screen Home uses. Other pages have a separate width setting." },
   // Appearance
+  "look.style": { title: "Look", short: "Restyle all of Roblox. A theme pack you wear keeps its own colors and corners.", choices: {off: "Roblox’s own", stage: "Stage", ember: "Ember", black: "True black", daylight: "Daylight", block: "Block"} },
+  "look.accent": { title: "Look: highlight color", short: "Pick the color for buttons, links and marks in the look." },
+  "look.menu": { title: "Look: menu", short: "Keep Roblox’s menu on the side or put it along the top." },
+  "look.hero": { title: "Look: big banner on Home", short: "Show the first game of your first Home row as a big banner with Play." },
   "theme.amoled": { title: "Black background", short: "Use a pure black background when Roblox is in dark mode." },
   "theme.accentOn": { title: "Custom accent color", short: "Replace Roblox’s highlight color on buttons, links and switches." },
   "theme.accent": { title: "Highlight color", short: "Pick the color for highlighted controls and links." },
