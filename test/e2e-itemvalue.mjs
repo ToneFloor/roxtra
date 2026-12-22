@@ -88,6 +88,7 @@ await closeWelcome(ctx); // a covered tab draws one frame a second
 const step = inParts(check);
 try {
   const page = await ctx.newPage();
+  const more = () => page.locator(CARD).getByRole("button", { name: "More" }); // the chart, the table and the resellers
   page.on("pageerror", (e) => errs.push(e.message));
   const scripts = [];
   page.on("request", (q) => { if (/^chrome-extension:.*(valueView|catalog-buying-panel)[^/]*\.js/.test(q.url())) scripts.push(q.url().split("/").pop()); });
@@ -101,10 +102,13 @@ try {
   await page.locator(CARD).scrollIntoViewIfNeeded();
   await whole(page.locator(FACTS), 15000);
   strip = await page.locator(FACTS).innerText();
-  check("Rolimons strip: value, value vs RAP, best vs value, demand, trend", /R\$ 300K/.test(strip) && /\+8\.7%/.test(strip) && /-5\.0%/.test(strip) && /High/.test(strip) && /Raising/.test(strip), JSON.stringify(strip));
+  check("Rolimons strip: value, value vs RAP, demand, trend", /R\$ 300K/.test(strip) && /\+8\.7%/.test(strip) && /High/.test(strip) && /Raising/.test(strip), JSON.stringify(strip));
   const flags = (await page.locator(`${CARD} .k-bg`).allInnerTexts()).map((x) => x.trim().toUpperCase());
-  check("flags: projected, hyped, rare, Limited U", JSON.stringify(flags) === JSON.stringify(["PROJECTED", "HYPED", "RARE", "LIMITED U"]), JSON.stringify(flags));
-  check("the cheapest copy shows the reseller count (100+ style when there is another page)", /R\$ 285K · 3\+ resellers/.test(strip) && st.resellers === 1, `${JSON.stringify(strip)} asked ${st.resellers}`);
+  check("flags: projected, hyped, rare", JSON.stringify(flags) === JSON.stringify(["PROJECTED", "HYPED", "RARE"]), JSON.stringify(flags));
+  check("the resellers are not asked for before More is opened", st.resellers === 0, `asked ${st.resellers}`);
+  await press(more());
+  const best = await soon(() => page.locator(`${CARD} .line`).innerText(), (t) => /reseller/.test(t));
+  check("the lowest resale against value, and the reseller count (100+ style when there is another page)", /Lowest resale -5\.0% against value · 3\+ resellers/.test(best ?? "") && st.resellers === 1, `${JSON.stringify(best)} asked ${st.resellers}`);
   check("one catalog details read for the panel", st.itemReads === 1, `reads=${st.itemReads}`); // a GET by id now; it was a POST
   parts = async () => ({ lines: await page.locator(`${PLOT} svg path[fill=none]:not([stroke-dasharray])`).count(), dashed: await page.locator(`${PLOT} svg path[stroke-dasharray]`).count(), bars: await barCount(page.locator(CARD)) });
   drawn = await soon(parts, (p) => p.dashed === 1);
@@ -141,10 +145,12 @@ try {
   await page.goto(`${HOME}/catalog/1028606/Red-Baseball-Cap`, { waitUntil: "domcontentloaded" });
   await page.locator(CARD).waitFor({ state: "attached", timeout: 20000 });
   await page.locator("#rx-item").scrollIntoViewIfNeeded();
+  await press(more(), 15000);
   await page.locator(`${PLOT} svg path`).first().waitFor({ state: "attached", timeout: 15000 });
   await page.waitForTimeout(1200); // long enough for a value that should not come
   drawn = await parts();
-  check("item.rolimons off: chart stays, no strip, no link, no value line", (await page.locator(FACTS).count()) === 0 && (await page.locator('#rx-item a[href*="rolimons"]').count()) === 0 && drawn.lines === 2 && drawn.dashed === 0, JSON.stringify(drawn));
+  const kept = await page.locator(`${FACTS} > .f`).allInnerTexts();
+  check("item.rolimons off: chart, trend and sales stay, no Value or Demand, no link, no value line", kept.length === 2 && /^Trend/.test(kept[0]) && /^Sold per day/.test(kept[1]) && !/Value|Demand/.test(await page.locator(CARD).innerText()) && (await page.locator('#rx-item a[href*="rolimons"]').count()) === 0 && drawn.lines === 2 && drawn.dashed === 0, JSON.stringify({ kept, drawn }));
   });
   await setSettings({ "item.rolimons": true });
   let view, box3, ids;
@@ -172,7 +178,7 @@ try {
   ids = wears(await sees((d) => wears(d) === "712,5555,7777,9101,1028606"));
   check("mixed look: shirt replaced, torso + layered jacket added, emote/animation skipped", ids === "712,5555,7777,9101,1028606", ids);
   await press(box3.getByRole("radiogroup", { name: "Rig" }).getByRole("radio", { name: "R6", exact: true }));
-  await press(box3.getByRole("button", { name: "Body colour #A05F35" }));
+  await press(box3.getByRole("button", { name: "Body color #A05F35" }));
   await sees((d) => d.playerAvatarType.playerAvatarType === "R6" && Object.values(d.bodyColors).every((c) => c === "#A05F35"));
   check("R6 + one body colour in the render body", last().playerAvatarType.playerAvatarType === "R6" && Object.values(last().bodyColors).every((c) => c === "#A05F35") && Object.keys(last().bodyColors).length === 6);
   check("R6 warns about layered clothing", await box3.getByText(/Layered clothing does not show on R6 bodies: switch Rig to R15/).isVisible());

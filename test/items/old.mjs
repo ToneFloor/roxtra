@@ -81,21 +81,30 @@ export async function browser(viewport) {
 /** For the scripts that read the real roblox.com.
  *  `part(name, run)`: gets a new tab; one that stops does not stop the next. After many visits Roblox answers 429: to the page (/request-error), or to
  *  single questions, and then the parts of the card that need them stay away. That is not ROXTRA's failure: a part that failed that way starts again
- *  after a minute, at most twice, and only its last run counts. The names of what failed are said once more at the very end.
+ *  after a minute, at most twice, and only its last run counts. The same for a visit where Roblox never sent the page or one of its scripts; a page
+ *  that came whole and still hangs can be ours, so that counts at once. The names of what failed are said once more at the very end.
  *  `step(name, run)`: inside a part, for what the rest of the part does not need. `go`: a visit, never two within five seconds. */
 export function live(ctx, { rest = 60_000 } = {}) {
   const results = [], errs = [], blank = ctx.pages()[0]; let now = results, refused = "", last = 0, lost = [];
   const failed = [];
   process.on("exit", () => { for (const name of failed) console.log(`  FAILED: ${name}`); });
   patient(ctx);
+  const waiting = new Map(); // per tab: what the page can't start without and Roblox has not sent yet
   ctx.on("page", (p) => {
-    p.on("framenavigated", (f) => { if (f === p.mainFrame() && /\/request-error/.test(f.url())) refused = "/request-error"; });
-    p.on("response", (r) => { const u = new URL(r.url()); if (r.status() === 429 && u.hostname.endsWith(".roblox.com")) refused ||= u.host + u.pathname; });
+    const open = new Set(); waiting.set(p, open);
+    p.on("request", (r) => { if (/^(document|script)$/.test(r.resourceType()) && /(^|\.)(roblox|rbxcdn)\.com$/.test(new URL(r.url()).hostname)) open.add(r); });
+    p.on("response", (r) => open.delete(r.request())); p.on("requestfailed", (r) => open.delete(r)); // not "requestfinished": a page that hangs never says that
+    p.on("framenavigated", (f) => { if (f === p.mainFrame() && /\/request-error/.test(f.url())) refused = "429 for /request-error"; });
+    p.on("response", (r) => { const u = new URL(r.url()); if (r.status() === 429 && u.hostname.endsWith(".roblox.com")) refused ||= `429 for ${u.host}${u.pathname}`; });
     p.on("pageerror", (e) => { if (!/rbxcdn\.com/.test(e.stack || "")) errs.push(e.message); });
   });
   const check = (name, ok, more = "") => { now.push(!!ok); if (!ok) (now === results ? failed : lost).push(name); console.log(`${ok ? "PASS" : "FAIL"}  ${name} ${more}`); };
   const step = async (name, run) => { try { await run(); } catch (e) { check(`${name}: ran to its end`, false, String(e.stack).split("\n").slice(0, 8).join("\n")); } };
-  const go = async (page, path) => { await new Promise((r) => setTimeout(r, Math.max(0, last + 5000 - Date.now()))); last = Date.now(); await page.goto(`https://www.roblox.com${path}`, { waitUntil: "domcontentloaded" }); };
+  const go = async (page, path) => { await new Promise((r) => setTimeout(r, Math.max(0, last + 5000 - Date.now()))); last = Date.now();
+    const still = () => [...waiting.get(page) ?? []].map((r) => r.url().split("?")[0]), slow = []; const t = setTimeout(() => slow.push(...still()), 29_000); // read before the timeout: that ends the requests
+    try { await page.goto(`https://www.roblox.com${path}`, { waitUntil: "domcontentloaded", timeout: 30_000 }); }
+    catch (e) { if (e.name === "TimeoutError" && slow.length) refused ||= `no answer for ${slow[0]}`; throw e; }
+    finally { clearTimeout(t); } };
   const part = async (name, run) => {
     for (let left = 2; ; left--) {
       console.log(`── ${name}`); now = []; lost = []; refused = "";
@@ -103,8 +112,8 @@ export function live(ctx, { rest = 60_000 } = {}) {
       await step(name, () => run(page));
       for (const p of ctx.pages()) if (p !== blank) await p.close();
       const bad = now.includes(false);
-      if (!bad || !refused || !left) { if (bad && refused) console.log(`   Roblox still limits this computer (429 for ${refused}): this part proves nothing yet. Run it again later`); break; }
-      console.log(`   Roblox limits this computer (429 for ${refused}), so this run of the part does not count. Again in ${rest / 1000} s`);
+      if (!bad || !refused || !left) { if (bad && refused) console.log(`   Roblox still limits this computer (${refused}): this part proves nothing yet. Run it again later`); break; }
+      console.log(`   Roblox limits this computer (${refused}), so this run of the part does not count. Again in ${rest / 1000} s`);
       await new Promise((r) => setTimeout(r, rest));
     }
     results.push(...now); failed.push(...lost); now = results;

@@ -197,8 +197,8 @@ try {
   const info = await rowsInfo(); console.log("   ", JSON.stringify(info));
   check("tabs Inbound/Outbound/Completed, no Rules tab by default", JSON.stringify(await texts(P.getByRole("tab"))) === '["Inbound","Outbound","Completed"]');
   check("fair trade (items+taxed robux)", /Fair Pal\|Fair\|\+R\$ 10 /.test(info[0]), info[0]);
-  check("trade 2: I get 100 for 1000 -> loss", /sneaky\|Against you\|-R\$ 900/.test(info[1]), info[1]);
-  check("trade 3: gain", /gifter\|In your favour\|\+R\$ 400/.test(info[2]), info[2]);
+  check("trade 2: I get 100 for 1000 -> loss", /sneaky\|Loss\|-R\$ 900/.test(info[1]), info[1]);
+  check("trade 3: gain", /gifter\|Win\|\+R\$ 400/.test(info[2]), info[2]);
   check("risk is lazy: no sales history, catalog, inbox or thumbnail request yet", resaleCalls.length === 0 && catalogCalls === 0 && catalogChallenges === 0 && msgCalls === 0 && robuxCalls === 0 && thumbCalls === 0);
   const numCls = (await rows()).map((r) => r.cls);
   check("difference is green/red by sign (fair +10 green, loss red, win green)", /\bwin\b/.test(numCls[0]) && /\bloss\b/.test(numCls[1]) && /\bwin\b/.test(numCls[2]), JSON.stringify(numCls));
@@ -252,12 +252,12 @@ try {
   await q.fill("item 6"); check("count line: 1 of 3", /Showing 1 of 3/.test(await soon(said, (t) => /Showing 1/.test(t))));
   await q.fill("");
   check("empty search shows all again", await seen("1,2,3") && (await said()) === "");
-  await filter(RESULT, "Against you"); check("result filter: lopsided only", await seen("2"));
-  await filter(RESULT, "In your favour"); check("result filter: in your favour only", await seen("3"));
+  await filter(RESULT, "Loss"); check("result filter: lopsided only", await seen("2"));
+  await filter(RESULT, "Win"); check("result filter: wins only", await seen("3"));
   await filter(RESULT, "Any result");
   await filter(RISK, "Medium or higher"); check("risk filter: Medium or higher -> trades 1 and 2", await seen("1,2"));
   await filter(RISK, "High or higher"); check("risk filter: High or higher -> trade 1", await seen("1"));
-  await filter(RISK, "Medium or higher"); await filter(RESULT, "Against you");
+  await filter(RISK, "Medium or higher"); await filter(RESULT, "Loss");
   check("risk + result combine (AND)", await seen("2"));
   await q.fill("sneaky"); await clear();
   back = false;
@@ -286,12 +286,12 @@ try {
   await goTab("Completed", 3);
   total = () => P.locator("[data-total]").textContent();
   let sum = await soon(total, (t) => /3 loaded/.test(t));
-  check("Completed P/L: total +R$ 220, 1 win 1 loss 1 fair", /^\+R\$ 220/.test(sum) && /1 in your favour, 1 against you, 1 fair/.test(sum), sum);
-  check("Completed shows per-trade profit", /c1\|In your favour\|\+R\$ 500/.test((await rowsInfo())[0]) && /c2\|Against you\|-R\$ 300/.test((await rowsInfo())[1]));
+  check("Completed P/L: total +R$ 220, 1 win 1 loss 1 fair", /^\+R\$ 220/.test(sum) && /Win 1 · Fair 1 · Loss 1 /.test(sum), sum);
+  check("Completed shows per-trade profit", /c1\|Win\|\+R\$ 500/.test((await rowsInfo())[0]) && /c2\|Loss\|-R\$ 300/.test((await rowsInfo())[1]));
   check("Load more button is offered", await count(btn("Load more")) === 1);
   await press(btn("Load more")); await settled(4);
   sum = await soon(total, (t) => /4 loaded/.test(t));
-  check("after Load more: running total includes page 2 (+R$ 420, 2 wins)", /^\+R\$ 420/.test(sum) && /2 in your favour, 1 against you, 1 fair/.test(sum), sum);
+  check("after Load more: running total includes page 2 (+R$ 420, 2 wins)", /^\+R\$ 420/.test(sum) && /Win 2 · Fair 1 · Loss 1 /.test(sum), sum);
   // history: best (+R$ 500 with c1), worst (-R$ 300 with c2), net over time as a line (green: net is positive)
   const hist = await P.locator("[data-total]").evaluate((e) => { const l = e.querySelector('svg path[stroke-width="2"]'); return { t: e.textContent, path: l?.getAttribute("d") ?? "", stroke: l ? getComputedStyle(l).stroke : "" }; }).catch(() => null);
   check("Completed history: best and worst trade, net-over-time line in the gain colour", hist && /Best: \+R\$ 500 with c1/.test(hist.t) && /Worst: -R\$ 300 with c2/.test(hist.t) && hist.path.split("L").length === 4 && hist.stroke === "rgb(23, 112, 58)", JSON.stringify(hist));
@@ -367,9 +367,9 @@ try {
   const creditHref = await P.locator(".credit a").getAttribute("href");
   check("credit line: 'Values from Rolimons, updated just now.' linking to rolimons.com", /^Values from Rolimons, updated just now\.$/.test(line) && creditHref === "https://www.rolimons.com/", line + " " + creditHref);
   const vinfo = await soon(rowsInfo, (l) => /Against/.test(l[0])); console.log("   ", JSON.stringify(vinfo));
-  check("verdicts now on Value: trade 1 flips fair -> loss (-390, -26%)", /Fair Pal\|Against you\|-R\$ 390 \(-26%\)/.test(vinfo[0]), vinfo[0]);
-  check("trade 2: I give Item 4 (Value 1200) for an unlisted item at RAP 100 -> -1,100", /sneaky\|Against you\|-R\$ 1,100 /.test(vinfo[1]), vinfo[1]);
-  check("trade 3: Item 6 worth Value 1000 vs my unlisted Item 5 at RAP 500 -> +500 win", /gifter\|In your favour\|\+R\$ 500 /.test(vinfo[2]), vinfo[2]);
+  check("verdicts now on Value: trade 1 flips fair -> loss (-390, -26%)", /Fair Pal\|Loss\|-R\$ 390 \(-26%\)/.test(vinfo[0]), vinfo[0]);
+  check("trade 2: I give Item 4 (Value 1200) for an unlisted item at RAP 100 -> -1,100", /sneaky\|Loss\|-R\$ 1,100 /.test(vinfo[1]), vinfo[1]);
+  check("trade 3: Item 6 worth Value 1000 vs my unlisted Item 5 at RAP 500 -> +500 win", /gifter\|Win\|\+R\$ 500 /.test(vinfo[2]), vinfo[2]);
   await openRow(1);
   side = (id, s) => R(id).locator(`[data-side="${s}"] > div.num`).textContent(), item = (id, a) => R(id).locator(`.it[data-asset="${a}"]`), basis = (id) => R(id).locator("[data-basis]").textContent();
   const l1 = await side(1, "give"), l2 = await side(1, "get");
@@ -396,8 +396,8 @@ try {
   await step("E: after a reload", async () => {
   await open(); await show(3);
   line2 = await valuesHere(), again = await soon(rowsInfo, (l) => /Against/.test(l[0]));
-  check("page reload: served from the cache, still ONE network fetch, verdicts on Value again", rolCalls.length === 1 && /Fair Pal\|Against you/.test(again[0]), String(rolCalls.length));
-  check("credit line after reload: not 'just now' reset by a refetch", /^Values from Rolimons, updated (just now|\d+ min ago)\.$/.test(line2), line2);
+  check("page reload: served from the cache, still ONE network fetch, verdicts on Value again", rolCalls.length === 1 && /Fair Pal\|Loss/.test(again[0]), String(rolCalls.length));
+  check("credit line after reload: not 'just now' reset by a refetch", /^Values from Rolimons, updated (just now|\d+m ago)\.$/.test(line2), line2);
   });
   await step("E: by RAP", async () => {
   // basis = RAP: verdict back on RAP, Value still shown
@@ -461,8 +461,8 @@ try {
   viewer = { id: 77 };
   await press(agree("Decline 2"));
   result = (re) => soon(() => win.innerText({ timeout: 500 }), (t) => re.test(t), 15000);
-  no = await result(/Could not confirm that you are still signed in/);
-  check("viewer changed between review and confirmation: no decline, and it says why", /Could not confirm that you are still signed in to the same account/.test(no) && /2 trades not touched/.test(no) && declines.length === 0 && declineAttempts.length === 0, no);
+  no = await result(/Could not confirm that you are still logged in/);
+  check("viewer changed between review and confirmation: no decline, and it says why", /Could not confirm that you are still logged in to the same account/.test(no) && /2 trades not touched/.test(no) && declines.length === 0 && declineAttempts.length === 0, no);
   viewer = me; await closeWin("Close");
   await press(flagged); await agree("Decline 2").waitFor();
   // Low (security report 2026-12-19): a script in the page clicking the confirm sends nothing. Waits until the button is awake, so it is the click that is refused.
@@ -512,8 +512,9 @@ try {
   await soon(() => agree("Cancel 1").isEnabled(), (v) => v);
   const t0F = Date.now();
   await press(agree("Cancel 1"));
-  await result(/Cancelled 1 trade\./);
-  check("F: a 429 was backed off and retried once (>= 1 s wait), then exactly id 6 was declined once", declineAttempts.join() === "6,6" && declines.join() === "6" && Date.now() - t0F >= 900, `${declineAttempts} ${declines} ${Date.now() - t0F}ms`);
+  const cDone = await result(/Canceled 1 trade\./), tookF = Date.now() - t0F;
+  check("F: the window says so, in one spelling", /^Canceling trades/.test(cDone) && /Canceled 1 trade\./.test(cDone), cDone);
+  check("F: a 429 was backed off and retried once (>= 1 s wait), then exactly id 6 was declined once", declineAttempts.join() === "6,6" && declines.join() === "6" && tookF >= 900 && tookF < 14000, `${declineAttempts} ${declines} ${tookF}ms`);
   await closeWin("Close");
   autoF = await getAuto();
   const c6 = autoF.audit.find((e) => e.tradeId === 6 && e.mode === "live");
@@ -524,7 +525,7 @@ try {
   const four = await count(limit) + await count(P.getByRole("radiogroup", { name: "Loss limits" })) + await count(whitelist) + await count(P.getByRole("switch", { name: /^Outgoing trades/ }));
   check("F: Rules tab shows the Robux threshold, mode, whitelist and direction switches", four === 4 && (await limit.inputValue()) === "500", String(four));
   const logTxt = await texts(audit());
-  check("F: audit rows read 'Would decline from sneaky #2 -R$ 900 (-90%)' with an age", logTxt.some((x) => /Would decline from sneaky #2 -R\$ 900 \(-90%\).*just now/.test(x)) && logTxt.some((x) => /Cancelled to Snipe Pal #6/.test(x)), JSON.stringify(logTxt));
+  check("F: audit rows read 'Would decline from sneaky #2 -R$ 900 (-90%)' with an age", logTxt.some((x) => /Would decline from sneaky #2 -R\$ 900 \(-90%\).*just now/.test(x)) && logTxt.some((x) => /Canceled to Snipe Pal #6/.test(x)), JSON.stringify(logTxt));
   await whitelist.fill("Sneaky, 999");
   await saveRules();
   autoF = await getAuto();

@@ -43,12 +43,12 @@ await section("a late history, then the whole card", async () => {
   await input.waitFor(); check(await has(t, "285,000"), "the calculator starts from the lowest price, before any history");
   await capture(page, "before-listing");
   await input.focus(); t.release();
-  check(await has(t, "12,500"), "how many were made"); check(await has(t, "276,900"), "estimated RAP: 276,900"); await pause(500); // what fades over is there twice for a moment
+  await value.getByText("Sold per day").waitFor(); check(await has(t, "276,900"), "estimated RAP: 276,900"); await pause(500); // what fades over is there twice for a moment
   await capture(page, "listing");
-  check(await market.locator(".four > .fact").evaluateAll((cells) => cells.length === 4 && cells.every((e) => getComputedStyle(e).marginTop === "0px" && getComputedStyle(e).paddingTop === "0px")), "styles of the page must not leak into market stats");
+  check(await market.locator(".four > .f").evaluateAll((cells) => cells.length === 4 && cells.every((e) => getComputedStyle(e).marginTop === "0px" && getComputedStyle(e).paddingTop === "0px")), "styles of the page must not leak into market stats");
   let now = await text();
-  check(times(now, "285,000") === 1, "one lowest price after late listing", now);
-  check(times(now, "276,000") === 1, "one RAP", now);
+  // Roblox's own price and chart above the card say these: the card must not say them again
+  for (const [n, what] of [["285,000", "the lowest price"], ["276,000", "RAP"], ["12,500", "how many were made"]]) check(times(now, n) === 0, `not again: ${what}`, now);
   check(await card.count() === 1 && await card.evaluate((e) => [...e.shadowRoot.children].filter((x) => x.localName !== "style").length === 1), "one item surface");
   match(now, /199,500/, "you receive 199,500 of 285,000"); match(now, /85,500/, "the fee is 85,500"); match(now, /estimate/i, "an estimate is called one");
   check(await hasFocus(input), "the late answer leaves the focus alone");
@@ -63,13 +63,13 @@ await section("a late history, then the whole card", async () => {
   check(await hasFocus(input), "and Tab comes back to the calculator");
 
   // the value card and the chart (trades-money)
-  await value.scrollIntoViewIfNeeded(); const plot = value.getByRole("slider").first(), tip = value.locator(".t-tip").first(); await plot.waitFor(); await soon(async () => /300K/.test(await words(page, "[data-rx-value]")));
+  await value.scrollIntoViewIfNeeded(); check(await value.locator("svg [role=slider],tbody").count() === 0, "the chart and the table wait for More"); await value.getByRole("button", { name: "More" }).click(); const plot = value.getByRole("slider").first(), tip = value.locator(".t-tip").first(); await plot.waitFor(); await soon(async () => /300K/.test(await words(page, "[data-rx-value]")));
   await plot.hover(); await tip.waitFor({ timeout: 3000 }).catch(() => {});
   const tipText = (await tip.innerText().catch(() => "")).replace(/\s+/g, " ");
   match(tipText, /(sale|average) price[^R]*R\$ [\d,]+/i, "chart: the average price of a day"); match(tipText, /RAP[^R]*R\$ [\d,]+/, "chart: RAP of that day"); match(tipText, /Value[^R]*R\$ 300,000/, "chart: today's value, exact"); match(tipText, /sold\s+\d/i, "chart: how many were sold");
   const strip = (await words(page, "[data-rx-value]")).replaceAll("−", "-");
-  match(strip, /Value[^R]*R\$ 300K/, "Rolimons value"); match(strip, /\+8\.7%/, "value over RAP in percent"); match(strip, /\+R\$ 24K/, "and in Robux"); match(strip, /-5(\.0)?%/, "best price under the value");
-  match(strip, /Demand\s+Normal/, "demand"); match(strip, /Raising/, "trend"); match(strip, /projected.*\brare\b.*limited u/i, "its flags, in order"); match(strip, /Rolimons.*updated|updated.*Rolimons/i, "where the values are from, and how old");
+  match(strip, /Value[^R]*R\$ 300K/, "Rolimons value"); match(strip, /\+8\.7%/, "value over RAP in percent"); match(strip, /\+R\$ 24K/, "and in Robux"); match(strip, /Lowest resale -5(\.0)?% against value/, "best price under the value");
+  match(strip, /Demand\s+Normal/, "demand"); match(strip, /Raising/, "trend"); match(strip, /projected.*\brare\b/i, "its flags, in order"); match(strip, /Rolimons.*updated|updated.*Rolimons/i, "where the values are from, and how old");
   await value.locator(".f").first().hover(); const exact = page.getByRole("tooltip").filter({ hasText: "R$ 300,000" }); // the kit's own tooltip, no title any more
   check(await soon(async () => await exact.count() > 0, 3000), "the exact value on hover", await page.getByRole("tooltip").allInnerTexts()); await page.mouse.move(2, 2);
   check(await market.locator('a[href="https://www.rolimons.com/item/100024"]').count() === 1, "a link to Rolimons");
@@ -95,8 +95,8 @@ await section("how old the Rolimons values are", async () => {
   const { page, value } = await open(); await value.waitFor(); check(await soon(async () => (await b.stored("rx.rol.meta"))?.fetchedAt > 0, 5000), "the time of the download is saved");
   const before = downloads;
   await b.worker.evaluate(async () => { const k = "rx.rol.meta", at = Date.now() - 190_000; await chrome.storage.local.set({ [k]: { ...(await chrome.storage.local.get(k))[k], fetchedAt: at, lastAttempt: at } }); });
-  await page.reload(); await value.waitFor(); const said = () => words(page, "[data-rx-value]");
-  check(await soon(async () => /Values from Rolimons ?, updated 3 min ago/.test(await said()), 8000), "Values from Rolimons, updated 3 min ago", await said());
+  await page.reload(); await value.waitFor(); const said = () => words(page, "[data-rx-value]"); await value.getByRole("button", { name: "More" }).click();
+  check(await soon(async () => /Values from Rolimons ?, updated 3m ago/.test(await said()), 8000), "Values from Rolimons, updated 3m ago", await said());
   check(downloads === before, "values of 3 minutes ago are not downloaded again", downloads - before);
 });
 await section("typing while the history is late", async () => {
@@ -117,17 +117,17 @@ await section("no sales history", async () => {
 });
 await section("market insights alone", async () => {
   const t = await open({ "items.extras": false, "item.assetTools": false });
-  check(await has(t, "12,500"), "market insights without the details"); check(await t.input.count() === 0, "no calculator"); without(await t.text(), /276,900/, "no estimate");
+  check(await has(t, "Sold per day"), "market insights without the details"); check(await t.input.count() === 0, "no calculator"); without(await t.text(), /276,900/, "no estimate");
 });
 await section("the list question fails", async () => {
   const t = await open({ "items.rapAfter": false }, { fail: LISTING });
   await t.input.waitFor(); await t.market.waitFor(); await pause(500); const now = await t.text();
-  match(now, /285,000/, "the price is there without it"); without(now, /276,900/, "no estimate");
+  match(now, /199,500/, "the calculator has the price without it"); without(now, /276,900/, "no estimate");
 });
 await section("Roblox's two answers disagree", async () => {
   const t = await open({}, { listing: { lowestResalePrice: 290000 } });
   check(await has(t, "276,900"), "the estimate"); await pause(500); const now = await t.text();
-  match(now, /285,000/, "the item's own answer counts"); without(now, /290,000/, "two prices for one thing are never shown");
+  match(now, /199,500/, "the item's own answer counts"); without(now, /290,000|203,000/, "two prices for one thing are never shown");
 });
 await section("only the estimate", async () => {
   const t = await open({ "items.fee": false, "items.friendsOwn": false, "items.recent": false, "item.assetTools": false });
@@ -141,7 +141,7 @@ await section("an ordinary item", async () => {
 });
 await section("the item's own answer fails", async () => {
   const t = await open({}, { fail: DETAILS });
-  check(await has(t, "12,500"), "market insights come from the list question"); check(await t.input.count() === 0, "no calculator"); check(await t.market.count() === 1, "one market part");
+  check(await has(t, "Sold per day"), "market insights come from the list question"); check(await t.input.count() === 0, "no calculator"); check(await t.market.count() === 1, "one market part");
 });
 
 // A recycled card can carry both stock and ownership. Its native ribbon stays on the image.

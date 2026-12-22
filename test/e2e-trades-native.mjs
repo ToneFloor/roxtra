@@ -92,13 +92,11 @@ try {
   await bigText(/R\$/, 15000);
   // RAP is Roblox's own, from the trade (1,000 and 800). 0.8.0 showed Rolimons' older copy here (1,100 and 900) while the row chips used Roblox's
   const items = await page.$$eval("[data-rx-tn=item]", (els) => els.map((e) => ({ t: e.textContent, title: e.title, href: e.getAttribute("href") })));
-  check("each item card gets one line: Value + first flag/demand chip, a Rolimons link", items.length === 2 && /^Val 1,500Rare/.test(items[0].t) && /rolimons\.com\/item\/1/.test(items[0].href ?? "") && /^No value/.test(items[1].t), JSON.stringify(items));
+  check("each item card gets one line: Value + first flag/demand chip, a Rolimons link", items.length === 2 && /^Val R\$ 1,500Rare/.test(items[0].t) && /rolimons\.com\/item\/1/.test(items[0].href ?? "") && /^No value/.test(items[1].t), JSON.stringify(items));
   check("the line's tooltip holds Value, RAP, demand, trend and flags", /Rolimons Value: R\$ 1,500\nRAP: R\$ 1,000\nDemand: High\nTrend: Stable\nFlags: Rare/.test(items[0].title) && /RAP: R\$ 800\nDemand: Low\nTrend: Lowering/.test(items[1].title), JSON.stringify(items.map((i) => i.title)));
   const clip = await page.$$eval(".x-card", (cs) => cs.map((c) => { const l = c.querySelector("[data-rx-tn=item]"), cr = c.getBoundingClientRect(), lr = l?.getBoundingClientRect();
     return { fitsCard: !c.style.minHeight && c.scrollHeight <= c.clientHeight && c.scrollWidth <= c.clientWidth, line: !!l && l.scrollWidth <= l.clientWidth && lr.bottom <= cr.bottom + 0.5 && lr.right <= cr.right + 0.5 && lr.height <= 17 }; }));
   check("item info fully visible in Roblox's fixed-size card (no clipping, one line)", clip.length === 2 && clip.every((c) => c.fitsCard && c.line), JSON.stringify(clip));
-  const tots = await page.$$eval("[data-rx-tn=tot]", (els) => els.map((e) => e.textContent));
-  check("totals by Value and RAP per side, received Robux after the fee", tots.length === 2 && /Value R\$ 1,500.*RAP R\$ 1,000/.test(tots[0]) && /Value R\$ 1,110.*RAP R\$ 1,010.*R\$ 210 after Roblox's 30% fee/.test(tots[1]), JSON.stringify(tots));
   res = await page.$eval("[data-rx-tn=res]", (e) => ({ v: e.dataset.verdict, t: e.shadowRoot.querySelector(".res").textContent, c: getComputedStyle(e.shadowRoot.querySelector(".big")).color, under: e.previousElementSibling?.classList.contains("x-sides"), lvl: e.dataset.level }));
   check("trade card: loss in Robux and %, under both sides (full width)", res.v === "loss" && /-R\$ 390 \(-26%\)/.test(res.t) && res.under && res.lvl === "advanced", JSON.stringify(res));
   const geo = await page.$eval("[data-rx-tn=res]", (e) => ["", ".top", ".two", ".bar", ".items"].map((s) => Math.round((s ? e.shadowRoot.querySelector(s) : e)?.getBoundingClientRect().width ?? 0)));
@@ -106,7 +104,8 @@ try {
   card = await page.$eval("[data-rx-tn=res]", (e) => { const r = e.shadowRoot; return { cols: [...r.querySelectorAll(".two > div")].map((c) => c.textContent), bar: [...r.querySelectorAll(".bar > i")].map((s) => Number(s.style.getPropertyValue("--w"))),
     links: [...r.querySelectorAll(".items a")].map((a) => a.href), names: [...r.querySelectorAll(".items .nm a")].map((n) => n.textContent),
     nums: getComputedStyle(r.querySelector(".two b")).fontVariantNumeric, foot: r.querySelector(".foot")?.textContent, w: e.getBoundingClientRect().width, sides: document.querySelector(".x-sides").getBoundingClientRect().width }; });
-  check("trade card: both sides with Value and RAP", card.cols.length === 2 && /You give.*Value R\$ 1,500.*RAP R\$ 1,000/.test(card.cols[0]) && /You get.*Value R\$ 1,110.*RAP R\$ 1,010.*after the 30% fee/.test(card.cols[1]), JSON.stringify(card.cols));
+  // the totals are said once, here, and no more under each side of Roblox's
+  check("trade card: totals by Value and RAP per side, received Robux after the fee", card.cols.length === 2 && /You give.*Value R\$ 1,500.*RAP R\$ 1,000/.test(card.cols[0]) && /You get.*Value R\$ 1,110.*RAP R\$ 1,010.*with R\$ 210 after the 30% fee/.test(card.cols[1]), JSON.stringify(card.cols));
   check("trade card: give/get bar 57.5% / 42.5% with labels", card.bar[0] === 1 && Math.abs(card.bar[1] - 42.5 / 57.5) < 0.002 && /^You give 57\.5%/.test(card.cols[0]) && /^You get 42\.5%/.test(card.cols[1]), JSON.stringify(card));
   check("trade card: per-item rows with names and an Open on Rolimons link each (links only)", card.names.join("|") === "Item 1|Item 2" && card.links.length === 2 && card.links.every((l) => /^https:\/\/www\.rolimons\.com\/item\/\d+$/.test(l)), JSON.stringify(card));
   check("trade card: tabular figures, credit line, as wide as the sides", /tabular-nums/.test(card.nums) && /Values from Rolimons/.test(card.foot) && Math.abs(card.w - card.sides) < 2, JSON.stringify(card));
@@ -131,9 +130,11 @@ try {
   await bigText(/\+R\$ 300/, 8000);
   const res2 = await page.$eval("[data-rx-tn=res]", (e) => ({ v: e.dataset.verdict, t: e.shadowRoot.querySelector(".res").textContent, c: getComputedStyle(e.shadowRoot.querySelector(".big")).color }));
   check("selecting another trade repaints: win, green", res2.v === "win" && /\+R\$ 300 \(\+33%\)/.test(res2.t) && res2.c === "rgb(23, 112, 58)", JSON.stringify(res2));
-  check("Projected flag on a projected item", (await page.$$eval("[data-rx-tn=item] [data-flag=Projected]", (e) => e.length)) === 1);
+  // a narrow card once dropped it, because the words before it had grown: it must be there and be seen whole
+  const warns = await page.$$eval("[data-rx-tn=item] [data-flag=Projected]", (e) => e.map((x) => ({ t: x.textContent, line: x.parentElement.textContent, whole: x.getBoundingClientRect().right <= x.parentElement.getBoundingClientRect().right + 0.5 })));
+  check("Projected flag on a projected item, not cut", warns.length === 1 && /^Proj/.test(warns[0].t) && /R\$ 1,200/.test(warns[0].line) && warns[0].whole, JSON.stringify(warns));
   check("trade card warns about the projected item", /Projected: Item 4/.test(await page.$eval("[data-rx-tn=res] [data-rx-warn=projected]", (e) => e.textContent).catch(() => "")));
-  check("no duplicate cards or lines after repaints", (await page.$$eval("[data-rx-tn=res]", (e) => e.length)) === 1 && (await page.$$eval("[data-rx-tn=tot]", (e) => e.length)) === 2 && (await page.$$eval(".x-card", (cs) => cs.every((c) => c.querySelectorAll("[data-rx-tn=item]").length === 1))));
+  check("no duplicate cards or lines after repaints", (await page.$$eval("[data-rx-tn=res]", (e) => e.length)) === 1 && (await page.$$eval(".x-card", (cs) => cs.every((c) => c.querySelectorAll("[data-rx-tn=item]").length === 1))));
   });
   await step("the Completed tab", async () => {
 
@@ -166,7 +167,7 @@ try {
   await page.waitForSelector("[data-rx-tn=res][data-level=expert] table", { timeout: 10000 }).catch(() => {});
   const ex = await page.$eval("[data-rx-tn=res]", (e) => { const r = e.shadowRoot, w = r.querySelector(".wide"); return { th: [...r.querySelectorAll("th")].map((x) => x.textContent), rows: [...r.querySelectorAll("tbody tr")].map((t) => [...t.cells].map((c) => c.textContent)),
     links: [...r.querySelectorAll("tbody tr")].map((t) => t.querySelector("a")?.href), fits: w.scrollWidth <= w.clientWidth + 1 || getComputedStyle(w).overflowX === "auto" }; }).catch(() => null);
-  check("expert: item table with Value and its dollars, short name, RAP, demand, trend, flags, serial and a Rolimons link", !!ex && ex.th.join("|") === "Side|Item|Value|RAP|Demand|Trend|Flags|Serial" && ex.links.join() === "https://www.rolimons.com/item/1,https://www.rolimons.com/item/2" && ex.rows.length === 2 && ex.rows[0].slice(0, 8).join("|") === "Give|Item 1 I1|1.5K ≈ $18.75|1K|High|Stable|Rare|#42" && ex.rows[1].join("|") === "Get|Item 2|-|800|Low|Lowering|-|-" && ex.fits, JSON.stringify(ex));
+  check("expert: item table with Value and its dollars, short name, RAP, demand, trend, flags, serial and a Rolimons link", !!ex && ex.th.join("|") === "Side|Item|Value|RAP|Demand|Trend|Flags|Serial" && ex.links.join() === "https://www.rolimons.com/item/1,https://www.rolimons.com/item/2" && ex.rows.length === 2 && ex.rows[0].slice(0, 8).join("|") === "Give|Item 1 I1|R$ 1,500 ≈ $18.75|R$ 1,000|High|Stable|Rare|#42" && ex.rows[1].join("|") === "Get|Item 2|-|R$ 800|Low|Lowering|-|-" && ex.fits, JSON.stringify(ex));
   await setSettings({ "trades.level": "beginner", "trades.robuxAfterTax": false });
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForSelector("[data-rx-tn=res][data-level=beginner]", { timeout: 10000 }).catch(() => {});

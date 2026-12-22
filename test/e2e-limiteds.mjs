@@ -75,13 +75,13 @@ try {
   const card = {
     stats: [[...await stat(0), await tipOn(page, sums.nth(0))], [...await stat(1), await tipOn(page, sums.nth(1))], await stat(2)],
     usd: await page.locator(`${CARD} .sums .muted.num .sr`).allTextContents(),
-    best: await tiles.evaluateAll((l) => l.map((x) => { const [item, rol] = x.querySelectorAll("a"); return [/\/catalog\/(\d+)\//.exec(item.href)?.[1], item.querySelector(".small").textContent, rol.href]; })),
+    best: await tiles.evaluateAll((l) => l.map((x) => { const [item, rol] = x.querySelectorAll("a"); return [/\/catalog\/(\d+)\//.exec(item.href)?.[1], item.querySelector(".is").textContent, rol.href]; })),
     player: await page.locator(`${CARD} header a`).getAttribute("href"), head: await page.locator(`${CARD} header h2`).textContent(), foot: await page.locator(`${CARD} .credit`).textContent(),
     num: await sums.first().locator("b").evaluate((e) => getComputedStyle(e).fontVariantNumeric) };
   // Value: 12.5M x2 + 20K + 15.5K + RAP fallbacks 800 + 1200 + 0
-  check("totals: Value, RAP, number of limiteds (K/M, exact in the tooltip)", JSON.stringify(card.stats) === JSON.stringify([["Value", "25M", `R$ 25,037,500. ${NO_SALE}`], ["RAP", "18.1M", "R$ 18,168,000"], ["Limiteds", "7"]]) && /tabular-nums/.test(card.num), JSON.stringify(card.stats));
+  check("totals: Value, RAP, number of limiteds (K/M, exact in the tooltip)", JSON.stringify(card.stats) === JSON.stringify([["Value", "R$ 25M", `R$ 25,037,500. ${NO_SALE}`], ["RAP", "R$ 18.1M", "R$ 18,168,000"], ["Limiteds", "7"]]) && /tabular-nums/.test(card.num), JSON.stringify(card.stats));
   check("dollars (limiteds.usd) once, beside Value and not beside RAP", card.usd.join("|") === "≈ $312,969", card.usd.join("|"));
-  check("rarest items: top 5 distinct by Value, copies counted, a Rolimons link each", JSON.stringify(card.best.map((b) => b[0])) === '["1","3","2","5","4"]' && /^Value 12\.5M\b/.test(card.best[0][1]) && /2 copies/.test(card.best[0][1]) && card.best.every((b) => /^https:\/\/www\.rolimons\.com\/item\/\d+$/.test(b[2])), JSON.stringify(card.best));
+  check("rarest items: top 5 distinct by Value, copies counted, a Rolimons link each", JSON.stringify(card.best.map((b) => b[0])) === '["1","3","2","5","4"]' && /^Value R\$ 12\.5M\b/.test(card.best[0][1]) && /2 copies/.test(card.best[0][1]) && card.best.every((b) => /^https:\/\/www\.rolimons\.com\/item\/\d+$/.test(b[2])), JSON.stringify(card.best));
   check("header: Limiteds + Open on Rolimons (player link), credit and projected note", card.head === "Limiteds" && card.player === "https://www.rolimons.com/player/42" && /Values from Rolimons/.test(card.foot) && /1 projected/.test(card.foot) && /1 without a price/.test(card.foot), JSON.stringify(card));
   check("one paginated read: can-view once, 3 collectibles pages with the cursor, Rolimons table once", calls.canView.length === 1 && calls.coll.length === 3 && /cursor=3/.test(calls.coll[1]) && /cursor=6/.test(calls.coll[2]) && calls.rol === 1, JSON.stringify(calls));
   const layout = await page.$$eval("#rx-limiteds .tile, #rx-limiteds .sums > div", (els) => {

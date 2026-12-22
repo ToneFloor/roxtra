@@ -78,7 +78,7 @@ try {
   await page.goto("https://www.roblox.com/catalog/1028604", { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#rx-hidden", { timeout: 30000 });
   const hid = await page.$eval("#rx-hidden", (e) => e.innerText.replace(/\s+/g, " "));
-  check("live hidden item 1028604: card shows name, creator, type, created and updated", /BaseballCap/.test(hid) && /Creator\s*@Roblox/.test(hid) && /Type\s*Mesh/.test(hid) && /Created\s*30 May 2007/.test(hid) && /Updated\s*30 May 2007/.test(hid), hid);
+  check("live hidden item 1028604: card shows name, creator, type, created and updated", /BaseballCap/.test(hid) && /Creator\s*@Roblox/.test(hid) && /Type\s*Mesh/.test(hid) && /Created\s*May 30, 2007/.test(hid) && /Updated\s*May 30, 2007/.test(hid), hid);
   check("live hidden item: price line says Not for sale (never claims a sale)", /Price\s*Not for sale/.test(hid));
   check("live hidden item: Roblox's own 'Page Not found' stays in place above the card", await page.$eval("#rx-hidden", (c) => { const p = c.previousElementSibling; return !!p && /404|Page Not found/i.test(p.textContent || ""); }));
   const hasImg = await page.$("#rx-hidden img.rx-thumb");
@@ -103,7 +103,7 @@ try {
   }).finally(() => page.off("response", look));
   const rs = await page.$eval("#rx-restricted", (e) => e.innerText.replace(/\s+/g, " "));
   const rec = await (await ctx.request.get(`https://economy.roblox.com/v2/assets/${CLOSED}/details`)).json();
-  check(`live restricted experience ${CLOSED}: name, creator and a status, as in the place's public record, never the redacted one`, rs.includes(rec.Name.replace(/\s+/g, " ").trim()) && rs.includes(rec.Creator.Name) && /Status\s*\S/.test(rs) && /Universe id\s*\d/.test(rs) && !/\[TITLE UNAVAILABLE\]|\[UNKNOWN\]/.test(rs), rs);
+  check(`live restricted experience ${CLOSED}: name, creator and a status, as in the place's public record, never the redacted one`, rs.includes(rec.Name.replace(/\s+/g, " ").trim()) && rs.includes(rec.Creator.Name) && /Status\s*\S/.test(rs) && /Universe ID\s*\d/.test(rs) && !/\[TITLE UNAVAILABLE\]|\[UNKNOWN\]/.test(rs), rs);
   check("live restricted experience: Roblox's own 'Content not accessible' message stays", /Content not accessible/.test(await page.textContent("#game-details-unavailable-container")));
   await page.screenshot({ path: path.join(OUT, "buy-live-restricted.png"), clip: { x: 0, y: 40, width: 1280, height: 700 } });
   });
@@ -184,7 +184,7 @@ try {
   calls.profiles = 0; hasPlusFlag = true; await mp.evaluate(() => sessionStorage.clear());
   await setSettings({ "plus.tier": "10", "plus.showFor": "member", "buy.plusPrice": true });
   r = await open({ heading: "1,000", price: "250" });
-  check("MOCK Plus member, tier 10%: 'With Plus: R$ 225' and the balance with it (R$ 775)", /With Plus: R\$ 225 \(10% off\), balance after: R\$ 775/.test(r?.text ?? "") && /Balance after: R\$ 750/.test(r.text), JSON.stringify(r));
+  check("MOCK Plus member, tier 10%: 'R$ 225 with Plus' and the balance with it (R$ 775)", /R\$ 225 with Plus \(10% off\), balance after: R\$ 775/.test(r?.text ?? "") && /Balance after: R\$ 750/.test(r.text), JSON.stringify(r));
   await mp.screenshot({ path: path.join(OUT, "buy-dialog-plus.png"), clip: { x: 330, y: 100, width: 640, height: 330 } });
   check("MOCK Plus flag looked up once", calls.profiles === 1, `profiles=${calls.profiles}`);
   r = await open({ heading: "1,000", price: "250", plusMark: true });
@@ -193,7 +193,7 @@ try {
   check("MOCK resale dialog: no Plus line (resale is not discounted)", r?.text === "Balance after: R$ 750", JSON.stringify(r));
   await setSettings({ "plus.tier": "20" });
   r = await open({ heading: "100", price: "250" });
-  check("MOCK tier 20%, cannot afford either way: short at full price and with Plus (R$ 200)", /Not enough Robux: R\$ 150 short/.test(r?.text ?? "") && /With Plus: R\$ 200 \(20% off\), still R\$ 100 short/.test(r.text), JSON.stringify(r));
+  check("MOCK tier 20%, cannot afford either way: short at full price and with Plus (R$ 200)", /Not enough Robux: R\$ 150 short/.test(r?.text ?? "") && /R\$ 200 with Plus \(20% off\), still R\$ 100 short/.test(r.text), JSON.stringify(r));
   await setSettings({ "plus.tier": "10", "buy.plusPrice": false });
   r = await open({ heading: "1,000", price: "250" });
   check("MOCK buy.plusPrice off: balance line only", r?.text === "Balance after: R$ 750", JSON.stringify(r));
@@ -342,7 +342,7 @@ try {
   await mp.route(/^https:\/\/tr\.rbxcdn\.com\/mock\//, (r) => r.fulfill({ status: 200, contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="420" height="420"><rect width="420" height="420" fill="#8a9"/><text x="60" y="220" font-size="60">thumb</text></svg>' }));
   const hidden = async (u) => { await mp.goto(u, { waitUntil: "domcontentloaded" }); await mp.waitForSelector("#rx-hidden", { timeout: 11000 }).catch(() => {}); return mp.$eval("#rx-hidden", (e) => e.innerText.replace(/\s+/g, " ")).catch(() => null); };
   t = await hidden("https://www.roblox.com/catalog/7001/Hidden-Mock");
-  check("MOCK moderated item (thumbnail Blocked): last known price, group creator, 'image removed' note, no picture", !!t && /Mock Hat/.test(t) && /Creator\s*MockStudio/.test(t) && /Type\s*Hat/.test(t) && /Last known price\s*R\$ 150 \(not for sale\)/.test(t) && /Created\s*2 Mar 2019/.test(t) && /removed this item's image/i.test(t) && (await mp.locator("#rx-hidden img").count()) === 0, t);
+  check("MOCK moderated item (thumbnail Blocked): last known price, group creator, 'image removed' note, no picture", !!t && /Mock Hat/.test(t) && /Creator\s*MockStudio/.test(t) && /Type\s*Hat/.test(t) && /Last known price\s*R\$ 150 \(not for sale\)/.test(t) && /Created\s*Mar 2, 2019/.test(t) && /removed this item's image/i.test(t) && (await mp.locator("#rx-hidden img").count()) === 0, t);
   check("MOCK moderated item: group creator links to /communities/77", (await mp.getAttribute("#rx-hidden a", "href")) === "/communities/77");
   await mp.screenshot({ path: path.join(OUT, "buy-hidden-mock-blocked.png"), clip: { x: 0, y: 0, width: 1280, height: 520 } });
   itemCalls.resale = 0;
@@ -386,14 +386,14 @@ try {
   gameRows = [{ id: 8800, rootPlaceId: 555, name: "Mock Experience", creator: { id: 12, name: "MockDev", type: "User" }, price: 300, playing: 0, visits: 123456, created: "2021-01-02T00:00:00Z", updated: "2024-06-01T00:00:00Z", genre_l1: "Obby & Platformer" }];
   const restricted = async (u) => { await mp.goto(u, { waitUntil: "domcontentloaded" }); await mp.waitForSelector("#rx-restricted", { timeout: 9000 }).catch(() => {}); return mp.$eval("#rx-restricted", (e) => e.innerText.replace(/\s+/g, " ")).catch(() => null); };
   t = await restricted("https://www.roblox.com/games/555/Title-Unavailable");
-  check("MOCK under-review experience: name, creator, status 'Under review', dates, 123,456 visits, genre, paid access, Roblox's reason", !!t && t.split("Mock Experience").length === 2 && /Creator\s*@MockDev/.test(t) && /Status\s*Under review/.test(t) && /Visits\s*123,456/.test(t) && /Created\s*2 Jan 2021/.test(t) && /Genre\s*Obby & Platformer/.test(t) && /Paid access\s*R\$ 300/.test(t) && !/This experience is not accessible/.test(t) && (await mp.locator('[data-testid="play-error"]').innerText()).includes("under review") && /Universe id\s*8800/.test(t), t);
+  check("MOCK under-review experience: name, creator, status 'Under review', dates, 123,456 visits, genre, paid access, Roblox's reason", !!t && t.split("Mock Experience").length === 2 && /Creator\s*@MockDev/.test(t) && /Status\s*Under review/.test(t) && /Visits\s*123,456/.test(t) && /Created\s*Jan 2, 2021/.test(t) && /Genre\s*Obby & Platformer/.test(t) && /Paid access\s*R\$ 300/.test(t) && !/This experience is not accessible/.test(t) && (await mp.locator('[data-testid="play-error"]').innerText()).includes("under review") && /Universe ID\s*8800/.test(t), t);
   await mp.screenshot({ path: path.join(OUT, "buy-restricted-mock.png"), clip: { x: 0, y: 0, width: 1280, height: 640 } });
   gameRows = []; gcalls.place = 0;
   t = await restricted("https://www.roblox.com/games/556/Title-Unavailable");
-  check("MOCK private experience with no public record: universe id resolved through the places API, honest 'no public records' note", !!t && gcalls.place === 1 && /no public records/.test(t) && /Universe id\s*8802/.test(t) && /Place id\s*556/.test(t), t);
+  check("MOCK private experience with no public record: universe id resolved through the places API, honest 'no public records' note", !!t && gcalls.place === 1 && /no public records/.test(t) && /Universe ID\s*8802/.test(t) && /Place ID\s*556/.test(t), t);
   gameRows = [{ id: 0, rootPlaceId: 0, name: "[TITLE UNAVAILABLE]", description: "[DESCRIPTION UNAVAILABLE]", creator: { id: 0, name: "[UNKNOWN]", type: "User" }, price: null, visits: 0 }];
   t = await restricted("https://www.roblox.com/games/558/Title-Unavailable");
-  check("MOCK experience record redacted by Roblox (id 0, [TITLE UNAVAILABLE]): never shown; the place's own record (name, group creator, dates) is used instead", !!t && !/\[TITLE UNAVAILABLE\]|\[UNKNOWN\]/.test(t) && /Mock Item 558/.test(t) && /Creator\s*MockStudio/.test(t) && /Created\s*2 Mar 2019/.test(t) && !/Visits/.test(t) && /place's own public record/.test(t), t);
+  check("MOCK experience record redacted by Roblox (id 0, [TITLE UNAVAILABLE]): never shown; the place's own record (name, group creator, dates) is used instead", !!t && !/\[TITLE UNAVAILABLE\]|\[UNKNOWN\]/.test(t) && /Mock Item 558/.test(t) && /Creator\s*MockStudio/.test(t) && /Created\s*Mar 2, 2019/.test(t) && !/Visits/.test(t) && /place's own public record/.test(t), t);
   check("MOCK restricted card shows the experience icon when Roblox serves one", (await mp.locator("#rx-restricted img.rx-thumb").count()) === 1);
   // The live "Updated" time (games.updatedAgo), overview strip / live stats (games.overview, games.liveStats) and stat tooltips
   // (games.statTips) read the same games API on every game page on purpose (added after this check was written); turn them off

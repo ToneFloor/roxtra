@@ -87,7 +87,7 @@ const settle = (what, run, ms = 8000) => until(what, run, ms).catch(() => {});
 const dashOf = (p) => p.locator("dialog[open]", { has: p.getByRole("heading", { name: "Creator dashboard", exact: true }) });
 try {
   const page = await ctx.newPage();
-  const dash = dashOf(page), pane = (key) => dash.locator(`[data-tab=${key}]`).last(), grid = table(pane("games"), "Experiences"); // while the owner changes, the old pane fades out: the last one is the new one
+  const dash = dashOf(page), pane = (key) => dash.locator(`[data-tab=${key}]`).last(), grid = table(pane("games"), "Games"); // while the owner changes, the old pane fades out: the last one is the new one
   const openTab = async (name) => press(dash.getByRole("tab", { name, exact: true }).last());
   /** Tiles by name: [what it says, the exact text in its tip]. The digits are drawn apart for the eye, so the plain number is read. */
   const tiles = async (key) => Object.fromEntries(await pane(key).locator(".tile").evaluateAll((t) => t.map((x) => [x.querySelector("span.small").textContent, [(x.querySelector("b .sr") ?? x.querySelector("b")).textContent, x.title]])));
@@ -125,7 +125,7 @@ try {
     check("owners: You + owned communities only (owned first)", JSON.stringify(owners) === JSON.stringify(["You", "My Studio", "No Money Access"]), owners.join("|"));
     check("'Find more communities' button offered", (await more.count()) === 1);
     const rows = await grid.count();
-    check("user: 60 experiences (archived one left out)", rows === 60, String(rows));
+    check("user: 60 games (archived one left out)", rows === 60, String(rows));
     check("develop listing paged (2 calls), batched details/votes (<=50 ids each), icons in one call",
       count(/develop\.roblox\.com\/v1\/user\/universes/) === 2 && count(/games\.roblox\.com\/v1\/games\?universeIds=/) === 2 && count(/v1\/games\/votes/) === 2 && count(/v1\/games\/icons/) === 1
       && calls.filter((u) => /universeIds=/.test(u)).every((u) => new URL(u).searchParams.get("universeIds").split(",").length <= 100)
@@ -134,10 +134,10 @@ try {
     const expVisits = userUni.filter((u) => !u.isArchived).reduce((a, u) => a + detail(u.id).visits, 0);
     const own = await tiles("games");
     check("totals: visits tile = sum (full number in the tooltip)", own["Visits"]?.[1] === expVisits.toLocaleString("en-US"), JSON.stringify(own) + " " + expVisits);
-    check("totals: experiences tile", own["Experiences"]?.[0] === "60", JSON.stringify(own));
+    check("totals: games tile", own["Games"]?.[0] === "60", JSON.stringify(own));
     const game1 = await rowOf("Game 1"), game3 = await rowOf("Game 3");
     check("Creator Hub link per game", game1?.hub === "https://create.roblox.com/dashboard/creations/experiences/1001/overview", game1?.hub);
-    check("private experiences tagged", game3?.marks === 1 && game1?.marks === 0);
+    check("private games tagged", game3?.marks === 1 && game1?.marks === 0);
     // the top row: only the rows on screen are drawn, so the table goes back to its start first (`grid.rows()` would show the middle of 60 rows)
     const firstName = () => grid.at.evaluate(async (t) => {
       t.parentElement.scrollTop = 0; for (let i = 0; i < 4; i++) await new Promise((go) => requestAnimationFrame(go));
@@ -149,7 +149,7 @@ try {
     check("sort by visits", (await firstName()) === "Game 42", await firstName());
     const like = (await rowOf("Game 10")).cells[4];
     check("no votes -> ratio '-'", like === "-", like);
-    const filter = pane("games").getByRole("searchbox", { name: "Filter experiences" });
+    const filter = pane("games").getByRole("searchbox", { name: "Filter games" });
     await filter.fill("game 1"); await settle("filtered", async () => (await grid.count()) < 60, 3000);
     const filtered = await grid.count();
     check("filter narrows rows", filtered === 11, String(filtered)); // Game 1, 10..19
@@ -186,7 +186,7 @@ try {
     await pick(page, dash, "Owner", "My Studio");
     await pane("games").getByText("Group Hit").first().waitFor({ timeout: 8000 });
     const g7games = await pane("games").innerText();
-    check("community: develop refused -> public listing, noted", /Public experiences only/.test(g7games) && count(/v2\/groups\/700\/games/) === 1, g7games.slice(0, 200));
+    check("community: develop refused -> public listing, noted", /Public games only/.test(g7games) && count(/v2\/groups\/700\/games/) === 1, g7games.slice(0, 200));
     await openTab("Money");
     const tx = pane("money").locator(".rows.tx > div");
     await tx.first().waitFor({ timeout: 8000 }); await pane("money").locator(".tile", { hasText: "Pending" }).waitFor({ timeout: 8000 });
@@ -205,7 +205,7 @@ try {
     await page.screenshot({ path: path.join(OUT, "creator-group.png") });
   });
 
-  // 4. owned community without money permission: the experiences say nothing about money, and the Money tab says why it is empty (0.8.0 left the section out; a tab that is there must not be blank)
+  // 4. owned community without money permission: the games say nothing about money, and the Money tab says why it is empty (0.8.0 left the section out; a tab that is there must not be blank)
   await stage("a community that hides its money", async () => {
     await ready();
     await pick(page, dash, "Owner", "No Money Access");
