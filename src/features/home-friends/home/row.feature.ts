@@ -133,14 +133,14 @@ export const start: Start = async (ctx) => {
     const inside = ctx.get("home.subplace") && ctx.get("home.status") ? [...got.values()].map(subplaceId).filter(Boolean) : [];
     if (inside.length) for (const [i, n] of await placeNames(ctx, inside)) subs.set(i, n);
   };
+  const wantStatus = () => ctx.get("home.status") || !!ctx.get("home.friendsOrder");
   const load = async (ids: readonly number[]) => {
     const need = ids.filter((i) => !asked.has(i));
     if (!need.length) return;
     for (const i of need) asked.add(i);
-    const wantStatus = ctx.get("home.status") || ctx.get("home.friendsOrder");
     await Promise.all([
       ctx.get("home.usernames") ? people(ctx, need).then((got) => { for (const [i, p] of got) names.set(i, p); }).catch(() => {}) : null,
-      wantStatus ? presences(ctx, need).then(heard).catch(() => {}) : null,
+      wantStatus() ? presences(ctx, need).then(heard).catch(() => {}) : null,
     ]);
     if (ctx.signal.aborted) return;
     redraw(); arrange(!!ctx.get("home.friendsOrder"));
@@ -149,7 +149,8 @@ export const start: Start = async (ctx) => {
   const outdated = (t: Tile): boolean => {
     const p = doing.get(t.id), badge = t.el.querySelector<HTMLElement>(BADGE);
     const kind = !badge ? "offline" : badge.matches(".icon-game") ? "ingame" : badge.matches(".icon-studio") ? "studio" : "online";
-    return !!p && t.shown && (p.kind !== kind || (kind === "ingame" && p.location !== badge!.title.trim()));
+    const where = kind === "ingame" || kind === "studio" ? badge!.title.trim() : "";
+    return !!p && (p.kind !== kind || (!!where && p.location !== where));
   };
   let due = false;
   const recheck = () => {
@@ -157,6 +158,7 @@ export const start: Start = async (ctx) => {
     due = true;
     ctx.after(500, () => {
       due = false;
+      if (!wantStatus()) return;
       const ids = [...tiles.values()].filter(outdated).map((t) => t.id).slice(0, PART);
       if (ids.length) void presencesNow(ctx, ids).then(heard).then(() => { if (ctx.signal.aborted) return; redraw(); arrange(!!ctx.get("home.friendsOrder")); }).catch(() => {});
     });
