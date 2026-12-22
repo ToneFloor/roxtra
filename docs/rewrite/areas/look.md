@@ -634,3 +634,25 @@ Built: `bar.friendsButton`, `bar.messagesButton`, `bar.privacy`, `bar.betaProgra
 - The verified mark is only in the left menu: Roblox's top bar shows its own (its Navigation bundle, not seen signed in).
 - Test: `node next/test/look/topbar.browser.mjs`, `topbar.test.mjs`.
 - Only on real Roblox: every signed-in selector, the shapes of `test-pilot-api`, the two counts, and the classes of the Normal and Select looks (only `age-kids-theme` is in Roblox's public stylesheet).
+
+### Looks (draft PR #35, written new; 2026-12-21)
+Built: `look.style`, `look.accent`, `look.menu`, `look.hero`. Folder `looks/`: `looks.ts` (all rules, pure), `look.feature.ts` (every page), `lookPage.feature.ts` (game, trades, profile, friends, inventory), `hero.feature.ts` (Home).
+
+**Who owns what**
+
+| Thing | Owner |
+|---|---|
+| Colours | The worn pack, else the look. With a pack on, the look draws no colour at all, only shape and layout. Its sheets stand before all others and use low weights, so `theme.*`, `layout.width`, `retro.*` win. With `theme.accentOn` it names no accent |
+| Light or dark | `pack/worn.ts`, as for packs. The look only says which it needs (`door.look`), and a worn pack decides alone. `packMode()` answers for looks too, so the theme switch in Account info says why this browser stays dark |
+| Menu along the top | From 1141 px, where Roblox's menu always shows; below that it is Roblox's drawer. Tiny gives icons only, a menu closed by `bar.sidebarToggle` keeps no room, a saved order stays. Too many links: the row scrolls |
+| Banner | A section of Home (`hero`), so Customize Home moves and hides it. Its game is the first of Continue, else of the first game row, and it goes with that row. Play is `servers`' `join` |
+| Small game picture (`games.smallThumb`) | Stays 480 px; the details get the rest |
+| Avatar editor | Nothing here touches it |
+
+**Changed against the draft**
+- Unreadable there: orange (1.98 to 1) and gold (1.37) as icons and marks on Daylight and Block. Under 4.5 as text on both: red 3.61, green 3.67, pink 3.44. Red, green and pink as lines on the dark looks: 2.8 to 2.97. Now each accent has its own tone for text and marks on dark and on light looks. Small text on Daylight and Block went from 3.7 to 4.5 (`#5d6275`). `looks.test.mjs` measures all 25 pairs.
+- The banner has its words beside the picture, on a plain surface: no gradient over the picture.
+- No `:has()` over whole pages (it froze Home once): widths come from the page's name. Only the trades box still uses it.
+- The menu along the top cut off what did not fit.
+
+**Not checked on the real site:** trades, friends, inventory and the menu signed in (their names come from the draft, which was looked at in Stage only).

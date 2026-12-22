@@ -1,6 +1,6 @@
 // Every look setting as CSS. Pure: settings in, one string out. `body.rbx-body` makes a rule stronger than Roblox's own.
 import type { SettingId, SettingValue } from "../../core";
-import { CORNERS, FONTS } from "./shapes";
+import { CORNERS, FONTS, time } from "./shapes";
 import { onColor } from "./color";
 import { cleanImageUrl } from "./pack/css";
 
@@ -61,7 +61,7 @@ const CALM = "*,::before,::after{animation-duration:.001ms!important;animation-i
 // Opacity and transforms only; the times are the kit's tokens, with the same numbers for pages where the kit is not loaded.
 const TILES = ":where(li.game-card,li.item-card,.catalog-item-container,.friends-carousel-tile,li.avatar-card)";
 const PRESS = `:where(${BUTTONS},.btn-primary-sm,.btn-secondary-sm,.btn-control-sm,.btn-cta-sm,.btn-growth-sm,.btn-primary-lg,.btn-cta-lg,.btn-common-play-game-lg,.game-play-button-lg,.foundation-web-button,.rbx-tab-heading)`;
-const time = (n: 1 | 2 | 3) => `var(--rx-dur-${n},${[120, 180, 240][n - 1]}ms) var(--rx-ease,cubic-bezier(.2,0,0,1))`, NOT_OURS = ":not([class*=rx-],[id^=rx-])";
+const NOT_OURS = ":not([class*=rx-],[id^=rx-])";
 const SMOOTH = `@media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}
 @keyframes rx-m-fade{from{opacity:0}}@keyframes rx-m-drop{from{opacity:0;translate:0 -4px}}@keyframes rx-m-pop{from{opacity:0;scale:.97}}
 :where(#container-main>.content,#content){animation:rx-m-fade ${time(3)}}

@@ -26,13 +26,14 @@ export const start: Start = async (ctx) => {
 
   // The early script has put the pack's CSS on the page. Before the first paint only Roblox's mode class is left; the rest is in pack/worn.ts
   let worn: Pack, was = "", live = false, pack: Promise<(p: Pack) => void> | null = null;
+  const now = () => worn ?? { mode: door.look }; // no pack: the look's mode, if there is one
   const wear = (p: Pack) => {
     worn = p;
-    if (p || pack || document.getElementById("roxtra-pack")) (pack ??= import("./pack/worn").then((m) => { live = true; return m.start(ctx, was); })).then((put) => put(worn)).catch((e) => { pack = null; report("theme pack", e); });
+    if (p || door.look || pack || document.getElementById("roxtra-pack")) (pack ??= import("./pack/worn").then((m) => { live = true; return m.start(ctx, was); })).then((put) => put(now())).catch((e) => { pack = null; report("theme pack", e); });
   };
   let nav: Promise<void> | null = null;
   door.nav = () => nav ??= import("./nav/nav").then((m) => m.start(ctx));
-  ctx.undo(() => { door.nav = null; });
+  ctx.undo(() => { door.nav = door.wear = null; });
   const arrange = (raw: unknown) => {
     const l = raw as Record<string, Record<string, unknown[]> | undefined> | undefined;
     if (["sidebar", "topbar"].some((r) => ["order", "hidden", "links"].some((k) => l?.[r]?.[k]?.length))) door.nav?.().catch((e) => { nav = null; report("layout", e); });
@@ -42,10 +43,11 @@ export const start: Start = async (ctx) => {
   ctx.undo(watchKeys([LAYOUT], (c) => arrange(c[LAYOUT])));
   const got = await readKeys([PACK, LAYOUT]);
   if (ctx.signal.aborted) return;
-  if (!newer) wear(got[PACK] as Pack);
+  if (!newer) worn = got[PACK] as Pack;
+  (door.wear = () => wear(worn))();
   arrange(got[LAYOUT]);
   ctx.each("body", (el) => {
-    const to = worn?.mode, from = to === "dark" ? "light" : "dark";
+    const to = now().mode, from = to === "dark" ? "light" : "dark";
     if (!live && (to === "dark" || to === "light") && el.classList.replace(`${from}-theme`, `${to}-theme`)) was = from;
   });
 };
