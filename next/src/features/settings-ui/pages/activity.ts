@@ -9,7 +9,8 @@ import { alertsOf, creatorsOf, idsOf, itemsOf, K, logOf, NAMES, namesOf } from "
 import { adoptOld } from "../activity/store";
 import { PANELS, type Data, type Env, type Panel } from "../activity/view";
 import { logo } from "../logo";
-import { accountBar, accountsWithData, maskOwnPage, personLabel } from "../public";
+import { maskOwnPage } from "../../look/public";
+import { accountBar, accountsWithData, personLabel } from "../public";
 
 const CSS = `main{width:min(100%,900px);margin:0 auto;padding:32px 20px 72px}
 header{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:24px}header>.k-btn{margin-left:auto}
@@ -64,7 +65,7 @@ async function show(uid: number | null): Promise<void> {
   let inside = new AbortController();
   signal.addEventListener("abort", () => inside.abort(), { once: true });
   type Tab = keyof typeof PANELS;
-  const env = (): Env => ({ uid, mine: uid === who.signedIn, who: setting("streamer.preset") === "off" ? personLabel(uid, who.names) : "this account", signal: inside.signal, data: () => data! });
+  const env = (): Env => ({ uid, mine: uid === who.signedIn, who: () => setting("streamer.preset") === "off" ? personLabel(uid, who.names) : "this account", signal: inside.signal, data: () => data! });
   const pages = tabs<Tab>({ label: "Activity", value: (location.hash.slice(1) in PANELS ? location.hash.slice(1) : "log") as Tab, tabs: [{ value: "log", label: "Friend activity" }, { value: "alerts", label: "Item alerts" }, { value: "friends", label: "Friends" }, { value: "items", label: "Items" }, { value: "creators", label: "Creators" }],
     panel(t) { inside.abort(); inside = new AbortController(); if (location.hash.slice(1) !== t && (t !== "log" || location.hash)) history.replaceState(null, "", `#${t}`); return (panel = PANELS[t](env())).el; } });
   view.replaceChildren(pages.el);
@@ -79,7 +80,7 @@ async function people(): Promise<void> {
   if (next !== viewing || before !== who.signedIn || !data) await show(next); else top();
 }
 settingsReady().then(async () => {
-  maskOwnPage(["friends"]);
+  maskOwnPage();
   watchSettings(() => { top(); panel?.sync(); });
   root.box.append(main);
   await people();

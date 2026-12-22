@@ -1,7 +1,7 @@
 // The Playtime page: totals, the last year, top games, recent sessions, export and delete. The minutes are only on this computer.
 // Asked at Roblox: who is signed in, names of accounts with data, names and icons of the games on screen.
 // While it is open only numbers and rows change. Menus, tabs and the focus stay.
-import { h, setting, settingsReady, watchSettings } from "../../../core";
+import { h, hides, setting, settingsReady, watchSettings } from "../../../core";
 import { date, dateTime, download } from "../../../core/format";
 import { experience, person, thumb } from "../../../core/lookups";
 import { whoIs } from "../../../core/net";
@@ -15,7 +15,8 @@ import { iClock, iDownload, iMore, iTrash } from "../../../ui/icons";
 import { ownPage } from "../../../ui/own-page";
 import { toast } from "../../../ui/toast.shared";
 import { confirm } from "../../../ui/window.shared";
-import { accountBar, maskOwnPage, personLabel, type Person } from "../../settings-ui/public";
+import { maskOwnPage } from "../../look/public";
+import { accountBar, personLabel, type Person } from "../../settings-ui/public";
 import { buildGrid, dayKey, dayTotals, formatDuration, K_META, K_NAMES, K_PREFIX, OTHER, playedDays, playtimeKeys, topGames, totalInWindow, UNKNOWN, type Session } from "../playtime/model";
 import { adoptPlaytime, allKeys, deletePlaytime, readMeta, readPlaytime, type Kept } from "../playtime/store";
 
@@ -37,7 +38,7 @@ const CSS = `
 .rows{position:relative;display:grid;gap:4px}.rows>li{display:grid;align-items:center;gap:16px;min-height:60px}
 .pt-game{grid-template-columns:44px minmax(0,1fr) auto}.pt-rec{grid-template-columns:minmax(0,1fr) auto auto}.rows>.pt-rec{min-height:44px}
 .pic{width:44px;height:44px;border-radius:var(--rx-r2);background:var(--rx-surface-3);overflow:hidden}.pic>img{display:block;width:100%;height:100%;object-fit:cover}.rows .d{min-width:72px;text-align:end}
-.rows a{color:var(--rx-text-strong);text-decoration:none}.rows a:hover{text-decoration:underline}.rows b,.rows a{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.rows a{color:var(--rx-text-strong);text-decoration:none}.rows a:hover{text-decoration:underline}[data-hide] .rows a{pointer-events:none}.rows b,.rows a{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .bar{height:4px;margin-top:8px;border-radius:var(--rx-pill);background:var(--rx-surface-3);overflow:hidden}.bar>i{display:block;height:100%;border-radius:inherit;background:var(--rx-emph);transform-origin:0 50%;transition:scale var(--rx-dur-3) var(--rx-ease)}
 @container rx (max-width:640px){.stats{grid-template-columns:repeat(2,1fr)}.pg{padding:24px 16px 48px}}`;
 const STATE: Record<string, string> = { playing: "You are in a game right now.", idle: "You are not in a game.", loggedout: "Not signed in to Roblox in this browser. Trying again in a few minutes.", ratelimited: "Roblox asked ROXTRA to slow down. Waiting.", error: "The last check failed. Waiting before the next one." };
@@ -202,14 +203,14 @@ function exportAll(): void {
 async function remove(): Promise<void> {
   const uid = viewing;
   if (uid === null) return;
-  if (!await confirm({ title: "Delete playtime?", confirm: "Delete", danger: true, body: h("p", null, "All recorded playtime of ", mask(h("span", null, personLabel(uid, people)), "ownName"), " on this computer. Other accounts are not touched. This can't be undone.") })) return;
+  if (!await confirm({ title: "Delete playtime?", confirm: "Delete", danger: true, body: h("p", null, "All recorded playtime of ", hides("ownName") ? "this account" : mask(h("span", null, personLabel(uid, people)), "ownName"), " on this computer. Other accounts are not touched. This can't be undone.") })) return;
   try { await deletePlaytime(uid); toast({ text: "Deleted", kind: "good" }); } catch { toast({ text: "Could not delete it. Your playtime is still here.", kind: "bad" }); }
   await load();
 }
 
 async function start(): Promise<void> {
   await settingsReady();
-  maskOwnPage(["roxtra"]);
+  maskOwnPage();
   const { box } = root, shell = h("main", { class: "pg" });
   shell.append(h("div", { class: "top" }, h("div", null, h("h1", null, "Playtime"), h("p", { class: "muted" }, "Recorded on this computer only. Nothing is uploaded.")), h("div", { style: { display: "flex", gap: "8px" } }, button({ label: "Settings", href: "options.html", kind: "quiet" }).el, more.el)),
     who, h("section", { class: "state", id: "pt-status" }, h("div", null, stateTitle, stateText), track.el),
@@ -217,14 +218,18 @@ async function start(): Promise<void> {
     h("section", { class: "part", id: "pt-heat" }, h("div", { class: "head" }, h("h2", null, "Last year"), readout), mask(h("div", { class: "wrap" }, year), "roxtra"),
       h("div", { class: "leg muted small", "aria-hidden": "true" }, h("span", null, "Less"), [0, 1, 2, 3, 4].map((l) => h("div", { class: `pt-c l${l}` })), h("span", null, "More"))),
     h("section", null, lists.el));
+  // a blurred game link would still show its address in the corner of the browser
+  const links = () => { shell.toggleAttribute("data-hide", hides("roxtra")); };
+  links();
+  // before the first read: streamer mode may be switched on while the page loads
+  watchSettings((changed) => { links(); if (changed("playtime.track") || changed("ui.dateFormat")) void drawState(); if (changed("ui.dateFormat")) draw();
+    // the names are words in the picker, not blurred; a list of them that is open closes at a resize, because its button is gone
+    if (changed("streamer.preset") || changed("streamer.p.ownName")) { drawWho(); dispatchEvent(new Event("resize")); } });
   await Promise.all([loadPeople(), drawState()]);
   await load();
   void swap(box, shell, { from: "fade" });
   const wrap = year.parentElement!; wrap.scrollLeft = wrap.scrollWidth; // today is at the right
   watchKeys([K_META], () => void drawState());
-  watchSettings((changed) => { if (changed("playtime.track") || changed("ui.dateFormat")) void drawState(); if (changed("ui.dateFormat")) draw();
-    // the names are words in the picker, not blurred; a list of them that is open closes at a resize, because its button is gone
-    if (changed("streamer.preset") || changed("streamer.p.ownName")) { drawWho(); dispatchEvent(new Event("resize")); } });
   // another account may have been switched to in another tab
   let looked = Date.now();
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Date.now() - looked > 60_000) { looked = Date.now(); void loadPeople().then(load); } });
