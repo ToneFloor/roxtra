@@ -77,6 +77,7 @@ await run("trade card", {}, async (b, check, step) => {
   for (const light of [false, true]) await step(light ? "light" : "dark", async () => {
     const { page, res, asked, ck, risk } = await open({ light }), tone = (l) => l.locator("b").first().getAttribute("data-tone");
     check("a losing trade with a falling item is bad, with its reasons", /With demand and trend: Bad trade/.test(await ck.innerText()) && /Going down: Item 2/.test(await ck.innerText()) && await tone(ck) === "bad", await ck.innerText());
+    check("each reason has its bullet, which carries its colour", await ck.locator("ul").evaluate((e) => getComputedStyle(e).listStyleType) === "disc");
     await risk.getByText(/still a loss/).waitFor(); check("a low price risk is not green on a losing trade", /items you get: (No|Low) Risk/.test(await risk.innerText()) && await tone(risk) === "info", await risk.innerText());
     check("the sales are read once, of the item you get", asked.length === 1 && asked[0].includes(cid(2)), asked);
     const words = await res.locator(".res").innerText(); check("dollars beside the value, short name and trend per item", /≈ \$18\.75/.test(words) && /Item 1 I1/.test(words) && /↘ Lowering/.test(words), words);
