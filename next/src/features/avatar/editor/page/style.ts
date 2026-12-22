@@ -21,7 +21,7 @@ export const CSS = `
 .mini svg{width:22px;height:22px}.counts{flex:1 0 100%;display:flex;gap:var(--rx-s3)}.counts .over-it{color:var(--rx-neg)}
 .right{position:relative;min-width:0;min-height:0;display:flex;flex-direction:column;border-radius:var(--rx-r3);background:var(--rx-surface-1);overflow:hidden}
 .page{flex:1;min-height:0;display:flex;flex-direction:column}
-.head{display:flex;align-items:center;gap:var(--rx-s2);padding:var(--rx-s3) var(--rx-s3) 0}.head h2{flex:1;margin:0;font:700 18px/24px var(--rx-font);color:var(--rx-text-strong)}.head .grow{flex:1;min-width:0}
+.head{display:flex;align-items:center;gap:var(--rx-s2);padding:var(--rx-s3) var(--rx-s3) 0}.head h2{flex:1}.head .grow{flex:1;min-width:0}
 .cats{display:flex;flex-wrap:wrap;gap:var(--rx-s1);padding:var(--rx-s2) var(--rx-s3) 0}
 .scroll{flex:1;min-height:0;overflow:auto;padding:var(--rx-s3) var(--rx-s3) 56px}
 .items{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:var(--rx-s3)}.items.wide{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
@@ -34,7 +34,7 @@ export const CSS = `
 .small{font-size:12px;line-height:16px}.muted{color:var(--rx-text-muted)}
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--rx-s2);padding:var(--rx-s2) var(--rx-s3);border-radius:var(--rx-r3);background:var(--rx-surface-2)}.bar .say{flex:1 0 100%;min-width:0}.bar .gap{flex:1}
 .bar .say.warn{color:var(--rx-warn)}.savebox{padding:2px}
-.form{display:grid;gap:var(--rx-s4);max-width:560px;align-content:start}.form h3{margin:0;font:600 15px/20px var(--rx-font);color:var(--rx-text-strong)}.form section{display:grid;gap:var(--rx-s3)}
+.form{display:grid;gap:var(--rx-s4);max-width:560px;align-content:start}.form section{display:grid;gap:var(--rx-s3)}
 .swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(32px,1fr));gap:6px}.swatches button{aspect-ratio:1;padding:0;border:0;border-radius:50%;cursor:pointer;box-shadow:inset 0 0 0 1px var(--rx-line-strong)}.swatches button:is(:hover,:focus-visible){transform:scale(1.1)}.swatches button[aria-pressed=true]{outline:2px solid var(--rx-brand);outline-offset:2px}
 .axis{display:grid;grid-template-columns:minmax(0,1fr) 92px;gap:var(--rx-s3);align-items:end}
 .order{display:grid;gap:var(--rx-s2)}.order>*{display:flex;align-items:center;gap:var(--rx-s3);padding:var(--rx-s2);border-radius:var(--rx-r2);background:var(--rx-surface-2)}.order .mini{width:44px;height:44px;cursor:default}.order .what{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}

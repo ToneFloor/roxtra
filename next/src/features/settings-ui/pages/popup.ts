@@ -12,9 +12,9 @@ import { switchesFor, type PageSwitch } from "../popup/match";
 import { remote } from "../popup/remote";
 
 const CSS = `header,footer,.pr{display:flex;align-items:center;gap:12px}
-header{padding:14px 16px 6px;font-size:16px;font-weight:700;color:var(--rx-text-strong)}
+header{padding:14px 16px 6px;font-size:20px;line-height:26px;font-weight:700;color:var(--rx-text-strong)}
 .pr{justify-content:space-between;padding:8px 16px}.pr>div{min-width:0}.pr .k-ck{flex:none}
-h2{padding:14px 16px 4px;font-size:14px;line-height:20px}h3{margin:14px 0 4px;font-size:13px;line-height:18px}
+h2{padding:14px 16px 4px}h3{margin:14px 0 4px}
 #here{max-height:264px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-bottom:6px}#here .pr{padding:4px 16px}
 #here .k-em{padding:12px 24px 20px}
 #keys{display:flex;gap:4px}kbd{padding:2px 7px;border-radius:var(--rx-r1);background:var(--rx-surface-3);color:var(--rx-text-strong);font:600 12px/18px var(--rx-font)}

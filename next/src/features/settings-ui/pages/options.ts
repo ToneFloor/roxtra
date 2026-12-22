@@ -12,7 +12,9 @@ import CSS from "../view/app-css";
 import { loadSettings } from "../view/parts";
 
 ownPage();
-const HEAD = `.wordmark{display:flex;align-items:center;gap:10px;margin:0 8px 20px;font-size:18px;line-height:24px;font-weight:700;color:var(--rx-text-strong)}
+// view/app-css.ts has the sizes of Roblox's settings page, for the panel beside it. This page stands alone: the sizes of docs/rewrite/DESIGN.md.
+const HEAD = `.rx{font-size:14px;line-height:20px}.grp{height:26px}.grp h2,.part h2,#site-results h2{font-size:20px;line-height:26px}#nav :is(h2,small),.more .small{font-size:12px;line-height:16px}
+.wordmark{display:flex;align-items:center;gap:10px;margin:0 8px 20px;font-size:20px;line-height:26px;font-weight:700;color:var(--rx-text-strong)}
 .find{position:relative;margin-bottom:16px}.find kbd{position:absolute;right:12px;top:10px;pointer-events:none}.find:has(input:is(:focus,:not(:placeholder-shown))) kbd{display:none}
 .skip{position:absolute;left:12px;top:-60px;z-index:9;padding:10px 14px;border-radius:var(--rx-r2);background:var(--rx-primary);color:var(--rx-on-primary)}.skip:focus{top:10px}
 #browse{display:none}
