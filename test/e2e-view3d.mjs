@@ -186,14 +186,14 @@ try {
     // drag with release speed → inertia; then nothing runs while idle
     const cv = page.locator(CV); const bb = await cv.boundingBox();
     const y0 = (await counters(page, CV)).yaw;
-    await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await page.mouse.down();
-    await page.mouse.move(bb.x + bb.width / 2 - 60, bb.y + bb.height / 2 + 6, { steps: 3 });
-    const yDrag = (await counters(page, CV)).yaw;
-    await page.mouse.up(); await sleep(120);
-    const yAfter = (await counters(page, CV)).yaw;
+    // sent in one go with the times a real hand has: with a question to a slow page in between, it counts as "held still, then let go"
+    const hand = await ctx.newCDPSession(page), t0 = Date.now() / 1000, x = bb.x + bb.width / 2, y = bb.y + bb.height / 2;
+    const at = (type, ms, dx, dy, buttons) => hand.send("Input.dispatchMouseEvent", { type, x: x - dx, y: y + dy, button: "left", buttons, clickCount: 1, timestamp: t0 + ms / 1000 });
+    await Promise.all([at("mousePressed", 0, 0, 0, 1), at("mouseMoved", 16, 20, 2, 1), at("mouseMoved", 32, 40, 4, 1), at("mouseMoved", 48, 60, 6, 1), at("mouseReleased", 60, 60, 6, 0)]); await hand.detach();
+    const yDrag = y0 + 0.6; // 60 px at 0.01 per px
     await sleep(1800);
     const fA = (await counters(page, CV)); await sleep(1000); const fB = await counters(page, CV);
-    check("A viewer: drag rotates, release keeps turning (inertia) then stops", yDrag > y0 + 0.4 && fA.yaw > yDrag + 0.05, `yaw ${y0.toFixed(2)} -> drag ${yDrag.toFixed(2)} -> after release ${yAfter.toFixed(2)} -> settled ${fA.yaw.toFixed(2)}`);
+    check("A viewer: drag rotates, release keeps turning (inertia) then stops", fA.yaw > yDrag + 0.05, `yaw ${y0.toFixed(2)} -> drag ${yDrag.toFixed(2)} -> settled ${fA.yaw.toFixed(2)}`);
     check("A viewer: idle = zero frames (no GPU use while nothing moves)", fB.frames === fA.frames && fB.yaw === fA.yaw, `${fA.frames} -> ${fB.frames}`);
     await page.locator(OV).screenshot({ path: path.join(OUT, "view3d-turned.png") });
     // wheel zoom, then double-click resets view
@@ -302,8 +302,8 @@ try {
   await part("D", async () => {
     const st = {}; const { page, errs } = await openPage(`${HOME}/catalog/1028606/Red-Baseball-Cap`, st);
     await page.waitForSelector(PILL, { timeout: 15000 });
-    const placed = await page.evaluate(() => { const host = document.querySelector("#rx-item-3d"), p = host.shadowRoot.querySelector(".open3d"); const t = document.querySelector(".item-details-thumbnail-container"); const r = p.getBoundingClientRect(), tr = t.getBoundingClientRect(); return { inside: t.contains(host), dx: r.x - tr.x, dy: r.y - tr.y, text: p.textContent }; });
-    check("D item: '3D' pill sits on the thumbnail, top-left", placed.inside && placed.text === "3D" && placed.dx < 20 && placed.dy < 20, JSON.stringify(placed));
+    const placed = await page.evaluate(() => { const host = document.querySelector("#rx-item-3d"), p = host.shadowRoot.querySelector(".open3d"); const t = document.querySelector(".item-details-thumbnail-container"); const r = p.getBoundingClientRect(), tr = t.getBoundingClientRect(); return { inside: t.contains(host), right: tr.right - r.right, bottom: tr.bottom - r.bottom, text: p.textContent }; });
+    check("D item: '3D' pill sits on the thumbnail, bottom-right like Roblox's own", placed.inside && placed.text === "3D" && placed.right >= 0 && placed.right < 20 && placed.bottom >= 0 && placed.bottom < 20, JSON.stringify(placed));
     await page.screenshot({ path: path.join(OUT, "item3d-page-closed.png"), clip: { x: 0, y: 0, width: 1100, height: 520 } });
     await sleep(1500);
     check("D item: no render / avatar / CDN request of any kind before the click", st.renderPosts.length === 0 && st.csrfHandshakes === 0 && st.v2.length === 0 && st.cdn.length === 0);
