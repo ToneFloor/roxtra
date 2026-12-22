@@ -16,11 +16,13 @@ export const start: Start = async (ctx) => {
   const uid = viewer(), place = ctx.page.id;
   if (!uid || !place) return;
   const universe = (await ctx.find(gameMeta(place)))?.getAttribute("data-universe-id") ?? null;
-  const weekly = universe === null ? null : await read(ctx, WEEKLY_SCREENTIME_URL, { private: true, maxAge: 600_000, retry: false, parse: (v) => weeklyMinutesFor(v, universe) }).catch(() => null);
+  let lost: unknown = null;
+  const weekly = universe === null ? null : await read(ctx, WEEKLY_SCREENTIME_URL, { private: true, maxAge: 600_000, retry: false, parse: (v) => weeklyMinutesFor(v, universe) }).catch((e: unknown) => { lost = e; return null; });
   if (ctx.signal.aborted) return;
   const recorded = () => import("./local").then((m) => m.local(uid, universe, place)).catch(() => null);
   const mine = weekly === null ? await recorded() : null;
-  if (ctx.signal.aborted || weekly === null && !mine) return;
+  if (ctx.signal.aborted) return;
+  if (weekly === null && !mine) { if (lost) throw lost; return; } // nothing drawn: the core starts this again later
 
   const host = h("span", { id: "rx-playtime-chip", "data-source": weekly !== null ? "roblox" : "tracker" }), root = mount(host, { signal: ctx.signal, css: CSS });
   const chip = h("button", { type: "button" }, h("i"), weekly !== null ? `Played ${formatHours(weekly)} this week` : mine!.played);

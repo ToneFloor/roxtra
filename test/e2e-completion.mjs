@@ -124,9 +124,9 @@ try {
   });
   await step("Stop", async () => {
 
-  // Refresh + Stop: nothing saved over the old scan, old scan stays
+  // Read again + Stop: nothing saved over the old scan, old scan stays
   slowUni = true;
-  await press(button("Refresh"));
+  await press(button("Read again"));
   await whole(button("Stop"), 5000);
   await soon(() => box.locator(".go [role=status]").textContent(), (t) => /Counting|Finding|Reading/.test(t));
   await press(button("Stop"));

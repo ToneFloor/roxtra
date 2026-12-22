@@ -63,7 +63,7 @@ test("an update turns the pack into CSS again, once", async () => {
   let wrote = 0; c.storage.onChanged.addListener(() => wrote++);
   await renew(); assert.equal(wrote, 0, "only once");
   assert.equal(T.isCurrent("/* ROXTRA theme pack: a (2) */".replace("(2)", "2")), false);
-  assert.ok(!T.isCurrent(T.compilePack(clean({ name: "x (2) */" })).replace(/ \(3\) \*\/\n/, " */\n")), "a name can't pretend");
+  assert.ok(!T.isCurrent(T.compilePack(clean({ name: "x (2) */" })).replace(/ \(4\) \*\/\n/, " */\n")), "a name can't pretend");
 });
 
 test("a theme is only changed on top of the one the user saw", async () => {

@@ -5,7 +5,7 @@ import { h, type Ctx } from "../../../core";
 import { date } from "../../../core/format";
 import { item } from "../../../core/lookups";
 import { button, iconButton, mask, mount, type Dialog } from "../../../ui";
-import { badge, collapse, emptyState, skeleton, swap } from "../../../ui/flow.shared";
+import { badge, collapse, emptyState, failed, skeleton, swap } from "../../../ui/flow.shared";
 import { select } from "../../../ui/float.shared";
 import { checkbox, searchField } from "../../../ui/forms.shared";
 import { iEye, iEyeOff, iTrash } from "../../../ui/icons";
@@ -110,7 +110,7 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
       shown = state;
       void swap(body, state === "grid" ? grid.el : state === "wait" ? skeleton("box", { height: CARD }) : state === "private" ? emptyState({ title: "This inventory is private", text: "Roblox only shows it to its owner." })
         : state === "none" ? emptyState({ title: "Nothing matches", text: cursor ? "Only loaded items are searched. Load more, or loosen the filters." : "Loosen the filters." })
-        : state === "empty" ? emptyState({ title: "No items here", text: "Pick another category." }) : h("p", { role: "alert" }, error));
+        : state === "empty" ? emptyState({ title: "No items here", text: "Pick another category." }) : failed(error, null, () => void next()));
     }
     says.textContent = blocked ? "" : [note, state === "grid" && error, onlyLimiteds ? "This inventory is private, but Roblox still lists its Limiteds." : "", all.length ? `${whole(v.length)} of ${whole(all.length)} loaded items.` : "", gone ? `${gone} hidden by you.` : "", hides && !archiveOk && pages ? "Your hidden items couldn't be read, so hiding is off." : "",
       noPrices ? "Couldn't load some prices." : "", !all.length ? "" : capped && cursor ? `That is the limit of ${whole(MOST_PAGES * 100)}.` : cursor ? "Search, sort and filters only look at what is loaded." : looped ? "Roblox repeated a page, so some may be missing." : "That is everything Roblox gave."].filter(Boolean).join(" ");
@@ -128,6 +128,7 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
         countBox.hidden = full ? full.complete || full.rows.length >= MOST * 100 : !cursor;
       }
     }
+    more.el.hidden = state.startsWith("!"); // the message has its own "Try again"
     more.set({ busy, disabled: blocked || (!error && pages > 0 && (!cursor || capped)), label: error ? "Try again" : "Load more" });
     save.set({ disabled: !v.length }); prices.el.hidden = !noPrices;
   }

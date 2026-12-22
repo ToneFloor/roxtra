@@ -17,7 +17,7 @@ export const priceOf = (raw: unknown): number | null => { const n = Number((raw 
 export const start: Start = async (ctx) => {
   const universe = (await ctx.find(gameMeta(ctx.page.id)))?.dataset["universeId"] ?? "";
   if (!/^[1-9]\d{0,15}$/.test(universe) || await hasPlus(ctx) !== true) return;
-  const price = await read(ctx, `https://apis.roblox.com/cloud/v2/universes/${universe}`, { maxAge: 600_000, retry: false, parse: priceOf }).catch(() => null);
+  const price = await read(ctx, `https://apis.roblox.com/cloud/v2/universes/${universe}`, { maxAge: 600_000, retry: false, parse: priceOf }); // a failed read is let out: the core starts this again later
   if (!price || ctx.signal.aborted) return;
   const text = `Without Roblox Plus: ${robux(price)} a month`, host = h("span", { id: "rx-ps-plus", style: { display: "inline-flex", verticalAlign: "text-bottom", marginInlineStart: "4px" } });
   const mark = h("span", { class: "muted", tabindex: 0, role: "img", "aria-label": text, style: { display: "flex" } }, icon(iInfo, 16));

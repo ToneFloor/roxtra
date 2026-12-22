@@ -49,7 +49,7 @@ export const start: Start = async (ctx) => {
     ["account.trustedCreator", () => ask("https://itemconfiguration.roblox.com/v1/permissions/action-allowed-for-item-type?trustedCreatorCheck=true&action=1&assetType=61", trustedCreator).then((yes) => row("Trusted Creator Program", "If Roblox counts this account in it.", answer(yes)))],
     ["account.themeSwitcher", () => Promise.all([ask(THEME, savedTheme, true), packMode()]).then(([saved, pack]) => theme(saved, pack))],
   ];
-  const asked = new Set<SettingId>();
+  const asked = new Set<SettingId>(), late = new Set<SettingId>();
   const draw = () => {
     for (const [id, make] of ROWS) {
       const el = rows.get(id);
@@ -62,7 +62,7 @@ export const start: Start = async (ctx) => {
         all.hidden = false;
         card.insertBefore(made, ROWS.slice(ROWS.findIndex(([x]) => x === id) + 1).map(([x]) => rows.get(x)).find(Boolean) ?? null);
         void enter(made, { from: "fade" });
-      }).catch(() => { asked.delete(id); });
+      }).catch(() => { asked.delete(id); if (!late.has(id)) { late.add(id); ctx.after(30_000, show); } }); // once more by itself
     }
   };
   const show = () => { host.hidden = !/^(?:#!?\/?|#!\/info(?:[/?].*)?)?$/.test(location.hash); if (!host.hidden) draw(); };

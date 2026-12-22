@@ -1,5 +1,5 @@
 // All friend requests in a panel at the side: search, sort, and filter by what is known about the people. Reads only: it answers no request.
-import { h, type Ctx } from "../../../core";
+import { h, watchSettings, type Ctx } from "../../../core";
 import { dateTime } from "../../../core/format";
 import { button, iconButton, mask, type Dialog } from "../../../ui";
 import { badge, chip, emptyState, failed, skeleton } from "../../../ui/flow.shared";
@@ -23,14 +23,14 @@ const CSS = `.top{display:grid;gap:12px;margin-bottom:12px}.line{display:flex;fl
 .who a{color:var(--rx-text-strong);font-weight:600;text-decoration:none}.who a:hover{text-decoration:underline}.tags{display:flex;gap:4px;height:20px}`;
 
 export function openRequests(ctx: Ctx, me: number): Dialog {
-  const life = new AbortController(), stop = () => life.abort();
+  const life = new AbortController(), stop = () => life.abort(), over = (run: () => void) => life.signal.addEventListener("abort", run, { once: true });
   const read = () => Object.fromEntries([...TAG_KINDS.map((t) => [t.kind, ctx.get(t.setting)]), ["custom", ctx.get("tags.custom")]]) as Record<TagKind, boolean>;
   let on = read();
   let cache: Cache = {}, cats = EMPTY_CATS, sort: RequestSort = "newest", tag = "all", query = "", mutual = false, hideBanned = false, note = "", loading = true, broken: unknown = null;
-  const names = new Map<number, Person>(), checked = new Set<number>(), checkedRoles = new Set<number>();
+  const names = new Map<number, Person>(), named = new Set<number>(), checked = new Set<number>(), checkedRoles = new Set<number>();
 
   // ── what is known ──
-  const rows = (): FriendRequest[] => inbox().all.map((r) => { const p = names.get(r.id); return p ? { ...r, name: p.name, displayName: p.displayName, verified: r.verified || p.verified } : { ...r }; }); // new objects: the list looks at a row again only then
+  const rows = (): FriendRequest[] => inbox().all.filter((r) => r.name || named.has(r.id)).map((r) => { const p = names.get(r.id); const banned = r.banned || factsOf(cache, r.id).banned === true; return p ? { ...r, name: p.name, displayName: p.displayName, verified: r.verified || p.verified, banned } : { ...r, banned }; }); // new objects: the list looks at a row again only then
   const tagsOf = (r: FriendRequest): Tag[] => computeTags({ ...factsOf(cache, r.id), ...(r.verified ? { verified: true } : {}), ...(r.banned ? { banned: true } : {}), mutual: r.mutual.length }, { now: Date.now(), on, cats });
   const need = () => on.staff || on.star || on.new || on.veteran;
   const lookAll = async (everyone: boolean) => {
@@ -43,6 +43,22 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
     note = got.failed ? "Some tags failed to load." : "";
     draw();
   };
+  /** Roblox's list does not say who is banned. That is one request per person: only for the rows on screen, eight at a time. Failed ones get one more round. */
+  const seen = new Map<number, HTMLElement>(), askedBan = new Set<number>();
+  let asking = false, second = false;
+  const lookBanned = async () => {
+    if (asking) return;
+    asking = true;
+    await null; // a row is put in its place right after it is made
+    while (!life.signal.aborted && (on.banned || hideBanned)) {
+      const ids = [...seen].filter(([i, el]) => el.isConnected && !askedBan.has(i) && factsOf(cache, i).banned === undefined).slice(0, 8).map(([i]) => i);
+      if (!ids.length) break;
+      for (const i of ids) askedBan.add(i);
+      const { failed } = await lookUp({ signal: life.signal }, ids, { account: "one" }, draw).catch(() => ({ failed: true }));
+      if (failed && !second && !life.signal.aborted) { second = true; over(ctx.after(20_000, () => { askedBan.clear(); void lookBanned(); })); }
+    }
+    asking = false;
+  };
 
   // ── the panel ──
   const chips = h("div", { class: "chips", role: "group", "aria-label": "Tags" }), info = h("p", { class: "muted small", role: "status" }), all = h("div");
@@ -50,9 +66,9 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
   const retry = button({ label: "Try again", kind: "quiet", size: "s", onPress: () => void load() });
   const top = h("div", { class: "top" }, searchField({ label: "Search requests", onSearch: (q) => { query = q; draw(); } }).el,
     h("div", { class: "line" }, select<RequestSort>({ label: "Sort", value: sort, choices: SORTS.map(([value, label]) => ({ value, label })), onChange: (v) => { sort = v; if (v === "priority") void lookAll(false); draw(); } }).el,
-      checkbox({ label: "Has mutual friends", onChange: (v) => { mutual = v; draw(); } }).el, checkbox({ label: "Hide banned", onChange: (v) => { hideBanned = v; draw(); } }).el),
+      checkbox({ label: "Has mutual friends", onChange: (v) => { mutual = v; draw(); } }).el, checkbox({ label: "Hide banned", onChange: (v) => { hideBanned = v; draw(); void lookBanned(); } }).el),
     chips, h("div", { class: "line" }, info, retry.el, every.el));
-  const d = openDialog({ title: "Friend requests", at: "side", body: [top, all], css: CSS, onClose: stop });
+  const d = openDialog({ title: "All requests", at: "side", body: [top, all], css: CSS, onClose: stop });
 
   /** One row stays the same element while it is there: tags arrive later, and the Organize box may be open on its button. */
   const paint = new WeakMap<Element, (r: FriendRequest) => void>();
@@ -67,9 +83,9 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
       sig = now; more.el.hidden = !on.custom; link.textContent = name = r.displayName || r.name || `User ${r.id}`;
       under.textContent = [r.name && `@${r.name}`, r.mutual.length ? `${r.mutual.length} mutual` : "", requestSentText(r.sentAt, Date.now()) || "Date unknown"].filter(Boolean).join(" · ");
       tip(under, "friends", [r.sentAt ? dateTime(r.sentAt) : "", r.mutual.join(", ")].filter(Boolean).join("\n"));
-      marks.replaceChildren(...tags.map((t) => { const b = badge(t.label, { color: t.color }); b.title = t.tooltip; return b; }));
+      marks.replaceChildren(...tags.map((t) => { const b = badge(t.label, { color: t.color }); if (t.kind === "custom") return mask(tip(b, "friends", t.tooltip), "friends"); b.title = t.tooltip; return b; }));
     };
-    paint.set(el, draw); draw(first);
+    paint.set(el, draw); draw(first); seen.set(first.id, el); void lookBanned();
     return el;
   };
   const shownList = list<FriendRequest>({ label: "Friend requests", items: [], key: (r) => String(r.id), row, update: (el, r) => paint.get(el)?.(r), rowHeight: 76, scroller: d.body, signal: life.signal });
@@ -85,6 +101,7 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
     if (sig !== drawn) {
       drawn = sig;
       pills = new Map(kinds.map((k) => [k.key, chip({ label: k.label, ...(k.n === undefined ? {} : { count: k.n }), pressed: k.key === tag, onPress: () => { tag = k.key; if (tag === "staff" || tag === "star") void lookAll(true); draw(); } })]));
+      for (const [key, p] of pills) if (key.startsWith("cat:")) mask(p.el, "friends");
       chips.replaceChildren(...[...pills.values()].map((p) => p.el));
     } else for (const k of kinds) pills.get(k.key)?.set({ ...(k.n === undefined ? {} : { count: k.n }), pressed: k.key === tag });
 
@@ -100,19 +117,20 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
     shownList.items(shown);
   }
 
-  /** Roblox often sends no names. They are asked for before the rows are drawn, so nobody is "User 201" for a moment first. */
+  /** Roblox often sends no names. A row waits for the answer about its name, so nobody is "User 201" for a moment first. */
   const asked = new Set<number>();
   const nameAll = async () => {
     const blank = inbox().all.filter((r) => !r.name && !asked.has(r.id)).map((r) => r.id);
     for (const i of blank) asked.add(i);
     if (blank.length) for (const [id, p] of await people({ signal: life.signal }, blank).catch(() => { for (const i of blank) asked.delete(i); return []; })) names.set(id, p);
+    for (const i of blank) named.add(i);
   };
   const load = async () => {
     loading = true; broken = null;
-    if (!inbox().all.length) all.replaceChildren(skeleton("box", { height: 60, count: 5 }));
+    if (!rows().length) all.replaceChildren(skeleton("box", { height: 60, count: 5 }));
     draw();
     // with the page's life: the dates under the cards use the same answer, also when this window closes first
-    try { for (let i = inbox(); !i.complete && !i.full && !life.signal.aborted; ) { i = await moreRequests(ctx); await nameAll(); draw(); } } catch (e) { broken = e; }
+    try { await nameAll(); draw(); for (let i = inbox(); !i.complete && !i.full && !life.signal.aborted; ) { i = await moreRequests(ctx); await nameAll(); draw(); } } catch (e) { broken = e; }
     if (life.signal.aborted) return;
     loading = false; draw();
     await lookAll(false);
@@ -124,10 +142,10 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
   void (async () => {
     [cache, cats] = await Promise.all([loadCache(), readCats(me).catch(() => EMPTY_CATS)]);
     if (life.signal.aborted) return;
-    onSaved(ctx, me, { cats(c) { cats = c; draw(); } });
+    onSaved({ undo: over }, me, { cats(c) { cats = c; draw(); } });
     await load();
   })().catch(() => {});
-  ctx.watch([...TAG_KINDS.map((t) => t.setting), "tags.custom"], () => { on = read(); checked.clear(); checkedRoles.clear(); draw(); if (!loading && !life.signal.aborted) void lookAll(false); });
-  ctx.undo(() => d.close());
+  over(watchSettings((changed) => { if (![...TAG_KINDS.map((t) => t.setting), "tags.custom"].some(changed)) return; on = read(); checked.clear(); checkedRoles.clear(); draw(); if (!loading) void lookAll(false); void lookBanned(); }));
+  ctx.signal.addEventListener("abort", d.close, { signal: life.signal });
   return d;
 }

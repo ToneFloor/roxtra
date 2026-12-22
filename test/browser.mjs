@@ -34,6 +34,7 @@ export async function openBrowser({ settings = {}, ext = EXT, viewport = { width
         const q = r.request(), url = q.url();
         if (q.resourceType() === "document") return r.fulfill({ contentType: "text/html", body: /<html|<!doctype/i.test(html) ? html : `<!doctype html><html><head><title>mock</title></head><body class="rbx-body dark-theme">${html}</body></html>` });
         const hit = list.find(([re]) => re.test(url));
+        if (!hit && url.includes("/search-landing-page-api/")) return r.abort(); // Home asks this at its start, whatever is on the page
         if (!hit) { leaks.push(`${q.method()} ${url}`); return r.abort(); }
         if (q.method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
         const a = typeof hit[1] === "function" ? await hit[1](q) : { json: hit[1] };

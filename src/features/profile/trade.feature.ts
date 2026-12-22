@@ -4,12 +4,13 @@ import { h, type Feature, type Start } from "../../core";
 import { read, viewer } from "../../core/net";
 import { COUNTS, icon, pill } from "./page.shared";
 import { obj } from "./parse.shared";
+import { tradeUrl } from "./urls";
 
-export const feature: Feature = { on: "profile.sendTrade", pages: ["profile"], when: { near: COUNTS } };
+export const feature: Feature = { on: "profile.sendTrade", pages: ["profile"], when: { near: COUNTS } }; // ask.feature.ts has asked already
 
 export const start: Start = async (ctx) => {
   const uid = ctx.page.id, me = viewer();
   if (!uid || !me || me === uid) return;
-  const can = await read(ctx, `https://trades.roblox.com/v1/users/${uid}/can-trade-with`, { private: true, retry: false, parse: (r) => obj(r)?.["canTrade"] === true });
+  const can = await read(ctx, tradeUrl(uid), { private: true, retry: false, parse: (r) => obj(r)?.["canTrade"] === true });
   if (can) await pill(ctx, h("a", { "data-rx": "trade", href: `/users/${uid}/trade` }, icon("M4 9h15M15 5l4 4M20 15H5M9 19l-4-4"), "Trade"), 2);
 };

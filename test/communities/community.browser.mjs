@@ -13,7 +13,7 @@ await run("community", {}, async (b, check, step) => {
     await page.locator(".rx-gx-visits").waitFor(); await page.locator(".rx-gx-funds").waitFor();
     same("the day it was made", (await page.locator(".rx-gx-created").innerText()).trim(), "Created Oct 31, 2014");
     const pills = () => page.$$eval(".profile-insights-container>*", (l) => l.sort((x, y) => x.getBoundingClientRect().x - y.getBoundingClientRect().x).map((x) => x.innerText.trim()));
-    same("the pills, in order", await pills(), ["47.3K Members", "1,234 Place Visits", "R$ 12,345 (private)", "Hidden games", "Check members"]);
+    same("the pills, in order", await pills(), ["47.3K Members", "1,234 Place Visits", "Hidden games", "Check members", "R$ 12,345 (private)"]);
   });
 
   await step("hidden games", async () => {

@@ -5,7 +5,7 @@ import { h, type Ctx } from "../../../core";
 import { date } from "../../../core/format";
 import { sleep } from "../../../core/net";
 import { button, enter, mask, mount } from "../../../ui";
-import { emptyState, rollingNumber, segments, skeleton, swap, tabs } from "../../../ui/flow.shared";
+import { emptyState, failed, rollingNumber, segments, skeleton, swap, tabs } from "../../../ui/flow.shared";
 import { select } from "../../../ui/float.shared";
 import { chart } from "../chart.shared";
 import { dayKey, download } from "../money/csv";
@@ -40,7 +40,7 @@ export function drawRevenue(ctx: Ctx, host: HTMLElement, src: RevenueSource, sig
   const money = (n: number) => { const c = rate === undefined ? null : convert(Math.max(0, n), "devex", src.currency, rate); return c && formatMoney(c.value, c.code); };
 
   const kindName = h("div", { class: "muted" }), total = rollingNumber(0, robux), dash = h("span", null, "…"), change = h("span"), facts = mask(h("div", { class: "facts muted num" }), "robux"), says = h("span", { class: "small muted", role: "status" }), plot = chart({ label: "Revenue", height: 180 }), plotBox = mask(h("div", null, skeleton("box", { height: 180 })), "robux");
-  const stop = button({ label: "Stop", size: "s", onPress: () => { stopped = true; run?.abort(); } }), older = button({ label: "Load older", size: "s", onPress: () => void load(end ? "new" : error ? "resume" : "more") });
+  const stop = button({ label: "Stop", size: "s", onPress: () => { stopped = true; run?.abort(); } }), older = button({ label: "Load more", size: "s", onPress: () => void load(end ? "new" : error ? "resume" : "more") });
   const best = h("div"), cats = h("div");
   let drew = false;
 
@@ -60,10 +60,10 @@ export function drawRevenue(ctx: Ctx, host: HTMLElement, src: RevenueSource, sig
       plot.set({ keys: p.map((x) => x.key), title: (i) => `${grain === "day" ? "" : "Week of "}${date(`${p[i]!.key}T00:00`)}`, format: robux, axis: (v) => short(v), stacked: true, note: (i) => `${n0(p[i]!.count)} transactions`,
         bars: [{ label: pending.some((v) => v) ? "Arrived" : "Revenue", color: "var(--rx-emph)", values: settled }, ...(pending.some((v) => v) ? [{ label: "Pending", color: "var(--rx-text-muted)", values: pending }] : [])] });
       if (!drew) { drew = true; void swap(plotBox, plot.el); }
-    } else if (error && !busy) { drew = false; plotBox.replaceChildren(emptyState({ title: "No records", text: error })); } else if (drew) { drew = false; plotBox.replaceChildren(skeleton("box", { height: 180 })); }
+    } else if (error && !busy) { drew = false; plotBox.replaceChildren(failed(error, null, () => void load("resume"))); } else if (drew) { drew = false; plotBox.replaceChildren(skeleton("box", { height: 180 })); }
     const last = rows.at(-1);
     says.textContent = wait || [pages ? `${n0(rows.length)} records loaded${last ? `, back to ${date(last.at)}` : ""}.` : "", busy ? "Reading more…" : error && pages ? error : end ? "That is everything Roblox has." : stopped ? "Stopped." : capped ? `Paused after ${n0(PAGE_CAP * 100)}, so older days may be missing.` : "", other ? `${n0(other)} in another currency are not counted.` : ""].filter(Boolean).join(" ");
-    stop.el.hidden = !busy; older.el.hidden = busy || (end && !error); older.set({ label: error ? "Try again" : "Load older" });
+    stop.el.hidden = !busy; older.el.hidden = busy || (end && !error) || (!pages && !!error); older.set({ label: error ? "Try again" : "Load more" });
     const top = topItems(inRange(), 10), most = top[0] ? Math.abs(top[0].total) : 0;
     best.replaceChildren(...top.length ? top.map((i) => h("div", { class: "line" }, h("div", { class: "nm" }, h("b", { title: i.name }, i.name), h("span", { class: "small muted" }, `  ${i.type || "Item"}, ${n0(i.count)} sold`)), h("b", { class: "num" }, robux(i.total)), h("div", { class: "mt" }, h("i", { style: `width:${most ? (Math.abs(i.total) / most) * 100 : 0}%` })))) : [h("p", { class: "muted" }, busy || !pages ? "Loading…" : "No sales in this range.")]);
   }
@@ -128,7 +128,7 @@ export function drawRevenue(ctx: Ctx, host: HTMLElement, src: RevenueSource, sig
       next = !lines ? emptyState({ title: "Hidden for your role" }) : !lines.length ? emptyState({ title: "Nothing in this period", text: "Pick a longer one." }) : h("div", null,
         lines.map((l) => h("div", { class: "line" }, l.label, h("b", { class: "num" }, robux(l.value)), h("div", { class: "mt" }, h("i", { style: `width:${l.share * 100}%` })))), s.pending !== null ? h("div", { class: "line muted" }, "Pending, not available yet", h("span", { class: "num" }, robux(s.pending))) : null,
         h("div", { style: "margin-top:12px" }, button({ label: "Download CSV", size: "s", onPress: () => download(`roxtra-revenue-categories-${slug(src.label)}-${period.toLowerCase()}-${dayKey(Date.now())}.csv`, linesCsv(lines)) }).el));
-    } catch (e) { if (isAbort(e)) return; next = h("div", null, h("p", { role: "alert" }, why(e)), button({ label: "Try again", size: "s", onPress: () => void categories() }).el); }
+    } catch (e) { if (isAbort(e)) return; next = failed(why(e), null, () => void categories()); }
     if (mine === asked && !signal.aborted) void swap(cats, next);
   }
   const bottom = tabs({ label: "Details", value: "best", tabs: [{ value: "best", label: "Best sellers" }, { value: "cats", label: "Categories" }], panel: (t) => {

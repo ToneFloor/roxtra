@@ -12,22 +12,20 @@ import { computeTags, parseHeaderRelation, type Cache } from "../data/tagrules.s
 import { target } from "./header";
 import { tip } from "../data/tip";
 
-const NAME = ".user-profile-header .stylistic-alts-username", LINE = ".user-profile-header :has(>.stylistic-alts-username)";
-export const feature: Feature = { on: "tags.profile", pages: ["profile"], when: { near: NAME }, slot: { at: LINE, where: "after", height: 32 } };
+export const feature: Feature = { on: "tags.profile", pages: ["profile"], when: { near: "#rx-tags" } }; // tagsline.feature.ts keeps the line
 
 const CSS = `.row{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.row:not(:empty){min-height:32px}
 .best>.k-ic{color:var(--rx-neg);fill:currentColor}.row>.k-btn{height:28px}.row>.k-btn:first-child{margin-inline-start:-12px}`; // alone in the row, its words start under the name
 
 export const start: Start = async (ctx) => {
-  const user = target(), host = ctx.slot;
+  const user = target(), host = ctx.hit as HTMLElement | null;
   if (!user || !host) return;
   const me = await whoIs(ctx).catch(() => null); // signed out: only what Roblox says in public, and nothing is saved
-  if (me === user) host.style.minHeight = "0"; // no button here, and hardly ever a tag: keep no empty line
+  if (me === user) host.style.minHeight = "0";
   let cats = EMPTY_CATS, cache: Cache = {}, friend = false;
   const other = me && me !== user ? me : null, mine = () => ctx.get("tags.custom") && !!me, organize = () => ctx.get("friends.categorize") && !!other;
   [cats, cache] = await Promise.all([me ? readCats(me).catch(() => EMPTY_CATS) : EMPTY_CATS, loadCache()]);
   if (ctx.signal.aborted) return;
-  host.id = "rx-tags";
   const root = mount(host, { signal: ctx.signal, css: CSS }), row = h("div", { class: "row" }), chips = new Map<string, HTMLElement>();
   root.box.append(row);
 

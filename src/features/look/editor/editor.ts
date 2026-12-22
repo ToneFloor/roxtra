@@ -119,7 +119,7 @@ async function editor(tab: LayoutTab): Promise<Editor> {
   await watchLayout({ undo, signal: life.signal }, (raw) => { cfg = normalizeLayout(raw); redraw(); });
   const pages = tabs<LayoutTab>({ label: "Layout", value: tab, tabs: [{ value: "sidebar", label: "Sidebar" }, { value: "topbar", label: "Top bar" }, { value: "home", label: "Home" }, { value: "more", label: "More" }],
     panel: (v) => { if (v === "sidebar") beside(true); return h("div", null, ...[v === "more" ? moreTab() : listTab(v)].flat() as Child[] as Node[]); } });
-  box = openDialog({ title: "Layout", at: "side", css: CSS, body: pages.el, onClose: () => { opened = null; life.abort(); } });
+  box = openDialog({ title: tab === "home" ? "Customize Home" : "Layout", at: "side", css: CSS, body: pages.el, onClose: () => { opened = null; life.abort(); } });
   box.root.host.id = "rx-lay";
   if (tab === "sidebar") beside(false);
   undo(watchSettings((moved) => { if (!setting("layout.editor")) box?.close(); else if (["home.order", "home.hideEvent", ...RETRO.map(([id]) => id)].some(moved)) redraw(); }));

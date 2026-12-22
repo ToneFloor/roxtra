@@ -36,7 +36,8 @@ export async function openTransfer(ctx: Ctx, uid: number, from: HTMLElement): Pr
   if (open) return;
   open = true;
   try {
-    const [me, to] = await Promise.all([freshViewer(ctx), person(ctx, uid)]);
+    from.ariaBusy = "true";
+    const [me, to] = await Promise.all([freshViewer(ctx), person(ctx, uid)]).finally(() => { from.ariaBusy = null; });
     if (!me || !to || ctx.signal.aborted) throw new Error("Not read");
     await show(ctx, me, to, from);
   } catch { if (!ctx.signal.aborted) toast({ text: "Couldn't read who this is. Nothing was sent.", kind: "bad" }); } finally { open = false; }
@@ -64,9 +65,9 @@ async function show(ctx: Ctx, me: number, to: Receiver, from: HTMLElement): Prom
     busy = false; review.set({ busy: false });
     if (ctx.signal.aborted) return;
     const stuck = r?.state === "blocked" || r?.state === "unknown";
-    amount.set({ disabled: stuck }); review.set({ label: stuck ? "Look again" : "Review" });
+    amount.set({ disabled: stuck }); review.set({ label: stuck ? "Check again" : "Review" });
     check = stuck; lost.el.hidden = !r?.lost;
-    if (r?.state === "done") { toast({ text: "Robux sent", body: words(r), kind: "good" }); win.close(); } else says.replaceChildren(...(r ? [words(r)] : []));
+    if (r?.state === "done") { window.dispatchEvent(new CustomEvent("navigation-update-user-currency")); toast({ text: "Robux sent", body: words(r), kind: "good" }); win.close(); } else says.replaceChildren(...(r ? [words(r)] : []));
   }
   let check = true;
   const go = () => run(() => (check ? settle(net, me) : transfer(net, me, to, () => amount.input.value)));

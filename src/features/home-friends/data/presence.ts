@@ -31,7 +31,7 @@ export function parseLastOnline(iso: unknown): number | null {
 export function statusLine(p: Presence | undefined, now: number, sub = ""): { kind: Kind | "unknown"; text: string } {
   if (!p) return { kind: "unknown", text: "" };
   if (p.kind === "ingame") { const where = [p.location, subplaceLabel(p.location, sub)].filter(Boolean).join(" · "); return { kind: "ingame", text: where ? `Playing ${where}` : "In a game" }; }
-  if (p.kind === "studio") return { kind: "studio", text: p.location ? `In Studio: ${p.location}` : "In Studio" };
+  if (p.kind === "studio") return { kind: "studio", text: p.location && !/^studio$/i.test(p.location) ? `In Studio: ${p.location}` : "In Studio" };
   if (p.kind === "online") return { kind: "online", text: "Online" };
   const seen = ago(parseLastOnline(p.lastOnline), now);
   return { kind: "offline", text: seen ? `Last online ${seen}` : "Offline" };

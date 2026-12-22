@@ -63,7 +63,7 @@ test("where a button is: only from a real message, answered with the code; \"cov
     all[0].cb([{ isIntersecting: true, isVisible: false, intersectionRatio: 1 }]); const { data, to } = w.posts.at(-1); assert.deepEqual(data, { rxEditor: "seen", token: w.sent[0].data.token, id: 1, ok: false }); assert.equal(to, OWN);
     const again = w.timers.at(-1); assert.equal(again.ms, 300); again.run(); assert.equal(all[0].n, 2);
     all[0].cb([{ isIntersecting: true, isVisible: true, intersectionRatio: 1 }]); assert.equal(w.posts.at(-1).data.ok, true); assert.equal(w.timers.at(-1), again, "visible: no more asking");
-  } finally { globalThis.IntersectionObserver = io; }
+  } finally { w.stop(); globalThis.IntersectionObserver = io; } // a watched place keeps a clock running
 });
 test("back to Roblox's editor: at once, or with one reload after a Save", async () => {
   let w = await world(); w.say({ rxEditor: "roblox" }); await later(5); assert.equal(w.hidden(), false); assert.equal(w.reloads, 0); assert.equal(typeof w.notes[0].again, "function");

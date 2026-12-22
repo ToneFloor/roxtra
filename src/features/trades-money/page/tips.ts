@@ -46,7 +46,7 @@ function drawn(ctx: Ctx, { text, money }: Said): string | HTMLElement {
 
 /** `first`: what the pointer is on already. */
 export function amountTips(ctx: Ctx, first: Element): void {
-  const says = new WeakMap<HTMLElement, Said>();
+  const says = new WeakMap<HTMLElement, Said>(), tipped = new WeakSet<HTMLElement>();
   let on: HTMLElement | null = null, turn = 0;
   const over = async (t: EventTarget | null, focus: boolean): Promise<void> => {
     const f = amountAt(t), el = f?.at ?? null;
@@ -54,7 +54,7 @@ export function amountTips(ctx: Ctx, first: Element): void {
     on = el;
     const mine = ++turn;
     if (!f || !el) return;
-    if (!says.has(el)) tooltip(el, () => { const s = says.get(el); return ctx.signal.aborted || !s ? "" : drawn(ctx, s); }); // one per element, whatever it says later
+    if (!tipped.has(el)) { tipped.add(el); tooltip(el, () => { const s = says.get(el); return ctx.signal.aborted || !s ? "" : drawn(ctx, s); }); } // one per element, whatever it says later
     says.delete(el);
     const said = await words(ctx, f).catch(() => null);
     if (mine !== turn || ctx.signal.aborted || !said?.text) return;

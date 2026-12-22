@@ -5,19 +5,19 @@ import { h, type Feature, type Start } from "../../../core";
 import { button } from "../../../ui";
 import { skeleton } from "../../../ui/flow.shared";
 import { openDialog } from "../../../ui/window.shared";
+import { gameMeta } from "../../games/public";
 import { gameStartInfoUrl } from "../look/steps";
 import { placeIdFromPath, parseGameStartType, resolveGameOutfit, type GameAvatarType, type GameEntry } from "../look/games";
 import { posInt } from "../look/types";
-import { read, viewer, type Life } from "../net";
+import { read, whoIs, type Life } from "../net";
 import { picked } from "./picked.shared";
 import { readGames, watchGames } from "./store.shared";
 
-export const feature: Feature = { on: { all: ["avatar.tools", "avatar.outfitPerGame"] }, pages: ["game"], when: "now" };
+export const feature: Feature = { on: { all: ["avatar.tools", "avatar.outfitPerGame"] }, pages: ["game"], when: "dom" }; // the page says who is signed in by then, and Play is not there yet
 const PLAY = "#game-details-play-button-container button";
 
 export const start: Start = async (ctx) => {
-  await ctx.find('meta[name="user-data"]'); // at the very start of a page even the head is not there yet
-  const uid = viewer(), place = placeIdFromPath(location.pathname);
+  const uid = await whoIs(ctx), place = placeIdFromPath(location.pathname);
   if (!uid || !place) return;
   let entry: GameEntry | undefined, through = false, open: { close(): void } | null = null;
   watchGames(ctx, uid, (g) => { const next = g[String(place)]; if (JSON.stringify(next) !== JSON.stringify(entry)) picked.place = null; entry = next; }); // chosen after a pick by hand: that one counts
@@ -33,7 +33,7 @@ export const start: Start = async (ctx) => {
 
   /** The type only matters when there is an outfit for one of them. */
   async function bodyType(life: Life): Promise<GameAvatarType | null> {
-    const u = posInt(Number(document.querySelector<HTMLElement>("#game-detail-meta-data")?.dataset["universeId"]));
+    const u = posInt(Number(document.querySelector<HTMLElement>(gameMeta(place))?.dataset["universeId"]));
     if (!u || !(entry?.R6 || entry?.R15)) return null;
     return read(life, gameStartInfoUrl(u), { parse: parseGameStartType, maxAge: 600_000, retry: false }).catch(() => null);
   }

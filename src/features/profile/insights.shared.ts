@@ -2,6 +2,7 @@
 // Adapted from RoValra (GPL-3.0) src/content/features/profile, https://github.com/NotValra/RoValra. Modified for Roxtra.
 import { read, type Life } from "../../core/net";
 import { id, obj, rows, text } from "./parse.shared";
+import { insightsBody, insightsUrl, type Kind } from "./urls";
 
 // Roblox sends the number or the name. Index: the number.
 const ORIGINS = [["", ""], ["PlayerSearch", "player search"], ["InGame", "a game"], ["UserProfile", "a profile"], ["QqContactImporter", "QQ contacts"], ["WeChatContactImporter", "WeChat contacts"], ["QrCode", "a QR code"], ["ProfileShare", "a shared profile"],
@@ -30,7 +31,6 @@ export function parseInsights(v: unknown, uid: number): Insights {
 }
 
 /** Requests two features share. The request layer sends each once. */
-type Kind = "tc_info_boost" | "profile_info_boost";
 export const manyInsights = (life: Life, uids: readonly number[], kind: Kind): Promise<Map<number, Insights>> =>
-  read(life, "https://apis.roblox.com/profile-insights-api/v1/multiProfileInsights", { body: { userIds: uids.map(String), rankingStrategy: kind }, maxAge: 300_000, private: true, retry: false, parse: (r) => new Map(uids.map((u) => [u, parseInsights(r, u)])) });
+  read(life, insightsUrl, { body: insightsBody(uids, kind), maxAge: 300_000, private: true, retry: false, parse: (r) => new Map(uids.map((u) => [u, parseInsights(r, u)])) });
 export const insights = async (life: Life, uid: number, kind: Kind): Promise<Insights> => (await manyInsights(life, [uid], kind)).get(uid)!;

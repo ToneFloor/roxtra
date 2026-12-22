@@ -28,14 +28,14 @@ const rank = (a: Element, row: Element): number => { for (let e: HTMLElement | n
 
 export const start: Start = (ctx) => {
   const host = h("div", { id: "rx-hero", style: "margin:4px 0 24px" }), { box } = mount(host, { signal: ctx.signal, css: CSS });
-  let place = 0, row: Element | null = null, waiting = false;
+  let place = 0, tries = 0, row: Element | null = null, waiting = false;
   const seen = new ResizeObserver(() => soon()), sorted = new MutationObserver(() => soon()); // the row is hidden or shown; its tiles change places
   ctx.undo(() => { seen.disconnect(); sorted.disconnect(); });
 
   const draw = async (link: HTMLAnchorElement, title: string) => {
     const target = linkTarget(link.href), mine = place;
     if (!box.childElementCount) box.replaceChildren(h("section", { class: "hero" }, h("div", { class: "say" }, skeleton("text", { count: 3 })), h("div", { class: "pic" }))); // its full height at once: the name comes later
-    const got = target?.kind === "game" ? await nameOf(ctx, target).catch(() => null) : null;
+    const got = target?.kind === "game" ? await nameOf(ctx, target).catch(() => { if (tries++ < 2) ctx.after(20_000, () => { if (mine === place) { place = 0; soon(); } }); return null; }) : null;
     if (mine !== place || ctx.signal.aborted) return;
     if (!got) { box.replaceChildren(); show(false); return; } // no name: no banner
     const say = h("div", { class: "say" }, h("h2", null, got.name), h("p", { class: "muted" }, title), h("div", { class: "acts" },

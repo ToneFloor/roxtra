@@ -134,6 +134,8 @@ export function price(ctx: View, ids: Iterable<number>): Promise<void> {
     }
   })().finally(() => { pricing = null; changed(); });
 }
+/** Rolimons did not answer just now, and nobody is asking it. */
+export const noValues = (): boolean => values.state === "failed" || (!pricing && Date.now() - failedAt < 30_000);
 const missing = (d: TradeDetail): boolean => d.offers.some((o) => o.userAssets.some((a) => !known.has(a.assetId)));
 /** Do we have what the user wants this trade judged by? Without this no rule may say anything about value. */
 export const judging = (ctx: View, d: TradeDetail): boolean => !ctx.get("trades.rolimons") || (values.state === "ok" && !missing(d));

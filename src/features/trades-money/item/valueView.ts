@@ -2,7 +2,7 @@
 // behind "More": Roblox's own chart stands right above. What Rolimons or Roblox did not say is written as "Unknown", never as a number.
 import { h, type Ctx } from "../../../core";
 import { mount, type Child } from "../../../ui";
-import { badge, disclosure, skeleton, swap } from "../../../ui/flow.shared";
+import { badge, disclosure, failed, skeleton, swap } from "../../../ui/flow.shared";
 import { tooltip } from "../../../ui/float.shared";
 import { brief, percent, robux } from "../money/format";
 import { trendPct, windowStats } from "../money/market";
@@ -43,7 +43,8 @@ export function drawValue(ctx: Ctx, host: HTMLElement, o: ValueCard): void {
   // drawn, and its sellers asked for, only when somebody opens it
   const more = disclosure({ label: "More", body: () => {
     const el = h("div", null, skeleton("box", { height: 320 }));
-    void Promise.all([import("./moreView"), values]).then(([m, v]) => { if (!ctx.signal.aborted) void swap(el, m.moreView(ctx, o, v)); }).catch(() => { if (!ctx.signal.aborted) void swap(el, h("p", { class: "muted" }, "Couldn't load this. Reload the page to try again.")); });
+    const load = () => void Promise.all([import("./moreView"), values]).then(([m, v]) => { if (!ctx.signal.aborted) void swap(el, m.moreView(ctx, o, v)); }).catch(() => { if (!ctx.signal.aborted) void swap(el, failed("Couldn't load the chart.", null, () => { void swap(el, skeleton("box", { height: 320 })); load(); })); });
+    load();
     return el;
   } });
   root.box.append(h("div", { class: "v" }, box, more.el));

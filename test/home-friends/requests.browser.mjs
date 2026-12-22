@@ -3,12 +3,15 @@
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
 import { closeWelcome, shown as whole } from "../discover-chat/world.mjs";
-import { friendRoutes, homeRoutes, tabbedPage, steps, wrong } from "./mocks.mjs";
+import { friendRoutes, homeRoutes, request, requestCard, REQUESTS, tabbedPage, steps, wrong } from "./mocks.mjs";
 
 const b = await openBrowser();
 try {
   await closeWelcome(b.ctx); // a tab over ours draws no frames, so nothing would fade in or out
-  const log = [], page = await b.page("/users/friends", tabbedPage(), homeRoutes(log, friendRoutes(log)));
+  let list = null; // set: what Roblox lists from then on
+  const log = [], routes = friendRoutes(log), LIST = "https://friends.roblox.com/v1/my/friends/requests*", first = routes[LIST];
+  routes[LIST] = (q) => list ? { json: { data: list, nextPageCursor: null } } : first(q);
+  const page = await b.page("/users/friends", tabbedPage(), homeRoutes(log, routes));
   const { step, done } = steps("requests", b);
   let names, has, all = [];
 
@@ -33,6 +36,11 @@ try {
     all = await names(); assert.equal(all.length, 4); assert.ok(all.every((n) => n && !/^User \d/.test(n)), "names come from the users service: the requests list has none");
   });
 
+  await step("the banned one has a badge, and nobody is asked for twice", async () => {
+    await page.locator(".who", { hasText: "banhammer" }).locator(".tags", { hasText: "Banned" }).waitFor({ timeout: 8000 });
+    const asked = log.filter((l) => l.startsWith("user ")); assert.equal(asked.length, new Set(asked).size, asked.join());
+  });
+
   await step("hide banned", async () => {
     await page.getByRole("checkbox", { name: "Hide banned" }).click(); await has(all.filter((n) => !/banhammer/.test(n)).join());
   });
@@ -44,7 +52,7 @@ try {
   await step("the panel closes with its tab", async () => {
     await page.evaluate(() => { location.hash = "#!/friends"; });
     await page.locator("#rx-fc-bar").waitFor(); await page.waitForTimeout(600);
-    const left = page.getByRole("dialog", { name: "Friend requests" }), n = await left.count();
+    const left = page.getByRole("dialog", { name: "All requests" }), n = await left.count();
     // still there: `inert` means it was told to close and its fade never ended, a button that is still there means the change of tab was not noticed, no frames means another tab covers ours
     const why = n ? JSON.stringify({
       inert: await left.first().evaluate((d) => d.inert), button: await page.locator("#rx-friends").count(), tabs: b.ctx.pages().map((p) => p.url().slice(0, 60)),
@@ -54,6 +62,21 @@ try {
     assert.deepEqual([n, await page.locator(".rx-rq-sent").count()], [0, 0], `the panel closes with its tab. ${why}`);
     assert.equal(log.some((l) => /^POST/.test(l)), false, "reads only");
     assert.deepEqual(wrong(b), []);
+  });
+
+  await step("back on the tab: a new person gets a date, and an old date changes", async () => {
+    const fresh = request(205, "fresh", 0.25);
+    list = [fresh, request(201, "newbie", 0.125), ...REQUESTS.slice(1)];
+    // after the page's own listener, which draws the cards
+    await page.evaluate((card) => { addEventListener("hashchange", () => document.querySelector("ul.avatar-cards").insertAdjacentHTML("afterbegin", card), { once: true }); location.hash = "#!/friend-requests"; }, requestCard(fresh));
+    const date = (id, want) => page.waitForFunction(([i, w]) => document.getElementById(i)?.querySelector(".rx-rq-sent")?.textContent === w, [String(id), want], { timeout: 8000 });
+    await date(205, "Sent 6h ago"); await date(201, "Sent 3h ago");
+  });
+
+  await step("a second press on All requests closes it", async () => {
+    const press = page.getByRole("button", { name: "All requests" }), box = page.getByRole("dialog", { name: "All requests" });
+    await page.evaluate(() => { document.getElementById("content").style.marginLeft = "560px"; }); await whole(press); // as on Roblox: beside the panel, not under it
+    await press.click(); await box.waitFor(); await whole(box); await press.click(); await box.waitFor({ state: "detached" });
   });
   done();
 } finally { await b.close(); }

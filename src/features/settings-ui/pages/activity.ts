@@ -2,7 +2,7 @@
 import { h, setting, settingsReady, watchSettings } from "../../../core";
 import { readFor, readKeys, watchFor, watchKeys } from "../../../core/store";
 import { button, mount } from "../../../ui";
-import { badge, emptyState, failed, tabs } from "../../../ui/flow.shared";
+import { badge, emptyState, failed, skeleton, tabs } from "../../../ui/flow.shared";
 import { select } from "../../../ui/float.shared";
 import { ownPage } from "../../../ui/own-page";
 import { alertsOf, creatorsOf, idsOf, itemsOf, K, logOf, NAMES, namesOf } from "../activity/model";
@@ -74,6 +74,7 @@ async function people(): Promise<void> {
   looked = Date.now();
   const before = who.signedIn;
   who = await accountsWithData(life, "rx.nt.");
+  bar.style.visibility = "";
   if (who.signedIn) await adoptOld(who.signedIn).catch(() => {}); // the old lists stay where they are and are tried again next time
   const next = picked && viewing !== null && who.ids.includes(viewing) ? viewing : who.signedIn ?? who.ids[0] ?? null;
   if (next !== viewing || before !== who.signedIn || !data) await show(next); else top();
@@ -82,6 +83,8 @@ settingsReady().then(async () => {
   maskOwnPage();
   watchSettings(() => { top(); panel?.sync(); });
   root.box.append(main);
+  // the page stands before Roblox says who is signed in; the account line only keeps its place, or it would say "not logged in"
+  bar.style.visibility = "hidden"; top(); view.replaceChildren(skeleton("text", { count: 8, height: 44 }));
   await people();
 }).catch(() => { root.box.replaceChildren(failed("Couldn't load activity. Nothing was changed.", null, () => location.reload())); });
 // the account may have been switched in another tab: look again when this one is shown, at most once a minute

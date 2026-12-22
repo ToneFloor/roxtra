@@ -12,10 +12,10 @@ async function json<T>(file: string): Promise<T> {
 export const unpack = (list: readonly Partial<Opt>[]): Opt[] => list.map((o) => ({ type: "toggle", default: false, ...o }) as Opt);
 export const loadSettings = async (): Promise<Opt[]> => unpack(await json<Partial<Opt>[]>("settings.json"));
 
-/** Load once; a failed load may be tried again. */
-export function once<T>(load: () => Promise<T>): () => Promise<T> {
-  let p: Promise<T> | null = null;
-  return () => { if (!p) { p = load(); p.catch(() => { p = null; }); } return p; };
+/** Load once; a failed load may be tried again. `again`: the end of a script's address then, because the browser keeps a failed import under the old one. */
+export function once<T>(load: (again: string) => Promise<T>): () => Promise<T> {
+  let p: Promise<T> | null = null, tries = 0;
+  return () => { if (!p) { p = load(tries ? `?${tries}` : ""); p.catch(() => { p = null; tries++; }); } return p; };
 }
 export const loadMore = once(() => json<Record<string, More>>("settings-more.json"));
 
@@ -27,5 +27,5 @@ export type Previews = {
   /** `box` is gone or empty now. */
   drop(box: HTMLElement): void;
 };
-export const loadPreviews = once(async () => (await import(url("settings-previews.js"))) as typeof import("../previews/index"));
-export const loadManage = once(async () => (await import(url("settings-manage.js"))) as typeof import("./manage"));
+export const loadPreviews = once(async (again) => (await import(url("settings-previews.js") + again)) as typeof import("../previews/index"));
+export const loadManage = once(async (again) => (await import(url("settings-manage.js") + again)) as typeof import("./manage"));

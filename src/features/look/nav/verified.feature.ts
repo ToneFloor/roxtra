@@ -13,8 +13,8 @@ export const start: Start = async (ctx) => {
   if (!me) return;
   let kept = await readKeys([KEY]).then((g) => g[KEY] as Kept | undefined, () => undefined);
   if (kept?.uid !== me || !(Date.now() - kept.at < DAY)) {
-    const p = await person(ctx, me).catch(() => null);
-    if (!p) return; // Roblox did not say
+    const p = await person(ctx, me); // no answer: the core starts this again
+    if (!p) return;
     kept = { uid: me, v: p.verified, at: Date.now() };
     void chrome.storage.local.set({ [KEY]: kept }).catch(() => {});
   }

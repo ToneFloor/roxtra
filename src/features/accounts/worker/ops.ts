@@ -12,7 +12,7 @@ import { alone, changed, digest, endSwap, getLive, isSwapping, K_MARKER, type Li
 import { headshot, whoAmI } from "./roblox";
 import { isOurWindow, mayAsk, ownUrl, PAGE, windowMoved } from "./senders";
 import {
-  answerQuestion, dropQuestion, K_KEY, K_PENDING, K_VAULT, keyFor, lookAtMarker, type Question, rawVault, readMarker, readVault, recover, renewedFor, savedLogin, tryLogin, unfinished, writeVault,
+  answerQuestion, dropQuestion, K_KEY, K_PENDING, K_VAULT, keyFor, lookAtMarker, namesShown, type Question, rawVault, readMarker, readVault, recover, renewedFor, savedLogin, tryLogin, unfinished, writeVault,
 } from "./swap";
 
 type Sender = chrome.runtime.MessageSender;
@@ -236,7 +236,7 @@ async function dropUnreadable() {
 const checkPass = (pass: unknown): string => { const why = passphraseProblem(pass); if (why) throw new AcctError("pass", why); return pass as string; };
 async function newLock(v: Vault, pass: string, old: string | null) {
   const { lock, key } = await makeLock(pass), { vault, stuck } = await relock(v, lock, key, old);
-  if (stuck.length) throw new AcctError("damaged", `These saved logins can't be opened, so the passphrase was not changed: ${stuck.join(", ")}. Remove them first.`);
+  if (stuck.length) throw new AcctError("damaged", `These saved logins can't be opened, so the passphrase was not changed: ${await namesShown() ? stuck.join(", ") : `${stuck.length} of them`}. Remove them first.`);
   await writeVault(vault);
   // The new passphrase counts from here. If the browser refuses the rest we are only locked, and must not say that it failed.
   await chrome.storage.session.remove(K_PENDING).catch(() => undefined); // sealed with the old key

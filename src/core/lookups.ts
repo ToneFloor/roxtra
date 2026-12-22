@@ -54,7 +54,7 @@ export async function hasPlus(life: Life): Promise<boolean | null> {
     const answer = read({ signal: new AbortController().signal }, "https://apis.roblox.com/user-profile-api/v1/user/profiles/get-profiles", { body: { userIds: [uid], fields: ["hasRobloxSubscription"] }, private: true, maxAge: 600_000, retry: false,
       parse: (v) => { const has = rows(v, "profileDetails").find((r) => r["userId"] === uid)?.["hasRobloxSubscription"]; return typeof has === "boolean" ? has : null; } }).catch(() => null);
     plus = { uid, answer };
-    void answer.then((v) => { if (v === null) setTimeout(() => { plus = undefined; }, 60_000); });
+    void answer.then((v) => { if (v === null) setTimeout(() => { plus = undefined; }, 10_000); });
   }
   return life.signal.aborted ? null : plus.answer;
 }

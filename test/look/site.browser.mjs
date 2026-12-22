@@ -33,7 +33,7 @@ const pic = (t) => ({ data: [{ targetId: t, state: "Completed", imageUrl: `https
 const API = {
   "https://js.rbxcdn.com/head.js": async () => { await new Promise((r) => setTimeout(r, 200)); return { headers: { "content-type": "text/javascript" }, json: 0 }; },
   "https://*.rbxcdn.com/*": {}, "https://fonts.googleapis.com/*": (q) => { asked.push(q.url()); return { headers: { "content-type": "text/css" }, json: 0 }; },
-  "https://users.roblox.com/v1/users/7": ok({ id: 7, description: "" }), "https://users.roblox.com/v1/users": ok({ data: [{ id: 42, name: "mika", displayName: "Mika", hasVerifiedBadge: false }] }), "https://games.roblox.com/v1/games/multiget-place-details*": ok([{ placeId: 11, universeId: 111 }]),
+  "https://users.roblox.com/v1/users/7": ok({ id: 7, description: "" }), "https://avatar.roblox.com/v1/users/7/avatar": { assets: [] }, "https://trades.roblox.com/v1/users/7/can-trade-with": { canTrade: false, status: "CannotTradeWith" }, "https://users.roblox.com/v1/users": ok({ data: [{ id: 42, name: "mika", displayName: "Mika", hasVerifiedBadge: false }] }), "https://games.roblox.com/v1/games/multiget-place-details*": ok([{ placeId: 11, universeId: 111 }]),
   "https://games.roblox.com/v1/games?*": ok({ data: [{ id: 111, name: "Tower Climb" }] }), "https://groups.roblox.com/v2/groups*": ok({ data: [{ id: 12, name: "Builders" }] }),
   "https://thumbnails.roblox.com/v1/users/*": ok(pic(42)), "https://thumbnails.roblox.com/v1/games/*": ok(pic(111)), "https://thumbnails.roblox.com/v1/groups/*": ok(pic(12)),
   "https://thumbnails.roblox.com/v1/batch": { data: [] },

@@ -18,7 +18,8 @@ const CSS = `p{margin-bottom:12px!important}.k-cd{height:100%;padding:8px}.k-cd 
 
 export function pickOutfit(ctx: Ctx, uid: number): void {
   const over = new AbortController(), life = { signal: AbortSignal.any([ctx.signal, over.signal]) }, box = h("div", null, skeleton("box", { height: 172 })), said = h("p", { class: "muted", role: "status" }, "Pick one. You see what changes before you wear it.");
-  openDialog({ title: "Quick outfits", body: [said, box], css: CSS, onClose: () => over.abort() });
+  const win = openDialog({ title: "Quick outfits", body: [said, box], css: CSS, onClose: () => over.abort() });
+  ctx.signal.addEventListener("abort", () => win.close(), { once: true, signal: over.signal });
   let all: Outfit[] = [], next = "", busy = false;
   const grid = list<Outfit>({ label: "Your outfits", items: [], key: (o) => String(o.id), rowHeight: 172, gap: 12, minWidth: 128, signal: life.signal,
     row: (o) => card({ label: `Wear ${o.name}`, onPress: () => void wear(o), body: [pic(thumb(life, "users/outfits", o.id)), h("b", { title: o.name }, o.name)] }) });

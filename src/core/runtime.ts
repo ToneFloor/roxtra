@@ -95,11 +95,12 @@ export function createRuntime(host: Host) {
     const [name, , , when, needs, slot] = row, alive = () => r.turn === turn;
     /** No answer or no file is mostly over a moment later: start from the top again, twice at most. A clear no (4xx) stays a no. */
     const failed = (e: unknown) => {
-      report(name, e);
-      const { name: kind, status = 0 } = e as { name?: string; status?: number }, ms = [15_000, 60_000][r.lost];
-      if (!alive() || !ms || kind === "AbortError" || status > 399 && status < 429) return;
+      const { name: kind, status = 0 } = e as { name?: string; status?: number }, ms = [15_000, 60_000][r.lost], was = r.ctx;
+      const again = alive() && ms && kind !== "AbortError" && !(status > 399 && status < 500 && status !== 429);
+      if (!again || kind !== "ApiError") report(name, e); // Roblox not answering is news only once we stop asking
+      if (!again) return;
       r.lost++;
-      void wait(ms).then(() => { if (!alive()) return; const { key } = r; end(r, false); r.key = key; begin(row, r, ++r.turn); });
+      void wait(ms).then(() => shown(() => { if (!alive() || r.ctx !== was) return; const { key } = r; end(r, false); r.key = key; begin(row, r, ++r.turn); })); // another hover may have started it meanwhile
     };
     if (slot) {
       const box = h("div", { "data-rx-slot": name, style: { minHeight: slot.height + "px" } });
@@ -110,12 +111,14 @@ export function createRuntime(host: Host) {
       const m = await host.load(name, needs);
       if (!alive()) return false;
       for (const off of r.undo.splice(0)) off();
-      await new Promise<void>(soon);
-      if (!alive()) return false;
-      const ctx = r.ctx = makeCtx(name, page, hit, r.slot?.box ?? null, urls);
-      try { await (m["start"] as Start)(ctx); } catch (e) { failed(e); }
-      if (r.ctx === ctx && r.slot && !r.slot.box.childNodes.length && !r.slot.box.shadowRoot) { r.slot.out(); r.slot = null; } // nothing to show after all
-      return true;
+      // the start itself is the slice's work. After an awaited promise all of them would run in one go, behind the slice
+      return new Promise((done) => soon(async () => {
+        if (!alive()) return done(false);
+        const ctx = r.ctx = makeCtx(name, page, hit, r.slot?.box ?? null, urls);
+        try { await (m["start"] as Start)(ctx); } catch (e) { failed(e); }
+        if (r.ctx === ctx && r.slot && !r.slot.box.childNodes.length && !r.slot.box.shadowRoot) { r.slot.out(); r.slot = null; } // nothing to show after all
+        done(true);
+      }));
     };
     r.go = (hit) => started ??= launch(hit).catch((e) => { started = null; failed(e); return false; });
     arm(when, r.undo, r.go);
@@ -224,7 +227,11 @@ function makeCtx(name: string, page: Page, hit: Element | null, slot: HTMLElemen
     frame(read, write) { layout(read, write, alive); },
     find: (sel: string, ms = 2 ** 31 - 1) => find(sel, ms, signal) as Promise<never>,
     each(sel: string, run: (el: never) => void | (() => void), o?: { attrs?: readonly string[] }) { if (alive()) undo(each(sel, run as never, o?.attrs)); },
-    near(el, run) { if (alive()) undo(near(el, safe(run))); },
+    near(el, run) {
+      const off = near(el, safe(run)), stop = () => { off(); const i = undos.indexOf(stop); if (i >= 0) undos.splice(i, 1); };
+      if (alive()) undos.push(stop); else off();
+      return stop;
+    },
     receive(m, run) {
       if (!alive()) return;
       const h = { m: m as Message<never, never>, run: run as (data: unknown) => unknown };
@@ -251,7 +258,7 @@ function makeCtx(name: string, page: Page, hit: Element | null, slot: HTMLElemen
       stop.abort();
       for (const p of mine) p.out();
       mine.clear();
-      for (const run of undos.reverse()) try { run(); } catch (e) { report(name, e); }
+      for (const run of undos.splice(0).reverse()) try { run(); } catch (e) { report(name, e); }
     },
   } as Live;
 }

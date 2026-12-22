@@ -43,7 +43,8 @@ function show(ctx: Ctx, page: HTMLElement, who: Account): void {
   if (!who.banned) { void swap(page, [head, h("div", { class: "card" }, h("p", null, "This player isn't banned. ", h("a", { href: `/users/${who.id}/profile` }, "Open their normal profile")))]); return; }
   portrait(ctx, face, who.id);
   const worn = h("div", { class: "card" }, skeleton("box", { height: 360 }));
-  void import("./banned-wearing").then((m) => m.wearing(ctx, worn, who), () => { void swap(worn, h("p", { class: "muted" }, "Couldn't load what they are wearing. Reload the page.")); });
+  const dress = (): void => void import("./banned-wearing").then((m) => m.wearing(ctx, worn, who), (e: unknown) => { void swap(worn, failed("Couldn't load what they are wearing.", e, dress)); });
+  dress();
   void swap(page, [head, worn,
     section<Friend>(ctx, { id: "friends", title: "Friends", what: "friends", empty: "No friends.", first: 16, minWidth: 96, height: 140, load: async () => ({ list: await friends(ctx, who.id) }), total: () => friendCount(ctx, who.id), key: (f) => String(f.id), row: (f) => friend(ctx, f) }),
     section<Group>(ctx, { id: "groups", title: "Communities", what: "communities", empty: "No communities.", first: 12, minWidth: 132, height: 172, load: async () => ({ list: await groups(ctx, who.id) }), key: (g) => String(g.id),

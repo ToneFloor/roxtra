@@ -76,3 +76,9 @@ test("the wait is over for everybody at once, whoever sees it first", async () =
     assert.equal(timers.size, 0, "nobody goes on counting");
   } finally { Date.now = real; }
 });
+test("a server that is in two lists: the newest answer wins, whichever list it is", () => {
+  const playing = (lists) => P.everything(lists).map((s) => s.playing);
+  assert.deepEqual(playing({ Asc: page([srv("a", 7)], null, 2000), Desc: page([srv("a", 3)]) }), [7], "Asc was read last");
+  assert.deepEqual(playing({ Asc: page([srv("a", 7)]), Desc: page([srv("a", 3)], null, 2000) }), [3]);
+  assert.equal(P.merged(page([srv("a", 9)], null, 2000), page([srv("a", 10)]))[0].playing, 9, "Fullest server takes the newer count too");
+});

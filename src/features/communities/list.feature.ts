@@ -9,7 +9,7 @@ import { reorder } from "../../ui/flow.shared";
 import { searchField } from "../../ui/forms.shared";
 import { iDown, iEdit, iFolder, iPlus, iTrash, iUp } from "../../ui/icons";
 import { toast } from "../../ui/toast.shared";
-import { funds as readFunds, myCommunities } from "./api";
+import { funds as readFunds, isRefused, myCommunities } from "./api";
 import { addFolder, clean as cleanOrg, MAX_FOLDERS, newFolderId, NONE, ORG_KEY, placeItem, removeFolder, renameFolder, restoreFolder, rowsOf, toggleFolder, type Org } from "./folders";
 import { arrange, canDrag, cleanPrefs, keepsOrder, matches, MAX_PINS, ownedFirst, PREFS_KEY, togglePin, type Mine, type Placed, type Prefs, type Sort } from "./list";
 import { addRow, folderRow, FOLDER_CSS, type FolderRow } from "./list-folders";
@@ -22,6 +22,8 @@ import { change, load, onChange, opened, sorrySaved } from "./saved";
 const FUNDS = 8; // owned communities whose funds are read, one request each
 export const feature: Feature = { on: { any: ["groups.listTools", "groups.folders"] }, pages: ["communities"], when: { near: SIDE } };
 
+/** The last facts, so the next community you open starts in the right order. */
+let kept: { me: number; info: ReadonlyMap<number, Mine>; funds: ReadonlyMap<number, number> } | null = null;
 /** Takes the place, folder and drag marks off one of Roblox's rows. */
 const bare = (r: HTMLElement) => { r.style.order = r.style.display = ""; for (const a of ["data-rx-fold", "data-rx-drop", "draggable", "aria-keyshortcuts"]) r.removeAttribute(a); };
 const idOf = (row: Element): number | null => { const a = row.closest("a[href]") ?? row.querySelector("a[href]"); try { return a ? groupIdOf(new URL(a.getAttribute("href")!, location.origin).pathname) : null; } catch { return null; } };
@@ -53,8 +55,8 @@ async function run(page: Ctx, side: HTMLElement, me: number, tools: boolean, wan
 
   const [org0, prefs0] = await Promise.all([wantFolders ? saved(me, ORG_KEY, cleanOrg) : NONE, tools ? saved(me, PREFS_KEY, cleanPrefs) : cleanPrefs(null)]);
   if (over) return stop;
-  let org: Org = org0 ?? NONE, prefs: Prefs = prefs0 ?? cleanPrefs(null), info: ReadonlyMap<number, Mine> = new Map(), rows: Placed[] = [], live: readonly number[] = [], query = "";
-  const locked = !org0 || !prefs0, funds = new Map<number, number>();
+  let org: Org = org0 ?? NONE, prefs: Prefs = prefs0 ?? cleanPrefs(null), info: ReadonlyMap<number, Mine> = kept?.me === me ? kept.info : new Map(), rows: Placed[] = [], live: readonly number[] = [], query = "";
+  const locked = !org0 || !prefs0, funds = new Map<number, number>(kept?.me === me ? kept.funds : []);
   const fail = (e: unknown) => { toast({ kind: "bad", text: sorrySaved(e) }); };
   const editOrg = (f: (o: Org) => Org) => change(me, ORG_KEY, cleanOrg, f).catch((e: unknown) => { fail(e); return null; }); // drawn when storage says so, in every tab
   const editPrefs = (f: (p: Prefs) => Prefs) => { void change(me, PREFS_KEY, cleanPrefs, f).catch(fail); };
@@ -140,6 +142,7 @@ async function run(page: Ctx, side: HTMLElement, me: number, tools: boolean, wan
         if (wantFolders && canDrag(prefs) && !locked) { el.setAttribute("draggable", "true"); el.setAttribute("aria-keyshortcuts", "Alt+ArrowUp Alt+ArrowDown"); } else { el.removeAttribute("draggable"); el.removeAttribute("aria-keyshortcuts"); }
         if (!tools) return;
         let d = dressed.get(el);
+        if (d && d.id !== r.id) { d.off(); d = undefined; } // Roblox gave this row another community
         if (!d) dressed.set(el, d = dress(ctx, el, r.id, press));
         d.set({ info: info.get(r.id), funds: funds.get(r.id), pinned: !!r.pinned, folders: wantFolders && !locked });
       });
@@ -168,10 +171,19 @@ async function run(page: Ctx, side: HTMLElement, me: number, tools: boolean, wan
   if (wantFolders && !locked) arrangeByHand(ctx, side, () => (canDrag(prefs) ? rows : null), (m) => { void editOrg(m.apply); });
   draw();
 
-  if (tools) void myCommunities(ctx, me).then(async (all) => {
-    info = all; soon();
-    for (const g of ownedFirst(all.values()).filter((x) => x.owned).slice(0, FUNDS)) void readFunds(ctx, g.id).then((n) => { if (n !== null) { funds.set(g.id, n); soon(); } }, () => {});
-  }, () => {}); // no facts: the list stays as Roblox drew it, with sorting by hand
+  /** No facts: the list stays as Roblox drew it, with sorting by hand, and they are asked for again after 15 s and 60 s. */
+  const facts = async (lost = 0): Promise<void> => {
+    let again = false;
+    try {
+      info = await myCommunities(ctx, me); soon();
+      await Promise.all(ownedFirst(info.values()).filter((g) => g.owned).slice(0, FUNDS).map((g) => readFunds(ctx, g.id).then((n) => { if (n === null) funds.delete(g.id); else funds.set(g.id, n); }, () => { again = true; })));
+      soon(); // all funds in one go
+      if (!over) kept = { me, info, funds };
+    } catch (e) { again = !isRefused(e); }
+    const ms = [15_000, 60_000][lost];
+    if (again && ms && !over) page.after(ms, () => { if (!over) void facts(lost + 1); });
+  };
+  if (tools) void facts();
   return stop;
 }
 

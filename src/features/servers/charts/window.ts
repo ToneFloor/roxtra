@@ -6,7 +6,7 @@ import { thumb } from "../../../core/lookups";
 import { read, sleep } from "../../../core/net";
 import { button, icon, isStill } from "../../../ui";
 import { select } from "../../../ui/float.shared";
-import { swap } from "../../../ui/flow.shared";
+import { failed, swap } from "../../../ui/flow.shared";
 import { iDice } from "../../../ui/icons";
 import { openDialog } from "../../../ui/window.shared";
 import { likePct, MAX_PAGES, mergeSorts, parseSorts, pick, sortsUrl, topChoices, type RouletteGame, type RouletteSort } from "./model";
@@ -76,9 +76,9 @@ export function openRoulette(ctx: Ctx, from: HTMLElement): void {
         if (first && got.sorts.length) ready(); else fill();
       }
       if (!got.sorts.length) { got.done = false; got.next = ""; got.page = 0; stage.replaceChildren(h("span", { class: "muted" }, "Roblox sent no charts to pick from.")); }
-    } catch {
+    } catch (e) {
       if (life.signal.aborted || got.sorts.length) return; // the charts that came are enough
-      stage.replaceChildren(h("div", { class: "res" }, h("span", { class: "muted" }, "Couldn't load the charts."), button({ label: "Try again", size: "s", onPress: () => void load() }).el));
+      stage.replaceChildren(failed("Couldn't load the charts.", e, () => void load()));
     }
   }
   const ready = () => { chart ??= got.sorts[0]; fill(); depth(); reset(); };

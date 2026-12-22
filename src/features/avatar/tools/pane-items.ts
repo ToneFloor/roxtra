@@ -10,12 +10,12 @@ import { typeChoices } from "../api/avatar.shared";
 import { classify, formatRobux, type PriceInfo } from "../look/cost";
 import { autoLoadAllowed, filterItems, type OwnedItem } from "../look/owned";
 import { catalogUrl } from "../look/text";
-import { picture, toPrice, waitText } from "../view.shared";
+import { failed, picture, toPrice } from "../view.shared";
 import type { Pane } from "./panel";
 import { ownedPage } from "./ownedPage";
 import { preview } from "./preview";
 
-type Kind = { token: string | null; pages: number; auto: number; busy: boolean };
+type Kind = { token: string | null; pages: number; auto: number; busy: boolean; /** Why the last load failed. */ wrong?: unknown };
 export const pane: Pane = (ctx, d) => {
   const plan = ctx.get("avatar.multiEquip"), view = plan ? preview(ctx, { height: 260 }) : null, kinds = new Map<number, Kind>(), prices = new Map<number, PriceInfo>();
   const filter = { q: "", typeId: 0, creator: "" }, all = typeChoices(d.rules).flatMap((g) => g.types.map((t) => ({ value: String(t.id), label: t.name, hint: g.group })));
@@ -37,7 +37,8 @@ export const pane: Pane = (ctx, d) => {
     const hits = filterItems(d.items, filter), k = kinds.get(filter.typeId), busy = [...kinds.values()].some((x) => x.busy);
     rows.items(hits); rows.refresh();
     note.textContent = busy ? "Loading…" : !kinds.size ? "Pick a kind of item to load what you own of it." : `${hits.length} of ${d.items.length} loaded items`;
-    foot.replaceChildren(...(k?.token ? [button({ label: "Load more", busy: k.busy, onPress: () => { void load(filter.typeId, false); } }).el] : []));
+    if (k?.wrong) note.textContent = "";
+    foot.replaceChildren(...(k?.wrong ? [failed("Couldn't load your items.", k.wrong, () => void load(filter.typeId, false))] : k?.token ? [button({ label: "Load more", busy: k.busy, onPress: () => { void load(filter.typeId, false); } }).el] : []));
     if (!plan) return;
     tray.replaceChildren(...(d.recent.length ? [h("span", { class: "small muted" }, "Recent"), ...d.recent.map((i) => chip({ label: i.name, pressed: inPlan(i.id), onPress: () => add(i) }).el)] : []));
     if (d.look) view?.show({ ...d.look, assets: d.plan(d.look).assets });
@@ -47,8 +48,7 @@ export const pane: Pane = (ctx, d) => {
     kinds.set(typeId, k);
     if (k.busy || (k.pages && !k.token) || (auto && !autoLoadAllowed(k.auto))) return;
     if (auto) k.auto++;
-    k.busy = true; draw();
-    let wrong = "";
+    k.busy = true; k.wrong = null; draw();
     try {
       const p = await ownedPage(ctx, typeId, k.token);
       const info = await Promise.all(p.rows.map((x) => itemRow(ctx, `Asset:${x.id}`).catch(() => null)));
@@ -60,13 +60,12 @@ export const pane: Pane = (ctx, d) => {
         d.items.push({ id: x.id, name: text(r?.["name"]) || x.name || `#${x.id}`, typeId, typeName: all.find((t) => t.value === String(typeId))?.label ?? "Item", ...(by ? { creator: by } : {}) });
       });
       k.token = p.next === k.token ? null : p.next; k.pages++;
-    } catch (e) { wrong = `Couldn't load your items.${waitText(e)}`; }
+    } catch (e) { k.wrong = e; }
     k.busy = false;
     if (ctx.signal.aborted) return;
     draw();
-    if (wrong) { note.textContent = wrong; foot.replaceChildren(button({ label: "Try again", onPress: () => { void load(typeId, false); } }).el); return; }
     // typed something and nothing matches yet: one more page, never more than two by itself
-    if (auto && k.token && (filter.q.trim() || filter.creator.trim()) && !filterItems(d.items, { ...filter, typeId }).length) await load(typeId, true);
+    if (auto && !k.wrong && k.token && (filter.q.trim() || filter.creator.trim()) && !filterItems(d.items, { ...filter, typeId }).length) await load(typeId, true);
   }
   const kind = select({ label: "Kind", value: "", choices: [{ value: "", label: "Pick a kind" }, ...all], onChange: (v) => { filter.typeId = Number(v) || 0; draw(); if (filter.typeId && !kinds.get(filter.typeId)?.pages) void load(filter.typeId, true); } });
   d.watch(ctx, draw);

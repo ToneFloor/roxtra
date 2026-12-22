@@ -6,7 +6,7 @@ import { ATTR, BACK, type Mark, ROBLOX } from "./open";
 export const feature: Feature = { on: "avatar.studio", pages: ["avatar"], when: "now" };
 
 // the button of tools/tab.feature.ts would push the editor down; the editor has those tools itself
-const CSS = `html[${ATTR}] :is(#${ROBLOX},[data-rx=studio-bar]),html[${ATTR}=all] #content>:not(#rx-avapp){display:none!important}
+const CSS = `html[${ATTR}] :is(#${ROBLOX},[data-rx=studio-bar]),html[${ATTR}=all] #content>:not(#rx-avapp,:has(#rx-avapp)){display:none!important}
 html[${ATTR}] .content:has(>#rx-avapp){max-width:none!important;width:100%!important}#rx-avapp{display:block;margin:0}`;
 const mark: Mark = (v) => {
   if (v !== null) return document.documentElement.setAttribute(ATTR, v);

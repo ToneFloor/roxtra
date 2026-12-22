@@ -31,7 +31,7 @@ export const start: Start = async (ctx) => {
 };
 
 function card(page: Ctx, gid: number, me: number): () => void {
-  const life = new AbortController(), host = h("section", { id: "rx-gc", "aria-label": "ROXTRA community tools" }), root = mount(host, { css: CSS });
+  const life = new AbortController(), host = h("section", { id: "rx-gc", "aria-label": "ROXTRA community tools" }), root = mount(host, { signal: life.signal, css: CSS });
   let loaded = false;
   const fill = () => {
     const box = h("div", null, skeleton("text", { count: 4 }));

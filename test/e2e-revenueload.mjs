@@ -103,7 +103,7 @@ try {
   check("Stop says so", /Stopped\./.test(halted), halted);
   const nStop = reqs.length; await sleep(800);
   check("Stop halts loading", reqs.length <= nStop + 1, `${nStop} -> ${reqs.length}`);
-  check("Load older offered after Stop", await btn("Load older").isVisible());
+  check("Load more offered after Stop", await btn("Load more").isVisible());
   });
   await step("an error", async () => {
 

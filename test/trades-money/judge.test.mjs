@@ -49,5 +49,7 @@ test("a chip lands on its own row (breaks if a name matches inside another word)
   const bob = (id) => ({ id, user: { name: "bob" } }), ann = { id: 9, user: { name: "ann" } };
   assert.deepEqual([...matchRows(["Bob Dec 1", "Ann Dec 1", "Bob Dec 2"], [bob(2), ann, bob(1)])], [[0, 2], [1, 9], [2, 1]], "same count: page order");
   assert.deepEqual([...matchRows(["Bob new", "Bob old", "Ann"], [bob(1), ann])], [[2, 9]], "a trade we have not read: neither Bob row gets the other's result");
-  assert.deepEqual([...matchRows(["Bob"], [bob(2), bob(1)])], [], "a trade that is gone from the page");
+  assert.deepEqual([...matchRows(["Bob"], [bob(2), bob(1)])], [], "Bob's newest may be gone from the page: nobody can say which one this is");
+  assert.deepEqual([...matchRows(["Bob", "Ann"], [bob(2), ann, bob(1)])], [[0, 2], [1, 9]], "the page shows the first two of three: Bob's older trade is further down");
+  assert.deepEqual([...matchRows(["Ann", "Bob"], [bob(2), ann, bob(1)])], [[0, 9]], "Bob's first is gone: his other row gets no chip of the wrong trade");
 });

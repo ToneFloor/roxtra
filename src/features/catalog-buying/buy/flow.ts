@@ -62,7 +62,7 @@ function unclear(ctx: Ctx, viewer: number, p: Payment): Promise<"bought" | "agai
 export async function purchase(ctx: Ctx, ref: Ref, label: (text: string | null) => void): Promise<Said> {
   const bad = (text: string) => { toast({ text, kind: "bad", ms: 8000 }); return null; };
   let gate;
-  try { gate = await payments(ctx); } catch (e) { return bad(e instanceof Error ? e.message : "Buying did not load. Nothing was bought."); }
+  try { gate = await payments(ctx); } catch (e) { return bad(e instanceof Error ? e.message : "Couldn't load buying. Nothing was bought."); }
   let again: Payment | undefined, c: Checked;
   for (;;) {
     label("Checking…");

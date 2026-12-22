@@ -100,11 +100,22 @@ export function lineBox(): HTMLElement | null {
 export const noLines = (): void => { if (!lines?.childElementCount) lines?.remove(); };
 /** Lower numbers come first, whatever arrives first. */
 export function addLine(ctx: Ctx, order: number, el: HTMLElement): void {
+  dress(ctx, order, el);
+  ctx.undo(() => { el.remove(); noLines(); });
+  ctx.place(el, { at: lineBox, where: "last" });
+}
+let beside: HTMLElement | null = null;
+/** Behind the creator's name, on the same line. It takes no width and no height there, so one that comes late moves neither Play nor the cards. */
+export function addBeside(ctx: Ctx, order: number, el: HTMLElement): () => Promise<void> {
+  dress(ctx, order, el);
+  ctx.style(`#rx-gx-by{display:inline-flex;gap:12px;margin:0 -999px 0 12px;white-space:nowrap}#rx-gx-by>.${LINE}{max-width:none;margin:0;line-height:1}`);
+  ctx.undo(() => { el.remove(); if (!beside?.childElementCount) beside?.remove(); });
+  return ctx.place(el, { at: () => { beside ??= h("span", { id: "rx-gx-by" }); if (!beside.isConnected) document.querySelector(BY)?.append(beside); return beside; }, where: "last" });
+}
+function dress(ctx: Ctx, order: number, el: HTMLElement): void {
   ctx.style(`#rx-gx{display:flex;flex-direction:column;align-items:flex-start}
 .${LINE}{max-width:100%;margin:2px 0 0;padding:0;border:0;background:none;font:inherit;font-weight:400;font-size:14px;line-height:20px;color:${MUTED};text-align:start;text-decoration:none}
 :is(a,button).${LINE}{cursor:pointer}:is(a,button).${LINE}:hover{text-decoration:underline}.${LINE}:focus-visible{outline:2px solid ${STRONG};outline-offset:2px;border-radius:2px}
 .${LINE}.rx-warn{color:${WARN}}.${LINE}.rx-bad{color:var(--rx-neg,#d64541)}`);
   el.classList.add(LINE); el.style.order = String(order);
-  ctx.undo(() => { el.remove(); noLines(); });
-  ctx.place(el, { at: lineBox, where: "last" });
 }

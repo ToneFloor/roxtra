@@ -132,7 +132,7 @@ export function open(ctx: Ctx, text?: string): void {
     if (motion && had.size) for (const el of box.querySelectorAll<HTMLElement>(".rx-ps-row")) if (!had.has(el)) void enter(el, { from: "fade" });
     mode.textContent = parsed.prefix ? MODE[parsed.prefix][1] : "";
     status.className = `rx-ps-status${limited ? " warn" : ""}`;
-    status.textContent = limited ? "Roblox is rate-limiting searches. Wait a few seconds and keep typing." : busy.size ? "Searching…" : broken && (pool.size || flat.length) ? "Some results did not load." : "";
+    status.textContent = limited ? "Roblox is rate-limiting searches. Wait a few seconds and keep typing." : busy.size ? "Searching…" : broken && (pool.size || flat.length) ? "Couldn't load some results." : "";
     aloud.textContent = flat.length ? `${flat.length} result${flat.length === 1 ? "" : "s"}. ${flat[at()]?.title ?? ""}` : "";
   }
   /** The highlight slides to the chosen row. */

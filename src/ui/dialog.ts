@@ -1,3 +1,4 @@
+import { framed } from "./framed";
 import { hides, type Part } from "../core";
 import { DIGITS } from "../core/digits";
 import type { Confirm, Dialog, DialogOptions, OpenDialog } from "./api";
@@ -88,8 +89,9 @@ const tops = () => new Set(document.querySelectorAll(":popover-open,:modal,:full
 // browser tells us when any of it is not visible (also from inside a frame), and the button sleeps until it all stood still for a moment.
 // It is looked at in every frame the page draws, and a page that draws none for a while could show anything: that counts as moved.
 // shortcut: a cover that only the compositor moves, back out of the way for every frame we look at, is not seen. Upgrade when a browser reports it.
+
 export const confirm: Confirm = (o) => new Promise((resolve) => {
-  let yes = false, typed = !o.word, byHand = false, moved = performance.now(), since = Infinity, timer = 0, raised = 0, was = "", under = tops(), blind = false, last = performance.now(), next = 0, slow = 0;
+  let yes = false, typed = !o.word, byHand = false, moved = performance.now(), shown = moved, since = Infinity, timer = 0, raised = 0, was = "", under = tops(), blind = false, last = performance.now(), next = 0, slow = 0;
   const hidden = new Set<HTMLElement>();
   const word = o.word ? h("input", { type: "text", class: "k-word", autocomplete: "off", spellcheck: "false" }) : null;
   // a page can put text in with execCommand; only typing and pasting announce themselves first
@@ -104,7 +106,7 @@ export const confirm: Confirm = (o) => new Promise((resolve) => {
   if (o.danger) ok.el.classList.add("k-fill");
   (word ?? no.el).setAttribute("data-rx-first", ""); // the safe choice has the focus
   const note = h("p", { class: "k-ask", role: "alert" }, "Something on the page covered this window. Read it again before you go on.");
-  const d = open({ title: o.title, size: "s", sealed: true, body: word ? [o.body, h("label", { class: "k-ask" }, `Type ${o.word} to continue`, word)] : o.body, actions: [no.el, ok.el], onClose: () => { cancelAnimationFrame(next); io.disconnect(); ro.disconnect(); removeEventListener("resize", settle); clearTimeout(timer); for (const t of hidden) try { t.showPopover(); } catch { /* gone, or open again */ } resolve(yes); } });
+  const d = open({ title: o.title, size: "s", sealed: true, body: word ? [o.body, h("label", { class: "k-ask" }, `Type ${o.word} to continue`, word)] : o.body, actions: [no.el, ok.el], onClose: () => { cancelAnimationFrame(next); gone.abort(); io.disconnect(); ro.disconnect(); removeEventListener("resize", settle); clearTimeout(timer); for (const t of hidden) try { t.showPopover(); } catch { /* gone, or open again */ } resolve(yes); } });
   const el = d.el as HTMLDialogElement, win = el.querySelector<HTMLElement>(".k-wn") ?? el;
   el.setAttribute("role", "alertdialog");
 
@@ -130,8 +132,17 @@ export const confirm: Confirm = (o) => new Promise((resolve) => {
     if (!d.body.contains(note)) d.body.append(note);
     el.close(); el.showModal(); below(); under = tops(); settle();
   };
+  const gone = new AbortController(), seen = framed.seen?.(win, gone.signal);
+  /** In a frame: the answer changed, so a press from before it doesn't count. */
+  const asked = () => {
+    if (!seen) return false;
+    const s = seen() ?? Infinity, now = performance.now();
+    if (s < Infinity) shown = now; else if (now - shown > 1500 && !d.body.contains(note)) d.body.append(note);
+    if (s === since) return false;
+    since = s; settle(); return true; // half a second again, as when it moves
+  };
   const onTop = () => {
-    if (stopped()) return false;
+    if (stopped() || asked()) return false;
     const late = io.takeRecords();
     if (late.length) told(late);
     if (since === Infinity || !d.el.isConnected) return false;
@@ -147,13 +158,14 @@ export const confirm: Confirm = (o) => new Promise((resolve) => {
   const told = (all: IntersectionObserverEntry[]) => {
     const had = since < Infinity, now = all.every((e) => e.isIntersecting && ((e as { isVisible?: boolean }).isVisible ?? true)); // Firefox can't tell: there only what tops() sees is noticed
     if (!blind && all.some((e) => (e as { isVisible?: boolean }).isVisible === undefined)) { blind = true; below(); }
+    if (seen) { if (!el.matches(":modal")) raise(); return; }
     if (now !== had) since = now ? performance.now() : Infinity;
     if ((had && !now) || !el.matches(":modal")) raise(); else if (now !== had) arm();
   };
   /** Every frame. Watching anew makes the browser look at this very frame; by itself it looks ten times a second, and a page can hide in between. */
   const look = () => {
     next = requestAnimationFrame(look);
-    masks();
+    masks(); asked();
     if (blind) onTop(); else if (!stopped()) { const late = io.takeRecords(); if (late.length) told(late); }
     last = performance.now();
     if (el.open) { io.unobserve(win); io.observe(win); } // not when that look was the last one

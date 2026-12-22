@@ -103,7 +103,7 @@ export const stored = {}; for (let i = 0; i < 150; i += 1 + (i % 3)) (stored[`rx
 const header = (html) => html.replace(`<div class="user-profile-header">`, `<div class="user-profile-header"><div class="user-profile-header-details-avatar-container" style="padding:8px"><div class="avatar avatar-card-fullbody" style="width:96px;height:96px;border-radius:50%;background:#7a869a"></div></div>`);
 /** Roblox's heading stands inside its carousel (ProfilePlatform bundle, 2026-12-21), so it goes with it. */
 const worn = (html) => html.replace(/(<div class="profile-currently-wearing">)(<h2[\s\S]*?<\/h2>)(<div class="profile-carousel"[^>]*>)/, "$1$3$2");
-const people = { [`https://users.roblox.com/v1/users/${THEM}`]: { id: THEM, name: "target", description: "I like cats\ns:building stuff", created: "2020-03-01T00:00:00Z" }, [`https://users.roblox.com/v1/users/${PME}`]: { id: PME, name: "me", description: "Hi\ns:old one" }, "https://users.roblox.com/v1/description": { description: "Hi\ns:old one" },
+const people = { [`https://users.roblox.com/v1/users/${THEM}`]: { id: THEM, name: "target", description: "I like cats\ns:building stuff", created: "2020-03-01T00:00:00Z" }, [`https://users.roblox.com/v1/users/${PME}`]: { id: PME, name: "me", description: "Hi\ns:old one" }, [`https://avatar.roblox.com/v1/users/${PME}/avatar`]: { assets: [] }, "https://users.roblox.com/v1/description": { description: "Hi\ns:old one" },
   [`https://trades.roblox.com/v1/users/${THEM}/can-trade-with`]: { canTrade: true, status: "CanTrade" } };
 
 const NO3D = /^console: \[ROXTRA\] items\/view c: render error/; // no model is served here: said once, and the picture stays

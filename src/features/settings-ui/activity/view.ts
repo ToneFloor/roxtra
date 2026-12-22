@@ -110,7 +110,7 @@ function friends(e: Env): Panel {
     if (mine) msg.textContent = !mine.length ? "Your friends list is empty." : !now.length ? "No friend matches." : "";
   };
   const pick = button({ label: "Choose friends", disabled: !e.mine, onPress: async () => {
-    pick.set({ busy: true }); msg.textContent = "Loading your friends...";
+    pick.set({ busy: true }); msg.textContent = "Loading your friends…";
     try {
       // friends lists answer with empty names since 2026-12: the names come from their own lookup
       const ids = await read(e, `https://friends.roblox.com/v1/users/${e.uid}/friends`, { private: true, fresh: !!mine, parse: (v) => (v as { data: { id: number }[] }).data.map((f) => f.id).filter((id) => Number.isSafeInteger(id) && id > 0) });
