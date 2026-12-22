@@ -52,7 +52,7 @@ test("a text that sends you to a setting quotes a title there is", () => {
   assert.deepEqual(bad, []);
 });
 test("the words we no longer show still find a setting", async () => {
-  const { matches } = await load("features/settings-ui/search.ts");
-  for (const [old, now] of [["experience", "game"], ["colour", "color"], ["favourite", "favorite"], ["group", "community"], ["sign in", "log in"]])
-    for (const [id, m] of Object.entries(data.more)) if (new RegExp(` ${now}`).test(m.words)) assert.ok(matches(m.words, old), `${id}: ${old}`);
+  const { hay, matches } = await load("features/settings-ui/search.ts");
+  for (const [old, now] of [["experiences", "games"], ["colour", "Color"], ["favourite", "favorites"], ["group", "communities"], ["grey", "gray"], ["signed in", "logged in"]]) assert.ok(matches(hay(`Some ${now} text`), old), old);
+  assert.ok(!matches(hay("Keep a local playtime log"), "sign"));
 });
