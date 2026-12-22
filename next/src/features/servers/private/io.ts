@@ -15,7 +15,7 @@ export async function alone<T>(id: number, run: () => Promise<T>): Promise<T | n
 }
 
 /** `now`: reads the server again, when the page can do more with the answer than the overview's strict reader. */
-export function change(ctx: Ctx, setting: "servers.privateManage" | "servers.psRegen" | "servers.psQuick", seen: Ps, c: Change, as: number, now?: () => Promise<Ps | null>): Promise<Result> {
+export function change(ctx: Ctx, setting: "servers.privateManage" | "servers.psRegen" | "servers.psQuick" | "servers.psAutoFriends", seen: Ps, c: Change, as: number, now?: () => Promise<Ps | null>): Promise<Result> {
   const io: IO = {
     read: (id) => now ? now() : read(ctx, psUrl(id), { parse: normalizePs, fresh: true, private: true, retry: false }),
     confirm: (d) => confirm({ title: d.title, confirm: d.confirm, danger: d.danger, body: h("div", { style: { display: "grid", gap: "8px" } }, d.lines.map((l, i) => h("div", { class: i && i === d.lines.length - 1 ? "muted small" : null, style: { overflowWrap: "anywhere" } }, l))) }),

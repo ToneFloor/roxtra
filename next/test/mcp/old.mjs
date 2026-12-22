@@ -1,6 +1,6 @@
 // The new code under 0.8.0's names, so its tests run here with their assertions unchanged. `loadOld()` gives a fresh copy with its own state.
 import * as esbuild from "esbuild";
-import { SRC } from "../../build/plugins.mjs";
+import { SRC, tablesPlugin } from "../../build/plugins.mjs";
 
 const M = "./features/mcp";
 const NAMES = `
@@ -58,12 +58,14 @@ export const area = (o = {}) => ({
   get: async (k) => structuredClone(k == null ? o : Object.fromEntries([k].flat().filter((x) => x in o).map((x) => [x, o[x]]))),
   set: async (n) => { Object.assign(o, structuredClone(n)); }, remove: async (k) => { for (const x of [k].flat()) delete o[x]; },
 });
+// what an area's public.ts opens for pages only is dropped, as in the real worker, but its imports are still looked up
+const tables = tablesPlugin({ "rx:settings": { ON: [], VALUES: {} }, "rx:limits": {}, "rx:features": { LISTED: [] } });
 const built = new Map();
 let n = 0;
 export async function loadOld({ groups = false, more = "", listen = false } = {}) {
   if (globalThis.chrome?.storage && !chrome.storage.session) chrome.storage.session = area(); // the payment record notes there what is on its way
   const key = groups + more;
-  if (!built.has(key)) built.set(key, esbuild.build({ stdin: { contents: NAMES + more, resolveDir: SRC, loader: "ts" }, bundle: true, format: "esm", target: "es2022", write: false, logLevel: "error", plugins: groups ? [stubs] : [] }));
+  if (!built.has(key)) built.set(key, esbuild.build({ stdin: { contents: NAMES + more, resolveDir: SRC, loader: "ts" }, bundle: true, format: "esm", target: "es2022", write: false, logLevel: "error", plugins: groups ? [tables, stubs] : [tables] }));
   const m = await import(`data:text/javascript;base64,${Buffer.from((await built.get(key)).outputFiles[0].text).toString("base64")}#old${n++}`);
   if (listen) m.listen();
   return m;

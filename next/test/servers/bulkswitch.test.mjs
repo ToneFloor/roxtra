@@ -1,0 +1,52 @@
+// Several private servers on or off. Breaks if: an expired or repriced one is switched on (that is a renewal, it costs Robux), somebody else's server
+// is listed, a subscription is ever touched, Stop is heard too late, or a lost answer is told as done.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { fakeChrome, fakePage, load } from "../kit.mjs";
+fakeChrome(); fakePage("https://www.roblox.com/users/7/inventory");
+const { normalizeMine, switchAll, summary, settingsReady, serverIn, priceOf } = await load(null, { code: `export * from "./features/servers/private/bulk"; export { normalizeMine } from "./features/servers/private/lists"; export { settingsReady } from "./core/settings/store"; export { serverIn } from "./features/servers/launch/info"; export { priceOf } from "./features/servers/private/plusPrice.feature";` });
+await settingsReady();
+
+const full = (id, sub = {}, active = false) => ({ id, name: `S${id}`, active, link: "", game: { id: 1, name: "G", rootPlace: { id: 2 } }, permissions: { friendsAllowed: false, users: [] }, subscription: { active: false, expired: false, price: 100, ...sub } });
+/** Roblox: `servers` by id, `patch` answers the switch. */
+function roblox(servers, patch = () => [200, {}]) {
+  const sent = [];
+  globalThis.fetch = async (url, o = {}) => {
+    const method = o.method ?? "GET", id = Number(/vip-servers\/(\d+)/.exec(url)?.[1]);
+    const say = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+    if (/users\/authenticated/.test(url)) return say(200, { id: 7, name: "me" });
+    if (method === "GET") return servers[id] ? say(200, servers[id]) : say(404, {});
+    sent.push([method, new URL(url).pathname, o.body]);
+    const a = patch(id); if (a === "lost") throw new TypeError("lost");
+    return say(...a);
+  };
+  return sent;
+}
+const row = (id) => ({ id, name: `S${id}`, game: "G", active: false, price: 100 });
+const run = async (list, on, each = () => {}, life = { signal: new AbortController().signal }) => { const ends = []; await switchAll(life, 7, list, on, { gap: 1, each: (s, r) => { ends.push([s.id, r.state]); each(s, r, ends); } }); return ends; };
+
+test("on: only the switch is sent, and only for servers that need no renewal", async () => {
+  const sent = roblox({ 1: full(1), 2: full(2, { expired: true }), 3: full(3, { hasPriceChanged: true }), 4: full(4, {}, true), 6: full(99) });
+  assert.deepEqual(await run([1, 2, 3, 4, 5, 6].map(row), true), [[1, "done"], [2, "skipped"], [3, "skipped"], [4, "skipped"], [5, "skipped"], [6, "skipped"]]);
+  assert.deepEqual(sent, [["PATCH", "/v1/vip-servers/1", '{"active":true}']]);
+});
+test("off: a refusal and a lost answer are not told as done, and Stop holds the next one back", async () => {
+  const stop = new AbortController(), sent = roblox({}, (id) => id === 1 ? "lost" : id === 2 ? [400, {}] : [200, {}]);
+  const ends = await run([1, 2, 3, 4].map(row), false, (s) => { if (s.id === 3) stop.abort(); }, { signal: stop.signal });
+  assert.deepEqual(ends, [[1, "unknown"], [2, "refused"], [3, "done"]]);
+  assert.deepEqual(sent.map((s) => s[2]), Array(3).fill('{"active":false}'));
+  assert.equal(summary([{ state: "unknown", status: 0 }, { state: "refused", why: "answer", status: 400, retryAfter: null }, { state: "done", value: {} }], 4, false), "Turned off 1 of 4. 1 may have worked: Roblox did not answer. Roblox refused 1. 1 not sent.");
+});
+test("only your own servers are listed, and an unknown state or price stays unknown", () => {
+  assert.deepEqual(normalizeMine([{ privateServerId: 1, name: "A", ownerId: 7, active: true, priceInRobux: 0, universeName: "G" }, { privateServerId: 2, name: "B", ownerId: 8 }, { privateServerId: "3" }, { privateServerId: 4 }], 7),
+    [{ id: 1, name: "A", game: "G", active: true, price: 0 }, { id: 4, name: "Private server 4", game: "", active: null, price: null }]);
+});
+test("launch notice: only your own presence, in this game, gives a server id", () => {
+  const at = (o) => ({ userPresences: [{ userId: 7, userPresenceType: 2, placeId: 5, rootPlaceId: 4, gameId: "a1b2-c3", ...o }] });
+  assert.equal(serverIn(at(), 7, 5), "a1b2-c3"); assert.equal(serverIn(at(), 7, 4), "a1b2-c3"); assert.equal(serverIn(at(), 7, 0), "a1b2-c3");
+  assert.equal(serverIn(at(), 7, 6), "", "another game"); assert.equal(serverIn(at({ userPresenceType: 1 }), 7, 5), ""); assert.equal(serverIn(at({ gameId: "<b>" }), 7, 5), "");
+  assert.throws(() => serverIn(at({ userId: 8 }), 7, 5)); assert.throws(() => serverIn({}, 7, 5));
+});
+test("Plus price: free or missing is no price", () => {
+  assert.deepEqual([{ privateServerPriceRobux: 250 }, { privateServerPriceRobux: "250" }, { privateServerPriceRobux: 0 }, {}, null, { privateServerPriceRobux: -5 }].map(priceOf), [250, 250, null, null, null, null]);
+});
