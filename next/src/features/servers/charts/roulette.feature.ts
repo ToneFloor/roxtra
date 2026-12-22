@@ -19,14 +19,14 @@ export const start: Start = (ctx) => {
   root.box.append(open.el);
 
   let gone: (() => unknown) | null = null, spot = "", moves: Promise<unknown> = Promise.resolve();
-  /** ROXTRA's row of tools (discover-chat/charts/bar), else Roblox's row of filters. Only without both a row of its own. */
+  /** With ROXTRA's tools (discover-chat/charts/bar), else straight in Roblox's row of filters. A row of its own only on a page without one. */
   const seat = () => {
     const bar = ctx.get("discover.chartTools") || ctx.get("discover.playlists") || ctx.get("discover.hide");
-    const at = bar ? "[data-rx-tools]" : !ctx.get("discover.simple") && document.querySelector(PILLS) ? PILLS : CHARTS;
+    const at = bar ? "[data-rx-tools]" : document.querySelector(PILLS) ? PILLS : CHARTS;
     if (at === spot) return;
     spot = at;
     moves = moves.then(() => gone?.()).then(() => { if (spot === at) gone = ctx.place(host, { at, where: at === CHARTS ? "first" : "last" }); }); // leaving fades, and takes the host out at its end
   };
-  seat(); ctx.watch(["discover.chartTools", "discover.playlists", "discover.hide", "discover.simple"], seat);
+  seat(); ctx.watch(["discover.chartTools", "discover.playlists", "discover.hide"], seat);
   ctx.each(PILLS, seat); // Roblox may draw its filters later than its page
 };

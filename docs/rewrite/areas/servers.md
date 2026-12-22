@@ -334,7 +334,7 @@ Main-thread work, at least twice as light:
 - **Chip:** asks Roblox first. The 14 months are read only when Roblox has no number, or when the tooltip opens.
 - **Tile Play:** one shared button, moved on hover. Read first, then write, once per frame.
 - **Tracker:** one combined read and one combined write per minute.
-- **Roulette:** one small button in our Charts row, else in Roblox's row of filters; a row of its own only when both are hidden. Spin works after the first chart page. The chart menu fills when all pages are read.
+- **Roulette:** one small button in our Charts tools, else straight in Roblox's row of filters; a row of its own only on a page without filters. Simple Charts hides Roblox's title and filters one by one, so what is ours in that row stays. Spin works after the first chart page. The chart menu fills when all pages are read.
 
 ### 5.3 The launcher
 
