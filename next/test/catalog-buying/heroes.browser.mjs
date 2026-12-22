@@ -2,7 +2,7 @@
 // Breaks if: the results move when the banner arrives, it stays while something is filtered, a blocked item is shown, or it asks Roblox without the setting.
 import { answers, ME, put, run, until, world } from "./world.mjs";
 
-const SHOTS = process.env.SHOTS, WIDGETS = "https://apis.roblox.com/marketplace-widgets/v1/widgets*", LIST = "https://catalog.roblox.com/v1/catalog/items/details", DAY = 86_400_000;
+const SHOTS = process.env.SHOTS ?? "test/shots/items", WIDGETS = "https://apis.roblox.com/marketplace-widgets/v1/widgets*", LIST = "https://catalog.roblox.com/v1/catalog/items/details", DAY = 86_400_000;
 const image = (id) => ({ backgroundLayers: { default: [{ type: "ImageBackground", resourceIdentifier: { default: `rbxassetid://${id}` } }] } });
 const unit = (localizedTitle, ids, more = {}) => ({ type: "HeroUnitWidget", template: { localizedTitle, localizedDescription: "Warm coats, bright scarves and a hat or two for the longest nights of the year.", availableUntil: new Date(Date.now() + 3 * DAY + 3_700_000).toISOString(), ...more }, content: ids.map((id) => ({ id, type: id === 304 ? "Bundle" : "Asset" })) });
 const TWO = { widgets: { a: unit("Winter Collection", [301, 302, 303, 304, 305, 306, 307, 308, 309], { widgetStyle: image(555) }), b: unit("Quiet Classics", [310, 311], { availableUntil: undefined }) } };

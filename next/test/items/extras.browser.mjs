@@ -3,7 +3,7 @@
 // readable in streamer mode, a row stands twice, or something is left after the switch.
 import { hat, itemPage, ME, routes, run, until } from "./world.mjs";
 
-const SHOTS = process.env.SHOTS, shot = (page, name, clip) => SHOTS && page.screenshot({ path: `${SHOTS}/${name}.png`, clip });
+const SHOTS = process.env.SHOTS ?? "test/shots/items", shot = (page, name, clip) => SHOTS && page.screenshot({ path: `${SHOTS}/${name}.png`, clip });
 const XML = `<roblox version="4"><Item class="Accessory" referent="A"><Properties></Properties><Item class="Part" referent="B"><Properties></Properties><Item class="ParticleEmitter" referent="C"><Properties></Properties></Item><Item class="Sound" referent="D"><Properties></Properties></Item></Item></Item></roblox>`;
 const cdn = async (page) => { const got = []; await page.route("https://c0.rbxcdn.com/**", (r) => { got.push(r.request().url()); return r.fulfill({ headers: { "access-control-allow-origin": "https://www.roblox.com" }, body: XML }); }); return got; };
 const PRICE = '<div class="price-row-container" style="padding:12px 0"><div class="price-container-text"><div>This item is not currently for sale.</div></div></div><div id="item-details">';

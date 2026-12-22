@@ -2,7 +2,7 @@
 // Breaks if: cards ask one by one, a card on sale gets a mark, a card grows, a reused card keeps the old price, or a mark is left after the switch.
 import { head, routes, run, until } from "./world.mjs";
 
-const SHOTS = process.env.SHOTS, LIST = "https://catalog.roblox.com/v1/catalog/items/details";
+const SHOTS = process.env.SHOTS ?? "test/shots/items", LIST = "https://catalog.roblox.com/v1/catalog/items/details";
 const card = (id, name, price) => `<li class="cell"><div class="catalog-item-container"><div class="item-card-container"><a class="item-card-link" href="https://www.roblox.com/catalog/${id}/x"><div class="item-card-thumb-container"></div></a><div class="item-card-caption"><div class="item-card-name" title="${name}">${name}</div><div class="text-overflow item-card-price">${price}</div></div></div></div></li>`;
 const R = (n) => `<span class="icon icon-robux-tile">◎</span><span class="text-robux-tile">${n}</span>`, OFF = '<span class="text-robux-tile">Off Sale</span>';
 const page = (light) => `${head().replace("<head>", '<head><meta charset="utf-8">').replace("</style>", "ul{display:flex;gap:16px;list-style:none;padding:20px}.cell{width:150px}.item-card-thumb-container{position:relative;width:150px;height:150px;background:#8884}.text-overflow{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}</style>").replace("#101114;color:#e6e6e6", light ? "#fff;color:#202227" : "#101114;color:#e6e6e6")}<body class="rbx-body ${light ? "light" : "dark"}-theme"><div id="content">
