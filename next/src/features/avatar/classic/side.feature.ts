@@ -20,7 +20,7 @@ const CSS = `${VIEW_CSS}${ADVANCED_CSS}
 .side{display:grid;gap:var(--rx-s2);margin-top:var(--rx-s3);padding-top:var(--rx-s3);border-top:1px solid var(--rx-line);text-align:start}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:var(--rx-s2)}
 .form{display:grid;gap:var(--rx-s2);padding-top:var(--rx-s1)}`;
-const NOT_READ = "Your avatar could not be read. Try again.", LOGIN = "Sign in to Roblox first.";
+const NOT_READ = "Your avatar could not be read. Try again.", LOGIN = "Log in to Roblox first.";
 
 export const start: Start = (ctx) => {
   const host = h("div", { id: "rx-side" }), root = mount(host, { signal: ctx.signal, closed: true, css: CSS }), { el: status, say } = reporter(ctx);
@@ -79,9 +79,9 @@ export const start: Start = (ctx) => {
     if (missing) say("Not all of your outfits could be loaded.", "bad");
   }); } });
 
-  const copy = button({ label: "Copy ids", size: "s", onPress: () => { void run(async () => {
+  const copy = button({ label: "Copy IDs", size: "s", onPress: () => { void run(async () => {
     const look = await wornNow(ctx), ok = await copyText(assetIdsText(look));
-    say(ok ? `Copied ${look.assets.length} item id${look.assets.length === 1 ? "" : "s"}.` : "The clipboard did not take it.", ok ? "good" : "bad");
+    say(ok ? `Copied ${look.assets.length} item ID${look.assets.length === 1 ? "" : "s"}.` : "The clipboard did not take it.", ok ? "good" : "bad");
   }); } });
 
   // ── R6 / R15 ──
@@ -105,7 +105,7 @@ export const start: Start = (ctx) => {
   root.box.append(h("div", { class: "side" }, save.el, h("div", { class: "two" }, update.el, copy.el), form,
     typeBox, status,
     ctx.get("avatar.tools") ? button({ label: "Open ROXTRA avatar tools", size: "s", onPress: () => { if (studio.show) studio.show(); else say("The ROXTRA avatar tools are still loading. Try again in a moment.", "bad"); } }).el : null,
-    disclosure({ label: "Wear by id, worn items, adjust", body: () => advanced(ctx, say) }).el));
+    disclosure({ label: "Wear by ID, worn items, adjust", body: () => advanced(ctx, say) }).el));
   // The staged editor's edits are not worn yet, so this would save the old look. Its own Save has "Save as an outfit".
   ctx.each("#rx-aved-left", () => { save.el.hidden = true; closeForm(); return () => { save.el.hidden = false; }; });
   ctx.place(host, { at: redrawLine });

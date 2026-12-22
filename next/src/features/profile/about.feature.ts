@@ -2,10 +2,11 @@
 // Adapted from RoValra (GPL-3.0) src/content/features/profile, https://github.com/NotValra/RoValra. Modified for Roxtra.
 import { h, type Child, type Ctx, type Feature, type Start } from "../../core";
 import { read, viewer } from "../../core/net";
+import { date } from "../../core/format";
 import { thumb } from "../../core/lookups";
 import { noteBox, readNote, saveNote } from "./note";
 import { mask } from "../../ui";
-import { ABOUT_HEAD, account, dateText, enter, exit, insights, memberships, MORE, pageCss } from "./page.shared";
+import { ABOUT_HEAD, account, enter, exit, insights, memberships, MORE, pageCss } from "./page.shared";
 import { picture } from "./row.shared";
 import { pieces } from "./pieces";
 import { compact, parseGameIds, parseGameStats, parseOnline, parseOwned, parseVerified } from "./aboutParse";
@@ -44,7 +45,7 @@ async function creator(ctx: Ctx, uid: number): Promise<string> {
   for (let i = 0; i < ids.length; i += 50) parts.push(read(ctx, `https://games.roblox.com/v1/games?universeIds=${ids.slice(i, i + 50).join(",")}`, { maxAge: 60_000, parse: parseGameStats }));
   const [own, ...stats] = await Promise.all([memberships(ctx, uid).then((r) => parseOwned(r, uid)).catch(() => null), ...parts]);
   const sum = (k: "playing" | "visits") => compact(stats.reduce((n, s) => n + s[k], 0));
-  return [...(ids.length ? [`${sum("playing")} playing now`, `${sum("visits")} visits`, `${ids.length}${next ? "+" : ""} experience${ids.length === 1 ? "" : "s"}`] : []),
+  return [...(ids.length ? [`${sum("playing")} playing now`, `${sum("visits")} visits`, `${ids.length}${next ? "+" : ""} game${ids.length === 1 ? "" : "s"}`] : []),
     ...(own?.count ? [`owns ${own.count} communit${own.count === 1 ? "y" : "ies"} (${compact(own.members)} members)`] : [])].join(" · ");
 }
 
@@ -89,14 +90,14 @@ function fill(ctx: Ctx, root: HTMLElement, host: Element, dialog: Element, uid: 
   return pieces([{
     on: () => extra("extras"),
     load(live) {
-      if (!shown()) quiet(account(ctx, uid).then((r) => Date.parse(text(obj(r)?.["created"], 40))).then((at) => { if (live() && at > 0 && !shown()) joined.show(`${dateText(at)} (${span(at, Date.now()) || "today"})`); }));
+      if (!shown()) quiet(account(ctx, uid).then((r) => Date.parse(text(obj(r)?.["created"], 40))).then((at) => { if (live() && at > 0 && !shown()) joined.show(`${date(at)} (${span(at, Date.now()) || "today"})`); }));
       if (!other) return;
       quiet(read(ctx, "https://presence.roblox.com/v1/presence/users", { body: { userIds: [uid] }, maxAge: 20_000, retry: false, parse: (r) => parseOnline(r, uid, Date.now()) }).then((t) => { if (live() && t) online.show(t); }));
       quiet(insights(ctx, uid, "tc_info_boost").then(async (i) => {
         if (!live() || !i.friendsSince) return;
         const { playedTogether: u } = await insights(ctx, uid, "profile_info_boost");
         if (!live() || !u) return;
-        const game = await read(ctx, `https://games.roblox.com/v1/games?universeIds=${u}`, { maxAge: 300_000, parse: (r) => { const g = rows(r).find((x) => x["id"] === u), place = id(g?.["rootPlaceId"]); return place ? { place, name: text(g?.["name"], 100) || "Untitled experience" } : null; } });
+        const game = await read(ctx, `https://games.roblox.com/v1/games?universeIds=${u}`, { maxAge: 300_000, parse: (r) => { const g = rows(r).find((x) => x["id"] === u), place = id(g?.["rootPlaceId"]); return place ? { place, name: text(g?.["name"], 100) || "Untitled game" } : null; } });
         if (live() && game) together.show(h("a", { href: `/games/${game.place}/-` }, game.name));
       }));
     },

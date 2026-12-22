@@ -13,7 +13,7 @@ export async function saveNote(me: number, uid: number, note: string): Promise<v
     if (now !== undefined && !obj(now)) throw new Error("notes can't be read");
     return withNote((now ?? {}) as Notes, uid, note);
   });
-  if (!ok) throw new Error("not signed in");
+  if (!ok) throw new Error("not logged in");
 }
 
 /** `save` rejects when the note is not stored: the box stays open with the text in it. */

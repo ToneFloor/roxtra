@@ -102,7 +102,7 @@ export const screen: Screen = (e, ctx) => {
       more.replaceChildren(...(owned.next ? [button({ label: "Load more", onPress: () => void load() }).el] : []));
     } catch (x) { if (!ctx.signal.aborted) more.replaceChildren(failed("Your emotes could not be loaded.", x, () => void load())); }
   };
-  const link = textField({ label: "Emote by link or id", placeholder: "roblox.com/catalog/…", onSubmit: (v) => void (async () => { const ref = parseRefs(v)[0], row = ref ? await itemRow(ctx, `Asset:${ref.id}`).catch(() => undefined) : undefined; if (!ref || row?.["assetType"] !== EMOTE_ASSET_TYPE) return link.set({ error: "That is not an emote." }); link.set({ error: null, value: "" }); if (cur().emote !== ref.id) use(ref.id); })() });
+  const link = textField({ label: "Emote by link or ID", placeholder: "roblox.com/catalog/…", onSubmit: (v) => void (async () => { const ref = parseRefs(v)[0], row = ref ? await itemRow(ctx, `Asset:${ref.id}`).catch(() => undefined) : undefined; if (!ref || row?.["assetType"] !== EMOTE_ASSET_TYPE) return link.set({ error: "That is not an emote." }); link.set({ error: null, value: "" }); if (cur().emote !== ref.id) use(ref.id); })() });
 
   // the mouse on the 3D view
   ctx.on(e.stage.box, "pointermove", (m) => { if (draft && m.isTrusted && m.buttons & 1 && !old(cur())) set({ yRotDeg: Math.round(clamp(cur().camera.yRotDeg - m.movementX / 2.5, -60, 60) * 100) / 100 }); });

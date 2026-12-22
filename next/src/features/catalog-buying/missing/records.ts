@@ -98,11 +98,3 @@ export function gamePathPlaceId(pathname: string): number | null {
   const m = /^(?:\/[a-z]{2}(?:-[a-z]{2})?)?\/games\/(\d{1,15})(?:\/|$)/i.exec(pathname);
   return m ? Number(m[1]) : null;
 }
-
-/** "13 years ago", "today". */
-export function ago(s: string | null | undefined, now: number): string {
-  const t = s ? Date.parse(s) : NaN;
-  if (Number.isNaN(t) || t > now) return "";
-  const days = Math.floor((now - t) / 86_400_000), months = Math.floor(days / 30.44);
-  return days < 1 ? "today" : days < 60 ? `${days} day${days === 1 ? "" : "s"} ago` : months < 24 ? `${months} months ago` : `${Math.floor(days / 365.25)} years ago`;
-}

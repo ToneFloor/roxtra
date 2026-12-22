@@ -30,7 +30,7 @@ await run("card", {}, async (b, check, part) => {
   check("streamer mode hides friends' names, live", true);
   await b.set({ "streamer.preset": "off" });
   await card.getByRole("button", { name: "When did I get it?" }).click();
-  const since = card.locator(".fact", { hasText: "Owned since" }); await since.getByText(/ago\. Last equipped 3 days ago/).waitFor(); check("owned since, as a fact like the others", await since.locator(".v").last().evaluate((e) => getComputedStyle(e).fontWeight === "600" && /^Owned since [^()]+$/.test(e.textContent)));
+  const since = card.locator(".fact", { hasText: "Owned since" }); await since.getByText(/ago\. Last equipped 3d ago/).waitFor(); check("owned since, as a fact like the others", await since.locator(".v").last().evaluate((e) => getComputedStyle(e).fontWeight === "600" && /^Owned since [^()]+$/.test(e.textContent)));
 
   // history
   await card.getByRole("button", { name: "Recently viewed" }).click();

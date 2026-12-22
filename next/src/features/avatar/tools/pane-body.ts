@@ -28,7 +28,7 @@ export const pane: Pane = (ctx, d) => {
       else { const v = validateScales(draft.scales, cur.scales, d.rules); look.scales = v.scales as Scales; wrong.push(...v.errors); }
     }
     const colors = Object.entries(draft.colors) as [ColorKey, string][];
-    if (colors.length && !cur.colors) wrong.push("Your body colours could not be read.");
+    if (colors.length && !cur.colors) wrong.push("Your body colors could not be read.");
     else if (colors.length && cur.colors) {
       const next: Colors = { ...cur.colors };
       for (const [k, text] of colors) { const p = parseColor(text, palette()); if (p.ok) next[k] = p.hex; else wrong.push(`${COLOR_LABEL[k]}: ${p.error}`); }
@@ -70,7 +70,7 @@ export const pane: Pane = (ctx, d) => {
       segments<AvatarType>({ label: "Avatar type", value: draft.type ?? l.type ?? "R15", choices: [{ value: "R6", label: "R6" }, { value: "R15", label: "R15" }], onChange: (t) => { draft.type = t === l.type ? null : t; show(); } }).el,
       h("p", { class: "small muted" }, "R6 has six body parts, R15 has 15. Some items fit only one of them."),
       h("h3", null, "Body scales"), ...(scales ? [...EDITABLE_SCALES.map((k) => scaleRow(k, scales[k])), h("p", { class: "small muted" }, `Depth ${two(scales.depth)} follows from the others.`)] : [h("p", null, "Your body scales could not be read.")]),
-      h("h3", null, "Body colours"), ...(colors ? [all.el, ...rows.map((r) => r.el)] : [h("p", null, "Your body colours could not be read.")]));
+      h("h3", null, "Body colors"), ...(colors ? [all.el, ...rows.map((r) => r.el)] : [h("p", null, "Your body colors could not be read.")]));
     show();
   }
   async function apply(): Promise<void> {

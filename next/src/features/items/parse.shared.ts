@@ -122,14 +122,6 @@ export function rapAfter(rap: number, price: number): number | null {
 }
 
 // ── time ──
-const UNITS: readonly [number, string][] = [[31_536_000, "year"], [2_592_000, "month"], [86_400, "day"], [3_600, "hour"], [60, "minute"]];
-export function agoText(iso: string, now = Date.now()): string {
-  const t = Date.parse(iso);
-  if (!Number.isFinite(t)) return "unknown";
-  const s = Math.max(0, Math.floor((now - t) / 1000));
-  for (const [sec, name] of UNITS) if (s >= sec) { const n = Math.floor(s / sec); return `${n} ${name}${n === 1 ? "" : "s"} ago`; }
-  return "just now";
-}
 /** "3d 4h", "5h 12m", "9m", "under a minute". */
 export function remainingText(ms: number): string {
   const m = Math.floor(Math.max(0, ms) / 60_000), d = Math.floor(m / 1440), hr = Math.floor((m % 1440) / 60);
@@ -140,7 +132,6 @@ export function saleTimer(d: Pick<ItemDetails, "offSaleDeadline">, now = Date.no
   const at = d.offSaleDeadline, t = typeof at === "string" ? Date.parse(at) : NaN;
   return Number.isFinite(t) && t > now ? { at: at!, ms: t - now, text: remainingText(t - now) } : null;
 }
-export const fullDate = (iso: string): string => new Date(iso).toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" });
 
 // ── owned since, last equipped ──
 export type InvItem = { itemId: number; acquisitionTime?: string; lastEquipTime?: string };

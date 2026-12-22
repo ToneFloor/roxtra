@@ -1,8 +1,9 @@
 // "Friends for 1y 1m" beside the friend counts, with the exact date on hover.
 import { h, type Feature, type Start } from "../../core";
+import { date } from "../../core/format";
 import { viewer } from "../../core/net";
 import { span } from "./parse.shared";
-import { COUNTS, dateText, insights, pill } from "./page.shared";
+import { COUNTS, insights, pill } from "./page.shared";
 
 export const feature: Feature = { on: { all: ["profileExtras.enabled", "profileExtras.friends"] }, pages: ["profile"], when: { near: COUNTS } };
 
@@ -12,5 +13,5 @@ export const start: Start = async (ctx) => {
   const { friendsSince: at } = await insights(ctx, uid, "tc_info_boost");
   if (!at) return;
   const long = span(at, Date.now());
-  await pill(ctx, h("span", { "data-rx": "friends", title: `Friends since ${dateText(at)}` }, h("span", { class: "padding-y-xsmall text-no-wrap text-truncate-end" }, long && long !== "today" ? `Friends for ${long}` : "Friends since today")), 1);
+  await pill(ctx, h("span", { "data-rx": "friends", title: `Friends since ${date(at)}` }, h("span", { class: "padding-y-xsmall text-no-wrap text-truncate-end" }, long && long !== "today" ? `Friends for ${long}` : "Friends since today")), 1);
 };

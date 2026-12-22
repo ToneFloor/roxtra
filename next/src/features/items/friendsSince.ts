@@ -2,12 +2,12 @@
 // "When did they get it?" under the friends who own an item. Asked only after a press: ten friends at most, one after the other, the newest 500 items of
 // this type each. RoValra uses an API key it makes on your account for this; Roxtra reads the ordinary inventory list.
 import { h } from "../../core";
-import { date } from "../../core/format";
+import { date, dateTime } from "../../core/format";
 import { button, mask } from "../../ui";
 import { collapse, swap } from "../../ui/flow.shared";
 import { statusOf, type Ask } from "./ask";
 import type { FriendOwners } from "./friends";
-import { fullDate, posId, type ItemDetails, type ItemRef } from "./parse.shared";
+import { posId, type ItemDetails, type ItemRef } from "./parse.shared";
 
 const MOST = 10, PAGES = 5;
 export const SINCE_CSS = `.since{margin:4px 0 0;padding:0;list-style:none}.since>li>div{display:flex;justify-content:space-between;gap:8px;padding:2px 0}.since b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.since span{flex:none}.ask{margin-top:4px}`;
@@ -45,7 +45,7 @@ export function since(ask: Ask, signal: AbortSignal, owners: FriendOwners["owner
     for (; at < some.length; at++) {
       const o = some[at]!;
       let when: string, title = "";
-      try { const t = await gotAt(ask, o.id, item); when = t ? date(t) : "date not found"; title = t ? fullDate(t) : "Not among their newest 500 items of this kind"; }
+      try { const t = await gotAt(ask, o.id, item); when = t ? date(t) : "date not found"; title = t ? dateTime(t) : "Not among their newest 500 items of this kind"; }
       catch (e) {
         if (signal.aborted) return;
         if (statusOf(e) === 429) { say.textContent = "Roblox asked us to slow down. Go on in a minute."; return b.set({ busy: false, label: "Go on" }); }

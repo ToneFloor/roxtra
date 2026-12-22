@@ -45,7 +45,7 @@ export function advanced(ctx: Ctx, say: Report): HTMLElement {
   }
 
   // ── wear by id ──
-  const ids = textField({ label: "Wear by id", placeholder: "Item ids or links", rows: 2 });
+  const ids = textField({ label: "Wear by ID", placeholder: "Item IDs or links", rows: 2 });
   const go = button({ label: "Wear on top", size: "s", onPress: () => { void (async () => {
     go.set({ busy: true });
     try {

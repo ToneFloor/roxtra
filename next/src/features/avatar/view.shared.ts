@@ -68,7 +68,7 @@ export function itemTile(life: Life, a: WAsset): HTMLElement {
   return h("a", { class: "tile", href: catalogUrl(a.id), target: "_blank", rel: "noopener", title: a.name, "data-id": a.id },
     picture(life, "assets", a.id), h("span", { class: "name" }, a.name), h("span", { class: "small muted" }, a.assetType.name));
 }
-export const colorDots = (c: Colors): HTMLElement => h("span", { class: "dots", role: "img", "aria-label": "Body colours" }, colorList(c).map((x) => h("i", { title: `${x.label} ${x.hex}`, style: { background: x.hex } })));
+export const colorDots = (c: Colors): HTMLElement => h("span", { class: "dots", role: "img", "aria-label": "Body colors" }, colorList(c).map((x) => h("i", { title: `${x.label} ${x.hex}`, style: { background: x.hex } })));
 /** The items in groups. `price()` fills the prices in when they are known. */
 export function itemGroups(life: Life, assets: readonly WAsset[]): { el: HTMLElement; price(d: ReadonlyMap<number, PriceInfo>): void } {
   const el = h("div", null, groupAssets(assets).map((g) => h("section", { class: "group" }, h("h3", null, `${g.title} (${g.items.length})`), h("div", { class: "grid" }, g.items.map((a) => itemTile(life, a))))));
@@ -82,7 +82,7 @@ export function itemGroups(life: Life, assets: readonly WAsset[]): { el: HTMLEle
 /** What it costs, or why we can't say. `own`: the viewer's own look, so streamer mode hides the sum. */
 export function costBox(life: Life, assets: readonly WAsset[], o: { prices: boolean; own?: boolean; onPrices?(d: ReadonlyMap<number, PriceInfo>): void }): HTMLElement {
   const box = h("div", { class: "cost", role: "status" });
-  if (!o.prices) { box.append(h("p", { class: "small muted" }, "Prices are off. Turn on \"Prices on worn items and outfits\" in the ROXTRA settings to see what this costs.")); return box; }
+  if (!o.prices) { box.append(h("p", { class: "small muted" }, "Prices are off. Turn on \"Item prices\" in the ROXTRA settings to see what this costs.")); return box; }
   const ask = () => {
     box.replaceChildren(skeleton("text", { count: 2, width: 200 }));
     pricesOf(life, assets.filter((a) => !isBodyPart(a)).map((a) => a.id)).then((d) => {

@@ -18,7 +18,7 @@ export interface GateIO {
 }
 
 const NOTHING = "Nothing was bought.";
-const WHY: Record<NoOffer["reason"], string> = { limited: `It is a Limited. ${NOTHING}`, offsale: `It is off sale. ${NOTHING}`, experiences: `It is only sold inside experiences. ${NOTHING}`, unknown: `Roblox did not return its price. ${NOTHING}` };
+const WHY: Record<NoOffer["reason"], string> = { limited: `It is a Limited. ${NOTHING}`, offsale: `It is off sale. ${NOTHING}`, experiences: `It is only sold inside games. ${NOTHING}`, unknown: `Roblox did not return its price. ${NOTHING}` };
 const SWITCHED = `Your Roblox account changed. ${NOTHING}`;
 const STOPPED = `Stopped. ${NOTHING}`;
 const PAID = "You paid for this a moment ago. Nothing was bought now.", BUSY = `Another tab is buying right now. ${NOTHING}`;
@@ -52,7 +52,7 @@ export function createGate(io: GateIO): Gate {
     const viewer = await io.viewer().catch(() => null);
     const no = (reason: Exclude<Checked, { ok: true }>["reason"], message: string, name: string | null = null, payment?: Payment): Checked => ({ ok: false, reason, name, message, ...(payment && viewer ? { payment, viewer } : {}) });
     const unread = (what: string, name: string | null = null) => no("unreadable", `Could not read ${what}. ${NOTHING}`, name);
-    if (!viewer) return no("loggedOut", `Could not read who is signed in. ${NOTHING}`);
+    if (!viewer) return no("loggedOut", `Could not read who is logged in. ${NOTHING}`);
     if (o.viewer !== undefined && o.viewer !== viewer) return no("account", SWITCHED);
     const [details, has, cash] = await Promise.all([ask(detailsUrl(ref.kind, ref.id)), ask(ownedUrl(viewer, ref.kind, ref.id)), ask(balanceUrl(viewer))]);
     if (!details) return unread("this item");
@@ -94,7 +94,7 @@ export function createGate(io: GateIO): Gate {
   const pay: Gate["pay"] = async (order: Order, o = {}): Promise<PayResult> => {
     const refuse = (code: string, message: string): Outcome => ({ kind: "refused", code, message }), gone = () => !!(o.signal?.aborted || io.signal?.aborted);
     if (!posInt(order.viewer) || !order.target || whole(order.price) === null || !posInt(order.since) || order.since > Date.now()) return refuse("Unreadable", `Something about this payment can't be read. ${NOTHING}`);
-    try { order.request(crypto.randomUUID()); } catch { return refuse("Ids", `Roblox's answer had ids we can't use. ${NOTHING}`); }
+    try { order.request(crypto.randomUUID()); } catch { return refuse("Ids", `Roblox's answer had IDs we can't use. ${NOTHING}`); }
     const now = await io.viewer().catch(() => null);
     if (gone()) return refuse("Stopped", STOPPED); // a read that was cut off says nothing
     if (now !== order.viewer) return refuse("Account", SWITCHED);

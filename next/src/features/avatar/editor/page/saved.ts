@@ -13,7 +13,7 @@ export type SaveResult =
   | { state: "clash"; what: string[]; now: Doc; want: Doc }
   /** `now`: the last thing Roblox said this account has on. null: it said nothing we can use. */
   | { state: "refused" | "unknown"; why: string; now: Doc | null };
-export const PART_NAME = { UpdateAssets: "the items", UpdateBodyColors: "the colours", UpdateAvatarType: "R6 or R15", UpdateScales: "the body size", UpdateBackground: "the background" } as const;
+export const PART_NAME = { UpdateAssets: "the items", UpdateBodyColors: "the colors", UpdateAvatarType: "R6 or R15", UpdateScales: "the body size", UpdateBackground: "the background" } as const;
 const NO_BACKGROUND = "Roblox did not say which background you have now, so nothing was sent. Try again, or undo your change of the background.";
 
 /** `base`: what Roblox had when `mine` was made of it. `tried`: an earlier Save that got no answer. */

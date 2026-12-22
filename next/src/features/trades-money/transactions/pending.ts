@@ -1,6 +1,7 @@
 // When pending Robux clear. The hold is learnt from the user's own history: the youngest released sale caps it, the oldest pending
 // sale floors it. Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant.
 // No DOM and no requests here: pages, clock and waits are passed in.
+import { date, dateTime } from "../../../core/format";
 import { robux } from "../money/format";
 import { firstTransaction, type RawTx } from "./parse";
 
@@ -134,8 +135,8 @@ export function estimate(histories: readonly History[], now: number, pendingTota
 export type TimeFmt = (ms: number, dateOnly: boolean) => string;
 const clock: TimeFmt = (ms, dateOnly) => {
   const d = new Date(ms);
-  return dateOnly ? d.toLocaleDateString()
-    : d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : d.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+  return dateOnly ? date(ms)
+    : d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : dateTime(ms);
 };
 const days = (ms: number) => String(Math.round((ms / DAY) * 10) / 10);
 

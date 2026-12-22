@@ -79,7 +79,7 @@ test("an emote by link goes into the slot that was picked when it was sent", asy
     return { json: { avatarInventoryItems: [], data: [] } };
   });
   const box = m.emotes.screen(editor(), ctx()); await later(20); const slot = (n) => box.querySelectorAll("button").find((b) => b.getAttribute("aria-label").startsWith(`Slot ${n}:`)).heard.click({ isTrusted: true });
-  slot(1); ui.fields["Emote by link or id"].onSubmit("777"); await later(20); slot(2); look1(); await later(60);
+  slot(1); ui.fields["Emote by link or ID"].onSubmit("777"); await later(20); slot(2); look1(); await later(60);
   assert.equal(sent.length, 1); const at = JSON.stringify(sent[0]); assert.match(at, /777/); const put = sent[0].avatarDefinition.updateAvatarConfig.emoteModels ?? Object.values(sent[0].avatarDefinition.updateAvatarConfig)[0];
   assert.deepEqual(put.filter((x) => (x.assetId ?? x.id) === 777).map((x) => x.position), [1], at); assert.ok(at.includes("102"), "slot 2 keeps its emote");
 });

@@ -28,14 +28,14 @@ async function model(life: Life, id: number): Promise<string | null> {
   return null;
 }
 export async function sourceOf(life: Life, item: ItemRef, k: Kind, mode: Mode, viewer: number | null): Promise<{ src: ViewerSource; note: string }> {
-  const me = async (): Promise<V2Avatar> => { if (!viewer) throw Object.assign(new Error("signed out"), { status: 401 }); return lookToV2(await wornLook(life, viewer)); };
+  const me = async (): Promise<V2Avatar> => { if (!viewer) throw Object.assign(new Error("logged out"), { status: 401 }); return lookToV2(await wornLook(life, viewer)); };
   if (k.is === "bundle") {
     const outfit = await asker(life)(`https://catalog.roblox.com/v1/bundles/${item.id}/details`, { parse: outfitIn, maxAge: 300_000 }), own = outfit ? lookToV2((await outfitLook(life, outfit)).look) : null;
     const parts = (own?.assets ?? []).filter((a) => previewable(a.assetType?.id));
     if (!own || !parts.length) throw new Cannot(NONE);
     if (mode === "item") return { src: renderBody(own), note: "" };
     const on = parts.reduce<V2Avatar>((av, a) => buildItemAvatar(av, { id: a.id, assetTypeId: a.assetType!.id }) ?? av, await me());
-    return { src: renderBody(on), note: "The bundle on your avatar. Your body colours stay." };
+    return { src: renderBody(on), note: "The bundle on your avatar. Your body colors stay." };
   }
   if (k.is !== "asset") throw new Cannot(NONE);
   if (mode === "me") {

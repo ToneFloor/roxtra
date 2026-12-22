@@ -17,6 +17,6 @@ export async function copy(ctx: Ctx, c: Copy, say: (text: string, bad?: boolean)
   const what = "universeOf" in c ? "Universe ID" : c.what;
   const text = "universeOf" in c ? await read(ctx, `https://apis.roblox.com/universes/v1/places/${c.universeOf}/universe`, { maxAge: 600_000, parse: (v) => id(obj(v)?.["universeId"]) }).then((n) => n && String(n), () => null) : c.text;
   if (text && text.length > 300) return;
-  if (!text) return say("Couldn't find the universe ID of this experience.", true);
+  if (!text) return say("Couldn't find the universe ID of this game.", true);
   if (await toClipboard(text)) say(`${what} copied: ${text.length > 60 ? `${text.slice(0, 57)}…` : text}`); else say("Couldn't copy. Click the page and try again.", true);
 }

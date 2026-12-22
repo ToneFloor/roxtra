@@ -158,13 +158,5 @@ test("0.8.0's checks", () => {
   assert.equal(m.gamePathPlaceId("/de/games/12/x"), 12);
   assert.equal(m.gamePathPlaceId("/games/"), null); assert.equal(m.gamePathPlaceId("/games/abc"), null); assert.equal(m.gamePathPlaceId("/game-pass/12"), null);
 
-  // ── dates ──
-  const N = Date.parse("2026-12-15T00:00:00Z");
-  assert.equal(m.ago("2026-12-15T00:00:00Z", N), "today");
-  assert.equal(m.ago("2026-12-14T00:00:00Z", N), "1 day ago");
-  assert.equal(m.ago("2026-11-25T00:00:00Z", N), "20 days ago");
-  assert.equal(m.ago("2026-06-15T00:00:00Z", N), "6 months ago");
-  assert.equal(m.ago("2013-10-31T17:46:29Z", N), "13 years ago");
-  assert.equal(m.ago("2030-01-01T00:00:00Z", N), "");   // future dates are not "ago"
   assert.equal(m.R(1234.6), "R$ 1,235");
 });

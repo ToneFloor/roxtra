@@ -150,10 +150,6 @@ export function auditFor(d: Decision, mode: AuditEntry["mode"], outcome: AuditOu
   return { at, tradeId: d.tradeId, userId: d.userId, userName: d.userName, mode, outcome, reasons: d.reasons, direction: d.direction ?? "inbound", giveValue: d.giveValue ?? null, receiveValue: d.receiveValue ?? null, delta: d.delta ?? null, percent: d.percent ?? null, ...(error ? { error } : {}) };
 }
 export const skippedAudit = (d: Decision, at?: string): AuditEntry => auditFor({ ...d, reasons: d.notes.filter((n) => /projected/i.test(n)) }, "dry-run", "skipped-projected", at);
-export function timeAgo(then: number, now = Date.now()): string {
-  const m = Math.floor((now - then) / 60_000);
-  return !(m >= 1) ? "just now" : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.floor(m / 60)}h ago` : `${Math.floor(m / 1440)}d ago`;
-}
 /** Oldest first; the same list when nothing changed. */
 export const markEvaluated = (ids: number[], id: number, cap = EVALUATED_CAP): number[] => (ids.includes(id) ? ids : [...ids, id].slice(-cap));
 

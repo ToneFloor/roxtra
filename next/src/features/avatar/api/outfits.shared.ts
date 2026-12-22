@@ -6,7 +6,7 @@ import { checkOutfitName, createOutfitStep, getOutfit, overwriteOutfitStep, prev
 import type { Life } from "../net";
 
 export type Saved = { ok: boolean; /** "": the user said no. */ text: string };
-const LOGIN = "Sign in to Roblox first.";
+const LOGIN = "Log in to Roblox first.";
 export { checkOutfitName };
 
 /** What you wear now as a new outfit called `name`. From the press on Save. `agreed`: only if you still wear this. */

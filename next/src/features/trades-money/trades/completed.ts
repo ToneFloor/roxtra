@@ -77,7 +77,7 @@ export function paint(box: HTMLElement, rows: Trade[], view: View, filter: (q: s
   const recent = () => { const r = recentItems(loaded.map((x) => ({ detail: x.shown!, created: x.created })), myId()); return [items("You gave", r.gave), items("You received", r.got)]; };
   box.replaceChildren(
     mask(h("div", { "data-total": t.total }, h("h2", { class: `num ${t.total > 0 ? "win" : t.total < 0 ? "loss" : ""}` }, signed(t.total, null)),
-      h("p", { class: "small" }, `${t.wins} in your favour, ${t.losses} against you, ${t.fair} fair${t.unknown ? `, ${t.unknown} without a price` : ""} (${t.count} loaded)`), line(rows, view),
+      h("p", { class: "small" }, `Win ${t.wins} · Fair ${t.fair} · Loss ${t.losses}${t.unknown ? ` · Can't tell ${t.unknown}` : ""} (${t.count} loaded)`), line(rows, view),
       h("p", { class: "small muted" }, `At today's ${value ? "Rolimons Value, or RAP where there is none" : "RAP"}, not the prices of that day.`)), "robux"),
     view.get("trades.completedDate") ? h("div", { style: "display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px" }, missing || busy ? button({ label: `Find completed dates (${missing})`, size: "s", busy, onPress: () => void findAll(view, rows) }).el : null, h("span", { class: "small muted", role: "status" }, says)) : "",
     view.get("trades.recentItems") && loaded.length ? disclosure({ label: "Recent trade items", open: recentOpen, onToggle: (o) => { recentOpen = o; }, body: recent }).el : "");

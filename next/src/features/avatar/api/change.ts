@@ -40,10 +40,10 @@ type Failure = { state: "refused" | "unknown"; why: string };
 /** Why a write did not go through, in words. */
 export function failure(r: Exclude<Sent<unknown>, { state: "done" }>): Failure {
   if (r.state === "unknown") return { state: "unknown", why: NO_ANSWER };
-  const why = { cancelled: "Stopped before anything was sent.", account: SWITCHED, unchecked: "Roblox could not say who is signed in, so nothing was changed. Try again.",
+  const why = { cancelled: "Stopped before anything was sent.", account: SWITCHED, unchecked: "Roblox could not say who is logged in, so nothing was changed. Try again.",
     rate: r.retryAfter ? `Roblox wants us to wait ${Math.ceil(r.retryAfter)} seconds.` : "Roblox wants us to wait a moment. Try again in a minute.",
     challenge: "Roblox wants a security check first. Change something in Roblox's own editor, then try again.", answer: "" }[r.why];
-  return { state: "refused", why: why || (r.status === 401 ? "Roblox says you are not signed in. Reload the page." : errorText(r.body, "Roblox refused the change.")) };
+  return { state: "refused", why: why || (r.status === 401 ? "Roblox says you are not logged in. Reload the page." : errorText(r.body, "Roblox refused the change.")) };
 }
 /** A 200 can still be a no. null: it worked. */
 export function refusal(step: Step, answer: unknown, nameOf: (id: number) => string): string | null {
@@ -86,7 +86,7 @@ function untaken({ cur, diff: d }: Preview, now: Look): string[] {
     ...d.metaChanged.filter(stuck).map((a) => `${a.name} is not adjusted`),
     ...(d.type && now.type === d.type.from ? [`the avatar is still ${d.type.from}`] : []),
     ...(d.scales.some((s) => now.scales && Math.abs(now.scales[s.key] - s.from) < 0.005) ? ["the body scales are not all set"] : []),
-    ...(d.colors.some((c) => now.colors?.[c.key] === c.from) ? ["the body colours are not all set"] : []),
+    ...(d.colors.some((c) => now.colors?.[c.key] === c.from) ? ["the body colors are not all set"] : []),
   ];
 }
 
