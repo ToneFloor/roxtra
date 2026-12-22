@@ -521,3 +521,36 @@ Assertions that changed, with the reason:
 - No live Roblox page, and no real purchase, unblock or avatar change. Guess: Roblox's markup is still the one captured on 2026-12-16.
 - Rolimon's line has no browser check of mine: the worker asks for it, and the mocks answer pages only.
 - Nobody else reviewed this code.
+
+### The 15 RoValra features (PR #34)
+
+**Built: all 15.** Reference: `docs/rovalra-wave2-{prof,avcr,trade}.md` on `claude/rovalra-wave2`. Only tried on stand-in pages.
+
+| Setting | Where | Files |
+|---|---|---|
+| `profile.avatar3d`, `profile.avatarDownload`, `profile.passes`, `profile.hiddenGames` | "Explore", one pill with a menu beside the friend counts. One of the four on: the pill is that one | `explore/` |
+| `profile.sendTrade` | the pill "Trade", a link | `trade.feature.ts` |
+| `profile.status`, `profile.statusEdit` | a bubble right under the bio | `status/`, `statusText.ts` |
+| `profile.statusHome` | a line in the hover card (home-friends' `peek/card.ts`); a bubble of its own only while `peek.enabled` is off | `status/statusHome.feature.ts` |
+| `profile.groupFilters` | "Sort" on the heading's own line | `groupSort.feature.ts` |
+| `profile.friendedFrom` | a line on friend cards, a section in About | `origin.feature.ts`, `about.feature.ts` |
+| `profile.ageChecked` | the "Verified age" row of About | `about.feature.ts` |
+| `profile.playtime` | end of your own profile, order 8 | `playtime.feature.ts`, `playtimeCard.ts` |
+| `profile.avatarCard`, `profile.usernameColor` | header | `avatarCard.feature.ts`, `nameColor.feature.ts` |
+| `inventory.bulkBadges` | title row of your own Badges page | `badges/` |
+
+**Shared places.** Pills beside the friend counts: `headerPill(ctx, el, order)` in `public.ts`; 1 friends since, 2 Trade, 3 Send Robux (trades-money), 4 Explore, whoever loads first. Under the bio: status, then social links. Inventory title row: trades-money's `titleButton`. Friend cards: home-friends' `putLast`, after the user's own categories.
+
+**Different from the reference, on purpose**
+- Status: only the first `s:` line changes, in its place, byte for byte. The reference moved it to the end, cut spaces and removed every line that starts with `s:`. The text is read from the signed-in account's own address, shown whole, and read again after the yes; a change in between stops the write.
+- Status: no question to the text filter of game updates. It sent the whole About text to an address made for something else. Roblox filters the text itself; the bubble shows what Roblox kept.
+- Hidden experiences: when Roblox did not send all public ones, ROXTRA says it can't compare. The reference then called public ones hidden.
+- Badges: the question names each one; the run ends at the first answer that does not come and reads the list again. No saved record of a run: removing a badge that is gone already does nothing.
+- "No age check found" is never said: the item can be removed, and it would stand beside "ID verified". A friend's age band replaces "Age checked".
+- Pictures: the largest size, no size list.
+
+**Private parts:** `friends`: status messages and "Friended from"; `roxtra`: your playtime.
+
+**Only real Roblox can tell:** the class of the header avatar (the outline), whether a Communities row holds all tiles at once (the grid shows those that are there), the two age check items, the answers of `can-trade-with`, `places/inventory` and `game-passes`, whether Roblox lets you buy a pass from its page, and the limit and filter answers of the About text.
+
+**Tests:** `node --test next/test/profile/{status,badges,plus}.test.mjs`; in a browser `next/test/profile/{plus,own,badges}.browser.mjs`, with the neighbours at their defaults (`SHOTS=folder` takes pictures).

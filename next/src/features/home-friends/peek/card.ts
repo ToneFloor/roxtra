@@ -8,7 +8,7 @@ import { button, enter, exit, mask, mount } from "../../../ui";
 import { skeleton, swap } from "../../../ui/flow.shared";
 import { colorList, isShowcaseAsset, outfitsPanel, wornLook } from "../../avatar/public";
 import { groupIcon, loadGroup } from "../../communities/public";
-import { bannedPicture } from "../../profile/public";
+import { bannedPicture, readStatus } from "../../profile/public";
 import { presences } from "../data/api.shared";
 import { EMPTY_CATS } from "../data/cats";
 import { factsOf, loadCache, lookUp } from "../data/facts.shared";
@@ -81,9 +81,10 @@ export function makeCard(ctx: Ctx, NATIVE: string, ours: (el: Element) => boolea
     const banned = lookUp(life, [user], { account: ctx.get("friends.revealBanned") || ctx.get("tags.banned") ? "one" : null }, () => {}).then(loadCache).then((c) => factsOf(c, user));
     // the name is a nicety: a slow answer never holds the card up for long
     const slow = new Promise<null>((r) => setTimeout(r, 4000, null));
-    const [who, look, facts, cats, doing] = await Promise.all([
+    const [who, look, facts, cats, doing, says] = await Promise.all([
       Promise.race([person(life, user).catch(none), slow]), wornLook(life, user).catch(none), Promise.race([banned.catch(none), slow]),
       me ? readCats(me).catch(() => EMPTY_CATS) : EMPTY_CATS, Promise.race([presences(life, [user]).then((m) => m.get(user), none), slow]),
+      ctx.page.name === "home" && ctx.get("profile.status") && ctx.get("profile.statusHome") ? Promise.race([readStatus(life, user).catch(none), slow]) : null,
     ]);
     if (!who && !look) throw new Error("nothing known");
     const url = `https://www.roblox.com/users/${user}/profile`, line = statusLine(doing ?? undefined, Date.now());
@@ -94,6 +95,7 @@ export function makeCard(ctx: Ctx, NATIVE: string, ours: (el: Element) => boolea
       h("div", { class: "top" }, picture(life, facts?.banned ? bannedPicture(ctx, user).then((p) => p ?? normal()) : normal(), "friends"),
         mask(h("div", { class: "who" }, tip(h("div", { class: "name" }, who?.displayName ?? `User ${user}`), "friends", who?.displayName ?? ""), who && h("div", { class: "at muted" }, `@${who.name}`),
           line.text && tip(h("div", { class: "st muted", style: `--dot:var(${DOT[line.kind]})` }, line.text), "friends", line.text)), "friends")),
+      says && mask(h("p", { class: "say" }, says), "friends"),
       tags.length > 0 && h("div", { class: "tags" }, tags.map((t) => { const chip = h("span", { class: "tag" }, h("i", { style: `--c:${t.color}` }), t.label); if (t.kind === "custom") return mask(tip(chip, "friends", t.tooltip), "friends"); chip.title = t.tooltip; return chip; })),
       !look ? words("Could not load what they wear.") : !items.length ? words("Only the default look: no accessories or clothing.") : h("div", { class: "items" }, items.slice(0, SHOWN).map((a) => {
         const tile = h("a", { href: `https://www.roblox.com/catalog/${a.id}`, title: a.name, "aria-label": a.name });
