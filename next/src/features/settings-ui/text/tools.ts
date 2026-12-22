@@ -5,7 +5,7 @@ export default {
   // Search
   "search.enabled": { title: "Power Search", short: "Find games, players, items and communities in one search window." },
   "search.shortcut": { title: "Keyboard shortcut", short: "Choose the keys that open Power Search anywhere on Roblox." },
-  "search.button": { title: "Search button", short: "Add a magnifying glass beside the account icons to open Power Search." },
+  "search.button": { title: "Search button", short: "Add a magnifying glass beside Roblox’s search box. Without it, press Ctrl+K or choose “Open in Power Search” under Roblox’s suggestions." },
   "search.users": { title: "Players", short: "Include players in results. Start with @ to search only for people." },
   "search.games": { title: "Games", short: "Add game results. Start with # to search only for games." },
   "search.items": { title: "Marketplace items", short: "Find items and bundles with creator names and prices. Start with $ to limit results to items." },

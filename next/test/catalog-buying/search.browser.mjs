@@ -9,7 +9,8 @@ await run("search", {}, async (b, check) => {
   const slow = {}, omni = [], all = { ...answers(world()), "https://apis.roblox.com/search-api/omni-search*": async (q) => { const u = new URL(q.url()).searchParams, t = u.get("searchQuery"); omni.push(t); await still(slow[t] ?? 0); return { json: u.get("verticalType") === "game" ? game(t === "adopt me" ? "Final" : "Stale") : { searchResults: [] } }; } };
   const p = await b.page("/charts", doc("Charts", "<main style='height:1500px;padding:60px'><input id=box></main>"), all), asked = []; p.on("request", (r) => asked.push(r.url()));
   const input = p.locator(".rx-ps-in"), rows = p.locator("#rx-ps-list .rx-ps-row"), titles = () => p.locator("#rx-ps-list .rx-ps-t").allInnerTexts();
-  await p.locator("#rx-ps-btn").waitFor(); check("nothing asked before it opens", !asked.some((u) => /omni|window/.test(u)), asked);
+  await still(800); check("no second magnifier beside Roblox's own", await p.locator("#rx-ps-btn").count() === 0);
+  await b.set({ "search.button": true }); await p.locator("#rx-ps-btn").waitFor(); check("whoever switches the button on has it", true); check("nothing asked before it opens", !asked.some((u) => /omni|window/.test(u)), asked);
   await p.locator("#box").focus(); await p.keyboard.type("k"); check("a plain key never opens it", await input.count() === 0);
   await p.keyboard.press("Control+k"); await input.waitFor(); check("the shortcut, also from a box", await p.evaluate(() => { let a = document.activeElement; while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement; return a?.className; }) === "rx-ps-in");
   await p.getByText("saved 0", { exact: true }).waitFor(); check("your searches, not another account's", !(await titles()).includes("their secret"));

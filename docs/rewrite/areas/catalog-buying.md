@@ -59,7 +59,7 @@ A simpler build I considered: drop our own Buy button and only decorate Roblox's
 |---|---|---|
 | The window | `search.enabled` | on |
 | Shortcut: `ctrl+k`, `alt+k`, `ctrl+/`, `off` | `search.shortcut` | `ctrl+k` |
-| Top-bar button | `search.button` | on |
+| Top-bar button | `search.button` | off (owner, 2026-12-22: it stood right beside Roblox's own magnifier) |
 | Users `@`, experiences `#`, items `$`, communities `&` | `search.users`, `.games`, `.items`, `.groups` | on |
 | My experiences `~`, Creator Docs `/`, DevForum `?` (asked only with the prefix) | `search.mygames`, `.docs`, `.devforum` | on |
 | Pages `>`, bookmarks, recently viewed | `search.local` | on |
