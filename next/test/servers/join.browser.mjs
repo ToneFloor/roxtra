@@ -22,7 +22,7 @@ try {
   });
 
   // tiles
-  const c = await b.page("/charts?device=computer&country=us", page(`<div class="games-page-container"><div class="games-list-header"><h1>Charts</h1></div><div class="filters-container"></div><ul>${tile("one", "/games/11/x")}${tile("two", "/games/refer?universeId=900")}</ul></div>`), r.routes);
+  const c = await b.page("/charts?device=computer&country=us", page(`<div class="games-page-container"><div class="games-list-header"><h1>Charts</h1></div><div class="filters-container"><div class="filter-items-container" style="display:flex;gap:4px"><button style="height:32px">Computer</button></div></div><ul>${tile("one", "/games/11/x")}${tile("two", "/games/refer?universeId=900")}</ul></div>`), r.routes);
   await c.waitForSelector("#rx-roul-banner button"); await c.waitForTimeout(300);
   check("no Play and no request before a tile is pointed at", await c.locator(".rx-qp").count() === 0 && r.calls.length === 0 && sorts.length === 0, r.calls);
   await c.hover("#one"); await c.waitForSelector("#one .rx-qp"); await c.waitForTimeout(300);
@@ -34,7 +34,15 @@ try {
   await c.hover("#two"); await c.waitForTimeout(500); await c.click("#two .rx-qp"); await c.waitForTimeout(700);
   check("a tile without a place id: looked up on hover", last() === "public 9000" && await c.locator(".rx-qp").count() === 1, launched.map(target));
 
-  // roulette
+  // roulette: one button in a row that is there anyway
+  const seat = () => c.evaluate(() => { const e = document.getElementById("rx-roul-banner"), p = e?.parentElement, r = e?.getBoundingClientRect(); return !r?.width ? "not shown" : p.matches("[data-rx-tools]") ? "our row" : p.matches(".filter-items-container") ? "Roblox's row" : p.matches(".games-page-container") ? "its own row" : "elsewhere"; });
+  const sits = async (what, where) => { for (let i = 0; i < 60 && await seat() !== where; i++) await c.waitForTimeout(50); await c.waitForTimeout(600); check(what, await seat() === where, await seat()); };
+  const mid = async (at) => { const r = await at.boundingBox(); return r.y + r.height / 2; }, OFF = { "discover.chartTools": false, "discover.playlists": false, "discover.hide": false }, ON = Object.fromEntries(Object.keys(OFF).map((k) => [k, true]));
+  await sits("beside Sort and Filter", "our row");
+  check("on one line with Sort", Math.abs(await mid(c.getByRole("button", { name: /^Sort/ })) - await mid(c.locator("#rx-roul-banner button"))) < 1);
+  await b.set(OFF); await sits("our row off: among Roblox's filters", "Roblox's row");
+  await b.set({ "discover.simple": true }); await sits("those hidden too: still there", "its own row");
+  await b.set({ ...ON, "discover.simple": false }); await sits("back in our row", "our row");
   let go; slow = new Promise((ok) => { go = ok; });
   await c.locator("#rx-roul-banner button").click(); await c.waitForSelector("#rx-roul-spin:not(:disabled)");
   check("Spin works while more charts are on their way", sorts.length === 2 && /device=computer/.test(sorts[0]) && await c.locator("#rx-roul-go").isDisabled(), sorts);

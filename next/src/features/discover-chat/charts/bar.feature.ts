@@ -41,5 +41,6 @@ export const start: Start = async (ctx) => {
   };
   ctx.undo(onView(draw)); draw(); // the view outlives a restart of this row
   which(); ctx.watch(["discover.chartTools", "discover.playlists", "discover.hide"], which);
-  root.box.append(h("div", { class: "bar", role: "toolbar", "aria-label": "ROXTRA tools for these experiences" }, sort.el, filter.el, note, h("i"), saved.el, hide.el));
+  // the slot: Discovery Roulette (servers/charts) puts its button inside [data-rx-tools]
+  root.box.append(h("div", { class: "bar", role: "toolbar", "aria-label": "ROXTRA tools for these experiences" }, sort.el, filter.el, h("slot"), note, h("i"), saved.el, hide.el));
 };
