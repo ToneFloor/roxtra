@@ -40,7 +40,7 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Friends since and mutual friends; friends who played a game
 - ✅ Friend activity notifications and quiet hours (both off by default)
 - ✅ New message notifications (off by default): a pop-up when a new message reaches your inbox; one unread-count check every 5 minutes, the inbox only when the count rises; never marks anything read (tested with a mocked Roblox; needs a signed-in check)
-- ✅ Organise friends: pins, Best friends, your own categories, titles and filters
+- ✅ Organise friends: pins, Best friends, your own categories, titles and one Filter menu
 
 ## Profiles
 - ✅ Tags on profiles: Roblox Staff, Video Star, Banned, plus your own coloured tags
@@ -116,7 +116,7 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Block list: hide experiences and Catalog items by keyword or by creator
 - ✅ Local playlists: save games into your own lists; the built-in Bookmarks playlist comes first and holds your old bookmarks
 - ✅ Hover buttons on game tiles (Home rows, Charts, Discover and its search, game pages (People Also Join, More from this creator), community pages, profiles, Favorites; Hide only on Home and Charts): Add to playlist, Hide from recommendations (folds the tile away, Undo), Random server, Play, game info, View Servers, and avatars of friends playing it with a player card; each button and the friends stack can be turned off. Replaces Quick play's button on those tiles. A stand-in test checks the signed-in Home tiles; logged-out Charts tiles were checked live
-- ✅ Discovery Roulette on Charts and Discover: pick a chart and how far down to look, spin, open a random experience (on by default; reads Roblox's chart list only when opened). Simple Charts (off by default) hides the title and filter pills
+- ✅ Discovery Roulette on Charts and Discover, a small button beside Sort and Filter: pick a chart and how far down to look, spin, open a random experience (on by default; reads Roblox's chart list only when opened). Simple Charts (off by default) hides the title and filter pills
 
 ## Avatar
 - ✅ Avatar Studio inside Roblox's avatar editor: a ROXTRA tab in the editor's own tab row opens the studio in the page, under the tabs (no floating button or window, nothing over the chat). It loads only when you point at that tab; the page itself gets a 5 KB script, no requests and no page-wide observer (tested on a stand-in editor page; needs a logged-in check of Roblox's real tab row)
@@ -201,7 +201,7 @@ The read-only dashboard loads data on demand. Cache times range from 1 to 10 min
 - ✅ Hidden games button on a community
 - ✅ Community creation date, visits and funds where permitted. Roblox supplies the role. Bulk leave starts off.
 - ✅ Member check that flags suspicious members
-- ✅ Community page layout (Edit layout, next to the community's ... menu): reorder and hide Announcements, Experiences, Top Community Posts, Events, Payouts and any section Roblox adds, plus the pills, description, owner cards and cover photo; drag, arrows (keyboard) and show/hide like the Home editor. One layout for every community or "Only for this community". Pure CSS on Roblox's own tags, applied before the page draws (2026-12-20, markup captured live)
+- ✅ Community page layout (Edit layout, the small sliders button next to the community's ... menu): reorder and hide Announcements, Experiences, Top Community Posts, Events, Payouts and any section Roblox adds, plus the pills, description, owner cards and cover photo; drag, arrows (keyboard) and show/hide like the Home editor. One layout for every community or "Only for this community". Pure CSS on Roblox's own tags, applied before the page draws (2026-12-20, markup captured live)
 - ✅ Folders and drag order for the Communities list, Alt+Up / Alt+Down to move a focused row; kept on this computer only (on by default since 2026-12-20; Roblox's one-row "Primary" list is left alone)
 - ✅ Better Communities list: search as you type, sort by name, members or your role, owned first, pins, compact mode, your role / Owner badge and member count on each row, funds of communities you own, and quick links (Configure, Revenue, Members, Audit log) on owned rows: they fade in over the lines under the name on hover or keyboard focus, and the row keeps its height. Row markup checked live 2026-12-20; the bar sits right above Roblox's scrolling list (it had been drawn below it, off screen) and hides its own search box next to Roblox's
 - ✅ Pending join requests list at the end of the Communities list (off by default since 2026-12-17; a saved "on" from before is reset once)
@@ -209,7 +209,7 @@ The read-only dashboard loads data on demand. Cache times range from 1 to 10 min
 - ✅ Bulk role change and bulk exile in the Configure Members tab: off by default, then an on-page tick, then a confirm with the exact count; one member about every 1.1 s, Stop button; never you, the owner or anyone at or above your rank. Stand-in tested only, never run against the real site
 
 ## Search and shortcuts
-- ✅ Power Search (Ctrl+K): users, games, items, communities, Creator Docs, DevForum and your own games
+- ✅ Power Search (Ctrl+K; a button beside Roblox's search box is off by default): users, games, items, communities, Creator Docs, DevForum and your own games
 - ✅ Suggestions in Roblox's top-bar search box: friends first (with pictures), the exact username (banned accounts too, with a Banned tag), people, experiences, communities and items; arrow keys and Enter; Roblox's own "in Games / Marketplace" rows stay below. Loads on the first click into the box (checked live logged out; the friends part needs a signed-in check)
 - ✅ "Open in Power Search" as the last suggestion row: opens Power Search with what you typed (arrow keys reach it too)
 - ✅ Banned users in People search: an exact username or user id of a banned account shows as the first result with its real name, rebuilt picture and a Banned tag (checked live logged out; the rebuilt picture needs a signed-in session)
