@@ -11,7 +11,7 @@ export const start: Start = async (ctx) => {
   if (!ctx.page.id) return;
   const roles = parseRoles(await memberships(ctx, ctx.page.id));
   if (!roles.size) return;
-  pageCss(`.rx-crole{display:block;margin-top:2px;color:var(--rx-text-muted);font:400 12px/16px var(--rx-font);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}`);
+  pageCss(`.rx-crole{display:block;margin-top:2px;color:var(--rx-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}`);
   // tiles come and are reused while the row scrolls: `href` tells
   ctx.each<HTMLAnchorElement>(TILE, (a) => {
     const role = roles.get(communityId(a.getAttribute("href")) ?? 0);

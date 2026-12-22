@@ -14,7 +14,7 @@ const CSS = `
 .profile-currently-wearing:has(>#rx-wear)>.profile-carousel{display:none}
 #rx-wear{margin-bottom:24px}
 #rx-wear .rx-wr-cost{font:500 13px/20px var(--rx-font);color:var(--rx-text-muted)}
-#rx-wear .rx-wr-acts{display:flex;gap:8px;margin-left:auto}
+#rx-wear .rx-wr-acts{display:flex;gap:8px;margin:-2px -10px -2px auto}
 #rx-wear .rx-cats{margin-bottom:12px}
 #rx-wear .item-card{flex:0 0 152px;width:152px;height:auto;margin:0;padding:0;float:none;min-width:0}
 #rx-wear :is(.item-card-container,.item-card-thumb-container){width:100%;max-width:none;height:auto;max-height:none;margin:0;padding:0}
