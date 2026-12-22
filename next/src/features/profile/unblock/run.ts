@@ -50,11 +50,11 @@ export const resolveSelection = <T extends { id: number }>(list: readonly T[], c
 export type State = "waiting" | "working" | "done" | "failed" | "skipped";
 export type RunResult = { done: number[]; failed: { id: number; status: number }[]; skipped: number[] };
 /** One person at a time, through the core's one runner. It ends when `life` ends, and when Roblox says "logged out" or "not allowed": every next
- *  one would fail too. "skipped": never sent. null: another run is still going in this tab. */
-export async function runBulkUnblock(life: Life, who: readonly number[], act: (id: number) => Promise<Outcome<unknown>>, onStatus: (id: number, s: State, info?: string) => void = () => {}, gap = DELAY_MS): Promise<RunResult | null> {
+ *  one would fail too. "skipped": never sent. null: another run is still going. */
+export async function runBulkUnblock(life: Life, as: number, who: readonly number[], act: (id: number) => Promise<Outcome<unknown>>, onStatus: (id: number, s: State, info?: string) => void = () => {}, gap = DELAY_MS): Promise<RunResult | null> {
   const list = [...new Set(who)], out: RunResult = { done: [], failed: [], skipped: [] }, end = new AbortController(), signal = AbortSignal.any([life.signal, end.signal]);
   let now = 0;
-  const got = await bulk({ signal }, list, (p) => { now = p; onStatus(p, "working"); return act(p); }, { gap,
+  const got = await bulk({ signal }, list, (p) => { now = p; onStatus(p, "working"); return act(p); }, { as, gap,
     onWait: (s) => onStatus(now, "working", `Roblox asked to slow down. Waiting ${Math.round(s)} s`),
     onResult: ({ item, outcome: o }) => {
       if (o.state === "done") out.done.push(item); else out.failed.push({ id: item, status: o.status });

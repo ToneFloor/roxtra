@@ -76,7 +76,7 @@ export function bulkWindow(page: Ctx, me: number): Dialog {
     halt = null;
     if (ctx.signal.aborted) return;
     for (const [id, text] of says) if (text === "Waiting") says.delete(id);
-    draw(); tell(went ? summary(ends, list.length, to) : "Another list of changes is still running in this tab. Nothing was sent.");
+    draw(); tell(went ? summary(ends, list.length, to) : "Another list of changes is still running. Nothing was sent.");
   }
   void load();
   return win;

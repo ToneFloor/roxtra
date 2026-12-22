@@ -10,19 +10,20 @@ type Refused = Extract<Outcome<unknown>, { state: "refused" }>;
 const no = (why: Refused["why"], status = 0, retryAfter: number | null = null): Refused => ({ state: "refused", why, status, retryAfter });
 
 /** One at a time. Before turning one on it is read again: an expired one would need a renewal, and that costs Robux, so it is left alone. Only the
- *  switch itself is ever sent, never the subscription. `each` hears every end; `why` says what was skipped. null: another run is going in this tab. */
+ *  switch itself is ever sent, never the subscription. The same for one whose price is not the one the confirm showed. No answer for a paid one ends
+ *  the run. `each` hears every end; `why` says what was skipped. null: another run is going. */
 export function switchAll(life: Life, me: number, list: readonly MyServer[], on: boolean, o: { gap?: number; each(s: MyServer, r: Switched): void; wait?(seconds: number): void }): Promise<BulkResult<MyServer>[] | null> {
-  const skipped = new Map<number, string>();
-  return bulk(life, list, async (s) => {
+  const skipped = new Map<number, string>(), lost = new AbortController();
+  return bulk({ signal: AbortSignal.any([life.signal, lost.signal]) }, list, async (s) => {
     if (on) {
       let now: Ps | null;
       try { now = await read(life, psUrl(s.id), { private: true, fresh: true, retry: false, parse: normalizePs }); }
       catch (e) { if ((e as Error).name === "AbortError") throw e; if (e instanceof ApiError && e.status === 429) return no("rate", 429, e.retryAfter); now = null; }
-      const stop = !now || now.id !== s.id ? "Could not be read" : blocked(now, { kind: "active", on }) ? "Expired: renew it first" : now.sub.priceChanged ? "Its price changed: renew it first" : now.active ? "Already on" : "";
+      const stop = !now || now.id !== s.id ? "Could not be read" : blocked(now, { kind: "active", on }) ? "Expired: renew it first" : now.sub.priceChanged ? "Its price changed: renew it first" : now.active ? "Already on" : now.sub.price !== (s.price ?? 0) ? "Its price changed: look at it first" : "";
       if (stop) { skipped.set(s.id, stop); return no("answer"); }
     }
     return write(life, psUrl(s.id), { as: me, method: "PATCH", body: { active: on } });
-  }, { gap: o.gap ?? 800, ...(o.wait ? { onWait: o.wait } : {}), onResult: ({ item, outcome }) => { const text = skipped.get(item.id); o.each(item, text ? { state: "skipped", text } : outcome); } });
+  }, { as: me, gap: o.gap ?? 800, ...(o.wait ? { onWait: o.wait } : {}), onResult: ({ item, outcome }) => { if (on && item.price && outcome.state === "unknown") lost.abort(); const text = skipped.get(item.id); o.each(item, text ? { state: "skipped", text } : outcome); } });
 }
 
 /** What happened, in one line. `total`: how many the user said yes to. */

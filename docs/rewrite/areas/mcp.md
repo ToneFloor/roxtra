@@ -39,6 +39,7 @@ There is no setting id. The gate is the optional browser permission `nativeMessa
 | Dry run on every write that has the argument | per call | chat |
 | Offline report reader (`agent.mjs`) | command line | any computer |
 | Installer (`install-mcp.ps1`) | command line | Windows |
+| Installer (`install-mcp.mjs`) | command line | Linux, macOS |
 
 Total: 84 tools. The 40 area tools hold 460 actions, 266 of them writes. Appendix A lists every tool, action and argument.
 
@@ -68,6 +69,10 @@ Total: 84 tools. The 40 area tools hold 460 actions, 266 of them writes. Appendi
 - `apikeys.json` (moved by `ROXTRA_KEYS`): `{updatedAt, keys: [{savedAt, name, creatorType, creatorId, cloudAuthInfo, apikeySecret}]}`. Secrets stay here and are never returned.
 - `open-uploads/<sha256>.json`: marks a key upload with a fee and no known outcome.
 - Registry entries for Chrome, Chromium and Vivaldi. The installer refuses to replace another host or extension.
+- Linux and macOS: everything is in `~/.local/share/Roxtra/MCP`, with `roles.sh` instead of `roles.cmd`. Each browser's own folder gets `NativeMessagingHosts/com.roxtra.roles.json`.
+  Folders are 0700, files 0600. The socket is `bridge-<pid>.sock` in the link folder, or in a folder of its own under the temp folder when that path has 104 characters or more. Read `bridge.json` for it.
+  A keys file that others can read is refused (`bad_keys_file`), with the `chmod` that fixes it.
+- After a browser start the vault is locked. `roxtra_accounts_list` says `unlocked: false`, and account calls that need it fail with code `locked`.
 
 ### Messages
 

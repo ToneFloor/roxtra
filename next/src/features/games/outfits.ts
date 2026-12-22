@@ -15,7 +15,6 @@ import { PIC, pic } from "./pic";
 type Outfit = { id: number; name: string };
 const parse = (raw: unknown) => ({ rows: rows(raw).flatMap((x): Outfit[] => { const r = rec(x), id = positiveId(r?.id); return id ? [{ id, name: str(r?.name).trim() || `Outfit ${id}` }] : []; }), next: str(rec(raw)?.paginationToken) });
 const CSS = `p{margin-bottom:12px!important}.k-cd{height:100%;padding:8px}.k-cd b{display:block;margin-top:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}.more{display:flex;justify-content:center;margin-top:12px}${PIC}`;
-const SAY = { done: "You wear it now.", cancelled: "", refused: "Roblox did not accept the change.", unknown: "Roblox didn't answer, so it may have worked. Look at your avatar before you try again." };
 
 export function pickOutfit(ctx: Ctx, uid: number): void {
   const over = new AbortController(), life = { signal: AbortSignal.any([ctx.signal, over.signal]) }, box = h("div", null, skeleton("box", { height: 172 })), said = h("p", { class: "muted", role: "status" }, "Pick one. You see what changes before you wear it.");
@@ -47,8 +46,8 @@ export function pickOutfit(ctx: Ctx, uid: number): void {
     try {
       const { look, name } = await outfitLook(life, o.id);
       const end = await offerLook(ctx, look, { title: `Wear "${name}"?` }), place = placeIdFromPath(ctx.page.path);
-      said.textContent = SAY[end];
-      if (end === "done" && place) { keepOutfitFor(place); wore(); }
+      said.textContent = end.state === "done" ? "You wear it now." : end.text;
+      if (end.state === "done" && place) { keepOutfitFor(place); wore(); }
     } catch { said.textContent = "This outfit couldn't be read, so nothing was changed. Try again."; }
     finally { busy = false; }
   }

@@ -357,6 +357,7 @@ test("bad params are refused before any request", async () => {
 
 // ── node side ──
 const dir = mkdtempSync(join(tmpdir(), "rx-social-"));
+process.umask(0o077); // a keys file that others can read is refused
 process.env.ROXTRA_KEYS = join(dir, "keys.json");
 writeFileSync(process.env.ROXTRA_KEYS, JSON.stringify({ keys: [{ apiKeyId: "k-g", creatorType: "Group", creatorId: 7, apikeySecret: "s3cret", cloudAuthInfo: { id: "k-g", scopes: [{ scopeType: "group", operations: ["write"], targetParts: ["*"] }] } },
   { creatorType: "User", creatorId: 5, apikeySecret: "u3cret", cloudAuthInfo: { id: "k-u", scopes: [{ scopeType: "group", operations: ["write"], targetParts: ["*"] }] } }] }));
