@@ -49,7 +49,7 @@ const GONE = "The owner has ended this access.";
 export function guestDesk(name) {
   return {
     instructions: "ROXTRA. You use one Roblox account that its owner shares from their own server. Some tools and actions are closed to you, and spending Robux has a daily limit set by the owner. roxtra_status shows what is open. Most write tools accept dryRun:true to preview.",
-    tools: () => toolsFor(find(name)?.allow ?? []),
+    tools: () => { const g = find(name); return g ? toolsFor(g.allow) : []; },
     async call(tool, given) {
       const g = find(name); if (!g) return no(GONE, "forbidden");
       const args = given ?? {}; if (!isObj(args)) return no("arguments must be an object");

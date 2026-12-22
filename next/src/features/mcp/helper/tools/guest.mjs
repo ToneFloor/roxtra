@@ -71,8 +71,8 @@ export const GUEST = {
     messages: "display_name_set about_set promotion_channels_set" },
   "social.group_settings": { "": "settings_get social_links notification_pref pending primary_set primary_clear", messages: "shout description social_link_add social_link_update",
     "messages+deleting": "social_link_delete", roles: "settings_set", "roles+deleting": "delete_role" },
-  "social.group_moderation": { "": "bans keywords forums forum_posts forum_comments announcements relationships decline_join keyword_add keyword_update relationship_request relationship_accept relationship_decline relationship_remove",
-    kicking: "ban unban", deleting: "keyword_delete", messages: "announcement_draft announcement_publish announcement_update", "messages+deleting": "announcement_delete" },
+  "social.group_moderation": { "": "bans keywords forums forum_posts forum_comments announcements relationships decline_join",
+    kicking: "ban unban", roles: "keyword_add keyword_update relationship_request relationship_accept relationship_decline relationship_remove", "roles+deleting": "keyword_delete", messages: "announcement_draft announcement_publish announcement_update", "messages+deleting": "announcement_delete" },
 };
 
 /** Arguments no guest may give, whatever the tool: files on this computer, saved keys and other accounts, the owner's 2-step codes, and sending a
