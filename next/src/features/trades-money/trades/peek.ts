@@ -56,5 +56,6 @@ export function peek(ctx: View, row: HTMLElement, find: () => Trade | null): voi
     }
     return "";
   }, { card: "Trade" });
+  ctx.signal.addEventListener("abort", () => row.dispatchEvent(new FocusEvent("blur"))); // switched off while open: the card goes too
   again();
 }

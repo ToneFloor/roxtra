@@ -5,3 +5,5 @@ export const CORNERS: Readonly<Record<string, string>> = { square: "0", sharp: "
 export const time = (n: 1 | 2 | 3): string => `var(--rx-dur-${n},${[120, 180, 240][n - 1]}ms) var(--rx-ease,cubic-bezier(.2,0,0,1))`;
 /** Roblox's light or dark that a look (look.style) is made for. */
 export const lookMode = (style: string): "" | "light" | "dark" => style === "off" ? "" : style === "daylight" || style === "block" ? "light" : "dark";
+/** Roblox's verified badge has the highlight's class. It says who somebody is, so it stays Roblox's blue whatever the highlight is. */
+export const VERIFIED = "body.rbx-body [class*=icon-filled-verified].content-system-emphasis{color:#335fff}";

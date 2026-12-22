@@ -19,8 +19,11 @@ export type TopBarButton = {
   /** Take it away before the feature stops. */
   remove(): void;
 };
+/** Roblox's bar floats: logo 175 px, links a third of the window, search 15 to 25 %. With three or more of ours the right side no longer fits (at 1141, 1280 and 1521)
+ *  and drops onto the page. Then the links take only the room they need, and the search box gives way. */
+const FIT = "#header .container-fluid:has(.rx-bar~.rx-bar~.rx-bar)";
 // 32 px in Roblox's 40 px bar. A phone's bar has no room left. --rx-bar-*: the blue bar's own colours (appearance.ts)
-const LI = `.${OWN}[data-rx-key]`, PAGE = `${LI}{margin:4px 1px;padding:0}${ORDER.map((id, i) => `${LI}[data-rx-key="bar:${id}"]{order:${i - ORDER.length}}`).join("")}@media (max-width:767px){${LI}{display:none}}`;
+const LI = `.${OWN}[data-rx-key]`, PAGE = `${LI}{margin:4px 1px;padding:0}${ORDER.map((id, i) => `${LI}[data-rx-key="bar:${id}"]{order:${i - ORDER.length}}`).join("")}@media (max-width:767px){${LI}{display:none}}@media (min-width:992px){${FIT},${FIT} #right-navigation-header{display:flex}${FIT} #right-navigation-header{flex:1;min-width:0}${FIT} .rbx-navbar{width:auto}${FIT} .navbar-search{flex:0 1 auto;min-width:0}${FIT} .rbx-navbar-right{flex:none;margin-left:auto}}`;
 const CSS = `
 .one{position:relative;display:flex;align-items:center;height:32px;color:var(--rx-bar-ink,var(--rx-text))}.one>.k-btn{width:32px;height:32px;min-width:0;padding:0;color:inherit}.one>.k-btn:hover{color:inherit}
 .n{position:absolute;top:0;right:-3px;min-width:16px;box-sizing:border-box;padding:0 4px;border-radius:var(--rx-pill);background:var(--rx-bar-ink,var(--rx-text-strong));color:var(--rx-bar-paper,var(--rx-surface-1));font:700 10px/16px var(--rx-font);text-align:center;pointer-events:none}

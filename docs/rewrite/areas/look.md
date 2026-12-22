@@ -657,3 +657,8 @@ Built: `look.style`, `look.accent`, `look.menu`, `look.hero`. Folder `looks/`: `
 
 **Seen on roblox.com, signed out (2026-12-21):** all five looks on a game, a profile, Charts and Marketplace; no page scrolls sideways.
 **Not checked on the real site:** Home with the banner, trades, friends, inventory and the menu, all signed in. Their names come from the draft, whose author looked at them in Stage only.
+
+### Everything on at once (2026-12-21, `test/all-on.browser.mjs`)
+
+- **Top bar:** Roblox's bar floats, so with three or more of our buttons its right side dropped onto the page at 1141 and 1280 px. `nav/button.shared.ts` owns the fix: from 992 px the links take only their own width and the search box gives way. One `:has()`, inside `#header` only.
+- **Verified badge:** on profiles it has the highlight's class, so a look or your own highlight colour painted it. It stays Roblox's blue (`VERIFIED` in `shapes.ts`). On game and community pages it is a picture. A theme pack without a look can still colour it.

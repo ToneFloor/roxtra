@@ -1,6 +1,6 @@
 // The five looks as CSS. Pure: choices in, one string out. The colours are new values for Roblox's own names, so every part of Roblox and ROXTRA
 // follows. Weights stay low and !important rare: these sheets stand before all others, so a worn pack and the user's own choices win.
-import { time } from "../shapes";
+import { time, VERIFIED } from "../shapes";
 
 const B = "body.rbx-body", LINE = "var(--color-stroke-default,rgba(128,128,128,.3))", R = "var(--rx-radius,14px)", R2 = `calc(${R}*.7)`, EMPH = "var(--rx-emph,currentColor)";
 /** Page, card, floating, filled block; small text; lines; corners; the top bar (else the page's colour). */
@@ -37,7 +37,7 @@ const THUMB = ":is(.game-card-thumb-container,.item-card-thumb-container)", LINK
 export const HERE = "data-rx-here";
 /** Bars, menu and cards, on every page. `tiny`: the user wants the menu's icons only (bar.sidebarTiny). */
 export function lookShape(style: string, top: boolean, tiny = false): string {
-  return `${B}{--rx-radius:${LOOKS[style]?.radius ?? 14}px}
+  return `${B}{--rx-radius:${LOOKS[style]?.radius ?? 14}px}${VERIFIED}
 #header.rbx-header{background:var(--color-common-navigation-bar);border-bottom:1px solid ${LINE};box-shadow:none}#header .navbar-search{background:var(--color-surface-100);border-radius:${R}}
 ${LINKS}{color:var(--color-content-muted);border-radius:${R2}}${LINKS}:is(:hover,[${HERE}]){color:var(--color-content-emphasis)}${LINKS}[${HERE}]{background:var(--color-surface-200)}${LINKS}[${HERE}] .icon{background-color:${EMPH}}
 ${B} ${THUMB},${B} ${THUMB} :is(.thumbnail-2d-container,img){border-radius:${R}!important}${THUMB}{overflow:hidden}${B} .game-card-name{font-size:16px;line-height:1.3}${B} .foundation-web-button{border-radius:${R2}}
