@@ -25,7 +25,7 @@ const ROBLOX: Readonly<Record<Part, Masks>> = {
   trades: { blur: ".trade-row,.trade-list-detail-offer,.trade-request-window-offers,.trade-request-window-offer,.robux-line,[data-rx-tn]" },
   servers: { hide: "#rx-priv-box,#rx-ps", blur: ".server-id-text,.rbx-private-game-server-item,input[value*='privateServerLinkCode'],a[href*='privateServerLinkCode']" },
   personal: { hide: "#settings-container .settings-text-span-visible,#account-field-phone,#settings-container :is(input[type='email'],input[type='tel']),#MonthDropdown,#DayDropdown,#YearDropdown,#settings-container [id*='birth' i]" },
-  roxtra: { blur: "#rx-spend > :not(.rx-pill),#rx-trades > :not(.rx-pill),#rx-friends > :not(.rx-pill),.rx-stat,#rx-about,.rx-playtime-chip,.rx-gx-funds" },
+  roxtra: { blur: "#rx-spend > :not(.rx-pill),#rx-trades > :not(.rx-pill),#rx-friends > :not(.rx-pill),.rx-stat:is([data-rx=friends],[data-rx=rolimons]),#rx-about,.rx-playtime-chip,.rx-gx-funds" },
 };
 
 /** :is() forgives: one selector the browser refuses can't switch the whole rule off. */
