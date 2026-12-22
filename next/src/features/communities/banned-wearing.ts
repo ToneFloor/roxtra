@@ -38,7 +38,7 @@ export async function wearing(ctx: Ctx, at: HTMLElement, who: Account): Promise<
     navigator.clipboard.writeText(assets.map((a) => `${a.name} [${a.assetType.name}] https://www.roblox.com/catalog/${a.id}`).join("\n")).then(() => copy.set({ label: "Copied" }), () => copy.set({ label: "Not copied" }));
     ctx.after(1500, () => copy.set({ label: "Copy item list" }));
   } });
-  const dots = look.colors && h("span", { class: "dots", role: "img", "aria-label": "Body colours" }, ...colorList(look.colors).map((c) => h("i", { title: `${c.label} ${c.hex}`, style: { background: `#${c.hex.replace("#", "")}` } })));
+  const dots = look.colors && h("span", { class: "dots", role: "img", "aria-label": "Body colors" }, ...colorList(look.colors).map((c) => h("i", { title: `${c.label} ${c.hex}`, style: { background: `#${c.hex.replace("#", "")}` } })));
   const note = h("p", { class: "small muted", role: "status" }, "Building this avatar in 3D from its items…"), view = h("div", { class: "view" });
 
   const by = categories(assets), row = (a: WAsset) => {

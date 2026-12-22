@@ -124,9 +124,9 @@ export function mountManage(kit: typeof Kit, e: ManageEnv): { sync(): void; abou
   } }));
 
   const about = h("section", { class: "part", id: "about" }, h("h2", null, "About"), h("div", { class: "in" },
-    h("p", null, h("b", null, `Roxtra ${chrome.runtime.getManifest().version}`), " · Licence: GPL-3.0"),
-    h("p", { class: "muted" }, "Some features are adapted from RoValra (GPL-3.0) by Valra. Roxtra's feature list was informed by studying RoGold's behaviour; no RoGold code is used."),
-    h("p", { class: "muted" }, "Ideas also from BTRoblox and RoSeal (no code). Roxtra is not affiliated with RoValra."),
+    h("p", null, h("b", null, `ROXTRA ${chrome.runtime.getManifest().version}`), " · License: GPL-3.0"),
+    h("p", { class: "muted" }, "Some features are adapted from RoValra (GPL-3.0) by Valra. ROXTRA's feature list was informed by studying RoGold's behavior; no RoGold code is used."),
+    h("p", { class: "muted" }, "Ideas also from BTRoblox and RoSeal (no code). ROXTRA is not affiliated with RoValra."),
     h("p", { class: "muted" }, "Private build: not for distribution")));
   const page = (name: string, label: string) => id(`${name}-link`, button({ label, href: `${name}.html` })).el;
   box.replaceChildren(

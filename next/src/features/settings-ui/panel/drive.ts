@@ -36,7 +36,7 @@ export function drive(ctx: Ctx, bar: Bar): Drive {
   const ready = () => import("./panel"); // the core keeps it, and fetches again after a failure
   async function load(): Promise<void> {
     state = "loading";
-    say("Loading Roxtra settings…");
+    say("Loading ROXTRA settings…");
     try {
       app = await (await ready()).mountPanel(view, {
         signal: ctx.signal,
@@ -51,7 +51,7 @@ export function drive(ctx: Ctx, bar: Bar): Drive {
     } catch {
       if (ctx.signal.aborted) return;
       state = "failed";
-      say("Could not load Roxtra settings.", () => { state = ""; render(); });
+      say("Could not load ROXTRA settings.", () => { state = ""; render(); });
     }
   }
   const warm = () => { void ready().catch(() => {}); };

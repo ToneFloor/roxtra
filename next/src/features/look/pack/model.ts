@@ -21,7 +21,7 @@ export const PARTS: Readonly<Record<string, Part>> = {
   input: { label: "Search box", colors: ["input", "inputText", "inputBorder"] },
   menu: { label: "Menu", colors: ["surfaceRaised", "surfaceInset"] },
   modal: { label: "Dialog", colors: ["modal"] },
-  status: { label: "Status colours", colors: ["success", "warning", "danger"] },
+  status: { label: "Status colors", colors: ["success", "warning", "danger"] },
   icon: { label: "Mono icons", colors: ["iconColor"] },
 };
 /** Text and what it lies on, for the contrast under a field. */

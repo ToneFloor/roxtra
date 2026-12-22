@@ -127,8 +127,6 @@ assert.deepEqual(m.removeRecent(r, 100), {}); assert.equal(m.removeRecent(r, 999
 const rows = m.recentRows(r["100"], [S("s2", 12)]);
 assert.equal(rows[0].live, null, "a server that is not in the loaded lists gets NO rejoin offer");
 assert.equal(rows[1].live.playing, 12);
-assert.equal(m.agoText(100000, 99000), "just now"); assert.equal(m.agoText(1_000_000, 1_000_000 - 5 * 60_000), "5 min ago");
-assert.equal(m.agoText(10_000_000, 10_000_000 - 3 * 3600_000), "3 h ago"); assert.equal(m.agoText(500_000_000, 0), "5 d ago"); assert.equal(m.agoText(0, 5000), "just now", "clock skew never goes negative");
 
 // ── friends ──
 const fr = m.normalizeFriendServers([

@@ -132,7 +132,7 @@ function friends(e: Env): Panel {
     put(now); all.refresh();
   }
   sync();
-  return { el: h("section", { id: "ac-friends" }, head, box, h("div", { class: "ac-top" }, pick.el, h("div", { class: "grow" }, find.el)), e.mine ? null : h("p", { class: "muted small" }, "Sign in to Roblox as this account to choose from its friends list."), msg, found), sync };
+  return { el: h("section", { id: "ac-friends" }, head, box, h("div", { class: "ac-top" }, pick.el, h("div", { class: "grow" }, find.el)), e.mine ? null : h("p", { class: "muted small" }, "Log in to Roblox as this account to choose from its friends list."), msg, found), sync };
 }
 
 function items(e: Env): Panel {
@@ -155,7 +155,7 @@ function items(e: Env): Panel {
       // saved from another tab: a price being typed here stays
       sync(now) { const typing = field.input.value.trim() !== text(); saved = now.target; if (!typing) field.set({ value: text() }); draw(); },
     };
-  }, () => emptyState({ title: "No items yet.", text: "Open an item page and press Watch this item. It needs Item notifier on in the settings." }));
+  }, () => emptyState({ title: "No items yet.", text: "Open an item page and press Watch this item. Alerts need \"Item price and stock alerts\" in the ROXTRA settings." }));
   const sync = () => { const now = e.data().items; head.textContent = `Watched items (${now.length} of ${MAX_ITEMS})`; put(now); };
   sync();
   return { el: h("section", { id: "ac-items" }, head, h("p", { class: "muted" }, "Leave the target empty to be told about any price drop. A target only alerts at or below that price."), box), sync };
@@ -166,18 +166,18 @@ function creators(e: Env): Panel {
   const head = h("h2", null), box = h("div", { class: "rows" }), note = h("p", { class: "muted small" });
   const put = rows<Creator>(box, (c) => `${keyOf(c)}:${c.name}`, (c) => {
     const group = c.type === "Group";
-    return { el: h("div", { class: "ac-cr", "data-id": c.id }, h("p", null, link(`https://www.roblox.com/${group ? `communities/${c.id}` : `users/${c.id}/profile`}`, c.name || `${group ? "Group" : "User"} ${c.id}`), h("span", { class: "muted small" }, ` ${group ? "group" : "user"} ${c.id}`)),
+    return { el: h("div", { class: "ac-cr", "data-id": c.id }, h("p", null, link(`https://www.roblox.com/${group ? `communities/${c.id}` : `users/${c.id}/profile`}`, c.name || `${group ? "Community" : "User"} ${c.id}`), h("span", { class: "muted small" }, ` ${group ? "Community" : "User"} ID ${c.id}`)),
       button({ label: "Remove", kind: "quiet", size: "s", onPress: () => void drop(c.name || "this creator", () => S.dropCreator(e.uid, c)) }).el) };
-  }, () => emptyState({ title: "No creators yet.", text: "Add a user or group to be told about their new items." }));
-  const input = textField({ label: "Creator to watch", hideLabel: true, placeholder: "Profile or community link, or an id", maxLength: 200, onInput: () => input.set({ error: null }), onSubmit: () => void add() });
+  }, () => emptyState({ title: "No creators yet.", text: "Add a player or community to be told about their new items." }));
+  const input = textField({ label: "Creator to watch", hideLabel: true, placeholder: "Profile or community link, or an ID", maxLength: 200, onInput: () => input.set({ error: null }), onSubmit: () => void add() });
   input.input.id = "ac-cr-in";
-  const kind = select({ label: "What a bare id is", hideLabel: true, value: type, choices: [{ value: "User", label: "User id" }, { value: "Group", label: "Group id" }], onChange: (v) => { type = v === "Group" ? "Group" : "User"; } });
+  const kind = select({ label: "What a bare ID is", hideLabel: true, value: type, choices: [{ value: "User", label: "User ID" }, { value: "Group", label: "Community ID" }], onChange: (v) => { type = v === "Group" ? "Group" : "User"; } });
   kind.el.id = "ac-cr-type";
   const go = button({ label: "Watch creator", onPress: () => void add() });
   go.el.id = "ac-cr-add";
   async function add(): Promise<void> {
     const at = parseCreator(input.input.value, type);
-    if (!at) { input.set({ error: "Paste a roblox.com profile or community link, or type an id." }); return; }
+    if (!at) { input.set({ error: "Paste a roblox.com profile or community link, or type an ID." }); return; }
     go.set({ busy: true });
     // saved first, for the account on screen now. The name may take seconds, or never come
     const c: Creator = { ...at, name: "", added: Date.now() };
@@ -190,7 +190,7 @@ function creators(e: Env): Panel {
   const sync = () => {
     const now = e.data().creators;
     head.textContent = `Watched creators (${now.length} of ${MAX_CREATORS})`;
-    note.textContent = setting("notify.items") && setting("notify.newReleases") ? "Checked every 10 minutes with one public catalog search per creator. The first check only notes what they already have." : "New-release alerts are off: turn on Item notifier and New releases from watched creators in the Notifications settings.";
+    note.textContent = setting("notify.items") && setting("notify.newReleases") ? "Checked every 10 minutes with one public catalog search per creator. The first check only notes what they already have." : "These alerts are off. Turn on \"Item price and stock alerts\" and \"New items from creators\" in the ROXTRA settings.";
     put(now);
   };
   sync();

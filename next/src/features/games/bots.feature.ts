@@ -24,7 +24,7 @@ export const start: Start = async (ctx) => {
   if (s.level !== "some" && s.level !== "lots") return;
   const pct = Math.round(s.pct);
   addLine(ctx, 30, h("span", { id: "rx-gx-bots", class: s.level === "lots" ? "rx-bad" : "rx-warn",
-    title: `Roxtra looked at ${s.sampled} players in the fullest servers and ${s.bots} (${pct}%) have an almost identical avatar headshot to another player in the same group. That is a common sign of bots or fake players, but it is only a guess.` },
+    title: `ROXTRA looked at ${s.sampled} players in the fullest servers and ${s.bots} (${pct}%) have an almost identical avatar headshot to another player in the same group. That is a common sign of bots or fake players, but it is only a guess.` },
     `${s.level === "lots" ? "Lots of" : "Some"} possible bots (${pct}%)`));
 };
 

@@ -94,9 +94,9 @@ export function changePlaylists(stored: unknown, op: PlaylistOp, now = Date.now(
       return s;
     case "add": {
       const item = readItem({ ...op.item, addedAt: now });
-      if (!item) throw new Error("That is not an experience");
+      if (!item) throw new Error("That is not a game");
       if (list.items.some((i) => i.universeId === item.universeId)) return s;
-      if (list.items.length >= roomIn(list.id)) throw new Error(`“${list.name}” is full (at most ${roomIn(list.id).toLocaleString("en-US")} experiences per playlist).`);
+      if (list.items.length >= roomIn(list.id)) throw new Error(`“${list.name}” is full (at most ${roomIn(list.id).toLocaleString("en-US")} games per playlist).`);
       list.items.push(item);
       return s;
     }
@@ -159,6 +159,6 @@ export function planImport(stored: unknown, incoming: readonly Playlist[]): Impo
 export function leftOut({ lists, games }: ImportPlan["left"]): string {
   const n = lists.length, parts = [
     ...(n ? [`${n} playlist${n === 1 ? "" : "s"} (${lists.slice(0, 5).join(", ")}${n > 5 ? ` and ${n - 5} more` : ""})`] : []),
-    ...games.map((g) => `${g.count} experience${g.count === 1 ? "" : "s"} for “${g.list}”`)];
+    ...games.map((g) => `${g.count} game${g.count === 1 ? "" : "s"} for “${g.list}”`)];
   return parts.length ? `${parts.length > 1 ? parts.slice(0, -1).join(", ") + " and " + parts.at(-1) : parts[0]} won't fit.` : "";
 }

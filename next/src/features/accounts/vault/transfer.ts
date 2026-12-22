@@ -14,7 +14,7 @@ export function parseImport(text: unknown): { ok: true; items: Imported[]; skipp
   if (typeof text !== "string" || text.length > MAX_FILE) return { ok: false, why: "That file is not an accounts export." };
   let d: { format?: unknown; accounts?: unknown } | null;
   try { d = JSON.parse(text) as typeof d; } catch { return { ok: false, why: "That file is not valid JSON." }; }
-  if (!d || typeof d !== "object" || d.format !== FORMAT || !Array.isArray(d.accounts)) return { ok: false, why: "That file is not a Roxtra accounts export." };
+  if (!d || typeof d !== "object" || d.format !== FORMAT || !Array.isArray(d.accounts)) return { ok: false, why: "That file is not a ROXTRA accounts export." };
   const items: Imported[] = [], list = d.accounts.slice(0, 200) as unknown[];
   for (const x of list) {
     const a = (x && typeof x === "object" ? x : {}) as Record<string, unknown>, c = checkCookie(a.cookie), userId = a.userId;

@@ -16,7 +16,7 @@ export const whyNot = (e: unknown): string => e instanceof Refused ? e.message
   : e instanceof Unreadable ? "ROXTRA can't read what is saved here, so it changed nothing." : "Could not save. Try again.";
 
 async function change<T>(me: number, key: Key, open: (v: unknown) => T, edit: (now: T) => T): Promise<T> {
-  if (!userId(me)) throw new Refused("Sign in to Roblox first.");
+  if (!userId(me)) throw new Refused("Log in to Roblox first.");
   await own(me, key);
   let after!: T; // the step may run twice when another tab was faster: the last run is the one that was saved
   await updateFor(me, [key], (have) => { const now = open(have[key]); after = edit(now); return after === now ? null : { [key]: after }; });

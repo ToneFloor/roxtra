@@ -90,7 +90,7 @@ function list(): Drawn {
     l.row = row; lines.set(row, l.li);
     if (l.face !== face) {
       l.face = face;
-      l.hit.replaceChildren(mask(avatar({ name, src: row.avatar || null, size: 48 }), "ownName"), mask(h("span", { class: "who" }, h("b", null, name), h("span", { class: "muted" }, "@" + who.name)), "ownName"), ...(row.label ? [mask(badge(row.label, { color: row.color }), "ownName")] : []), ...(row.press ? [] : [h("span", { class: "tick", role: "img", "aria-label": "Signed in now" }, icon(iCheck, 24))]));
+      l.hit.replaceChildren(mask(avatar({ name, src: row.avatar || null, size: 48 }), "ownName"), mask(h("span", { class: "who" }, h("b", null, name), h("span", { class: "muted" }, "@" + who.name)), "ownName"), ...(row.label ? [mask(badge(row.label, { color: row.color }), "ownName")] : []), ...(row.press ? [] : [h("span", { class: "tick", role: "img", "aria-label": "Logged in now" }, icon(iCheck, 24))]));
     }
     if (row.press) { l.hit.removeAttribute("aria-current"); l.hit.setAttribute("aria-label", `Switch to ${name}, @${who.name}`); }
     else { l.hit.setAttribute("aria-current", "true"); l.hit.removeAttribute("aria-label"); }

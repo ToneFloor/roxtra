@@ -40,7 +40,7 @@ export type AccountBar = {
 };
 /** One line under the picker: whose data this is, and what is recorded now. */
 export function accountNote({ ids, signedIn, viewing, what }: Pick<AccountBar, "ids" | "signedIn" | "viewing" | "what">): string {
-  if (signedIn === null) return `Not signed in to Roblox in this browser, so no ${what} is recorded now. You can still look at ${ids.length ? "the data saved on this computer" : "saved data once there is some"}.`;
+  if (signedIn === null) return `Not logged in to Roblox in this browser, so no ${what} is recorded now. You can still look at ${ids.length ? "the data saved on this computer" : "saved data once there is some"}.`;
   if (viewing === null) return `No ${what} is saved on this computer yet.`;
   if (viewing !== signedIn) return `This is another account's ${what}, saved only on this computer.`;
   return `Each Roblox account keeps its own ${what} on this computer.`;
@@ -51,13 +51,13 @@ export function accountBar(kit: { select: Select; badge: Badge }, o: AccountBar)
   const none = !o.ids.length;
   const pick = kit.select({
     label: "Showing data for", disabled: none, value: String(o.viewing ?? ""),
-    choices: none ? [{ value: "", label: "No account" }] : o.ids.map((id, i) => ({ value: String(id), label: (hides("ownName") ? `Account ${i + 1}` : personLabel(id, o.names)) + (id === o.signedIn ? " (signed in now)" : "") })),
+    choices: none ? [{ value: "", label: "No account" }] : o.ids.map((id, i) => ({ value: String(id), label: (hides("ownName") ? `Account ${i + 1}` : personLabel(id, o.names)) + (id === o.signedIn ? " (logged in now)" : "") })),
     onChange: (v) => { const id = Number(v); if (o.ids.includes(id)) o.onPick(id); },
   }).el;
   pick.id = "vu-select";
   const other = o.viewing !== null && o.signedIn !== null && o.viewing !== o.signedIn;
   return h("section", { id: "vu-bar", style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px 16px" } }, pick,
-    other && kit.badge("Not the signed-in account", { tone: "warn" }), h("p", { class: "muted small", style: { flex: "1 1 260px" } }, accountNote(o)));
+    other && kit.badge("Not the logged-in account", { tone: "warn" }), h("p", { class: "muted small", style: { flex: "1 1 260px" } }, accountNote(o)));
 }
 /** The accounts with data under keys that start with `prefix` ("rx.pt."), their names, and who is signed in now. For ROXTRA's own pages. */
 export const accountsWithData = async (life: { readonly signal: AbortSignal }, prefix: string): Promise<import("./people").Accounts> => (await import("./people")).accountsWithData(life, prefix);

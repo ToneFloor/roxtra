@@ -124,7 +124,7 @@ export function makeCard(ctx: Ctx, NATIVE: string, ours: (el: Element) => boolea
       h("div", { class: "top" }, picture(life, groupIcon(life, group), "groups", true), h("div", { class: "who" }, tip(h("div", { class: "name" }, g.name), "groups", g.name),
         h("div", { class: "at muted" }, g.owner ? ["By ", h("a", { href: `https://www.roblox.com/users/${g.owner.id}/profile` }, `@${g.owner.name}`)] : "No owner"),
         facts && h("div", { class: "at muted" }, facts))),
-      h("div", { class: "stats muted" }, stat(g.members, "members", "members"), stat(g.visits, "visits", "visits on its public experiences (first 100)"), made && h("span", null, `Created ${made}`)),
+      h("div", { class: "stats muted" }, stat(g.members, "members", "members"), stat(g.visits, "visits", "visits on its public games (first 100)"), made && h("span", null, `Created ${made}`)),
       g.description && h("p", { class: "say" }, g.description),
       g.shout && h("div", { class: "shout" }, h("div", { class: "muted" }, ["Shout", g.shout.poster && ` by ${g.shout.poster}`, g.shout.updated && ` · ${date(g.shout.updated)}`]), h("p", { class: "say" }, g.shout.body)),
       h("div", { class: "foot muted" }, h("span"), more("View community", `https://www.roblox.com/communities/${group}`))), "groups");

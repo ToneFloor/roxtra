@@ -8,7 +8,7 @@ const head = (id: number) => `https://thumbnails.roblox.com/v1/users/avatar-head
  *  must stop us from replacing a login, never count as signed out. */
 export async function whoAmI(mode: "current" | "protect" | "switch" = "current"): Promise<Who | null> {
   const unknown = () => {
-    if (mode === "protect") throw new AcctError("unsaved", "ROXTRA could not tell which account is signed in, so nothing was changed.");
+    if (mode === "protect") throw new AcctError("unsaved", "ROXTRA could not tell which account is logged in, so nothing was changed.");
     if (mode === "switch") throw new AcctError("unverified", "Roblox couldn't verify this account. Try again later.");
     return null;
   };
@@ -17,7 +17,7 @@ export async function whoAmI(mode: "current" | "protect" | "switch" = "current")
   if (res.status === 403) {
     const body = mode === "switch" ? await res.json().catch(() => null) as { errors?: unknown } | null : null;
     if (Array.isArray(body?.errors) && body.errors.some((e: { message?: unknown } | null) => e?.message === "User is moderated"))
-      throw new AcctError("moderated", "Roblox restricted this account. Sign in on Roblox to see the moderation notice.");
+      throw new AcctError("moderated", "Roblox restricted this account. Log in on Roblox to see the moderation notice.");
     return unknown();
   }
   if (res.status === 429) throw new AcctError("rate", "Roblox says too many requests. Wait a minute and try again.");

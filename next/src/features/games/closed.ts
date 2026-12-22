@@ -39,7 +39,7 @@ export async function pass(ctx: Ctx, id: number, at: At): Promise<void> {
   mount(host, { signal: ctx.signal, css: FACTS }).box.append(h("h3", null, p.name), h("p", { class: "small muted" }, "Roblox does not show this pass. This is its public record. Nothing can be bought here."),
     h("div", { class: "one" }, pic(p.iconId ? thumb(ctx, "assets", p.iconId) : null, 112), h("dl", null,
       fact("Creator", by && (by.id ? link(by.type === "Group" ? `/communities/${by.id}` : `/users/${by.id}/profile`, by.name) : by.name)),
-      fact("Price", p.price === null ? "Off sale" : p.price === 0 ? "Free" : robux(p.price)), fact("Game", p.placeId ? link(`/games/${p.placeId}`, "Open") : null), fact("Pass id", String(id)))),
+      fact("Price", p.price === null ? "Off sale" : p.price === 0 ? "Free" : robux(p.price)), fact("Game", p.placeId ? link(`/games/${p.placeId}`, "Open") : null), fact("Pass ID", String(id)))),
     h("p", { class: "small" }, p.description));
   ctx.place(host, { at, where: "last" });
   void enter(host);

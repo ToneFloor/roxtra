@@ -13,9 +13,9 @@ export const feature: Feature = { on: { any: ["presence.offline", "presence.stud
 const PULSE = "https://apis.roblox.com/user-heartbeats-api/pulse", EVERY = 30_000;
 const WORDS = {
   offline: { title: "Appear offline?", confirm: "Appear offline", done: "You appear offline on Roblox's website now.",
-    body: "Others will see you as offline: ROXTRA stops this browser from telling Roblox you are here. It can take a few minutes. In an experience you still show as playing, and the Roblox app or your phone can still show you online. Switch it off in ROXTRA's settings." },
+    body: "Others will see you as offline: ROXTRA stops this browser from telling Roblox you are here. It can take a few minutes. In a game you still show as playing, and the Roblox app or your phone can still show you online. Switch it off in ROXTRA's settings." },
   studio: { title: "Appear as In Studio?", confirm: "Show In Studio", done: "ROXTRA shows you as In Studio now.",
-    body: "Others will see you in Roblox Studio: ROXTRA tells Roblox so every 30 seconds while a Roblox page is on your screen. Joining an experience replaces it. Switch it off in ROXTRA's settings." },
+    body: "Others will see you in Roblox Studio: ROXTRA tells Roblox so every 30 seconds while a Roblox page is on your screen. Joining a game replaces it. Switch it off in ROXTRA's settings." },
 } as const;
 
 export const start: Start = (ctx) => {

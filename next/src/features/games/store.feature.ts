@@ -22,7 +22,7 @@ import { whole } from "./words";
 export const feature: Feature = { on: "store.passes", pages: ["game"], when: { near: "#store, #rx-store-tools" } };
 
 const why = (e: unknown): string => !(e instanceof ApiError) || !e.status ? "Roblox didn't answer." : e.status === 429 ? "Roblox is rate limiting this. Try again in a minute."
-  : e.status === 401 || e.status === 403 ? "Roblox says you are not allowed to read this. Are you signed in?" : `Roblox returned an error (${e.status}).`;
+  : e.status === 401 || e.status === 403 ? "Roblox says you are not allowed to read this. Are you logged in?" : `Roblox returned an error (${e.status}).`;
 
 export const start: Start = async (ctx) => {
   const game = await gameOf(ctx), uid = viewer(), b = await storeBox(ctx);

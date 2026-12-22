@@ -31,7 +31,7 @@ try {
 
   // save who is signed in
   await press($("#ax-save-cur")); await said("Saved Alice");
-  await rowsAre([101]); await page.getByText("Signed in now", { exact: true }).waitFor();
+  await rowsAre([101]); await page.getByText("Logged in now", { exact: true }).waitFor();
   assert.equal(await $("#ax-save-cur").isVisible(), false, "saved: the Save button is gone");
   await clean("after saving");
 
@@ -59,7 +59,7 @@ try {
   assert.equal(await b.jar(), "alice"); await rowsAre([101, 102, 103]);
   // somebody signed in elsewhere since the page was drawn
   await b.signIn("else"); await press($('[data-user="102"] .ax-switch')); await page.getByRole("dialog").getByText("Someone Else").waitFor(); assert.equal(await b.jar(), "else");
-  await press(page.locator("dialog[open]").last().getByRole("button", { name: "Switch without saving" })); await page.getByRole("alertdialog").waitFor(); assert.equal(await b.jar(), "else", "the kit's confirm first"); await agree(page, "Switch without saving"); await until("Bob is signed in", async () => (await b.jar()) === "bob"); await page.locator('[data-user="102"]').getByText("Signed in now").waitFor();
+  await press(page.locator("dialog[open]").last().getByRole("button", { name: "Switch without saving" })); await page.getByRole("alertdialog").waitFor(); assert.equal(await b.jar(), "else", "the kit's confirm first"); await agree(page, "Switch without saving"); await until("Bob is signed in", async () => (await b.jar()) === "bob"); await page.locator('[data-user="102"]').getByText("Logged in now").waitFor();
 
   // edit, move with the keyboard, remove
   await press(page.getByRole("button", { name: "Edit Carol (@carol_c)" })); await $('[data-user="103"] .ax-label').fill("Trading"); await enter($('[data-user="103"] .ax-label'));

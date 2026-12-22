@@ -4,7 +4,7 @@ import { iDown, iExternal, iGear, iHistory, iSearch } from "../../../ui/icons";
 import * as kit from "./kit";
 import { button, confirm, emptyState, enter, enterAll, glide, h, reorder, rollingNumber, toast } from "./kit";
 import { blockText, childrenOf, pick, type Picked, type Where } from "./pick";
-import { fullPageOnly, isChanged, order, QUICK, tabOf, tabsOf, TOPICS, type Opt, type Tab, type Value, type Values } from "../model";
+import { fullPageOnly, groupName, isChanged, order, QUICK, tabOf, tabsOf, TOPICS, type Opt, type Tab, type Value, type Values } from "../model";
 import { createSaves, resetPlan, undoOf, type Patch, type Undo } from "../save";
 import { tokens } from "../search";
 import { keyNames } from "../../catalog-buying/public";
@@ -133,10 +133,10 @@ export async function mountApp(o: AppOptions): Promise<App> {
   const groups: Group[] = [], place: string[] = [], depths = new Map<string, number>(), slots = new Map<string, Comment>();
   const names = [...new Set([...QUICK.map((id) => here.get(id)?.group), ...opts.map((x) => x.group)])].filter((x): x is Opt["group"] => !!x);
   for (const name of names) {
-    const mine = order(opts.filter((x) => x.group === name)), count = h("span", { class: "gc num muted" });
-    const reset = button({ label: "Reset group", kind: "quiet", size: "s", onPress: () => void resetIds(g.ids, `the ${name} group`, (n) => `${name}: ${n} setting${n === 1 ? "" : "s"} reset`) });
-    reset.el.classList.add("gres"); reset.el.setAttribute("aria-label", `Reset the ${name} group to its defaults`);
-    const g: Group = { name, count, reset, ids: mine.map((x) => x.opt.id), head: h("div", { class: "grp", id: `g-${name.replaceAll(" ", "-")}`, "data-group": name, hidden: true }, h("h2", null, name), count, reset.el) };
+    const title = groupName(name), mine = order(opts.filter((x) => x.group === name)), count = h("span", { class: "gc num muted" });
+    const reset = button({ label: "Reset group", kind: "quiet", size: "s", onPress: () => void resetIds(g.ids, `the ${title} group`, (n) => `${title}: ${n} setting${n === 1 ? "" : "s"} reset`) });
+    reset.el.classList.add("gres"); reset.el.setAttribute("aria-label", `Reset the ${title} group to its defaults`);
+    const g: Group = { name, count, reset, ids: mine.map((x) => x.opt.id), head: h("div", { class: "grp", id: `g-${name.replaceAll(" ", "-")}`, "data-group": name, hidden: true }, h("h2", null, title), count, reset.el) };
     groups.push(g); list.append(g.head);
     for (const { opt, depth } of mine) { const spot = document.createComment(""); place.push(opt.id); depths.set(opt.id, depth); slots.set(opt.id, spot); list.append(spot); }
   }
@@ -180,7 +180,7 @@ export async function mountApp(o: AppOptions): Promise<App> {
     const keys = String(values()[s.id] ?? s.default);
     if (where() !== "quick" || keys === "off" || blockText(s, values(), every, here)) return r.words(null);
     const [mod, k] = keyNames(keys);
-    r.words(["Press ", h("kbd", null, mod), " + ", h("kbd", null, k), " to find games, players, items and groups."]);
+    r.words(["Press ", h("kbd", null, mod), " + ", h("kbd", null, k), " to find games, players, items and communities."]);
   }
 
   // ── drawing a view ──
@@ -240,7 +240,7 @@ export async function mountApp(o: AppOptions): Promise<App> {
     if (none) {
       // the panel leaves some settings out: say that they exist, and where
       const away = now === "search" && inRoblox ? pick({ where: "search", what: q, opts: all, map: every, cur: values(), more, unfolded, busy: () => false }).show.size : 0;
-      empty.replaceChildren(emptyState(now === "search" ? { icon: iSearch, title: away ? `${away} match${away === 1 ? "" : "es"} in full Roxtra settings` : `No settings match “${q}”`, text: away ? "Account actions and custom CSS are only there." : "Try a shorter or different word, like “trade”, “server” or “dark”.",
+      empty.replaceChildren(emptyState(now === "search" ? { icon: iSearch, title: away ? `${away} match${away === 1 ? "" : "es"} in full ROXTRA settings` : `No settings match “${q}”`, text: away ? "Account actions and custom CSS are only there." : "Try a shorter or different word, like “trade”, “server” or “dark”.",
         action: away ? button({ label: "Open full settings", kind: "primary", onPress: () => store.openFull(q) }).el : button({ label: "Clear search", kind: "primary", onPress: () => { o.search.set(""); api.search(); o.search.focus(); } }).el }
         : { icon: iHistory, title: "Nothing has been changed yet", text: "Every setting is still at its default.", action: button({ label: "Quick settings", kind: "primary", onPress: () => api.go("quick") }).el }));
       if (empty.hidden) void enter(empty);
@@ -293,9 +293,9 @@ export async function mountApp(o: AppOptions): Promise<App> {
   TOPICS.forEach((t, i) => { const f = tabs.find((x) => x.topic === i); if (f) link(t.title, f.key, TOPIC_ICON[t.icon], t.title, inRoblox ? undefined : t.hint); });
   link("manage-settings", "manage-settings", iGear, "Manage settings");
   if (inRoblox) {
-    const full = button({ label: "Full Roxtra settings", icon: iExternal, kind: "quiet", onPress: () => store.openFull("") }).el;
+    const full = button({ label: "Full ROXTRA settings", icon: iExternal, kind: "quiet", onPress: () => store.openFull("") }).el;
     full.id = "full-options";
-    nav.append(full, h("p", { class: "muted small" }, "Account actions and custom CSS are only in full Roxtra settings."));
+    nav.append(full, h("p", { class: "muted small" }, "Account actions and custom CSS are only in full ROXTRA settings."));
   }
   function mark(id: string | null): void {
     for (const [k, b] of links) if (k === id) { b.setAttribute("aria-current", "page"); if (b.offsetWidth) glide(spot, b); } else b.removeAttribute("aria-current");

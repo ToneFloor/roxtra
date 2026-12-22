@@ -7,7 +7,7 @@ import { changePlaylists, planImport, PLAYLISTS_KEY, readPlaylists, withBookmark
 const KEYS = [PLAYLISTS_KEY, BOOKMARKS_KEY];
 async function me(): Promise<number> {
   const id = viewer();
-  if (!id) throw new Error("Sign in to Roblox to use playlists.");
+  if (!id) throw new Error("Log in to Roblox to use playlists.");
   return id;
 }
 /** Old bookmarks into the playlists, inside one step with both keys, so two tabs can't undo each other. The old key goes only once a

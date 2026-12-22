@@ -65,7 +65,7 @@ test("privacy: the message says what changed, what did not, and what nobody know
   assert.deepEqual([half.done.length, half.stopped?.key], [1, "whoCanSeeMyOnlineStatus"]);
   const refused = privacyResult(half, { unclear: false, message: "Roblox said no." }), unknown = privacyResult(half, { unclear: true, message: "" });
   assert.equal(refused.good, false);
-  assert.match(refused.text, /^Changed: Who can join me in experiences: Friends\. Not changed: Who can see my online status\. Roblox said no\./);
+  assert.match(refused.text, /^Changed: Who can join me in games: Friends\. Not changed: Who can see my online status\. Roblox said no\./);
   assert.match(unknown.text, /may have been saved, Roblox did not answer: Who can see my online status: Friends/);
   const all = privacyResult(await runPrivacy(plan, async () => {}), null);
   assert.equal(all.good, true); assert.doesNotMatch(all.text, /Not changed|may have/);

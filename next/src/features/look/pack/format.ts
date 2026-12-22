@@ -63,7 +63,7 @@ export function validatePack(input: unknown, o: { svg?: (source: string) => stri
     return out;
   };
   const drop = (text: string): null => { note(text); return null; };
-  const palette = (label: string) => group(label, COLOR_TOKENS, "colour token", (v, k) => cleanColor(v) ?? drop(`${label}.${k}: "${String(v).slice(0, 30)}" is not a colour (use #rrggbb, rgb(), hsl() or transparent), ignored.`));
+  const palette = (label: string) => group(label, COLOR_TOKENS, "color token", (v, k) => cleanColor(v) ?? drop(`${label}.${k}: "${String(v).slice(0, 30)}" is not a color (use #rrggbb, rgb(), hsl() or transparent), ignored.`));
 
   const pack: ThemePack = {
     roxtraTheme: 1, name, author: plain(p.author, LIMITS.author) || "Unknown", version: plain(p.version, LIMITS.version).replace(/[^0-9A-Za-z.-]/g, "") || "1.0", mode,

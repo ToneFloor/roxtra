@@ -9,7 +9,7 @@ export const line = (...parts: Bit[]) => h("div", { class: "s-line" }, ...parts)
 export const note = (text: string) => h("span", { class: "s-note" }, text);
 export const pair = (left: string, right: string) => line(h("b", null, left), note(right));
 export const foot = (...parts: Bit[]) => h("div", { class: "s-foot" }, ...parts);
-export const robux = (n: number) => `${n.toLocaleString("en-US")} R$`;
+export { robux } from "../../../core/format";
 
 const NS = "http://www.w3.org/2000/svg";
 const PATHS = {

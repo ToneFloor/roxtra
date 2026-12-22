@@ -25,5 +25,5 @@ export function findPlace(dataCenterId: number | null, ...addresses: (string | n
 }
 export const viewPlace = (place: Place | null, dataCenterId: number | null): RegionView => place
   ? { known: true, place, label: `${place.city}, ${place.country}`, flag: flagEmoji(place.cc) }
-  : { known: false, place, label: dataCenterId === null ? "Unknown" : `Unknown (data centre ${dataCenterId})`, flag: "" };
+  : { known: false, place, label: dataCenterId === null ? "Unknown" : `Unknown (data center ${dataCenterId})`, flag: "" };
 export const lookupRegion = (dataCenterId: number | null, ...addresses: (string | null | undefined)[]): RegionView => viewPlace(findPlace(dataCenterId, ...addresses), dataCenterId);

@@ -15,7 +15,7 @@ export function parseSorts(page: unknown): RouletteSort[] {
     const games = new Map<number, RouletteGame>();
     if (s["contentType"] === "Games") for (const g of list(s["games"])) {
       const universeId = num(g["universeId"]), rootPlaceId = num(g["rootPlaceId"]);
-      if (universeId && rootPlaceId && g["isSponsored"] !== true && !games.has(universeId)) games.set(universeId, { universeId, rootPlaceId, name: text(g["name"]) || `Experience ${universeId}`, playerCount: num(g["playerCount"]), up: num(g["totalUpVotes"]), down: num(g["totalDownVotes"]) });
+      if (universeId && rootPlaceId && g["isSponsored"] !== true && !games.has(universeId)) games.set(universeId, { universeId, rootPlaceId, name: text(g["name"]) || `Game ${universeId}`, playerCount: num(g["playerCount"]), up: num(g["totalUpVotes"]), down: num(g["totalDownVotes"]) });
     }
     const id = text(s["sortId"]) || String(s["id"] ?? out.length);
     if (games.size) out.push({ id, name: text(s["sortDisplayName"]) || id, games: [...games.values()] });

@@ -16,7 +16,7 @@ export const start: Start = async (ctx) => {
     const rows = statsOf(g);
     for (const [key, n] of [["active", g.playing], ["favorites", g.favorites], ["visits", g.visits]] as const) {
       const row = rows.get(key);
-      if (row && n !== null) show(row, statText(n, row.text)).title = `${n.toLocaleString()} (live, Roxtra)`;
+      if (row && n !== null) show(row, statText(n, row.text)).title = `${n.toLocaleString()} (live, ROXTRA)`;
     }
   };
   numbers.follow(ctx, MINUTE, paint);

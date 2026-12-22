@@ -57,7 +57,7 @@ export function changeHidden(stored: unknown, op: HiddenOp, now = Date.now()): H
   switch (op.type) {
     case "hide": {
       const universeId = posId(op.universeId);
-      if (!universeId) throw new Error("That is not an experience");
+      if (!universeId) throw new Error("That is not a game");
       const old = s.items[universeId];
       if (!old && Object.keys(s.items).length >= MAX_HIDDEN) throw full("The hidden list", MAX_HIDDEN);
       s.items[universeId] = { universeId, name: text(op.name, 120), at: old?.at ?? now };

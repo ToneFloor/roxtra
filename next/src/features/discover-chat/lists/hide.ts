@@ -12,18 +12,18 @@ import { changeHidden, hiddenList, onHiddenList } from "./store.shared";
 
 const say = (e: unknown): string => e instanceof Error ? e.message : "Could not save.";
 const bad = (e: unknown) => void toast({ text: say(e), kind: "bad" });
-const label = (g: HiddenGame) => g.name || `Experience ${g.universeId}`;
+const label = (g: HiddenGame) => g.name || `Game ${g.universeId}`;
 
 export async function openHidden(ctx: Ctx, anchor: HTMLElement): Promise<void> {
   let state = await hiddenList(), q = "";
   if (ctx.signal.aborted) return;
   const end = new AbortController(), signal = AbortSignal.any([ctx.signal, end.signal]);
-  const scroller = h("div", { style: { maxHeight: "288px", overflow: "auto", overscrollBehavior: "contain" } }), none = emptyState({ title: "Nothing hidden", text: "The X on a card hides that experience on this device only." });
+  const scroller = h("div", { style: { maxHeight: "288px", overflow: "auto", overscrollBehavior: "contain" } }), none = emptyState({ title: "Nothing hidden", text: "The X on a card hides that game on this device only." });
   const shown = () => Object.values(state.items).filter((g) => label(g).toLowerCase().includes(q)).sort((a, b) => b.at - a.at);
-  const rows = list<HiddenGame>({ label: "Hidden experiences", items: shown(), key: (g) => String(g.universeId), rowHeight: 40, scroller, signal, row: (g) => h("div", { style: { display: "flex", alignItems: "center", gap: "8px" } },
+  const rows = list<HiddenGame>({ label: "Hidden games", items: shown(), key: (g) => String(g.universeId), rowHeight: 40, scroller, signal, row: (g) => h("div", { style: { display: "flex", alignItems: "center", gap: "8px" } },
     h("span", { style: { flex: "1", minWidth: "0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, label(g)),
     button({ label: "Unhide", kind: "quiet", size: "s", onPress: () => void changeHidden({ type: "unhide", universeId: g.universeId }).then(draw, bad) }).el) });
-  const search = searchField({ label: "Search hidden experiences", placeholder: "Search", onSearch: (v) => { q = v.trim().toLowerCase(); draw(state); } });
+  const search = searchField({ label: "Search hidden games", placeholder: "Search", onSearch: (v) => { q = v.trim().toLowerCase(); draw(state); } });
   const block = button({ label: "Block list", size: "s", onPress: () => { pop.close(); void openBlock(ctx).catch(bad); } });
   const all = button({ label: "Unhide all", kind: "quiet", size: "s", onPress: () => {
     const before = Object.values(state.items);
@@ -37,7 +37,7 @@ export async function openHidden(ctx: Ctx, anchor: HTMLElement): Promise<void> {
     block.set({ label: rules ? `Block list (${rules})` : "Block list" });
   }
   scroller.append(rows.el); draw(state);
-  const pop = openPopover(anchor, { label: "Hidden experiences", body: h("div", { style: { display: "grid", gap: "12px", width: "300px" } }, h("h3", null, "Hidden experiences"), search.el, scroller, none, h("div", { style: { display: "flex", justifyContent: "space-between" } }, block.el, all.el)) });
+  const pop = openPopover(anchor, { label: "Hidden games", body: h("div", { style: { display: "grid", gap: "12px", width: "300px" } }, h("h3", null, "Hidden games"), search.el, scroller, none, h("div", { style: { display: "flex", justifyContent: "space-between" } }, block.el, all.el)) });
   const stop = onHiddenList(draw), close = () => pop.close();
   ctx.signal.addEventListener("abort", close, { once: true });
   void pop.closed.then(() => { stop(); end.abort(); ctx.signal.removeEventListener("abort", close); });
@@ -59,7 +59,7 @@ export async function openBlock(ctx: Ctx): Promise<void> {
     field.el.style.flex = "1";
     return h("div", { style: { display: "grid", gap: "16px", paddingTop: "16px" } }, h("div", { style: { display: "flex", alignItems: "end", gap: "8px" } }, field.el, button({ label: "Add", kind: "primary", onPress: () => add(field.input.value) }).el), box);
   };
-  const win = openDialog({ title: "Block list", body: [h("p", { class: "muted" }, "Hides matching experiences on Charts and Search, and items in the Catalog. Only on this device; Roblox is not told."),
+  const win = openDialog({ title: "Block list", body: [h("p", { class: "muted" }, "Hides matching games on Charts and Search, and items in the Catalog. Only on this device; Roblox is not told."),
     tabs<Tab>({ label: "Block list", value: "keywords", tabs: [{ value: "keywords", label: "Keywords" }, { value: "creators", label: "Creators" }], panel }).el] });
   const stop = onHiddenList(draw), close = () => win.close();
   ctx.signal.addEventListener("abort", close, { once: true });

@@ -1,6 +1,7 @@
 // Dashboard, money: your own totals and what they are worth, or a community's funds, pending Robux, revenue and latest transactions.
 // Every number has three states: known, hidden from this role, and not loaded. They look different, and none of them is 0.
 import { h } from "../../core";
+import { date } from "../../core/format";
 import { mask } from "../../ui";
 import { select } from "../../ui/float.shared";
 import { emptyState, segments, skeleton, swap } from "../../ui/flow.shared";
@@ -8,7 +9,7 @@ import { convert, devexRate, formatMoney, normalise, normaliseAll, type RawTx } 
 import { funds, groupRevenue, groupTransactions, isAbort, myTotals, sorry } from "./api";
 import type { Desk } from "./dashboard";
 import { tile } from "./dashboard-games";
-import { day, full, robux } from "./format";
+import { full, robux } from "./format";
 import { earned, PERIODS, signedFor, spent, unread, type Period } from "./money";
 import { parseRevenue, type Revenue } from "./public";
 
@@ -66,7 +67,7 @@ async function community(c: Desk, gid: number): Promise<HTMLElement> {
     if (!page) return h("p", { class: "muted" }, "Transactions are hidden for your role.");
     const sent = (page.raw as { data: RawTx[] }).data, list = normaliseAll(sent).slice(0, LATEST), odd = sent.filter((r) => !normalise(r)).length;
     const note = odd > 0 && h("p", { class: "muted" }, `${full(odd)} of ${full(sent.length)} transactions could not be read.`);
-    return list.length ? h("div", null, note, mask(h("div", { class: "rows tx" }, ...list.map((t) => { const n = signedFor(t.type, t.amount); return h("div", null, h("span", { class: "muted" }, day(t.at)), h("span", null, t.name || t.type, t.pending && " (pending)"), h("span", null, t.counterparty), h("span", { class: n < 0 ? "out" : "in" }, `${n > 0 ? "+" : ""}${robux(n)}`)); })), "amounts")) : note || h("p", { class: "muted" }, "No transactions of this kind yet.");
+    return list.length ? h("div", null, note, mask(h("div", { class: "rows tx" }, ...list.map((t) => { const n = signedFor(t.type, t.amount); return h("div", null, h("span", { class: "muted" }, date(t.at)), h("span", null, t.name || t.type, t.pending && " (pending)"), h("span", null, t.counterparty), h("span", { class: n < 0 ? "out" : "in" }, `${n > 0 ? "+" : ""}${robux(n)}`)); })), "amounts")) : note || h("p", { class: "muted" }, "No transactions of this kind yet.");
   });
   const kind = select<string>({ label: "Kind", hideLabel: true, value: "Sale", choices: TYPES.map(([value, label]) => ({ value, label })), onChange: latest.go });
   return h("div", null, top, h("h3", { class: "sub" }, "Revenue"), h("div", { class: "bar" }, periods(revenue.go).el), revenue.box, h("h3", { class: "sub" }, "Latest transactions"), h("div", { class: "bar" }, kind.el), latest.box);

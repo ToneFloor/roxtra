@@ -38,8 +38,8 @@ The helper checks the latest published release. It skips older and equal version
 It verifies the ZIP against GitHub's digest and checks the files. Backups go in a sibling folder ending in `.roxtra-updates`.
 Releases requesting new permissions need a manual update. Pause the scheduled job to stop automatic downloads.
 
-Keep Developer mode on. Roxtra checks for a newer local version every 15 minutes. It waits while Roblox is active,
-a Roxtra page is open or the vault is unlocked. Refresh existing Roblox tabs when convenient.
+Keep Developer mode on. ROXTRA checks for a newer local version every 15 minutes. It waits while Roblox is active,
+a ROXTRA page is open or the vault is unlocked. Refresh existing Roblox tabs when convenient.
 Older builds need one manual reload to pick up this feature.
 
 **Manual updates**
@@ -62,14 +62,14 @@ The full list with status is in **[FEATURES.md](FEATURES.md)**. Highlights:
 - **Friends**: banned friends show their real name and avatar. Pin friends, mark best friends, add titles, make categories and use filters. Get online and in-game notifications.
 - **Profiles**: tags (Verified, Staff, Video Star, Veteran, Banned, your own), what someone wears with prices, their outfits in Inventory and private notes.
 - **Games**: server browser with friends marked, subplaces, events, badge tools, store tab with your total spent, private-server tools.
-- **Avatar**: wear multiple accessories, exact body scales and colours, live 3D preview, outfit rotator, outfit per game.
+- **Avatar**: wear multiple accessories, exact body scales and colors, live 3D preview, outfit rotator, outfit per game.
 - **Items and trades**: market insights, Rolimons values, fair-trade band, risk score, trade filters and notifications.
 - **Money**: Robux to real money, Roblox Plus prices, spending panel, DevEx value.
 - **Power Search** (Ctrl+K): users, games, items, communities, Creator Docs, DevForum.
 - **Accounts**: local-only account switcher.
 - **Streamer mode** and quick privacy buttons.
-- **Looks**: follows Roblox light/dark mode, AMOLED black, accent colour, retro options, custom CSS.
-- **Theme packs**: re-colour all of Roblox (bars, panels, buttons, text, images, icons) with one shareable JSON file. Four built in; make your own by giving **[docs/THEMING.md](docs/THEMING.md)** to any AI chat.
+- **Looks**: follows Roblox light/dark mode, AMOLED black, accent color, retro options, custom CSS.
+- **Theme packs**: re-color all of Roblox (bars, panels, buttons, text, images, icons) with one shareable JSON file. Four built in; make your own by giving **[docs/THEMING.md](docs/THEMING.md)** to any AI chat.
 
 Every feature can be switched on or off in ROXTRA settings.
 
@@ -81,8 +81,8 @@ Every feature can be switched on or off in ROXTRA settings.
 
 ## Connect ROXTRA to chat
 
-With **Connect MCP** on, an enabled chat can act as the signed-in account. It can switch saved accounts after unlock,
-manage groups, change roles, list experiences and send authenticated Roblox requests.
+With **Connect MCP** on, an enabled chat can act as the logged-in account. It can switch saved accounts after unlock,
+manage communities, change roles, list games and send authenticated Roblox requests.
 It can also list, create, update or revoke Open Cloud keys. New keys can be saved to a local JSON file.
 
 Ask for the visible roles of your saved accounts to compare them by user ID without switching logins.
@@ -106,7 +106,7 @@ Most change tools take `dryRun: true`, which shows the exact change without writ
 The popup's **MCP activity** list keeps the last 100 calls with time, tool, target, result and an undo hint.
 **Disconnect + revoke** deletes the shared report and removes the helper permission.
 
-For developers the chat can also read your experiences with live players, visits, favourites and likes, a universe's places,
+For developers the chat can also read your games with live players, visits, favorites and likes, a universe's places,
 asset version history, game passes and developer products with prices (and pass sales), community funds, revenue and recent
 transactions, the audit log, member roles, badge stats and user lookups that include banned accounts. Ask it to start with `roxtra_help`.
 
@@ -177,7 +177,7 @@ xvfb-run -s "-screen 0 1280x900x24" sh -c "openbox & x11vnc -localhost -usepw -f
 On your own computer, run `ssh -L 5900:127.0.0.1:5900 USER@SERVER` and open `127.0.0.1:5900` in the VNC viewer. In the browser you see there:
 
 1. Type `chrome://extensions` in the address bar. Turn on **Developer mode**, click **Load unpacked** and pick `roxtra/dist/chrome` in your home folder.
-2. Sign in to Roblox. In ROXTRA's settings, open **Accounts**, choose a passphrase and save your account.
+2. Log in to Roblox. In ROXTRA's settings, open **Accounts**, choose a passphrase and save your account.
 3. Open ROXTRA's toolbar popup, then **Remote control → Connect MCP → Allow**. ROXTRA restarts once; open the popup again to see "Connected".
 4. Close the browser window. The command on the server ends.
 5. Delete the VNC password you chose: `rm -f ~/.vnc/passwd`. You choose a new one next time.
@@ -300,7 +300,7 @@ It asks for their key and your server's address, shows what they will be able to
 | `roles` | Change roles, who has them, who can edit your games, and community settings. Such a role can hold the right to spend |
 | `joining` | Join communities |
 | `games` | Change your games and their servers. Make and change private servers, their links and who may join |
-| `messages` | Read private chats, write as the account, change its profile, favourites and votes |
+| `messages` | Read private chats, write as the account, change its profile, favorites and votes |
 
 - Never: see the login, get a shell on the server, use another account, use API keys, read or upload files, send any other request to Roblox, cash out, or change the password, e-mail, 2-step, privacy or who owns a community.
 

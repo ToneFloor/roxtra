@@ -12,7 +12,8 @@ import { pages } from "./cursor";
 import { gameOf } from "./game.shared";
 import { filterPlaces, normalizePlaces, parseIcons, parseVersions, sortPlaces, type Order, type Place, type PlaceSort } from "./logic/places";
 import { PIC, pic } from "./pic";
-import { date, plural, whole } from "./words";
+import { date } from "../../core/format";
+import { plural, whole } from "./words";
 
 export const feature: Feature = { on: "games.subplaces", pages: ["game"], when: { near: "#rx-subplaces" } };
 
@@ -40,7 +41,7 @@ export const start: Start = async (ctx) => {
     try {
       const { rows, whole: all } = await pages(ctx, `https://develop.roblox.com/v2/universes/${game.universeId}/places?limit=100`, { max: 20 });
       const places = normalizePlaces(rows);
-      void swap(box, places.length ? view(ctx, places, all) : emptyState({ title: "This experience has no places" }));
+      void swap(box, places.length ? view(ctx, places, all) : emptyState({ title: "This game has no places" }));
     } catch {
       if (!ctx.signal.aborted) void swap(box, emptyState({ title: "Couldn't load subplaces", text: "Roblox didn't answer.", action: button({ label: "Try again", onPress: () => void load() }).el }));
     }

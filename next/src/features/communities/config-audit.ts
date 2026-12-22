@@ -1,5 +1,6 @@
 // The audit log: one kind of action, words, dates, how often each happened, CSV.
 import { h } from "../../core";
+import { dateTime } from "../../core/format";
 import { button } from "../../ui";
 import { select } from "../../ui/float.shared";
 import { chip } from "../../ui/flow.shared";
@@ -8,7 +9,7 @@ import { table } from "../../ui/list.shared";
 import { auditPage, sorry } from "./api";
 import { auditCsv, counts, filterAudit, parseAudit, typeLabel, TYPES, type Entry } from "./audit";
 import type { Tools } from "./config-tabs";
-import { day, download, full, minute } from "./format";
+import { day, download, full } from "./format";
 import { pager } from "./pager";
 
 const MANY = 10; // pages of 100
@@ -28,7 +29,7 @@ export async function audit(c: Tools): Promise<HTMLElement> {
   const save = button({ label: "Download CSV", onPress: () => download(`roxtra-audit-log-${c.gid}-${day(Date.now())}.csv`, auditCsv(visible())) });
   const chips = h("div", { class: "chips" }), say = h("p", { class: "small muted say", role: "status" }), scroller = h("div", { class: "scroll" });
   const grid = table<Entry>({ label: "Audit log", items: [], key, rowHeight: 56, scroller, signal: c.life.signal, columns: [
-    { label: "When", width: "140px", cell: (e) => minute(e.at) },
+    { label: "When", width: "180px", cell: (e) => dateTime(e.at) },
     { label: "Who", width: "1fr", cell: (e) => h("div", null, e.actorId ? h("a", { href: `/users/${e.actorId}/profile`, target: "_blank", rel: "noopener" }, e.actor || String(e.actorId)) : e.actor, h("div", { class: "small muted" }, e.actorRole)) },
     { label: "Action", width: "1fr", cell: (e) => typeLabel(e.type) }, { label: "Details", width: "2.4fr", cell: (e) => h("span", { title: e.text }, e.text) }] });
   scroller.append(grid.el);

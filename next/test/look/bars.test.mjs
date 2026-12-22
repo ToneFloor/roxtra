@@ -62,9 +62,9 @@ assert.deepEqual(b.voiceBan({ isBanned: true, bannedUntil: null }, now), { endsA
 assert.equal(b.voiceBan({ isBanned: true, bannedUntil: (now - 1000) / 1000 }, now), null, "ended: nothing shown");
 const ban = b.voiceBan({ isBanned: true, bannedUntil: "2026-12-25T10:00:00Z" }, now);
 assert.equal(ban.endsAt, Date.UTC(2026, 11, 25, 10));
-assert.match(b.voiceBanText(ban, now, "en-US"), /^Voice banned until Dec 2[45]$/);
-assert.match(b.voiceBanText({ endsAt: Date.UTC(2027, 2, 3, 12) }, now, "en-US"), /2027/, "another year: year shown");
-assert.equal(b.voiceBanText({ endsAt: null }, now), "Voice banned");
+assert.match(b.voiceBanText(ban, "en-US"), /^Voice banned until Dec 2[45], 2026$/);
+assert.match(b.voiceBanText({ endsAt: Date.UTC(2027, 2, 3, 12) }, "en-US"), /2027/);
+assert.equal(b.voiceBanText({ endsAt: null }), "Voice banned");
 assert.match(b.voiceBanTitle({ endsAt: null }), /has not said/);
 
 // ── age group ──

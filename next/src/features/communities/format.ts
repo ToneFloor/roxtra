@@ -1,4 +1,5 @@
 // Numbers, dates and files, the same everywhere in this area.
+import { date } from "../../core/format";
 const UNITS: readonly (readonly [number, string])[] = [[1e9, "B"], [1e6, "M"], [1e3, "K"]];
 /** 999, 1.2K, 1M (never 1000K), 1.3B. */
 export function compact(n: number): string {
@@ -19,13 +20,12 @@ export const plural = (n: number, one: string, many = one + "s"): string => `${f
 export const known = (n: number | null | undefined, format: (n: number) => string = compact): string => (n == null ? "–" : format(n));
 
 const two = (n: number) => String(n).padStart(2, "0");
-/** YYYY-MM-DD, local time. */
-export const day = (ms: number | null): string => { if (ms == null) return ""; const d = new Date(ms); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };
-export const minute = (ms: number): string => { const d = new Date(ms); return `${day(ms)} ${two(d.getHours())}:${two(d.getMinutes())}`; };
-/** "Oct 31, 2014" in UTC, so it never shifts a day. "" for a date that can't be read. */
+/** YYYY-MM-DD, local time. For file names; pages show core date(). */
+export const day = (ms: number): string => { const d = new Date(ms); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };
+/** The day in UTC, so it never shifts a day. "" for a date that can't be read. */
 export function utcDate(iso: string | null | undefined): string {
   const d = iso ? new Date(iso) : null;
-  return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" }) : "";
+  return d && !Number.isNaN(d.getTime()) ? date(new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())) : "";
 }
 
 export type Cell = string | number | boolean | null | undefined;

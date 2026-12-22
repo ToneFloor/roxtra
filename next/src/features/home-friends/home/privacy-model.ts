@@ -7,7 +7,7 @@ export type PrivacyOpt = { value: string; label: string };
 export type PrivacySetting = { key: PrivacyKey; current: string; options: PrivacyOpt[] };
 export type Change = { key: PrivacyKey; from: string; to: string };
 export const JOIN = "whoCanJoinMeInExperiences", ONLINE = "whoCanSeeMyOnlineStatus";
-export const settingTitle = (k: PrivacyKey): string => (k === JOIN ? "Who can join me in experiences" : "Who can see my online status");
+export const settingTitle = (k: PrivacyKey): string => (k === JOIN ? "Who can join me in games" : "Who can see my online status");
 
 // widest (0) to narrowest (5). Roblox refuses "who can join me" wider than "who sees me online"
 const RANK: Readonly<Record<PrivacyKey, Readonly<Record<string, number>>>> = {

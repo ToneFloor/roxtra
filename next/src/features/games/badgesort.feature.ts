@@ -10,7 +10,8 @@ import { badgeList, BOX, inHeader, setSorted, type BadgeList } from "./badgedata
 import { gameOf } from "./game.shared";
 import { BADGE_SORTS, PAGE_SIZE, pageCount, rarityLabel, readSort, sortBadges, type BadgeInfo, type BadgeSort } from "./logic/badges";
 import { pic } from "./pic";
-import { date, whole } from "./words";
+import { date } from "../../core/format";
+import { whole } from "./words";
 
 export const feature: Feature = { on: { all: ["games.badges", "games.badgeSort"] }, pages: ["game"], when: { near: `${BOX} .badge-row` } };
 const KEY = "rx.badgeSort";

@@ -38,7 +38,7 @@ try {
   assert.deepEqual(await p.locator("#site-results button").allTextContents(), ["Privacy & content restrictions"]);
   await p.locator("#q").fill("quick buy"); await p.waitForTimeout(400);
   assert.equal(await row("catalog.quickBuy").count(), 0, "account actions are not offered");
-  assert.match(await p.locator("#root").textContent(), /in full Roxtra settings/);
+  assert.match(await p.locator("#root").textContent(), /in full ROXTRA settings/);
   await p.locator("#q").fill("privacy"); await p.locator("#site-results button").first().click();
   assert.equal(await p.evaluate(() => location.hash), "#!/privacy");
   assert.equal(await p.locator("#draft").inputValue(), "half typed");

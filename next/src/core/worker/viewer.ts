@@ -19,7 +19,7 @@ export async function account(life: Life, now = Date.now()): Promise<number> {
   const old = userId(got?.id);
   if (got && (!mark || got.c !== mark)) await forget();
   else if (old && now - (got?.t ?? 0) < KEEP_MS) { seen = { id: old, c: mark }; return old; }
-  const id = await read(life, "https://users.roblox.com/v1/users/authenticated", { fresh: true, parse: (v) => { const n = userId((v as { id?: unknown } | null)?.id); if (!n) throw new ApiError(401, "Signed out"); return n; } });
+  const id = await read(life, "https://users.roblox.com/v1/users/authenticated", { fresh: true, parse: (v) => { const n = userId((v as { id?: unknown } | null)?.id); if (!n) throw new ApiError(401, "Logged out"); return n; } });
   if (rev !== login.revision()) throw unsure();
   if (!mark) return id;
   if (await login.mark() !== mark) throw unsure();

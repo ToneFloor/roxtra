@@ -1,36 +1,37 @@
 // Ported from test/unit/home.test.mjs, assertions unchanged.
 import assert from "node:assert/strict";
 import { load } from "../kit.mjs";
-const m = await load("", { code: "export * from \"./features/home-friends/data/presence.ts\";export * from \"./features/home-friends/data/pins.ts\";export * from \"./features/home-friends/data/read.ts\";export * from \"./features/home-friends/home/row-model.ts\";export * from \"./features/home-friends/home/privacy-model.ts\";export * from \"./features/home-friends/home/playtime-model.ts\";export * from \"./features/home-friends/home/continue-model.ts\";" });
+const m = await load("", { code: "export { ago } from \"./core/format.ts\";export * from \"./features/home-friends/data/presence.ts\";export * from \"./features/home-friends/data/pins.ts\";export * from \"./features/home-friends/data/read.ts\";export * from \"./features/home-friends/home/row-model.ts\";export * from \"./features/home-friends/home/privacy-model.ts\";export * from \"./features/home-friends/home/playtime-model.ts\";export * from \"./features/home-friends/home/continue-model.ts\";" });
 
 const NOW = Date.UTC(2026, 11, 15, 12, 0, 0);
 const ago = (ms) => new Date(NOW - ms).toISOString();
 const MIN = 60_000, HOUR = 3600_000, DAY = 86400_000;
 
-// ── last-online formatting ──
-assert.equal(m.formatLastOnline(ago(10_000), NOW), "just now");
-assert.equal(m.formatLastOnline(ago(59 * 1000), NOW), "just now");
-assert.equal(m.formatLastOnline(ago(60 * 1000), NOW), "1m ago", "boundary: exactly a minute");
-assert.equal(m.formatLastOnline(ago(59 * MIN), NOW), "59m ago");
-assert.equal(m.formatLastOnline(ago(HOUR), NOW), "1h ago");
-assert.equal(m.formatLastOnline(ago(23 * HOUR + 59 * MIN), NOW), "23h ago");
-assert.equal(m.formatLastOnline(ago(DAY), NOW), "1d ago");
-assert.equal(m.formatLastOnline(ago(13 * DAY), NOW), "13d ago");
-assert.equal(m.formatLastOnline(ago(14 * DAY), NOW), "2w ago");
-assert.equal(m.formatLastOnline(ago(59 * DAY), NOW), "8w ago");
-assert.equal(m.formatLastOnline(ago(60 * DAY), NOW), "2mo ago");
-assert.equal(m.formatLastOnline(ago(364 * DAY), NOW), "12mo ago");
-assert.equal(m.formatLastOnline(ago(365 * DAY), NOW), "1y ago");
-assert.equal(m.formatLastOnline(ago(800 * DAY), NOW), "2y ago");
+// ── time ago, and when Roblox says somebody was last online ──
+const seen = (iso) => m.ago(m.parseLastOnline(iso), NOW);
+assert.equal(seen(ago(10_000)), "just now");
+assert.equal(seen(ago(59 * 1000)), "just now");
+assert.equal(seen(ago(60 * 1000)), "1m ago", "boundary: exactly a minute");
+assert.equal(seen(ago(59 * MIN)), "59m ago");
+assert.equal(seen(ago(HOUR)), "1h ago");
+assert.equal(seen(ago(23 * HOUR + 59 * MIN)), "23h ago");
+assert.equal(seen(ago(DAY)), "1d ago");
+assert.equal(seen(ago(13 * DAY)), "13d ago");
+assert.equal(seen(ago(14 * DAY)), "2w ago");
+assert.equal(seen(ago(59 * DAY)), "8w ago");
+assert.equal(seen(ago(60 * DAY)), "2mo ago");
+assert.equal(seen(ago(364 * DAY)), "12mo ago");
+assert.equal(seen(ago(365 * DAY)), "1y ago");
+assert.equal(seen(ago(800 * DAY)), "2y ago");
 // failing-case guards: bad data must never become a bogus "2026 years ago" or NaN text
-assert.equal(m.formatLastOnline("0001-01-01T00:00:00Z", NOW), "", "Roblox 'never' (year 1) is unknown, not 2025y ago");
-assert.equal(m.formatLastOnline("1970-01-01T00:00:00Z", NOW), "", "pre-Roblox date is unknown");
-assert.equal(m.formatLastOnline("not a date", NOW), "");
-assert.equal(m.formatLastOnline("", NOW), "");
-assert.equal(m.formatLastOnline(null, NOW), "");
-assert.equal(m.formatLastOnline(undefined, NOW), "");
-assert.equal(m.formatLastOnline(12345, NOW), "", "non-string is unknown");
-assert.equal(m.formatLastOnline(new Date(NOW + 5 * MIN).toISOString(), NOW), "just now", "a clock slightly ahead never gives a negative age");
+assert.equal(seen("0001-01-01T00:00:00Z"), "", "Roblox 'never' (year 1) is unknown, not 2025y ago");
+assert.equal(seen("1970-01-01T00:00:00Z"), "", "pre-Roblox date is unknown");
+assert.equal(seen("not a date"), "");
+assert.equal(seen(""), "");
+assert.equal(seen(null), "");
+assert.equal(seen(undefined), "");
+assert.equal(seen(12345), "", "non-string is unknown");
+assert.equal(seen(new Date(NOW + 5 * MIN).toISOString()), "just now", "a clock slightly ahead never gives a negative age");
 
 // ── presence normalising ──
 const raw = (o) => ({ userId: 5, userPresenceType: 2, lastLocation: " Adopt Me! ", placeId: 11, rootPlaceId: 10, universeId: 99, gameId: "8e1b3a4c-1111-4222-8333-944455556666", lastOnline: ago(MIN), ...o });

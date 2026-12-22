@@ -12,7 +12,7 @@ export default {
   "servers.friends": { title: "Servers with friends", short: "See which public servers your friends are playing in." },
   "servers.private": { title: "Private servers in the server list", short: "Add a button to list the private servers you can access for this game." },
   "servers.psRegen": { title: "Replace a private server link", short: "Add a button to create a new invite link. The old link stops working after confirmation.", does: "Invalidates the old link" },
-  "servers.psQuick": { title: "Private server access switches", short: "Add Active and Friends can join to each server you own. Each click takes effect immediately.", does: "Changes access immediately" },
+  "servers.psQuick": { title: "Private server access switches", short: "Add Active and Friends can join to each server you own. Each click asks you to confirm.", does: "Changes who can join" },
   "servers.psFriends": { title: "Friends allowed to join", short: "Show up to five friends on your private server card when friends can join." },
   "games.psConfirm": { title: "Confirm private invites", short: "Ask before opening Roblox from a private server invitation." },
   "servers.psAutoFriends": { title: "Friends on new private servers", short: "Right after you create a private server, ask whether your friends may join it.", does: "Lets friends join, after a confirm" },

@@ -1,4 +1,4 @@
-// The Requests tab once it is open: "Sent 3 days ago" under Roblox's cards and the button beside the title.
+// The Requests tab once it is open: "Sent 3d ago" under Roblox's cards and the button beside the title.
 import { h, type Ctx } from "../../../core";
 import { dateTime } from "../../../core/format";
 import { whoIs } from "../../../core/net";

@@ -17,7 +17,7 @@ export type Tools = Place & { readonly my: Me | null };
 export const here = (c: Place): boolean => !c.life.signal.aborted && configureId(location.search) === c.gid;
 /** Still that community and, says Roblox, still that account? Asked before anything is trusted, saved or shared under their name. */
 export const same = async (c: Place): Promise<boolean> => here(c) && await freshViewer(c.life) === c.me && here(c);
-export const STALE = "The signed-in account or page changed. Reload the page, then try again.";
+export const STALE = "The logged-in account or page changed. Reload the page, then try again.";
 
 const LOAD = {
   members: async (c: Tools) => (await import("./config-members")).members(c),

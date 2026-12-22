@@ -42,7 +42,7 @@ function put(ctx: Ctx, who: Account): () => void {
     h("div", { class: "player-search-card-body relative flex width-full grow items-start gap-large padding-large" }, h("span", { class: "player-search-avatar shrink-0" }, h("span", { class: "player-search-avatar-clip" }, pic)),
       h("div", { class: "player-search-card-caption flex flex-col justify-start gap-xsmall" },
         h("div", { class: "flex min-width-0 items-center gap-small" }, h("div", { class: "player-search-card-name flex items-center gap-xxsmall text-body-large content-emphasis" }, h("a", { class: "player-search-profile-link min-width-0 text-truncate-end", href: `https://www.roblox.com${bannedProfilePath(who.id)}` }, who.displayName)),
-          h("span", { class: "rx-sb-chip", title: "Roblox banned this account. ROXTRA found it by its exact username or id." }, "Banned")),
+          h("span", { class: "rx-sb-chip", title: "Roblox banned this account. ROXTRA found it by its exact username or ID." }, "Banned")),
         h("p", { class: "text-body-small content-muted" }, `@${who.name}`))));
   void bannedPicture(ctx, who.id).then((src) => { if (src) pic.append(h("img", { class: "height-full width-full object-cover", src, alt: who.name })); });
 

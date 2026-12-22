@@ -57,9 +57,9 @@ const T = await load("", { code: "export * from \"./features/home-friends/data/c
   const now = Date.UTC(2026, 11, 16, 12);
   const day = 86_400_000;
   assert.equal(FR.requestSentText(0, now), "", "no date from Roblox: nothing shown");
-  assert.equal(FR.requestSentText(now - 3_600_000, now), "Sent today");
-  assert.equal(FR.requestSentText(now - 1.2 * day, now), "Sent yesterday");
-  assert.equal(FR.requestSentText(now - 5 * day, now), "Sent 5 days ago");
+  assert.equal(FR.requestSentText(now - 3_600_000, now), "Sent 1h ago");
+  assert.equal(FR.requestSentText(now - 1.2 * day, now), "Sent 1d ago");
+  assert.equal(FR.requestSentText(now - 5 * day, now), "Sent 5d ago");
   assert.match(FR.requestSentText(now - 90 * day, now), /^Sent .*2026$/);
   assert.equal(FR.requestSentText(now + 10 * day, now), "", "a date in the future is not shown");
 }
