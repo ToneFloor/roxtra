@@ -31,3 +31,8 @@ Icon font: a subset of **Material Symbols Outlined** (Apache-2.0, Google), `src/
 
 ## Other inspiration
 BTRoblox, RoSeal (feature ideas only; no code).
+
+## Builder Sans (Roblox Corporation): not included
+ROXTRA's own pages show Roblox's font Builder Sans, but no font file is in this repository or in a release. Its licence allows it only for making and promoting
+Roblox creations: "You agree to not use or distribute the font for any other purpose whatsoever unless permitted by the Roblox Corporation in writing."
+(https://create.roblox.com/docs/resources/builder-font-license). The page takes an installed copy, else the file Roblox's own pages load from Roblox's server.

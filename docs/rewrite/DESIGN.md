@@ -5,7 +5,7 @@ It should look like Roblox on a good day. The quality comes from spacing, type a
 One accent and one filled button per view. No gradients, glows, glass, icon tiles, coloured left borders. A colour never speaks alone: add a word or a sign.
 
 ## Type, space, shape
-- Font: `--rx-font`, Roblox's own Builder Sans. Page title `h1` 28/34 bold, section `h2` 20/26 bold, card title `h3` 16/22 semibold, text 14/20, `.small` 12/16.
+- Font: `--rx-font`, Roblox's own Builder Sans. On roblox.com the page brings it; on our own pages and frames `ownPage` does (installed, else Roblox's server, else Arial). Its licence forbids shipping it. Page title `h1` 28/34 bold, section `h2` 20/26 bold, card title `h3` 16/22 semibold, text 14/20, `.small` 12/16.
 - Names and values are strong (`b`, `--rx-text-strong`), explanations `.muted`. Numbers that change or line up: `.num`.
 - Space: `--rx-s1` 4, `s2` 8, `s3` 12, `s4` 16, `s5` 24, `s6` 32 px. Inside a control 8, between controls 12, in a card 16, between sections 32 or more.
 - Corners: `--rx-r1` 6 (badge), `r2` 8 (controls), `r3` 12 (cards, windows; a theme pack may change it), `--rx-pill`. Controls are 40 px high, small ones 32.
