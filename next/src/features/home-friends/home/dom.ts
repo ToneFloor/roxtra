@@ -7,7 +7,7 @@ export const ROW = "#HomeContainer .react-friends-carousel-container";
 export const LIST = '[class*="friends-carousel-list-container"]';
 export const TILE = ".friends-carousel-tile";
 export const LABELS = '[data-testid="friends-carousel-tile-labels"]';
-export const LINK = `${ROW} ${TILE} a.avatar-card-link[href*="/users/"]`;
+export const LINK = /* @__PURE__ */ [ROW, TILE, 'a.avatar-card-link[href*="/users/"]'].join(" ");
 export const linkId = (a: Element): number => userIdFromHref(a.getAttribute("href") ?? "") ?? 0;
 /** Roblox wraps each tile in a plain div. That one is the list's own child, so CSS `order` works on it and not on the tile. */
 export const wrapOf = (tile: Element): HTMLElement | null => tile.closest<HTMLElement>(`${LIST} > *`);

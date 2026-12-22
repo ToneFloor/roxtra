@@ -4,14 +4,15 @@ import { h, type Child, type Ctx, type Feature, type Start } from "../../core";
 import { read, viewer } from "../../core/net";
 import { thumb } from "../../core/lookups";
 import { noteBox, readNote, saveNote } from "./note";
-import { ABOUT_HEAD, dateText, enter, exit, insights, memberships, MORE, pageCss } from "./page.shared";
+import { mask } from "../../ui";
+import { ABOUT_HEAD, account, dateText, enter, exit, insights, memberships, MORE, pageCss } from "./page.shared";
 import { picture } from "./row.shared";
 import { pieces } from "./pieces";
 import { compact, parseGameIds, parseGameStats, parseOnline, parseOwned, parseVerified } from "./aboutParse";
-import { id, rows, span, text } from "./parse.shared";
+import { id, obj, rows, span, text } from "./parse.shared";
 
 export const feature: Feature = {
-  on: { any: [{ all: ["profileExtras.enabled", { any: ["profileExtras.friends", "profileExtras.extras", "profileExtras.creator", "profileExtras.notes"] }] }, "profile.idVerified"] },
+  on: { any: [{ all: ["profileExtras.enabled", { any: ["profileExtras.friends", "profileExtras.extras", "profileExtras.creator", "profileExtras.notes"] }] }, "profile.idVerified", "profile.ageChecked", "profile.friendedFrom"] },
   pages: ["profile"], when: { hover: MORE },
 };
 
@@ -47,6 +48,11 @@ async function creator(ctx: Ctx, uid: number): Promise<string> {
     ...(own?.count ? [`owns ${own.count} communit${own.count === 1 ? "y" : "ies"} (${compact(own.members)} members)`] : [])].join(" · ");
 }
 
+/** Roblox gives one of these for its age check. Without one nobody can tell: they may have removed it, or their inventory is private. */
+async function ageChecked(ctx: Ctx, uid: number): Promise<boolean> {
+  return (await Promise.all([119934643965525, 121199209890990].map((item) => read(ctx, `https://inventory.roblox.com/v1/users/${uid}/items/0/${item}/is-owned`, { maxAge: 600_000, retry: false, parse: (v) => v === true }).catch(() => false)))).includes(true);
+}
+
 function mutuals(ctx: Ctx, all: readonly { id: number; name: string }[]): Child {
   const list = h("div", { class: "rx-list" }, all.slice(0, 40).map((f) => {
     const name = f.name || `#${f.id}`;
@@ -75,7 +81,7 @@ function fill(ctx: Ctx, root: HTMLElement, host: Element, dialog: Element, uid: 
       },
     };
   };
-  const joined = slot("joined", "Joined"), online = slot("online", "Last online"), mutual = slot("mutual", "Mutual friends"), age = slot("age", "Verified age"),
+  const joined = slot("joined", "Joined"), online = slot("online", "Last online"), mutual = slot("mutual", "Mutual friends"), origin = slot("origin", "How you became friends"), age = slot("age", "Verified age"),
     together = slot("together", "You play together most"), made = slot("creator", "Creator"), note = slot("note", "Private note"), verified = slot("verified", "ID verification", "rx-idv");
   const shown = () => !!dialog.querySelector("[data-testid*=join-date i],.profile-join-date") || [...dialog.querySelectorAll("span,dt,h3")].some((e) => !root.contains(e) && /^(?:join(?:ed)? date|date joined|joined)\b/i.test(e.textContent?.trim() ?? ""));
   let box: ReturnType<typeof noteBox> | null = null;
@@ -83,11 +89,10 @@ function fill(ctx: Ctx, root: HTMLElement, host: Element, dialog: Element, uid: 
   return pieces([{
     on: () => extra("extras"),
     load(live) {
-      if (!shown()) quiet(read(ctx, `https://users.roblox.com/v1/users/${uid}`, { maxAge: 300_000, parse: (r) => Date.parse(text((r as { created?: unknown } | null)?.created, 40)) }).then((at) => { if (live() && at > 0 && !shown()) joined.show(`${dateText(at)} (${span(at, Date.now()) || "today"})`); }));
+      if (!shown()) quiet(account(ctx, uid).then((r) => Date.parse(text(obj(r)?.["created"], 40))).then((at) => { if (live() && at > 0 && !shown()) joined.show(`${dateText(at)} (${span(at, Date.now()) || "today"})`); }));
       if (!other) return;
       quiet(read(ctx, "https://presence.roblox.com/v1/presence/users", { body: { userIds: [uid] }, maxAge: 20_000, retry: false, parse: (r) => parseOnline(r, uid, Date.now()) }).then((t) => { if (live() && t) online.show(t); }));
       quiet(insights(ctx, uid, "tc_info_boost").then(async (i) => {
-        if (live() && i.ageBand) age.show(i.ageBand);
         if (!live() || !i.friendsSince) return;
         const { playedTogether: u } = await insights(ctx, uid, "profile_info_boost");
         if (!live() || !u) return;
@@ -95,11 +100,29 @@ function fill(ctx: Ctx, root: HTMLElement, host: Element, dialog: Element, uid: 
         if (live() && game) together.show(h("a", { href: `/games/${game.place}/-` }, game.name));
       }));
     },
-    clear() { for (const s of [joined, online, age, together]) s.hide(); },
+    clear() { for (const s of [joined, online, together]) s.hide(); },
   }, {
     on: () => other && extra("friends"),
     load: (live) => quiet(insights(ctx, uid, "tc_info_boost").then((i) => { if (live() && i.mutual.length) mutual.show(mutuals(ctx, i.mutual)); })),
     clear: () => mutual.hide(),
+  }, {
+    on: () => other && ctx.get("profile.friendedFrom"),
+    load: (live) => quiet((async () => {
+      const words = (await insights(ctx, uid, "tc_info_boost")).origin ?? (await insights(ctx, uid, "profile_info_boost")).origin;
+      if (live() && words) origin.show(mask(h("span", null, words), "friends"));
+    })()),
+    clear: () => origin.hide(),
+  }, {
+    // one row for two settings: a friend's age band says more than "checked", so then the reward items are not asked for
+    on: () => me !== null && `${other && extra("extras") ? "band" : ""}${ctx.get("profile.ageChecked") ? "check" : ""}`,
+    load: (live) => quiet((async () => {
+      const band = other && extra("extras") ? (await insights(ctx, uid, "tc_info_boost").catch(() => null))?.ageBand : null;
+      if (!live()) return;
+      if (band) return age.show(band);
+      age.hide();
+      if (ctx.get("profile.ageChecked") && await ageChecked(ctx, uid) && live()) age.show("Age checked by Roblox");
+    })()),
+    clear: () => age.hide(),
   }, {
     on: () => extra("creator"),
     load: (live) => quiet(creator(ctx, uid).then((t) => { if (live() && t) made.show(t); })),
@@ -128,7 +151,7 @@ export const start: Start = async (ctx) => {
   pageCss(CSS);
   // Roblox builds this dialog anew every time. Our box goes in with its first section: when there is nothing to say, nothing is added
   const filled = new WeakSet<Element>(), open = new Set<() => void>();
-  ctx.watch(["profileExtras.enabled", "profileExtras.friends", "profileExtras.extras", "profileExtras.creator", "profileExtras.notes", "profile.idVerified"], () => { for (const update of open) update(); });
+  ctx.watch(["profileExtras.enabled", "profileExtras.friends", "profileExtras.extras", "profileExtras.creator", "profileExtras.notes", "profile.idVerified", "profile.ageChecked", "profile.friendedFrom"], () => { for (const update of open) update(); });
   ctx.each(ABOUT_HEAD, (head) => {
     const host = head.parentElement?.parentElement;
     if (!host || head.closest("#rx-about") || filled.has(host)) return;
