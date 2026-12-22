@@ -63,7 +63,7 @@ test("importing your own unchanged export stores nothing new: later defaults sti
 // ── against 0.8.0 ──
 let seed = 7;
 const rnd = (n) => (seed = (seed * 48271) % 2147483647) % n, pick = (l) => l[rnd(l.length)];
-const some = (SETTINGS) => {
+const some = (SETTINGS) => { // 0.8.0's own settings: it does not know the newer ones
   const out = {};
   for (let i = rnd(12); i >= 0; i--) {
     const s = pick(SETTINGS);
@@ -79,7 +79,7 @@ test("import: the same plan as 0.8.0, except that values already set are not wri
   const plain = new Set(SETTINGS.filter((s) => !s.risk && s.id !== "adv.customCss").map((s) => s.id));
   let same = 0;
   for (let i = 0; i < 1500; i++) {
-    const file = pick([null, [], "x"].concat(Array(60).fill(0))) || some([...SETTINGS]), full = rnd(2), stored = Object.fromEntries(Object.entries(some([...SETTINGS])).filter(([id, v]) => typeof v === typeof old.DEFAULTS[id]));
+    const file = pick([null, [], "x"].concat(Array(60).fill(0))) || some(old.OPTIONS), full = rnd(2), stored = Object.fromEntries(Object.entries(some(old.OPTIONS)).filter(([id, v]) => typeof v === typeof old.DEFAULTS[id]));
     const now = full ? { ...old.DEFAULTS, ...stored } : stored, a = old.planImport(old.OPTIONS, file, now, i % 2 === 1), b = planImport(file, now, i % 2 === 1);
     const already = Object.keys(a.apply).filter((id) => plain.has(id) && a.apply[id] === (now[id] ?? old.DEFAULTS[id]));
     for (const id of already) { delete a.apply[id]; delete a.expected[id]; same++; }
@@ -89,9 +89,9 @@ test("import: the same plan as 0.8.0, except that values already set are not wri
 });
 
 test("migration: the same result as 0.8.0 for every old state, and a second run changes nothing", { skip: !OLD }, async () => {
-  const { SETTINGS } = await load("core/settings/registry.ts"), odd = ["friends.bulkUnfriend", "groups.pendingRequests"];
+  const { OPTIONS } = await oldCode(`export { OPTIONS } from "./settings";`), odd = ["friends.bulkUnfriend", "groups.pendingRequests"];
   for (let i = 0; i < 300; i++) {
-    const start = { ...(rnd(5) ? { [KEY]: { ...some([...SETTINGS]), ...(rnd(2) ? { [pick(odd)]: rnd(2) === 0 } : {}) } } : {}), ...(rnd(2) ? { "roxtra.settingsMigrated": pick([1, ["friends.bulkUnfriend"], odd]) } : {}) };
+    const start = { ...(rnd(5) ? { [KEY]: { ...some(OPTIONS), ...(rnd(2) ? { [pick(odd)]: rnd(2) === 0 } : {}) } } : {}), ...(rnd(2) ? { "roxtra.settingsMigrated": pick([1, ["friends.bulkUnfriend"], odd]) } : {}) };
     const run = async (migrate) => { fakeChrome({ local: structuredClone(start) }); await migrate(); return globalThis.chrome.storage.local.data; };
     const old = await oldCode(`export { migrateSettings } from "./settingsCore";`), neu = await load("core/settings/write.ts");
     const a = await run(old.migrateSettings), b = await run(neu.migrateSettings);
