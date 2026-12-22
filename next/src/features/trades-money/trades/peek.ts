@@ -7,7 +7,7 @@ import { button, iconButton, mask, use } from "../../../ui";
 import { tooltip } from "../../../ui/float.shared";
 import { iCopy, iDownload } from "../../../ui/icons";
 import { playerLink } from "../rolimons/table";
-import { detail, isKnown, price, robux, sidesOf, signed, values, verdict, myId, worthOf, type Trade, type TradeAsset, type View } from "./store.shared";
+import { detail, isKnown, known, price, robux, sidesOf, signed, values, verdict, VERDICT, myId, worthOf, type Trade, type TradeAsset, type View } from "./store.shared";
 
 const CSS = `.tp{display:grid;gap:12px;width:288px}.tp-top{display:flex;justify-content:space-between;gap:12px}.tp-top>:first-child,.tp-it>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tp [data-verdict=win]{color:var(--rx-pos)}.tp [data-verdict=loss]{color:var(--rx-neg)}.tp section{display:grid;gap:4px}.tp header{display:flex;justify-content:space-between;gap:8px}
@@ -32,9 +32,9 @@ function card(ctx: View, t: Trade): HTMLElement | "" {
     void thumb(ctx, "assets", a.assetId).then((src) => { if (src) box.append(h("img", { src, alt: "" })); }, () => {});
     return h("div", { class: "tp-it" }, box, h("span", { title: name }, name), h("b", { class: "num" }, worth ? robux(worth) : "No price"));
   };
-  const side = (name: string, items: TradeAsset[], x: typeof s.give, total: number, rap: number) => h("section", null, h("header", null, h("span", { class: "muted" }, name), h("b", { class: "num" }, (s.basis === "value" ? x.unknownValue : x.unknownRap) || x.unknownRobux ? "at least " : "", robux(total))),
-    s.basis === "value" && h("div", { class: "small muted num" }, `RAP ${x.unknownRap ? "at least " : ""}${robux(rap)}`), items.map(item), x.unknownRobux ? h("div", { class: "small" }, "Robux amount not readable") : x.robux > 0 && h("div", { class: "small num" }, `Includes ${robux(x.robuxNet)}${x.robuxNet !== x.robux ? " after the 30% fee" : ""}`));
-  return mask(h("div", { class: "tp" }, h("div", { class: "tp-top" }, h("h3", null, t.user.displayName || t.user.name), h("b", { class: "num", "data-verdict": s.verdict }, s.verdict === "unknown" ? "Incomplete prices" : signed(s.diff, s.diffPct))),
+  const side = (name: string, items: TradeAsset[], x: typeof s.give, total: number, rap: number) => h("section", null, h("header", null, h("span", { class: "muted" }, name), h("b", { class: "num" }, known(total, (s.basis === "value" ? x.unknownValue : x.unknownRap) || x.unknownRobux))),
+    s.basis === "value" && h("div", { class: "small muted num" }, `RAP ${known(rap, x.unknownRap || x.unknownRobux)}`), items.map(item), x.unknownRobux ? h("div", { class: "small" }, "Robux amount not readable") : x.robux > 0 && h("div", { class: "small num" }, `Includes ${robux(x.robuxNet)}${x.robuxNet !== x.robux ? " after the 30% fee" : ""}`));
+  return mask(h("div", { class: "tp" }, h("div", { class: "tp-top" }, h("h3", null, t.user.displayName || t.user.name), h("b", { class: "num", "data-verdict": s.verdict }, s.verdict === "unknown" ? VERDICT.unknown : signed(s.diff, s.diffPct))),
       side("You give", sides.mine.userAssets, s.give, s.giveTotal, s.giveRapTotal), side("You get", sides.theirs.userAssets, s.get, s.getTotal, s.getRapTotal), quick(ctx, t)), "trades");
 }
 

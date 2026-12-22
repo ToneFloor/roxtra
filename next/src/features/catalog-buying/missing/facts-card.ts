@@ -1,7 +1,8 @@
 // One quiet card with facts, under Roblox's own message.
 import { h } from "../../../core";
+import { date as day } from "../../../core/format";
 import { enter, pageCss } from "../../../ui";
-import { ago, fmtDate, type Creator } from "./records";
+import { ago, type Creator } from "./records";
 
 const CSS = `.rx-facts{box-sizing:border-box;width:100%;max-width:560px;margin:24px auto;padding:16px;border-radius:var(--rx-r3);background:var(--rx-surface-1);color:var(--rx-text);text-align:left;font:400 14px/20px var(--rx-font)}
 .rx-facts h3{margin:0 0 4px;padding:0;font:600 16px/22px var(--rx-font);color:var(--rx-text-strong);overflow-wrap:anywhere}
@@ -15,7 +16,7 @@ const CSS = `.rx-facts{box-sizing:border-box;width:100%;max-width:560px;margin:2
 export type Fact = readonly [string, Node | string | null | undefined | false];
 export const link = (href: string, text: string): HTMLElement => h("a", { href, target: "_blank", rel: "noopener" }, text);
 export const maker = (c: Creator | null): Node | string | null => (!c ? null : c.id ? link(c.type === "Group" ? `/communities/${c.id}` : `/users/${c.id}/profile`, c.type === "Group" ? c.name : `@${c.name}`) : c.name);
-export const date = (s: string | null | undefined): string | null => { const d = fmtDate(s); return d ? `${d} (${ago(s, Date.now())})` : null; };
+export const date = (s: string | null | undefined): string | null => { const d = day(s); return d ? `${d} (${ago(s, Date.now())})` : null; };
 
 export function factsCard(o: { id: string; name: string; note: string; picture: string | null; facts: readonly Fact[]; more?: readonly (string | null)[] }): HTMLElement {
   pageCss(CSS);

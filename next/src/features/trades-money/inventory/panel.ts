@@ -2,6 +2,7 @@
 // panel says so. Reads only, except "Remove from favorites" (off by default, own list, after a question). Follows RoGold's inventory page
 // and RoValra's RAP overlay (CREDITS.md), rewritten for ROXTRA.
 import { h, type Ctx } from "../../../core";
+import { date } from "../../../core/format";
 import { item } from "../../../core/lookups";
 import { button, iconButton, mask, mount, type Dialog } from "../../../ui";
 import { badge, collapse, emptyState, skeleton, swap } from "../../../ui/flow.shared";
@@ -81,7 +82,7 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
     const el = h("div", { class: `card${off ? " off" : ""}`, "data-asset": r.assetId },
       h("a", { href: itemLink(cat, r.assetId), target: "_blank", rel: "noopener noreferrer", title: r.name }, picture(view, r.assetId), h("span", { class: "nm" }, r.name),
         h("div", { class: "line num" }, [price, r.rap !== null ? `RAP ${robux(r.rap)}` : ""].filter(Boolean).join(" · ") || "\u00a0"),
-        h("div", { class: "line small muted" }, [r.serial !== null ? `#${whole(r.serial)}${r.stock ? ` of ${whole(r.stock)}` : ""}` : "", r.held ? "On hold" : "", r.creator ? `By ${r.creator}` : "", r.at !== null ? `${inv ? "Got" : "Made"} ${dayKey(r.at)}` : ""].filter(Boolean).join(" · "))),
+        h("div", { class: "line small muted" }, [r.serial !== null ? `#${whole(r.serial)}${r.stock ? ` of ${whole(r.stock)}` : ""}` : "", r.held ? "On hold" : "", r.creator ? `By ${r.creator}` : "", r.at !== null ? `${inv ? "Got" : "Made"} ${date(r.at)}` : ""].filter(Boolean).join(" · "))),
       v ? h("div", { class: "marks small" }, v.source === "value" ? worth(v) : null, marks(v)) : null, r.limited && cat.id !== 0 ? h("div", { class: "lim" }, badge("Limited")) : null);
     const act = hides ? iconButton({ icon: off ? iEye : iEyeOff, label: off ? "Show again" : "Hide on this device", size: "s", kind: "quiet", disabled: !archiveOk, onPress: () => void hide(r, !off) })
       : canUnfavorite(ctx.get("inventory.unfavorite"), me, uid, mode) ? iconButton({ icon: iTrash, label: "Remove from favorites", size: "s", kind: "quiet", onPress: () => void unfavorite(r) }) : null;
@@ -91,7 +92,7 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
   const grid = list<Row>({ label: env.title, items: [], key: (r) => r.key, row: card, rowHeight: CARD, gap: 16, minWidth: 148, signal: life.signal, ...(scroller ? { scroller } : {}) });
   const more = button({ label: "Load more", onPress: () => void next() }), save = button({ label: "Download CSV", onPress: () => download(`roxtra-${mode}-${cat.label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}-${dayKey(Date.now())}.csv`, toCsv(visible(), archived)) });
   const prices = button({ label: "Try prices again", kind: "quiet", onPress: () => void loadPrices([...rows.values()].filter((r) => r.price === null && !r.offSale), run) });
-  const wipe = button({ label: "Clear archive", kind: "quiet", onPress: () => void clear() });
+  const wipe = button({ label: "Show all again", kind: "quiet", onPress: () => void clear() });
   const kind = select({ label: "Category", value: String(cat.id), choices: cats.map((c) => ({ value: String(c.id), label: c.label, hint: c.group })), onChange: (v) => { cat = cats.find((c) => String(c.id) === v) ?? cat; again(); } });
   const sorts = () => SORTS[mode].filter(([k]) => (k !== "valueDesc" || (values && cat.id === 0)) && (k !== "rapDesc" || cat.id === 0)).map(([value, label]) => ({ value, label }));
   const order = select<SortKey>({ label: "Sort", value: sort, choices: sorts(), onChange: (v) => { const flip = inv && serverOrder(v) !== serverOrder(sort); sort = v; if (flip) again(); else draw(); } });
@@ -194,8 +195,8 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
     draw(true);
   }
   async function clear(): Promise<void> {
-    if (!await confirm({ title: "Clear the archive?", body: "Every item you hid shows again, for every Roblox account on this device. This can't be undone.", confirm: "Clear archive", danger: true }) || life.signal.aborted) return;
-    try { await clearArchive(); archived = new Set(); archiveOk = true; note = "The archive is empty."; } catch { note = "That could not be saved, so nothing changed."; }
+    if (!await confirm({ title: "Show all hidden items again?", body: "Every item you hid shows again, for every Roblox account on this device. This can't be undone.", confirm: "Show all again", danger: true }) || life.signal.aborted) return;
+    try { await clearArchive(); archived = new Set(); archiveOk = true; note = "Nothing is hidden."; } catch { note = "That could not be saved, so nothing changed."; }
     draw(true);
   }
   /** Changes the account: one favorite, my own, after a question that names it. */

@@ -29,7 +29,7 @@ const LAZY = ["3d", "picture", "passes", "places", "age"];
 await run("plus", { "profile.usernameColor": true }, async (b, check, part) => {
   for (const light of [false, true]) await part(light ? "light" : "dark", async () => {
     const log = [], page = await b.page(`/users/${THEM}/profile`, page_(light), routes(log)), name = light ? "light" : "dark";
-    const header = page.locator(".user-profile-header"), pills = header.locator(".rx-stat");
+    const header = page.locator(".user-profile-header"), pills = header.locator(".rx-stat:not(.rx-sl)");
     await page.locator("[data-rx=bubble] p").waitFor(); await page.locator("[data-rx=trade]").waitFor(); await page.locator("[data-rx=explore]").waitFor(); await page.locator(".rx-social a").first().waitFor();
     await until(page, "three pills", async () => await pills.count() === 3);
     const left = await pills.evaluateAll((es) => es.map((e) => [e.getBoundingClientRect().left, e.dataset.rx]).sort((x, y) => x[0] - y[0]).map((x) => x[1]));

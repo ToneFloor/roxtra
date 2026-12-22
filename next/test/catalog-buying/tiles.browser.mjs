@@ -55,7 +55,7 @@ await run("tiles", {}, async (b, check, step) => {
       check(`${name}: Play inside the picture, nothing grows`, await card.evaluate((e, h) => { const i = e.querySelector(".game-card-thumb-container").getBoundingClientRect(), x = e.querySelector('[data-act="play"]').getBoundingClientRect(); return e.offsetHeight === h && x.left >= i.left && x.right <= i.right && x.top >= i.top && x.bottom <= i.bottom; }, height));
       await play.click(); await until(`${name}: a launch`, async () => (await launched()).includes(String(place))); check(`${name}: Play starts that game`, true);
     }
-    await q.locator(".experience-events-tile").hover(); await until("gone", async () => await q.locator(".rx-tb").count() === 0); check("Roblox's event cards get none", true);
+    await ours.locator('[data-act="play"]').evaluate((e) => e.focus()); await q.locator(".experience-events-tile").hover(); await until("gone after a press with the mouse, which leaves the focus on the button", async () => await q.locator(".rx-tb").count() === 0); check("Roblox's event cards get none", true);
     await b.set({ "discover.tileButtons": false });
     for (const [name, card] of [["People Also Join", theirs], ["More from this creator", ours]]) { await q.mouse.move(5, 5); await card.hover(); await card.locator(".rx-qp").waitFor(); check(`${name}: Quick play while the buttons are off`, true); }
     await b.set({ "discover.tileButtons": true }); await q.close();

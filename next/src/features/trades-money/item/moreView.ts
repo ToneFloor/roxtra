@@ -1,4 +1,4 @@
-// Behind "More" on a Limited: the cheapest copy against what it is worth, sales per day with our RAP estimate, and the lows and highs of three periods.
+// Behind "More" on a Limited: the lowest resale against what it is worth, sales per day with our RAP estimate, and the lows and highs of three periods.
 import { h, type Ctx } from "../../../core";
 import { use } from "../../../ui";
 import { segments } from "../../../ui/flow.shared";
@@ -31,8 +31,8 @@ async function cheapest(ctx: Ctx, o: ValueCard, value: number | null, el: HTMLEl
   const sellers = isCollectibleId(cid) ? await read(ctx, `https://apis.roblox.com/marketplace-sales/v1/item/${cid}/resellers?limit=100`, { maxAge: 60_000, retry: false, parse: resellerSummary }).catch((e: unknown) => { if (isAbort(e)) throw e; return null; }) : null;
   const best = d?.lowestResalePrice || d?.lowestPrice || sellers?.best || null, f = valueFacts(value, o.rap, best);
   // under its worth is good for a buyer
-  el.replaceChildren(...f.bestVsWorth ? ["Cheapest copy ", change(f.bestVsWorth, -1) as Node | string, ` against ${f.worthBasis === "value" ? "value" : "RAP"}`] : [best ? "Worth unknown" : d || sellers ? "No copy for sale" : "Cheapest copy unknown"], sellers?.count ? ` · ${resellerText(sellers)}` : "");
-  if (best) tooltip(el, `The cheapest copy costs ${robux(best)}`);
+  el.replaceChildren(...f.bestVsWorth ? ["Lowest resale ", change(f.bestVsWorth, -1) as Node | string, ` against ${f.worthBasis === "value" ? "value" : "RAP"}`] : [best ? "Worth unknown" : d || sellers ? "No copy for sale" : "Lowest resale unknown"], sellers?.count ? ` · ${resellerText(sellers)}` : "");
+  if (best) tooltip(el, `The lowest resale price is ${robux(best)}`);
 }
 
 export function moreView(ctx: Ctx, o: ValueCard, v: Values | null | undefined): HTMLElement {

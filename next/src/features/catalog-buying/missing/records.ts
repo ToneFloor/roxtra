@@ -99,12 +99,6 @@ export function gamePathPlaceId(pathname: string): number | null {
   return m ? Number(m[1]) : null;
 }
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-/** "31 Oct 2013", in UTC. "" for no date. */
-export function fmtDate(s: string | null | undefined): string {
-  const d = new Date(s ? Date.parse(s) : NaN);
-  return Number.isNaN(+d) ? "" : `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
-}
 /** "13 years ago", "today". */
 export function ago(s: string | null | undefined, now: number): string {
   const t = s ? Date.parse(s) : NaN;

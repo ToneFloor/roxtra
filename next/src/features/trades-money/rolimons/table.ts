@@ -49,6 +49,8 @@ export function itemWorth(it: RolimonsItem | null | undefined, robloxRap: number
   const rap = above0(robloxRap);
   return { amount: rap, source: rap ? "rap" : "none" };
 }
+/** The colour of each mark, the same on every page. */
+export const FLAG_TONE: Readonly<Record<string, "warn" | "bad">> = { Projected: "bad", Rare: "warn", Hyped: "warn" };
 export const flagsOf = (it: RolimonsItem | null | undefined): string[] => (it ? [it.projected && "Projected", it.rare && "Rare", it.hyped && "Hyped"].filter((x) => x !== false) : []);
 
 export function ageLabel(now: number, at: number): string {

@@ -40,7 +40,7 @@ await run("extras", {}, async (b, check, part) => {
   check("Download uses the file that is already here", got.length === 1 && times(/assetdelivery/) === 1, got);
   check("the details are asked once for all parts", times(/items\/5\/details/) === 1, times(/items\/5\/details/));
 
-  await card.getByRole("button", { name: "Check which friends own this" }).click();
+  await card.getByRole("button", { name: "Check friends" }).click();
   const when = card.getByRole("button", { name: "When did they get it?" }); await when.waitFor();
   check("no inventory is read before the press", times(/\/v2\/users/) === 0);
   await when.click(); await card.getByRole("button", { name: "Go on" }).waitFor();

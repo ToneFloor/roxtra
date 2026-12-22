@@ -11,7 +11,7 @@ await run("money", { settings: { "money.mode": "buy" } }, async (b, check) => {
   await page.locator("#navbar-robux").hover(); await page.getByRole("tooltip").getByText(/R\$ 12,345\. Worth \$154\.31/).waitFor(); check("the exact number and its worth on hover", true);
   await page.mouse.move(5, 400); await page.locator("#navbar-robux").hover(); await page.waitForTimeout(700); check("asked at most twice in a minute", asked <= 2, asked);
   await page.mouse.move(5, 400); await page.waitForTimeout(400); await page.locator(".text-robux-lg").hover(); await page.getByRole("tooltip").getByText(/^\$1\.25/).waitFor(); check("a price's worth on hover", true);
-  await page.locator("#rx-plus").getByText("R$ 90 with Plus").waitFor(); check("the price with Plus", /assumed/.test(await page.locator("#rx-plus").textContent()));
+  await page.locator("#rx-plus").getByText("~R$ 90 with Plus").waitFor(); check("the price with Plus, the hint in its tooltip", await page.locator("#rx-plus").textContent() === "~R$ 90 with Plus (10% off)" && /^Saves R\$ 10\. .*assumed/.test(await page.locator("#rx-plus").getAttribute("title")));
   await b.set({ "ui.robuxPrecision": "full" }); await until(page, "live", async () => await own.textContent() === "12,345"); check("another precision, live", true);
   await b.set({ "streamer.preset": "streaming" }); await until(page, "streamer mode", async () => await own.count() === 0); check("streamer mode takes our number away", true);
   await b.set({ "streamer.preset": "off", "plus.tier": "off" }); await own.waitFor(); await until(page, "Plus off", async () => await page.locator("#rx-plus").count() === 0); check("Plus prices off, live", true); await b.set({ "plus.tier": "20" }); await page.close();

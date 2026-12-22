@@ -186,7 +186,7 @@ const series = (f) => Array.from({ length: 60 }, (_, i) => { const d = 59 - i; r
   r = risk.calculateItemRisk(series(() => 100), { rap: 100, bestPrice: 90 }, null, NOW);
   assert.equal(r.score, 0);
   const txt = r.reasons.map((x) => x.text).join("|");
-  assert.match(txt, /Gradually increasing price/); assert.match(txt, /RAP is higher than stable price/); assert.match(txt, /Lowest listing is lower than RAP/);
+  assert.match(txt, /Gradually increasing price/); assert.match(txt, /RAP is higher than stable price/); assert.match(txt, /Lowest resale is lower than RAP/);
 
   // projection: RAP 300 far above history (100), and one day with 40 sales (avg ~ 1 -> > 3x) at 200 each > 1.1x history
   const pv = series((d) => (d === 10 ? 40 : 1));

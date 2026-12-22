@@ -6,20 +6,21 @@ export type ItemRow = keyof typeof ROWS;
 
 const CSS = `
 :host{display:block;clear:both;container-type:inline-size}
-section{margin:16px 0;padding:16px;border-radius:var(--rx-r3,12px);background:var(--rx-surface-1);color:var(--rx-text);font:400 14px/20px var(--rx-font)}
+section{margin:16px 0;padding:16px;border-radius:var(--rx-r3,12px);background:var(--rx-surface-1);box-shadow:inset 0 0 0 1px var(--rx-line);color:var(--rx-text);font:400 14px/20px var(--rx-font)}
 h2{margin:0 0 4px;font:700 20px/26px var(--rx-font);color:var(--rx-text-strong)}
 [hidden]{display:none!important}
 div{display:grid;grid-template-columns:76px minmax(0,1fr);gap:12px;padding:12px 0;border-top:1px solid var(--rx-line)}
 div.wide{display:block;padding:0 0 12px;border:0}
 div:last-child{padding-bottom:0}
 b{font-weight:600;line-height:32px;color:var(--rx-text-strong)}
+@container (width>=600px){.tall b{line-height:48px}}
 @container (width<600px){div{display:block;padding:12px 0}b{display:block;line-height:24px}}`;
 
 const EMPTY = "data-rx-empty";
 let card: HTMLElement | null = null, refresh = () => {};
 function draw(): HTMLElement {
   const host = h("div", { id: "rx-item" }), title = h("h2", null, "ROXTRA");
-  const rows = Object.entries(ROWS).map(([key, label]) => { const slot = h("slot", { name: key }); return { slot, el: h("div", { class: label ? null : "wide", hidden: true }, label ? h("b", null, label) : null, slot) }; });
+  const rows = Object.entries(ROWS).map(([key, label]) => { const slot = h("slot", { name: key }); return { slot, el: h("div", { class: !label ? "wide" : key === "history" ? "tall" : null, hidden: true }, label ? h("b", null, label) : null, slot) }; });
   const all = h("section", { "aria-label": "ROXTRA", hidden: true }, title, ...rows.map((r) => r.el));
   refresh = () => {
     for (const { slot, el } of rows) el.hidden = !slot.assignedElements().some((x) => !x.hasAttribute(EMPTY));

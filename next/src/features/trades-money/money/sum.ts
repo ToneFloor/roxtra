@@ -28,6 +28,10 @@ export function sideSum(items: readonly Price[], amount: number | null, receivin
   return s;
 }
 export const sideTotal = (s: Side, basis: Basis = "rap"): number => s[basis] + s.robuxNet;
+/** One side's amount. `gaps`: something in it has no price, so it is a least amount, or not known at all. Never a bare R$ 0. */
+export const known = (n: number, gaps: unknown, write: (n: number) => string = robux): string => (!gaps ? write(n) : n ? `at least ${write(n)}` : "Unknown");
+/** The one name of each result, wherever a trade is shown. */
+export const VERDICT: Readonly<Record<Verdict, string>> = { win: "Win", fair: "Fair", loss: "Loss", unknown: "Can't tell" };
 const gaps = (s: Side, basis: Basis) => (basis === "value" ? s.unknownValue : s.unknownRap) + (s.unknownRobux ? 1 : 0);
 
 export type Outcome = { basis: Basis; gave: number; got: number; diff: number; /** null when I give nothing. */ pct: number | null; verdict: Verdict };
@@ -68,10 +72,9 @@ export function summarize(t: TradeDetail, myId: number | null, band = 5, o: Pric
   };
 }
 
-/** For a row in a list: "W +12%", "L -8%", "Fair", "?". */
+/** For a row in a list: "W +12%", "L -8%", "Fair", "Can't tell". */
 export function chipLabel(o: Pick<Outcome, "verdict" | "pct" | "diff">): string {
-  if (o.verdict === "unknown") return "?";
-  if (o.verdict === "fair") return "Fair";
+  if (o.verdict === "unknown" || o.verdict === "fair") return VERDICT[o.verdict];
   return `${o.verdict === "win" ? "W" : "L"} ${o.pct === null ? signed(o.diff, null) : `${o.pct > 0 ? "+" : ""}${Math.round(o.pct)}%`}`;
 }
 const ARROW: Readonly<Record<string, string>> = { Lowering: "↘", Unstable: "↕", Stable: "→", Raising: "↗", Fluctuating: "∿" };

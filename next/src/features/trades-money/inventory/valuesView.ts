@@ -6,11 +6,11 @@ import { icon, mask, type Child } from "../../../ui";
 import { badge, rollingNumber, shelf } from "../../../ui/flow.shared";
 import { tooltip } from "../../../ui/float.shared";
 import { iExternal } from "../../../ui/icons";
-import { robux, short, whole } from "../money/format";
+import { brief, robux, whole } from "../money/format";
 import { usdText, usdTitle } from "../money/usd";
 import type { Life } from "../net";
 import type { Values } from "../rolimons/client";
-import { creditParts, itemLink, SITE } from "../rolimons/table";
+import { creditParts, FLAG_TONE, itemLink, SITE } from "../rolimons/table";
 import type { Limiteds } from "./limiteds";
 import { bestItems, valueRows, valueTotals, type Valued } from "./values";
 
@@ -30,18 +30,18 @@ export function picture(life: Life, assetId: number): HTMLElement {
   void thumb(life, "assets", assetId).then((u) => { if (u) img.src = u; }).catch(() => undefined);
   return h("span", { class: "pic" }, img);
 }
-const TONE: Record<string, "good" | "bad"> = { Amazing: "good", High: "good", Low: "bad", Terrible: "bad" };
+const TONE: Record<string, "good"> = { Amazing: "good", High: "good" };
 /** First what makes the value doubtful, then how wanted it is. */
 export function marks(r: Pick<Valued, "flags" | "demand">): HTMLElement[] {
   const f = r.flags[0], out: HTMLElement[] = [];
-  if (f) { const b = badge(f, { tone: f === "Projected" ? "bad" : "warn" }); if (f === "Projected") tooltip(b, "Its RAP is being pushed up, so don't trust it"); out.push(b); }
+  if (f) { const b = badge(f, { tone: FLAG_TONE[f] }); if (f === "Projected") tooltip(b, "Its RAP is being pushed up, so don't trust it"); out.push(b); }
   if (r.demand) out.push(badge(`${r.demand} demand`, { tone: TONE[r.demand] ?? "neutral" }));
   return out;
 }
-/** "Value 1.2M" or "RAP 900", with the exact amount in the tip. */
+/** "Value R$ 1.2M" or "RAP R$ 900", with the exact amount in the tip. */
 export function worth(r: Pick<Valued, "value" | "source">): HTMLElement | null {
   if (!r.value) return null;
-  const el = h("span", { class: "num" }, `${r.source === "value" ? "Value" : "RAP"} ${short(r.value)}`);
+  const el = h("span", { class: "num" }, `${r.source === "value" ? "Value" : "RAP"} ${brief(r.value)}`);
   tooltip(el, `${r.source === "value" ? "Rolimons value" : "No Rolimons value, so RAP:"} ${robux(r.value)}`);
   return el;
 }
@@ -59,7 +59,7 @@ export function credit(v: Values): Child {
 /** `set` with a longer list: the totals roll on, the row of best items is drawn again only when it changed. `mine`: these are my own
  *  amounts, so streamer mode blurs them. */
 export function valuesView(life: Life, o: { best: number; mine: boolean; usd: string }): { el: HTMLElement; set(l: Limiteds, v: Values | null, more?: Child): void } {
-  const value = rollingNumber(0, short), usd = rollingNumber(0, (n) => usdText(n, o.usd)), rap = rollingNumber(0, short), count = rollingNumber(0, whole), what = h("span", { class: "muted" }), best = h("div", { class: "best" }), foot = h("p", { class: "small muted credit" });
+  const value = rollingNumber(0, brief), usd = rollingNumber(0, (n) => usdText(n, o.usd)), rap = rollingNumber(0, brief), count = rollingNumber(0, whole), what = h("span", { class: "muted" }), best = h("div", { class: "best" }), foot = h("p", { class: "small muted credit" });
   const many = h("span", { class: "muted" }, "Limiteds"), one = (label: HTMLElement, n: HTMLElement) => h("div", null, label, h("b", { class: "num" }, n));
   const sums = [one(what, value.el), one(h("span", { class: "muted" }, "RAP"), rap.el), one(many, count.el)] as const;
   if (o.usd !== "off") sums[0].append(h("span", { class: "small muted num" }, usd.el));

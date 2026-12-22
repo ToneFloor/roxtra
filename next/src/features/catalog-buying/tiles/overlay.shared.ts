@@ -99,7 +99,7 @@ export function hold(): () => void {
 function over(e: Event): void {
   if ((e as PointerEvent).pointerType === "touch" || !(e.target instanceof Element)) return;
   const c = tileOf(e.target);
-  if (c) { if (c !== card && !holds) show(c); } else if (card && !holds && !card.contains(document.activeElement)) letGo();
+  if (c) { if (c !== card && !holds) show(c); } else if (card && !holds && !card.querySelector(":focus-visible")) letGo(); // a button pressed with the mouse keeps the focus too: that must not hold the bar
 }
 
 /** Hand in a part; it goes when the feature stops. */

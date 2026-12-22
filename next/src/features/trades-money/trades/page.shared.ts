@@ -35,11 +35,11 @@ function cardsIn(box: Element): Card[] {
   }
   return [...out.values()];
 }
-export type PageSide = { box: HTMLElement; cards: Card[]; /** null: there is an amount and it can't be read. */ robux: number | null; /** Where our totals go after. */ total: Element | null };
+export type PageSide = { box: HTMLElement; cards: Card[]; /** null: there is an amount and it can't be read. */ robux: number | null };
 function sideIn(box: HTMLElement): PageSide {
   const cards = cardsIn(box), line = [...box.querySelectorAll("span,div,p")].find((e) => /^total value\b/i.test(ownText(e)) && !e.closest(OURS)), row = line?.parentElement ?? null;
   const icon = [...box.querySelectorAll('[class*="icon-robux"]')].find((i) => !cards.some((c) => c.el.contains(i)) && !i.closest(OURS) && !row?.contains(i));
-  return { box, cards, robux: icon ? wholeNumber(icon.parentElement?.textContent ?? "") : 0, total: !line || line === box ? null : row && row !== box ? row : line };
+  return { box, cards, robux: icon ? wholeNumber(icon.parentElement?.textContent ?? "") : 0 };
 }
 export function openedTrade(app: Element): Record<SideName, PageSide> | null {
   const { give, get } = headings(app);
