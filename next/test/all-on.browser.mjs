@@ -23,8 +23,8 @@ const switches = SETTINGS.filter((s) => s.type === "toggle").map((s) => s.id), a
 /** Two rounds, because some switches hide or replace what others draw. "all": really everything. "seen": without those, so that the rest is there to clash. */
 const HIDES = /^(hide\.|ui\.hide|bar\.sidebar(Hidden|Tiny)|bar\.hidePlus|home\.hideTitle|chat\.noBadges|discover\.simple|catalog\.hideOwned|inventory\.redesign|avatar\.studio$|theme\.amoled|perf\.|retro\.)/;
 const ROUNDS = {
-  all: { ...CHOICES, ...all(true), "presence.studio": false },
-  seen: { ...CHOICES, ...all(true), ...Object.fromEntries(switches.filter((id) => HIDES.test(id)).map((id) => [id, false])), "presence.offline": false, "games.eventsTab": false, "home.rows": "wrap", "theme.background": "", "theme.roundness": "square", "streamer.preset": "streaming" },
+  all: { ...CHOICES, ...all(true), "presence.studio": false, "look.style": "stage" },
+  seen: { ...CHOICES, ...all(true), ...Object.fromEntries(switches.filter((id) => HIDES.test(id)).map((id) => [id, false])), "presence.offline": false, "games.eventsTab": false, "home.rows": "wrap", "theme.background": "", "theme.roundness": "square", "streamer.preset": "streaming", "look.style": "daylight", "look.menu": "top" },
 };
 const OFF = { ...Object.fromEntries(SETTINGS.map((s) => [s.id, s.default])), ...all(false), "plus.tier": "off", "search.shortcut": "off", "home.greetingSource": "none" };
 const SIZES = [1141, 1280, 1920], SHOTS = process.env.SHOTS ?? (process.env.CI ? "test/shots/all-on" : ""), only = process.argv[2] ?? "";
