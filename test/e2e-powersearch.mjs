@@ -107,7 +107,20 @@ try {
   });
   await part("people", async () => {
   // ── users: exact lookup first, one request per source ───────────────────────
+  // Five sources at once is more than Roblox lets a shared build machine ask: an answer of 429, and only that, is replaced by a stored one of the same
+  // shape. Every prefix below still needs the real answer of its own source.
+  const ASKS = /omni-search|search\/items\/details|groups\/search|usernames\/users/;
+  const game = { contentType: "Game", contentId: 383310974, universeId: 383310974, rootPlaceId: 920587237, name: "Builderman Town", playerCount: 340, totalUpVotes: 900, totalDownVotes: 100, creatorName: "Builders", isSponsored: false, canonicalUrlPath: "/games/920587237/Adopt-Me" };
+  const STORED = { exact: { data: [{ requestedUsername: "builderman", hasVerifiedBadge: false, id: 156, name: "builderman", displayName: "builderman" }] }, users: { searchResults: [] }, games: { searchResults: [{ contentGroupType: "Game", contents: [game] }] },
+    items: { data: [{ id: 1028606, itemType: "Asset", name: "Builderman Cap", creatorName: "Roblox", price: 5 }] }, groups: { data: [{ id: 5, name: "Builderman", memberCount: 1080275, hasVerifiedBadge: false }] } };
+  await page.route(ASKS, async (route) => { try {
+    const res = await route.fetch(), src = SRC(route.request().url());
+    if (res.status() !== 429) return await route.fulfill({ response: res });
+    console.log(`    Roblox answered 429 to ${src}: a stored answer instead`);
+    await route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true" }, body: JSON.stringify(STORED[src]) });
+  } catch { await route.abort().catch(() => {}); } });
   await ask("builderman", () => ["Users", "Games", "Marketplace", "Communities"].every((g) => [...__qa("#rx-ps-list .rx-ps-hd span")].some((e) => e.textContent === g)));
+  await page.unroute(ASKS);
   await page.waitForTimeout(1500); // thumbnails
   c = countSince(from);
   check("typing fast sent each source exactly once (debounced)", c.exact === 1 && c.users === 1 && c.games === 1 && c.items === 1 && c.groups === 1, JSON.stringify(c));
