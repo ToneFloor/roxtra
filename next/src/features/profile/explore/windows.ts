@@ -23,12 +23,12 @@ const CSS = `.x-pic{display:grid;place-items:center;height:360px;border-radius:v
 type View = { life: Life; win: Dialog };
 const none = (title: string, text?: string) => emptyState({ title, ...text ? { text } : {} });
 /** A window that shows grey blocks until `load` has something, and offers another try when Roblox does not answer. */
-function show(ctx: Ctx, title: string, load: (v: View) => Promise<Child>, o: { size?: "s" | "m"; actions?: HTMLElement[] } = {}): void {
-  const box = h("div", { style: { minHeight: "360px" } }), win = openDialog({ title, css: CSS, body: box, size: o.size ?? "m", ...o.actions ? { actions: o.actions } : {} });
+function show(ctx: Ctx, title: string, load: (v: View) => Promise<Child>, o: { height?: string; actions?: HTMLElement[] } = {}): void {
+  const box = h("div", { style: { minHeight: o.height ?? "240px" } }), win = openDialog({ title, css: CSS, body: box, size: "m", ...o.actions ? { actions: o.actions } : {} });
   const view = { win, life: { signal: AbortSignal.any([ctx.signal, win.root.signal]) } };
   ctx.undo(() => win.close());
   const go = () => {
-    box.replaceChildren(skeleton("text", { count: 6, height: 48 }));
+    box.replaceChildren(skeleton("text", { count: 4, height: 48 }));
     load(view).then((kid) => { if (!view.life.signal.aborted) void swap(box, kid, { from: "fade" }); }, () => {
       if (!view.life.signal.aborted) void swap(box, emptyState({ title: "Roblox did not answer", action: button({ label: "Try again", onPress: go }).el }));
     });
@@ -53,7 +53,7 @@ export const avatar3d = (ctx: Ctx, uid: number): void => show(ctx, "3D avatar", 
   const box = h("div", { class: "x-pic", style: { position: "relative", height: "480px" } });
   void Promise.resolve().then(() => api.mountViewer(life, box, url).ready).catch((e: unknown) => { const err = asAvatar3dError(e); if (!life.signal.aborted) box.replaceChildren(h("p", { class: "muted" }, plainNote(err.kind, err.retryAfter))); });
   return box;
-});
+}, { height: "480px" });
 
 // the largest size Roblox draws of each
 const SHOTS = { "avatar": ["Full", "720x720"], "avatar-bust": ["Bust", "420x420"], "avatar-headshot": ["Head", "720x720"] } as const;
@@ -86,7 +86,7 @@ export function savePicture(ctx: Ctx, uid: number): void {
     };
     void pick(shot);
     return h("div", { class: "x-all" }, frame, segments({ label: "Picture", value: shot, choices: (Object.keys(SHOTS) as Shot[]).map((value) => ({ value, label: SHOTS[value][0] })), onChange: (v) => void pick(v) }).el, note);
-  }, { actions: [save.el] });
+  }, { height: "452px", actions: [save.el] });
 }
 
 /** Everything on the profile's Creations: 10 pages of 50 at most. */

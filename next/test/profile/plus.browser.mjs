@@ -16,13 +16,14 @@ const routes = (log, over = {}) => { const say = (w, json) => (q) => { log.push(
   [`https://trades.roblox.com/v1/users/${THEM}/can-trade-with`]: say("trade", { canTrade: true, status: "CanTrade" }),
   "https://apis.roblox.com/profile-insights-api/v1/multiProfileInsights": say("insights", insight([{ insightCase: 2, friendRequestOriginInsight: { friendRequestOriginSource: 2 } }, { insightCase: 4, friendshipAgeInsight: { friendsSinceDateTime: { seconds: Math.floor(Date.now() / 1000) - 400 * 86_400 } } }])),
   "https://inventory.roblox.com/v1/users/42/items/0/119934643965525/is-owned": say("age", false), "https://inventory.roblox.com/v1/users/42/items/0/121199209890990/is-owned": say("age", true),
-  "https://thumbnails.roblox.com/v1/users/avatar-3d*": say("3d", { targetId: THEM, state: "Completed", imageUrl: "https://t1.rbxcdn.com/model" }),
+  "https://thumbnails.roblox.com/v1/users/avatar-3d*": say("3d", { targetId: THEM, state: "Completed", imageUrl: "https://t1.rbxcdn.com/model" }), "https://t1.rbxcdn.com/model": { obj: "https://t1.rbxcdn.com/cube" }, "https://t1.rbxcdn.com/cube": () => ({ body: CUBE }),
   "https://thumbnails.roblox.com/v1/users/*format=Png*": say("picture", { data: [{ targetId: THEM, state: "Completed", imageUrl: PIXEL }] }),
   [`https://games.roblox.com/v2/users/${THEM}/games*`]: say("games", { data: [{ id: 9001, name: "Tower Climb" }, { id: 9002, name: "Obby" }], nextPageCursor: null }),
   "https://apis.roblox.com/game-passes/v1/universes/9001/*": say("passes", { gamePasses: [{ id: 5, displayName: "VIP <i>x</i>", price: 1200, isForSale: true, displayIconImageAssetId: 77 }, { id: 6, name: "Tip", price: 5, isForSale: true }, { id: 7, name: "Gone", price: 9, isForSale: false }] }),
   "https://apis.roblox.com/game-passes/v1/universes/9002/*": { gamePasses: [] },
   [`https://inventory.roblox.com/v1/users/${THEM}/places/inventory*`]: say("places", { data: [{ universeId: 9001, placeId: 1, name: "Tower Climb" }, { universeId: 200, placeId: 2000, name: "Secret Place" }], nextPageCursor: null }),
   ...over }); };
+const CUBE = `${[..."01"].flatMap((x) => [..."01"].flatMap((y) => [..."01"].map((z) => `v ${x} ${y} ${z}`))).join("\n")}\ng Player1\n${["1 2 4 3", "5 7 8 6", "1 5 6 2", "3 4 8 7", "1 3 7 5", "2 6 8 4"].map((f) => { const [a, b, c, d] = f.split(" "); return `f ${a} ${b} ${c}\nf ${a} ${c} ${d}`; }).join("\n")}\n`;
 const LAZY = ["3d", "picture", "passes", "places", "age"];
 
 await run("plus", { "profile.usernameColor": true }, async (b, check, part) => {
@@ -43,7 +44,7 @@ await run("plus", { "profile.usernameColor": true }, async (b, check, part) => {
 
     // one button, one menu
     await press(page.locator("[data-rx=explore]"));
-    const items = page.locator("[role=menuitem]");
+    const items = page.locator("[role=menuitem]"); await items.nth(3).waitFor();
     check(`${name}: Explore holds the four tools`, (await items.allInnerTexts()).map((t) => t.trim()).join() === "3D avatar,Save avatar picture,Passes for sale,Hidden experiences", await items.allInnerTexts());
     await page.waitForTimeout(400); await shot(page, `explore-${name}`);
     const open = async (label) => { if (!await items.count()) await press(page.locator("[data-rx=explore]")); await press(items.filter({ hasText: label })); }, dialog = page.getByRole("dialog"), close = async () => { await page.keyboard.press("Escape"); await until(page, "window gone", async () => !await dialog.count()); };

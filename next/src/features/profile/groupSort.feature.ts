@@ -29,12 +29,12 @@ export const start: Start = async (ctx) => {
     all.forEach((t, i) => { t.style.order = at[i] ? String(at[i]) : ""; });
     all[0]?.parentElement?.toggleAttribute("data-rx-ggrid", grid);
   };
-  ctx.style(`${BOX}{position:relative}[data-rx-ggrid]{flex-wrap:wrap!important;overflow:visible!important;transform:none!important;row-gap:16px!important}${BOX}:has([data-rx-ggrid]) .scroll-arrow{display:none!important}`);
+  ctx.style(`${BOX}{position:relative}${BOX} h2{anchor-name:--rx-gsort}[data-rx-ggrid]{flex-wrap:wrap!important;overflow:visible!important;transform:none!important;row-gap:16px!important}${BOX}:has([data-rx-ggrid]) .scroll-arrow{display:none!important}`);
   const change = async () => {
     const row = tiles()[0]?.parentElement;
     if (row) void (await import("../../ui/flow.shared")).reorder(row, () => { if (!ctx.signal.aborted) apply(); });
   };
-  const host = h("div", { "data-rx": "group-sort", style: "position:absolute;top:-2px;inset-inline-end:0;z-index:1" }); // on the heading's own line: nothing moves
+  const host = h("div", { "data-rx": "group-sort", style: "position:absolute;top:anchor(--rx-gsort center,14px);translate:0 -50%;inset-inline-end:0;z-index:1" }); // on the heading's own line: nothing moves
   const sorter = button({ label: "Sort", icon: iDown, size: "s", kind: "quiet", onPress: () => void import("../../ui/float.shared").then(({ openMenu }) => openMenu(sorter.el, { label: "Communities", items: [
     ...SORTS.map(([id, label]) => ({ label, checked: sort === id, onPress: () => { sort = id; void change(); } })), "line",
     { label: "Show all in a grid", checked: grid, onPress: () => { grid = !grid; void chrome.storage.local.set({ [KEY]: grid }); void change(); } }] })) });

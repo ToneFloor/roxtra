@@ -18,7 +18,7 @@ await run("own", {}, async (b, check, part) => {
   });
   for (const light of [false, true]) await part(`playtime ${light ? "light" : "dark"}`, async () => {
     const page = await b.page(`/users/${ME}/profile`, theme(profilePage(), light), own()), card = page.locator("#rx-playtime"); await card.waitFor();
-    await card.scrollIntoViewIfNeeded(); await until(page, "the games have names", async () => /Tower Climb|Game|Experience/.test(await card.innerText()));
+    await card.scrollIntoViewIfNeeded(); await until(page, "the games have names", async () => /Tower Climb/.test(await card.locator(".p-games").innerText()));
     check("half a year of days, without play Roblox gave no game for", await card.locator(".p-days i").count() === 26 * 7 && await card.locator(".p-games li").count() === 2);
     check("the status is no button while editing is off", await page.locator("[data-rx=bubble] p").innerText() === "old one" && await page.locator("[data-rx=bubble] button").count() === 0);
     check("no Trade on your own profile", await page.locator("[data-rx=trade]").count() === 0);
@@ -45,7 +45,7 @@ await run("own", {}, async (b, check, part) => {
   await part("Home", async () => {
     const log = [], routes = () => homeRoutes(log, { "https://users.roblox.com/v1/users/101": (q) => { log.push("about"); return { json: { id: 101, name: "zed", description: "s:hi <b>there</b>", created: "2020-01-01T00:00:00Z", isBanned: false } }; }, "https://avatar.roblox.com/*": { playerAvatarType: "R15", assets: [], scales: {}, bodyColor3s: {}, emotes: [] } });
     let page = await b.page("/home", homePage(), routes()), link = page.locator('.friends-carousel-tile a[href*="/users/101/"]').first(); await link.waitFor(); await page.waitForTimeout(1500);
-    await link.hover(); const card = page.locator("#rx-peek:popover-open"); await card.waitFor(); await until(page, "the card says it", async () => (await card.innerText()).includes("hi <b>there</b>"));
+    await link.hover(); const card = page.locator("#rx-peek:popover-open"); await card.waitFor(); await card.getByText("hi <b>there</b>").waitFor();
     check("hover card on: the status is in the card and nowhere else", await page.locator(".rx-say").count() === 0);
     await page.waitForTimeout(400); await shot(page, "home-card"); await page.close();
     await b.set({ "peek.enabled": false }); page = await b.page("/home", homePage(), routes()); link = page.locator('.friends-carousel-tile a[href*="/users/101/"]').first(); await link.waitFor(); await page.waitForTimeout(1500);

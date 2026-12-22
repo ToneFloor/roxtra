@@ -35,7 +35,7 @@ export async function openBrowser({ settings = {}, ext = EXT, viewport = { width
         if (!hit) { leaks.push(`${q.method()} ${url}`); return r.abort(); }
         if (q.method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
         const a = typeof hit[1] === "function" ? await hit[1](q) : { json: hit[1] };
-        return r.fulfill({ status: a.status ?? 200, headers: { ...cors, "content-type": "application/json", ...a.headers }, body: JSON.stringify(a.json ?? {}) });
+        return r.fulfill({ status: a.status ?? 200, headers: { ...cors, "content-type": "application/json", ...a.headers }, body: a.body ?? JSON.stringify(a.json ?? {}) });
       });
       await page.goto(new URL(address, "https://www.roblox.com").href, { waitUntil: "load" });
       return page;
