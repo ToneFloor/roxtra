@@ -76,16 +76,17 @@ try {
   await step("beta programs: Cancel sends nothing, Join sends one, Leave leaves", async () => {
     await press(one("beta").locator("button"));
     const row = (id) => bar().locator(`[data-program="${id}"]`);
+    // a press outside, in the confirm window too, closes the panel
+    const again = async () => { await until(() => row("p1").count(), 0, "the panel closed"); await press(one("beta").locator("button")); };
     await row("p1").waitFor(); await shot(p, "beta-dark");
     await press(row("p1").getByRole("button", { name: "Join" })); await press(p.getByRole("button", { name: "Cancel" }));
-    assert.deepEqual(sent, []);
-    if (!await row("p1").isVisible()) await press(one("beta").locator("button"));
+    assert.deepEqual(sent, []); await again();
     await press(row("p1").getByRole("button", { name: "Join" }));
     const yes = p.getByRole("button", { name: "Join program" });
     await until(() => yes.isEnabled(), true, "awake"); await yes.click();
     await until(() => sent.length, 1, "sent"); assert.deepEqual(sent.splice(0), [["beta", { programId: "p1" }]]);
     await p.getByText("You joined New player.").waitFor();
-    if (!await row("p1").isVisible()) await press(one("beta").locator("button"));
+    await again();
     await press(row("p1").getByRole("button", { name: "Leave" }));
     set.join = 500;
     const leave = p.getByRole("button", { name: "Leave program" });
