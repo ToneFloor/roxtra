@@ -16,7 +16,7 @@ export const carousel = (title) => {
   return `<div class="${cls}">${cls === "profile-carousel" ? inner : `<div class="profile-carousel">${inner}</div>`}</div>`;
 };
 const MEASURE = `<script>new MutationObserver(() => setTimeout(() => { for (const r of document.querySelectorAll(".row:not([data-fit])")) r.dataset.fit = Math.floor(r.clientWidth / 164); }, 700)).observe(document, { childList: true, subtree: true });</script>`;
-const communities = `<div class="profile-communities"><h2 class="${H2}">Communities</h2><div style="display:flex;gap:12px">${[[700, "Builders"], [701, "Traders"], [702, "Said already", "<div>Guard</div>"]].map(([id, name, own = ""]) =>
+const communities = `<div class="profile-communities"><h2 class="${H2}">Communities</h2><div style="display:flex;gap:12px;padding-bottom:24px">${[[700, "Builders"], [701, "Traders"], [702, "Said already", "<div>Guard</div>"]].map(([id, name, own = ""]) =>
   `<div id="collection-carousel-item" style="width:152px"><div class="base-tile"><a href="https://www.roblox.com/communities/${id}/x"><div class="base-tile-metadata"><div><span>${name}</span>${own}</div></div></a></div></div>`).join("")}</div></div>`;
 const friends = `<div class="react-friends-carousel-container"><h2 class="${H2}">Friends (Roblox)</h2><div style="height:120px"></div></div>`;
 
