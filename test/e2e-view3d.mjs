@@ -206,6 +206,12 @@ try {
     await cv.dblclick({ position: { x: 100, y: 100 } }); await sleep(700);
     const z2 = await counters(page, CV);
     check("A viewer: double-click resets yaw, pitch and zoom", Math.abs(z2.zoom - 1) < 0.01 && Math.abs(Math.atan2(Math.sin(z2.yaw), Math.cos(z2.yaw))) < 0.05 && Math.abs(z2.pitch - 0.1) < 0.05 + 0.2, JSON.stringify(z2));
+    // Shift and drag moves the camera, and turning then goes around the new point; double-click brings it back
+    const pan = () => cv.evaluate((c) => c.dataset.pan.split(",").map(Number)), slide = async (button) => { await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await page.keyboard.down("Shift"); await page.mouse.down({ button }); await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2 + 60, { steps: 3 }); await page.mouse.up({ button }); await page.keyboard.up("Shift"); await sleep(200); };
+    await slide("left"); const p1 = await pan(), s1 = await counters(page, CV); await slide("middle"); const p2 = await pan();
+    check("A viewer: Shift + drag moves the camera and does not turn it", p1[1] > 0.02 && p2[1] > p1[1] * 1.5 && Math.abs(s1.yaw - z2.yaw) < 0.05, JSON.stringify([p1, p2, z2.yaw, s1.yaw]));
+    await cv.dblclick({ position: { x: 100, y: 100 } }); await sleep(700);
+    check("A viewer: double-click brings the camera back to the middle", (await pan()).every((v) => Math.abs(v) < 0.001), String(await pan()));
     // pinch (two touch points through CDP)
     const cdp = await ctx.newCDPSession(page);
     const mid = { x: bb.x + bb.width / 2, y: bb.y + bb.height / 2 };

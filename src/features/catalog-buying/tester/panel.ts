@@ -75,7 +75,7 @@ function tester(life: Life): Tester {
 
   // ── the list ──
   const list = h("ul", { "aria-label": "Items on the test avatar" }), note = h("p", { class: "note", role: "status" }), tip = h("p", { class: "note" }), none = h("p", { class: "note" }, "Paste IDs or links above: shirts, pants, T-shirts, accessories, layered clothing, heads, faces, body parts or whole bundles.");
-  const say = () => { tip.textContent = layeredOnR6(look()) ? "Layered clothing does not show on R6 bodies: switch Rig to R15." : "Drag to turn, scroll to zoom."; none.hidden = items.length > 0; clear.set({ disabled: !items.length }); copy.set({ disabled: !items.length }); };
+  const say = () => { tip.textContent = layeredOnR6(look()) ? "Layered clothing does not show on R6 bodies: switch Rig to R15." : "Drag to turn, Shift + drag to move, scroll to zoom."; none.hidden = items.length > 0; clear.set({ disabled: !items.length }); copy.set({ disabled: !items.length }); };
   function row(i: Row): HTMLElement {
     const old = drawn.get(i.id);
     if (old) return old;

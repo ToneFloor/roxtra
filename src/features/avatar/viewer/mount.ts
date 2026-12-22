@@ -20,7 +20,7 @@ canvas:focus-visible{outline-offset:-2px}
 .rx-3d-msg{position:absolute;inset:0;display:flex;flex-direction:column;gap:var(--rx-s3);align-items:center;justify-content:center;padding:var(--rx-s3);text-align:center;color:var(--rx-text-muted)}
 @container (width < 440px){.rx-3d-hint{display:none}.rx-3d-bar{justify-content:center}}`;
 const FOV = Math.PI / 6, AUTO_MS = 20_000, LOST_MS = 5_000;
-const LABEL = "3D avatar. Drag or use arrow keys to rotate, scroll or +/- to zoom, double-click to reset.";
+const LABEL = "3D avatar. Drag or use arrow keys to rotate, hold Shift to move, scroll or +/- to zoom, double-click to reset.";
 
 /** Boxes of the model's groups, for the editor's handles. */
 function partsOf(scene: Scene): PartInfo[] {
@@ -41,7 +41,7 @@ export const makeViewer = (scenes: (source: ViewerSource, byGroup: boolean) => {
     box.append(host);
     const view = h("div", { class: "rx-v3d" });
     mount(host, { css: CSS, signal }).box.append(view);
-    const moved = new Map<string, M4>(), spin: Spin = { yaw: 0, pitch: 0, zoom: 1, vy: 0, vp: 0 };
+    const moved = new Map<string, M4>(), spin: Spin & Orbit = { yaw: 0, pitch: 0, zoom: 1, pan: [0, 0, 0], vy: 0, vp: 0 };
     let cam: PreviewCam | null = opts.camera ?? null, lit: string | null = null, parts: PartInfo[] = [], eye: [number, number, number] | null = null;
     let seen: { proj: M4; view: M4; w: number; h: number } | null = null, redraw = () => {}, reset = () => {};
     const say = (...kids: (Node | string)[]) => { view.replaceChildren(h("div", { class: "rx-3d-msg", role: "status" }, ...kids)); };
@@ -78,16 +78,17 @@ export const makeViewer = (scenes: (source: ViewerSource, byGroup: boolean) => {
       let paint = makePainter(gl, scene);
 
       const { mesh } = scene, { min, max } = mesh, start = initialOrbit(mesh, scene.camera), { center: c, size } = start, at = scene.camera?.position;
-      const home: Orbit = { yaw: start.yaw, pitch: start.pitch, zoom: 1 };
+      const home: Orbit = { yaw: start.yaw, pitch: start.pitch, zoom: 1, pan: [0, 0, 0] };
       Object.assign(spin, home, opts.orbit);
       eye = at ? [at.x, at.y, at.z] : null;
       if (opts.parts) parts = partsOf(scene);
 
       /** The free view, or the fixed camera of the thumbnail tool: the whole body, or a box around the head, filling the picture. */
       function look(aspect: number): { eye: [number, number, number]; to: [number, number, number]; fov: number; dist: number } {
-        let to: [number, number, number] = [c.x, c.y, c.z], { yaw, pitch } = spin, fov = FOV;
+        let to: [number, number, number] = [c.x + spin.pan[0], c.y + spin.pan[1], c.z + spin.pan[2]], { yaw, pitch } = spin, fov = FOV;
         let dist = fitDistance(min, max, FOV, aspect, 1.18 + Math.abs(pitch) * 0.9) * spin.zoom; // tilted, the head comes nearer: more room
         if (cam) {
+          to = [c.x, c.y, c.z];
           const hh = (max.y - min.y) * 0.22, head = cam.framing === "headshot", ext = head ? [hh * 1.2, hh, hh * 1.2] : [max.x - min.x, max.y - min.y, max.z - min.z];
           if (head) to = [c.x, max.y - hh / 2, c.z];
           fov = cam.fov * Math.PI / 180; yaw = home.yaw + cam.yaw * Math.PI / 180; pitch = cam.pitch * Math.PI / 180;
@@ -103,12 +104,12 @@ export const makeViewer = (scenes: (source: ViewerSource, byGroup: boolean) => {
         const dpr = Math.min(devicePixelRatio || 1, 2), px = (n: number) => Math.min(2048, Math.max(1, Math.round(n * dpr))), w = px(canvas.clientWidth), hh = px(canvas.clientHeight);
         if (canvas.width !== w || canvas.height !== hh) { canvas.width = w; canvas.height = hh; }
         const l = look(w / hh), now: View = {
-          proj: persp(l.fov, w / hh, size * 0.05, size * 30 + l.dist), view: lookAt(l.eye, l.to), at: [l.to[0], min.y + size * 0.004, l.to[2]],
+          proj: persp(l.fov, w / hh, Math.min(size * 0.05, l.dist * 0.1), size * 30 + l.dist), view: lookAt(l.eye, l.to), at: [c.x, min.y + size * 0.004, c.z],
           radius: [radius, Math.max((max.z - min.z) * 0.9, radius * 0.8)], strength: 0.4 * Math.max(0, Math.min(1, 1 + spin.pitch * 4)), moved, lit,
         };
         paint(now);
         seen = { proj: now.proj, view: now.view, w: canvas.clientWidth, h: canvas.clientHeight };
-        Object.assign(canvas.dataset, { frames: ++frames, yaw: spin.yaw.toFixed(3), pitch: spin.pitch.toFixed(3), dist: l.dist.toFixed(3), zoom: spin.zoom.toFixed(3) });
+        Object.assign(canvas.dataset, { frames: ++frames, yaw: spin.yaw.toFixed(3), pitch: spin.pitch.toFixed(3), dist: l.dist.toFixed(3), zoom: spin.zoom.toFixed(3), pan: spin.pan.map((v) => (v / size).toFixed(3)).join() });
         try { handle.onDraw?.(); } catch { /* an overlay never stops the view */ }
       };
 
@@ -129,7 +130,7 @@ export const makeViewer = (scenes: (source: ViewerSource, byGroup: boolean) => {
         last = now;
         if (back) {
           const k = Math.min(1, (now - back.t) / 320), e = 1 - (1 - k) ** 3, f = back.from, dy = home.yaw - f.yaw;
-          spin.yaw = f.yaw + Math.atan2(Math.sin(dy), Math.cos(dy)) * e; spin.pitch = f.pitch + (home.pitch - f.pitch) * e; spin.zoom = f.zoom + (1 - f.zoom) * e;
+          spin.yaw = f.yaw + Math.atan2(Math.sin(dy), Math.cos(dy)) * e; spin.pitch = f.pitch + (home.pitch - f.pitch) * e; spin.zoom = f.zoom + (1 - f.zoom) * e; spin.pan = [f.pan[0] * (1 - e), f.pan[1] * (1 - e), f.pan[2] * (1 - e)];
           if (k >= 1) { Object.assign(spin, home); back = null; }
         } else if (!isHeld() && !cam) {
           const slow = Math.exp(-dt / 260), rest = (v: number) => Math.abs(v * slow) < 2e-5 ? 0 : v * slow;
@@ -139,11 +140,19 @@ export const makeViewer = (scenes: (source: ViewerSource, byGroup: boolean) => {
         draw();
         if (moves()) kick(); else last = 0;
       };
-      reset = () => { spin.vy = spin.vp = 0; if (isStill()) Object.assign(spin, home); else back = { t: performance.now(), from: { yaw: spin.yaw, pitch: spin.pitch, zoom: spin.zoom } }; last = 0; redraw(); };
+      reset = () => { spin.vy = spin.vp = 0; if (isStill()) Object.assign(spin, home); else back = { t: performance.now(), from: handle.orbit() }; last = 0; redraw(); };
       const isHeld = control(canvas, spin, {
         grab: () => { back = null; }, draw: () => redraw(), reset: () => reset(),
         drop: () => { until = performance.now() + AUTO_MS; last = 0; redraw(); },
         tap: (x, y) => { try { handle.onTap?.(x, y); } catch { /* the caller's own */ } },
+        ...(opts.preview ? {} : { pan: (dx: number, dy: number) => {
+          if (cam) return;
+          const { yaw, pitch, pan } = spin, l = look(canvas.clientWidth / canvas.clientHeight), px = 2 * l.dist * Math.tan(l.fov / 2) / canvas.clientHeight, sy = Math.sin(yaw), cy = Math.cos(yaw), sp = Math.sin(pitch), x = -dx * px, y = dy * px;
+          const far = (v: number) => Math.max(-size, Math.min(size, v)); // never so far that the model is lost
+          spin.pan = [far(pan[0] + x * cy - y * sp * sy), far(pan[1] + y * Math.cos(pitch)), far(pan[2] - x * sy - y * sp * cy)];
+          if (turning) turn(false); // it would turn the detail out of sight
+          redraw();
+        } }),
       }, signal);
       view.addEventListener("pointerenter", () => { pointed = true; kick(); }, { signal });
       view.addEventListener("pointerleave", () => { pointed = false; }, { signal });
@@ -164,7 +173,7 @@ export const makeViewer = (scenes: (source: ViewerSource, byGroup: boolean) => {
 
       canvas.dataset.tris = String(mesh.tris);
       const bare = opts.preview || opts.bare;
-      view.replaceChildren(canvas, ...(bare ? [] : [h("div", { class: "rx-3d-bar" }, h("span", { class: "rx-3d-hint" }, "Drag to rotate, scroll or pinch to zoom"), button({ label: "Reset view", size: "s", kind: "quiet", onPress: () => reset() }).el, auto.el)]));
+      view.replaceChildren(canvas, ...(bare ? [] : [h("div", { class: "rx-3d-bar" }, h("span", { class: "rx-3d-hint" }, "Drag to rotate, Shift + drag to move, scroll or pinch to zoom"), button({ label: "Reset view", size: "s", kind: "quiet", onPress: () => reset() }).el, auto.el)]));
       void enter(canvas, { from: "fade" });
       draw();
       kick();
@@ -181,7 +190,7 @@ export const makeViewer = (scenes: (source: ViewerSource, byGroup: boolean) => {
         return p[3] <= 1e-6 ? null : [(p[0] / p[3] * 0.5 + 0.5) * seen.w, (0.5 - p[1] / p[3] * 0.5) * seen.h, p[2] / p[3]];
       },
       cameraPos: () => eye,
-      orbit: () => ({ yaw: spin.yaw, pitch: spin.pitch, zoom: spin.zoom }),
+      orbit: () => ({ yaw: spin.yaw, pitch: spin.pitch, zoom: spin.zoom, pan: spin.pan }),
       onDraw: null, onTap: null,
       resetView: () => reset(),
       setCamera(next) { cam = next; spin.vy = spin.vp = 0; redraw(); },

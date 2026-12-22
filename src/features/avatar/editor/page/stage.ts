@@ -16,7 +16,7 @@ export async function readPrefs(): Promise<Prefs> {
 }
 
 export function makeStage(ctx: Ctx, me: number, prefs: Promise<Prefs>, dark: boolean) {
-  const still = h("img", { class: "still", alt: "" }), box = h("div", { class: "canvas", tabindex: 0, role: "img", "aria-label": "Your avatar in 3D. Drag to turn, scroll to zoom, space to jump." }), status = h("div", { class: "status", role: "status" });
+  const still = h("img", { class: "still", alt: "" }), box = h("div", { class: "canvas", tabindex: 0, role: "img", "aria-label": "Your avatar in 3D. Drag to turn, Shift and drag to move, scroll to zoom, space to jump." }), status = h("div", { class: "status", role: "status" });
   const over = document.createElementNS("http://www.w3.org/2000/svg", "svg"), top = h("div", { class: "over" });
   over.setAttribute("class", "handles"); over.setAttribute("aria-hidden", "true");
   const centre = iconButton({ icon: iRefresh, label: "Back to the middle", kind: "normal", onPress: () => engine?.recentre() });

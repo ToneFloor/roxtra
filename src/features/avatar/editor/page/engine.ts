@@ -208,11 +208,13 @@ export async function startEngine(box: HTMLElement, o: Options, say: (s: Said) =
   document.addEventListener("visibilitychange", () => { if (!document.hidden) attend(); }, { signal });
   new ResizeObserver(() => wake()).observe(box);
 
-  // ── the mouse ── the engine's own controls turn and zoom; the right button moves the camera off the figure
+  // ── the mouse ── the engine's own controls turn and zoom. As in Blender the middle button turns too; Shift and drag, or the right button, moves the camera off the figure
   const free = new Set<(on: boolean) => void>(), unlock = (on: boolean) => { if (locked === !on) return; locked = !on; for (const f of free) f(on); if (!on) glide(); };
   let tapped = 0;
+  if (scene.controls) scene.controls.mouseButtons.MIDDLE = scene.controls.mouseButtons.LEFT;
   holder.addEventListener("contextmenu", (e) => e.preventDefault(), { signal });
-  holder.addEventListener("pointerdown", (e) => { if (e.button === 2 && !pose) unlock(true); }, { signal });
+  holder.addEventListener("pointerdown", (e) => { if ((e.button === 2 || e.shiftKey || e.ctrlKey || e.metaKey) && !pose) unlock(true); }, { signal });
+  holder.addEventListener("mousedown", (e) => { if (e.button === 1) e.preventDefault(); }, { signal }); // no scroll mark
   holder.addEventListener("click", (e) => {
     if (e.timeStamp - tapped < 300 && !pose) { const now = performance.now(); if (!lookAt) lookAt = { at: now, pos: cameraAt() }; else if (now - lookAt.at > LOOK_IN * LOOK_S * 1000) lookAt = { at: Math.min(lookAt.at, now - (1 - LOOK_IN) * LOOK_S * 1000), pos: lookAt.pos }; wake(LOOK_S * 1000); }
     tapped = e.timeStamp;
