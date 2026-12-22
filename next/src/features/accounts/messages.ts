@@ -9,3 +9,12 @@ export const acct = /* @__PURE__ */ message<Record<string, unknown>, Reply>("rx-
 export const acctWindow = /* @__PURE__ */ message<Record<string, unknown>, boolean>("rx-acct-window", { from: "roblox", input: fields, limit: [20, 500] });
 /** "Manage accounts" in the window: opens our own page, nothing else. */
 export const acctOpen = /* @__PURE__ */ message("rx-acct-open", { from: "frame", input: nothing, limit: [5, 1000] });
+/** What the user answered to "Appear offline?" or "In Studio?", and the account the page showed. */
+export type PresenceSaid = { readonly mode: "offline" | "studio"; readonly as: number; readonly yes: boolean };
+export type PresenceDo = PresenceSaid["mode"] | "ask" | null;
+/** What should this page do about your status? Without an answer in it, it only asks. */
+export const presence = /* @__PURE__ */ message<{ said: PresenceSaid | null }, PresenceDo>("rx-presence", { from: "roblox", limit: [10, 1000], input: (v) => {
+  const f = fields(v), { mode, as, yes } = fields(f?.["said"]) ?? {};
+  if (!f || f["said"] === null) return f && { said: null };
+  return (mode === "offline" || mode === "studio") && typeof as === "number" && typeof yes === "boolean" ? { said: { mode, as, yes } } : null;
+} });

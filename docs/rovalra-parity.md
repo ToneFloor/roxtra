@@ -138,12 +138,12 @@ Counted per table row (one row can fold several RoValra settings, e.g. a parent 
 | RoValra setting | What it does | ROXTRA | Notes |
 |---|---|---|---|
 | homeGreetingEnabled (+ custom) | Greeting | has `home.greeting` | |
-| AccurateContinueEnabled (+ auto refresh) | Accurate Continue | has `home.continueAccurate` | no auto refresh |
+| AccurateContinueEnabled (+ auto refresh) | Accurate Continue | ported (rewrite) `home.continueAccurate`, `home.continueRefresh` | on return to Home, once a minute |
 | pinnedFriendsEnabled | Pin friends | has `home.pins` | |
 | underratedGamesEnabled | Underrated games | skip | backend |
 | friendsSecondRowEnabled | Second friends row | has `home.rows` | |
 | HideAddFriendsButton | Hide Add Friends tile | ported `hide.addFriends` | |
-| friendsCarouselRedesignEnabled | App-style friends carousel | missing | large |
+| friendsCarouselRedesignEnabled | App-style friends carousel | partial (rewrite) `home.friendsArrows` | arrows over Roblox's own tiles; the row is not rebuilt |
 | friendLabelsEnabled | Friend labels | has `friends.titles` | |
 | friendUsernamesEnabled | Usernames on friend cards | has `home.usernames` | |
 | robloxAdminBadgesEnabled | Admin badges | has `tags.staff` | |
@@ -221,19 +221,19 @@ Counted per table row (one row can fold several RoValra settings, e.g. a parent 
 
 | RoValra setting | ROXTRA | Notes |
 |---|---|---|
-| privacyTogglesEnabled (+ 4 toggles, old icon) / qolTogglesEnabled | partial `home.privacy` | buttons on Home, not in the top bar |
+| privacyTogglesEnabled (+ 4 toggles, old icon) / qolTogglesEnabled | partial (rewrite) `home.privacy`, `bar.privacy` | two of the switches: who can join, who sees me online |
 | accountSwitcherEnabled | has `accounts.enabled` | |
 | rovalraStoreSidebarLinkEnabled | skip | branding |
 | sidebarCollapseEnabled (+ hover) | has `bar.sidebarToggle`, `bar.sidebarTiny` | |
-| friendsNavbarButtonEnabled / messagesNavbarButtonEnabled | missing | top-bar shortcuts; small |
+| friendsNavbarButtonEnabled / messagesNavbarButtonEnabled | ported (rewrite) `bar.friendsButton`, `bar.messagesButton` |  |
 | hideFriendRequestCountEnabled | ported `hide.friendCount` | |
 | hideMessageCountEnabled | ported `hide.messageCount` | |
 | sidebarLayoutEnabled / topbarLayoutEnabled | has `layout.editor` | |
 | voiceBanIndicatorEnabled | has `bar.voiceBan` | |
 | moreRobuxDigitsEnabled (+ digits) | has `ui.robuxPrecision` | |
-| ageKidsThemeEnabled / ageKidsTextEnabled (+ children) | partial `bar.ageGroup` | no age-based theme or custom badge text |
+| ageKidsThemeEnabled / ageKidsTextEnabled (+ children) | ported (rewrite) `bar.ageTheme`, `bar.ageBadge`, `bar.ageBadgeText` | no switcher in the top bar |
 | hideRoValraSettingsNavbarDropdown | has `settings.gearItem` | |
-| betaProgramsEnabled (+ previous) | missing | test-pilot API; acts on account (opt-in); medium |
+| betaProgramsEnabled (+ previous) | ported (rewrite) `bar.betaPrograms` | joining and leaving ask first |
 | transactionsSidebarLinkEnabled | has `layout.editor` (custom links) | |
 | quickSearchEnabled (+ user, game, friend, item) / searchHistoryEnabled | has `search.navSuggest`, `search.history` | |
 | GroupFundsEnabled (+ navbar total, combined, ids) | has `bar.groupFunds`, `bar.groupFundsIds` | off by default; the combined total is in its panel |
@@ -247,20 +247,20 @@ Counted per table row (one row can fold several RoValra settings, e.g. a parent 
 | browserNotificationsEnabled (+ trades, pinned friends) | has `notify.trades`, `notify.friends`, `notify.friendsPinned` | |
 | updateChangelogHeaderEnabled | skip | branding |
 | richRobloxLinksEnabled | has `ui.richLinks` | hover cards on them: `peek.enabled`, `peek.groups` |
-| sidebarVerifiedBadgeEnabled | missing | CSS-ish fix; small |
+| sidebarVerifiedBadgeEnabled | ported (rewrite) `ui.verifiedBadge` | own code; left menu only, the top bar has Roblox's own |
 | disableThumbnailBackground / disableThumbnailProfileFrame | has `theme.noThumbBackground`, `theme.noProfileFrame` | from the next page on |
 | deeplinkLaunchOverrideEnabled | skip | ROXTRA's launcher already chooses auth-ticket launch (`src/shared/launch.ts`) |
 | ExplorerEnabled | has `item.assetTools` (Explorer) | |
 | ServerdataEnabled / ServerdataLegacyEnabled | skip | sends data to RoValra's servers |
 | playtimeEnabled | has `playtime.track` | |
-| loginBannerEnabled | missing | scam warning on the login page; small |
-| legacyThemeSwitcherEnabled | partial theme packs | |
+| loginBannerEnabled | ported (rewrite) `ui.loginNotice` | own words |
+| legacyThemeSwitcherEnabled | ported (rewrite) `account.themeSwitcher` | asks first |
 | modernIconsEnabled | skip | RoValra icon art |
 | cssfixesEnabled (+ 5 fixes) | partial `ui.siteFixes`, `theme.scrollbar` | not built: search box width, fixes for the old profile header, spacing for RoValra's own labels |
 | eastereggslinksEnabled | skip | branding |
 | useOldRovalraLogo | skip | branding |
 | MemoryleakFixEnabled | missing | needs investigation of the leak it patches |
-| firstAccountEnabled / trustedCreatorEnabled | missing | account settings info; small |
+| firstAccountEnabled / trustedCreatorEnabled | ported (rewrite) `account.firstAccount`, `account.trustedCreator` |  |
 | revertLogo (+ custom logo) | skip | changes Roblox client launch art |
 | settingChangeNote | skip | RoValra settings UI |
 | FunStuffEnabled (+ ban durations, reasons, appeals, captcha) | skip | informational text pages |
@@ -271,7 +271,7 @@ Counted per table row (one row can fold several RoValra settings, e.g. a parent 
 |---|---|---|
 | streamermode (+ settings page, hide Robux, reveal on click) | has `streamer` group | |
 | bulkUnblockEnabled | has `account.bulkUnblock` | |
-| spoofAsOffline / spoofAsStudio | missing | acts on presence; would default OFF; medium |
+| spoofAsOffline / spoofAsStudio | ported (rewrite) `presence.offline`, `presence.studio` | off; asks once per account |
 
 ## Website customization
 
@@ -290,7 +290,7 @@ Counted per table row (one row can fold several RoValra settings, e.g. a parent 
 
 | RoValra setting | ROXTRA | Notes |
 |---|---|---|
-| webclientinfo / webClientSidebarLinkEnabled | missing | web client info; small |
+| webclientinfo / webClientSidebarLinkEnabled | ported (rewrite) `bar.webClient` | the info is in the setting's words |
 | serverLocationOverlayEnabled | skip | backend (location) |
 | cloudPlayEnabled (+ sidebar link) | missing | depends on Roblox's cloud play rollout; unverified |
 

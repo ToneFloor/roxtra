@@ -155,6 +155,9 @@ try {
       const m = await b.page(`/users/${ME}/inventory#!/private-servers`, html(`${title}<p id="list">Roblox's list</p>`), { ...s.routes, "https://*.roblox.com/v2/*": { data: [] } }), ours = m.locator("#rx-ps-bulk button"), view = m.locator("#rx-inv-open button");
       await m.locator("#rx-inv").waitFor({ state: "attached" }); await ours.waitFor(); await m.waitForTimeout(500);
       check(`page mode, title in a ${kind}: both buttons there, apart`, await view.isVisible() && (await spot(view)).l - (await spot(ours)).r === 8, [await spot(view), await spot(ours)]); await shot(m, `title-pagemode-${kind}`, { x: 0, y: 0, width: 1280, height: 300 });
+      // on after the panel is open: the panel made a title row tall, which once sent this button to the wrong end
+      const was = JSON.stringify(await spot(ours)); await b.set({ "servers.privateBulk": false }); await ours.waitFor({ state: "detached" }); await b.set({ "servers.privateBulk": true }); await ours.waitFor(); await m.waitForTimeout(500);
+      check(`page mode, title in a ${kind}: on later, the same place`, JSON.stringify(await spot(ours)) === was, [was, await spot(ours)]);
       await press(ours); await m.getByRole("dialog").locator(".one").first().waitFor(); check(`page mode, title in a ${kind}: the window opens`, true); await m.close();
     }
     await b.set({ "inventory.redesign": false });

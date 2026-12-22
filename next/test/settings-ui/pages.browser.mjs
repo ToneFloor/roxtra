@@ -7,6 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { openBrowser } from "../browser.mjs";
+import { load } from "../kit.mjs";
 
 const b = await openBrowser(), base = await b.worker.evaluate(() => chrome.runtime.getURL("options/"));
 // a new install opens the settings in a tab of its own, over ours: a covered tab draws no frames
