@@ -6,7 +6,7 @@ import { progress } from "../../ui/flow.shared";
 import { viewer } from "../../core/net";
 import { awarded, BOX, onSorted, ownershipOf, sortedList } from "./badgedata.shared";
 import { badgeIdFromHref, badgeProgress, isComplete } from "./logic/badges";
-import { date } from "./words";
+import { date, dateTime } from "../../core/format";
 
 export const feature: Feature = { on: { all: ["games.badges", { any: ["games.badgeDate", "games.badgeOwnership"] }] }, pages: ["game"], when: { near: `${BOX} .badge-row` } };
 const ROW = `${BOX} .badge-row`;
@@ -41,7 +41,7 @@ export const start: Start = async (ctx) => {
     const old = row.querySelector(".rx-badge-earned");
     if (!got || !ctx.get("games.badgeDate")) { old?.remove(); return; }
     if (old) return;
-    const el = h("div", { class: "rx-badge-earned", title: new Date(got).toLocaleString() }, "You earned this: ", h("b", null, date(got)));
+    const el = h("div", { class: "rx-badge-earned", title: dateTime(got) }, "You earned this: ", h("b", null, date(got)));
     row.querySelector(".badge-data-container")?.append(el);
     void enter(el, { from: "fade" });
   };

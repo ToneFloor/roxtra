@@ -40,7 +40,7 @@ export const start: Start = async (ctx) => {
   }
 
   // ── what never changes its place ──
-  const name = mask(h("h2"), "servers"), status = h("span"), pic = h("img", { class: "pic", alt: "" }), game = h("a", { href: `/games/${p.game.rootPlaceId}` }, p.game.name || "Experience");
+  const name = mask(h("h2"), "servers"), status = h("span"), pic = h("img", { class: "pic", alt: "" }), game = h("a", { href: `/games/${p.game.rootPlaceId}` }, p.game.name || "Game");
   if (p.game.id) void thumb(ctx, "games/icons", p.game.id).then((src) => { if (src) pic.src = src; }, () => {});
   const fact = (label: string, hidden?: "servers" | "robux" | "friends") => { const v = h("b"); return { el: h("div", null, h("span", { class: "muted small" }, label), hidden ? mask(v, hidden) : v), v }; };
   const renewal = fact("Renewal"), price = fact("Price", "robux"), friends = fact("Friends"), link = fact("Invite link");
@@ -94,7 +94,7 @@ export const start: Start = async (ctx) => {
       more.replaceChildren(...buttons);
     }
   }
-  const say = (text: string) => put(note, text || (manage() ? "Every change asks you to confirm first." : "Read-only overview. Roblox's own settings are below. Turn on \"Change private server settings from the overview\" in ROXTRA for buttons here."));
+  const say = (text: string) => put(note, text || (manage() ? "Every change asks you to confirm first." : "Read-only overview. Roblox's own settings are below. Turn on \"Edit from the server summary\" in ROXTRA for buttons here."));
   let busy = false;
   async function run(c: Change): Promise<void> {
     if (busy || !manage()) return;

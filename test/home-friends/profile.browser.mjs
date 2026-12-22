@@ -83,6 +83,13 @@ try {
     assert.deepEqual([log.includes("live status"), sentOnly(log)], [true, []], "asked again, and a new friend is not removed");
   });
 
+  await step("your own profile has nothing to sort", async () => {
+    const mine = await b.page(`/users/${ME}/profile`, profilePage(), { ...routes, [`https://users.roblox.com/v1/users/${ME}`]: { id: ME, name: "me", created: "2015-01-01T00:00:00Z", isBanned: false }, "https://groups.roblox.com/v1/users/*/groups/roles*": async () => { await new Promise((r) => setTimeout(r, 1000)); return { json: { data: [] } }; } });
+    const line = mine.locator('#rx-tags'); await line.waitFor({ state: "attached" });
+    assert.deepEqual([await line.evaluate((e) => e.offsetHeight), await mine.getByRole("button", { name: "Category" }).count()], [0, 0], "no button and no empty line, also while Roblox is asked");
+    await mine.waitForTimeout(1500); assert.equal(await line.evaluate((e) => e.offsetHeight), 0, "nor once it answered"); await mine.close();
+  });
+
   await step("nothing else was sent", async () => {
     assert.deepEqual(wrong(b), []);
   });

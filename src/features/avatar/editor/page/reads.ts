@@ -12,7 +12,7 @@ import type { Doc, Store } from "./state";
 function reason(x: unknown): string {
   if (x instanceof UnreadableError) return x.message;
   const status = Number((x as { status?: unknown } | null)?.status) || 0;
-  return waitText(x).trim() || (status === 401 ? "Roblox says you are not signed in." : status ? `Roblox answered with an error (${status}).` : "Roblox did not answer.");
+  return waitText(x).trim() || (status === 401 ? "Roblox says you are not logged in." : status ? `Roblox answered with an error (${status}).` : "Roblox did not answer.");
 }
 /** A Save reads for itself. */
 export function reader(life: Life, me: number, store: Store, host: (s: Say) => void) {

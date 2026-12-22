@@ -177,11 +177,6 @@ log = m.addAudit([], [sk]); log = m.addAudit(log, [sk]); assert.equal(log.length
 log = m.addAudit([], [{ ...ent(9), outcome: "would-cancel" }]); log = m.addAudit(log, [{ ...ent(9), outcome: "would-cancel" }]); assert.equal(log.length, 1);
 log = m.addAudit(log, [{ ...ent(9), outcome: "cancelled", mode: "live" }, { ...ent(9), outcome: "cancelled", mode: "live" }]); assert.equal(log.length, 3); // real outcomes always logged
 
-// time-ago (RoGold M6)
-const T0 = 1_000_000_000_000;
-assert.equal(m.timeAgo(T0, T0 + 59_999), "just now"); assert.equal(m.timeAgo(T0, T0 + 60_000), "1m ago"); assert.equal(m.timeAgo(T0, T0 + 3_599_000), "59m ago");
-assert.equal(m.timeAgo(T0, T0 + 3_600_000), "1h ago"); assert.equal(m.timeAgo(T0, T0 + 86_400_000 * 3), "3d ago"); assert.equal(m.timeAgo(T0, T0 - 5), "just now");
-
 // live backoff: base pace doubles per rate-limit hit, honours Retry-After, never exceeds the cap
 assert.equal(m.backoffMs(0), 300); assert.equal(m.backoffMs(1), 600); assert.equal(m.backoffMs(2), 1200);
 assert.equal(m.backoffMs(1, 2), 2000); assert.equal(m.backoffMs(1, 60), m.DECLINE_BACKOFF_CAP_MS); assert.equal(m.backoffMs(30), m.DECLINE_BACKOFF_CAP_MS);

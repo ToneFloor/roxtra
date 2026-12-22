@@ -106,7 +106,7 @@ test("rules: two tabs keep each other's work, an unreadable copy is never replac
   await Promise.all([a.logJudged([d], rules), b.logJudged([d], rules)]); assert.equal(data[key].audit.length, 2, "judged once, not once per tab");
   await a.logJudged([decision(4)], { ...rules, maxLossPct: 1 }); assert.ok(!data[key].evaluated.includes(4), "judged by rules that are no longer the saved ones");
   await a.logJudged([{ ...decision(6), waiting: true }], rules); assert.ok(!data[key].evaluated.includes(6), "values were missing: judged again later");
-  const nobody = await tab(null); await assert.rejects(nobody.saveRules({}), /signed in/);
+  const nobody = await tab(null); await assert.rejects(nobody.saveRules({}), /logged in/);
   const get = c.storage.local.get, set = []; c.storage.local.set = async (o) => { set.push(o); };
   data[key] = ["broken"]; await assert.rejects(a.saveRules({})); assert.equal((await tab()).automation.now, null, "shown as unreadable, not as empty");
   c.storage.local.get = async () => { throw new Error("read failed"); };

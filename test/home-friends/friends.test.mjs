@@ -77,7 +77,7 @@ assert.deepEqual(m.resolveSelection(fr, []), []);
   const half = m.bulkSummary([ok(1), lost(2)], 3);
   assert.equal(half.good, false); assert.deepEqual(half.unclear, [2], "an unknown outcome is never counted as removed or as failed");
   assert.match(half.text, /^Removed 1 of 3\. 1 may have worked.*Stopped before the last 1\.$/);
-  assert.match(m.bulkSummary([ok(1), no(2, "account")], 4).text, /1 was not removed\. Another account is signed in now.*Stopped before the last 2\./);
+  assert.match(m.bulkSummary([ok(1), no(2, "account")], 4).text, /1 was not removed\. Another account is logged in now.*Stopped before the last 2\./);
   assert.match(m.bulkSummary([no(1, "answer", 400), ok(2)], 2).text, /^Removed 1 of 2\. 1 was not removed\. Roblox said no\.$/);
   assert.match(m.bulkSummary([], 5).text, /^Removed 0 of 5\. Stopped before the last 5\.$/);
 }

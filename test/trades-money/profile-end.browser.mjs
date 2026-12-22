@@ -1,5 +1,5 @@
 // The end of a profile: Limiteds, and the Game completion window behind the button beside Badges. See world.mjs for how to run it.
-// Breaks if: anything is asked before the end is near, a private list leaves an empty box, Stop or closing the window goes on reading, the button moves the badges, or a broken scan is saved.
+// Breaks if: anything is asked before the end is near, a private list leaves an empty box, Stop or closing the window goes on reading, the button moves the badges, a broken scan is saved, value and RAP stand on a profile twice, or the tiles differ from Roblox's or lose their moving preview.
 import { html, run, shot, stored, until, usual } from "./world.mjs";
 
 const badge = (id, place) => ({ id, name: `Badge ${id}`, enabled: true, statistics: { awardedCount: 100, winRatePercentage: 0.1 }, awarder: { id: place } }), list = (data, next = null) => ({ data, nextPageCursor: next });
@@ -14,7 +14,7 @@ const look = async (page, name) => { await page.waitForTimeout(500); await page.
 await run("profile end", {}, async (b, check) => {
   const asked = []; b.ctx.on("request", (r) => { if (/collectibles|badges\.roblox/.test(r.url())) asked.push(r.url()); });
   const page = await b.page("/users/21/profile", profile, routes()); await page.waitForTimeout(2500); check("nothing is asked before the end is near", asked.length === 0, asked);
-  await page.evaluate(() => scrollTo(0, 9e9)); const end = page.locator("#rx-limiteds"); await end.getByRole("heading", { name: "Limiteds" }).waitFor(); check("Limiteds with the value", /Value\s*1\.5K/.test((await end.innerText()).replace(/\n/g, " ")) || await end.getByText("1.5K").count() > 0);
+  await page.evaluate(() => scrollTo(0, 9e9)); const end = page.locator("#rx-limiteds"); await end.getByRole("heading", { name: "Limiteds" }).waitFor(); check("Limiteds with the value", /Value\s*R\$ 1,500/.test((await end.innerText()).replace(/\n/g, " ")) || await end.getByText("R$ 1,500").count() > 0);
   check("dollars on the total and on the tile", await dollars(end) === "1,1", await dollars(end)); await look(page, "limiteds-dark");
   check("no badge is read before the press", !asked.some((u) => /badges\.roblox/.test(u)), asked);
   check("the end holds Limiteds alone", await end.getByText("Game completion").count() === 0);
@@ -42,4 +42,39 @@ await run("profile end", {}, async (b, check) => {
   await b.set({ "limiteds.usd": "buy" }); await plain.reload(); await plain.evaluate(() => scrollTo(0, 9e9)); await plain.getByRole("heading", { name: "Limiteds" }).waitFor(); await dollars(plain.locator("#rx-limiteds")); await look(plain, "limiteds-light"); await plain.close();
   const priv = await b.page("/users/21/profile", profile, routes({ "https://inventory.roblox.com/v1/users/21/can-view-inventory": { canView: false } })); await priv.evaluate(() => scrollTo(0, 9e9)); await priv.waitForTimeout(3500);
   check("a private inventory shows no card", await priv.getByRole("heading", { name: "Limiteds" }).count() === 0);
+});
+
+// value and RAP once: the line under the counts, or the section at the end
+await run("one value", {}, async (b, check) => {
+  await b.ctx.route("https://api.rolimons.com/players/**", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ success: true, value: 1500, rap: 1000 }) }));
+  const withCounts = html(`<div class="profile-platform-container"><div class="user-profile-header"><h1>x</h1><div><a class="radius-circle" href="#">1 Friends</a></div></div><div class="profile-content"><div style="height:3000px">Roblox</div></div></div>`), line = (p) => p.locator("[data-rx=rolimons]");
+  // every line that ever stood there, also for one frame
+  await b.ctx.addInitScript(() => { window.lines = 0; new MutationObserver((l) => { for (const r of l) for (const n of r.addedNodes) if (n.dataset?.rx === "rolimons") window.lines++; }).observe(document, { childList: true, subtree: true }); });
+  const open = (o) => b.page("/users/21/profile", withCounts, routes(o)), INV = "https://inventory.roblox.com/v1/users/21/", down = (p) => p.evaluate(() => scrollTo(0, 9e9));
+  const both = await open(); await both.waitForTimeout(1500); await down(both); await both.locator("#rx-limiteds").getByRole("heading", { name: "Limiteds" }).waitFor(); await both.waitForTimeout(600);
+  check("the section is there: no line, not even for a moment", await both.evaluate(() => window.lines) === 0);
+  await b.set({ "profile.limiteds": false }); await line(both).waitFor(); check("section switched off: the line takes over", /value 1,500 · RAP 1,000/.test(await line(both).innerText()));
+  await b.set({ "profile.limiteds": true }); await line(both).waitFor({ state: "detached" }); check("on again: the line goes", true); await both.close();
+  const priv = await open({ [`${INV}can-view-inventory`]: { canView: false } }); await line(priv).waitFor(); check("private: no section will come, so the line is there without scrolling", await priv.evaluate(() => scrollY) === 0); await priv.close();
+  const none = await open({ [`${INV}assets/collectibles*`]: list([]) }); await none.waitForTimeout(1500); check("not known yet: no line", await line(none).count() === 0); await down(none); await line(none).waitFor(); check("the section had nothing to show: the line comes", await none.getByRole("heading", { name: "Limiteds" }).count() === 0); await none.close();
+});
+
+const CUBE = `${[..."01"].flatMap((x) => [..."01"].flatMap((y) => [..."01"].map((z) => `v ${x} ${y} ${z}`))).join("\n")}\ng Player1\n${["1 2 4", "1 4 3", "5 7 8", "5 8 6", "1 5 6", "1 6 2", "3 4 8", "3 8 7", "1 3 7", "1 7 5", "2 6 8", "2 8 4"].map((f) => `f ${f}`).join("\n")}\n`;
+await run("tiles", {}, async (b, check) => {
+  const models = [], own = [1, 2, 4].map((id) => ({ userAssetId: id, assetId: id, name: `Item ${id} with a name that needs two whole lines`, recentAveragePrice: 1000 }));
+  const page = await b.page("/users/21/profile", profile.replace("</style>", "body{--color-common-shimmer:rgba(208,217,251,.12)}</style>"), routes({ "https://inventory.roblox.com/v1/users/21/assets/collectibles*": list(own),
+    "https://catalog.roblox.com/v1/catalog/items/*/details*": { assetType: 8 }, "https://thumbnails.roblox.com/v1/assets-thumbnail-3d*": (q) => { models.push(q.url()); return { json: { state: "Completed", imageUrl: "https://t1.rbxcdn.com/model" } }; }, "https://t1.rbxcdn.com/model": { obj: "https://t1.rbxcdn.com/cube" }, "https://t1.rbxcdn.com/cube": () => ({ body: CUBE }),
+    "https://thumbnails.roblox.com/v1/assets?*": async (q) => ({ json: { data: new URL(q.url()).searchParams.get("assetIds").split(",").map((id) => ({ targetId: Number(id), state: "Completed", imageUrl: "https://tr.rbxcdn.com/still" })) } }), "https://tr.rbxcdn.com/still": () => ({ headers: { "content-type": "image/svg+xml" }, body: `<svg xmlns="http://www.w3.org/2000/svg" width="150" height="150"><circle cx="75" cy="75" r="50" fill="#d9a441"/></svg>` }) }));
+  await page.evaluate(() => scrollTo(0, 9e9)); const tiles = page.locator("#rx-limiteds .tile"); await tiles.nth(2).waitFor(); await tiles.first().scrollIntoViewIfNeeded(); await page.waitForTimeout(600);
+  // the numbers of Roblox's own item tiles on a profile, read from the real page on 2026-12-22
+  const look = await tiles.evaluateAll(([a, c]) => { const css = (s) => getComputedStyle(a.querySelector(s)), p = css(".pic"), n = css(".nm"), i = css(".is"); return [a.offsetWidth, c.getBoundingClientRect().left - a.getBoundingClientRect().right, a.querySelector(".pic").offsetHeight, p.borderRadius, p.backgroundColor, p.backgroundImage, n.fontSize, n.lineHeight, a.querySelector(".nm").offsetHeight, i.fontSize, i.lineHeight].join(); });
+  check("size, gap, corner, background and text of Roblox's item tiles", look === "152,12,152,8px,rgba(208, 217, 251, 0.12),linear-gradient(rgba(208, 217, 251, 0.12), rgba(208, 217, 251, 0.12)),16px,20px,40,16px,20px", look);
+  const spots = () => tiles.evaluateAll((l) => l.map((t) => { const r = t.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }).join()), before = await spots(), playing = (n) => tiles.nth(n).locator(".rx-card-preview canvas");
+  await page.mouse.move(5, 5); check("no model before a hover", !models.length, models);
+  await tiles.nth(0).hover(); await playing(0).waitFor(); await until(page, "the picture makes room", async () => await tiles.nth(0).locator(".pic img").evaluate((i) => i.style.opacity) === "0");
+  const over = await tiles.nth(0).evaluate((t) => { const a = t.querySelector(".rx-card-preview").getBoundingClientRect(), p = t.querySelector(".pic").getBoundingClientRect(); return [a.x - p.x, a.y - p.y, a.width - p.width, a.height - p.height]; });
+  check("the moving preview lies over the picture, and nothing on the page moves", over.every((x) => Math.abs(x) < 1) && await spots() === before, over); await shot(page, "limiteds-hover");
+  await page.mouse.move(5, 5); await playing(0).waitFor({ state: "detached" }); check("away: the picture is back", await tiles.nth(0).locator(".pic img").evaluate((i) => i.style.opacity) !== "0");
+  await tiles.nth(1).locator("a").first().focus(); await playing(1).waitFor(); check("focus plays it too", true);
+  await b.set({ "items.hover": false }); await page.evaluate(() => document.activeElement.blur()); await playing(1).waitFor({ state: "detached" }); const n = models.length; await tiles.nth(2).hover(); await page.waitForTimeout(900); check("switched off: stays still", models.length === n && await playing(2).count() === 0);
 });

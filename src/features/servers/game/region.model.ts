@@ -46,7 +46,7 @@ export function describeAnswer(a: RegionAnswer): RegionLine {
 }
 export function joinErrorText(status: number, body: unknown): string {
   const errors = obj(body)["errors"], said = text(obj(Array.isArray(errors) ? errors[0] : null)["message"]) || text(obj(body)["message"]);
-  return said ? `Roblox says: ${said}` : status === 401 || status === 403 ? "Roblox did not accept the lookup (are you signed in? it may also ask for a check)." : `Roblox answered with an error (${status}).`;
+  return said ? `Roblox says: ${said}` : status === 401 || status === 403 ? "Roblox did not accept the lookup (are you logged in? it may also ask for a check)." : `Roblox answered with an error (${status}).`;
 }
 
 /** The servers one "Show regions" press asks about, in list order. Not full ones: Roblox may put the account in their queue. */
@@ -77,7 +77,7 @@ export class RegionBook {
   has(id: string): boolean { return this.#known.has(id); }
   ask(id: string, request: () => Promise<unknown>): Promise<AskResult> {
     const known = this.#known.get(id), running = this.#busy.get(id);
-    if (!isServerId(id)) return Promise.resolve({ ok: false, reason: "failed", retryAfter: 0, text: "Not a server id." });
+    if (!isServerId(id)) return Promise.resolve({ ok: false, reason: "failed", retryAfter: 0, text: "Not a server ID." });
     if (known) return Promise.resolve({ ok: true, answer: known, cached: true });
     if (running) return running;
     const p = this.#send(id, request).finally(() => this.#busy.delete(id));

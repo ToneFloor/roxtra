@@ -1,11 +1,11 @@
-// "You would lose ...": both sides' Value and RAP inside Roblox's own box that asks to send or accept a trade. It adds text and nothing else: it
+// "This trade is a loss for you ...": both sides' Value and RAP inside Roblox's own box that asks to send or accept a trade. It adds text and nothing else: it
 // presses nothing, stops nothing, and an item without a price means "no verdict", never "fair". Roblox's words are read in English.
 // Adapted from RoValra (GPL-3.0) src/content/features/trading/confirmtrade.js @4c2206d, https://github.com/NotValra/RoValra. Modified for Roxtra.
 import { h, type Feature, type Start } from "../../../core";
 import { enter, mask, mount } from "../../../ui";
 import { judge, nameCopies, readOffer, sameTrades, type Both, type Judged, type Offer } from "./opened.shared";
 import { openedTrade } from "./page.shared";
-import { isAbort, isKnown, price, robux, sidesOf, signed, values, who } from "./store.shared";
+import { isAbort, isKnown, known as amount, price, sidesOf, signed, values, VERDICT, who } from "./store.shared";
 
 export const feature: Feature = { on: "trades.confirm", pages: ["trades", "tradeWith"], when: { near: ".trade-request-window-offer,[data-collectibleiteminstanceid],#content a[href*='/catalog/']" } };
 
@@ -50,10 +50,10 @@ export const start: Start = async (ctx) => {
   }
 };
 
-const TITLE = { win: "In your favour", fair: "About even", loss: "You would lose on this trade", unknown: "Can't judge this trade" } as const;
+const TITLE = { win: "This trade is a win for you", fair: "This trade is fair", loss: "This trade is a loss for you", unknown: VERDICT.unknown } as const;
 function paint(box: HTMLElement, { out, give, get, missing }: Judged): void {
-  const unknown = out.verdict === "unknown", sum = (n: number, gaps: unknown) => (!gaps ? robux(n) : n ? `at least ${robux(n)}` : "Unknown");
-  const side = (name: string, s: typeof give, total: number) => h("div", { class: "num" }, h("span", { class: "muted small" }, name), h("b", null, sum(total, s.unknownRobux || (out.basis === "value" ? s.unknownValue : s.unknownRap))), out.basis === "value" && h("span", { class: "muted small" }, `RAP ${sum(s.rap + s.robuxNet, s.unknownRap || s.unknownRobux).replace("U", "u")}`));
+  const unknown = out.verdict === "unknown";
+  const side = (name: string, s: typeof give, total: number) => h("div", { class: "num" }, h("span", { class: "muted small" }, name), h("b", null, amount(total, s.unknownRobux || (out.basis === "value" ? s.unknownValue : s.unknownRap))), out.basis === "value" && h("span", { class: "muted small" }, `RAP ${amount(s.rap + s.robuxNet, s.unknownRap || s.unknownRobux).replace("U", "u")}`));
   box.dataset["verdict"] = out.verdict;
   box.replaceChildren(h("h3", { class: "num" }, unknown ? TITLE.unknown : `${TITLE[out.verdict]}: ${signed(out.diff, out.pct)}`), h("div", { class: "two" }, side("You give", give, out.gave), side("You get", get, out.got)),
     h("p", { class: "small muted" }, unknown ? `${missing === 1 ? "One item or amount" : `${missing || "Some"} items or amounts`} could not be read. Check both sides yourself.` : `By ${out.basis === "value" ? "Rolimons Value, or RAP where there is none" : "RAP"}${get.robuxNet !== get.robux ? ", Robux after Roblox's 30% fee" : ""}.`));

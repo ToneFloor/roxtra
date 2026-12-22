@@ -1,4 +1,5 @@
 // What the settings page knows about settings: topics, order, nesting, what is active. Pure: no page, no chrome.
+import { robux } from "../../core/format";
 import type { SettingDef } from "../../core/settings/types";
 
 export type Value = boolean | string | number;
@@ -17,7 +18,7 @@ export type TopicIcon = "avatar" | "games" | "people" | "items" | "look" | "priv
 export const TOPICS: readonly { title: string; hint: string; icon: TopicIcon; groups: readonly string[] }[] = [
   { title: "Avatar & outfits", hint: "Previews and the 3D editor", icon: "avatar", groups: ["Avatar"] },
   { title: "Games & servers", hint: "Joining, badges and playtime", icon: "games", groups: ["Games"] },
-  { title: "Friends & groups", hint: "Profiles and notifications", icon: "people", groups: ["Friends", "Groups", "Profiles", "Notifications"] },
+  { title: "Friends & communities", hint: "Profiles and notifications", icon: "people", groups: ["Friends", "Groups", "Profiles", "Notifications"] },
   { title: "Items & trading", hint: "Prices, trades and spending", icon: "items", groups: ["Items", "Trading", "Spending", "Roblox Plus"] },
   { title: "Home & appearance", hint: "Layout, themes and ads", icon: "look", groups: ["Home", "Appearance", "Layout", "Cleanup"] },
   { title: "Accounts & privacy", hint: "Switching and streamer mode", icon: "privacy", groups: ["Accounts", "Privacy"] },
@@ -25,6 +26,8 @@ export const TOPICS: readonly { title: string; hint: string; icon: TopicIcon; gr
 ];
 export const QUICK: readonly string[] = ["peek.enabled", "servers.enabled", "search.enabled", "theme.amoled", "item.insights", "trades.insights"];
 
+/** A group's name on the page. The registry keeps the old one: addresses and stored places use it. */
+export const groupName = (g: string): string => g === "Groups" ? "Communities" : g;
 /** Two groups are too long for one tab. */
 const SPLIT: Readonly<Record<string, readonly string[]>> = {
   Avatar: ["Profiles & previews", "Avatar editor", "Outfit tools"],
@@ -43,13 +46,13 @@ export function tabOf({ group, id }: { group: string; id: string }): string {
     if (id.startsWith("store.")) return "Store";
     return /badge/i.test(id) ? "Badges" : "Details & playtime";
   }
-  return group;
+  return groupName(group);
 }
 export type Tab = { readonly key: string; readonly name: string; readonly topic: number };
 /** Every tab that has a setting here, in order. */
 export function tabsOf(opts: readonly { group: string; id: string }[]): Tab[] {
   const here = new Set(opts.map(tabOf));
-  return TOPICS.flatMap(({ groups }, topic) => groups.flatMap((g) => (SPLIT[g] ?? [g]).map((name, i) => ({ key: `g-${g.replaceAll(" ", "-")}${i ? `-${i}` : ""}`, name, topic })))).filter((t) => here.has(t.name));
+  return TOPICS.flatMap(({ groups }, topic) => groups.flatMap((g) => (SPLIT[g] ?? [groupName(g)]).map((name, i) => ({ key: `g-${g.replaceAll(" ", "-")}${i ? `-${i}` : ""}`, name, topic })))).filter((t) => here.has(t.name));
 }
 
 /** Not offered inside Roblox's own page, and refused by the worker from there: what acts on the account, and custom CSS. */
@@ -92,7 +95,7 @@ export function rangeText(id: string, v: number): string {
   switch (id) {
     case "peek.delay": return `${(v / 1000).toFixed(2)} s`;
     case "trades.fairBand": case "layout.width": return `${v}%`;
-    case "profile.copyOutfitCap": return `${v.toLocaleString("en-US")} R$`;
+    case "profile.copyOutfitCap": return robux(v);
     case "avatar.accessoryCap": return `${v} item${v === 1 ? "" : "s"}`;
     case "notify.quietFrom": case "notify.quietTo": return `${String(v).padStart(2, "0")}:00`;
     default: return String(v);

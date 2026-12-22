@@ -37,7 +37,7 @@ export function parsePrivateLink(text: string, placeId: number): { ok: true; url
   }
   const game = /^\/games\/(\d+)(?:\/|$)/.exec(u.pathname)?.[1], code = u.searchParams.get("privateServerLinkCode") ?? "";
   if (!game || !/^[A-Za-z0-9_-]{1,64}$/.test(code)) return no("That is not a private server link.");
-  return Number(game) === placeId ? { ok: true, url: `https://www.roblox.com/games/${game}?privateServerLinkCode=${code}` } : no("That link is for a different experience.");
+  return Number(game) === placeId ? { ok: true, url: `https://www.roblox.com/games/${game}?privateServerLinkCode=${code}` } : no("That link is for a different game.");
 }
 
 const cleanIds = (v: unknown): string[] => [...new Set(Array.isArray(v) ? v.filter(isServerId) : [])].slice(0, PRIVATE_CAP);

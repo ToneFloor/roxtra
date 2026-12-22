@@ -1,5 +1,5 @@
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. Its avatar page quick actions (main-deferred/chunk-97.js, chunk-118.js). Only the behaviour.
-// Quick tools under Roblox's avatar preview: save or update an outfit, copy ids, R6 / R15, redraw, and "Advanced" folded in. Nothing is asked
+// Quick tools under Roblox's avatar preview: save or update an outfit, copy ids, R6 / R15, and "Advanced" folded in. Nothing is asked
 // for at page load; what you wear is read when the pointer or the focus first reaches the block.
 import { h, type Feature, type Start } from "../../../core";
 import { button, mount } from "../../../ui";
@@ -12,7 +12,7 @@ import { checkOutfitName, replaceOutfit, saveOutfit } from "../api/outfits.share
 import { assetIdsText } from "../look/text";
 import { copyText, VIEW_CSS } from "../view.shared";
 import { advanced, ADVANCED_CSS, reporter } from "./advancedPanel.shared";
-import { redraw, redrawLine, studio } from "./page.shared";
+import { redraw, redrawLine, staged, studio } from "./page.shared";
 
 export const feature: Feature = { on: "avatar.quick", pages: ["avatar"], when: { near: ".redraw-avatar, #avatar-react-container, #horizontal-tabs" } };
 
@@ -20,7 +20,7 @@ const CSS = `${VIEW_CSS}${ADVANCED_CSS}
 .side{display:grid;gap:var(--rx-s2);margin-top:var(--rx-s3);padding-top:var(--rx-s3);border-top:1px solid var(--rx-line);text-align:start}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:var(--rx-s2)}
 .form{display:grid;gap:var(--rx-s2);padding-top:var(--rx-s1)}`;
-const NOT_READ = "Your avatar could not be read. Try again.", LOGIN = "Sign in to Roblox first.";
+const NOT_READ = "Your avatar could not be read. Try again.", LOGIN = "Log in to Roblox first.";
 
 export const start: Start = (ctx) => {
   const host = h("div", { id: "rx-side" }), root = mount(host, { signal: ctx.signal, closed: true, css: CSS }), { el: status, say } = reporter(ctx);
@@ -50,12 +50,13 @@ export const start: Start = (ctx) => {
         say(r.text, r.ok ? "good" : "bad");
       });
     };
-    openForm(name.el, h("div", { class: "row" }, go.el, cancel()));
+    openForm(name.el, h("div", { class: "row" }, cancel(), go.el));
     name.input.focus();
   } });
 
   // ── put the current look into an outfit you have ──
   const update = button({ label: "Update outfit", size: "s", onPress: () => { void run(async () => {
+    if (staged.dirty?.()) { closeForm(); say("Save your changes first. An outfit is updated with what you wear.", "bad"); return; }
     const me = viewer();
     if (!me) { say(LOGIN, "bad"); return; }
     update.set({ busy: true });
@@ -74,13 +75,13 @@ export const start: Start = (ctx) => {
       if (r.ok) closeForm();
       say(r.text, r.ok ? "good" : "bad");
     }); } });
-    openForm(pick.el, h("div", { class: "row" }, go.el, cancel()));
+    openForm(pick.el, h("div", { class: "row" }, cancel(), go.el));
     if (missing) say("Not all of your outfits could be loaded.", "bad");
   }); } });
 
-  const copy = button({ label: "Copy ids", size: "s", onPress: () => { void run(async () => {
+  const copy = button({ label: "Copy IDs", size: "s", onPress: () => { void run(async () => {
     const look = await wornNow(ctx), ok = await copyText(assetIdsText(look));
-    say(ok ? `Copied ${look.assets.length} item id${look.assets.length === 1 ? "" : "s"}.` : "The clipboard did not take it.", ok ? "good" : "bad");
+    say(ok ? `Copied ${look.assets.length} item ID${look.assets.length === 1 ? "" : "s"}.` : "The clipboard did not take it.", ok ? "good" : "bad");
   }); } });
 
   // ── R6 / R15 ──
@@ -102,8 +103,10 @@ export const start: Start = (ctx) => {
   onWorn(ctx, (l) => { if (l.type !== type) showType(l.type); });
 
   root.box.append(h("div", { class: "side" }, save.el, h("div", { class: "two" }, update.el, copy.el), form,
-    h("div", { class: "two" }, typeBox, button({ label: "Redraw", size: "s", onPress: () => redraw() }).el), status,
-    ctx.get("avatar.tools") ? button({ label: "Open ROXTRA studio", size: "s", onPress: () => { if (studio.show) studio.show(); else say("The ROXTRA tab is still loading. Try again in a moment.", "bad"); } }).el : null,
-    disclosure({ label: "Wear by id, worn items, adjust", body: () => advanced(ctx, say) }).el));
+    typeBox, status,
+    ctx.get("avatar.tools") ? button({ label: "Open ROXTRA avatar tools", size: "s", onPress: () => { if (studio.show) studio.show(); else say("The ROXTRA avatar tools are still loading. Try again in a moment.", "bad"); } }).el : null,
+    disclosure({ label: "Wear by ID, worn items, adjust", body: () => advanced(ctx, say) }).el));
+  // The staged editor's edits are not worn yet, so this would save the old look. Its own Save has "Save as an outfit".
+  ctx.each("#rx-aved-left", () => { save.el.hidden = true; closeForm(); return () => { save.el.hidden = false; }; });
   ctx.place(host, { at: redrawLine });
 };

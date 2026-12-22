@@ -9,7 +9,7 @@ export type Section = { id: SectionId; label: string; items: Sug[] };
 export type Pools = { friends: Sug[]; exact: Sug | null; users: Sug[]; games: Sug[]; groups: Sug[]; items: Sug[] };
 export type Source = "users" | "games" | "groups" | "items";
 export const NAV_CAPS: Record<SectionId, number> = { friends: 4, users: 3, games: 3, groups: 2, items: 2 };
-export const LABEL: Record<SectionId, string> = { friends: "Friends", users: "People", games: "Experiences", groups: "Communities", items: "Marketplace" };
+export const LABEL: Record<SectionId, string> = { friends: "Friends", users: "People", games: "Games", groups: "Communities", items: "Marketplace" };
 
 /** Friends, then people (the exact username first), then the rest. Nobody appears twice; a friend who is the exact match stays with the friends. */
 export function buildSections(p: Pools): Section[] {

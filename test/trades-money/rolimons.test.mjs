@@ -45,10 +45,7 @@ assert.deepEqual(r.itemWorth(zero, 700), { amount: 700, source: "rap" }, "Rolimo
 assert.equal(r.parseBasis("rap"), "rap"); assert.equal(r.parseBasis("value"), "value"); assert.equal(r.parseBasis(undefined), "value", "default is Value");
 
 // ── age text ──
-assert.equal(r.ageLabel(1_000_000, 1_000_000 - 20_000), "just now");
-assert.equal(r.ageLabel(10_000_000, 10_000_000 - 3 * 60_000 - 5000), "3 min ago");
-assert.equal(r.ageLabel(10_000_000, 10_000_000 - 125 * 60_000), "2 h ago");
-assert.deepEqual(r.creditParts(10_000_000, 10_000_000 - 3 * 60_000, false), ["Values from ", "Rolimons", ", updated 3 min ago"]);
+assert.deepEqual(r.creditParts(10_000_000, 10_000_000 - 3 * 60_000, false), ["Values from ", "Rolimons", ", updated 3m ago"]);
 assert.match(r.creditParts(10_000_000, 10_000_000 - 3 * 60_000, true)[2], /could not be reached/);
 
 // ── fetch policy ──

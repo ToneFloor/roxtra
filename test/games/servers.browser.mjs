@@ -26,7 +26,7 @@ await checks(b, {
   },
   async "someone else signed in"() {
     const send = record({}), p = await b.page("/games/500/x", gamePage(), { ...manager, [SEND]: send, [ME]: { id: 2, name: "other" } }); await item(p, "Shut down").click(); await yes(p, "Shut down all servers").click();
-    await said(p, /Another account is signed in now\. Nothing was sent/, "refused"); assert.equal(send.sent.length, 0);
+    await said(p, /Another account is logged in now\. Nothing was sent/, "refused"); assert.equal(send.sent.length, 0);
   },
   async "no answer is not sent again"() {
     const send = record(() => ({ status: 503 })), p = await b.page("/games/500/x", gamePage(), { ...manager, [SEND]: send }); await item(p, "Shut down").click(); await yes(p, "Shut down all servers").click();

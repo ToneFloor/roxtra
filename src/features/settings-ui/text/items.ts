@@ -4,7 +4,7 @@ import type { Text } from "./index";
 export default {
   // Items
   "items.extras": { title: "Item details below the price", short: "Add a ROXTRA section to Marketplace item and bundle pages for extra details and actions." },
-  "item.insights": { title: "Price history", short: "See a chart of past sales and price changes on Limited item pages." },
+  "item.insights": { title: "Price history", short: "See the trend and sales per day of a Limited, with a chart of past sales behind More." },
   "item.rolimons": { title: "Rolimon’s estimates", short: "Compare the asking price with Rolimon’s value, demand and trend for a Limited item." },
   "items.saleTimer": { title: "Sale countdown", short: "Show time remaining on item pages when Roblox provides a sale end date." },
   "items.ownedPrice": { title: "Prices for items you own", short: "Restore the current price on item pages after you buy them." },
@@ -34,7 +34,7 @@ export default {
   "item.placeVersions": { title: "Old versions of your places", short: "A Download button on every row of a place’s version history on the Creator Hub." },
   "item.animPreview": { title: "Play Animated Images", short: "Play the image on its Creator Store page, where Roblox shows a blank picture." },
   "item.offSalePage": { title: "Assets the Creator Store can’t find", short: "Show the name, creator, dates and picture of an off-sale asset on the “couldn’t find the page” page." },
-  "item.storeFavorite": { title: "Favourite in the Creator Store", short: "A Favourite button with the count, next to Download. It asks first.", does: "Adds or removes a favourite" },
+  "item.storeFavorite": { title: "Favorite in the Creator Store", short: "A Favorite button with the count, next to Download. It asks first.", does: "Adds or removes a favorite" },
   "inventory.panel": { title: "Inventory and favorites grid", short: "Add a button that opens ROXTRA’s grid on Inventory and Favorites pages." },
   "inventory.archive": { title: "Hide items in the grid", short: "Move items out of the ROXTRA grid without deleting them from your Roblox inventory." },
   "inventory.unfavorite": { title: "Remove favorites from the grid", short: "Add an Unfavorite button to each item in the Favorites grid.", does: "Removes favorites" },

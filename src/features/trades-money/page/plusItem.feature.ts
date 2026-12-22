@@ -29,7 +29,7 @@ export const start: Start = (ctx) => {
       const text = `${q.plus}|${q.save}|${tier.label}`;
       if (text === said) return;
       gone(); said = text;
-      line = h("div", { id: "rx-plus", title: tier.label }, h("b", null, `${robux(q.plus)} with Plus`), ` ${q.applied ? "is the price shown and " : ""}saves ${robux(q.save)} (${q.pct}%${tier.assumed ? ", assumed: set yours in the settings" : ""})`);
+      line = h("div", { id: "rx-plus", title: `Saves ${robux(q.save)}. ${tier.label}` }, h("b", null, `${tier.assumed ? "~" : ""}${robux(q.plus)} with Plus`), ` (${q.pct}% off)${q.applied ? ", the price shown" : ""}`);
       (el.closest(".item-price-value") ?? el).after(line);
       void enter(line, { from: "up" });
     };

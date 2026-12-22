@@ -47,7 +47,7 @@ function show(ctx: Ctx, page: HTMLElement, who: Account): void {
   void import("./banned-wearing").then((m) => m.wearing(ctx, worn, who), () => { void swap(worn, h("p", { class: "muted" }, "Could not load what they are wearing. Reload the page.")); });
   void swap(page, [head, worn,
     section<Friend>(ctx, { id: "friends", title: "Friends", what: "friends", empty: "No friends.", first: 16, minWidth: 96, height: 140, load: async () => ({ list: await friends(ctx, who.id) }), total: () => friendCount(ctx, who.id), key: (f) => String(f.id), row: (f) => friend(ctx, f) }),
-    section<Group>(ctx, { id: "groups", title: "Groups", what: "groups", empty: "No groups.", first: 12, minWidth: 132, height: 172, load: async () => ({ list: await groups(ctx, who.id) }), key: (g) => String(g.id),
+    section<Group>(ctx, { id: "groups", title: "Communities", what: "communities", empty: "No communities.", first: 12, minWidth: 132, height: 172, load: async () => ({ list: await groups(ctx, who.id) }), key: (g) => String(g.id),
       row: (g) => tile({ href: `/communities/${g.id}/`, pic: picture(ctx, "groups/icons", g.id, g.name, 120), name: g.name, sub: g.role, square: true }).el }),
     section<GameCard>(ctx, { id: "games", title: "Games", what: "games", empty: "No public games.", first: 12, minWidth: 132, height: 172, load: () => games(ctx, who.id), key: (g) => String(g.universeId),
       row: (g) => tile({ href: gameUrl(g.placeId), pic: picture(ctx, "games/icons", g.universeId, g.name, 120), name: g.name, sub: visitsText(g.visits), square: true }).el })]);

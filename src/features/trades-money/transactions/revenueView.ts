@@ -2,6 +2,7 @@
 // Records load newest first, a page of 100 at a time, until twice the range is there (for the comparison) or 3,000 were read. Each page is
 // drawn as it comes. A rate limit is waited out in view; Stop ends it. Nothing is called R$ 0 before Roblox answered.
 import { h, type Ctx } from "../../../core";
+import { date } from "../../../core/format";
 import { sleep } from "../../../core/net";
 import { button, enter, mask, mount } from "../../../ui";
 import { emptyState, rollingNumber, segments, skeleton, swap, tabs } from "../../../ui/flow.shared";
@@ -19,7 +20,7 @@ import { buckets, bucketsCsv, compare, DAY, itemsCsv, linesCsv, loadFrom, shares
 const PAGE_CAP = 30, PAGE_GAP = 120, RETRIES = 5;
 const CSS = `
 .bar{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:8px 0 24px}.bar>:last-child{margin-inline-start:auto}
-.big{font-size:32px;line-height:40px;font-weight:700;color:var(--rx-text-strong)}.up{color:var(--rx-pos)}.down{color:var(--rx-neg)}
+.big{font-size:28px;line-height:34px;font-weight:700;color:var(--rx-text-strong)}.up{color:var(--rx-pos)}.down{color:var(--rx-neg)}
 .facts{display:flex;flex-wrap:wrap;gap:4px 24px;margin:4px 0 24px}.says{display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-height:32px;margin:12px 0 24px}
 .line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;padding:10px 0;border-top:1px solid var(--rx-line)}.line .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mt{grid-column:1/-1;height:4px;border-radius:2px;background:var(--rx-surface-3);overflow:hidden}.mt>i{display:block;height:100%;border-radius:2px;background:var(--rx-emph)}
@@ -56,12 +57,12 @@ export function drawRevenue(ctx: Ctx, host: HTMLElement, src: RevenueSource, sig
     if (hidden) { plotBox.replaceChildren(emptyState({ title: "Hidden for your role", text: "Roblox does not show these transactions to you." })); best.replaceChildren(); says.textContent = ""; stop.el.hidden = older.el.hidden = true; return; }
     if (pages) {
       const p = points(), settled = p.map((x) => Math.max(0, Math.abs(x.total) - Math.abs(x.pending))), pending = p.map((x) => Math.abs(x.pending));
-      plot.set({ keys: p.map((x) => x.key), title: (i) => (grain === "day" ? p[i]!.key : `Week of ${p[i]!.key}`), format: robux, axis: (v) => short(v), stacked: true, note: (i) => `${n0(p[i]!.count)} transactions`,
+      plot.set({ keys: p.map((x) => x.key), title: (i) => `${grain === "day" ? "" : "Week of "}${date(`${p[i]!.key}T00:00`)}`, format: robux, axis: (v) => short(v), stacked: true, note: (i) => `${n0(p[i]!.count)} transactions`,
         bars: [{ label: pending.some((v) => v) ? "Arrived" : "Revenue", color: "var(--rx-emph)", values: settled }, ...(pending.some((v) => v) ? [{ label: "Pending", color: "var(--rx-text-muted)", values: pending }] : [])] });
       if (!drew) { drew = true; void swap(plotBox, plot.el); }
     } else if (error && !busy) { drew = false; plotBox.replaceChildren(emptyState({ title: "No records", text: error })); } else if (drew) { drew = false; plotBox.replaceChildren(skeleton("box", { height: 180 })); }
     const last = rows.at(-1);
-    says.textContent = wait || [pages ? `${n0(rows.length)} records loaded${last ? `, back to ${dayKey(last.at)}` : ""}.` : "", busy ? "Reading more…" : error && pages ? error : end ? "That is everything Roblox has." : stopped ? "Stopped." : capped ? `Paused after ${n0(PAGE_CAP * 100)}, so older days may be missing.` : "", other ? `${n0(other)} in another currency are not counted.` : ""].filter(Boolean).join(" ");
+    says.textContent = wait || [pages ? `${n0(rows.length)} records loaded${last ? `, back to ${date(last.at)}` : ""}.` : "", busy ? "Reading more…" : error && pages ? error : end ? "That is everything Roblox has." : stopped ? "Stopped." : capped ? `Paused after ${n0(PAGE_CAP * 100)}, so older days may be missing.` : "", other ? `${n0(other)} in another currency are not counted.` : ""].filter(Boolean).join(" ");
     stop.el.hidden = !busy; older.el.hidden = busy || (end && !error); older.set({ label: error ? "Try again" : "Load older" });
     const top = topItems(inRange(), 10), most = top[0] ? Math.abs(top[0].total) : 0;
     best.replaceChildren(...top.length ? top.map((i) => h("div", { class: "line" }, h("div", { class: "nm" }, h("b", { title: i.name }, i.name), h("span", { class: "small muted" }, `  ${i.type || "Item"}, ${n0(i.count)} sold`)), h("b", { class: "num" }, robux(i.total)), h("div", { class: "mt" }, h("i", { style: `width:${most ? (Math.abs(i.total) / most) * 100 : 0}%` })))) : [h("p", { class: "muted" }, busy || !pages ? "Loading…" : "No sales in this range.")]);

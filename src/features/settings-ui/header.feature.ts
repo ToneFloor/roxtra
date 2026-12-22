@@ -21,9 +21,9 @@ const GROUPS = ["Account", "Billing", "Preferences"], ICONS: Readonly<Record<str
   "parental-controls": [iPeople, 2], "app-permissions": [iLayers, 2], "browser-preferences": [iPalette, 2] };
 
 export const start: Start = (ctx) => {
-  const host = h("div", { id: "roxtra-panel" }), shadow = host.attachShadow({ mode: "open" }), label = "Search Roblox and Roxtra";
+  const host = h("div", { id: "roxtra-panel" }), shadow = host.attachShadow({ mode: "open" }), label = "Search Roblox and ROXTRA";
   const button = (id: string, press: () => void, ...inside: (Node | string)[]) => h("button", { type: "button", id, onclick: (e: MouseEvent) => { if (e.isTrusted) press(); } }, ...inside);
-  const roblox = button("roblox", () => { if (drive) drive.choose(false); else { todo = null; active = false; q.value = ""; show(false, false); scrollTo(0, 0); } }, mark(), "Roblox"), roxtra = button("roxtra", () => open(), logo(20), "Roxtra");
+  const roblox = button("roblox", () => { if (drive) drive.choose(false); else { todo = null; active = false; q.value = ""; show(false, false); scrollTo(0, 0); } }, mark(), "Roblox"), roxtra = button("roxtra", () => open(), logo(20), "ROXTRA");
   const q = h("input", { type: "search", id: "q", placeholder: label, "aria-label": label, autocomplete: "off", spellcheck: "false" });
   const browse = button("browse", () => use((d) => d.browse()), "Browse", svg(iDown, 16));
   browse.ariaExpanded = "false";
@@ -51,7 +51,7 @@ export const start: Start = (ctx) => {
     get().then(() => { const now = todo; todo = null; if (drive) now?.(drive); }, () => {
       if (todo !== run || ctx.signal.aborted) return;
       show(active || !!q.value, q.value ? null : active);
-      say("Could not load Roxtra settings.", () => use(run));
+      say("Could not load ROXTRA settings.", () => use(run));
     });
   }
   function open(): void { active = true; use((d) => d.choose(true)); }
@@ -82,5 +82,5 @@ export const start: Start = (ctx) => {
   for (const type of ["pointerenter", "focusin"]) ctx.on(frame, type, () => { get().catch(() => {}); }, { once: true });
   ctx.url((u) => { if (isTabHash(u.hash)) open(); });
   ctx.undo(onGear("settings", open));
-  if (active) { say("Loading Roxtra settings…"); use((d) => d.render()); }
+  if (active) { say("Loading ROXTRA settings…"); use((d) => d.render()); }
 };

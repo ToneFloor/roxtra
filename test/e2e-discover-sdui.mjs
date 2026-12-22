@@ -155,7 +155,7 @@ try {
     // playlists from an SDUI tile
     const t2 = tileOf("#c1", 1002);
     await press(t2, "Add Beta to a playlist");
-    const pop = a.getByRole("dialog", { name: "Save to playlist" }), marks = pop.getByRole("checkbox", { name: /^Bookmarks/ }), fresh = pop.getByRole("button", { name: "New playlist" }), text = pop.getByPlaceholder("Name, then Enter");
+    const pop = a.getByRole("dialog", { name: "Add to playlist" }), marks = pop.getByRole("checkbox", { name: /^Bookmarks/ }), fresh = pop.getByRole("button", { name: "New playlist" }), text = pop.getByPlaceholder("Name, then Enter");
     await whole(fresh);
     check("the popup lists the built-in Bookmarks playlist, unticked, above the New playlist row", (await marks.count()) === 1 && !(await marks.isChecked()) && (await pop.getByText("Bookmarks").first().boundingBox()).y < (await fresh.boundingBox()).y);
     check("the text box only appears after a press on New playlist", (await text.count()) === 0);

@@ -40,9 +40,9 @@ A simpler build I considered: drop our own Buy button and only decorate Roblox's
 | Price tag on paid-access game cards | `games.paidPrice` | on | Home, Charts, Discover |
 | Public details of a restricted game | `games.restricted` | on | `/games/N` when Roblox shows the unavailable shell |
 | Confirm before joining a private server link | `games.psConfirm` | on | `/games/N?privateServerLinkCode=` |
-| UGC Tester (try ids on an avatar in 3D) | `avatar.ugcTester` | on | item 3D view, Avatar Studio tab, `/my/avatar#rx-ugc` |
+| UGC Tester (try ids on an avatar in 3D) | `avatar.ugcTester` | on | item 3D view, ROXTRA avatar tools tab, `/my/avatar#rx-ugc` |
 
-### Game tile buttons (Home, Charts, Discover, community pages, profiles, Favorites; Hide only on the first three)
+### Game tile buttons (Home, Charts, Discover and its search, game pages, community pages, profiles, Favorites; Hide only on the first three)
 
 | Button | Setting | Default |
 |---|---|---|
@@ -61,7 +61,7 @@ A simpler build I considered: drop our own Buy button and only decorate Roblox's
 |---|---|---|
 | The window | `search.enabled` | on |
 | Shortcut: `ctrl+k`, `alt+k`, `ctrl+/`, `off` | `search.shortcut` | `ctrl+k` |
-| Top-bar button | `search.button` | on |
+| Top-bar button | `search.button` | off (owner, 2026-12-22: it stood right beside Roblox's own magnifier) |
 | Users `@`, experiences `#`, items `$`, communities `&` | `search.users`, `.games`, `.items`, `.groups` | on |
 | My experiences `~`, Creator Docs `/`, DevForum `?` (asked only with the prefix) | `search.mygames`, `.docs`, `.devforum` | on |
 | Pages `>`, bookmarks, recently viewed | `search.local` | on |

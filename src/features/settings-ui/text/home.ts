@@ -64,7 +64,7 @@ export default {
   "retro.header": { title: "Classic blue header", short: "Give Roblox’s top bar its older solid blue look." },
   "retro.flat": { title: "Flat buttons", short: "Remove button shadows and add a thin outline." },
   "retro.compact": { title: "Compact spacing", short: "Reduce gaps between sidebar links, cards and page sections." },
-  "retro.page2016": { title: "2016 page", short: "Turn the page grey with square white boxes. Light mode only." },
+  "retro.page2016": { title: "2016 page", short: "Turn the page gray with square white boxes. Light mode only." },
   "bar.sidebarTiny": { title: "Icons-only sidebar", short: "Hide menu labels to make more room. Hover over an icon to see its name." },
   "bar.sidebarToggle": { title: "Sidebar menu button", short: "Keep the top-left menu button on wide screens so you can open and close the sidebar." },
   "bar.sidebarHidden": { title: "Keep the sidebar closed", short: "Hide the menu until you press the top-left button. That button also updates this setting." },

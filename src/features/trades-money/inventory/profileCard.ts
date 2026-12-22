@@ -2,6 +2,7 @@
 import { h, type Ctx } from "../../../core";
 import { button, mount } from "../../../ui";
 import { collapse } from "../../../ui/flow.shared";
+import { previewIn } from "../../catalog-buying/public";
 import { viewer } from "../net";
 import { rolimonsValues } from "../rolimons/client";
 import { playerLink } from "../rolimons/table";
@@ -19,4 +20,5 @@ export async function limitedsCard(ctx: Ctx, host: HTMLElement, uid: number): Pr
   const card = h("div", { hidden: true }, h("div", { class: "in" }, h("header", null, h("h2", null, "Limiteds"), button({ label: "Open on Rolimons", size: "s", kind: "quiet", href: playerLink(uid) }).el), body.el));
   box.append(card);
   void collapse(card, true);
+  void previewIn(ctx, box, ".tile").catch(() => undefined); // the still pictures stay
 }

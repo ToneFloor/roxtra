@@ -30,7 +30,7 @@ export async function savedLogin(id: string, key: string): Promise<string> {
   const a = (await readVault()).accounts.find((x) => x.id === id);
   if (!a) throw new AcctError("missing", "That account is not saved any more.");
   try { return (await loginOf(a, key)).reveal(); }
-  catch { throw new AcctError("damaged", `The saved login of ${a.displayName} can't be opened. Sign in to that account again, then save it.`); }
+  catch { throw new AcctError("damaged", `The saved login of ${a.displayName} can't be opened. Log in to that account again, then save it.`); }
 }
 
 // ── the marker ──
@@ -164,7 +164,7 @@ export async function tryLogin(value: string, before: Live | null, key: string, 
       mine = now.value;
     }
     if (target) {
-      if (!who) throw new AcctError("expired", "Roblox no longer accepts that saved login (it expired, was signed out, or the account was banned). Your current session was not changed. Sign in to that account again.");
+      if (!who) throw new AcctError("expired", "Roblox no longer accepts that saved login (it expired, was logged out, or the account was banned). Your current session was not changed. Log in to that account again.");
       if (who.userId !== target.userId) throw new AcctError("mismatch", "That saved session belongs to a different Roblox account, so nothing was changed.");
       await confirmSaved(target.id, key, mine !== value ? mine : undefined, who);
       if (target.unverified || mine !== value) await mustBe(mine);

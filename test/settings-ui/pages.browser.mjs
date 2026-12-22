@@ -1,6 +1,7 @@
 // ROXTRA's own pages: node build.mjs --test && RX_OUT=dist-test node test/settings-ui/pages.browser.mjs
 // Breaks if: the settings page jumps while it fills, a reload loses the tab, Back does not go back, a file can switch on something risky or
-// apply its CSS, reset can't be undone, the activity page loses a change or shows another account's, or the popup saves nothing.
+// apply its CSS, reset can't be undone, the activity page loses a change, shows another account's or says a name in streamer mode, the popup saves nothing,
+// or a page does not load Roblox's font, or tells its server the extension's id.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -12,17 +13,20 @@ const b = await openBrowser(), base = await b.worker.evaluate(() => chrome.runti
 // a new install opens the settings in a tab of its own, over ours: a covered tab draws no frames
 for (let i = 0, t; i < 80 && !t; i++) { t = b.ctx.pages().find((x) => /options\.html/.test(x.url())); await (t ? t.close() : new Promise((r) => setTimeout(r, 100))); }
 const get = (k) => b.worker.evaluate(async (key) => (await chrome.storage.local.get(key))[key], k), put = (o) => b.worker.evaluate((x) => chrome.storage.local.set(x), o);
-const leaks = []; let tmp = "";
+const leaks = [], fonts = []; let tmp = "";
 async function open(page) {
   const p = await b.ctx.newPage(); p.on("pageerror", (e) => b.errors.push(String(e)));
-  await p.route(/^https?:/, (r) => {
+  await p.route(/^https?:/, async (r) => {
+    if (r.request().url().startsWith("https://cdn.foundation.roblox.com/current/fonts/builder-sans/")) { fonts.push((await r.request().allHeaders()).origin ?? ""); return r.fulfill({ headers: { "access-control-allow-origin": "*" }, path: "test/ui/demo/Inter.woff2" }); } // any font will do
     const u = r.request().url(), json = (x) => r.fulfill({ status: 200, headers: { "access-control-allow-origin": base.slice(0, -9), "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token" }, contentType: "application/json", body: JSON.stringify(x) });
     if (r.request().method() === "OPTIONS" || /authenticated/.test(u)) return json({ id: 1, name: "tester", displayName: "Tester" });
     if (/users\/1\/friends/.test(u)) return json({ data: [{ id: 7, name: "", displayName: "" }, { id: 8, name: "", displayName: "" }] });
     if (/v1\/users$/.test(u)) return json({ data: [{ id: 1, name: "tester", displayName: "Tester" }, { id: 2, name: "zed", displayName: "Zed" }, { id: 7, name: "amy_b", displayName: "Amy" }, { id: 8, name: "dan", displayName: "Dan the Man" }] });
     leaks.push(u); return r.abort();
   });
-  await p.goto(base + page); return p;
+  await p.goto(base + page);
+  await p.waitForFunction(() => document.fonts.size === 4); assert.deepEqual(await p.evaluate(() => [...document.fonts].map((f) => `${f.family} ${f.weight} ${f.status}`)), ["400", "500", "600", "700"].map((w) => `Builder Sans ${w} loaded`), page);
+  return p;
 }
 try {
   // ── settings ──
@@ -71,11 +75,14 @@ try {
   assert.deepEqual((await get("rx.nt.items@1")).map((x) => x.id), [3], "both removals stick"); assert.equal(await p.locator(".ac-it input").inputValue(), "4", "a price being typed stays");
   await p.locator(".ac-it input").fill("abc"); await p.locator(".ac-save").click(); await p.waitForTimeout(200); assert.equal((await get("rx.nt.items@1"))[0].target, null); assert.match(await p.locator("#ac-items").textContent(), /whole number/);
   await p.getByRole("tab", { name: "Friends" }).click(); await p.locator("#ac-choose").click(); await p.locator("#ac-picker .ac-fr").first().waitFor();
-  await p.locator("#ac-pq").fill("dan"); await p.waitForTimeout(400); assert.equal(await p.locator("#ac-picker .ac-fr").count(), 1);
+  await p.locator("#ac-pq").fill("dan"); for (let i = 0; i < 50 && await p.locator("#ac-picker .ac-fr").count() !== 1; i++) await p.waitForTimeout(100); assert.equal(await p.locator("#ac-picker .ac-fr").count(), 1);
   await p.locator("#ac-picker").getByRole("button", { name: "Watch" }).click(); await p.waitForTimeout(400);
   assert.deepEqual(await get("rx.nt.friends@1"), [8]); assert.equal((await get("rx.nt.names"))[8].n, "Dan the Man");
   await p.locator("#vu-select").click(); await p.waitForTimeout(300); await p.getByRole("option", { name: /Zed/ }).or(p.getByRole("menuitemradio", { name: /Zed/ })).click(); await p.waitForTimeout(500);
-  assert.match(await p.locator("#vu-bar").textContent(), /Not the signed-in account/); assert.ok(await p.locator("#ac-choose").isDisabled(), "another account's friends can't be chosen");
+  assert.match(await p.locator("#vu-bar").textContent(), /Not the logged-in account/); assert.ok(await p.locator("#ac-choose").isDisabled(), "another account's friends can't be chosen");
+  await p.getByRole("tab", { name: "Friend activity" }).click(); await p.waitForTimeout(500); const was = await get("roxtra.settings"); await put({ "roxtra.settings": { ...was, "streamer.preset": "streaming" } }); await p.waitForTimeout(500);
+  await p.locator("#ac-delete").click(); await p.locator("dialog").waitFor(); assert.match(await p.locator("dialog").textContent(), /log of this account on/, "streamer mode switched on later: the question says no name");
+  await p.locator("dialog").getByRole("button", { name: "Cancel" }).click(); await p.locator("dialog").waitFor({ state: "detached" }); await put({ "roxtra.settings": was }); await p.waitForTimeout(300);
 
   // ── popup ──
   p = await open("popup.html"); await p.locator("#streamer").click(); await p.waitForTimeout(400); assert.equal((await get("roxtra.settings"))["streamer.preset"], "streaming");
@@ -86,6 +93,7 @@ try {
   assert.equal((await get("mcp.log")).length, 1, "the first press only asks"); if (process.env.SHOT) { await p.setViewportSize({ width: 340, height: 480 }); await p.waitForTimeout(300); await p.screenshot({ path: process.env.SHOT }); }
   await p.locator("dialog").getByRole("button", { name: "Clear", exact: true }).click(); for (let i = 0; i < 50 && ((await get("mcp.log")) ?? []).length; i++) await p.waitForTimeout(100);
   assert.equal(((await get("mcp.log")) ?? []).length, 0);
+  assert.ok(fonts.length && fonts.every((o) => !o), "the font's server is not told who asks");
   assert.deepEqual([leaks, b.errors.filter((e) => !/net::ERR/.test(e))], [[], []]);
   console.log("PASS pages");
 } finally { await b.close(); if (tmp) fs.rmSync(tmp, { recursive: true, force: true }); }

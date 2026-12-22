@@ -53,11 +53,6 @@ assert.deepEqual(m.mergeOwned(null, null), {});
 
 // relative time
 const now = Date.parse("2026-12-15T12:00:00Z");
-assert.equal(m.agoText("2026-12-15T11:59:30Z", now), "just now");
-assert.equal(m.agoText("2026-12-15T10:00:00Z", now), "2 hours ago");
-assert.equal(m.agoText("2026-12-14T11:00:00Z", now), "1 day ago");
-assert.equal(m.agoText("2024-12-15T12:00:00Z", now), "2 years ago");
-assert.equal(m.agoText("garbage", now), "unknown");
 
 // bundles
 const b = m.normalizeBundles({ data: [{ id: 192, name: "Korblox", items: [1, 2, 3], product: { priceInRobux: 17000, isForSale: true } }, { id: 5, name: "Gone", items: [], product: { priceInRobux: 10, isForSale: false } }, { id: 6, name: "NoProduct" }, { bad: 1 }] });

@@ -30,7 +30,7 @@ export function askName(title: string, label: string, first: string, max: number
     try { if (await run(name)) win.close(); } finally { busy = false; ok.set({ busy: false }); }
   };
   const field = textField({ label: "Name", value: first, maxLength: max, onSubmit: () => void submit() }), ok = button({ label, kind: "primary", onPress: () => void submit() });
-  const win = openDialog({ title, size: "s", closed: true, body: h("div", null, note ? h("p", null, note) : null, field.el), actions: [button({ label: "Cancel", kind: "quiet", onPress: () => win.close() }).el, ok.el] });
+  const win = openDialog({ title, size: "s", closed: true, body: h("div", null, note ? h("p", null, note) : null, field.el), actions: [button({ label: "Cancel", onPress: () => win.close() }).el, ok.el] });
   field.input.focus(); field.input.select();
 }
 export function create(e: Editor, after: () => void): void {

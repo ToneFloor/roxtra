@@ -3,7 +3,7 @@ import type { Outcome } from "../../../core/net";
 
 type Refusal = Extract<Outcome<unknown>, { state: "refused" }>["why"];
 const WHY: Readonly<Record<Refusal, string>> = {
-  account: "Another account is signed in now. Reload the page.", unchecked: "Could not check which account is signed in.", rate: "Roblox wants you to wait a moment.",
+  account: "Another account is logged in now. Reload the page.", unchecked: "Could not check which account is logged in.", rate: "Roblox wants you to wait a moment.",
   challenge: "Roblox wants a security check first. Do it on Roblox's own page.", cancelled: "Stopped.", answer: "Roblox said no.",
 };
 /** A change that is not certain to have worked. */

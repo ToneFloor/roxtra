@@ -154,7 +154,7 @@ export function panel(ctx: Ctx, host: HTMLElement, o: OutfitsOpts): { open(outfi
     } });
     const copy = o.onCopy ? button({ label: "Copy outfit", kind: "primary", size: "s", onPress: () => o.onCopy?.(x.id) }).el : null;
     return h("div", null, header(life, l, { pic: picture(life, "users/outfits", x.id, "420x420", x.name), title: x.name, prices: o.prices(), own: viewer() === o.userId, groups,
-      tools: [copy, compare.el, openAll.el, copyButton("Copy list", () => itemLinksText(l.assets)), copyButton("Copy ids", () => assetIdList(l.assets))] }), compared, groups.el);
+      tools: [copy, compare.el, openAll.el, copyButton("Copy list", () => itemLinksText(l.assets)), copyButton("Copy IDs", () => assetIdList(l.assets))] }), compared, groups.el);
   }
   start();
   return { open: (id) => show(id, list.find((x) => x.id === id)?.name) };

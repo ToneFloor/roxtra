@@ -38,11 +38,15 @@ await run("community", {}, async (b, check, step) => {
 
   const upside = () => { const y = (t) => document.querySelector(t).getBoundingClientRect().y; return y("group-games") < y("group-announcements"); };
   await step("editing the layout", async () => {
-    await press(page.locator("#rx-cl-btn").getByRole("button", { name: "Edit layout", exact: true }));
+    const edit = page.locator("#rx-cl-btn").getByRole("button", { name: "Edit layout", exact: true });
+    const size = await edit.boundingBox(); check("Edit layout is a small icon, not a word", size.width <= 40 && size.height <= 40, size);
+    await edit.hover(); await until("its name as a tip", async () => (await edit.getAttribute("title")) === "Edit layout" || await page.getByRole("tooltip").filter({ hasText: "Edit layout" }).count() > 0);
+    await press(edit);
     const pop = page.locator("#rx-cl-lay");
     await pop.locator('[data-key="group-payouts"]').getByText("Payouts").waitFor();
     await press(pop.getByRole("switch", { name: "Show Payouts" }));
     await page.waitForFunction(() => !document.querySelector("group-payouts").offsetHeight);
+    check("a hidden section is dimmed in the list", await pop.locator('[data-key="group-payouts"].off').count() === 1 && await pop.locator('[data-key="group-games"].off').count() === 0);
     await pop.locator('[data-key="group-games"] [data-rx-grip]').focus();
     for (const k of ["Space", "ArrowUp", "Space"]) { await page.keyboard.press(k); await page.waitForTimeout(150); }
     await page.waitForFunction(upside);

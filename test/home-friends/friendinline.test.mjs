@@ -3,9 +3,10 @@
 // Its "last seen" and bot blocks belong to discover-chat and profile. The check that the old panel's code is gone went with that file.
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { load } from "../kit.mjs";
+import { fakeChrome, load } from "../kit.mjs";
 const F = await load("", { code: "export * from \"./features/home-friends/friends/plan.ts\";export * from \"./features/home-friends/data/friendData.ts\";export * from \"./features/home-friends/data/pins.ts\";" });
-const FR = await load("", { code: "export * from \"./features/home-friends/friends/requests-model.ts\";export * from \"./features/home-friends/data/track.ts\";" });
+const FR = await load("", { code: "export * from \"./features/home-friends/friends/requests-model.ts\";export * from \"./features/home-friends/data/track.ts\";export { settingsReady } from \"./core/settings/store\";" });
+fakeChrome(); await FR.settingsReady(); // the dates follow the "Date format" setting
 const A = await load("features/home-friends/profile/labels.ts");
 const T = await load("", { code: "export * from \"./features/home-friends/data/cats.ts\";export * from \"./features/home-friends/data/tagrules.shared.ts\";" });
 
@@ -57,9 +58,9 @@ const T = await load("", { code: "export * from \"./features/home-friends/data/c
   const now = Date.UTC(2026, 11, 16, 12);
   const day = 86_400_000;
   assert.equal(FR.requestSentText(0, now), "", "no date from Roblox: nothing shown");
-  assert.equal(FR.requestSentText(now - 3_600_000, now), "Sent today");
-  assert.equal(FR.requestSentText(now - 1.2 * day, now), "Sent yesterday");
-  assert.equal(FR.requestSentText(now - 5 * day, now), "Sent 5 days ago");
+  assert.equal(FR.requestSentText(now - 3_600_000, now), "Sent 1h ago");
+  assert.equal(FR.requestSentText(now - 1.2 * day, now), "Sent 1d ago");
+  assert.equal(FR.requestSentText(now - 5 * day, now), "Sent 5d ago");
   assert.match(FR.requestSentText(now - 90 * day, now), /^Sent .*2026$/);
   assert.equal(FR.requestSentText(now + 10 * day, now), "", "a date in the future is not shown");
 }

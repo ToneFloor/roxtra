@@ -63,9 +63,9 @@ async function saveLogin(v: Vault, key: string, live: Live, who: Who, picture = 
 }
 async function saveCurrent(m: Input): Promise<Saved> {
   const { v, key } = await opened(), live = await getLive();
-  if (!live) throw new AcctError("signedout", "You are not signed in to Roblox in this browser.");
+  if (!live) throw new AcctError("signedout", "You are not logged in to Roblox in this browser.");
   const who = await whoAmI();
-  if (!who) throw new AcctError("invalid", "Roblox did not accept the current session (signed out or expired).");
+  if (!who) throw new AcctError("invalid", "Roblox did not accept the current session (logged out or expired).");
   if (m.from !== undefined && who.userId !== m.from) throw changed();
   return saveLogin(v, key, live, who);
 }
@@ -152,7 +152,7 @@ async function nothingToLose(v: Vault, key: string, confirmed?: unknown): Promis
   const now = saved && !saved.unverified && v.lock ? await renewedFor(who.userId) : null;
   if (now) { await saveLogin(v, key, now, who, false); return { live: now, who }; }
   if (!still) throw changed();
-  throw new AcctError("unsaved", `You are signed in as ${who.displayName} (@${who.name}) and this login is not saved, so nothing was changed.`, who);
+  throw new AcctError("unsaved", `You are logged in as ${who.displayName} (@${who.name}) and this login is not saved, so nothing was changed.`, who);
 }
 /** Reloads the Roblox tabs of the normal windows. */
 async function reloadTabs(): Promise<{ reloaded: number; of: number }> {
@@ -193,7 +193,7 @@ async function preview(m: Input) {
   const { v, key } = await opened(), c = checkCookie(m.cookie);
   if (!c.ok) throw new AcctError("format", c.why);
   const { who, value } = await tryLogin(c.value, await getLive(), key);
-  if (!who) throw new AcctError("invalid", "Roblox couldn't verify this login. Sign in on Roblox to check the account.");
+  if (!who) throw new AcctError("invalid", "Roblox couldn't verify this login. Log in on Roblox to check the account.");
   const info: Profile = { ...who, avatar: await headshot(who.userId) }, ticket = crypto.randomUUID();
   await chrome.storage.session.set({ [K_PENDING]: { ticket, enc: await seal(key, value, "preview:" + ticket), info, t: Date.now() } satisfies Pending });
   const already = v.accounts.some((a) => a.userId === info.userId);

@@ -11,7 +11,7 @@ import { saveFile, shotName } from "../file";
 import { same, type Doc } from "../state";
 import { fetch } from "../wire";
 
-const WHY = { login: "Sign in to Roblox first.", rate: "Roblox wants a break before it draws the next one.", bad: "Roblox could not draw this avatar. An item in it may be gone.", state: "Roblox could not draw this avatar.", timeout: "Roblox took too long to draw it.", cancelled: "", error: "Roblox could not be reached." } as const;
+const WHY = { login: "Log in to Roblox first.", rate: "Roblox wants a break before it draws the next one.", bad: "Roblox could not draw this avatar. An item in it may be gone.", state: "Roblox could not draw this avatar.", timeout: "Roblox took too long to draw it.", cancelled: "", error: "Roblox could not be reached." } as const;
 export const screen: Screen = (e, ctx) => {
   const box = h("div"), again = button({ label: "Draw again", onPress: () => void draw() }), get = button({ label: "Download", icon: iDownload, disabled: true, onPress: () => void keep() });
   let of: Doc | null = null, src = "";

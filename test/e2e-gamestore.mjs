@@ -90,7 +90,7 @@ try {
   await choose(a, "Sort", "Price: high to low");
   const desc = await prices();
   check("price high to low is descending", desc.length > 1 && desc.every((v, i) => i === 0 || v <= desc[i - 1]) && desc[0] === asc[asc.length - 1], desc.join(","));
-  await choose(a, "Sort", "Name: A to Z");
+  await choose(a, "Sort", "Name (A-Z)");
   const nm = await names(a);
   check("name A to Z", nm.length > 1 && nm.every((v, i) => i === 0 || v.localeCompare(nm[i - 1], undefined, { sensitivity: "base", numeric: true }) >= 0), nm.join("|"));
   // filter: All shows more (or equal), Off sale shows only off-sale passes

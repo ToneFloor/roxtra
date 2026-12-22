@@ -2,9 +2,9 @@
 import { h, report, type Ctx } from "../../../core";
 import { button } from "../../../ui";
 import { collapse, enterAll } from "../../../ui/flow.shared";
-import { date } from "../../../core/format";
+import { date, dateTime } from "../../../core/format";
 import { asker, statusOf } from "../ask";
-import { fullDate, parseVersions } from "../parse.shared";
+import { parseVersions } from "../parse.shared";
 import { act, fromOf } from "./buttons";
 import { saveModel } from "./fetch.shared";
 
@@ -19,7 +19,7 @@ export function versions(ctx: Ctx, id: number, name: string, say: (text: string)
     const fresh = r.list.map((v) => {
       const b = button({ label: "Save", size: "s", kind: "quiet", onPress: () => void act(ctx, b, say, () => saveModel(fromOf(ctx), id, name, v.n)) });
       b.el.setAttribute("aria-label", `Save version ${v.n}`);
-      return h("li", null, h("b", { class: "num" }, `v${v.n}`), h("span", { class: "muted", title: v.created ? fullDate(v.created) : null }, v.created ? date(v.created) : ""), b.el);
+      return h("li", null, h("b", { class: "num" }, `v${v.n}`), h("span", { class: "muted", title: v.created ? dateTime(v.created) : null }, v.created ? date(v.created) : ""), b.el);
     });
     if (!fresh.length && !loaded) fresh.push(h("li", null, "No saved versions."));
     rows.append(...fresh); void enterAll(fresh);

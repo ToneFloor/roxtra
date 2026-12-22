@@ -49,12 +49,12 @@ function desk(page: Ctx, gone: AbortController, me: number): HTMLElement {
     life.abort(); life = new AbortController();
     const at: Desk = { page, life, me, owner: key === "0" ? { type: "user", id: me } : { type: "group", id: Number(key) }, label: key === "0" ? "you" : names.get(key) ?? key }, made = new Map<string, HTMLElement>();
     const load = { games: async () => (await import("./dashboard-games")).games(at), money: async () => (await import("./dashboard-money")).money(at) } as const;
-    void swap(box, tabs<keyof typeof load>({ label: "Dashboard", value: "games", tabs: [{ value: "games", label: "Experiences" }, { value: "money", label: "Money" }], panel: (v) => {
+    void swap(box, tabs<keyof typeof load>({ label: "Dashboard", value: "games", tabs: [{ value: "games", label: "Games" }, { value: "money", label: "Money" }], panel: (v) => {
       let el = made.get(v);
       if (!el) {
         const mine = el = h("div", { "data-tab": v }, skeleton("box", { height: 72 }), skeleton("text", { count: 4 }));
         made.set(v, mine);
-        load[v]().then((x) => { void swap(mine, x); }, (e: unknown) => { if (isAbort(e)) return; made.delete(v); void swap(mine, emptyState({ title: v === "games" ? "Could not load the experiences" : "Could not load the money", text: sorry(e) })); }); // opening the tab again tries again
+        load[v]().then((x) => { void swap(mine, x); }, (e: unknown) => { if (isAbort(e)) return; made.delete(v); void swap(mine, emptyState({ title: v === "games" ? "Could not load the games" : "Could not load the money", text: sorry(e) })); }); // opening the tab again tries again
       }
       return el;
     } }).el);

@@ -36,6 +36,6 @@ export function describeDiff(d: Diff, verbs = { add: "Put on", remove: "Take off
   if (d.metaChanged.length) out.push(`Adjustments changed on (${d.metaChanged.length}): ${d.metaChanged.map((a) => a.name + id(a)).join(", ")}`);
   if (d.type) out.push(`Avatar type: ${d.type.from} to ${d.type.to}`);
   if (d.scales.length) out.push(`Body scales: ${d.scales.map((s) => `${s.key} ${num(s.from)} to ${num(s.to)}`).join(", ")}`);
-  if (d.colors.length) out.push(`Body colours: ${d.colors.map((c) => `${COLOR_LABEL[c.key]} ${c.from} to ${c.to}`).join(", ")}`);
+  if (d.colors.length) out.push(`Body colors: ${d.colors.map((c) => `${COLOR_LABEL[c.key]} ${c.from} to ${c.to}`).join(", ")}`);
   return out;
 }

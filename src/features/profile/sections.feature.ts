@@ -6,11 +6,14 @@ export const feature: Feature = { on: "profile.sectionTabs", pages: ["profile"],
 const PARTS = ["profile-favorite-experiences", "profile-store", "profile-experiences"], at = (part: string) => `${CONTENT}>.${part}`;
 // The others keep their width while hidden: Roblox's carousels measure themselves right, so nothing is off when their tab is chosen.
 const HIDE = "{flex:none;height:0;min-height:0;margin:0;padding:0;overflow:hidden;visibility:hidden}";
+// Roblox gives a heading with a link 28 px and one without 24: made equal, so nothing moves by 4 px from tab to tab or when a late one comes.
+const EVEN = `${PARTS.map((p) => `${at(p)} h2:not(a>h2)`).join()}{min-height:28px}`;
 // order.feature.ts sorts the page. Without it (:where gives way to it) what stands behind our row stays behind the block.
 const ORDER = `${CONTENT}{display:flex;flex-direction:column}:where(${CONTENT}>#rx-ptabs~*){order:6}${CONTENT}>#rx-ptabs{order:4}${PARTS.map((p) => `${at(p)}.${p}`).join()}{order:5;min-width:0}`;
 
 export const start: Start = (ctx) => {
   const heads = new Map<string, HTMLElement>(), css = ctx.style(""), row = h("div", { id: "rx-ptabs" });
+  ctx.style(EVEN);
   let on = "", due = false, loading: Promise<void> | undefined, take: (() => void) | undefined, show: ((tabs: { value: string; label: string; href?: string }[], now: string) => void) | undefined;
   const plain = () => { for (const p of PARTS) for (const a of ["role", "aria-label"]) document.querySelector(at(p))?.removeAttribute(a); };
   const stacked = () => { css(""); plain(); take?.(); take = undefined; };

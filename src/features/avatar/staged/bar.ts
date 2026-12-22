@@ -23,7 +23,7 @@ export function makeBar(ctx: Ctx, s: Stage, m: Model, say: Report): HTMLElement 
     const go = button({ label: "Save outfit", onPress: () => { void make(); } }), pop = openPopover(more.el, { label: "Save as an outfit", body: h("div", { class: "stack" }, name.el, h("div", null, go.el)) });
     async function make(): Promise<void> {
       const wrong = checkOutfitName(name.input.value), me = viewer(), text = name.input.value.trim();
-      if (wrong || !me) { name.set({ error: wrong ?? "Sign in to Roblox first." }); return; }
+      if (wrong || !me) { name.set({ error: wrong ?? "Log in to Roblox first." }); return; }
       go.set({ busy: true });
       const r = await send(ctx, me, async () => { const p = await preview(ctx, s.edit); return "error" in p ? p : createOutfitStep(text, p.out); }).finally(() => go.set({ busy: false }));
       pop.close();
@@ -38,7 +38,7 @@ export function makeBar(ctx: Ctx, s: Stage, m: Model, say: Report): HTMLElement 
     save.set({ busy: s.busy, disabled: !d && !s.busy }); more.set({ disabled: s.busy });
     state.textContent = d && !s.busy ? "Not saved" : "";
   });
-  return h("div", { class: "row bar" }, undo.el, redo.el, views.el, full.el, h("span", { class: "grow" }), state, discard.el, save.el, more.el);
+  return h("div", { class: "row bar" }, undo.el, redo.el, views.el, full.el, h("div", { class: "ends" }, state, discard.el, save.el, more.el));
 }
 /** Ctrl+Z and Ctrl+Y, but not while typing. */
 export function keys(ctx: Ctx, el: HTMLElement, s: Stage): void {

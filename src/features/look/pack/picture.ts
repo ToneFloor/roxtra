@@ -38,7 +38,7 @@ export function picture(pack: ThemePack, shade: Shade): Picture {
     at("sidebar", "pk-side", ...["Home", "Profile", "Friends", "Avatar"].map((x) => h("span", null, h("i", { "data-part": "icon" }), x))),
     h("div", { class: "pk-main" },
       at("panel", "pk-panel", h("b", { "data-part": "heading" }, "Continue"), text("body", "pk-t", "Text on a panel."),
-        h("div", { class: "pk-row" }, text("muted", "pk-m", "2 days ago"), h("span", { "data-part": "link", style: { color: "var(--c-link)" } }, "See all"))),
+        h("div", { class: "pk-row" }, text("muted", "pk-m", "2d ago"), h("span", { "data-part": "link", style: { color: "var(--c-link)" } }, "See all"))),
       h("div", { class: "pk-cards" }, ...["Obby", "Tycoon", "Racing"].map((g) => at("card", "pk-card", h("i"), h("b", null, g), h("span", { class: "pk-m" }, "92% liked")))),
       h("div", { class: "pk-row" }, text("primary", "pk-btn", "Play"), text("button", "pk-btn pk-b2", "Follow"),
         at("status", "pk-row", ...(["success", "warning", "danger"] as const).map((k, i) => h("b", { style: { color: `var(--c-${k})` } }, ["Online", "Pending", "Error"][i]!)))),

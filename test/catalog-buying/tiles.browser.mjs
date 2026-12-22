@@ -1,6 +1,7 @@
 // The buttons on game tiles. See world.mjs for how to run it.
 // Breaks if: a scripted press launches, one press launches twice, two sets of buttons exist, or Hide and Undo end the wrong way round.
 import { captureLaunches, mockLaunch } from "../launch-mock.mjs";
+import { game, gamePage, ROUTES } from "../games/page.mjs";
 import { answers, charts, run, still, stored, until, world } from "./world.mjs";
 
 const HIDDEN = "roxtra.hiddenGames@10", ids = async (b) => Object.keys((await stored(b, HIDDEN))?.items ?? {});
@@ -39,6 +40,28 @@ await run("tiles", {}, async (b, check, step) => {
     await q.close();
     const f = await b.page("/users/156/favorites", charts().replace(/<body[^]*<\/body>/, `<body class="rbx-body dark-theme"><div id="content" style="padding-top:80px"><ul id="assetsItems" class="hlist item-cards" style="display:flex;gap:12px;list-style:none"><li class="list-item item-card place-item" style="width:150px"><div class="item-card-container"><a class="item-card-link" href="https://www.roblox.com/games/11/x"><div class="item-card-thumb-container">${pic}</div><div class="item-card-name" title="Alpha">Alpha</div></a></div></li></ul></div></body>`), all);
     await f.locator(".place-item").hover(); await f.locator('.place-item .rx-tb [data-act="play"]').waitFor(); check("a favorite place has Play", true); await f.close();
+  });
+
+  await step("a game page: People Also Join and our creator row", async () => {
+    const also = `<div class="container-list games-detail"><h3>People Also Join</h3><div class="game-carousel dynamic-layout-sizing-disabled" style="display:flex"><div class="grid-item-container game-card-container" data-testid="game-tile" style="width:150px"><a class="game-card-link" id="99" href="https://www.roblox.com/games/11/x?placeId=11&universeId=99"><div class="game-card-thumb-container" style="height:150px"></div><div class="game-card-name" title="Alpha">Alpha</div><div class="game-card-info">90%</div></a></div></div></div>`;
+    const event = `<li class="list-item hover-game-tile experience-events-tile"><div class="featured-game-container game-card-container"><a class="game-card-link" href="https://www.roblox.com/events/5"><div class="featured-game-icon-container" style="width:150px;height:80px"></div></a></div></li>`;
+    const html = gamePage().replace("</style>", "#rx-ovm .game-card-thumb-container{width:150px;height:150px}#rx-ovm .game-card-container{width:150px}</style>").replace('<div id="pad">', `${event}${also}$&`);
+    const q = await b.page("/games/500/x", html, { ...all, ...ROUTES, "https://games.roblox.com/v1/games?universeIds=*": { data: [game()] }, "https://apis.roblox.com/virtual-events/v2/*": { data: [] }, "https://games.roblox.com/v2/users/9/games*": { data: [{ id: 61, name: "Second game", rootPlace: { id: 610 }, placeVisits: 100 }] } });
+    await mockLaunch(q, { handshake: false });
+    const theirs = q.locator(".game-carousel > .game-card-container").first(), ours = q.locator("#rx-ovm .game-card-container"), launched = () => q.evaluate(() => window.__launch.map(String).join());
+    for (const [name, card, place] of [["People Also Join", theirs, 11], ["More from this creator", ours, 610]]) {
+      if (card === ours) await q.locator('[data-rx-slot="games/studio"]').scrollIntoViewIfNeeded();
+      const height = await card.evaluate((e) => e.offsetHeight); await card.hover(); const play = card.locator('.rx-tb [data-act="play"]'); await play.waitFor(); await still(300);
+      check(`${name}: Play inside the picture, nothing grows`, await card.evaluate((e, h) => { const i = e.querySelector(".game-card-thumb-container").getBoundingClientRect(), x = e.querySelector('[data-act="play"]').getBoundingClientRect(); return e.offsetHeight === h && x.left >= i.left && x.right <= i.right && x.top >= i.top && x.bottom <= i.bottom; }, height));
+      await play.click(); await until(`${name}: a launch`, async () => (await launched()).includes(String(place))); check(`${name}: Play starts that game`, true);
+    }
+    await ours.locator('[data-act="play"]').evaluate((e) => e.focus()); await q.locator(".experience-events-tile").hover(); await until("gone after a press with the mouse, which leaves the focus on the button", async () => await q.locator(".rx-tb").count() === 0); check("Roblox's event cards get none", true);
+    await b.set({ "discover.tileButtons": false });
+    for (const [name, card] of [["People Also Join", theirs], ["More from this creator", ours]]) { await q.mouse.move(5, 5); await card.hover(); await card.locator(".rx-qp").waitFor(); check(`${name}: Quick play while the buttons are off`, true); }
+    await b.set({ "discover.tileButtons": true }); await q.close();
+    // search, as on /discover?Keyword=
+    const s = await b.page("/discover/?Keyword=x", charts().replace(/<body[^]*<\/body>/, `<body class="rbx-body dark-theme"><div id="content" style="padding-top:80px"><div class="game-grid search-game-grid wide-game-tile-game-grid"><li id="99" class="list-item hover-game-tile grid-tile old-hover" data-testid="wide-game-tile" style="width:340px"><div class="featured-game-container game-card-container"><a class="game-card-link" href="https://www.roblox.com/games/11/x?page=searchPage&placeId=11&universeId=99"><div class="featured-game-icon-container" style="height:190px"><span class="thumbnail-2d-container brief-game-icon"></span></div><div class="info-container"><div class="game-card-name" title="Alpha">Alpha</div></div></a></div></li></div></div></body>`), all);
+    await s.locator("li.grid-tile").hover(); await s.locator('li.grid-tile .rx-tb [data-act="play"]').waitFor(); check("a game in search has Play", true); await s.close();
   });
 
   await step("all buttons", async () => {

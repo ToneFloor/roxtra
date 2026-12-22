@@ -92,7 +92,7 @@ export function block(ctx: Ctx, store: ServerStore): HTMLElement {
     const draw = () => {
       const m = details.get(r.id), d = m?.d, hidden = state.hidden.includes(r.id), quick = ctx.get("servers.psQuick") && !!d && !d.expired && !hidden;
       marks.replaceChildren(...(state.pinned.includes(r.id) ? [badge("Pinned", { icon: iPin })] : []), ...(d && !d.expired && d.active === false ? [badge("Inactive", { tone: "warn" })] : []), ...(d?.expired ? [badge("Expired", { tone: "bad" })] : []));
-      sub.textContent = [own ? "by you" : r.owner ? `by ${r.owner}` : "", r.max ? `${r.playing} of ${r.max} people max` : `${r.playing} playing`].filter(Boolean).join(" · ");
+      sub.textContent = [own ? "by you" : r.owner ? `by ${r.owner}` : "", r.max ? `${r.playing} of ${r.max} players` : `${r.playing} playing`].filter(Boolean).join(" · ");
       money.hidden = !own; money.textContent = m === undefined ? "Loading details…" : renewalText(d ?? null, Date.now(), day);
       if (go) go.hidden = hidden;
       ticks.hidden = !quick; active.el.hidden = d?.active === null; open.el.hidden = d?.friendsAllowed === null;

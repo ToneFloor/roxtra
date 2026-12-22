@@ -26,7 +26,7 @@ const hidden = (): boolean => {
 /** One question at a time in this tab; the run itself is one at a time for the account, over all tabs (plan decision 20). */
 let running = false;
 export async function declineFlagged(view: View, flagged: Agreed[], direction: Direction, auto: typeof Auto, gone: (id: number) => void): Promise<void> {
-  const me = myId(), out = direction === "outbound", verb = out ? "Cancel" : "Decline", past = out ? "Cancelled" : "Declined", n = flagged.length;
+  const me = myId(), out = direction === "outbound", verb = out ? "Cancel" : "Decline", past = out ? "Canceled" : "Declined", n = flagged.length;
   if (running || !me || !n || hidden()) return;
   const list = structuredClone(flagged); // what is shown here is what is done, whatever loads meanwhile
   running = true;
@@ -51,7 +51,7 @@ export async function declineFlagged(view: View, flagged: Agreed[], direction: D
 }
 /** What happened, and what didn't. */
 export function report(r: Run, past: string): string {
-  const why = { "": "", stopped: "You stopped it", account: "Could not confirm that you are still signed in to the same account", limited: "Roblox is limiting requests", unknown: "Roblox did not answer the last one, so it may have worked: look at your trades before you try again", log: "The log could not be saved" }[r.why];
+  const why = { "": "", stopped: "You stopped it", account: "Could not confirm that you are still logged in to the same account", limited: "Roblox is limiting requests", unknown: "Roblox did not answer the last one, so it may have worked: look at your trades before you try again", log: "The log could not be saved" }[r.why];
   return [`${past} ${count(r.done)}.`, r.skipped ? `${count(r.skipped)} left alone because ${r.skipped === 1 ? "it" : "they"} changed or closed.` : "", r.failed ? `${count(r.failed)} without a yes from Roblox (see the log).` : "", why ? `${why}.` : "", r.left ? `${count(r.left)} not touched.` : ""].filter(Boolean).join(" ");
 }
 
@@ -69,13 +69,13 @@ export async function blockTrader(view: View, t: Trade, decision: Decision | nul
     if (!known) return note("Not blocked", "Roblox did not say who this is. Nothing was changed. Try again in a minute.");
     if (already) return note("Already blocked", `@${known} is already blocked. You can unblock them in your Roblox privacy settings.`);
     let also = t.list === "Inbound";
-    if (!await confirm({ title: `Block @${known}?`, confirm: "Block", danger: true, body: [h("p", null, "They can't send you trades or messages, or join you in experiences, until you unblock them in your Roblox privacy settings."),
+    if (!await confirm({ title: `Block @${known}?`, confirm: "Block", danger: true, body: [h("p", null, "They can't send you trades or messages, or join you in games, until you unblock them in your Roblox privacy settings."),
       h("div", { style: "margin-top:12px" }, checkbox({ label: "Decline this trade too", checked: also, onChange: (on) => { also = on; } }).el)] }) || view.signal.aborted) return;
     const d: Decision = decision ?? { tradeId: t.id, userId: them.id, userName: them.displayName || known, decline: true, reasons: [], notes: [], direction: "inbound", giveValue: null, receiveValue: null, delta: null, percent: null, skippedProjected: false, whitelisted: false, waiting: false };
     const r = await blockNow({ seen, decision: d, alsoDecline: also }, me, roblox(view, auto?.addLog));
     if (r.declined === "done") { gone(t.id); drop(t.id); }
     const name = `@${known}`;
-    if (r.blocked !== "done") return note("Not blocked", r.blocked === "unknown" ? `Roblox did not answer, so ${name} may be blocked. Look at your Roblox privacy settings before you try again.` : r.blocked === "account" ? "Could not confirm that you are still signed in to the same account. Nothing was sent." : r.blocked === "limited" ? "Roblox is limiting requests. Nothing was sent; try again in a minute." : `Roblox refused, so ${name} is not blocked.`);
+    if (r.blocked !== "done") return note("Not blocked", r.blocked === "unknown" ? `Roblox did not answer, so ${name} may be blocked. Look at your Roblox privacy settings before you try again.` : r.blocked === "account" ? "Could not confirm that you are still logged in to the same account. Nothing was sent." : r.blocked === "limited" ? "Roblox is limiting requests. Nothing was sent; try again in a minute." : `Roblox refused, so ${name} is not blocked.`);
     note("Blocked", `Blocked ${name}.${{ "": "", done: " The trade is declined.", skipped: " The trade changed or closed, so it was left alone.", failed: " The trade could not be declined.", account: " Could not confirm your account any more, so the trade was not declined.", unknown: " Roblox did not answer about the trade: it may be declined." }[r.declined]}`);
   } finally { running = false; }
 }

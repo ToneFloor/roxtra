@@ -24,10 +24,10 @@ await checks(b, {
     await p.goBack(); await until(() => open(p), "tab-about,about", "Back closes it");
     await p.click("#tab-rx-subplaces a"); await p.click("#tab-game-instances a"); await until(() => open(p), "tab-game-instances,game-instances", "Roblox's tab takes over");
   },
-  async "a link to the tab, and Retry"() {
+  async "a link to the tab, and Try again"() {
     const places = record((q, n) => n === 1 ? { status: 500 } : { json: { data: [place(500, "Lobby", null)], nextPageCursor: null } });
     const p = await b.page("/games/500/x#!/subplaces", gamePage(), routes(places));
-    await press(p.getByRole("button", { name: "Retry" })); await until(async () => places.sent.length, 2, "asked again"); await until(() => p.locator("#rx-subplaces b").allInnerTexts().then(String), "Lobby", "after Retry");
+    await press(p.getByRole("button", { name: "Try again" })); await until(async () => places.sent.length, 2, "asked again"); await until(() => p.locator("#rx-subplaces b").allInnerTexts().then(String), "Lobby", "after Try again");
   },
   async "tab order"() {
     const p = await b.page("/games/500/x", gamePage(), routes(list())); await p.waitForSelector("#tab-rx-subplaces");

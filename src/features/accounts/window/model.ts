@@ -30,14 +30,14 @@ export function switcher(o: { ask: Ask; manage(): void; /** The kit's confirm. *
     const { code, message } = e;
     // the worker does not know this window: no real press opened it, so say nothing about the accounts
     if (code === "sender" || code === "private") return say(code === "private" ? message : "Close this window and open it again from the gear menu.", true);
-    if (code === "changed") return say("The browser login changed. Refresh to see who's signed in.", true, refresh("Refresh accounts", true), manage());
+    if (code === "changed") return say("The browser login changed. Refresh to see who's logged in.", true, refresh("Refresh accounts", true), manage());
     if (code === "restore") return say("Recovery is unfinished. Open Manage accounts to review the backup.", true, manage(undefined, true));
     if (code === "damaged") return say(message, true, manage(undefined, true));
     // dead or blocked: only a real sign-in helps, and Roblox shows a ban notice right after it
-    if (code === "expired" || code === "moderated") return say(message, true, act("Sign in to that account", () => o.ask("addAnother"), { main: true, signs: true }), refresh("Back to accounts"));
+    if (code === "expired" || code === "moderated") return say(message, true, act("Log in to that account", () => o.ask("addAnother"), { main: true, signs: true }), refresh("Back to accounts"));
     if ((code === "locked" || code === "off") && st) { st = code === "locked" ? { ...st, unlocked: false } : { ...st, enabled: false }; return draw(message); }
     if (code === "locked" || code === "off") return say(message, true, manage());
-    if (!st || st.unlocked) return say(message || "Couldn't verify who's signed in.", true, refresh("Refresh accounts", true), manage());
+    if (!st || st.unlocked) return say(message || "Couldn't verify who's logged in.", true, refresh("Refresh accounts", true), manage());
     draw(message);
   }
 
@@ -54,8 +54,8 @@ export function switcher(o: { ask: Ask; manage(): void; /** The kit's confirm. *
   function askSave(cur: Who | null, a: PublicAccount): void {
     const save: Action = { label: "Save and switch", main: true, signs: true, run: () => switchTo(save, a, "save") }, force: Action = { label: "Switch without saving", run: async () => { if (await o.sure(LEAVE)) await switchTo(force, a, "force"); } };
     const names = [...(cur ? [`${nameOf(cur)} (@${cur.name})`] : []), "@" + a.name];
-    turn++; o.show({ kind: "say", bad: false, names, text: cur ? `${nameOf(cur)} (@${cur.name}) is not saved. Save it before switching to @${a.name} or you may need to sign in again.`
-      : `ROXTRA could not tell which account is signed in. If you switch to @${a.name}, you may need to sign in again to return.`,
+    turn++; o.show({ kind: "say", bad: false, names, text: cur ? `${nameOf(cur)} (@${cur.name}) is not saved. Save it before switching to @${a.name} or you may need to log in again.`
+      : `ROXTRA could not tell which account is logged in. If you switch to @${a.name}, you may need to log in again to return.`,
     actions: [...(cur ? [save] : []), force, { label: "Back", run: async () => draw() }] });
   }
 
@@ -71,7 +71,7 @@ export function switcher(o: { ask: Ask; manage(): void; /** The kit's confirm. *
       kind: "list", error, checking: checking && !cur && s.signedIn, now: cur && row(cur, saved ?? undefined),
       save: cur && !saved ? act("Save", async () => { await o.ask("saveCurrent", { from: cur.userId }); await load(); }, { id: "save", main: true, signs: true }) : null,
       rows: s.accounts.filter((a) => a !== saved).map((a) => { const r: Row = row(a, a); r.press = async () => cur && !saved ? askSave(cur, a) : switchTo(r, a); return r; }),
-      warn: !checking && !cur && s.signedIn ? { text: "Couldn't verify who's signed in.", again: refresh("Refresh") } : null,
+      warn: !checking && !cur && s.signedIn ? { text: "Couldn't verify who's logged in.", again: refresh("Refresh") } : null,
       actions: [act("Add an account", () => o.ask("addAnother"), { id: "add", signs: true }), manage()],
     });
   }

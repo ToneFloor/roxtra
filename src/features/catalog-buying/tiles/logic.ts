@@ -2,8 +2,8 @@
 // (hover button set, one switch per button), src/main-1.js:144774-144789 (random server), src/main-deferred/chunk-169.js (rows of the hover controls).
 // The rules of the buttons on game tiles. Pure.
 
-/** Classic card, wide card, Roblox's newer tile (on a profile also items and communities), the row item around a community's game, a place under Favorites or Inventory. */
-export const TILE = 'li.game-card, li.grid-tile, div[id="collection-carousel-item"], li.list-item:has(>.game-tile), li.place-item';
+/** Classic card, wide card, Roblox's newer tile (on a profile also items and communities), the row item around a community's game, a place under Favorites or Inventory, the rows at the end of a game's page (Roblox's and ours). */
+export const TILE = 'li.game-card, li.grid-tile, div[id="collection-carousel-item"], li.list-item:has(>.game-tile), li.place-item, .game-carousel>.game-card-container';
 /** The picture the buttons sit on. A tile without one gets none; Quick play keeps it. */
 export const THUMB = '.game-card-thumb-container, [data-testid="sdui-tile-image-container"], .featured-game-icon-container, .thumbnail-2d-container';
 

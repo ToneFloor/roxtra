@@ -135,8 +135,8 @@ try {
   await settled(page.locator(".k-tip"));
   await page.waitForFunction(() => { const t = document.querySelector(".k-tip"); return t && getComputedStyle(t).opacity === "1"; }, null, { timeout: 3000 }).catch(() => {}); // its fade ends when the PC has drawn it, not after a fixed time
   const tip = await page.locator(".k-tip").evaluate((t) => { const b = document.querySelector('.rx-tb [data-act="hide"]').getBoundingClientRect(), r = t.getBoundingClientRect(); return { text: t.textContent, above: r.bottom <= b.top, op: getComputedStyle(t).opacity }; });
-  check('tooltip reads exactly "Hide from recommendations", above the button', tip.text === "Hide from recommendations" && tip.above && tip.op === "1", JSON.stringify(tip));
-  check("hide button has the same accessible name", (await t0.locator('[data-act="hide"]').getAttribute("aria-label")) === "Hide from recommendations");
+  check('tooltip reads exactly "Hide this game", above the button', tip.text === "Hide this game" && tip.above && tip.op === "1", JSON.stringify(tip));
+  check("hide button has the same accessible name", (await t0.locator('[data-act="hide"]').getAttribute("aria-label")) === "Hide this game");
 
   // friends in this game: no Home presence on Charts -> ONE friends list + ONE presence lookup on the first hover
   await page.waitForFunction(() => document.querySelectorAll("#row .rx-tb-av").length > 0, null, { timeout: 8000 });
@@ -149,7 +149,7 @@ try {
     (await page.locator(".rx-tb").count()) === 1 && (await t1.locator(".rx-tb-av").count()) === 1 && calls.friends === 1 && calls.presence === 1, JSON.stringify(calls));
   await t1.locator('.rx-tb-av[aria-label^="Dee "]').waitFor({ timeout: 5000 }).catch(() => {}); // the name is looked up once the face is there
   await t1.locator(".rx-tb-av").hover();
-  const theirs = page.locator(".k-tip").filter({ hasNotText: "Hide from" }).first();
+  const theirs = page.locator(".k-tip").filter({ hasNotText: "Hide this" }).first();
   await theirs.waitFor({ timeout: 3000 }).catch(() => {});
   check("friend avatar tooltip: their name", (await theirs.textContent({ timeout: 500 }).catch(() => null)) === "Dee");
   const cardBox = page.locator(".rx-tb-card"); await cardBox.locator(".n").waitFor({ timeout: 5000 });
@@ -198,7 +198,7 @@ try {
 
   // Add to playlist: ROXTRA's playlists menu; ticking Bookmarks stores the game for account 10
   await (await on(t0, "playlist")).click();
-  const menu = page.getByRole("dialog", { name: "Save to playlist" }), tick = menu.getByRole("checkbox", { name: /^Bookmarks/ });
+  const menu = page.getByRole("dialog", { name: "Add to playlist" }), tick = menu.getByRole("checkbox", { name: /^Bookmarks/ });
   await settled(tick); await tick.click();
   await until("Bookmarks is ticked", () => tick.isChecked()).catch(() => {});
   await page.waitForTimeout(400);
@@ -211,13 +211,13 @@ try {
   // watched from before the press: the whole fade is over in a tenth of a second
   await t2.evaluate((li) => { const o = window.__mid = { anim: 0, op: 1 }; const f = () => { o.anim = Math.max(o.anim, li.getAnimations().length); if (getComputedStyle(li).display === "none") return; o.op = Math.min(o.op, Number(getComputedStyle(li).opacity)); requestAnimationFrame(f); }; f(); });
   await (await on(t2, "hide")).click();
-  const toast = page.locator(".k-ts").filter({ hasText: "Hidden from recommendations" }), undo = toast.getByRole("button", { name: "Undo" });
+  const toast = page.locator(".k-ts").filter({ hasText: "is hidden" }), undo = toast.getByRole("button", { name: "Undo" });
   await toast.waitFor({ timeout: 3000 });
   await page.waitForFunction(() => getComputedStyle(document.querySelectorAll("#row li.game-card")[2]).display === "none", null, { timeout: 4000 });
   await page.waitForTimeout(300);
   const mid = await page.evaluate(() => window.__mid);
   check("Hide: the tile animates out (fade + fold), then is gone; toast with Undo", mid.anim > 0 || mid.op < 1, JSON.stringify(mid));
-  check("toast text", /Hidden from recommendations: Gamma/.test(await toast.textContent()) && (await undo.innerText()).trim() === "Undo");
+  check("toast text", /Gamma is hidden/.test(await toast.textContent()) && (await undo.innerText()).trim() === "Undo");
   check("Hide: stored on the local hidden list (account 10)", !!(await getKey("roxtra.hiddenGames"))?.items?.[300]);
   await (await settled(undo)).click();
   await page.waitForFunction(() => getComputedStyle(document.querySelectorAll("#row li.game-card")[2]).display !== "none", null, { timeout: 4000 });

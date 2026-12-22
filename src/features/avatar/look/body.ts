@@ -27,16 +27,16 @@ export type ParsedColor = { ok: true; hex: string; brickColorId?: number; name?:
 /** "#FF8800", "ff8800", "#f80", "194" or "BrickColor 194", or a colour's name. With # it is always a hex code; one to four digits are a BrickColor. */
 export function parseColor(text: string, palette: readonly PaletteEntry[] = []): ParsedColor {
   const t = text.trim();
-  if (!t) return { ok: false, error: "Enter a hex colour like #FF8800 or a BrickColor number." };
+  if (!t) return { ok: false, error: "Enter a hex color like #FF8800 or a BrickColor number." };
   const from = (e: PaletteEntry | undefined, error: string): ParsedColor => { const hex = e && normHex(e.hexColor); return e && hex ? { ok: true, hex, brickColorId: e.brickColorId, name: e.name } : { ok: false, error }; };
   const byId = (id: number) => from(palette.find((p) => p.brickColorId === id), `BrickColor ${id} is not in Roblox's allowed palette.`);
   const brick = /^brick\s*color\s*[:#]?\s*(\d{1,5})$/i.exec(t)?.[1];
   if (brick) return byId(Number(brick));
   const hex = normHex(t);
-  if (t.startsWith("#")) return hex ? { ok: true, hex } : { ok: false, error: `"${t}" is not a valid hex colour.` };
+  if (t.startsWith("#")) return hex ? { ok: true, hex } : { ok: false, error: `"${t}" is not a valid hex color.` };
   if (/^\d{1,4}$/.test(t)) return byId(Number(t));
   if (hex) return { ok: true, hex };
-  return from(palette.find((p) => p.name.toLowerCase() === t.toLowerCase()), `"${t}" is not a hex colour, a BrickColor number or a palette colour name.`);
+  return from(palette.find((p) => p.name.toLowerCase() === t.toLowerCase()), `"${t}" is not a hex color, a BrickColor number or a palette color name.`);
 }
 /** Its name, when Roblox's palette has exactly this colour. */
 export const nameOfHex = (hex: string, palette: readonly PaletteEntry[]): string | null => palette.find((p) => normHex(p.hexColor) === normHex(hex))?.name ?? null;

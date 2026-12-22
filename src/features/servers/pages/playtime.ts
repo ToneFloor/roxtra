@@ -1,7 +1,7 @@
 // The Playtime page: totals, the last year, top games, recent sessions, export and delete. The minutes are only on this computer.
 // Asked at Roblox: who is signed in, names of accounts with data, names and icons of the games on screen.
 // While it is open only numbers and rows change. Menus, tabs and the focus stay.
-import { h, setting, settingsReady, watchSettings } from "../../../core";
+import { h, hides, setting, settingsReady, watchSettings } from "../../../core";
 import { date, dateTime, download } from "../../../core/format";
 import { experience, person, thumb } from "../../../core/lookups";
 import { whoIs } from "../../../core/net";
@@ -15,7 +15,8 @@ import { iClock, iDownload, iMore, iTrash } from "../../../ui/icons";
 import { ownPage } from "../../../ui/own-page";
 import { toast } from "../../../ui/toast.shared";
 import { confirm } from "../../../ui/window.shared";
-import { accountBar, personLabel, type Person } from "../../settings-ui/public";
+import { maskOwnPage } from "../../look/public";
+import { accountBar, pageHead, personLabel, type Person } from "../../settings-ui/public";
 import { buildGrid, dayKey, dayTotals, formatDuration, K_META, K_NAMES, K_PREFIX, OTHER, playedDays, playtimeKeys, topGames, totalInWindow, UNKNOWN, type Session } from "../playtime/model";
 import { adoptPlaytime, allKeys, deletePlaytime, readMeta, readPlaytime, type Kept } from "../playtime/store";
 
@@ -23,7 +24,7 @@ type Name = { n: string; rp: number };
 const CSS = `
 .rx{min-height:100vh;background:var(--rx-surface-0)}
 .pg{display:grid;gap:32px;max-width:920px;margin:0 auto;padding:32px 24px 64px}
-.top{display:flex;align-items:start;justify-content:space-between;gap:16px}.who{display:grid;gap:16px}
+.who{display:grid;gap:16px}
 .state{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:16px;border-radius:var(--rx-r3);background:var(--rx-surface-1);box-shadow:inset 0 0 0 1px var(--rx-line)}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}.stats b{display:block;font-size:24px;line-height:32px;color:var(--rx-text-strong)}
 .part{display:grid;gap:12px;min-width:0}.head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap}
@@ -37,10 +38,10 @@ const CSS = `
 .rows{position:relative;display:grid;gap:4px}.rows>li{display:grid;align-items:center;gap:16px;min-height:60px}
 .pt-game{grid-template-columns:44px minmax(0,1fr) auto}.pt-rec{grid-template-columns:minmax(0,1fr) auto auto}.rows>.pt-rec{min-height:44px}
 .pic{width:44px;height:44px;border-radius:var(--rx-r2);background:var(--rx-surface-3);overflow:hidden}.pic>img{display:block;width:100%;height:100%;object-fit:cover}.rows .d{min-width:72px;text-align:end}
-.rows a{color:var(--rx-text-strong);text-decoration:none}.rows a:hover{text-decoration:underline}.rows b,.rows a{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.rows a{color:var(--rx-text-strong);text-decoration:none}.rows a:hover{text-decoration:underline}[data-hide] .rows a{pointer-events:none}.rows b,.rows a{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .bar{height:4px;margin-top:8px;border-radius:var(--rx-pill);background:var(--rx-surface-3);overflow:hidden}.bar>i{display:block;height:100%;border-radius:inherit;background:var(--rx-emph);transform-origin:0 50%;transition:scale var(--rx-dur-3) var(--rx-ease)}
 @container rx (max-width:640px){.stats{grid-template-columns:repeat(2,1fr)}.pg{padding:24px 16px 48px}}`;
-const STATE: Record<string, string> = { playing: "You are in a game right now.", idle: "You are not in a game.", loggedout: "Not signed in to Roblox in this browser. Trying again in a few minutes.", ratelimited: "Roblox asked ROXTRA to slow down. Waiting.", error: "The last check failed. Waiting before the next one." };
+const STATE: Record<string, string> = { playing: "You are in a game right now.", idle: "You are not in a game.", loggedout: "Not logged in to Roblox in this browser. Trying again in a few minutes.", ratelimited: "Roblox asked ROXTRA to slow down. Waiting.", error: "The last check failed. Waiting before the next one." };
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], NAMES_CAP = 1000, SESSIONS = 15;
 
 ownPage();
@@ -57,16 +58,16 @@ const who = h("div", { class: "who" });
 const track = toggle({ label: "Record what I play", checked: false, onChange: (on) => saveSettings({ "playtime.track": on }).catch((e) => { toast({ text: "Could not save the setting. Nothing was changed.", kind: "bad" }); throw e; }) });
 track.el.id = "pt-toggle";
 const stateTitle = h("b"), stateText = h("div", { class: "muted small", role: "status" });
-const STATS = [["Today", 1], ["7 days", 7], ["30 days", 30], ["365 days", 365]] as const;
-const stats = STATS.map(([label, n]) => { const roll = rollingNumber(0, formatDuration); return { n, roll, el: h("div", { class: "pt-stat" }, h("b", { class: "num" }, roll.el), h("span", { class: "muted small" }, label)) }; });
-const months = h("div", { class: "months", "aria-hidden": "true" }), grid = h("div", { class: "pt-grid" }), readout = h("span", { class: "muted small num", role: "status" });
+const STATS = [["Today", 1], ["7 days", 7], ["30 days", 30], ["1 year", 365]] as const;
+const stats = STATS.map(([label, n]) => { const roll = rollingNumber(0, formatDuration); return { n, roll, el: h("div", { class: "pt-stat" }, mask(h("b", { class: "num" }, roll.el), "roxtra"), h("span", { class: "muted small" }, label)) }; });
+const months = h("div", { class: "months", "aria-hidden": "true" }), grid = h("div", { class: "pt-grid" }), readout = mask(h("span", { class: "muted small num", role: "status" }), "roxtra");
 const year = h("div", { class: "year", tabindex: "0", role: "group", "aria-label": "Playtime per day, last year. Use the arrow keys." }, months, grid);
 const top = h("ul", { class: "rows", id: "pt-top" }), topNone = h("div"), recent = h("ul", { class: "rows", id: "pt-recent" }), recentNone = h("div");
 const more = iconButton({ icon: iMore, label: "Export or delete", onPress() { openMenu(more.el, { label: "Playtime data", items: [
   { label: "Export as a file", icon: iDownload, disabled: viewing === null || !readable, onPress: exportAll }, "line", { label: "Delete this account's playtime…", icon: iTrash, danger: true, disabled: viewing === null, onPress: () => void remove() }] }); } });
 more.el.id = "pt-more";
 const rangePick = segments({ label: "Time", value: range, choices: [{ value: "7", label: "7 days" }, { value: "30", label: "30 days" }, { value: "365", label: "1 year" }], onChange(v) { range = v; drawTop(); } });
-const topPanel = h("div", { class: "part" }, h("div", null, rangePick.el), top, topNone), recentPanel = h("div", { class: "part" }, recent, recentNone);
+const topPanel = h("div", { class: "part" }, h("div", null, rangePick.el), mask(h("div", null, top, topNone), "roxtra")), recentPanel = mask(h("div", null, recent, recentNone), "roxtra");
 const lists = tabs({ label: "Games", value: "top", tabs: [{ value: "top", label: "Top games" }, { value: "recent", label: "Recent sessions" }], panel(v) { if (v === "recent") void lookup(sessions().map((s) => s.u)); return v === "top" ? topPanel : recentPanel; } });
 
 // ── drawing: numbers and rows in place ──
@@ -154,7 +155,7 @@ async function drawState(): Promise<void> {
 }
 function drawWho(): void {
   const bar = accountBar({ select, badge }, { signedIn: me, viewing, ids: users, names: people, what: "playtime", onPick(id) { viewing = id; picked = true; drawWho(); void load(); } });
-  who.replaceChildren(mask(bar, "ownName"));
+  who.replaceChildren(bar);
 }
 
 // ── reading ──
@@ -202,26 +203,33 @@ function exportAll(): void {
 async function remove(): Promise<void> {
   const uid = viewing;
   if (uid === null) return;
-  if (!await confirm({ title: "Delete playtime?", confirm: "Delete", danger: true, body: `All recorded playtime of ${personLabel(uid, people)} on this computer. Other accounts are not touched. This can't be undone.` })) return;
+  if (!await confirm({ title: "Delete playtime?", confirm: "Delete", danger: true, body: h("p", null, "All recorded playtime of ", hides("ownName") ? "this account" : mask(h("span", null, personLabel(uid, people)), "ownName"), " on this computer. Other accounts are not touched. This can't be undone.") })) return;
   try { await deletePlaytime(uid); toast({ text: "Deleted", kind: "good" }); } catch { toast({ text: "Could not delete it. Your playtime is still here.", kind: "bad" }); }
   await load();
 }
 
 async function start(): Promise<void> {
   await settingsReady();
+  maskOwnPage();
   const { box } = root, shell = h("main", { class: "pg" });
-  shell.append(h("div", { class: "top" }, h("div", null, h("h1", null, "Playtime"), h("p", { class: "muted" }, "Recorded on this computer only. Nothing is uploaded.")), h("div", { style: { display: "flex", gap: "8px" } }, button({ label: "Settings", href: "options.html", kind: "quiet" }).el, more.el)),
+  shell.append(pageHead("Playtime", "Recorded on this computer only. Nothing is uploaded.", button({ label: "All settings", href: "options.html", kind: "quiet" }).el, more.el),
     who, h("section", { class: "state", id: "pt-status" }, h("div", null, stateTitle, stateText), track.el),
     h("section", { class: "stats", id: "pt-stats", "aria-label": "Totals" }, stats.map((s) => s.el)),
-    h("section", { class: "part", id: "pt-heat" }, h("div", { class: "head" }, h("h2", null, "Last year"), readout), h("div", { class: "wrap" }, year),
+    h("section", { class: "part", id: "pt-heat" }, h("div", { class: "head" }, h("h2", null, "Last year"), readout), mask(h("div", { class: "wrap" }, year), "roxtra"),
       h("div", { class: "leg muted small", "aria-hidden": "true" }, h("span", null, "Less"), [0, 1, 2, 3, 4].map((l) => h("div", { class: `pt-c l${l}` })), h("span", null, "More"))),
     h("section", null, lists.el));
+  // a blurred game link would still show its address in the corner of the browser
+  const links = () => { shell.toggleAttribute("data-hide", hides("roxtra")); };
+  links();
+  // before the first read: streamer mode may be switched on while the page loads
+  watchSettings((changed) => { links(); if (changed("playtime.track") || changed("ui.dateFormat")) void drawState(); if (changed("ui.dateFormat")) draw();
+    // the names are words in the picker, not blurred; a list of them that is open closes at a resize, because its button is gone
+    if (changed("streamer.preset") || changed("streamer.p.ownName")) { drawWho(); dispatchEvent(new Event("resize")); } });
   await Promise.all([loadPeople(), drawState()]);
   await load();
   void swap(box, shell, { from: "fade" });
   const wrap = year.parentElement!; wrap.scrollLeft = wrap.scrollWidth; // today is at the right
   watchKeys([K_META], () => void drawState());
-  watchSettings((changed) => { if (changed("playtime.track") || changed("ui.dateFormat")) void drawState(); if (changed("ui.dateFormat")) draw(); });
   // another account may have been switched to in another tab
   let looked = Date.now();
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Date.now() - looked > 60_000) { looked = Date.now(); void loadPeople().then(load); } });

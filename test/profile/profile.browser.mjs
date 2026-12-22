@@ -44,10 +44,10 @@ async function tabs(b, check) {
 
   const two = await open(["Games"]); await two.p.waitForTimeout(700);
   check("one section: no tabs, Roblox's own heading", await two.tab.count() === 0 && await two.p.getByRole("heading", { name: "Games" }).isVisible());
-  const y = await top(two.p, "Games"); await late(two.p, "Favorites"); await two.tab.nth(1).waitFor();
+  const y = await top(two.p, "Games"); await late(two.p, "Favorites"); await two.tab.nth(1).waitFor(); await still(two.p, ".profile-favorite-experiences");
   check("a late one in front is chosen, in the same place, as long as nobody picked", (await two.tab.allTextContents()).join() === "Favorites,Games" && await shown(two.p) === "Favorites" && await top(two.p, "Favorites") === y, [y, await shown(two.p)]);
-  await two.tab.nth(1).click(); await late(two.p, "Store"); await two.tab.nth(2).waitFor();
-  check("a third keeps the picked one, the place and the focus", (await two.tab.allTextContents()).join() === "Favorites,Store,Games" && await shown(two.p) === "Games" && await top(two.p, "Games") === y && await focused(two.tab.nth(2)));
+  await two.tab.nth(1).click(); await late(two.p, "Store"); await two.tab.nth(2).waitFor(); await still(two.p, ".profile-experiences");
+  check("a third keeps the picked one, the place and the focus", (await two.tab.allTextContents()).join() === "Favorites,Store,Games" && await shown(two.p) === "Games" && await top(two.p, "Games") === y && await focused(two.tab.nth(2)), [y, await top(two.p, "Games"), await shown(two.p)]);
   await two.p.evaluate(() => document.querySelectorAll(".profile-store,.profile-experiences").forEach((e) => e.remove())); await two.p.locator("#rx-ptabs").waitFor({ state: "detached" });
   check("back to one: its heading is back", await shown(two.p) === "Favorites" && await two.p.getByRole("heading", { name: "Favorites" }).isVisible());
   await two.p.close();
@@ -66,7 +66,7 @@ await run("profile", NEIGHBOURS, async (b, check) => {
 
   // Currently Wearing
   await page.locator("#rx-wear .rx-wr-limited").waitFor();
-  const wear = await page.evaluate(() => ({ cards: document.querySelectorAll("#rx-wear .item-card").length, tabs: [...document.querySelectorAll("#rx-wear .rx-cats button")].map((x) => x.textContent), roblox: document.querySelector(".profile-currently-wearing>.profile-carousel").offsetHeight,
+  const wear = await page.evaluate(() => ({ cards: document.querySelectorAll("#rx-wear .item-card").length, tabs: [...document.querySelector("#rx-wear .rx-cats").shadowRoot.querySelectorAll("button")].map((x) => x.textContent), roblox: document.querySelector(".profile-currently-wearing>.profile-carousel").offsetHeight,
     prices: [...document.querySelectorAll("#rx-wear .item-card-price")].map((x) => x.textContent), cost: document.querySelector("#rx-wear .rx-wr-cost").textContent }));
   check("six cards in Roblox's place, Roblox's own row hidden but there", wear.cards === 6 && wear.roblox === 0, wear);
   check("the Limited shows its resale price, the scarf Off sale", wear.prices.includes((25000).toLocaleString()) && wear.prices.includes("Off sale"), wear.prices);
@@ -109,7 +109,7 @@ await run("profile", NEIGHBOURS, async (b, check) => {
   const keys = await now();
   check("sections in their fixed order", keys.join() === "joined,online,mutual,age,together,creator,note,verified", keys);
   check("mutual friends as text", (await row("mutual").innerText()).includes("Amy <i>A</i>") && (await row("mutual").innerText()).includes("bo"));
-  check("creator line", /200 playing now · 1\.2M visits · 2 experiences · owns 1 community \(1\.2K members\)/.test(await row("creator").innerText()), await row("creator").innerText());
+  check("creator line", /200 playing now · 1\.2M visits · 2 games · owns 1 community \(1\.2K members\)/.test(await row("creator").innerText()), await row("creator").innerText());
   check("the other account's note is nowhere", !(await page.locator("body").innerText()).includes("other account's note"));
 
   // the note
@@ -148,9 +148,9 @@ await run("profile", NEIGHBOURS, async (b, check) => {
   const shut = await b.page(PROFILE, profilePage(), profileRoutes([], { [`https://inventory.roblox.com/v1/users/${THEM}/can-view-inventory`]: { canView: false } }));
   await shut.locator("#rx-pinv").scrollIntoViewIfNeeded();
   await shut.getByText("This inventory is private.").waitFor(); await shut.close();
-  const down = await b.page(PROFILE, profilePage(), profileRoutes([], { [`https://inventory.roblox.com/v2/users/${THEM}/inventory*`]: () => ({ status: 500 }) }));
+  let tries = 0; const down = await b.page(PROFILE, profilePage(), profileRoutes([], { [`https://inventory.roblox.com/v2/users/${THEM}/inventory*`]: () => { tries++; return { status: 500 }; } }));
   await down.locator("#rx-pinv").scrollIntoViewIfNeeded();
-  await down.getByText("Couldn't load the inventory. Try again in a moment.").waitFor(); await down.close();
+  await down.getByText("Roblox did not answer").waitFor(); const before = tries; await still(down, "#rx-pinv-body"); await down.getByRole("button", { name: "Try again" }).click(); await until(down, "Try again asks again", async () => tries > before); await down.close();
   check("private and unreadable are told apart", true);
 
   await tabs(b, check);

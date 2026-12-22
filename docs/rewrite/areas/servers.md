@@ -61,7 +61,7 @@ The brief and the plan disagree with the code in these places. My default is in 
 
 | Setting | Default | Page | What it does |
 |---|---|---|---|
-| `discover.quickPlay` | on | `/home`, `/charts`, `/discover`, community pages, profiles, Favorites and Inventory places | Play button on game tiles |
+| `discover.quickPlay` | on | `/home`, `/charts`, `/discover`, game pages (the two rows at the end of About), community pages, profiles, Favorites and Inventory places | Play button on game tiles |
 | always on | | all launches | One launcher and the "Opening Roblox…" notice |
 
 ### Charts
@@ -336,7 +336,7 @@ Main-thread work, at least twice as light:
 - **Chip:** asks Roblox first. The 14 months are read only when Roblox has no number, or when the tooltip opens.
 - **Tile Play:** one shared button, moved on hover. Read first, then write, once per frame.
 - **Tracker:** one combined read and one combined write per minute.
-- **Roulette:** Spin works after the first chart page. The chart menu fills when all pages are read.
+- **Roulette:** one small button in our Charts tools, else straight in Roblox's row of filters; a row of its own only on a page without filters. Simple Charts hides Roblox's title and filters one by one, so what is ours in that row stays. Spin works after the first chart page. The chart menu fills when all pages are read.
 
 ### 5.3 The launcher
 
@@ -419,7 +419,8 @@ All motion uses the kit. No feature writes its own transition. With reduced moti
 **Playtime page**
 - Four totals on top. Then the heatmap, then tabs for Top games and Recent sessions.
 - Export and Delete are behind a menu at the account picker.
-- The heatmap uses one colour in 4 steps. It is one tab stop with arrow keys and reads out the day.
+- Streamer mode (part `roxtra`) blurs totals, heatmap, games and sessions, also while the page is open; account names become "Account 1". Settings stay usable.
+- The heatmap uses one colour in 4 steps, by quartile of the year; the block on your profile uses the same grid. It is one tab stop with arrow keys and reads out the day.
 - Range tabs glide the games to their new order and roll the numbers.
 - A live tick only changes the numbers. Menus and focus stay.
 - Delete uses the kit's confirm instead of the browser's box.

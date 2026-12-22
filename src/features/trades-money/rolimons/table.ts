@@ -1,5 +1,6 @@
 // Rolimons' public item table: reading its rows, and what an item is worth. Facts: docs/port/specs/rolimons.md.
 // A row: [name, acronym, rap, value, default_value, demand, trend, projected, hyped, rare, limitedVersion]. -1 means "not set".
+import { ago } from "../../../core/format";
 
 export const SITE = "https://www.rolimons.com/";
 export const itemLink = (assetId: number): string => `${SITE}item/${assetId}`;
@@ -49,15 +50,12 @@ export function itemWorth(it: RolimonsItem | null | undefined, robloxRap: number
   const rap = above0(robloxRap);
   return { amount: rap, source: rap ? "rap" : "none" };
 }
+/** The colour of each mark, the same on every page. */
+export const FLAG_TONE: Readonly<Record<string, "warn" | "bad">> = { Projected: "bad", Rare: "warn", Hyped: "warn" };
 export const flagsOf = (it: RolimonsItem | null | undefined): string[] => (it ? [it.projected && "Projected", it.rare && "Rare", it.hyped && "Hyped"].filter((x) => x !== false) : []);
-
-export function ageLabel(now: number, at: number): string {
-  const min = Math.floor((now - at) / 60_000), hours = Math.floor(min / 60);
-  return !(at > 0) || min < 1 ? "just now" : min < 60 ? `${min} min ago` : hours < 48 ? `${hours} h ago` : `${Math.floor(hours / 24)} d ago`;
-}
 /** The credit, in three parts so that the middle one can be a link. */
 export const creditParts = (now: number, at: number, stale: boolean): [string, string, string] =>
-  ["Values from ", "Rolimons", `, updated ${ageLabel(now, at)}${stale ? " (Rolimons could not be reached, showing older values)" : ""}`];
+  ["Values from ", "Rolimons", `, updated ${ago(at, now)}${stale ? " (Rolimons could not be reached, showing older values)" : ""}`];
 
 export type RolimonsPlayer = { value: number; rap: number };
 /** null: nothing to show (private, terminated, no limiteds, or a failed answer). */

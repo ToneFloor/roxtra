@@ -21,9 +21,9 @@ assert.equal(tags({ staffRole: "" })[0]?.kind, "staff", "empty role name is stil
 // account age boundaries
 assert.deepEqual(kinds(tags({ created: NOW - 29.9 * DAY })), ["new"]);
 assert.deepEqual(kinds(tags({ created: NOW - 30 * DAY })), [], "exactly 30 days is no longer new");
-assert.deepEqual(kinds(tags({ created: NOW - 5 * DAY })), ["new"]); assert.match(tags({ created: NOW - 5 * DAY })[0].tooltip, /5 days/);
-assert.match(tags({ created: NOW - 0.2 * DAY })[0].tooltip, /today/);
-assert.match(tags({ created: NOW - 1.5 * DAY })[0].tooltip, /1 day ago/);
+assert.deepEqual(kinds(tags({ created: NOW - 5 * DAY })), ["new"]); assert.match(tags({ created: NOW - 5 * DAY })[0].tooltip, /5d ago/);
+assert.match(tags({ created: NOW - 0.2 * DAY })[0].tooltip, /4h ago/);
+assert.match(tags({ created: NOW - 1.5 * DAY })[0].tooltip, /1d ago/);
 assert.deepEqual(kinds(tags({ created: NOW - 9.99 * 365.25 * DAY })), []);
 assert.deepEqual(kinds(tags({ created: NOW - 10 * 365.25 * DAY })), ["veteran"], "10 years exactly is a veteran");
 assert.deepEqual(kinds(tags({ created: NOW + DAY })), [], "future date ignored");

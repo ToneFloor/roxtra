@@ -4,6 +4,7 @@ import { h, report, type Ctx, type SettingId } from "../../core";
 import { button, mask, type Child } from "../../ui";
 import { collapse, reorder, rollingNumber, swap } from "../../ui/flow.shared";
 import { textField } from "../../ui/forms.shared";
+import { dateTime } from "../../core/format";
 import { person } from "../../core/lookups";
 import type { Ask } from "./ask";
 import { fact, factWaiting } from "./bits";
@@ -48,7 +49,7 @@ export function cells(n: Need, onEmpty: () => void): Child {
   if (on("items.priceFloor") && me) { const q = priceFloorQuery(d, item.type === "Bundle"); if (q) lateFact("Price floor", floor(n, q)); }
   if (on("items.fee")) for (const r of feeRows(d)) { const f = afterFee(r.price); add(fact(`You receive (${r.label.toLowerCase()})`, robux(f.receive), `after the 30% fee (${robux(f.fee)}) on ${robux(r.price)}`)); }
   if (on("items.saleTimer")) add(timer(n));
-  if (on("items.ownedPrice") && me) add(mine(n, check));
+  if (on("items.ownedPrice") && me) add(mine(n));
   if (on("items.rapAfter") && item.type === "Asset" && isLimitedItem(d) && resalePrice(d)) lateFact("Estimated RAP if you buy", rap(n));
   if (on("items.friendsOwn") && me) add(friends(n, me));
   if (on("items.owned") && me && d.owned) add(owned(n));
@@ -74,16 +75,12 @@ function timer({ ctx, d, signal }: Need): HTMLElement | null {
   const text = h("span", null, t.text), end = Date.now() + t.ms;
   const stop = ctx.every(30_000, () => { const left = end - Date.now(); text.textContent = left > 0 ? remainingText(left) : "now"; if (left <= 0) stop(); });
   signal.addEventListener("abort", stop, { once: true });
-  return fact("Leaves sale in", text, new Date(t.at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }), "Roblox does not show the end of a limited-time sale. This is its exact time.");
+  return fact("Leaves sale in", text, dateTime(t.at), "Roblox does not show the end of a limited-time sale. This is its exact time.");
 }
 
-function mine({ ctx, d }: Need, check: () => void): HTMLElement | null {
+function mine({ d }: Need): HTMLElement | null {
   const price = ownedPrice(d);
-  if (price === null) return null;
-  const same = price === resalePrice(d), el = fact("Price (you own this)", price === 0 ? "Free" : robux(price), same ? "Lowest resale" : null);
-  let said = false; // the market part has the same number: before this row was drawn, or after
-  if (same) marketShows.hear(ctx, (m) => { if (m.low !== price) return; said = true; if (el.isConnected) void reorder(el.parentElement!, () => { el.remove(); check(); }); else el.hidden = true; });
-  return said ? null : el;
+  return price === null ? null : fact("Price (you own this)", price === 0 ? "Free" : robux(price), price === resalePrice(d) ? "Lowest resale" : null);
 }
 
 /** "Price (you own this)" already says the lowest resale: then the other facts don't say that number again. */
@@ -126,7 +123,7 @@ function friends({ ctx, ask, item, d, signal }: Need, me: number): HTMLElement {
   const kept = cachedFriends(me, item);
   if (kept) { box.append(...(answer(kept) as (Node | null)[]).filter((x) => x !== null)); return box; }
   const say = h("div", { class: "small", role: "status" });
-  const b = button({ label: "Check which friends own this", size: "s", onPress: async () => {
+  const b = button({ label: "Check friends", size: "s", onPress: async () => {
     b.set({ busy: true }); say.textContent = "";
     try { const f = await friendsOwn(ask, me, item, stop, nameOf); void swap(box, answer(f)); }
     catch (e) { if (signal.aborted) return; report("items", e); b.set({ busy: false, label: "Try again" }); say.textContent = "Roblox did not answer."; }
@@ -140,7 +137,9 @@ function owned({ ask, item, d, signal }: Need): HTMLElement {
   const say = h("div", { class: "small", role: "status" }), box = h("div", { class: "fact" });
   const b = button({ label: "When did I get it?", size: "s", onPress: async () => {
     b.set({ busy: true }); say.textContent = "";
-    try { const text = await ownedSince(ask, item, d); if (!signal.aborted) void swap(box, [h("div", { class: "small" }, "You own this"), mask(h("div", { role: "status" }, text), "roxtra")]); }
+    try { const text = await ownedSince(ask, item, d); if (signal.aborted) return;
+      const m = /^(Owned since .+?) \((.+?)\)\. (.*)$/.exec(text), f = m && fact("You own this", m[1], `${m[2]}. ${m[3]}`);
+      void swap(box, f ? [f.firstElementChild, ...[...f.children].slice(1).map((x) => mask(x as HTMLElement, "roxtra"))] : [h("div", { class: "small" }, "You own this"), mask(h("div", { role: "status" }, text), "roxtra")]); }
     catch (e) { if (signal.aborted) return; report("items", e); b.set({ busy: false, label: "Try again" }); say.textContent = [401, 403].includes(statusOf(e)) ? "Roblox would not share your inventory here." : "Could not look this up right now."; }
   } });
   box.append(h("div", { class: "small" }, "You own this"), h("div", { class: "v" }, b.el), say);

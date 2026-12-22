@@ -14,7 +14,7 @@ const body = (p: Preview, note?: string | HTMLElement, first?: string) => h("div
 /** Call it from a kit control: those answer only to a real press. The yes is a second one, in confirm(). */
 export async function askAndWear(life: Life, o: Ask): Promise<Answer> {
   const me = viewer();
-  if (!me) return { state: "refused", text: "Sign in to Roblox first.", look: null };
+  if (!me) return { state: "refused", text: "Log in to Roblox first.", look: null };
   let p = await preview(life, o.edit), again = "";
   for (let i = 0; i < MAX_ASKS; i++) {
     if ("error" in p) return { state: "refused", text: p.error, look: null };
@@ -29,7 +29,7 @@ export async function askAndWear(life: Life, o: Ask): Promise<Answer> {
 /** A change that is plain from the button itself (one item on or off, one step up): no question. */
 export async function wearNow(life: Life, edit: Edit, label?: string): Promise<Answer> {
   const me = viewer();
-  if (!me) return { state: "refused", text: "Sign in to Roblox first.", look: null };
+  if (!me) return { state: "refused", text: "Log in to Roblox first.", look: null };
   return finish(life, me, await change(life, me, edit, label ? { label } : {}).catch(failedTurn));
 }
 /** The lock was busy: nothing was sent. */

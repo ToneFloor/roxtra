@@ -1,5 +1,6 @@
 // Two facts about the signed-in account, read from Roblox's answers. Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's
 // permission; not covered by ROXTRA's GPL grant. src/main-1.js:108765-108873 (voice), 97667-97696 (age bracket).
+import { date, dateTime } from "../../../core/format";
 
 /** `bannedUntil` comes as seconds, milliseconds, a date text or { Seconds }. null: no known end. */
 export function bannedUntilMs(v: unknown): number | null {
@@ -17,13 +18,12 @@ export function voiceBan(raw: unknown, now: number): VoiceBan | null {
   const endsAt = bannedUntilMs(r.bannedUntil);
   return endsAt !== null && endsAt <= now ? null : { endsAt };
 }
-export function voiceBanText({ endsAt }: VoiceBan, now: number, locale?: string): string {
+export function voiceBanText({ endsAt }: VoiceBan, locale?: string): string {
   if (endsAt === null) return "Voice banned";
-  const end = new Date(endsAt), thisYear = end.getFullYear() === new Date(now).getFullYear();
-  return `Voice banned until ${end.toLocaleDateString(locale, { month: "short", day: "numeric", ...(thisYear ? {} : { year: "numeric" }) })}`;
+  return `Voice banned until ${date(endsAt, undefined, locale)}`;
 }
 export const voiceBanTitle = ({ endsAt }: VoiceBan, locale?: string): string => endsAt === null ? "Voice chat is suspended. Roblox has not said when it ends."
-  : `Voice chat is suspended. Ends ${new Date(endsAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" })}.`;
+  : `Voice chat is suspended. Ends ${dateTime(endsAt, undefined, locale)}.`;
 
 /** 0 is "13+", 1 is "<13". Anything else: say nothing. */
 export function ageLabel(raw: unknown): string | null {

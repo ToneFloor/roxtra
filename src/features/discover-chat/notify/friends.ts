@@ -43,12 +43,6 @@ export function recordLastSeen(prev: unknown, answer: unknown, watch: readonly n
   }
   return Object.fromEntries(Object.entries(next).sort((a, b) => b[1] - a[1]).slice(0, MAX_LAST_SEEN));
 }
-/** "Seen 3 h ago". Empty when it is not known. */
-export function lastSeenText(at: number | undefined, now: number): string {
-  if (!at || !Number.isFinite(at) || at > now + 60_000) return "";
-  const m = Math.floor((now - at) / 60_000), h = Math.floor(m / 60), d = Math.floor(h / 24);
-  return m < 3 ? "Seen just now" : m < 60 ? `Seen ${m} min ago` : h < 48 ? `Seen ${h} h ago` : d < 60 ? `Seen ${d} days ago` : `Seen ${new Date(at).toLocaleDateString()}`;
-}
 
 export type LogRow = { t: number; id: number; n: string; u: string; k: "online" | "game"; g: string; rp: number };
 export type NameInfo = { n: string; u: string };

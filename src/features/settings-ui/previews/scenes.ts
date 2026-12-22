@@ -1,6 +1,7 @@
 // One small picture per kind of setting. Each reads the settings it is about, so it changes as you change them.
 import type { Part } from "../../look/public";
 import type { Values } from "../model";
+import { date as day } from "../../../core/format";
 import { agoText } from "../../games/public";
 import { short } from "./data";
 import { blank, foot, h, icon, line, note, OTHERS, pair, plate, robux, svg, type Cast, type Thing } from "./draw";
@@ -50,16 +51,16 @@ const privateServer: Scene = (s, _id, c) => {
 };
 const gameStats: Scene = (s, id, c) => {
   const stat = (name: string, n: string) => h("div", null, note(name), h("b", null, n)), over = !!s["games.overview"], g = c.game();
-  return plate(h("b", null, g.name), line(stat(over ? "Playing now" : "Active", g.playing.toLocaleString("en-US")), stat("Visits", `${short(g.visits)}+`), stat("Favorites", `${short(g.favorites)}+`)),
-    id === "games.statTips" && pair("Visits on hover", g.visits.toLocaleString("en-US")), over && pair(g.liked === null ? "No ratings yet" : `${g.liked}% liked`, `${g.maxPlayers} players per server`),
-    !!s["games.updatedAgo"] && note(Number.isFinite(g.updated) ? `Updated ${agoText(g.updated, Date.now(), "en-US")}` : "Update time unknown"), !!s["playtime.chip"] && h("span", { class: "s-chip" }, "Played 2.5 h this week"));
+  return plate(h("b", null, g.name), line(stat("Active", g.playing.toLocaleString("en-US")), stat("Visits", `${short(g.visits)}+`), stat("Favorites", `${short(g.favorites)}+`)),
+    id === "games.statTips" && pair("Visits on hover", g.visits.toLocaleString("en-US")),
+    !!s["games.updatedAgo"] && note(Number.isFinite(g.updated) ? `Updated ${agoText(g.updated, Date.now(), "en-US")}` : "Update time unknown"), (over || !!s["playtime.chip"]) && line(over && h("b", null, "Details"), !!s["playtime.chip"] && h("span", { class: "s-chip" }, "Played 2.5 h this week")));
 };
 const badges: Scene = (s, _id, c) => {
   const list = [...c.badges() ?? [{ name: "Summit", icon: null, rarity: 2.1, owned: null }, { name: "First steps", icon: null, rarity: 78.2, owned: "2026-12-05T12:00:00Z" }]].sort((a, b) => a.rarity - b.rarity);
   const mine = list.filter((b) => b.owned), date = !!s["games.badgeDate"], own = !!s["games.badgeOwnership"], first = mine[0]?.owned;
   return plate(pair("Badges", date || own ? `You have ${mine.length} of ${list.length}` : ""), !!s["games.badgeSort"] && line("Sort by", h("b", null, "Rarity", icon("down", 14))),
     ...list.map((b) => { const r = line(b.icon ? c.pic(b.icon, b.name) : icon("star", 22), b.name, note(b.rarity < 0.1 ? "<0.1%" : `${b.rarity.toFixed(1)}%`)); r.classList.toggle("dim", !b.owned && own); return r; }),
-    date && !!first && note(`Earned on ${new Date(first).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`));
+    date && !!first && note(`Earned on ${day(first)}`));
 };
 const gameTile: Scene = (s, id, c) => {
   const act = (key: string, name: Parameters<typeof icon>[0]) => !!s[key] && h("span", { class: key === id ? "on" : "" }, icon(name, 17)), friends = !!s["discover.tileFriends"], g = c.game();
@@ -113,7 +114,7 @@ const balance: Scene = (s) => {
   const text = p === "full" ? "1,234,567" : /^[123]$/.test(p) ? new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: Number(p), roundingMode: "trunc" } as Intl.NumberFormatOptions).format(1_234_567) : "1M+";
   return plate(pair("Robux", text), !!s["ui.robuxExact"] && pair("On hover", "1,234,567 Robux"));
 };
-const friends: Scene = (s) => plate(h("b", null, "Friends"), h("div", { class: "s-friends" }, OTHERS.map((p, i) => h("div", null, blank(p.display), h("b", null, p.display), s["home.usernames"] ? note(`@${p.name}`) : null, s["home.status"] ? note(["In Studio", "Online", "1 h ago"][i]!) : null))));
+const friends: Scene = (s) => plate(h("b", null, "Friends"), h("div", { class: "s-friends" }, OTHERS.map((p, i) => h("div", null, blank(p.display), h("b", null, p.display), s["home.usernames"] ? note(`@${p.name}`) : null, s["home.status"] ? note(["In Studio", "Online", "1h ago"][i]!) : null))));
 
 /** What a setting shows, by the start of its id. The longest match wins. */
 const BY: readonly (readonly [RegExp, Scene, Part?])[] = [

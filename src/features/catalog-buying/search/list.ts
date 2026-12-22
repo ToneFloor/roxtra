@@ -5,8 +5,8 @@ import type { GroupId, Result } from "./results";
 export type Group = { id: GroupId; label: string; items: Result[] };
 /** Label and most rows. The order decides between equally good groups. */
 const GROUPS: Record<GroupId, readonly [string, number]> = {
-  id: ["Open by ID", 5], users: ["Users", 6], games: ["Experiences", 6], items: ["Marketplace", 6], groups: ["Communities", 4], pages: ["Pages", 5], bookmarks: ["Bookmarked experiences", 3],
-  viewed: ["Recently viewed", 3], history: ["Recent searches", 8], mygames: ["My experiences", 6], docs: ["Creator Docs", 6], devforum: ["DevForum", 6],
+  id: ["Open by ID", 5], users: ["Users", 6], games: ["Games", 6], items: ["Marketplace", 6], groups: ["Communities", 4], pages: ["Pages", 5], bookmarks: ["Bookmarked games", 3],
+  viewed: ["Recently viewed", 3], history: ["Recent searches", 8], mygames: ["My games", 6], docs: ["Creator Docs", 6], devforum: ["DevForum", 6],
 };
 const ORDER = Object.keys(GROUPS) as GroupId[], LOCAL: ReadonlySet<GroupId> = new Set<GroupId>(["pages", "bookmarks", "viewed", "history"]);
 /** A small lead for what plain words usually mean, so equal matches don't put users first. */
@@ -59,7 +59,7 @@ export type Action = { id: ActionId; label: string; key?: string };
 export function actionsFor(r: Result): Action[] {
   if (r.fill) return [{ id: "open", label: "Search" }];
   if (r.run) return [{ id: "open", label: r.run === "clearHistory" ? "Run" : "Open" }];
-  return [{ id: "open", label: "Open", key: "Enter" }, { id: "newtab", label: "New tab", key: "Ctrl+Enter" }, ...(r.id && r.group !== "id" ? [{ id: "copyId", label: "Copy id", key: "Alt+C" } as const] : []),
+  return [{ id: "open", label: "Open", key: "Enter" }, { id: "newtab", label: "New tab", key: "Ctrl+Enter" }, ...(r.id && r.group !== "id" ? [{ id: "copyId", label: "Copy ID", key: "Alt+C" } as const] : []),
     ...(r.href ? [{ id: "copyLink", label: "Copy link", key: "Alt+L" } as const] : []), ...(r.manage ? [{ id: "manage", label: "Creator Hub" } as const] : []),
     ...(r.kind === "user" && r.id ? [{ id: "inventory", label: "Inventory", key: "Alt+I" }, { id: "trade", label: "Trade", key: "Alt+T" }] as const : [])];
 }

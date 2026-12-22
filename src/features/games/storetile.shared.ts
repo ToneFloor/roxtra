@@ -9,7 +9,7 @@ import { plusFor } from "./logic/plus";
 import { page } from "./logic/read";
 import { pic } from "./pic";
 import { robux } from "./storebox.shared";
-import { date } from "./words";
+import { date } from "../../core/format";
 
 /** The height of a card. Its CSS: PIC and TILE. */
 export const ROW = 92;

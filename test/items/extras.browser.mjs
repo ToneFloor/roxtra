@@ -34,13 +34,13 @@ await run("extras", {}, async (b, check, part) => {
   check("what it cost, and until when", /^Last on sale .*2025.* for R\$ 75$/.test(await was.innerText()), await was.innerText());
   const facts = await rowsOf(page);
   check("one row each, in order, Attributes before Created", facts.map((r) => r.split(":")[0]).join() === "Attributes,Created,Updated,Sales,Description", facts);
-  check("what the file says", facts[0] === "Attributes: Can't be sold in experiences, Particles, Sound", facts[0]);
+  check("what the file says", facts[0] === "Attributes: Can't be sold in games, Particles, Sound", facts[0]);
   await card.getByRole("button", { name: "Download" }).waitFor();
   await Promise.all([page.waitForEvent("download"), card.getByRole("button", { name: "Download" }).click()]);
   check("Download uses the file that is already here", got.length === 1 && times(/assetdelivery/) === 1, got);
   check("the details are asked once for all parts", times(/items\/5\/details/) === 1, times(/items\/5\/details/));
 
-  await card.getByRole("button", { name: "Check which friends own this" }).click();
+  await card.getByRole("button", { name: "Check friends" }).click();
   const when = card.getByRole("button", { name: "When did they get it?" }); await when.waitFor();
   check("no inventory is read before the press", times(/\/v2\/users/) === 0);
   await when.click(); await card.getByRole("button", { name: "Go on" }).waitFor();

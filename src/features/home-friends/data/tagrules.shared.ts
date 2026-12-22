@@ -2,6 +2,7 @@
 // Staff and Video Star by group membership follow RoValra:
 // Adapted from RoValra (GPL-3.0) content/features/profile/header/RoValraBadges.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Adapted from RoValra (GPL-3.0) content/core/xhr/intercept.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
+import { ago } from "../../../core/format";
 import { categoriesOf, type CategoryState } from "./cats";
 import { id, isObj, list, text } from "./read";
 
@@ -30,13 +31,13 @@ export function accountAgeDays(created: number | undefined, now: number): number
 const s = (n: number) => (n === 1 ? "" : "s");
 
 export function computeTags(f: Facts, o: { now: number; on?: Partial<Record<TagKind, boolean>>; cats?: CategoryState }): Tag[] {
-  const age = accountAgeDays(f.created, o.now), days = Math.floor(age ?? 0);
+  const age = accountAgeDays(f.created, o.now);
   const why: Record<Exclude<TagKind, "custom">, string | false> = {
-    staff: typeof f.staffRole === "string" && `Member of the Official Group of Roblox (role: ${f.staffRole}). Public group membership; it is not proof of current employment.`,
-    star: typeof f.starRole === "string" && `Member of the Roblox Video Stars group (role: ${f.starRole}), Roblox's program for video creators.`,
+    staff: typeof f.staffRole === "string" && `Member of the Official Group of Roblox (role: ${f.staffRole}). Community membership is public; it is not proof of current employment.`,
+    star: typeof f.starRole === "string" && `Member of the Roblox Video Stars community (role: ${f.starRole}), Roblox's program for video creators.`,
     verified: f.verified === true && "Has the verified badge Roblox gives to notable accounts.",
     banned: f.banned === true && "Roblox has banned this account.",
-    new: age !== null && age < 30 && `Account created ${days ? `${days} day${s(days)} ago` : "today"}.`,
+    new: age !== null && age < 30 && `Account created ${ago(f.created, o.now)}.`,
     veteran: age !== null && age >= 3652.5 && `Account is ${Math.floor(age / 365.25)} years old.`,
     mutual: !!f.mutual && f.mutual > 0 && `You share ${f.mutual} friend${s(f.mutual)}.`,
   };

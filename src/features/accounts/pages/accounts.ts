@@ -12,6 +12,7 @@ import { ownPage } from "../../../ui/own-page";
 import { toast } from "../../../ui/toast.shared";
 import { confirm, openDialog } from "../../../ui/window.shared";
 import { maskOwnPage } from "../../look/public";
+import { pageHead } from "../../settings-ui/public";
 import { ask, LEAVE, type PublicAccount, type Question, type Refusal, type State, type Who } from "../link";
 import { moderationLink } from "../moderationLink";
 import CSS from "./accounts.view.css";
@@ -105,12 +106,12 @@ function recoveryView(q: Question): HTMLElement {
   const answer = (action: "restore" | "discard") => async (b: Button) => {
     const back = action === "restore";
     if (!await confirm({ title: back ? "Restore the previous login?" : "Discard the login backup?", danger: true, confirm: back ? "Restore previous login" : "Discard backup",
-      body: back ? "This replaces the login in every Roblox tab. If the current login is not saved, you may lose access to it. The previous login may have expired." : "This deletes the backup for good and leaves the browser as it is. You may need to sign in again to use the previous account." })) return;
+      body: back ? "This replaces the login in every Roblox tab. If the current login is not saved, you may lose access to it. The previous login may have expired." : "This deletes the backup for good and leaves the browser as it is. You may need to log in again to use the previous account." })) return;
     await act(b, async () => { await ask("resolveRecovery", { ticket: q.ticket, action }); return back ? "Previous login restored. Reload your Roblox tabs." : "Backup discarded. Your browser login is unchanged."; }, { check: true });
   };
   const restore = answer("restore"), discard = answer("discard");
   return gate({ id: "ax-recovery", icon: iWarn, title: "An account check was interrupted", text: [q.canRestore
-    ? `${q.signedIn ? "The browser login changed." : "This browser is signed out."} ROXTRA kept the previous login. You can decide later: just close this page.`
+    ? `${q.signedIn ? "The browser login changed." : "This browser is logged out."} ROXTRA kept the previous login. You can decide later: just close this page.`
     : "No previous login can be restored. A temporary login may still be active. Discarding the backup leaves the browser as it is."],
   body: [q.canRestore ? press("Restore previous login", "ax-restore", (b) => void restore(b), { kind: "primary" }).el : null, press("Discard backup", "ax-discard", (b) => void discard(b)).el].filter((x) => x !== null),
   more: press("Lock now", "ax-locknow", (b) => void lockNow(b), { kind: "quiet", size: "s" }).el });
@@ -136,7 +137,7 @@ function askSave(cur: Who | null): Promise<"save" | "force" | null> {
     let answer: "save" | "force" | null = null;
     const pick = (a: typeof answer) => () => { answer = a; d.close(); };
     const d = openDialog({ title: "Save your current account first?", size: "s", closed: true, onClose: () => resolve(answer),
-      body: cur ? h("p", null, "You are signed in as ", own(h("span", null, who(cur))), ", and that account is not saved here. If you switch now, you may need its password to get back.") : "ROXTRA could not tell which account is signed in. If you switch now, you may need its password to get back.",
+      body: cur ? h("p", null, "You are logged in as ", own(h("span", null, who(cur))), ", and that account is not saved here. If you switch now, you may need its password to get back.") : "ROXTRA could not tell which account is logged in. If you switch now, you may need its password to get back.",
       actions: [button({ label: "Switch without saving", onPress: pick("force") }).el, ...(cur ? [button({ label: "Save it, then switch", kind: "primary", onPress: pick("save") }).el] : [])] });
   });
 }
@@ -167,13 +168,13 @@ function line(first: PublicAccount): Line {
   label.input.classList.add("ax-label");
   label.input.addEventListener("change", (e) => { if (e.isTrusted) save({ label: label.input.value }); });
   let wait = 0;
-  const color = colorField({ label: "Colour", value: first.color, onChange: (hex) => { clearTimeout(wait); wait = window.setTimeout(() => save({ color: hex }), 300); } });
+  const color = colorField({ label: "Color", value: first.color, onChange: (hex) => { clearTimeout(wait); wait = window.setTimeout(() => save({ color: hex }), 300); } });
   const remove = button({ label: "Remove", icon: iTrash, kind: "danger", onPress: async () => {
     if (!await confirm({ title: `Remove ${named(l.a)}?`, danger: true, confirm: "Remove it", body: "This erases the saved login of this account from this computer. It does not sign you out of Roblox and does not change the account. You can save it again later." })) return;
     void act(remove, async () => { await ask("remove", { id: l.a.id }); return `Removed ${named(l.a)}.`; });
   } });
   remove.el.classList.add("ax-remove");
-  const fold = h("div", { class: "fold", hidden: true }, h("div", { class: "edit" }, label.el, h("div", null, h("div", { class: "cap" }, "Colour"), color.el), remove.el));
+  const fold = h("div", { class: "fold", hidden: true }, h("div", { class: "edit" }, label.el, h("div", null, h("div", { class: "cap" }, "Color"), color.el), remove.el));
   const toggle = (open: boolean) => { edit.set({ pressed: open }); void collapse(fold, open); if (open) label.input.focus({ preventScroll: true }); };
   const el = h("li", { class: "ax-row", "data-id": first.id, "data-user": first.userId }, h("div", { class: "top" }, grip, face, name, marks, go.el, edit.el), fold);
   let drawn = "", pic = "";
@@ -185,7 +186,7 @@ function line(first: PublicAccount): Line {
     if (pic !== a.avatar + a.displayName) { pic = a.avatar + a.displayName; face.replaceChildren(own(avatar({ name: a.displayName || a.name, src: a.avatar || null, size: 44 }))); }
     face.style.setProperty("--c", a.color);
     name.replaceChildren(own(h("b", null, a.label || a.displayName || a.name)), own(h("span", { class: "muted" }, a.label ? who(a) : "@" + a.name)));
-    marks.replaceChildren(...(now ? [badge("Signed in now", { tone: "good", icon: iCheck })] : []), ...(a.unverified ? [badge("Not checked yet", { tone: "warn" })] : []));
+    marks.replaceChildren(...(now ? [badge("Logged in now", { tone: "good", icon: iCheck })] : []), ...(a.unverified ? [badge("Not checked yet", { tone: "warn" })] : []));
     grip.setAttribute("aria-label", `Move ${who(a)}`); grip.title = "Drag to move. On the keyboard: Space, then the arrows";
     go.el.setAttribute("aria-label", `Switch to ${who(a)}`); go.el.hidden = now;
     edit.set({ label: `Edit ${named(a)}` });
@@ -212,14 +213,14 @@ function mainView(): Main {
   } });
 
   const el = h("div", { class: "main" }, now, h("section", null, h("div", { class: "head" }, h("h2", null, "Saved accounts"), count, h("span", { class: "gap" }), press("Lock now", "ax-locknow", (b) => void lockNow(b), { size: "s", icon: iLock }).el),
-    ul, none, odd, h("p", { class: "muted small tip" }, "Switching reloads your Roblox tabs. Don't sign out on Roblox: that ends the saved login too. Use Add an account in the window on Roblox instead.")),
+    ul, none, odd, h("p", { class: "muted small tip" }, "Switching reloads your Roblox tabs. Don't log out on Roblox: that ends the saved login too. Use Add an account in the window on Roblox instead.")),
   h("section", { class: "more" }, addPart(), passPart(), backupPart()));
   let shown = "";
   function update(): void {
     const s = st!, cur = s.current ?? (checking ? s.accounts.find((a) => a.userId === s.likely) : undefined) ?? null, saved = cur && s.accounts.find((a) => a.userId === cur.userId);
-    const text = checking && !cur && s.signedIn ? null : cur ? [own(h("b", null, cur.displayName || cur.name)), h("span", { class: "muted" }, "Signed in now as ", own(h("span", null, "@" + cur.name)), !saved ? ". Save it before you switch, so you can come back." : saved.unverified ? ". The saved login was never checked. Update replaces it with the one in use." : "")]
-      : s.signedIn ? [h("b", null, "Not sure who is signed in"), h("span", { class: "muted" }, "Roblox did not say, or the login has expired. You can still switch to a saved account.")]
-        : [h("b", null, "Nobody is signed in"), h("span", { class: "muted" }, "Switch to a saved account, or sign in on roblox.com and come back to save it.")];
+    const text = checking && !cur && s.signedIn ? null : cur ? [own(h("b", null, cur.displayName || cur.name)), h("span", { class: "muted" }, "Logged in now as ", own(h("span", null, "@" + cur.name)), !saved ? ". Save it before you switch, so you can come back." : saved.unverified ? ". The saved login was never checked. Update replaces it with the one in use." : "")]
+      : s.signedIn ? [h("b", null, "Not sure who is logged in"), h("span", { class: "muted" }, "Roblox did not say, or the login has expired. You can still switch to a saved account.")]
+        : [h("b", null, "Nobody is logged in"), h("span", { class: "muted" }, "Switch to a saved account, or log in on roblox.com and come back to save it.")];
     const key = JSON.stringify([cur, saved?.avatar, saved?.unverified, s.signedIn, checking && !cur]);
     if (key !== shown) {
       shown = key;
@@ -236,7 +237,7 @@ function mainView(): Main {
       s.accounts.forEach((a, i) => { const l = lines.get(a.id) ?? line(a); lines.set(a.id, l); l.set(a, a.userId === cur?.userId); if (ul.children[i] !== l.el) ul.insertBefore(l.el, ul.children[i] ?? null); });
     };
     if (ul.isConnected) void reorder(ul, change); else change();
-    none.replaceChildren(...(s.accounts.length ? [] : [emptyState({ icon: iPeople, title: "No saved accounts yet", text: "Sign in to Roblox as one of your accounts, then press Save above." })]));
+    none.replaceChildren(...(s.accounts.length ? [] : [emptyState({ icon: iPeople, title: "No saved accounts yet", text: "Log in to Roblox as one of your accounts, then press Save above." })]));
     odd.replaceChildren(...(s.unreadable ? [h("p", { class: "line" }, icon(iWarn), h("span", null, `${s.unreadable} more ${s.unreadable === 1 ? "entry" : "entries"} can't be read. ROXTRA keeps ${s.unreadable === 1 ? "it" : "them"} untouched.`), press("Delete", "ax-drop", (b) => void drop(b), { kind: "quiet", size: "s" }).el)] : []));
   }
   return { el, update };
@@ -270,7 +271,7 @@ const addPart = () => part("ax-add", "Add by cookie", () => {
     found.hidden = true; void collapse(found, true);
   });
   found.hidden = true;
-  return [h("p", null, "Signing in to Roblox and pressing Save is safer. Use this only when you can't."),
+  return [h("p", null, "Logging in to Roblox and pressing Save is safer. Use this only when you can't."),
     warn("This cookie is a login. Whoever has it is that account, without a password or a 2-step check. Only paste one of your own accounts, never one somebody sent you."), field.el, h("div", { class: "row" }, go.el), found];
 });
 const passPart = () => part("ax-pass", "Change the passphrase", () => {
@@ -283,7 +284,7 @@ const passPart = () => part("ax-pass", "Change the passphrase", () => {
   const old = secret("Current passphrase", "ax-old", () => next.input.focus()), next = secret("New passphrase", "ax-new1", () => twice.input.focus()), twice = secret("Repeat the new one", "ax-new2", go), ok = press("Change passphrase", "ax-change", go);
   return [h("p", { class: "muted" }, "Your logins are encrypted with it (AES-256-GCM, key from PBKDF2). ROXTRA stores it nowhere."), old.el, next.el, twice.el, h("div", { class: "row" }, ok.el)];
 });
-const FILE = "The file holds logins in plain text, even with a passphrase set. Anyone who gets it can sign in as these accounts. Never upload, send or share it, and delete it when you are done.";
+const FILE = "The file holds logins in plain text, even with a passphrase set. Anyone who gets it can log in as these accounts. Never upload, send or share it, and delete it when you are done.";
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 const backupPart = () => part("ax-backup", "Backup and erase", () => {
   const file = h("input", { type: "file", accept: "application/json,.json", hidden: true, id: "ax-file" });
@@ -325,7 +326,7 @@ function draw(): void {
   if (name !== "wait") next.querySelector<HTMLElement>(".gate input")?.focus({ preventScroll: true });
 }
 
-box.append(h("div", { class: "page" }, h("header", null, h("div", null, h("h1", null, "Accounts"), h("p", { class: "muted" }, "Your own Roblox accounts, saved on this computer only.")), button({ label: "All settings", kind: "quiet", href: "options.html#accounts" }).el),
+box.append(h("div", { class: "page" }, pageHead("Accounts", "Your own Roblox accounts, saved on this computer only.", button({ label: "All settings", kind: "quiet", href: "options.html#accounts" }).el),
   alert, view, h("p", { class: "muted small", id: "ax-safety", role: "note" }, "A saved login works like a password. Anyone who can use this browser while your accounts are unlocked can use them. Only save accounts that are yours, and never share an export.")));
 alert.hidden = true;
 draw();

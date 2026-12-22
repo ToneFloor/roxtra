@@ -14,7 +14,7 @@ const page = { sorts: [
 const sorts = R.parseSorts(page);
 assert.deepEqual(sorts.map((s) => s.id), ["top-trending", "up"]);
 assert.deepEqual(sorts[0].games.map((x) => x.universeId), [1, 2, 5], "sponsored, duplicate and id-less rows dropped");
-assert.equal(sorts[0].games[2].name, "Experience 5", "blank name gets a stand-in");
+assert.equal(sorts[0].games[2].name, "Game 5", "blank name gets a stand-in");
 assert.equal(sorts[1].name, "up", "blank display name falls back to the id");
 assert.deepEqual(R.parseSorts(null), []); assert.deepEqual(R.parseSorts({ sorts: "x" }), []);
 assert.deepEqual(R.mergeSorts(sorts, [{ id: "up", name: "dup", games: [] }, { id: "new", name: "N", games: [g(9)] }]).map((s) => s.id), ["top-trending", "up", "new"]);

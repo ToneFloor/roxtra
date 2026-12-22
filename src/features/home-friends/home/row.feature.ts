@@ -30,7 +30,7 @@ const CSS = `
 .rx-home-meta>div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rx-home-meta>.rx-hm-status{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;color:var(--rx-text)}
 .rx-hm-status::before{content:"";display:inline-block;width:7px;height:7px;margin-right:4px;border-radius:50%;vertical-align:1px;background:var(--rx-dot,var(--rx-text-muted))}
-.rx-s-ingame{--rx-dot:var(--rx-pos)}.rx-s-online{--rx-dot:var(--rx-emph)}.rx-s-studio{--rx-dot:var(--rx-warn)}
+.rx-s-ingame{--rx-dot:var(--rx-pos)}.rx-s-online{--rx-dot:var(--rx-text-strong)}.rx-s-studio{--rx-dot:var(--rx-warn)}
 .rx-home-meta>.rx-s-offline,.rx-home-meta>.rx-s-unknown{color:var(--rx-text-muted)}.rx-s-offline::before,.rx-s-unknown::before{display:none}
 .rx-hm-glink{cursor:pointer;border-radius:var(--rx-r1)}.rx-hm-glink:hover{text-decoration:underline;text-underline-offset:2px;color:var(--rx-text-strong)}
 .rx-hm-glink:focus-visible{outline:2px solid var(--rx-focus);outline-offset:1px}

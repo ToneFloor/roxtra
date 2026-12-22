@@ -73,7 +73,7 @@ Parents in the options page: native → rolimons → insights; valueBasis → ro
 
 32. Panel with 1-page loading, search, sort, category, Limited only. `inventory.panel` = true.
 33. CSV of the matching rows. Same setting.
-34. Hide items on this device (archive), per account, with Clear archive. `inventory.archive` = true.
+34. Hide items on this device (archive), per account, with "Show all again". `inventory.archive` = true.
 35. Limiteds values: totals, best items, chips, Value sort, Count all. `inventory.values` = true.
 36. Panel in place of the page. `inventory.redesign` = **false**.
 37. Remove one favourite, after a confirm. `inventory.unfavorite` = **false**. Account action.
@@ -543,7 +543,7 @@ The lead's three requests are in: the bonus-banner switch, the price chart and v
 - Balance and amount tips are one feature (`page/top`). Limiteds is `page/end`; Game completion is `page/completion`, a button beside Roblox's Badges heading, and its window loads on the press. This keeps each page inside its budget.
 - The Plus line needs the item's details. Without them it shows no line.
 - A partial game scan is shown, but never saved as complete.
-- Clear archive clears every account on this device, after a confirm.
+- "Show all again" clears the hidden items of every account on this device, after a confirm.
 - Best items sit in a sideways shelf: 24 on the profile, 12 in the panel.
 
 - Spending, Trade insights and Browse inventory wait 1.2 s for Roblox's title. Without one the button floats at the bottom right (`dock`), as in 0.8.0. A title that comes later still gets it.
@@ -566,7 +566,7 @@ No check was dropped. Each script is cut into parts: one that stops is a FAIL an
 - `itemvalue`: item details are one shared request. The chart has three dates and its readout gives price and sales. Bad items cannot be ticked.
 - `limiteds`: one sideways row with none hidden, instead of two rows. "2 copies" instead of "x2". No box at all while nothing is loaded.
 - `completion`: a game opens in its own window, not in the row. An unknown total says so. Stop keeps the last full result.
-- `inventory`: totals and exact amounts by tip. Clear archive and unfavorite ask in the kit's confirm. Only cards near the screen are drawn, so the script walks the list. Private is a disabled category menu.
+- `inventory`: totals and exact amounts by tip. "Show all again" and unfavorite ask in the kit's confirm. Only cards near the screen are drawn, so the script walks the list. Private is a disabled category menu.
 - `transactions`: one total and a line of facts instead of tiles. A server whose renewal is unknown says "Paid until".
 - `pending`: a tab instead of a section. Extra: a finished estimate survives closing the window.
 - `revenueload`: dollars are left out until the rate is known (was "-"). The earlier period is an exact amount.

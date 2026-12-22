@@ -1,4 +1,4 @@
-// create.roblox.com: animated images, the off-sale card, a place's versions, Favourite, and the Download button they share a spot with.
+// create.roblox.com: animated images, the off-sale card, a place's versions, Favorite, and the Download button they share a spot with.
 //   node build.mjs --test && RX_OUT=dist-test node test/items/create.browser.mjs
 // Markup and test ids: the public store pages, read signed out on 2026-12-21. The version table is a guess (RoValra's selectors).
 // Breaks if: Download lands loose beside the card, a favourite is sent without the question or shown as saved when it was not, a version is fetched
@@ -43,17 +43,17 @@ await run("create.roblox.com", { "item.storeFavorite": true }, async (b, check, 
     const size = await p.locator("[data-rx=anim-preview]").boundingBox(); check("it has the size of the picture it stands in for", size.width === 360 && size.height === 360 && !await p.locator("img.pic").isVisible(), size);
     check("the sheet is fetched once per visit", got.filter((x) => x === "7").length <= 2, got);
 
-    const row = p.locator("#rx-create-download"), star = p.getByRole("button", { name: /^Favourite/ }); await star.waitFor(); await row.getByRole("button", { name: /Download/ }).first().waitFor();
+    const row = p.locator("#rx-create-download"), star = p.getByRole("button", { name: /^Favorite/ }); await star.waitFor(); await row.getByRole("button", { name: /Download/ }).first().waitFor();
     const a = await star.boundingBox(), d = await row.getByRole("button", { name: /Download/ }).first().boundingBox(), get = await p.getByRole("button", { name: "Get Image" }).boundingBox();
-    check("one row under Get: Download, then Favourite", Math.abs(a.y + a.height / 2 - d.y - d.height / 2) <= 1 && a.x > d.x && d.y >= get.y + get.height, { a, d, get }); await shot(p, "store");
+    check("one row under Get: Download, then Favorite", Math.abs(a.y + a.height / 2 - d.y - d.height / 2) <= 1 && a.x > d.x && d.y >= get.y + get.height, { a, d, get }); await shot(p, "store");
     await star.evaluate((e) => e.click()); await p.waitForTimeout(300); check("a script's click asks nothing", await p.getByRole("alertdialog").count() === 0);
     await star.click(); await p.getByRole("alertdialog").waitFor(); check("a press asks, and names the asset", /Spinning star \(asset 555\)/.test(await p.getByRole("alertdialog").innerText()) && (await sent()).length === 0); await shot(p, "favourite-ask");
     await p.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click(); await p.waitForTimeout(300); check("Cancel sends nothing", (await sent()).length === 0);
-    const yes = async () => { await p.getByRole("button", { name: /^Favourite/ }).click(); await p.getByRole("alertdialog").getByRole("button", { name: /^(Add|Remove)$/ }).click(); await p.getByRole("alertdialog").waitFor({ state: "detached" }); /* it fades out */ };
-    await mode("no"); await yes(); await p.getByText("Roblox didn't save that. Nothing changed.").waitFor(); check("refused: said so, still not a favourite", /^Favourite · 41/.test((await star.innerText()).trim()));
-    await mode("lost"); await yes(); await p.getByText("still shows the old state").waitFor(); check("a lost answer: Roblox is asked what is true", (await sent()).length === 2 && /^Favourite · 41/.test((await star.innerText()).trim()));
-    await mode("ok"); await yes(); await p.getByRole("button", { name: /^Favourited · 42/ }).waitFor(); check("added, once", (await sent()).filter((x) => x === "POST https://catalog.roblox.com/v1/favorites/users/10/assets/555/favorite").length === 3);
-    await b.set({ "item.assetTools": false }); await until(p, "Favourite stays without Download", async () => await row.count() === 0 && await p.getByRole("button", { name: /^Favourite/ }).isVisible()); check("Download off: Favourite keeps its place", true); await b.set({ "item.assetTools": true });
+    const yes = async () => { await p.getByRole("button", { name: /^Favorite/ }).click(); await p.getByRole("alertdialog").getByRole("button", { name: /^(Add|Remove)$/ }).click(); await p.getByRole("alertdialog").waitFor({ state: "detached" }); /* it fades out */ };
+    await mode("no"); await yes(); await p.getByText("Roblox didn't save that. Nothing changed.").waitFor(); check("refused: said so, still not a favourite", /^Favorite · 41/.test((await star.innerText()).trim()));
+    await mode("lost"); await yes(); await p.getByText("still shows the old state").waitFor(); check("a lost answer: Roblox is asked what is true", (await sent()).length === 2 && /^Favorite · 41/.test((await star.innerText()).trim()));
+    await mode("ok"); await yes(); await p.getByRole("button", { name: /^Favorited · 42/ }).waitFor(); check("added, once", (await sent()).filter((x) => x === "POST https://catalog.roblox.com/v1/favorites/users/10/assets/555/favorite").length === 3);
+    await b.set({ "item.assetTools": false }); await until(p, "Favorite stays without Download", async () => await row.count() === 0 && await p.getByRole("button", { name: /^Favorite/ }).isVisible()); check("Download off: Favorite keeps its place", true); await b.set({ "item.assetTools": true });
     await b.set({ "item.animPreview": false }); await until(p, "Roblox's picture is back", () => p.locator("img.pic").isVisible()); check("preview off, live", true); await b.set({ "item.animPreview": true }); await p.close();
   });
 

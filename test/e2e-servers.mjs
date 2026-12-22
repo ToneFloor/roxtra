@@ -288,7 +288,7 @@ try {
     const made = await b.evaluate(() => window.cardsMade.size);
     check("one list per data update: every card is made once, the friends' answer only changes it", made === 20, `made=${made}`);
     check("server ID prefix even for short IDs", await b.locator("#rx-list .rx-sid").first().textContent() === "ID: a00");
-    check("a friend's server has its players and one Join link too", await b.locator("#rx-friends > li.rx-line").count() === 1 && /^3 of 12 people max/.test(await b.textContent("#rx-friends .rx-count")) && /gameInstanceId=f-offpage$/.test(await b.getAttribute("#rx-friends a.rx-join", "href")));
+    check("a friend's server has its players and one Join link too", await b.locator("#rx-friends > li.rx-line").count() === 1 && /^3 of 12 players/.test(await b.textContent("#rx-friends .rx-count")) && /gameInstanceId=f-offpage$/.test(await b.getAttribute("#rx-friends a.rx-join", "href")));
     await checkServerRow(b, "a05");
   });
 
@@ -356,7 +356,7 @@ try {
   await step("B: recent servers", async () => {
     await unfold(b, /^Recent servers/);
     const rl = await b.$$eval("#rx-recent .rx-line", (ls) => ls.map((l) => ({ id: l.dataset.id, rejoin: l.querySelector("a.rx-go")?.getAttribute("href") ?? null, text: l.textContent })));
-    check("recent: server still in the loaded list gets a Rejoin link with live count", rl.find((l) => l.id === "a09")?.rejoin?.includes("gameInstanceId=a09") && /10 of 35 people max/.test(rl.find((l) => l.id === "a09").text), JSON.stringify(rl));
+    check("recent: server still in the loaded list gets a Rejoin link with live count", rl.find((l) => l.id === "a09")?.rejoin?.includes("gameInstanceId=a09") && /10 of 35 players/.test(rl.find((l) => l.id === "a09").text), JSON.stringify(rl));
     check("recent: server that is not loaded gets NO rejoin link", rl.find((l) => l.id === "gone-server")?.rejoin === null && /not in the loaded servers/i.test(rl.find((l) => l.id === "gone-server").text));
     check("recent: only account 777's two servers (account 888's a07 is not listed)", rl.length === 2 && !rl.some((l) => l.id === "a07"), JSON.stringify(rl.map((l) => l.id)));
     check("recent: shows how long ago", /Joined 5 min ago/.test(rl.find((l) => l.id === "gone-server").text));
@@ -436,7 +436,7 @@ try {
   const fullRow = await b.$eval('#rx-list .rx-row:not([data-rx-leaving])[data-id="d00"]', (r) => { const a = r.querySelector("a.rx-join");
     return { href: a?.getAttribute("href"), text: a?.textContent, label: a?.getAttribute("aria-label"), count: `${r.querySelector(".rx-count .sr")?.textContent} ${r.querySelector(".rx-count .muted")?.textContent}`, gauge: !!r.querySelector("[role=progressbar]"), disabled: r.querySelectorAll("button:disabled").length }; });
   check("a full server keeps its count and gauge and has the same Join link to that server", fullRow.href === `https://www.roblox.com/games/start?placeId=${PLACE}&gameInstanceId=d00`
-    && fullRow.text === "Join" && fullRow.label === "Join server with 35 of 35 players" && fullRow.count === "35 of 35 people max" && fullRow.gauge && !fullRow.disabled, JSON.stringify(fullRow));
+    && fullRow.text === "Join" && fullRow.label === "Join server with 35 of 35 players" && fullRow.count === "35 of 35 players" && fullRow.gauge && !fullRow.disabled, JSON.stringify(fullRow));
   await tick(b, "#rx-hide-full", true);
   check("hide full leaves only the servers with room, fullest first (34, 34, 33)", (await ids()).join() === "o00,o01,o02", (await ids()).join());
   await tick(b, "#rx-hide-full", false);

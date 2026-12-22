@@ -6,10 +6,11 @@ import { doc, ME, OTHER, put, run, shown as whole, stored, until } from "./world
 const GAMES = [["Alpha", 101, 500, 90], ["Bravo", 102, 9000, 70], ["Casino Night", 103, 20, 99], ["Delta", 104, 3000, null], ["Echo", 105, 1200, 80]];
 const card = ([name, u, players, up]) => `<li class="game-card" style="width:150px;height:220px"><div class="game-card-container"><a class="game-card-link" id="${u}" href="https://www.roblox.com/games/${u + 900}/x?placeId=${u + 900}&universeId=${u}"><div style="height:140px;background:#333"></div><div class="game-card-name" title="${name}">${name}</div>
 <div class="game-card-info">${up === null ? "" : `<span class="info-label vote-percentage-label">${up}%</span>`}<span class="info-label playing-counts-label">${players >= 1000 ? `${players / 1000}K` : players}</span></div></a></div></li>`;
-const body = `<div id="content"><div class="games-list-header"><h1>Charts</h1></div><ul style="display:flex;gap:8px;list-style:none;padding:0">${GAMES.map(card).join("")}</ul></div>`;
+// Roblox's filters come later than its title, as on a slow page
+const body = `<div id="content" class="games-page-container"><div class="games-list-header"><h1>Charts</h1></div><div class="filters-container"></div><ul style="display:flex;gap:8px;list-style:none;padding:0">${GAMES.map(card).join("")}</ul></div>`;
 const H = `roxtra.hiddenGames@${ME}`, P = `roxtra.playlists@${ME}`;
 
-await run("charts", {}, async (b, check, step) => {
+await run("charts", { "discover.roulette": false }, async (b, check, step) => {
   await put(b, { [H]: { version: 1, items: { 105: { universeId: 105, name: "Echo", at: 1 } }, keywords: [], creators: [] }, [`roxtra.hiddenGames@${OTHER}`]: { version: 1, items: { 101: { universeId: 101, name: "Alpha", at: 1 } }, keywords: [], creators: [] } });
   const asked = [], page = await b.page("/charts", doc(body), {
     "https://games.roblox.com/v1/games/votes*": (q) => { const ids = new URL(q.url()).searchParams.get("universeIds").split(","); asked.push(ids); return { json: { data: ids.map((id) => ({ id: Number(id), upVotes: 995, downVotes: 5 })) } }; },
@@ -26,9 +27,15 @@ await run("charts", {}, async (b, check, step) => {
   const bar = page.locator("[data-rx-tools]"), alpha = page.locator('li:has([title="Alpha"])'), kept = async () => (await stored(b, H)).items, press = async (at) => { await whole(at); await at.click(); }; // the kit ignores a press on something half visible
   const undos = page.getByRole("button", { name: "Undo" }), undo = async () => { await until("one Undo", async () => (await undos.count()) === 1); await press(undos); await until("the message goes", async () => !await undos.count()); };
   const point = async (name) => { await page.mouse.move(5, 5); await alpha.hover(); const at = page.getByRole("button", { name }); await whole(at); return at; };
-  const evening = async () => (await stored(b, P))?.lists.find((l) => l.name === "Evening")?.items ?? [], lists = page.getByRole("dialog", { name: "Playlists", exact: true }), blocks = page.getByRole("dialog", { name: "Block list" }), hiddenOnes = page.getByRole("dialog", { name: "Hidden experiences" });
+  const evening = async () => (await stored(b, P))?.lists.find((l) => l.name === "Evening")?.items ?? [], lists = page.getByRole("dialog", { name: "Playlists", exact: true }), blocks = page.getByRole("dialog", { name: "Block list" }), hiddenOnes = page.getByRole("dialog", { name: "Hidden games" });
+  await step("our tools move into Roblox's own row of filters", async () => {
+    await bar.getByRole("button", { name: /^Sort/ }).waitFor(); check("no filters yet: under the title", await bar.evaluate((e) => !e.closest(".filters-container")));
+    await page.evaluate(() => { document.querySelector(".filters-container").innerHTML = '<div class="filter-items-container" style="display:flex;gap:4px"><button id="pc" style="height:32px">Computer</button></div>'; });
+    await until("inside", () => bar.evaluate((e) => e.parentElement.matches(".filter-items-container"))); const [ours, theirs] = [await bar.getByRole("button", { name: /^Sort/ }).boundingBox(), await page.locator("#pc").boundingBox()];
+    check("on one line with Roblox's filter, behind it", ours.y === theirs.y && ours.height === theirs.height && ours.x > theirs.x + theirs.width - 1, [ours, theirs]);
+  });
   await step("sort", async () => {
-    await bar.getByRole("button", { name: /^Sort/ }).click(); await page.getByRole("menuitemradio", { name: "Players" }).or(page.getByRole("menuitem", { name: "Players" })).or(page.getByRole("menuitemcheckbox", { name: "Players" })).first().click();
+    await bar.getByRole("button", { name: /^Sort/ }).click(); await press(page.getByRole("option", { name: "Most players" }));
     await same("most players first", ["Bravo", "Delta", "Alpha", "Casino Night"]);
     check("Roblox's own order in the page is untouched", (await page.$$eval("li.game-card .game-card-name", (l) => l.map((e) => e.textContent))).join() === GAMES.map((g) => g[0]).join());
   });
@@ -77,14 +84,14 @@ await run("charts", {}, async (b, check, step) => {
     const was = await shown(), like = page.locator('li:has([title="Delta"]) .rx-dc-like'), row = async () => (await bar.getByRole("button").allTextContents()).map((t) => /^\w+/.exec(t)[0]).join(), mine = async () => { await page.mouse.move(5, 5); await alpha.hover(); return page.getByRole("button", { name: /^(Hide Alpha|Add Alpha to a playlist)$/ }).evaluateAll((l) => l.map((x) => x.getAttribute("aria-label")[0]).join("")); }; // A: add, H: hide
     const bad = [], now = async (what, patch, want) => { await b.set(patch); const all = async () => { for (const [n, run, is] of want) { const got = await run(); if (JSON.stringify(got) !== JSON.stringify(is)) return `${what}, ${n}: ${JSON.stringify(got)}`; } return ""; }; await until(what, async () => !await all()).catch(async () => { const x = await all(); if (x) bad.push(x); }); };
     const games = async () => [...await shown()].sort(), sorted = () => page.$$eval("li.game-card", (l) => l.some((c) => c.style.order));
-    await now("hide off", { "discover.hide": false }, [["games", games, GAMES.map((g) => g[0]).sort()], ["row", row, "Sort,Filter,Playlists"], ["card", mine, "A"]]);
-    await now("hide on", { "discover.hide": true }, [["games", games, [...was].sort()], ["row", row, "Sort,Filter,Playlists,Hidden"], ["card", mine, "AH"]]);
-    await now("playlists off", { "discover.playlists": false }, [["row", row, "Sort,Filter,Hidden"], ["card", mine, "H"]]);
-    await now("playlists on", { "discover.playlists": true }, [["row", row, "Sort,Filter,Playlists,Hidden"], ["card", mine, "AH"]]);
+    await now("hide off", { "discover.hide": false }, [["games", games, GAMES.map((g) => g[0]).sort()], ["row", row, "Most,Filter,Playlists"], ["card", mine, "A"]]);
+    await now("hide on", { "discover.hide": true }, [["games", games, [...was].sort()], ["row", row, "Most,Filter,Playlists,Hidden"], ["card", mine, "AH"]]);
+    await now("playlists off", { "discover.playlists": false }, [["row", row, "Most,Filter,Hidden"], ["card", mine, "H"]]);
+    await now("playlists on", { "discover.playlists": true }, [["row", row, "Most,Filter,Playlists,Hidden"], ["card", mine, "AH"]]);
     await now("ratings off", { "discover.likeRatio": false }, [["rating", () => like.count(), 0]]);
     await now("ratings on", { "discover.likeRatio": true }, [["rating", () => like.count(), 1]]);
     await now("tools off", { "discover.chartTools": false }, [["row", row, "Playlists,Hidden"], ["order", sorted, false]]);
-    await now("tools on", { "discover.chartTools": true }, [["row", row, "Sort,Filter,Playlists,Hidden"]]);
+    await now("tools on", { "discover.chartTools": true }, [["row", row, "Roblox,Filter,Playlists,Hidden"]]);
     check("each of the four goes off and on at once, and takes only its own piece", !bad.length, bad);
   });
   await step("switched off", async () => {

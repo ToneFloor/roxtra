@@ -107,7 +107,7 @@ test("a 200 with an errors list is a no, for every kind of request", async () =>
 test("Roblox says yes but the avatar shows no change: said, never done", async () => {
   const yes = () => ({ success: true, invalidAssetIds: [] }), moved = (cur) => ({ ...cur, assets: cur.assets.map((a) => (a.id === 1 ? { ...a, meta: { version: 1, position: { X: 0.1, Y: 0, Z: 0 } } } : a)) });
   for (const [edit, why] of [[add(3), /n3 is not on/], [(cur) => ({ ...cur, assets: cur.assets.slice(1) }), /n1 is still on/], [moved, /n1 is not adjusted/], [(cur) => ({ ...cur, type: "R6" }), /still R15/],
-    [(cur) => ({ ...cur, scales: { ...SC, height: 0.95 } }), /body scales/], [(cur) => ({ ...cur, colors: { ...HEX, headColor3: "#222222" } }), /body colours/]]) {
+    [(cur) => ({ ...cur, scales: { ...SC, height: 0.95 } }), /body scales/], [(cur) => ({ ...cur, colors: { ...HEX, headColor3: "#222222" } }), /body colors/]]) {
     const { net, c } = setup(); net.answer = yes;
     const r = await c.change(ctx, ME, edit); assert.equal(r.state, "refused", String(why)); assert.match(r.why, why); assert.equal(net.sent.length, 1 + 3 * (edit({ ...net.raw, type: "R15" }).type === "R6"));
   }

@@ -397,7 +397,7 @@ Everything is built from the kit and its tokens. One filled button per view: **S
 - **Quick tools.** One flat block under Roblox's preview, column width. Save opens a name field in place. Update picks an outfit, then confirms.
 - **Advanced.** A disclosure in that block. Rows drag to reorder and close the gap on removal.
 - **Outfits with deleted items.** Badge text inside the picture, then a cross-fade to the repaired picture. "Wear the rest" uses the confirm.
-- **Staged editor (`aved`).** Same preview, adjust card and Save bar as the full editor. "Unsaved" shows next to Save.
+- **Staged editor (`aved`).** Same preview, adjust card and Save bar as the full editor. While it is open the quick tools have no "Save as outfit": that would save the old look. "Unsaved" shows next to Save.
 - **Rotator badge.** One line with the outfit name and Stop, bottom left, clear of Roblox's chat. It appears once and does not pulse.
 - **Per-game offer.** Kit dialog growing from Play: what changes, "Wear it and play", "Play without changing", Cancel. Focus starts on Cancel.
 - **View outfits.** Dialog with a picture grid. A card grows into its details; Back returns to the same scroll place.

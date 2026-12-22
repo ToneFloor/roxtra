@@ -41,7 +41,7 @@ try {
     assert.deepEqual(asked, ["person"], "the next page asks nothing");
   });
   await step("buttons with what waits, beside Power Search's button and the age chip", async () => {
-    await b.set({ "bar.friendsButton": true, "bar.messagesButton": true, "bar.privacy": true, "bar.betaPrograms": true, "bar.ageGroup": true, "bar.webClient": true });
+    await b.set({ "search.button": true, "bar.friendsButton": true, "bar.messagesButton": true, "bar.privacy": true, "bar.betaPrograms": true, "bar.ageGroup": true, "bar.webClient": true });
     await until(order, "friends 3,messages 99+,privacy,beta", "the four in order");
     assert.ok(!asked.includes("privacy") && !asked.includes("beta"), "a panel asks when it opens");
     await p.locator(".rx-age").waitFor(); await p.locator("#rx-ps-btn").waitFor(); await p.locator("#rx-webclient").waitFor();

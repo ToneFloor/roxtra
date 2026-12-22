@@ -3,6 +3,8 @@ import { h, type Feature, type Start } from "../../core";
 import { read } from "../../core/net";
 import { thumb } from "../../core/lookups";
 import { box } from "./inventoryBox.shared";
+import { button, mount } from "../../ui";
+import { emptyState, skeleton } from "../../ui/flow.shared";
 import { denied, enter, pageCss, real } from "./page.shared";
 import { openCopy } from "./public";
 import { categories, enterAll, picture } from "./row.shared";
@@ -26,14 +28,14 @@ export const parsePage = (v: unknown): { items: Item[]; next: string } => ({
 export const link = (i: Item): string => i.type === "Place" ? `https://www.roblox.com/games/${i.id}` : (TYPES.Creations.split(",") as string[]).includes(i.type) ? `https://create.roblox.com/store/asset/${i.id}` : `https://www.roblox.com/catalog/${i.id}`;
 
 const CSS = `
-#rx-pinv .rx-pi-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px;min-height:300px;margin-top:12px;align-content:start;transition:opacity var(--rx-dur-2) var(--rx-ease)}
+#rx-pinv .rx-pi-grid{display:grid;grid-template-columns:repeat(auto-fill,152px);gap:12px;min-height:300px;margin-top:12px;align-content:start;transition:opacity var(--rx-dur-2) var(--rx-ease)}
 #rx-pinv .rx-pi-grid[aria-busy=true]{opacity:.5}
 #rx-pinv .rx-pi-card{display:flex;flex-direction:column;gap:6px;min-width:0;color:var(--rx-text);text-decoration:none}
 #rx-pinv .rx-pi-pic{aspect-ratio:1;border-radius:var(--rx-r2);background:var(--rx-surface-3);overflow:hidden}
 #rx-pinv .rx-pi-pic img{width:100%;height:100%;object-fit:contain;transition:scale var(--rx-dur-2) var(--rx-ease)}#rx-pinv .rx-pi-card:hover img{scale:1.04}#rx-pinv .rx-pi-pic img:not([src]){visibility:hidden}
-#rx-pinv .rx-pi-name{font:600 13px/18px var(--rx-font);color:var(--rx-text-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#rx-pinv .rx-pi-name{font:400 14px/20px var(--rx-font);color:var(--rx-text-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #rx-pinv .rx-pi-card:focus-visible{outline:2px solid var(--rx-focus);outline-offset:2px;border-radius:var(--rx-r2)}
-#rx-pinv .rx-pi-msg{grid-column:1/-1;padding:32px 8px;text-align:center;color:var(--rx-text-muted)}
+#rx-pinv .rx-pi-kit{grid-column:1/-1}#rx-pinv .rx-pi-msg{grid-column:1/-1;padding:32px 8px;text-align:center;color:var(--rx-text-muted)}
 #rx-pinv .rx-pi-foot{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:12px}#rx-pinv :is(.rx-pi-foot,.rx-pi-grid)[hidden]{display:none}
 #rx-pinv .rx-pi-foot button{height:32px;padding:0 12px;border:0;border-radius:var(--rx-r2);background:var(--rx-surface-3);color:var(--rx-text-strong);font:600 13px/1 var(--rx-font);cursor:pointer;transition:background-color var(--rx-dur-1) var(--rx-ease),opacity var(--rx-dur-1) var(--rx-ease)}
 #rx-pinv .rx-pi-foot button:hover{background:var(--rx-press)}#rx-pinv .rx-pi-foot button:disabled{opacity:.45;cursor:default}#rx-pinv .rx-pi-foot button:focus-visible{outline:2px solid var(--rx-focus);outline-offset:2px}
@@ -50,13 +52,16 @@ export const start: Start = (ctx) => {
   const prev = step("Previous", -1), next = step("Next", 1), foot = h("div", { class: "rx-pi-foot" }, prev, pager, next);
   const say = (t: string) => { const el = h("div", { class: "rx-pi-msg", role: "status" }, t); grid.replaceChildren(el); void enter(el, { from: "fade" }); };
 
+  const kit = (el: HTMLElement) => { const at = h("div", { class: "rx-pi-kit" }); mount(at, { signal: ctx.signal, css: ".k-sk{grid-template-columns:repeat(auto-fill,152px);gap:12px}" }).box.append(el); return at; };
+  const failed = (again: () => void) => kit(emptyState({ title: "Roblox did not answer", action: button({ label: "Try again", onPress: again }).el }));
+
   const show = async (): Promise<void> => {
     const my = ++turn, at = cursors[page] ?? "";
     foot.hidden = closed;
     if (closed) return say("This inventory is private.");
     prev.disabled = next.disabled = true;
     grid.setAttribute("aria-busy", "true"); // the old page stays, dimmed, until the new one is here: nothing jumps
-    if (!grid.childNodes.length) say("Loading…");
+    if (!grid.childNodes.length) grid.append(kit(skeleton("box", { count: 10, height: 178 })));
     try {
       const r = await read(ctx, `https://inventory.roblox.com/v2/users/${uid}/inventory?assetTypes=${TYPES[tab]}&limit=25&sortOrder=Desc${at && `&cursor=${encodeURIComponent(at)}`}`, { retry: false, parse: parsePage });
       if (my !== turn) return;
@@ -71,7 +76,7 @@ export const start: Start = (ctx) => {
       if (my !== turn || ctx.signal.aborted) return;
       if (denied(e)) { closed = true; grid.removeAttribute("aria-busy"); return void show(); }
       prev.disabled = !page; next.disabled = !cursors[page + 1];
-      say("Couldn't load the inventory. Try again in a moment.");
+      grid.replaceChildren(failed(() => void show()));
     }
     grid.removeAttribute("aria-busy");
   };
@@ -82,7 +87,7 @@ export const start: Start = (ctx) => {
     turn++; grid.hidden = foot.hidden = true; outfits.hidden = false;
     panel ??= import("../avatar/public").then((m) => m.outfitsPanel(ctx, outfits, { userId: uid, prices: () => ctx.get("profile.prices"), onLabel: (t) => bar.rename(OUTFITS, t),
       ...(ctx.get("profile.copyOutfit") ? { onCopy: (outfit: number) => void openCopy(ctx, { uid, outfit }).catch(() => {}) } : {}) }));
-    try { const p = await panel; if (one) p.open(one); } catch { panel = null; if (!ctx.signal.aborted) outfits.replaceChildren(h("div", { class: "rx-pi-msg", role: "status" }, "Couldn't load the outfits. Try again in a moment.")); }
+    try { const p = await panel; if (one) p.open(one); } catch { panel = null; if (!ctx.signal.aborted) outfits.replaceChildren(failed(() => { outfits.replaceChildren(); void openOutfits(one); })); }
   };
   const first = box.link;
   const bar = categories<Name | typeof OUTFITS>("Inventory category", [...names, OUTFITS], first ? OUTFITS : tab, (n) => {

@@ -1,6 +1,6 @@
-// "Edit layout" beside Roblox's "..." menu, and the layout itself while the page is open: other tabs, edits, the switch.
+// "Edit layout", a small icon button beside Roblox's "..." menu, and the layout itself while the page is open: other tabs, edits, the switch.
 import { h, type Feature, type Start } from "../../core";
-import { button, mount, moving, MS, pose, run, type Job } from "../../ui";
+import { iconButton, mount, moving, MS, pose, run, type Job } from "../../ui";
 import { clean, keep, KEY, listFor, paint } from "./layout";
 import { load, onChange } from "./saved";
 
@@ -34,7 +34,7 @@ export const start: Start = async (ctx) => {
   onChange(ctx, null, KEY, (raw) => { all = clean(raw); keep(true, all); glideParts(draw); });
   ctx.undo(() => { glideParts(() => paint(null)); if (!ctx.get("groups.layout")) keep(false, all); });
 
-  const host = h("div", { id: "rx-cl-btn" }), edit = button({ label: "Edit layout", icon: SLIDERS, onPress: () => { import("./layout-editor").then((m) => m.editLayout(ctx, String(id), edit.el)).catch(() => edit.set({ label: "Reload the page to use this" })); } });
+  const host = h("div", { id: "rx-cl-btn" }), edit = iconButton({ label: "Edit layout", icon: SLIDERS, kind: "normal", onPress: () => { import("./layout-editor").then((m) => m.editLayout(ctx, String(id), edit.el)).catch(() => edit.set({ label: "Reload the page to use this" })); } });
   mount(host, { signal: ctx.signal }).box.append(edit.el);
   ctx.place(host, { at: ROW, where: "first" });
 };

@@ -1,6 +1,6 @@
 // "View outfits" by Currently Wearing and in the profile's "..." menu. A button of our own only: nothing is asked until it is pressed.
 import { h, type Feature, type Start } from "../../../core";
-import { enter, real } from "../../../ui";
+import { button, enter, mount, real } from "../../../ui";
 
 export const feature: Feature = { on: "profile.viewOutfits", pages: ["profile"], when: "idle" };
 
@@ -17,7 +17,7 @@ export const start: Start = async (ctx) => {
     await outfitsPanel(ctx, box, { userId: uid, prices: () => ctx.get("profile.prices"), ...(ctx.get("profile.copyOutfit") ? { onCopy: (outfit: number) => { d.close(); void openCopy(ctx, { uid, outfit }).catch(() => {}); } } : {}) });
   };
   ctx.undo(() => win?.close());
-  const press = (e: Event) => { if (real(e)) void open().catch(() => win?.close()); };
+  const go = () => void open().catch(() => win?.close()), press = (e: Event) => { if (real(e)) go(); };
 
   // Roblox's menu exists only while it is open
   ctx.on(document, "click", (e) => {
@@ -34,8 +34,8 @@ export const start: Start = async (ctx) => {
   if (!await ctx.find(spot, 3_600_000)) return; // it comes when somebody scrolls there
   if (!own && ctx.get("profile.copyOutfit")) await ctx.find("[data-rx=copy-outfit]", 2000); // both go right after the heading: the last one put there comes first
   if (ctx.signal.aborted) return;
-  const b = h("button", { type: "button", class: "btn-control-xs", "data-rx": "view-outfits" }, "View outfits");
-  b.addEventListener("click", press);
+  const b = h("span", { "data-rx": "view-outfits", style: "display:inline-block;vertical-align:middle" });
+  mount(b, { signal: ctx.signal }).box.append(button({ label: "View outfits", kind: "quiet", size: "s", onPress: go }).el);
   ctx.place(b, { at: spot, where: own ? "first" : "after" });
   void enter(b, { from: "fade" });
 };

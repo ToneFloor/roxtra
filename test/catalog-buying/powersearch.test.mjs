@@ -388,15 +388,6 @@ t("per-source switches cover the new sources", () => {
 });
 
 const NOW = Date.parse("2026-12-15T12:00:00Z");
-t("ago()", () => {
-  assert.equal(P.ago("2026-12-15T11:59:50Z", NOW), "just now");
-  assert.equal(P.ago("2026-12-15T11:30:00Z", NOW), "30 min ago");
-  assert.equal(P.ago("2026-12-15T07:00:00Z", NOW), "5 h ago");
-  assert.equal(P.ago("2026-12-12T12:00:00Z", NOW), "3 d ago");
-  assert.equal(P.ago("2026-09-15T12:00:00Z", NOW), "3 mo ago");
-  assert.equal(P.ago("2024-12-15T12:00:00Z", NOW), "2 y ago");
-  assert.equal(P.ago("garbage", NOW), ""); assert.equal(P.ago("2027-01-01T00:00:00Z", NOW), "just now", "a future date never goes negative");
-});
 
 const uni = (o) => ({ id: 1, name: "Obby", rootPlaceId: 11, privacyType: "Public", creatorType: "User", creatorName: "me", isArchived: false, updated: "2026-12-12T12:00:00Z", ...o });
 t("My experiences: request shape, merge, ranking, archived and broken rows dropped", () => {
@@ -409,8 +400,8 @@ t("My experiences: request shape, merge, ranking, archived and broken rows dropp
   const grp = { data: [uni({ id: 5, rootPlaceId: 15, name: "Team Obby", creatorType: "Group", creatorName: "The Team", updated: "2026-12-15T11:00:00Z" }), uni({ id: 1, rootPlaceId: 11, name: "Obby Tower" })] };
   const out = P.normalizeMyGames([mine, grp], "obby", NOW);
   assert.deepEqual(out.map((r) => r.id), [15, 14, 11], "newest first across creators, archived / no start place dropped, duplicates removed");
-  assert.equal(out[0].sub, "The Team · updated 1 h ago"); assert.equal(out[1].sub, "Private · updated 1 d ago");
-  assert.equal(out[2].sub, "updated 3 d ago", "(the newer copy of a duplicate wins) a user's own public experience shows no creator or privacy");
+  assert.equal(out[0].sub, "The Team · updated 1h ago"); assert.equal(out[1].sub, "Private · updated 1d ago");
+  assert.equal(out[2].sub, "updated 3d ago", "(the newer copy of a duplicate wins) a user's own public experience shows no creator or privacy");
   assert.deepEqual(out[2].thumb, { type: "game", id: 1 }); assert.equal(out[2].group, "mygames");
   assert.equal(out[0].manage, "https://create.roblox.com/dashboard/creations/experiences/5/overview");
   assert.equal(out[1].href, "/games/14/obby");
@@ -477,8 +468,8 @@ t("DevForum: normalising and ranking", () => {
   const out = P.normalizeDevforum(reply, "datastore", NOW);
   assert.equal(out.length, 3); assert.ok(out.every((r) => r.group === "devforum" && r.kind === "post" && r.key.startsWith("post:")));
   assert.equal(out[0].href, "https://devforum.roblox.com/t/datastore-throttling/1");
-  assert.equal(out[0].sub, "Help and Feedback · Solved · 1 reply · 1 d ago — Use DataStoreService with care.");
-  assert.equal(out[1].sub, "Bug Reports · 30 min ago");
+  assert.equal(out[0].sub, "Help and Feedback · Solved · 1 reply · 1d ago — Use DataStoreService with care.");
+  assert.equal(out[1].sub, "Bug Reports · 30m ago");
   const echo = P.normalizeDevforum({ topics: [topic({ id: 8, title: "My Tool", slug: "my-tool", category_id: 0, reply_count: 0, last_posted_at: "2026-12-15T11:59:59Z" })], posts: [{ topic_id: 8, blurb: "My Tool is a plugin that does things" }] }, "tool", NOW);
   assert.equal(echo[0].sub, "just now — is a plugin that does things", "a snippet that starts with the title again does not repeat it");
   assert.equal(out[2].href, "https://devforum.roblox.com/t/topic/3", "an unexpected slug can never change the link's path");

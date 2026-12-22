@@ -253,7 +253,7 @@ test("import past the limits: everything left out is named, nothing already save
   const before = structuredClone(mine), r = P.planImport(mine, P.readFile(JSON.stringify({ lists })));
   assert.deepEqual([r.addedLists, r.left.lists.length, r.left.games], [49, 11, [{ list: "L0", count: 50 }]], "0.8.0 said nothing about the 11 lists and 50 games");
   assert.equal(r.addedLists + r.left.lists.length, 60);
-  assert.match(P.leftOut(r.left), /^11 playlists \(L49, L50, .*and 6 more\) and 50 experiences for “L0” won't fit\.$/);
+  assert.match(P.leftOut(r.left), /^11 playlists \(L49, L50, .*and 6 more\) and 50 games for “L0” won't fit\.$/);
   assert.equal(P.leftOut({ lists: [], games: [] }), "");
   assert.deepEqual(mine, before);
 });

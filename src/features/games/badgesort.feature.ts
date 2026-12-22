@@ -10,7 +10,8 @@ import { badgeList, BOX, inHeader, setSorted, type BadgeList } from "./badgedata
 import { gameOf } from "./game.shared";
 import { BADGE_SORTS, PAGE_SIZE, pageCount, rarityLabel, readSort, sortBadges, type BadgeInfo, type BadgeSort } from "./logic/badges";
 import { pic } from "./pic";
-import { date, whole } from "./words";
+import { date } from "../../core/format";
+import { whole } from "./words";
 
 export const feature: Feature = { on: { all: ["games.badges", "games.badgeSort"] }, pages: ["game"], when: { near: `${BOX} .badge-row` } };
 const KEY = "rx.badgeSort";
@@ -69,7 +70,7 @@ export const start: Start = async (ctx) => {
         if (my !== turn) return;
         const wanted = sort; // Roblox's own list stays; the menu goes back to what is really shown
         sort = "default"; pick.set({ value: sort, disabled: false });
-        const again = button({ label: "Retry", kind: "quiet", size: "s", onPress: () => { note.remove(); sort = wanted; pick.set({ value: sort }); void apply(); } });
+        const again = button({ label: "Try again", kind: "quiet", size: "s", onPress: () => { note.remove(); sort = wanted; pick.set({ value: sort }); void apply(); } });
         const note = h("span", { class: "small", role: "alert" }, "Couldn't load all badges. ", again.el);
         menu.box.querySelector("[role=alert]")?.remove(); menu.box.prepend(note);
         return;

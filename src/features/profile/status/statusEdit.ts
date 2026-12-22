@@ -30,7 +30,7 @@ export async function saveStatus(life: Life, me: number, wanted: string, ask: (n
     if (await about(life).catch(() => null) !== old) return no("Your About text changed meanwhile, or can't be read. Nothing was changed. Try again.");
     const o = await write(life, URL, { as: me, body: { description: next } });
     if (o.state === "unknown") return no("Roblox did not answer, so this may have worked. Reload the page to see.");
-    if (o.state === "refused") return no(o.why === "account" ? "Another account is signed in now. Nothing was changed." : o.why === "rate" ? "Roblox asks you to wait a moment. Nothing was changed." : "Roblox refused the text. Nothing was changed.");
+    if (o.state === "refused") return no(o.why === "account" ? "Another account is logged in now. Nothing was changed." : o.why === "rate" ? "Roblox asks you to wait a moment. Nothing was changed." : "Roblox refused the text. Nothing was changed.");
     return { ok: true, status: statusFrom(await about(life).catch(() => next)) }; // Roblox may have put # over words
   });
   return end ?? no("Another change to your account is still running. Nothing was changed. Try again when it is done.");

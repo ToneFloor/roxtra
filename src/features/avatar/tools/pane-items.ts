@@ -70,5 +70,5 @@ export const pane: Pane = (ctx, d) => {
   }
   const kind = select({ label: "Kind", value: "", choices: [{ value: "", label: "Pick a kind" }, ...all], onChange: (v) => { filter.typeId = Number(v) || 0; draw(); if (filter.typeId && !kinds.get(filter.typeId)?.pages) void load(filter.typeId, true); } });
   d.watch(ctx, draw);
-  return h("div", { class: "stack" }, view?.el ?? null, h("div", { class: "fields" }, kind.el, searchField({ label: "Name or id", onSearch: (q) => { filter.q = q; draw(); } }).el, searchField({ label: "Creator", onSearch: (q) => { filter.creator = q; draw(); } }).el), tray, note, rows.el, foot);
+  return h("div", { class: "stack" }, view?.el ?? null, h("div", { class: "fields" }, kind.el, searchField({ label: "Name or ID", onSearch: (q) => { filter.q = q; draw(); } }).el, searchField({ label: "Creator", onSearch: (q) => { filter.creator = q; draw(); } }).el), tray, note, rows.el, foot);
 };

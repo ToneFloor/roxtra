@@ -23,7 +23,7 @@ const stubs = {
 const DIR = "./features/avatar/editor/page", m = await loadPage(["outfits", "emotes"].map((f) => `export * as ${f} from "${DIR}/tools/${f}";`).join("\n") + `export { makeStore } from "${DIR}/state"; export { setMe } from "${DIR}/net"; export { setCode } from "${DIR}/wire";`, stubs);
 const dev = await loadPage(`export * from "${DIR}/tools/device";`, { ...stubs, "./outfits": `export const askName = (title, label, first, max, note, run) => { ui.renamed = run(ui.name()); };` });
 m.setCode(CODE); m.setMe(ME);
-const D = (...n) => ({ look: look(n.map((x) => A(x))), bg: null }), ctx = () => ({ signal: new AbortController().signal, undo() {} });
+const D = (...n) => ({ look: look(n.map((x) => A(x))), bg: null }), ctx = () => ({ signal: new AbortController().signal, undo() {}, get: () => "language" });
 function editor(d = D(1, 2)) { step.ahead += 60_000; const store = m.makeStore(d), said = []; store.reset(d); return { store, said, me: ME, ctx: ctx(), issues: () => [], say: (text, kind) => said.push({ text, kind }), oops: (text, x) => said.push({ text, kind: "bad", x }), host() {}, stage: { act() {}, started: Promise.resolve({}) } }; }
 
 /** Roblox with one outfit, 5. */
@@ -79,7 +79,7 @@ test("an emote by link goes into the slot that was picked when it was sent", asy
     return { json: { avatarInventoryItems: [], data: [] } };
   });
   const box = m.emotes.screen(editor(), ctx()); await later(20); const slot = (n) => box.querySelectorAll("button").find((b) => b.getAttribute("aria-label").startsWith(`Slot ${n}:`)).heard.click({ isTrusted: true });
-  slot(1); ui.fields["Emote by link or id"].onSubmit("777"); await later(20); slot(2); look1(); await later(60);
+  slot(1); ui.fields["Emote by link or ID"].onSubmit("777"); await later(20); slot(2); look1(); await later(60);
   assert.equal(sent.length, 1); const at = JSON.stringify(sent[0]); assert.match(at, /777/); const put = sent[0].avatarDefinition.updateAvatarConfig.emoteModels ?? Object.values(sent[0].avatarDefinition.updateAvatarConfig)[0];
   assert.deepEqual(put.filter((x) => (x.assetId ?? x.id) === 777).map((x) => x.position), [1], at); assert.ok(at.includes("102"), "slot 2 keeps its emote");
 });

@@ -334,7 +334,7 @@ The old main-thread time was not measured here. Before phase 2 ends it needs one
 ### What each piece looks like and how it moves
 All motion comes from the kit. All colours are kit tokens.
 
-- **Charts bar:** one row under the Charts title: Sort, direction, search field, "Filters", then Playlists and Hidden at the right with counts. Minimum players and rating sit in the Filters popover; a dot shows when one is set. Its height is reserved before the cards show. Counts roll.
+- **Charts bar:** at the end of Roblox's own row of filters, or a row under the title while Roblox shows none: Sort, "Filter", then Playlists and Hidden at the right with counts. Minimum players and rating sit in the Filters popover; a dot shows when one is set. Its height is reserved before the cards show. Counts roll.
 - **Sorting and filtering:** visible cards glide to their new place; cards off screen just move. Filtered cards fade out first, then the row closes.
 - **Hiding a card:** the card shrinks away, the row closes, and a toast offers Undo for 5 s.
 - **Add to playlist:** a popover from the pressed button. Ticks save at once and flip back on failure. "New playlist" opens as a field in the same place.
@@ -491,7 +491,7 @@ Also: DevForum search for Power Search (`searchDevforum`), and the Activity page
 
 ### Not built, and why
 - **Suggestions:** no grey waiting rows and no sliding highlight. The list grows as answers come; the picked row changes colour.
-- **Charts bar:** name search and direction sit in the Filter popover and the Sort menu, not in the bar. Counts don't roll.
+- **Charts bar:** name search sits in the Filter popover, and each way of sorting is one choice of Sort ("Most players", "Fewest players"). Counts don't roll.
 - **Playlists over 200 games:** moved by menu (top, up, down), not by dragging. The kit's `sortable` can't work with rows that are not drawn.
 - **Reading an import file** happens on the page's own thread, at most 10 MB, and only after the user picks a file. Our own largest export is bigger than the 5 MB this spec named.
 

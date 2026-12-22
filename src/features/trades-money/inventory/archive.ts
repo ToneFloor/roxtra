@@ -18,7 +18,7 @@ const mine = (a: All, uid: number): number[] => {
 };
 export const readArchive = async (uid: number): Promise<number[]> => mine(all(await readKeys([ARCHIVE])), uid);
 
-export class Full extends Error { override name = "Full"; constructor() { super(`The archive holds ${ARCHIVE_CAP.toLocaleString("en-US")} items at most`); } }
+export class Full extends Error { override name = "Full"; constructor() { super(`You can hide ${ARCHIVE_CAP.toLocaleString("en-US")} items at most`); } }
 /** Hide or show one item. Resolves to the list as it is saved now; rejects when nothing was saved. */
 export async function setArchived(uid: number, assetId: number, hide: boolean): Promise<number[]> {
   let out: number[] = [];

@@ -62,7 +62,7 @@ try {
   });
 
   await step("player counts", async () => {
-    await until(page, () => /9K playing/.test(document.querySelector("#Recommended .rx-pc")?.textContent));
+    await until(page, () => /^9K$/.test(document.querySelector("#Recommended .rx-pc")?.textContent.trim()));
     await page.evaluate(() => { document.querySelector('#Recommended [data-testid="tile-footer-right"]').innerHTML = '<span class="icon-filled-person-play"></span><span>8K</span>'; });
     await until(page, () => !document.querySelector("#Recommended .rx-pc"));
   });

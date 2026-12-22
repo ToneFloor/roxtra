@@ -7,10 +7,11 @@ import { chip, collapse, disclosure, emptyState, reorder, skeleton } from "../..
 import { checkbox, textField } from "../../../ui/forms.shared";
 import { openPopover, select } from "../../../ui/float.shared";
 import { iClose, iRefresh, iServer } from "../../../ui/icons";
+import { ago } from "../../../core/format";
 import { ApiError, viewer } from "../../../core/net";
 import { CARD_CSS, LINE_CSS, line, plain, serverCard, type Card } from "./card";
 import { heads } from "./heads";
-import { agoText, filterServers, friendLabel, isFull, joinUrl, mergeServers, sortServers, type Srv } from "./model.shared";
+import { filterServers, friendLabel, isFull, joinUrl, mergeServers, sortServers, type Srv } from "./model.shared";
 import { STALE_MS, type Kind } from "./plan";
 import { filterCount, filtersOf, PREFS_KEY, readPrefs, SORTS } from "./prefs";
 import { normalizeRecent, openRecent, recentRows, removeRecent, type RecentState } from "./recent.model";
@@ -40,7 +41,7 @@ export const start: Start = async (ctx) => {
   ctx.style("#game-instances:has(>#rx-servers) #rbx-public-running-games,#game-instances:has(>#rx-servers)>.section-content-off{display:none}");
   const root = h("div", { id: "rx-servers" }), ui = mount(root, { signal: ctx.signal, css: CSS });
   const status = h("div", { class: "muted small rx-msg", role: "status", style: { minHeight: "16px" } });
-  const list = h("ul", { id: "rx-list", class: "grid", "aria-label": "Servers" }), none = h("div", { hidden: true }), wait = skeleton("box", { count: 8, height: 230 });
+  const list = h("ul", { id: "rx-list", class: "grid", "aria-label": "Servers" }), none = h("div", { role: "status", hidden: true }), wait = skeleton("box", { count: 8, height: 230 });
   wait.classList.add("grid");
   const part = (id: string) => h("div", { id, class: "part", hidden: true });
   const friendBox = part("rx-friends-box"), recentBox = part("rx-recent-box"), privateBox = part("rx-priv-box"), regionBox = part("rx-region-box");
@@ -48,7 +49,7 @@ export const start: Start = async (ctx) => {
   // ── tools ──
   const kindOf = (): Kind => p.sort === "most" ? "Desc" : p.sort === "fewest" ? "Asc" : store.lists.Desc && !store.lists.Asc ? "Desc" : "Asc";
   const changed = () => { save(); shown = PAGE; draw(); };
-  const sort = select({ label: "Sort", value: p.sort, choices: SORTS.map(([value, label]) => ({ value, label })), onChange(v) {
+  const sort = select({ label: "Sort", hideLabel: true, value: p.sort, choices: SORTS.map(([value, label]) => ({ value, label })), onChange(v) {
     p.sort = v;
     const l = store.lists[kindOf()], own = v === "fewest" || v === "most"; // these two are Roblox's own orders, the rest sorts what is loaded
     if (own && !(l && Date.now() - l.at < STALE_MS)) { save(); void load(true); } else changed();
@@ -110,7 +111,7 @@ export const start: Start = async (ctx) => {
     if (friends().length === 0 === !only.el.hidden) { only.el.hidden = !friends().length; if (!only.el.hidden) void enter(only.el, { from: "scale" }); }
     if (key !== friendKey) {
       friendKey = key;
-      if (away.length) { friendTitle.textContent = `Friends' servers (${away.length})`; void reorder(friendList, () => friendList.replaceChildren(...away.map((f) => line({ id: f.id, title: friendLabel(f.friends.map((x) => x.name)), private: "friends", class: "rx-fr", sub: `${f.playing} of ${f.max} people max${f.ping === null ? "" : ` · ${Math.round(f.ping)} ms`}`, end: [joinButton(f.id, "Join")] })))); }
+      if (away.length) { friendTitle.textContent = `Friends' servers (${away.length})`; void reorder(friendList, () => friendList.replaceChildren(...away.map((f) => line({ id: f.id, title: friendLabel(f.friends.map((x) => x.name)), private: "friends", class: "rx-fr", sub: `${f.playing} of ${f.max} players${f.ping === null ? "" : ` · ${Math.round(f.ping)} ms`}`, end: [joinButton(f.id, "Join")] })))); }
     }
     show(friendBox, away.length > 0);
   }
@@ -133,9 +134,9 @@ export const start: Start = async (ctx) => {
       void reorder(recentList, () => {
         const old = new Map([...recentList.children].map((e) => [(e as HTMLElement).dataset["key"], e]));
         recentList.replaceChildren(...rows.map((r) => {
-          const k = JSON.stringify([r.id, r.live, agoText(now, r.t)]), same = old.get(k);
+          const k = JSON.stringify([r.id, r.live, ago(r.t, now)]), same = old.get(k);
           if (same && !same.hasAttribute("data-rx-leaving")) return same;
-          const el = line({ id: r.id, title: `Joined ${agoText(now, r.t)}`, sub: r.live ? `${r.live.playing} of ${r.live.max} people max` : "Not in the loaded servers", end: [r.live ? joinButton(r.id, "Rejoin") : null, iconButton({ icon: iClose, label: "Forget this server", size: "s", onPress: () => forget(r.id) }).el] });
+          const el = line({ id: r.id, title: `Joined ${ago(r.t, now)}`, sub: r.live ? `${r.live.playing} of ${r.live.max} players` : "Not in the loaded servers", end: [r.live ? joinButton(r.id, "Rejoin") : null, iconButton({ icon: iClose, label: "Forget this server", size: "s", onPress: () => forget(r.id) }).el] });
           el.dataset["key"] = k;
           return el;
         }));
@@ -146,26 +147,30 @@ export const start: Start = async (ctx) => {
 
   function draw(): void {
     const all = view(), rows = all.slice(0, shown), loaded = source().length, f = rules(), n = filterCount(f);
-    filters.set({ label: n ? `Filters (${n})` : "Filters" });
+    filters.set({ label: n ? `Filters (${n})` : "Filters", pressed: n ? true : null });
     if (loaded || !store.busy) wait.remove();
     drawCards(rows); drawFriends(rows); drawRecent();
     region?.shown(rows);
     const empty = !loaded || all.length || store.busy ? "" : f.min !== null && f.max !== null && f.min > f.max ? "Min is above max, so nothing can match."
-      : p.hideFull && source().every(isFull) ? "Every loaded server is full. Try Fullest server in the menu on Play: it asks Roblox for servers with room." : "No loaded server matches the filters.";
-    if (none.hidden === !!empty) { if (empty) { none.replaceChildren(emptyState({ icon: iServer, title: "Nothing to show" })); none.hidden = false; void enter(none); } else none.hidden = true; }
-    say(empty || note || (loaded ? `${rows.length} of ${all.length} shown · ${loaded} loaded` : store.busy ? "Loading servers…" : ""));
+      : p.hideFull && source().every(isFull) ? "Every loaded server is full. Try Fullest server in the menu on Play: it asks Roblox for servers with room." : "Loosen a filter.";
+    const missing = failed && !loaded && !store.busy, key = missing ? "failed" : empty;
+    if (key !== emptyKey) {
+      emptyKey = key; none.hidden = !key;
+      if (key) { none.replaceChildren(emptyState(missing ? { icon: iServer, title: "Couldn't load servers", text: "Roblox didn't answer.", action: button({ label: "Try again", onPress: () => void load(true) }).el } : { icon: iServer, title: "No servers match", text: empty })); void enter(none); }
+    }
+    say(note || (missing ? "" : failed ? "Couldn't load servers." : loaded ? (all.length ? `${rows.length} of ${all.length} shown · ` : "") + `${loaded} loaded` : store.busy ? "Loading servers…" : ""));
     more.el.hidden = !(all.length > shown || store.lists[kindOf()]?.cursor);
   }
-  let words = "";
+  let words = "", emptyKey = "", failed = false;
   const say = (text: string) => { const t = store.wait ? store.waitText : text; if (t !== words) { words = t; status.textContent = t; } };
   const lock = () => { const off = store.wait > 0; refresh.set({ disabled: off, busy: store.busy }); more.set({ disabled: off, busy: store.busy }); if (off) say(""); };
 
   async function load(fresh: boolean): Promise<void> {
     await store.alone(async () => {
-      note = ""; shown = fresh ? PAGE : shown + PAGE; say("Loading servers…");
+      note = ""; failed = false; shown = fresh ? PAGE : shown + PAGE; say("Loading servers…");
       const kind = kindOf();
       try { await store.load(ctx, kind, fresh || !store.lists[kind]); }
-      catch (e) { if (!(e instanceof ApiError && e.status === 429)) note = "Couldn't load servers."; }
+      catch (e) { if (!(e instanceof ApiError && e.status === 429)) failed = true; }
       if (fresh && signedIn && ctx.get("servers.friends") && !ctx.signal.aborted) { draw(); await store.loadFriends(ctx); }
     });
   }

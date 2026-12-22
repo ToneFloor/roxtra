@@ -22,7 +22,7 @@ try {
     await page.waitForFunction(() => document.querySelectorAll(".rx-rq-sent").length === 4, null, { timeout: 8000 });
     assert.equal(await page.locator("#rx-fc-bar").count(), 0, "the friends bar is gone");
     const sent = await page.$$eval("li.avatar-card", (l) => Object.fromEntries(l.map((e) => [e.id, e.querySelector(".rx-rq-sent").textContent])));
-    assert.match(sent[201], /yesterday|1 day/i); assert.match(sent[202], /9 days|1 week/i);
+    assert.match(sent[201], /^Sent 1d ago$/); assert.match(sent[202], /^Sent 9d ago$/);
   });
 
   await step("names in the panel", async () => {

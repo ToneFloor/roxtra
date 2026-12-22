@@ -7,7 +7,8 @@ import { gameOf, type Game } from "./game.shared";
 import { page } from "./logic/read";
 import { coverage, spentScan } from "./logic/spent";
 import { robux, storeBox } from "./storebox.shared";
-import { date, plural } from "./words";
+import { date } from "../../core/format";
+import { plural } from "./words";
 
 export const feature: Feature = { on: "store.spent", pages: ["game"], when: { near: "#store, #rx-store-tools" } };
 
@@ -31,7 +32,7 @@ function spending(ctx: Ctx, game: Game, uid: number): HTMLElement {
   const go = button({ label: "Read older purchases", onPress: () => void (scan.state === "done" || scan.state === "capped" ? (fresh = true, scan.again()) : scan.more()) });
   function draw(): void {
     const s = scan.state, t = scan.totals(), reading = s === "reading";
-    if (s === "idle") { sum.hidden = true; top.replaceChildren(); note.textContent = "The signed-in account changed. Reload the page to see its total."; go.el.hidden = true; return; }
+    if (s === "idle") { sum.hidden = true; top.replaceChildren(); note.textContent = "The logged-in account changed. Reload the page to see its total."; go.el.hidden = true; return; }
     note.textContent = reading ? `Reading your purchase history… ${plural(t.scanned, "purchase")} so far` : `${t.count ? `${plural(t.count, "purchase")} in this game${t.pending ? ` (${t.pending} still pending)` : ""}. ` : "No purchases in this game found. "}${coverage(s, t, date)}`;
     sum.hidden = !t.count && s !== "done"; // R$ 0 only when the whole history was read
     total.set({ value: t.total });

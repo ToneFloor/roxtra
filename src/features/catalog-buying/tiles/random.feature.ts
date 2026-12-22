@@ -8,7 +8,7 @@ import { launch, NO_PLACE, say } from "./launch";
 import { TILE } from "./logic";
 import { placeOf, tileBtn, tilePart } from "./overlay.shared";
 
-export const feature: Feature = { on: { all: ["discover.tileButtons", "discover.tileRandom"] }, pages: ["home", "charts", "communities", "profile", "inventory"], when: { hover: TILE } };
+export const feature: Feature = { on: { all: ["discover.tileButtons", "discover.tileRandom"] }, pages: ["home", "charts", "communities", "profile", "inventory", "game"], when: { hover: TILE } };
 export const start: Start = (ctx) => {
   let rolling = false;
   const pick = async (card: HTMLElement) => {

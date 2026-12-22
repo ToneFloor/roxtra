@@ -15,12 +15,12 @@ import { storeAsset } from "./parse";
 
 const ROW = '[data-testid="assetButtonsTestId"] > *', FAV = "https://catalog.roblox.com/v1/favorites";
 export const feature: Feature = { on: "item.storeFavorite", pages: ["create"], when: { near: ROW } };
-const WHY = { off: "This button is turned off in ROXTRA.", account: "Another account is signed in now. Reload the page.", rate: "Roblox says to slow down. Try again in a minute.", challenge: "Roblox wants a security check first. Nothing changed." };
+const WHY = { off: "This button is turned off in ROXTRA.", account: "Another account is logged in now. Reload the page.", rate: "Roblox says to slow down. Try again in a minute.", challenge: "Roblox wants a security check first. Nothing changed." };
 
 /** null or an empty answer ({} from the core): not a favourite. An object: since when. Anything else is no answer. */
 export function parseFavorite(v: unknown): boolean {
   if (v === null || (typeof v === "object" && !Object.keys(v).length)) return false;
-  if (typeof v !== "object" || !("created" in v || "assetId" in v || "userId" in v)) throw new Error("not a favourite answer");
+  if (typeof v !== "object" || !("created" in v || "assetId" in v || "userId" in v)) throw new Error("not a favorite answer");
   return true;
 }
 
@@ -31,11 +31,11 @@ export const start: Start = async (ctx) => {
   const [was, total, name] = await Promise.all([now(), read(ctx, `${FAV}/assets/${id}/count`, { parse: count, maxAge: 0 }).catch(() => null), economyOf(asker(ctx), id).then((o) => text((o as { Name?: unknown }).Name))]);
   if (ctx.signal.aborted || !name) return;
   let on = was;
-  const label = () => { const n = total === null ? null : Math.max(0, total + Number(on) - Number(was)); return `${on ? "Favourited" : "Favourite"}${n === null ? "" : ` · ${n.toLocaleString()}`}`; };
+  const label = () => { const n = total === null ? null : Math.max(0, total + Number(on) - Number(was)); return `${on ? "Favorited" : "Favorite"}${n === null ? "" : ` · ${n.toLocaleString()}`}`; };
   const star = button({ label: label(), icon: iStar, kind: "quiet", size: "s", pressed: on, onPress: () => { void press(); } });
   const press = async () => {
     const want = !on;
-    if (!await confirm({ title: want ? "Add to your favourites?" : "Remove from your favourites?", body: `${name} (asset ${id})`, confirm: want ? "Add" : "Remove" }) || ctx.signal.aborted) return;
+    if (!await confirm({ title: want ? "Add to your favorites?" : "Remove from your favorites?", body: `${name} (asset ${id})`, confirm: want ? "Add" : "Remove" }) || ctx.signal.aborted) return;
     star.set({ busy: true });
     const r = await send(setFavorite, { id, on: want, as: me }).catch((): FavoriteSaid => ({ state: "unknown" })); // the worker may have stopped after sending
     let bad = "";

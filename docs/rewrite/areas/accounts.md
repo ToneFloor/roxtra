@@ -140,7 +140,7 @@ Other messages:
 | `GET users.roblox.com/v1/users/authenticated` | who is signed in; 15 s limit, no cache | 401 = signed out or dead. 403 = **unknown**, never "signed out". 403 with "User is moderated" = restricted. 429 and 5xx = stop, change nothing. **The answer can renew the login cookie.** Rate limit not known |
 | `GET thumbnails.roblox.com/v1/users/avatar-headshot` | picture, 150x150, 5 s limit, no cookies | failure = no picture, never blocks saving |
 | `www.roblox.com/home`, `/login`, `/login?returnUrl=%2Fnot-approved` | opened as tabs | the last one shows the moderation notice |
-| `cdn.foundation.roblox.com` Builder Sans | window font | system font if blocked |
+| `cdn.foundation.roblox.com` Builder Sans | font of every own page (`ui/own-page.ts`), without cookies or our id | system font if blocked |
 
 The cookie is `.ROBLOSECURITY` on `https://www.roblox.com/`. A written cookie keeps the replaced one's shape: host-only or domain, path, sameSite, session or expiry. With nothing to copy: `.roblox.com`, lax, one year. Signing out **on Roblox** kills the saved copy too, so we only sign out locally.
 

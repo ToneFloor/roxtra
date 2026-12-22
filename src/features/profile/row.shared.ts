@@ -1,31 +1,20 @@
 // Category tabs and the row that scrolls sideways: for the sections further down, which load when somebody gets there.
 import { h } from "../../core";
-import { enter, glide, icon, pageCss, real } from "../../ui";
+import { enter, icon, mount, pageCss } from "../../ui";
+import { tabs } from "../../ui/flow.shared";
 import { CHEVRON } from "./page.shared";
 
 /** A few new cards come in one after the other; the rest are simply there. (The kit's own enterAll sits in a 2nd file no profile needs at its start.) */
 export const enterAll = (els: readonly HTMLElement[]): void => { els.slice(0, 8).forEach((el, i) => void enter(el, { delay: i * 30 })); };
 
-const CATS = `
-.rx-cats{position:relative;display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;box-shadow:inset 0 -1px var(--rx-line)}
-.rx-cats button{flex:none;height:40px;padding:0 12px;border:0;background:none;color:var(--rx-text-muted);font:600 14px/20px var(--rx-font);cursor:pointer;transition:color var(--rx-dur-1) var(--rx-ease)}
-.rx-cats button:hover,.rx-cats button[aria-pressed=true]{color:var(--rx-text-strong)}
-.rx-cats button:focus-visible{outline:2px solid var(--rx-focus);outline-offset:-3px;border-radius:var(--rx-r1)}
-.rx-cats i{position:absolute;pointer-events:none}.rx-cats i::after{content:"";position:absolute;inset:auto 12px 0;height:3px;border-radius:3px 3px 0 0;background:var(--rx-emph)}`;
-/** Text tabs with one line under the chosen one, which slides. `pick` runs for a real press only. */
+/** The kit's tabs over a row that stays the caller's own. `pick` runs for a real press only. */
 export function categories<T extends string>(label: string, names: readonly T[], first: T, pick: (name: T) => void): { el: HTMLElement; rename(name: T, text: string): void } {
-  pageCss(CATS);
-  const line = h("i", { "aria-hidden": "true" }), all = new Map(names.map((n) => [n, h("button", { type: "button", "aria-pressed": String(n === first) }, n)]));
   let now = first;
-  for (const [n, b] of all) b.addEventListener("click", (e) => {
-    if (n === now || !real(e)) return;
-    all.get(now)!.setAttribute("aria-pressed", "false"); b.setAttribute("aria-pressed", "true");
-    now = n; glide(line, b); b.scrollIntoView({ block: "nearest", inline: "nearest" });
-    pick(n);
-  });
-  const el = h("div", { class: "rx-cats", role: "group", "aria-label": label }, [...all.values()], line);
-  new ResizeObserver(() => { line.style.width = ""; if (el.offsetWidth) glide(line, all.get(now)!); }).observe(el); // goes with the element
-  return { el, rename(n, text) { const b = all.get(n); if (b) { b.textContent = text; line.style.width = ""; if (el.offsetWidth) glide(line, all.get(now)!); } } };
+  const el = h("div", { class: "rx-cats" }), bar = tabs<T>({ label, value: first, tabs: names.map((n) => ({ value: n, label: n })), panel: (n) => { if (n !== now) { now = n; pick(n); } return null; } }).el;
+  mount(el, { css: ".k-tb{margin:0}.k-tb>button{height:36px}.k-tp{display:none}" }).box.append(bar);
+  const all = [...bar.querySelectorAll("[role=tab]")];
+  for (const t of all) t.removeAttribute("aria-controls"); // the kit's panel stays empty: the row under the tabs is the panel
+  return { el, rename(n, text) { const label = all[names.indexOf(n)]?.firstChild; if (label) label.textContent = text; } };
 }
 
 const ROW = `

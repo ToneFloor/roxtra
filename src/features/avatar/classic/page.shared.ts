@@ -17,6 +17,8 @@ export const redraw = (): void => redrawButton()?.click();
 
 /** Shows the ROXTRA panel. Set by the tab (tools/tab.feature.ts) while it is there. */
 export const studio: { show: (() => void) | null } = { show: null };
+/** Does the staged editor show a look that is not worn yet? Set while that editor is open. */
+export const staged: { dirty: (() => boolean) | null } = { dirty: null };
 
 // Roblox's editor changed the avatar: whoever shows a worn list reads it again.
 const touchedBy = new Set<() => void>();

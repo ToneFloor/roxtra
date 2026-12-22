@@ -67,7 +67,7 @@ const pages = (bysort) => { const asked = []; return { asked, ask: async (url, o
 const hat = { type: "Asset", id: 5 }, d = { assetType: 8 }, other = [{ itemId: 1 }];
 test("owned since: found on page 2, the second list adds when it was worn", async () => {
   const p = pages({ recentAdded: [other, [{ itemId: 5, acquisitionTime: "2020-01-05T12:00:00Z" }]], recentEquipped: [[{ itemId: 5, lastEquipTime: "2021-01-05T12:00:00Z" }]] });
-  assert.match(await own.ownedSince(p.ask, hat, d), /^Owned since .*2020 .*Last equipped \d+ years? ago$/);
+  assert.match(await own.ownedSince(p.ask, hat, d), /^Owned since .*2020 .*Last equipped \d+y ago$/);
   assert.deepEqual(p.asked, ["recentAdded0", "recentAdded1", "recentEquipped0"]);
 });
 test("owned since: past the first 800 it says so", async () => { // 0.8.0 said "Never equipped"

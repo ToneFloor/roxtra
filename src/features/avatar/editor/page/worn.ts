@@ -18,9 +18,9 @@ export const catalogLink = (id: number | string, kind = "Asset"): string => `htt
 export const openTab = (url: string): void => { window.open(url, "_blank", "noopener"); };
 
 export function wornList(e: Editor): HTMLElement {
-  const { ctx, store } = e, plus = h("button", { type: "button", class: "mini", "aria-label": "Add an item by link or id" }), line = h("div", { class: "counts small muted" }), el = h("div", { class: "wear", role: "group", "aria-label": "What this avatar wears" }, plus, line);
+  const { ctx, store } = e, plus = h("button", { type: "button", class: "mini", "aria-label": "Add an item by link or ID" }), line = h("div", { class: "counts small muted" }), el = h("div", { class: "wear", role: "group", "aria-label": "What this avatar wears" }, plus, line);
   plus.append(icon(iPlus));
-  tooltip(plus, "Add by link or id");
+  tooltip(plus, "Add by link or ID");
   const tiles = new Map<number, HTMLElement>();
   const act = (a: WAsset, back: boolean) => {
     const b = tiles.get(a.id)!, more = canRefine(e.rules, a.assetType.id);
@@ -55,11 +55,11 @@ export function wornList(e: Editor): HTMLElement {
     const out = h("div", { role: "status", class: "small" });
     const go = async (text: string) => {
       const refs = parseRefs(text);
-      if (!refs.length) { field.set({ error: "Paste an item link, a bundle link or an id." }); return; }
+      if (!refs.length) { field.set({ error: "Paste an item link, a bundle link or an ID." }); return; }
       field.set({ error: null }); ok.set({ busy: true }); out.replaceChildren();
       try { const n = await (await import("./add")).addRefs(e, refs); if (n.failed.length) out.textContent = n.failed.join(" "); else pop.close(); } catch (x) { out.replaceChildren(failed("That could not be loaded.", x, () => void go(text))); } finally { ok.set({ busy: false }); }
     };
-    const field = textField({ label: "Item or bundle link, or an id", placeholder: "roblox.com/catalog/…", onSubmit: (v) => void go(v) }), ok = button({ label: "Put on", kind: "normal", onPress: () => void go(field.input.value) });
+    const field = textField({ label: "Item or bundle link, or an ID", placeholder: "roblox.com/catalog/…", onSubmit: (v) => void go(v) }), ok = button({ label: "Put on", kind: "normal", onPress: () => void go(field.input.value) });
     const pop = openPopover(plus, { label: "Add an item", side: "up", body: h("div", { class: "form", style: { width: "300px" } }, field.el, out, h("div", { class: "actions" }, ok.el)) });
     field.input.focus();
   });

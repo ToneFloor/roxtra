@@ -8,7 +8,7 @@ import { tooltip } from "../../../ui/float.shared";
 import { iLock } from "../../../ui/icons";
 import { TILE, tileButtons } from "../../catalog-buying/public";
 
-export const feature: Feature = { on: { all: ["discover.quickPlay", "discover.quickPlayPrivate", "discover.tileButtons"] }, pages: ["home", "charts", "communities", "profile", "inventory"], when: { hover: TILE } };
+export const feature: Feature = { on: { all: ["discover.quickPlay", "discover.quickPlayPrivate", "discover.tileButtons"] }, pages: ["home", "charts", "communities", "profile", "inventory", "game"], when: { hover: TILE } };
 export const start: Start = async (ctx) => {
   if (!viewer()) return;
   const { gameOf, hold, pictureOf, placeOf, tileBtn, tilePart } = await tileButtons();

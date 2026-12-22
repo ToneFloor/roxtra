@@ -19,5 +19,5 @@ export async function findItems(life: Life, ids: readonly number[], rules: Rules
 }
 export async function findPasted(life: Life, text: string, rules: Rules): Promise<Found> {
   const refs = parseRefs(text), bundles = refs.filter((r) => r.kind === "bundle"), f = await findItems(life, refs.filter((r) => r.kind === "asset").map((r) => r.id), rules);
-  return { items: f.items, errors: [...bundles.map((b) => `Bundle ${b.id}: wear bundles from Roblox's Avatars tab`), ...(refs.length ? [] : ["Paste one or more item ids or links."]), ...f.errors] };
+  return { items: f.items, errors: [...bundles.map((b) => `Bundle ${b.id}: wear bundles from Roblox's Avatars tab`), ...(refs.length ? [] : ["Paste one or more item IDs or links."]), ...f.errors] };
 }

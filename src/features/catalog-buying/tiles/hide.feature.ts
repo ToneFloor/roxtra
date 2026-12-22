@@ -19,16 +19,16 @@ const move: Move = async (row, change, leaving) => {
   for (const t of leaving) if (!t.hasAttribute(GONE)) void enter(t, { from: "fade" }); // Undo was pressed meanwhile
 };
 export const start: Start = (ctx) => {
-  const el = tileBtn("hide", "Hide from recommendations", iClose, async (_, card) => {
+  const el = tileBtn("hide", "Hide this game", iClose, async (_, card) => {
     const g = await complete(ctx, gameOf(card));
     if (ctx.signal.aborted) return;
     if (!g.universeId) return say("Couldn't read this game.");
     letGo();
-    const note = toast({ text: `Hidden from recommendations${g.name ? `: ${g.name}` : ""}`, ms: 6000, action: { label: "Undo", onPress: () => {
+    const note = toast({ text: `${g.name || "Game"} is hidden`, ms: 6000, action: { label: "Undo", onPress: () => {
       setGone(g, false, move).catch(() => say("Couldn't undo. Use the Hidden list on Charts."));
     } } });
     setGone(g, true, move).catch((e) => { note.close(); say(e instanceof Error && e.message ? e.message : "Couldn't hide this game."); });
   });
-  tooltip(el, "Hide from recommendations");
+  tooltip(el, "Hide this game");
   tilePart(ctx, { row: "top", order: 2, el });
 };

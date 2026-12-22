@@ -87,8 +87,8 @@ test("changed clears the old list until an explicit state refresh", async () => 
 for (const code of ["expired", "moderated"]) test(`${code}: offers a real sign-in (Add an account) without retrying the switch`, async () => {
   const ui = await switchAccount({ ok: false, code, error: "Roblox no longer accepts that saved login." }, state, {});
   assertCleared(ui);
-  assert.deepEqual(ui.actions(), ["Sign in to that account", "Back to accounts"]);
-  await ui.press("Sign in to that account");
+  assert.deepEqual(ui.actions(), ["Log in to that account", "Back to accounts"]);
+  await ui.press("Log in to that account");
   assert.deepEqual(ui.ops, ["state", "switch", "addAnother"]);
 });
 
@@ -148,7 +148,7 @@ test("a failed refresh cannot revive the list", async () => {
 
 test("an unverified login keeps saved accounts clickable with a warning", async () => {
   const ui = await open({ ...state, current: null }, state);
-  assert.match(ui.text(), /Couldn't verify who's signed in\./);
+  assert.match(ui.text(), /Couldn't verify who's logged in\./);
   assert.equal(ui.current(), undefined);
   assert.equal(ui.items(), 2);
   assert.ok(ui.actions().includes("Refresh"));

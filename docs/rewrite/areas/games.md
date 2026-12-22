@@ -22,7 +22,7 @@ Every feature runs on `/games/<placeId>` and its language forms (`/de/games/1`, 
 
 ### Top of the page
 
-- `games.overview`, on: strip under the title. Playing now with a session sparkline, visits, favorites, like bar, server size, genre, created, updated, playtime chip slot, copy place ID and universe ID, Creator Hub and Analytics links for managers.
+- `games.overview`, on: one line under the title: Details and the playtime chip slot. Details holds the exact created and updated times, the players' change of this visit with its line, copy place ID and universe ID, Creator Hub and Analytics links for managers. Players, visits, favorites, likes, server size and genre were taken out on 2026-12-22: Roblox's like bar and stats table show them.
 - `games.liveStats`, on: Roblox's Active, Favorites and Visits follow the once-a-minute read.
 - `games.updatedAgo`, on: Roblox's Updated stat reads "12 minutes ago" and keeps counting. Exact time in the tooltip.
 - `games.statTips`, on: exact numbers when you hover or focus the stats or the like bar.
@@ -152,7 +152,7 @@ Test names: **gx** = `test/e2e-gameextras.mjs`, **ov** = `test/e2e-gameoverview.
 - A sample taken under 30 s after the last one replaces it; 90 at most; junk rows dropped. u-gameoverview.
 - Genre "All" is hidden; a creator of unknown type is ignored. u-gameoverview.
 - The strip stays inside the details column, above Play, with no overlap. ov, live.
-- Strip values, like bar, copy buttons, sparkline. ov. Copy itself: untested.
+- The strip repeats no number of Roblox's; copy buttons and sparkline behind Details. ov. Copy itself: untested.
 - Hover tips work with no vote panel. gs. Like-bar tips: untested.
 - Updated stat found by date when the label is not English. Untested.
 - Creator Hub links only with `canManage`. Rule: u-gameoverview. Links on the page: untested.
@@ -174,7 +174,7 @@ Test names: **gx** = `test/e2e-gameextras.mjs`, **ov** = `test/e2e-gameoverview.
 - Our tab sits in one row with Roblox's; Roblox's tabs take over when clicked. gx.
 - Hash opens the tab. Clicking sets the hash. Setting it: gx. Opening from a link: untested.
 - Subplaces: one request, main place first, sort and search without another request. gx, u-gameextras.
-- A failed subplaces load offers Retry. Untested.
+- A failed subplaces load offers Try again.
 - Saved tab order applies with CSS `order`; Roblox's nodes never move. ov. Dragging: untested.
 - Tabs that arrive later are placed too. Untested.
 - Badges tab shows only the list; About hides it. ov.
@@ -451,12 +451,11 @@ All 27 settings and the Playlist button are written. The main ones pass in a rea
 
 ### RoValra features of PR #34 (decisions 48 and 49)
 
-All 11 settings are built, on stand-in pages only. Roblox's answers for events, media, the shop and discounts were taken from RoValra's code, never seen live.
+All settings but the Events tab and Notify me (taken out on 2026-12-22, Roblox has both) are built, on stand-in pages only. Roblox's answers for events, media, the shop and discounts were taken from RoValra's code, never seen live.
 
 | Setting | Where it is | Files |
 |---|---|---|
-| `games.events`, `games.eventsTab` | Events tab, or the end of About; a game without events leaves no box there | `eventstab`, `events`, `eventsabout`, `eventlist.shared`, `logic/events` |
-| `games.eventNotify` | On upcoming events. Asks, sends once, says when it doesn't know. The events come from the universe behind the address | `notify` |
+| `games.events` | Past events only: a button in the header of Roblox's Events block, or at the end of About when there is none; opens a window. A game without past events leaves no box there | `events`, `eventlist.shared`, `logic/events` |
 | `games.trailer`, `games.trailerAutoplay` | On the game picture, right corner. Player and video load on Play | `trailer`, `player`, `logic/media` |
 | `games.quickOutfits` | Under Play. Wearing is `offerLook` of `avatar/public` | `quickoutfits`, `outfits` |
 | `store.shopWidgets` | Chips over "Developer products" | `shopcategories`, `logic/shop` |
@@ -479,7 +478,7 @@ Different from 0.8.0's version in PR #34, on purpose: a list of events that fail
 
 ### Safety
 
-- Two requests change something, both off by default and both after `confirm`: Notify me on an event (`rsvps`), and `launch-update` (server controls). Both go through core's `write()`, once, for the account that saw the dialog. The dialog names what Roblox names for the universe behind the address.
+- One request changes something, off by default and after `confirm`: `launch-update` (server controls). It goes through core's `write()`, once, for the account that saw the dialog. The dialog names what Roblox names for the universe behind the address.
 - One other agent reviewed the spending total and the server controls. It found five things, all fixed: a repeated cursor counted as "whole history" (and could show R$ 0), a row without an id counted twice across pages, an unknown outcome drawn as a failure, and no warning before a second try.
 - Private parts: `friends` (the line and its list), `amounts` (the spent box).
 - Movable parts for `look`: the order of the tabs, the strip (`[data-rx-slot="games/overview"]`), the lines under the creator (`#rx-gx`), songs and creator row (`[data-rx-slot="games/songs"]`, `[data-rx-slot="games/studio"]`).

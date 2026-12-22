@@ -1,7 +1,7 @@
 // "You own this": when you got it and when you last wore it, out of your own inventory list, only after a press.
-import { date } from "../../core/format";
+import { ago, date } from "../../core/format";
 import type { Ask } from "./ask";
-import { agoText, findInInventory, mergeOwned, parseInventoryPage, type InvItem, type ItemDetails, type ItemRef } from "./parse.shared";
+import { findInInventory, mergeOwned, parseInventoryPage, type InvItem, type ItemDetails, type ItemRef } from "./parse.shared";
 
 export const PAGES = 8, PAGE_SIZE = 100;
 type Sort = "recentAdded" | "recentEquipped";
@@ -27,6 +27,6 @@ export async function ownedSince(ask: Ask, item: ItemRef, d: ItemDetails): Promi
   const worn = added.hit?.lastEquipTime ? added : await scan(ask, "recentEquipped", part.id, part.assetType);
   if (!added.hit && !worn.hit) return added.all ? "Not found in your inventory." : `Not found in your newest ${PAGES * PAGE_SIZE} items of this type.`;
   const { acquired, lastEquipped } = mergeOwned(added.hit, worn.hit);
-  return [acquired ? `Owned since ${date(acquired)} (${agoText(acquired)})` : "Roblox does not say when you got it", lastEquipped ? `Last equipped ${agoText(lastEquipped)}` : "Never equipped, or not in your recent list"].join(". ")
+  return [acquired ? `Owned since ${date(acquired)} (${ago(acquired)})` : "Roblox does not say when you got it", lastEquipped ? `Last equipped ${ago(lastEquipped)}` : "Never equipped, or not in your recent list"].join(". ")
     + (item.type === "Bundle" ? ` (based on ${part.name || "its first item"})` : "");
 }

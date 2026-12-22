@@ -7,7 +7,7 @@ import { shot } from "./shots.mjs";
 
 const PNG = { contentType: "image/png" }, about = (q) => q.url().endsWith(`/users/${THEM}`);
 const communities = [["Bravo", 1], ["Charlie", 2], ["Alpha", 3]].map(([n, id]) => `<div id="collection-carousel-item" style="flex:none;width:152px"><div class="base-tile"><a href="https://www.roblox.com/communities/${id}/x"><span style="display:block;width:152px;height:152px;border-radius:8px;background:#7a869a"></span><div class="base-tile-metadata"><div><span>${n}</span></div></div></a></div></div>`).join("");
-const page_ = (light) => profilePage().replace(/(<div class="profile-communities"><h2[^>]*>Communities<\/h2>)[\s\S]*?(<\/div><\/div>)\n<script>/, `$1<div style="display:flex;gap:12px;overflow:hidden">${communities}</div>$2\n<script>`)
+const page_ = (light) => profilePage().replace(/(<div class="profile-communities"[^>]*><h2[^>]*>Communities<\/h2>)[\s\S]*?(<\/div><\/div>)\n<script>/, `$1<div style="display:flex;gap:12px;overflow:hidden">${communities}</div>$2\n<script>`)
   .replace(`<div class="user-profile-header">`, `<div class="user-profile-header"><div class="user-profile-header-details-avatar-container" style="padding:8px"><div class="avatar avatar-card-fullbody" style="width:96px;height:96px;border-radius:50%;background:#7a869a"></div></div>`)
   .replace("</head>", light ? "<style>body{background:#fff!important;color:#202227!important}.radius-circle{background:#e3e5e8!important}</style></head>" : "</head>").replace("dark-theme", light ? "light-theme" : "dark-theme");
 const insight = (list) => ({ userInsights: [{ targetUser: String(THEM), profileInsights: list }] });
@@ -29,7 +29,7 @@ const LAZY = ["3d", "picture", "passes", "places", "age"];
 await run("plus", { "profile.usernameColor": true }, async (b, check, part) => {
   for (const light of [false, true]) await part(light ? "light" : "dark", async () => {
     const log = [], page = await b.page(`/users/${THEM}/profile`, page_(light), routes(log)), name = light ? "light" : "dark";
-    const header = page.locator(".user-profile-header"), pills = header.locator(".rx-stat");
+    const header = page.locator(".user-profile-header"), pills = header.locator(".rx-stat:not(.rx-sl)");
     await page.locator("[data-rx=bubble] p").waitFor(); await page.locator("[data-rx=trade]").waitFor(); await page.locator("[data-rx=explore]").waitFor(); await page.locator(".rx-social a").first().waitFor();
     await until(page, "three pills", async () => await pills.count() === 3);
     const left = await pills.evaluateAll((es) => es.map((e) => [e.getBoundingClientRect().left, e.dataset.rx]).sort((x, y) => x[0] - y[0]).map((x) => x[1]));
@@ -48,7 +48,7 @@ await run("plus", { "profile.usernameColor": true }, async (b, check, part) => {
     // one button, one menu
     await press(page.locator("[data-rx=explore]"));
     const items = page.locator("[role=menuitem]"); await items.nth(3).waitFor();
-    check(`${name}: Explore holds the four tools and the quick links`, (await items.allInnerTexts()).map((t) => t.trim()).join() === "3D avatar,Save avatar picture,Passes for sale,Hidden experiences,Rolimons,Inventory page,Favorites page,Copy ID", await items.allInnerTexts());
+    check(`${name}: Explore holds the four tools and the quick links`, (await items.allInnerTexts()).map((t) => t.trim()).join() === "3D avatar,Save avatar picture,Passes for sale,Hidden games,Rolimons,Inventory page,Favorites page,Copy ID", await items.allInnerTexts());
     await page.waitForTimeout(400); await shot(page, `explore-${name}`);
     const open = async (label) => { if (!await items.count()) await press(page.locator("[data-rx=explore]")); await press(items.filter({ hasText: label })); }, dialog = page.getByRole("dialog"), close = async () => { await page.keyboard.press("Escape"); await until(page, "window gone", async () => !await dialog.count()); };
     await open("Passes");
@@ -86,7 +86,7 @@ await run("plus", { "profile.usernameColor": true }, async (b, check, part) => {
     // About: one age row, and where you met
     await page.locator(".more-btn").scrollIntoViewIfNeeded(); await page.locator(".more-btn").click();
     const row = (k) => page.locator(`#rx-about [data-rx="${k}"]:visible`); await row("origin").waitFor(); await row("age").waitFor();
-    check(`${name}: where you became friends`, (await row("origin").innerText()).includes("Friended from an experience"));
+    check(`${name}: where you became friends`, (await row("origin").innerText()).includes("Friended from a game"));
     check(`${name}: one age row, from the reward item`, await row("age").count() === 1 && (await row("age").innerText()).includes("Age checked by Roblox"), await row("age").innerText());
     await page.waitForTimeout(400); await shot(page, `about-${name}`);
   });
@@ -97,6 +97,16 @@ await run("plus", { "profile.usernameColor": true }, async (b, check, part) => {
     check("with the band there is no second age line and no question for it", (await age.innerText()).includes("18+") && !log.includes("age"), await age.innerText());
     await b.set({ "profileExtras.extras": false }); await until(page, "without the band the check speaks", async () => (await age.innerText().catch(() => "")).includes("Age checked"));
     await b.set({ "profileExtras.extras": true });
+  });
+
+  await part("Roblox's own 3D avatar in the header", async () => {
+    const page = await b.page(`/users/${THEM}/profile`, page_(false).replace(`<div class="user-profile-header">`, `<div id="banner"><canvas></canvas></div><div class="user-profile-header">`), routes([])), pill = page.locator("[data-rx=explore]"), items = page.locator("[role=menuitem]");
+    const has = async () => { await press(pill); await items.first().waitFor(); const t = (await items.allInnerTexts()).join(); await page.keyboard.press("Escape"); await items.first().waitFor({ state: "detached" }); return t.includes("3D avatar"); };
+    check("Roblox shows the model: no second one in Explore", !await has());
+    await page.evaluate(() => document.querySelector("#banner canvas").remove()); await page.waitForTimeout(200); check("its picture instead: ours is back", await has());
+    await b.set({ "profile.avatarDownload": false, "profile.passes": false, "profile.hiddenGames": false, "profile.links": false }); await until(page, "3D alone", async () => await pill.innerText() === "3D avatar");
+    await page.evaluate(() => document.querySelector("#banner").append(document.createElement("canvas"))); await pill.waitFor({ state: "hidden" }); check("3D is all there is: no button beside Roblox's model", true);
+    await b.set({ "profile.avatarDownload": true, "profile.passes": true, "profile.hiddenGames": true, "profile.links": true }); await page.close();
   });
 
   await part("some off", async () => {

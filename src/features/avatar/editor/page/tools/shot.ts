@@ -27,17 +27,17 @@ export const screen: Screen = (e, ctx) => {
     const time = slider({ label: "Moment", min: 0, max: 1, step: 0.001, value: 0, format: (v) => `${Math.round(v * 100)}%`, onInput: (v) => { g.seek(v); sync(); }, onChange: (v) => { g.seek(v); sync(); } });
     let shown = -1;
     ctx.undo(g.onFrame(() => { const t = g.held ? shown : g.time(); if (Math.abs(t - shown) > 0.004) { shown = t; time.set({ value: t }); } }));
-    const from = h("div"), id = textField({ label: "Link or id", value: "", onSubmit: (v) => { const n = Number(/^\s*\d+\s*$/.test(v) ? v : parseRefs(v)[0]?.id); if (!Number.isSafeInteger(n) || n <= 0) return id.set({ error: "Paste a link or an id." }); id.set({ error: null }); g.play(`${kind === "emote" ? "emote" : "id"}.${n}`); sync(); } });
+    const from = h("div"), id = textField({ label: "Link or ID", value: "", onSubmit: (v) => { const n = Number(/^\s*\d+\s*$/.test(v) ? v : parseRefs(v)[0]?.id); if (!Number.isSafeInteger(n) || n <= 0) return id.set({ error: "Paste a link or an ID." }); id.set({ error: null }); g.play(`${kind === "emote" ? "emote" : "id"}.${n}`); sync(); } });
     let kind: From = "avatar";
     const show = () => {
       if (kind === "avatar") { const all = e.store.look.type === "R6" ? R6 : R15; from.replaceChildren(select({ label: "Animation", value: "idle", choices: all.map((v) => ({ value: v, label: label(v) })), onChange: (v) => { g.play(v); sync(); } }).el); g.play("idle"); }
       else { const n = kind === "emote" ? HELLO : ANIMATION; id.set({ value: String(n), error: null }); from.replaceChildren(id.el); g.play(`${kind === "emote" ? "emote" : "id"}.${n}`); }
       sync();
     };
-    const source = segments<From>({ label: "Pose", value: kind, choices: [{ value: "avatar", label: "Avatar" }, { value: "emote", label: "Emote" }, { value: "id", label: "Animation id" }], onChange: (v) => { kind = v; show(); } });
+    const source = segments<From>({ label: "Pose", value: kind, choices: [{ value: "avatar", label: "Avatar" }, { value: "emote", label: "Emote" }, { value: "id", label: "Animation ID" }], onChange: (v) => { kind = v; show(); } });
     show();
     // light
-    const lamp = (name: "sun" | "moon", text: string, first: number) => h("section", null, h("h3", null, text), colorField({ label: "Colour", value: s[name].color, onChange: (v) => { s[name].color = v; put(); } }).el,
+    const lamp = (name: "sun" | "moon", text: string, first: number) => h("section", null, h("h3", null, text), colorField({ label: "Color", value: s[name].color, onChange: (v) => { s[name].color = v; put(); } }).el,
       slider({ label: "Strength", min: 0, max: 10, step: 0.1, value: first, format: (v) => v.toFixed(1), onInput: (v) => { s[name].power = v; put(); }, onChange: (v) => { s[name].power = v; put(); } }).el,
       h("div", { class: "actions" }, button({ label: "Shine from the camera", size: "s", onPress: () => g.aim(name, true) }).el, button({ label: "Put back", size: "s", kind: "quiet", onPress: () => g.aim(name, false) }).el));
     const back = colorField({ label: "Background", value: s.back, onChange: (v) => { s.back = v; put(); } });

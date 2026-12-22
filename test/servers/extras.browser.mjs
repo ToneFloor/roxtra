@@ -39,7 +39,7 @@ try {
     await lock("one").evaluate((e) => e.click()); await c.waitForTimeout(300);
     check("a script-made press opens nothing", await deepCount(c, ".rx-pv") === 0);
     await lock("one").click(); await c.waitForSelector(".rx-pv li"); await c.waitForTimeout(400);
-    check("lists the ones you can join, and the page stays", await c.locator(".rx-pv li").count() === 2 && /My base.*by you · 2 of 10 people/.test(await c.locator(".rx-pv li").first().textContent()) && new URL(c.url()).pathname === "/charts", await c.locator(".rx-pv").textContent());
+    check("lists the ones you can join, and the page stays", await c.locator(".rx-pv li").count() === 2 && /My base.*by you · 2 of 10 players/.test(await c.locator(".rx-pv li").first().textContent()) && new URL(c.url()).pathname === "/charts", await c.locator(".rx-pv").textContent());
     check("Join keeps its distance from the edge", await c.locator(".rx-pv").evaluate((e) => [...e.querySelectorAll("li")].every((l) => l.lastElementChild.getBoundingClientRect().right <= e.getBoundingClientRect().right + 0.5)));
     await c.hover("#two", { force: true }).catch(() => {}); await c.waitForTimeout(200);
     check("the lock stays while its list is open", await lock("one").count() === 1);

@@ -51,7 +51,7 @@ export function makeWearing(ctx: Ctx, s: Stage): HTMLElement {
     const id = seq[from], next = id ? placeLayer(s.draft, seq, id, to) : null;
     if (next) s.commit(applyLayerMeta(next)); else { was = ""; draw(); }
   } });
-  const ids = textField({ label: "Wear by id", placeholder: "Item ids or links", rows: 2, onInput: () => ids.set({ error: null }) });
+  const ids = textField({ label: "Wear by ID", placeholder: "Item IDs or links", rows: 2, onInput: () => ids.set({ error: null }) });
   const add = button({ label: "Add to preview", size: "s", onPress: () => { add.set({ busy: true }); void findPasted(ctx, ids.input.value, s.rules).then((f) => {
     const p = addMany(s.draft, f.items, s.rules, gridCaps(s.rules)), wrong = [...f.errors, ...p.errors];
     if (p.added.length) s.commit(p.assets);

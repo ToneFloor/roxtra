@@ -29,12 +29,12 @@ export type ServerAction = "restart" | "shutdown";
 export const SERVER_ACTIONS: Record<ServerAction, { label: string; title: string; body: string; go: string; done: string; danger: boolean }> = {
   restart: {
     label: "Restart servers for updates", title: "Restart servers for updates?", go: "Restart servers", danger: false,
-    body: "Servers running an old version of this experience close, and their players are moved to the latest version. Servers already on the latest version keep running.",
+    body: "Servers running an old version of this game close, and their players are moved to the latest version. Servers already on the latest version keep running.",
     done: "Servers on old versions are restarting.",
   },
   shutdown: {
     label: "Shut down all servers", title: "Shut down all servers?", go: "Shut down all servers", danger: true,
-    body: "Every server of this experience closes, including servers on the latest version. Everyone playing is disconnected.",
+    body: "Every server of this game closes, including servers on the latest version. Everyone playing is disconnected.",
     done: "All servers are shutting down.",
   },
 };
@@ -61,15 +61,15 @@ export type ServerResult = { kind: "done" | "refused" | "unknown" | "cancelled";
 export async function runServerAction(action: ServerAction, d: ServerDeps): Promise<ServerResult> {
   const refused = (text: string): ServerResult => ({ kind: "refused", text }), nothing = "Nothing was sent.";
   const placeId = d.placeId(), as = d.viewer();
-  if (as === null || placeId === null) return refused(`Couldn't tell which experience this is. ${nothing}`);
+  if (as === null || placeId === null) return refused(`Couldn't tell which game this is. ${nothing}`);
   let universeId: number, name: string | null;
   try {
     universeId = await d.universeOf(placeId);
     const [may, called] = await Promise.all([d.mayManage(universeId), d.nameOf(universeId)]);
-    if (!may) return refused(`Your account can't manage this experience. ${nothing}`);
+    if (!may) return refused(`Your account can't manage this game. ${nothing}`);
     name = called;
   } catch { return refused(`Roblox didn't answer. ${nothing}`); }
-  if (!name) return refused(`Couldn't check the experience's name. ${nothing}`);
+  if (!name) return refused(`Couldn't check the game's name. ${nothing}`);
   if (!await d.ask(action, name, universeId)) return { kind: "cancelled", text: "" };
   if (d.viewer() !== as) return refused(`You switched accounts. ${nothing}`);
   if (d.placeId() !== placeId) return refused(`You left the page. ${nothing}`);
@@ -77,7 +77,7 @@ export async function runServerAction(action: ServerAction, d: ServerDeps): Prom
   const r = await d.send(url, body, as).catch((): Outcome<unknown> => ({ state: "unknown", status: 0 }));
   if (r.state === "done") return { kind: "done", text: SERVER_ACTIONS[action].done };
   if (r.state === "unknown") return { kind: "unknown", text: "Roblox didn't answer. Check your servers before trying again." };
-  return refused(r.why === "account" ? `Another account is signed in now. ${nothing}` : r.why === "unchecked" ? `Couldn't check which account is signed in. ${nothing}`
+  return refused(r.why === "account" ? `Another account is logged in now. ${nothing}` : r.why === "unchecked" ? `Couldn't check which account is logged in. ${nothing}`
     : r.why === "cancelled" ? `You left the page. ${nothing}` : r.why === "rate" ? "Roblox is rate limiting this. Your servers were not changed. Try again in a minute."
     : r.why === "challenge" ? "Roblox wants a security check first. Your servers were not changed. Use Creator Hub for this." : `Roblox refused (${r.status}). Your servers were not changed.`);
 }

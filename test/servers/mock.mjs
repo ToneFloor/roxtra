@@ -15,10 +15,11 @@ export function roblox(over = {}) {
   const asc = Array.from({ length: 30 }, (_, i) => srv(`a${String(i).padStart(2, "0")}`, i + 1, { ping: 40 + ((i * 17) % 120), tokens: [`t${i}a`, `t${i}b`].slice(0, i + 1) }));
   asc[1] = srv("a01", 2, { fps: 25, ping: 120 }); asc[3] = srv("a03", 4, { ping: 300 });
   const second = Array.from({ length: 4 }, (_, i) => srv(`b0${i}`, 31 + i, { ping: 80 })), open = [srv("o00", 34, { fps: 15, ping: 380 }), srv("o01", 34, { ping: 50 }), srv("o02", 33)];
-  const state = { limit: false };
+  const state = { limit: false, down: false };
   const routes = {
     "https://games.roblox.com/v1/games/*/servers/Public*": (q) => {
       const u = hit(q);
+      if (state.down) return { status: 500 };
       if (state.limit) return { status: 429, headers: { "retry-after": "3", "access-control-expose-headers": "retry-after" } };
       if (u.searchParams.get("excludeFullGames") === "true") return { json: { nextPageCursor: null, data: open } };
       if (u.searchParams.get("sortOrder") === "Desc") return { json: { nextPageCursor: null, data: Array.from({ length: 5 }, (_, i) => srv(`d0${i}`, 35)) } };

@@ -9,7 +9,8 @@ import { friendsPlayed } from "./friendsdata.shared";
 import { gameOf } from "./game.shared";
 import type { FriendPlayed } from "./logic/places";
 import { PIC, pic } from "./pic";
-import { date, plural } from "./words";
+import { date } from "../../core/format";
+import { plural } from "./words";
 
 export const feature: Feature = { on: "games.friendsPlayed", pages: ["game"], when: { hover: "#rx-gx-friends" } };
 

@@ -21,7 +21,7 @@ test("chat colours, as the classic chat has them", () => {
   assert.equal(X.chatColor("@Roblox"), "#da8541"); assert.equal(X.chatColor("a"), "#01a2ff"); assert.equal(X.chatColor("@"), null);
 });
 test("friend origin: number or name, and only the right person's", () => {
-  assert.deepEqual([2, "QrCode", "3", 99, 0, "", undefined, null].map(P.originText), ["Friended from an experience", "Friended from a QR code", "Friended from a profile", null, null, null, null, null]);
+  assert.deepEqual([2, "QrCode", "3", 99, 0, "", undefined, null].map(P.originText), ["Friended from a game", "Friended from a QR code", "Friended from a profile", null, null, null, null, null]);
   const v = { userInsights: [{ targetUser: "7", profileInsights: [{ insightCase: 2, friendRequestOriginInsight: { friendRequestOriginSource: 1 } }] }] };
   assert.equal(P.parseInsights(v, 7).origin, "Friended from player search"); assert.equal(P.parseInsights(v, 8).origin, null);
 });

@@ -38,7 +38,8 @@ try {
   const few = await soon(ids, (l) => l.join() === "a02,a03"); check("filters: 2 to 4 players and not laggy", few.join() === "a02,a03", few);
   if (shots) await page.screenshot({ path: `${shots}/servers-filters.png` });
   await page.fill("#rx-min", "9");
-  const why = /Min is above max/; check("min above max says why", why.test(await soon(() => text("#rx-servers .rx-msg"), (t) => why.test(t))));
+  const why = /Min is above max/; check("min above max says why", why.test(await soon(() => text("#rx-servers .k-em"), (t) => why.test(t))));
+  check("Filters is lit while one is on", await page.locator("#rx-filters").getAttribute("aria-pressed") === "true");
   await page.getByRole("button", { name: "Clear filters" }).click(); await soon(ids, (l) => l.length === 24); await page.keyboard.press("Escape"); await page.waitForTimeout(400);
   await page.click("#rx-more");
   check("Load more first shows what is loaded", (await soon(ids, (l) => l.length === 30)).length === 30 && r.count("/servers/Public") === 1);
@@ -73,6 +74,14 @@ try {
   await b.set({ "servers.randomButton": false }); await page.waitForTimeout(500);
   check("the dice goes without a reload", await page.locator("#rx-quick-rand").count() === 0);
   await page.close();
+
+  // Roblox does not answer: a button to ask again, not only a line
+  r.state.down = true; r.state.limit = false;
+  const down = await b.page(`/games/${PLACE}/Tower`, gamePage(), r.routes);
+  await down.click("#tab"); await down.locator("#rx-servers .k-em").getByText("Couldn't load servers").waitFor(); r.state.down = false;
+  await press(down.locator("#rx-servers .k-em").getByRole("button", { name: "Try again" })); await down.waitForSelector("#rx-list > li");
+  check("Try again brings the servers, and the message goes", !await down.locator("#rx-servers .k-em").isVisible()); await down.close();
+  b.errors.splice(0, b.errors.length, ...b.errors.filter((e) => !/status of 500/.test(e))); // the refusal above
 
   // Play mode: the user's rule, and Roblox's pick when there is no server to find
   await b.set({ "servers.joinMode": "smallest" }); r.state.limit = false; launched.length = 0;

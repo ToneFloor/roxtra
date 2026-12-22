@@ -1,17 +1,20 @@
-// A Limited: Market insights, where the card goes, and one price said once. See world.mjs for how to run it.
+// A Limited: Market insights in one row, where the card goes, and no number that Roblox's own price or chart says. See world.mjs for how to run it.
 // Breaks if: the card covers or passes the resellers, a number is wrong, "Sell at" keeps an old answer, or switching off leaves something behind.
 import { itemPage, limited, rows, routes, run, seen, until } from "./world.mjs";
 
 await run("market", {}, async (b, check, part) => {
   const page = await b.page("/catalog/5/Blue-hat", itemPage({ limited: true }), routes(limited)), card = page.locator("#rx-item");
   await card.getByRole("heading", { name: "Market insights" }).waitFor(); await card.getByText("Sell at").waitFor();
-  const market = page.locator("#rx-item > [slot=market]"), text = await seen(market);
-  for (const words of ["Lowest listing R$ 900", "Recent average price (RAP) R$ 1,000", "5,000 made", "10% under RAP", "30 days", "90 days", "180 days"]) check(words, text.includes(words), text);
+  const market = page.locator("#rx-item > [slot=market]"), row = market.locator("[data-rx-value]"); await row.getByText("Sold per day").waitFor();
+  const text = `${await seen(market)} ${await seen(row)}`;
+  for (const words of ["Trend", "Sold per day", "More", "Copy ID 5"]) check(words, text.includes(words), text);
+  check("not again: the lowest price, RAP, how many were made", !/Lowest listing|R\$ 900|R\$ 1,000|5,000|vs RAP/.test(text), text);
   check("under Roblox's chart, above Owned Items and the resellers", await page.evaluate(() => { const c = document.querySelector("#rx-item"), after = (a, x) => !!(a.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING); return after(document.querySelector("#price-chart"), c) && after(c, document.querySelector("#own")); }));
   check("Market first, then Details", (await rows(page)).slice(0, 2).join() === "Market,Details", await rows(page));
   check("one title: the card does not say ROXTRA over it", !await card.getByRole("heading", { name: "ROXTRA" }).isVisible());
   await part("one price, and the estimate", async () => {
-    await until(page, "the owned price steps aside", async () => await card.getByText("Price (you own this)").count() === 0); check("the price is said once", true);
+    await card.getByText("Price (you own this)").waitFor(); const said = (await page.evaluate(() => { const all = (r) => [...r.querySelectorAll("*")].map((e) => (e.shadowRoot ? all(e.shadowRoot) : "") + [...e.childNodes].filter((n) => n.nodeType === 3 && e.localName !== "style").map((n) => n.data).join("")).join(" "); return all(document.querySelector("#rx-item").parentElement); })).match(/R\$ 900\b/g) ?? [];
+    check("Roblox hides the price of what you own: the card says it, once", said.length === 1, said);
     await card.getByText("R$ 990").waitFor(); check("estimated RAP after buying at 900: 990", true);
   });
 

@@ -48,9 +48,16 @@ export const tileButtons = (): Promise<typeof import("./tiles/overlay.shared")> 
 /** Power Search with this text already typed. Rejects while it is off or can't load. */
 export const openSearchWith = async (ctx: Ctx, text: string): Promise<void> => { if (!doors.search) throw new Error("Power Search is off."); await doors.search(ctx, text); };
 
+/** Power Search's shortcut, a word for each key. */
+export { keyNames } from "./search/combo";
+
 // ── UGC Tester: try items on an avatar in 3D. Nothing is worn or bought ──
 export { parseRefs, type Ref } from "./tester/refs";
 /** One item, from a button: `openTester(ctx, [{ id, kind: "asset" }], button)`; a bundle has kind "bundle".
  *  Opens the tester with these items, or adds them to the open one. `from`: the pressed button, the window grows out of it. Item, bundle and avatar pages
  *  only, while "avatar.ugcTester" is on; else it rejects. It closes when `ctx` ends. */
 export const openTester = async (ctx: Ctx, refs: readonly Ref[] = [], from?: Element): Promise<void> => { if (!doors.tester) throw new Error("The UGC Tester is off."); await doors.tester(ctx, refs, from); };
+
+/** The moving preview (items.hover) for item cards in a closed box, where a page-wide selector can't reach. `card`: an element with a link to the item and
+ *  its picture in `.pic img`. */
+export const previewIn = async (ctx: Ctx, box: HTMLElement, card: string): Promise<void> => { const { watchCards } = await import("./preview/watch.shared"); if (!ctx.signal.aborted) watchCards(ctx, box, card, () => ctx.get("items.hover")); };

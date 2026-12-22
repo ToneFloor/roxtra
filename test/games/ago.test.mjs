@@ -1,8 +1,9 @@
 // Ported from test/unit/updatedago.test.mjs, checks unchanged. Its timer tests are in data.test.mjs: the timer is the core's now.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { load } from "../kit.mjs";
-const m = await load("features/games/logic/ago.ts");
+import { fakeChrome, load } from "../kit.mjs";
+const m = await load(null, { code: `export * from "./features/games/logic/ago"; export { settingsReady } from "./core/settings/store";` });
+fakeChrome(); await m.settingsReady(); // the dates follow the "Date format" setting
 const { MIN, HOUR, DAY } = m;
 
 test("agoText boundaries", () => {

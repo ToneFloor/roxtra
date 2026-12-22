@@ -79,7 +79,6 @@ test("number formatting", () => {
   assert.equal(C.compact(-1500), "-1.5K"); assert.equal(C.compact(NaN), "0");
   assert.equal(C.full(1234567), "1,234,567"); assert.equal(C.full(Infinity), "0");
   assert.equal(C.robux(1500), "R$ 1,500"); assert.equal(C.robux(-20), "-R$ 20");
-  assert.equal(C.day(null), "");
   assert.match(C.day(Date.UTC(2026, 0, 15, 12)), /^2026-01-1[45]$/);
 });
 

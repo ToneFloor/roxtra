@@ -1,13 +1,14 @@
 // The Rules tab: which trades to flag, and the log of what the rules said and did. Rules follow RoGold 2.1.2 (Alrovi ApS), see rules.ts.
 import { h } from "../../../core";
+import { ago, dateTime } from "../../../core/format";
 import { button, enter, exit, type Child } from "../../../ui";
 import { badge, segments } from "../../../ui/flow.shared";
 import { textField, toggle } from "../../../ui/forms.shared";
 import { confirm } from "../../../ui/window.shared";
-import { automation, clearLog, saveRules, timeAgo, type AuditEntry, type Rules } from "./automation.shared";
+import { automation, clearLog, saveRules, type AuditEntry, type Rules } from "./automation.shared";
 import { onTrades, signed, type View } from "./store.shared";
 
-const LABEL: Record<AuditEntry["outcome"], string> = { "would-decline": "Would decline", "would-cancel": "Would cancel", declined: "Declined", cancelled: "Cancelled", failed: "Failed", "skipped-projected": "Left alone (projected)", blocked: "Blocked" };
+const LABEL: Record<AuditEntry["outcome"], string> = { "would-decline": "Would decline", "would-cancel": "Would cancel", declined: "Declined", cancelled: "Canceled", failed: "Failed", "skipped-projected": "Left alone (projected)", blocked: "Blocked" };
 const SHOWN = 50;
 const NUMBERS = [["minGainPct", "Smallest gain, %"], ["maxLossPct", "Biggest loss, %"], ["minRap", "Least RAP you receive"], ["maxRobuxDemanded", "Most Robux you pay"], ["maxLossRobux", "Loss of this many Robux or more"]] as const;
 
@@ -16,7 +17,7 @@ function entry(e: AuditEntry): HTMLElement {
   return h("li", { style: "padding:8px 0;border-top:1px solid var(--rx-line)", "data-audit": e.tradeId, "data-outcome": e.outcome },
     h("div", null, h("b", null, LABEL[e.outcome] ?? e.outcome), ` ${out ? "to" : "from"} `, e.userId ? h("a", { href: `/users/${e.userId}/profile`, target: "_blank", rel: "noopener", style: "color:var(--rx-link)" }, who) : who, h("span", { class: "muted" }, ` #${e.tradeId}`), e.delta !== null && e.delta !== undefined ? h("span", { class: "num" }, ` ${signed(e.delta, e.percent ?? null)}`) : null),
     h("div", { class: "small" }, e.reasons.join("; ")), e.error ? h("div", { class: "small", style: "color:var(--rx-neg)" }, e.error) : null,
-    h("div", { class: "small muted", title: Number.isNaN(at) ? "" : new Date(at).toLocaleString() }, [e.mode === "dry-run" ? "Dry run" : "", Number.isNaN(at) ? "" : timeAgo(at)].filter(Boolean).join(", ")));
+    h("div", { class: "small muted", title: dateTime(at) }, [e.mode === "dry-run" ? "Dry run" : "", ago(at)].filter(Boolean).join(", ")));
 }
 
 type Form = Record<string, string | boolean>;
@@ -76,12 +77,12 @@ export function rulesView(view: View, live: boolean): HTMLElement {
     if (!first && all.length > before && log.firstElementChild) void enter(log.firstElementChild as HTMLElement, { from: "up" });
   };
   onTrades(view, () => { sync(); drawLog(); }); drawLog();
-  const group = (name: string, ...kids: Child[]) => h("section", { style: "display:grid;gap:12px;margin-top:24px" }, h("h3", null, name), kids);
+  const group = (name: string, ...kids: Child[]) => h("section", { style: "display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:24px" }, h("h3", null, name), kids);
   return h("div", null,
     h("div", { style: "display:flex;gap:8px;align-items:center" }, badge(live ? "Live" : "Dry run", { tone: live ? "warn" : "neutral" }), h("span", { class: "small muted" }, live ? "Nothing happens until you confirm a list." : "Trades are flagged and logged, never declined.")),
-    group("Flag a trade when", h("div", { style: "display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end" }, NUMBERS.map(([n, l]) => field(n, l, "Off", true))),
+    group("Flag a trade when", h("div", { style: "display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end" }, NUMBERS.map(([n, l]) => field(n, l, "Off", true))),
       h("div", null, h("p", { class: "small muted", style: "margin-bottom:4px" }, "With both loss limits set, flag when"), loss.el),
-      field("blockedUserIds", "Always flag these user ids", "None"), field("protectedAssetIds", "Never give away these item ids", "None"), field("whitelist", "Never judge these people (names or ids)", "None")),
+      field("blockedUserIds", "Always flag these user IDs", "None"), field("protectedAssetIds", "Never give away these item IDs", "None"), field("whitelist", "Never judge these people (names or IDs)", "None")),
     group("Where", flip("autoDeclineInbound", "Incoming trades"), flip("autoCancelOutbound", "Outgoing trades that went bad"), flip("skipProjected", "Leave it alone when I would receive a projected item")),
     h("div", { style: "display:flex;gap:12px;align-items:center;margin-top:24px" }, save.el, says),
     h("section", { style: "margin-top:32px" }, h("div", { style: "display:flex;justify-content:space-between;align-items:center;min-height:32px;margin-bottom:8px" }, title, clear.el), log));

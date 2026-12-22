@@ -43,3 +43,16 @@ test("inside Roblox: no account action and no custom CSS", () => {
   assert.ok(!offered.some((s) => s.risk === "acts-on-account" || s.id === "adv.customCss"));
   assert.equal(SETTINGS.length - offered.length, 33 + added.filter((o) => o.risk === "acts-on-account").length);
 });
+test("a text that sends you to a setting quotes a title there is", () => {
+  const titles = new Set(data.settings.map((o) => o.title)), src = new URL("../../src/features/", import.meta.url), bad = [];
+  let seen = 0;
+  for (const f of fs.readdirSync(src, { recursive: true })) if (/\.ts$/.test(f)) for (const [, lead] of fs.readFileSync(new URL(f.replaceAll("\\", "/"), src), "utf8").matchAll(/\b(?:[Tt]urn on|[Nn]eeds?|[Oo]ff while|[Oo]nly while) ((?:(?: and )?\\"[^"\\]+\\")+)/g))
+    for (const [, name] of lead.matchAll(/\\"([^"\\]+)\\"/g)) { seen++; if (!titles.has(name)) bad.push(`${f}: ${name}`); }
+  assert.ok(seen >= 5, `only ${seen} found`);
+  assert.deepEqual(bad, []);
+});
+test("the words we no longer show still find a setting", async () => {
+  const { hay, matches } = await load("features/settings-ui/search.ts");
+  for (const [old, now] of [["experiences", "games"], ["colour", "Color"], ["favourite", "favorites"], ["group", "communities"], ["grey", "gray"], ["signed in", "logged in"]]) assert.ok(matches(hay(`Some ${now} text`), old), old);
+  assert.ok(!matches(hay("Keep a local playtime log"), "sign"));
+});

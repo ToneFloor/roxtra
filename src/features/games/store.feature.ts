@@ -6,7 +6,7 @@ import { h, type Ctx, type Feature, type Start } from "../../core";
 import { ApiError, viewer } from "../../core/net";
 import { button, enter } from "../../ui";
 import { select } from "../../ui/float.shared";
-import { skeleton } from "../../ui/flow.shared";
+import { emptyState, skeleton } from "../../ui/flow.shared";
 import { searchField } from "../../ui/forms.shared";
 import { list } from "../../ui/list.shared";
 import { plusTier, type Tier } from "../trades-money/public";
@@ -22,7 +22,7 @@ import { whole } from "./words";
 export const feature: Feature = { on: "store.passes", pages: ["game"], when: { near: "#store, #rx-store-tools" } };
 
 const why = (e: unknown): string => !(e instanceof ApiError) || !e.status ? "Roblox didn't answer." : e.status === 429 ? "Roblox is rate limiting this. Try again in a minute."
-  : e.status === 401 || e.status === 403 ? "Roblox says you are not allowed to read this. Are you signed in?" : `Roblox returned an error (${e.status}).`;
+  : e.status === 401 || e.status === 403 ? "Roblox says you are not allowed to read this. Are you logged in?" : `Roblox returned an error (${e.status}).`;
 
 export const start: Start = async (ctx) => {
   const game = await gameOf(ctx), uid = viewer(), b = await storeBox(ctx);
@@ -39,7 +39,7 @@ export const start: Start = async (ctx) => {
 
 // ── passes and developer products ──
 type ShopOptions = { kind: StoreItem["kind"]; game: Game; uid: number | null; tier: Tier | null; tools?: HTMLElement; native?: { store: HTMLElement; host: HTMLElement } | null };
-const SORTS = [{ value: "default", label: "Roblox order" }, { value: "priceAsc", label: "Price: low to high" }, { value: "priceDesc", label: "Price: high to low" }, { value: "nameAsc", label: "Name: A to Z" }, { value: "nameDesc", label: "Name: Z to A" }] as const satisfies readonly { value: StoreSort; label: string }[];
+const SORTS = [{ value: "default", label: "Roblox order" }, { value: "priceAsc", label: "Price: low to high" }, { value: "priceDesc", label: "Price: high to low" }, { value: "nameAsc", label: "Name (A-Z)" }, { value: "nameDesc", label: "Name (Z-A)" }] as const satisfies readonly { value: StoreSort; label: string }[];
 const MODES = [{ value: "all", label: "All" }, { value: "onSale", label: "On sale" }, { value: "offSale", label: "Off sale" }, { value: "discounted", label: "Discounted for you" }, { value: "owned", label: "Owned" }] as const satisfies readonly { value: SaleMode; label: string }[];
 
 function shop(ctx: Ctx, o: ShopOptions): HTMLElement {
@@ -47,7 +47,7 @@ function shop(ctx: Ctx, o: ShopOptions): HTMLElement {
   const sale = () => ctx.get("store.saleFilter");
   let items: StoreItem[] = [], mode: SaleMode = "onSale", sort: StoreSort = "default", term = "", cursor: string | null = null, read1 = false, left = isPass ? 20 : 10, dates = false, inside: Category | null = null, shopPasses: StoreItem[] = [];
 
-  const count = h("p", { class: "count muted small", role: "status" }), empty = h("p", { class: "muted", hidden: true }), foot = h("div", { class: "more", hidden: true }), wait = skeleton("box", { height: ROW, count: 1 });
+  const count = h("p", { class: "count muted small", role: "status" }), empty = h("div", { hidden: true }), foot = h("div", { class: "more", hidden: true }), wait = skeleton("box", { height: ROW, count: 1 });
   const grid = list<StoreItem>({ label: isPass ? "Game passes" : "Developer products", items: [], key: itemKey, row: (i) => itemTile(ctx, i, o.tier, dates), rowHeight: ROW, gap: 12, minWidth: 260, signal: ctx.signal });
   const native = o.native ? robloxCards(ctx, o.native.store, o.native.host, () => { native?.match(items); draw(); }) : null;
 
@@ -58,7 +58,7 @@ function shop(ctx: Ctx, o: ShopOptions): HTMLElement {
     const parts = [`${c.onSale} on sale`, `${c.offSale} off sale`, c.discounted ? `${c.discounted} discounted` : "", isPass && o.uid !== null ? `${c.owned} owned` : ""].filter(Boolean).join(", ");
     count.textContent = `${isPass ? "Game passes: " : ""}${whole(c.total)} loaded: ${parts}. Showing ${whole(shown.length)}${cards?.size ? ` (${shown.length - mine.length} in Roblox's list)` : ""}.${unknown ? ` ${whole(unknown)} more only in the game.` : ""}`;
     empty.hidden = shown.length > 0;
-    empty.textContent = items.length ? "Nothing matches the search and filter." : `No ${what} found for this experience.`;
+    if (!shown.length) empty.replaceChildren(items.length ? emptyState({ title: `No ${what} match`, text: "Change the search or the filter." }) : emptyState({ title: `No ${what}`, text: "None found for this game." }));
     grid.items(mine);
     native?.show({ shown, sorted: sort !== "default", line: (i) => facts(i, o.tier) }, items);
   }
@@ -74,7 +74,7 @@ function shop(ctx: Ctx, o: ShopOptions): HTMLElement {
         draw();
       } while (all && cursor && left > 0);
       if (cursor && left > 0) say("", "Load more from Roblox"); else if (cursor) say(`Stopped at ${whole(items.length)}. There are more.`, null);
-    } catch (e) { if (ctx.signal.aborted) return; wait.remove(); say(items.length ? `Couldn't load the rest. ${why(e)}` : `Couldn't load ${what}. ${why(e)}`, "Retry"); }
+    } catch (e) { if (ctx.signal.aborted) return; wait.remove(); say(items.length ? `Couldn't load the rest. ${why(e)}` : `Couldn't load ${what}. ${why(e)}`, "Try again"); }
   }
   const say = (text: string, label: string | null) => { foot.replaceChildren(text ? h("span", { role: "alert" }, text) : "", label ? button({ label, onPress: () => void more(isPass) }).el : ""); foot.hidden = false; };
 

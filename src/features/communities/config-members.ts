@@ -1,5 +1,6 @@
 // Members: by role, search, last online, CSV. The bulk part is another file, loaded only when its setting is on.
 import { h } from "../../core";
+import { dateTime } from "../../core/format";
 import { button } from "../../ui";
 import { select } from "../../ui/float.shared";
 import { emptyState, swap } from "../../ui/flow.shared";
@@ -7,7 +8,7 @@ import { checkbox, searchField } from "../../ui/forms.shared";
 import { table } from "../../ui/list.shared";
 import { lastOnline, readPage, roles as readRoles, sorry, usersUrl } from "./api";
 import type { Tools } from "./config-tabs";
-import { day, download, full, known, minute } from "./format";
+import { day, download, full, known } from "./format";
 import { filterMembers, membersCsv, mergeMembers, parseMembers, type Member, type Role } from "./members";
 import { pager } from "./pager";
 import { person } from "./picture";
@@ -57,7 +58,7 @@ async function view(c: Tools): Promise<HTMLElement> {
   const grid = table<Row>({ label: "Members", items: [], key: (r) => String(r.m.userId), rowHeight: 52, scroller, signal: c.life.signal, columns: [
     ...(bulk ? [{ label: "", width: "52px", cell: (r: Row) => checkbox({ label: `Select ${r.m.username}`, hideLabel: true, checked: r.picked, disabled: !may(r.m), onChange: (on) => { if (on) picked.add(r.m.userId); else picked.delete(r.m.userId); bulk.draw(); } }).el }] : []),
     { label: "Member", width: "2fr", cell: (r) => person(c.life, r.m) }, { label: "Role", width: "1.2fr", cell: (r) => r.m.role }, { label: "Rank", width: "72px", num: true, cell: (r) => String(r.m.rank) },
-    { label: "Last online", width: "150px", cell: (r) => (r.seen ? minute(Date.parse(r.seen)) : "") }, { label: "User ID", width: "120px", num: true, cell: (r) => String(r.m.userId) }] });
+    { label: "Last online", width: "180px", cell: (r) => dateTime(r.seen) }, { label: "User ID", width: "120px", num: true, cell: (r) => String(r.m.userId) }] });
   scroller.append(grid.el);
   let may0 = "";
   function draw(): void {

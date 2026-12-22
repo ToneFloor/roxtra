@@ -21,12 +21,12 @@ export const start: Start = async (ctx) => {
   const p = !g && place ? await read(ctx, `https://economy.roblox.com/v2/assets/${place}/details`, { ...o, parse: normalizeAsset }).catch(() => null) : null;
   if (ctx.signal.aborted) return;
   const some = g ?? p, says = document.querySelector(`${SHELL} [data-testid="play-error"]`) ? null : play.text;
-  const note = g ? "Public experience details." : p ? "Roblox hides this page and its experience record. The place's own public record still says:" : "Roblox hides this page and returns no public records for it.";
+  const note = g ? "Public game details." : p ? "Roblox hides this page and its game record. The place's own public record still says:" : "Roblox hides this page and returns no public records for it.";
   const root = g?.rootPlaceId;
   const el = factsCard({
-    id: "rx-restricted", name: some?.name ?? "Restricted experience", note: note + (says ? ` ${says}` : ""), picture: icon?.url ?? null,
+    id: "rx-restricted", name: some?.name ?? "Restricted game", note: note + (says ? ` ${says}` : ""), picture: icon?.url ?? null,
     facts: [["Creator", maker(some?.creator ?? null)], ["Status", play.status], ["Created", date(some?.created)], ["Updated", date(some?.updated)], ["Visits", g?.visits != null && g.visits.toLocaleString("en-US")], ["Genre", g?.genre],
-      ["Paid access", g?.price ? robux(g.price) : null], root ? ["Root place", root === place ? String(root) : link(`/games/${root}`, String(root))] : ["Place id", place ? String(place) : null], ["Universe id", String(uni)]],
+      ["Paid access", g?.price ? robux(g.price) : null], root ? ["Root place", root === place ? String(root) : link(`/games/${root}`, String(root))] : ["Place ID", place ? String(place) : null], ["Universe ID", String(uni)]],
   });
   ctx.place(el, { at: () => document.querySelector(`${SHELL} .flex.flex-col.items-center`) ?? document.querySelector(SHELL), where: "last" });
 };
