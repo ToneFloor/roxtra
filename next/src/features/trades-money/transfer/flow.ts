@@ -20,8 +20,9 @@ export type IO = {
   gate(): Promise<Gate>;
   url(transfer: string): string;
 };
-/** blocked: an earlier transfer is still unclear, nothing was sent now. `lost`: that one, once only the user can say that it never went. */
-export type Result = { state: "cancelled" | "done" | "refused" | "unknown" | "blocked"; text: string; lost?: Payment };
+/** blocked: an earlier transfer is still unclear, nothing was sent now. `lost`: that one, once only the user can say that it never went.
+ *  `about`: the words in `text` that say which earlier transfer it is. They show without being asked for, so streamer mode hides them. */
+export type Result = { state: "cancelled" | "done" | "refused" | "unknown" | "blocked"; text: string; lost?: Payment; about?: string };
 
 const NOTHING = "Nothing was sent.", CHALLENGE = `Roblox wants a security check for this. ${NOTHING} Send it in the Roblox app instead.`, SWITCHED = `Your Roblox account changed. ${NOTHING}`;
 const WHY: Record<Extract<Outcome<unknown>, { state: "refused" }>["why"], string> = { cancelled: NOTHING, account: SWITCHED, unchecked: `Could not check who is signed in. ${NOTHING}`, rate: `Roblox asks you to wait a few minutes. ${NOTHING}`, challenge: CHALLENGE, answer: `Roblox did not allow it. ${NOTHING}` };
@@ -33,7 +34,7 @@ export function readAnswer(status: number, body: unknown): { kind: "bought"; pen
   if (status < 200 || (status >= 300 && status < 400) || status === 408 || status === 409 || status >= 500) return unclear;
   if (Array.isArray(b?.["ampRecourseActions"]) && b["ampRecourseActions"].includes("ParentConsentRecourse")) return no("Parent", `This needs a parent's permission. ${NOTHING} Ask for it in the Roblox app.`);
   const why = typeof b?.["failureReason"] === "string" && b["failureReason"] !== "None" ? b["failureReason"] : "";
-  if (status < 300) return !b || b["pending"] === true || b["success"] === false || (Array.isArray(b["errors"]) && b["errors"].length > 0) || /pending|progress|unknown|timeout|internal/i.test(why) ? unclear : why ? no(why, `Roblox refused: ${String(b["errorMessage"] ?? why).slice(0, 160)}. ${NOTHING}`) : { kind: "bought", pending: false };
+  if (status < 300) return !b || b["pending"] === true || /pending|progress|unknown|timeout|internal/i.test(why) ? unclear : why ? no(why, `Roblox refused: ${String(b["errorMessage"] ?? why).slice(0, 160)}. ${NOTHING}`) : b["success"] === false || (Array.isArray(b["errors"]) && b["errors"].length > 0) ? unclear : { kind: "bought", pending: false };
   const errors = b?.["errors"], first = Array.isArray(errors) ? obj(errors[0]) : null, words = String(first?.["userFacingMessage"] || first?.["message"] || "").slice(0, 160);
   return status === 401 ? no("LoggedOut", `You are logged out of Roblox. ${NOTHING}`) : status === 429 ? no("Flooded", WHY.rate) : status === 403 && (!words || /challenge|verif|security/i.test(words)) ? no("Challenge", CHALLENGE) : no(`HTTP ${status}`, `Roblox refused${words ? `: ${words}` : ""}. ${NOTHING}`);
 }
@@ -49,10 +50,10 @@ export async function settle(io: IO, me: number): Promise<Result | null> {
   const gate = await io.gate(), p = await gate.open(me, "transfer", "robux");
   if (!p) return null;
   const old = Date.now() - p.at > LAG, list = await io.sent(me, p.at - BACK).catch(() => null); // its age before the read: a slow answer is no older history
-  if (p.transfer && list?.some((s) => s.id === p.transfer)) { await gate.proven(me, p); return { state: "done", text: `Roblox's history shows it: ${what(p)} was sent.` }; }
+  if (p.transfer && list?.some((s) => s.id === p.transfer)) { await gate.proven(me, p); return { state: "done", text: `Roblox's history shows it: ${what(p)} was sent.`, about: what(p) }; }
   const why = !list ? "Roblox's history could not be read, so nothing more can be sent now. Look again." : old ? "Roblox's history does not show it. Look at your Robux transactions. If it is not there either, press \"It was not sent\"."
     : "Roblox's history does not show it yet, so nothing more can be sent now. Look again in a few minutes.";
-  return { state: "blocked", text: `No clear answer about ${what(p)}: it may have been sent. ${why}`, ...(list && old ? { lost: p } : {}) };
+  return { state: "blocked", text: `No clear answer about ${what(p)}: it may have been sent. ${why}`, about: what(p), ...(list && old ? { lost: p } : {}) };
 }
 /** The user says that the unclear transfer never went. Looked at before and after the question; sends nothing. null: free to send again. */
 export async function unsent(io: IO, me: number): Promise<Result | null> {

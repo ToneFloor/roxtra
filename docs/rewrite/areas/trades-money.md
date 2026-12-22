@@ -674,9 +674,9 @@ Old, same way with `node test/e2e-<name>.mjs`. All 12 fit the new pages now, `no
 - Roblox's history settles an unclear one, and only by the transfer's own id, which the record keeps. The same amount proves nothing. Neither does time: without that id it stays in the way, however old it is.
 - The way out is the user's: after 15 minutes, and with a history read completely, the window offers "It was not sent". Its confirm names who, how much and when. Nothing is freed without that yes, and the yes sends nothing.
 - Not known: nobody made a real transfer, so the history may use another id than Roblox's first step gives. Then it asks the user more often. It never pays twice by itself.
-- A 200 with `success: false` or a list of errors is unclear, not sent. An amount over the limit per transfer, per 24 hours or per 30 days is refused before the question. Limits that can't be read don't stop it: Roblox has its own.
+- A 200 with `success: false` or a list of errors is unclear, not sent. With a named reason it is a clear no. An amount over the limit per transfer, per 24 hours or per 30 days is refused before the question. Limits that can't be read don't stop it: Roblox has its own.
 - After the last request it says "Nothing was sent" only on a clear no, or when the request never left the browser.
-- Streamer mode hides the balance in the window. The amounts and names in both questions stay readable, because the user must see what they agree to.
+- Streamer mode hides the balance in the window, and which earlier transfer is unclear. The amounts and names in both questions stay readable, because the user must see what they agree to.
 
 ### Fixes against RoValra
 

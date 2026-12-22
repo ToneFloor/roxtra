@@ -97,6 +97,12 @@ for (const [key, words] of [["dailyLimit", /R\$ 20 in 24 hours/], ["monthlyLimit
 for (const [what, json] of [["success: false", { success: false }], ["a list of errors", { errors: [{ message: "Cannot process" }] }]]) test(`a 200 with ${what} is unclear, not sent`, async () => {
   result = () => ({ json }); assert.equal((await send()).state, "unknown"); assert.deepEqual(states(), ["unknown"]);
 });
+for (const json of [{ success: false, failureReason: "InsufficientFunds" }, { errors: [{ message: "x" }], failureReason: "InsufficientFunds" }]) test(`a 200 with ${Object.keys(json)[0]} and a named reason is a clear no: nothing stays in the way`, async () => {
+  result = () => ({ json }); const r = await send(); assert.equal(r.state, "refused"); assert.match(r.text, /Nothing was sent/); assert.deepEqual(states(), ["failed"]);
+});
+test("success: false with a reason that is itself unclear stays unclear", async () => {
+  for (const failureReason of ["None", "InternalError", "Pending", "InProgress", "Unknown", "Timeout"]) assert.equal(M.readAnswer(200, { success: false, failureReason }).kind, "unknown", failureReason);
+});
 test("a clear no, and a security check at the last step: refused, and nothing stays in the way", async () => {
   result = () => ({ json: { failureReason: "InsufficientFunds" } }); assert.equal((await send()).state, "refused");
   result = () => ({ status: 403, headers: { "rblx-challenge-id": "x" }, json: { errors: [{ message: "Challenge is required" }] } }); assert.match((await send()).text, /security check/);

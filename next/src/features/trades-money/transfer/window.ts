@@ -25,6 +25,12 @@ const io = (ctx: Ctx): IO => ({
     h("div", null, h("b", null, p.price === null ? "Robux" : robux(p.price)), ` to ${p.name ?? "somebody"}, ${dateTime(p.at)}.`), h("div", null, "Look at your Robux transactions first. If it did go out, sending again pays twice.")) }),
 });
 
+/** What happened, with the amount and receiver of an earlier transfer masked. */
+const words = ({ text, about = "" }: Result) => {
+  const [before, after] = about ? text.split(about) : [text], name = about.indexOf(" to ") + 4;
+  return h("span", null, before, about && mask(h("span", null, about.slice(0, name), mask(h("span", null, about.slice(name)), "friends")), "amounts"), after);
+};
+
 let open = false;
 export async function openTransfer(ctx: Ctx, uid: number, from: HTMLElement): Promise<void> {
   if (open) return;
@@ -60,7 +66,7 @@ async function show(ctx: Ctx, me: number, to: Receiver, from: HTMLElement): Prom
     const stuck = r?.state === "blocked" || r?.state === "unknown";
     amount.set({ disabled: stuck }); review.set({ label: stuck ? "Look again" : "Review" });
     check = stuck; lost.el.hidden = !r?.lost;
-    if (r?.state === "done") { toast({ text: r.text, kind: "good" }); win.close(); } else if (r) says.textContent = r.text; else says.textContent = "";
+    if (r?.state === "done") { toast(r.about ? { text: "An earlier transfer has its answer.", body: words(r), kind: "good" } : { text: r.text, kind: "good" }); win.close(); } else says.replaceChildren(...(r ? [words(r)] : []));
   }
   let check = true;
   const go = () => run(() => (check ? settle(net, me) : transfer(net, me, to, () => amount.input.value)));
