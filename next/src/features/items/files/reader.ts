@@ -9,7 +9,7 @@ import { thumb } from "../../../core/lookups";
 import { asker } from "../ask";
 import { fromOf, iSave } from "./buttons";
 import { fileBytes, fileMessage, saveModel } from "./fetch.shared";
-import { assetIdsIn, contentRefs, LIMITS, RbxmError, readModel, type RModel, type RNode } from "./rbxm";
+import { assetIdsIn, contentRefs, LIMITS, RbxmError, readModel, type RModel, type RNode } from "./rbxm.shared";
 import type { Ref } from "./kind";
 import { openRows, type Row } from "./tree";
 

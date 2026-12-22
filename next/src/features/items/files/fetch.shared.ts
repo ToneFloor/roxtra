@@ -1,9 +1,10 @@
 // Gets an item's file the way Roblox's own tools do: assetdelivery answers with a short-lived address, the bytes come from there, without cookies.
-// Only after a press, read on this computer, never changed or sent anywhere. The last file is kept, so Download, Texture and Explorer share it.
+// Read on this computer, never changed or sent anywhere. After a press, or for the item's attributes. The last file is kept, so all of them share it.
 import type { Life } from "../../../core/net";
 import { statusOf, type Ask } from "../ask";
 import { fileName, fileKind, isXmlModel, pickRefs, safeName, sniffExt, type Ref } from "./kind";
 
+export { fileKind };
 const MAX = 16 * 1024 * 1024, SLOWEST = 60_000;
 export type Why = "login" | "denied" | "missing" | "too-big" | "network";
 export class AssetFileError extends Error {

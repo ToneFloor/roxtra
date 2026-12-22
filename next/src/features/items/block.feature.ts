@@ -10,6 +10,7 @@ import { cells, CELLS, SELL_CSS } from "./cells";
 import { detailsOf } from "./data";
 import { DETAILS_ROW, itemOf, visited } from "./page.shared";
 import { currentPrice } from "./parse.shared";
+import { SINCE_CSS } from "./friendsSince";
 import { itemRow, showRow } from "./card.shared";
 import { changeRecent } from "./recent";
 import { recentList, RECENT_CSS } from "./recentList";
@@ -19,7 +20,7 @@ export const start: Start = async (ctx) => {
   const row = ctx.hit, item = itemOf(ctx);
   if (!(row instanceof HTMLElement) || !item || row.shadowRoot) return;
   // no signal: the row belongs to start.feature.ts, which takes it away with a motion when the setting goes off
-  const root = mount(row, { css: CSS + IDS_CSS + SELL_CSS }), box = h("div", null, skeleton("text", { count: 3 })), ask = asker(ctx);
+  const root = mount(row, { css: CSS + IDS_CSS + SELL_CSS + SINCE_CSS }), box = h("div", null, skeleton("text", { count: 3 })), ask = asker(ctx);
   root.box.append(box);
   const me = viewer();
 

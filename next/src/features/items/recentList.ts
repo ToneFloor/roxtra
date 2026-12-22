@@ -15,10 +15,10 @@ export const RECENT_CSS = `
 .rec .txt{flex:1;min-width:0}.rec .txt>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rec a{font-weight:600}
 .top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}`;
 
-/** "R$ 70 · down R$ 10", from what was saved and what Roblox says today. */
-export function priceWords(e: Pick<Recent, "price">, now: ItemDetails | undefined): string {
+/** "R$ 70 · down R$ 10", from what was saved and what Roblox says today. `changes` off: only today's price. */
+export function priceWords(e: Pick<Recent, "price">, now: ItemDetails | undefined, changes = true): string {
   if (!now) return e.price == null ? "" : robux(e.price);
-  const price = currentPrice(now), c = e.price === undefined ? null : priceChange(e.price, price);
+  const price = currentPrice(now), c = !changes || e.price === undefined ? null : priceChange(e.price, price);
   const words = { same: "", cheaper: `down ${robux(c?.diff ?? 0)}`, pricier: `up ${robux(c?.diff ?? 0)}`, offSale: "now off sale", backOnSale: "back on sale" }[c?.kind ?? "same"];
   return [words === "now off sale" ? "" : price === null ? "Off sale" : robux(price), words].filter(Boolean).join(" · ");
 }
@@ -58,7 +58,8 @@ export function recentList(ctx: Ctx, me: number, ready: Promise<unknown>, saved?
     return h("li", null, pic, h("div", { class: "txt" }, h("a", { href: itemHref(e, e.name), title: e.name }, e.name), line),
       iconButton({ icon: iClose, label: `Remove ${e.name} from the list`, size: "s", onPress: () => void change({ do: "remove", item: e }) }).el);
   };
-  const prices = () => { for (const e of shown) { const l = lines.get(itemKey(e)); if (l) l.textContent = [priceWords(e, now.get(itemKey(e))), agoText(new Date(e.at).toISOString())].filter(Boolean).join(" · "); } };
+  const prices = () => { for (const e of shown) { const l = lines.get(itemKey(e)); if (l) l.textContent = [priceWords(e, now.get(itemKey(e)), ctx.get("items.recentChanges")), agoText(new Date(e.at).toISOString())].filter(Boolean).join(" · "); } };
+  ctx.watch(["items.recentChanges"], prices);
 
   /** Reads the list and shows it. false: it could not be read. */
   const load = async (): Promise<boolean> => {
