@@ -34,6 +34,7 @@ export const settle = /* @__PURE__ */ message<{ uid: number; id: string; end: En
   return r && uid(r["uid"]) && typeof id === "string" && id.length <= 80 && (end === "done" || end === "failed" || end === "unknown") && (attempt === undefined || key(attempt)) ? { uid: r["uid"], id, end, ...(attempt === undefined ? {} : { attempt }) } : null;
 } });
 export const open = /* @__PURE__ */ message<Thing, Job | null>("rx-pay-open", { from, limit: [40, 250], input: readThing });
+export const paid = /* @__PURE__ */ message<Thing, boolean>("rx-pay-paid", { from, limit: [40, 250], input: readThing });
 export const lease = /* @__PURE__ */ message<{ uid: number; id: string; on: boolean }, boolean>("rx-pay-lease", { from, limit, input: (v) => {
   const r = rec(v), id = r?.["id"];
   return r && uid(r["uid"]) && key(id) && typeof r["on"] === "boolean" ? { uid: r["uid"], id, on: r["on"] } : null;

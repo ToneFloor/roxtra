@@ -11,7 +11,7 @@ const num = (v: unknown): v is number => typeof v === "number" && Number.isFinit
 export const posInt = (v: unknown): number | null => typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : null;
 const str = (v: unknown): string => typeof v === "string" ? v : "";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export const uuid = (v: unknown): string | null => typeof v === "string" && UUID.test(v) ? v : null;
+export const uuid = (v: unknown): string | null => typeof v === "string" && UUID.test(v) ? v.toLowerCase() : null; // one spelling: the record of payments compares them
 const no = (reason: NoOffer["reason"], name: string | null = null): OfferResult => ({ ok: false, reason, name });
 
 const SHOP_IDS = new Set([1, 3, 5, 7]), SHOP_NAMES = new Set(["ShopOnly", "ShopAndMyExperiences", "ShopAndAllExperiences", "ShopAndExperiencesById"]);

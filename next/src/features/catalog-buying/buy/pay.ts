@@ -3,7 +3,7 @@ import type { Ctx } from "../../../core";
 import { send as tell } from "../../../core/messages";
 import { freshViewer, read, write, type Outcome as Sent } from "../../../core/net";
 import { createGate } from "./gate";
-import { lease, open, reserve, settle } from "./messages";
+import { lease, open, paid, reserve, settle } from "./messages";
 import { NotSent } from "./outcome";
 import type { Gate, Job, Ledger, Payment } from "./types";
 
@@ -14,6 +14,7 @@ const ledger: Ledger = {
   },
   settle: (uid, id, end, attempt) => tell(settle, { uid, id, end, ...(attempt ? { attempt } : {}) }),
   open: (s) => tell(open, s),
+  paid: (s) => tell(paid, s),
   lease: (uid, id, on) => tell(lease, { uid, id, on }),
 };
 const text = (v: unknown): string | null => (typeof v === "string" ? v : null);

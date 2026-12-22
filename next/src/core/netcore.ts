@@ -23,7 +23,7 @@ export type ReadOptions<T> = {
   parse(answer: unknown): T;
   /** Accept an answer up to this old, ms. Default 2 minutes. 0: ask again, but share a request that is already running. */
   maxAge?: number;
-  /** Share nothing, cache nothing: for a price or a balance you are about to act on. */
+  /** Share nothing, cache nothing, and past the browser's own cache: for a price or a balance you are about to act on. */
   fresh?: boolean;
   /** A lookup by POST. Never for something that changes data: use write(). */
   body?: unknown;
@@ -83,7 +83,7 @@ function until<T>(p: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
-type Sent = { method: string; body?: BodyInit; headers: Readonly<Record<string, string>>; gap?: number; timeout?: number };
+type Sent = { method: string; body?: BodyInit; headers: Readonly<Record<string, string>>; gap?: number; timeout?: number; fresh?: boolean };
 type Answer = { status: number; ok: boolean; text: string; headers: Headers; retryAfter: number | null; newToken: boolean; challenge: boolean };
 const isRaw = (b: unknown): b is BodyInit => b instanceof FormData || b instanceof Blob || b instanceof URLSearchParams;
 /** The JSON in an answer; {} when it is empty. A good answer that is not JSON throws. */
@@ -115,7 +115,7 @@ export function createNet(env: Env) {
     // cookies and the token only ever go to Roblox
     let res: Response, text: string;
     try {
-      res = await fetch(url, { method: s.method, headers, credentials: ours ? "include" : "omit", signal: AbortSignal.any([signal, AbortSignal.timeout(s.timeout ?? TIMEOUT)]), ...(s.body !== undefined ? { body: s.body } : {}) });
+      res = await fetch(url, { method: s.method, headers, credentials: ours ? "include" : "omit", ...(s.fresh ? { cache: "no-store" } : {}), signal: AbortSignal.any([signal, AbortSignal.timeout(s.timeout ?? TIMEOUT)]), ...(s.body !== undefined ? { body: s.body } : {}) });
       text = await res.text();
     } catch { throw signal.aborted ? aborted() : new ApiError(0, `No answer from ${endpoint(url)}`); }
     const given = ours ? res.headers.get("x-csrf-token") : null, challenge = res.headers.has("rblx-challenge-id"), wait = Number(res.headers.get("retry-after") ?? res.headers.get("x-ratelimit-reset") ?? NaN);
@@ -169,7 +169,7 @@ export function createNet(env: Env) {
   async function read<T>(life: Life, url: string, o: ReadOptions<T>): Promise<T> {
     const { signal } = life, body = o.body === undefined ? undefined : JSON.stringify(o.body);
     if (!isRoblox(url) && body !== undefined) throw new ApiError(0, "Only Roblox gets a request with a body");
-    const s: Sent = { method: body === undefined ? "GET" : "POST", headers: o.headers ?? {}, ...(body !== undefined ? { body } : {}), ...(o.gap ? { gap: o.gap } : {}) };
+    const s: Sent = { method: body === undefined ? "GET" : "POST", headers: o.headers ?? {}, ...(body !== undefined ? { body } : {}), ...(o.gap ? { gap: o.gap } : {}), ...(o.fresh ? { fresh: true } : {}) };
     if (signal.aborted) throw aborted();
     const me = env.shown(), owner = typeof o.private === "string" ? o.private : o.private ? me : "";
     if (o.fresh || owner === null) return o.parse(await ask(url, s, o as ReadOptions<unknown>, signal));
@@ -226,7 +226,7 @@ export function createNet(env: Env) {
         const stop = (why: Refused["why"]) => { no = refused(why); throw aborted(); }, shown = env.shown();
         if (shown !== null && shown !== as) stop("account");
         let live: number | null = null;
-        try { const a = await once(WHO, { method: "GET", headers: {} }, signal); if (a.status === 401) stop("account"); if (a.ok) live = id(json(a)); } catch (e) { if (no || signal.aborted) throw e; }
+        try { const a = await once(WHO, { method: "GET", headers: {}, fresh: true }, signal); if (a.status === 401) stop("account"); if (a.ok) live = id(json(a)); } catch (e) { if (no || signal.aborted) throw e; }
         if (live !== as) stop(live === null ? "unchecked" : "account");
       };
       try {

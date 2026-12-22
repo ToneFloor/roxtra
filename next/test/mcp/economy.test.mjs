@@ -18,6 +18,8 @@ const json = (data, status = 200) => new Response(data === undefined ? "" : JSON
 const ME = 1, C = "11111111-2222-3333-4444-555555555555", I1 = "aaaaaaaa-0000-0000-0000-000000000001", I2 = "bbbbbbbb-0000-0000-0000-000000000002", P = "cccccccc-0000-0000-0000-000000000003";
 let runs = 0; // a fresh login per run: who is signed in is asked once per login
 let who = ME; // the signed-in user
+/** As if every finished purchase ended 11 minutes earlier: before that "not owned" is not believed. */
+const later = () => { for (const j of Object.values(store["mcp.jobs"] ?? {})) if (j.ids?.ended) j.ids.ended -= 11 * 60_000; };
 const openJobs = () => Object.values(store["mcp.jobs"] ?? {}).filter((j) => j.state === "unknown" || j.state === "sending");
 /** Runs one op against routes [[urlPart or RegExp, data | (url, init) => Response]]; returns {r, calls, writes}. Unmatched URLs answer {}. */
 async function run(op, params, routes = []) {
@@ -329,7 +331,7 @@ test("buy: re-reads the price, checks ownership, sends the collectible purchase 
   assert.match(bd.idempotencyKey, /^[0-9a-f-]{36}$/);
 });
 test("buy: a purchase Roblox has not finished is not reported as bought, and is not sent twice", async () => {
-  const routes = [["/v2/assets/55/details", { ...ASSET, AssetId: 55 }], ["is-owned", false], ["purchase-item", { purchased: true, pending: true, purchaseResult: "Purchase transaction success." }]];
+  later(); const routes = [["/v2/assets/55/details", { ...ASSET, AssetId: 55 }], ["is-owned", false], ["purchase-item", { purchased: true, pending: true, purchaseResult: "Purchase transaction success." }]];
   const { r } = await run("eco.buy", { action: "buy", itemType: "Asset", id: 55, expectedPrice: 50 }, routes);
   assert.deepEqual([okData(r).bought, r.data.pending], [false, true]);
   const again = await run("eco.buy", { action: "buy", itemType: "Asset", id: 55, expectedPrice: 50 }, routes);
@@ -364,7 +366,7 @@ test("buy: an answer about another item, bundle or game pass, or without an id, 
   }
 });
 test("buy after a 5xx: the same item is refused until ownership proves it or force; force reuses the idempotency key", async () => {
-  const routes = (r, price = 50, owned = false) => [["/v2/assets/6/details", { ...ASSET, AssetId: 6, PriceInRobux: price }], ["is-owned", owned], ["purchase-item", r]];
+  later(); const routes = (r, price = 50, owned = false) => [["/v2/assets/6/details", { ...ASSET, AssetId: 6, PriceInRobux: price }], ["is-owned", owned], ["purchase-item", r]];
   const buy6 = { action: "buy", id: 6, expectedPrice: 50 };
   const a = await run("eco.buy", buy6, routes(() => json({}, 500)));
   assert.equal(a.r.code, "unknown_outcome"); assert.equal(a.writes.length, 1);
@@ -375,7 +377,9 @@ test("buy after a 5xx: the same item is refused until ownership proves it or for
   const b2 = await run("eco.buy", { ...buy6, force: true }, routes({ purchased: true }));
   okData(b2.r);
   assert.equal(b2.writes[0].body.idempotencyKey, a.writes[0].body.idempotencyKey);
-  await run("eco.buy", buy6, routes(() => { throw Object.assign(new Error("t"), { name: "TimeoutError" }); }));
+  const soon = await run("eco.buy", buy6, routes({ purchased: true })); // breaks if a finished purchase only stops calls that were already reading
+  assert.deepEqual([soon.r.code, soon.writes.length], ["paid_meanwhile", 0], "bought a moment ago, and Roblox still says not owned");
+  later(); await run("eco.buy", buy6, routes(() => { throw Object.assign(new Error("t"), { name: "TimeoutError" }); }));
   const c = await run("eco.buy", buy6, routes({}, 50, true));
   assert.equal(okData(c.r).reconciled, true); assert.equal(c.writes.length, 0); assert.equal(openJobs().filter((j) => j.kind === "buy").length, 0);
 });
@@ -387,6 +391,13 @@ test("a forced resend that Roblox refuses leaves the first try open; an unreadab
   assert.equal((await run("eco.buy", buy9, routes({ purchased: true }))).r.code, "unknown_outcome");
   const x = await run("eco.buy", { ...buy9, id: 10 }, [["/v2/assets/10/details", { ...ASSET, AssetId: 10 }], ["is-owned", () => json({}, 403)]]);
   assert.equal(x.r.ok, false); assert.equal(x.writes.length, 0);
+});
+test("buy: an ownership check that Roblox answers with an error buys nothing", async () => { // breaks if a failed read counts as "not owned"
+  later();
+  for (const status of [500, 403]) {
+    const x = await run("eco.buy", { action: "buy", id: 77, expectedPrice: 50 }, [["/v2/assets/77/details", { ...ASSET, AssetId: 77, CollectibleItemId: "11111111-2222-3333-4444-000000000077" }], ["is-owned", () => json({}, status)], ["purchase-item", { purchased: true }]]);
+    assert.deepEqual([x.r.ok, x.writes.length], [false, 0], String(status));
+  }
 });
 test("conflicting targets are refused before any request", async () => {
   for (const p of [{ action: "buy", id: 5, gamePassId: 8, expectedPrice: 25 }, { action: "resellers", collectibleItemId: C, assetId: 5 }, { action: "details", id: 5, ids: [6] }]) {
@@ -403,6 +414,11 @@ test("buy and buy_resale dryRun quote the live price without an expected one; an
 const RESELLERS = { data: [
   { price: 120, collectibleProductId: P, collectibleItemInstanceId: I1, seller: { sellerId: 30, sellerType: "User" } },
   { price: 100, collectibleProductId: P, collectibleItemInstanceId: I2, seller: { sellerId: 31, sellerType: "User" } }] };
+test("buy_resale: an id in capitals is the same item as the page's payment without an answer", async () => { // breaks if the record compares spellings
+  const item = "abcdef00-2222-3333-4444-555555555555"; store["mcp.jobs"] = { ...store["mcp.jobs"], page: { id: "page", kind: "buy_resale", at: Date.now(), state: "unknown", token: C, creator: `user:${ME}`, ids: { target: item, instance: I2 } } };
+  const x = await run("eco.buy", { action: "buy_resale", collectibleItemId: item.toUpperCase(), expectedPrice: 100 }, [["/resellers", RESELLERS], ["purchase-resale", { purchased: true }]]);
+  assert.deepEqual([x.r.code, x.writes.length], ["unknown_outcome", 0]); delete store["mcp.jobs"].page;
+});
 test("buy_resale: cheapest listing re-read; guard on price and seller; purchase-resale body", async () => {
   const { r, writes } = await run("eco.buy", { action: "buy_resale", collectibleItemId: C, expectedPrice: 100, expectedSellerId: 31 }, [["/resellers", RESELLERS], ["purchase-resale", { purchased: true }]]);
   okData(r);

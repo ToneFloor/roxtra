@@ -22,7 +22,7 @@ const WHY: Record<NoOffer["reason"], string> = { limited: `It is a Limited. ${NO
 const SWITCHED = `Your Roblox account changed. ${NOTHING}`;
 const STOPPED = `Stopped. ${NOTHING}`;
 const PAID = "You paid for this a moment ago. Nothing was bought now.", BUSY = `Another tab is buying right now. ${NOTHING}`;
-const OPEN = "An earlier payment for this has no clear answer yet. Check it first.";
+const OPEN = "An earlier payment for this has no clear answer yet. Check it first.", LATE = "The first payment can still go through. Nothing was sent now; try again in about 10 minutes.";
 const R$ = (n: number): string => n === 0 ? "Free" : `R$ ${n.toLocaleString("en-US")}`;
 const whole = (v: unknown): number | null => typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : null;
 
@@ -60,22 +60,24 @@ export function createGate(io: GateIO): Gate {
     if (found.ok && found.offer.id !== ref.id) return unread("this item");
     const target = `${ref.kind}:${ref.id}`, sale = found.ok ? { item: found.offer.collectibleItemId, product: found.offer.productId } : null;
     const ids: Record<string, string | number> = { ...(name ? { name } : {}), ...(sale?.item ? { item: sale.item } : {}), ...(sale?.product ? { product: sale.product } : {}) };
-    let open: Job | null;
-    try { open = await io.ledger.open({ uid: viewer, kind: "buy", target, ids }); } catch { return unread("your earlier payments", name); }
+    let open: Job | null, paid: boolean;
+    try { open = await io.ledger.open({ uid: viewer, kind: "buy", target, ids }); paid = await io.ledger.paid({ uid: viewer, kind: "buy", target, ids }); } catch { return unread("your earlier payments", name); }
     if (has?.v === true) {
       if (open) await io.ledger.settle(viewer, open.id, "done").catch(() => {}); // the read proves it
       return no("owned", `You already own ${name ?? "this"}.`, name);
     }
     if (has?.v !== false) return unread("whether you own this", name);
     if (open && open.id !== o.again?.id) return no("open", OPEN, name, io.payment(open));
+    if (paid) return no("owned", PAID, name); // "not owned" is an old answer
     const balance = whole(row(cash?.v)?.["robux"]);
 
     if (o.resale && !found.ok && found.reason === "limited") {
       const item = uuid(row(details.v)?.["CollectibleItemId"]) ?? uuid(row(row(details.v)?.["collectibleItemDetail"])?.["collectibleItemId"]);
       if (!item) return no("limited", `This Limited can only be bought on its item page. ${NOTHING}`, name);
-      let unclear: Job | null;
-      try { unclear = await io.ledger.open({ uid: viewer, kind: "buy_resale", target: item }); } catch { return unread("your earlier payments", name); }
+      let unclear: Job | null, had: boolean;
+      try { unclear = await io.ledger.open({ uid: viewer, kind: "buy_resale", target: item }); had = await io.ledger.paid({ uid: viewer, kind: "buy_resale", target: item }); } catch { return unread("your earlier payments", name); }
       if (unclear && unclear.id !== o.again?.id) return no("open", OPEN, name, io.payment(unclear));
+      if (had) return no("owned", PAID, name);
       const list = await ask(resellersUrl(item)), listing = cheapestListing(list?.v);
       if (!list) return unread("who sells it", name);
       if (!listing) return no("offsale", `No reseller has it for sale right now. ${NOTHING}`, name);
@@ -111,7 +113,7 @@ export function createGate(io: GateIO): Gate {
         return read(a.status, a.body);
       }, endOf);
       if ("open" in r && r.open.state === "done" && !o.again) return { kind: "refused", code: "Paid", message: PAID, owned: order.kind === "buy" };
-      return "open" in r ? { kind: "open", payment: io.payment(r.open), message: OPEN } : r.sent;
+      return "open" in r ? { kind: "open", payment: io.payment(r.open), message: o.again ? LATE : OPEN } : r.sent;
     } catch (e) {
       if (e instanceof NotSent && gone()) return refuse("Stopped", STOPPED);
       return e instanceof NotSent ? refuse("NotSent", e.message.startsWith("Your Roblox account") ? SWITCHED : `The payment could not be started. ${NOTHING}`) : read(0, null);
@@ -128,11 +130,11 @@ export function createGate(io: GateIO): Gate {
       for (const [i, l] of plan.entries()) {
         if (stopped(i)) break;
         const stop = (state: "failed" | "unknown", text: string) => { res[state] = l.key; res.reason = `${l.name}: ${text}`; progress(l.key, state, text); rest(i + 1); };
-        const skip = () => { res.skipped.push(l.key); progress(l.key, "skipped", "You own it already"); };
+        const skip = (why: string) => { res.skipped.push(l.key); progress(l.key, "skipped", why === PAID ? PAID : "You own it already"); };
         progress(l.key, "checking", "Checking price…");
         const c = await check({ kind: l.kind, id: l.id }, { viewer, resale: l.resale });
         if (stopped(i)) break; // its reads were cut off: they say nothing
-        if (!c.ok && c.reason === "owned") { skip(); continue; }
+        if (!c.ok && c.reason === "owned") { skip(c.message); continue; }
         if (!c.ok) { stop(c.reason === "open" ? "unknown" : "failed", c.message); break; }
         if ((c.listing !== null) !== l.resale) { stop("failed", `How it is sold changed. ${NOTHING}`); break; }
         if (c.order.price !== l.expected) { stop("failed", `The price changed from ${R$(l.expected)} to ${R$(c.order.price)}. ${NOTHING}`); break; }
@@ -143,7 +145,7 @@ export function createGate(io: GateIO): Gate {
         const out = await pay(c.order, { signal });
         if (out.kind === "refused" && out.code === "Stopped") { res.stoppedByUser = true; res.reason = "Stopped."; rest(i); break; }
         if (out.kind === "bought") { res.bought.push(l.key); progress(l.key, "bought", out.pending ? "Bought (Roblox is finishing it)" : `Bought for ${R$(c.order.price)}`); continue; }
-        if (out.kind === "refused" && out.owned) { skip(); continue; }
+        if (out.kind === "refused" && out.owned) { skip(out.message); continue; }
         stop(out.kind === "refused" ? "failed" : "unknown", out.message);
         break;
       }
@@ -154,6 +156,7 @@ export function createGate(io: GateIO): Gate {
   return {
     check, pay, run,
     async open(viewer, kind, target) { const j = await io.ledger.open({ uid: viewer, kind, target }); return j && io.payment(j); },
+    paid: (viewer, kind, target) => io.ledger.paid({ uid: viewer, kind, target }),
     async recheck(viewer, p) {
       const m = p.kind === "buy" ? /^(Asset|Bundle):(\d+)$/.exec(p.target) : null; // a second copy of a Limited can be bought on purpose: owning one proves nothing
       const v = m ? (await ask(ownedUrl(viewer, m[1] as Ref["kind"], Number(m[2]))))?.v : null;

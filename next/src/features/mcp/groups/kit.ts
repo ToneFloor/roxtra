@@ -41,7 +41,7 @@ export const check = (f: Failure | null): void => { if (f) throw f; };
 export const str = (v: unknown): string => typeof v === "string" ? v : "";
 export const num = (v: unknown): number | null => typeof v === "number" && Number.isFinite(v) ? v : null;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export const uuid = (v: unknown): string | null => typeof v === "string" && UUID.test(v) ? v : null;
+export const uuid = (v: unknown): string | null => typeof v === "string" && UUID.test(v) ? v.toLowerCase() : null; // one spelling: the record of payments compares them
 export const idOf = (p: Obj, key: string): number => posInt(p[key]) ?? wrong(`${key} must be a positive integer.`);
 /** A list of ids: all of it or an error. Leaving some out without a word would do something else than asked. */
 export function idList(p: Obj, key: string, max = 100): number[] {

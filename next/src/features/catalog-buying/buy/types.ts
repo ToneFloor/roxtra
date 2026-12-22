@@ -71,6 +71,8 @@ export interface Gate {
   run(lines: readonly BuyLine[], o: { viewer: number; signal: AbortSignal; progress(key: string, state: LineState, text: string): void }): Promise<RunResult>;
   /** The open payment for this, if any. Throws when that can't be read: then don't offer to buy. */
   open(viewer: number, kind: PageKind, target: string): Promise<Payment | null>;
+  /** Paid for in the last 10 minutes: count it as owned, Roblox's own answer can be behind. */
+  paid(viewer: number, kind: PageKind, target: string): Promise<boolean>;
   /** Only reads: do you own it now? "bought" closes the payment. */
   recheck(viewer: number, payment: Payment): Promise<"bought" | "no" | "unreadable">;
   /** Your own read proved that it went through (a renewed server, a new private server). */
@@ -104,6 +106,8 @@ export interface Ledger {
    *  payment with no other try; without `by` it counts as a try. Nothing closes as failed while another try waits for its answer. */
   settle(uid: number, id: string, end: End, by?: string): Promise<void>;
   open(s: Pick<Spend, "uid" | "kind" | "target" | "ids" | "payer">): Promise<Job | null>;
+  /** Paid for in the last 10 minutes. "buy" is then refused by `reserve` too, unless MCP forces it. */
+  paid(s: Pick<Spend, "uid" | "kind" | "target" | "ids" | "payer">): Promise<boolean>;
   /** One run of several purchases at a time per account. Call it again to keep it (90 s), with `on: false` to end it. */
   lease(uid: number, id: string, on: boolean): Promise<boolean>;
 }

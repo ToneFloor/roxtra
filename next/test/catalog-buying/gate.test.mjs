@@ -387,3 +387,54 @@ test("a renewal must say when it was read, and one paid after that read stops it
   const mine = renewal({ since }); assert.equal((await tab2.pay(renewal())).kind, "bought");
   assert.deepEqual([(await gate.pay(mine)).code, R.sent.length], ["Paid", 1]);
 });
+
+// ── draft PR #36 of the old code: Roblox's "not owned" can be behind for minutes ──
+const MIN = 60_000, PAID = "You paid for this a moment ago. Nothing was bought now.";
+test("for 10 minutes after a finished purchase 'not owned' is not believed: check, an order, MCP, a raw request and a run", async () => { // breaks if only orders read before the purchase are stopped
+  const c = await gate.check(HAT); assert.equal((await gate.pay(c.order)).kind, "bought");
+  await at(9 * MIN, async () => {
+    const now = await tab2.check(HAT); assert.deepEqual([now.ok, now.reason, now.message], [false, "owned", PAID]);
+    const o = await tab2.pay({ ...c.order, since: Date.now() }); assert.deepEqual([o.kind, o.code, o.owned], ["refused", "Paid", true]);
+    assert.equal(await tab2.paid(10, "buy", "Asset:1"), true); assert.equal(await tab2.paid(11, "buy", "Asset:1"), false, "another account");
+    for (const s of [{ target: "Asset:1" }, M.spendOf("POST", R.sent[0].url, {})]) assert.equal((await M.ledger.reserve({ uid: 10, kind: "buy", since: Date.now(), ...s })).ok, false);
+    const said = [], r = await tab2.run(plan([1, 55], [2, 20]), { viewer: 10, signal: new AbortController().signal, progress: (...x) => said.push(x) });
+    assert.deepEqual([r.skipped, r.bought, R.sent.length], [["Asset:1"], ["Asset:2"], 2], "another item is not blocked"); assert.equal(said.find((x) => x[1] === "skipped")[2], PAID);
+    R.viewer = 11; assert.equal((await tab2.check(HAT)).ok, true, "another account"); R.viewer = 10;
+  });
+  await at(11 * MIN, async () => assert.equal((await buy(tab2)).kind, "bought", "then it is believed")); assert.equal(R.sent.length, 3);
+});
+test("MCP's force goes past a purchase of a moment ago, but never past one made after its own read", async () => {
+  const since = Date.now(); await buy(); const s = { uid: 10, kind: "buy", target: "Asset:1" };
+  assert.equal((await M.ledger.reserve({ ...s, since }, { again: true })).ok, false);
+  assert.equal((await M.ledger.reserve({ ...s, since: Date.now() + 5 }, { again: true })).ok, true);
+});
+test("Copy outfit doesn't buy a second copy of a Limited while Roblox's answer is behind", async () => { // breaks if only new copies are remembered
+  R.items[4] = asset(4, null, { IsForSale: false, IsLimited: true });
+  R.resellers = { data: [{ price: 100, collectibleProductId: U(3), collectibleItemInstanceId: U(4), seller: { sellerId: 6, sellerType: "User" } }] };
+  assert.deepEqual((await go(plan([4, 100, true]))).bought, ["Asset:4"]);
+  await at(9 * MIN, async () => assert.deepEqual((await go(plan([4, 100, true]))).skipped, ["Asset:4"])); assert.equal(R.sent.length, 1);
+  await at(11 * MIN, async () => assert.deepEqual((await go(plan([4, 100, true]))).bought, ["Asset:4"]));
+});
+test("an item without a payment key: 'It did not go through' sends nothing for 10 minutes after the last try", async () => { // breaks if the user's word is enough: Roblox can't see that it is the same payment
+  R.items[1] = asset(1, 55, { CollectibleItemId: null, CollectibleProductId: null }); R.answer = () => ({ status: 500, body: null });
+  assert.equal((await buy()).kind, "unknown"); assert.equal("idempotencyKey" in R.sent[0].body, false);
+  const { payment } = await gate.check(HAT), retry = async (ms) => at(ms, async () => gate.pay((await gate.check(HAT, { again: payment })).order, { again: payment }));
+  let r = await retry(9 * MIN); assert.equal(r.kind, "open"); assert.match(r.message, /can still go through/); assert.equal(R.sent.length, 1);
+  assert.equal((await retry(11 * MIN)).kind, "unknown"); assert.equal(R.sent.length, 2);
+  r = await retry(20 * MIN); assert.equal(r.kind, "open", "counted from the last try"); assert.equal(R.sent.length, 2);
+  await at(14 * MIN, async () => assert.equal((await M.ledger.reserve({ uid: 10, kind: "buy", target: "Asset:1", since: Date.now() }, { again: true })).ok, true, "MCP's force is the user's own risk"));
+});
+test("a purchase of a moment ago is not pushed out of a full record", async () => { // breaks if only open payments outlive the cap
+  await buy(); const all = (await chrome.storage.local.get("mcp.jobs"))["mcp.jobs"];
+  for (let i = 0; i < 205; i++) all[`u${i}`] = { id: `u${i}`, kind: "upload", state: "done", at: Date.now() + i };
+  await chrome.storage.local.set({ "mcp.jobs": all }); await M.saveJob({ kind: "upload", state: "done" });
+  assert.equal((await gate.check(HAT)).reason, "owned");
+});
+test("a plain 403 is a clear no: the record closes and the item can be bought later", async () => { // breaks if it counts as "no answer": then the item stays blocked
+  R.answer = () => ({ status: 403, body: {} }); assert.equal((await buy()).kind, "refused"); assert.equal((await jobs())[0].state, "failed");
+  R.answer = () => BOUGHT; assert.equal((await buy()).kind, "bought");
+});
+test("the same item in another spelling is the same payment", async () => {
+  const up = "ABCDEF00-0000-4000-8000-000000000001"; R.items[1] = asset(1, 55, { CollectibleItemId: up }); R.answer = () => ({ status: 0, body: null });
+  await buy(); assert.equal((await M.ledger.reserve({ uid: 10, since: Date.now(), ...M.spendOf("POST", `https://apis.roblox.com/marketplace-sales/v1/item/${up}/purchase-item`, {}) })).ok, false);
+});

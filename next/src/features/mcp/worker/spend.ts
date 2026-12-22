@@ -63,7 +63,7 @@ export async function spend(s: Spend, p: Obj, post: (token: string) => Promise<A
   const got = await host().ledger.reserve({ uid: s.uid, kind: s.kind, target: s.target, quote: s.quote, ids: s.ids,
     since: s.since + 0.5 }, { again: p.force === true, id: attempt, community: s.community }).catch((e: unknown) => { if (isFail(e)) return fail(e.code ?? "error", e.error); throw e; }); // a guest's limit // half a millisecond: what ended in the very moment our read began is in that read
   if ("error" in got) return got;
-  if (!got.ok && got.open.state === "done") return fail("paid_meanwhile", "The same thing was paid for while this call was reading the price. Nothing was sent now. Call again only if you want another one on top.", { jobId: got.open.id });
+  if (!got.ok && got.open.state === "done") return fail("paid_meanwhile", "The same thing was paid for a moment ago, or while this call was reading the price. Nothing was sent now. Call again only if you want another one on top; an item is refused for 10 minutes, because Roblox can still say that you don't own it.", { jobId: got.open.id });
   if (!got.ok) return unresolved(s, got.open.id);
   const { job, again } = got;
   // A refused or unsent resend says nothing about the first try, so that one stays open. If saving fails the job stays "sending": still refused.

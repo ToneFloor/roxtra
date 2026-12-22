@@ -161,6 +161,8 @@ function panel(page: Ctx, t: CopyTarget): Panel {
     tell(["Done. Your avatar now wears what you own of this look.", saved?.text].filter(Boolean).join(" "), saved?.ok === false);
   }
 
+  /** These are yours now, and so is what came in a bundle. */
+  const owned = (list: Line[], got: ReadonlySet<string>): Line[] => list.map((l) => got.has(l.key) || (l.via && got.has(l.via)) ? { ...l, owned: true, status: "owned" } : l);
   async function buy(thenWear: boolean): Promise<void> {
     const buying = plan(), sum = planRobux(buying), who = me;
     if (!who || cash === null) return;
@@ -182,7 +184,7 @@ function panel(page: Ctx, t: CopyTarget): Panel {
     try { end = await buyRun(page, buying, { viewer: who, signal: stop.signal, say: (key, state, text) => { ends.set(key, [state, text]); say(key, state, text); } }); }
     finally { stop = null; running(false); }
     const got = new Set([...end.bought, ...end.skipped]);
-    all = all.map((l) => got.has(l.key) || (l.via && got.has(l.via)) ? { ...l, owned: true, status: "owned" } : l.key === end.unknown ? { ...l, locked: true } : l);
+    all = owned(all, got).map((l) => l.key === end.unknown ? { ...l, locked: true } : l);
     if (end.bought.length || end.unknown) window.dispatchEvent(new Event("navigation-update-user-currency")); // Roblox's top bar reads the balance again
     if (!open) { last?.close(); toast({ text: end.text, kind: end.bad ? "bad" : "info", ms: 10_000 }); return; }
     cash = await readBalance(ctx, who);
@@ -214,11 +216,13 @@ function panel(page: Ctx, t: CopyTarget): Panel {
     paint();
     if (me) await locks(me);
   }
-  /** Items with a payment that never got a clear answer are not offered again. The gate checks this too, right before it pays. */
+  /** Items with a payment that never got a clear answer are not offered again, and those bought a moment ago count as owned. The gate checks this too, right before it pays. */
   async function locks(who: number): Promise<void> {
-    const gate = await payments(page), held = new Set<string>();
-    for (const l of all) if (buyPlan([l], new Set(), new Set()).length && await gate.open(who, "buy", l.key)) held.add(l.key);
-    if (open && held.size && !doing) { all = all.map((l) => held.has(l.key) ? { ...l, locked: true } : l); paint(); }
+    const gate = await payments(page), held = new Set<string>(), got = new Set<string>();
+    for (const l of all) if (buyPlan([l], new Set(), new Set()).length) {
+      if (await gate.open(who, "buy", l.key)) held.add(l.key); else if (await gate.paid(who, "buy", l.key)) got.add(l.key);
+    }
+    if (open && held.size + got.size && !doing) { all = owned(all, got).map((l) => held.has(l.key) ? { ...l, locked: true } : l); paint(); }
   }
   void load().catch(() => {
     if (!open || all.length) return;

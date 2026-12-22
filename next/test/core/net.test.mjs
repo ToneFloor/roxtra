@@ -212,3 +212,10 @@ test("a write during a rate limit is refused at once; its own gap only makes it 
   const asked = roblox(() => ({ json: 1 })), r = await net.write(life, PAY, { as: ME, gap: 5 });
   assert.deepEqual([r.state, r.why, r.retryAfter, writes(asked).length], ["refused", "rate", 30, 0]);
 });
+
+test("a fresh read, and who is signed in right before a write, skip the browser's cache", async () => { // breaks if an old "not owned" can come from the browser
+  const asked = roblox(() => ({ json: 1 }));
+  await net.read(life, "https://inventory.roblox.com/v1/users/42/items/Asset/5/is-owned", { parse: id, fresh: true, private: true });
+  await net.write(life, PAY, { as: ME });
+  assert.deepEqual([asked[0].cache, ...asked.filter((q) => q.url === WHO).map((q) => q.cache)], ["no-store", "no-store"]);
+});

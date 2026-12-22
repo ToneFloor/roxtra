@@ -103,6 +103,20 @@ await run("copy outfit", {}, async (b, check, part) => {
   check("an unclear payment is not offered again", await again.locator('[data-key="Asset:1002"] [role="checkbox"]').count() === 0 && lost.bought.length === 1);
   });
 
+  // Roblox still says "not owned" right after the purchase
+  await scene("Roblox is behind", async () => {
+  const late = shop(), old = await open(late); await ready(old);
+  const tab = await open(late); await ready(tab);
+  await buy(tab); await press(yes(tab)); await said(tab, "Bought 3 of 3.");
+  late.owned = new Set([1001]);
+  await old.bringToFront(); await buy(old); await press(yes(old)); await said(old, "You already had 3.");
+  check("a second tab that still lists them sends nothing", late.bought.length === 3, late.bought);
+  await old.close(); await tab.close();
+  const again = await open(late);
+  await until(again, "owned after a reload", async () => (await chip(again, "Asset:1002")) === "You own it" && (await chip(again, "Bundle:192")) === "You own it");
+  check("bought a moment ago: not offered again after a reload", await again.locator('[data-rx="co-buy"]').isDisabled() && (await chip(again, "Asset:1006")) === "You own it" && late.bought.length === 3, await again.locator('[data-rx="co-buy"]').innerText());
+  });
+
   // closing during a purchase
   await scene("closing during a purchase", async () => {
   const slow = shop({ slow: 1500 }), shut = await open(slow);

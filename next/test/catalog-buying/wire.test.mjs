@@ -80,7 +80,7 @@ test("the worker takes only a page's payments: no payouts, bad ids or foreign se
   await W.send("rx-pay-reserve", { spend, id: "short" }); await W.send("rx-pay-reserve", { spend, id: U(5) }, { id: "roxtra-test", frameId: 0, url: "https://evil.example/", tab: { id: 1 } });
   assert.equal((await jobs()).length, 0);
   await W.send("rx-pay-reserve", { spend, id: U(5) });
-  const [j] = await jobs(); assert.deepEqual([j.id, j.ids], [U(5), { name: "Hat", target: "Asset:1" }]);
+  const [j] = await jobs(); assert.deepEqual([j.id, j.ids], [U(5), { name: "Hat", target: "Asset:1", sent: j.ids.sent }]); assert.equal(typeof j.ids.sent, "number");
   await W.send("rx-pay-settle", { uid: 11, id: U(5), end: "done" }); assert.equal((await jobs())[0].state, "sending", "another account can't close it");
   await later();
 });
@@ -91,12 +91,17 @@ test("onPurchase: another tab hears of a purchase once, not of a refused one, an
   const { gate } = await tab(), c = await gate.check(HAT);
   assert.equal((await gate.pay(c.order)).kind, "bought"); await later(20);
   assert.deepEqual(heard, [10]);
+  const other = async () => { const o = (await gate.check(HAT)); if (!o.ok) { const all = await jobs(); for (const j of all) if (j.ids.ended) j.ids.ended -= 11 * 60_000; await chrome.storage.local.set({ "mcp.jobs": Object.fromEntries(all.map((j) => [j.id, j])) }); } return gate.check(HAT); }; // later: a purchase of a moment ago stops the next one
   R.buy = () => ({ json: { purchased: false, reason: "InsufficientFunds" } });
-  assert.equal((await gate.pay((await gate.check(HAT)).order)).kind, "refused"); await later(20);
+  assert.equal((await gate.pay((await other()).order)).kind, "refused"); await later(20);
   assert.deepEqual(heard, [10], "a refusal is no purchase, and the first one is not told twice");
   undo.forEach((f) => f()); R.buy = () => ({ json: { purchased: true, pending: false } });
-  await gate.pay((await gate.check(HAT)).order); await later(20);
+  await gate.pay((await other()).order); await later(20);
   assert.deepEqual(heard, [10]);
+});
+test("bought in one tab: a new tab hears it from the worker while Roblox still says not owned", async () => { // breaks if the page can't ask the worker
+  const a = await tab(); await a.gate.pay((await a.gate.check(HAT)).order); await later(5);
+  const c = await (await tab()).gate.check(HAT); assert.deepEqual([c.ok, c.reason, buys().length], [false, "owned", 1]);
 });
 
 // ── the signal is given to the gate only: the page itself stays open, so nothing else can stop the request ──

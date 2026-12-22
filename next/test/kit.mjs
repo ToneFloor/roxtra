@@ -57,7 +57,7 @@ export function fakeChrome({ local = {}, session = {} } = {}) {
 export function fakeRoblox(answer) {
   const asked = [];
   globalThis.fetch = (url, o = {}) => new Promise((ok, no) => {
-    const q = { url: String(url), method: o.method ?? "GET", body: typeof o.body === "string" ? JSON.parse(o.body) : o.body, headers: o.headers ?? {}, credentials: o.credentials, signal: o.signal };
+    const q = { url: String(url), method: o.method ?? "GET", body: typeof o.body === "string" ? JSON.parse(o.body) : o.body, headers: o.headers ?? {}, credentials: o.credentials, cache: o.cache, signal: o.signal };
     asked.push(q);
     const stop = () => no(o.signal.reason ?? new DOMException("Stopped", "AbortError"));
     if (o.signal?.aborted) return stop();

@@ -7,6 +7,8 @@ import type { End, Job, Ledger, Payment, Reserved, Spend } from "./types";
 const KEY = "mcp.jobs", RUN = "rx.buyRun", FLYING = "rx.buySent", TTL = 7 * 86_400_000, MAX = 200, RUN_MS = 90_000;
 /** Longer than one try can take: pay.ts starts no request after 60 s, and one request ends after 30. */
 const FLY_MS = 120_000;
+/** How long Roblox can still say "not owned" about an item that was paid for. Our guess: no official figure found. */
+const LATE_MS = 10 * 60_000;
 type Jobs = Record<string, Job>;
 type Lease = { id: string; until: number };
 
@@ -27,9 +29,11 @@ const day = (t: number): string => new Date(t).toISOString().slice(0, 10);
 const spentBy = (jobs: Jobs, name: string): number => Object.values(jobs).reduce((n, j) => n + (row(j) && j.guest?.name === name && j.state !== "failed" && day(j.at) === day(Date.now()) ? j.guest.robux : 0), 0);
 export const guestSpent = (name: string): Promise<number> => locked(async () => spentBy(await readJobs(), name));
 
-/** Open payments outlive the 7 days and the cap: forgetting one would allow a second charge. So do a guest's payments of today: they count for the limit. */
+/** Bought so short ago that "not owned" may be an old answer. Private servers and resale copies can be paid for again on purpose. */
+const justPaid = (j: Job, from: number): boolean => (j.kind === "buy" || j.kind === "buy_resale") && j.state === "done" && Number(j.ids?.["ended"]) > from - LATE_MS;
+/** Open payments outlive the 7 days and the cap: forgetting one would allow a second charge. So do purchases that just ended, and a guest's payments of today: they count for the limit. */
 async function write(jobs: Jobs): Promise<void> {
-  const now = Date.now(), all = Object.values(jobs), keep = (j: Job): boolean => isOpen(j) || ((j.guest?.robux ?? 0) > 0 && day(j.at) === day(now)), open = all.filter(keep);
+  const now = Date.now(), all = Object.values(jobs), keep = (j: Job): boolean => isOpen(j) || justPaid(j, now) || ((j.guest?.robux ?? 0) > 0 && day(j.at) === day(now)), open = all.filter(keep);
   const rest = all.filter((j) => !keep(j) && now - j.at < TTL).sort((a, b) => b.at - a.at).slice(0, Math.max(0, MAX - open.length));
   await chrome.storage.local.set({ [KEY]: Object.fromEntries([...open, ...rest].map((j) => [j.id, j])) });
 }
@@ -71,9 +75,11 @@ export const ledger: Ledger = {
     if (open) {
       const busy = (await inAir()).some(([k]) => k.startsWith(`${open.id}|`)); // another tab is waiting for its answer right now
       if (busy || !(o.again === true || o.again === open.id)) return { ok: false, open };
+      // the user says it did not go through. Without a key Roblox would take the money twice, so not while the first one can still arrive
+      if (o.again !== true && s.kind === "buy" && !s.ids?.["item"] && Date.now() - Number(open.ids?.["sent"] ?? open.at) < LATE_MS) return { ok: false, open };
     } else if (typeof o.again === "string") return { ok: false, open: jobs[o.again] ?? { id: o.again, kind: s.kind, at: Date.now(), state: "done" } }; // it was settled meanwhile: look again first
     // the confirm was read before this was paid for: another tab, or MCP, was faster
-    const paid = open ? null : newest(jobs, (j) => j.state === "done" && Number(j.ids?.["ended"]) >= s.since && same(j, s));
+    const paid = open ? null : newest(jobs, (j) => j.state === "done" && (Number(j.ids?.["ended"]) >= s.since || (s.kind === "buy" && o.again !== true && justPaid(j, s.since))) && same(j, s));
     if (paid) return { ok: false, open: paid };
     if (!open && Object.values(jobs).filter(isOpen).length >= MAX) throw new Error("Too many unclear payments");
     if (o.guest) {
@@ -81,7 +87,7 @@ export const ledger: Ledger = {
       if (o.guest.robux > Math.max(0, left)) { const error = `This costs ${o.guest.robux} Robux, and the owner's limit leaves ${Math.max(0, left)} for today. Nothing was spent.`; throw Object.assign(new Error(error), { ok: false, code: "limit_reached", error }); }
     }
     const token = open?.token ?? crypto.randomUUID(), payer = payerOf(s);
-    const job = put(jobs, { id: open?.id ?? o.id ?? crypto.randomUUID(), kind: s.kind, creator: open?.creator ?? `user:${s.uid}`, state: "sending", token, ...(s.quote === undefined ? {} : { quote: s.quote }), ...(o.guest ? { guest: { name: o.guest.name, robux: o.guest.robux } } : {}), ids: { ...open?.ids, ...s.ids, ...(payer ? { payer } : {}), target: open?.ids?.["target"] ?? s.target, ...(open ? { again: 1 } : {}) } });
+    const job = put(jobs, { id: open?.id ?? o.id ?? crypto.randomUUID(), kind: s.kind, creator: open?.creator ?? `user:${s.uid}`, state: "sending", token, ...(s.quote === undefined ? {} : { quote: s.quote }), ...(o.guest ? { guest: { name: o.guest.name, robux: o.guest.robux } } : {}), ids: { ...open?.ids, ...s.ids, ...(payer ? { payer } : {}), target: open?.ids?.["target"] ?? s.target, sent: Date.now(), ...(open ? { again: 1 } : {}) } });
     await write(jobs);
     await flying(job.id, o.id ?? "", true);
     return { ok: true, job: { ...job, token }, again: !!open };
@@ -97,6 +103,7 @@ export const ledger: Ledger = {
     await write(jobs);
   }),
   open: (s) => locked(async () => newest(await readJobs(), (j) => isOpen(j) && same(j, s))),
+  paid: (s) => locked(async () => !!newest(await readJobs(), (j) => justPaid(j, Date.now()) && same(j, s))),
   lease: (uid, id, on) => locked(async () => {
     const all = await session(RUN) as Record<string, Lease>, now = Date.now(), had = all[uid];
     if (had && had.id !== id && had.until > now) return false;
