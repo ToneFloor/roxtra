@@ -4,7 +4,6 @@
 //   const page = await b.page("/games/1818/x", "<div id=content>...</div>", { "https://games.roblox.com/v1/games*": { data: [] } });
 //   ...page is a Playwright page... await b.close();
 import path from "node:path";
-import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
 
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
@@ -14,15 +13,21 @@ const toRegex = (glob) => new RegExp("^" + glob.replace(/[.+^${}()|[\]\\?]/g, "\
 /** For evaluate(): every match, also inside open roots. `await page.evaluate(deep, ".rx-card")` gives their texts. */
 export const deep = (selector) => { const out = []; const go = (root) => { for (const e of root.querySelectorAll("*")) { if (e.matches(selector)) out.push(e.textContent); if (e.shadowRoot) go(e.shadowRoot); } }; go(document); return out; };
 
-export async function openBrowser({ settings = {}, ext = EXT, viewport = { width: 1280, height: 900 }, args = [] } = {}) {
+export async function openBrowser({ settings = {}, ext = EXT, viewport = { width: 1280, height: 900 }, args = [], launch } = {}) {
   const ctx = await launchTempContext("rx-next-", { ...(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM, headless: false } : { channel: "chromium", headless: true }), viewport,
-    args: [...(process.env.CHROMIUM ? ["--headless=new", "--no-sandbox"] : []), `--disable-extensions-except=${ext}`, `--load-extension=${ext}`, "--host-resolver-rules=MAP * ~NOTFOUND", ...args] });
-  const worker = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker", { timeout: 60_000 });
+    args: [...(process.env.CHROMIUM ? ["--headless=new", "--no-sandbox"] : []), `--disable-extensions-except=${ext}`, `--load-extension=${ext}`, "--host-resolver-rules=MAP * ~NOTFOUND", ...args] }, launch);
   const leaks = [], errors = [];
-  const set = (patch) => worker.evaluate(async (p) => { const k = "roxtra.settings", g = await chrome.storage.local.get(k); await chrome.storage.local.set({ [k]: { ...g[k], ...p } }); }, patch);
-  // A new install takes back two old defaults, once: a setting written before that would be lost.
-  await worker.evaluate(async () => { for (let i = 0; i < 100 && !(await chrome.storage.local.get("roxtra.settingsMigrated"))["roxtra.settingsMigrated"]; i++) await new Promise((r) => setTimeout(r, 50)); });
-  if (Object.keys(settings).length) await set(settings);
+  let worker, set;
+  try {
+    worker = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker", { timeout: 60_000 });
+    set = (patch) => worker.evaluate(async (p) => { const k = "roxtra.settings", g = await chrome.storage.local.get(k); await chrome.storage.local.set({ [k]: { ...g[k], ...p } }); }, patch);
+    // A new install takes back two old defaults, once: a setting written before that would be lost.
+    await worker.evaluate(async () => { for (let i = 0; i < 100 && !(await chrome.storage.local.get("roxtra.settingsMigrated"))["roxtra.settingsMigrated"]; i++) await new Promise((r) => setTimeout(r, 50)); });
+    if (Object.keys(settings).length) await set(settings);
+  } catch (err) {
+    await ctx.close().catch(() => {});
+    throw err;
+  }
   return {
     ctx, worker, leaks, errors, set, close: () => ctx.close(),
     /** `html`: the body, or a whole document. `routes`: { "url glob": answer }, an answer being JSON, or (request) => ({ status?, json?, headers? }). */

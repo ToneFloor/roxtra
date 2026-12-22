@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { openBrowser } from "../browser.mjs";
 import { launchTempContext, makeTempProfile, removeTempProfile } from "../temp-profile.mjs";
 
 const testDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -63,16 +64,69 @@ assert.equal(fs.existsSync(exitDir), false, "profile dir should be removed on pr
 // 5. removeTempProfile is idempotent on missing paths
 removeTempProfile(exitDir);
 
-// 6. Static guard: no browser script in test/ may pass mkdtempSync to launchPersistentContext without cleanup
+// 6. Static guard: no browser script in test/ (including subfolders) may pass mkdtempSync to launchPersistentContext without cleanup
 const leaking = [];
-for (const name of fs.readdirSync(testDir).sort()) {
-  if (!name.endsWith(".mjs") || name === "temp-profile.mjs") continue;
-  const src = fs.readFileSync(path.join(testDir, name), "utf8");
-  if (!src.includes("launchPersistentContext")) continue;
-  if (!src.includes("mkdtemp")) continue;
-  const hasCleanup = /\brmSync\b|\brm\s*\(|\brmdir\b|\bremoveTempProfile\b/.test(src);
-  if (!hasCleanup) leaking.push(name);
+function walkMjs(dir, rel = "") {
+  for (const ent of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    const subRel = rel ? `${rel}/${ent.name}` : ent.name;
+    const full = path.join(dir, ent.name);
+    if (ent.isDirectory()) { walkMjs(full, subRel); continue; }
+    if (!ent.name.endsWith(".mjs") || subRel === "temp-profile.mjs") continue;
+    const src = fs.readFileSync(full, "utf8");
+    if (!src.includes("launchPersistentContext")) continue;
+    if (!src.includes("mkdtemp")) continue;
+    const hasCleanup = /\brmSync\b|\brm\s*\(|\brmdir\b|\bremoveTempProfile\b/.test(src);
+    if (!hasCleanup) leaking.push(subRel);
+  }
 }
+walkMjs(testDir);
 assert.deepEqual(leaking, [], `e2e scripts leak Chromium temp profiles: ${leaking.join(", ")}`);
+
+// 7. openBrowser closes context and removes temp profile when waitForEvent("serviceworker") rejects
+let swErrDir = "";
+let swErrClosed = false;
+await assert.rejects(
+  () => openBrowser({
+    launch: async (dir) => {
+      swErrDir = dir;
+      fs.writeFileSync(path.join(dir, "Local State"), "{}");
+      return {
+        serviceWorkers: () => [],
+        waitForEvent: async () => { throw new Error("serviceworker timeout"); },
+        close: async () => { swErrClosed = true; },
+      };
+    },
+  }),
+  /serviceworker timeout/
+);
+const swLeaked = fs.existsSync(swErrDir);
+if (swLeaked) removeTempProfile(swErrDir);
+assert.equal(swErrClosed, true, "openBrowser should close context when serviceworker wait fails");
+assert.equal(swLeaked, false, "openBrowser should remove temp profile when serviceworker wait fails");
+
+// 8. openBrowser closes context and removes temp profile when post-launch setup throws
+let setupErrDir = "";
+let setupErrClosed = false;
+await assert.rejects(
+  () => openBrowser({
+    launch: async (dir) => {
+      setupErrDir = dir;
+      fs.writeFileSync(path.join(dir, "Local State"), "{}");
+      return {
+        serviceWorkers: () => [{ evaluate: async () => { throw new Error("migration boom"); } }],
+        close: async () => { setupErrClosed = true; },
+      };
+    },
+  }),
+  /migration boom/
+);
+const setupLeaked = fs.existsSync(setupErrDir);
+if (setupLeaked) removeTempProfile(setupErrDir);
+assert.equal(setupErrClosed, true, "openBrowser should close context when setup fails");
+assert.equal(setupLeaked, false, "openBrowser should remove temp profile when setup fails");
+
+// 9. all-on.browser.mjs wraps openBrowser() in try/finally so b.close() runs even if setup throws
+const allOnSrc = fs.readFileSync(path.join(testDir, "all-on.browser.mjs"), "utf8");
+assert.match(allOnSrc, /finally\s*\{[^}]*\bb\.close\(\)/, "all-on.browser.mjs must close its browser in a finally block");
 
 console.log("e2e-profile-cleanup: ok");
