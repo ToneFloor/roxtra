@@ -114,6 +114,7 @@ try {
   check("trade card: trend on every item, short name where Rolimons has one, dollars per side", JSON.stringify([ck.trends, ck.short, ck.usd]) === JSON.stringify([["→ Stable", "↘ Lowering"], ["I1"], ["≈ $18.75", "≈ $13.88"]]), JSON.stringify(ck));
   check("demand + trend verdict with its reasons", ck.label === "Bad trade" && /worse demand \(High to Low\)/.test(ck.notes) && /Going down: Item 2/.test(ck.notes), JSON.stringify(ck));
   check("risk: only the received item's sales history is read, and the price spike is named", JSON.stringify(calls.resale) === "[2]" && /High Risk|Insane Risk/.test(ck.risk) && /price spike/.test(ck.why), JSON.stringify([ck, calls.resale]));
+  check("a loss never gets a green risk label, and the line says what the risk is about", /Price risk of the items you get/.test(ck.why) && !(await page.$("[data-rx-tn=res][data-verdict=loss] [data-risk] b[data-tone=good]")), JSON.stringify(ck));
   check("loss is red (theme loss tone), not blue or purple", res.c === "rgb(168, 35, 27)", res.c);
   await page.waitForSelector("[data-rx-tn=chip]", { timeout: 8000 }).catch(() => {});
   await page.waitForFunction(() => document.querySelectorAll("[data-rx-tn=chip]").length === 5, null, { timeout: 12000 }).catch(() => {});

@@ -280,8 +280,8 @@ function checkBox(o: Outcome, ids: { give: number[]; get: number[] }, open: bool
     const fake = { id: 0, offers: [{ user: { id: 1 }, userAssets: ids.give.map((id) => ({ ...asset(id), serialNumber: serial(id) })) }, { user: { id: 2 }, userAssets: ids.get.map(asset) }] } as unknown as Parameters<typeof assessTrade>[0];
     const r = assessTrade(fake, 1, itemRisk, { projected: (id) => rol.get(id)?.projected === true });
     // nothing could be scored = we do not know, which is not the same as "No Risk"
-    if (r) kids.push(h("div", { "data-risk": r.scored ? r.level : "Unknown", style: { marginTop: kids.length ? "8px" : "0" } }, "Risk from sales history: ",
-      h("b", { "data-tone": !r.scored ? "even" : r.rank >= 3 ? "bad" : r.rank <= 1 ? "good" : "even" }, r.scored ? r.level : "Unknown"), list(r.reasons.map((text) => ({ text, tone: "info" })))));
+    if (r) kids.push(h("div", { "data-risk": r.scored ? r.level : "Unknown", style: { marginTop: kids.length ? "8px" : "0" } }, "Price risk of the items you get: ",
+      h("b", { "data-tone": !r.scored ? "even" : r.rank >= 3 ? "bad" : r.rank <= 1 && o.verdict !== "loss" ? "good" : "even" }, r.scored ? r.level : "Unknown"), list([...(o.verdict === "loss" && r.rank <= 1 ? ["This is only about their prices. The trade itself is still a loss."] : []), ...r.reasons].map((text) => ({ text, tone: "info" })))));
   }
   return kids.length ? h("div", { class: "rx-tn-ck" }, ...kids) : null;
 }
