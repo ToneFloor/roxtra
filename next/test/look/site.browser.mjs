@@ -105,7 +105,7 @@ await checks(() => b.close(), tidy({
     const at = (words) => `https://tr.rbxcdn.com/30DAY-AvatarHeadshot-7FE4004004678A9EACE8FDE2084D861F-Png${words}/150/150/AvatarHeadshot/Webp/noFilter`;
     const hit = (words) => b.worker.evaluate(async (url) => (await chrome.declarativeNetRequest.testMatchOutcome({ url, type: "image", initiator: "https://www.roblox.com" })).matchedRules.length, at(words)), see = () => Promise.all(["", "-Background", "-ProfileFrame", "-Background-ProfileFrame"].map(hit));
     assert.deepEqual(await see(), [0, 0, 0, 0]);
-    for (const [background, frame, want] of [[true, false, [0, 1, 0, 1]], [true, true, [0, 1, 1, 1]], [false, true, [0, 0, 1, 1]], [false, false, [0, 0, 0, 0]]]) { await b.set({ "theme.noThumbBackground": background, "theme.noProfileFrame": frame }); await until(see, want, `${background} ${frame}`); }
+    for (const [background, frame, want] of [[true, false, [0, 1, 0, 1]], [true, true, [0, 1, 1, 1]], [false, true, [0, 0, 1, 1]], [false, false, [0, 0, 0, 0]]]) { await b.set({ "theme.noThumbBackground": background, "theme.noProfileFrame": frame }); await b.worker.evaluate((k) => __rxPing([k]), KEY); /* what a save on the settings page does */ await until(see, want, `${background} ${frame}`); }
   },
   async "pasted links: named once, only where the text is the address; the link stays Roblox's"() {
     asked.length = 0; const p = await open("/users/7/profile"), pills = p.locator(".rx-rich"); await until(() => pills.allInnerTexts(), ["Mika", "Tower Climb", "Builders"], "three names"); await until(() => count(p, ".rx-rich img"), 3, "pictures"); await until(() => pills.first().evaluate((e) => e.offsetHeight), 20, "no higher than a line of text");
