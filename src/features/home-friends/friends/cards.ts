@@ -1,4 +1,5 @@
 // Reading Roblox's own friend cards: `.friends-content > ul.hlist.avatar-cards > li#<user id>.avatar-card` (seen live 2026-12-16).
+import { viewer } from "../../../core/net";
 import { linkId } from "../home/dom";
 import { num } from "../data/read";
 
@@ -6,8 +7,11 @@ export const GRID = "ul.hlist.avatar-cards", CARD = "ul.hlist.avatar-cards>li.av
 /** Roblox's tab is in the hash. No hash is the friends list. */
 export const onFriends = (): boolean => /^(?:#?|#!\/friends(?:[/?].*)?)$/i.test(location.hash);
 export const onRequests = (): boolean => /friend-requests/i.test(location.hash);
-/** Your own list, not somebody else's /users/<id>/friends. */
-export const ownPage = (): boolean => /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?users\/friends(?:\/|$)/i.test(location.pathname);
+/** Your own list, not somebody else's: /users/friends, or /users/<your id>/friends, where the links on your own profile go. */
+export const ownPage = (): boolean => {
+  const at = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?users\/(?:(\d+)\/)?friends(?:\/|$)/i.exec(location.pathname);
+  return !!at && (!at[1] || Number(at[1]) === viewer());
+};
 
 export const cardId = (li: Element): number => (/^[1-9]\d{0,14}$/.test(li.id) ? num(li.id) : linkId(li.querySelector("a.avatar-card-link") ?? li));
 /** A banned friend's real name, once the reveal feature has put it there, comes before Roblox's "Account Deleted". */

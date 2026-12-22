@@ -77,7 +77,7 @@ export const start: Start = async (ctx) => {
     asking = true; draw();
     try {
       const all = await friendsOf(ctx, me, true).catch(() => null);
-      if (!all || ctx.signal.aborted) return void (ctx.signal.aborted || toast({ text: "Could not load your friends list. Nothing was changed.", kind: "bad" }));
+      if (!all || ctx.signal.aborted) return void (ctx.signal.aborted || toast({ text: "Couldn't load your friends list. Nothing was changed.", kind: "bad" }));
       const who = resolveSelection(all, picked), ids = who.map((f) => f.id), n = ids.length;
       if (!n) return void toast({ text: "Nobody you selected is on your friends list any more.", kind: "bad" });
       const names = await people(ctx, ids);

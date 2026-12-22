@@ -51,6 +51,16 @@ test("private answers never reach another account, also when it changes on the w
   assert.equal(slow.length, 1);
 });
 
+test("no answer, or a fault at Roblox: asked again by itself, and only then given up", async () => { // breaks if one bad answer costs a part of the page until a reload
+  let bad = 2;
+  const asked = roblox(() => bad-- > 0 ? bad ? "lost" : { status: 503 } : { json: 1 });
+  assert.equal(await net.read(life, GAMES, { parse: id }), 1);
+  assert.equal(asked.length, 3);
+  bad = 9;
+  await assert.rejects(net.read(life, GAMES + "2", { parse: id, retry: false }), { status: 0 });
+  assert.equal(asked.length, 5, "retry: false asks one more time");
+});
+
 test("a rate limit holds the whole endpoint, for as long as Roblox says, and other endpoints go on", async () => {
   let limited = true;
   const asked = roblox((q) => q.url.includes("games") && limited ? { status: 429, headers: { "retry-after": "0.05" } } : { json: 1 });

@@ -1,5 +1,6 @@
 // Which features run on this page, and their whole life: start at the right moment, stop when the setting goes off or the page changes.
 import { loading, each, find, h, layout, near, place, report, settled } from "./dom";
+import { wait } from "./loader";
 import type { Page, PageName } from "./pages";
 import { isOn } from "./on";
 export { isOn };
@@ -23,8 +24,8 @@ type Run = {
 };
 type Host = { rowsFor(page: PageName, later?: boolean): Promise<readonly Row[]>; load(file: string, needs: readonly string[]): Promise<Record<string, unknown>>; page(): Page };
 
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const doc = <K extends keyof DocumentEventMap>(type: K, run: (e: DocumentEventMap[K]) => void) => {
+/** A listener on the document that comes before Roblox's. */
+export const doc = <K extends keyof DocumentEventMap>(type: K, run: (e: DocumentEventMap[K]) => void) => {
   document.addEventListener(type, run, { capture: true, passive: true });
   return () => document.removeEventListener(type, run, { capture: true });
 };
@@ -71,9 +72,8 @@ export function createRuntime(host: Host) {
     if (when === "dom") { undo.push(parsed(() => go(null))); return; }
     if (when === "idle") {
       undo.push(parsed(() => undo.push(shown(() => {
-        const idle = window.requestIdleCallback;
-        if (idle) { const id = idle(() => go(null), { timeout: 1500 }); undo.push(() => cancelIdleCallback(id)); }
-        else { const id = setTimeout(() => go(null), 200); undo.push(() => clearTimeout(id)); } // Firefox and Chrome have it; tests may not
+        const id = requestIdleCallback(() => go(null), { timeout: 1500 });
+        undo.push(() => cancelIdleCallback(id));
       }))));
       return;
     }
@@ -83,15 +83,8 @@ export function createRuntime(host: Host) {
       undo.push(doc("pointerover", over), doc("focusin", over));
       return;
     }
-    const stop = new AbortController();
-    undo.push(() => stop.abort());
-    const sel = "near" in when ? when.near : when.appears;
-    undo.push(shown(() => void find(sel, 2 ** 31 - 1, stop.signal).then((hit) => {
-      if (!hit || stop.signal.aborted) return;
-      if (!("near" in when)) return go(hit);
-      const wait = (el: Element, lost?: () => void) => near(el, () => go(el), lost);
-      undo.push(wait(hit, () => undo.push(each(sel, (el) => wait(el))))); // the first card can be one the user hid: then any of them will do
-    })));
+    // near: any match will do. The first can be hidden, or replaced by Roblox before anybody scrolls to it
+    undo.push(shown(() => undo.push("near" in when ? each(when.near, (el) => near(el, () => go(el))) : each(when.appears, (el) => { go(el); }))));
   }
 
   function begin([name, , , when, needs, slot]: Row, r: Run, turn: number): void {
@@ -211,7 +204,7 @@ function makeCtx(name: string, page: Page, hit: Element | null, slot: HTMLElemen
       urls.set(name, set); set.add(go);
       undo(() => { set.delete(go); });
     },
-    on(target: EventTarget, type: string, run: (e: never) => void, o?: AddEventListenerOptions) { if (alive()) target.addEventListener(type, safe(run) as (e: Event) => void, { ...o, signal }); },
+    on(target: EventTarget, type: string, run: (e: never) => void, o?: AddEventListenerOptions) { if (alive()) target.addEventListener(type, safe(run) as (e: Event) => void, { ...o, signal: o?.signal ? AbortSignal.any([signal, o.signal]) : signal }); },
     after(ms, run) { const id = setTimeout(safe(run), ms), off = () => clearTimeout(id); undo(off); return off; },
     every(ms, run) {
       let id = 0, late = false, over = false;
@@ -223,7 +216,7 @@ function makeCtx(name: string, page: Page, hit: Element | null, slot: HTMLElemen
       return off;
     },
     frame(read, write) { layout(read, write, alive); },
-    find: (sel: string, ms = 15_000) => find(sel, ms, signal) as Promise<never>,
+    find: (sel: string, ms = 2 ** 31 - 1) => find(sel, ms, signal) as Promise<never>,
     each(sel: string, run: (el: never) => void | (() => void), o?: { attrs?: readonly string[] }) { if (alive()) undo(each(sel, run as never, o?.attrs)); },
     near(el, run) { if (alive()) undo(near(el, safe(run))); },
     receive(m, run) {

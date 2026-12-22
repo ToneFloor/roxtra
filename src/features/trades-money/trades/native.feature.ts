@@ -4,7 +4,7 @@
 import { h, type Ctx, type Feature, type Start } from "../../../core";
 import { enter, pageCss } from "../../../ui";
 import { sameTrades, type Both } from "./opened.shared";
-import { appOf, chipPlace, MARK, openedTrade, ROW, rowsIn, rowText, tabsIn, under, type ListRow, type PageSide } from "./page.shared";
+import { appOf, chipPlace, MARK, openedTrade, ROW, rowCount, rowsIn, rowText, tabsIn, under, type ListRow, type PageSide } from "./page.shared";
 import {
   arrow, brief, chipLabel, detail, isAbort, isKnown, itemInfo, itemLink, itemTitle, listing, matchRows, more, myId, onTrades, outcome, partnerNames, price, result, sidesOf, sideSum, signed, tabOfStatus, values, verdict, waitAfter, who,
   type ItemInfo, type Outcome, type Side, type Trade, type TradeDetail, type TradeList,
@@ -87,7 +87,7 @@ export const start: Start = async (ctx) => {
       });
       paintChips();
       // Roblox shows more rows than we read: get the next page, at most 4 for a page nobody scrolls
-      if (l.cursor && rows.length > found.size && found.size === l.rows.length && l.rows.length < 100) void more(ctx, type);
+      if (l.cursor && !l.error && rowCount(rows) > l.rows.length && l.rows.length < 100) void more(ctx, type);
       return;
     }
   }

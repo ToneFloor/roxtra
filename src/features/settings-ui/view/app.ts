@@ -252,9 +252,9 @@ export async function mountApp(o: AppOptions): Promise<App> {
     mark(q ? null : now === "tab" ? TOPICS[t!.topic]!.title : now === "manage" ? "manage-settings" : key);
     drawTabs(now === "tab" ? t : undefined);
     packs.hidden = now !== "tab" || t?.name !== "Appearance";
-    if (!packs.hidden) openThemes().catch(() => toast({ text: "Theme packs could not be loaded. Open this tab again to retry.", kind: "bad" }));
+    if (!packs.hidden) openThemes().catch(() => toast({ text: "Couldn't load theme packs. Open this tab again to retry.", kind: "bad" }));
     manage.hidden = now !== "manage";
-    if (now === "manage") openManage().catch(() => { if (where() === "manage") manage.replaceChildren(emptyState({ title: "This page could not be loaded", text: "Nothing was changed.", action: button({ label: "Try again", kind: "primary", onPress: draw }).el })); });
+    if (now === "manage") openManage().catch(() => { if (where() === "manage") manage.replaceChildren(emptyState({ title: "Couldn't load this page", text: "Nothing was changed.", action: button({ label: "Try again", kind: "primary", onPress: draw }).el })); });
     for (const id of QUICK) fold(id);
     shortcut(); counts();
     dock.show(now === "manage" ? [] : place.filter((id) => picked.show.has(id)));
@@ -338,7 +338,7 @@ export async function mountApp(o: AppOptions): Promise<App> {
       const next = o.search.get().trim();
       const run = () => { q = tokens(o.search.get()).length ? o.search.get().trim() : ""; api.menu(false); draw(); scrollTo(0, 0); };
       if (!next || Object.keys(more).length) return run();
-      loadMore().then((m) => { more = m; if (!signal.aborted) run(); }, () => toast({ text: "Search could not be loaded. Try again.", kind: "bad" }));
+      loadMore().then((m) => { more = m; if (!signal.aborted) run(); }, () => toast({ text: "Couldn't load search. Try again.", kind: "bad" }));
     },
     redraw: draw,
     menu(open) { const was = nav.classList.contains("open"); nav.classList.toggle("open", open); if (was !== open) { o.menu?.(open); if (open) void enter(nav, { from: "up" }); } return was; },

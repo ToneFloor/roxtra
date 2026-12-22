@@ -48,6 +48,13 @@ export function changed(): void {
 export const myId = (): number | null => me;
 export const who = (ctx: Life): Promise<number | null> => asked ??= whoIs(ctx).then((id) => { me = id; if (id) recall(id); else asked = null; return id; }, (e: unknown) => { asked = null; throw e; });
 
+const visitors = new Set<AbortSignal>();
+/** The lists last one visit to the page: when the last of its features stops they are forgotten, so the next visit sees new trades. */
+export function visit({ signal }: Life): void {
+  if (signal.aborted || visitors.has(signal)) return;
+  visitors.add(signal);
+  signal.addEventListener("abort", () => { visitors.delete(signal); if (!visitors.size) { lists.clear(); cursors.clear(); } }, { once: true });
+}
 export function listing(list: TradeList): Listing {
   let l = lists.get(list);
   if (!l) lists.set(list, l = { rows: [], cursor: null, started: false, busy: false, error: "", looped: false });
@@ -59,6 +66,7 @@ const cursors = new Map<TradeList, Set<string>>();
 export async function more(ctx: View, list: TradeList): Promise<void> {
   const l = listing(list), seen = cursors.get(list) ?? new Set<string>();
   if (l.busy || (l.started && !l.cursor)) return;
+  visit(ctx);
   l.busy = true; l.error = ""; cursors.set(list, seen); changed();
   try {
     await who(ctx);

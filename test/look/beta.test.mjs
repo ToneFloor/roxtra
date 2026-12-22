@@ -35,6 +35,6 @@ for (const label of ["Leave", "Join"]) test(`${label}: another program was joine
   assert.deepEqual([posts(), mine, said, lists], [[], "C", ["Your programs changed meanwhile. Nothing was changed."], 3]);
 });
 test("the current program can't be read after the yes: nothing is sent", async () => {
-  await press("Leave", () => { mine = null; });
+  await press("Leave", () => { mine = null; }); await later(800); // the core asks once more first
   assert.deepEqual([posts(), said], [[], ["Your programs can't be read right now. Nothing was changed."]]);
 });

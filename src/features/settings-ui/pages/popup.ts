@@ -67,5 +67,5 @@ async function main(): Promise<void> {
     h("h2", { id: "here-h" }, "On this page"), here, error, ...(more ? [h("div", { id: "more" }, more)] : []), h("footer", null, all.el, reload.el));
 }
 main().catch(() => {
-  box.append(emptyState({ title: "The popup could not be loaded", text: "The settings page may still open.", action: button({ label: "All settings", kind: "primary", onPress: () => void chrome.runtime.openOptionsPage() }).el }));
+  box.append(emptyState({ title: "Couldn't load the popup", text: "The settings page may still open.", action: button({ label: "All settings", kind: "primary", onPress: () => void chrome.runtime.openOptionsPage() }).el }));
 });

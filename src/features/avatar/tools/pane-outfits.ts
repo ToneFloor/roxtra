@@ -57,14 +57,14 @@ export const pane: Pane = (ctx, d) => {
       body.replaceChildren(costBox(life, look.assets, { prices: true, own: true }), h("h3", null, "Wearing it would change"),
         h("ul", { class: "lines" }, (d.look ? describeDiff(diffLooks(d.look, look)) : ["Your avatar is not loaded."]).map((l) => h("li", null, l))),
         disclosure({ label: `All ${look.assets.length} items`, body: () => h("ul", { class: "lines" }, look.assets.map((a) => h("li", null, `${a.name} (${a.assetType.name})`))) }).el);
-    }, (e: unknown) => { if (!life.signal.aborted) body.replaceChildren(failed("This outfit could not be loaded.", e, () => { void load(); })); });
+    }, (e: unknown) => { if (!life.signal.aborted) body.replaceChildren(failed("Couldn't load this outfit.", e, () => { void load(); })); });
     void load();
   }
   /** Items Roblox deleted are named and left out, so the rest can be worn. */
   function wearButton(o: OutfitRef): HTMLElement {
     const b = button({ label: "Wear", size: "s", onPress: () => { b.set({ busy: true }); d.say("", "good"); void (async () => {
       let w;
-      try { w = await wearable(ctx, o.id); } catch { d.say(`"${o.name}" could not be loaded.`, "bad"); return; }
+      try { w = await wearable(ctx, o.id); } catch { d.say(`Couldn't load "${o.name}".`, "bad"); return; }
       const { look, bad, note } = w, r = await askAndWear(ctx, { title: `Wear "${o.name}"?`, confirm: bad.length ? "Wear the rest" : "Wear it", edit: () => look, ...(note ? { note } : {}) });
       if (r.state === "cancelled") return;
       if (r.state === "done") redraw();
@@ -88,7 +88,7 @@ export const pane: Pane = (ctx, d) => {
     loading = true; more.set({ busy: true });
     if (!next) foot.replaceChildren(skeleton("text", { count: 4 }));
     try { await own.load(next); loading = false; draw(); }
-    catch (e) { loading = false; if (!ctx.signal.aborted) foot.replaceChildren(failed("Your outfits could not be loaded.", e, () => { void load(next); })); }
+    catch (e) { loading = false; if (!ctx.signal.aborted) foot.replaceChildren(failed("Couldn't load your outfits.", e, () => { void load(next); })); }
     finally { more.set({ busy: false }); }
   }
   const name = textField({ label: "Save what you wear as", placeholder: "Outfit name", maxLength: 100, onInput: () => name.set({ error: null }), onSubmit: () => submit() });

@@ -3,7 +3,8 @@ import { h, type Feature, type Start } from "../../core";
 import { date } from "../../core/format";
 import { viewer } from "../../core/net";
 import { span } from "./parse.shared";
-import { COUNTS, insights, pill } from "./page.shared";
+import { insights } from "./insights.shared";
+import { COUNTS, pill } from "./page.shared";
 
 export const feature: Feature = { on: { all: ["profileExtras.enabled", "profileExtras.friends"] }, pages: ["profile"], when: { near: COUNTS } };
 

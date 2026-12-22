@@ -45,7 +45,7 @@ export const pane: Pane = (ctx, d) => {
     } finally { go.set({ busy: false }); }
   }
   async function load(more: boolean): Promise<void> {
-    try { await own.load(more); draw(); } catch (e) { if (!ctx.signal.aborted) foot.replaceChildren(failed("Your outfits could not be loaded.", e, () => { void load(more); })); }
+    try { await own.load(more); draw(); } catch (e) { if (!ctx.signal.aborted) foot.replaceChildren(failed("Couldn't load your outfits.", e, () => { void load(more); })); }
   }
   watchRotator(ctx, d.uid, (n) => { s = n; draw(); });
   const open = () => { readRotator(d.uid).then((n) => { s ??= n; draw(); }, () => { state.replaceChildren(failed("What you saved could not be read.", null, open)); }); };

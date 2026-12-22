@@ -18,7 +18,7 @@ const CSS = `
 export const start: Start = async (ctx) => {
   const link = outfitIn(location.hash), uid = ctx.page.id;
   box.link = link;
-  const [host, stored] = await Promise.all([ctx.find(CONTENT, 25_000), chrome.storage.local.get(KEY).catch(() => ({} as Record<string, unknown>))]);
+  const [host, stored] = await Promise.all([ctx.find(CONTENT), chrome.storage.local.get(KEY).catch(() => ({} as Record<string, unknown>))]);
   if (!host || !uid) return;
   pageCss(CSS);
   const chevron = h("button", { type: "button", class: "rx-pi-tg", "aria-controls": "rx-pinv-body", "aria-label": "Show inventory" }, icon(CHEVRON, 20));

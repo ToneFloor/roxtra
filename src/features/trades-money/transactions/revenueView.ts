@@ -26,7 +26,7 @@ const CSS = `
 .mt{grid-column:1/-1;height:4px;border-radius:2px;background:var(--rx-surface-3);overflow:hidden}.mt>i{display:block;height:100%;border-radius:2px;background:var(--rx-emph)}
 .tools{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}`;
 const slug = (s: string) => s.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase() || "export";
-const why = (e: unknown) => { const s = statusOf(e); return s === 429 ? "Roblox is limiting requests. Try again in a minute." : s === 401 || s === 403 ? "Your role can't see this." : "Could not load this from Roblox."; };
+const why = (e: unknown) => { const s = statusOf(e); return s === 429 ? "Roblox is limiting requests. Try again in a minute." : s === 401 || s === 403 ? "Your role can't see this." : "Couldn't load this from Roblox."; };
 /** 401 and 403 mean "hidden for this role", as null does. */
 const orHidden = <T>(p: Promise<T | null>): Promise<T | null> => p.catch((e: unknown) => { if (e instanceof ApiError && (e.status === 401 || e.status === 403)) return null; throw e; });
 const n0 = (n: number) => n.toLocaleString("en-US");

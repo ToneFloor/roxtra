@@ -28,7 +28,7 @@ await run("view outfits", {}, async (b, check, part) => {
   await part("a list that can't be read", async () => {
     const { open, win } = await show([], { [`https://avatar.roblox.com/v2/avatar/users/${THEM}/outfits*`]: { whatever: 1 } });
     await press(open); await win.waitFor(); // a stop here: the press did nothing. A stop on the next line: the window says something else
-    await win.getByText("Outfits could not be loaded.").waitFor();
+    await win.getByText("Couldn't load outfits.").waitFor();
     check("a list that can't be read is an error", await win.getByText("No public outfits").count() === 0);
   });
 });

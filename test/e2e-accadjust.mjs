@@ -265,7 +265,7 @@ st.avatarStatus = 500; const sentBefore = st.writes.length;
 {
   const p3 = await open();
   check("G1 failure: Roblox's editor shown again by itself", await waitFor(() => robloxVisible(p3), 32000) && await p3.evaluate(() => !document.getElementById("rx-avapp")));
-  check("G2 with a short notice", /could not load/.test(await p3.locator("[data-rx=avapp-note] .n").textContent({ timeout: 3000 }).catch(() => "")));
+  check("G2 with a short notice", /couldn't load/i.test(await p3.locator("[data-rx=avapp-note] .n").textContent({ timeout: 3000 }).catch(() => "")));
   await p3.screenshot({ path: path.join(OUT, `avapp-fallback-${TAG}.png`) });
   check("G3 nothing was sent for an avatar nobody could read", st.writes.length === sentBefore);
   await p3.close();
@@ -279,7 +279,7 @@ st.avatarStatus = 200;
     await p3.evaluate(() => { const i = document.getElementById("rx-avapp")?.shadowRoot.querySelector("iframe"); i?.setAttribute("src", i.getAttribute("src")); });
     await sleep(700);
   }
-  check("G4 a frame that keeps starting again: Roblox's editor by itself, with a notice", await waitFor(() => robloxVisible(p3), 10000) && /could not load/.test(await p3.locator("[data-rx=avapp-note] .n").textContent({ timeout: 3000 }).catch(() => "")));
+  check("G4 a frame that keeps starting again: Roblox's editor by itself, with a notice", await waitFor(() => robloxVisible(p3), 10000) && /couldn't load/i.test(await p3.locator("[data-rx=avapp-note] .n").textContent({ timeout: 3000 }).catch(() => "")));
   await p3.close();
 }
 });

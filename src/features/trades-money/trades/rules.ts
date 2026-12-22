@@ -81,7 +81,7 @@ export function evaluateTrade(t: TradeDetail, myId: number | null, rules: Rules,
   if (!sides) return stop("Could not tell which side of the trade is yours");
   const { mine, theirs } = sides, names = (list: { name: string; assetId: number }[]) => list.map((a) => a.name || a.assetId).join(", ");
   d.userId = theirs.user.id; d.userName = theirs.user.displayName || theirs.user.name;
-  if (direction === "inbound" ? !rules.autoDeclineInbound : !rules.autoCancelOutbound) return stop(`Rules for ${direction === "inbound" ? "incoming" : "outgoing"} trades are switched off`);
+  if (direction === "inbound" ? !rules.autoDeclineInbound : !rules.autoCancelOutbound) return stop(`Rules for ${direction === "inbound" ? "received" : "sent"} trades are switched off`);
   if (isWhitelisted(theirs.user, rules)) { d.whitelisted = true; return stop(`${d.userName} is on your whitelist`); }
 
   if (rules.blockedUserIds.includes(theirs.user.id)) d.reasons.push(`${d.userName} is on your blocked list`);

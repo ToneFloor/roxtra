@@ -171,8 +171,8 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 ## Trades
 - ✅ Rolimons values, a fair-trade band (1 to 25%, you choose), a risk score and color pills on trade rows
 - ✅ Search and filter trades; completed dates; recent items
-- ✅ Trade rules start in simulation mode when enabled. Live mode allows confirmed batches of inbound declines or outbound cancellations. Both switches start off. Automatic declines are unavailable.
-- ✅ Block button on inbound trades and trade notifications, also for a declined trade (both off by default)
+- ✅ Trade rules start in simulation mode when enabled. Live mode allows confirmed batches of declines (received) or cancellations (sent). Both switches start off. Automatic declines are unavailable.
+- ✅ Block button on received trades and trade notifications, also for a declined trade (both off by default)
 - ✅ Values on Roblox's own trade page: Value, RAP, demand, trend and Projected/Rare/Hyped under each item, the result card with Value and RAP totals per side (Robux after Roblox's 30% fee; a missing price says "Unknown" or "at least"), the result in Robux and % (green gain, red loss), and a W/L chip on list rows. Uses the same cached Rolimons list. Built from the owner's screenshots of the new layout with no dependence on Roblox's class names; tested on a stand-in page, needs a check on the real /trades
 - ✅ Trade card under both sides (Rolimons-style): Value and RAP per side, a give/get bar, the result in Robux and %, Projected warnings and Rolimons links per item. Detail level Beginner / Advanced / Expert (Expert adds an item table with demand, trend, flags and serials); serials and counting received Robux after the fee are switches. Every trade row on screen gets its W/L chip: details are read one at a time, a 429 is waited out, and each trade is read once per tab session.
 - ✅ On that card (stand-in pages only): a second result "With demand and trend" with its reasons, where projected items never count as good; on received and sent trades also "Price risk of the items you get", the score of Trade insights ("Unknown" when nothing can be scored). Short name and trend per item

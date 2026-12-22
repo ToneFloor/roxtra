@@ -26,9 +26,11 @@ export const start: Start = (ctx) => {
   ctx.undo(() => { door.look = ""; door.wear?.(); }); // Roblox's own light or dark comes back
 
   const me = document.querySelector<HTMLMetaElement>('meta[name="user-data"]')?.dataset["userid"];
-  ctx.each("#left-navigation-container nav>ul>li:not(:first-child)>a[href]", (el) => {
-    const a = el as HTMLAnchorElement, mine = (p: string) => plain(p).replace(new RegExp(`^/users/(${me ?? 0}/)?profile$`), "/profile"); // the menu says /users/profile
-    if (mine(new URL(a.href).pathname) === mine(location.pathname)) a.setAttribute(HERE, "");
-    return () => a.removeAttribute(HERE);
+  const links = new Set<HTMLAnchorElement>(), mine = (p: string) => plain(p).replace(new RegExp(`^/users/(${me ?? 0}/)?profile$`), "/profile"); // the menu says /users/profile
+  const here = (a: HTMLAnchorElement) => { if (mine(new URL(a.href).pathname) === mine(location.pathname)) a.setAttribute(HERE, ""); else a.removeAttribute(HERE); };
+  ctx.each<HTMLAnchorElement>("#left-navigation-container nav>ul>li:not(:first-child)>a[href]", (a) => {
+    links.add(a); here(a);
+    return () => { links.delete(a); a.removeAttribute(HERE); };
   });
+  ctx.url(() => links.forEach(here));
 };

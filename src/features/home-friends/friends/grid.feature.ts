@@ -38,7 +38,7 @@ li:is(:hover,:focus-within) .rx-fc-btn,.rx-fc-btn[aria-expanded=true]{opacity:1}
 .rx-fc-tags{display:flex;flex-wrap:wrap;gap:4px;max-width:100%;margin-top:6px}
 .rx-fc-tags>span{box-sizing:border-box;max-width:100%;padding:2px 7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:var(--rx-r1);background:color-mix(in srgb,var(--c,var(--rx-text-muted)) 18%,var(--rx-surface-1));color:var(--rx-text-strong);font-size:12px;line-height:16px;font-weight:600}
 .rx-fc-tags>span[style]::before{content:"";display:inline-block;width:6px;height:6px;margin-right:5px;border-radius:50%;vertical-align:1px;background:var(--c)}`; // the kit's badge, which can't stand outside our roots
-const BAR = `.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:4px 12px;min-height:32px}.bar>p{margin:0}.tools{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px}.tools>.k-se{height:32px}`;
+const BAR = `.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:4px 12px;min-height:32px}.bar>p{margin:0}.tools{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px}`;
 
 type Entry = { readonly li: HTMLElement; readonly id: number; button: HTMLButtonElement | null; parts: Map<string, { sig: string; el: HTMLElement }> };
 
@@ -106,8 +106,8 @@ export const start: Start = async (ctx) => {
   // ── the bar ──
   const host = h("div", { id: "rx-fc-bar" }), root = mount(host, { signal: ctx.signal, css: BAR });
   const said = h("p", { class: "muted small", role: "status", hidden: true });
-  const sort = select<SortKey>({ label: "Sort", hideLabel: true, value: view.sort, choices: SORTS.map((s) => ({ value: s.key, label: s.label })), onChange: (v) => void choose(view.key, v) });
-  const filter = button({ label: "Filter", icon: iFilter, kind: "quiet", size: "s", onPress: () => {
+  const sort = select<SortKey>({ label: "Sort", hideLabel: true, size: "s", value: view.sort, choices: SORTS.map((s) => ({ value: s.key, label: s.label })), onChange: (v) => void choose(view.key, v) });
+  const filter = button({ label: "Filter", icon: iFilter, size: "s", onPress: () => {
     const row = (i: Offer) => ({ label: i.label, ...(i.count === undefined ? {} : { hint: String(i.count) }), checked: i.key === view.key, onPress: () => void choose(i.key === view.key ? "all" : i.key, view.sort) });
     const own = offers.filter((i) => i.key.startsWith("cat:")), rest = offers.filter((i) => !own.includes(i));
     openMenu(filter.el, { label: "Filter the friends on this page", items: [...rest.map(row), ...(own.length && rest.length ? ["line" as const] : []), ...own.map(row)] });
@@ -122,7 +122,8 @@ export const start: Start = async (ctx) => {
     // nobody in it: not offered. The user's own categories always are, and so is a count nobody asked for yet
     offers = [...all.filter(([key]) => count[key] !== 0 || key === view.key), ...data.cats.defs.map((d): [FilterKey, string] => [`cat:${d.id}`, d.name])].map(([key, label]) => ({ key, label, count: count[key] }));
     const now = offers.find((i) => i.key === view.key);
-    filter.set({ label: now ? `Filter: ${now.label}${now.count === undefined ? "" : ` (${now.count})`}` : "Filter", pressed: now ? true : null, disabled: !offers.length });
+    filter.set({ label: now ? "Filter (1)" : "Filter", pressed: now ? true : null, disabled: !offers.length });
+    filter.el.title = now ? `${now.label}${now.count === undefined ? "" : ` (${now.count})`}` : "";
     clear.el.hidden = !now;
     sort.set({ value: view.sort });
     const line = note || (cards.length && !left ? "No friends on this page match this filter." : "");
@@ -210,7 +211,7 @@ export const start: Start = async (ctx) => {
       const b = key === view.key ? sort : filter;
       b.set({ busy: true });
       if (needsPresence(key, by) && !await loadPresence(true)) { note = "Could not check who is online."; key = needsPresence(key, "pinned") ? "all" : key; by = by === "recent" ? "pinned" : by; }
-      if (key === "trusted" && !await loadTrusted()) { note = "Could not load your Trusted friends from Roblox."; key = view.key === "trusted" ? "all" : view.key; }
+      if (key === "trusted" && !await loadTrusted()) { note = "Couldn't load your Trusted friends from Roblox."; key = view.key === "trusted" ? "all" : view.key; }
       if (ctx.signal.aborted) return;
       b.set({ busy: false });
       if (mine !== turn) return; // something else was chosen meanwhile

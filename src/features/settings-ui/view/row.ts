@@ -125,7 +125,7 @@ export function makeRow(o: Opt, depth: number, env: RowEnv): Row {
     more.el.setAttribute("aria-expanded", String(on));
     if (!box) { box = h("div", { class: "more", hidden: true }, h("div", null, body, facts ? h("p", { class: "muted small" }, facts) : null)); acts.after(box); }
     if (on) {
-      const words = text ?? await env.details(o.id).catch(() => "The details could not be loaded.");
+      const words = text ?? await env.details(o.id).catch(() => "Couldn't load the details.");
       if (!open) return;
       body.replaceChildren(...marked(words, q));
     }

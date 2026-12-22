@@ -8,6 +8,9 @@ export type Inbox = { readonly all: readonly FriendRequest[]; /** Roblox has no 
 let all: FriendRequest[] = [], next: string | null = "", running: Promise<Inbox> | null = null;
 export const inbox = (): Inbox => ({ all, complete: next === null, full: all.length >= MOST });
 
+/** Look from the top again: requests may have come in. What is known stays. */
+export const again = (): void => { if (next === null) next = ""; };
+
 /** The next 100. Rejects when Roblox gives no list; calling it again goes on from the same place. */
 export function moreRequests(life: Life): Promise<Inbox> {
   if (next === null || all.length >= MOST) return Promise.resolve(inbox());

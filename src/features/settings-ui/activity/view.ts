@@ -122,7 +122,7 @@ function friends(e: Env): Panel {
       draw();
       if (first && mine.length) { void enter(find.el); void enter(found); }
       pick.set({ label: "Reload my friends" });
-    } catch { if (!e.signal.aborted) msg.textContent = "Could not load your friends. Are you logged in to Roblox in this browser?"; }
+    } catch { if (!e.signal.aborted) msg.textContent = "Couldn't load your friends. Are you logged in to Roblox in this browser?"; }
     pick.set({ busy: false });
   } });
   pick.el.id = "ac-choose";

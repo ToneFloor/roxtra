@@ -41,7 +41,7 @@ export const start: Start = (ctx) => {
           const key = keyOf(c), row = key && await item(ctx, key);
           facts.set(c, row ? { ...classify(toPrice(row)), creator: typeof row["creatorName"] === "string" ? row["creatorName"] : "" } : null);
         }));
-      } catch { if (mine === turn && !ctx.signal.aborted) note.textContent = "The item details could not be loaded, so nothing is filtered. Change a filter to try again."; return; }
+      } catch { if (mine === turn && !ctx.signal.aborted) note.textContent = "Couldn't load the item details, so nothing is filtered. Change a filter to try again."; return; }
       if (mine !== turn || ctx.signal.aborted) return;
     }
     let shown = 0, total = 0, unsure = 0;
@@ -58,15 +58,15 @@ export const start: Start = (ctx) => {
   const later = (ms = 80): void => { soon?.(); soon = ctx.after(ms, () => { soon = null; const some = lists().length > 0; void collapse(host, some); if (some && (words || inUse(filter))) void apply(); }); };
 
   const find = searchField({ label: "Search these items", placeholder: "Search these items", onSearch: (q) => { words = q.trim(); void apply(); } });
-  const open = button({ label: "Filters", icon: iFilter, onPress: () => { void import("./gridFilters").then((m) => { if (!ctx.signal.aborted) m.openFilters(open.el, filter, (f) => {
+  const open = button({ label: "Filter", icon: iFilter, size: "s", onPress: () => { void import("./gridFilters").then((m) => { if (!ctx.signal.aborted) m.openFilters(open.el, filter, (f) => {
     filter = f; const n = inUse(f);
-    open.set({ label: n ? `Filters (${n})` : "Filters", pressed: n > 0 });
+    open.set({ label: n ? `Filter (${n})` : "Filter", pressed: n ? true : null });
     later(200);
     if (!n) void apply();
   }); }); } });
-  const allowed = () => { const on = ctx.get("avatar.gridFilters"); open.el.hidden = !on; if (!on && inUse(filter)) { filter = NONE; open.set({ label: "Filters", pressed: false }); void apply(); } };
+  const allowed = () => { const on = ctx.get("avatar.gridFilters"); open.el.hidden = !on; if (!on && inUse(filter)) { filter = NONE; open.set({ label: "Filter", pressed: null }); void apply(); } };
   allowed(); ctx.watch(["avatar.gridFilters"], allowed);
-  mount(host, { signal: ctx.signal, css: `:host{clear:both}.bar{display:flex;gap:var(--rx-s2)}.bar>:first-child{flex:1;min-width:0}p{min-height:16px;margin:4px 0 8px}` })
+  mount(host, { signal: ctx.signal, css: `:host{clear:both}.bar{display:flex;align-items:center;gap:var(--rx-s2)}.bar>:first-child{flex:1;min-width:0}p{min-height:16px;margin:4px 0 8px}` })
     .box.append(h("div", { class: "bar" }, find.el, open.el), note);
   ctx.on(host, "keydown", (e) => e.stopPropagation()); // letters typed here are not Roblox's shortcuts
 

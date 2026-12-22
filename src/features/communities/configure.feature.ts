@@ -1,7 +1,7 @@
 // "Community tools" on a community's Configure page: a closed card below Roblox's own content, and a button beside "Back to Community" that opens it.
 // Nothing is asked before it is opened. Which community it is comes from ?id=, and only from there.
 import { h, type Ctx, type Feature, type Start } from "../../core";
-import { viewer } from "../../core/net";
+import { whoIs } from "../../core/net";
 import { readFor, updateFor } from "../../core/store";
 import { button, isStill, mount } from "../../ui";
 import { disclosure, emptyState, skeleton, swap } from "../../ui/flow.shared";
@@ -16,13 +16,15 @@ const CSS = `.card{margin-top:var(--rx-s5);padding:0 16px;border-radius:var(--rx
 .who{display:flex;align-items:center;gap:var(--rx-s2);min-width:0}.who>div{min-width:0}.who a{color:var(--rx-text-strong);font-weight:600;text-decoration:none}.who a:hover{text-decoration:underline}
 .bulk{margin-bottom:var(--rx-s3);padding:var(--rx-s3);border-radius:var(--rx-r2);background:var(--rx-surface-2)}.yes{color:var(--rx-pos);font-weight:600}h3.sub{margin:var(--rx-s5) 0 var(--rx-s3)!important}`;
 
-export const start: Start = (ctx) => {
+export const start: Start = async (ctx) => {
+  const me = await whoIs(ctx);
+  if (!me || ctx.signal.aborted) return;
   let shown: number | null = null, off = () => {};
   const follow = () => {
-    const gid = isConfigurePath(location.pathname) ? configureId(location.search) : null, me = viewer();
+    const gid = isConfigurePath(location.pathname) ? configureId(location.search) : null;
     if (gid === shown) return;
     off(); shown = gid;
-    off = gid && me ? card(ctx, gid, me) : () => {};
+    off = gid ? card(ctx, gid, me) : () => {};
   };
   ctx.url(follow); ctx.undo(() => off());
   follow();
@@ -35,7 +37,7 @@ function card(page: Ctx, gid: number, me: number): () => void {
     const box = h("div", null, skeleton("text", { count: 4 }));
     if (loaded) return box;
     loaded = true;
-    import("./config-tabs").then((m) => m.tools({ page, life, host, gid, me })).then((el) => { void swap(box, el); }, () => { void swap(box, emptyState({ title: "Could not load the tools", text: "Reload the page and try again." })); });
+    import("./config-tabs").then((m) => m.tools({ page, life, host, gid, me })).then((el) => { void swap(box, el); }, () => { void swap(box, emptyState({ title: "Couldn't load the tools", text: "Reload the page and try again." })); });
     return box;
   };
   const tools = disclosure({ label: "Community tools", body: fill, onToggle: (on) => { remember(on); } });

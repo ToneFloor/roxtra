@@ -4,7 +4,7 @@ import { h, type Feature, type Start } from "../../core";
 import { batch, whoIs } from "../../core/net";
 import { enter, mask, pageCss } from "../../ui";
 import { CARD, cardId, isBanned, onFriends, ownPage, putLast } from "../home-friends/public";
-import { manyInsights } from "./page.shared";
+import { manyInsights } from "./insights.shared";
 
 export const feature: Feature = { on: "profile.friendedFrom", pages: ["friends"], when: { near: CARD } };
 

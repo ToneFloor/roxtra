@@ -134,11 +134,11 @@ try {
     const alone = await spot(browse); check("another tab: no button, the neighbour stands where it always does", !await open.isVisible(), alone);
     await p.evaluate(() => { location.hash = "#!/private-servers"; }); await open.waitFor(); await p.waitForTimeout(400);
     const both = [await spot(browse), await spot(open)];
-    check("two title buttons, one line, one gap", Math.abs(both[0].t - both[1].t) < 1 && both[0].l - both[1].r === 8 && both[0].r === alone.r, both); await shot(p, "title", { x: 0, y: 0, width: 1280, height: 200 });
+    check("two title buttons, one line, one gap", Math.abs(both[0].t - both[1].t) < 1 && both[1].l - both[0].r === 8 && both[0].l === alone.l, both); await shot(p, "title", { x: 0, y: 0, width: 1280, height: 200 });
     await p.setViewportSize({ width: 420, height: 800 }); await p.waitForTimeout(300); const slim = [await spot(browse), await spot(open), await spot(p.locator("h1"))];
     check("narrow window: no overlap, nothing outside", apart(slim[0], slim[1]) && slim.slice(0, 2).every((x) => x.l >= 0 && x.r <= 420) && await p.evaluate(() => document.documentElement.scrollWidth <= 420), slim); await shot(p, "title-narrow", { x: 0, y: 0, width: 420, height: 220 });
     await p.setViewportSize({ width: 1280, height: 900 }); await b.set({ "inventory.panel": false }); await p.waitForTimeout(600);
-    check("the neighbour off: ours takes the end", (await spot(open)).r === alone.r && await browse.count() === 0); await b.set({ "inventory.panel": true }); await browse.waitFor(); await p.waitForTimeout(500);
+    check("the neighbour off: ours takes its place", (await spot(open)).l === alone.l && await browse.count() === 0); await b.set({ "inventory.panel": true }); await browse.waitFor(); await p.waitForTimeout(500);
     const late = [await spot(browse), await spot(open)]; check("the neighbour comes later: the same places", JSON.stringify(late) === JSON.stringify(both), [late, both]);
     check("nothing asked before the press", !s.calls.length && !sent.length); await press(open); const w = p.getByRole("dialog"); await w.locator(".one").first().waitFor(); await p.waitForTimeout(500);
     check("only your own servers", (await w.locator(".one b").allTextContents()).join() === "Mine,Also mine,Old one,Last", await w.locator(".one b").allTextContents());
@@ -154,7 +154,7 @@ try {
     for (const [kind, title] of [["line", "<h1>My Inventory</h1>"], ["row", '<div style="display:flex;align-items:center"><h1>My Inventory</h1><i id="own">x</i></div>']]) {
       const m = await b.page(`/users/${ME}/inventory#!/private-servers`, html(`${title}<p id="list">Roblox's list</p>`), { ...s.routes, "https://*.roblox.com/v2/*": { data: [] } }), ours = m.locator("#rx-ps-bulk button"), view = m.locator("#rx-inv-open button");
       await m.locator("#rx-inv").waitFor({ state: "attached" }); await ours.waitFor(); await m.waitForTimeout(500);
-      check(`page mode, title in a ${kind}: both buttons there, apart`, await view.isVisible() && (await spot(view)).l - (await spot(ours)).r === 8, [await spot(view), await spot(ours)]);
+      check(`page mode, title in a ${kind}: both buttons there, apart`, await view.isVisible() && (await spot(ours)).l - (await spot(view)).r === 8, [await spot(view), await spot(ours)]);
       const head = await spot(m.locator("#content>h1,#content>div:has(>h1)")), panel = await spot(m.locator("#rx-inv")), h1 = await spot(m.locator("h1")), but = await spot(view);
       check(`page mode, title in a ${kind}: the panel below the title at full width, the buttons in its line, Roblox's list away`, panel.l === head.l && panel.r === head.r && panel.t >= head.b && but.t < h1.b && but.b > h1.t && !await m.locator("#list").isVisible(), [head, panel, h1, but]); await shot(m, `title-pagemode-${kind}`, { x: 0, y: 0, width: 1280, height: 300 });
       // on after the panel is open: the panel made a title row tall, which once sent this button to the wrong end

@@ -2,7 +2,7 @@
 // Every one ends as left, refused or "may have worked", and what may have worked is never sent again.
 import { h, type Ctx } from "../../core";
 import { button } from "../../ui";
-import { emptyState, progress, skeleton, swap } from "../../ui/flow.shared";
+import { emptyState, failed, progress, skeleton, swap } from "../../ui/flow.shared";
 import { checkbox, searchField } from "../../ui/forms.shared";
 import { list } from "../../ui/list.shared";
 import { toast } from "../../ui/toast.shared";
@@ -25,8 +25,9 @@ export function show(page: Ctx, me: number): void {
   const gone = new AbortController(), box = h("div", null, skeleton("text", { count: 5 }));
   const win = openDialog({ title: "Leave communities", body: box, css: CSS, closed: true, onClose: () => { open = false; gone.abort(); } }); // closing stops a run before its next request
   page.undo(win.close);
-  myCommunities(gone, me, true).then((all) => { const from = leaveCandidates(all.values()); void swap(box, from.length ? choose(from) : emptyState({ title: "Nothing to leave", text: "You are not in a community that you don't own." })); },
-    (e: unknown) => { if (!isAbort(e)) void swap(box, emptyState({ title: "Could not load your communities", text: sorry(e, "them") })); });
+  const go = () => { myCommunities(gone, me, true).then((all) => { const from = leaveCandidates(all.values()); void swap(box, from.length ? choose(from) : emptyState({ title: "Nothing to leave", text: "You are not in a community that you don't own." })); },
+    (e: unknown) => { if (!isAbort(e)) void swap(box, failed(sorry(e, "your communities"), null, () => { void swap(box, skeleton("text", { count: 5 })); go(); })); }); };
+  go();
 
   function choose(from: readonly Leaving[]): HTMLElement {
     const picked = new Set<number>();

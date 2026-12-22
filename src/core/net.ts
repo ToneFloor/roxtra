@@ -54,6 +54,6 @@ let asked: Promise<number | null> | undefined;
 export function whoIs(life: Life): Promise<number | null> {
   const id = viewer();
   if (id || meta("user-data") || document.querySelector("#wrap.logged-out, body.logged-out")) return Promise.resolve(id);
-  asked ??= freshViewer({ signal: new AbortController().signal }).then((v) => { if (v === null) setTimeout(() => { asked = undefined; }, 60_000); return v; });
+  asked ??= freshViewer({ signal: new AbortController().signal }, true).then((v) => { if (v === null) setTimeout(() => { asked = undefined; }, 60_000); return v; });
   return life.signal.aborted ? Promise.resolve(null) : asked.then((v) => viewer() ?? v);
 }

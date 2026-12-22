@@ -5,12 +5,13 @@ import { whoIs } from "../../../core/net";
 import { button, enter, mount, pageCss } from "../../../ui";
 import { iFilter } from "../../../ui/icons";
 import { CARD, cardId, onRequests, putLast } from "./cards";
-import { inbox, moreRequests } from "./inbox.shared";
+import { again, inbox, moreRequests } from "./inbox.shared";
 import { requestSentText } from "./requests-model";
 
-export async function showRequests(ctx: Ctx): Promise<void> {
+/** false: Roblox does not say who is signed in, so there is nothing to show yet. */
+export async function showRequests(ctx: Ctx): Promise<boolean> {
   const me = await whoIs(ctx);
-  if (!me || ctx.signal.aborted) return;
+  if (!me || ctx.signal.aborted) return false;
   pageCss(".rx-rq-sent{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:16px;color:var(--rx-text-muted)}");
 
   // ── dates ──
@@ -56,7 +57,7 @@ export async function showRequests(ctx: Ctx): Promise<void> {
     if (on === !!away) return;
     if (!on) { void away?.(); away = null; close?.(); close = null; return; }
     const host = h("span", { id: "rx-friends", style: "display:inline-block;vertical-align:middle;margin-left:16px" }), root = mount(host, { signal: ctx.signal });
-    const b = button({ label: "Sort and filter", icon: iFilter, size: "s", onPress: () => {
+    const b = button({ label: "Filter", icon: iFilter, size: "s", onPress: () => {
       if (close) return;
       b.set({ busy: true });
       import("./requests-panel").then((m) => { if (!onRequests() || ctx.signal.aborted) return; const d = m.openRequests(ctx, me); close = () => d.close(); void d.closed.then(() => { close = null; }); }, () => { b.set({ label: "Could not open. Reload the page." }); }).finally(() => b.set({ busy: false }));
@@ -65,7 +66,8 @@ export async function showRequests(ctx: Ctx): Promise<void> {
     away = ctx.place(host, { at: "#content h1", where: "last" });
     void enter(host, { from: "fade" });
   };
-  ctx.url(() => { place(); soon(); });
+  ctx.url(() => { failed = false; again(); place(); soon(); });
   ctx.undo(() => close?.());
   place();
+  return true;
 }

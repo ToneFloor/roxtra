@@ -47,15 +47,17 @@ let clear = false;
 const look = new IntersectionObserver((all) => { clear = (all.at(-1) as { isVisible?: boolean } | undefined)?.isVisible ?? true; }, { trackVisibility: true, delay: 100 } as IntersectionObserverInit);
 look.observe(main);
 // How big the frame is drawn, only our script outside can see. It says so in every frame; "too small" or silence counts as not seen.
-let last = 0, since = Infinity;
+let last = 0, since = Infinity, slow = 0;
+/** As in the kit's confirm: a computer that is always slow gets 0.25 s between two frames, or a yes would be asked for again and again. */
+const gap = () => slow > 8 ? 250 : 120;
 addEventListener("message", (e) => {
   const d = e.data as { rxAcct?: unknown; token?: unknown; full?: unknown } | null;
   if (!token || e.source !== parent || e.origin !== WWW || d?.rxAcct !== 1 || d.token !== token) return;
   const now = performance.now();
-  if (d.full !== true) since = Infinity; else if (since === Infinity || now - last > 120) since = now;
+  if (d.full !== true) since = Infinity; else if (since === Infinity) since = now; else if (now - last > gap()) { slow++; since = now; }
   last = now;
 });
-const steady = () => performance.now() - last < 120 && performance.now() - since > 500;
+const steady = () => performance.now() - last < gap() && performance.now() - since > 500;
 /** Right after the press nothing is known yet, so look again a moment later. */
 const plain = async () => { if (!clear || !steady()) return false; await new Promise((r) => setTimeout(r, 150)); return clear && steady(); };
 /** The kit's confirm waits that moment by itself. A yes at the wrong size is asked again. */

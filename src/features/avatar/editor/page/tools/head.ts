@@ -33,7 +33,7 @@ export const screen: Screen = (e, ctx) => {
       const paint = () => { const now = head()?.meta?.["headShape"]; for (const c of cards) { c.el.classList.toggle("on", (now || undefined) === c.v); c.el.querySelector("button")!.setAttribute("aria-pressed", String((now || undefined) === c.v)); } };
       const before = marks; marks = () => { before(); paint(); };
       box.replaceChildren(h("div", { class: "items" }, cards.map((c) => c.el))); paint();
-    }, (x: unknown) => { if (!ctx.signal.aborted) box.replaceChildren(failed("The head shapes could not be loaded.", x, () => { box.replaceChildren(skeleton("box", { height: 160 })); void load(); })); });
+    }, (x: unknown) => { if (!ctx.signal.aborted) box.replaceChildren(failed("Couldn't load the head shapes.", x, () => { box.replaceChildren(skeleton("box", { height: 160 })); void load(); })); });
     void load();
   }
   const shapePicture = (n: number, shape?: string) => {

@@ -57,7 +57,7 @@ test("funds: refused is null, everything else that goes wrong is an error, and 0
     const { api, life } = await signedIn(() => answer);
     assert.equal(await api.funds(life, 5), want);
   }
-  for (const [answer, words] of [[{ status: 429, headers: { "retry-after": "0" } }, /limiting requests/], [{ json: {} }, /Could not load/], ["lost", /Could not load/], [{ status: 500 }, /error \(500\)/]]) {
+  for (const [answer, words] of [[{ status: 429, headers: { "retry-after": "0" } }, /limiting requests/], [{ json: {} }, /Couldn't load/], ["lost", /Couldn't load/], [{ status: 500 }, /error \(500\)/]]) {
     const { api, life } = await signedIn(() => answer);
     await assert.rejects(api.funds(life, 5), (e) => { assert.match(api.sorry(e, "funds"), words); return true; });
   }

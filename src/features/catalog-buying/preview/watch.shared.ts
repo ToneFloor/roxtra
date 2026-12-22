@@ -7,7 +7,7 @@ import { createDwell } from "./dwell";
 import { createPreview } from "./show";
 
 /** `on`: asked at each card. */
-export function watchCards(ctx: Ctx, root: Document | HTMLElement, cards: string, on: () => boolean = () => true): void {
+export function watchCards(ctx: Ctx, root: Document | HTMLElement, cards: string, on: () => boolean = () => true, first?: Element | null): void {
   const preview = createPreview({
     api: (url) => read(ctx, url, { parse: (v) => v, maxAge: 300_000, retry: false }),
     outfit: async (id) => lookToV2((await outfitLook(ctx, id)).look),
@@ -20,4 +20,5 @@ export function watchCards(ctx: Ctx, root: Document | HTMLElement, cards: string
   ctx.on(root as EventTarget, "pointerover", dwell.enter);
   ctx.on(root as EventTarget, "focusin", dwell.enter);
   ctx.undo(dwell.stop);
+  if (first?.matches(":hover")) dwell.enter({ type: "pointerover", target: first } as unknown as Event); // the card that loaded this file
 }

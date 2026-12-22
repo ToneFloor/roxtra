@@ -39,7 +39,7 @@ export const pane: Pane = (ctx, d) => {
     if (got.length && !ctx.signal.aborted) draw();
   }
   async function load(more: boolean): Promise<void> {
-    try { await own.load(more); draw(); } catch (e) { if (!ctx.signal.aborted) foot.replaceChildren(failed("Your outfits could not be loaded.", e, () => { void load(more); })); }
+    try { await own.load(more); draw(); } catch (e) { if (!ctx.signal.aborted) foot.replaceChildren(failed("Couldn't load your outfits.", e, () => { void load(more); })); }
   }
   const link = textField({ label: "Game link or place ID", maxLength: 300, onInput: () => link.set({ error: null }), onSubmit: () => add() });
   const add = () => {

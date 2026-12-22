@@ -56,7 +56,7 @@ export function openEditor(ctx: Ctx, hello: Hello, host: (s: Say) => void): void
     view(name, arg) {
       view.end(); view = part(ctx);
       const [title, load] = VIEWS[name], life = view.ctx, out = h("div", { class: "scroll" }, skeleton("box", { height: 240 }));
-      const go = () => load().then((m) => { if (!life.signal.aborted) out.replaceChildren(m.screen(e, life, arg)); }, (x: unknown) => { if (!life.signal.aborted) out.replaceChildren(failed("This could not be loaded.", x, () => void go())); });
+      const go = () => load().then((m) => { if (!life.signal.aborted) out.replaceChildren(m.screen(e, life, arg)); }, (x: unknown) => { if (!life.signal.aborted) out.replaceChildren(failed("Couldn't load this.", x, () => void go())); });
       const back = iconButton({ icon: iLeft, label: "Back to your items", kind: "quiet", onPress: () => e.home() });
       void swap(right, h("div", { class: "page", "data-view": name }, h("div", { class: "head" }, back.el, h("h2", null, title)), out), { from: "right" });
       void go();

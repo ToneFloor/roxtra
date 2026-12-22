@@ -161,7 +161,7 @@ export function open(ctx: Ctx, text?: string): void {
       if (life.signal.aborted) return;
       known.set(key(s), found); if (known.size > 200) known.delete(known.keys().next().value!);
       pool.set(s, found);
-    }, (e) => { if (e instanceof Limited) limited = true; else if (e instanceof NeedLogin) login = true; else failed = true; }).then(() => { if (!life.signal.aborted) { busy.delete(s); render(true); } }); });
+    }, (e) => { if (life.signal.aborted) return; if (e instanceof Limited) limited = true; else if (e instanceof NeedLogin) login = true; else failed = true; }).then(() => { if (!life.signal.aborted) { busy.delete(s); render(true); } }); });
   }
   input.addEventListener("input", typed);
 

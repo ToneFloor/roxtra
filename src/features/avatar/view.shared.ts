@@ -2,7 +2,8 @@
 import { h, report } from "../../core";
 import { item as itemRow, thumb, type ThumbKind } from "../../core/lookups";
 import { button, mask } from "../../ui";
-import { skeleton, swap } from "../../ui/flow.shared";
+import { failed, skeleton, swap } from "../../ui/flow.shared";
+export { failed, waitText } from "../../ui/flow.shared";
 import { iCopy } from "../../ui/icons";
 import { classify, costBreakdown, costLabel, formatRobux, isBodyPart, summarizeCost, type PriceInfo } from "./look/cost";
 import { colorList, groupAssets } from "./look/groups";
@@ -90,7 +91,7 @@ export function costBox(life: Life, assets: readonly WAsset[], o: { prices: bool
       void swap(box, h("div", null, o.own ? mask(total, "robux") : total, h("div", { class: "small muted" }, costBreakdown(s)),
         s.counts.limited ? h("div", { class: "small muted" }, "Limiteds count at their lowest resale price.") : null), { from: "fade" });
       o.onPrices?.(d);
-    }, (e: unknown) => { if (!life.signal.aborted) box.replaceChildren(failed("Prices could not be loaded.", e, ask)); });
+    }, (e: unknown) => { if (!life.signal.aborted) box.replaceChildren(failed("Couldn't load prices.", e, ask)); });
   };
   ask();
   return box;
@@ -98,13 +99,6 @@ export function costBox(life: Life, assets: readonly WAsset[], o: { prices: bool
 
 // ── small things ──
 export const CUBE = "M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5";
-export const waitText = (e: unknown): string => {
-  const s = (e as { status?: unknown; retryAfter?: unknown } | null) ?? {};
-  return s.status === 429 ? (typeof s.retryAfter === "number" ? ` Roblox asks us to wait ${Math.ceil(s.retryAfter)} seconds.` : " Roblox asks us to wait a moment.") : "";
-};
-export function failed(what: string, e: unknown, retry: () => void): HTMLElement {
-  return h("div", { class: "stack", role: "alert" }, h("p", null, what + waitText(e)), h("div", null, button({ label: "Try again", onPress: retry }).el));
-}
 /** False when the browser said no. */
 export async function copyText(text: string): Promise<boolean> {
   try { await Promise.race([navigator.clipboard.writeText(text), new Promise((_, no) => setTimeout(() => no(new Error("no answer")), 1500))]); return true; } catch { /* the old way */ }

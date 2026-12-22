@@ -50,7 +50,7 @@ export function cardEl(e: Editor, o: CardOptions): HTMLElement {
     const r = o.press();
     if (!r) return;
     el.setAttribute("aria-busy", "true");
-    r.catch((x: unknown) => e.oops("That could not be loaded.", x)).finally(() => el.removeAttribute("aria-busy"));
+    r.catch((x: unknown) => e.oops("Couldn't load that.", x)).finally(() => el.removeAttribute("aria-busy"));
   });
   if (o.menu) { const m = o.menu, b = iconButton({ icon: iMore, label: `More for ${o.name}`, kind: "quiet", size: "s", onPress: () => { openMenu(b.el, { label: o.name, items: m() }); } }); b.el.classList.add("more"); el.append(b.el); }
   return el;

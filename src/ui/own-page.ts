@@ -1,4 +1,7 @@
+import { setting, settingsReady, watchSettings } from "../core";
 import type { OwnPage } from "./api";
+import { onColor } from "./color";
+import { setReduced } from "./motion/engine";
 
 // Roblox's stylesheet, which brings Builder Sans, is not on our own pages. The font's licence does not let us ship it (CREDITS.md), so: the
 // installed one, else the file Roblox's own pages load. By fetch, because a font address in CSS tells that server the extension's id.
@@ -10,11 +13,19 @@ const face = (weight: string, name: string) => {
 /** All weights at once, so the text changes one time at most. Offline it stays the next font of --rx-font. */
 const font = () => Promise.all([face("400", "Regular"), face("500", "Medium"), face("600", "SemiBold"), face("700", "Bold")]).then((all) => all.forEach((f) => document.fonts.add(f)), () => {});
 
+/** The user's accent and "less motion", as on Roblox. */
+const look = () => {
+  const a = setting("theme.accent"), on = setting("theme.accentOn") && /^#[0-9a-f]{6}$/i.test(a), st = document.body.style;
+  st.setProperty("--rx-accent", on ? a : null); st.setProperty("--rx-accent-on", on ? onColor(a) : null); // null takes it away
+  setReduced(setting("perf.reduceMotion"));
+};
+
 export const ownPage: OwnPage = (mode) => {
   const dark = matchMedia("(prefers-color-scheme: dark)");
   const draw = () => { const d = mode ? mode === "dark" : dark.matches; document.body.classList.toggle("dark-theme", d); document.body.classList.toggle("light-theme", !d); };
   dark.addEventListener("change", draw);
   draw();
   void font();
+  settingsReady().then(() => { look(); watchSettings(look); }, () => {}); // unreadable: the plain look
   return (next) => { mode = next; draw(); };
 };

@@ -29,10 +29,10 @@ export async function roles(c: Tools): Promise<HTMLElement> {
   async function loadAll(): Promise<void> {
     get.set({ busy: true }); said.textContent = "";
     if (!await same(c)) { get.set({ busy: false }); said.textContent = STALE; return; }
-    await Promise.all(asked.map((r) => permissions(c.life, c.gid, r.id).catch(() => null).then((p) => { perms.set(r.id, p); }))); // null: hidden, never "none on"
+    await Promise.all(asked.filter((r) => !perms.has(r.id)).map((r) => permissions(c.life, c.gid, r.id).then((p) => { perms.set(r.id, p); }, () => {}))); // null: hidden, never "none on"
     const ok = await same(c); // what was read belongs to whoever was signed in meanwhile
     get.set({ busy: false });
-    if (!ok) { perms.clear(); said.textContent = STALE; } else { get.set({ label: "Permissions loaded", disabled: true }); void swap(box, compare(c, all, perms)); }
+    if (!ok) { perms.clear(); said.textContent = STALE; } else { const left = asked.filter((r) => !perms.has(r.id)).length; get.set(left ? { label: `Load the last ${left} again` } : { label: "Permissions loaded", disabled: true }); void swap(box, compare(c, all, perms)); }
     grid.items(all.map((r) => ({ ...r })));
   }
   const save = button({ label: "Download CSV", onPress: () => download(`roxtra-roles-${c.gid}-${today()}.csv`, csv(["Rank", "Role", "Members", "Role ID"], all.map((r) => [r.rank, r.name, r.members, r.id]))) });

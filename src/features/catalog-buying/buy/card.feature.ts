@@ -27,7 +27,14 @@ ${CART}>.rx-qb-buy.rx-qb-buy[data-said]{background:var(--rx-surface-0)!important
 .rx-qb-buy .k-ic{fill:none;stroke:var(--rx-pos);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
 ${CART}>.rx-qb-buy.rx-qb-buy[data-said="Not confirmed"]{color:var(--rx-warn)!important}`;
 
-type Mine = { el: HTMLButtonElement; key: string; rest: string };
+type Now = { ref: Ref; key: string; rest: string };
+type Mine = Now & { el: HTMLButtonElement };
+/** The item the card shows at this moment. */
+function itemAt(inside: Element): Now | null {
+  const card = inside.closest<HTMLElement>(CARD), at = cardItem(card && linkOf(card)?.getAttribute("href"));
+  const rest = card && at && cardLabel((card.querySelector(".item-card-price .text-robux-tile") ?? card.querySelector(".item-card-price"))?.textContent, !!card.querySelector(`${PICTURE} .restriction-icon`));
+  return at && rest ? { ref: { kind: at.type, id: at.id }, key: itemKey(at), rest } : null;
+}
 
 export const start: Start = async (ctx) => {
   const me = await signedIn();
@@ -38,6 +45,7 @@ export const start: Start = async (ctx) => {
 
   const paint = (b: Mine, first = false) => {
     const s = said.get(b.key), text = (busy === b.key ? word : null) ?? s ?? b.rest;
+    b.el.title = b.rest === "View" ? "Limited: open the item page to buy" : `${b.rest} without opening the item page (asks first)`;
     b.el.setAttribute("aria-busy", String(busy === b.key));
     b.el.disabled = s === "Owned" || s === "Off sale";
     if (s) b.el.dataset["said"] = s; else delete b.el.dataset["said"];
@@ -47,6 +55,14 @@ export const start: Start = async (ctx) => {
     if (!first) void enter(span, { from: "fade" });
   };
   const all = (key: string) => { for (const b of buttons) if (b.key === key) paint(b); };
+
+  /** Roblox puts another item into a card it already drew. False: this button was for the item before, and now names the new one. */
+  const current = (b: Mine): boolean => {
+    const now = itemAt(b.el), same = now?.key === b.key;
+    b.el.style.display = now ? "" : "none";
+    if (now) { Object.assign(b, now); paint(b); }
+    return same;
+  };
 
   /** After an unclear answer: only reads, three times at most. */
   const lookAgain = async (ref: Ref) => {
@@ -73,18 +89,15 @@ export const start: Start = async (ctx) => {
 
   /** Buy goes first in Roblox's cart box, or in a box of our own of the same size. */
   const fill = (box: HTMLElement): (() => void) | undefined => {
-    const card = box.closest<HTMLElement>(CARD), at = cardItem(card && linkOf(card)?.getAttribute("href"));
-    if (!card || !at) return;
-    const rest = cardLabel((card.querySelector(".item-card-price .text-robux-tile") ?? card.querySelector(".item-card-price"))?.textContent, !!card.querySelector(`${PICTURE} .restriction-icon`));
-    if (!rest) return;
-    const ref: Ref = { kind: at.type, id: at.id }, key = itemKey(at);
-    const el = h("button", { type: "button", class: "rx-qb-buy", title: rest === "View" ? "Limited: open the item page to buy" : `${rest} without opening the item page (asks first)` }), b: Mine = { el, key, rest };
+    const now = itemAt(box);
+    if (!now) return;
+    const el = h("button", { type: "button", class: "rx-qb-buy" }), b: Mine = { el, ...now };
     // the box is inside the card's link: a press must not open it, drag it or reach Roblox's handlers
     for (const t of ["pointerdown", "mousedown", "keydown"]) el.addEventListener(t, (e) => e.stopPropagation());
     el.addEventListener("click", (e) => {
       e.preventDefault(); e.stopPropagation();
-      if (!real(e)) return;
-      if (rest === "View") location.assign(itemPath(ref.kind, ref.id)); else void press(ref, key);
+      if (!real(e) || !current(b)) return;
+      if (b.rest === "View") location.assign(itemPath(b.ref.kind, b.ref.id)); else void press(b.ref, b.key);
     });
     paint(b, true);
     buttons.add(b);
@@ -118,5 +131,6 @@ export const start: Start = async (ctx) => {
   ctx.on(document, "focusout", (e) => { if (on && !(e.relatedTarget instanceof Node && on.card.contains(e.relatedTarget)) && !on.card.matches(":hover")) leave(); });
   ctx.undo(leave);
   ctx.each<HTMLElement>(`${CARD} ${PICTURE} > ${CART}:not(.rx-qb-own)`, (box) => { box.parentElement?.querySelector(".rx-qb-own")?.remove(); return fill(box); });
+  ctx.each<HTMLElement>(CARD, (card) => { for (const b of buttons) if (card.contains(b.el)) current(b); }, { attrs: ["href"] });
   over(ctx.hit);
 };

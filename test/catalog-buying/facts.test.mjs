@@ -90,6 +90,13 @@ test("no `owned` in the list: one by one, 60 at most, and no endless asking", as
   for (let i = 1; i <= 100; i++) f.want(`Asset:${i}`, "owned");
   await run(100); assert.equal(asks.length, 1);
 });
+test("only stock wanted: no request per item for ownership; once a tick wants it, only for that one", async () => {
+  answer = rows({ owned: undefined });
+  for (let i = 1; i <= 5; i++) f.want(`Asset:${i}`, "left");
+  await run(100); assert.deepEqual([asks.length, singles], [1, []]);
+  f.want("Asset:3", "owned"); await run(100); assert.deepEqual([singles, f.get("Asset:3").owned], [["Asset:3"], true]);
+  f.want("Asset:9", "left"); f.want("Asset:9", "owned"); await run(100); assert.deepEqual(singles, ["Asset:3", "Asset:9"], "both features on one card");
+});
 test("logged out: nothing about ownership is kept", async () => {
   f = make(null); f.want("Asset:2", "owned"); f.want("Asset:2", "left"); await run(100);
   assert.deepEqual([f.get("Asset:2").owned, store], [undefined, null]);

@@ -24,7 +24,7 @@ const PANE_CSS = `${VIEW_CSS}.entry{display:flex;align-items:center;gap:var(--rx
 .slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:var(--rx-s3)}.slot{position:relative;display:grid;gap:var(--rx-s1);align-content:start}.warn{color:var(--rx-warn)}.bad{color:var(--rx-neg)}`;
 const pane = (load: () => Promise<{ pane: (ctx: Ctx, d: ReturnType<typeof makeDesk>) => HTMLElement }>) => (e: Editor, ctx: Ctx): HTMLElement => {
   const el = h("div"), { box } = mount(el, { signal: ctx.signal, closed: true, css: PANE_CSS }), desk = makeDesk(ctx, e.me, (t, tone) => e.say(t, tone ?? "info"));
-  const go = () => { box.replaceChildren(skeleton("box", { height: 240 })); Promise.all([load(), desk.load()]).then(([m]) => { if (!ctx.signal.aborted) box.replaceChildren(m.pane(ctx, desk)); }, (x: unknown) => { if (!ctx.signal.aborted) box.replaceChildren(failed("This could not be loaded.", x, go)); }); };
+  const go = () => { box.replaceChildren(skeleton("box", { height: 240 })); Promise.all([load(), desk.load()]).then(([m]) => { if (!ctx.signal.aborted) box.replaceChildren(m.pane(ctx, desk)); }, (x: unknown) => { if (!ctx.signal.aborted) box.replaceChildren(failed("Couldn't load this.", x, go)); }); };
   go();
   return el;
 };
@@ -72,7 +72,7 @@ function roller(e: Editor, ctx: Ctx): HTMLElement {
       e.store.edit({ assets: applyRoll(e.store.look.assets, slots, rollSlots(slots, new Map())) });
       note.textContent = "Lock a kind to keep it on the next roll. Undo brings back the one before.";
       go.set({ label: "Roll again" });
-    } catch (x) { e.oops("Your items could not be loaded.", x); } finally { go.set({ busy: false }); }
+    } catch (x) { e.oops("Couldn't load your items.", x); } finally { go.set({ busy: false }); }
   }
   const drawLocks = () => locks.replaceChildren(...KINDS.filter(([t]) => use.has(t)).map(([t, name]) => chip({ label: locked.has(t) ? `${name}: locked` : `Lock ${name.toLowerCase()}`, pressed: locked.has(t), onPress: () => { if (!locked.delete(t)) locked.add(t); drawLocks(); } }).el));
   const kinds = h("div", { class: "actions" }, KINDS.map(([t, name]) => { const c = chip({ label: name, pressed: use.has(t), onPress: () => { if (!use.delete(t)) use.add(t); locked.delete(t); c.set({ pressed: use.has(t) }); drawLocks(); } }); return c.el; }));

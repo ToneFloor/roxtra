@@ -5,7 +5,7 @@ import { gameOf, onWore } from "./game.shared";
 import { avatarTypeNote, parseAvatarType, parseStartType } from "./logic/places";
 import { MUTED } from "./words";
 
-export const feature: Feature = { on: "games.avatarNote", pages: ["game"], when: "idle" };
+export const feature: Feature = { on: "games.avatarNote", pages: ["game"], when: "dom" }; // it pushes the page: asked before Roblox draws it
 
 export const start: Start = async (ctx) => {
   const game = await gameOf(ctx), uid = viewer();

@@ -1,7 +1,7 @@
 // The tabs of the Community tools. Each is its own file and starts working when it is first opened; it stays as it was when the user comes back.
 import { h, type Ctx } from "../../core";
 import { freshViewer } from "../../core/net";
-import { emptyState, skeleton, swap, tabs } from "../../ui/flow.shared";
+import { failed, skeleton, swap, tabs } from "../../ui/flow.shared";
 import { membership, sorry } from "./api";
 import { configSection, type Me } from "./members";
 import { configureId } from "./public";
@@ -36,7 +36,8 @@ export async function tools(at: Place): Promise<HTMLElement> {
     if (!box) {
       made.set(v, box = h("div", { "data-tab": v }, skeleton("text", { count: 4 })));
       const mine = box;
-      LOAD[v](c).then((el) => { void swap(mine, el); }, (e: unknown) => { made.delete(v); void swap(mine, emptyState({ title: "Could not load this tab", text: sorry(e) })); }); // opening it again tries again
+      const go = () => { LOAD[v](c).then((el) => { void swap(mine, el); }, (e: unknown) => { void swap(mine, failed(sorry(e, "this tab"), null, () => { void swap(mine, skeleton("text", { count: 4 })); go(); })); }); };
+      go();
     }
     return box;
   };

@@ -66,7 +66,7 @@ export const start: Start = (ctx) => {
       for (let page = 0, token = ""; page < 4; page++) { const p = await outfitPage(ctx, me, token); all.push(...p.data); if (!(token = p.next)) break; }
     } catch { missing = true; } finally { update.set({ busy: false }); }
     if (ctx.signal.aborted) return;
-    if (!all.length) { say(missing ? "Your outfits could not be loaded. Try again." : "You have no outfits yet.", "bad"); return; }
+    if (!all.length) { say(missing ? "Couldn't load your outfits. Try again." : "You have no outfits yet.", "bad"); return; }
     let picked: OutfitRef | undefined;
     const pick = select({ label: "Outfit", value: "", choices: [{ value: "", label: "Pick one" }, ...all.map((o) => ({ value: String(o.id), label: o.name }))], onChange: (v) => { picked = all.find((o) => String(o.id) === v); go.set({ disabled: !picked }); } });
     const go = button({ label: "Replace it", size: "s", disabled: true, onPress: () => { const o = picked; if (o) void run(async () => {

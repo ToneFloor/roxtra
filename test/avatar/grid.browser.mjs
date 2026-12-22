@@ -34,7 +34,7 @@ await run("grid tools", {}, async (b, check, step) => {
     await find.fill(""); await until(p, "all of them again", async () => await shown(p) === 64);
   });
   await step("filters", async () => {
-    await bar.getByRole("button", { name: "Filters" }).click(); const win = p.getByRole("dialog", { name: "Filters" });
+    await bar.getByRole("button", { name: "Filter" }).click(); const win = p.getByRole("dialog", { name: "Filters" });
     await win.getByLabel("Lowest price").fill("1000"); await until(p, "the Limited by its real price", async () => await shown(p) === 1);
     check("what Roblox says nothing about is counted, not guessed", /2 without details are hidden/.test(await note.innerText()), await note.innerText());
     check("the details come in groups", asked === 1, asked);
@@ -43,7 +43,7 @@ await run("grid tools", {}, async (b, check, step) => {
     await win.getByLabel("Lowest price").fill(""); await win.getByLabel("Highest price").fill("5"); await until(p, "off sale at price 0 is not cheap", async () => await shown(p) === 0);
     await win.getByRole("button", { name: "Clear" }).click(); await until(p, "Clear", async () => await shown(p) === 64);
     check("Clear empties the fields", await win.getByLabel("Highest price").inputValue() === ""); await p.keyboard.press("Escape");
-    await b.set({ "avatar.gridFilters": false }); await until(p, "no Filters button", async () => !await bar.getByRole("button", { name: "Filters" }).isVisible()); check("filters off: the search stays", await find.isVisible()); await b.set({ "avatar.gridFilters": true });
+    await b.set({ "avatar.gridFilters": false }); await until(p, "no Filter button", async () => !await bar.getByRole("button", { name: "Filter" }).isVisible()); check("filters off: the search stays", await find.isVisible()); await b.set({ "avatar.gridFilters": true });
   });
   await step("another tab", async () => {
     await p.evaluate(() => { window.ul = document.querySelector("ul.item-cards-stackable"); window.ul.replaceWith(Object.assign(document.createElement("div"), { id: "skin", textContent: "Skin tone" })); });
@@ -62,7 +62,7 @@ await run("grid tools", {}, async (b, check, step) => {
   await p.close();
 
   fail = true; const p2 = await b.page("/my/avatar", page(`document.head.insertAdjacentHTML("beforeend","<style>.left-wrapper{position:sticky;top:20px}</style>")`), routes), bar2 = p2.locator('[data-rx-slot="avatar/grid"]');
-  await step("Roblox does not answer", async () => { await bar2.getByRole("button", { name: "Filters" }).click(); await p2.getByLabel("Creator").fill("bob"); await until(p2, "said so", async () => /could not be loaded/.test(await bar2.getByRole("status").innerText())); check("no answer: nothing is hidden", await shown(p2) === 64); });
+  await step("Roblox does not answer", async () => { await bar2.getByRole("button", { name: "Filter" }).click(); await p2.getByLabel("Creator").fill("bob"); await until(p2, "said so", async () => /Couldn't load the item details/.test(await bar2.getByRole("status").innerText())); check("no answer: nothing is hidden", await shown(p2) === 64); });
   check("Roblox pins the preview itself: hands off", await p2.evaluate(() => !document.querySelector("[data-rx-pin]") && getComputedStyle(document.querySelector(".left-wrapper")).top === "20px"));
   await b.set({ "avatar.aved": true }); await until(p2, "one search: aved has its own", async () => !await bar2.isVisible()); check("with aved.recent there is no second search", true); await b.set({ "avatar.aved": false }); await p2.close();
 

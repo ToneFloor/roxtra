@@ -11,7 +11,7 @@ import { MUTED, STRONG, WARN } from "./words";
 export type Game = { placeId: number; universeId: number; rootPlaceId: number; name: string };
 /** Which game this is, from Roblox's own page data. Good for reading. Never use it as the target of an account action. */
 export async function gameOf(ctx: Ctx): Promise<Game | null> {
-  const meta = await ctx.find("#game-detail-meta-data", 20_000), placeId = placeIdFromPath(ctx.page.path), universeId = positiveId(meta?.dataset.universeId);
+  const meta = await ctx.find("#game-detail-meta-data"), placeId = placeIdFromPath(ctx.page.path), universeId = positiveId(meta?.dataset.universeId);
   if (!meta || !placeId || !universeId) return null;
   return { placeId, universeId, rootPlaceId: positiveId(meta.dataset.rootPlaceId) ?? placeId, name: meta.dataset.placeName ?? "" };
 }
@@ -85,7 +85,7 @@ export function ownValue(ctx: Ctx, name: string): (s: Stat, text: string) => HTM
 
 // ── the lines under "By <creator>" ──
 const BY = ".game-title-container .game-creator", LINE = "rx-gx-line";
-export const creatorLine = (ctx: Ctx): Promise<HTMLElement | null> => ctx.find(BY, 20_000);
+export const creatorLine = (ctx: Ctx): Promise<HTMLElement | null> => ctx.find(BY);
 
 let lines: HTMLElement | null = null;
 /** The box for our lines, right under Roblox's. null while Roblox has not drawn its line. */

@@ -6,9 +6,9 @@ import { button, enter, type Floating, iconButton, mount } from "../../../ui";
 import { chip, collapse, disclosure, emptyState, reorder, skeleton } from "../../../ui/flow.shared";
 import { checkbox, textField } from "../../../ui/forms.shared";
 import { openPopover, select } from "../../../ui/float.shared";
-import { iClose, iRefresh, iServer } from "../../../ui/icons";
+import { iClose, iFilter, iRefresh, iServer } from "../../../ui/icons";
 import { ago } from "../../../core/format";
-import { ApiError, viewer } from "../../../core/net";
+import { viewer } from "../../../core/net";
 import { CARD_CSS, LINE_CSS, line, plain, serverCard, type Card } from "./card";
 import { heads } from "./heads";
 import { filterServers, friendLabel, isFull, joinUrl, mergeServers, sortServers, type Srv } from "./model.shared";
@@ -48,17 +48,18 @@ export const start: Start = async (ctx) => {
 
   // ── tools ──
   const kindOf = (): Kind => p.sort === "most" ? "Desc" : p.sort === "fewest" ? "Asc" : store.lists.Desc && !store.lists.Asc ? "Desc" : "Asc";
+  const stale = () => Date.now() - (store.lists[kindOf()]?.at ?? 0) >= STALE_MS;
   const changed = () => { save(); shown = PAGE; draw(); };
   const sort = select({ label: "Sort", hideLabel: true, value: p.sort, choices: SORTS.map(([value, label]) => ({ value, label })), onChange(v) {
     p.sort = v;
-    const l = store.lists[kindOf()], own = v === "fewest" || v === "most"; // these two are Roblox's own orders, the rest sorts what is loaded
-    if (own && !(l && Date.now() - l.at < STALE_MS)) { save(); void load(true); } else changed();
+    const own = v === "fewest" || v === "most"; // these two are Roblox's own orders, the rest sorts what is loaded
+    if (own && stale()) { save(); void load(true); } else changed();
   } });
   sort.el.id = "rx-sort";
   const only = chip({ label: "Friends only", pressed: p.friendsOnly, onPress() { p.friendsOnly = !p.friendsOnly; only.set({ pressed: p.friendsOnly }); changed(); } });
   only.el.id = "rx-friends-only"; only.el.hidden = true;
   let filterBox: Floating | null = null;
-  const filters = button({ label: "Filters", kind: "quiet", onPress() {
+  const filters = button({ label: "Filter", icon: iFilter, size: "s", onPress() {
     const tick = (id: string, label: string, key: "hideFull" | "hideNearEmpty" | "hideLaggy") => { const c = checkbox({ label, checked: p[key], onChange(on) { p[key] = on; changed(); } }); c.el.id = id; return c; };
     const num = (id: string, label: string, key: "min" | "max") => { const t = textField({ label, type: "number", value: p[key], maxLength: 4, onInput(v) { p[key] = v.trim(); changed(); } }); t.input.id = id; t.el.style.width = "96px"; return t; };
     const healthy = ctx.get("servers.health"), ticks = [tick("rx-hide-full", "Hide full", "hideFull"), ...(healthy ? [tick("rx-hide-empty", "Hide near-empty", "hideNearEmpty"), tick("rx-hide-laggy", "Hide laggy", "hideLaggy")] : [])], nums = [num("rx-min", "Min players", "min"), num("rx-max", "Max players", "max")];
@@ -83,7 +84,7 @@ export const start: Start = async (ctx) => {
   const join = (press: MouseEvent, id: string) => void goTo(ctx, store, id, press);
 
   const cards = new Map<string, Card>();
-  const picture = heads(ctx, (token, src) => { for (const c of cards.values()) c.face(token, src); });
+  const picture = heads(ctx, (token, src) => { for (const [id, c] of cards) if (store.tokens.get(id)?.includes(token)) c.face(token, src); });
   function drawCards(rows: readonly Srv[]): void {
     const names = new Map(friends().map((f) => [f.id, f.friends.map((x) => x.name)])), healthy = ctx.get("servers.health"), fresh: string[] = [];
     void reorder(list, () => {
@@ -147,32 +148,33 @@ export const start: Start = async (ctx) => {
 
   function draw(): void {
     const all = view(), rows = all.slice(0, shown), loaded = source().length, f = rules(), n = filterCount(f);
-    filters.set({ label: n ? `Filters (${n})` : "Filters", pressed: n ? true : null });
+    filters.set({ label: n ? `Filter (${n})` : "Filter", pressed: n ? true : null });
     if (loaded || !store.busy) wait.remove();
     drawCards(rows); drawFriends(rows); drawRecent();
     region?.shown(rows);
     const empty = !loaded || all.length || store.busy ? "" : f.min !== null && f.max !== null && f.min > f.max ? "Min is above max, so nothing can match."
       : p.hideFull && source().every(isFull) ? "Every loaded server is full. Try Fullest server in the menu on Play: it asks Roblox for servers with room." : "Loosen a filter.";
-    const missing = failed && !loaded && !store.busy, key = missing ? "failed" : empty;
+    const missing = failed && !loaded && !store.busy && !store.wait, key = missing ? "failed" : empty;
     if (key !== emptyKey) {
       emptyKey = key; none.hidden = !key;
       if (key) { none.replaceChildren(emptyState(missing ? { icon: iServer, title: "Couldn't load servers", text: "Roblox didn't answer.", action: button({ label: "Try again", onPress: () => void load(true) }).el } : { icon: iServer, title: "No servers match", text: empty })); void enter(none); }
     }
-    say(note || (missing ? "" : failed ? "Couldn't load servers." : loaded ? (all.length ? `${rows.length} of ${all.length} shown · ` : "") + `${loaded} loaded` : store.busy ? "Loading servers…" : ""));
+    say(note || (missing ? "" : failed ? "Couldn't load servers." : loaded ? (all.length ? `${rows.length} of ${all.length} shown · ` : "") + `${loaded} loaded` : store.busy ? "Loading servers…" : store.lists[kindOf()] ? "No servers found." : ""));
     more.el.hidden = !(all.length > shown || store.lists[kindOf()]?.cursor);
   }
-  let words = "", emptyKey = "", failed = false;
+  let words = "", emptyKey = "", failed = false, due = false;
   const say = (text: string) => { const t = store.wait ? store.waitText : text; if (t !== words) { words = t; status.textContent = t; } };
   const lock = () => { const off = store.wait > 0; refresh.set({ disabled: off, busy: store.busy }); more.set({ disabled: off, busy: store.busy }); if (off) say(""); };
 
   async function load(fresh: boolean): Promise<void> {
-    await store.alone(async () => {
+    const ran = await store.alone(async () => {
       note = ""; failed = false; shown = fresh ? PAGE : shown + PAGE; say("Loading servers…");
       const kind = kindOf();
       try { await store.load(ctx, kind, fresh || !store.lists[kind]); }
-      catch (e) { if (!(e instanceof ApiError && e.status === 429)) failed = true; }
+      catch { failed = true; } // while Roblox makes us wait, the line above the list says so
       if (fresh && signedIn && ctx.get("servers.friends") && !ctx.signal.aborted) { draw(); await store.loadFriends(ctx); }
     });
+    if (!ran) due ||= fresh; // asked for while another lookup ran: next in line
   }
 
   // ── private servers and regions have their own files ──
@@ -202,7 +204,7 @@ export const start: Start = async (ctx) => {
   ctx.watch(["servers.health", "servers.recent", "servers.friends", "servers.private", "servers.region"], () => void options());
 
   ctx.place(root, { at: "#game-instances", where: "last" });
-  store.watch(ctx, () => { lock(); if (!store.busy || store.lists[kindOf()]) draw(); });
+  store.watch(ctx, () => { if (due && !store.busy && !store.wait) { due = false; if (stale()) void load(true); } lock(); if (!store.busy || store.lists[kindOf()]) draw(); });
   if (uid) {
     readSaved(uid, SAVED.recent, normalizeRecent).then((r) => { recent = r; drawRecent(); }, () => { /* nothing to show; nothing is saved over them */ });
     ctx.undo(watchSaved(uid, SAVED.recent, (raw) => { recent = normalizeRecent(raw); drawRecent(); }));

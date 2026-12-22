@@ -60,7 +60,7 @@ export const pane: Pane = (ctx, d) => {
         d.items.push({ id: x.id, name: text(r?.["name"]) || x.name || `#${x.id}`, typeId, typeName: all.find((t) => t.value === String(typeId))?.label ?? "Item", ...(by ? { creator: by } : {}) });
       });
       k.token = p.next === k.token ? null : p.next; k.pages++;
-    } catch (e) { wrong = `Your items could not be loaded.${waitText(e)}`; }
+    } catch (e) { wrong = `Couldn't load your items.${waitText(e)}`; }
     k.busy = false;
     if (ctx.signal.aborted) return;
     draw();

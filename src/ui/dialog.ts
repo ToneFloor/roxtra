@@ -58,6 +58,7 @@ function open(o: DialogOptions & { sealed?: boolean }): Dialog {
   // not only through `cancel`: a window of Roblox's that is still open under ours takes the key first and calls it off
   el.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); close(); } });
   el.addEventListener("keydown", (e) => { if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault(); }, true); // the key that opened it is still down
+  if (side) { const top = Math.max(0, document.getElementById("header")?.getBoundingClientRect().bottom ?? 0); el.style.top = `${top}px`; el.style.height = `calc(100% - ${top}px)`; } // Roblox's top bar stays free
   root.box.append(el);
   // taken away or moved elsewhere by the page, or ended by the signal of whoever opened it: whoever waits for an answer gets one
   const away = new MutationObserver(() => { if (host.parentNode !== document.body) close(); });

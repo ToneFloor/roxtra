@@ -4,7 +4,7 @@ import { thumb } from "../../core/lookups";
 import type { Life } from "../../core/net";
 import { iconButton } from "../../ui";
 import { select } from "../../ui/float.shared";
-import { avatar, emptyState, skeleton, swap } from "../../ui/flow.shared";
+import { avatar, emptyState, failed, skeleton, swap } from "../../ui/flow.shared";
 import { searchField, toggle } from "../../ui/forms.shared";
 import { iDown, iUp } from "../../ui/icons";
 import { list } from "../../ui/list.shared";
@@ -28,9 +28,10 @@ export function show(page: Ctx, gid: number, from: Element): void {
   const win = openDialog({ title: "Hidden games", size: "l", from, body: box, css: CSS, onClose: () => gone.abort() });
   page.undo(win.close);
   let seen = 0;
-  allGames(gone, gid, (n) => { seen = Math.max(seen, n); count.textContent = `Loading games… ${full(seen)}`; }).then((r) => {
+  const go = () => { allGames(gone, gid, (n) => { seen = Math.max(seen, n); count.textContent = `Loading games… ${full(seen)}`; }).then((r) => {
     void swap(box, r.all.length ? view(gone, win.body, r) : emptyState({ title: "No games", text: "This community has no games." }));
-  }).catch((e: unknown) => { if (!isAbort(e)) void swap(box, emptyState({ title: "Could not load the list", text: sorry(e, "this community's games") })); });
+  }).catch((e: unknown) => { if (!isAbort(e)) void swap(box, failed(sorry(e, "this community's games"), null, () => { void swap(box, skeleton("box", { count: 4, height: 64 })); go(); })); }); };
+  go();
 }
 
 function view(life: Life, scroller: HTMLElement, { all, hidden, capped }: { all: Listed[]; hidden: Listed[]; capped: boolean }): HTMLElement {

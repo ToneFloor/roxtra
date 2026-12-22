@@ -96,8 +96,8 @@ export async function startEngine(box: HTMLElement, o: Options, say: (s: Said) =
     tried = d;
     const rest = await served(d).catch(() => null);
     if (doc !== d || signal.aborted) return;
-    if (!rest) return say({ state: "error", text: "An item could not be loaded. It may be deleted, or the connection is bad." });
-    missing = `Not shown, because the file could not be loaded: ${rest.gone.map((a) => a.name).join(", ")}.`;
+    if (!rest) return say({ state: "error", text: "Couldn't load an item. It may be deleted, or the connection is bad." });
+    missing = `Not shown, because we couldn't load the file: ${rest.gone.map((a) => a.name).join(", ")}.`;
     outfit?.setOutfitModel(toModel(rest.doc)); wake();
   }
   const apply = () => {
@@ -113,7 +113,7 @@ export async function startEngine(box: HTMLElement, o: Options, say: (s: Said) =
     outfit.onRenderSuccess.Connect(() => { say({ state: "ready", ...(missing ? { text: missing } : {}) }); wake(); });
     outfit.onError.Connect((kind: unknown) => {
       if (kind === "humanoidDescription" && doc && tried !== doc) return void without(doc);
-      say({ state: "error", text: kind === "rig" ? "The body could not be loaded." : "An item could not be loaded. It may be deleted, or the connection is bad." });
+      say({ state: "error", text: kind === "rig" ? "Couldn't load the body." : "Couldn't load an item. It may be deleted, or the connection is bad." });
     });
     outfit.setOutfitModel(m);
   };

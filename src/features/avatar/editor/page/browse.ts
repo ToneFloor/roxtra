@@ -31,7 +31,7 @@ export function browse(e: Editor, ctx: Ctx, at: Spot): HTMLElement {
   const menu = (): readonly Category[] | null => at.src === "Inventory" ? INVENTORY : at.src === "Favorites" ? FAVORITES : shop;
   const source = segments<Source>({ label: "Where from", value: at.src, choices: (["Inventory", "Marketplace", "Favorites"] as const).map((value) => ({ value, label: value })), onChange: (v) => { at.src = v; at.cat = at.sub = 0; at.filter = { ...baseFilter(v), q: "" }; find.set({ value: "" }); draw(); } });
   const find = searchField({ label: "Search", placeholder: "Search", value: at.filter.q, onSearch: (q) => { if (q === at.filter.q) return; at.filter = { ...at.filter, q }; show(); } });
-  const filter = iconButton({ icon: iFilter, label: "Filters", kind: "quiet", onPress: () => openFilters() });
+  const filter = iconButton({ icon: iFilter, label: "Filter", kind: "quiet", onPress: () => openFilters() });
 
   function openFilters(): void {
     let f = { ...at.filter };
@@ -48,7 +48,7 @@ export function browse(e: Editor, ctx: Ctx, at: Spot): HTMLElement {
     const m = menu();
     if (!m) {
       cats.replaceChildren(); subs.replaceChildren(); void swap(box, skeleton("box", { height: 240 }), { from: "fade" });
-      shopMenu(ctx).then((c) => { shop = c; if (at.src === "Marketplace") draw(); }, (x: unknown) => { if (!ctx.signal.aborted) box.replaceChildren(failed("The Marketplace could not be loaded.", x, draw)); });
+      shopMenu(ctx).then((c) => { shop = c; if (at.src === "Marketplace") draw(); }, (x: unknown) => { if (!ctx.signal.aborted) box.replaceChildren(failed("Couldn't load the Marketplace.", x, draw)); });
       return;
     }
     at.cat = Math.min(at.cat, m.length - 1);
@@ -70,7 +70,7 @@ export function browse(e: Editor, ctx: Ctx, at: Spot): HTMLElement {
     if (sub.tool) {
       const out = h("div", null, skeleton("box", { height: 240 }));
       void swap(box, out, { from: "fade" });
-      const go = () => TOOLS[sub.tool!]().then((m) => { if (!life.signal.aborted) out.replaceChildren(m.screen(e, life)); }, (x: unknown) => { if (!life.signal.aborted) out.replaceChildren(failed("This could not be loaded.", x, () => void go())); });
+      const go = () => TOOLS[sub.tool!]().then((m) => { if (!life.signal.aborted) out.replaceChildren(m.screen(e, life)); }, (x: unknown) => { if (!life.signal.aborted) out.replaceChildren(failed("Couldn't load this.", x, () => void go())); });
       void go();
       return;
     }
@@ -111,7 +111,7 @@ function items(e: Editor, ctx: Ctx, scroller: HTMLElement, next: ReturnType<type
       foot.replaceChildren(...(all.length ? [] : [emptyState({ title: "Nothing here", text: token ? "Nothing on these pages. There is more to look through." : "Try another category or search." })]), ...(token !== null && !p.cards.length ? [button({ label: "Look further", onPress: () => void more() }).el] : []));
       busy = false;
       if (token !== null && p.cards.length) check();
-    } catch (x) { busy = false; if (!ctx.signal.aborted) foot.replaceChildren(failed("This list could not be loaded.", x, () => void more())); }
+    } catch (x) { busy = false; if (!ctx.signal.aborted) foot.replaceChildren(failed("Couldn't load this list.", x, () => void more())); }
   };
   const end = h("div", { style: { height: "1px" } }), io = new IntersectionObserver((es) => { if (es.some((x) => x.isIntersecting)) void more(); }, { root: scroller, rootMargin: "600px" });
   const check = () => { io.unobserve(end); io.observe(end); };

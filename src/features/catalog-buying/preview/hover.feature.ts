@@ -5,4 +5,4 @@ import { watchCards } from "./watch.shared";
 const CARDS = ".catalog-item-container .item-card-container, .current-items .item-card:not(.recommended-item) .item-card-container, .rx-pi-card, #rx-inv .rx-card";
 export const feature: Feature = { on: "items.hover", pages: ["catalog", "profile", "inventory"], when: { hover: CARDS } };
 
-export const start: Start = (ctx) => watchCards(ctx, document, CARDS);
+export const start: Start = (ctx) => watchCards(ctx, document, CARDS, undefined, ctx.hit);

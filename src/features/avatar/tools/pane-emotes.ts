@@ -46,7 +46,7 @@ export const pane: Pane = (ctx, d) => {
   }
   async function load(): Promise<void> {
     try { const s = await slotsNow(ctx); kept.saved = s; kept.draft = s; const free = s.findIndex((x) => !x); at = free >= 0 ? free + 1 : 1; draw(); }
-    catch (e) { if (!ctx.signal.aborted) grid.replaceChildren(failed("Your emote slots could not be loaded.", e, () => { void load(); })); }
+    catch (e) { if (!ctx.signal.aborted) grid.replaceChildren(failed("Couldn't load your emote slots.", e, () => { void load(); })); }
   }
   async function more(): Promise<void> {
     foot.replaceChildren(skeleton("text", { count: 3 }));
@@ -54,7 +54,7 @@ export const pane: Pane = (ctx, d) => {
       await moreEmotes(ctx, owned);
       foot.replaceChildren(...(owned.next ? [button({ label: "Load more", onPress: () => { void more(); } }).el] : owned.rows.length ? [] : [emptyState({ title: "No emotes yet", text: "Emotes you own show up here." })]));
       rows.items(owned.rows);
-    } catch (e) { if (!ctx.signal.aborted) foot.replaceChildren(failed("Your emotes could not be loaded.", e, () => { void more(); })); }
+    } catch (e) { if (!ctx.signal.aborted) foot.replaceChildren(failed("Couldn't load your emotes.", e, () => { void more(); })); }
   }
   async function save(): Promise<void> {
     const { saved, draft } = kept;

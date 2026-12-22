@@ -1,7 +1,7 @@
 // Every look setting as CSS. Pure: settings in, one string out. BODY makes a rule stronger than Roblox's own.
 import type { SettingId, SettingValue } from "../../core";
 import { BODY, CORNERS, FONTS, time, VERIFIED } from "./shapes";
-import { onColor } from "./color";
+import { onColor } from "../../ui/color";
 import { cleanImageUrl } from "./pack/css";
 
 type Get = <K extends SettingId>(id: K) => SettingValue<K>;

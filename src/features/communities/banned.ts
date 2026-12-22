@@ -34,7 +34,7 @@ export const mayRetry = (k: Blocked): boolean => k === "busy" || k === "error";
 /** `what`: "friends". `total`: how many Roblox says there are, when it says so. A 0 may only mean "hidden", so it is left out. */
 export function blockedText(k: Blocked, what: string, total: number | null = null): string {
   if (k === "busy") return "Roblox is limiting requests. Try again in a minute.";
-  if (k === "error") return `Could not load the ${what}.`;
+  if (k === "error") return `Couldn't load the ${what}.`;
   if (total) return `${total.toLocaleString("en-US")} ${what}. Roblox did not share the list with you.`;
   return k === "denied" ? `Roblox did not share the ${what} of this player with you.` : `Roblox does not share ${what} for this account.`;
 }

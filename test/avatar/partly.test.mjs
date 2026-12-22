@@ -20,7 +20,7 @@ async function wear({ reads = Infinity, back = false, refuseFrom = 2 }) {
   globalThis.answer = (o) => { asked.push(o.title); return o.title === "Only part of it worked" ? back : true; };
   const { pickOutfit, cards, windows } = await load(null, { code: `export { pickOutfit } from "./features/games/outfits"; export { cards } from "./ui/flow.shared"; export { windows } from "./ui/window.shared";`, stub: {
     "ui": `export const button = () => ({ el: document.createElement("button"), set() {} }); export const mount = null, mask = null, enter = null, isStill = null;`,
-    "ui/flow.shared": `export const cards = []; export const card = (o) => { cards.push(o); return document.createElement("i"); }; export const skeleton = () => null, emptyState = () => null, swap = async () => {};`,
+    "ui/flow.shared": `export const cards = []; export const card = (o) => { cards.push(o); return document.createElement("i"); }; export const skeleton = () => null, emptyState = () => null, failed = () => null, waitText = () => "", swap = async () => {};`,
     "ui/list.shared": `export const list = (o) => ({ el: document.createElement("i"), items: (l) => l.forEach(o.row) });`,
     "ui/window.shared": `export const windows = []; export const openDialog = (o) => { windows.push(o); return {}; }; export const confirm = async (o) => globalThis.answer(o);`,
     "features/avatar/pieces/reads": `import { readAvatar } from "./features/avatar/look/read"; export const worn = null; export const outfit = async () => ({ name: "Old me", look: { ...readAvatar(${JSON.stringify(RAW)}), type: "R6" } });`,
@@ -28,6 +28,7 @@ async function wear({ reads = Infinity, back = false, refuseFrom = 2 }) {
   const ctx = { signal: new AbortController().signal, page: { path: "/games/5/x" }, undo() {} };
   pickOutfit(ctx, 10); await later(50);
   cards[0].onPress(); await later(200);
+  for (let i = 0; i < 90 && /…$/.test(windows[0].body[0].textContent); i++) await later(100); // a read that fails is asked again first
   return { says: windows[0].body[0].textContent, type: now.playerAvatarType, asked };
 }
 

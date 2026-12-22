@@ -21,7 +21,7 @@ export async function open(ctx: Ctx, mark: Mark): Promise<void> {
   if (!box || !me) return mark(null); // signed out, or a page we don't know: Roblox's own stays
   const own = new URL(chrome.runtime.getURL("/")), origin = `${own.protocol}//${own.host}`, token = newToken(), off = new AbortController(), o = { signal: AbortSignal.any([ctx.signal, off.signal]) };
   const theme = document.body.classList.contains("light-theme") ? "light" : "dark", frame = h("iframe", { title: "ROXTRA avatar editor", allow: "clipboard-write" }), el = h("section", { id: "rx-avapp", "data-state": "loading", "aria-label": "ROXTRA avatar editor" });
-  const inner = h("div", null, h("p", { role: "status" }, "Loading the ROXTRA editor…"), frame); // the page can move `el`, but not what is in it
+  const inner = h("div", null, h("p", { role: "status" }, "Loading your avatar…"), frame); // the page can move `el`, but not what is in it
   el.attachShadow({ mode: "closed" }).append(h("style", null, INNER), inner);
   let saved = false, loads = 0;
   // Can the user see the place where the frame has a button that sends? A see-through box lies exactly there, and Chrome says when something covers, fades
@@ -49,7 +49,7 @@ export async function open(ctx: Ctx, mark: Mark): Promise<void> {
     if (why === "switch" && saved) { sessionStorage.setItem(BACK, "1"); location.reload(); return; }
     void take().then(() => { mark(null); return note(ctx, text, mark); }); // after ours left: beside it, Roblox's would start a screen lower and jump up
   };
-  const failed = "The ROXTRA editor could not load, so this is Roblox's editor.", late = ctx.after(WAIT, () => { if (el.dataset["state"] !== "ready") end("fail", "The ROXTRA editor took too long to load, so this is Roblox's editor."); });
+  const failed = "Couldn't load the ROXTRA editor, so this is Roblox's editor.", late = ctx.after(WAIT, () => { if (el.dataset["state"] !== "ready") end("fail", "The ROXTRA editor took too long to load, so this is Roblox's editor."); });
   frame.addEventListener("load", () => { // also when Roblox redraws the page and the frame starts again
     if (!frame.getAttribute("src")) return;
     clearAll();
@@ -63,7 +63,7 @@ export async function open(ctx: Ctx, mark: Mark): Promise<void> {
     else if (m?.rxEditor === "saved") saved = true;
     else if (m?.rxEditor === "roblox") end("switch", "Showing Roblox's editor.");
     else if (m?.rxEditor === "fail") end("fail", failed);
-    else if (m?.rxEditor === "unread") end("fail", `The ROXTRA editor could not load your avatar, so this is Roblox's editor. ${m.why}`); // decision 46: an editor without an avatar is a dead end
+    else if (m?.rxEditor === "unread") end("fail", `The ROXTRA editor couldn't load your avatar, so this is Roblox's editor. ${m.why}`); // decision 46: an editor without an avatar is a dead end
     else if (m?.rxEditor === "tester") void import("./tester").then((t) => t.open(ctx, m.items)).catch(() => {});
   });
   // the worker answers the frame only once it knows the code

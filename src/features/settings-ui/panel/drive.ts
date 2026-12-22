@@ -51,7 +51,7 @@ export function drive(ctx: Ctx, bar: Bar): Drive {
     } catch {
       if (ctx.signal.aborted) return;
       state = "failed";
-      say("Could not load ROXTRA settings.", () => { state = ""; render(); });
+      say("Couldn't load ROXTRA settings.", () => { state = ""; render(); });
     }
   }
   const warm = () => { void ready().catch(() => {}); };

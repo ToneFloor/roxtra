@@ -106,7 +106,7 @@ export function advanced(ctx: Ctx, say: Report): HTMLElement {
   } });
   async function load(): Promise<void> {
     try { rules ??= await getRules(ctx); const l = await wornNow(ctx); if (!busy) draw(l); }
-    catch (e) { if (!ctx.signal.aborted && !now) worn.replaceChildren(failed("Your avatar could not be loaded.", e, () => { worn.replaceChildren(skeleton("text", { count: 4 })); void load(); })); }
+    catch (e) { if (!ctx.signal.aborted && !now) worn.replaceChildren(failed("Couldn't load your avatar.", e, () => { worn.replaceChildren(skeleton("text", { count: 4 })); void load(); })); }
   }
   onWorn(ctx, draw);
   onTouched(ctx, () => { if (!busy) void load(); });

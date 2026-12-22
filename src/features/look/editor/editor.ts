@@ -122,9 +122,6 @@ async function editor(tab: LayoutTab): Promise<Editor> {
   box = openDialog({ title: "Layout", at: "side", css: CSS, body: pages.el, onClose: () => { opened = null; life.abort(); } });
   box.root.host.id = "rx-lay";
   if (tab === "sidebar") beside(false);
-  // "Customize Home" stands beside the page's title, where this panel opens: it starts below, so the button (it reads the sections again) stays in reach
-  const near = document.getElementById("rx-hl-btn")?.getBoundingClientRect();
-  if (tab === "home" && near && near.top > 0 && near.bottom < innerHeight / 3) Object.assign(box.el.style, { top: `${near.bottom}px`, height: `calc(100% - ${near.bottom}px)` });
   undo(watchSettings((moved) => { if (!setting("layout.editor")) box?.close(); else if (["home.order", "home.hideEvent", ...RETRO.map(([id]) => id)].some(moved)) redraw(); }));
   return { show: (to) => { pages.set({ value: to }); redraw(); } }; // also on the same tab: Roblox may have added a section
 }

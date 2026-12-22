@@ -1,7 +1,7 @@
 // New: every look setting as CSS. In 0.8.0 only a browser script looked at a few of these.
 import assert from "node:assert/strict";
 import { load } from "../kit.mjs";
-const m = await load("", { code: `export * from "./features/look/appearance"; export * from "./features/look/color"; export { feature } from "./features/look/style.feature"; export { defaultOf } from "./core/settings/store"; export { isOn } from "./core/runtime";` });
+const m = await load("", { code: `export * from "./features/look/appearance"; export * from "./ui/color"; export { feature } from "./features/look/style.feature"; export { defaultOf } from "./core/settings/store"; export { isOn } from "./core/runtime";` });
 const get = (patch = {}) => (id) => id in patch ? patch[id] : m.defaultOf(id), css = (patch) => m.lookCss(get(patch));
 
 // Breaks if: a page with default settings gets rules nobody asked for.

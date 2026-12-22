@@ -7,6 +7,7 @@ const CSS = `
 .k-fd>.k-lb{display:flex;justify-content:space-between;gap:12px;margin-bottom:6px;color:var(--rx-text-strong);font-weight:600}
 .k-fd>.k-lb>output{font-weight:400;color:var(--rx-text-muted);font-variant-numeric:tabular-nums}
 .k-in{position:relative;display:flex;align-items:center;height:40px;border-radius:var(--rx-r2);background:var(--rx-hover);color:var(--rx-text-strong);cursor:text;box-shadow:inset 0 0 0 1px var(--rx-line)}
+.k-in.k-s{height:32px;font-size:13px}
 .k-in:focus-within{outline:2px solid var(--rx-focus);outline-offset:-1px}
 .k-in>input{flex:1;min-width:0;height:100%;padding:0 12px;border:0;outline:0!important;background:none;appearance:none}
 .k-in:has(>textarea){height:auto}.k-in>textarea{flex:1;min-width:0;padding:10px 12px;border:0;outline:0!important;background:none;color:inherit;font:inherit;resize:vertical}
@@ -67,7 +68,7 @@ export const searchField: SearchField = (o) => {
   const wipe = () => { input.value = ""; show(); say(); input.focus(); };
   const clear = iconButton({ icon: iClose, label: "Clear", size: "s", onPress: wipe });
   clear.el.hidden = last === "";
-  const el = h("label", { class: "k-in" }, icon(iSearch, 18), input, clear.el);
+  const el = h("label", { class: `k-in k-${o.size ?? "m"}` }, icon(iSearch, 18), input, clear.el);
   input.addEventListener("input", (e) => typed(e, el, () => { show(); clearTimeout(t); t = window.setTimeout(say, 120); }));
   input.addEventListener("keydown", (e) => {
     if (!own(e, el)) return;

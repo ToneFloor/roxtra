@@ -163,7 +163,7 @@ try {
   const rowsInfo = async () => (await rows()).map((r) => `${r.name}|${r.tags[0]}|${r.sum}`);
   const settled = async (n) => { const got = await soon(rows, (l) => l.length === n && l.every((r) => r.tags[0] && !/Loading/.test(r.tags[0]))); if (got?.length !== n) throw new Error(`expected ${n} settled rows in ${tab}, got ${JSON.stringify(got)}`); };
   const show = async (n) => { await press(pill); await settled(n); };
-  const goTab = async (name, n) => { await press(P.getByRole("tab", { name, exact: true })); tab = name; if (n !== undefined) await settled(n); };
+  const goTab = async (name, n) => { await press(P.getByRole("tab", { name: { Inbound: "Received", Outbound: "Sent" }[name] ?? name, exact: true })); tab = name; if (n !== undefined) await settled(n); };
   const vis = async () => (await rows()).map((r) => r.id).join();
   const seen = async (want) => (await soon(vis, (v) => v === want, 4000)) === want;
   const openRow = async (id) => { const top = R(id).locator(".top"); if (await top.getAttribute("aria-expanded") !== "true") await press(top); await R(id).locator(".in [data-side]").first().waitFor({ timeout: 8000 }); };
@@ -195,7 +195,7 @@ try {
   check("button shows, nothing fetched yet", listCalls.length === 0);
   await show(3);
   const info = await rowsInfo(); console.log("   ", JSON.stringify(info));
-  check("tabs Inbound/Outbound/Completed, no Rules tab by default", JSON.stringify(await texts(P.getByRole("tab"))) === '["Inbound","Outbound","Completed"]');
+  check("tabs Received/Sent/Completed, no Rules tab by default", JSON.stringify(await texts(P.getByRole("tab"))) === '["Received","Sent","Completed"]');
   check("fair trade (items+taxed robux)", /Fair Pal\|Fair\|\+R\$ 10 /.test(info[0]), info[0]);
   check("trade 2: I get 100 for 1000 -> loss", /sneaky\|Loss\|-R\$ 900/.test(info[1]), info[1]);
   check("trade 3: gain", /gifter\|Win\|\+R\$ 400/.test(info[2]), info[2]);
@@ -419,7 +419,7 @@ try {
   await setRules({ minGainPct: 0, maxLossPct: null, minRap: null, blockedUserIds: [23], protectedAssetIds: [], maxRobuxDemanded: null });
   listCalls.length = 0;
   await open(); await show(3);
-  check("Rules tab appears", JSON.stringify(await texts(P.getByRole("tab"))) === '["Inbound","Outbound","Completed","Rules"]');
+  check("Rules tab appears", JSON.stringify(await texts(P.getByRole("tab"))) === '["Received","Sent","Completed","Rules"]');
   const w1 = await soon(would, (l) => l.length === 2);
   check("dry run flags exactly trades 2 and 3 with reasons", w1.length === 2 && /^2:.*below your minimum/.test(w1[0]) && /^3:.*blocked/.test(w1[1]), JSON.stringify(w1));
   check("fair trade 1 not flagged", !w1.some((x) => x.startsWith("1:")));
@@ -522,7 +522,7 @@ try {
   // whitelist + judged once
   await goTab("Rules");
   const limit = field("Loss of this many Robux or more"), whitelist = field(/^Never judge these people/); await limit.waitFor();
-  const four = await count(limit) + await count(P.getByRole("radiogroup", { name: "Loss limits" })) + await count(whitelist) + await count(P.getByRole("switch", { name: /^Outgoing trades/ }));
+  const four = await count(limit) + await count(P.getByRole("radiogroup", { name: "Loss limits" })) + await count(whitelist) + await count(P.getByRole("switch", { name: /^Sent trades/ }));
   check("F: Rules tab shows the Robux threshold, mode, whitelist and direction switches", four === 4 && (await limit.inputValue()) === "500", String(four));
   const logTxt = await texts(audit());
   check("F: audit rows read 'Would decline from sneaky #2 -R$ 900 (-90%)' with an age", logTxt.some((x) => /Would decline from sneaky #2 -R\$ 900 \(-90%\).*just now/.test(x)) && logTxt.some((x) => /Canceled to Snipe Pal #6/.test(x)), JSON.stringify(logTxt));

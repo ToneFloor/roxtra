@@ -3,7 +3,7 @@ import { LISTED } from "rx:features";
 import * as core from "./index";
 import { createLoader } from "./loader";
 import { readPage, type PageName } from "./pages";
-import { createRuntime } from "./runtime";
+import { createRuntime, doc } from "./runtime";
 import { isChanged, settingsReady } from "./settings/store";
 import type { Row } from "./types";
 
@@ -31,3 +31,13 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
   void started.then(() => runtime.deliver(String(msg?.type), msg?.data, sender)).then(respond, () => respond(null));
   return true;
 });
+
+// ROXTRA was updated or restarted under this page: this copy can load and ask nothing any more. The next look at the page loads it again,
+// unless that would throw away something typed, or end a bulk run (alone.ts).
+let typed: Partial<HTMLInputElement> | null = null;
+doc("input", (e) => { typed = e.target as HTMLInputElement; });
+const renew = async () => {
+  if (chrome.runtime?.id || document.hidden || page().name === "create" || (typed?.isConnected && (typed.value ?? typed.textContent))) return;
+  if (!(await navigator.locks.query()).held?.some((l) => l.name?.startsWith("roxtra-"))) location.reload();
+};
+doc("visibilitychange", renew); addEventListener("focus", renew);

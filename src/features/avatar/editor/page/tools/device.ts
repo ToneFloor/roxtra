@@ -95,7 +95,7 @@ export const screen: Screen = (e, ctx) => {
           "line", { label: "Delete", danger: true, onPress: () => void (async () => { if (await confirm({ title: `Delete "${j.name}"?`, confirm: "Delete", danger: true, body: h("p", null, "It is only on this computer, so it can't be brought back.") })) await attempt(() => change((l) => { const i = at(l, j); if (i < 0) return null; l.splice(i, 1); return l; }), `"${j.name}" is deleted.`); })() },
         ] });
       })));
-    } catch (x) { if (!ctx.signal.aborted) box.replaceChildren(failed("The stored avatars could not be loaded.", x, () => void draw())); }
+    } catch (x) { if (!ctx.signal.aborted) box.replaceChildren(failed("Couldn't load the stored avatars.", x, () => void draw())); }
   }
   const heard = (c: Record<string, unknown>, area: string) => { if (area === "local" && KEY in c) void draw(); };
   chrome.storage.onChanged.addListener(heard); ctx.undo(() => chrome.storage.onChanged.removeListener(heard));

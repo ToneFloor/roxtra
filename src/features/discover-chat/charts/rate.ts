@@ -42,7 +42,7 @@ export function rates(ctx: Ctx): { see(card: Element): void; gone(card: Element)
     own?.removeAttribute("title"); changed.delete(card);
     if (back && own && was && own.textContent === was.ours) own.textContent = was.theirs; // else Roblox has written there since
   };
-  const wantVotes = lookup(100, votes, `${GAMES}/votes?universeIds=`, readVotes, () => { if (likes()) for (const [card, id] of near) rate(card, id); if (getView().sort === "rating") apply(); });
+  const wantVotes = lookup(100, votes, `${GAMES}/votes?universeIds=`, readVotes, () => { if (likes()) for (const [card, id] of near) rate(card, id); if (getView().sort === "rating" || getView().filter.minRating) apply(); });
   const wantMakers = lookup(50, makers, `${GAMES}?universeIds=`, readMakers, () => { for (const card of near.keys()) meet(card); });
   ctx.undo(onView(() => { if (hasCreatorRules()) for (const id of near.values()) wantMakers(id); })); // a creator was blocked just now. Hiding off: no rules
   const see = (card: Element) => {

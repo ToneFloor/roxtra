@@ -62,7 +62,7 @@ export const start: Start = async (ctx) => {
         all.hidden = false;
         card.insertBefore(made, ROWS.slice(ROWS.findIndex(([x]) => x === id) + 1).map(([x]) => rows.get(x)).find(Boolean) ?? null);
         void enter(made, { from: "fade" });
-      }).catch(() => {});
+      }).catch(() => { asked.delete(id); });
     }
   };
   const show = () => { host.hidden = !/^(?:#!?\/?|#!\/info(?:[/?].*)?)?$/.test(location.hash); if (!host.hidden) draw(); };

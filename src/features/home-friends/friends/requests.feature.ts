@@ -6,6 +6,6 @@ export const feature: Feature = { on: "friends.tools", pages: ["friends"], when:
 
 export const start: Start = (ctx) => {
   let on = false;
-  const look = () => { if (on || !ownPage() || !onRequests()) return; on = true; import("./requests-tab").then((m) => m.showRequests(ctx), () => { on = false; }); };
+  const look = () => { if (on || !ownPage() || !onRequests()) return; on = true; import("./requests-tab").then((m) => m.showRequests(ctx)).then((ok) => { on = ok; }, () => { on = false; }); };
   ctx.url(look); look();
 };

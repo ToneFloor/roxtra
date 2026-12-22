@@ -4,7 +4,7 @@ import { h } from "../../core";
 import { date } from "../../core/format";
 import { mask } from "../../ui";
 import { select } from "../../ui/float.shared";
-import { emptyState, segments, skeleton, swap } from "../../ui/flow.shared";
+import { emptyState, failed, segments, skeleton, swap } from "../../ui/flow.shared";
 import { convert, devexRate, formatMoney, normalise, normaliseAll, type RawTx } from "../trades-money/public";
 import { funds, groupRevenue, groupTransactions, isAbort, myTotals, sorry } from "./api";
 import type { Desk } from "./dashboard";
@@ -36,7 +36,7 @@ function part<V extends string>(c: Desk, first: V, load: (v: V, life: AbortContr
     life.abort(); life = new AbortController();
     const now = life;
     void swap(box, skeleton("text", { count: 4 }));
-    load(v, now).then((el) => { if (!now.signal.aborted) void swap(box, el); }, (e: unknown) => { if (!isAbort(e) && !now.signal.aborted) void swap(box, emptyState({ title: "Could not load this", text: sorry(e) })); });
+    load(v, now).then((el) => { if (!now.signal.aborted) void swap(box, el); }, (e: unknown) => { if (!isAbort(e) && !now.signal.aborted) void swap(box, failed(sorry(e), null, () => go(v))); });
   };
   go(first);
   return { box, go };

@@ -39,7 +39,7 @@ try {
   if (shots) await page.screenshot({ path: `${shots}/servers-filters.png` });
   await page.fill("#rx-min", "9");
   const why = /Min is above max/; check("min above max says why", why.test(await soon(() => text("#rx-servers .k-em"), (t) => why.test(t))));
-  check("Filters is lit while one is on", await page.locator("#rx-filters").getAttribute("aria-pressed") === "true");
+  check("Filter is lit while one is on", await page.locator("#rx-filters").getAttribute("aria-pressed") === "true");
   await page.getByRole("button", { name: "Clear filters" }).click(); await soon(ids, (l) => l.length === 24); await page.keyboard.press("Escape"); await page.waitForTimeout(400);
   await page.click("#rx-more");
   check("Load more first shows what is loaded", (await soon(ids, (l) => l.length === 30)).length === 30 && r.count("/servers/Public") === 1);

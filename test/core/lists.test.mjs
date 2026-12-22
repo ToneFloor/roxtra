@@ -54,8 +54,8 @@ test("a list that will not load is said, costs only its own features, and is ask
   const said = t.mock.method(console, "warn", () => {});
   const save = await boot();
   gone.add("later-game");
-  await save({ "games.tabOrder": true });
-  assert.deepEqual([log, seconds(), said.mock.callCount()], [[], ["later-game"], 1]);
+  await save({ "games.tabOrder": true }); await page.calm(700); // asked twice by itself, half a second apart
+  assert.deepEqual([log, seconds(), said.mock.callCount()], [[], ["later-game", "later-game"], 1]);
   gone.clear();
   await save({ "games.smallThumb": true });
   assert.deepEqual([log, seconds()], [["+order"], ["later-game"]]);

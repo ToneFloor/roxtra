@@ -94,8 +94,8 @@ export function panel(ctx: Ctx, host: HTMLElement, o: OutfitsOpts): { open(outfi
       list = [...list, ...p.data.filter((x) => !list.some((y) => y.id === x.id))]; next = p.next === next ? "" : p.next;
     } catch (e) {
       if (ctx.signal.aborted) return;
-      if (loaded) more.replaceChildren(failed("The next outfits could not be loaded.", e, () => { draw(); void page(); }));
-      else if (!one) view.replaceChildren(failed("Outfits could not be loaded.", e, start));
+      if (loaded) more.replaceChildren(failed("Couldn't load the next outfits.", e, () => { draw(); void page(); }));
+      else if (!one) view.replaceChildren(failed("Couldn't load outfits.", e, start));
       return;
     }
     const first = !loaded;
@@ -136,7 +136,7 @@ export function panel(ctx: Ctx, host: HTMLElement, o: OutfitsOpts): { open(outfi
     const box = h("div", null, skeleton("box", { height: 224 }));
     void swap(view, h("div", null, back(), box), { from: "right" });
     const load = () => getOutfit(life, id).then((x) => { known.set(id, x); void swap(box, opened(life, x), { from: "fade" }); },
-      (e: unknown) => { if (!life.signal.aborted) box.replaceChildren(failed(`${name ? `"${name}"` : "This outfit"} could not be loaded.`, e, () => { box.replaceChildren(skeleton("box", { height: 224 })); void load(); })); });
+      (e: unknown) => { if (!life.signal.aborted) box.replaceChildren(failed(`Couldn't load ${name ? `"${name}"` : "this outfit"}.`, e, () => { box.replaceChildren(skeleton("box", { height: 224 })); void load(); })); });
     void load();
   }
   function opened(life: Ctx, x: Outfit): HTMLElement {
@@ -150,7 +150,7 @@ export function panel(ctx: Ctx, host: HTMLElement, o: OutfitsOpts): { open(outfi
       worn(life, o.userId).then((now) => {
         const d = diffAssets(real(l.assets), real(now.assets)), part = (title: string, a: WAsset[]) => a.length ? h("section", { class: "group" }, h("h3", null, `${title} (${a.length})`), h("div", { class: "grid" }, a.map((y) => itemTile(life, y)))) : null;
         void swap(compared, h("div", null, h("p", null, d.onlyOutfit.length + d.onlyWorn.length ? `${count(d.shared, "item")} in common` : "The same as what they wear now."), part("Only in this outfit", d.onlyOutfit), part("Only worn now", d.onlyWorn)));
-      }, (e: unknown) => { if (!life.signal.aborted) compared.replaceChildren(h("p", { class: "err", role: "alert" }, "What they wear now could not be loaded.")); void e; }).finally(() => compare.set({ busy: false }));
+      }, (e: unknown) => { if (!life.signal.aborted) compared.replaceChildren(h("p", { class: "err", role: "alert" }, "Couldn't load what they wear now.")); void e; }).finally(() => compare.set({ busy: false }));
     } });
     const copy = o.onCopy ? button({ label: "Copy outfit", kind: "primary", size: "s", onPress: () => o.onCopy?.(x.id) }).el : null;
     return h("div", null, header(life, l, { pic: picture(life, "users/outfits", x.id, "420x420", x.name), title: x.name, prices: o.prices(), own: viewer() === o.userId, groups,

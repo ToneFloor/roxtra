@@ -57,7 +57,7 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
   const paint = new WeakMap<Element, (r: FriendRequest) => void>();
   const row = (first: FriendRequest): HTMLElement => {
     let name = "", sig = "";
-    const link = h("a", { href: `https://www.roblox.com/users/${first.id}/profile`, target: "_blank", rel: "noopener" }), under = h("p", { class: "muted small" }), marks = h("div", { class: "tags" });
+    const link = h("a", { href: `https://www.roblox.com/users/${first.id}/profile`, target: "_blank", rel: "noopener" }), under = mask(h("p", { class: "muted small" }), "friends"), marks = h("div", { class: "tags" });
     const more = iconButton({ icon: iFolder, label: "Organize", size: "s", onPress: () => { import("./organize").then((m) => m.openOrganize(ctx, more.el, { me, id: first.id, name, friend: false }), () => {}); } });
     const el = h("div", { class: "who" }, h("div", null, mask(link, "friends"), under, marks), more.el);
     const draw = (r: FriendRequest) => {
@@ -95,7 +95,7 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
     every.el.hidden = !left;
     // a filter that hides everybody, or nobody there at all
     const empty = !shown.length && !loading;
-    if (empty) all.replaceChildren(emptyState({ icon: iPeople, title: people.length ? "Nobody matches" : "No friend requests" }));
+    if (empty) all.replaceChildren(emptyState({ icon: iPeople, title: people.length ? "Nobody matches" : note || "No friend requests" }));
     else if (shown.length && !shownList.el.isConnected) all.replaceChildren(shownList.el);
     shownList.items(shown);
   }
@@ -115,7 +115,7 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
     onSaved(ctx, me, { cats(c) { cats = c; draw(); } });
     await nameAll(); draw();
     try { for (let i = inbox(); !i.complete && !i.full && !life.signal.aborted; ) { i = await moreRequests({ signal: life.signal }); await nameAll(); draw(); } }
-    catch { if (life.signal.aborted) return; note = inbox().all.length ? "Roblox stopped answering, so the list is not complete" : "Could not load your friend requests"; }
+    catch { if (life.signal.aborted) return; note = inbox().all.length ? "Roblox stopped answering, so the list is not complete" : "Couldn't load your friend requests"; }
     loading = false; draw();
     await lookAll(false);
   })().catch(() => {});

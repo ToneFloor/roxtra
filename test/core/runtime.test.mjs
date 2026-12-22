@@ -74,8 +74,10 @@ test("in-page navigation: page features restart after Roblox drew, features for 
   await boot({ a: ["games.badges", ["game"], "now", (ctx) => { ctx.url((u) => urls.push(u.hash)); void ctx.find(".never").then((x) => urls.push(x)); }], all: ["games.badges", "*", "now"], h: ["games.badges", ["home"], "now"] });
   page.go("/games/1818/Crossroads#!/store"); await page.calm();
   assert.deepEqual([urls, started.length], [["#!/store"], 2]);
-  page.go("/games/99/Other");
+  const old = page.el("i"); page.body.append(old); await page.calm();
+  page.go("/games/99/Other"); old.remove();
   assert.deepEqual([stopped, started.length], [["a"], 2], "stopped at once, and not started on the old page's elements");
+  await new Promise((r) => setTimeout(r, 60)); assert.equal(started.length, 2, "something that goes away is not the new page");
   page.body.append(page.el("main")); await page.calm();
   assert.deepEqual(started.slice(2), ["a game:99"]);
   page.go("/home"); page.body.append(page.el("main")); await page.calm();
@@ -95,15 +97,13 @@ test("moments: near, hover and appears load nothing before; a hidden tab loads n
   page.show(true); await page.calm(); assert.deepEqual(loads, ["n", "h", "p"]);
 });
 
-test("near: a first card that is hidden or gone does not keep the feature away; one further down is simply waited for", async () => {
+test("near: any card will do, also after Roblox replaced the first one before anybody scrolled to it", async () => {
   await boot({ n: ["games.badges", ["game"], { near: ".card" }, (ctx) => assert.equal(ctx.hit.id, "later")] });
-  const [hidden, below, later] = ["hidden", "below", "later"].map((id) => page.el("div", { id, class: "card" }));
-  page.body.append(hidden, below); await page.calm();
-  page.scrollTo(below); await page.calm(); assert.deepEqual(loads, [], "only the first card is watched");
-  page.notSeen(hidden, 90); page.scrollTo(below); await page.calm(); assert.deepEqual(loads, [], "it has a place on the page: nothing changes");
-  page.notSeen(hidden); page.body.append(later); await page.calm();
-  page.scrollTo(later); await page.calm(); assert.deepEqual(loads, ["n"], "also a card that came after");
-  page.scrollTo(below); page.scrollTo(hidden); await page.calm(); assert.deepEqual(loads, ["n"], "once");
+  const [first, later] = ["first", "later"].map((id) => page.el("div", { id, class: "card" }));
+  page.body.append(first); await page.calm(); assert.deepEqual(loads, []);
+  first.remove(); page.body.append(later); await page.calm(); assert.deepEqual(loads, [], "not near the screen yet");
+  page.scrollTo(later); await page.calm(); assert.deepEqual(loads, ["n"]);
+  page.scrollTo(later); await page.calm(); assert.deepEqual(loads, ["n"], "once");
 });
 
 test("reserved space is there before the feature, is filled by it, survives a redraw, and goes when there is nothing to show", async () => {

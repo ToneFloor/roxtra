@@ -270,7 +270,7 @@ try {
     await ctx.unroute(FRIENDS); // refused from here on
     await pg.reload(); await pg.locator("#ac-log").waitFor(); await tab("Friends", "#ac-friends");
     await pg.locator("#ac-choose").click(); await until("the message", async () => /Could not/.test(await text("#ac-pmsg")), 20000).catch(() => {});
-    check("friends list failure is explained, nothing breaks", /Could not load your friends/.test(await text("#ac-pmsg")) && (await text("#ac-choose")).trim() === "Choose friends" && (await watchedRows.count()) === 2, await text("#ac-pmsg"));
+    check("friends list failure is explained, nothing breaks", /Couldn't load your friends/.test(await text("#ac-pmsg")) && (await text("#ac-choose")).trim() === "Choose friends" && (await watchedRows.count()) === 2, await text("#ac-pmsg"));
   });
   check("no page errors on the Activity page", errs.length === 0, errs.join("|"));
 

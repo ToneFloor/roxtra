@@ -61,7 +61,7 @@ const MAX = 120, TRIES = 3, SINGLE = 60;
 
 /** `changed(keys)` after every answer. */
 export function createFacts(io: FactsIO, changed: (keys: readonly string[]) => void) {
-  const known = new Map<string, Facts>(), queue = new Map<string, number>(), asked = new Set<string>();
+  const known = new Map<string, Facts>(), queue = new Map<string, number>(), asked = new Set<string>(), owning = new Set<string>(); // owning: a tick waits for it, so it may cost a request of its own
   let owned: Owned = new Map(), uid: number | null = null, timer = false, busy = false, singles = SINGLE;
 
   const get = (key: string): Facts => {
@@ -80,12 +80,12 @@ export function createFacts(io: FactsIO, changed: (keys: readonly string[]) => v
       const got = await io.ask(keys.map((k) => ({ itemType: k.split(":")[0]!, id: Number(k.split(":")[1]) })));
       for (const k of keys) {
         const f = got.get(k);
-        if (me) asked.add(k); // logged out: whether it is owned was never answered
+        if (me && owning.has(k)) asked.add(k); // logged out: whether it is owned was never answered
         known.set(k, { left: f?.left ?? null, maker: f?.maker ?? null, was: f?.was ?? null }); // Roblox knows nothing about it: asked once
         if (me && uid === me && f?.owned !== undefined) own(k, f.owned);
       }
       changed(keys);
-      if (me && uid === me && got.size && ![...got.values()].some((f) => f.owned !== undefined)) await oneByOne(keys);
+      if (me && uid === me && got.size && ![...got.values()].some((f) => f.owned !== undefined)) await oneByOne(keys.filter((k) => owning.has(k)));
       save();
     } catch (e) {
       const s = (e as { retryAfter?: number }).retryAfter ?? 0, tries = Math.max(...batch.map(([, n]) => n)) + 1;
@@ -112,6 +112,7 @@ export function createFacts(io: FactsIO, changed: (keys: readonly string[]) => v
     /** Whose ticks. null: logged out, `owned` stays unknown. */
     user(id: number | null): void { if (id === uid) return; uid = id; owned = id ? readOwned(io.store.get(), id, io.now()) : new Map(); },
     want(key: string, need: Need): void {
+      if (need === "owned") owning.add(key);
       if (queue.has(key) || get(key)[need] !== undefined || (need === "owned" && (!uid || (asked.has(key) && !owned.has(key))))) return;
       queue.set(key, 0);
       wake(50);

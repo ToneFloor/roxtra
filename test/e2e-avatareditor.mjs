@@ -787,7 +787,7 @@ try {
   await step("Phase C: logged out", async () => {
   AV.__fail = true; const wbefore = writes.length;
   await open(page); await page.click("[data-rx=studio-tab]");
-  check("C: a failing avatar API shows a clear message instead of a broken panel", await seen(page, /Your avatar could not be loaded/) && await btn(page, "Try again").count() === 1);
+  check("C: a failing avatar API shows a clear message instead of a broken panel", await seen(page, /Couldn't load your avatar/) && await btn(page, "Try again").count() === 1);
   check("C: nothing written while failing", writes.length === wbefore);
   AV.__fail = false;
   });

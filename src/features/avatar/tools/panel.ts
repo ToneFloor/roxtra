@@ -58,7 +58,7 @@ export function openPanel(ctx: Ctx, host: HTMLElement, close: () => void): void 
     const p = mine.find((x) => x.id === id)!, stop = pane = new AbortController(), out = h("div", null, skeleton("box", { height: 240 }));
     const life = Object.create(ctx, { signal: { value: AbortSignal.any([ctx.signal, stop.signal]) }, after: { value: (ms: number, run: () => void) => ctx.after(ms, () => { if (!stop.signal.aborted) run(); }) } }) as Ctx;
     const go = (first: Promise<void>) => { Promise.all([p.load(), first]).then(([m]) => { if (!stop.signal.aborted) out.replaceChildren(m.pane(life, d)); }, (e: unknown) => {
-      if (!life.signal.aborted) out.replaceChildren(failed("Your avatar could not be loaded.", e, () => { out.replaceChildren(skeleton("box", { height: 240 })); go(d.load()); }));
+      if (!life.signal.aborted) out.replaceChildren(failed("Couldn't load your avatar.", e, () => { out.replaceChildren(skeleton("box", { height: 240 })); go(d.load()); }));
     }); };
     go(d.look ? Promise.resolve() : ready);
     return out;

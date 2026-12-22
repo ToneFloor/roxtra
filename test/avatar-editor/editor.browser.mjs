@@ -64,11 +64,11 @@ try { await checks("full editor", b, async (check) => {
   for (const [tab, sub, text] of [["Body", "Skin color", /Whole body|All|Head/], ["Body", "Size", /Height/], ["Head", "Head options", /./], ["Animations", "Emotes", /./], ["Avatars", "On this device", /Keep this avatar/], ["Avatars", "Published", /./], ["Avatars", "View others", null]]) {
     await f.getByRole("button", { name: tab, exact: true }).first().click(); await f.getByRole("button", { name: sub, exact: true }).first().click();
     // "View others" starts with only its search field: no text, so any text there is left over from the list before
-    await (text ? f.locator(".scroll").getByText(text).first() : f.locator(".scroll").getByRole("searchbox", { name: "User name or ID" })).waitFor(); check(`${tab} > ${sub} opens`, await f.getByText(/could not be loaded/).count() === 0);
+    await (text ? f.locator(".scroll").getByText(text).first() : f.locator(".scroll").getByRole("searchbox", { name: "User name or ID" })).waitFor(); check(`${tab} > ${sub} opens`, await f.getByText(/Couldn't load/).count() === 0);
   }
   for (const [button, title] of [["Layer order", "Layer order"], ["Profile picture", "Profile picture"], ["Settings", "Settings"], ["Tools", "Tools"], ["What it costs", /own|cost/i]]) {
     await f.getByRole("button", { name: button, exact: true }).first().click(); await f.getByRole("heading", { name: title }).first().waitFor(); await page.waitForTimeout(400);
-    check(`${button} opens`, await f.getByText(/could not be loaded/).count() === 0); await f.getByRole("button", { name: "Back to your items" }).click();
+    check(`${button} opens`, await f.getByText(/Couldn't load/).count() === 0); await f.getByRole("button", { name: "Back to your items" }).click();
   }
   for (const item of ["Screenshot", "Roblox's picture"]) { await f.getByRole("button", { name: "Pictures", exact: true }).click(); await f.getByRole("menuitem", { name: item }).click(); await f.getByRole("heading", { name: item }).waitFor(); check(`${item} opens`, true); await f.getByRole("button", { name: "Back to your items" }).click(); }
 

@@ -2,6 +2,7 @@
 import { h, type Feature, type Start } from "../../../core";
 import { button, mount } from "../../../ui";
 import { select } from "../../../ui/float.shared";
+import { iFilter } from "../../../ui/icons";
 import { lists, LISTS, tools, TOOLS } from "../lists/doors.shared";
 import { countLists } from "../lists/store.shared";
 import { UNIT } from "./gamecard.shared";
@@ -27,13 +28,13 @@ export const start: Start = async (ctx) => {
     ctx.each(PILLS, (row) => { host.style.cssText = ROW; row.append(host); });
   }
   host.setAttribute(LISTS, ""); host.setAttribute(TOOLS, ""); // reaching for the row loads both parts
-  const root = mount(host, { signal: ctx.signal, css: `.bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--rx-s2);min-height:32px}.bar>.k-se{height:32px}.bar>[role=status]{margin-left:var(--rx-s1)}.bar>i{flex:1}` });
+  const root = mount(host, { signal: ctx.signal, css: `.bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--rx-s2);min-height:32px}.bar>[role=status]{margin-left:var(--rx-s1)}.bar>i{flex:1}` });
   const note = h("span", { class: "muted small", role: "status" });
   const say = (e: unknown) => { note.textContent = e instanceof Error ? e.message : "That did not work."; };
-  const sort = select<By>({ label: "Sort", hideLabel: true, value: "default-desc", choices: SORTS.map(([value, label]) => ({ value, label })), onChange: (v) => { const [by, dir] = v.split("-") as [Sort, Dir]; setView({ sort: by, dir }); } });
-  const filter = button({ label: "Filter", size: "s", onPress: () => void tools.get().then((t) => t.filter(filter.el), say) });
-  const saved = button({ label: "Playlists", kind: "quiet", size: "s", onPress: () => void lists.get().then((l) => l.playlists(), say) });
-  const hide = button({ label: "Hidden", kind: "quiet", size: "s", onPress: () => void lists.get().then((l) => l.hidden(hide.el), say) });
+  const sort = select<By>({ label: "Sort", hideLabel: true, size: "s", value: "default-desc", choices: SORTS.map(([value, label]) => ({ value, label })), onChange: (v) => { const [by, dir] = v.split("-") as [Sort, Dir]; setView({ sort: by, dir }); } });
+  const filter = button({ label: "Filter", icon: iFilter, size: "s", onPress: () => void tools.get().then((t) => t.filter(filter.el), say) });
+  const saved = button({ label: "Playlists", size: "s", onPress: () => void lists.get().then((l) => l.playlists(), say) });
+  const hide = button({ label: "Hidden", size: "s", onPress: () => void lists.get().then((l) => l.hidden(hide.el), say) });
   const draw = () => {
     const { sort: by, dir, filter: f } = getView(), set = [f.q.trim(), f.minPlayers, f.minRating].filter(Boolean).length, n = hiddenCount(), s = status();
     sort.set({ value: `${by}-${dir}` as By }); filter.set({ label: set ? `Filter (${set})` : "Filter", pressed: set ? true : null });

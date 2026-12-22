@@ -73,7 +73,7 @@ export default {
   "notify.friends": { title: "Friend activity alerts", short: "Get a notification when a selected friend starts playing or comes online." },
   "notify.friendsPinned": { title: "Watch pinned friends", short: "Include friends you’ve pinned as well as the ones you chose for alerts." },
   "notify.friendEvents": { title: "When to notify me", short: "Choose game starts only or include friends coming online.", choices: {both: "Game or online"} },
-  "notify.trades": { title: "Trade alerts", short: "Notify you about incoming trades and when someone completes or declines your offer." },
+  "notify.trades": { title: "Trade alerts", short: "Notify you about received trades and when someone completes or declines your offer." },
   "notify.messages": { title: "Inbox alerts", short: "Show a notification when a new Roblox message arrives." },
   "notify.items": { title: "Item price and stock alerts", short: "Add Watch this item to receive price drop, resale and back-in-stock notifications." },
   "notify.newReleases": { title: "New items from creators", short: "Get a notification when a creator you follow on Activity releases a new item." },

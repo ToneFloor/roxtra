@@ -146,6 +146,7 @@ export function fakePage(address = "https://www.roblox.com/home") {
   Object.assign(globalThis, {
     document, location, window: globalThis, HTMLVideoElement: El, HTMLElement: El, Element: El, navigation,
     addEventListener: win.addEventListener.bind(win), removeEventListener: win.removeEventListener.bind(win), dispatchEvent: win.dispatchEvent.bind(win),
+    requestIdleCallback: (f) => setTimeout(f, 200), cancelIdleCallback: clearTimeout,
     requestAnimationFrame: (f) => { stats.frames++; const go = () => document.hidden ? setTimeout(go, 5) : f(performance.now()); return setTimeout(go, 1); },
     requestIdleCallback: (f) => setTimeout(f, 1), cancelIdleCallback: clearTimeout,
     MutationObserver: class { constructor(cb) { this.cb = cb; this.on = new Map(); this.list = []; }

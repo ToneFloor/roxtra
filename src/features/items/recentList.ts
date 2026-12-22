@@ -54,7 +54,7 @@ export function recentList(ctx: Ctx, me: number, ready: Promise<unknown>, saved?
   const change = (c: Parameters<typeof changeRecent>[1]) => changeRecent(me, c).then(show, (e: unknown) => { report(ctx.name, e); count.textContent = "The list could not be changed. Try again."; });
   const row = (e: Recent): HTMLElement => {
     const pic = h("div", { class: "pic" }), line = h("span", { class: "small muted" });
-    if (e.type === "Asset") void thumb(ctx, "assets", e.id, "150x150").then((src) => { if (src) pic.replaceWith(h("img", { class: "pic", alt: "", src, loading: "lazy" })); }, () => {});
+    void thumb(ctx, e.type === "Asset" ? "assets" : "bundles/thumbnails", e.id, "150x150").then((src) => { if (src) pic.replaceWith(h("img", { class: "pic", alt: "", src, loading: "lazy" })); }, () => {});
     lines.set(itemKey(e), line);
     return h("li", null, pic, h("div", { class: "txt" }, h("a", { href: itemHref(e, e.name), title: e.name }, e.name), line),
       iconButton({ icon: iClose, label: `Remove ${e.name} from the list`, size: "s", onPress: () => void change({ do: "remove", item: e }) }).el);

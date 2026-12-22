@@ -6,7 +6,7 @@ import { friendsPlayed } from "./friendsdata.shared";
 import { addLine, creatorLine, gameOf } from "./game.shared";
 import { plural } from "./words";
 
-export const feature: Feature = { on: "games.friendsPlayed", pages: ["game"], when: "idle" };
+export const feature: Feature = { on: "games.friendsPlayed", pages: ["game"], when: "dom" }; // it pushes the page: asked before Roblox draws it
 
 export const start: Start = async (ctx) => {
   const game = await gameOf(ctx), uid = viewer();

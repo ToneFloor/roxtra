@@ -55,7 +55,7 @@ export default {
   "trades.fairBand": { title: "Fair value range", short: "Treat a trade as fair when the two sides differ by no more than this percentage." },
   "trades.rules": { title: "Flag trades by your rules", short: "Add a Rules tab to mark offers for review without changing them." },
   "trades.live": { title: "Decline or cancel flagged trades", short: "Add buttons to decline flagged offers or cancel your own. Each action needs confirmation.", does: "Can end trades" },
-  "trades.blockUser": { title: "Block a sender", short: "Add a Block button to incoming trades. Confirm before the player is blocked.", does: "Blocks a player" },
+  "trades.blockUser": { title: "Block a sender", short: "Add a Block button to received trades. Confirm before the player is blocked.", does: "Blocks a player" },
   "trades.filter": { title: "Find trades", short: "Search by player and narrow the offers shown in Trade insights." },
   "trades.risk": { title: "Item risk estimate", short: "Flag unusual price changes in the items you’d receive. This is an estimate." },
   "trades.pills": { title: "Gain and risk labels", short: "See the estimated gain or loss and risk level next to each offer." },

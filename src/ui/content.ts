@@ -1,4 +1,4 @@
-import type { Avatar, Badge, Card, Child, Chip, Disclosure, EmptyState, Shelf, Skeleton, TileButton } from "./api";
+import type { Avatar, Badge, Card, Child, Chip, Disclosure, EmptyState, Failed, Shelf, Skeleton, TileButton, WaitText } from "./api";
 import { iClose, iDown } from "./icons";
 import { add, attr, button, enter, exit, h, icon, iconButton, isStill, pageCss, real, uid, use } from "./index";
 import { collapse } from "./motion/layout";
@@ -56,6 +56,16 @@ export const emptyState: EmptyState = (o) => {
   return h("div", { class: "k-em" }, o.icon ? icon(o.icon, 32) : null, h("h3", null, o.title), o.text ? h("p", null, o.text) : null, o.action);
 };
 
+/** Roblox asks to wait: how long. Else nothing. */
+export const waitText: WaitText = (e) => {
+  const s = (e as { status?: unknown; retryAfter?: unknown } | null) ?? {};
+  return s.status === 429 ? (typeof s.retryAfter === "number" ? ` Roblox asks us to wait ${Math.ceil(s.retryAfter)} seconds.` : " Roblox asks us to wait a moment.") : "";
+};
+export const failed: Failed = (what, e, retry) => {
+  use(".k-fa{display:grid;gap:var(--rx-s3);justify-items:start}");
+  return h("div", { class: "k-fa", role: "alert" }, h("p", null, what + waitText(e)), button({ label: "Try again", onPress: retry }).el);
+};
+
 export const badge: Badge = (text, o = {}) => {
   use(`.k-bg{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 7px;border-radius:var(--rx-r1);background:var(--rx-surface-3);color:var(--rx-text);font-size:12px;line-height:1;font-weight:600;white-space:nowrap;vertical-align:middle}
 .k-bg.k-good{color:var(--rx-pos);background:var(--rx-pos-soft)}.k-bg.k-warn{color:var(--rx-warn);background:var(--rx-warn-soft)}.k-bg.k-bad{color:var(--rx-neg);background:var(--rx-neg-soft)}
@@ -81,7 +91,7 @@ export const avatar: Avatar = (o) => {
 
 export const chip: Chip = (o) => {
   use(`.k-ch{display:inline-flex;align-items:center;height:32px;border-radius:var(--rx-pill);background:var(--rx-hover);box-shadow:inset 0 0 0 1px var(--rx-line)}
-.k-ch>.k-btn{height:32px;border-radius:inherit;font-size:13px;gap:6px}.k-ch>.k-btn[aria-pressed=true]{background:var(--rx-emph);color:var(--rx-surface-0);box-shadow:none}
+.k-ch>.k-btn{height:32px;border-radius:inherit;font-size:13px;gap:6px}.k-ch>.k-btn.k-btn[aria-pressed=true]{background:var(--rx-emph);color:var(--rx-accent-on,var(--rx-surface-0));box-shadow:none}
 .k-ch>.k-tx{padding-left:12px;font-size:13px;font-weight:600;color:var(--rx-text-strong)}.k-ch>.k-btn.k-sq{width:32px}`);
   const n = o.count === undefined ? null : rollingNumber(o.count);
   const b = o.onPress ? button({ label: o.label, kind: "quiet", size: "s", pressed: o.pressed ?? null, onPress: () => o.onPress?.() }) : null, text = h("span", { class: "k-tx" }, o.label);

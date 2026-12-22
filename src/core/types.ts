@@ -52,7 +52,7 @@ export type Ctx = {
   /** Read layout in `read`, write in `write`: every feature's reads run before any write of that frame. */
   frame<T>(read: () => T, write: (value: T) => void): void;
 
-  /** The first match, now or later. null after `ms` (default 15 s) or when the feature stops. */
+  /** The first match, now or later. null when the feature stops, or after `ms`. */
   find<E extends Element = HTMLElement>(selector: string, ms?: number): Promise<E | null>;
   /** `run` once for every match, now and later. Return a function to clean up when that element leaves (or, with `attrs`, when one of
    *  those attributes changes on or in it: then `run` is called again). */

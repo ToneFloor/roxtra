@@ -2,13 +2,14 @@
 import type { Feature, Start } from "../../../core";
 import { hiddenList, onHiddenList } from "../lists/store.shared";
 import { UNIT } from "./gamecard.shared";
-import { clear, HIDDEN, meet, OFF, setHidden, setView, START } from "./view.shared";
+import { clear, HIDDEN, meet, OFF, setHidden, setRated, setView, START } from "./view.shared";
 
 export const feature: Feature = { on: { any: ["discover.playlists", "discover.chartTools", "discover.hide", "discover.likeRatio"] }, pages: ["charts"], when: { appears: UNIT } };
 
 export const start: Start = async (ctx) => {
   // one of the four going on or off does not restart this file: each piece comes and goes by itself
   const hides = () => ctx.get("discover.hide"), asks = () => hides() || ctx.get("discover.likeRatio");
+  setRated(ctx.get("discover.likeRatio"));
   ctx.style(`[${HIDDEN}],[${OFF}]{display:none!important}`);
   ctx.undo(clear);
   let off: (() => void) | null = null;
@@ -36,6 +37,6 @@ export const start: Start = async (ctx) => {
     meet(card); ask();
     return () => { here.delete(card); void part?.then((r) => r?.gone(card)); };
   }, { attrs: ["href", "id"] });
-  ctx.watch(["discover.hide", "discover.likeRatio"], () => { void hiding(true); for (const ask of here.values()) ask(); void part?.then((r) => r?.again()); });
+  ctx.watch(["discover.hide", "discover.likeRatio"], () => { setRated(ctx.get("discover.likeRatio")); setView({}); void hiding(true); for (const ask of here.values()) ask(); void part?.then((r) => r?.again()); });
   ctx.watch(["discover.chartTools"], () => { if (!ctx.get("discover.chartTools")) setView(START); }); // nothing left to undo a sort or filter with
 };

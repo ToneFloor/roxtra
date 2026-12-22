@@ -45,7 +45,7 @@ async function start(): Promise<void> {
     });
     box.prepend(h("a", { class: "skip", href: "#root", onclick: (e: Event) => { e.preventDefault(); box.querySelector<HTMLElement>("#root")?.focus(); } }, "Skip to settings"));
   } catch {
-    box.replaceChildren(emptyState({ title: "Settings could not be loaded", text: "Nothing was changed.", action: button({ label: "Try again", kind: "primary", onPress: () => { box.replaceChildren(); void start(); } }).el }));
+    box.replaceChildren(emptyState({ title: "Couldn't load settings", text: "Nothing was changed.", action: button({ label: "Try again", kind: "primary", onPress: () => { box.replaceChildren(); void start(); } }).el }));
   }
 }
 void start();

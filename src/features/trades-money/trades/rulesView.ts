@@ -83,7 +83,7 @@ export function rulesView(view: View, live: boolean): HTMLElement {
     group("Flag a trade when", h("div", { style: "display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end" }, NUMBERS.map(([n, l]) => field(n, l, "Off", true))),
       h("div", null, h("p", { class: "small muted", style: "margin-bottom:4px" }, "With both loss limits set, flag when"), loss.el),
       field("blockedUserIds", "Always flag these user IDs", "None"), field("protectedAssetIds", "Never give away these item IDs", "None"), field("whitelist", "Never judge these people (names or IDs)", "None")),
-    group("Where", flip("autoDeclineInbound", "Incoming trades"), flip("autoCancelOutbound", "Outgoing trades that went bad"), flip("skipProjected", "Leave it alone when I would receive a projected item")),
+    group("Where", flip("autoDeclineInbound", "Received trades"), flip("autoCancelOutbound", "Sent trades that went bad"), flip("skipProjected", "Leave it alone when I would receive a projected item")),
     h("div", { style: "display:flex;gap:12px;align-items:center;margin-top:24px" }, save.el, says),
     h("section", { style: "margin-top:32px" }, h("div", { style: "display:flex;justify-content:space-between;align-items:center;min-height:32px;margin-bottom:8px" }, title, clear.el), log));
 }

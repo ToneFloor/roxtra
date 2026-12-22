@@ -83,6 +83,6 @@ settingsReady().then(async () => {
   watchSettings(() => { top(); panel?.sync(); });
   root.box.append(main);
   await people();
-}).catch(() => { root.box.replaceChildren(emptyState({ title: "Activity could not be loaded", text: "Nothing was changed.", action: button({ label: "Try again", kind: "primary", onPress: () => location.reload() }).el })); });
+}).catch(() => { root.box.replaceChildren(emptyState({ title: "Couldn't load activity", text: "Nothing was changed.", action: button({ label: "Try again", kind: "primary", onPress: () => location.reload() }).el })); });
 // the account may have been switched in another tab: look again when this one is shown, at most once a minute
 document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - looked > 60_000) void people().catch(() => {}); });

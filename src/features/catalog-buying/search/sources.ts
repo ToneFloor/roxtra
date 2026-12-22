@@ -15,7 +15,7 @@ const SILENT = 6000;
 async function patient<T>(life: Life, url: string, o: ReadOptions<T>): Promise<T> {
   try { return await read({ signal: AbortSignal.any([life.signal, AbortSignal.timeout(SILENT + (o.gap ?? 0))]) }, url, o); } // `gap`: it may stand in line that long first
   catch (e) {
-    if (life.signal.aborted || !((e as Error).name === "AbortError" || (e instanceof ApiError && !e.status))) throw e; // left, or a real answer
+    if (life.signal.aborted || (e as Error).name !== "AbortError") throw e; // left, or an answer. A request that failed at once was asked again by the core
     return read(life, url, o);
   }
 }

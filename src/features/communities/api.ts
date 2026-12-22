@@ -17,7 +17,7 @@ export const statusOf = (e: unknown): number => (e instanceof ApiError ? e.statu
 export const isRefused = (e: unknown): boolean => [401, 403].includes(statusOf(e));
 export const isAbort = (e: unknown): boolean => (e as Error | null)?.name === "AbortError";
 export const sorry = (e: unknown, what = "this"): string => isRefused(e) ? "Your role cannot see this." : statusOf(e) === 429 ? "Roblox is limiting requests. Try again in a minute."
-  : statusOf(e) ? `Roblox returned an error (${statusOf(e)}).` : `Could not load ${what} from Roblox.`;
+  : statusOf(e) ? `Roblox returned an error (${statusOf(e)}).` : `Couldn't load ${what} from Roblox.`;
 /** null when Roblox refuses; every other problem stays an error. */
 export const orHidden = async <T>(p: Promise<T>): Promise<T | null> => { try { return await p; } catch (e) { if (isRefused(e)) return null; throw e; } };
 

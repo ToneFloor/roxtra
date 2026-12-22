@@ -66,6 +66,23 @@ test("an inbox answer without its page count is an error, not the last page", as
   const { inboxPage } = await load("features/trades-money/trades/api.ts"); fakeRoblox(() => ({ json: { collection: [] } })); await assert.rejects(inboxPage(life(), 0));
 });
 
+// Breaks if Roblox's rows of partners nobody read yet are not counted: the results then stop after the first page of 25.
+test("rows of unknown partners count, so the next page is read", async () => {
+  const page = fakePage(), { rowCount, rowsIn } = await load("features/trades-money/trades/page.shared.ts"), row = (n) => page.el("li", {}, page.el("img"), page.el("span", {}, n), page.el("b", {}, "Pending"));
+  const app = page.el("div", { id: "content" }, page.el("ul", {}, ...["ann", "ben", "new one", "new two"].map(row))); page.body.append(app);
+  for (const e of app.querySelectorAll("span")) e.kids[0].textContent = e.kids[0].data;
+  const rows = rowsIn(app, new Set(["ann", "ben"]), { els: [], open: null }, null);
+  assert.deepEqual([rows.length, rowCount(rows)], [2, 4]);
+});
+// Breaks if the trade lists outlive a visit to the page: a trade that came in the meantime is then missing.
+test("the trade lists are read again on the next visit, and only then", async () => {
+  fakeChrome(); fakePage();
+  const S = await load("features/trades-money/trades/store.shared.ts"), visit = () => { const c = new AbortController(); return { c, view: { signal: c.signal, get: () => false } }; }, a = visit(), b = visit();
+  S.visit(a.view); S.visit(b.view); S.listing("Inbound").started = true;
+  b.c.abort(); assert.equal(S.listing("Inbound").started, true, "one of two features stopped");
+  a.c.abort(); assert.equal(S.listing("Inbound").started, false);
+});
+
 // Breaks if a row's words are glued together: "LoserPending" matches no partner, and no row of Roblox's trade list gets its result.
 test("rows whose spans touch still find their partner", async () => {
   const { rowText } = await load("features/trades-money/trades/page.shared.ts"), { matchRows } = await load("features/trades-money/trades/reading.ts");

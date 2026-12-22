@@ -498,7 +498,7 @@ test("history: clear takes what was there when it was pressed, a list that can't
   await chrome.storage.local.set({ [KEY]: { broken: true } });
   await assert.rejects(M.changeHistory(uid, { add: "xx" })); assert.deepEqual((await chrome.storage.local.get(KEY))[KEY], { broken: true });
 });
-test("a search without an answer is asked once more; a refusal, a 429 and a search that was left are not", async () => { // breaks if one lost answer ends in "Some results did not load"
+test("a search without an answer, or with a fault at Roblox, is asked once more; a 429 and a search that was left are not", async () => { // breaks if one lost answer ends in "Some results did not load"
   fakeChrome(); fakePage("https://www.roblox.com/charts");
   const go = async (text, answer, stop = new AbortController()) => {
     const { ask } = await load("features/catalog-buying/search/sources.ts"), asked = fakeRoblox((q) => answer(asked.length, stop, q));
@@ -508,14 +508,15 @@ test("a search without an answer is asked once more; a refusal, a 429 and a sear
   const good = { json: { searchResults: [{ contents: [{ contentType: "Game", rootPlaceId: 11, universeId: 99, name: "Adopt Me!" }] }] } };
   assert.deepEqual(await go("#adopt me", (n) => n === 1 ? "lost" : good), [["Adopt Me!"], 2]);
   assert.deepEqual(await go("#adopt me", () => "lost"), ["ApiError", 2], "once more, not for ever");
-  assert.deepEqual(await go("#adopt me", () => ({ status: 500 })), ["ApiError", 1]);
+  assert.deepEqual(await go("#adopt me", () => ({ status: 500 })), ["ApiError", 2]);
+  assert.deepEqual(await go("#adopt me", () => ({ status: 400 })), ["ApiError", 1], "a refusal is an answer");
   assert.deepEqual(await go("#adopt me", () => ({ status: 429 })), ["Limited", 1]);
   assert.equal((await go("#adopt me", (n, stop) => { stop.abort(); return "lost"; }))[1], 1, "typed on");
   // silence: 20 times faster here, so our 6 s are about 300 ms and the core's 15 s are 750 ms
   const real = AbortSignal.timeout, silence = () => new Promise(() => {}); AbortSignal.timeout = (ms) => real.call(AbortSignal, Math.round(ms / 20));
   try {
     const t0 = Date.now(); assert.deepEqual(await go("#adopt me", (n) => n === 1 ? silence() : good), [["Adopt Me!"], 2]); assert.ok(Date.now() - t0 < 650, "not after the core's whole limit");
-    assert.deepEqual(await go("#adopt me", silence), ["ApiError", 2], "silent twice: it ends");
+    assert.deepEqual(await go("#adopt me", silence), ["ApiError", 3], "silent every time: it ends");
     assert.equal((await go("#adopt me", (n, stop) => { setTimeout(() => stop.abort(), 20); return silence(); }))[1], 1, "typed on while it was silent");
   } finally { AbortSignal.timeout = real; }
 });

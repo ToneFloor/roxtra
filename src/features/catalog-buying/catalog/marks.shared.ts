@@ -10,11 +10,11 @@ const CSS = `[data-rx-pin]{position:relative}
 .rx-own{top:8px;right:8px}.rx-left{bottom:24px;left:8px}.rx-left[data-out]{color:var(--rx-neg)}
 .rx-own>.k-ic,.rx-filter>.k-ic{fill:none;stroke:var(--rx-pos);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
 [data-rx-block="1"],[data-rx-hide-owned] [data-rx-owned]{display:none!important}
-.rx-filters{display:inline-flex;align-items:stretch;gap:8px;margin-inline:9px}
+.rx-filters{display:inline-flex;align-items:stretch;gap:8px;margin-inline:9px 0}
 .catalog-search-options-filters:has(>.rx-filters){flex-wrap:wrap}.catalog-search-options-filters>.rx-filters{align-self:stretch}
 .rx-filter.rx-filter{display:inline-flex;align-items:center;gap:6px;min-height:32px;height:auto;margin:0;padding:0 12px;border:0;border-radius:var(--rx-r2);background:var(--color-action-standard-background,var(--rx-hover));color:var(--rx-text-strong);font:600 14px/20px var(--rx-font);white-space:nowrap;cursor:pointer;transition:opacity var(--rx-dur-1) var(--rx-ease),scale var(--rx-dur-1) var(--rx-ease)}
 .rx-filter:hover{opacity:.85}.rx-filter:active{scale:.97}.rx-filter:focus-visible{outline:2px solid var(--rx-focus);outline-offset:2px}
-.rx-filter[aria-pressed=true]{background:var(--rx-emph);color:var(--rx-surface-0)}
+.rx-filter[aria-pressed=true]{background:var(--rx-emph);color:var(--rx-accent-on,var(--rx-surface-0))}
 .rx-filter>span{color:inherit;opacity:.7;font-variant-numeric:tabular-nums}`;
 export const styles = (): void => pageCss(CSS);
 
@@ -37,20 +37,17 @@ export function rearrange(cards: readonly HTMLElement[], change: () => void): vo
 }
 
 const ROW = ".catalog-search-options-filters";
-let group: HTMLElement | null = null, users = 0;
 /** The result takes it out. A button in Roblox's own filter row, or right above the results when Roblox shows no such row. */
 export function filterButton(ctx: Ctx, el: HTMLElement, where: "first" | "last"): () => void {
   styles();
   el.classList.add("rx-inpage");
-  const box = group ??= h("div", { class: "rx-filters" });
-  if (!users++) void ctx.find(ROW, 3_000).then((row) => { // Roblox draws the row after the first cards
-    if (ctx.signal.aborted || box !== group || box.isConnected) return;
-    ctx.place(box, { at: () => document.querySelector(ROW) ?? document.querySelector("#results, .results-container, .catalog-results")?.parentElement ?? null, where: row ? "last" : "first" });
+  // a box each: one that is shared would go with the feature that placed it
+  const box = h("div", { class: "rx-filters", style: where === "last" ? "order:1" : null }, el);
+  let gone = false, away: (() => Promise<void>) | undefined;
+  void ctx.find(ROW, 3_000).then((row) => { // Roblox draws the row after the first cards
+    if (ctx.signal.aborted || gone) return;
+    away = ctx.place(box, { at: () => document.querySelector(ROW) ?? document.querySelector("#results, .results-container, .catalog-results")?.parentElement ?? null, where: row ? "last" : "first" });
   });
-  if (where === "first") box.prepend(el); else box.append(el);
   void enter(el, { from: "fade" });
-  let gone = false;
-  const out = () => { if (gone) return; gone = true; el.remove(); if (!--users) { box.remove(); group = null; } };
-  ctx.undo(out);
-  return out;
+  return () => { gone = true; el.remove(); void away?.(); };
 }

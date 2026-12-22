@@ -30,7 +30,7 @@ export function makeStage(ctx: Ctx, me: number, prefs: Promise<Prefs>, dark: boo
   async function boot(): Promise<Engine> {
     const [{ startEngine }, p] = await Promise.all([import("./engine"), prefs]);
     const e = await startEngine(box, { effects: p.effects, exact: p.exact, muted: p.muted, dark }, (s) => {
-      if (s.state === "loading") return tell("Loading…", 500);
+      if (s.state === "loading") return tell("Loading 3D…", 500);
       if (s.state === "error") return tell(s.text ?? "");
       tell(s.text ?? "");
       if (!seen) { seen = true; still.classList.remove("on"); box.classList.add("on"); performance.mark("rx-avatar-shown"); }

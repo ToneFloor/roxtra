@@ -14,6 +14,7 @@ const CSS = `
 .k-mn>button>.muted{font-size:12px}
 .k-mn>hr{height:1px;margin:6px 10px;border:0;background:var(--rx-line)}
 .k-se{display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 10px 0 12px;border:0;border-radius:var(--rx-r2);background:var(--rx-hover);color:var(--rx-text-strong);cursor:pointer;box-shadow:inset 0 0 0 1px var(--rx-line);transition:opacity var(--rx-dur-1) var(--rx-ease)}
+.k-se.k-s{height:32px;font-size:13px;background:var(--color-action-standard-background,var(--rx-press));box-shadow:none}
 .k-se:disabled{opacity:.45;cursor:default}
 .k-se>.muted{white-space:nowrap}.k-se>.k-tx{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;text-align:start}
 .k-se>.k-ic{color:var(--rx-text-muted);transition:rotate var(--rx-dur-2) var(--rx-ease)}
@@ -62,7 +63,7 @@ export const openMenu: OpenMenu = (anchor, o) => {
 export const select: Select = <V extends string>(o: SelectOptions<V>): Handle<SelectState<V>> => {
   use(CSS);
   const s: SelectState<V> = { value: o.value, choices: o.choices, disabled: o.disabled ?? false }, id = uid();
-  const text = h("span", { class: "k-tx" }), el = h("button", { type: "button", class: "k-se tint", "aria-haspopup": "listbox", "aria-expanded": "false" }, o.hideLabel ? null : h("span", { class: "muted" }, o.label), text, icon(iDown, 18));
+  const text = h("span", { class: "k-tx" }), el = h("button", { type: "button", class: `k-se tint k-${o.size ?? "m"}`, "aria-haspopup": "listbox", "aria-expanded": "false" }, o.hideLabel ? null : h("span", { class: "muted" }, o.label), text, icon(iDown, 18));
   const name = (): Choice<V> | undefined => s.choices.find((c) => c.value === s.value);
   const draw = (moved: boolean) => {
     const label = name()?.label ?? "";

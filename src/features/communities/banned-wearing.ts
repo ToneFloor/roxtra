@@ -28,7 +28,7 @@ export async function wearing(ctx: Ctx, at: HTMLElement, who: Account): Promise<
   try { look = await wornLook(ctx, who.id); } catch (e) {
     if (isAbort(e) || ctx.signal.aborted) return;
     const again = button({ label: "Try again", size: "s", onPress: () => { void swap(at, skeleton("box", { height: 360 })); void wearing(ctx, at, who); } });
-    void swap(at, [title(), emptyState({ title: "Could not load what they are wearing", text: sorry(e, "their avatar"), action: again.el })]);
+    void swap(at, [title(), emptyState({ title: "Couldn't load what they are wearing", text: sorry(e, "their avatar"), action: again.el })]);
     return;
   }
   const { assets } = look;

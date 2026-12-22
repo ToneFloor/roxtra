@@ -2,7 +2,7 @@
 import { h, type Feature, type Start } from "../../../core";
 import { button, enter, mount, real } from "../../../ui";
 
-export const feature: Feature = { on: "profile.viewOutfits", pages: ["profile"], when: "idle" };
+export const feature: Feature = { on: "profile.viewOutfits", pages: ["profile"], when: { near: "#user-profile-header-contextual-menu-button,.profile-currently-wearing" } };
 
 export const start: Start = async (ctx) => {
   const uid = ctx.page.id;

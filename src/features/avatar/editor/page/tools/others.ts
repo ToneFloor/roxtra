@@ -49,7 +49,7 @@ export const screen: Screen = (e, ctx) => {
         next = p.next && p.next !== next ? p.next : null;
         grid.append(...p.data.map((o) => cardEl(e, { name: o.name, pic: picture(ctx, "users/outfits", o.id), press: () => wearCard(e, { key: `Outfit ${o.id}`, kind: "Outfit", id: o.id, name: o.name, type: 3 }), menu: () => [{ label: "What is in it", onPress: () => showLook(e, o.name, async () => (await outfitDoc(ctx, o.id)).look) }] })));
         foot.replaceChildren(...(next ? [button({ label: "Load more", onPress: () => void more() }).el] : []));
-      } catch (x) { if (!ctx.signal.aborted) foot.replaceChildren(failed("The outfits could not be loaded.", x, () => void more())); }
+      } catch (x) { if (!ctx.signal.aborted) foot.replaceChildren(failed("Couldn't load the outfits.", x, () => void more())); }
     };
     void more();
   }

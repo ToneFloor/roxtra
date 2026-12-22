@@ -37,7 +37,7 @@ export function topBarButton(ctx: Pick<Ctx, "signal" | "on" | "place">, { id, la
   const host = h("div"), li = h("li", { class: OWN, "data-rx-key": `bar:${id}`, "data-rx-name": label }, host), root = mount(host, { signal: ctx.signal, closed: true, css: CSS });
   const press = async () => {
     b.set({ busy: true });
-    try { await open!(b.el); b.set({ label }); } catch { if (!ctx.signal.aborted) b.set({ label: "Could not load, try again" }); } finally { b.set({ busy: false }); }
+    try { await open!(b.el); b.set({ label }); } catch { if (!ctx.signal.aborted) b.set({ label: "Couldn't load, try again" }); } finally { b.set({ busy: false }); }
   };
   const b = iconButton({ label, icon, ...(href ? { href } : { onPress: () => void press() }) }), one = h("div", { class: "one" }, b.el);
   let mark: HTMLElement | null = null;

@@ -63,7 +63,7 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
   let scroller: HTMLElement | undefined, close: () => void, closed: Promise<void>;
   if (inline) {
     // below the title, or below its whole row when it stands in one with our buttons (titleButton.ts)
-    const row = ":has(>h1~[data-rx-title=row])", host = h("div", { id: "rx-inv" }), show = ctx.style(`#content :is(h1,${row})~:not(#rx-inv,[data-rx-title]){display:none!important}`);
+    const row = ":has(>h1>[data-rx-title=row])", host = h("div", { id: "rx-inv" }), show = ctx.style(`#content :is(h1,${row})~:not(#rx-inv,[data-rx-title]){display:none!important}`);
     const take = ctx.place(host, { at: () => document.querySelector(`#content ${row}`) ?? document.querySelector("#content h1"), where: "after" });
     const box = mount(host, { signal: life.signal, css: CSS }).box;
     box.append(h("section", { class: "inline", "aria-label": env.title }, root));
@@ -113,7 +113,7 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
         : state === "empty" ? emptyState({ title: "No items here", text: "Pick another category." }) : h("p", { role: "alert" }, error));
     }
     says.textContent = blocked ? "" : [note, state === "grid" && error, onlyLimiteds ? "This inventory is private, but Roblox still lists its Limiteds." : "", all.length ? `${whole(v.length)} of ${whole(all.length)} loaded items.` : "", gone ? `${gone} hidden by you.` : "", hides && !archiveOk && pages ? "Your hidden items could not be read, so hiding is off." : "",
-      noPrices ? "Some prices could not be loaded." : "", !all.length ? "" : capped && cursor ? `That is the limit of ${whole(MOST_PAGES * 100)}.` : cursor ? "Search, sort and filters only look at what is loaded." : looped ? "Roblox repeated a page, so some may be missing." : "That is everything Roblox gave."].filter(Boolean).join(" ");
+      noPrices ? "Couldn't load some prices." : "", !all.length ? "" : capped && cursor ? `That is the limit of ${whole(MOST_PAGES * 100)}.` : cursor ? "Search, sort and filters only look at what is loaded." : looped ? "Roblox repeated a page, so some may be missing." : "That is everything Roblox gave."].filter(Boolean).join(" ");
     if (!values) { // without the value totals, RAP is still added up
       const known = cat.id === 0 && !blocked ? all.filter((r) => r.rap !== null) : [];
       rapOnly.hidden = !known.length;

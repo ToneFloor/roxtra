@@ -2,6 +2,7 @@
 import { ON, VALUES } from "rx:settings";
 import { codeOf } from "./code";
 import { readKeys, watchKeys } from "./keys";
+import { wait } from "../loader";
 import type { SettingId, SettingValue } from "./registry";
 
 export const KEY = "roxtra.settings";
@@ -41,7 +42,8 @@ export function settingsReady(): Promise<void> {
       const next = now = asStored(c[KEY]);
       for (const w of [...watchers]) w((id) => valueIn(old, id) !== valueIn(next, id));
     });
-    return readStored().then((s) => { if (!newer) now = s; });
+    // a busy browser can refuse a read, and without the settings nothing of ours starts on this page
+    return readStored().catch(() => wait(900).then(readStored)).then((s) => { if (!newer) now = s; });
   })();
 }
 /** Throws before settingsReady(), and in the worker: guessing the default here could show something the user hides. */

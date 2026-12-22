@@ -150,7 +150,7 @@ function attach(ctx: Ctx, input: HTMLInputElement, session: string): () => void 
     if (input.value.trim().length >= 2) run(input.value);
   };
   ctx.on(input, "focus", begin, { signal });
-  ctx.on(input, "input", () => { typed?.(); mine(input.value); const v = input.value; typed = ctx.after(WAIT, () => run(v)); }, { signal });
+  ctx.on(input, "input", () => { typed?.(); at = -1; mine(input.value); const v = input.value; typed = ctx.after(WAIT, () => run(v)); }, { signal });
   ctx.on(input, "blur", () => void ctx.after(120, () => { if (!active()) { asked?.abort(); hide(); } }), { signal });
   ctx.on(window, "resize", place, { signal, passive: true });
   // before Roblox's own handler: it only gets the keys we leave alone

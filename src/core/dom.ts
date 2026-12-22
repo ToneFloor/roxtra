@@ -63,7 +63,7 @@ const lose = (l: Live, el: Element) => { const undo = l.seen.get(el); l.seen.del
 
 function look(): void {
   frame = 0;
-  const whole = all, roots: (Element | Document)[] = all ? [document] : added, gone = removed, grew = all || added.length > 0;
+  const whole = all, roots: (Element | Document)[] = all ? [document] : added, gone = removed, grew = roots.length, theirs = roots.some((el) => ![...placed].some((p) => p.el === el));
   added = []; all = removed = false;
   if (gone) {
     for (const l of lives) for (const el of [...l.seen.keys()]) if (!el.isConnected) lose(l, el);
@@ -87,8 +87,7 @@ function look(): void {
     const el = document.querySelector(sel);
     if (el) { waits.delete(sel); for (const done of set) guard(() => done(el)); }
   }
-  const once = [...flushed]; flushed.clear();
-  for (const run of once) guard(run);
+  if (theirs) { const once = [...flushed]; flushed.clear(); for (const run of once) guard(run); } // what Roblox took out, or we put in, is not a new page
   rest();
 }
 
@@ -141,7 +140,7 @@ export function place(el: HTMLElement, { at, where = "after" }: Place): () => vo
   return () => { placed.delete(p); early.delete(el); el.remove(); rest(); };
 }
 
-/** The next frame in which Roblox added something, or after `ms`. */
+/** The next frame in which Roblox, not we, added something, or after `ms`. */
 export function settled(ms: number, run: () => void): () => void {
   let done = false;
   const go = () => { if (done) return; done = true; clearTimeout(timer); flushed.delete(go); run(); };
@@ -151,17 +150,11 @@ export function settled(ms: number, run: () => void): () => void {
 }
 
 // ── near the screen: one IntersectionObserver ──
-const nears = new Map<Element, Set<() => void>>(), nowhere = new WeakMap<() => void, () => void>();
+const nears = new Map<Element, Set<() => void>>();
 let io: IntersectionObserver | undefined;
-/** `lost`: told once when the element has no place on the page (hidden, or replaced already). It is still waited for. */
-export function near(el: Element, run: () => void, lost?: () => void): () => void {
-  if (lost) nowhere.set(run, lost);
+export function near(el: Element, run: () => void): () => void {
   io ??= new IntersectionObserver((entries) => {
-    for (const { target, isIntersecting, boundingClientRect: r } of entries) {
-      const set = nears.get(target);
-      if (isIntersecting) { off(target); set?.forEach(guard); }
-      else if (!r.width && !r.height) for (const one of [...set ?? []]) { const tell = nowhere.get(one); if (nowhere.delete(one)) guard(tell!); }
-    }
+    for (const { target, isIntersecting } of entries) if (isIntersecting) { const set = nears.get(target); off(target); set?.forEach(guard); }
   }, { rootMargin: "300px" });
   const off = (x: Element) => { nears.delete(x); io!.unobserve(x); };
   const set = nears.get(el) ?? new Set();
