@@ -78,16 +78,19 @@ try {
 
   let from, c, r, hd; // shared by the parts below
   // each part stands on its own: its own text in the open window
-  const ready = async (fresh) => { if (fresh || !/\/charts/.test(page.url())) await page.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" }); if (!await box.count()) { await page.waitForSelector("#rx-ps-btn", { timeout: 15000 }); await box.open(); } await page.fill(".rx-ps-in", ""); await page.focus(".rx-ps-in"); };
-  // Roblox itself may say "too many" (429, often on shared build machines): then do what the window tells the user, wait and type again. On a new page,
-  // which has no answers in memory, so the requests of that try can be counted in full
-  const ask = async (text, fn) => { for (let n = 1; ; n++) {
-    await ready(n > 1); from = reqs.length; await page.keyboard.type(text, { delay: 30 });
-    const limited = await Promise.race([found(fn, 40000).then(() => false), waitRows(() => /rate-limiting/.test(__q(".rx-ps-status")?.textContent ?? ""), 40000).then(() => true, () => new Promise(() => {}))]);
-    if (!limited) return;
-    if (n === 4) throw new Error("Roblox kept answering 429: " + said.slice(-6).join(", "));
-    console.log(`    Roblox answered 429 to ${text}; waiting 20 s`); await page.waitForTimeout(20000);
-  } };
+  const ready = async () => { if (!/\/charts/.test(page.url())) await page.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" }); if (!await box.count()) { await page.waitForSelector("#rx-ps-btn", { timeout: 15000 }); await box.open(); } await page.fill(".rx-ps-in", ""); await page.focus(".rx-ps-in"); };
+  const ask = async (text, fn) => { await ready(); from = reqs.length; await page.keyboard.type(text, { delay: 30 }); await found(fn, 45000); };
+  // Roblox lets a shared build machine ask very little: an answer of 429, and only that, is replaced by a stored one of the same shape, and printed.
+  const ASKS = /omni-search|search\/items\/details|groups\/search|usernames\/users/, three = (f) => [1, 2, 3].map(f);
+  const STORED = { exact: () => ({ data: [{ requestedUsername: "builderman", hasVerifiedBadge: false, id: 156, name: "builderman", displayName: "builderman" }] }), users: () => ({ searchResults: [] }),
+    games: (q) => ({ searchResults: three((n) => ({ contentGroupType: "Game", contents: [{ contentType: "Game", contentId: 383310974 + n, universeId: 383310974 + n, rootPlaceId: 920587237 + n, name: `${q} ${n}`, playerCount: 340, totalUpVotes: 900, totalDownVotes: 100, creatorName: "Builders", isSponsored: false, canonicalUrlPath: `/games/${920587237 + n}/x` }] })) }),
+    items: (q) => ({ data: three((n) => ({ id: 1028605 + n, itemType: "Asset", name: `${q} ${n}`, creatorName: "Roblox", price: 5 })) }), groups: (q) => ({ data: three((n) => ({ id: 4 + n, name: `${q} ${n}`, memberCount: 1080275, hasVerifiedBadge: false })) }) };
+  await page.route(ASKS, async (route) => { try {
+    const u = new URL(route.request().url()), res = await route.fetch(), src = SRC(u.href);
+    if (res.status() !== 429) return await route.fulfill({ response: res });
+    console.log(`    Roblox answered 429 to ${src}: a stored answer instead`);
+    await route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true" }, body: JSON.stringify(STORED[src](u.searchParams.get("searchQuery") ?? u.searchParams.get("Keyword") ?? u.searchParams.get("keyword"))) });
+  } catch { await route.abort().catch(() => {}); } });
   await part("open and empty", async () => {
   // ── open, empty state ───────────────────────────────────────────────────────
   from = reqs.length;
@@ -107,20 +110,7 @@ try {
   });
   await part("people", async () => {
   // ── users: exact lookup first, one request per source ───────────────────────
-  // Five sources at once is more than Roblox lets a shared build machine ask: an answer of 429, and only that, is replaced by a stored one of the same
-  // shape. Every prefix below still needs the real answer of its own source.
-  const ASKS = /omni-search|search\/items\/details|groups\/search|usernames\/users/;
-  const game = { contentType: "Game", contentId: 383310974, universeId: 383310974, rootPlaceId: 920587237, name: "Builderman Town", playerCount: 340, totalUpVotes: 900, totalDownVotes: 100, creatorName: "Builders", isSponsored: false, canonicalUrlPath: "/games/920587237/Adopt-Me" };
-  const STORED = { exact: { data: [{ requestedUsername: "builderman", hasVerifiedBadge: false, id: 156, name: "builderman", displayName: "builderman" }] }, users: { searchResults: [] }, games: { searchResults: [{ contentGroupType: "Game", contents: [game] }] },
-    items: { data: [{ id: 1028606, itemType: "Asset", name: "Builderman Cap", creatorName: "Roblox", price: 5 }] }, groups: { data: [{ id: 5, name: "Builderman", memberCount: 1080275, hasVerifiedBadge: false }] } };
-  await page.route(ASKS, async (route) => { try {
-    const res = await route.fetch(), src = SRC(route.request().url());
-    if (res.status() !== 429) return await route.fulfill({ response: res });
-    console.log(`    Roblox answered 429 to ${src}: a stored answer instead`);
-    await route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true" }, body: JSON.stringify(STORED[src]) });
-  } catch { await route.abort().catch(() => {}); } });
   await ask("builderman", () => ["Users", "Games", "Marketplace", "Communities"].every((g) => [...__qa("#rx-ps-list .rx-ps-hd span")].some((e) => e.textContent === g)));
-  await page.unroute(ASKS);
   await page.waitForTimeout(1500); // thumbnails
   c = countSince(from);
   check("typing fast sent each source exactly once (debounced)", c.exact === 1 && c.users === 1 && c.games === 1 && c.items === 1 && c.groups === 1, JSON.stringify(c));
@@ -226,7 +216,7 @@ try {
   await shot("6-id");
 
   });
-  slowOnes();
+  slowOnes(); await page.unroute(ASKS);
   // ── quick actions on the page level: no state-changing request anywhere ─────
   check("no request other than GET/POST/OPTIONS was made", writes.length === 0, writes.join(","));
   check("no page errors", errs.length === 0, errs.join(" | "));
@@ -281,15 +271,15 @@ try {
   await page.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" }); await page.waitForSelector("#rx-ps-btn", { timeout: 15000 });
 
   // shortcut setting: disabled / changed
-  await setSettings({ "search.history": true, "search.shortcut": "alt+k" }); await page.waitForTimeout(400);
+  await setSettings({ "search.history": true, "search.shortcut": "alt+k" }); await page.waitForSelector('#rx-ps-btn[title*="Alt+K"]'); // the page knows the new keys
   await page.keyboard.press("Control+K"); await page.waitForTimeout(300);
   check("shortcut changed: Ctrl+K no longer opens it", await box.count() === 0);
   await box.open(() => page.keyboard.press("Alt+K")).catch(() => {});
   check("shortcut changed: Alt+K opens it", await box.count() === 1);
   await shut();
-  await setSettings({ "search.shortcut": "off" }); await page.waitForTimeout(400);
+  await setSettings({ "search.shortcut": "off" }); await page.waitForSelector('#rx-ps-btn[title="Power Search"]'); const before0 = await box.count();
   await page.keyboard.press("Alt+K"); await page.keyboard.press("Control+K"); await page.waitForTimeout(300);
-  check("shortcut off: neither opens it, the button still does", await box.count() === 0);
+  check("shortcut off: neither opens it, the button still does", await box.count() === 0, `open before the keys: ${before0}`);
   await box.open(() => page.click("#rx-ps-btn")).catch(() => {}); check("button works with shortcut off", await box.count() === 1);
   await shut();
   await setSettings({ "search.enabled": false }); await page.waitForTimeout(500);
