@@ -1,0 +1,40 @@
+// The Plus page's two sections, and sending Robux from a profile. See world.mjs for how to run it.
+// Breaks if: a script can send, Cancel sends, the amount or receiver differs from the question, a lost answer can be sent again, or an unread number shows as 0.
+import { answer, html, run, shot, until, usual } from "./world.mjs";
+
+const T = "https://apis.roblox.com/transfer/v1/robux-transfer", HISTORY = "https://apis.roblox.com/transaction-records/v1/users/10/transactions*";
+const row = (ago, amount, id) => ({ id: 1, created: new Date(Date.now() - ago).toISOString(), isPending: false, currency: { amount, type: "Robux" }, details: { transferRole: "Sender", transferRequestId: id } });
+const profile = (light) => html(`<div class="user-profile-header-info"><h1>Bob</h1><p>@bob</p></div><p>About</p>`, { light }), plus = (light) => html(`<div id="roblox-subscription-container"><h1>Roblox Plus</h1><p>Your subscription</p></div>`, { light, css: "#content{max-width:900px;margin:24px auto}" });
+const limits = { dailyLimit: 500, monthlyLimit: 2000, perTransferLimit: 300 }, bob = { data: [{ id: 42, name: "bob", displayName: "Bob" }] };
+const world = (o = {}) => { const w = { posts: [], history: [], ...o }; w.routes = { "https://users.roblox.com/v1/users": bob, [`${T}/user-transfer-limit`]: limits, [HISTORY]: async () => ({ json: { data: w.history, nextPageCursor: null } }),
+  [`${T}/initiate-transfer`]: async (q) => { w.posts.push(["begin", q.postDataJSON()]); return { json: { transferRequestId: "req-1" } }; }, [`${T}/process-transfer/*`]: async (q) => { w.posts.push([q.url().split("/").at(-1), q.postDataJSON()]); return w.end ?? { json: {} }; }, ...usual }; return w; };
+
+await run("Plus page", {}, async (b, check, step) => {
+  const routes = { "https://apis.roblox.com/roblox-subscriptions/v1/roblox-plus/benefits": { robuxSavedWithPlus: 1234, itemsBoughtWithPlusDiscount: 5, robuxSentToFriends: 50 }, ...world({ history: [row(3600e3, -100, "a"), row(40 * 3600e3, -250, "b")] }).routes };
+  for (const light of [false, true]) await step(light ? "light" : "dark", async () => {
+    const p = await b.page("/plus", plus(light), routes), saved = p.getByRole("region", { name: "Your savings with Plus" }), left = p.getByRole("region", { name: "Robux you can still send" });
+    await saved.getByText("R$ 1,234 saved").waitFor(); check("a number Roblox did not give is unknown, not 0", /Free private servers\s*Unknown/.test(await saved.innerText()), await saved.innerText());
+    await left.waitFor(); const words = await left.innerText(); check("what is left in 24 hours and 30 days", /R\$ 400 left of R\$ 500/.test(words) && /R\$ 1,650 left of R\$ 2,000/.test(words), words); await shot(p, `plus-${light ? "light" : "dark"}`); await p.close();
+  });
+  await step("unreadable history", async () => { const p = await b.page("/plus", plus(false), { ...routes, [HISTORY]: { data: [{ created: "x", currency: { amount: -5 } }], nextPageCursor: null } }); const left = p.getByRole("region", { name: "Robux you can still send" }); await left.getByText(/what is left is unknown/).waitFor(); check("no invented rest", !/left of/.test(await left.innerText())); await p.close(); });
+});
+await run("send Robux", { settings: { "plus.sendRobux": true, "money.mode": "buy", "bar.groupFunds": true } }, async (b, check, step) => {
+  const go = async (p, n) => { const win = p.getByRole("dialog", { name: "Send Robux" }); await p.getByRole("button", { name: "Send Robux" }).click(); await win.getByText(/You have R\$ 12,345/).waitFor(); await win.getByLabel("Robux to send").fill(n); await win.getByRole("button", { name: "Review" }).click(); return win; };
+  for (const light of [false, true]) await step(light ? "light" : "dark", async () => {
+    const w = world(), p = await b.page("/users/42/profile", profile(light), w.routes); await p.getByRole("button", { name: "Send Robux" }).waitFor(); await shot(p, `send-button-${light ? "light" : "dark"}`);
+    await p.getByRole("button", { name: "Send Robux" }).evaluate((e) => e.click()); await p.waitForTimeout(500); check("a script's click opens nothing", await p.getByRole("dialog", { name: "Send Robux" }).count() === 0);
+    const win = await go(p, "1.5"); await win.getByText(/whole number/).waitFor(); check("half a Robux is refused", true); await shot(p, `send-window-${light ? "light" : "dark"}`);
+    await win.getByLabel("Robux to send").fill("25"); await win.getByRole("button", { name: "Review" }).click(); const ask = p.getByRole("alertdialog"); await ask.getByText(/user 42/).waitFor(); await shot(p, `send-ask-${light ? "light" : "dark"}`);
+    await answer(ask, "Cancel"); await p.waitForTimeout(400); check("Cancel sends nothing", w.posts.length === 0, w.posts);
+    await win.getByRole("button", { name: "Review" }).click(); await answer(ask, "Send R$ 25"); await p.getByText("Sent R$ 25 to @bob.").waitFor();
+    check("one transfer, to the page's user, for the amount asked", JSON.stringify(w.posts) === JSON.stringify([["begin", { transferOrigin: 1, recipientId: 42 }], ["req-1", { robuxAmount: 25 }]]), w.posts); await p.close();
+  });
+  await step("no answer", async () => {
+    const w = world({ end: { status: 504 } }), p = await b.page("/users/42/profile", profile(false), w.routes), win = await go(p, "30"); await answer(p.getByRole("alertdialog"), "Send R$ 30");
+    await win.getByText(/it may have been sent/).waitFor(); await shot(p, "send-unknown"); check("sent once", w.posts.length === 2, w.posts); await p.close();
+    const v = world(), q = await b.page("/users/42/profile", profile(false), v.routes); await q.getByRole("button", { name: "Send Robux" }).click(); const again = q.getByRole("dialog", { name: "Send Robux" }); await again.getByText(/it may have been sent/).waitFor();
+    check("after a reload it is still blocked", await again.getByRole("button", { name: "Review" }).count() === 0 && await again.getByLabel("Robux to send").isDisabled()); v.history = [row(0, -30, "req-1")]; await again.getByRole("button", { name: "Look again" }).click();
+    await q.getByText(/counts as sent/).waitFor(); check("Roblox's history settles it, nothing more is sent", v.posts.length === 0, v.posts); await q.close();
+  });
+  await step("my own profile", async () => { const p = await b.page("/users/10/profile", profile(false), world().routes); await p.waitForTimeout(1200); check("no button on my own profile", await p.getByRole("button", { name: "Send Robux" }).count() === 0); await p.close(); });
+});

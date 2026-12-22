@@ -33,7 +33,7 @@
   {"id":"trades.confirm","default":true,"type":"toggle","group":"Trading","safety":"keep-on","needs":"login"},
   {"id":"trades.proof","default":true,"type":"toggle","group":"Trading","needs":"login"},
   {"id":"trades.preview","default":true,"type":"toggle","group":"Trading","parent":"trades.insights","needs":"login"},
-  {"id":"trades.quick","default":true,"type":"toggle","group":"Trading","parent":"trades.insights","needs":"login"},
+  {"id":"trades.quick","default":true,"type":"toggle","group":"Trading","parent":"trades.preview","needs":"login"},
   {"id":"money.style","default":"default","type":"select","group":"Spending","choices":["default","plain","italic"],"parent":"money.mode","parentValue":["buy","premium","devex"]},
   {"id":"home.continueRefresh","default":true,"type":"toggle","group":"Home","parent":"home.continueAccurate","needs":"login"},
   {"id":"home.friendsArrows","default":false,"type":"toggle","group":"Home"},
