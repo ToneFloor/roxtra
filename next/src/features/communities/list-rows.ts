@@ -8,8 +8,8 @@ import { quickLinks, type Mine } from "./list";
 
 /** The lines under the name. What a row shows on hover fades in over them, so no row ever changes its height and the name stays readable. */
 const LINES = ".group-list-item-info>:not(:first-child,.rx-gl-links,.rx-gl-tools)";
-/** Pointed at with a mouse, or reached with the keyboard. A focus left by a click does not count. */
-const KEYS = ":focus-visible,:has(:focus-visible)", OPEN = `.groups-list-item:is(:hover,${KEYS})`;
+/** Pointed at with a mouse, or reached with the keyboard. A focus left by a click does not count: a click never focuses our own controls (see inner). No :has(): slow on long lists. */
+const KEYS = ":focus-visible,:focus-within:not(:focus)", OPEN = `.groups-list-item:is(:hover,${KEYS})`;
 export const ROW_CSS = `[data-rx-flex]{display:flex!important;flex-direction:column}
 .groups-list-item[data-rx-gl]{position:relative}
 .groups-list-item[data-rx-gl] .group-list-item-info{position:relative}
@@ -44,8 +44,9 @@ export type Presses = { pin(id: number): void; folder(id: number, from: HTMLElem
 function inner(ctx: Ctx, el: HTMLElement, run: () => void): HTMLElement {
   const stop = (e: Event) => { e.preventDefault(); e.stopPropagation(); };
   ctx.on(el, "click", (e) => { stop(e); if (real(e)) run(); });
-  // the focus stays where it is, and Roblox's link is not dragged
-  ctx.on(el, "mousedown", (e) => e.preventDefault());
+  // a press gives no focus. On a button it drags nothing either. The quick links lie in the middle of the card, which must still be dragged there:
+  // Chrome starts no drag of the card from something inside it that takes the focus, so for the press they can't
+  ctx.on(el, "mousedown", (e) => { if (el.localName === "button") e.preventDefault(); else { el.removeAttribute("tabindex"); ctx.after(0, () => { el.tabIndex = 0; }); } });
   ctx.on(el, "keydown", (e) => { if (e.key === "Enter" || (e.key === " " && el.localName === "button")) { stop(e); if (!e.repeat && real(e)) run(); } });
   return el;
 }

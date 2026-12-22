@@ -282,7 +282,7 @@ try {
     await press(tools.getByRole("button", { name: "Owned first", exact: true }));
     await ordered("[104,101,105,102,106,103]");
     check("owned first, then by members", JSON.stringify(await rowsInOrder()) === "[104,101,105,102,106,103]", JSON.stringify(await rowsInOrder()));
-    await page.hover(href(106)); await page.click(`${href(106)} .rx-gl-pin`);
+    await page.hover(href(106)); await page.waitForTimeout(250); await page.click(`${href(106)} .rx-gl-pin`);
     await settle("106 is on top", async () => (await rowsInOrder())[0] === 106);
     check("a pinned community goes to the very top and is marked", (await rowsInOrder())[0] === 106 && await page.$eval(href(106), e => e.hasAttribute("data-rx-pin") && e.querySelector(".rx-gl-pin").getAttribute("aria-pressed") === "true"));
     const links = await page.$$eval(`${href(101)} .rx-gl-links span`, els => els.map(e => e.textContent + "=" + e.dataset.href));

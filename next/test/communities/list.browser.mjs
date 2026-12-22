@@ -75,6 +75,9 @@ await run("list", { "groups.bulkLeave": true }, async (b, check, step) => {
       const key = await look(own); check(`${kind}: the keyboard shows the same`, key.links === 1 && key.pin === 1 && key.lines.every((n) => n === 0) && await page.evaluate((s) => !!document.activeElement.closest(s) && document.activeElement !== document.querySelector(s), own), JSON.stringify(key)); same4(`${kind}: and moves nothing`, still, key);
       await away();
     }
+    const was = JSON.stringify(await org());
+    await page.locator(own).dragTo(page.locator(other)); await page.waitForTimeout(500); // the links lie in the middle of the card
+    check("the card can be dragged by its links, which keep their place in the Tab order, and does not stay open", await page.$eval(`${own} .rx-gl-links span`, (e) => e.tabIndex) === 0 && JSON.stringify(await org()) !== was && (await away(), await look(own)).links === 0, JSON.stringify(await org()));
     const cdp = await b.ctx.newCDPSession(page); // a phone: nothing can hover
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 900, height: 700, deviceScaleFactor: 1, mobile: true }); await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
     await page.waitForTimeout(300); check("a touch screen", await page.evaluate(() => matchMedia("(hover:none)").matches));
