@@ -143,11 +143,17 @@ export function settled(ms: number, run: () => void): () => void {
 }
 
 // ── near the screen: one IntersectionObserver ──
-const nears = new Map<Element, Set<() => void>>();
+const nears = new Map<Element, Set<() => void>>(), nowhere = new WeakMap<() => void, () => void>();
 let io: IntersectionObserver | undefined;
-export function near(el: Element, run: () => void): () => void {
+/** `lost`: told once when the element has no place on the page (hidden, or replaced already). It is still waited for. */
+export function near(el: Element, run: () => void, lost?: () => void): () => void {
+  if (lost) nowhere.set(run, lost);
   io ??= new IntersectionObserver((entries) => {
-    for (const e of entries) if (e.isIntersecting) { const set = nears.get(e.target); off(e.target); set?.forEach(guard); }
+    for (const { target, isIntersecting, boundingClientRect: r } of entries) {
+      const set = nears.get(target);
+      if (isIntersecting) { off(target); set?.forEach(guard); }
+      else if (!r.width && !r.height) for (const one of [...set ?? []]) { const tell = nowhere.get(one); if (nowhere.delete(one)) guard(tell!); }
+    }
   }, { rootMargin: "300px" });
   const off = (x: Element) => { nears.delete(x); io!.unobserve(x); };
   const set = nears.get(el) ?? new Set();

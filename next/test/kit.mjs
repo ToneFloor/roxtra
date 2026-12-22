@@ -161,6 +161,8 @@ export function fakePage(address = "https://www.roblox.com/home") {
     go(path) { location.href = new URL(path, location.href).href; navigation.dispatchEvent(new Event("currententrychange")); },
     show(on) { document.hidden = !on; document.dispatchEvent(new Event("visibilitychange")); },
     scrollTo(e) { for (const io of ios) if (io.els.has(e)) io.cb([{ target: e, isIntersecting: true }], io); },
+    /** The browser's first look at something that is not on the screen: hidden (no size), or further down. */
+    notSeen(e, size = 0) { for (const io of ios) if (io.els.has(e)) io.cb([{ target: e, isIntersecting: false, boundingClientRect: { width: size, height: size } }], io); },
     /** Let observers, frames and idle work run. */
     calm: (ms = 25) => later(ms),
   };

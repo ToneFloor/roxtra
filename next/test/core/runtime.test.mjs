@@ -95,6 +95,17 @@ test("moments: near, hover and appears load nothing before; a hidden tab loads n
   page.show(true); await page.calm(); assert.deepEqual(loads, ["n", "h", "p"]);
 });
 
+test("near: a first card that is hidden or gone does not keep the feature away; one further down is simply waited for", async () => {
+  await boot({ n: ["games.badges", ["game"], { near: ".card" }, (ctx) => assert.equal(ctx.hit.id, "later")] });
+  const [hidden, below, later] = ["hidden", "below", "later"].map((id) => page.el("div", { id, class: "card" }));
+  page.body.append(hidden, below); await page.calm();
+  page.scrollTo(below); await page.calm(); assert.deepEqual(loads, [], "only the first card is watched");
+  page.notSeen(hidden, 90); page.scrollTo(below); await page.calm(); assert.deepEqual(loads, [], "it has a place on the page: nothing changes");
+  page.notSeen(hidden); page.body.append(later); await page.calm();
+  page.scrollTo(later); await page.calm(); assert.deepEqual(loads, ["n"], "also a card that came after");
+  page.scrollTo(below); page.scrollTo(hidden); await page.calm(); assert.deepEqual(loads, ["n"], "once");
+});
+
 test("reserved space is there before the feature, is filled by it, survives a redraw, and goes when there is nothing to show", async () => {
   const slot = { at: "#head", where: "after", height: 48 };
   let go; const gate = new Promise((r) => { go = r; });

@@ -88,7 +88,9 @@ export function createRuntime(host: Host) {
     const sel = "near" in when ? when.near : when.appears;
     undo.push(shown(() => void find(sel, 2 ** 31 - 1, stop.signal).then((hit) => {
       if (!hit || stop.signal.aborted) return;
-      if ("near" in when) undo.push(near(hit, () => go(hit))); else go(hit);
+      if (!("near" in when)) return go(hit);
+      const wait = (el: Element, lost?: () => void) => near(el, () => go(el), lost);
+      undo.push(wait(hit, () => undo.push(each(sel, (el) => wait(el))))); // the first card can be one the user hid: then any of them will do
     })));
   }
 
