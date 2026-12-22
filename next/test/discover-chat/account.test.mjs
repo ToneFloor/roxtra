@@ -13,15 +13,12 @@ t("what write() says becomes: done, refused (nothing happened) or unknown (it ma
   assert.equal(mayHaveWorked(await fail({ state: "unknown", status: 0 })), true);
   for (const why of ["account", "rate", "challenge", "answer", "unchecked", "cancelled"]) { const e = await fail({ state: "refused", why, status: 0, retryAfter: null }); assert.equal(mayHaveWorked(e), false); assert.ok(e.message.length > 5); }
 });
-t("another account signed in half way: chat and messages stop, and only what Roblox took counts", async () => {
-  const { done, mayHaveWorked } = await loadFaked("net.ts"), { markAll, markedText } = await loadFaked("chat/model.ts"), M = await loadFaked("messages/model.ts");
+t("another account signed in half way: the chat stops, and only what Roblox took counts", async () => {
+  const { done, mayHaveWorked } = await loadFaked("net.ts"), { markAll, markedText } = await loadFaked("chat/model.ts");
   let n = 0;
   const send = () => done(Promise.resolve(++n > 1 ? { state: "refused", why: "account", status: 0, retryAfter: null } : { state: "done", value: {} })), ids = Array.from({ length: 60 }, (_, i) => i + 1);
   const chat = await markAll(ids.map(String), { send, stop: () => false, pause: async () => {}, mayHaveWorked });
   assert.deepEqual([chat.done, chat.end, n, markedText(chat, true)], [20, "refused", 2, "20 of 60 marked"]);
-  n = 0;
-  const mail = await M.runAction("archive", ids, send, mayHaveWorked);
-  assert.deepEqual([mail.done.length, mail.failed, mail.end, n], [20, 40, "partly", 2]);
 });
 
 t("watch lists: two tabs at once keep both changes, a full list refuses, the target is checked", async () => {

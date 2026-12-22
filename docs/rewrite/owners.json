@@ -205,7 +205,6 @@
   "src/shared/notify.ts",
   "test/e2e-discover-sdui.mjs",
   "test/e2e-discover.mjs",
-  "test/e2e-messages.mjs",
   "test/e2e-navsuggest.mjs",
   "test/e2e-notify.mjs",
   "test/unit/bookmarkmove.test.mjs",

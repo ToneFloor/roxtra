@@ -40,7 +40,6 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Friends since and mutual friends; friends who played a game
 - ✅ Friend activity notifications and quiet hours (both off by default)
 - ✅ New message notifications (off by default): a pop-up when a new message reaches your inbox; one unread-count check every 5 minutes, the inbox only when the count rises; never marks anything read (tested with a mocked Roblox; needs a signed-in check)
-- ✅ Clean messages view on /my/messages (on by default, read-only): Inbox / Sent / News / Archive with unread dots, dates and a reading pane, in place of Roblox's inbox. "Roblox's view" switches to Roblox's own and is remembered; Roblox's also shows when ours can't load; reading never marks read. Mark read / unread, Archive, Move to inbox only with "Mark read, unread and archive" (off by default) and a confirm
 - ✅ Organise friends: pins, Best friends, your own categories, titles and filters
 
 ## Profiles
