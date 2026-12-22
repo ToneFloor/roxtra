@@ -3,8 +3,7 @@
 import { h, type Ctx } from "../../../core";
 import { thumb } from "../../../core/lookups";
 import { ApiError, read } from "../../../core/net";
-import { enter, mask, pageCss } from "../../../ui";
-import { tip } from "../../home-friends/public";
+import { enter, mask, pageCss, tip } from "../../../ui";
 import { people } from "../people.shared";
 import type { Person } from "../parse.shared";
 import { noRealName } from "../person";

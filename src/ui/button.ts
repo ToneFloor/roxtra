@@ -1,3 +1,4 @@
+import { report } from "../core";
 import type { Button, ButtonOptions, ButtonState, Handle, IconButton, Tooltip } from "./api";
 import { attr, h } from "./dom";
 import { real } from "./guard";
@@ -65,7 +66,9 @@ function make(o: ButtonOptions, square: boolean): Handle<ButtonState> {
   draw(null);
   el.addEventListener("click", (e) => {
     if (s.disabled || s.busy || !real(e)) { e.preventDefault(); return; }
-    o.onPress?.(e);
+    const work: unknown = o.onPress?.(e);
+    // a file or an answer that did not come: a press never does just nothing
+    if (work instanceof Promise) work.catch((x: unknown) => { if ((x as Error)?.name !== "AbortError") { report("button", x); void import("./toast.shared").then((m) => m.toast({ text: "That didn't work. Try again.", kind: "bad" }), () => {}); } });
   });
   return { el, set(p) { const was = { ...s }; Object.assign(s, p); draw(was); } };
 }

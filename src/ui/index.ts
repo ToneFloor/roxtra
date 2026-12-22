@@ -3,7 +3,7 @@
 export type * from "./api";
 export { mount, pageCss, use, windows } from "./style";
 export { add, attr, focused, h, uid } from "./dom";
-export { mask, real, seen } from "./guard";
+export { mask, real, seen, tip } from "./guard";
 export { EASE, moving, MS, pose, run, running, setReduced, still as isStill, type Job, type Pose } from "./motion/engine";
 export { AWAY, enter, exit, glide, onScreen } from "./motion/enter";
 export { icon } from "./icon";

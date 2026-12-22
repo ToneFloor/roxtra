@@ -3,12 +3,15 @@
 import { answer, login, onForget, type WorkerModule } from "../../core/worker";
 import { acct, acctOpen, acctWindow, presence } from "./messages";
 import { type AccountsForMcp, provideAccounts } from "./public";
-import { alone, endSwap, isSwapping, K_MARKER, loginMark, state, swapTurn, together } from "./worker/login";
+import { alone, isSwapping, K_MARKER, loginMark, state, swapTurn, together } from "./worker/login";
 
 const ops = async () => { const m = await import("./worker/ops"); m.useState(state()); return m; };
 const mcp = async () => (await ops()).mcp;
+let looked: Promise<unknown> = Promise.resolve();
+/** Which login this is. A page's question wakes the worker, so the first look (repair) may still be running: wait for it, or the answer is "unknown". */
+const mark = async (): Promise<string | null> => { await looked; return loginMark(); };
 const forMcp: AccountsForMcp = {
-  alone, together, loginMark,
+  alone, together, loginMark: mark,
   savedUserIds: async () => (await mcp()).savedUserIds(), resolve: async (o) => (await mcp()).resolve(o), list: async (o) => (await mcp()).list(o), unlock: async (p) => (await mcp()).unlock(p),
   switchTo: async (o) => (await mcp()).switchTo(o), saveCurrent: async () => (await mcp()).saveCurrent(), saveCurrentQueued: async () => (await mcp()).saveCurrentQueued(),
   exportAll: async (o) => (await mcp()).exportAll(o), recovery: async (a) => (await mcp()).recovery(a),
@@ -16,18 +19,19 @@ const forMcp: AccountsForMcp = {
 const status = () => import("./worker/presence"), show = async () => (await status()).block(false);
 /** Nearly always there is nothing to repair: one read. Else, or when it can't be read, nobody hears who is signed in until it is sorted out. */
 async function repair(): Promise<void> {
-  const cut = await alone(async () => {
+  const first = alone(async () => {
     if (!isSwapping()) return false;
     if ((await chrome.storage.local.get(K_MARKER))[K_MARKER] !== undefined) return true;
-    endSwap();
+    state().swapping = false; // nothing was swapped, so what somebody read meanwhile still holds: no new turn
     return false;
   });
-  if (cut) await (await ops()).start();
+  looked = first.catch(() => {});
+  if (await first) await (await ops()).start();
 }
 
 export const worker: WorkerModule = {
   top() {
-    login.mark = loginMark; login.revision = swapTurn;
+    login.mark = mark; login.revision = swapTurn;
     provideAccounts(forMcp);
     onForget(() => { void show().catch(() => {}); }); // somebody else signed in: appear offline was not their wish
     void repair().catch((e) => console.warn("ROXTRA accounts:", e instanceof Error ? e.name : "start"));

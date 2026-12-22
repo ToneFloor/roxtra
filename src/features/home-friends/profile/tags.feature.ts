@@ -2,7 +2,7 @@
 // Public Roblox data, one lookup per person per day. The rest is saved on this device only.
 import { h, type Feature, type Start } from "../../../core";
 import { read, whoIs } from "../../../core/net";
-import { button, enter, mask, mount } from "../../../ui";
+import { button, enter, mask, mount, tip } from "../../../ui";
 import { badge } from "../../../ui/flow.shared";
 import { iMore, iPlus } from "../../../ui/icons";
 import { EMPTY_CATS, HEART, isBest, titleOf } from "../data/cats";
@@ -10,7 +10,6 @@ import { factsOf, loadCache, lookUp } from "../data/facts.shared";
 import { onSaved, readCats } from "../data/saved.shared";
 import { computeTags, parseHeaderRelation, type Cache } from "../data/tagrules.shared";
 import { target } from "./header";
-import { tip } from "../data/tip";
 
 export const feature: Feature = { on: "tags.profile", pages: ["profile"], when: { near: "#rx-tags" } }; // tagsline.feature.ts keeps the line
 

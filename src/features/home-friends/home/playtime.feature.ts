@@ -2,7 +2,7 @@
 import { h, type Feature, type Start } from "../../../core";
 import { whoIs } from "../../../core/net";
 import { send } from "../../../core/messages";
-import { button, mask, mount } from "../../../ui";
+import { button, mask, mount, tip } from "../../../ui";
 import { rollingNumber } from "../../../ui/flow.shared";
 import { toast } from "../../../ui/toast.shared";
 import { openPage } from "../../foundation/public";
@@ -12,7 +12,6 @@ import { homeBox } from "./box";
 import { FRIENDS } from "./dom";
 import { playtimeSummary, type PlaytimeSummary } from "./playtime-model";
 import { myDays, onMyDays } from "./playtime-store";
-import { tip } from "../data/tip";
 
 export const feature: Feature = { on: "home.playtime", pages: ["home"], when: { near: FRIENDS } };
 

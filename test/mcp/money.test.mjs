@@ -201,9 +201,8 @@ test("a raw request that shares a tool's payment is blocked by it; free writes a
   assert.equal((await R.handleRobloxRpc("roblox.fetch", { url: "https://groups.roblox.com/v1/groups/9/payouts", method: "POST", body: {} }, r.f)).code, "unknown_outcome");
   assert.equal((await R.handleRobloxRpc("roblox.fetch", { url: "https://groups.roblox.com/v1/groups/9/status", method: "PATCH", body: {} }, r.f)).data.status, 200);
   assert.deepEqual(r.writes(), ["PATCH /v1/groups/9/status"]); assert.equal(jobs().length, 1);
-  await R.handleRobloxRpc("roblox.fetch", { url: "https://groups.roblox.com/v1/groups/9/rolesets/create", method: "POST", body: { name: "Editor", rank: 20 } }, r.f);
-  const again = await R.handleRobloxRpc("group.createRole", role, roblox({ [LIST]: json({ roles: [] }) }).f);
-  assert.equal(again.code, "unknown_outcome", "the tool sees the raw try");
+  assert.equal((await R.handleRobloxRpc("roblox.fetch", { url: "https://groups.roblox.com/v1/groups/9/rolesets/create", method: "POST", body: { Name: "Editor", Rank: 20 } }, r.f)).code, "use_tool", "a paid role goes through its own tool");
+  assert.deepEqual(r.writes(), ["PATCH /v1/groups/9/status"]);
 });
 // Break: compare the target only. roxtra_buy and the page know "Asset:1", a raw request only Roblox's sale id.
 test("a raw purchase of an item with an open payment from the page or roxtra_buy is refused", async () => {

@@ -1,13 +1,12 @@
 // The Organize box: pin, Best friend, title and categories of one person. Used on the Friends page, on profiles and for requests. Loaded at the first press.
 import { h, type Ctx } from "../../../core";
-import { attr, button, enter, iconButton, mask, real, uid } from "../../../ui";
+import { attr, button, enter, iconButton, mask, real, tip, uid } from "../../../ui";
 import { openPopover } from "../../../ui/float.shared";
 import { collapse, reorder, swap } from "../../../ui/flow.shared";
 import { checkbox, textField } from "../../../ui/forms.shared";
 import { iTrash } from "../../../ui/icons";
 import { CAT_PALETTE, cleanTitle, EMPTY_CATS, isBest, MAX_CATS, TITLE_MAX, titleOf, type Category, type CategoryState } from "../data/cats";
 import { changeCategory, newCategory, onSaved, readCats, readPins, removeCategory, saveTitle, setBest, setInCategory, setPin, whyNot } from "../data/store.shared";
-import { tip } from "../data/tip";
 
 const COLOURS = ["Gray", "Blue", "Teal", "Green", "Olive", "Orange", "Rust", "Rose", "Purple", "Indigo"]; // CAT_PALETTE, same order
 const BACK = "M15 6l-6 6 6 6";

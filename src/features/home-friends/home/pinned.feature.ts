@@ -1,7 +1,7 @@
 // Pinned friends in a row of their own above the others. Small tiles of ours, each one link to the profile. Roblox's tiles of these friends step aside.
 import { h, type Feature, type Start } from "../../../core";
 import { whoIs } from "../../../core/net";
-import { enter, iconButton, mask, mount, pageCss } from "../../../ui";
+import { enter, iconButton, mask, mount, pageCss, tip } from "../../../ui";
 import { avatar, reorder } from "../../../ui/flow.shared";
 import { iPin } from "../../../ui/icons";
 import { toast } from "../../../ui/toast.shared";
@@ -9,7 +9,6 @@ import { fullName, headshot, people, presences, type Person } from "../data/api.
 import { statusLine } from "../data/presence";
 import { onSaved, readPins, setPin, whyNot } from "../data/store.shared";
 import { LINK, linkId, ROW, TILE, wrapOf } from "./dom";
-import { tip } from "../data/tip";
 
 export const feature: Feature = { on: { all: ["home.pins", "home.pinnedRow"] }, pages: ["home"], when: { near: `${ROW} ${TILE}` } };
 

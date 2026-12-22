@@ -1,4 +1,5 @@
 // Which features run on this page, and their whole life: start at the right moment, stop when the setting goes off or the page changes.
+import { again, AGAIN, passes } from "./again";
 import { loading, each, find, h, layout, near, place, report, settled } from "./dom";
 import { wait } from "./loader";
 import type { Page, PageName } from "./pages";
@@ -93,12 +94,11 @@ export function createRuntime(host: Host) {
 
   function begin(row: Row, r: Run, turn: number): void {
     const [name, , , when, needs, slot] = row, alive = () => r.turn === turn;
-    /** No answer or no file is mostly over a moment later: start from the top again, twice at most. A clear no (4xx) stays a no. */
+    /** Start from the top again, twice at most. */
     const failed = (e: unknown) => {
-      const { name: kind, status = 0 } = e as { name?: string; status?: number }, ms = [15_000, 60_000][r.lost], was = r.ctx;
-      const again = alive() && ms && kind !== "AbortError" && !(status > 399 && status < 500 && status !== 429);
-      if (!again || kind !== "ApiError") report(name, e); // Roblox not answering is news only once we stop asking
-      if (!again) return;
+      const ms = AGAIN[r.lost], was = r.ctx, once = alive() && ms && passes(e);
+      if (!once || (e as Error).name !== "ApiError") report(name, e); // Roblox not answering is news only once we stop asking
+      if (!once) return;
       r.lost++;
       void wait(ms).then(() => shown(() => { if (!alive() || r.ctx !== was) return; const { key } = r; end(r, false); r.key = key; begin(row, r, ++r.turn); })); // another hover may have started it meanwhile
     };
@@ -215,6 +215,7 @@ function makeCtx(name: string, page: Page, hit: Element | null, slot: HTMLElemen
     },
     on(target: EventTarget, type: string, run: (e: never) => void, o?: AddEventListenerOptions) { if (alive()) target.addEventListener(type, safe(run) as (e: Event) => void, { ...o, signal: o?.signal ? AbortSignal.any([signal, o.signal]) : signal }); },
     after(ms, run) { const id = setTimeout(safe(run), ms), off = () => clearTimeout(id); undo(off); return off; },
+    again: (go) => again(stop, name, go),
     every(ms, run) {
       let id = 0, late = false, over = false;
       const next = () => { if (!over) id = window.setTimeout(tick, ms); };

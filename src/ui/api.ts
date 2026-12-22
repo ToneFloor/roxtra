@@ -144,5 +144,7 @@ export type Avatar = (o: { name: string; src?: string | null; size?: number }) =
 /** Blurs `el` while streamer mode hides that part, also inside closed roots. Whoever answers for privacy sets --rx-mask-<part> on <html>.
  *  In a `confirm` the kit asks the setting itself: a page can set that name too. */
 export type Mask = <E extends HTMLElement>(el: E, part: string) => E;
+/** The browser's own tooltip with something private in it: empty while streamer mode hides that part. */
+export type Tip = <E extends HTMLElement>(el: E, part: string, text: string) => E;
 /** Your rules for things that live in Roblox's own DOM, once per page, with the tokens ready to use. Prefix every selector with rx-. */
 export type PageCss = (css: string) => void;

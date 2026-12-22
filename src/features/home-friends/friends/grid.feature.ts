@@ -1,7 +1,7 @@
 // Your own friends list on /users/friends: pins, Best friends, titles and categories on Roblox's cards, and a Filter and a Sort button.
 // Roblox's list is never rebuilt: order and hiding are CSS. Nothing is asked before Online, In game, Recently online or Trusted is used.
 import { h, type Feature, type Start } from "../../../core";
-import { button, enter, icon, iconButton, mask, mount, pageCss, real } from "../../../ui";
+import { button, enter, icon, iconButton, mask, mount, pageCss, real, tip } from "../../../ui";
 import type { Reorder } from "../../../ui";
 import { openMenu, select } from "../../../ui/float.shared";
 import { iClose, iFilter, iMore, iPin } from "../../../ui/icons";
@@ -13,7 +13,6 @@ import { readFor, watchFor, type Items } from "../../../core/store";
 import { avatarBox, CARD, cardId, cardName, GRID, isBanned, onFriends, owner, putLast, putUnderName } from "./cards";
 import { setGrid, type Grid } from "./tab.shared";
 import { countAll, isOnline, needsPresence, plan, readView, seenText, SORTS, validKey, type Card, type Data, type FilterKey, type SortKey, type View } from "./plan";
-import { tip } from "../data/tip";
 
 export const feature: Feature = { on: "friends.categorize", pages: ["friends"], when: { near: CARD } };
 

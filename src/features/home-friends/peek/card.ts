@@ -4,7 +4,7 @@ import { h, type Ctx } from "../../../core";
 import { date, short } from "../../../core/format";
 import { person, thumb } from "../../../core/lookups";
 import { whoIs, type Life } from "../../../core/net";
-import { button, enter, exit, mask, mount } from "../../../ui";
+import { button, enter, exit, mask, mount, tip } from "../../../ui";
 import { badge, skeleton, swap } from "../../../ui/flow.shared";
 import { colorList, isShowcaseAsset, outfitsPanel, wornLook } from "../../avatar/public";
 import { groupIcon, loadGroup } from "../../communities/public";
@@ -14,7 +14,6 @@ import { EMPTY_CATS } from "../data/cats";
 import { factsOf, loadCache, lookUp } from "../data/facts.shared";
 import { statusLine } from "../data/presence";
 import { readCats } from "../data/saved.shared";
-import { tip } from "../data/tip";
 import { computeTags } from "../data/tagrules.shared";
 import { placeFor, type Box, type Who } from "./rules";
 

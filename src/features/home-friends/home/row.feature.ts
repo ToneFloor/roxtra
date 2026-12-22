@@ -4,7 +4,7 @@
 // Subplaces and the order by status are derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant.
 import { h, type Feature, type Start } from "../../../core";
 import { whoIs } from "../../../core/net";
-import { enter, icon, mask, pageCss, real } from "../../../ui";
+import { enter, icon, mask, pageCss, real, tip } from "../../../ui";
 import { reorder, tileButton } from "../../../ui/flow.shared";
 import { iPin } from "../../../ui/icons";
 import { toast } from "../../../ui/toast.shared";
@@ -13,7 +13,6 @@ import { EMPTY_CATS, HEART, isBest, titleOf } from "../data/cats";
 import { pinOrder } from "../data/pins";
 import { presenceHref, statusLine, subplaceId, type Presence } from "../data/presence";
 import { onSaved, readCats, readPins, setPin, whyNot } from "../data/store.shared";
-import { tip } from "../data/tip";
 import { LABELS, LINK, linkId, metaHeight, ROW, TILE, wrapOf } from "./dom";
 import { friendRank } from "./row-model";
 import { useMotion } from "./row-motion.shared";

@@ -1,7 +1,7 @@
 // All friend requests in a panel at the side: search, sort, and filter by what is known about the people. Reads only: it answers no request.
 import { h, watchSettings, type Ctx } from "../../../core";
 import { dateTime } from "../../../core/format";
-import { button, iconButton, mask, type Dialog } from "../../../ui";
+import { button, iconButton, mask, tip, type Dialog } from "../../../ui";
 import { badge, chip, emptyState, failed, skeleton } from "../../../ui/flow.shared";
 import { select } from "../../../ui/float.shared";
 import { checkbox, searchField } from "../../../ui/forms.shared";
@@ -15,7 +15,6 @@ import { onSaved, readCats } from "../data/saved.shared";
 import { computeTags, TAG_KINDS, type Cache, type Tag, type TagKind } from "../data/tagrules.shared";
 import { again, inbox, moreRequests, MOST } from "./inbox.shared";
 import { countTags, filterByTag, filterRequests, priorityRank, requestSentText, sortRequests, type FriendRequest, type RequestSort } from "./requests-model";
-import { tip } from "../data/tip";
 
 const SORTS = [["newest", "Newest first"], ["oldest", "Oldest first"], ["name", "Name"], ["mutual", "Most mutual friends"], ["priority", "Notable first"]] as const;
 const CSS = `.top{display:grid;gap:12px;margin-bottom:12px}.line{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px}.chips{display:flex;flex-wrap:wrap;gap:6px}
