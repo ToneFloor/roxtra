@@ -32,6 +32,7 @@ await run("list", { "groups.bulkLeave": true }, async (b, check, step) => {
     const p = await b.page("/communities", listPage, { ...all, "https://groups.roblox.com/v1/user/groups/pending": { data: [{ id: 640, name: "Waiting Room" }] }, "https://thumbnails.roblox.com/*": { data: [{ targetId: 640, state: "Completed", imageUrl: "https://tr.rbxcdn.com/640.png" }] } });
     const row = p.locator('a.rx-gx-pend[href*="/640/"]'); await row.locator(".groups-list-item-thumbnail img").waitFor({ state: "attached" });
     same("the name in Roblox's own style", await row.locator(".text-title-medium").innerText(), "Waiting Room"); same("its heading is 16 px", await p.locator(".rx-gx-pendh").evaluate((e) => getComputedStyle(e).fontSize), "16px");
+    same("its picture is as big as the others", await row.locator("img").evaluate((e) => [e.offsetWidth, e.offsetHeight]), [48, 48]);
     await p.close(); await b.set({ "groups.pendingRequests": false });
   });
 

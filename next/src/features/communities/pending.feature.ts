@@ -18,7 +18,7 @@ export const start: Start = async (ctx) => {
       h("div", { class: "group-list-item-info grow-1 min-width-0" }, h("div", { class: "text-no-wrap text-truncate-end" }, h("span", { class: "text-title-medium" }, p.name))));
   })];
   parts.forEach((el, i) => { el.dataset["rxRow"] = "1"; el.style.order = String(100001 + i); });
-  ctx.style(".rx-gx-pendh{margin-top:16px;border-top:1px solid var(--rx-line);padding-top:12px;font-size:16px;line-height:22px;font-weight:600;color:var(--rx-text-strong)}");
+  ctx.style("a.rx-gx-pend .groups-list-item-thumbnail{flex:none;width:48px;height:48px}a.rx-gx-pend img{width:100%;height:100%}.rx-gx-pendh{margin-top:16px;border-top:1px solid var(--rx-line);padding-top:12px;font-size:16px;line-height:22px;font-weight:600;color:var(--rx-text-strong)}");
   /** Straight in the list that holds the rows, and last there. */
   const settle = () => {
     const side = ctx.signal.aborted ? null : document.querySelector<HTMLElement>(SIDE), list = side && biggest(side, theirRows(side));

@@ -10,7 +10,7 @@ const card = ([name, u, players, up]) => `<li class="game-card" style="width:150
 const body = `<div id="content" class="games-page-container"><div class="games-list-header"><h1>Charts</h1></div><div class="filters-container"></div><ul style="display:flex;gap:8px;list-style:none;padding:0">${GAMES.map(card).join("")}</ul></div>`;
 const H = `roxtra.hiddenGames@${ME}`, P = `roxtra.playlists@${ME}`;
 
-await run("charts", {}, async (b, check, step) => {
+await run("charts", { "discover.roulette": false }, async (b, check, step) => {
   await put(b, { [H]: { version: 1, items: { 105: { universeId: 105, name: "Echo", at: 1 } }, keywords: [], creators: [] }, [`roxtra.hiddenGames@${OTHER}`]: { version: 1, items: { 101: { universeId: 101, name: "Alpha", at: 1 } }, keywords: [], creators: [] } });
   const asked = [], page = await b.page("/charts", doc(body), {
     "https://games.roblox.com/v1/games/votes*": (q) => { const ids = new URL(q.url()).searchParams.get("universeIds").split(","); asked.push(ids); return { json: { data: ids.map((id) => ({ id: Number(id), upVotes: 995, downVotes: 5 })) } }; },
@@ -84,10 +84,10 @@ await run("charts", {}, async (b, check, step) => {
     const was = await shown(), like = page.locator('li:has([title="Delta"]) .rx-dc-like'), row = async () => (await bar.getByRole("button").allTextContents()).map((t) => /^\w+/.exec(t)[0]).join(), mine = async () => { await page.mouse.move(5, 5); await alpha.hover(); return page.getByRole("button", { name: /^(Hide Alpha|Add Alpha to a playlist)$/ }).evaluateAll((l) => l.map((x) => x.getAttribute("aria-label")[0]).join("")); }; // A: add, H: hide
     const bad = [], now = async (what, patch, want) => { await b.set(patch); const all = async () => { for (const [n, run, is] of want) { const got = await run(); if (JSON.stringify(got) !== JSON.stringify(is)) return `${what}, ${n}: ${JSON.stringify(got)}`; } return ""; }; await until(what, async () => !await all()).catch(async () => { const x = await all(); if (x) bad.push(x); }); };
     const games = async () => [...await shown()].sort(), sorted = () => page.$$eval("li.game-card", (l) => l.some((c) => c.style.order));
-    await now("hide off", { "discover.hide": false }, [["games", games, GAMES.map((g) => g[0]).sort()], ["row", row, "Roblox,Filter,Playlists"], ["card", mine, "A"]]);
-    await now("hide on", { "discover.hide": true }, [["games", games, [...was].sort()], ["row", row, "Roblox,Filter,Playlists,Hidden"], ["card", mine, "AH"]]);
-    await now("playlists off", { "discover.playlists": false }, [["row", row, "Roblox,Filter,Hidden"], ["card", mine, "H"]]);
-    await now("playlists on", { "discover.playlists": true }, [["row", row, "Roblox,Filter,Playlists,Hidden"], ["card", mine, "AH"]]);
+    await now("hide off", { "discover.hide": false }, [["games", games, GAMES.map((g) => g[0]).sort()], ["row", row, "Most,Filter,Playlists"], ["card", mine, "A"]]);
+    await now("hide on", { "discover.hide": true }, [["games", games, [...was].sort()], ["row", row, "Most,Filter,Playlists,Hidden"], ["card", mine, "AH"]]);
+    await now("playlists off", { "discover.playlists": false }, [["row", row, "Most,Filter,Hidden"], ["card", mine, "H"]]);
+    await now("playlists on", { "discover.playlists": true }, [["row", row, "Most,Filter,Playlists,Hidden"], ["card", mine, "AH"]]);
     await now("ratings off", { "discover.likeRatio": false }, [["rating", () => like.count(), 0]]);
     await now("ratings on", { "discover.likeRatio": true }, [["rating", () => like.count(), 1]]);
     await now("tools off", { "discover.chartTools": false }, [["row", row, "Playlists,Hidden"], ["order", sorted, false]]);

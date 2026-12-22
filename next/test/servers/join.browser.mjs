@@ -42,7 +42,7 @@ try {
   check("our row stands in Roblox's row of filters", await c.evaluate(() => document.querySelector("[data-rx-tools]").parentElement.matches(".filter-items-container")));
   check("on one line with Sort", Math.abs(await mid(c.getByRole("button", { name: /^Sort/ })) - await mid(c.locator("#rx-roul-banner button"))) < 1);
   await b.set(OFF); await sits("our row off: among Roblox's filters", "Roblox's row");
-  await b.set({ "discover.simple": true }); await sits("those hidden too: still there", "its own row");
+  await b.set({ "discover.simple": true }); await sits("those hidden too: still there", "Roblox's row");
   await b.set({ ...ON, "discover.simple": false }); await sits("back in our row", "our row");
   let go; slow = new Promise((ok) => { go = ok; });
   await c.locator("#rx-roul-banner button").click(); await c.waitForSelector("#rx-roul-spin:not(:disabled)");

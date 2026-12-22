@@ -28,7 +28,7 @@ export const start: Start = async (ctx) => {
       // a plain one, from before Roblox's rows came, is made again
       if (old && a && a.getAttribute("href") === l.url && a.textContent === l.label && (!model || isRow(old))) { have.delete(l.key); continue; }
       const { li, a: to } = model ? rowLike(model, iLink, l.label) : ((a) => ({ li: h("li", null, a), a }))(h("a", { class: ul.querySelector(":scope>li:not([data-rx-custom])>a[class]")?.className }, l.label));
-      to.href = l.url; li.setAttribute("data-rx-custom", ""); li.setAttribute("data-rx-key", l.key);
+      to.setAttribute("href", l.url); li.setAttribute("data-rx-custom", ""); li.setAttribute("data-rx-key", l.key);
       ul.append(li);
     }
     for (const el of have.values()) el.remove();
