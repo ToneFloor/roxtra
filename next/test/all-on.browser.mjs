@@ -7,6 +7,7 @@ import fs from "node:fs";
 import { openBrowser } from "./browser.mjs";
 import { audit } from "./all-on/audit.mjs";
 import { pages, stored } from "./all-on/pages.mjs";
+import { load } from "./kit.mjs";
 import { closeWelcome, store } from "./look/page.mjs";
 import { SETTINGS } from "./settings-ui/page.mjs";
 import { ROLIMONS } from "./trades-money/world.mjs";
@@ -23,12 +24,16 @@ const switches = SETTINGS.filter((s) => s.type === "toggle").map((s) => s.id), a
 /** Two rounds, because some switches hide or replace what others draw. "all": really everything. "seen": without those, so that the rest is there to clash. */
 const HIDES = /^(hide\.|ui\.hide|bar\.sidebar(Hidden|Tiny)|bar\.hidePlus|home\.hideTitle|chat\.noBadges|discover\.simple|catalog\.hideOwned|inventory\.redesign|avatar\.studio$|theme\.amoled|perf\.|retro\.)/;
 const ROUNDS = {
-  all: { ...CHOICES, ...all(true), "presence.studio": false, "look.style": "stage" },
-  seen: { ...CHOICES, ...all(true), ...Object.fromEntries(switches.filter((id) => HIDES.test(id)).map((id) => [id, false])), "presence.offline": false, "games.eventsTab": false, "home.rows": "wrap", "theme.background": "", "theme.roundness": "square", "streamer.preset": "streaming", "look.style": "daylight", "look.menu": "top" },
+  all: { ...CHOICES, ...all(true), "presence.studio": false, "look.style": "stage", "look.accent": "pink", "look.menu": "top" },
+  seen: { ...CHOICES, ...all(true), ...Object.fromEntries(switches.filter((id) => HIDES.test(id)).map((id) => [id, false])), "presence.offline": false, "games.eventsTab": false, "home.rows": "wrap", "theme.background": "", "theme.roundness": "square", "streamer.preset": "streaming", "look.style": "daylight", "look.accent": "gold", "look.menu": "top" },
 };
 const OFF = { ...Object.fromEntries(SETTINGS.map((s) => [s.id, s.default])), ...all(false), "plus.tier": "off", "search.shortcut": "off", "home.greetingSource": "none" };
+/** Round "seen" wears a theme pack over the look, round "all" none. */
+const T = await load("features/look/pack/pack.shared.ts"), PACK = T.validatePack({ roxtraTheme: 1, name: "Mine", author: "me", version: "1.0", mode: "light", colors: { background: "#ffeedd", accent: "#112299" } }, { svg: () => null }).pack;
+const WORN = { "roxtra.themePack": { pack: PACK, source: "import", allowCss: false, revision: "m" }, "roxtra.themeCss": T.storedCss(PACK, false) };
 const SIZES = [1141, 1280, 1920], SHOTS = process.env.SHOTS ?? (process.env.CI ? "test/shots/all-on" : ""), only = process.argv[2] ?? "";
 
+const bare = (b) => b.worker.evaluate((keys) => chrome.storage.local.remove(keys), Object.keys(WORN));
 async function part(list) {
   const b = await openBrowser(), bad = [];
   b.ctx.setDefaultTimeout(8000);
@@ -39,12 +44,13 @@ async function part(list) {
     const fail = (what, where = "") => { if (!known.some((k) => k.test(what))) said.set(what, [...(said.get(what) ?? []), where]); };
     let p;
     try {
-      await b.set(OFF); b.errors.length = 0;
+      await b.set(OFF); await bare(b); b.errors.length = 0;
       p = await b.page(address, html, routes); await p.evaluate(audit); await p.evaluate(() => rxAll.quiet(400));
       const before = await p.evaluate(() => rxAll.native()), scrolls = {};
       for (const width of SIZES) { await p.setViewportSize({ width, height: 900 }); scrolls[width] = await p.evaluate(() => rxAll.sideways()); for (const f of await p.evaluate(() => rxAll.look().faults)) if (/top bar/.test(f)) fail(`without us: ${f}`); }
       await p.close();
 
+      if (round === "seen") await store(b, WORN);
       await b.set(settings);
       p = await b.page(address, html, routes); await p.evaluate(audit);
       await p.evaluate(() => rxAll.quiet(900));
@@ -62,7 +68,7 @@ async function part(list) {
           }
         }
       }
-      await back?.(p); await b.set(OFF); await p.evaluate(() => rxAll.quiet(900));
+      await back?.(p); await b.set(OFF); await bare(b); await p.evaluate(() => rxAll.quiet(900));
       for (const f of await p.evaluate((was) => rxAll.left(was), before)) fail(`stays after switching off: ${f}`);
     } catch (e) { fail(`stopped at line ${/all-on\.browser\.mjs:(\d+)/.exec(e?.stack)?.[1]}: ${String(e?.message ?? e).split("\n").slice(0, 3).join(" ")}`); }
     for (const e of new Set(b.errors)) if (!/Failed to load resource|net::ERR_/.test(e.split("\n")[0]) || /^\[ROXTRA\]/.test(e)) fail(`console: ${e.slice(0, 300).replace(/\s+/g, " ")}`);
