@@ -91,7 +91,7 @@ A batch runs group steps on the active account. If a step fails, check completed
 A chat can also read the role comparison you share from Roles. When disconnected, nothing is shared until you connect.
 
 1. With the Windows companion installed, open the ROXTRA toolbar popup in Vivaldi and choose **Connect MCP**.
-   Allow Vivaldi to talk to the local companion. If the popup closes, reopen it to check the connection.
+   Allow Vivaldi to talk to the local companion. ROXTRA then restarts once and connects. Reopen the popup to check it, and refresh open Roblox tabs.
 2. Open **Configure Community → Community tools → Roles → Load permissions**. Pick two roles, then choose **Share with MCP**.
 3. In a chat with ROXTRA enabled, ask “What permissions would the second role gain or lose?”
 
@@ -149,7 +149,7 @@ You need an Ubuntu or Debian server (64-bit Intel or AMD, 2 GB of memory) and a 
 ```sh
 curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
 curl -fsSLO https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
-sudo apt-get install -y ./google-chrome-stable_current_amd64.deb nodejs git xvfb x11vnc
+sudo apt-get install -y ./google-chrome-stable_current_amd64.deb nodejs git xvfb openbox x11vnc
 ```
 
 Brave, Edge and Vivaldi work the same way from their own `.deb`. Ubuntu's `chromium` does not: it is a snap, and a snap can't start the helper.
@@ -171,14 +171,14 @@ The last command prints the line your chat needs in step 5.
 On the server. It asks you to choose a VNC password, then waits:
 
 ```sh
-xvfb-run -s "-screen 0 1280x900x24" sh -c "x11vnc -localhost -usepw -forever -bg -q && google-chrome --password-store=basic --no-first-run"
+xvfb-run -s "-screen 0 1280x900x24" sh -c "openbox & x11vnc -localhost -usepw -forever -bg -q && google-chrome --password-store=basic --no-first-run"
 ```
 
 On your own computer, run `ssh -L 5900:127.0.0.1:5900 USER@SERVER` and open `127.0.0.1:5900` in the VNC viewer. In the browser you see there:
 
 1. Type `chrome://extensions` in the address bar. Turn on **Developer mode**, click **Load unpacked** and pick `roxtra/dist/chrome` in your home folder.
 2. Sign in to Roblox. In ROXTRA's settings, open **Accounts**, choose a passphrase and save your account.
-3. Open ROXTRA's toolbar popup, then **Remote control → Connect MCP → Allow**.
+3. Open ROXTRA's toolbar popup, then **Remote control → Connect MCP → Allow**. ROXTRA restarts once; open the popup again to see "Connected".
 4. Close the browser window. The command on the server ends.
 
 **4. Keep it running, also after a reboot**
@@ -190,7 +190,7 @@ cat > ~/.config/systemd/user/roxtra.service <<'EOF'
 Description=Browser with ROXTRA
 
 [Service]
-ExecStart=/usr/bin/google-chrome --headless=new --password-store=basic about:blank
+ExecStart=/usr/bin/google-chrome --headless=new --user-data-dir=%h/.config/google-chrome --password-store=basic about:blank
 Restart=always
 RestartSec=5
 
@@ -201,6 +201,9 @@ sudo loginctl enable-linger "$USER"
 systemctl --user daemon-reload
 systemctl --user enable --now roxtra
 ```
+
+Keep `--user-data-dir`: without it, Chrome starts with an empty profile when it has no screen, and ROXTRA is not in it.
+To open the browser on the borrowed screen again, run `systemctl --user stop roxtra` first.
 
 **5. Connect a chat and unlock**
 

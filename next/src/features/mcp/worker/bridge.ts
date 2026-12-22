@@ -75,7 +75,15 @@ function reply(r: Obj, refused = REFUSED): McpStatus {
 const remember = (on: boolean) => chrome.storage.local.set({ [FLAG]: on }).catch(() => undefined);
 const permitted = () => chrome.permissions.contains(MCP_PERM).catch(() => false);
 
+/** The user asked for it. Chrome gives a running extension no connectNative when its permission is allowed; only a restart does. So: note that we are
+ *  wanted and restart, and the start opens the port. Never from a start itself: that could go round for ever. */
 export async function connect(): Promise<McpStatus> {
+  if (typeof chrome.runtime.connectNative === "function" || !await permitted()) return begun();
+  await remember(true);
+  chrome.runtime.reload();
+  return DOWN;
+}
+async function begun(): Promise<McpStatus> {
   try {
     for (const op of ["connect", "hello"] as const) {
       const r = await send(op);
@@ -89,7 +97,7 @@ export async function connect(): Promise<McpStatus> {
 export async function status(): Promise<McpStatus> {
   if (port) try { const s = reply(await send("status")); return s.ok ? { ...s, live: true } : s; } catch { return DOWN; }
   const stored = await chrome.storage.local.get(FLAG).catch((): Obj => ({}));
-  if (stored?.[FLAG] === true && await permitted()) return connect();
+  if (stored?.[FLAG] === true && await permitted()) return begun();
   return { ok: true, connected: false, hasReport: false, takenAt: null, live: false };
 }
 /** The helper owns the shared report, so a dead port proves nothing: open it again and ask. */

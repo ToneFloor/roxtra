@@ -49,6 +49,14 @@ assert.equal(lines.find((l) => l.id === 7).via, "Bundle:192");
 assert.equal(lines.find((l) => l.id === 7).status, "inbundle");
 assert.ok(!lines.some((l) => l.key === "Bundle:300"), "an off-sale bundle covers nothing");
 assert.equal(lines.find((l) => l.id === 5).status, "offsale");
+// a leg that is also sold alone comes with the bundle the arm needs: it must not be paid for twice; a bundle nobody needs changes nothing
+{
+  const two = C.buildLines([{ id: 21, name: "Leg", typeId: 30 }, { id: 22, name: "Arm", typeId: 28 }], new Map([[21, { id: 21, name: "Leg", price: 60 }], [22, { id: 22, name: "Arm", priceStatus: "Off Sale" }]]), new Map([[21, false], [22, false]]));
+  const pack = (owned, assetIds) => [{ id: 400, name: "Pack", row: { id: 400, name: "Pack", price: 90 }, owned, assetIds }], pays = (l) => C.totals(l, 1000).missing.map((x) => x.key);
+  assert.deepEqual(pays(C.attachBundles(two, pack(false, [21, 22]))), ["Bundle:400"]);
+  assert.deepEqual(pays(C.attachBundles(two, pack(false, [21]))), ["Asset:21"]);
+  assert.deepEqual(pays(C.attachBundles(two, pack(true, [21, 22]))), ["Asset:21"]);
+}
 
 // ── totals incl. Plus ──
 const plus10 = (p) => ({ plus: Math.floor(p * 0.9), assumed: true });

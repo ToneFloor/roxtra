@@ -39,7 +39,7 @@ export const start: Start = async (ctx) => {
         for (const [light, dark] of [["light-theme", "dark-theme"], ["color-mode-light", "color-mode-dark"]] as const) document.body.classList.replace(to === "Dark" ? light : dark, to === "Dark" ? dark : light);
       } else toast({ kind: "bad", text: o.state === "unknown" ? "This may have worked, Roblox did not answer. Reload the page to see." : o.why === "account" ? "Another account is signed in now. Nothing was changed." : "Roblox did not accept the change. Nothing was changed." });
     };
-    return row("Theme", `Saved on your Roblox account, for every device.${pack && ` Your theme pack keeps this browser ${pack}.`}`, pick.el);
+    return row("Theme", `Saved on your Roblox account, for every device.${pack && ` Your theme pack or look keeps this browser ${pack}.`}`, pick.el);
   };
   // a row comes when Roblox has said it; no answer, no row
   const ROWS: [SettingId, () => Promise<HTMLElement>][] = [
