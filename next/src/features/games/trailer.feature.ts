@@ -11,7 +11,7 @@ import { mediaUrl, pickTrailer } from "./logic/media";
 const BOX = "#game-details-carousel-container";
 export const feature: Feature = { on: "games.trailer", pages: ["game"], when: { near: BOX } };
 
-const CSS = `:host{position:absolute;inset:0;z-index:12;pointer-events:none}.rx{position:relative;height:100%}.go{position:absolute;right:8px;bottom:8px;pointer-events:auto}
+const CSS = `:host{position:absolute;inset:0;z-index:12;pointer-events:none}.rx{position:relative;height:100%}.go{position:absolute;right:8px;bottom:8px;border-radius:var(--rx-r2);background:var(--rx-surface-1);pointer-events:auto}
 .stage{position:absolute;inset:0;background:#000;pointer-events:auto}video{display:block;width:100%;height:100%;object-fit:contain}.stage .k-btn{position:absolute;top:8px;right:8px}
 .stage p{position:absolute;inset:45% 16px auto;margin:0;text-align:center;color:#fff}`; // a video is on black in every theme
 

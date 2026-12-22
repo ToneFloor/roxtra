@@ -13,11 +13,11 @@ export const start: Start = async (ctx) => {
   const forced = await read(ctx, `https://avatar.roblox.com/v1/game-start-info?universeId=${game.universeId}`, { maxAge: 600_000, retry: false, parse: parseStartType });
   if (!forced) return; // players choose: your own type does not matter
   const play = "#game-details-play-button-container";
-  let out: (() => Promise<void>) | null = null, turn = 0;
+  let out: (() => Promise<void>) | null = null, turn = 0, shown = "";
   const show = async (fresh: boolean) => {
-    const my = ++turn, mine = await read(ctx, `https://avatar.roblox.com/v1/users/${uid}/avatar`, { private: true, maxAge: 300_000, fresh, retry: false, parse: parseAvatarType }), text = avatarTypeNote(forced, mine);
-    if (my !== turn || text && !await ctx.find(play)) return;
-    void out?.(); out = null;
+    const my = ++turn, mine = await read(ctx, `https://avatar.roblox.com/v1/users/${uid}/avatar`, { private: true, maxAge: 300_000, fresh, retry: false, parse: parseAvatarType }), text = avatarTypeNote(forced, mine) ?? "";
+    if (my !== turn || text === shown || text && !await ctx.find(play)) return;
+    shown = text; void out?.(); out = null;
     if (text) out = ctx.place(h("div", { id: "rx-gx-avnote", role: "note" }, text), { at: play, where: "before" });
   };
   ctx.style(`#rx-gx-avnote{margin:0 0 8px;font-size:14px;line-height:20px;color:${MUTED}}`);

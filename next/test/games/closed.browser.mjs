@@ -22,8 +22,8 @@ await checks(b, {
     await b.set({ "games.restrictedPasses": false }); const p = await go("/games/600/x", SHELL); await p.locator("#rx-restricted").waitFor(); await p.waitForTimeout(400); assert.equal(await p.locator('section[aria-label="Passes"]').count(), 0, "off"); await b.set({ "games.restrictedPasses": true });
   },
   async "a pass page with an error"() {
-    const p = await go("/game-pass/6/VIP", ERROR), box = p.locator("#rx-closed-pass"); await box.waitFor(); const text = await box.innerText();
-    assert.match(text, /Creator\s+@Maker/); assert.match(text, /Off sale/); assert.doesNotMatch(text, /R\$/); await shot(p, "closed-pass-dark");
+    const p = await go("/game-pass/6/VIP", ERROR), box = p.locator("#rx-closed-pass"); await box.waitFor(); const text = await box.locator(".rx").innerText();
+    assert.match(text, /Creator\s+Maker/); assert.match(text, /Off sale/); assert.doesNotMatch(text, /R\$/); await shot(p, "closed-pass-dark");
   },
   async "no record, and a page that works"() {
     let asked = record({ errors: [{ code: 1 }] }), p = await go("/game-pass/6/VIP", ERROR, { [INFO]: asked }); await until(async () => asked.sent.length, 1, "asked"); await p.waitForTimeout(300); assert.equal(await p.locator("#rx-closed-pass").count(), 0, "no empty card");

@@ -77,5 +77,5 @@ function tile(ctx: Ctx, e: GameEvent, place: number, over: boolean): HTMLElement
   else if (!over && viewer() !== null && ctx.get("games.eventNotify")) void import("./notify").then((m) => foot.append(m.notifyButton(ctx, e, (by) => count?.set(Math.max(0, count.n + by)))));
   const when = at === null ? "" : over ? `Ended ${date(at)}` : dateTime(at);
   return card({ label: e.title, href: `https://www.roblox.com/events/${e.id}`, body: [pic(e.picture ? thumb(ctx, "assets", e.picture, "768x432") : null),
-    h("div", { class: "in" }, h("b", { title: e.title }, e.title), h("small", { class: "when muted" }, live ? badge("Live now", { tone: "good", dot: true }) : when, e.category && (live || when) ? `${live ? "" : "· "}${e.category}` : e.category), e.text ? h("p", { class: "small" }, e.text) : null, foot)] });
+    h("div", { class: "in" }, h("b", { title: e.title }, e.title), h("small", { class: "when muted" }, live ? [badge("Live now", { tone: "good", dot: true }), e.category] : [when, e.category].filter(Boolean).join(" · ")), e.text ? h("p", { class: "small" }, e.text) : null, foot)] });
 }

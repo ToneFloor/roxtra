@@ -13,17 +13,17 @@ const routes = (over = {}) => ({ [`${EV}/v1/virtual-events/*/rsvps/counters`]: {
 const open = async (html, over) => { const p = await b.page("/games/500/x", dress(html ?? gamePage()), routes(over)); await pictures(p); return p; };
 const names = (p, at = "#rx-events") => p.locator(`${at} article b, ${at} .k-cd .in > b`).allInnerTexts().then(String);
 const tab = (p) => p.locator("#tab-rx-events a").click();
-const ask = (p) => p.getByRole("alertdialog");
+const ask = (p) => p.locator("[role=alertdialog]:not([inert])"); // not the one that is fading out
 
 await checks(b, {
   async "upcoming and past"() {
     const soon = record(routes()[SOON]), p = await open(null, { [SOON]: soon }); await p.locator("#tab-rx-events").waitFor(); await p.waitForTimeout(500); assert.equal(soon.sent.length, 0, "nothing before the tab opens");
     await tab(p); await until(() => names(p), "Event 101,Winter Market opens", "the running one first");
-    const box = p.locator("#rx-events"); await until(() => box.getByText("1,234 going").count(), 2, "how many");
-    assert.equal(await box.getByRole("button", { name: "Join" }).count(), 1, "Join on the running one"); assert.equal(await box.getByRole("button", { name: "Notify me" }).count(), 0, "off by default"); await shot(p, "events-dark");
+    const box = p.locator("#rx-events"); await until(() => box.locator(".k-cd").filter({ hasText: "1,234 going" }).count(), 2, "how many");
+    assert.equal(await box.getByRole("button", { name: "Join" }).count(), 1, "Join on the running one"); assert.equal(await box.getByRole("button", { name: "Notify me" }).count(), 0, "off by default"); await shot(p, "events-dark", { fullPage: true });
     await press(box.getByRole("radio", { name: "Past" }).or(box.getByRole("button", { name: "Past" })).or(box.getByRole("tab", { name: "Past" })).first()); await until(() => names(p), "Event 90", "past"); assert.match(await box.innerText().catch(() => "") || await box.locator(".rx").innerText(), /Ended/);
   },
-  async "light"() { if (!process.env.SHOTS) return; const p = await b.page("/games/500/x", dress(gamePage(), true), routes()); await pictures(p); await b.set({ "games.eventNotify": true }); await tab(p); await until(() => names(p), /101/, "there"); await shot(p, "events-light"); await b.set({ "games.eventNotify": false }); },
+  async "light"() { const p = await b.page("/games/500/x", dress(gamePage(), true), routes()); await pictures(p); await b.set({ "games.eventNotify": true }); await tab(p); await until(() => names(p), /101/, "there"); await shot(p, "events-light", { fullPage: true }); await b.set({ "games.eventNotify": false }); },
   async "one list fails"() {
     const p = await open(null, { [SOON]: { data: [] }, [PAST]: () => ({ status: 500 }) }); await tab(p); await p.locator("#rx-events").getByText("No upcoming events").waitFor();
     await press(p.locator("#rx-events").getByText("Past", { exact: true })); await p.locator("#rx-events").getByText("Couldn't load past events").waitFor();
@@ -33,7 +33,7 @@ await checks(b, {
     let answer = {}; const sent = record(() => answer), p = await open(null, { [RSVP]: sent }); await tab(p); const go = p.locator("#rx-events").getByRole("button", { name: /Notify me|Stop notifying/ });
     await press(go); await ask(p).getByText("Winter Market opens").waitFor(); await shot(p, "notify-dark"); await p.keyboard.press("Escape"); await ask(p).waitFor({ state: "detached" }); assert.equal(sent.sent.length, 0, "no: nothing sent");
     const yes = async (name) => { await press(go); await whole(ask(p)); await ask(p).getByRole("button", { name, exact: true }).click(); };
-    await yes("Notify me"); await until(() => go.innerText(), "Stop notifying", "done"); assert.deepEqual(sent.sent.map((x) => [x.method, x.body]), [["POST", '{"rsvpStatus":"going"}']]); await p.locator("#rx-events").getByText("1,235 going").waitFor();
+    await yes("Notify me"); await until(() => go.innerText(), "Stop notifying", "done"); assert.deepEqual(sent.sent.map((x) => [x.method, x.body]), [["POST", '{"rsvpStatus":"going"}']]); await until(() => p.locator("#rx-events .k-cd").filter({ hasText: "1,235 going" }).count(), 1, "one more");
     answer = { status: 504 }; await yes("Stop notifying"); await p.getByText("it may have worked").waitFor(); await until(() => go.isDisabled().then(String), "true", "no second try"); assert.equal(sent.sent.length, 2, "never repeated");
     await b.set({ "games.eventNotify": false }); await until(() => go.count(), 0, "off: gone");
   },

@@ -470,7 +470,7 @@ How they stay out of the way of what was there:
 - The badge header has one owner, `inHeader()` in `badgedata.shared`: title, sort, view, whichever comes first.
 - The ALT button has the left corner of the picture, the trailer the right one.
 - The avatar note stands above Play, Quick outfits below. An outfit set for this game still asks on Play, whatever you put on before.
-- The card of `games.restricted` stays first on a closed game page, by CSS order; the universe lookup is shared.
+- The card of `games.restricted` stays first on a closed game page, by CSS order; the universe lookup is shared. The card of a single pass is our own copy of its look: MCP reads `catalog-buying/public.ts`, so page code can't go in there.
 - `storetile.shared` holds the card and the pages of passes and products, for the Store tab, the shop and closed games.
 
 Different from 0.8.0's version in PR #34, on purpose: a list of events that failed says so instead of "No past events"; nothing polls while a trailer plays; a trailer does not start by itself with reduced motion.

@@ -42,7 +42,7 @@ export const ROUTES = {
   "https://badges.roblox.com/v1/users/1/badges/awarded-dates*": { data: [{ badgeId: 1, awardedDate: "2026-01-02T03:04:05Z" }] },
   "https://games.roblox.com/v2/users/9/games*": { data: [] },
   "https://apis.roblox.com/music-discovery/*": { songs: [] },
-  "https://thumbnails.roblox.com/*": { data: [] },
+  "https://thumbnails.roblox.com/*": { data: [] }, "https://apis.roblox.com/checkout/v1/offers*": { offers: [] },
   "https://apis.roblox.com/user-profile-api/v1/user/profiles/get-profiles": { profileDetails: [{ userId: USER, hasRobloxSubscription: false }] },
   "https://users.roblox.com/v1/users/authenticated": { id: USER, name: "me", displayName: "me" },
 };
@@ -77,9 +77,9 @@ const SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="768" height="432"><r
 /** Every picture there is, for routes and for the page that shows them: `await pictures(p)` right after opening it. */
 export const PICTURES = { "https://thumbnails.roblox.com/*": (q) => ({ json: { data: [...new URL(q.url()).searchParams].find(([k]) => /Ids$/.test(k))[1].split(",").map((id) => ({ targetId: Number(id), state: "Completed", imageUrl: `https://tr.rbxcdn.com/${id}` })) } }) };
 export const pictures = (p) => p.route("https://tr.rbxcdn.com/*", (r) => r.fulfill({ contentType: "image/svg+xml", body: SVG }));
-/** Only with SHOTS=<folder>; GitHub keeps them with the logs. */
-if (process.env.CI) process.env.SHOTS ??= "shots/games";
-export const shot = async (p, name, o = {}) => { if (process.env.SHOTS) { await p.waitForTimeout(700); await p.screenshot({ path: `${process.env.SHOTS}/${name}.png`, ...o }); } };
+/** Into an ignored folder; GitHub keeps them with the logs. */
+process.env.SHOTS ??= "test/shots/games";
+export const shot = async (p, name, o = {}) => { await p.waitForTimeout(700); await p.screenshot({ path: `${process.env.SHOTS}/${name}.png`, ...o }); };
 /** Run the parts one after the other in one browser and say which passed. */
 export async function checks(b, parts) {
   let bad = 0;

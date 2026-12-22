@@ -14,7 +14,7 @@ import { PIC, pic } from "./pic";
 
 type Outfit = { id: number; name: string };
 const parse = (raw: unknown) => ({ rows: rows(raw).flatMap((x): Outfit[] => { const r = rec(x), id = positiveId(r?.id); return id ? [{ id, name: str(r?.name).trim() || `Outfit ${id}` }] : []; }), next: str(rec(raw)?.paginationToken) });
-const CSS = `.k-cd{height:100%;padding:8px}.k-cd b{display:block;margin-top:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}.more{display:flex;justify-content:center;margin-top:12px}${PIC}`;
+const CSS = `p{margin-bottom:12px!important}.k-cd{height:100%;padding:8px}.k-cd b{display:block;margin-top:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}.more{display:flex;justify-content:center;margin-top:12px}${PIC}`;
 const SAY = { done: "You wear it now.", cancelled: "", refused: "Roblox did not accept the change.", unknown: "Roblox didn't answer, so it may have worked. Look at your avatar before you try again." };
 
 export function pickOutfit(ctx: Ctx, uid: number): void {

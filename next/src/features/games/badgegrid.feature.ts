@@ -16,7 +16,7 @@ ${ROW}{display:flex;flex-direction:column;align-items:center;min-width:0;margin:
 ${ROW} :is(.badge-image,.badge-content,.badge-data-container,.badge-stats-container){float:none;width:100%;min-width:0;margin:0;padding:0}
 ${ROW} .badge-image{margin-bottom:8px}${ROW} .badge-image>a{display:block;max-width:112px;margin:0 auto}
 ${ROW} .badge-content{display:flex;flex:1;flex-direction:column}${ROW} .badge-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}${ROW} .para-overflow{display:none}
-${ROW} .badge-stats-container{margin-top:auto;padding-top:8px}${ROW} .badge-stats-container>li{display:flex;justify-content:space-between;gap:8px;width:100%;font-size:12px}`);
+${ROW} .badge-stats-container{display:block;margin-top:auto;padding-top:8px}${ROW} .badge-stats-container>li{display:flex;justify-content:space-between;gap:8px;width:100%;font-size:12px}`);
   const box = () => document.querySelector(BOX), draw = () => box()?.toggleAttribute("data-rx-grid", view === "grid");
   const host = h("div"), pick = segments({ label: "Badge view", value: view, choices: [{ value: "list", label: "List" }, { value: "grid", label: "Grid" }], onChange: (v) => {
     view = v;
