@@ -56,8 +56,9 @@ export function attachBundles(lines: readonly Line[], bundles: readonly BundleIn
   for (const b of bundles) {
     const s = statusOf(b.row, b.owned), key = lineKey("Bundle", b.id);
     if (!["owned", "onsale", "free"].includes(s.status) || out.some((l) => l.key === key)) continue;
-    const parts = out.filter((l) => l.kind === "Asset" && b.assetIds.includes(l.id) && !l.via && (l.status === "offsale" || l.status === "unavailable" || l.status === "limited" || l.status === "unknown"));
-    if (!parts.length) continue;
+    const inside = out.filter((l) => l.kind === "Asset" && b.assetIds.includes(l.id) && !l.via && l.status !== "owned"), sold = (l: Line) => l.status === "onsale" || l.status === "free";
+    if (inside.every(sold)) continue;
+    const parts = s.status === "owned" ? inside.filter((l) => !sold(l)) : inside; // a part also sold alone comes with the bundle: never pay for it twice
     for (const p of parts) { p.status = "inbundle"; p.via = key; }
     out.push({ key, kind: "Bundle", id: b.id, name: b.row?.name || b.name, typeId: 0, group: "Bundles", owned: b.owned, covers: parts.length, ...s });
   }
