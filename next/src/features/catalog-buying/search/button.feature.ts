@@ -1,7 +1,7 @@
 // Power Search's button, right of Roblox's own search box, and its shortcut. The window loads when it is opened or the button is pointed at.
 // It starts with Roblox's top bar, not with the search box: a narrow window hides that box, and the shortcut must still work.
 import { h, type Feature, type Start } from "../../../core";
-import { matchesCombo, parseCombo } from "./combo";
+import { keyNames, matchesCombo, parseCombo } from "./combo";
 import { doors } from "../doors.shared";
 
 const BAR = "#right-navigation-header", BOX = `${BAR} > .navbar-search`;
@@ -18,7 +18,7 @@ export const start: Start = (ctx) => {
   const b = h("button", { id: "rx-ps-btn", type: "button", "aria-label": "Power Search" }, h("span", { class: "icon icon-regular-magnifying-glass", "aria-hidden": "true" })); // Roblox's own icon
   ctx.on(b, "click", () => void load().then((w) => w?.open(ctx)));
   ctx.on(b, "pointerenter", () => void load());
-  const name = () => { const keys = ctx.get("search.shortcut"); b.title = "Power Search" + (keys === "off" ? "" : ` (${keys.replace(/\b[a-z]/g, (c) => c.toUpperCase())})`); };
+  const name = () => { const keys = ctx.get("search.shortcut"); b.title = "Power Search" + (keys === "off" ? "" : ` (${keyNames(keys).join("+")})`); };
   name(); ctx.watch(["search.shortcut"], name);
   let gone: (() => unknown) | null = null;
   const show = () => { gone?.(); gone = ctx.get("search.button") ? ctx.place(b, { at: BOX, where: "after" }) : null; };

@@ -7,9 +7,11 @@ import { toggle } from "../../../ui/forms.shared";
 import { ownPage } from "../../../ui/own-page";
 import { togglePreset } from "../../look/public";
 import { mcpSupported } from "../../mcp/public";
+import { keyNames } from "../../catalog-buying/public";
 import { logo } from "../logo";
 import { switchesFor, type PageSwitch } from "../popup/match";
 import { remote } from "../popup/remote";
+import { KEYS } from "../view/app-css";
 
 const CSS = `header,footer,.pr{display:flex;align-items:center;gap:12px}
 header{padding:14px 16px 6px;font-size:20px;line-height:26px;font-weight:700;color:var(--rx-text-strong)}
@@ -17,7 +19,7 @@ header{padding:14px 16px 6px;font-size:20px;line-height:26px;font-weight:700;col
 h2{padding:14px 16px 4px}h3{margin:14px 0 4px}
 #here{max-height:264px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-bottom:6px}#here .pr{padding:4px 16px}
 #here .k-em{padding:12px 24px 20px}
-#keys{display:flex;gap:4px}kbd{padding:2px 7px;border-radius:var(--rx-r1);background:var(--rx-surface-3);color:var(--rx-text-strong);font:600 12px/18px var(--rx-font)}
+#keys{display:flex;gap:4px}${KEYS}
 #save-error{padding:4px 16px;color:var(--rx-neg)}
 #more{padding:0 16px;border-top:1px solid var(--rx-line)}#mcp{padding-bottom:12px}#mcp-st{margin-bottom:8px}
 #mcp-log-list{max-height:180px;overflow-y:auto;scrollbar-width:thin}.lg{padding:6px 0;border-top:1px solid var(--rx-line);overflow-wrap:anywhere}.r-error{color:var(--rx-neg)}
@@ -46,7 +48,7 @@ async function main(): Promise<void> {
   streamer.el.id = "streamer";
   draws.push(() => streamer.set({ checked: setting("streamer.preset") !== "off" }));
 
-  const keys = { "ctrl+k": "Ctrl K", "alt+k": "Alt K", "ctrl+/": "Ctrl /" }[setting("search.shortcut") as string]?.split(" ");
+  const combo = String(setting("search.shortcut"));
   const mine = tab?.url ? switchesFor(tab.url, list) : [], here = h("div", { id: "here", role: "group", "aria-labelledby": "here-h" });
   for (const { id, title } of mine) {
     const t = toggle({ label: title, hideLabel: true, checked: setting(id as SettingId) === true, onChange: (on) => keep(saveSettings({ [id]: on })).then(() => { if (reload.el.hidden) void enter(reload.el, { from: "fade" }); }) });
@@ -61,7 +63,7 @@ async function main(): Promise<void> {
   all.el.id = "all";
   const more = mcpSupported() ? disclosure({ label: "Remote control (MCP)", body: remote }).el : null;
   box.append(h("header", null, logo(24), "ROXTRA"), row("Streamer mode", "Hides your balance, names and chat", streamer.el),
-    ...(setting("search.enabled") && keys ? [row("Power Search", "Players, games, items and your games", h("span", { id: "keys" }, keys.map((k) => h("kbd", null, k))))] : []),
+    ...(setting("search.enabled") && combo !== "off" ? [row("Power Search", "Players, games, items and your games", h("span", { id: "keys" }, keyNames(combo).map((k) => h("kbd", null, k))))] : []),
     h("h2", { id: "here-h" }, "On this page"), here, error, ...(more ? [h("div", { id: "more" }, more)] : []), h("footer", null, all.el, reload.el));
 }
 main().catch(() => {

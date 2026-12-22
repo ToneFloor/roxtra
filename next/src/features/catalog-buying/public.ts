@@ -48,6 +48,9 @@ export const tileButtons = (): Promise<typeof import("./tiles/overlay.shared")> 
 /** Power Search with this text already typed. Rejects while it is off or can't load. */
 export const openSearchWith = async (ctx: Ctx, text: string): Promise<void> => { if (!doors.search) throw new Error("Power Search is off."); await doors.search(ctx, text); };
 
+/** Power Search's shortcut, a word for each key. */
+export { keyNames } from "./search/combo";
+
 // ── UGC Tester: try items on an avatar in 3D. Nothing is worn or bought ──
 export { parseRefs, type Ref } from "./tester/refs";
 /** One item, from a button: `openTester(ctx, [{ id, kind: "asset" }], button)`; a bundle has kind "bundle".

@@ -8,14 +8,14 @@ import * as friends from "../friends";
 import { askRoblox } from "../previews/ask";
 import { settingsStore } from "../store";
 import { mountApp, type App } from "../view/app";
-import CSS from "../view/app-css";
+import CSS, { KEYS } from "../view/app-css";
 import { loadSettings } from "../view/parts";
 
 ownPage();
-// view/app-css.ts has the sizes of Roblox's settings page, for the panel beside it. This page stands alone: the sizes of docs/rewrite/DESIGN.md.
-const HEAD = `.rx{font-size:14px;line-height:20px}.grp{height:26px}.grp h2,.part h2,#site-results h2{font-size:20px;line-height:26px}#nav :is(h2,small),.more .small{font-size:12px;line-height:16px}
+// view/app-css.ts has the sizes of Roblox's settings page, for the panel beside it. This page stands alone: the sizes and corners of docs/rewrite/DESIGN.md. The block titles stay Roblox's.
+const HEAD = `${KEYS}.rx{--card:var(--rx-r3);font-size:14px;line-height:20px}#nav :is(h2,small),.more .small{font-size:12px;line-height:16px}
 .wordmark{display:flex;align-items:center;gap:10px;margin:0 8px 20px;font-size:20px;line-height:26px;font-weight:700;color:var(--rx-text-strong)}
-.find{position:relative;margin-bottom:16px}.find kbd{position:absolute;right:12px;top:10px;pointer-events:none}.find:has(input:is(:focus,:not(:placeholder-shown))) kbd{display:none}
+.find{position:relative;margin-bottom:16px}.find kbd{position:absolute;right:12px;top:9px;pointer-events:none}.find:has(input:is(:focus,:not(:placeholder-shown))) kbd{display:none}
 .skip{position:absolute;left:12px;top:-60px;z-index:9;padding:10px 14px;border-radius:var(--rx-r2);background:var(--rx-primary);color:var(--rx-on-primary)}.skip:focus{top:10px}
 #browse{display:none}
 @container rx (max-width:850px){.top-line{display:flex;justify-content:space-between;align-items:start}.wordmark{margin:4px 0 12px}.find{margin-bottom:0}#browse{display:inline-flex}}`;
