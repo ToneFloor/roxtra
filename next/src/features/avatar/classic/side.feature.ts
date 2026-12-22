@@ -1,5 +1,5 @@
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. Its avatar page quick actions (main-deferred/chunk-97.js, chunk-118.js). Only the behaviour.
-// Quick tools under Roblox's avatar preview: save or update an outfit, copy ids, R6 / R15, redraw, and "Advanced" folded in. Nothing is asked
+// Quick tools under Roblox's avatar preview: save or update an outfit, copy ids, R6 / R15, and "Advanced" folded in. Nothing is asked
 // for at page load; what you wear is read when the pointer or the focus first reaches the block.
 import { h, type Feature, type Start } from "../../../core";
 import { button, mount } from "../../../ui";
@@ -50,7 +50,7 @@ export const start: Start = (ctx) => {
         say(r.text, r.ok ? "good" : "bad");
       });
     };
-    openForm(name.el, h("div", { class: "row" }, go.el, cancel()));
+    openForm(name.el, h("div", { class: "row" }, cancel(), go.el));
     name.input.focus();
   } });
 
@@ -74,7 +74,7 @@ export const start: Start = (ctx) => {
       if (r.ok) closeForm();
       say(r.text, r.ok ? "good" : "bad");
     }); } });
-    openForm(pick.el, h("div", { class: "row" }, go.el, cancel()));
+    openForm(pick.el, h("div", { class: "row" }, cancel(), go.el));
     if (missing) say("Not all of your outfits could be loaded.", "bad");
   }); } });
 
@@ -102,8 +102,10 @@ export const start: Start = (ctx) => {
   onWorn(ctx, (l) => { if (l.type !== type) showType(l.type); });
 
   root.box.append(h("div", { class: "side" }, save.el, h("div", { class: "two" }, update.el, copy.el), form,
-    h("div", { class: "two" }, typeBox, button({ label: "Redraw", size: "s", onPress: () => redraw() }).el), status,
-    ctx.get("avatar.tools") ? button({ label: "Open ROXTRA studio", size: "s", onPress: () => { if (studio.show) studio.show(); else say("The ROXTRA tab is still loading. Try again in a moment.", "bad"); } }).el : null,
+    typeBox, status,
+    ctx.get("avatar.tools") ? button({ label: "Open ROXTRA avatar tools", size: "s", onPress: () => { if (studio.show) studio.show(); else say("The ROXTRA avatar tools are still loading. Try again in a moment.", "bad"); } }).el : null,
     disclosure({ label: "Wear by id, worn items, adjust", body: () => advanced(ctx, say) }).el));
+  // The staged editor's edits are not worn yet, so this would save the old look. Its own Save has "Save as an outfit".
+  ctx.each("#rx-aved-left", () => { save.el.hidden = true; closeForm(); return () => { save.el.hidden = false; }; });
   ctx.place(host, { at: redrawLine });
 };

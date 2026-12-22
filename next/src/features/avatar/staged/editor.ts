@@ -17,7 +17,7 @@ import { TAB_CSS } from "./tabicons";
 import { makeWearing } from "./wearing";
 
 const CSS = `${VIEW_CSS}${MODEL_CSS}
-.grow{flex:1}.bar{gap:var(--rx-s1)}.side{display:grid;gap:var(--rx-s3);margin:var(--rx-s3) 0}.say:empty{display:none}
+.grow{flex:1}.bar,.ends{gap:var(--rx-s1)}.ends{display:flex;align-items:center;margin-inline-start:auto;white-space:nowrap}.side{display:grid;gap:var(--rx-s3);margin:var(--rx-s3) 0}.say:empty{display:none}
 h4{margin:var(--rx-s3) 0 var(--rx-s1)}.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:var(--rx-s2)}
 .worn{position:relative;display:grid;gap:2px;align-content:start;min-width:0;padding:var(--rx-s1);border-radius:var(--rx-r2)}.worn.on{box-shadow:inset 0 0 0 2px var(--rx-emph)}
 .worn .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}.worn .acts{position:absolute;inset:var(--rx-s1) var(--rx-s1) auto auto;display:flex;background:var(--rx-surface-1);border-radius:var(--rx-r2)}

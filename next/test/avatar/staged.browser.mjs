@@ -1,6 +1,6 @@
 // The staged editor (off by default) with the 3D model refused: everything but the handles.
 //   node next/build.mjs --test && RX_OUT=dist-next-test node next/test/avatar/staged.browser.mjs
-// Breaks if: a press on a card reaches Roblox or sends something, Save sends twice or undoes a change from elsewhere, or a missing box leaves half an editor.
+// Breaks if: a press on a card reaches Roblox or sends something, Save sends twice or undoes a change from elsewhere, a missing box leaves half an editor, or the quick tools offer to save the look that is no longer shown.
 import { avatarPage, ids, run, SHOP, until, world } from "./mocks.mjs";
 
 await run("staged editor", { "avatar.aved": true }, async (b, check) => {
@@ -8,6 +8,8 @@ await run("staged editor", { "avatar.aved": true }, async (b, check) => {
   const save = left.getByRole("button", { name: "Save", exact: true });
   await save.waitFor();
   check("Roblox's picture makes room, its tabs and grid stay", await page.evaluate(() => getComputedStyle(document.querySelector("#UserAvatar")).display === "none" && document.querySelectorAll("li.item-card").length === 3));
+  const quick = page.locator("#rx-side"); await quick.getByRole("button", { name: "Update outfit" }).waitFor();
+  check("the quick tools do not offer to save the old look as an outfit", await quick.getByRole("button", { name: "Save as outfit" }).count() === 0);
   check("nothing to save yet", await save.isDisabled());
   await page.locator('[data-thumbnail-target-id="15"]').click(); await until(page, "staged", () => save.isEnabled());
   check("a card press is staged: Roblox does not hear it, nothing is sent", await page.evaluate(() => !window.worn) && w.sent.length === 0);

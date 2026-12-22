@@ -40,7 +40,7 @@ export default [
     keywords: "experiences games sold in buy in game" },
   { id: "items.wear", group: "Items", type: "toggle", default: false, parent: "items.extras", risk: "acts-on-account", needs: "login", page: "/catalog",
     label: "Wear / Take off from the item page",
-    desc: "On an item you own, an Avatar row with a Wear or Take off button. It opens the same confirm card as the Avatar Studio: your avatar is read fresh, the card lists what would change and the one request that would be sent, and nothing is sent until you press the button on it.",
+    desc: "On an item you own, an Avatar row with a Wear or Take off button. It opens the same confirm card as the ROXTRA avatar tools: your avatar is read fresh, the card lists what would change and the one request that would be sent, and nothing is sent until you press the button on it.",
     keywords: "wear take off put on avatar equip" },
   { id: "items.priceFloor", group: "Items", type: "toggle", default: true, parent: "items.extras", needs: "login", page: "/catalog",
     label: "Price floor",

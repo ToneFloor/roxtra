@@ -38,7 +38,7 @@ A simpler build I considered: drop our own Buy button and only decorate Roblox's
 | Price tag on paid-access game cards | `games.paidPrice` | on | Home, Charts, Discover |
 | Public details of a restricted game | `games.restricted` | on | `/games/N` when Roblox shows the unavailable shell |
 | Confirm before joining a private server link | `games.psConfirm` | on | `/games/N?privateServerLinkCode=` |
-| UGC Tester (try ids on an avatar in 3D) | `avatar.ugcTester` | on | item 3D view, Avatar Studio tab, `/my/avatar#rx-ugc` |
+| UGC Tester (try ids on an avatar in 3D) | `avatar.ugcTester` | on | item 3D view, ROXTRA avatar tools tab, `/my/avatar#rx-ugc` |
 
 ### Game tile buttons (Home, Charts, Discover, community pages, profiles, Favorites; Hide only on the first three)
 
