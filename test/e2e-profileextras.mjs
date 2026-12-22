@@ -2,7 +2,7 @@
 // Stand-in page (fixtures/profile.mjs), every Roblox call stubbed, nothing real touched.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { fixtureOpts, parts, routeProfiles, welcomed } from "./fixtures/profile.mjs";
+import { fixtureOpts, parts, press, routeProfiles, welcomed } from "./fixtures/profile.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -84,7 +84,9 @@ try {
     { group: { id: 2, memberCount: 999999, owner: { userId: 5 } }, role: { rank: 100 } }] }); });
   const rowText = async (k) => (await page.textContent(`#rx-about [data-rx="${k}"]`).catch(() => null)) ?? "";
   const visible = async (k) => page.$eval(`#rx-about [data-rx="${k}"]`, (e) => !e.hidden && e.offsetHeight > 0).catch(() => false);
-  const stats = page.locator(".rx-stat");
+  // "Explore" with the quick links (profile.links) is on by default and stands in the same row: counted apart from what this script is about
+  const stats = page.locator(".rx-stat:not([data-rx=explore])"), explore = page.locator(".rx-stat[data-rx=explore]"), items = page.locator("[role=menuitem]");
+  const menu = async () => { await press(explore); await items.first().waitFor(); const l = (await items.allInnerTexts()).map((t) => t.trim()).join(); await page.keyboard.press("Escape"); await items.first().waitFor({ state: "detached" }); return l; };
   const load = async () => {
     fixtureOpts.me = authed;
     await page.goto("https://www.roblox.com/users/42/profile", { waitUntil: "domcontentloaded" });
@@ -97,10 +99,11 @@ try {
 
   await part("friendship duration", async () => {
   // 1. Friendship duration, logged in as 10 viewing 42
-  await load(); await page.waitForSelector('.rx-stat[data-rx="friends"]', { timeout: 10000 });
-  check("only friendship duration follows the native counts, with exact date on hover",
-    await stats.count() === 1 && await stats.evaluate(e => e.matches(".flex-nowrap > :last-child") &&
-      e.textContent === "Friends for 1y 1m" && /^Friends since .*\d{4}/.test(e.title)));
+  await load(); await page.waitForSelector('.rx-stat[data-rx="friends"]', { timeout: 10000 }); await explore.waitFor();
+  const row = await page.locator(".user-profile-header .flex-nowrap > *").evaluateAll((es) => es.map((e) => [e.getBoundingClientRect(), e.dataset.rx ?? "Roblox"]).sort(([a], [b]) => a.top - b.top || a.left - b.left).map((x) => x[1]).join());
+  check("friendship duration follows the native counts, with exact date on hover; after it only Explore",
+    row === "Roblox,Roblox,Roblox,friends,explore" && await stats.count() === 1 && await stats.evaluate(e =>
+      e.textContent === "Friends for 1y 1m" && /^Friends since .*\d{4}/.test(e.title)), row);
   check("no About requests before opening", !state.userDetails && !calls.userGames && !calls.groups && !batches.length);
 
   });
@@ -180,7 +183,9 @@ try {
   for (const [who, id] of [["own profile", 42], ["logged out", 0]]) {
     await part(who, async () => {
     authed = id; const before = calls.insights;
-    await load(); await about(); await slot("creator"); await slot("joined");
+    await load(); const links = await menu();
+    check(`${who}: Explore stands once, with the quick links alone`, links === "Rolimons,Inventory page,Favorites page,Copy ID" && await explore.count() === 1, links);
+    await about(); await slot("creator"); await slot("joined");
     check(`${who}: Joined and creator stats in About, no insights call`, await stats.count() === 0 &&
       !(await visible("note")) && !(await visible("mutual")) && !(await visible("online")) && calls.insights === before);
     });
@@ -203,9 +208,11 @@ try {
   check("graph between stats and bio has both figures", await graph.evaluate(a =>
     a.textContent === "Rolimon's value 1,356,466,797 · RAP 432,413,636" && a.href === "https://www.rolimons.com/player/42" &&
     a.nextElementSibling.matches("p") && /graph/.test(a.title) && !a.classList.contains("radius-circle")));
-  await stats.evaluateAll(es => es.forEach(e => e.remove()));
-  await graph.waitFor(); await duration.waitFor();
-  check("redraw restores both elements once", await stats.count() === 2);
+  await page.locator(".rx-stat").evaluateAll(es => es.forEach(e => e.remove()));
+  await graph.waitFor(); await duration.waitFor(); await explore.waitFor();
+  check("redraw restores both elements and Explore once", await stats.count() === 2 && await explore.count() === 1);
+  const redrawn = await menu();
+  check("Explore still works after a redraw, without a second way to Rolimons", redrawn === "Inventory page,Favorites page,Copy ID", redrawn);
   check("one request for the profile view", rol.calls.length === 1 && rol.calls[0] === "/players/v1/playerinfo/42", rol.calls.join());
   await page.locator(".user-profile-header").screenshot({ path: path.join(OUT, "profile-rolimons.png") });
   });
@@ -216,11 +223,11 @@ try {
   });
   await part("Rolimon's: private", async () => {
   rol.mode = "private"; await go(43); await page.waitForTimeout(1200);
-  check("private inventory hides the graph", rol.calls.length === 2 && !(await page.$(".rx-stat")), rol.calls.join());
+  check("private inventory hides the graph", rol.calls.length === 2 && await stats.count() === 0, rol.calls.join());
   });
   await part("Rolimon's: no answer", async () => {
   rol.mode = "fail"; await go(44); await page.waitForTimeout(1200);
-  check("Rolimons fails without breaking the page", rol.calls.length === 3 && !(await page.$(".rx-stat")) && errs.length === 0, rol.calls.join());
+  check("Rolimons fails without breaking the page", rol.calls.length === 3 && await stats.count() === 0 && errs.length === 0, rol.calls.join());
   });
   await part("Rolimon's: RAP alone", async () => {
   rol.mode = "rap"; await go(46); await graph.waitFor();
@@ -228,7 +235,7 @@ try {
   });
   await part("Rolimon's off", async () => {
   await setSettings({ "profile.rolimons": false }); rol.mode = "ok"; const r0 = rol.calls.length; await go(45); await page.waitForTimeout(1200);
-  check("setting off: no graph, no request", rol.calls.length === r0 && !(await page.$(".rx-stat")));
+  check("setting off: no graph, no request", rol.calls.length === r0 && await stats.count() === 0);
   });
   await setSettings({ "profile.rolimons": false, "profileExtras.extras": true, "profileExtras.friends": true, "profile.wearing": true, "profile.inventory": true, "tags.profile": true });
 
@@ -242,7 +249,9 @@ try {
   await part("the extras off", async () => {
   await setSettings({ "profileExtras.enabled": false });
   await page.goto("https://www.roblox.com/users/42/profile", { waitUntil: "domcontentloaded" }); await page.waitForTimeout(1200); await page.click(".more-btn"); await page.waitForTimeout(500);
-  check("master toggle off: no pills, no sections", !(await page.$(".rx-stat, #rx-about")));
+  check("master toggle off: no pills, no sections", await stats.count() === 0 && !(await page.$("#rx-about")));
+  await explore.waitFor(); await setSettings({ "profile.links": false }); await explore.waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+  check("quick links off too: nothing of ours left beside the counts", !(await page.$(".rx-stat")));
   });
   check("no page errors", errs.length === 0, errs.join("|"));
 } catch (e) { console.log("FAIL  exception", e); results.push(false); }

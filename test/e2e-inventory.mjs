@@ -263,12 +263,13 @@ try {
   check("mock: RAP total 21,000 after both pages, 'everything Roblox gave'", rap2 === "R$ 21,000" && /That is everything Roblox gave/.test(await info(mine)), `${rap2} ${await info(mine)}`);
   check("mock: Load more disabled at the end", await btn(mine, "Load more").isDisabled());
   // Rolimons values in the Limiteds view (inventory.values, default on)
-  await soon(() => sums(mine).first().locator(".sr").textContent(), (t) => t === "39K");
-  stat = async (i) => [await sums(mine).nth(i).locator(".muted").textContent(), await sums(mine).nth(i).locator(".sr").textContent()];
+  await soon(() => sums(mine).first().locator("b .sr").textContent(), (t) => t === "39K");
+  stat = async (i) => [await sums(mine).nth(i).locator(".muted:not(.num)").textContent(), await sums(mine).nth(i).locator("b .sr").textContent()];
   const vals = { stats: [[...await stat(0), await exact(mine, 0)], [...await stat(1), await exact(mine, 1)], await stat(2)],
     best: await P.locator(".best .tile > a:first-child").evaluateAll((l) => l.map((a) => /catalog\/(\d+)/.exec(a.href)?.[1])), rol: await P.locator(".best .tile > a.ext").evaluateAll((l) => l.map((a) => a.href)),
-    count: await btn(mine, "Count all").isVisible(), num: await sums(mine).first().locator("b").evaluate((e) => getComputedStyle(e).fontVariantNumeric) };
-  check("mock: Limiteds view totals: Value 39K / RAP 21K / 6 limiteds, exact amounts in tooltips", JSON.stringify(vals.stats) === JSON.stringify([["Value", "39K", "R$ 39,000"], ["RAP", "21K", "R$ 21,000"], ["Limiteds", "6"]]) && /tabular-nums/.test(vals.num), JSON.stringify(vals));
+    usd: await P.locator(".sums .muted.num .sr").allTextContents(), count: await btn(mine, "Count all").isVisible(), num: await sums(mine).first().locator("b").evaluate((e) => getComputedStyle(e).fontVariantNumeric) };
+  check("mock: Limiteds view totals: Value 39K / RAP 21K / 6 limiteds, exact amounts in tooltips", JSON.stringify(vals.stats) === JSON.stringify([["Value", "39K", "R$ 39,000. What this many Robux cost to buy at $0.0125 each. Not a sale price."], ["RAP", "21K", "R$ 21,000"], ["Limiteds", "6"]]) && /tabular-nums/.test(vals.num), JSON.stringify(vals));
+  check("mock: dollars (limiteds.usd) once, beside Value and not beside RAP", vals.usd.join("|") === "≈ $487.50", vals.usd.join("|"));
   check("mock: best items strip by Value (projected F first, then A), each with a Rolimons link", JSON.stringify(vals.best) === JSON.stringify(["206", "201", "205", "204", "203", "202"]) && vals.rol.length === 6 && vals.rol.every((h) => /^https:\/\/www\.rolimons\.com\/item\/\d+$/.test(h)) && !vals.count, JSON.stringify(vals));
   const chipsA = await cardOf("Limited A").locator(".marks > *").allTextContents();
   check("mock: per-card Value + demand chips", JSON.stringify(chipsA) === JSON.stringify(["Value 5K", "High demand"]), JSON.stringify(chipsA));

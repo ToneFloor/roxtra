@@ -269,7 +269,12 @@ try {
 
   // ── resale only with its tick, and the big-purchase second confirm ──
   await part("resale and the second confirm", async () => {
-  state.balance = 100000; reset(); state.balance = 100000;
+  reset(); await closePanel(); await goProfile(); await openPanel();
+  // Roblox says "not owned" again here. What ROXTRA bought a moment ago (shirt, emote, bundle) must not be for sale a second time
+  await until(async () => /You own 4 of 7/.test(await totals()));
+  const again = await totals(), offered = (await Promise.all(ALL.map(async (k) => await tick(k).count() ? k : ""))).filter(Boolean).join();
+  check("bought a moment ago: owned, not offered again, though Roblox still says not owned", /You own 4 of 7/.test(again) && offered === "Asset:1003" && calls.purchase.length === 0, `${offered} ${again}`);
+  await forget(); state.balance = 100000; // from here a new user, who bought nothing yet
   await closePanel(); await goProfile(); await openPanel();
   for (const k of ["Asset:1002", "Asset:1009", "Bundle:192"]) await tick(k).click();
   await tick("Asset:1004").click();
@@ -343,7 +348,7 @@ try {
   });
 
   // ── per outfit in View outfits, and the "..." menu ──
-  reset();
+  reset(); await forget();
   ok = await part("one saved outfit", async () => {
   await closePanel(); await goProfile();
   await press(page.locator("[data-rx=view-outfits]"));

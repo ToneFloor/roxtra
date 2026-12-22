@@ -55,7 +55,7 @@ document.querySelectorAll('.x-tabs button').forEach(b=>b.onclick=()=>list(b.text
 setTimeout(()=>list('Received'),300);
 </script></body></html>`;
 await ctx.route("https://www.roblox.com/trades*", (r) => r.fulfill({ contentType: "text/html", body: PAGE }));
-const calls = { list: [], detail: [], live: [], users: [] }; let throttled = false;
+const calls = { list: [], detail: [], live: [], users: [], items: [], sales: [] }; let throttled = false;
 await ctx.route(/^https:\/\/(?!www\.)[a-z0-9-]+\.(roblox|rbxcdn)\.com\//, (r) => {
   const u = new URL(r.request().url());
   if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
@@ -73,6 +73,10 @@ await ctx.route(/^https:\/\/(?!www\.)[a-z0-9-]+\.(roblox|rbxcdn)\.com\//, (r) =>
     return json(r, TRADES[dm[1]]);
   }
   if (u.pathname === "/v1/users/authenticated") return json(r, { id: 10, name: "me" });
+  // the price risk on the open trade (trades.risk): the item's sale id, then its sales
+  if (u.hostname === "catalog.roblox.com" && u.pathname === "/v1/catalog/items/details") { const { items } = r.request().postDataJSON(); calls.items.push(...items.map((i) => i.id)); return json(r, { data: items.map((i) => ({ ...i, name: "Item " + i.id, collectibleItemId: `00000000-0000-4000-8000-00000000000${i.id}` })) }); }
+  const sm = /^\/marketplace-sales\/v1\/item\/[\d-]+(\d)\/resale-data$/.exec(u.pathname);
+  if (sm && r.request().method() === "GET") { calls.sales.push(Number(sm[1])); return json(r, { recentAveragePrice: 900, priceDataPoints: [], volumeDataPoints: [] }); }
   if (/\/v1\/trades\/Inbound\/count/.test(u.pathname)) return json(r, { count: 2 });
   calls.live.push(u.href); return json(r, {}, 404);
 });
@@ -162,7 +166,7 @@ try {
   await page.waitForSelector("[data-rx-tn=res][data-level=expert] table", { timeout: 10000 }).catch(() => {});
   const ex = await page.$eval("[data-rx-tn=res]", (e) => { const r = e.shadowRoot, w = r.querySelector(".wide"); return { th: [...r.querySelectorAll("th")].map((x) => x.textContent), rows: [...r.querySelectorAll("tbody tr")].map((t) => [...t.cells].map((c) => c.textContent)),
     links: [...r.querySelectorAll("tbody tr")].map((t) => t.querySelector("a")?.href), fits: w.scrollWidth <= w.clientWidth + 1 || getComputedStyle(w).overflowX === "auto" }; }).catch(() => null);
-  check("expert: item table with Value, RAP, demand, trend, flags, serial and a Rolimons link", !!ex && ex.th.join("|") === "Side|Item|Value|RAP|Demand|Trend|Flags|Serial" && ex.links.join() === "https://www.rolimons.com/item/1,https://www.rolimons.com/item/2" && ex.rows.length === 2 && ex.rows[0].slice(0, 8).join("|") === "Give|Item 1|1.5K|1K|High|Stable|Rare|#42" && ex.rows[1][0] === "Get" && ex.fits, JSON.stringify(ex));
+  check("expert: item table with Value and its dollars, short name, RAP, demand, trend, flags, serial and a Rolimons link", !!ex && ex.th.join("|") === "Side|Item|Value|RAP|Demand|Trend|Flags|Serial" && ex.links.join() === "https://www.rolimons.com/item/1,https://www.rolimons.com/item/2" && ex.rows.length === 2 && ex.rows[0].slice(0, 8).join("|") === "Give|Item 1 I1|1.5K ≈ $18.75|1K|High|Stable|Rare|#42" && ex.rows[1].join("|") === "Get|Item 2|-|800|Low|Lowering|-|-" && ex.fits, JSON.stringify(ex));
   await setSettings({ "trades.level": "beginner", "trades.robuxAfterTax": false });
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForSelector("[data-rx-tn=res][data-level=beginner]", { timeout: 10000 }).catch(() => {});
@@ -173,6 +177,8 @@ try {
   });
   await setSettings({ "trades.level": "advanced", "trades.robuxAfterTax": true });
   check("no page errors", errs.length === 0, errs.join(" | "));
+  // trade 1 and 2 opened, then trade 1 again on the expert page. Never what I give, never a finished trade, never for a beginner
+  check("price risk: sales asked only for what I get in an open trade, once each", calls.items.join() === "2,4,2" && calls.sales.join() === "2,4,2", JSON.stringify([calls.items, calls.sales]));
   check("nothing unmocked was requested", calls.live.length === 0, calls.live.join(" "));
 } catch (e) { console.error(e); results.push(false); }
 await ctx.close();
