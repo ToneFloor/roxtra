@@ -401,6 +401,38 @@ Number 22, "Test on avatar", came in phase 3 (section 10). It has not been seen 
 
 Seen in a real Chromium with a stand-in Roblox only: the four browser checks below pass. Not seen on the real site.
 
+### From PR #34: create.roblox.com (`create/`)
+
+- `item.animPreview` (`anim.feature.ts`), `item.offSalePage` (`offSale.feature.ts`), `item.placeVersions` (`versions.feature.ts`), `item.storeFavorite` (`favorite.feature.ts` + `worker.ts`).
+- `theme.feature.ts`: that site marks dark mode on `<html>`; the kit reads it from `<body>`.
+- One row for Download (`files/createStore.feature.ts`) and Favourite, and Download sits inside the off-sale card. Either one alone keeps its own place.
+- The favourite is sent by the worker: catalog.roblox.com gives create.roblox.com no token. The message carries the account that saw the question.
+- What works there: `read`, `whoIs` (asks Roblox, the page does not say), `download` from file servers, `f/` files, worker messages with an own `from`. What does not: `write` to catalog.roblox.com, `from: "roblox"`.
+- The store page's test ids were read signed out on 2026-12-21. **Guesses:** the version history table and the animated image's file (both from RoValra).
+- Checks: `next/test/items/create.browser.mjs`, `create.test.mjs`.
+
+### Built later: four RoValra features (decision 48)
+
+Tested on stand-in pages only (`extras.browser.mjs`, `was.browser.mjs`, `wave2.test.mjs`). Not seen on the real site.
+
+| Setting | Built | Where |
+|---|---|---|
+| `items.friendsOwnSince` | yes | `friendsSince.ts`, inside the "Who owns this" fact |
+| `items.recentChanges` | yes | `recentList.ts`: the line that was already there ("R$ 60 · down R$ 10") obeys the switch, nothing new is drawn |
+| `items.previousPrice` | yes | `previous.feature.ts` (page); cards: `catalog-buying/catalog/was.feature.ts` |
+| `item.attributes` | yes, in part | `attributes.feature.ts`, `attributes.ts`. PBR, glow and transparency stay with Roblox's own row; Zstandard files say nothing |
+
+Different from the reference on purpose:
+- The parent bundle's price comes from the bundle list the card asks for anyway, not from `look-api`, and the line names the bundle.
+- "Too many requests" keeps what was found and offers "Go on". Not found, private and no answer are three different words.
+- `item.attributes` is the first thing that fetches an item's file without a press: 0.8.0 facts never did. It uses `fileBytes`, so Download and Explorer reuse that file.
+
+Who else is there, and how it is solved:
+- **Card price line:** Plus price (`plus.tier`) puts its line under the price, only when there is one. "was" stands on the line itself, only when there is none. Owned and stock pills are on the picture. The price is one more fact of `catalog-buying/catalog/facts.ts`, so Owned, stock, makers and this are one request.
+- **Price block of the page:** the "With Plus" line needs a price; the previous price needs an off-sale item. `items.saleTimer` shows an end that is ahead, this one an end that is past.
+- **Roblox's facts:** `info.ts` finds and draws rows for `item.updatedSales` and `item.attributes`. Attributes stands before Created, Updated and Sales after it, whoever loads first. If Roblox has an Attributes row, only what is missing is added to it.
+- **Item pages Roblox answers with "not found"** belong to `items.hidden`; without a price block nothing here starts.
+
 ### Needs
 
 - `catalog-buying`: import `../../items/public` instead of `public.shared` in `catalog/facts.ts`, then `items/public.shared.ts` can go.
@@ -410,6 +442,7 @@ Seen in a real Chromium with a stand-in Roblox only: the four browser checks bel
 ### Private parts (decision 31)
 
 - `friends`: names of friends who own the item.
+- `friends` also covers the list of when they got it.
 - `roxtra`: the recently viewed list, and "Owned since".
 - Not masked: public item prices, also "You receive" and the price of an item you own (decision 39).
 

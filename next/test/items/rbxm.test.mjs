@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { load } from "../kit.mjs";
-const r = await load("features/items/files/rbxm.ts"), kind = await load("features/items/files/kind.ts");
+const r = await load("features/items/files/rbxm.shared.ts"), kind = await load("features/items/files/kind.ts");
 
 // ── LZ4 ─────────────────────────────────────────────────────────────────────
 const enc = new TextEncoder(), dec = new TextDecoder();

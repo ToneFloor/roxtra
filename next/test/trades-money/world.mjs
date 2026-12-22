@@ -1,6 +1,7 @@
 // A stand-in Roblox for this area's browser checks: signed in as 10, a top bar, and an answer for everything our pages ask. Only on the owner's PC:
 //   node next/build.mjs --test && RX_OUT=dist-next-test node next/test/trades-money/<name>.browser.mjs
 // The --test build opens the closed windows, so that a check can press Confirm the way a person would.
+import fs from "node:fs";
 import { openBrowser } from "../browser.mjs";
 import { closeWelcome, steps } from "../discover-chat/world.mjs";
 
@@ -22,8 +23,10 @@ export const usual = {
 };
 /** Fails when the wait ends without it. */
 export const until = async (page, what, test, ms = 10_000) => { const end = Date.now() + ms; for (;;) { const v = await test(); if (v) return v; if (Date.now() > end) throw new Error(`Never happened: ${what}`); await page.waitForTimeout(100); } };
-/** SHOTS=<folder> saves pictures. */
-export const shot = async (page, name) => { if (process.env.SHOTS) { await page.waitForTimeout(500); await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }); } };
+/** SHOTS=<folder> saves pictures; on GitHub always. */
+export const SHOTS = process.env.SHOTS ?? (process.env.CI ? "test/shots/trades" : "");
+if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
+export const shot = async (page, name) => { if (SHOTS) { await page.waitForTimeout(500); await page.screenshot({ path: `${SHOTS}/${name}.png` }); } };
 export const stored = (b, key) => b.worker.evaluate(async (k) => (await chrome.storage.local.get(k))[k], key);
 export const store = (b, items) => b.worker.evaluate((o) => chrome.storage.local.set(o), items);
 

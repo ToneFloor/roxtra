@@ -38,6 +38,10 @@ export const paymentRecord = (): Promise<typeof import("./buy/record")> => impor
 /** Does the overlay's Play button sit on this game tile? Then Quick play keeps away from it. Ask again when a setting changes. */
 export const tileHasPlay = (get: Ctx["get"], tile: Element): boolean => get("discover.tileButtons") && get("discover.tilePlay") && !!tile.querySelector(THUMB);
 
+/** The one set of buttons over a game tile's picture, for a button of another area: `(await tileButtons()).tilePart(ctx, { row, order, el })`. Only while
+ *  "discover.tileButtons" is on. Bottom row: info 1, servers 2, private servers 9 (right corner). */
+export const tileButtons = (): Promise<typeof import("./tiles/overlay.shared")> => import("./tiles/overlay.shared");
+
 /** Power Search with this text already typed. Rejects while it is off or can't load. */
 export const openSearchWith = async (ctx: Ctx, text: string): Promise<void> => { if (!doors.search) throw new Error("Power Search is off."); await doors.search(ctx, text); };
 

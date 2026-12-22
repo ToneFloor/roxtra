@@ -47,9 +47,10 @@ export function parseCopies(raw: unknown): { items: Copy[]; next: string | null 
 /** Fills in what the page doesn't say about `owner`'s side. What stays without an id and a RAP is unknown. */
 export async function nameCopies(life: Life, offer: Offer, owner: number | null): Promise<void> {
   if (!owner || offer.items.every((i) => i.id || !i.copy)) return;
-  const { items } = await pages<Copy>(life, (c) => `https://trades.roblox.com/v2/users/${owner}/tradableitems?sortBy=CreationTime&sortOrder=Desc&limit=100&cursor=${encodeURIComponent(c)}`, { max: 5, private: true, maxAge: 60_000, retry: false, parse: parseCopies });
+  const { items, error } = await pages<Copy>(life, (c) => `https://trades.roblox.com/v2/users/${owner}/tradableitems?sortBy=CreationTime&sortOrder=Desc&limit=100&cursor=${encodeURIComponent(c)}`, { max: 5, private: true, maxAge: 60_000, retry: false, parse: parseCopies });
   const all = new Map(items);
   for (const i of offer.items) Object.assign(i, i.copy ? all.get(i.copy) : null);
+  if (error && offer.items.some((i) => !i.id && !i.rap)) throw error;
 }
 
 export type Judged = { out: Outcome; give: Side; get: Side; /** Items, pictures and Robux amounts without a price: then there is no verdict. */ missing: number };

@@ -94,3 +94,12 @@ export function matchCards(found: readonly { id: number | null; text: string }[]
   found.forEach((c, at) => { const id = c.id === null ? names.get(key(c.text)) : null; if (id && !out.has(id)) out.set(id, at); });
   return out;
 }
+
+export type PassRecord = { name: string; description: string; /** null: off sale. */ price: number | null; iconId: number | null; placeId: number | null; maker: { id: number | null; name: string; type: "User" | "Group" } | null };
+/** `apis/game-passes/v1/game-passes/{id}/product-info`. Throws when there is no such record. */
+export function parsePassRecord(raw: unknown): PassRecord {
+  const r = rec(raw), by = rec(r?.Creator), name = str(r?.Name).trim();
+  if (!r || !name) throw new Error("Unreadable answer: no pass");
+  return { name, description: str(r.Description).trim().slice(0, 1000), price: r.IsForSale === true ? num(r.PriceInRobux) : null, iconId: positiveId(r.IconImageAssetId), placeId: positiveId(r.PlaceId),
+    maker: by && str(by.Name) ? { id: positiveId(by.CreatorTargetId), name: str(by.Name), type: by.CreatorType === "Group" ? "Group" : "User" } : null };
+}

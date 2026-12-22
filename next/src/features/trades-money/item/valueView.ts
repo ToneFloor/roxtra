@@ -18,7 +18,10 @@ const CSS = `
 .pos{color:var(--rx-pos)}.neg{color:var(--rx-neg)}.met{display:inline-flex;gap:2px}.met i{width:6px;height:14px;border-radius:2px;background:var(--rx-line-strong)}.met .on{background:var(--rx-text-strong)}
 .line{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin:12px 0 0}.line a{color:var(--rx-link)}.line>:last-child{margin-inline-start:auto}
 .range{display:flex;justify-content:flex-end;margin:16px 0 8px}`;
-const day = (d: string, year = false) => new Date(`${d}T00:00:00Z`).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC", ...(year ? { year: "numeric" } : {}) });
+// one formatter for all days: toLocaleDateString builds a new one per call, which cost 20 ms per chart
+const words = (year: boolean) => new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: "UTC", ...(year ? { year: "numeric" } : {}) });
+let brief: Intl.DateTimeFormat | undefined, full: Intl.DateTimeFormat | undefined;
+const day = (d: string, year = false) => (year ? full ??= words(true) : brief ??= words(false)).format(new Date(`${d}T00:00:00Z`));
 const FLAGS = ["Projected", "Hyped", "Rare"]; // what makes its price doubtful comes first
 const WHY: Record<string, string> = { Projected: "Recent sales pushed its RAP above what it is worth. Go by the value, not by RAP.", Hyped: "Its price is driven by short-term attention.", Rare: "Few copies are around." };
 

@@ -585,3 +585,52 @@ Gaps these scripts showed, now built:
 - Pressing Customize Home again did not refresh an open editor.
 
 **For FEATURES.md at cut-over** (decision 41): section 1.5, all lines.
+
+### Your own pictures, scrollbar, pasted links (RoValra, PR #34; 2026-12-21)
+
+Built: all 18 settings. `theme.scrollbar` (+ 4), `theme.favicon`, `theme.font` = Google Font + `theme.googleFont`, `theme.logo`, `theme.background` (+ 2), `theme.noThumbBackground`, `theme.noProfileFrame`, `retro.page2016`, `ui.siteFixes`, `ui.richLinks`, `hide.plusAds`.
+
+**Where:** most of it is CSS in `appearance.ts`, loaded only while one is on. Own files: `favicon`, `fixes`, `richlinks` (+ `richlink.ts`), `pictures.ts` (avatar pictures, called by `worker.ts`).
+
+**Read on Roblox's public pages, signed out (2026-12-21)**
+- Its security policy has no rule for style sheets or fonts, so Google Fonts load. Pictures may come from `data:`, rbxcdn.com and roblox.com.
+- The address of an avatar picture says what is on it: `…-Png/`, `…-Png-Background/`, `…-Png-ProfileFrame/`, `…-Png-Background-ProfileFrame/`. Without those words it is the plain picture: 36 of 36 answered, for players nobody had asked plain ones for.
+- Its text colours, for the contrast test.
+
+**Better than the reference**
+- Avatar pictures: one browser rule sends a decorated picture's address to the plain one, only while a switch is on. No script in Roblox's page, nothing on a page's start, and no request of Roblox is rewritten. (The plan was a page-world script: about 670 bytes on every page, and it had to run before Roblox's.) If Roblox ever changes these addresses the pictures simply keep their backgrounds.
+- Layout fixes load only on the pages that have those elements. The bell's line is in `page.feature.ts`.
+- Background: text sits on a plate that adds what the dimming lacks, so any picture keeps 4.5 to 1. The reference had no such floor.
+- Pictures come from `data:` or rbxcdn.com only (the theme packs' own check). A link on www.roblox.com would be a signed-in request to any address there.
+- The Google font has a sheet of its own: rules beside an `@import` wait for Google. It also gets the real bold.
+- Pasted links keep Roblox's own text inside, so its page code can still change them. Both the text and the address must lead to the same place. Games are looked up together, not two requests each.
+- Scrollbar "Match the theme" no longer changes the page's `color-scheme`, which turns see-through frames solid.
+
+**Overlaps, and who wins**
+
+| Neighbour | Decision |
+|---|---|
+| Theme pack: logo, page background, font, scrollbar colours | Your own choice wins; take it away and the pack's is back. Only one is ever drawn. "Match the theme" keeps the pack's scrollbar colours: they are the theme |
+| `perf.lighter` | No blur on the background picture while it is on |
+| `theme.roundness` | It also rounds the boxes of the 2016 page, which itself uses the weakest rules of all |
+| `home.friendsWheel` | Its row moves by its scrollbar only, so "Hidden" leaves that one |
+| `theme.amoled` | It paints the page boxes black; a background picture makes them see-through again. The colour behind the picture stays AMOLED's |
+| `retro.header`, `retro.flat`, `retro.compact` | `retro.page2016` only does page and boxes; no rule is shared |
+| `bar.hidePlus` | It alone hides the link in the sidebar. `hide.plusAds` only does adverts on pages |
+| Private server price (`plus.psTooltip`) | A box with the price, its text or any button is never hidden |
+| ROXTRA's own avatar pictures | On a page the rule covers them too. They are asked for plain anyway |
+| `ui.hideUpsells`, `ui.hideRobuxBonus` | Other elements: phone, app and Premium notes; the bonus picture |
+| Hover cards (`peek.*`), right-click copy | They work on the link itself, so a named link gets the same card and menu. No second card |
+| Streamer mode | Names of players and communities in a named link are masked |
+| Home sections (`home.order`) | It reads the heading that `ui.siteFixes` narrows. Nobody else styles it |
+
+**Not checked on the real site:** the names in `fixes.feature.ts` and `PLUS_ADS` (only shown signed in).
+
+### From RoValra: top bar and left menu (2026-12-21)
+Built: `bar.friendsButton`, `bar.messagesButton`, `bar.privacy`, `bar.betaPrograms`, `bar.ageTheme`, `bar.ageBadge`, `bar.ageBadgeText`, `bar.webClient`, `ui.verifiedBadge`.
+- One group in the top bar, `nav/button.shared.ts`, left of your name: friends, messages, funds, privacy, beta, whichever loads first. Other areas add theirs with `(await topBar()).topBarButton(ctx, {...})` from `public.ts`. Keys `bar:<id>` are in the top bar's saved layout; Roblox's own icons are not. The blue retro bar colours them too.
+- No number while `hide.friendCount` or `hide.messageCount` is on.
+- `bar.privacy` opens the two buttons of `home-friends` (one code, one state). Beta programs: unreadable is an error, never "none"; the one you are in can always be left.
+- The verified mark is only in the left menu: Roblox's top bar shows its own (its Navigation bundle, not seen signed in).
+- Test: `node next/test/look/topbar.browser.mjs`, `topbar.test.mjs`.
+- Only on real Roblox: every signed-in selector, the shapes of `test-pilot-api`, the two counts, and the classes of the Normal and Select looks (only `age-kids-theme` is in Roblox's public stylesheet).

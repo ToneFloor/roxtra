@@ -14,13 +14,15 @@ const ADS = ".ads-container,.abp,.abp-container,.ad-slot,[id^=Skyscraper-Abp],[i
 // Never the plain `.section`: it wraps whole pages, and this makes it the frame of everything fixed inside it
 const LATER = "body.rbx-body :is(.container-list,.game-home-page-container>div,[data-testid=home-page-game-grid]){content-visibility:auto;contain-intrinsic-size:auto 320px}";
 
+const BELL = "#navbar-stream.notification-margins{margin-inline:0!important}"; // the rest of ui.siteFixes: fixes.feature.ts
+
 const LAYOUT = "roxtra.layout";
 
 export const start: Start = async (ctx) => {
   const own = sheet(ctx, "roxtra-page");
-  const draw = () => own((ctx.get("ui.hideAds") ? ADS : "") + (ctx.get("perf.skipOffscreen") ? LATER : ""));
+  const draw = () => own((ctx.get("ui.hideAds") ? ADS : "") + (ctx.get("perf.skipOffscreen") ? LATER : "") + (ctx.get("ui.siteFixes") ? BELL : ""));
   draw();
-  ctx.watch(["ui.hideAds", "perf.skipOffscreen"], draw);
+  ctx.watch(["ui.hideAds", "perf.skipOffscreen", "ui.siteFixes"], draw);
 
   // The early script has put the pack's CSS on the page. Before the first paint only Roblox's mode class is left; the rest is in pack/worn.ts
   let worn: Pack, was = "", live = false, pack: Promise<(p: Pack) => void> | null = null;

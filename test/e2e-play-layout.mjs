@@ -53,7 +53,7 @@ try {
     await settle(() => notice.count().then(String), "1"); // the notice before it may still be fading out
     check(`${card}: one notice`, (await notice.count()) === 1, String(await notice.count()));
     const said = await box.first().innerText({ timeout: 1000 }).catch(() => "");
-    check(`${card}: it says "Opening Roblox…" and "Automatic server"`, /Opening Roblox…[\s\S]*Automatic server/.test(said), said);
+    check(`${card}: it says "Opening Roblox…" and which server`, /Opening Roblox…[\s\S]*(?:Automatic|Public) server/.test(said), said);
     check(`${card}: the notice never takes focus`, await page.evaluate(() => { let a = document.activeElement; while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement; return !a?.closest(".k-ts"); }));
     await page.keyboard.press("Escape");
     check(`${card}: Escape closes the notice`, await notice.waitFor({ state: "detached", timeout: 2500 }).then(() => true, () => false));

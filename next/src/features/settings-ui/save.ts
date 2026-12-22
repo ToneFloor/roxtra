@@ -42,6 +42,8 @@ export function createSaves(first: Values, d: SaveDeps) {
     async commit(patch: Patch, expected?: Patch): Promise<boolean> {
       const preset = now["streamer.preset"];
       const mine: Patch = patch["streamer.preset"] === "off" && preset !== undefined && preset !== "off" ? { ...patch, "streamer.last": preset } : { ...patch };
+      // one status at a time
+      if (patch["presence.offline"] === true) mine["presence.studio"] = false; else if (patch["presence.studio"] === true) mine["presence.offline"] = false;
       waiting.add(mine);
       settle();
       let ok = true;
