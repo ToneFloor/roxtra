@@ -3,7 +3,7 @@
 // Phase B: MOCK ONLY: the purchase dialog (needs a login to open for real), Plus lines, laziness/batching of the card lookup, a hidden bundle,
 //          a moderated (Blocked) thumbnail, a restricted experience with no public record, settings switches. Nothing is ever confirmed or bought.
 // Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-buy.mjs   (SHOTS=<dir> for screenshots)
-import { launchTempContext } from "./temp-profile.mjs";
+import { addCss, launchTempContext } from "./temp-profile.mjs";
 import { closeWelcome, partsOf } from "./catalog-buying/world.mjs";
 import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
@@ -46,7 +46,7 @@ try {
   }
   console.log("    paid universes among this page's cards (independent API read):", JSON.stringify([...truth]));
   // Charts rows slide sideways and paid cards sit far to the right. To bring one into view like a user scrolling the row, let the rows wrap (test-only CSS), then scroll to a paid card.
-  await page.addStyleTag({ content: ".horizontal-scroller,.horizontal-scroll-window,.horizontally-scrollable{width:auto!important;max-width:1100px!important;height:auto!important} ul.game-cards{display:flex!important;flex-wrap:wrap!important;max-width:1100px!important;width:1100px!important}" });
+  await page.evaluate(addCss, ".horizontal-scroller,.horizontal-scroll-window,.horizontally-scrollable{width:auto!important;max-width:1100px!important;height:auto!important} ul.game-cards{display:flex!important;flex-wrap:wrap!important;max-width:1100px!important;width:1100px!important}");
   await page.waitForTimeout(500);
   const pick = await page.evaluate((paid) => {
     for (const id of paid) for (const a of document.querySelectorAll(`a.game-card-link[id="${id}"]`)) {

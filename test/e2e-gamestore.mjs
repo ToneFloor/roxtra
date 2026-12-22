@@ -10,7 +10,7 @@
 //         toolbar filters / sorts those cards, adds the inline Plus line, and survives Roblox re-rendering the pane.
 //         (private servers moved to the server browser: see e2e-servers.mjs). Nothing touches a real account.
 import { chromium } from "playwright";
-import { launchTempContext } from "./temp-profile.mjs";
+import { addCss, launchTempContext } from "./temp-profile.mjs";
 import { choose as pick, until } from "./games/page.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
@@ -172,7 +172,7 @@ try {
   });
   await b.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: "https://www.roblox.com" });
   await b.goto(GAME, { waitUntil: "domcontentloaded" });
-  await b.addStyleTag({ content: "#navigation-container{display:none!important}" });
+  await b.evaluate(addCss, "#navigation-container{display:none!important}");
   await b.waitForSelector("#tab-store", { timeout: 30000 });
   await openStore(b);
   await part(b, PASSES).getByRole("listitem").first().waitFor({ timeout: 30000 });

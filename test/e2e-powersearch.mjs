@@ -1,7 +1,7 @@
 // Power Search e2e, logged out, against the real www.roblox.com public pages and public APIs (users, experiences, items,
 // communities). Only read-only requests are made. Section "mock" stubs 429s and local storage.
 // Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-powersearch.mjs
-import { launchTempContext } from "./temp-profile.mjs";
+import { openLive, launchTempContext } from "./temp-profile.mjs";
 import { closeWelcome, deepQuery, searchBox, until, partsOf } from "./catalog-buying/world.mjs";
 import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
@@ -58,7 +58,7 @@ try {
   const slowOnes = () => { for (const w of wire.values()) { const src = w.url && SRC(w.url), ms = (x) => x ? `${x - w.t} ms` : "never"; if (src && (!w.end || w.end - w.t > 3000)) console.log(`    slow or lost: ${src} ${new URL(w.url).searchParams.get("searchQuery") ?? ""} left the browser: ${ms(w.left)}, first answer: ${ms(w.answered)}, end: ${ms(w.end)} ${w.status ?? ""} ${w.error ?? ""} ${w.blocked ?? ""} ${w.protocol ?? ""}${w.reused ? " (old connection)" : ""}`); } };
 
   // ── idle cost ───────────────────────────────────────────────────────────────
-  await page.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" });
+  await openLive(page, "https://www.roblox.com/charts");
   await page.waitForSelector(".navbar-search", { timeout: 15000 }); await page.waitForTimeout(1500);
   check("our second magnifier is off by default", await page.locator("#rx-ps-btn").count() === 0);
   await setSettings({ "search.button": true });
@@ -78,7 +78,7 @@ try {
 
   let from, c, r, hd; // shared by the parts below
   // each part stands on its own: its own text in the open window
-  const ready = async () => { if (!/\/charts/.test(page.url())) await page.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" }); if (!await box.count()) { await page.waitForSelector("#rx-ps-btn", { timeout: 15000 }); await box.open(); } await page.fill(".rx-ps-in", ""); await page.focus(".rx-ps-in"); };
+  const ready = async () => { if (!/\/charts/.test(page.url())) await openLive(page, "https://www.roblox.com/charts"); if (!await box.count()) { await page.waitForSelector("#rx-ps-btn", { timeout: 15000 }); await box.open(); } await page.fill(".rx-ps-in", ""); await page.focus(".rx-ps-in"); };
   const ask = async (text, fn) => { await ready(); from = reqs.length; await page.keyboard.type(text, { delay: 30 }); await found(fn, 45000); };
   // Roblox lets a shared build machine ask very little: an answer of 429, and only that, is replaced by a stored one of the same shape, and printed.
   const ASKS = /omni-search|search\/items\/details|groups\/search|usernames\/users/, three = (f) => [1, 2, 3].map(f);
@@ -164,7 +164,7 @@ try {
   });
   await part("recent searches", async () => {
   // ── experiences, items, communities by prefix ───────────────────────────────
-  await page.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" });
+  await openLive(page, "https://www.roblox.com/charts");
   await page.waitForSelector("#rx-ps-btn", { timeout: 15000 });
   await page.click("#rx-ps-btn");
   // the window is loaded when it is needed: opening is async on the first click of a page
@@ -222,7 +222,7 @@ try {
   check("no page errors", errs.length === 0, errs.join(" | "));
 
   // ── mock: 429 handling, history off, bookmarks and recently viewed ──────────
-  await page.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" });
+  await openLive(page, "https://www.roblox.com/charts");
   await page.waitForSelector("#rx-ps-btn", { timeout: 15000 });
   await setRaw("roxtra.recentItems", { 10: [{ id: 21070012, type: "Asset", name: "Dominus Empyreus", price: 1, at: 5 }], 77: [{ id: 21070013, type: "Asset", name: "ZzSecret Item 77", price: 1, at: 6 }], anon: [{ id: 21070014, type: "Asset", name: "ZzSecret Anon Item", price: 1, at: 7 }] });
   // Bookmarks live in the built-in "Bookmarks" playlist (roxtra.playlists): seed that, like an account whose old bookmarks were already moved.
@@ -269,7 +269,7 @@ try {
   await Promise.all([page.waitForURL(/\/upgrades\/robux/, { waitUntil: "commit", timeout: 30000 }), page.keyboard.press("Enter")]); // same-tab open (a new tab is not needed to reach remember())
   await page.waitForTimeout(1500); // time enough for a save that should not come
   check("history off: nothing saved", ((await getKey("roxtra.searchHistory")) ?? []).length === 0);
-  await page.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" }); await page.waitForSelector("#rx-ps-btn", { timeout: 15000 });
+  await openLive(page, "https://www.roblox.com/charts"); await page.waitForSelector("#rx-ps-btn", { timeout: 15000 });
 
   // shortcut setting: disabled / changed
   await setSettings({ "search.history": true, "search.shortcut": "alt+k" }); await page.waitForSelector('#rx-ps-btn[title*="Alt+K"]'); // the page knows the new keys

@@ -2,7 +2,7 @@
 // Part B loads the same live page but fakes the signed-in parts (user id meta + mocked API answers): badge dates/ownership,
 // friends who played, the Bookmarks playlist (old bookmark key moved in), and the bot chip (mocked identical headshots). Nothing here touches a real account.
 import { chromium } from "playwright";
-import { launchTempContext } from "./temp-profile.mjs";
+import { addCss, launchTempContext } from "./temp-profile.mjs";
 import { choose, until, whole } from "./games/page.mjs";
 import path from "node:path"; import fs from "node:fs"; import os from "node:os"; import zlib from "node:zlib";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
@@ -191,7 +191,7 @@ try {
   // account 777 still has the OLD bookmark key (two games, one in a category): the first page load moves it into the Bookmarks playlist
   await sw.evaluate(async () => { await chrome.storage.local.set({ "roxtra.gameBookmarks@777": { version: 1, categories: [{ id: "uncategorized", name: "Uncategorized" }, { id: "c1", name: "Obby" }], bookmarks: { 111: { universeId: 111, rootPlaceId: 1110, name: "Old One", categoryIds: ["c1"], addedAt: 1 }, 222: { universeId: 222, rootPlaceId: 2220, name: "Old Two", categoryIds: ["uncategorized"], addedAt: 2 } } } }); });
   await b.goto(GAME, { waitUntil: "domcontentloaded" });
-  await b.addStyleTag({ content: "#navigation-container{display:none!important}" }); // the faked user-data meta makes Roblox open its signed-in sidebar over the content
+  await b.evaluate(addCss, "#navigation-container{display:none!important}"); // the faked user-data meta makes Roblox open its signed-in sidebar over the content
   await b.waitForSelector("#rx-gx-pl", { timeout: 30000 }).catch(() => { results.push(false); console.log("FAIL  no Playlist button for the faked account"); });
   await step("badge dates", b, async () => {
     // badge ownership + date (asked once the badges are near the screen)
@@ -273,7 +273,7 @@ try {
   });
   await step("after a reload", b, async () => {
     await b.reload({ waitUntil: "domcontentloaded" });
-    await b.addStyleTag({ content: "#navigation-container{display:none!important}" });
+    await b.evaluate(addCss, "#navigation-container{display:none!important}");
     await b.waitForSelector("#rx-gx-pl", { timeout: 30000 });
     await openPop();
     await box("Bookmarks", { checked: true }).waitFor({ timeout: 30000 });

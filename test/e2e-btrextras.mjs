@@ -5,7 +5,7 @@
 //          bundle page untouched, compact badge stats, settings off, catalog without ticks.
 // Phase B: logged-in parts MOCKED: injected <meta name="user-data">, stubbed is-owned / versions / Home APIs, a stand-in Home page.
 import { live, shows, signIn, soon } from "./items/old.mjs";
-import { launchTempContext } from "./temp-profile.mjs";
+import { addCss, launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist-test", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -122,7 +122,7 @@ await part("owned, stock and Hide owned on the catalog", async (pb) => {
   // the list of up to 120 cards usually says what you own. Only when Roblox leaves that out, as here, is each card asked about
   const LIST = "https://catalog.roblox.com/v1/catalog/items/details";
   await pb.route(LIST, (r) => r.request().method() === "OPTIONS" ? r.fulfill({ status: 204, headers: cors }) : json(r, { data: (r.request().postDataJSON()?.items ?? []).map((i) => ({ id: i.id, itemType: i.itemType })) }));
-  const tidy = () => pb.addStyleTag({ content: "#header,#navigation-container,#left-navigation-container,.left-nav,.foundation-web-dialog-overlay{visibility:hidden!important}" }); // Roblox's login dialog and the stand-in sidebar cover the cards and Hide owned
+  const tidy = () => pb.evaluate(addCss, "#header,#navigation-container,#left-navigation-container,.left-nav,.foundation-web-dialog-overlay{visibility:hidden!important}"); // Roblox's login dialog and the stand-in sidebar cover the cards and Hide owned
   // the catalog is Roblox's live page, and now and then it never answers: ask once more
   const again = (load) => load().catch((e) => { if (e.name !== "TimeoutError") throw e; console.log("  (no answer from Roblox, asked again)"); return load(); });
   await step("owned ticks", async () => {

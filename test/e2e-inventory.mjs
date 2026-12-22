@@ -380,6 +380,7 @@ try {
   await press(cardOf("Delta").getByRole("button", { name: HIDE }));
   });
   await step("clearing the archive", async () => {
+  await soon(getArchive, (x) => x?.["10"]?.length === 1); // our own save first: the next line writes the whole record
   await sw.evaluate(async () => { const k = "roxtra.inventory.archive"; const g = (await chrome.storage.local.get(k))[k] ?? {}; await chrome.storage.local.set({ [k]: { ...g, 77: [1, 2] } }); });
   await waitCards(7);
   await press(btn(mine, "Show all again"));
