@@ -20,7 +20,7 @@ export function manifest(target, { version, early, pages, has, shared, packs, wo
     description: "ROXTRA: private Roblox website upgrades. Everything stays on this device.",
     icons: { 16: "icons/16.png", 32: "icons/32.png", 48: "icons/48.png", 128: "icons/128.png" },
     // cookies: the account switcher. contextMenus + clipboardWrite: the right-click copy items. declarativeNetRequestWithHostAccess: the
-    // server-region rule, on ROXTRA's own tagged lookups only. alarms, notifications, webNavigation: playtime, alerts, banned profiles.
+    // server-region rule, on ROXTRA's own tagged lookups only, and plain avatar pictures (look/pictures.ts). alarms, notifications, webNavigation: playtime, alerts, banned profiles.
     permissions: ["storage", "webNavigation", "alarms", "notifications", "cookies", "contextMenus", "clipboardWrite", "declarativeNetRequestWithHostAccess"],
     host_permissions: [...HOSTS, "https://api.rolimons.com/*", "https://trades.roblox.com/*", "https://catalog.roblox.com/*", "https://friends.roblox.com/*",
       "https://devforum.roblox.com/*", SITE, "https://gamejoin.roblox.com/*", "https://privatemessages.roblox.com/*", "https://*.roblox.com/*", "https://*.rbxcdn.com/*"],

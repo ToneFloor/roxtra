@@ -28,7 +28,7 @@ export default [
     label: "Font",
     desc: "Change the text font used on Roblox pages.",
     keywords: "typeface text",
-    choices: [{ value: "default", label: "Roblox default" }, { value: "system", label: "System UI" }, { value: "verdana", label: "Verdana (classic)" }, { value: "mono", label: "Monospace" }] },
+    choices: [{ value: "default", label: "Roblox default" }, { value: "system", label: "System UI" }, { value: "verdana", label: "Verdana (classic)" }, { value: "mono", label: "Monospace" }, { value: "google", label: "Google Font" }] },
   { id: "ui.dateFormat", group: "Appearance", type: "select", default: "language",
     label: "Date format",
     desc: "How Roxtra writes dates in its own panels (messages, private servers, badges, game info...). Month names follow your browser language.",

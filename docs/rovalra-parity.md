@@ -210,7 +210,7 @@ Counted per table row (one row can fold several RoValra settings, e.g. a parent 
 
 | RoValra setting | ROXTRA | Notes |
 |---|---|---|
-| reducePlusAds (+ remove all) | partial `bar.hidePlus` | only the sidebar link |
+| reducePlusAds (+ remove all) | has `bar.hidePlus`, `hide.plusAds` | |
 | PlusPrivateServerTooltipEnabled | ported `plus.psTooltip` | |
 | currencyTransferEnabled / sendRobuxEnabled (+ app button) | has `plus.sendRobux` | off by default; not in the app menu |
 | plusStatsEnabled | has `plus.stats` | |
@@ -246,9 +246,9 @@ Counted per table row (one row can fold several RoValra settings, e.g. a parent 
 |---|---|---|
 | browserNotificationsEnabled (+ trades, pinned friends) | has `notify.trades`, `notify.friends`, `notify.friendsPinned` | |
 | updateChangelogHeaderEnabled | skip | branding |
-| richRobloxLinksEnabled | partial `peek.enabled`, `peek.groups` | hover cards, not inline link pills |
+| richRobloxLinksEnabled | has `ui.richLinks` | hover cards on them: `peek.enabled`, `peek.groups` |
 | sidebarVerifiedBadgeEnabled | ported (rewrite) `ui.verifiedBadge` | own code; left menu only, the top bar has Roblox's own |
-| disableThumbnailBackground / disableThumbnailProfileFrame | missing | CSS; small |
+| disableThumbnailBackground / disableThumbnailProfileFrame | has `theme.noThumbBackground`, `theme.noProfileFrame` | from the next page on |
 | deeplinkLaunchOverrideEnabled | skip | ROXTRA's launcher already chooses auth-ticket launch (`src/shared/launch.ts`) |
 | ExplorerEnabled | has `item.assetTools` (Explorer) | |
 | ServerdataEnabled / ServerdataLegacyEnabled | skip | sends data to RoValra's servers |
@@ -256,7 +256,7 @@ Counted per table row (one row can fold several RoValra settings, e.g. a parent 
 | loginBannerEnabled | ported (rewrite) `ui.loginNotice` | own words |
 | legacyThemeSwitcherEnabled | ported (rewrite) `account.themeSwitcher` | asks first |
 | modernIconsEnabled | skip | RoValra icon art |
-| cssfixesEnabled (+ 5 fixes) | partial `perf.*`, `ui.*` | individual site fixes not copied |
+| cssfixesEnabled (+ 5 fixes) | partial `ui.siteFixes`, `theme.scrollbar` | not built: search box width, fixes for the old profile header, spacing for RoValra's own labels |
 | eastereggslinksEnabled | skip | branding |
 | useOldRovalraLogo | skip | branding |
 | MemoryleakFixEnabled | missing | needs investigation of the leak it patches |
@@ -277,14 +277,14 @@ Counted per table row (one row can fold several RoValra settings, e.g. a parent 
 
 | RoValra setting | ROXTRA | Notes |
 |---|---|---|
-| CustomThemeBackgroundEnabled | partial theme packs (image slots) | |
-| roblox2016ThemeEnabled | partial `retro.*`, Classic 2012 pack | |
+| CustomThemeBackgroundEnabled | has `theme.background` (+ Dim, Blur) | always covers the page; theme packs have their own slot |
+| roblox2016ThemeEnabled | partial `retro.page2016`, `retro.*`, Classic 2012 pack | no 2016 art; light mode only |
 | CustomThemeVariablesEnabled (+ Plus themes, saved) | has theme packs + Theme creator | |
-| customRobloxBannerEnabled (+ 6 children) | partial theme pack image slots | |
+| customRobloxBannerEnabled (+ 6 children) | has `theme.logo` | fitted by itself, so no position or zoom |
 | cursorBuddyEnabled | skip | oneko art (not ROXTRA's to ship) |
-| customScrollbarEnabled (+ 5 children) | missing | CSS; small |
-| customFaviconEnabled | missing | small |
-| Customfont (+ Google Fonts link) | partial `theme.font` | no remote font link |
+| customScrollbarEnabled (+ 5 children) | has `theme.scrollbar` (+ Width, Radius, Thumb, Track) | |
+| customFaviconEnabled | has `theme.favicon` | |
+| Customfont (+ Google Fonts link) | has `theme.font`, `theme.googleFont` | |
 
 ## Play
 

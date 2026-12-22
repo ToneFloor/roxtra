@@ -19,6 +19,7 @@ export default {
   "search.navPower": { title: "Continue in Power Search", short: "With Power Search on, open the same query from the bottom of Roblox’s suggestions." },
   "search.bannedUsers": { title: "Find unavailable players", short: "Include banned players in People results when an exact username or ID matches." },
   "ui.contextMenu": { title: "Copy IDs and clean links", short: "Right-click a Roblox link to copy its ID or a link without extra tracking information." },
+  "ui.richLinks": { title: "Names on pasted links", short: "Show the picture and name behind a Roblox link in a description." },
   // Performance
   "ui.smoothMotion": { title: "Smoother animations", short: "Add motion to menus, game pictures and buttons. Reduce animations takes priority." },
   "perf.reduceMotion": { title: "Reduce animations", short: "Turn off transitions and animations across Roblox, including smoother transitions." },
