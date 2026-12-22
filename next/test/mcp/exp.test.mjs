@@ -1,14 +1,15 @@
 // Part B tools (roxtra_experience ... roxtra_ownership_transfer): every action's endpoint, method and key body fields,
 // price guards, dryRun, and the node-side Open Cloud key actions. Fake fetch and a throwaway keys file; no network.
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadOld } from "./old.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "rx-exp-"));
+after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
 process.env.ROXTRA_KEYS = join(dir, "keys.json");
 const scope = (scopeType) => ({ scopeType, targetParts: ["*"], allowAllOperations: true });
 process.umask(0o077); // a keys file that others can read is refused

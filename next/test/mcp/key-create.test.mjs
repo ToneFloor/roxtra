@@ -1,14 +1,15 @@
 // Part A node side (scripts/oc/create.mjs): Open Cloud key actions of roxtra_cloud_assets and roxtra_creator_store.
 // Throwaway keys file and files; fake fetch; no network. Checks URL, method, key body fields, dry runs and the price guard.
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const dir = mkdtempSync(join(tmpdir(), "rx-create-"));
+after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
 process.env.ROXTRA_KEYS = join(dir, "keys.json");
 process.umask(0o077); // a keys file that others can read is refused
 writeFileSync(process.env.ROXTRA_KEYS, JSON.stringify({ keys: [
@@ -276,7 +277,7 @@ test("ids that would change a URL path are refused on the key side", async () =>
 
 test("mcp.mjs: one target per call, and dryRun needs no expected price (GPT 8, 13)", () => {
   // A copy in an empty folder has no bridge: an accepted call answers "not connected", a refused one names the argument.
-  const d = mkdtempSync(join(tmpdir(), "rx-needs-"));
+  const d = mkdtempSync(join(dir, "needs-"));
   for (const n of ["mcp.mjs", "agent.mjs"]) copyFileSync(join("next/src/features/mcp/helper", n), join(d, n));
   for (const n of ["tools", "oc"]) cpSync(join("next/src/features/mcp/helper", n), join(d, n), { recursive: true });
   const img = join(d, "i.png"); writeFileSync(img, (() => { const b = png(); b.writeUInt32BE(585, 16); b.writeUInt32BE(559, 20); return b; })());

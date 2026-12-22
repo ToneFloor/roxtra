@@ -1,9 +1,9 @@
 // Node side of the full-control MCP tools: local file checks (scripts/oc/file.mjs), saved Open Cloud keys and requests
 // (scripts/oc/request.mjs), and chunked file staging through a real mcp.mjs and native host. Throwaway files; no network.
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { spawn, spawnSync } from "node:child_process";
-import { copyFileSync, cpSync, mkdtempSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
@@ -11,6 +11,7 @@ import { inspectFile } from "../../src/features/mcp/helper/oc/file.mjs";
 import { loadKeys, ocRequest, pickKey } from "../../src/features/mcp/helper/oc/request.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "rx-oc-"));
+after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
 const png = (w, h, extra = 0) => {
   const b = Buffer.alloc(33 + extra);
   Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(b, 0);
@@ -92,7 +93,7 @@ test("ocRequest: key header, JSON body, retry on 429, and errors that never carr
 });
 
 test("mcp.mjs stages a local file in chunks before the op and hands the worker a descriptor", async () => {
-  const d = mkdtempSync(join(tmpdir(), "rx-stage-"));
+  const d = mkdtempSync(join(dir, "stage-"));
   for (const f of ["mcp.mjs", "agent.mjs"]) copyFileSync(join("next/src/features/mcp/helper", f), join(d, f));
   for (const f of ["tools", "oc"]) cpSync(join("next/src/features/mcp/helper", f), join(d, f), { recursive: true });
   // A test-only tool with a file argument stands in for the area tools.

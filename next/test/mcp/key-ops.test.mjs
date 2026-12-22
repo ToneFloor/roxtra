@@ -1,10 +1,10 @@
 // Part C node side (scripts/oc/ops.mjs, scripts/tools/ops.mjs): every Open Cloud key action's method, URL and body,
 // dryRun, the recovery copy, routing of cookie actions to the worker, the sealed box for secrets. Fake fetch; no network.
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, cpSync, mkdtempSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import nacl from "tweetnacl";
@@ -12,6 +12,7 @@ import { blake2b, KEY, opsRun, seal } from "../../src/features/mcp/helper/oc/ops
 import { DEFS } from "../../src/features/mcp/helper/tools/ops.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "rx-ops-"));
+after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
 const keysFile = join(dir, "keys.json");
 process.umask(0o077); // a keys file that others can read is refused
 writeFileSync(keysFile, JSON.stringify({ keys: [
