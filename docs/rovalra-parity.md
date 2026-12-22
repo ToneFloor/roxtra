@@ -35,17 +35,17 @@ Counted per table row (one row can fold several RoValra settings, e.g. a parent 
 | hiddenCatalogEnabled (+ detection fallback) | Rebuild hidden / moderated item pages | has `items.hidden` | |
 | marketplace3DRenderEnabledV2 (+ hover, post processing) | 3D item renderer + hover try-on | has `item3d.enabled`, `item3d.on`, `items.hover` | no bloom/AO post-processing |
 | EnableRobuxAfterPurchase | Balance after purchase | has `buy.balanceAfter` | |
-| recentlyViewedEnabled (+ price changes) | Recently viewed items | partial `items.recent` | price-change markers not shown |
-| heroUnitsEnabled | Restores Marketplace hero banners (marketplace-widgets API) | missing | official API exists |
+| recentlyViewedEnabled (+ price changes) | Recently viewed items | has `items.recent`, `items.recentChanges` | |
+| heroUnitsEnabled | Restores Marketplace hero banners (marketplace-widgets API) | has `catalog.heroUnits` (off by default) | one collection at a time; stand-in test only |
 | bonusItemEnabled | Pick the bonus item on Buy Robux | missing | acts on purchase flow; would default OFF |
 | EnableItemDependencies | Meshes/textures an item uses | has `item.assetTools` (Content) | |
-| friendOwnershipEnabled (+ owned since) | Friends who own the item | partial `items.friendsOwn` | no "when they got it" |
+| friendOwnershipEnabled (+ owned since) | Friends who own the item | has `items.friendsOwn`, `items.friendsOwnSince` | dates on a press, 10 friends, newest 500 items each; no API key made |
 | priceFloorEnabled | Price floor | has `items.priceFloor` | |
 | ParentItemsEnabled | Bundles an item is part of | has `items.bundles` | |
-| PreviousPriceEnabled | Previous price on cards / item page | missing | look-api purchase-details; medium |
+| PreviousPriceEnabled | Previous price on cards / item page | has `items.previousPrice` | a bundle part uses the price of its bundle |
 | lastEquippedEnabled | Last equipped | has `items.owned` | |
 | ownedSinceEnabled | Owned since | has `items.owned` | |
-| improvedAttributesEnabled | Reworked item attribute rows | partial `item.updatedSales` | layout rework not copied |
+| improvedAttributesEnabled | Reworked item attribute rows | has `item.attributes`, `item.updatedSales` | from the class names in the file; PBR and transparency stay with Roblox's own row |
 | ownedItemPriceEnabled | Price on owned items | has `items.ownedPrice` | |
 | itemTradingEnabled | Trading info + Rolimons link on Limiteds | has `item.rolimons`, `item.insights` | |
 
