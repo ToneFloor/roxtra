@@ -131,7 +131,7 @@ try {
         check(`${packName} ${key}: pack CSS in the page before DOMContentLoaded`, st.dcl === "true" && st.pack > 500, `dcl=${st.dcl}`);
         check(`${packName} ${key}: Roblox in ${want} mode`, st.body.includes(`${want}-theme`), `${st.body} (was: ${st.modes})`);
         check(`${packName} ${key}: page background is the pack's`, st.surf === (want === "light" ? "#f5f1e8" : "#0e0c0d"), `${st.surf} ${st.bg}`);
-        const rows = await soon(() => contrastReport(page), (r) => r.length > 0); // Roblox draws its text late on a slow machine
+        const rows = await soon(() => contrastReport(page), (r) => r.length > 0, 20000); // Roblox draws its text late on a slow machine
         const low = rows.filter((r) => r.ratio < 4.5);
         check(`${packName} ${key}: main text >= 4.5:1 (${rows.length} checked)`, rows.length > 0 && low.length === 0, low.slice(0, 4).map((r) => `${r.t} "${r.text}" ${r.ratio} ${r.fg} on ${r.bg}`).join(" | "));
         check(`${packName} ${key}: no page errors`, errs.length === 0, errs.slice(0, 2).join(" | "));
