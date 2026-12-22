@@ -38,7 +38,7 @@ export function makeBar(ctx: Ctx, s: Stage, m: Model, say: Report): HTMLElement 
     save.set({ busy: s.busy, disabled: !d && !s.busy }); more.set({ disabled: s.busy });
     state.textContent = d && !s.busy ? "Not saved" : "";
   });
-  return h("div", { class: "row bar" }, undo.el, redo.el, views.el, full.el, h("span", { class: "grow" }), state, discard.el, save.el, more.el);
+  return h("div", { class: "row bar" }, undo.el, redo.el, views.el, full.el, h("div", { class: "ends" }, state, discard.el, save.el, more.el));
 }
 /** Ctrl+Z and Ctrl+Y, but not while typing. */
 export function keys(ctx: Ctx, el: HTMLElement, s: Stage): void {

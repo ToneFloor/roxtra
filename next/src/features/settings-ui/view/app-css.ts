@@ -1,13 +1,14 @@
 // The settings page, on our own page and in the panel. In a kit mount, so only the kit's names and ours.
 // Menu, cards and text have the sizes of Roblox's own settings page: a card is 16 round, 1 px line, 16 by 20 inside; text 14/20.
+/** One look for keys, here and in the popup. */
+export const KEYS = "kbd{padding:2px 7px;border-radius:var(--rx-r1);background:var(--rx-surface-3);color:var(--rx-text-strong);font:600 12px/18px var(--rx-font)}";
 export default `
-.rx{container:rx/inline-size;font-size:15px;line-height:22px}
+.rx{--card:16px;container:rx/inline-size;font-size:15px;line-height:22px}
 #shell{display:grid;grid-template-columns:clamp(232px,22cqw,300px) minmax(0,1fr)}
 .rail{position:sticky;top:0;height:100dvh;display:flex;flex-direction:column;min-width:0;padding:24px 16px 12px;background:var(--rx-surface-1);box-shadow:inset -1px 0 var(--rx-line)}
-main{outline:none;min-width:0;font-size:14px;line-height:20px;width:min(100%,1180px);margin:0 auto;padding:48px 40px 72px}
+main{outline:none;min-width:0;font-size:14px;line-height:20px;width:min(100%,1180px);margin:0 auto;padding:32px 40px 72px}
 main>header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 24px;padding-bottom:20px}
 .mark{position:absolute;pointer-events:none}
-kbd{padding:1px 6px;border-radius:5px;background:var(--rx-surface-3);font:600 12px var(--rx-font)}
 mark{background:var(--rx-warn-soft);color:inherit;border-radius:3px;box-shadow:0 0 0 1px var(--rx-warn-soft)}
 
 #nav{position:relative;display:flex;flex-direction:column;flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin}
@@ -23,18 +24,18 @@ mark{background:var(--rx-warn-soft);color:inherit;border-radius:3px;box-shadow:0
 #tabs{position:relative;display:flex;gap:4px;margin-bottom:16px;overflow-x:auto;scrollbar-width:none;box-shadow:inset 0 -1px var(--rx-line)}
 #tabs .k-btn{flex:none;height:44px;padding:0 12px;border-radius:var(--rx-r2) var(--rx-r2) 0 0;color:var(--rx-text-muted);outline-offset:-2px}
 #tabs .k-btn[aria-current]{color:var(--rx-text-strong)}
-#tabs>.mark{border-bottom:2px solid var(--rx-emph)}
+#tabs>.mark::after{content:"";position:absolute;inset:auto 12px 0;height:3px;border-radius:3px 3px 0 0;background:var(--rx-emph)}
 
 .with-examples .panes{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(280px,1fr);gap:40px}
 .example-dock{display:none}.with-examples .example-dock{display:block;position:sticky;top:24px;align-self:start;min-height:320px}
-.example-dock>div,.part>.in{padding:16px 20px;border:1px solid var(--rx-line);border-radius:16px}
+.example-dock>div,.part>.in{padding:16px 20px;border:1px solid var(--rx-line);border-radius:var(--card)}
 .example-dock .sample:not(.appearance){padding:0;border-radius:0;background:none;box-shadow:none}
 .with-examples .peek-b,.with-examples .peek-in{display:none!important}
 .list{position:relative}
 .grp{display:flex;align-items:center;gap:8px;height:22px;margin:31px 0 11px}.grp.first{margin-top:0}.grp h2,.part h2,#site-results h2{font-size:16px;line-height:22px}.grp .gres{margin-left:auto}
 #root:not(.changes) .gres{display:none}
 .row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 24px;padding:16px 20px;padding-left:calc(20px + var(--d,0)*20px);border:1px solid var(--rx-line);border-bottom:0;scroll-margin-block:72px}
-.row.first{border-radius:16px 16px 0 0}.row.last{border-bottom:1px solid var(--rx-line);border-radius:0 0 16px 16px}.row.first.last{border-radius:16px}
+.row.first{border-radius:var(--card) var(--card) 0 0}.row.last{border-bottom:1px solid var(--rx-line);border-radius:0 0 var(--card) var(--card)}.row.first.last{border-radius:var(--card)}
 .row>.ctl{display:flex;justify-content:flex-end;max-width:260px}
 .row:is(.t-textarea)>.ctl{grid-column:1/-1;display:block;max-width:none;margin-top:12px}.row.t-textarea{grid-template-columns:minmax(0,1fr)}
 .top{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}

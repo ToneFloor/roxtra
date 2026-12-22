@@ -8,11 +8,10 @@ import { ownPage } from "../../../ui/own-page";
 import { alertsOf, creatorsOf, idsOf, itemsOf, K, logOf, NAMES, namesOf } from "../activity/model";
 import { adoptOld } from "../activity/store";
 import { PANELS, type Data, type Env, type Panel } from "../activity/view";
-import { logo } from "../logo";
-import { accountBar, accountsWithData, maskOwnPage, personLabel } from "../public";
+import { accountBar, accountsWithData, maskOwnPage, pageHead, personLabel } from "../public";
 
 const CSS = `main{width:min(100%,900px);margin:0 auto;padding:32px 20px 72px}
-header{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:24px}header>.k-btn{margin-left:auto}
+header{margin-bottom:24px}
 #ac-state{margin:16px 0 20px}section h2{margin-bottom:8px}
 .ac-top{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px;margin:12px 0}.grow{flex:1 1 200px}
 .rows{position:relative}.ac-row,.ac-fr,.ac-it,.ac-cr{display:flex;align-items:center;gap:12px;min-height:44px;box-shadow:inset 0 -1px var(--rx-line)}
@@ -31,7 +30,7 @@ const KEYS = Object.values(K);
 let who: Awaited<ReturnType<typeof accountsWithData>> = { ids: [], names: {}, signedIn: null }, viewing: number | null = null, picked = false, looked = 0;
 let data: Data | null = null, panel: Panel | null = null, turn = new AbortController();
 const bar = h("div"), state = h("p", { id: "ac-state", class: "muted" }), view = h("div");
-const main = h("main", null, h("header", null, logo(32), h("div", null, h("h1", null, "Activity"), h("p", { class: "muted" }, "Kept on this device only. Nothing is uploaded.")), button({ label: "Notification settings", kind: "quiet", href: "options.html#g-Notifications" }).el), bar, state, view);
+const main = h("main", null, pageHead("Activity", "Kept on this device only. Nothing is uploaded.", button({ label: "Notification settings", kind: "quiet", href: "options.html#g-Notifications" }).el), bar, state, view);
 
 function top(): void {
   bar.replaceChildren(accountBar({ select, badge }, { ...who, viewing, what: "activity", onPick: (id) => { picked = true; void show(id); } }));

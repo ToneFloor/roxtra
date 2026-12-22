@@ -60,7 +60,7 @@ export function blockText(o: Opt, cur: Values, all: ReadonlyMap<string, Opt>, he
   if (!b) return null;
   if (!here.has(b.id)) return { text: `Requires ${b.title} in full Roxtra settings`, to: null };
   const hangs = [o, ...[o.parent, map(o.parent)?.parent].map((id) => map(id))].find((x) => x?.parent === b.id && x.parentValue != null), want = ([] as string[]).concat((hangs?.parentValue as string | string[] | undefined) ?? []);
-  const names = (b.choices ?? []).filter((c) => want.includes(c.value)).map((c) => c.label).join(" or ");
-  return { text: names ? `Choose ${names} in ${b.title}` : `Turn on ${b.title}`, to: b.id };
+  const names = (b.choices ?? []).filter((c) => want.includes(c.value)).map((c) => c.label);
+  return { text: names[2] ? `Choose another option in ${b.title}` : names[0] ? `Choose ${names.join(" or ")} in ${b.title}` : `Turn on ${b.title}`, to: b.id };
   function map(id: string | undefined) { return id ? all.get(id) : undefined; }
 }

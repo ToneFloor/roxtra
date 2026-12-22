@@ -1,5 +1,5 @@
 // What other areas may use of the settings area. Nothing runs on import and it brings no UI kit along: hand yours to accountBar.
-// accounts: SETTINGS_TAB and nextMenuIndex for the gear menu. servers: accountBar for the Playtime page.
+// accounts: SETTINGS_TAB and nextMenuIndex for the gear menu, pageHead. servers: accountBar and pageHead for the Playtime page.
 import { h, hides, type Part, watchSettings } from "../../core";
 import type { Badge, Select } from "../../ui/api";
 
@@ -15,6 +15,11 @@ export function nextMenuIndex(len: number, cur: number, key: string): number | n
   if (key === "ArrowUp") return cur < 0 ? len - 1 : (cur - 1 + len) % len;
   return null;
 }
+
+/** The top of ROXTRA's own pages: title, one line, a quiet link, and a small menu after it. The last one's text or icon ends on the content's edge. */
+export const pageHead = (title: string, line: string, link: HTMLElement, menu?: HTMLElement): HTMLElement =>
+  h("header", { style: { display: "flex", alignItems: "start", justifyContent: "space-between", gap: "16px" } }, h("div", null, h("h1", null, title), h("p", { class: "muted", style: { marginTop: "4px" } }, line)),
+    h("div", { style: { display: "flex", flex: "none", gap: "8px", marginInlineEnd: menu ? "-10px" : "-16px" } }, link, menu));
 
 export type Person = { readonly n: string; readonly u: string };
 /** "Paw (@pawtester)", or "User 7" when the name is not known. An empty name counts as not known. */
