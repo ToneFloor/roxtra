@@ -61,10 +61,10 @@ await run("plus", { "profile.usernameColor": true }, async (b, check, part) => {
     await page.waitForTimeout(400); await shot(page, `picture-${name}`);
     const file = page.waitForEvent("download"); await press(save);
     check(`${name}: saved under the name Roblox gives`, (await file).suggestedFilename() === `user${THEM}_full.png`, (await file).suggestedFilename()); await close();
-    await open("3D avatar"); await until(page, "a model or a plain sentence", async () => await dialog.locator("canvas").count() || /\w/.test(await dialog.locator(".x-pic").innerText().catch(() => "")));
+    await open("3D avatar"); await until(page, "a model or a plain sentence", async () => await dialog.locator("canvas").count() || /\w/.test(await dialog.locator(".x-3d").innerText({ timeout: 500 }).catch(() => "")));
     await page.waitForTimeout(600);
-    const three = await dialog.locator(".x-pic").evaluate((box) => { // sizes from the outside in: says which layer is empty
-      const size = (e) => e && `${e.tagName}.${e.className} ${e.clientWidth}x${e.clientHeight} o${getComputedStyle(e).opacity}`, host = box.firstElementChild, view = host?.shadowRoot?.querySelector(".rx-v3d"), c = view?.querySelector("canvas");
+    const three = await dialog.locator(".x-3d").evaluate((box) => { // sizes from the outside in: says which layer is empty
+      const size = (e) => e && `${e.tagName}.${e.className} ${e.clientWidth}x${e.clientHeight} ${["display", "position", "width", "float", "opacity"].map((k) => getComputedStyle(e)[k])}`, host = box.firstElementChild, view = host?.shadowRoot?.querySelector(".rx-v3d"), c = view?.querySelector("canvas");
       return { w: c?.clientWidth ?? 0, h: c?.clientHeight ?? 0, frames: Number(c?.dataset.frames ?? 0), tris: c?.dataset.tris, dist: c?.dataset.dist, layers: [box, host, view, c, view?.querySelector(".rx-3d-bar")].map(size), text: view?.textContent ?? box.textContent };
     });
     check(`${name}: 3D avatar is drawn`, three.w > 300 && three.h > 300 && three.frames > 0, three); await shot(page, `3d-${name}`); await close();

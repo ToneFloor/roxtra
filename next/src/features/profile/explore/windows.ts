@@ -14,7 +14,7 @@ import { hiddenPlaces, parseGames, parsePasses, parsePlaces, type Pass } from ".
 import { obj, rows } from "../parse.shared";
 import { picture } from "../row.shared";
 
-const CSS = `.x-pic{display:grid;place-items:center;height:360px;border-radius:var(--rx-r3);background:var(--rx-surface-3);overflow:hidden}.x-pic>img{width:100%;height:100%;object-fit:contain}.x-pic>img:not([src]){display:none}
+const CSS = `.x-pic{display:grid;place-items:center;height:360px;border-radius:var(--rx-r3);background:var(--rx-surface-3);overflow:hidden}.x-pic>img{width:100%;height:100%;object-fit:contain}.x-pic>img:not([src]){display:none}.x-3d{position:relative;height:480px;border-radius:var(--rx-r3);background:var(--rx-surface-3)}.x-3d>p{margin:0;padding:220px 16px 0;text-align:center}
 .x-all{display:grid;gap:16px}.x-top{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:40px}.x-top p{margin:0}
 .x-row{display:flex;align-items:center;gap:12px;padding:0 8px;border-radius:var(--rx-r2);color:inherit;text-decoration:none;transition:background-color var(--rx-dur-1) var(--rx-ease)}.x-row:hover{background:var(--rx-hover)}.x-row:focus-visible{outline:2px solid var(--rx-focus);outline-offset:-2px}
 .x-row>i{flex:none;width:48px;height:48px;border-radius:var(--rx-r2);background:var(--rx-surface-3);overflow:hidden}.x-row img{display:block;width:100%;height:100%}.x-row img:not([src]){display:none}
@@ -50,8 +50,8 @@ async function drawn(life: Life, path: string): Promise<string | null> {
 export const avatar3d = (ctx: Ctx, uid: number): void => show(ctx, "3D avatar", async ({ life }) => {
   const [url, api] = await Promise.all([drawn(life, `avatar-3d?userId=${uid}`), loadViewer()]);
   if (!url) return none("No 3D avatar", "Roblox has no model of this player right now.");
-  const box = h("div", { class: "x-pic", style: { display: "block", position: "relative", height: "480px" } });
-  void Promise.resolve().then(() => api.mountViewer(life, box, url).ready).catch((e: unknown) => { const err = asAvatar3dError(e); if (life.signal.aborted) return; box.style.display = ""; box.replaceChildren(h("p", { class: "muted" }, plainNote(err.kind, err.retryAfter))); });
+  const box = h("div", { class: "x-3d" });
+  void Promise.resolve().then(() => api.mountViewer(life, box, url).ready).catch((e: unknown) => { const err = asAvatar3dError(e); if (!life.signal.aborted) box.replaceChildren(h("p", { class: "muted" }, plainNote(err.kind, err.retryAfter))); });
   return box;
 }, { height: "480px" });
 
