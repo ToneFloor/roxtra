@@ -171,12 +171,12 @@ The last command prints the line your chat needs in step 5.
 On the server. It asks you to choose a VNC password, then waits:
 
 ```sh
-xvfb-run -s "-screen 0 1280x900x24" sh -c "x11vnc -localhost -usepw -forever -bg -q && google-chrome --password-store=basic --no-first-run chrome://extensions"
+xvfb-run -s "-screen 0 1280x900x24" sh -c "x11vnc -localhost -usepw -forever -bg -q && google-chrome --password-store=basic --no-first-run"
 ```
 
 On your own computer, run `ssh -L 5900:127.0.0.1:5900 USER@SERVER` and open `127.0.0.1:5900` in the VNC viewer. In the browser you see there:
 
-1. Turn on **Developer mode**, click **Load unpacked** and pick `roxtra/dist/chrome` in your home folder.
+1. Type `chrome://extensions` in the address bar. Turn on **Developer mode**, click **Load unpacked** and pick `roxtra/dist/chrome` in your home folder.
 2. Sign in to Roblox. In ROXTRA's settings, open **Accounts**, choose a passphrase and save your account.
 3. Open ROXTRA's toolbar popup, then **Remote control → Connect MCP → Allow**.
 4. Close the browser window. The command on the server ends.
