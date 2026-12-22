@@ -21,6 +21,7 @@ await Promise.all([1, 2].map(async () => {
         hits.add(key);
         return fails && first ? { status: 500, json: { errors: [{ code: 0, message: "InternalServerError" }] } } : typeof a === "function" ? a(q) : { json: a };
       }]));
+      await b.worker.evaluate(() => chrome.storage.local.remove("rx.verified")); // kept from the page before, whose user may be another one
       const page = await b.page(p.at, p.html, routes), want = fails ? good : [];
       let seen = await page.evaluate(parts);
       // the second time: until all of them are there

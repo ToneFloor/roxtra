@@ -50,7 +50,7 @@ await checks(b, {
     }
   },
   async "what I spent"() {
-    const spent = record((q, n) => n === 1 ? { json: { data: [buy(1, 100), buy(2, 50), buy(3, 999, { details: { name: "Elsewhere", place: { placeId: 8, universeId: 8 } } })], nextPageCursor: "two" } } : n === 2 ? { status: 500 } : { json: { data: [buy(2, 50), buy(4, 7)], nextPageCursor: null } });
+    const spent = record((q, n) => n === 1 ? { json: { data: [buy(1, 100), buy(2, 50), buy(3, 999, { details: { name: "Elsewhere", place: { placeId: 8, universeId: 8 } } })], nextPageCursor: "two" } } : n === 2 ? { status: 400 } : { json: { data: [buy(2, 50), buy(4, 7)], nextPageCursor: null } });
     const p = await b.page("/games/500/x", gamePage(), { ...ROUTES, [PASSES]: passes(), [SPENT]: spent }); await p.click("#tab-store a"); await until(() => tiles(p), /Zebra/, "passes"); assert.equal(spent.sent.length, 0, "not before the click");
     await p.getByRole("button", { name: "Total I spent in this game" }).click(); const box = p.getByRole("region", { name: "Total I spent in this game" });
     await until(() => box.innerText(), /2 purchases in this game\. Roblox stopped answering\. So far: your last 3 purchases/, "a failed page keeps the total");

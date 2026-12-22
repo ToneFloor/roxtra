@@ -83,8 +83,11 @@ export function createRuntime(host: Host) {
       undo.push(doc("pointerover", over), doc("focusin", over));
       return;
     }
-    // near: any match will do. The first can be hidden, or replaced by Roblox before anybody scrolls to it
-    undo.push(shown(() => undo.push("near" in when ? each(when.near, (el) => near(el, () => go(el))) : each(when.appears, (el) => { go(el); }))));
+    const sel = "near" in when ? when.near : when.appears, stop = new AbortController();
+    // find: also a match that comes by an attribute set later. each: any match will do, the first can be hidden, or replaced before anybody scrolls to it
+    undo.push(() => stop.abort(), shown(() => void find(sel, 2 ** 31 - 1, stop.signal).then((hit) => {
+      if (hit && !stop.signal.aborted) undo.push(each(sel, (el) => "near" in when ? near(el, () => go(el)) : go(el)));
+    })));
   }
 
   function begin([name, , , when, needs, slot]: Row, r: Run, turn: number): void {
