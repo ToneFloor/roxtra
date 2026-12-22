@@ -22,7 +22,7 @@ await new Promise((ok) => browser.listen(pipe, ok));
 writeFileSync(join(LINK, "bridge.json"), JSON.stringify({ pipe, token: "t" }));
 after(() => { browser.close(); rmSync(home, { recursive: true, force: true }); });
 const from = (f) => import(pathToFileURL(join(home, f)).href);
-const { guestDesk, toolsFor, readGuests } = await from("oc/guest.mjs"), { LIVE, TOOLS } = await from("tools/all.mjs"), { SWITCHES, OPEN, whyNot } = await from("tools/guest.mjs"), { callTool } = await from("oc/call.mjs"), { label } = await from("tools/all.mjs"), { READS } = await from("tools/shared.mjs");
+const { guestDesk, toolsFor } = await from("oc/guest.mjs"), { readGuests } = await from("oc/guests-file.mjs"), { LIVE, TOOLS } = await from("tools/all.mjs"), { SWITCHES, OPEN, whyNot } = await from("tools/guest.mjs"), { callTool } = await from("oc/call.mjs"), { label } = await from("tools/all.mjs"), { READS } = await from("tools/shared.mjs");
 const setGuests = (...guests) => writeFileSync(join(home, "guests.json"), JSON.stringify({ guests }), { mode: 0o600 });
 const desk = guestDesk("partner");
 

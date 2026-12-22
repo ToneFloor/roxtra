@@ -77,7 +77,7 @@ function keyLine(w, name, line) {
   if (existsSync(file)) { copyFileSync(file, `${file}.before-roxtra`); chmodSync(`${file}.before-roxtra`, 0o600); }
   save(file, text);
 }
-/** @param {World} w @param {import("./oc/guest.mjs").Guest[]} guests */
+/** @param {World} w @param {import("./oc/guests-file.mjs").Guest[]} guests */
 const saveGuests = (w, guests) => save(join(w.here, "guests.json"), JSON.stringify({ guests }, null, 2) + "\n");
 
 // ── what is there ──

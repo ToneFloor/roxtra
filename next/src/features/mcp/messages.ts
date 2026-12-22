@@ -14,11 +14,11 @@ export type SnapshotRole = { id: number; name: string; rank: number; permissions
 /** Two roles of one community as one person sees them. null permissions: Roblox did not show them. */
 export type RoleSnapshot = { kind: "roxtra.roleCompare"; version: 1; takenAt: string; groupId: number; viewerId: number; from: number; to: number; roles: [SnapshotRole, SnapshotRole] };
 
+export const guestsOf = (r: Record<string, unknown>): { guests?: string[] } => Array.isArray(r.guests) && r.guests.length ? { guests: r.guests.filter((g): g is string => typeof g === "string").map((g) => g.slice(0, 32)) } : {};
 /** Only known fields of an answer; `refused` when it has no words of its own. */
 export function toStatus(r: unknown, refused: string): McpStatus {
   if (!isObj(r) || r.ok !== true) return { ok: false, error: isObj(r) && typeof r.error === "string" && r.error ? r.error : refused };
-  return { ok: true, connected: r.connected === true, hasReport: r.hasReport === true, takenAt: typeof r.takenAt === "string" ? r.takenAt : null, live: r.live === true,
-    ...(Array.isArray(r.guests) && r.guests.length ? { guests: r.guests.filter((g): g is string => typeof g === "string").map((g) => g.slice(0, 32)) } : {}) };
+  return { ok: true, connected: r.connected === true, hasReport: r.hasReport === true, takenAt: typeof r.takenAt === "string" ? r.takenAt : null, live: r.live === true, ...guestsOf(r) };
 }
 
 /** From our own pages. clearLog empties the activity list. */
