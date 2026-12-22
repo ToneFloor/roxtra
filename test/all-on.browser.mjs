@@ -38,49 +38,52 @@ const SIZES = [1141, 1280, 1920], SHOTS = process.env.SHOTS ?? (process.env.CI ?
 const bare = (b) => b.worker.evaluate((keys) => chrome.storage.local.remove(keys), Object.keys(WORN));
 async function part(list) {
   const b = await openBrowser(), bad = [];
-  b.ctx.setDefaultTimeout(8000);
-  await closeWelcome(b.ctx); await store(b, stored);
-  await b.ctx.route("https://api.rolimons.com/**", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ success: true, item_count: 3, items: ROLIMONS }) }));
-  for (const { name, at: address, html, routes, back, states = [["", null]], known = [] } of list) for (const [round, settings] of Object.entries(ROUNDS)) {
-    const label = `${name} (${round})`, said = new Map(), t = Date.now(); // each fault once, with where it was seen
-    const fail = (what, where = "") => { if (![...known, SQUEEZED].some((k) => k.test(what))) said.set(what, [...(said.get(what) ?? []), where]); };
-    let p;
-    try {
-      await b.set(OFF); await bare(b); b.errors.length = 0;
-      p = await b.page(address, html, routes); await p.evaluate(audit); await p.evaluate(() => rxAll.quiet(700)); // the marketplace draws its filter row after 600 ms, as Roblox does
-      const before = await p.evaluate(() => rxAll.native()), scrolls = {};
-      for (const width of SIZES) { await p.setViewportSize({ width, height: 900 }); scrolls[width] = await p.evaluate(() => rxAll.sideways()); for (const f of await p.evaluate(() => rxAll.look().faults)) if (/top bar/.test(f)) fail(`without us: ${f}`); }
-      await p.close();
+  try {
+    b.ctx.setDefaultTimeout(8000);
+    await closeWelcome(b.ctx); await store(b, stored);
+    await b.ctx.route("https://api.rolimons.com/**", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ success: true, item_count: 3, items: ROLIMONS }) }));
+    for (const { name, at: address, html, routes, back, states = [["", null]], known = [] } of list) for (const [round, settings] of Object.entries(ROUNDS)) {
+      const label = `${name} (${round})`, said = new Map(), t = Date.now(); // each fault once, with where it was seen
+      const fail = (what, where = "") => { if (![...known, SQUEEZED].some((k) => k.test(what))) said.set(what, [...(said.get(what) ?? []), where]); };
+      let p;
+      try {
+        await b.set(OFF); await bare(b); b.errors.length = 0;
+        p = await b.page(address, html, routes); await p.evaluate(audit); await p.evaluate(() => rxAll.quiet(700)); // the marketplace draws its filter row after 600 ms, as Roblox does
+        const before = await p.evaluate(() => rxAll.native()), scrolls = {};
+        for (const width of SIZES) { await p.setViewportSize({ width, height: 900 }); scrolls[width] = await p.evaluate(() => rxAll.sideways()); for (const f of await p.evaluate(() => rxAll.look().faults)) if (/top bar/.test(f)) fail(`without us: ${f}`); }
+        await p.close();
 
-      if (round === "seen") await store(b, WORN);
-      await b.set(settings);
-      p = await b.page(address, html, routes); await p.evaluate(audit);
-      await p.evaluate(() => rxAll.quiet(900));
-      for (const [state, go] of states) {
-        if (go) { await go(p); await p.evaluate(() => rxAll.quiet(700)); }
-        for (const mode of ["dark", "light"]) {
-          await p.evaluate((m) => { document.body.classList.remove("dark-theme", "light-theme"); document.body.classList.add(`${m}-theme`); }, mode);
-          for (const width of mode === "dark" ? SIZES : [...SIZES].reverse()) {
-            await p.setViewportSize({ width, height: 900 }); await p.evaluate(() => rxAll.quiet(250));
-            const r = await p.evaluate(() => rxAll.look()), at = `${state} ${width} ${mode}`.trim();
-            if (r.sideways > Math.max(scrolls[width], 0)) fail(`scrolls sideways by ${r.sideways} px (without us ${scrolls[width]}): ${r.wide}`, at);
-            for (const f of r.faults) fail(f.replace(/ at -?\d+\.\.-?\d+$/, ""), at);
-            if (!r.ours) fail("nothing of ours is there", at);
-            if (SHOTS && (mode === "dark" ? width !== 1920 : width === 1280)) { fs.mkdirSync(SHOTS, { recursive: true }); await p.evaluate(() => scrollTo(0, 0)); await p.screenshot({ path: `${SHOTS}/${`${name}-${round}${state && `-${state}`}-${width}-${mode}`.replace(/[^\w-]+/g, "-")}.png`, fullPage: true }); }
+        if (round === "seen") await store(b, WORN);
+        await b.set(settings);
+        p = await b.page(address, html, routes); await p.evaluate(audit);
+        await p.evaluate(() => rxAll.quiet(900));
+        for (const [state, go] of states) {
+          if (go) { await go(p); await p.evaluate(() => rxAll.quiet(700)); }
+          for (const mode of ["dark", "light"]) {
+            await p.evaluate((m) => { document.body.classList.remove("dark-theme", "light-theme"); document.body.classList.add(`${m}-theme`); }, mode);
+            for (const width of mode === "dark" ? SIZES : [...SIZES].reverse()) {
+              await p.setViewportSize({ width, height: 900 }); await p.evaluate(() => rxAll.quiet(250));
+              const r = await p.evaluate(() => rxAll.look()), at = `${state} ${width} ${mode}`.trim();
+              if (r.sideways > Math.max(scrolls[width], 0)) fail(`scrolls sideways by ${r.sideways} px (without us ${scrolls[width]}): ${r.wide}`, at);
+              for (const f of r.faults) fail(f.replace(/ at -?\d+\.\.-?\d+$/, ""), at);
+              if (!r.ours) fail("nothing of ours is there", at);
+              if (SHOTS && (mode === "dark" ? width !== 1920 : width === 1280)) { fs.mkdirSync(SHOTS, { recursive: true }); await p.evaluate(() => scrollTo(0, 0)); await p.screenshot({ path: `${SHOTS}/${`${name}-${round}${state && `-${state}`}-${width}-${mode}`.replace(/[^\w-]+/g, "-")}.png`, fullPage: true }); }
+            }
           }
         }
-      }
-      await back?.(p); await b.set(OFF); await bare(b); await p.evaluate(() => rxAll.quiet(900));
-      for (const f of await p.evaluate((was) => rxAll.left(was), before)) fail(`stays after switching off: ${f}`);
-    } catch (e) { fail(`stopped at line ${/all-on\.browser\.mjs:(\d+)/.exec(e?.stack)?.[1]}: ${String(e?.message ?? e).split("\n").slice(0, 3).join(" ")}`); }
-    for (const e of new Set(b.errors)) if (!/Failed to load resource|net::ERR_/.test(e.split("\n")[0]) || /^\[ROXTRA\]/.test(e)) fail(`console: ${e.slice(0, 300).replace(/\s+/g, " ")}`);
-    await p?.close().catch(() => {});
-    for (const [what, where] of said) { bad.push(what); console.log(`FAIL ${label}: ${what}${where[0] ? `  [${where.slice(0, 3).join(", ")}${where.length > 3 ? `, and ${where.length - 3} more` : ""}]` : ""}`); }
-    console.log(`${said.size ? "    " : "PASS"} ${label} ${((Date.now() - t) / 1000).toFixed(0)} s`);
+        await back?.(p); await b.set(OFF); await bare(b); await p.evaluate(() => rxAll.quiet(900));
+        for (const f of await p.evaluate((was) => rxAll.left(was), before)) fail(`stays after switching off: ${f}`);
+      } catch (e) { fail(`stopped at line ${/all-on\.browser\.mjs:(\d+)/.exec(e?.stack)?.[1]}: ${String(e?.message ?? e).split("\n").slice(0, 3).join(" ")}`); }
+      for (const e of new Set(b.errors)) if (!/Failed to load resource|net::ERR_/.test(e.split("\n")[0]) || /^\[ROXTRA\]/.test(e)) fail(`console: ${e.slice(0, 300).replace(/\s+/g, " ")}`);
+      await p?.close().catch(() => {});
+      for (const [what, where] of said) { bad.push(what); console.log(`FAIL ${label}: ${what}${where[0] ? `  [${where.slice(0, 3).join(", ")}${where.length > 3 ? `, and ${where.length - 3} more` : ""}]` : ""}`); }
+      console.log(`${said.size ? "    " : "PASS"} ${label} ${((Date.now() - t) / 1000).toFixed(0)} s`);
+    }
+    if (process.env.LIST) for (const l of new Set(b.leaks)) console.log(`  not mocked: ${l}`);
+    return bad;
+  } finally {
+    await b.close();
   }
-  if (process.env.LIST) for (const l of new Set(b.leaks)) console.log(`  not mocked: ${l}`);
-  await b.close();
-  return bad;
 }
 
 const list = pages.filter((p) => p.name.includes(only)), [n, of] = (process.env.PART ?? "").split("/").map(Number);
