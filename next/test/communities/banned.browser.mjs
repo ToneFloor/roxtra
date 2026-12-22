@@ -20,17 +20,18 @@ await run("banned", {}, async (b, check, step) => {
   const same = sameAs(check), log = [], all = routes(log, [], over);
   /** What the browser tells the worker when a tab goes to a profile. */
   const visit = (page, uid) => b.worker.evaluate(async ([u, id]) => { const t = (await chrome.tabs.query({ url: `${u.split("?")[0]}*` })).find((x) => x.url === u); await chrome.storage.session.set({ [`rx.bp.${t.id}`]: { uid: id, t: Date.now() } }); }, [page.url(), uid]);
+  // the visit is there before the error page opens, as in a real browser: an error page that is still starting would use it up
   await step("not banned", async () => {
-    const page = await b.page("/request-error?code=404&n=1", errorPage, all);
-    await visit(page, 55); await page.reload(); await page.waitForTimeout(1500);
+    const page = await b.page("/info/1", errorPage, all);
+    await visit(page, 55); await page.goto("https://www.roblox.com/request-error?code=404&n=1"); await page.waitForTimeout(1500);
     check("stays on Roblox's error page", /request-error/.test(page.url()), page.url());
     await page.reload(); await page.waitForTimeout(1000);
     same("one visit, one question", log.filter((l) => l.includes("users/55")).length, 1);
   });
 
   await step("banned", async () => {
-    const page = await b.page("/request-error?code=404&n=2", errorPage, all), box = page.locator("#rx-banned"), says = (t) => box.getByText(t, { exact: true }).first().waitFor();
-    await visit(page, 66); await page.reload(); await page.waitForURL(/\/banned-users\/66\/profile/);
+    const page = await b.page("/info/2", errorPage, all), box = page.locator("#rx-banned"), says = (t) => box.getByText(t, { exact: true }).first().waitFor();
+    await visit(page, 66); await page.goto("https://www.roblox.com/request-error?code=404&n=2"); await page.waitForURL(/\/banned-users\/66\/profile/);
     await box.getByRole("heading", { name: "User 66" }).waitFor();
     check("Roblox's error is out of sight", !(await page.getByText("Something went wrong").isVisible()));
     for (const t of ["Banned", "Joined Apr 22, 2015", "ID 66", "hello <b>you</b>"]) await says(t);
