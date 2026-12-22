@@ -5,7 +5,9 @@ import { ICONS, LISTS, tagRows, type Bar } from "../layout/live";
 import { emptyLayout, isEmpty, normalizeLayout, type ListCfg } from "../layout/model";
 import { orderCss } from "../layout/order";
 import { watchLayout } from "../public";
+import { iLink } from "../../../ui/icons";
 import { sheet } from "../sheet";
+import { isRow, rowLike } from "./row";
 
 const BARS = Object.keys(LISTS) as Bar[];
 /** Our own buttons: in the saved order among themselves, still in front of Roblox's icons. */
@@ -17,13 +19,17 @@ export const start: Start = async (ctx) => {
   let cfg = emptyLayout();
   const lists = new Map<Element, Bar>();
 
-  /** Our links go last in the list, in Roblox's own style. Only what changed is touched. */
+  /** Our links go last in the list: in the left menu a copy of a row of Roblox's, in the top bar a word like its own. Only what changed is touched. */
   const links = (ul: Element, bar: Bar) => {
     const want = cfg[bar].links, have = new Map([...ul.children].filter((c) => c.hasAttribute("data-rx-custom")).map((c) => [c.getAttribute("data-rx-key"), c]));
+    const model = bar === "sidebar" ? [...ul.children].find((li) => !li.hasAttribute("data-rx-custom") && isRow(li)) : null;
     for (const l of want) {
       const old = have.get(l.key), a = old?.firstElementChild;
-      if (a && a.getAttribute("href") === l.url && a.textContent === l.label) { have.delete(l.key); continue; }
-      ul.append(h("li", { "data-rx-custom": "", "data-rx-key": l.key }, h("a", { class: ul.querySelector(":scope>li:not([data-rx-custom])>a[class]")?.className, href: l.url }, l.label)));
+      // a plain one, from before Roblox's rows came, is made again
+      if (old && a && a.getAttribute("href") === l.url && a.textContent === l.label && (!model || isRow(old))) { have.delete(l.key); continue; }
+      const { li, a: to } = model ? rowLike(model, iLink, l.label) : ((a) => ({ li: h("li", null, a), a }))(h("a", { class: ul.querySelector(":scope>li:not([data-rx-custom])>a[class]")?.className }, l.label));
+      to.href = l.url; li.setAttribute("data-rx-custom", ""); li.setAttribute("data-rx-key", l.key);
+      ul.append(li);
     }
     for (const el of have.values()) el.remove();
   };
