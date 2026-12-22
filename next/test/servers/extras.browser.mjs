@@ -7,7 +7,7 @@ import { openBrowser } from "../browser.mjs";
 import { catchLaunches, checker, foreign, gamePage, ME, PLACE, press, roblox, soon, steps, target, UNIVERSE } from "./mock.mjs";
 
 const only = process.argv[2];
-const { check, end } = checker(), shots = process.env.RX_SHOTS, part = steps({ push: () => check("part finished", false) });
+const { check, end } = checker(), shots = process.env.RX_SHOTS ?? (process.env.CI && "shots"), part = steps({ push: () => check("part finished", false) });
 const b = await openBrowser({ settings: { "servers.psAutoFriends": true, "servers.privateBulk": true, "discover.chartTools": false, "discover.roulette": false } });
 const launched = await catchLaunches(b.ctx), JOB = "a1b2c3d4-1111-4222-8333-444455556666";
 /** A picture in both of Roblox's themes. */
