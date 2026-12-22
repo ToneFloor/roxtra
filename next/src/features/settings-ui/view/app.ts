@@ -7,6 +7,7 @@ import { blockText, childrenOf, pick, type Picked, type Where } from "./pick";
 import { fullPageOnly, isChanged, order, QUICK, tabOf, tabsOf, TOPICS, type Opt, type Tab, type Value, type Values } from "../model";
 import { createSaves, resetPlan, undoOf, type Patch, type Undo } from "../save";
 import { tokens } from "../search";
+import { keyNames } from "../../catalog-buying/public";
 import type { Get, themes } from "../../look/public";
 import type { FriendData } from "../friends";
 import type { Ask } from "../previews/data";
@@ -176,10 +177,10 @@ export async function mountApp(o: AppOptions): Promise<App> {
   function shortcut(): void {
     const r = rows.get("search.enabled"), s = here.get("search.shortcut");
     if (!r || !s || q) return;
-    const keys = String(values()[s.id] ?? s.default), [mod, k = ""] = keys.split("+");
+    const keys = String(values()[s.id] ?? s.default);
     if (where() !== "quick" || keys === "off" || blockText(s, values(), every, here)) return r.words(null);
-    const mac = navigator.platform.startsWith("Mac");
-    r.words(["Press ", h("kbd", null, mod === "alt" ? "Alt" : mac ? "Cmd" : "Ctrl"), " + ", h("kbd", null, k.toUpperCase()), " to find games, players, items and groups."]);
+    const [mod, k] = keyNames(keys);
+    r.words(["Press ", h("kbd", null, mod), " + ", h("kbd", null, k), " to find games, players, items and groups."]);
   }
 
   // ── drawing a view ──

@@ -19,7 +19,10 @@ try {
   const log = [], page = await b.page("/users/friends", friendsPage(), { ...homeRoutes(log, friendRoutes(log)), "https://friends.roblox.com/v1/users/*/trusted-friends": () => ({ status: 500 }) });
   const shown = () => page.evaluate(() => [...document.querySelectorAll("li.avatar-card")].filter((e) => e.getBoundingClientRect().width).sort((x, y) => x.style.order - y.style.order).map((e) => e.id).join());
   const shows = (want) => until(page, (w) => [...document.querySelectorAll("li.avatar-card")].filter((e) => e.getBoundingClientRect().width).sort((x, y) => x.style.order - y.style.order).map((e) => e.id).join() === w, want).catch(async () => assert.equal(await shown(), want));
-  const bar = page.locator("#rx-fc-bar"), chip = (key) => bar.locator(`[data-key="${key}"]`), card = (id) => page.locator(`li[id="${id}"]`);
+  const bar = page.locator("#rx-fc-bar"), filter = bar.getByRole("button", { name: /^Filter/ }), card = (id) => page.locator(`li[id="${id}"]`);
+  const openFilters = async () => { await whole(filter); await filter.click(); const m = page.getByRole("menu", { name: /^Filter/ }); await whole(m); return m; };
+  const offered = async () => { const m = await openFilters(), all = await m.getByRole("menuitemcheckbox").evaluateAll((l) => l.map((e) => [...e.querySelectorAll("span")].map((s) => s.textContent).join(" "))); await page.keyboard.press("Escape"); await m.waitFor({ state: "detached" }); return all; };
+  const choose = async (name) => { const m = await openFilters(); await m.getByRole("menuitemcheckbox", { name }).click(); };
   const { step, done } = steps("friends", b, async () => { await page.keyboard.press("Escape"); await page.waitForTimeout(400); });
 
   await step("the cards and the bar", async () => {
@@ -27,8 +30,9 @@ try {
     assert.equal(await card(101).locator(".rx-fc-title").innerText(), "brother");
     assert.deepEqual(await card(102).locator(".rx-fc-tags>span").allInnerTexts(), ["Family", "Duo", "+1"]);
     assert.match(await card(106).locator(".rx-fc-seen").innerText(), /^Seen 3 h ago$/);
-    assert.equal(await chip("all").innerText(), "All 13"); assert.equal(await chip("cat:c2").innerText(), "Duo 2");
-    assert.equal(await chip("online").innerText(), "Online", "not asked yet: no number, never 0");
+    await bar.getByRole("button", { name: "Select friends" }).waitFor(); // comes when the page is quiet
+    assert.deepEqual(await bar.getByRole("button").evaluateAll((l) => l.filter((e) => e.offsetWidth).map((e) => e.textContent)), ["Filter", "Pinned first", "Select friends"], "no row of filters, no All of ours");
+    assert.deepEqual(await offered(), ["Pinned 2", "Best friends 1", "Trusted", "Online", "In game", "Banned 1", "Family 1", "Duo 2", "Trade 1"], "Online has no number yet, never 0");
     assert.equal(log.some((l) => l.startsWith("status")), false, "nobody's status is asked before a filter needs it");
   });
 
@@ -41,22 +45,40 @@ try {
     await until(page, () => document.querySelector('li[id="105"] .rx-fc-title')?.textContent === "mate");
     await page.getByRole("button", { name: "Manage categories" }).click();
     await page.getByPlaceholder("New category").fill("School"); await page.getByRole("button", { name: "Add" }).click();
-    await until(page, () => /School/.test(document.querySelector("#rx-fc-bar").shadowRoot.textContent));
     await page.getByRole("button", { name: "Delete Duo" }).click();
     assert.equal((await stored(b, CATS)).defs.some((d) => d.name === "Duo"), true, "one press only asks");
     await page.getByRole("button", { name: /Confirm: delete Duo/ }).click();
-    await until(page, () => !/Duo/.test(document.querySelector("#rx-fc-bar").shadowRoot.textContent));
+    await until(page, () => ![...document.querySelectorAll(".rx-fc-tags>span")].some((e) => e.textContent === "Duo"));
     const cats = await stored(b, CATS);
     assert.deepEqual([cats.defs.map((d) => d.name), cats.assign[102], cats.titles], [["Family", "Trade", "School"], ["best", "c1", "c3"], { 101: "brother", 105: "mate" }], "only Duo is gone");
     await page.keyboard.press("Escape");
   });
 
   await step("filters", async () => {
-    await chip("online").click(); await shows("110,103,105,101,102,104,108");
+    assert.deepEqual((await offered()).slice(-3), ["Family 1", "Trade 1", "School 0"], "your own categories stay, also an empty one");
+    await choose(/^Online/); await shows("110,103,105,101,102,104,108");
+    assert.equal(await filter.innerText(), "Filter: Online (7)");
     assert.equal(log.filter((l) => l.startsWith("status")).length, 1, "one request for everybody");
-    await chip("trusted").click();
+    await choose(/^Trusted/);
     await bar.getByText("Could not load your Trusted friends from Roblox.").waitFor();
-    await chip("all").click(); await shows("110,103,105,101,102,104,106,107,108,109,111,112,666");
+    const clear = bar.getByRole("button", { name: "Clear the filter" });
+    await clear.click(); await shows("110,103,105,101,102,104,106,107,108,109,111,112,666");
+    assert.deepEqual([await filter.innerText(), await clear.isVisible(), await page.evaluate(() => document.querySelector("#rx-fc-bar").shadowRoot.activeElement?.textContent)], ["Filter", false, "Filter"], "cleared, and the focus stays in the bar");
+    await choose(/^Best friends/); await shows("102"); await choose(/^Best friends/); await shows("110,103,105,101,102,104,106,107,108,109,111,112,666");
+    // nobody left in a filter: it is not offered
+    const had = await stored(b, PINS); await put(b, { [PINS]: [] }); await shows("101,102,103,104,105,106,107,108,109,110,111,112,666");
+    assert.equal((await offered()).some((t) => t.startsWith("Pinned")), false); await put(b, { [PINS]: had }); await shows("110,103,105,101,102,104,106,107,108,109,111,112,666");
+  });
+
+  await step("Roblox's own pills: our buttons stand at the end of that row", async () => {
+    const boxes = () => page.evaluate(() => Object.fromEntries(["#rx-fc-bar", ".chip-filters-container", "#rx-fc-gone", "ul.avatar-cards"].map((q) => { const e = document.querySelector(q)?.getBoundingClientRect(); return [q, e && { y: e.y, end: e.bottom }]; })));
+    await page.evaluate(() => { const p = document.querySelector(".chip-filters-container"); p.style.cssText = "display:flex;gap:8px;height:32px"; p.innerHTML = '<button aria-pressed="true">All</button><button aria-pressed="false">Trusted</button>'; });
+    await until(page, () => document.querySelector(".chip-filters-container>#rx-fc-bar"));
+    const at = await boxes(), ours = at["#rx-fc-bar"], row = at[".chip-filters-container"];
+    assert.ok(ours.y >= row.y - 1 && ours.end <= row.end + 1, `inside their row, on one line: ${JSON.stringify(at)}`);
+    assert.equal((await offered()).includes("Trusted"), false, "Roblox has that one");
+    await page.evaluate(() => { document.querySelector(".chip-filters-container").replaceChildren(); });
+    await until(page, () => document.querySelector("#rx-fc-bar")?.nextElementSibling?.matches("ul.avatar-cards"));
   });
 
   await step("no longer your friends", async () => {

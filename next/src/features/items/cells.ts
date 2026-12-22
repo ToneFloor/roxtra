@@ -48,7 +48,7 @@ export function cells(n: Need, onEmpty: () => void): Child {
   if (on("items.priceFloor") && me) { const q = priceFloorQuery(d, item.type === "Bundle"); if (q) lateFact("Price floor", floor(n, q)); }
   if (on("items.fee")) for (const r of feeRows(d)) { const f = afterFee(r.price); add(fact(`You receive (${r.label.toLowerCase()})`, robux(f.receive), `after the 30% fee (${robux(f.fee)}) on ${robux(r.price)}`)); }
   if (on("items.saleTimer")) add(timer(n));
-  if (on("items.ownedPrice") && me) add(mine(n, check));
+  if (on("items.ownedPrice") && me) add(mine(n));
   if (on("items.rapAfter") && item.type === "Asset" && isLimitedItem(d) && resalePrice(d)) lateFact("Estimated RAP if you buy", rap(n));
   if (on("items.friendsOwn") && me) add(friends(n, me));
   if (on("items.owned") && me && d.owned) add(owned(n));
@@ -77,13 +77,9 @@ function timer({ ctx, d, signal }: Need): HTMLElement | null {
   return fact("Leaves sale in", text, new Date(t.at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }), "Roblox does not show the end of a limited-time sale. This is its exact time.");
 }
 
-function mine({ ctx, d }: Need, check: () => void): HTMLElement | null {
+function mine({ d }: Need): HTMLElement | null {
   const price = ownedPrice(d);
-  if (price === null) return null;
-  const same = price === resalePrice(d), el = fact("Price (you own this)", price === 0 ? "Free" : robux(price), same ? "Lowest resale" : null);
-  let said = false; // the market part has the same number: before this row was drawn, or after
-  if (same) marketShows.hear(ctx, (m) => { if (m.low !== price) return; said = true; if (el.isConnected) void reorder(el.parentElement!, () => { el.remove(); check(); }); else el.hidden = true; });
-  return said ? null : el;
+  return price === null ? null : fact("Price (you own this)", price === 0 ? "Free" : robux(price), price === resalePrice(d) ? "Lowest resale" : null);
 }
 
 /** "Price (you own this)" already says the lowest resale: then the other facts don't say that number again. */

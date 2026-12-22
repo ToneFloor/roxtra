@@ -58,7 +58,7 @@ export default [
     keywords: "community group role rank tiles carousel" },
   { id: "profile.rolimons", group: "Profiles", type: "toggle", default: true, parent: "profileExtras.enabled", page: "/profile",
     label: "Rolimon's value on profiles",
-    desc: "Show available value and RAP below the profile counts. Select the link to open the player's graph on Rolimon's. One request to api.rolimons.com per profile, cached for 10 minutes. Hidden for private inventories or missing data.",
+    desc: "Show available value and RAP below the profile counts, unless the Limiteds section at the end of the profile says them. Select the link to open the player's graph on Rolimon's. One request to api.rolimons.com per profile, cached for 10 minutes. Hidden for private inventories or missing data.",
     keywords: "rolimons value rap inventory worth limiteds graph" },
   { id: "profile.friendsRow", group: "Profiles", type: "toggle", default: true, page: "/profile",
     label: "Friends row on profiles that have none",

@@ -335,7 +335,7 @@ What makes it lighter:
 
 One accent and one filled button per view. All motion comes from the kit.
 
-- **Header.** The date line and the visits pill keep their space from the start with a grey block, then `swap` to the value. Our pills go after Roblox's, so nothing jumps. The funds pill has no reserved space, because most roles never get one; it fades in at the end of the row. Two tools sit in one "More" pill menu: Hidden games, Check members. "Edit layout" stays a button beside Roblox's "..." menu.
+- **Header.** The date line and the visits pill keep their space from the start with a grey block, then `swap` to the value. Our pills go after Roblox's, so nothing jumps. The funds pill has no reserved space, because most roles never get one; it fades in at the end of the row. Two tools sit in one "More" pill menu: Hidden games, Check members. "Edit layout" is a small icon button beside Roblox's "..." menu.
 - **Layout editor.** A popover under the button, two groups of rows: top of the page, Home tab. Each row has a grip, a name and a show switch. Rows glide on `reorder`. The page behind changes with each step.
 - **Communities list.** One line: sort menu and a "..." menu with Owned first, Compact, New folder and Leave communities. Badges are quiet text; only "Owner" is a chip. Folder rows open with `collapse`, the arrow turns. Pin, sort and drop glide the rows with `reorder`. A drop target gets a line or a frame. Quick links move from hover into the row's "..." menu, so touch and keyboard reach them. Deleting a folder shows a toast with Undo.
 - **Hidden games.** A large window. Grid of cards, search, one sort menu. Cards enter staggered; changing the sort glides them.

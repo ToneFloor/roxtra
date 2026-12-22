@@ -5,7 +5,7 @@ import { mount } from "../../../ui";
 import { change, getRules, onWorn, viewer, wornNow, type Look, type Rules } from "../api/avatar.shared";
 import { findItems } from "../api/items.shared";
 import { reporter } from "../classic/advancedPanel.shared";
-import { assetOf, onTouched, redraw } from "../classic/page.shared";
+import { assetOf, onTouched, redraw, staged } from "../classic/page.shared";
 import { tabIcon } from "../look/recent";
 import { VIEW_CSS } from "../view.shared";
 import { makeAdjust } from "./adjust";
@@ -17,7 +17,7 @@ import { TAB_CSS } from "./tabicons";
 import { makeWearing } from "./wearing";
 
 const CSS = `${VIEW_CSS}${MODEL_CSS}
-.grow{flex:1}.bar{gap:var(--rx-s1)}.side{display:grid;gap:var(--rx-s3);margin:var(--rx-s3) 0}.say:empty{display:none}
+.grow{flex:1}.bar,.ends{gap:var(--rx-s1)}.ends{display:flex;align-items:center;margin-inline-start:auto;white-space:nowrap}.side{display:grid;gap:var(--rx-s3);margin:var(--rx-s3) 0}.say:empty{display:none}
 h4{margin:var(--rx-s3) 0 var(--rx-s1)}.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:var(--rx-s2)}
 .worn{position:relative;display:grid;gap:2px;align-content:start;min-width:0;padding:var(--rx-s1);border-radius:var(--rx-r2)}.worn.on{box-shadow:inset 0 0 0 2px var(--rx-emph)}
 .worn .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}.worn .acts{position:absolute;inset:var(--rx-s1) var(--rx-s1) auto auto;display:flex;background:var(--rx-surface-1);border-radius:var(--rx-r2)}
@@ -52,6 +52,7 @@ export async function open(ctx: Ctx): Promise<boolean> {
 
   const { el: status, say } = reporter(ctx), tool: Tool = { mode: "move", snap: false };
   const s = makeStage(look, rules, { say, saved: redraw, change: (edit) => change(ctx, me, edit, { label: "Save avatar" }) });
+  staged.dirty = () => s.dirty(); ctx.undo(() => { staged.dirty = null; });
   const host = (id: string) => { const el = h("div", { id }), root = mount(el, { signal: ctx.signal, closed: true, css: CSS }); ctx.undo(() => el.remove()); return { el, box: root.box }; };
   const view = host("rx-aved-view"), left = host("rx-aved-left"), right = host("rx-aved-right"), m = makeModel(ctx, s, tool, ctx.get("aved.gizmo"));
   if (b.height >= 160) m.el.style.height = `${Math.round(Math.min(b.height, 560))}px`;

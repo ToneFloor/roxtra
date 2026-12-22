@@ -25,7 +25,7 @@ export async function playtimeCard(ctx: Ctx, me: number): Promise<void> {
   const host = h("section", { id: "rx-playtime", "aria-label": "Your playtime", style: "margin:24px 0;order:8" }), root = mount(host, { signal: ctx.signal, css: CSS });
   // the year of the Playtime page, so a day has the same shade there
   const cells = buildGrid(today, totals).cols.slice(-WEEKS).flat().map((c) => c ? h("i", { title: `${date(`${c.day}T12:00:00`)}: ${c.minutes ? formatDuration(c.minutes) : "no play"}`, style: c.level ? `--l:${[20, 45, 70, 100][c.level - 1]}%` : null }) : h("i", { class: "e" }));
-  const games = topGames(days, today, 30, 8).filter((g) => Number(g.u) > 0).slice(0, 5).map((g) => { const pic = h("i"), name = h("b", null, "Experience"), link = h("a", null, pic, name, h("span", { class: "num" }, formatDuration(g.minutes))); return { u: Number(g.u), pic, name, link }; });
+  const games = topGames(days, today, 30, 8).filter((g) => Number(g.u) > 0).slice(0, 5).map((g) => { const pic = h("i"), name = h("b", null, "Game"), link = h("a", null, pic, name, h("span", { class: "num" }, formatDuration(g.minutes))); return { u: Number(g.u), pic, name, link }; });
   root.box.append(mask(h("div", { class: "p" },
     h("div", { class: "p-head" }, h("div", null, h("h2", null, "Your playtime"), h("p", { class: "muted small" }, `${formatDuration(totalInWindow(days, today, 7))} in 7 days, ${formatDuration(totalInWindow(days, today, 30))} in 30 days. Only you see this.`)),
       button({ label: "Open Playtime", kind: "quiet", size: "s", onPress: () => void send(openPlaytime).catch(() => {}) }).el),
@@ -34,6 +34,6 @@ export async function playtimeCard(ctx: Ctx, me: number): Promise<void> {
   void enter(host);
   ctx.near(host, () => { for (const g of games) {
     g.pic.append(picture(thumb(ctx, "games/icons", g.u)));
-    experience(ctx, g.u).then((x) => { const place = id(x?.["rootPlaceId"]); if (x) g.name.textContent = text(x["name"], 100) || "Experience"; if (place) g.link.href = `https://www.roblox.com/games/${place}/-`; }, () => {});
+    experience(ctx, g.u).then((x) => { const place = id(x?.["rootPlaceId"]); if (x) g.name.textContent = text(x["name"], 100) || "Game"; if (place) g.link.href = `https://www.roblox.com/games/${place}/-`; }, () => {});
   } });
 }

@@ -16,7 +16,7 @@ import { ownPage } from "../../../ui/own-page";
 import { toast } from "../../../ui/toast.shared";
 import { confirm } from "../../../ui/window.shared";
 import { maskOwnPage } from "../../look/public";
-import { accountBar, personLabel, type Person } from "../../settings-ui/public";
+import { accountBar, pageHead, personLabel, type Person } from "../../settings-ui/public";
 import { buildGrid, dayKey, dayTotals, formatDuration, K_META, K_NAMES, K_PREFIX, OTHER, playedDays, playtimeKeys, topGames, totalInWindow, UNKNOWN, type Session } from "../playtime/model";
 import { adoptPlaytime, allKeys, deletePlaytime, readMeta, readPlaytime, type Kept } from "../playtime/store";
 
@@ -24,7 +24,7 @@ type Name = { n: string; rp: number };
 const CSS = `
 .rx{min-height:100vh;background:var(--rx-surface-0)}
 .pg{display:grid;gap:32px;max-width:920px;margin:0 auto;padding:32px 24px 64px}
-.top{display:flex;align-items:start;justify-content:space-between;gap:16px}.who{display:grid;gap:16px}
+.who{display:grid;gap:16px}
 .state{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:16px;border-radius:var(--rx-r3);background:var(--rx-surface-1);box-shadow:inset 0 0 0 1px var(--rx-line)}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}.stats b{display:block;font-size:24px;line-height:32px;color:var(--rx-text-strong)}
 .part{display:grid;gap:12px;min-width:0}.head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap}
@@ -212,7 +212,7 @@ async function start(): Promise<void> {
   await settingsReady();
   maskOwnPage();
   const { box } = root, shell = h("main", { class: "pg" });
-  shell.append(h("div", { class: "top" }, h("div", null, h("h1", null, "Playtime"), h("p", { class: "muted" }, "Recorded on this computer only. Nothing is uploaded.")), h("div", { style: { display: "flex", gap: "8px" } }, button({ label: "Settings", href: "options.html", kind: "quiet" }).el, more.el)),
+  shell.append(pageHead("Playtime", "Recorded on this computer only. Nothing is uploaded.", button({ label: "All settings", href: "options.html", kind: "quiet" }).el, more.el),
     who, h("section", { class: "state", id: "pt-status" }, h("div", null, stateTitle, stateText), track.el),
     h("section", { class: "stats", id: "pt-stats", "aria-label": "Totals" }, stats.map((s) => s.el)),
     h("section", { class: "part", id: "pt-heat" }, h("div", { class: "head" }, h("h2", null, "Last year"), readout), mask(h("div", { class: "wrap" }, year), "roxtra"),

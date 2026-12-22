@@ -10,7 +10,7 @@ import { configureId, isConfigurePath } from "./public";
 const OPEN = "rx.groups.cfgOpen"; // per account
 export const feature: Feature = { on: "groups.configTools", pages: ["communities"], when: { near: "#content" } };
 
-const CSS = `.card{margin-top:var(--rx-s5);padding:4px 16px;border-radius:var(--rx-r3);background:var(--rx-surface-1);box-shadow:inset 0 0 0 1px var(--rx-line)}
+const CSS = `.card{margin-top:var(--rx-s5);padding:0 16px;border-radius:var(--rx-r3);background:var(--rx-surface-1);box-shadow:inset 0 0 0 1px var(--rx-line)}
 .bar{display:flex;flex-wrap:wrap;align-items:end;gap:var(--rx-s3);margin-bottom:var(--rx-s3)}.bar.mid{align-items:center}.bar .grow{flex:1 1 200px}.say{margin-bottom:var(--rx-s3)!important}.chips{display:flex;flex-wrap:wrap;gap:var(--rx-s2);margin-bottom:var(--rx-s3)}
 .scroll{max-height:560px;overflow:auto;border-radius:var(--rx-r2);box-shadow:inset 0 0 0 1px var(--rx-line);background:var(--rx-surface-0)}.scroll>*{min-width:640px}
 .who{display:flex;align-items:center;gap:var(--rx-s2);min-width:0}.who>div{min-width:0}.who a{color:var(--rx-text-strong);font-weight:600;text-decoration:none}.who a:hover{text-decoration:underline}

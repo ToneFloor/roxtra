@@ -34,6 +34,7 @@ test("a blocked setting says what to turn on, and where to find it when it is no
   const without = new Map(map); without.delete(kid.parent);
   assert.deepEqual(P.blockText(kid, off, map, without), { text: `Requires ${map.get(kid.parent).title} in full Roxtra settings`, to: null });
   assert.match(P.blockText(map.get("streamer.p.robux"), DEFAULTS, map, map).text, /^Choose Custom in /);
+  assert.match(P.blockText(map.get("look.accent"), DEFAULTS, map, map).text, /^Choose another option in /, "many choices do not fit one line");
 });
 test("the panel in Roblox's page has no account action and no custom CSS", () => {
   assert.equal(inRoblox.filter((o) => o.risk === "acts-on-account" || o.id === "adv.customCss").length, 0);

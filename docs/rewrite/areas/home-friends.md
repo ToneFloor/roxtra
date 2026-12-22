@@ -420,7 +420,7 @@ New:
 
 ### Friends page: look and motion
 
-- **Bar** above the grid, its height held from the start. Left: filter chips with counts (All, Pinned, Best friends, categories, Trusted, Online, In game, Banned). Right: sort, and "Select friends" when bulk is on. Chips beyond one line go behind "More".
+- **Bar:** one Filter menu with counts (Pinned, Best friends, Trusted, Online, In game, Banned, then your categories), a cross that clears it, Sort, and "Select friends" when bulk is on. It stands at the end of Roblox's own "All / Trusted" row, or above the grid where Roblox has no such row. Filters with nobody in them are not offered; your own categories always are.
 - Changing filter or sort: visible cards glide, hidden ones fade out first. Counts roll. Cards off screen just change.
 - **Card:** Roblox's own card, plus star, heart, title and tags. The Organize button (28 px, in the avatar) shows on hover and on focus.
 - **Organize popover:** Pin, Best friend, Title, categories, then "Manage categories". The two views slide sideways. Escape and outside press close it and return focus. The same popover is used on Friends, profiles and requests (P22).
@@ -633,7 +633,7 @@ Old scripts: mine are done, see section 9. Partly mine: `e2e-homelayout`, `e2e-m
 | `rx-rows-2`, `rx-rows-wrap`, `rx-fo*`, `rx-home-tile`, `rx-fwheel` | CSS on Roblox's own row, `data-rx-tile` |
 | `#rx-pinrow`, `#rx-dev` | same ids, content in a shadow root |
 | `.rx-fc-hide` | `li[data-rx-out]` |
-| `.rx-fc-f`, `.rx-fc-n` | `#rx-fc-bar` buttons with `data-key` |
+| `.rx-fc-f`, `.rx-fc-n` | the Filter menu of `#rx-fc-bar` |
 | `#rx-fc-pop`, "+ Category" menu, `.rx-fc-pbest`, `.rx-fc-ptitle` | one Organize box |
 | `.rx-pill`, `.rx-panel`, `.rx-req` | "Sort and filter" button and a side window |
 | `.rx-cancelreq`, `.rx-trust` | `[data-rx="cancel-request"]`, `[data-rx="trusted"]` |
@@ -642,7 +642,7 @@ Old scripts: mine are done, see section 9. Partly mine: `e2e-homelayout`, `e2e-m
 ### What works differently from 0.8.0
 
 - `e2e-home` wants exactly one friends-list request. Now it is none, and one for names: the friends list sends empty names.
-- The filter bar scrolls sideways instead of a "More" menu. Counts change without rolling.
+- The filters are one menu instead of a row of chips. Counts change without rolling.
 - "Online", "In game", "Roblox Staff" and "Video Star" show no number until they are known, never 0.
 - A card counts as banned by Roblox's own markup, not by the grey picture: moderated avatars have that picture too.
 - If the Unfriend window can't load, nobody is removed and a message says so.

@@ -58,7 +58,7 @@ await run("search", {}, async (b, check, step) => {
     await page.keyboard.press("Escape"); await page.getByRole("listbox", { name: "Suggestions" }).waitFor({ state: "hidden" });
   });
   await step("Power Search", async () => {
-    await type("nod"); await until("the last row", async () => (await power.count()) === 1 && /Power Search/.test((await texts()).at(-1)));
+    await type("nod"); await until("the last row", async () => (await power.count()) === 1 && /Power Search/.test((await texts()).at(-1))); check("its row has a magnifier, not a letter", await power.locator(".pic svg").count() === 1 && !(await power.locator(".pic").innerText()).trim());
     await power.evaluate((e) => e.click()); await page.waitForTimeout(300); check("a script's click opens nothing", await page.getByRole("combobox", { name: "Search Roblox" }).count() === 0);
     await whole(power); await power.click(); await box.waitFor(); check("Power Search opens with the text", await box.inputValue() === "nod", await box.inputValue());
     await page.keyboard.press("Escape"); await box.waitFor({ state: "hidden" });

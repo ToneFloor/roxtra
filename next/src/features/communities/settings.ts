@@ -44,7 +44,7 @@ export default [
     keywords: "bulk rank change role exile kick remove members" },
   { id: "groups.layout", group: "Groups", type: "toggle", default: true, page: "/communities",
     label: "Edit layout on community pages",
-    desc: "An Edit layout button next to a community's ... menu: drag or move the page's sections (Announcements, Experiences, Top Community Posts, Events, Payouts, the pills, the description) and hide the ones you don't want, including the cover photo. One layout for every community, or tick \"Only for this community\". Applied before the page draws. Kept only on this computer; it changes nothing on Roblox.",
+    desc: "A small Edit layout button (two sliders) next to a community's ... menu: drag or move the page's sections (Announcements, Experiences, Top Community Posts, Events, Payouts, the pills, the description) and hide the ones you don't want, including the cover photo. One layout for every community, or tick \"Only for this community\". Applied before the page draws. Kept only on this computer; it changes nothing on Roblox.",
     keywords: "community page layout organize arrange reorder hide sections announcements experiences posts events payouts cover description edit layout" },
   { id: "groups.folders", group: "Groups", type: "toggle", default: true, needs: "login", page: "/communities",
     label: "Folders and drag order for the Communities list",

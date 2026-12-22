@@ -1,4 +1,4 @@
-// "12K playing" on Home's game tiles that show no count. As soon as Roblox shows its own, ours goes.
+// How many play, "12K", on Home's game tiles that show no count. As soon as Roblox shows its own, ours goes.
 // The idea comes from BTRoblox; code, look and icons are ROXTRA's own.
 import { h, type Feature, type Start } from "../../../core";
 import { ApiError, read, whoIs } from "../../../core/net";
@@ -11,7 +11,7 @@ import { playingText, universeFromHref } from "./row-model";
 const TILES = [".sdui-game-tile", "li.hover-game-tile"].map((t) => `.game-home-page-container ${t}`).join(",");
 export const feature: Feature = { on: "home.playerCounts", pages: ["home"], when: { near: TILES } };
 
-const CSS = `.rx-pc{display:inline-flex;align-items:center;gap:3px;margin-left:auto;color:var(--rx-text-muted);font-size:12px;line-height:16px;white-space:nowrap}.rx-pc>.k-ic{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}`;
+const CSS = `.rx-pc{display:inline-flex;align-items:center;gap:3px;color:var(--rx-text-muted);font-size:12px;line-height:16px;white-space:nowrap}.rx-pc>.k-ic{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}`;
 const parse = (raw: unknown) => list(isObj(raw) ? raw["data"] : null).filter(isObj).flatMap((r) => { const u = num(r["id"]), n = r["playing"]; return u && typeof n === "number" && n >= 0 ? [[u, n] as const] : []; });
 type Tile = { universe: number; chip: HTMLElement | null };
 
@@ -23,7 +23,7 @@ export const start: Start = async (ctx) => {
 
   /** Roblox shows a count of its own. */
   const native = (el: Element): boolean => {
-    if ([...el.querySelectorAll(".icon-filled-person-play")].some((i) => !i.closest(".rx-pc") && (i.parentElement?.textContent ?? "").trim())) return true;
+    if ([...el.querySelectorAll(".icon-filled-person-play,.icon-playing-counts-gray")].some((i) => !i.closest(".rx-pc") && (i.parentElement?.textContent ?? "").trim())) return true;
     const meta = el.matches("li") ? el.querySelector(".wide-game-tile-metadata,.game-card-info") : el.querySelector('[data-testid="tile-footer-right"]');
     const said = [...(meta?.childNodes ?? [])].filter((n) => !(n instanceof Element && n.matches(".rx-pc"))).map((n) => n.textContent).join("").trim();
     return el.matches("li") ? /playing/i.test(said) : !!said;
@@ -33,9 +33,10 @@ export const start: Start = async (ctx) => {
     if (!t) return;
     if (n === undefined || native(el)) { t.chip?.remove(); t.chip = null; return; }
     if (t.chip?.isConnected) return;
-    const text = playingText(n);
-    t.chip = h("span", { class: "rx-pc", title: `${n.toLocaleString()} playing now` }, icon(iPerson, 14), text);
-    (el.querySelector(".sdui-game-tile-footer,.wide-game-tile-metadata") ?? el).append(t.chip);
+    // right after the rating. On the classic tiles with Roblox's own classes, whose icon needs `.game-card-info` around it
+    const text = playingText(n), info = el.querySelector(".wide-game-tile-metadata .game-card-info");
+    t.chip = h("span", { class: "rx-pc", title: `${n.toLocaleString()} playing now` }, info ? h("span", { class: "info-label icon-playing-counts-gray" }) : icon(iPerson, 16), h("span", { class: info && "info-label playing-counts-label" }, text));
+    (info ?? el.querySelector(".sdui-game-tile-footer,.wide-game-tile-metadata") ?? el).append(t.chip);
     void enter(t.chip, { from: "fade" });
   };
   const flush = () => {

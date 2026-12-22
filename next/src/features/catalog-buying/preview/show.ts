@@ -18,7 +18,7 @@ type Rec = Record<string, unknown>;
 const rec = (v: unknown): Rec => (v && typeof v === "object" ? v as Rec : {});
 const CATALOG = "https://catalog.roblox.com/v1";
 const NATIVE = ".catalog-item-card-animated-thumbnail-visible, .catalog-item-card-thumbnail-2d-hidden, .thumbnail-animation-container canvas, video";
-const STILL = ".item-card-thumb-container .thumbnail-2d-container img, .rx-pi-pic img, img.rx-th";
+const STILL = ".item-card-thumb-container .thumbnail-2d-container img, .rx-pi-pic img, .pic img, img.rx-th";
 const FLAT = [2, 11, 12, 18]; // a flat texture needs a body; everything else gets the whole tile
 
 export function createPreview(io: PreviewIO) {

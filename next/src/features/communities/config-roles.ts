@@ -35,7 +35,7 @@ export async function roles(c: Tools): Promise<HTMLElement> {
     if (!ok) { perms.clear(); said.textContent = STALE; } else { get.set({ label: "Permissions loaded", disabled: true }); void swap(box, compare(c, all, perms)); }
     grid.items(all.map((r) => ({ ...r })));
   }
-  const save = button({ label: "Roles CSV", onPress: () => download(`roxtra-roles-${c.gid}-${today()}.csv`, csv(["Rank", "Role", "Members", "Role ID"], all.map((r) => [r.rank, r.name, r.members, r.id]))) });
+  const save = button({ label: "Download CSV", onPress: () => download(`roxtra-roles-${c.gid}-${today()}.csv`, csv(["Rank", "Role", "Members", "Role ID"], all.map((r) => [r.rank, r.name, r.members, r.id]))) });
   return h("div", null, h("div", { class: "bar mid" }, h("p", { class: "small muted grow" }, `${full(all.length)} roles, ${known(total, full)} members in total. The counts come from Roblox.`), get.el, save.el), h("div", { class: "scroll" }, grid.el), said, box);
 }
 

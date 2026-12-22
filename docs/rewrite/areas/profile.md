@@ -30,7 +30,7 @@ Pages: P = `/users/N/profile`, F = Friends pages, H = Home, A = `/my/account#!/p
 | 7 | Outfits tab in Inventory, and links `#rx-outfits` / `#rx-outfit-<id>` | `profile.inventory` | on | P |
 | 8 | "Friends for 1y 1m" pill, exact date on hover | `profileExtras.friends` | on | P |
 | 9 | Mutual friends in About (40 faces, then "and N more") | `profileExtras.friends` | on | P |
-| 10 | Rolimon's value and RAP line under the counts, links to the graph | `profile.rolimons` | on | P |
+| 10 | Rolimon's value and RAP line under the counts, links to the graph. Only while the Limiteds section is off or has nothing to show | `profile.rolimons` | on | P |
 | 11 | About: joined (only if Roblox omits it), last online, verified age band, most played together | `profileExtras.extras` | on | P |
 | 12 | About: creator stats (playing, visits, experiences, owned communities) | `profileExtras.creator` | on | P |
 | 13 | About: private note per player | `profileExtras.notes` | on | P |

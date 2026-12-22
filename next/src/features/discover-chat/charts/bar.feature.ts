@@ -1,31 +1,42 @@
-// The row of tools under the Charts title. Only the buttons: what they open arrives when the pointer or the focus reaches the row.
+// The tools of Charts, in Roblox's own row of filters. Only the buttons: what they open arrives when the pointer or the focus reaches the row.
 import { h, type Feature, type Start } from "../../../core";
 import { button, mount } from "../../../ui";
+import { select } from "../../../ui/float.shared";
 import { lists, LISTS, tools, TOOLS } from "../lists/doors.shared";
 import { countLists } from "../lists/store.shared";
 import { UNIT } from "./gamecard.shared";
-import { getView, hiddenCount, onView, status } from "./view.shared";
+import type { Dir, Sort } from "./rules";
+import { getView, hiddenCount, onView, setView, status } from "./view.shared";
+
+const PILLS = ".games-page-container .filter-items-container", ROW = "flex:1 1 auto;min-width:0";
 
 export const feature: Feature = {
-  on: { any: ["discover.playlists", "discover.chartTools", "discover.hide"] }, pages: ["charts"], when: { near: UNIT }, // the cards first; the slot keeps the row's place
-  slot: { at: ".games-list-header", where: "after", height: 48 },
+  on: { any: ["discover.playlists", "discover.chartTools", "discover.hide"] }, pages: ["charts"], when: { near: UNIT }, // the cards first; the slot keeps the place
+  slot: { at: PILLS, where: "last", height: 32 },
 };
 
-const SORT = { default: "Roblox order", players: "players", rating: "rating", name: "name" };
+const SORTS = [["default-desc", "Roblox order"], ["players-desc", "Most players"], ["players-asc", "Fewest players"], ["rating-desc", "Highest rating"], ["rating-asc", "Lowest rating"], ["name-asc", "Name: A to Z"], ["name-desc", "Name: Z to A"]] as const;
+type By = (typeof SORTS)[number][0];
 export const start: Start = async (ctx) => {
   const host = ctx.slot?.isConnected ? ctx.slot : h("div");
-  if (host !== ctx.slot) ctx.place(host, { at: () => document.querySelector(UNIT)?.closest("#content,main") ?? null, where: "first" }); // no title on this page
+  if (host === ctx.slot) host.style.cssText += ROW;
+  else { // no filters on this page, or not yet
+    const title = document.querySelector(".games-list-header");
+    ctx.place(host, title ? { at: ".games-list-header" } : { at: () => document.querySelector(UNIT)?.closest("#content,main") ?? null, where: "first" });
+    host.style.cssText = "padding:8px 0 8px 10px";
+    ctx.each(PILLS, (row) => { host.style.cssText = ROW; row.append(host); });
+  }
   host.setAttribute(LISTS, ""); host.setAttribute(TOOLS, ""); // reaching for the row loads both parts
-  const root = mount(host, { signal: ctx.signal, css: `.bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--rx-s2);min-height:48px;padding-inline:10px 0}.bar>[role=status]{margin-left:var(--rx-s1)}.bar>i{flex:1}` });
+  const root = mount(host, { signal: ctx.signal, css: `.bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--rx-s2);min-height:32px}.bar>.k-se{height:32px}.bar>[role=status]{margin-left:var(--rx-s1)}.bar>i{flex:1}` });
   const note = h("span", { class: "muted small", role: "status" });
   const say = (e: unknown) => { note.textContent = e instanceof Error ? e.message : "That did not work."; };
-  const sort = button({ label: "Sort: Roblox order", size: "s", onPress: () => void tools.get().then((t) => t.sort(sort.el), say) });
+  const sort = select<By>({ label: "Sort", hideLabel: true, value: "default-desc", choices: SORTS.map(([value, label]) => ({ value, label })), onChange: (v) => { const [by, dir] = v.split("-") as [Sort, Dir]; setView({ sort: by, dir }); } });
   const filter = button({ label: "Filter", size: "s", onPress: () => void tools.get().then((t) => t.filter(filter.el), say) });
   const saved = button({ label: "Playlists", kind: "quiet", size: "s", onPress: () => void lists.get().then((l) => l.playlists(), say) });
   const hide = button({ label: "Hidden", kind: "quiet", size: "s", onPress: () => void lists.get().then((l) => l.hidden(hide.el), say) });
   const draw = () => {
-    const { sort: by, filter: f } = getView(), set = [f.q.trim(), f.minPlayers, f.minRating].filter(Boolean).length, n = hiddenCount(), s = status();
-    sort.set({ label: `Sort: ${SORT[by]}` }); filter.set({ label: set ? `Filter (${set})` : "Filter", pressed: set ? true : null });
+    const { sort: by, dir, filter: f } = getView(), set = [f.q.trim(), f.minPlayers, f.minRating].filter(Boolean).length, n = hiddenCount(), s = status();
+    sort.set({ value: `${by}-${dir}` as By }); filter.set({ label: set ? `Filter (${set})` : "Filter", pressed: set ? true : null });
     hide.set({ label: n ? `Hidden (${n})` : "Hidden" });
     if (note.textContent !== s) note.textContent = s;
   };
@@ -41,5 +52,6 @@ export const start: Start = async (ctx) => {
   };
   ctx.undo(onView(draw)); draw(); // the view outlives a restart of this row
   which(); ctx.watch(["discover.chartTools", "discover.playlists", "discover.hide"], which);
-  root.box.append(h("div", { class: "bar", role: "toolbar", "aria-label": "ROXTRA tools for these experiences" }, sort.el, filter.el, note, h("i"), saved.el, hide.el));
+  // the slot: Discovery Roulette (servers/charts) puts its button inside [data-rx-tools]
+  root.box.append(h("div", { class: "bar", role: "toolbar", "aria-label": "ROXTRA tools for these experiences" }, sort.el, filter.el, h("slot"), note, h("i"), saved.el, hide.el));
 };
