@@ -28,7 +28,11 @@ try { await checks("full editor", b, async (check) => {
   await card("Red Fedora").click(); await f.getByText("1 change not saved").waitFor();
   await f.getByRole("button", { name: "Undo (Ctrl+Z)" }).click(); await until("undone", async () => await pressed("Red Fedora") === "false");
   await f.getByRole("button", { name: "Redo (Ctrl+Y)" }).click(); await until("on again", async () => await pressed("Red Fedora") === "true");
-  check("a button is not faded any more the moment it can be pressed: clicks on faded buttons do not count", await f.getByRole("button", { name: "Undo (Ctrl+Z)" }).evaluate(async (e) => { e.setAttribute("aria-disabled", "true"); await new Promise((r) => setTimeout(r, 300)); const off = getComputedStyle(e).opacity; e.removeAttribute("aria-disabled"); return Number(off) < 0.5 && getComputedStyle(e).opacity === "1"; }));
+  const fade = await f.getByRole("button", { name: "Undo (Ctrl+Z)" }).evaluate(async (e) => { // waits for the fade itself: a busy computer can need longer than the fade is
+    e.setAttribute("aria-disabled", "true"); for (let n = 0; n < 100 && Number(getComputedStyle(e).opacity) >= 0.5; n++) await new Promise((r) => setTimeout(r, 50));
+    const off = getComputedStyle(e).opacity; e.removeAttribute("aria-disabled"); return { off, on: getComputedStyle(e).opacity };
+  });
+  check("a button is not faded any more the moment it can be pressed: clicks on faded buttons do not count", Number(fade.off) < 0.5 && fade.on === "1", JSON.stringify(fade));
   check("trying on sends nothing", w.sent.length === 0, w.sent);
 
   // ── move a hat ──
