@@ -254,7 +254,7 @@ try {
   // the move of the old key into the Bookmarks playlist
   await b.waitForTimeout(1500);
   // the popover is discover-chat's, drawn with the kit: a dialog with one checkbox per playlist
-  const pop = b.getByRole("dialog", { name: "Save to playlist" }), box = (name, more = {}) => pop.getByRole("checkbox", { name, exact: true, ...more });
+  const pop = b.getByRole("dialog", { name: "Add to playlist" }), box = (name, more = {}) => pop.getByRole("checkbox", { name, exact: true, ...more });
   const openPop = async () => { await b.hover("#rx-gx-pl"); await b.click("#rx-gx-pl"); await whole(pop); };
   const ready = async () => { if (!(await pop.isVisible())) await openPop(); };
   await step("old bookmarks", b, async () => {

@@ -1,4 +1,4 @@
-// "Add to a playlist" and "Hide" on the card you point at or tab to. One pair of buttons for the whole page: it goes where you are.
+// "Add to playlist" and "Hide this game" on the card you point at or tab to. One pair of buttons for the whole page: it goes where you are.
 // The tile buttons of catalog-buying can bring their own two; then ours stay away.
 import { h, type Feature, type On, type Start } from "../../../core";
 import { enter } from "../../../ui";
@@ -20,11 +20,11 @@ export const start: Start = (ctx) => {
   ctx.style(`${HOST}{position:relative}.rx-dc-tb{position:absolute;inset:6px 6px auto;z-index:3;display:flex;justify-content:space-between;pointer-events:none}.rx-dc-tb>.rx-tile{pointer-events:auto!important}`);
   const bad = (e: unknown) => toast({ text: e instanceof Error ? e.message : "Could not save.", kind: "bad" });
   let card: Element | null = null;
-  const add = tileButton({ icon: iPlus, label: "Add to a playlist", onPress: () => {
+  const add = tileButton({ icon: iPlus, label: "Add to playlist", onPress: () => {
     const game = card && gameOf(card);
     if (game) lists.get().then((l) => l.add(add.el, game), bad);
   } });
-  const hide = tileButton({ icon: iClose, label: "Hide", onPress: () => {
+  const hide = tileButton({ icon: iClose, label: "Hide this game", onPress: () => {
     const game = card && gameOf(card); // which game it is now, not when the button was drawn
     if (!game) return;
     changeHidden({ type: "hide", universeId: game.universeId, name: game.name }).then(() => {

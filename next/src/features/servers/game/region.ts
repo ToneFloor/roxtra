@@ -107,7 +107,7 @@ export function regionPart(ctx: Ctx, store: ServerStore): RegionPart {
     note = me.signal.aborted ? `Stopped after ${done} of ${ids.length}.` : wait() ? "" : done === ids.length ? `Done: ${done} server${done === 1 ? "" : "s"} asked.` : note;
     bars(); void pump();
   }
-  const all = button({ label: "Show regions", size: "s", onPress: () => void batch() }), stop = button({ label: "Stop", size: "s", kind: "danger", onPress: () => run?.abort() });
+  const all = button({ label: "Show regions", size: "s", onPress: () => void batch() }), stop = button({ label: "Stop", size: "s", onPress: () => run?.abort() });
   const closest = button({ label: "Join closest", size: "s", onPress(e) {
     const s = pickClosest(store.all);
     if (s) void goTo(ctx, store, s.id, e); else { note = "No loaded server has a ping yet. Load more servers first."; bars(); }

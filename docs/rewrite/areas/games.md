@@ -172,7 +172,7 @@ Test names: **gx** = `test/e2e-gameextras.mjs`, **ov** = `test/e2e-gameoverview.
 - Our tab sits in one row with Roblox's; Roblox's tabs take over when clicked. gx.
 - Hash opens the tab. Clicking sets the hash. Setting it: gx. Opening from a link: untested.
 - Subplaces: one request, main place first, sort and search without another request. gx, u-gameextras.
-- A failed subplaces load offers Retry. Untested.
+- A failed subplaces load offers Try again.
 - Saved tab order applies with CSS `order`; Roblox's nodes never move. ov. Dragging: untested.
 - Tabs that arrive later are placed too. Untested.
 - Badges tab shows only the list; About hides it. ov.
