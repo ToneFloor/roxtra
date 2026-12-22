@@ -8,7 +8,7 @@ import { enter, icon, mask, pageCss, real } from "../../../ui";
 import { reorder, tileButton } from "../../../ui/flow.shared";
 import { iPin } from "../../../ui/icons";
 import { toast } from "../../../ui/toast.shared";
-import { people, placeNames, presences, type Person } from "../data/api.shared";
+import { people, placeNames, presences, presencesNow, type Person } from "../data/api.shared";
 import { EMPTY_CATS, HEART, isBest, titleOf } from "../data/cats";
 import { pinOrder } from "../data/pins";
 import { presenceHref, statusLine, subplaceId, type Presence } from "../data/presence";
@@ -23,6 +23,7 @@ export const feature: Feature = {
   pages: ["home"], when: { near: `${ROW} ${TILE}` },
 };
 
+const BADGE = ".avatar-status>*";
 const PART = 100; // people per request
 const CSS = `
 [data-rx-tile]{position:relative}
@@ -126,6 +127,12 @@ export const start: Start = async (ctx) => {
   const redraw = () => { for (const t of tiles.values()) draw(t); };
 
   // ── what Roblox knows ──
+  const heard = async (got: Map<number, Presence>) => {
+    at = Date.now();
+    for (const [i, p] of got) doing.set(i, p);
+    const inside = ctx.get("home.subplace") && ctx.get("home.status") ? [...got.values()].map(subplaceId).filter(Boolean) : [];
+    if (inside.length) for (const [i, n] of await placeNames(ctx, inside)) subs.set(i, n);
+  };
   const load = async (ids: readonly number[]) => {
     const need = ids.filter((i) => !asked.has(i));
     if (!need.length) return;
@@ -133,15 +140,26 @@ export const start: Start = async (ctx) => {
     const wantStatus = ctx.get("home.status") || ctx.get("home.friendsOrder");
     await Promise.all([
       ctx.get("home.usernames") ? people(ctx, need).then((got) => { for (const [i, p] of got) names.set(i, p); }).catch(() => {}) : null,
-      wantStatus ? presences(ctx, need).then(async (got) => {
-        at = Date.now();
-        for (const [i, p] of got) doing.set(i, p);
-        const inside = ctx.get("home.subplace") && ctx.get("home.status") ? [...got.values()].map(subplaceId).filter(Boolean) : [];
-        if (inside.length) for (const [i, n] of await placeNames(ctx, inside)) subs.set(i, n);
-      }).catch(() => {}) : null,
+      wantStatus ? presences(ctx, need).then(heard).catch(() => {}) : null,
     ]);
     if (ctx.signal.aborted) return;
     redraw(); arrange(!!ctx.get("home.friendsOrder"));
+  };
+  /** Roblox keeps its own badge live. Ours was asked once: a friend whose badge now says something else is asked for again. */
+  const outdated = (t: Tile): boolean => {
+    const p = doing.get(t.id), badge = t.el.querySelector<HTMLElement>(BADGE);
+    const kind = !badge ? "offline" : badge.matches(".icon-game") ? "ingame" : badge.matches(".icon-studio") ? "studio" : "online";
+    return !!p && t.shown && (p.kind !== kind || (kind === "ingame" && p.location !== badge!.title.trim()));
+  };
+  let due = false;
+  const recheck = () => {
+    if (due) return;
+    due = true;
+    ctx.after(500, () => {
+      due = false;
+      const ids = [...tiles.values()].filter(outdated).map((t) => t.id).slice(0, PART);
+      if (ids.length) void presencesNow(ctx, ids).then(heard).then(() => { if (ctx.signal.aborted) return; redraw(); arrange(!!ctx.get("home.friendsOrder")); }).catch(() => {});
+    });
   };
   let queue: Tile[] = [];
   /** Tiles that came on screen in the same frame ask together, and take the friends after them along: 190 friends are two requests, not twenty. */
@@ -174,6 +192,7 @@ export const start: Start = async (ctx) => {
     return () => { if (tiles.get(a) === t) tiles.delete(a); clear(t); };
   }, { attrs: ["href"] });
   glide = true;
+  ctx.each(`${ROW} ${BADGE}`, () => { recheck(); return recheck; }, { attrs: ["class", "title"] });
   // Roblox's own "Add Friends" tile stays in front of the pins
   ctx.each(`${ROW} .add-friends-icon-container`, (el) => { const w = wrapOf(el); w?.setAttribute("data-rx-add", ""); return () => w?.removeAttribute("data-rx-add"); });
 
