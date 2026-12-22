@@ -106,7 +106,13 @@ try {
   // Head accessories (v2 inventory, acquired dates, catalog prices)
   await choose(live, panel(live), /^Category/, /^Head accessories/);
   await soon(() => panel(live).locator(".card .small", { hasText: /Got \w/ }).count(), (n) => n >= 5, 25000);
-  await soon(async () => (await everyCard(live)).some((c) => c.limited), (v) => v, 25000);
+  // Roblox limits how often one computer may ask for prices. Then the panel has to say so and offer another try; that is pressed after a minute, at most twice
+  const priced = () => soon(async () => (await everyCard(live)).some((c) => c.limited), (v) => v, 25000), retry = btn(live, "Try prices again");
+  for (let left = 2; !await priced() && left; left--) {
+    const says = await retry.isVisible() && /Some prices could not be loaded\./.test(await panel(live).innerText());
+    check("live: prices that did not come are named, with a way to try again", says); if (!says) break;
+    await live.waitForTimeout(60_000); await press(retry);
+  }
   const invReqs = ours.filter((u) => /v2\/users\/3\/inventory\/8/.test(u));
   check("live: Head accessories = ONE inventory request (limit=100)", invReqs.length === 1 && /limit=100&sortOrder=Desc/.test(invReqs[0]), invReqs.join(" "));
   const headCards = await everyCard(live);
