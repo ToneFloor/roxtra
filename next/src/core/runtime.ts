@@ -21,7 +21,7 @@ type Run = {
   slot: { box: HTMLElement; out: () => void } | null;
   busy: Promise<void>; // the last stop, while things animate away
 };
-type Host = { everywhere: readonly Row[]; rowsFor(page: PageName): Promise<readonly Row[]>; load(file: string, needs: readonly string[]): Promise<Record<string, unknown>>; page(): Page };
+type Host = { rowsFor(page: PageName): Promise<readonly Row[]>; load(file: string, needs: readonly string[]): Promise<Record<string, unknown>>; page(): Page };
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const doc = <K extends keyof DocumentEventMap>(type: K, run: (e: DocumentEventMap[K]) => void) => {
@@ -32,7 +32,6 @@ const doc = <K extends keyof DocumentEventMap>(type: K, run: (e: DocumentEventMa
 export function createRuntime(host: Host) {
   const rows = new Map<string, Row>(), runs = new Map<string, Run>();
   const know = (list: readonly Row[]) => { for (const r of list) if (!rows.has(r[0])) { rows.set(r[0], r); runs.set(r[0], { key: null, turn: 0, ctx: null, go: null, undo: [], slot: null, busy: Promise.resolve() }); } };
-  know(host.everywhere);
   const urls = new Map<string, Set<(u: URL) => void>>();
   let page = host.page(), href = location.href;
 
