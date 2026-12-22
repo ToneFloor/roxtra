@@ -59,7 +59,7 @@ The brief and the plan disagree with the code in these places. My default is in 
 
 | Setting | Default | Page | What it does |
 |---|---|---|---|
-| `discover.quickPlay` | on | `/home`, `/charts`, `/discover` | Play button on game tiles |
+| `discover.quickPlay` | on | `/home`, `/charts`, `/discover`, community pages, profiles, Favorites and Inventory places | Play button on game tiles |
 | always on | | all launches | One launcher and the "Opening Roblox…" notice |
 
 ### Charts

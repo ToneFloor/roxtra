@@ -14,7 +14,7 @@ const CSS = `.rx-ti{display:grid;gap:12px;width:280px;font:400 13px/1.45 var(--r
 .rx-ti .desc{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line;overflow-wrap:anywhere}.rx-ti .go{display:flex;gap:8px;flex-wrap:wrap}`;
 const num = (v: unknown) => shortCount(typeof v === "number" ? v : null);
 
-export const feature: Feature = { on: { all: ["discover.tileButtons", "discover.tileInfo"] }, pages: ["home", "charts"], when: { hover: TILE } };
+export const feature: Feature = { on: { all: ["discover.tileButtons", "discover.tileInfo"] }, pages: ["home", "charts", "communities", "profile", "inventory"], when: { hover: TILE } };
 export const start: Start = (ctx) => {
   use(CSS); // the popover is a kit float
   const el = tileBtn("info", "Game info", iInfo, async (_, card) => {

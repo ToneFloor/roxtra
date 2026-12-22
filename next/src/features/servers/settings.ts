@@ -87,7 +87,7 @@ export default [
     keywords: "hours played time" },
   { id: "discover.quickPlay", group: "Games", type: "toggle", default: true,
     label: "Quick play on game cards",
-    desc: "A small Play button appears under the title when you hover a game card (Home, Charts, Discover) and starts it in any server, without opening the game page. Nothing shows until you hover; no extra requests. While the tile buttons' Play is on, tiles with a picture use that Play instead (one Play per tile).",
+    desc: "A small Play button appears under the title when you hover a game card (Home, Charts, community pages, profiles, Favorites) and starts it in any server, without opening the game page. Nothing shows until you hover; no extra requests. While the tile buttons' Play is on, tiles with a picture use that Play instead (one Play per tile).",
     keywords: "play button quick start launch game cards home charts discover" },
   { id: "discover.quickPlayPrivate", group: "Games", type: "toggle", default: true, parent: "discover.quickPlay", needs: "login",
     label: "Private servers in Quick play",
