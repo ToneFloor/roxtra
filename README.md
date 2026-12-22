@@ -91,7 +91,7 @@ A batch runs group steps on the active account. If a step fails, check completed
 A chat can also read the role comparison you share from Roles. When disconnected, nothing is shared until you connect.
 
 1. With the Windows companion installed, open the ROXTRA toolbar popup in Vivaldi and choose **Connect MCP**.
-   Allow Vivaldi to talk to the local companion. If the popup closes, reopen it to check the connection.
+   Allow Vivaldi to talk to the local companion. ROXTRA then restarts once and connects. Reopen the popup to check it, and refresh open Roblox tabs.
 2. Open **Configure Community → Community tools → Roles → Load permissions**. Pick two roles, then choose **Share with MCP**.
 3. In a chat with ROXTRA enabled, ask “What permissions would the second role gain or lose?”
 
@@ -178,7 +178,7 @@ On your own computer, run `ssh -L 5900:127.0.0.1:5900 USER@SERVER` and open `127
 
 1. Type `chrome://extensions` in the address bar. Turn on **Developer mode**, click **Load unpacked** and pick `roxtra/dist/chrome` in your home folder.
 2. Sign in to Roblox. In ROXTRA's settings, open **Accounts**, choose a passphrase and save your account.
-3. Open ROXTRA's toolbar popup, then **Remote control → Connect MCP → Allow**.
+3. Open ROXTRA's toolbar popup, then **Remote control → Connect MCP → Allow**. ROXTRA restarts once; open the popup again to see "Connected".
 4. Close the browser window. The command on the server ends.
 
 **4. Keep it running, also after a reboot**
