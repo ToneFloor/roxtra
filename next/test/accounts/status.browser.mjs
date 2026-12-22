@@ -54,7 +54,7 @@ try {
   await step("a pack made for one mode says so", async () => {
     await b.worker.evaluate(() => chrome.storage.local.set({ "roxtra.themeCss": { css: "/* pack (2) */\n", mode: "dark", name: "Night" } }));
     await p.close(); p = await b.page("/my/account#!/info", ACCOUNT("dark"), routes);
-    await row("Your theme pack keeps this browser dark").waitFor();
+    await row("Your theme pack or look keeps this browser dark").waitFor();
     await b.worker.evaluate(() => chrome.storage.local.remove("roxtra.themeCss"));
   });
   await step("the login page: a reminder above the form, which does not move when it fills", async () => {
