@@ -26,6 +26,7 @@ export function roblox(over = {}) {
     },
     "https://games.roblox.com/v1/games/*/servers/Friend*": (q) => { hit(q); return { json: { data: [srv("a05", 6, { players: [{ id: 11, name: "ann", displayName: "Ann" }, { id: 12, name: "ben" }] }), srv("f-away", 3, { max: 12, players: [{ id: 13, name: "cat" }] })] } }; },
     "https://thumbnails.roblox.com/v1/batch*": (q) => { hit(q); return { json: { data: JSON.parse(q.postData()).map((x) => ({ requestId: x.requestId, targetId: x.targetId ?? 0, state: "Completed", imageUrl: face })) } }; },
+    "https://presence.roblox.com/v1/presence/users": { userPresences: [{ userId: ME, userPresenceType: 1 }] }, // the launch notice looks where you are
     "https://users.roblox.com/v1/users/authenticated": () => ({ json: { id: ME, name: "me", displayName: "Me" } }),
     "https://auth.roblox.com/v1/client-assertion/": { clientAssertion: "a" },
     "https://auth.roblox.com/v1/authentication-ticket": (q) => { hit(q); return { headers: { "rbx-authentication-ticket": "MOCKTICKET0123456789-launch", "access-control-expose-headers": "rbx-authentication-ticket,x-csrf-token" } }; },
