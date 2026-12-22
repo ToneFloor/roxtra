@@ -590,7 +590,7 @@ Gaps these scripts showed, now built:
 
 Built: all 18 settings. `theme.scrollbar` (+ 4), `theme.favicon`, `theme.font` = Google Font + `theme.googleFont`, `theme.logo`, `theme.background` (+ 2), `theme.noThumbBackground`, `theme.noProfileFrame`, `retro.page2016`, `ui.siteFixes`, `ui.richLinks`, `hide.plusAds`.
 
-**Where:** most of it is CSS in `appearance.ts`, loaded only while one is on. Own files: `favicon`, `fixes`, `richlinks` (+ `richlink.ts`), `worker.ts` (avatar pictures).
+**Where:** most of it is CSS in `appearance.ts`, loaded only while one is on. Own files: `favicon`, `fixes`, `richlinks` (+ `richlink.ts`), `pictures.ts` (avatar pictures, called by `worker.ts`).
 
 **Read on Roblox's public pages, signed out (2026-12-21)**
 - Its security policy has no rule for style sheets or fonts, so Google Fonts load. Pictures may come from `data:`, rbxcdn.com and roblox.com.
