@@ -162,13 +162,7 @@ export function createRuntime(host: Host) {
       if (p.name === page.name && p.id === page.id) { href = location.href; sync(false); } else moved();
       const late = more();
       watchSettings(() => { if (!stale) sync(true); void more(); });
-      const nav = (window as { navigation?: EventTarget }).navigation;
-      if (nav) nav.addEventListener("currententrychange", moved);
-      else { // Firefox before 147: no event for pushState. Every route change redraws something, so the page's observer notices it.
-        addEventListener("popstate", moved); addEventListener("hashchange", moved);
-        const look = () => { moved(); settled(2 ** 31 - 1, look); };
-        settled(0, look);
-      }
+      navigation.addEventListener("currententrychange", moved); // Firefox has it since 147, see build/manifest.mjs
       await late;
     },
     /** A message from the worker. Nobody listens to it yet: first start the feature that waits for it. */
