@@ -100,6 +100,7 @@ try {
   await part("friendship duration", async () => {
   // 1. Friendship duration, logged in as 10 viewing 42
   await load(); await page.waitForSelector('.rx-stat[data-rx="friends"]', { timeout: 10000 }); await explore.waitFor();
+  await page.waitForFunction(() => !document.querySelector(".user-profile-header").getAnimations({ subtree: true }).length); // a pill still sliding in stands a few px lower
   const row = await page.locator(".user-profile-header .flex-nowrap > *").evaluateAll((es) => es.map((e) => [e.getBoundingClientRect(), e.dataset.rx ?? "Roblox"]).sort(([a], [b]) => a.top - b.top || a.left - b.left).map((x) => x[1]).join());
   check("friendship duration follows the native counts, with exact date on hover; after it only Explore",
     row === "Roblox,Roblox,Roblox,friends,explore" && await stats.count() === 1 && await stats.evaluate(e =>
