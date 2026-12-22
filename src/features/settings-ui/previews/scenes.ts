@@ -60,7 +60,7 @@ const badges: Scene = (s, _id, c) => {
   const mine = list.filter((b) => b.owned), date = !!s["games.badgeDate"], own = !!s["games.badgeOwnership"], first = mine[0]?.owned;
   return plate(pair("Badges", date || own ? `You have ${mine.length} of ${list.length}` : ""), !!s["games.badgeSort"] && line("Sort by", h("b", null, "Rarity", icon("down", 14))),
     ...list.map((b) => { const r = line(b.icon ? c.pic(b.icon, b.name) : icon("star", 22), b.name, note(b.rarity < 0.1 ? "<0.1%" : `${b.rarity.toFixed(1)}%`)); r.classList.toggle("dim", !b.owned && own); return r; }),
-    date && !!first && note(`Earned on ${day(first)}`));
+    date && !!first && note(`Earned on ${day(first, String(s["ui.dateFormat"]))}`));
 };
 const gameTile: Scene = (s, id, c) => {
   const act = (key: string, name: Parameters<typeof icon>[0]) => !!s[key] && h("span", { class: key === id ? "on" : "" }, icon(name, 17)), friends = !!s["discover.tileFriends"], g = c.game();

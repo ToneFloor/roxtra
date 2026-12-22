@@ -44,6 +44,12 @@ try {
   await p.locator("#nav-g-Home").click(); await p.locator("#tabs button", { hasText: "Appearance" }).click();
   await p.locator(".example-dock").getByText("Black background").waitFor({ timeout: 5000 });
   assert.ok(await p.locator(".example-dock img").first().evaluate((i) => i.decode().then(() => i.naturalWidth)) > 0, "the sample picture is there");
+  // every example draws from what it is given: its file is a bundle of its own, whose copy of the settings is never read
+  const ids = (await load("features/settings-ui/previews/ids.ts")).PREVIEWS, all = (await load("core/settings/registry.ts")).SETTINGS.map(({ id, type, default: d, parent, requires }) => ({ id, type, default: d, parent, requires, title: id }));
+  assert.deepEqual(await p.evaluate(async ([ids, all]) => {
+    const values = Object.fromEntries(all.map((o) => [o.id, o.type === "toggle" ? true : o.default])), art = (await import("/f/settings-previews.js")).previews({ map: new Map(all.map((o) => [o.id, o])), signal: new AbortController().signal, values: () => values, ask: null });
+    return ids.flatMap((id) => { const box = document.createElement("div"); try { art.draw(id, box, values); return box.children.length > 2 ? [] : [`${id}: empty`]; } catch (e) { return [`${id}: ${e.message}`]; } });
+  }, [ids, all]), [], "every example draws");
   await p.locator("#rx-themepacks").getByText("Midnight Red").waitFor({ timeout: 5000 });
   assert.ok(await p.evaluate(() => performance.getEntriesByType("layout-shift").reduce((n, e) => n + (e.hadRecentInput ? 0 : e.value), 0)) < 0.02);
 
