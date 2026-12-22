@@ -250,8 +250,8 @@ try {
     await o2.bringToFront();
     await o2.locator(cap + ".changed").waitFor();
     check("a focused slider follows another tab without losing focus", await capSlider.evaluate(el =>
-      el.getRootNode().activeElement === el && el.value === "900" && el.getAttribute("aria-valuetext") === "900 R$") &&
-      await o2.locator(cap + " .val").innerText() === "900 R$");
+      el.getRootNode().activeElement === el && el.value === "900" && el.getAttribute("aria-valuetext") === "R$ 900") &&
+      await o2.locator(cap + " .val").innerText() === "R$ 900");
     // Hold the thumb at the midpoint until the external reset has reached this tab.
     await capSlider.hover();
     await o2.mouse.down();

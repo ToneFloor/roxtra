@@ -112,7 +112,7 @@ try {
     check("friend has a headshot picture", (await pic(FRIEND).count()) === 1 && (await pic(FRIEND).getAttribute("src")).includes("AvatarHeadshot"));
     await soon(to("/games/920587237")); await soon(to(ITEM)); await soon(to("/communities/7")); await soon(to("/users/300/"));
     const heads = await list.locator(".hd").allTextContents();
-    check("sections in order: Friends, People, Experiences, Communities, Marketplace", JSON.stringify(heads) === JSON.stringify(["Friends", "People", "Experiences", "Communities", "Marketplace"]), JSON.stringify(heads));
+    check("sections in order: Friends, People, Games, Communities, Marketplace", JSON.stringify(heads) === JSON.stringify(["Friends", "People", "Games", "Communities", "Marketplace"]), JSON.stringify(heads));
     const people = (await kinds()).filter((x) => /\/users\//.test(x));
     check("a friend is not repeated in People", people.length > 1 && people.filter((x) => x.includes(FRIEND)).length === 1, JSON.stringify(people));
     check("Friends is the first group and the friend is its first row", heads[0] === "Friends" && people[0].includes(FRIEND), JSON.stringify({ heads, people }));
