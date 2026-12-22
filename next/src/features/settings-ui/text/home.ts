@@ -50,6 +50,8 @@ export default {
   "bar.sidebarPinned": { title: "Keep the sidebar visible", short: "Show the menu beside the page on narrow windows. “Keep the sidebar closed” takes priority." },
   "bar.ageGroup": { title: "Account age group", short: "Show Roblox’s age category beside your name in the top bar." },
   "bar.voiceBan": { title: "Voice chat suspension notice", short: "Show a note under your name while Roblox has suspended your voice chat." },
+  "bar.groupFunds": { title: "Community funds in the top bar", short: "Show the combined Robux of your communities beside your own balance." },
+  "bar.groupFundsIds": { title: "Communities to count", short: "Enter community IDs, separated by commas or lines. Leave it empty to count the ones you own." },
   "list.cardSize": { title: "Game card size", short: "Fit more pictures in a row or make them bigger on Home and Charts." },
   "list.lockScroll": { title: "Stop sideways scrolling", short: "Keep Home and Charts rows still when a trackpad or mouse wheel moves sideways." },
   // Cleanup

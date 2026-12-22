@@ -26,7 +26,7 @@ await run("trade window", {}, async (b, check, step) => {
   });
   await step("not everything is known", async () => {
     const p = await b.page("/users/42/trade", page("", false), routes({ items: [], nextPageCursor: null }));
-    await p.waitForTimeout(800); await p.locator("#make").click(); await box(p).getByText("Can't judge this trade").waitFor(); check("a copy nobody names: no verdict", /1 thing has no price/.test(await box(p).innerText()), await box(p).innerText()); await shot(p, "confirm-unknown"); await p.close();
+    await p.waitForTimeout(800); await p.locator("#make").click(); await box(p).getByText("Can't judge this trade").waitFor(); check("a copy nobody names: no verdict", /One item or amount could not be read/.test(await box(p).innerText()) && /You get\s*Unknown/.test(await box(p).innerText()), await box(p).innerText()); await shot(p, "confirm-unknown"); await p.close();
     const q = await b.page("/users/42/trade", page("1.5k", false), routes(bob));
     await q.waitForTimeout(800); await q.locator("#make").click(); await box(q).getByText("Can't judge this trade").waitFor(); check("Robux that can't be read: no verdict", true); await q.close();
     const r = await b.page("/users/42/trade", page("", false), { ...routes(bob), "https://trades.roblox.com/v2/users/42/tradableitems*": async () => ({ status: 500 }) });

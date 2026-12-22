@@ -17,7 +17,7 @@ export interface JoinOptions {
 }
 type Deps = {
   launch(target: Promise<JoinTarget | null> | JoinTarget, o: LaunchOptions): Promise<LaunchResult>;
-  showLaunch(l: LaunchNotice): void;
+  showLaunch(l: LaunchNotice, t: JoinTarget): void;
   /** The click has expired: offer a new one. */
   showLate(again: () => void): void;
   now?(): number;
@@ -35,7 +35,7 @@ export function createJoin({ launch, showLaunch, showLate, now = () => performan
       twice = last.key === key && now() - last.at < AGAIN_MS;
       if (twice) return null;
       last = { key, at: now() }; goes = t;
-      if (o.notice) showLaunch(typeof o.notice === "function" ? o.notice(t) : o.notice);
+      if (o.notice) showLaunch(typeof o.notice === "function" ? o.notice(t) : o.notice, t);
       return t;
     };
     const first = target && "then" in target ? Promise.resolve(target).then(check, () => null) : check(target);

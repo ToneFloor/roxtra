@@ -30,6 +30,8 @@ test("pages: language prefixes, /my, item against list, and lookalikes", async (
     ["/games/1818/Classic", "game:1818:/games/1818/Classic"], ["/de/games/1818", "game:1818:/games/1818"], ["/pt-br/home", "home:null:/home"], ["/my/avatar", "avatar:null:/my/avatar"], ["/fr/my/avatar", "avatar:null:/my/avatar"],
     ["/catalog/123/x?a=/catalog", "item:123:/catalog/123/x"], ["/users/friends", "friends:null:/users/friends"], ["/users/7/friends", "friends:7:/users/7/friends"], ["/my/trades", "trades:null:/my/trades"], ["/catalog?Keyword=/catalog/1", "catalog:null:/catalog"], ["/catalog/", "catalog:null:/catalog/"], ["/users/156/profile", "profile:156:/users/156/profile"],
     ["/users/friends", "friends:null:/users/friends"], ["/users/1/friends", "friends:1:/users/1/friends"], ["/communities/7/a", "communities:7:/communities/7/a"], ["/upgrades/robux", "other:null:/upgrades/robux"], ["/", "other:null:/"],
+    ["/plus", "plus:null:/plus"], ["/de/plus", "plus:null:/plus"], ["/Plus/", "plus:null:/Plus/"], ["/plus/manage", "plus:null:/plus/manage"], ["/plus-x", "other:null:/plus-x"], ["/x/plus", "other:null:/x/plus"],
+    ["/users/1/trade", "tradeWith:1:/users/1/trade"], ["/fr/users/1/trade", "tradeWith:1:/users/1/trade"], ["/pt-br/users/1/trade/", "tradeWith:1:/users/1/trade/"], ["/users/1/trades", "other:1:/users/1/trades"], ["/users/1/trade-x", "other:1:/users/1/trade-x"], ["/users/1/profile/trade", "profile:1:/users/1/profile/trade"], ["/trades", "trades:null:/trades"],
     ["https://create.roblox.com/store/asset/5/x", "create:5:/store/asset/5/x"],
   ]) assert.equal(at(url), want, url);
 });

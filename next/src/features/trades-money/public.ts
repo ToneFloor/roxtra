@@ -23,6 +23,9 @@ export { firstTransaction, normalise, normaliseAll, type RawTx, type Tx } from "
 export const loadChart = () => import("./chart.shared");
 export type { Chart, ChartData, Series } from "./chart.shared";
 
+/** A small button in the page's title line that opens a window: the same line, order and gaps for every area. See page/titleButton.ts. */
+export const titleButton = async (...a: Parameters<typeof import("./page/titleButton")["titleButton"]>): Promise<void> => (await import("./page/titleButton")).titleButton(...a);
+
 /** What we were handed for a box. A page script can copy the attribute, but it can't get into this map. */
 const boxes = new WeakMap<Element, unknown>();
 const box = (kind: string, o: unknown): HTMLElement => { const el = h("div", { [`data-rx-${kind}`]: true }); boxes.set(el, o); return el; };
