@@ -20,13 +20,13 @@ const root = mount(host, { css: `
 .rx{height:100%}.rx>.k-pane{height:100%}
 .v{display:flex;flex-direction:column;height:100%}
 .scroll{flex:1;min-height:0;padding:0 16px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
-.foot{display:flex;gap:var(--rx-s2);padding:var(--rx-s3) var(--rx-s5) var(--rx-s4)}.foot>*{flex:1}
-.foot.col{flex-direction:column}.foot.col>*{flex:none}
+.foot{display:flex;flex-wrap:wrap;gap:var(--rx-s2);padding:var(--rx-s3) var(--rx-s5) var(--rx-s4)}.foot>*{flex:1;min-width:max-content}
+.foot.col{flex-direction:column}.foot.col>*{flex:none;min-width:0}
 .note{display:flex;align-items:center;gap:var(--rx-s2);margin:0 var(--rx-s5) var(--rx-s2);color:var(--rx-text)}.note.bad,.say.bad .k-ic{color:var(--rx-neg)}.note>span{flex:1}
 li{position:relative;display:flex;align-items:center;gap:var(--rx-s2);border-radius:var(--rx-r2)}
 .row{display:flex;flex:1;align-items:center;gap:var(--rx-s3);min-width:0;min-height:64px;padding:var(--rx-s2);border:0;border-radius:var(--rx-r2);background:none;color:inherit;text-align:start;cursor:pointer}
 .row[aria-current]{cursor:default;--tint:transparent;--tint-press:transparent}
-.who{flex:1;min-width:0}.who>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.who>b{font-size:16px;line-height:22px}
+.who{flex:1;min-width:0}.who>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.who>b{font-size:16px;line-height:22px}.who>.muted{white-space:normal;overflow-wrap:anywhere}
 .tick{color:var(--rx-text-strong)}
 li .k-btn{margin-right:var(--rx-s2)}li>.k-bar{position:absolute;inset:auto 8px 2px;height:2px}
 ul{transition:opacity var(--rx-dur-2) var(--rx-ease)}.v[data-busy] li:not([data-at]){opacity:.5}

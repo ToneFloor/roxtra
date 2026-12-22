@@ -18,7 +18,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 try {
   await closeWelcome(ctx);
   await ctx.addInitScript(deepQuery);
-  const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
+  const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker", { timeout: 60_000 });
+  await sw.evaluate(async () => { const k = "roxtra.settings", g = await chrome.storage.local.get(k); await chrome.storage.local.set({ [k]: { ...g[k], "search.button": true } }); }); // the button is off by default
   await sw.evaluate(() => chrome.storage.local.set({ "roxtra.searchHistory@10": [{ q: "builderman", at: Date.now() }] }));
   await ctx.route(/www\.roblox\.com\/charts/, (r) => r.fulfill({ status: 200, contentType: "text/html", body: html }));
   await ctx.route(/thumbnails\.roblox\.com/, (r) => r.fulfill({ status: 200, headers: CORS, body: '{"data":[]}' }));

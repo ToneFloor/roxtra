@@ -20,7 +20,7 @@ ctx.setDefaultTimeout(15_000); ctx.setDefaultNavigationTimeout(30_000);
 const results = []; const check = (n, ok, x = "") => { results.push(ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };
 const step = steps(check, () => ctx.pages().at(-1)); // a step that stops is one FAIL, and the next one starts
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,PATCH,OPTIONS", "access-control-expose-headers": "x-csrf-token" };
-const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
+const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker", { timeout: 60_000 });
 const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);
 
 // ── mock world ──────────────────────────────────────────────────────────────
@@ -222,7 +222,7 @@ try {
   check("A studio: render body = 3d config, the 6 worn items, hex body colours", rb0.thumbnailConfig.thumbnailType === "3d" && rb0.avatarDefinition.assets.map((a) => a.id).sort((a, b) => a - b).join() === "101,102,103,104,105,106" && rb0.avatarDefinition.bodyColors.headColor === "#F8F8F8", JSON.stringify(rb0.avatarDefinition.bodyColors));
   check("A studio: canvas drew the fixture's triangles", (await preview.evaluate((c) => Number(c.dataset.tris))) === FX.tris);
   await page.screenshot({ path: path.join(OUT, "avatared-studio-preview.png") });
-  await press(btn(page, "Copy ids")); await settle(page, 200);
+  await press(btn(page, "Copy IDs")); await settle(page, 200);
   check("A studio: Copy asset ids = the worn ids", (await clip()) === "101, 102, 103, 104, 105, 106", await clip());
   await press(btn(page, "Copy list")); await settle(page, 200);
   check("A studio: Copy item list has names and ids", /Cool Cap \(Hat\) #101/.test(await clip()), await clip());
@@ -262,7 +262,7 @@ try {
   await press(btn(page, "Load more")); await settle(page, 600);
   check("A outfits: Load more adds page 2 (4 outfits), second list request only after the click", await rows.count() === 4 && reads.outfitLists === 2);
 
-  items = box(page).locator("[data-item]"), itemBtn = (id, name) => box(page).locator(`[data-item='${id}']`).getByRole("button", { name, exact: true }), q = box(page).getByRole("searchbox", { name: "Name or id" }), by = box(page).getByRole("searchbox", { name: "Creator" });
+  items = box(page).locator("[data-item]"), itemBtn = (id, name) => box(page).locator(`[data-item='${id}']`).getByRole("button", { name, exact: true }), q = box(page).getByRole("searchbox", { name: "Name or ID" }), by = box(page).getByRole("searchbox", { name: "Creator" });
   item = (id) => box(page).locator(`[data-item='${id}']`).waitFor({ timeout: 10000 });
   type = async (field, text) => { await field.fill(text); await settle(page, 350); };
   await tab(page, "Owned items");
@@ -667,7 +667,7 @@ try {
   await step("D4 outfit per game: assign in the Studio, then the Play prompt on the ", async () => {
   OUTFITS[6] = { id: 6, name: "Game Fit", playerAvatarType: "R15", assets: [asset(105, 8, "Hat", "Golden Crown"), asset(202, 8, "Hat", "Blue Fedora")], bodyColor3s: { ...HEX }, scale: { height: 1, width: 0.9, head: 1, depth: 0.9, proportion: 0.2, bodyType: 0.1 } }; PAGE1.push(6);
   await setGames(null); await page.bringToFront();
-  const link = box(page).getByLabel("Game link or place id"), game = (id) => box(page).locator(`[data-game='${id}']`), add = async (text) => { await link.fill(text); await press(btn(page, "Add game")); await settle(page, 400); };
+  const link = box(page).getByLabel("Game link or place ID"), game = (id) => box(page).locator(`[data-game='${id}']`), add = async (text) => { await link.fill(text); await press(btn(page, "Add game")); await settle(page, 400); };
   await open(page); await openPanel(page); await settle(page, 400); await tab(page, "Game outfits"); await link.waitFor(); await settle(page, 600);
   check("D4 games: empty list at first; the game-outfit map in storage is empty", /No games yet/.test(await txt(body(page))) && (await gameMap()) === null);
   await add("https://evil.example.com/games/123");

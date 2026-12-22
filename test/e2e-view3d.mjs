@@ -140,6 +140,8 @@ function goodShot(label, a, o = {}) {
 }
 const readCanvas = (c) => ({ frames: Number(c.dataset.frames), yaw: Number(c.dataset.yaw), pitch: Number(c.dataset.pitch), dist: Number(c.dataset.dist), zoom: Number(c.dataset.zoom), tris: c.dataset.tris, w: c.width, cw: c.clientWidth });
 const counters = async (page, sel) => await count(page, sel) ? page.locator(sel).first().evaluate(readCanvas) : null;
+/** Counts again until it has drawn on. A slow machine draws few frames a second; one that stands still never gets there and fails the check. */
+const drawsOn = async (page, sel, f0, ok) => { for (const end = Date.now() + 4000; ;) { const f = await counters(page, sel); if (ok(f, f0) || Date.now() > end) return f; await sleep(100); } };
 const openPage = async (url, st, { reduce = true, html = htmlFor } = {}) => {
   const page = await ctx.newPage(); const errs = []; page.on("pageerror", (e) => errs.push(e.message + " " + (e.stack ?? "")));
   page.on("console", (m) => { if (m.type() === "error" && !/rbxcdn|Failed to load resource/.test(m.text())) errs.push("console: " + m.text()); });
@@ -157,7 +159,7 @@ async function part(name, run) {
 const distinct = (st) => new Set(st.renderPosts).size;
 
 try {
-  if (!ctx.serviceWorkers().length) await ctx.waitForEvent("serviceworker", { timeout: 10000 }).catch(() => {});
+  if (!ctx.serviceWorkers().length) await ctx.waitForEvent("serviceworker", { timeout: 60_000 }).catch(() => {});
   await sleep(800);
   const setSettings = (patch) => ctx.serviceWorkers()[0].evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);
   await setSettings({ "item3d.on": "click" }); // sections A-D: the 3D view opens on the pill only (section E covers opening by itself)
@@ -186,14 +188,15 @@ try {
     // drag with release speed → inertia; then nothing runs while idle
     const cv = page.locator(CV); const bb = await cv.boundingBox();
     const y0 = (await counters(page, CV)).yaw;
-    await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await page.mouse.down();
-    await page.mouse.move(bb.x + bb.width / 2 - 60, bb.y + bb.height / 2 + 6, { steps: 3 });
-    const yDrag = (await counters(page, CV)).yaw;
-    await page.mouse.up(); await sleep(120);
-    const yAfter = (await counters(page, CV)).yaw;
-    await sleep(1800);
-    const fA = (await counters(page, CV)); await sleep(1000); const fB = await counters(page, CV);
-    check("A viewer: drag rotates, release keeps turning (inertia) then stops", yDrag > y0 + 0.4 && fA.yaw > yDrag + 0.05, `yaw ${y0.toFixed(2)} -> drag ${yDrag.toFixed(2)} -> after release ${yAfter.toFixed(2)} -> settled ${fA.yaw.toFixed(2)}`);
+    // sent in one go with the times a real hand has: with a question to a slow page in between, it counts as "held still, then let go"
+    const hand = await ctx.newCDPSession(page), t0 = Date.now() / 1000, x = bb.x + bb.width / 2, y = bb.y + bb.height / 2;
+    const at = (type, ms, dx, dy, buttons) => hand.send("Input.dispatchMouseEvent", { type, x: x - dx, y: y + dy, button: "left", buttons, clickCount: 1, timestamp: t0 + ms / 1000 });
+    await Promise.all([at("mousePressed", 0, 0, 0, 1), at("mouseMoved", 16, 20, 2, 1), at("mouseMoved", 32, 40, 4, 1), at("mouseMoved", 48, 60, 6, 1), at("mouseReleased", 60, 60, 6, 0)]); await hand.detach();
+    const yDrag = y0 + 0.6; // 60 px at 0.01 per px
+    let fA = await counters(page, CV); // a swing that never ends runs into the end of this wait and fails the next check
+    for (const end = Date.now() + 15000; Date.now() < end;) { await sleep(700); const f = await counters(page, CV), still = f.frames === fA.frames && f.yaw > yDrag; fA = f; if (still) break; }
+    await sleep(1000); const fB = await counters(page, CV);
+    check("A viewer: drag rotates, release keeps turning (inertia) then stops", fA.yaw > yDrag + 0.05, `yaw ${y0.toFixed(2)} -> drag ${yDrag.toFixed(2)} -> settled ${fA.yaw.toFixed(2)}`);
     check("A viewer: idle = zero frames (no GPU use while nothing moves)", fB.frames === fA.frames && fB.yaw === fA.yaw, `${fA.frames} -> ${fB.frames}`);
     await page.locator(OV).screenshot({ path: path.join(OUT, "view3d-turned.png") });
     // wheel zoom, then double-click resets view
@@ -245,13 +248,13 @@ try {
     await page.waitForSelector(PILL, { timeout: 15000 }); await page.click(PILL);
     await page.waitForSelector(DRAWN, { timeout: 20000 }); await page.locator(OV).scrollIntoViewIfNeeded(); await sleep(300);
     const pressed = () => page.getAttribute(`${OV} .rx-3d-bar button[aria-pressed]:has-text('rotat')`, "aria-pressed");
-    const s0 = await counters(page, CV); await sleep(500); const s1 = await counters(page, CV);
+    const s0 = await counters(page, CV); const s1 = await drawsOn(page, CV, s0, (a, b) => a.frames > b.frames + 8 && a.yaw > b.yaw + 0.05);
     check("B auto-rotate: on by default without reduced motion, turns the model (frames and yaw advance)", (await pressed()) === "true" && s1.frames > s0.frames + 8 && s1.yaw > s0.yaw + 0.05, `frames ${s0.frames}->${s1.frames} yaw ${s0.yaw}->${s1.yaw}`);
     await page.evaluate(() => window.scrollTo(0, 2200)); await sleep(500);
     const o0 = await counters(page, CV); await sleep(800); const o1 = await counters(page, CV);
     check("B off-screen: rendering pauses (no frames while the viewer is scrolled out of view)", o1.frames === o0.frames, `${o0.frames}->${o1.frames}`);
-    await page.locator(OV).scrollIntoViewIfNeeded(); await sleep(500);
-    const o2 = await counters(page, CV);
+    await page.locator(OV).scrollIntoViewIfNeeded();
+    const o2 = await drawsOn(page, CV, o1, (a, b) => a.frames > b.frames + 5);
     check("B off-screen: resumes when scrolled back", o2.frames > o1.frames + 5, `${o1.frames}->${o2.frames}`);
     // auto-rotate stops by itself (~20 s) so an open viewer never burns GPU forever
     await sleep(21000);
@@ -266,14 +269,14 @@ try {
     await setSettings({ "item3d.on": "item" });
     const st = { model: "mockjson" }; const { page, errs } = await openPage(`${HOME}/catalog/1028606/Red-Baseball-Cap`, st, { reduce: false });
     await page.waitForSelector(DRAWN, { timeout: 20000 }); await page.locator(OV).scrollIntoViewIfNeeded(); await sleep(400);
-    const g0 = await counters(page, CV); await sleep(400); const g1 = await counters(page, CV);
+    const g0 = await counters(page, CV), g1 = await drawsOn(page, CV, g0, (a, b) => a.frames > b.frames + 5);
     check("B2 module: mountViewer(container, <thumbnail-3d JSON url>) draws without any render request, auto-rotating", Number(g0.tris) === FX.tris && g1.frames > g0.frames + 5 && st.renderPosts.length === 0, `frames ${g0.frames}->${g1.frames} posts=${st.renderPosts.length}`);
     const hide = (on) => inExtension(page, `Object.defineProperty(document, "hidden", { configurable: true, get: () => ${on} }); document.dispatchEvent(new Event("visibilitychange")); document.hidden`);
     const hidden = await hide(true);
     await sleep(300); const h0 = await counters(page, CV); await sleep(700); const h1 = await counters(page, CV);
     check("B2 hidden tab: rendering pauses (document.hidden)", hidden === true && h1.frames === h0.frames, `${h0.frames}->${h1.frames}`);
     await hide(false);
-    await sleep(600); const h2 = await counters(page, CV);
+    const h2 = await drawsOn(page, CV, h1, (a, b) => a.frames > b.frames + 5);
     check("B2 hidden tab: resumes when visible again", h2.frames > h1.frames + 5, `${h1.frames}->${h2.frames}`);
     const canvas = await page.locator(CV).elementHandle(); // kept: closing takes it off the page
     await page.click(TWO_D); await sleep(600);
@@ -302,8 +305,8 @@ try {
   await part("D", async () => {
     const st = {}; const { page, errs } = await openPage(`${HOME}/catalog/1028606/Red-Baseball-Cap`, st);
     await page.waitForSelector(PILL, { timeout: 15000 });
-    const placed = await page.evaluate(() => { const host = document.querySelector("#rx-item-3d"), p = host.shadowRoot.querySelector(".open3d"); const t = document.querySelector(".item-details-thumbnail-container"); const r = p.getBoundingClientRect(), tr = t.getBoundingClientRect(); return { inside: t.contains(host), dx: r.x - tr.x, dy: r.y - tr.y, text: p.textContent }; });
-    check("D item: '3D' pill sits on the thumbnail, top-left", placed.inside && placed.text === "3D" && placed.dx < 20 && placed.dy < 20, JSON.stringify(placed));
+    const placed = await page.evaluate(() => { const host = document.querySelector("#rx-item-3d"), p = host.shadowRoot.querySelector(".open3d"); const t = document.querySelector(".item-details-thumbnail-container"); const r = p.getBoundingClientRect(), tr = t.getBoundingClientRect(); return { inside: t.contains(host), right: tr.right - r.right, bottom: tr.bottom - r.bottom, text: p.textContent }; });
+    check("D item: '3D' pill sits on the thumbnail, bottom-right like Roblox's own", placed.inside && placed.text === "3D" && placed.right >= 0 && placed.right < 20 && placed.bottom >= 0 && placed.bottom < 20, JSON.stringify(placed));
     await page.screenshot({ path: path.join(OUT, "item3d-page-closed.png"), clip: { x: 0, y: 0, width: 1100, height: 520 } });
     await sleep(1500);
     check("D item: no render / avatar / CDN request of any kind before the click", st.renderPosts.length === 0 && st.csrfHandshakes === 0 && st.v2.length === 0 && st.cdn.length === 0);

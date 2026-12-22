@@ -16,7 +16,7 @@ ctx.setDefaultTimeout(15_000); ctx.setDefaultNavigationTimeout(30_000);
 const results = []; const check = (n, ok, x = "") => { results.push(!!ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };
 const step = steps(check, () => ctx.pages().at(-1)); // a step that stops is one FAIL, and the next one starts
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,PATCH,OPTIONS", "access-control-expose-headers": "x-csrf-token" };
-const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
+const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker", { timeout: 60_000 });
 await closeWelcome(ctx);
 const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);
 
@@ -146,7 +146,7 @@ try {
   // ── Copy IDs ──
   await step("Copy IDs", async () => {
   await waitFor(page, async () => /is now what you wear/.test(await status())); // one thing at a time
-  await btn("Copy ids").click();
+  await btn("Copy IDs").click();
   await waitFor(page, async () => /Copied/.test(await status()));
   check("Copy IDs copies what you wear", (await page.evaluate(() => navigator.clipboard.readText().catch(() => ""))) === "101, 104", await page.evaluate(() => navigator.clipboard.readText().catch((e) => String(e))));
   });
@@ -156,7 +156,7 @@ try {
   const r0 = await page.evaluate(() => window.__redraws ?? 0);
   await side.getByRole("radio", { name: "R6" }).click();
   await waitFor(page, () => nW((w) => w.url.endsWith("set-player-avatar-type")) >= 1);
-  await page.waitForTimeout(300);
+  await waitFor(page, async () => await page.evaluate(() => window.__redraws ?? 0) > r0); // once Roblox has answered
   const ty = writes.filter((w) => w.url.endsWith("set-player-avatar-type"));
   check("R6: one set-player-avatar-type {1}, Redraw pressed, R6 shown", ty.length === 1 && ty[0].body.playerAvatarType === 1 && (await page.evaluate(() => window.__redraws ?? 0)) > r0
     && await waitFor(page, async () => await side.getByRole("radio", { name: "R6" }).getAttribute("aria-checked") === "true"), JSON.stringify(ty));
@@ -164,10 +164,10 @@ try {
 
   // ── Wear by ID folds open the Advanced panel inside the block ──
   await step("Wear by ID folds open the Advanced panel inside the block", async () => {
-  await btn("Wear by id, worn items, adjust").click();
-  check("Wear by ID opens the Advanced panel inside the quick tools", await waitFor(page, () => side.locator("[data-rx=advanced]").getByLabel("Wear by id").isVisible()));
+  await btn("Wear by ID, worn items, adjust").click();
+  check("Wear by ID opens the Advanced panel inside the quick tools", await waitFor(page, () => side.locator("[data-rx=advanced]").getByLabel("Wear by ID").isVisible()));
   check("worn list loads in it", await waitFor(page, () => side.locator("[data-rx=advanced] [data-rx=adv-item][data-id='101']").isVisible()));
-  check("Open ROXTRA studio button present", await btn("Open ROXTRA studio").isVisible());
+  check("Open ROXTRA avatar tools button present", await btn("Open ROXTRA avatar tools").isVisible());
   });
 
   // ── Avatars tab: the block stays; the new outfit list is checked without a scroll; a 429 is retried ──

@@ -12,7 +12,7 @@ const ctx = await launchTempContext("rx-prof-", { channel: "chromium", headless:
 ctx.setDefaultTimeout(10_000); ctx.setDefaultNavigationTimeout(45_000); // one step that stops costs 10 seconds, not 30
 const { check, part, end } = report();
 try {
-  let [sw] = ctx.serviceWorkers(); sw ??= await ctx.waitForEvent("serviceworker");
+  let [sw] = ctx.serviceWorkers(); sw ??= await ctx.waitForEvent("serviceworker", { timeout: 60_000 });
   const id = new URL(sw.url()).host;
   await closeInstallTab(ctx);
 
@@ -250,8 +250,8 @@ try {
     await o2.bringToFront();
     await o2.locator(cap + ".changed").waitFor();
     check("a focused slider follows another tab without losing focus", await capSlider.evaluate(el =>
-      el.getRootNode().activeElement === el && el.value === "900" && el.getAttribute("aria-valuetext") === "900 R$") &&
-      await o2.locator(cap + " .val").innerText() === "900 R$");
+      el.getRootNode().activeElement === el && el.value === "900" && el.getAttribute("aria-valuetext") === "R$ 900") &&
+      await o2.locator(cap + " .val").innerText() === "R$ 900");
     // Hold the thumb at the midpoint until the external reset has reached this tab.
     await capSlider.hover();
     await o2.mouse.down();

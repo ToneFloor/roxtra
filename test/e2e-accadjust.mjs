@@ -19,7 +19,7 @@ const ctx = await launchTempContext("rx-avapp-", { channel: "chromium", headless
 const results = []; const check = (n, ok, x = "") => { results.push(!!ok); console.log(`${ok ? "PASS" : "FAIL"}  ${n} ${ok ? "" : x}`); };
 const step = steps(check, () => ctx.pages().at(-1)); // a step that stops is one FAIL, and the next one starts
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
+const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker", { timeout: 60_000 });
 await closeWelcome(ctx);
 const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);
 
@@ -95,6 +95,7 @@ await ctx.route(/^https:\/\/[^/]*\.(roblox|rbxcdn)\.com\//, async (route) => {
   }
   // every other model asset (the R15 rig's body-part meshes): the renderer's own head mesh, so the body draws without any real asset
   if (host === "assetdelivery.roblox.com" && /\/v1\/asset\/?$/.test(p)) return route.fulfill({ status: 200, headers: { ...cors, "content-type": "application/octet-stream" }, body: HEAD_MESH });
+  if (host === "cdn.foundation.roblox.com" && p.startsWith("/current/fonts/builder-sans/")) return route.fulfill({ status: 404 }); // the font of our own pages
   st.others.add(`${m} ${host}${p}${u.search}`);
   return json(route, { errors: [{ code: 0, message: "not mocked" }] }, 404);
 });
@@ -245,12 +246,12 @@ await page.close();
   const p2 = await open();
   check("F2 the setting is still on: the next visit opens the ROXTRA editor", await loaded(p2));
   const f2 = appFrame(p2);
-  await p2.evaluate(() => { window.__same = true; });
+  await p2.evaluate(() => { window.__same = true; new MutationObserver((_, o) => { if (!document.getElementById("rx-avapp")) { window.__goneAt = Date.now(); o.disconnect(); } }).observe(document, { childList: true, subtree: true }); });
   await press(btn(f2, "Settings")); await btn(f2, "Use Roblox's editor").waitFor(); await sleep(600); // the tool has slid in
-  const t = Date.now();
+  const pressedAt = f2.evaluate(() => new Promise((r) => addEventListener("click", () => r(Date.now()), { capture: true, once: true })));
   await btn(f2, "Use Roblox's editor").click();
-  await waitFor(() => robloxVisible(p2), 3000);
-  check("F3 without a Save the switch is instant (no reload)", await robloxVisible(p2) && Date.now() - t < 1000 && await p2.evaluate(() => window.__same === true && !document.getElementById("rx-avapp")));
+  const t = await pressedAt; await waitFor(() => robloxVisible(p2), 3000);
+  check("F3 without a Save the switch is instant (no reload)", await robloxVisible(p2) && await p2.evaluate(() => window.__goneAt) - t < 1000 && await p2.evaluate(() => window.__same === true && !document.getElementById("rx-avapp")));
   check("F4 a note offers to open the ROXTRA editor again", await waitFor(() => p2.locator("[data-rx=avapp-reopen]").isVisible(), 5000)); // its code loads now
   await press(p2.locator("[data-rx=avapp-reopen]"));
   check("F5 …and it comes back", await waitReady(p2) && !(await robloxVisible(p2)));

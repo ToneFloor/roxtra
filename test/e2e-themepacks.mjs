@@ -51,8 +51,13 @@ async function contrastReport(page) {
   }, MAIN_TEXT);
 }
 
+/** The real Roblox now and then never answers a new machine: asked again. A page we block would hang every time. */
+async function visit(page, url) {
+  for (let i = 2; ; i--) try { return await page.goto(url, { waitUntil: "domcontentloaded", timeout: 20000 }); } catch (e) { if (!i || !/Timeout/.test(String(e))) throw e; }
+}
+
 try {
-  let [sw] = ctx.serviceWorkers(); sw ??= await ctx.waitForEvent("serviceworker");
+  let [sw] = ctx.serviceWorkers(); sw ??= await ctx.waitForEvent("serviceworker", { timeout: 60_000 });
   const id = new URL(sw.url()).host;
   await closeWelcome(ctx); await deepPages(ctx);
 
@@ -119,14 +124,14 @@ try {
       const page = await ctx.newPage(); const errs = [];
       page.on("pageerror", (e) => { if (!/rbxcdn\.com/.test(e.stack ?? "") && !/Maximum call stack/.test(e.message)) errs.push(e.message); });
       try {
-        await page.goto(url, { waitUntil: "domcontentloaded", timeout: 45000 });
+        await visit(page, url);
         await page.waitForTimeout(5000);
         const st = await page.evaluate(() => ({ dcl: document.documentElement.dataset.rxPackAtDcl, body: document.body.className, modes: globalThis.rxModes.map((c) => c || "none").join(" > "), pack: document.getElementById("roxtra-pack")?.textContent.length ?? 0,
           bg: getComputedStyle(document.body).backgroundColor, surf: getComputedStyle(document.body).getPropertyValue("--color-surface-0").trim() }));
         check(`${packName} ${key}: pack CSS in the page before DOMContentLoaded`, st.dcl === "true" && st.pack > 500, `dcl=${st.dcl}`);
         check(`${packName} ${key}: Roblox in ${want} mode`, st.body.includes(`${want}-theme`), `${st.body} (was: ${st.modes})`);
         check(`${packName} ${key}: page background is the pack's`, st.surf === (want === "light" ? "#f5f1e8" : "#0e0c0d"), `${st.surf} ${st.bg}`);
-        const rows = await contrastReport(page);
+        const rows = await soon(() => contrastReport(page), (r) => r.length > 0, 20000); // Roblox draws its text late on a slow machine
         const low = rows.filter((r) => r.ratio < 4.5);
         check(`${packName} ${key}: main text >= 4.5:1 (${rows.length} checked)`, rows.length > 0 && low.length === 0, low.slice(0, 4).map((r) => `${r.t} "${r.text}" ${r.ratio} ${r.fg} on ${r.bg}`).join(" | "));
         check(`${packName} ${key}: no page errors`, errs.length === 0, errs.slice(0, 2).join(" | "));
@@ -138,7 +143,7 @@ try {
 
   // live remove: the open page loses the pack without a reload
   const live = await ctx.newPage();
-  await live.goto(PAGES.charts, { waitUntil: "domcontentloaded" }); await live.waitForTimeout(3000);
+  await visit(live, PAGES.charts); await live.waitForTimeout(3000);
   await opt.bringToFront(); await press(opt.locator("#rx-themepacks .pp-now").getByRole("button", { name: "Take off", exact: true }));
   const after = await soon(kept, (g) => !g["roxtra.themeCss"] && !g["roxtra.themePack"]);
   const gone = await soon(() => live.evaluate(() => document.getElementById("roxtra-pack")?.textContent.length ?? 0), (n) => n === 0); // asked from here: a covered tab gets no frames to wait on

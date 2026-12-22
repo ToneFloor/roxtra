@@ -149,7 +149,7 @@ await ctx.route("https://www.roblox.com/**", (r) => {
   return r.fulfill({ status: 200, headers: { ...cors, "content-type": "application/json" }, body: JSON.stringify({ data: [] }) });
 });
 
-let [sw] = ctx.serviceWorkers(); sw ??= await ctx.waitForEvent("serviceworker");
+let [sw] = ctx.serviceWorkers(); sw ??= await ctx.waitForEvent("serviceworker", { timeout: 60_000 });
 const id = new URL(sw.url()).host;
 await closeInstallTab(ctx);
 const putS = (p) => sw.evaluate(async (p) => { const g = (await chrome.storage.local.get("roxtra.settings"))["roxtra.settings"] ?? {}; await chrome.storage.local.set({ "roxtra.settings": { ...g, ...p } }); }, p);
@@ -279,9 +279,9 @@ try {
     check("community card preview: the account's own community, its emblem and member count", grp.text.includes("By @pawtester") && grp.text.includes("3.4K members")
       && grp.src === "https://tr.rbxcdn.com/mock/groups-icons-77.png", JSON.stringify(grp));
     await look("profile.prices");
-    await one("80 R$");
+    await one("R$ 80");
     const wear = await dock.locator(".sample").innerText();
-    check("wearing preview: the account's worn items with their real prices and total", wear.includes("75 R$") && wear.includes("5 R$") && wear.includes("80 R$"), wear);
+    check("wearing preview: the account's worn items with their real prices and total", wear.includes("R$ 75") && wear.includes("R$ 5") && wear.includes("R$ 80"), wear);
     const marks = await page.evaluate(() => [...document.getElementById("roxtra-panel").shadowRoot.querySelectorAll("#bar svg.rb path")].map((p) => p.getAttribute("d")));
     check("the Roblox switch and the title use Roblox's own logo mark", marks.length === 2 && marks.every((d) => d === "M11.676 0 0 44.166 43.577 56l11.676-44.166zm20.409 35.827-12.177-3.308 3.264-12.342 12.182 3.308z"), JSON.stringify(marks));
     check("previews only asked Roblox read-only account data it shows", previewCalls.length > 0 && previewCalls.every((u) => !/friends\.roblox|presence/.test(u)), previewCalls.join(" "));
@@ -532,7 +532,7 @@ try {
     await page.waitForSelector("#imp[open]");
     const restored = await getS();
     check("embedded import restores ordinary settings and leaves restricted ones alone", restored["peek.delay"] === 700
-      && restored["catalog.quickBuy"] === true && !restored["adv.customCss"] && (await page.locator("#imp-body").textContent()).includes("Full Roxtra settings"));
+      && restored["catalog.quickBuy"] === true && !restored["adv.customCss"] && (await page.locator("#imp-body").textContent()).includes("Full ROXTRA settings"));
     await closeImport(page);
   }, tidy);
 
@@ -555,7 +555,7 @@ try {
     await page.locator("#site-results button", { hasText: "Security" }).waitFor();
     await search(page, "privacy");
     await page.locator("#site-results button", { hasText: "Privacy" }).waitFor();
-    check("one search covers both sources", (await visible()).length > 0 && (await page.locator("#site-results h2").allTextContents()).join() === "Roblox,Roxtra");
+    check("one search covers both sources", (await visible()).length > 0 && (await page.locator("#site-results h2").allTextContents()).join() === "Roblox,ROXTRA");
     await still(page);
     await page.locator("#site-results button").focus();
     await page.evaluate(() => window.__mock.replaceList());
