@@ -61,6 +61,8 @@ export default {
   "bar.ageBadge": { title: "Kids / Select label beside the logo", short: "Keep Roblox’s Kids or Select label, write your own, or hide it." },
   "bar.ageBadgeText": { title: "Your own label", short: "Up to 30 characters beside the Roblox logo." },
   "bar.webClient": { title: "Web Client link", short: "Add Roblox’s experimental browser client to the left menu. It is not switched on for every account." },
+  "bar.groupFunds": { title: "Community funds in the top bar", short: "Show the combined Robux of your communities beside your own balance." },
+  "bar.groupFundsIds": { title: "Communities to count", short: "Enter community IDs, separated by commas or lines. Leave it empty to count the ones you own." },
   "list.cardSize": { title: "Game card size", short: "Fit more pictures in a row or make them bigger on Home and Charts." },
   "list.lockScroll": { title: "Stop sideways scrolling", short: "Keep Home and Charts rows still when a trackpad or mouse wheel moves sideways." },
   // Cleanup

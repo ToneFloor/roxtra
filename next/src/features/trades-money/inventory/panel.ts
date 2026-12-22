@@ -61,7 +61,7 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
   const root = h("div"), head = h("div", { class: "head" }), says = h("p", { class: "small muted says", role: "status" }), rapOnly = h("p", { class: "small muted says num", hidden: true }), body = h("div");
   let scroller: HTMLElement | undefined, close: () => void, closed: Promise<void>;
   if (inline) {
-    const host = h("div", { id: "rx-inv" }), show = ctx.style("#content h1~:not(#rx-inv,#rx-inv-open){display:none!important}");
+    const host = h("div", { id: "rx-inv" }), show = ctx.style("#content h1~:not(#rx-inv,[data-rx-title]){display:none!important}");
     const take = ctx.place(host, { at: "#content h1", where: "after" });
     const box = mount(host, { signal: life.signal, css: CSS }).box;
     box.append(h("section", { class: "inline", "aria-label": env.title }, root));

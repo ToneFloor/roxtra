@@ -6,7 +6,7 @@ import { barBalance } from "./balance";
 // Named pages instead of "*": the same bytes per page, but outside the core's own file, which is full (see Needs in the area file). "always":
 // each part looks at its own setting, and most people have one of the three on
 export const feature: Feature = { on: "always", when: { near: "#header" },
-  pages: ["home", "game", "item", "bundle", "catalog", "profile", "friends", "inventory", "communities", "avatar", "account", "messages", "charts", "trades", "transactions", "pass", "privateServer", "search", "banned", "other"] };
+  pages: ["home", "game", "item", "bundle", "catalog", "profile", "friends", "inventory", "communities", "avatar", "account", "messages", "charts", "trades", "transactions", "pass", "privateServer", "search", "banned", "tradeWith", "plus", "other"] };
 export const start: Start = (ctx) => {
   barBalance(ctx);
   let asked = false;

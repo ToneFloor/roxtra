@@ -7,7 +7,7 @@ import { judge, nameCopies, readOffer, sameTrades, type Both, type Judged, type 
 import { openedTrade } from "./page.shared";
 import { isAbort, isKnown, price, robux, sidesOf, signed, values, who } from "./store.shared";
 
-export const feature: Feature = { on: "trades.confirm", pages: ["trades", "other"], when: { near: ".trade-request-window-offer,[data-collectibleiteminstanceid],#content a[href*='/catalog/']" } };
+export const feature: Feature = { on: "trades.confirm", pages: ["trades", "tradeWith"], when: { near: ".trade-request-window-offer,[data-collectibleiteminstanceid],#content a[href*='/catalog/']" } };
 
 const DIALOG = ":is(.modal-window,.foundation-web-dialog-content,[role=dialog],[role=alertdialog])", PRESS = "button,[role=button],a", WORDS = /^(make offer|send( offer| trade| request| trade request)?|accept( trade)?)$/i;
 const said = (el: Element) => (el.textContent ?? "").replace(/\s+/g, " ").trim();
@@ -16,8 +16,7 @@ const CSS = `.box{box-sizing:border-box;min-height:132px;margin:12px 0;padding:1
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:8px}.two b{display:block}`;
 
 export const start: Start = async (ctx) => {
-  const making = /^\/users\/\d+\/trade(\/|$)/i.test(ctx.page.path);
-  if (ctx.page.name === "other" && !making) return;
+  const making = ctx.page.name === "tradeWith";
   let asked: { at: number; offers: Both<Offer>; known: ReturnType<typeof sameTrades>[0] | null } | null = null;
   ctx.on(document, "click", (e) => {
     const b = (e.target as Element | null)?.closest?.(PRESS);
@@ -53,11 +52,11 @@ export const start: Start = async (ctx) => {
 
 const TITLE = { win: "In your favour", fair: "About even", loss: "You would lose on this trade", unknown: "Can't judge this trade" } as const;
 function paint(box: HTMLElement, { out, give, get, missing }: Judged): void {
-  const unknown = out.verdict === "unknown", all = (s: typeof give) => (s.unknownRobux || (out.basis === "value" ? s.unknownValue : s.unknownRap) ? "at least " : "");
-  const side = (name: string, s: typeof give, total: number) => h("div", { class: "num" }, h("span", { class: "muted small" }, name), h("b", null, all(s) + robux(total)), out.basis === "value" && h("span", { class: "muted small" }, `RAP ${s.unknownRap ? "at least " : ""}${robux(s.rap + s.robuxNet)}`));
+  const unknown = out.verdict === "unknown", sum = (n: number, gaps: unknown) => (!gaps ? robux(n) : n ? `at least ${robux(n)}` : "Unknown");
+  const side = (name: string, s: typeof give, total: number) => h("div", { class: "num" }, h("span", { class: "muted small" }, name), h("b", null, sum(total, s.unknownRobux || (out.basis === "value" ? s.unknownValue : s.unknownRap))), out.basis === "value" && h("span", { class: "muted small" }, `RAP ${sum(s.rap + s.robuxNet, s.unknownRap || s.unknownRobux).replace("U", "u")}`));
   box.dataset["verdict"] = out.verdict;
   box.replaceChildren(h("h3", { class: "num" }, unknown ? TITLE.unknown : `${TITLE[out.verdict]}: ${signed(out.diff, out.pct)}`), h("div", { class: "two" }, side("You give", give, out.gave), side("You get", get, out.got)),
-    h("p", { class: "small muted" }, unknown ? `${missing || "Some"} ${missing === 1 ? "thing has" : "things have"} no price we can read. Check both sides yourself.` : `By ${out.basis === "value" ? "Rolimons Value, or RAP where there is none" : "RAP"}${get.robuxNet !== get.robux ? ", Robux after Roblox's 30% fee" : ""}.`));
+    h("p", { class: "small muted" }, unknown ? `${missing === 1 ? "One item or amount" : `${missing || "Some"} items or amounts`} could not be read. Check both sides yourself.` : `By ${out.basis === "value" ? "Rolimons Value, or RAP where there is none" : "RAP"}${get.robuxNet !== get.robux ? ", Robux after Roblox's 30% fee" : ""}.`));
 }
 /** The row of buttons, so that our box stands right above it; the last button itself when there is no such row. */
 function footer(dialog: Element): Element {
