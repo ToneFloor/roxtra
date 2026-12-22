@@ -4,7 +4,7 @@ import { read, viewer } from "../../core/net";
 import { parseSocial } from "./parse.shared";
 import { enter, MORE, pageCss } from "./page.shared";
 
-export const feature: Feature = { on: "profile.socialLinks", pages: ["profile"], when: "dom" };
+export const feature: Feature = { on: "profile.socialLinks", pages: ["profile"], when: { near: MORE } };
 
 const CSS = `
 .rx-social{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}

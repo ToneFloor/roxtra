@@ -2,9 +2,9 @@
 import { h, type Feature, type Start } from "../../core";
 import { viewer } from "../../core/net";
 import { span } from "./parse.shared";
-import { dateText, insights, pill } from "./page.shared";
+import { COUNTS, dateText, insights, pill } from "./page.shared";
 
-export const feature: Feature = { on: { all: ["profileExtras.enabled", "profileExtras.friends"] }, pages: ["profile"], when: "dom" };
+export const feature: Feature = { on: { all: ["profileExtras.enabled", "profileExtras.friends"] }, pages: ["profile"], when: { near: COUNTS } };
 
 export const start: Start = async (ctx) => {
   const uid = ctx.page.id, me = viewer();
