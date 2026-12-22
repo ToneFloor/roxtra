@@ -10,7 +10,7 @@ let R;
 function tab(over = {}) {
   const gate = M.createGate({ read: async () => { throw new Error("no read"); }, async send(r, as) { R.sent.push({ url: r.url, body: r.body, as }); return R.answer(); }, viewer: async () => R.viewer, ledger: M.ledger, payment: M.paymentOf });
   return { viewer: async () => R.viewer, balance: async () => { if (R.cash === null) throw new Error("500"); return R.cash; }, limits: async () => ({ daily: 500, monthly: 2000, once: 300 }),
-    sent: async (_, since) => { if (!R.history) throw new Error("500"); return R.history.filter((s) => s.at >= since); }, confirm: async (n, to) => { R.asked.push([n, to.id]); return R.confirm(); },
+    sent: async (_, since) => { if (!R.history) throw new Error("500"); return R.history.filter((s) => s.at >= since); }, confirm: async (n, to) => { R.asked.push([n, to.id]); return R.confirm(); }, confirmLost: async () => true,
     begin: async (to, as) => { R.begun.push([to, as]); return R.begin(); }, gate: async () => gate, url: (id) => `https://x/${id}`, ...over };
 }
 const send = (io, typed = () => "25") => M.transfer(io, 10, BOB, typed);
@@ -30,6 +30,7 @@ test("Cancel sends nothing, and starts nothing", async () => { R.confirm = () =>
 test("only whole typed amounts", async () => { // breaks if "1.5", "1e3" or "25 000" becomes a number
   for (const t of ["", "0", "-5", "1.5", "1,000", "1e3", "25 000", "0x10", "abc", "9999999999"]) assert.equal((await send(tab(), () => t)).state, "refused", t);
   assert.deepEqual([R.asked, R.sent], [[], []]);
+  for (const t of ["１２", "1٢", "2\u200b5", "2\u00a05", "+25"]) assert.equal(M.amountOf(t), null, t);
   assert.equal(M.amountOf(" 25 "), 25);
 });
 test("too little Robux, over Roblox's limit, or a balance that can't be read: no question", async () => {
@@ -77,21 +78,14 @@ test("lost connection: unknown, and nothing more can be sent, to anybody, also a
   assert.equal(R.sent.length, 1);
 });
 test("lost connection, and Roblox's history shows it: done, not sent again", async () => {
-  R.answer = () => { R.history = [{ at: Date.now(), amount: 25 }]; return LOST; };
+  R.answer = () => { R.history = [{ at: Date.now(), amount: 25, id: "req-1" }]; return LOST; };
   assert.equal((await send(tab())).state, "done"); assert.equal(R.sent.length, 1);
   assert.equal((await jobs())[0].state, "done");
 });
-test("lost connection, and after a while the history still doesn't have it: free again", async () => {
-  R.answer = () => LOST; await send(tab());
-  let back = await later(5 * 60_000); // breaks if a history that is behind frees it
-  try { assert.equal((await send(tab())).state, "blocked"); } finally { back(); }
-  back = await later(M.LAG + 60_000); R.answer = () => OK;
-  try { assert.equal((await send(tab())).state, "done"); assert.equal(R.sent.length, 2); } finally { back(); }
-});
-test("a second lost one waits its own time", async () => { // breaks if the new try keeps the time of the old one
+test("a second lost one waits its own time", async () => { // breaks if the new try keeps the time of the old one, or time alone frees it
   R.answer = () => LOST; await send(tab());
   const back = await later(M.LAG + 60_000);
-  try { assert.equal((await send(tab())).state, "unknown"); assert.equal(R.sent.length, 2); assert.equal((await send(tab())).state, "blocked"); assert.equal(R.sent.length, 2); } finally { back(); }
+  try { assert.equal((await send(tab())).state, "blocked"); assert.equal(R.sent.length, 1); assert.equal(await M.unsent(tab(), 10), null); assert.equal((await send(tab())).state, "unknown"); assert.equal((await M.unsent(tab(), 10)).lost, undefined); assert.equal(R.sent.length, 2); } finally { back(); }
 });
 
 test("Roblox's first step fails: nothing was sent and nothing is blocked", async () => {

@@ -1,5 +1,5 @@
 // The Plus page's two sections, and sending Robux from a profile. See world.mjs for how to run it.
-// Breaks if: a script can send, Cancel sends, the amount or receiver differs from the question, a lost answer can be sent again, or an unread number shows as 0.
+// Breaks if: a script can send, Cancel sends, the amount or receiver differs from the question, a lost answer can be sent again without the user's own "It was not sent", or an unread number shows as 0.
 import { answer, html, run, shot, until, usual } from "./world.mjs";
 
 const T = "https://apis.roblox.com/transfer/v1/robux-transfer", HISTORY = "https://apis.roblox.com/transaction-records/v1/users/10/transactions*";
@@ -33,8 +33,19 @@ await run("send Robux", { settings: { "plus.sendRobux": true, "money.mode": "buy
     const w = world({ end: { status: 504 } }), p = await b.page("/users/42/profile", profile(false), w.routes), win = await go(p, "30"); await answer(p.getByRole("alertdialog"), "Send R$ 30");
     await win.getByText(/it may have been sent/).waitFor(); await shot(p, "send-unknown"); check("sent once", w.posts.length === 2, w.posts); await p.close();
     const v = world(), q = await b.page("/users/42/profile", profile(false), v.routes); await q.getByRole("button", { name: "Send Robux" }).click(); const again = q.getByRole("dialog", { name: "Send Robux" }); await again.getByText(/it may have been sent/).waitFor();
-    check("after a reload it is still blocked", await again.getByRole("button", { name: "Review" }).count() === 0 && await again.getByLabel("Robux to send").isDisabled()); v.history = [row(0, -30, "req-1")]; await again.getByRole("button", { name: "Look again" }).click();
-    await q.getByText(/counts as sent/).waitFor(); check("Roblox's history settles it, nothing more is sent", v.posts.length === 0, v.posts); await q.close();
+    check("after a reload it is still blocked", await again.getByRole("button", { name: "Review" }).count() === 0 && await again.getByLabel("Robux to send").isDisabled()); v.history = [row(0, -30, "other")]; await again.getByRole("button", { name: "Look again" }).click(); await q.waitForTimeout(500);
+    check("the same amount in another transfer settles nothing, and it is too early to say it never went", await again.getByText(/it may have been sent/).isVisible() && !await again.getByRole("button", { name: "It was not sent" }).isVisible()); v.history = [row(0, -30, "req-1")]; await again.getByRole("button", { name: "Look again" }).click();
+    await q.getByText(/R\$ 30 to @bob was sent/).waitFor(); check("Roblox's history settles it, nothing more is sent", v.posts.length === 0, v.posts); await q.close();
+  });
+  for (const light of [false, true]) await step(`it was not sent, ${light ? "light" : "dark"}`, async () => {
+    const w = world({ end: { status: 504 } }), p = await b.page("/users/42/profile", profile(light), w.routes), win = await go(p, "40"), lost = win.getByRole("button", { name: "It was not sent" }), ask = p.getByRole("alertdialog"); await answer(ask, "Send R$ 40"); await win.getByText(/it may have been sent/).waitFor();
+    await b.worker.evaluate(async () => { const k = "mcp.jobs", all = (await chrome.storage.local.get(k))[k]; for (const j of Object.values(all)) if (j.state === "unknown") j.at -= 20 * 60_000; await chrome.storage.local.set({ [k]: all }); });
+    await win.getByRole("button", { name: "Look again" }).click(); await lost.waitFor(); await shot(p, `send-lost-${light ? "light" : "dark"}`); await lost.evaluate((e) => e.click()); await p.waitForTimeout(400); check("a script can't press it", await ask.count() === 0);
+    await b.set({ "streamer.preset": "streaming" }); await p.waitForTimeout(600); const have = win.getByText(/You have R\$/); check("streamer mode: my balance can't be read", !await have.evaluate((e) => { const c = getComputedStyle(e); return c.filter === "none" && c.visibility === "visible" && c.color !== "rgba(0, 0, 0, 0)"; }));
+    await lost.click(); await ask.getByText(/sending again pays twice/).waitFor(); const words = await ask.innerText(); check("the question: who, how much, when, and nothing about my balance", /R\$ 40 to @bob, .*20\d\d/.test(words) && !/12,345/.test(words), words); await p.waitForTimeout(300); await shot(p, `send-lost-ask-${light ? "light" : "dark"}`);
+    await answer(ask, "Cancel"); check("Cancel: still in the way", await win.getByText(/it may have been sent/).isVisible() && await win.getByLabel("Robux to send").isDisabled());
+    await lost.click(); await answer(ask, "It was not sent"); await win.getByRole("button", { name: "Review" }).waitFor(); check("after my yes I can type again, and nothing was sent by it", await win.getByLabel("Robux to send").isEnabled() && !await lost.isVisible() && w.posts.length === 2, w.posts);
+    await b.set({ "streamer.preset": "off" }); await p.close();
   });
   await step("my own profile", async () => { const p = await b.page("/users/10/profile", profile(false), world().routes); await p.waitForTimeout(1200); check("no button on my own profile", await p.getByRole("button", { name: "Send Robux" }).count() === 0); await p.close(); });
 });

@@ -9,10 +9,11 @@ import { toast } from "../../../ui/toast.shared";
 import { confirm, openDialog } from "../../../ui/window.shared";
 import { payments } from "../../catalog-buying/public";
 import { robux } from "../money/format";
+import { dateTime } from "../../../core/format";
 import { freshViewer } from "../net";
 import { balance } from "../transactions/api";
 import { begin, limits, sentSince, TRANSFER } from "./api";
-import { settle, transfer, type IO, type Receiver, type Result } from "./flow";
+import { settle, transfer, unsent, type IO, type Receiver, type Result } from "./flow";
 
 const CSS = `.send{display:grid;gap:16px}.who{display:flex;align-items:center;gap:12px}.who b{display:block}.says:empty{display:none}.says{margin:0}`;
 const io = (ctx: Ctx): IO => ({
@@ -20,6 +21,8 @@ const io = (ctx: Ctx): IO => ({
   begin: (to, as) => begin(ctx, to, as), gate: () => payments(ctx), url: (id) => `${TRANSFER}/process-transfer/${id}`,
   confirm: (n, to) => confirm({ title: `Send ${robux(n)}?`, confirm: `Send ${robux(n)}`, danger: true, body: h("div", { style: { display: "grid", gap: "8px", overflowWrap: "anywhere" } },
     h("div", null, "To ", h("b", null, to.displayName), ` (@${to.name}), user ${to.id}.`), h("div", null, "Robux you send can't be taken back.")) }),
+  confirmLost: (p) => confirm({ title: "It was not sent?", confirm: "It was not sent", danger: true, body: h("div", { style: { display: "grid", gap: "8px", overflowWrap: "anywhere" } },
+    h("div", null, h("b", null, p.price === null ? "Robux" : robux(p.price)), ` to ${p.name ?? "somebody"}, ${dateTime(p.at)}.`), h("div", null, "Look at your Robux transactions first. If it did go out, sending again pays twice.")) }),
 });
 
 let open = false;
@@ -35,10 +38,11 @@ export async function openTransfer(ctx: Ctx, uid: number, from: HTMLElement): Pr
 
 async function show(ctx: Ctx, me: number, to: Receiver, from: HTMLElement): Promise<void> {
   const net = io(ctx), says = h("p", { class: "says", role: "status" }), have = mask(h("p", { class: "small muted num" }, "Reading your Robux…"), "robux"), face = h("div");
-  const amount = textField({ label: "Robux to send", maxLength: 9, onInput: () => { says.textContent = ""; }, onSubmit: () => void go() }), review = button({ label: "Review", kind: "primary", onPress: () => void go() });
+  const amount = textField({ label: "Robux to send", maxLength: 9, onInput: () => { says.textContent = ""; }, onSubmit: () => void go() }), review = button({ label: "Review", kind: "primary", onPress: () => void go() }), lost = button({ label: "It was not sent", onPress: () => void run(() => unsent(net, me)) });
+  lost.el.hidden = true;
   amount.input.setAttribute("inputmode", "numeric");
   face.append(avatar({ name: to.displayName, src: null, size: 48 }));
-  const win = openDialog({ title: "Send Robux", size: "s", closed: true, css: CSS, from, actions: [review.el], body: h("div", { class: "send" }, h("div", { class: "who" }, face, h("div", null, h("b", null, to.displayName), h("span", { class: "muted" }, `@${to.name}`))), amount.el, have, says) });
+  const win = openDialog({ title: "Send Robux", size: "s", closed: true, css: CSS, from, actions: [lost.el, review.el], body: h("div", { class: "send" }, h("div", { class: "who" }, face, h("div", null, h("b", null, to.displayName), h("span", { class: "muted" }, `@${to.name}`))), amount.el, have, says) });
   const stop = () => win.close();
   ctx.signal.addEventListener("abort", stop, { once: true });
   void thumb(ctx, "users/avatar-headshot", to.id).then((src) => { if (src) face.replaceChildren(avatar({ name: to.displayName, src, size: 48 })); }, () => {});
@@ -55,7 +59,7 @@ async function show(ctx: Ctx, me: number, to: Receiver, from: HTMLElement): Prom
     if (ctx.signal.aborted) return;
     const stuck = r?.state === "blocked" || r?.state === "unknown";
     amount.set({ disabled: stuck }); review.set({ label: stuck ? "Look again" : "Review" });
-    check = stuck;
+    check = stuck; lost.el.hidden = !r?.lost;
     if (r?.state === "done") { toast({ text: r.text, kind: "good" }); win.close(); } else if (r) says.textContent = r.text; else says.textContent = "";
   }
   let check = true;
