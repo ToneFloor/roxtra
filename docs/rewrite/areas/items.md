@@ -401,6 +401,16 @@ Number 22, "Test on avatar", came in phase 3 (section 10). It has not been seen 
 
 Seen in a real Chromium with a stand-in Roblox only: the four browser checks below pass. Not seen on the real site.
 
+### From PR #34: create.roblox.com (`create/`)
+
+- `item.animPreview` (`anim.feature.ts`), `item.offSalePage` (`offSale.feature.ts`), `item.placeVersions` (`versions.feature.ts`), `item.storeFavorite` (`favorite.feature.ts` + `worker.ts`).
+- `theme.feature.ts`: that site marks dark mode on `<html>`; the kit reads it from `<body>`.
+- One row for Download (`files/createStore.feature.ts`) and Favourite, and Download sits inside the off-sale card. Either one alone keeps its own place.
+- The favourite is sent by the worker: catalog.roblox.com gives create.roblox.com no token. The message carries the account that saw the question.
+- What works there: `read`, `whoIs` (asks Roblox, the page does not say), `download` from file servers, `f/` files, worker messages with an own `from`. What does not: `write` to catalog.roblox.com, `from: "roblox"`.
+- The store page's test ids were read signed out on 2026-12-21. **Guesses:** the version history table and the animated image's file (both from RoValra).
+- Checks: `next/test/items/create.browser.mjs`, `create.test.mjs`.
+
 ### Needs
 
 - `catalog-buying`: import `../../items/public` instead of `public.shared` in `catalog/facts.ts`, then `items/public.shared.ts` can go.

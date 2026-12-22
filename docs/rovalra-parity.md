@@ -170,10 +170,10 @@ Counted per table row (one row can fold several RoValra settings, e.g. a parent 
 
 | RoValra setting | ROXTRA | Notes |
 |---|---|---|
-| forceR6Enabled (remove R6 warning) | missing | dismisses Roblox's R6 dialog; small |
+| forceR6Enabled (remove R6 warning) | has `avatar.r6NoWarn` (off) | answers only that dialog, only after your own click on the switch; does not flip 2D/3D to redraw |
 | multiEquipEnabled | has `avatar.gridMulti` | |
-| stickyAvatarEnabled | partial `avatar.aved` | ROXTRA editor keeps the preview; Roblox's own preview is not made sticky |
-| avatarFiltersEnabled / searchbarEnabled | partial `aved.recent` (search/filter recent) | no search over Roblox's grid |
+| stickyAvatarEnabled | has `avatar.stickyPreview` | Roblox's own editor; does nothing when Roblox pins it itself |
+| avatarFiltersEnabled / searchbarEnabled | has `avatar.gridSearch`, `avatar.gridFilters` | loaded items only; no "effects" filter (it needs every item's file) |
 | advancedAvatarTabEnabled | has `avatar.advanced`, `avatar.quick` | |
 | bodyColorsEnabled | has `avatar.bodyAdvanced` | |
 | bodyCategoriesEnabled | missing | extra body categories in Roblox's menu; needs page-world hook |
@@ -304,10 +304,10 @@ Counted per table row (one row can fold several RoValra settings, e.g. a parent 
 | viewIdEnabled | has `items.bundleIds` | |
 | copyIdEnabled / copyUniverseIdEnabled | has `ui.contextMenu` | |
 | DownloadCreateEnabled (+ asset name) | has create.roblox.com Download (`createStore.ts`) | |
-| AnimatedImageGifPreviewEnabled | missing | create.roblox.com; small |
-| FavoriteAssetEnabled | missing | acts on account (favourite); small |
-| DownloadVersionHistoryEnabled | partial `item.versions` | not on Creator Hub |
-| offSaleCreatePageEnabled | missing | small |
+| AnimatedImageGifPreviewEnabled | has `item.animPreview` | plays on the page; no GIF or APNG download |
+| FavoriteAssetEnabled | has `item.storeFavorite` (off) | asks first |
+| DownloadVersionHistoryEnabled | has `item.placeVersions` | |
+| offSaleCreatePageEnabled | has `item.offSalePage` | a card with the public details; Roblox's own page is not rebuilt |
 
 ## Developer (RoValra's own test switches)
 
@@ -331,5 +331,5 @@ showUserAgeEnabled: has `profileExtras.extras` (age band).
 | `games.serverControls` | off (acts on account) | features/games/serverControls.js | same |
 | `hide.playInBrowser`, `hide.ignoreAll`, `hide.friendCount`, `hide.messageCount`, `hide.appButton`, `hide.addFriends` | off | hidePlayInBrowser, hideIgnoreAllRequests, hideFriendRequestCount, hideMessageCount, removeDownloadButton, hideAddFriendsButton | src/content/css/hide.css, src/content/global.ts |
 
-Next candidates, most useful first: send trade button, trade protection, avatar download, thumbnail AI disclosure, R6 warning
+Next candidates, most useful first: send trade button, trade protection, avatar download, thumbnail AI disclosure
 removal, previous price, community filters on profiles, bulk badge removal (default OFF), events, trailer.
