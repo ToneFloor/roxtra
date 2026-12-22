@@ -123,6 +123,17 @@ test("reserved space is there before the feature, is filled by it, survives a re
   assert.equal(document.querySelector("[data-rx-slot=a]"), null);
 });
 
+test("a page that arrives in pieces: what we put last ends up last, in our order, and later additions of Roblox stay behind it", async () => { // breaks if Details stands above the game's title on a slow connection
+  let ctx; await boot({ a: ["games.badges", ["game"], "now", (c) => { ctx = c; }] });
+  const box = page.el("section", {}), add = (id) => page.el("div", { id }), ids = () => [...box.children].map((e) => e.id).join(); page.body.append(box);
+  Object.defineProperty(document, "readyState", { value: "loading", configurable: true });
+  ctx.place(add("one"), { at: "section", where: "last" }); box.append(add("title")); ctx.place(add("two"), { at: "section", where: "last" }); await page.calm();
+  assert.equal(ids(), "title,one,two");
+  box.append(add("creator")); Object.defineProperty(document, "readyState", { value: "complete", configurable: true }); await page.calm();
+  assert.equal(ids(), "title,creator,one,two");
+  box.append(add("late")); await page.calm(); assert.equal(ids(), "title,creator,one,two,late");
+});
+
 test("an element taken away with the exit animation shows again when it is placed again", async () => {
   let ctx; const one = page.el("div", { id: "again" }), at = { at: "body", where: "last" };
   await boot({ a: ["games.badges", ["game"], "now", (c) => { ctx = c; }] });

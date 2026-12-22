@@ -115,16 +115,18 @@ async function signedIn(pb) {
 }
 await part("owned, stock and Hide owned on the catalog", async (pb) => {
   await signedIn(pb); await sw.evaluate(() => chrome.storage.local.remove("roxtra.catalog.hideOwned"));
-  const owned = []; let isOwnedCalls = 0;
+  const owned = [], askedIds = []; let isOwnedCalls = 0;
   await pb.route(/inventory\.roblox\.com\/v1\/users\/10\/items\/(Asset|Bundle)\/(\d+)\/is-owned/, (r) => {
-    isOwnedCalls++; const id = Number(/\/(\d+)\/is-owned/.exec(r.request().url())[1]); const v = id % 2 === 0; if (v) owned.push(id); return json(r, v);
+    isOwnedCalls++; const id = Number(/\/(\d+)\/is-owned/.exec(r.request().url())[1]); askedIds.push(id); const v = id % 2 === 0; if (v) owned.push(id); return json(r, v);
   });
   // the list of up to 120 cards usually says what you own. Only when Roblox leaves that out, as here, is each card asked about
   const LIST = "https://catalog.roblox.com/v1/catalog/items/details";
   await pb.route(LIST, (r) => r.request().method() === "OPTIONS" ? r.fulfill({ status: 204, headers: cors }) : json(r, { data: (r.request().postDataJSON()?.items ?? []).map((i) => ({ id: i.id, itemType: i.itemType })) }));
   const tidy = () => pb.addStyleTag({ content: "#header,#navigation-container,#left-navigation-container,.left-nav,.foundation-web-dialog-overlay{visibility:hidden!important}" }); // Roblox's login dialog and the stand-in sidebar cover the cards and Hide owned
+  // the catalog is Roblox's live page, and now and then it never answers: ask once more
+  const again = (load) => load().catch((e) => { if (e.name !== "TimeoutError") throw e; console.log("  (no answer from Roblox, asked again)"); return load(); });
   await step("owned ticks", async () => {
-  await go(pb, "/catalog?Category=11&Subcategory=19");
+  await again(() => go(pb, "/catalog?Category=11&Subcategory=19"));
   await clear(pb);
   await pb.waitForSelector(".rx-own", { timeout: 25000 }).catch(() => {});
   await pb.waitForTimeout(2500);
@@ -137,11 +139,13 @@ await part("owned, stock and Hide owned on the catalog", async (pb) => {
   await pb.locator(".catalog-item-container:has(.rx-own)").first().screenshot({ path: path.join(OUT, "btr-owned-card.png") });
   });
   await step("after a reload", async () => {
-  const before = isOwnedCalls;
-  await pb.reload({ waitUntil: "domcontentloaded" });
+  const before = [...askedIds];
+  await again(() => pb.reload({ waitUntil: "domcontentloaded" }));
   await pb.waitForSelector(".rx-own", { timeout: 25000 }).catch(() => {});
   await pb.waitForTimeout(2000);
-  check("reload: answers come from the tab cache (no new is-owned calls for the same cards)", isOwnedCalls - before <= 2 && (await pb.locator(".rx-own").count()) > 0, String(isOwnedCalls - before));
+  // Roblox may list other items now, and the one that was being asked at the reload has no answer yet
+  const twice = askedIds.slice(before.length).filter((id) => before.includes(id));
+  check("reload: answers come from the tab cache (no new is-owned calls for the same cards)", before.length > 1 && twice.length <= 1 && (await pb.locator(".rx-own").count()) > 0, `${twice.length} of ${before.length} asked again`);
   });
   await step("stock and Hide owned", async () => {
   // "12 left" and "Hide owned": the mocked batch answers owned (even ids) and a stock for limited items (ids divisible by 4)
@@ -150,16 +154,17 @@ await part("owned, stock and Hide owned on the catalog", async (pb) => {
     const items = JSON.parse(r.request().postData() ?? "{}").items ?? [];
     return json(r, { data: items.map((i) => ({ id: i.id, itemType: i.itemType, owned: i.id % 2 === 0, ...(i.id % 4 === 0 ? { itemRestrictions: ["Collectible"], unitsAvailableForConsumption: 12, totalQuantity: 500 } : {}) })) });
   });
-  await pb.reload({ waitUntil: "domcontentloaded" });
+  await again(() => pb.reload({ waitUntil: "domcontentloaded" }));
   await pb.waitForSelector(".rx-left", { timeout: 25000 }).catch(() => {});
   const lefts = (await cards(pb)).filter((c) => c.left !== null).map((c) => [c.id, c.left]);
   check('"12 left" only on limited cards that report a stock', lefts.length > 0 && lefts.every(([id, t]) => id % 4 === 0 && t === "12 left"), JSON.stringify(lefts.slice(0, 3)));
+  await pb.locator("#rx-hide-owned").waitFor({ timeout: 10000 }).catch(() => {}); // it waits for Roblox's filter row
   check("Hide owned switch sits above the results, off until pressed", (await pb.locator("#rx-hide-owned").count()) === 1 && (await pb.locator("#rx-hide-owned").getAttribute("aria-pressed")) === "false");
   const ticked = async () => (await cards(pb)).filter((c) => c.shown && c.own).length, shownBefore = await ticked(), hide = pb.locator("#rx-hide-owned");
   await tidy(); await press(pb, hide);
   await soon(async () => await ticked() === 0, 5000); const shownAfter = await ticked(); // they fade out
   check("pressing Hide owned hides every card with the Owned tick, others stay", shownBefore > 0 && shownAfter === 0 && (await cards(pb)).some((c) => c.shown), `${shownBefore} -> ${shownAfter}`);
-  await pb.reload({ waitUntil: "domcontentloaded" });
+  await again(() => pb.reload({ waitUntil: "domcontentloaded" }));
   await pb.waitForSelector("#rx-hide-owned", { timeout: 25000 });
   check("the choice is remembered after a reload", (await pb.locator("#rx-hide-owned").getAttribute("aria-pressed")) === "true");
   // after a reload the ticks come back a moment later (the answers are asked again, they are hidden while the switch is on): wait for them, then press
@@ -215,8 +220,8 @@ await part("Home", async (pb) => {
   const tip = pb.getByRole("tooltip"), tipText = async () => (await tip.count()) === 1 ? (await tip.innerText()).replace(/\s+/g, " ").trim() : "";
   await step("player counts", async () => {
   await pb.waitForSelector(".rx-pc", { timeout: 20000 });
-  const pcs = await pb.$$eval(".sdui-game-tile", (ts) => ts.map((t) => t.querySelector(".rx-pc")?.textContent ?? null));
-  check("player count added only to the tile that had none (4.2K playing)", pcs[0] === "4.2K playing" && pcs[1] === null, JSON.stringify(pcs));
+  const pcs = await pb.$$eval(".sdui-game-tile", (ts) => ts.map((t) => ((c) => c && `${c.textContent}|${c.title}`)(t.querySelector(".rx-pc"))));
+  check("player count added only to the tile that had none (4.2K, in words on hover)", pcs[0] === "4.2K|4,213 playing now" && pcs[1] === null, JSON.stringify(pcs));
   check("one batched games request for the tile without a count (the other call is the paid-price lookup of buyhelpers)", gamesCalls.filter((c) => c === "77").length === 1, JSON.stringify(gamesCalls));
   await pb.locator(".sdui-game-tile").first().screenshot({ path: path.join(OUT, "btr-home-count.png") });
   });

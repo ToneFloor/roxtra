@@ -108,7 +108,7 @@ try {
   const tab = async (name) => { await press(pg.getByRole("tab", { name })); };
   const accounts = async () => { await press(pg.locator("#vu-bar button[aria-haspopup=listbox]")); await pg.getByRole("option").first().waitFor(); const all = await pg.getByRole("option").allTextContents(); await press(pg.locator("[role=option][aria-selected=true]")); await pg.getByRole("option").first().waitFor({ state: "detached" }); return all; };
   const show = async (name) => { await press(pg.locator("#vu-bar button[aria-haspopup=listbox]")); await press(pg.getByRole("option", { name })); await pg.getByRole("option").first().waitFor({ state: "detached" }); };
-  const other = pg.locator("#vu-bar .k-bg", { hasText: "Not the signed-in account" });
+  const other = pg.locator("#vu-bar .k-bg", { hasText: "Not the logged-in account" });
   const menu = async (name) => { await press(pg.locator("#pt-more")); await press(pg.getByRole("menuitem", { name })); };
   /** Delete now asks in a window of ROXTRA's own. Gives what it said. */
   const erase = async () => { await menu(/^Delete/); const ask = pg.getByRole("alertdialog"); await ask.waitFor(); const text = await ask.textContent(); await press(ask.getByRole("button", { name: "Delete", exact: true })); await ask.waitFor({ state: "detached" }); await pg.waitForTimeout(700); return text; };
@@ -141,8 +141,8 @@ try {
   await step("accounts", async () => {
     await soon(() => pg.locator("#vu-bar button").first().innerText(), (t) => /alice42/.test(t)); // the names come a moment later
     const listed = await accounts();
-    check("account bar names the signed-in account and lists both accounts with data", listed.join("|") === "Alice (@alice42) (signed in now)|Bob (@bob7)", listed.join("|"));
-    check("it shows the signed-in account's data by default", /Alice \(@alice42\) \(signed in now\)/.test(await pg.locator("#vu-bar button").first().innerText()) && await other.count() === 0);
+    check("account bar names the signed-in account and lists both accounts with data", listed.join("|") === "Alice (@alice42) (logged in now)|Bob (@bob7)", listed.join("|"));
+    check("it shows the signed-in account's data by default", /Alice \(@alice42\) \(logged in now\)/.test(await pg.locator("#vu-bar button").first().innerText()) && await other.count() === 0);
     await show(/Bob/); await firstStat("17m");
     const stats7 = await said(".pt-stat b"), days7 = await pg.locator("#pt-heat [role=status]").textContent();
     check("picking account 7 shows ONLY account 7's data (17 min today, nothing of account 42)", stats7[0] === "17m" && stats7[3] === "17m" && days7 === "Played on 1 day", `${stats7} ${days7}`);
@@ -155,7 +155,7 @@ try {
   // logged out: the bar says so, and the signed-in account's data is not shown as if it were someone else's
   await step("logged out", async () => {
     authId = null; const lo = await ctx.newPage(); await lo.goto(`chrome-extension://${id}/options/playtime.html`); await lo.waitForSelector("#vu-bar");
-    check("logged out: the bar explains nothing is recorded now", /Not signed in to Roblox/.test(await lo.locator("#vu-bar p").textContent()), await lo.locator("#vu-bar p").textContent());
+    check("logged out: the bar explains nothing is recorded now", /Not logged in to Roblox/.test(await lo.locator("#vu-bar p").textContent()), await lo.locator("#vu-bar p").textContent());
     await lo.close();
   });
   authId = 42;
@@ -183,7 +183,9 @@ try {
   // the chip needs a signed-in id, which a logged-out live page cannot give: the game page is a MOCK (synthetic html with the
   // page's own user-data meta tag and the title row the chip attaches to), and the screen-time answer is mocked, so nothing reaches Roblox
   let chipMode = "user42";
-  await ctx.route("https://www.roblox.com/games/920587237*", (r) => r.fulfill({ status: 200, contentType: "text/html", body: `<!doctype html><html><head><meta name="user-data" data-userid="${chipMode === "user7" ? 7 : chipMode === "user42" ? 42 : 0}"></head><body><div class="game-title-container"><div class="game-title-row"><h1>Game</h1></div></div><div id="game-detail-meta-data" data-universe-id="383310974"></div></body></html>` }));
+  await ctx.route("https://www.roblox.com/games/920587237*", (r) => r.fulfill({ status: 200, contentType: "text/html", body: `<!doctype html><html><head><meta name="user-data" data-userid="${chipMode === "user7" ? 7 : chipMode === "user42" ? 42 : 0}"></head><body><div class="game-title-container"><script src="https://www.roblox.com/e2e-rest-of-the-page.js"></script><div class="game-title-row"><h1>Game</h1></div></div><div id="game-detail-meta-data" data-universe-id="383310974"></div></body></html>` }));
+  // the page arrives in two pieces, as on a slow connection: the title is not there yet when ROXTRA finds the box around it
+  await ctx.route("https://www.roblox.com/e2e-rest-of-the-page.js", async (r) => { await new Promise((go) => setTimeout(go, 700)); await r.fulfill({ status: 200, contentType: "text/javascript", body: "" }); });
   // Roblox's own 7-day screen time (mocked): first an answer without this game (the tracker is used), later one with it (Roblox's number wins)
   let weekly = { universeWeeklyScreentimes: [{ universeId: 111, weeklyMinutes: 30 }] }, weeklyN = 0;
   await ctx.route(/get-top-weekly-screentime-by-universe/, (r) => { if (r.request().method() !== "OPTIONS") weeklyN++; return reply(r, weekly); });

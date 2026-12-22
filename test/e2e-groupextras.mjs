@@ -155,7 +155,7 @@ try {
     await page.waitForSelector(".rx-gx-pend.groups-list-item", { timeout: 8000 });
     const pend = await page.$$eval(".rx-gx-pend", els => els.map(e => e.textContent.trim()));
     check("pending section: heading + one row naming the community, marked as pending", pend.length === 2 && pend[0] === "Pending requests" && /Waiting Club/.test(pend[1]) && !/Request pending/.test(pend[1]), pend.join("|"));
-    const sep = await page.$eval(".rx-gx-pend.groups-list-heading", e => { const c = getComputedStyle(e); return [c.marginTop, c.borderTopWidth, c.borderTopStyle, c.paddingTop].join(" "); });
+    const sep = await page.$eval(".rx-gx-pendh", e => { const c = getComputedStyle(e); return [c.marginTop, c.borderTopWidth, c.borderTopStyle, c.paddingTop].join(" "); });
     check("pending section is set apart from the list above (16px gap, 1px rule, 12px padding)", sep === "16px 1px solid 12px", sep);
     check("pending row links to the community", (await page.getAttribute(".rx-gx-pend.groups-list-item", "href")) === "/communities/555/");
     check("pending needs one call", pendingCalls === 1, String(pendingCalls));
@@ -276,7 +276,7 @@ try {
     await settle("every row is back", async () => (await vis()).length === 6);
     check("clearing the search shows every row again", (await vis()).length === 6);
     const ordered = (want) => settle(`order ${want}`, async () => JSON.stringify(await rowsInOrder()) === want);
-    await pick(page, tools, "Sort communities", "Members");
+    await pick(page, tools, "Sort", "Members");
     await ordered("[105,102,106,104,103,101]");
     check("sort by members: biggest first", JSON.stringify(await rowsInOrder()) === "[105,102,106,104,103,101]", JSON.stringify(await rowsInOrder()));
     await press(tools.getByRole("button", { name: "Owned first", exact: true }));
@@ -296,7 +296,7 @@ try {
     check("Communities list still beside the header with the tools on", !(await listOverlapsHeader(page)));
     await page.screenshot({ path: path.join(OUT, "groups-list-tools.png") });
     await openList(); await page.waitForSelector("#rx-gl-bar", { timeout: 8000 }); await page.waitForTimeout(600);
-    check("reload keeps the pin, sort, owned-first and compact choices", (await rowsInOrder())[0] === 106 && (await picked(tools, "Sort communities")) === "Members" && (await tools.getByRole("button", { name: "Owned first", exact: true }).getAttribute("aria-pressed")) === "true" && await page.$eval(".groups-list-sidebar", e => e.hasAttribute("data-rx-compact")));
+    check("reload keeps the pin, sort, owned-first and compact choices", (await rowsInOrder())[0] === 106 && (await picked(tools, "Sort")) === "Members" && (await tools.getByRole("button", { name: "Owned first", exact: true }).getAttribute("aria-pressed")) === "true" && await page.$eval(".groups-list-sidebar", e => e.hasAttribute("data-rx-compact")));
     page.off("request", onReq3);
     check("list tools send no write request", writes3.length === 0, writes3.join(","));
     await setSettings({ "groups.listTools": false });
@@ -346,7 +346,7 @@ try {
     await press(go);
     await yes.waitFor();
     const conf = await ask.locator("li").allTextContents();
-    check("confirm lists exactly the 3 chosen", JSON.stringify(conf) === JSON.stringify(["Alpha Crew (id 105)", "Beta Fans (id 103)", "Gamma Guild (id 104)"]), conf.join("|"));
+    check("confirm lists exactly the 3 chosen", JSON.stringify(conf) === JSON.stringify(["Alpha Crew (ID 105)", "Beta Fans (ID 103)", "Gamma Guild (ID 104)"]), conf.join("|"));
     await page.screenshot({ path: path.join(OUT, "groups-leave-confirm.png") });
     await press(ask.getByRole("button", { name: "Cancel" })); await page.waitForTimeout(300);
     check("Cancel -> still nothing sent, and the selection is kept", deletes.length === 0 && (await ask.count()) === 0 && (await leave.locator("[role=checkbox][aria-checked=true]").count()) === 3);

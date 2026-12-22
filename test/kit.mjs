@@ -92,6 +92,7 @@ class El extends EventTarget {
   get tagName() { return this.localName.toUpperCase(); }
   get childNodes() { return this.kids; }
   get children() { return this.kids.filter((k) => k.nodeType === 1); }
+  get nextElementSibling() { const all = this.parentElement?.children ?? []; return all[all.indexOf(this) + 1] ?? null; }
   get isConnected() { let x = this; while (x.parentElement) x = x.parentElement; return x === globalThis.document; }
   get textContent() { return this.kids.map((k) => k.nodeType === 1 ? k.textContent : k.data).join(""); }
   set textContent(t) { for (const k of [...this.kids]) k.remove?.(); this.kids = t === "" ? [] : [{ nodeType: 3, data: String(t) }]; }

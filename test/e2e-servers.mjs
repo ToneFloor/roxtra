@@ -44,6 +44,8 @@ async function checkServerRow(page, friendId) {
   check("one visible Join per friend server", await friend.count() === 1 && await friend.isVisible());
   await page.evaluate(() => { const st = document.createElement("style"); st.id = "narrow"; st.textContent = "#rx-list > li:nth-child(2) .rx-chips{flex-wrap:wrap;width:100px}"; document.getElementById("rx-servers").shadowRoot.append(st); });
   try {
+    // a card still coming in is a little smaller than it will be
+    await page.waitForFunction((sel) => ![...document.getElementById("rx-servers").shadowRoot.querySelectorAll(sel)].slice(0, 2).some((c) => c.getAnimations().some((a) => a.playState === "running")), ROWS.replace("#rx-servers ", ""));
     const row = await page.locator(ROWS).evaluateAll((cards) => cards.slice(0, 2).map((card) => ({
       gauge: card.querySelector("[role=progressbar]").getBoundingClientRect().top,
       join: card.querySelector(".rx-join").getBoundingClientRect().top,
@@ -335,7 +337,7 @@ try {
     check("filtered friend is reachable from shortcuts", await b.locator('#rx-friends [data-id="a05"] a.rx-join').isVisible());
     check("min 10 / max 12 shows exactly 10,11,12 players", (await ids()).join() === "a09,a10,a11");
     await limits(b, "30", "10");
-    check("min above max: nothing listed and the status says why", (await ids()).length === 0 && /Min is above max/.test(await b.textContent("#rx-servers .rx-msg")));
+    check("min above max: nothing listed and the status says why", (await ids()).length === 0 && await b.locator("#rx-servers [role=status]").filter({ hasText: "Min is above max, so nothing can match." }).isVisible());
     await limits(b, "", "");
   });
   await step("B: sorting", async () => {
@@ -359,7 +361,7 @@ try {
     check("recent: server still in the loaded list gets a Rejoin link with live count", rl.find((l) => l.id === "a09")?.rejoin?.includes("gameInstanceId=a09") && /10 of 35 players/.test(rl.find((l) => l.id === "a09").text), JSON.stringify(rl));
     check("recent: server that is not loaded gets NO rejoin link", rl.find((l) => l.id === "gone-server")?.rejoin === null && /not in the loaded servers/i.test(rl.find((l) => l.id === "gone-server").text));
     check("recent: only account 777's two servers (account 888's a07 is not listed)", rl.length === 2 && !rl.some((l) => l.id === "a07"), JSON.stringify(rl.map((l) => l.id)));
-    check("recent: shows how long ago", /Joined 5 min ago/.test(rl.find((l) => l.id === "gone-server").text));
+    check("recent: shows how long ago", /Joined 5m ago/.test(rl.find((l) => l.id === "gone-server").text));
   });
 
   // quick actions
@@ -470,7 +472,7 @@ try {
   check("Load more adds page 2; its rows have buttons, a05 keeps its answer, still one gamejoin request", gj.length === 1 && (await ids()).length === 34 && (await b.locator(`${ROWS} .rx-rg-btn`).count()) === 33 && /Seattle/.test(await b.textContent("#rx-list .rx-row:not([data-rx-leaving])[data-id='a05'] .rx-rg-val")));
   for (const id of ["a06", "a09", "a10", "a11"]) await tap(b, `#rx-list .rx-row:not([data-rx-leaving])[data-id='${id}'] .rx-rg-btn`);
   await soon(() => b.locator(`${ROWS} .rx-rg-val`).count(), (n) => n === 5, 8000);
-  check("unmapped data centre -> Unknown (data centre 99), nothing guessed", (await rgText("a06")) === "Unknown (data centre 99)", await rgText("a06"));
+  check("unmapped data center -> Unknown (data center 99), nothing guessed", (await rgText("a06")) === "Unknown (data center 99)", await rgText("a06"));
   check("queue position is shown (status 22)", /position 5/.test(await rgText("a09")), await rgText("a09"));
   check("private/reserved answer shows Roblox's message", /reserved server/.test(await rgText("a10")), await rgText("a10"));
   check("non-joinable answer shows what Roblox says", (await rgText("a11")) === "Roblox says: Game is full", await rgText("a11"));
@@ -576,7 +578,7 @@ try {
   await b.screenshot({ path: path.join(OUT, "servers-b-full.png"), clip: { x: 0, y: 100, width: 1280, height: 900 } });
   await b.locator("#rx-servers").screenshot({ path: path.join(OUT, "servers-b-panel.png") }).catch(() => {});
   await step("B: after a reload", async () => {
-  await b.reload({ waitUntil: "domcontentloaded" });
+  await b.reload({ waitUntil: "domcontentloaded", timeout: 45_000 }); // one of Roblox's own scripts, which come live, took 20 s here
   await b.addStyleTag({ content: "#navigation-container{display:none!important}" });
   await b.click('a[href="#game-instances"]');
   await b.waitForSelector("#rx-priv-btn", { timeout: 20000 });
@@ -595,7 +597,7 @@ try {
   });
   await sw.evaluate(async () => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), "servers.psRegen": true } }); });
   await step("B: new invite link, asked first", async () => {
-  await b.reload({ waitUntil: "domcontentloaded" });
+  await b.reload({ waitUntil: "domcontentloaded", timeout: 45_000 }); // one of Roblox's own scripts, which come live, took 20 s here
   await b.addStyleTag({ content: "#navigation-container{display:none!important}" });
   await b.click('a[href="#game-instances"]');
   await b.waitForSelector("#rx-priv-btn", { timeout: 20000 });
@@ -648,7 +650,7 @@ try {
   await sw.evaluate(async () => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), "servers.regionAuto": true } }); });
   // the clicks above already answered almost every server, and the tab remembers answers: forget them so the cards are unanswered again
   await b.evaluate(() => sessionStorage.removeItem("rx.servers.region"));
-  await b.reload({ waitUntil: "domcontentloaded" });
+  await b.reload({ waitUntil: "domcontentloaded", timeout: 45_000 }); // one of Roblox's own scripts, which come live, took 20 s here
   await b.addStyleTag({ content: "#navigation-container{display:none!important}" });
   await b.click('a[href="#game-instances"]');
   await b.waitForSelector("#rx-list .rx-row", { timeout: 20000 });

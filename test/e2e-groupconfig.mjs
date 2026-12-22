@@ -128,8 +128,9 @@ try {
     await pick(page, part("members"), "Role", "All roles (newest first)");
     await holds(5);
     await press(part("members").getByRole("button", { name: "Last online" }));
-    await until("Cy's last visit", async () => /2026-12-01/.test((await memberRow(13))?.join(" ") ?? ""), 8000);
-    check("last online fills in where Roblox shares it", (await people.rows()).filter((r) => /2026-/.test(r.join(" "))).length === 1);
+    const day = await page.evaluate(() => new Date("2026-12-01T10:00:00Z").toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })); // as every date in ROXTRA
+    await until("Cy's last visit", async () => ((await memberRow(13))?.join(" ") ?? "").includes(day), 8000);
+    check("last online fills in where Roblox shares it", (await people.rows()).filter((r) => /2026/.test(r.join(" "))).length === 1);
     const csv = await readDownload(page, () => press(part("members").getByRole("button", { name: "Download CSV" })));
     check("members CSV: header + one line per shown member", csv.split("\r\n")[0].startsWith("User ID,Username") && csv.trim().split("\r\n").length === 6 && /13,cy,Cy,Member,1,2,false,2026-12-01T10:00:00.000Z/.test(csv), csv.split("\r\n")[1]);
     await page.screenshot({ path: path.join(OUT, "groupconfig-members.png") });
@@ -209,7 +210,7 @@ try {
     await pick(page, rolesTab, "With", "Mod (100)");
     await until("both columns", async () => (await matrix.count()) > 0 && (await matrix.heads()).length === 4);
     const heads = (await matrix.heads()).slice(2);
-    const pcsv = await readDownload(page, () => press(button("Download CSV")));
+    const pcsv = await readDownload(page, () => press(button("Download permissions CSV")));
     check("columns follow Compare then With (Member before higher-ranked Mod)", heads.join() === "Member,Mod" && pcsv.split("\r\n")[0] === "Area,Permission,Member (1),Mod (100)", heads.join() + " / " + pcsv.split("\r\n")[0]);
     await flip(rolesTab, "Only differences", true, "checkbox");
     await until("only what differs", async () => (await matrix.count()) === 2).catch(() => {});
