@@ -257,6 +257,11 @@ try {
   // ── Buy missing + wear: buys, then the wear confirm (still asks) ──
   reset();
   await closePanel(); await goProfile(); await openPanel();
+  // the pants' HTTP 500 above may still have been paid: not offered again until a read made 10 minutes later says "not owned"
+  const unclear = await page.textContent('[data-rx=co-items] [data-key="Asset:1003"] .rx-co-st');
+  check("after the HTTP 500: the pants are not offered again, even after a reload", unclear === "Payment unclear" && /Missing on sale 3 items, R\$ 230/.test(await totals()), `${unclear} ${await totals()}`);
+  await sw.evaluate(async () => { const k = "rx.pay.10.Asset:1003", at = (await chrome.storage.local.get(k))[k]; await chrome.storage.local.set({ [k]: at - 11 * 60_000 }); });
+  await closePanel(); await goProfile(); await openPanel();
   await page.click("[data-rx=co-buywear]"); await page.waitForSelector("#rx-confirm [data-rx=co-pick]"); await page.click("#rx-confirm .rx-cf-yes");
   await page.waitForSelector("#rx-confirm [data-rx=co-wear-diff]", { timeout: 15000 }).catch(() => {});
   const bw = await page.evaluate(() => document.querySelector("#rx-confirm")?.innerText.replace(/\s+/g, " ") ?? "");

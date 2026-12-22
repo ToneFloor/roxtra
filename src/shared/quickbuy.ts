@@ -136,7 +136,7 @@ const known = (code: string) => MESSAGES[code] ?? (/already\s*own/i.test(code) ?
 /** Read Roblox's answer. `status` is the HTTP status (0 = no answer / timeout); `body` the parsed JSON when there was one. */
 export function readOutcome(status: number, body: unknown): Outcome {
   const b = (body && typeof body === "object" ? body : null) as Record<string, unknown> | null;
-  if (status === 0) return { kind: "unknown", message: `No answer from Roblox, so the purchase may or may not have gone through. ${CHECK}` };
+  if (status === 0 || status === 408) return { kind: "unknown", message: `No answer from Roblox, so the purchase may or may not have gone through. ${CHECK}` };
   if (status >= 500) return { kind: "unknown", message: `Roblox had an error (HTTP ${status}); the purchase may or may not have gone through. ${CHECK}` };
   if (status === 429) return { kind: "refused", code: "Flooded", ...MESSAGES.Flooded };
   if (status === 401) return { kind: "refused", code: "LoggedOut", message: "You are logged out of Roblox. Nothing was bought." };

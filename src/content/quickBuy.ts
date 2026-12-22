@@ -19,6 +19,7 @@ import { cardItem } from "../shared/itemextras";
 import { needsPlusLookup, resolveTier, type ShowFor, type TierSetting } from "../shared/plus";
 import { dialogPlusQuote, parseCurrency } from "../shared/buyhelpers";
 import * as Q from "../shared/quickbuy";
+import { OWNED_UNREAD, payOnce, sentAt, settled, STILL_UNCLEAR } from "../shared/payOnce";
 
 const NATIVE = ".add-to-cart-btn-container";
 const CSS = `
@@ -190,10 +191,12 @@ async function flow(ref: { type: Q.Kind; id: number }, card: HTMLElement): Promi
     const uid = await viewerId();
     if (!uid) { toast("Log in to Roblox to buy.", true); return; }
     // fresh look-ups (ttl 0): never a cached price or owner state
-    const [det, owned, cash] = await Promise.all([
+    const readAt = Date.now();
+    const [det, owned, cash, sent] = await Promise.all([
       rbx<unknown>(Q.detailsUrl(ref.type, ref.id), { ttl: 0, fresh: true, retry429: false }).catch(() => null),
       rbx<unknown>(Q.ownedUrl(uid, ref.type, ref.id), { ttl: 0, fresh: true, retry429: false }).catch(() => null),
       rbx<unknown>(`https://economy.roblox.com/v1/users/${uid}/currency`, { ttl: 0, fresh: true, retry429: false, private: true }).catch(() => null),
+      sentAt(uid, k),
     ]);
     const res = ref.type === "Bundle" ? Q.offerFromBundle(det) : Q.offerFromAsset(det);
     if (!res.ok) {
@@ -205,6 +208,8 @@ async function flow(ref: { type: Q.Kind; id: number }, card: HTMLElement): Promi
     }
     const o = res.offer;
     if (owned === true) { toast(`You already own ${o.name}.`); finishedLabel = "Owned"; return; }
+    if (owned !== false) { toast(OWNED_UNREAD, true); return; }
+    if (!settled(sent, readAt)) { toast(STILL_UNCLEAR, true); return; }
     const balance = parseCurrency(cash);
     if (balance === null) { toast("Could not read your Robux balance. Nothing was bought.", true); return; }
     const sm = Q.summary({ price: o.price, balance, plus: o.price > 0 ? await plusQuote(o.price) : null });
@@ -222,13 +227,12 @@ async function flow(ref: { type: Q.Kind; id: number }, card: HTMLElement): Promi
     // the account may have been switched in another tab while the dialog was open
     if (await freshViewerId() !== uid) { toast("Your Roblox account changed. Nothing was bought.", true); return; }
     const req = Q.purchaseRequest(o, uid, crypto.randomUUID());
-    let out: Q.Outcome;
-    try {
-      const r = await rbx<unknown>(req.url, { method: "POST", body: req.body, ttl: 0, fresh: true, retry429: false, expectedViewer: uid });
-      out = Q.readOutcome(200, r);
-    } catch (e) {
-      out = e instanceof ApiError ? (e.message === "Account changed" ? { kind: "refused", code: "Account", message: "Your Roblox account changed. Nothing was bought." } : Q.readOutcome(e.status, e.body)) : Q.readOutcome(0, null);
-    }
+    let switched = false;
+    const out = await payOnce(uid, k, readAt, async () => {
+      try { return { status: 200, body: await rbx<unknown>(req.url, { method: "POST", body: req.body, ttl: 0, fresh: true, retry429: false, expectedViewer: uid }) }; }
+      catch (e) { switched = e instanceof ApiError && e.message === "Account changed"; return e instanceof ApiError ? { status: switched ? 401 : e.status, body: e.body } : { status: 0, body: null }; }
+    });
+    if (switched) { toast("Your Roblox account changed. Nothing was bought.", true); return; }
     if (out.kind === "bought") {
       finishedLabel = "Owned";
       toast(o.price === 0 ? `Got ${o.name}.${out.pending ? " Roblox is still finishing it." : ""}` : `Bought ${o.name} for ${sm.price}.${out.pending ? " Roblox is still finishing it." : ""}`);

@@ -31,7 +31,7 @@ export const BUNDLE_TYPES = new Set([17, 27, 28, 29, 30, 31, 48, 49, 50, 51, 52,
 const KEEP_SLOT = BUNDLE_TYPES;
 
 // ── Lines ────────────────────────────────────────────────────────────────────
-export type Status = "owned" | "free" | "onsale" | "limited" | "offsale" | "unavailable" | "inbundle" | "unknown";
+export type Status = "owned" | "free" | "onsale" | "limited" | "offsale" | "unavailable" | "inbundle" | "unknown" | /** paid, but Roblox gave no clear answer: not offered */ "unclear";
 export type Line = {
   key: string; kind: "Asset" | "Bundle"; id: number; name: string; typeId: number; group: Group;
   status: Status;
@@ -185,14 +185,14 @@ export function resaleRequest(collectibleItemId: string, l: Listing, purchaserId
 /** A fresh re-read of one line right before it is bought. */
 export type Quote =
   | { ok: true; owned: boolean; price: number; request: (purchaserId: number, key: string) => PurchaseRequest; offer?: Offer }
-  | { ok: false; owned?: boolean; message: string };
+  | { ok: false; owned?: boolean; /** an earlier payment for it has no clear answer yet */ unclear?: boolean; message: string };
 export type RunDeps = {
   /** who is signed in right now (never cached) */
   viewer: () => Promise<number | null>;
   quote: (l: BuyLine) => Promise<Quote>;
   balance: () => Promise<number | null>;
-  /** sends the request ONCE; returns Roblox's HTTP status (0 = no answer) and body */
-  send: (r: PurchaseRequest) => Promise<{ status: number; body: unknown }>;
+  /** sends the request ONCE; returns what came of it, or Roblox's HTTP status (0 = no answer) and body */
+  send: (r: PurchaseRequest, l: BuyLine) => Promise<Outcome | { status: number; body: unknown }>;
   newKey: () => string;
   stopped: () => boolean;
   progress: (key: string, state: LineState, text: string) => void;
@@ -220,7 +220,7 @@ export async function runPurchases(plan: BuyLine[], expectedViewer: number, d: R
       q = await d.quote(l);
     } catch { stop("failed", "Could not re-read this item. Nothing was bought."); break; }
     if (q.ok ? q.owned : q.owned === true) { res.skipped.push(l.key); d.progress(l.key, "skipped", "You own it already"); continue; }
-    if (!q.ok) { stop("failed", q.message); break; }
+    if (!q.ok) { stop(q.unclear ? "unknown" : "failed", q.message); break; }
     if (q.price !== l.expected) { stop("failed", `The price changed from ${R$(l.expected)} to ${R$(q.price)}. Nothing was bought.`); break; }
     const bal = await d.balance().catch(() => null);
     if (bal === null) { stop("failed", "Could not read your Robux balance. Nothing was bought."); break; }
@@ -230,7 +230,7 @@ export async function runPurchases(plan: BuyLine[], expectedViewer: number, d: R
     try { req = q.request(expectedViewer, d.newKey()); } catch { stop("failed", "Roblox's answer had ids we cannot use. Nothing was bought."); break; }
     d.progress(l.key, "buying", "Buying…");
     let out: Outcome;
-    try { const r = await d.send(req); out = readOutcome(r.status, r.body); } catch { out = readOutcome(0, null); }
+    try { const r = await d.send(req, l); out = "kind" in r ? r : readOutcome(r.status, r.body); } catch { out = readOutcome(0, null); }
     if (out.kind === "bought") { res.bought.push(l.key); d.progress(l.key, "bought", out.pending ? "Bought (Roblox is finishing it)" : `Bought for ${R$(q.price)}`); continue; }
     if (out.kind === "refused" && out.owned) { res.skipped.push(l.key); d.progress(l.key, "skipped", "You own it already"); continue; }
     stop(out.kind === "unknown" ? "unknown" : "failed", out.message);

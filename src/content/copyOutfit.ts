@@ -22,6 +22,7 @@ import { errMsg, planLook, runSteps } from "../shared/avatarwear";
 import { getOutfitFull } from "../shared/outfitApi";
 import * as Q from "../shared/quickbuy";
 import * as C from "../shared/copyOutfit";
+import { OWNED_UNREAD, payOnce, sentAt, settled, STILL_UNCLEAR } from "../shared/payOnce";
 
 const CSS = `
 .rx-co-ov{position:fixed;inset:0;z-index:100001;display:flex;align-items:flex-start;justify-content:center;padding:6vh 12px 0;background:var(--rx-scrim);animation:rx-fade-in var(--rx-dur-2) var(--rx-ease) both}
@@ -62,7 +63,7 @@ const CSS = `
 .rx-co-st{flex:none;font-size:12px;font-weight:600;padding:2px 8px;border-radius:var(--rx-pill);background:var(--rx-surface-3);color:var(--rx-text);font-variant-numeric:tabular-nums;white-space:nowrap}
 .rx-co-st[data-s=owned],.rx-co-st[data-s=bought]{background:var(--rx-pos-soft);color:var(--rx-pos)}
 .rx-co-st[data-s=offsale],.rx-co-st[data-s=unavailable],.rx-co-st[data-s=notsent],.rx-co-st[data-s=skipped]{color:var(--rx-text-muted)}
-.rx-co-st[data-s=failed],.rx-co-st[data-s=unknown]{background:var(--rx-neg-soft);color:var(--rx-neg)}
+.rx-co-st[data-s=failed],.rx-co-st[data-s=unknown],.rx-co-st[data-s=unclear]{background:var(--rx-neg-soft);color:var(--rx-neg)}
 .rx-co-msg{padding:24px 0;color:var(--rx-text-muted)}
 .rx-co-err{color:var(--rx-neg);font-size:13px;margin:0}
 .rx-co-err:empty{display:none}
@@ -134,8 +135,11 @@ async function getTarget(uid: number, outfitId: number | null): Promise<Target> 
     items: [...look.assets.map((a) => ({ id: a.id, name: a.name, typeId: a.assetType.id })), ...C.emotesOf(raw)], pic: thumb("users/avatar", uid, "420x420") };
 }
 
-async function isOwned(viewer: number, kind: Q.Kind, id: number): Promise<boolean | null> {
-  const v = await rbx<unknown>(Q.ownedUrl(viewer, kind, id), { ttl: 60_000, private: true, retry429: false }).catch(() => null);
+/** Adds the line's key to `unclear` when its last payment had no clear answer and this read doesn't settle it. */
+async function isOwned(viewer: number, kind: Q.Kind, id: number, unclear: Set<string>): Promise<boolean | null> {
+  const key = C.lineKey(kind, id), sent = await sentAt(viewer, key), readAt = Date.now();
+  const v = await rbx<unknown>(Q.ownedUrl(viewer, kind, id), { ttl: 60_000, fresh: sent !== null, private: true, retry429: false }).catch(() => null);
+  if (sent !== null && v !== true && (v !== false || !settled(sent, readAt))) unclear.add(key);
   return typeof v === "boolean" ? v : null;
 }
 
@@ -161,10 +165,10 @@ async function plusTier(viewer: number | null): Promise<Tier | null> {
 
 async function load(uid: number, outfitId: number | null): Promise<State> {
   const [viewer, target, s] = await Promise.all([viewerId(), getTarget(uid, outfitId), loadSettings()]);
-  const ids = target.items.map((i) => i.id);
+  const ids = target.items.map((i) => i.id), unclear = new Set<string>();
   const [rows, ownedList] = await Promise.all([
     getCatalogDetails(ids), // one batched POST (CSRF handled by rbx), cached 5 min
-    viewer ? Promise.all(ids.map((id) => isOwned(viewer, "Asset", id))) : Promise.resolve(ids.map(() => null)),
+    viewer ? Promise.all(ids.map((id) => isOwned(viewer, "Asset", id, unclear))) : Promise.resolve(ids.map(() => null)),
   ]);
   const owned = new Map(ids.map((id, i) => [id, ownedList[i]]));
   let lines = C.buildLines(target.items, rows, owned);
@@ -182,9 +186,10 @@ async function load(uid: number, outfitId: number | null): Promise<State> {
     if (!found.some((f) => f.id === b.id)) found.push({ id: b.id, name: b.name, assetIds });
   }
   if (found.length) {
-    const [brows, bowned] = await Promise.all([bundleRows(found.map((f) => f.id)), viewer ? Promise.all(found.map((f) => isOwned(viewer, "Bundle", f.id))) : Promise.resolve(found.map(() => null))]);
+    const [brows, bowned] = await Promise.all([bundleRows(found.map((f) => f.id)), viewer ? Promise.all(found.map((f) => isOwned(viewer, "Bundle", f.id, unclear))) : Promise.resolve(found.map(() => null))]);
     lines = C.attachBundles(lines, found.map((f, i) => ({ ...f, row: brows.get(f.id) ?? null, owned: bowned[i] })));
   }
+  for (const l of lines) if (unclear.has(l.key)) l.status = "unclear";
   const [balance, tier] = await Promise.all([viewer ? readBalance(viewer) : Promise.resolve(null), plusTier(viewer)]);
   const cap = Number(s["profile.copyOutfitCap"]);
   return { uid, outfitId, viewer, target, lines, balance, tier, busy: false, cap: Number.isFinite(cap) && cap > 0 ? cap : 1000 };
@@ -206,6 +211,7 @@ function statusText(l: C.Line, tier: Tier | null): string {
     case "offsale": return "Off sale";
     case "inbundle": return "In bundle below";
     case "unavailable": return "Not available";
+    case "unclear": return "Payment unclear";
     default: return "?";
   }
 }
@@ -233,6 +239,8 @@ function summary(st: State, t: C.Totals): (Node | null)[] {
     if (t.missing.length) dl.push(h("dt", null, "Balance after"), t.after! >= 0 ? h("dd", null, R$(t.after!)) : h("dd", { class: "rx-co-bad" }, `R$ ${(-t.after!).toLocaleString("en-US")} short`));
   }
   if (t.cantBuy.length) dl.push(h("dt", null, "Can't be bought"), h("dd", null, `${t.cantBuy.length}: ${t.cantBuy.map((l) => l.name).slice(0, 3).join(", ")}${t.cantBuy.length > 3 ? "…" : ""}`));
+  const unclear = st.lines.filter((l) => l.status === "unclear");
+  if (unclear.length) dl.push(h("dt", null, "Payment unclear"), h("dd", null, `${unclear.map((l) => l.name).join(", ")}. It may still go through, so it can't be bought again yet. Open this again in about 10 minutes.`));
   return dl;
 }
 
@@ -381,20 +389,22 @@ async function buyFlow(st: State, prog: HTMLElement, err: HTMLElement, thenWear:
   prog.hidden = false;
   prog.replaceChildren(head, h("ul", { class: "rx-co-list", "data-rx": "co-progress" }, plan.map((l) => h("li", { class: "rx-co-row", "data-key": l.key }, h("span", { class: "rx-co-nm" }, l.name), rows.get(l.key)!))), h("div", { class: "rx-co-acts", style: { marginTop: "8px" } }, stopBtn));
 
+  let readAt = 0;
   const res = await C.runPurchases(plan, viewer, {
     viewer: freshViewerId,
-    quote: (l) => quote(viewer, l),
+    quote: (l) => { readAt = Date.now(); return quote(viewer, l, readAt); },
     balance: () => readBalance(viewer),
-    send: async (r) => {
+    send: (r, l) => payOnce(viewer, l.key, readAt, async () => {
       try { return { status: 200, body: await rbx<unknown>(r.url, { method: "POST", body: r.body, ttl: 0, fresh: true, retry429: false, expectedViewer: viewer }) }; }
       catch (e) { return e instanceof ApiError ? { status: e.message === "Account changed" ? 401 : e.status, body: e.body } : { status: 0, body: null }; }
-    },
+    }),
     newKey: () => crypto.randomUUID(),
     stopped: () => stopFlag,
     progress: (key, state, text) => { const r = rows.get(key); if (r) { r.dataset.s = state; r.textContent = text; } },
   });
   if (res.bought.length) window.dispatchEvent(new CustomEvent("navigation-update-user-currency")); // Roblox's own top bar re-reads the balance
   for (const k of [...res.bought, ...res.skipped]) { const l = st.lines.find((x) => x.key === k); if (l) { l.owned = true; l.status = "owned"; } }
+  for (const l of st.lines) if (l.key === res.unknown) l.status = "unclear";
   // parts covered by a bundle that was just bought are owned now too
   for (const l of st.lines) if (l.via && (res.bought.includes(l.via) || res.skipped.includes(l.via))) { l.owned = true; l.status = "owned"; }
   head.textContent = res.reason ? `Bought ${res.bought.length} of ${plan.length}. ${res.reason}` : `Done: bought ${res.bought.length} of ${plan.length}${res.skipped.length ? ` (${res.skipped.length} already owned)` : ""}.`;
@@ -409,12 +419,15 @@ async function buyFlow(st: State, prog: HTMLElement, err: HTMLElement, thenWear:
 }
 
 /** Fresh re-read of one line right before it is bought: details + ownership (+ the cheapest reseller for a ticked Limited). */
-async function quote(viewer: number, l: C.BuyLine): Promise<C.Quote> {
-  const [det, owned] = await Promise.all([
+async function quote(viewer: number, l: C.BuyLine, readAt: number): Promise<C.Quote> {
+  const [det, owned, sent] = await Promise.all([
     rbx<unknown>(Q.detailsUrl(l.kind, l.id), { ttl: 0, fresh: true, retry429: false }),
     rbx<unknown>(Q.ownedUrl(viewer, l.kind, l.id), { ttl: 0, fresh: true, retry429: false }).catch(() => null),
+    sentAt(viewer, l.key),
   ]);
   if (owned === true) return { ok: false, owned: true, message: "" };
+  if (owned !== false) return { ok: false, message: OWNED_UNREAD };
+  if (!settled(sent, readAt)) return { ok: false, unclear: true, message: STILL_UNCLEAR };
   if (!l.resale) {
     const r = l.kind === "Bundle" ? Q.offerFromBundle(det) : Q.offerFromAsset(det);
     if (!r.ok) return { ok: false, message: r.reason === "limited" ? "It is a Limited now. Nothing was bought." : r.reason === "offsale" ? "It went off sale. Nothing was bought." : r.reason === "experiences" ? "It is only sold inside experiences. Nothing was bought." : "Roblox did not return its price. Nothing was bought." };

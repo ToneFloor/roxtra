@@ -7,6 +7,7 @@ import {
   type Failure, type RbxInit, type RbxResponse, type RpcResult, type Spend, type Verdict,
 } from "./mcpRoblox";
 import { readActions } from "./mcpLog";
+import { sentAt, settled } from "../shared/payOnce";
 import { detailsUrl, offerFromAsset, offerFromBundle, ownedUrl, purchaseRequest, readOutcome, type Offer } from "../shared/quickbuy";
 import { cheapestListing, resaleRequest } from "../shared/copyOutfit";
 import { normalise, normaliseAll, dayKey, type RawTx } from "../shared/transactions";
@@ -394,6 +395,7 @@ async function buyItem(p: Obj, f: F): Promise<RpcResult> {
   const uid = await me(f);
   if (isFail(uid)) return uid;
   const s: Spend = { uid, kind: "buy", target: `${kind}:${id}`, check: "your inventory and roxtra_wallet transactions (transactionType Purchase)." };
+  const readAt = Date.now();
   const [offer, owned] = await Promise.all([liveOffer(kind, id, f), get(ownedUrl(uid, kind as "Asset", id), f)]);
   const prior = await priorSpend(s, p, async () => owned.ok && owned.data === true ? { bought: true, alreadyOwned: true } : null);
   if (prior) return prior;
@@ -404,6 +406,9 @@ async function buyItem(p: Obj, f: F): Promise<RpcResult> {
   if (owned.data === true) return ok({ bought: false, alreadyOwned: true });
   const quote = { name: offer.name, price: offer.price, sellerId: offer.sellerId, sellerType: offer.sellerType };
   if (p.dryRun === true) { const q = purchaseRequest(offer, uid, crypto.randomUUID()); return dry("POST", q.url, q.body, { quote }); }
+  if (owned.data !== false) return fail("owned_unknown", "Could not read whether you already own this. Nothing was bought.");
+  if (p.force !== true && !settled(await sentAt(uid, s.target), readAt))
+    return fail("unknown_outcome", `A purchase of this from the Roblox page had no clear answer, so it may still go through. Nothing was bought. Check first: ${s.check} Repeat with force:true only if it did not go through.`);
   const x = await spend({ ...s, quote: offer.price }, p, (token) => { const q = purchaseRequest(offer, uid, token); return rbxRequest(q.url, { method: "POST", body: q.body, ...ts }, f); }, purchase);
   return x.ok ? ok({ ...boughtOr(x.pending), ...quote }) : x;
 }
