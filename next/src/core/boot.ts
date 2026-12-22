@@ -12,7 +12,7 @@ const loader = createLoader(core, (file) => import(chrome.runtime.getURL(`f/${fi
 Object.defineProperty(globalThis, "__rx", { value: loader.use });
 
 const page = () => readPage(location);
-type List = { ROWS: readonly Row[]; /** Settings: with one of them changed, the page needs its second list, later-<name>. */ LATER?: string };
+type List = { ROWS: readonly Row[]; /** Codes of settings: with one of them changed, the page needs its second list, later-<name>. */ LATER?: string };
 /** A list that will not load costs its features, never the other ones. The next change of a setting asks for it again. */
 const list = (file: string): Promise<List> => loader.load(file, []).then((m) => m as List, (e) => { core.report("page", e); return { ROWS: [] }; });
 /** The features of one page and of every page, with their packs. `later`: also those that are off until the user changes a setting, when that happened. */

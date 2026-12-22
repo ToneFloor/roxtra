@@ -1,5 +1,6 @@
 // Reading settings, everywhere. Stored under one key as {id: value} with only what the user changed: a missing id means its default.
 import { ON, VALUES } from "rx:settings";
+import { codeOf } from "./code";
 import { readKeys, watchKeys } from "./keys";
 import type { SettingId, SettingValue } from "./registry";
 
@@ -48,8 +49,8 @@ export function setting<K extends SettingId>(id: K): SettingValue<K> {
   if (!now) throw new Error("Settings are not read yet: await settingsReady() first. In the worker use readSettings()");
   return valueIn(now, id) as SettingValue<K>;
 }
-/** Does one of these packed ids have another value than its default? */
-export const isChanged = (packed: string): boolean => unpack(packed).some((id) => setting(id as SettingId) !== defaultOf(id));
+/** Does a setting with one of these codes ("a1 b2") have another value than its default? */
+export const isChanged = (codes: string): boolean => Object.keys(now ?? {}).some((id) => valueIn(now!, id) !== defaultOf(id) && codes.includes(codeOf(id)));
 /** `run` after every save; ask `changed(id)` what moved. Returns the way to stop. */
 export function watchSettings(run: (changed: (id: string) => boolean) => void): () => void {
   watchers.add(run);

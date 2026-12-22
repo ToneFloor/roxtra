@@ -9,7 +9,7 @@ import { checkBudgets, isOnByDefault, wakers } from "./build/budget.mjs";
 import { manifest } from "./build/manifest.mjs";
 import { makePacks, packCode } from "./build/packs.mjs";
 import { checkWorker, linkPlugin, NEXT, rel, rulesPlugin, sharedName, SRC, tablesPlugin, workerPlugin } from "./build/plugins.mjs";
-import { packIds, pageTables, scan, settingsTables } from "./build/tables.mjs";
+import { pageTables, scan, settingsTables } from "./build/tables.mjs";
 
 const args = process.argv.slice(2), watch = args.includes("--watch"), sizes = args.includes("--sizes"), test = args.includes("--test");
 const targets = ["chrome", "firefox"].filter((t) => args.includes(t));
@@ -99,18 +99,18 @@ async function build() {
     const often = [...seen].filter(([s, n]) => (n - 1) * (s.length + 2) > 3 * n + 4).sort((a, b) => b[1] - a[1]).map(([s]) => s), as = new Map(often.map((s, i) => [s, "$" + i.toString(36)]));
     return `((${[...as.values()]})=>${code(value, (s) => as.get(s) ?? JSON.stringify(s))})(${often.map((s) => JSON.stringify(s))})`;
   };
-  const row = (f) => [f.name, f.on, f.pages, f.when, allNeeds(f.name), ...(f.slot ? [f.slot] : [])];
+  const row = (page) => (f) => [f.name, f.on, page === "all" ? "*" : [page], f.when, allNeeds(f.name), ...(f.slot ? [f.slot] : [])];
   // a feature that is off until the user changes something is in a second list, f/later-<page>.js. LATER: the settings that make a page fetch it
   const LISTED = [], second = {}, defaults = Object.fromEntries(settings.all.map((s) => [s.id, s.default])), isOff = (f) => !isOnByDefault(f.on, defaults);
   for (const page of ["all", ...Object.keys(pages.PAGES), "other", "create"]) {
     const list = found.features.filter((f) => page === "all" ? f.pages === "*" : f.pages !== "*" && f.pages.includes(page)), later = list.filter(isOff);
     if (!list.length) continue;
     LISTED.push(page);
-    const wake = later.length ? `LATER:${JSON.stringify(packIds([...new Set(later.flatMap((f) => wakers(f.on, defaults)))]))},` : "";
-    out.set(`f/page-${page}.js`, `export default()=>({${wake}ROWS:${short(list.filter((f) => !isOff(f)).map(row))}});\n`);
+    const wake = later.length ? `LATER:${JSON.stringify([...new Set(later.flatMap((f) => wakers(f.on, defaults)).map(settings.codeOf))].join(" "))},` : "";
+    out.set(`f/page-${page}.js`, `export default()=>({${wake}ROWS:${short(list.filter((f) => !isOff(f)).map(row(page)))}});\n`);
     if (!later.length) continue;
     second[page] = later;
-    out.set(`f/later-${page}.js`, `export default()=>({ROWS:${short(later.map(row))}});\n`);
+    out.set(`f/later-${page}.js`, `export default()=>({ROWS:${short(later.map(row(page)))}});\n`);
   }
   const packs = makePacks({ features: found.features, settings: settings.all, listed: LISTED, later: second, needs: allNeeds });
   for (const [name, { files }] of Object.entries(packs)) out.set(`f/pack-${name}.js`, packCode(name, files, packs[name + "-near"]?.starts ?? [], (f) => out.get(`f/${f.replace("/", "-")}.js`)));

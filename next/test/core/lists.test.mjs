@@ -5,12 +5,14 @@ import { test } from "node:test";
 import { fakeChrome, fakePage, load } from "../kit.mjs";
 
 const feature = (name) => `export default()=>({start(ctx){log.push("+${name}");ctx.undo(()=>log.push("-${name}"))}})`;
+let code;
 const FILES = {
-  "page-all": `export default()=>({LATER:"ui:devId streamer:preset",ROWS:[["a/always","always","*","now",[]]]})`,
+  "page-all": `export default()=>({LATER:"<ui.devId> <streamer.preset>",ROWS:[["a/always","always","*","now",[]]]})`,
   "later-all": `export default()=>({ROWS:[["a/late",{any:["ui.devId",{id:"streamer.preset",not:"off"}]},"*","now",[]]]})`,
-  "page-game": `export default()=>({LATER:"games:tabOrder",ROWS:[["a/game","games.badges",["game"],"now",[]]]})`,
+  "page-game": `export default()=>({LATER:"<games.tabOrder>",ROWS:[["a/game","games.badges",["game"],"now",[]],["a/both","always",["game"],"now",[]]]})`,
+  "page-home": `export default()=>({ROWS:[["a/both","always",["home"],"now",[]]]})`,
   "later-game": `export default()=>({ROWS:[["a/order",{all:["games.badges","games.tabOrder"]},["game"],"now",[]]]})`,
-  "a-always": feature("always"), "a-late": feature("late"), "a-game": feature("game"), "a-order": feature("order"),
+  "a-always": feature("always"), "a-late": feature("late"), "a-game": feature("game"), "a-both": feature("both"), "a-order": feature("order"),
 };
 let page, asked, gone, n = 0;
 async function boot(stored = {}, path = "/games/1818/x") {
@@ -18,8 +20,9 @@ async function boot(stored = {}, path = "/games/1818/x") {
   const chrome = fakeChrome({ local: { "roxtra.settings": stored } });
   asked = []; gone = new Set(); globalThis.log = [];
   Object.defineProperty(globalThis, "__rx", { value: undefined, configurable: true, writable: true });
-  chrome.runtime.getURL = (p) => { const f = p.slice(2, -3); if (!f.startsWith("pack-")) asked.push(f); return `data:text/javascript,${encodeURIComponent(gone.has(f) || !FILES[f] ? "throw new Error('gone')" : FILES[f])}//${n++}`; };
-  await load("core/boot.ts", { extra: { "rx:features": { LISTED: ["all", "game"] } } });
+  chrome.runtime.getURL = (p) => { const f = p.slice(2, -3); if (!f.startsWith("pack-")) asked.push(f); return `data:text/javascript,${encodeURIComponent(gone.has(f) || !FILES[f] ? "throw new Error('gone')" : FILES[f].replace(/<(.+?)>/g, (_, id) => code(id)))}//${n++}`; };
+  code ??= (await load("core/settings/code.ts")).codeOf;
+  await load("core/boot.ts", { extra: { "rx:features": { LISTED: ["all", "game", "home"] } } });
   await page.calm(60);
   return async (patch) => { log.length = asked.length = 0; await chrome.storage.local.set({ "roxtra.settings": { ...chrome.storage.local.data["roxtra.settings"], ...patch } }); await page.calm(60); };
 }
@@ -27,7 +30,7 @@ const seconds = () => asked.filter((f) => f.startsWith("later-"));
 
 test("nothing changed: no second list. A change starts its features in the open tab, off stops them, and nothing starts twice", async () => {
   const save = await boot();
-  assert.deepEqual([log.sort(), seconds()], [["+always", "+game"], []]);
+  assert.deepEqual([log.sort(), seconds()], [["+always", "+both", "+game"], []]);
   await save({ "games.smallThumb": true });
   assert.deepEqual([log, asked], [[], []], "a setting no second list waits for");
   await save({ "games.tabOrder": true });
@@ -44,7 +47,7 @@ test("nothing changed: no second list. A change starts its features in the open 
 
 test("changed before: the second list comes with the page, after what everybody has", async () => {
   await boot({ "games.tabOrder": true });
-  assert.deepEqual([[...log].sort(), seconds()], [["+always", "+game", "+order"], ["later-game"]]);
+  assert.deepEqual([[...log].sort(), seconds()], [["+always", "+both", "+game", "+order"], ["later-game"]]);
 });
 
 test("a list that will not load is said, costs only its own features, and is asked for again at the next change", async (t) => {
@@ -56,4 +59,14 @@ test("a list that will not load is said, costs only its own features, and is ask
   gone.clear();
   await save({ "games.smallThumb": true });
   assert.deepEqual([log, seconds()], [["+order"], ["later-game"]]);
+});
+
+test("a feature of several pages is in each page's list with that page only: it runs on all of them after a move inside the tab", async () => {
+  await boot();
+  log.length = 0;
+  page.go("/home"); page.body.append(page.el("main")); await page.calm(700);
+  assert.deepEqual(log.sort(), ["+both", "-both", "-game"]);
+  log.length = 0;
+  page.go("/games/99/Other"); page.body.append(page.el("main")); await page.calm(700);
+  assert.deepEqual(log.sort(), ["+both", "+game", "-both"]);
 });

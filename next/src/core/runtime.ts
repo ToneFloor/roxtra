@@ -31,7 +31,18 @@ const doc = <K extends keyof DocumentEventMap>(type: K, run: (e: DocumentEventMa
 
 export function createRuntime(host: Host) {
   const rows = new Map<string, Row>(), runs = new Map<string, Run>();
-  const know = (list: readonly Row[]): boolean => { const had = rows.size; for (const r of list) if (!rows.has(r[0])) { rows.set(r[0], r); runs.set(r[0], { key: null, turn: 0, ctx: null, go: null, undo: [], slot: null, busy: Promise.resolve() }); } return rows.size > had; };
+  /** Learn a list. A feature of several pages is in each page's list, with that page only. True: there was something new. */
+  const know = (list: readonly Row[]): boolean => {
+    let fresh = false;
+    for (const r of list) {
+      const had = rows.get(r[0]);
+      if (had && (had[2] === "*" || had[2].includes(r[2][0] as PageName))) continue;
+      fresh = true;
+      rows.set(r[0], had ? [r[0], r[1], [...had[2], ...r[2]] as PageName[], r[3], r[4], r[5]] : r);
+      if (!had) runs.set(r[0], { key: null, turn: 0, ctx: null, go: null, undo: [], slot: null, busy: Promise.resolve() });
+    }
+    return fresh;
+  };
   const urls = new Map<string, Set<(u: URL) => void>>();
   let page = host.page(), href = location.href;
 
