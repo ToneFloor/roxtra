@@ -692,3 +692,13 @@ test("inventory cloud_list calls Open Cloud with the saved key; other actions go
   let op; await def("roxtra_inventory").run({ action: "list", assetTypeId: 8 }, { bridge: async (o) => { op = o; } });
   assert.equal(op, "eco.inventory");
 });
+
+test("copy ids in another spelling: the stored payment is settled, and trades find the copies", async () => { // breaks if either side of the comparison keeps its capitals
+  const item = "abcdef00-2222-3333-4444-555555555551", mine = [["/resellable-instances", { itemInstances: [{ collectibleItemInstanceId: I2.toUpperCase(), collectibleProductId: P }] }], ["/resellers", RESELLERS], ["purchase-resale", { purchased: true }]];
+  const go = async (instance) => { store["mcp.jobs"] = { ...store["mcp.jobs"], caps: { id: "caps", kind: "buy_resale", at: Date.now(), state: "unknown", token: C, creator: `user:${ME}`, ids: { target: item.toUpperCase(), instance } } }; return run("eco.buy", { action: "buy_resale", collectibleItemId: item, expectedPrice: 100 }, mine); };
+  for (const id of [I2, I2.toUpperCase()]) { const x = await go(id); assert.equal(okData(x.r).reconciled, true, id); assert.equal(x.writes.length, 0); }
+  mine[0] = ["/resellable-instances", { itemInstances: [{ collectibleItemInstanceId: "?" }] }];
+  assert.equal((await go(undefined)).r.code, "unknown_outcome", "two unreadable ids are not the same copy"); delete store["mcp.jobs"].caps;
+  const t = await run("eco.trades", { action: "send", userId: 9, give: [I1.toUpperCase()], get: [I2] }, [["/users/1/tradableItems", tradable(I1)], ["/users/9/tradableItems", tradable(I2.toUpperCase())], ["/trades/send", { tradeId: 99 }]]);
+  okData(t.r); assert.deepEqual(t.writes[0].body.senderOffer.collectibleItemInstanceIds, [I1]);
+});

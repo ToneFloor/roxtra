@@ -219,3 +219,12 @@ test("a connection that drops, or a timeout, leaves the payment open", async () 
     assert.equal((await R.spend(s, {}, post)).code, "unknown_outcome", e.name); assert.equal((await R.spend(s, {}, post)).code, "unknown_outcome"); assert.equal(sent, 1);
   }
 });
+
+// Break: take the number in a raw address as it is written.
+test("a raw payment with leading zeros in its address is the same payment", async () => {
+  const open = (kind, target) => { store["mcp.jobs"] = { a: { id: "a", kind, at: Date.now(), state: "unknown", creator: "user:1", ids: { target } } }; };
+  const zeros = "0".repeat(24), r = roblox({ GET: json({ id: 1 }), POST: json({ purchased: true }) }), raw = (url) => R.handleRobloxRpc("roblox.fetch", { url, method: "POST", body: {} }, r.f);
+  for (const n of ["0007", zeros + "7"]) { open("buy", "GamePass:7"); assert.equal((await raw(`https://apis.roblox.com/game-passes/v1/game-passes/${n}/purchase`)).code, "unknown_outcome", n); }
+  open("payout", "7"); assert.equal((await raw("https://groups.roblox.com/v1/groups/0007/payouts")).code, "unknown_outcome");
+  assert.deepEqual(r.writes(), []);
+});

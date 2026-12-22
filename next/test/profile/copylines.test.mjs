@@ -55,7 +55,11 @@ assert.equal(lines.find((l) => l.id === 5).status, "offsale");
   const pack = (owned, assetIds) => [{ id: 400, name: "Pack", row: { id: 400, name: "Pack", price: 90 }, owned, assetIds }], pays = (l) => C.totals(l, 1000).missing.map((x) => x.key);
   assert.deepEqual(pays(C.attachBundles(two, pack(false, [21, 22]))), ["Bundle:400"]);
   assert.deepEqual(pays(C.attachBundles(two, pack(false, [21]))), ["Asset:21"]);
-  assert.deepEqual(pays(C.attachBundles(two, pack(true, [21, 22]))), ["Asset:21"]);
+  assert.deepEqual(pays(C.attachBundles(two, pack(true, [21, 22]))), [], "yours: its parts come with it");
+  assert.deepEqual(pays(C.attachBundles(two, pack(true, [21]))), [], "also when every part is sold alone"); // breaks if that shortcut skips a bundle you own
+  const other = { ...pack(false, [21, 22])[0], id: 401 };
+  assert.deepEqual(pays(C.attachBundles(two, [other, ...pack(true, [21, 22])])), [], "a second bundle isn't bought for parts you have");
+  assert.equal(C.attachBundles(two, pack(true, [99])).length, 2, "a bundle that brings nothing gets no line");
 }
 
 // ── totals incl. Plus ──

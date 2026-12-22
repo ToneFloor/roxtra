@@ -438,3 +438,36 @@ test("the same item in another spelling is the same payment", async () => {
   const up = "ABCDEF00-0000-4000-8000-000000000001"; R.items[1] = asset(1, 55, { CollectibleItemId: up }); R.answer = () => ({ status: 0, body: null });
   await buy(); assert.equal((await M.ledger.reserve({ uid: 10, since: Date.now(), ...M.spendOf("POST", `https://apis.roblox.com/marketplace-sales/v1/item/${up}/purchase-item`, {}) })).ok, false);
 });
+
+// ── second outside review ──
+const CAPS = "ABCDEF00-0000-4000-8000-000000000001", old = (kind, ids, more = {}) => chrome.storage.local.set({ "mcp.jobs": { o: { id: "o", kind, creator: "user:10", state: "unknown", token: U(77), at: Date.now(), ids, ...more } } });
+test("a payment stored with its ids in capitals still blocks the same item", async () => { // breaks if only the new ids are put in one spelling
+  R.items[1] = asset(1, 55, { CollectibleItemId: CAPS });
+  for (const ids of [{ target: `item:${CAPS}`, item: CAPS }, { target: `item:${CAPS}` }]) {
+    await old("buy", ids);
+    if (ids.item) assert.equal((await gate.check(HAT)).reason, "open");
+    assert.equal((await M.ledger.reserve({ uid: 10, since: Date.now(), ...M.spendOf("POST", `https://apis.roblox.com/marketplace-sales/v1/item/${CAPS}/purchase-item`, {}), ...(ids.item ? {} : { ids: {} }) })).ok, false);
+  }
+  await old("buy_resale", { target: CAPS, instance: CAPS }); R.items[4] = asset(4, null, { CollectibleItemId: CAPS, IsForSale: false, IsLimited: true });
+  assert.equal((await gate.check({ kind: "Asset", id: 4 }, { resale: true })).reason, "open"); assert.equal(R.sent.length, 0);
+  await old("ps_create", { target: "9:Base" }); assert.equal((await M.ledger.reserve({ uid: 10, kind: "ps_create", target: "9:base", since: Date.now() })).ok, true, "names keep their capitals: another server");
+});
+test("a retry is free only when the first try and this one both carry the key", async () => { // breaks if only the retry is looked at
+  const take = (ids, ms, again = true) => at(ms, async () => { const o = (await M.ledger.open({ uid: 10, kind: "buy", target: "Asset:1", ids })), r = await M.ledger.reserve({ uid: 10, kind: "buy", target: "Asset:1", ids, since: Date.now() }, { id: U(ms + 100), ...(again ? { again: o.id } : {}) }); if (r.ok) await M.ledger.settle(10, r.job.id, "unknown", U(ms + 100)); return r.ok; });
+  const key = { item: U(1) }, none = { product: 9001 };
+  assert.deepEqual([await take(none, 0, false), await take(key, 1 * MIN), await take(key, 9 * MIN), await take(key, 11 * MIN), await take(key, 12 * MIN)], [true, false, false, true, true], "first without, then with");
+  fakeChrome();
+  assert.deepEqual([await take(key, 0, false), await take(key, 1 * MIN), await take(none, 2 * MIN), await take(none, 12 * MIN), await take(key, 13 * MIN), await take(key, 23 * MIN)], [true, true, false, true, false, true], "with, then without, then with");
+});
+test("a raw request had a key of its own: a retry from the page waits too", async () => {
+  await old("buy", { target: `item:${U(1)}`, item: U(1), raw: 1 });
+  const { payment } = await gate.check(HAT), retry = async () => gate.pay((await gate.check(HAT, { again: payment })).order, { again: payment });
+  assert.equal((await retry()).kind, "open"); assert.equal(R.sent.length, 0);
+  assert.equal((await at(11 * MIN, retry)).kind, "bought");
+});
+test("leading zeros in an address are the same payment", () => { // breaks if the number is taken as it is written
+  const pay = (m, u, b) => M.spendOf(m, u, b), z = "0".repeat(24), P = "https://apis.roblox.com/game-passes/v1/game-passes/";
+  for (const n of ["7", "0007", z + "7"]) assert.deepEqual([pay("POST", `${P}${n}/purchase`)?.target, pay("POST", `https://economy.roblox.com/v1/purchases/products/${n}`)?.target, pay("PATCH", `https://games.roblox.com/v1/vip-servers/${n}/subscription`)?.target, pay("POST", `https://games.roblox.com/v1/games/vip-servers/${n}`, { name: "a" })?.target], ["GamePass:7", "product:7", "7", "7:a"], n);
+  assert.equal(pay("POST", `${P}${"9".repeat(25)}/purchase`)?.target, `GamePass:${"9".repeat(25)}`, "a very long number is still a payment");
+  assert.equal(pay("POST", `https://apis.roblox.com/marketplace-sales/v1/item/${U(1)}/purchase-item`).ids.item, U(1), "zeros at the start of an item id stay");
+});

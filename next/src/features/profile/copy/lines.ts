@@ -50,17 +50,17 @@ export function buildLines(items: readonly TargetItem[], prices: ReadonlyMap<num
 }
 
 export type BundleInfo = { id: number; name: string; row: PriceInfo | null; owned: boolean | null; assetIds: number[] };
-/** Adds a line for each bundle that brings missing parts, and points the parts at it. A bundle you can't buy brings nothing. */
+/** Adds a line for each bundle that brings missing parts, and points the parts at it. A bundle you can't buy brings nothing; one you own comes first, and none of its
+ *  parts is paid for again (its own page still sells it). */
 export function attachBundles(lines: readonly Line[], bundles: readonly BundleInfo[]): Line[] {
   const out = lines.map((l) => ({ ...l }));
-  for (const b of bundles) {
+  for (const b of [...bundles].sort((x, y) => Number(y.owned === true) - Number(x.owned === true))) {
     const s = statusOf(b.row, b.owned), key = lineKey("Bundle", b.id);
     if (!["owned", "onsale", "free"].includes(s.status) || out.some((l) => l.key === key)) continue;
     const inside = out.filter((l) => l.kind === "Asset" && b.assetIds.includes(l.id) && !l.via && l.status !== "owned"), sold = (l: Line) => l.status === "onsale" || l.status === "free";
-    if (inside.every(sold)) continue;
-    const parts = s.status === "owned" ? inside.filter((l) => !sold(l)) : inside; // a part also sold alone comes with the bundle: never pay for it twice
-    for (const p of parts) { p.status = "inbundle"; p.via = key; }
-    out.push({ key, kind: "Bundle", id: b.id, name: b.row?.name || b.name, typeId: 0, group: "Bundles", owned: b.owned, covers: parts.length, ...s });
+    if (!inside.length || (s.status !== "owned" && inside.every(sold))) continue;
+    for (const p of inside) { p.status = "inbundle"; p.via = key; }
+    out.push({ key, kind: "Bundle", id: b.id, name: b.row?.name || b.name, typeId: 0, group: "Bundles", owned: b.owned, covers: inside.length, ...s });
   }
   return out;
 }

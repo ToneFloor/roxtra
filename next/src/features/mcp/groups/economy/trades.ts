@@ -21,12 +21,12 @@ function sides(d: unknown, uid: number): { mine: Offer; theirs: Offer; status: s
   return a.userId === uid ? { mine: a, theirs: b, status: str(d.status) } : { mine: b, theirs: a, status: str(d.status) };
 }
 const same = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && [...a].sort().join() === [...b].sort().join();
-const copies = (v: unknown): string[] | null => v === undefined ? [] : Array.isArray(v) && v.length <= 40 && v.every(uuid) ? [...new Set(v as string[])] : null;
+const copies = (v: unknown): string[] | null => v === undefined ? [] : Array.isArray(v) && v.length <= 40 && v.every(uuid) ? [...new Set(v.map(uuid) as string[])] : null;
 
 /** Copies `uid` can trade right now, none on hold. */
 async function tradable(uid: number, f: Fetch): Promise<Set<unknown>> {
   const { rows } = await pages(`${TR}/v2/users/${uid}/tradableItems${qs({ limit: 50 })}`, f, 10, "", "items");
-  return new Set(rows.flatMap((r) => Array.isArray(r.instances) ? r.instances : []).filter((x) => isObj(x) && x.isOnHold !== true).map((x) => x.collectibleItemInstanceId));
+  return new Set(rows.flatMap((r) => Array.isArray(r.instances) ? r.instances : []).filter((x) => isObj(x) && x.isOnHold !== true).map((x) => uuid(x.collectibleItemInstanceId)));
 }
 
 type Deal = { other: number; give: string[]; want: string[]; robuxGive: number; robuxGet: number };

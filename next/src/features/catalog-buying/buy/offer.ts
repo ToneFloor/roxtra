@@ -98,17 +98,19 @@ export function resaleRequest(item: string, l: Listing, purchaserId: number, key
       collectibleItemInstanceId: l.collectibleItemInstanceId, rentalOptionDays: null } };
 }
 
+/** "/0007/" is "/7/" to Roblox. An item id that starts with zeros stays. */
+export const noZeros = (path: string): string => path.replace(/\/0+(?=\d+(?:\/|$))/g, "/");
 /** A raw request to an address known to spend Robux: what it pays for, so the ledger can block a repeat. null: not a known purchase. */
 export function spendOf(method: string, url: string, body: unknown): { kind: string; target: string; ids: Record<string, string | number> } | null {
   let u: URL;
   try { u = new URL(url); } catch { return null; }
   if (!/(^|\.)roblox\.com$/i.test(u.hostname)) return null;
-  const at = `${method.toUpperCase()} ${u.pathname.replace(/\/+$/, "").toLowerCase()}`, b = row(body);
+  const at = `${method.toUpperCase()} ${noZeros(u.pathname).replace(/\/+$/, "").toLowerCase()}`, b = row(body);
   let m = /^POST \/marketplace-sales\/v1\/item\/([0-9a-f-]{36})\/purchase-(item|resale)$/.exec(at);
   if (m) return m[2] === "resale" ? { kind: "buy_resale", target: m[1]!, ids: {} } : { kind: "buy", target: `item:${m[1]}`, ids: { item: m[1]! } };
-  if ((m = /^POST \/v1\/purchases\/products\/(\d{1,20})$/.exec(at))) return { kind: "buy", target: `product:${m[1]}`, ids: { product: Number(m[1]) } };
-  if ((m = /^POST \/game-passes\/v1\/game-passes\/(\d{1,20})\/purchase$/.exec(at))) return { kind: "buy", target: `GamePass:${m[1]}`, ids: {} };
-  if ((m = /^PATCH \/v1\/vip-servers\/(\d{1,20})\/subscription$/.exec(at))) return b?.["active"] === false ? null : { kind: "ps_renew", target: m[1]!, ids: {} };
-  if ((m = /^POST \/v1\/games\/vip-servers\/(\d{1,20})$/.exec(at))) return { kind: "ps_create", target: `${m[1]}:${str(b?.["name"]).trim()}`, ids: {} };
+  if ((m = /^POST \/v1\/purchases\/products\/(\d+)$/.exec(at))) return { kind: "buy", target: `product:${m[1]}`, ids: { product: Number(m[1]) } };
+  if ((m = /^POST \/game-passes\/v1\/game-passes\/(\d+)\/purchase$/.exec(at))) return { kind: "buy", target: `GamePass:${m[1]}`, ids: {} };
+  if ((m = /^PATCH \/v1\/vip-servers\/(\d+)\/subscription$/.exec(at))) return b?.["active"] === false ? null : { kind: "ps_renew", target: m[1]!, ids: {} };
+  if ((m = /^POST \/v1\/games\/vip-servers\/(\d+)$/.exec(at))) return { kind: "ps_create", target: `${m[1]}:${str(b?.["name"]).trim()}`, ids: {} };
   return null;
 }

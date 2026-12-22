@@ -36,7 +36,7 @@ const TOOL: Readonly<Record<string, string>> = { buy: "roxtra_buy", buy_resale: 
 function plainUrl(url: URL): URL {
   const u = new URL(url); let path = url.pathname;
   try { path = decodeURIComponent(path); } catch { /* as it is */ }
-  u.pathname = path.replace(/\/{2,}/g, "/").replace(/(.)\/$/, "$1").toLowerCase();
+  u.pathname = host().pay.noZeros(path.replace(/\/{2,}/g, "/")).replace(/(.)\/$/, "$1").toLowerCase();
   return u;
 }
 /** What a raw request pays for, or null. */

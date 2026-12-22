@@ -7,7 +7,8 @@ import type { End, Job, Ledger, Payment, Reserved, Spend } from "./types";
 const KEY = "mcp.jobs", RUN = "rx.buyRun", FLYING = "rx.buySent", TTL = 7 * 86_400_000, MAX = 200, RUN_MS = 90_000;
 /** Longer than one try can take: pay.ts starts no request after 60 s, and one request ends after 30. */
 const FLY_MS = 120_000;
-/** How long Roblox can still say "not owned" about an item that was paid for. Our guess: no official figure found. */
+/** How long Roblox can still say "not owned" about an item that was paid for. Our guess: no official figure found.
+ *  shortcut: a clock that is changed by hand makes this wait shorter or longer; it needs a second clock if that ever matters. */
 const LATE_MS = 10 * 60_000;
 type Jobs = Record<string, Job>;
 type Lease = { id: string; until: number };
@@ -55,13 +56,17 @@ export const saveJob = (j: Partial<Job> & { kind: string; state: string }): Prom
 /** Whose Robux: a payout's target is the group that pays, whoever of its managers asks. */
 const payerOf = (s: Pick<Spend, "kind" | "target" | "payer">): string | undefined => s.payer ?? (s.kind === "payout" ? `group:${s.target}` : undefined);
 const jobPayer = (j: Job): string | undefined => (j.ids?.["payer"] ?? (j.kind === "payout" ? `group:${String(j.ids?.["target"])}` : undefined)) as string | undefined;
+/** Item ids in one spelling, also those that an older version saved. Names keep their capitals. */
+const plain = (v: unknown): string => String(v).replace(/[\da-f-]{36}/gi, (x) => x.toLowerCase());
 /** The same thing: same payer (or the same person asks), same action and target, or the same item reached by another address (a raw request knows
  *  only Roblox's sale ids). */
 function same(j: Job, s: Pick<Spend, "uid" | "kind" | "target" | "ids" | "payer">): boolean {
   const payer = payerOf(s);
   if (j.kind !== s.kind || !(j.creator === `user:${s.uid}` || (payer && jobPayer(j) === payer))) return false;
-  return j.ids?.["target"] === s.target || ["item", "product"].some((k) => j.ids?.[k] != null && j.ids[k] === s.ids?.[k]);
+  return plain(j.ids?.["target"]) === plain(s.target) || ["item", "product"].some((k) => j.ids?.[k] != null && plain(j.ids[k]) === plain(s.ids?.[k]));
 }
+/** Roblox can't tell that a repeat of this try is the same payment: no key, or a raw request with a key of its own. */
+const bare = ({ kind, ids }: Pick<Spend, "kind" | "ids">): boolean => /^buy/.test(kind) && (!!ids?.["raw"] || (kind === "buy" && !ids?.["item"]));
 /** Tries that were sent and not answered yet, as "payment|try". Two of one payment can be on their way when the first one is very slow. */
 const inAir = async (): Promise<[string, number][]> => Object.entries(await session(FLYING)).filter((e): e is [string, number] => typeof e[1] === "number" && Date.now() - e[1] < FLY_MS);
 async function flying(id: string, attempt: string, on: boolean): Promise<void> {
@@ -75,8 +80,9 @@ export const ledger: Ledger = {
     if (open) {
       const busy = (await inAir()).some(([k]) => k.startsWith(`${open.id}|`)); // another tab is waiting for its answer right now
       if (busy || !(o.again === true || o.again === open.id)) return { ok: false, open };
-      // the user says it did not go through. Without a key Roblox would take the money twice, so not while the first one can still arrive
-      if (o.again !== true && s.kind === "buy" && !s.ids?.["item"] && Date.now() - Number(open.ids?.["sent"] ?? open.at) < LATE_MS) return { ok: false, open };
+      // the user says it did not go through. Free only when every try carries the key: else Roblox takes the money twice if an earlier one still arrives
+      const sent = open.ids?.["sent"] ?? open.at, last = bare(s) ? sent : open.ids?.["bare"] ?? (bare(open) ? sent : 0);
+      if (o.again !== true && Date.now() - Number(last) < LATE_MS) return { ok: false, open };
     } else if (typeof o.again === "string") return { ok: false, open: jobs[o.again] ?? { id: o.again, kind: s.kind, at: Date.now(), state: "done" } }; // it was settled meanwhile: look again first
     // the confirm was read before this was paid for: another tab, or MCP, was faster
     const paid = open ? null : newest(jobs, (j) => j.state === "done" && (Number(j.ids?.["ended"]) >= s.since || (s.kind === "buy" && o.again !== true && justPaid(j, s.since))) && same(j, s));
@@ -86,8 +92,8 @@ export const ledger: Ledger = {
       const left = o.guest.perDay - spentBy(jobs, o.guest.name);
       if (o.guest.robux > Math.max(0, left)) { const error = `This costs ${o.guest.robux} Robux, and the owner's limit leaves ${Math.max(0, left)} for today. Nothing was spent.`; throw Object.assign(new Error(error), { ok: false, code: "limit_reached", error }); }
     }
-    const token = open?.token ?? crypto.randomUUID(), payer = payerOf(s);
-    const job = put(jobs, { id: open?.id ?? o.id ?? crypto.randomUUID(), kind: s.kind, creator: open?.creator ?? `user:${s.uid}`, state: "sending", token, ...(s.quote === undefined ? {} : { quote: s.quote }), ...(o.guest ? { guest: { name: o.guest.name, robux: o.guest.robux } } : {}), ids: { ...open?.ids, ...s.ids, ...(payer ? { payer } : {}), target: open?.ids?.["target"] ?? s.target, sent: Date.now(), ...(open ? { again: 1 } : {}) } });
+    const token = open?.token ?? crypto.randomUUID(), payer = payerOf(s), now = Date.now();
+    const job = put(jobs, { id: open?.id ?? o.id ?? crypto.randomUUID(), kind: s.kind, creator: open?.creator ?? `user:${s.uid}`, state: "sending", token, ...(s.quote === undefined ? {} : { quote: s.quote }), ...(o.guest ? { guest: { name: o.guest.name, robux: o.guest.robux } } : {}), ids: { ...open?.ids, ...s.ids, ...(payer ? { payer } : {}), target: open?.ids?.["target"] ?? s.target, sent: now, ...(bare(s) ? { bare: now } : {}), ...(open ? { again: 1 } : {}) } });
     await write(jobs);
     await flying(job.id, o.id ?? "", true);
     return { ok: true, job: { ...job, token }, again: !!open };
