@@ -1,4 +1,5 @@
 // "Market insights" on a Limited: four numbers, the ranges, and the place for the value card and chart of the trades area.
+import { grouped } from "../../core/whole";
 import { h, type Feature, type Start } from "../../core";
 import { enter, mount } from "../../ui";
 import { badge } from "../../ui/flow.shared";
@@ -39,12 +40,12 @@ export const start: Start = async (ctx) => {
       copyButton(`Copy ID ${item.id}`, () => String(item.id), { title: "Copy this item's number", failed: `Copy failed · ID ${item.id}` }).el),
     h("div", { class: "four" },
       fact("Lowest listing", low ? robux(low) : "None", prem === null ? null : `${percent(prem)} vs RAP`),
-      fact("Recent average price (RAP)", rap ? robux(rap) : "Unknown", d.totalQuantity ? `${d.totalQuantity.toLocaleString("en-US")} made` : null),
+      fact("Recent average price (RAP)", rap ? robux(rap) : "Unknown", d.totalQuantity ? `${grouped(d.totalQuantity)} made` : null),
       fact("14-day trend", trend === null ? "Unknown" : percent(trend), "vs. the 14 days before"),
       fact("Sold per day", ranges[0] ? String(ranges[0].volPerDay) : "Unknown", "30-day average")),
     h("div", { class: "data" }, h("div", null, h("slot")),
       h("div", null, h("table", { "aria-label": "Sales and prices in Robux" }, h("thead", null, h("tr", null, ["Range", "Low", "High", "Average", "Sold"].map((t) => h("th", { scope: "col" }, t)))),
-        h("tbody", null, ranges.map((w) => h("tr", null, [`${w.days} days`, w.low, w.high, w.avg, w.volume].map((v) => h("td", { class: "num" }, typeof v === "number" ? v.toLocaleString("en-US") : v)))))),
+        h("tbody", null, ranges.map((w) => h("tr", null, [`${w.days} days`, w.low, w.high, w.avg, w.volume].map((v) => h("td", { class: "num" }, typeof v === "number" ? grouped(v) : v)))))),
         r.old ? h("p", { class: "small muted" }, "Roblox stopped updating the sales of this item on January 31, 2025.") : null)));
   root.box.append(box);
   void enter(box, { from: "up" });
