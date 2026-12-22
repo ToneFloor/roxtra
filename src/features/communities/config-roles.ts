@@ -47,7 +47,7 @@ function compare(c: Tools, all: readonly Role[], perms: ReadonlyMap<number, Perm
   const first = select({ label: "Compare", value: a, choices: [{ value: "all", label: "All roles" }, ...choices], onChange: (v) => { a = v; b = ""; draw(); } }), second = select({ label: "With", value: b, choices: [wait], onChange: (v) => { b = v; draw(); } });
   const diff = checkbox({ label: "Only differences", onChange: (on) => { only = on; draw(); } });
   const picked = () => pair(all, a, b), cols = () => (a === "all" ? read : picked() ?? read.filter((r) => String(r.id) === a));
-  const save = button({ label: "Download CSV", onPress: () => { const now = cols(); download(`roxtra-role-permissions-${c.gid}-${day(Date.now())}.csv`, permsCsv(now, matrix(now.map((r) => perms.get(r.id) ?? null), only))); } });
+  const save = button({ label: "Download permissions CSV", onPress: () => { const now = cols(); download(`roxtra-role-permissions-${c.gid}-${day(Date.now())}.csv`, permsCsv(now, matrix(now.map((r) => perms.get(r.id) ?? null), only))); } });
 
   function draw(): void {
     second.set({ value: b, choices: [wait, ...choices.filter((x) => x.value !== a)] }); second.el.hidden = a === "all";
