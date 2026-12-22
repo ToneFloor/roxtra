@@ -590,7 +590,7 @@ Gaps these scripts showed, now built:
 
 Built: all 18 settings. `theme.scrollbar` (+ 4), `theme.favicon`, `theme.font` = Google Font + `theme.googleFont`, `theme.logo`, `theme.background` (+ 2), `theme.noThumbBackground`, `theme.noProfileFrame`, `retro.page2016`, `ui.siteFixes`, `ui.richLinks`, `hide.plusAds`.
 
-**Where:** most of it is CSS in `appearance.ts`, loaded only while one is on. Own files: `favicon`, `fixes`, `richlinks` (+ `richlink.ts`), `thumbs.feature.ts` and `thumbs.early.ts`.
+**Where:** most of it is CSS in `appearance.ts`, loaded only while one is on. Own files: `favicon`, `fixes`, `richlinks` (+ `richlink.ts`), `thumbs.feature.ts` (+ `thumbs.ts`).
 
 **Read on Roblox's public pages, signed out (2026-12-21)**
 - Its security policy has no rule for style sheets or fonts, so Google Fonts load. Pictures may come from `data:`, rbxcdn.com and roblox.com.
@@ -598,7 +598,8 @@ Built: all 18 settings. `theme.scrollbar` (+ 4), `theme.favicon`, `theme.font` =
 - Its text colours, for the contrast test.
 
 **Better than the reference**
-- Avatar pictures: the script is there before Roblox's first request. It is on every page, also when off, because no permission allows adding it later; off, it reads one key and ends.
+- Avatar pictures: one request is touched, two words leave it, and only while a switch is on. The script goes in inline, which Roblox's security header allows today; a header that forbids it would silently end the feature. It comes right after the settings are read, so a picture asked for before that keeps its background.
+- Layout fixes load only on the pages that have those elements. The bell's line is in `page.feature.ts`.
 - Background: text sits on a plate that adds what the dimming lacks, so any picture keeps 4.5 to 1. The reference had no such floor.
 - Pictures come from `data:` or rbxcdn.com only (the theme packs' own check). A link on www.roblox.com would be a signed-in request to any address there.
 - The Google font has a sheet of its own: rules beside an `@import` wait for Google. It also gets the real bold.

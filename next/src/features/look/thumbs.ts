@@ -1,15 +1,7 @@
-// "No backgrounds" and "no frames" on headshots, the part in Roblox's own world. Roblox's page asks for them in the body of one request,
-// POST thumbnails.roblox.com/v1/batch, as `includeBackground: true` and `includeProfileFrame: true` (read in its public scripts 2026-12-21).
-// This drops those two. Everything else passes as it was. Off, it reads one key and ends.
-// Derived from RoValra (GPL-3.0) @4c2206d, https://github.com/NotValra/RoValra: xhr/intercept.js. Modified for ROXTRA.
-import type { Early } from "../../core/types";
-export const early: Early = { pages: "*", world: "MAIN" };
-
-export function run(): void {
-  const KEY = "rx.thumbs"; // from thumbs.feature.ts, for one page: it writes it again on every page while a switch is on
-  let drop: string[] = [];
-  try { drop = (localStorage.getItem(KEY) ?? "").split(" ").filter(Boolean); localStorage.removeItem(KEY); } catch { /* storage is blocked */ }
-  if (!drop.length) return;
+/** Runs in Roblox's own world, as text: it may use nothing from outside. Roblox's page asks for headshots in the body of one request, POST
+ *  thumbnails.roblox.com/v1/batch, with `includeBackground: true` and `includeProfileFrame: true` (read in its public scripts 2026-12-21).
+ *  This drops the words in `drop`. Everything else passes as it was. */
+export function plainPictures(drop: readonly string[]): void {
   const ours = (url: unknown) => /^(https:)?\/\/thumbnails\.roblox\.com\/v1\/batch(\?|$)/.test(String(url));
   const clean = <T>(body: T): T | string => {
     try {

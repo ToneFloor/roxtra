@@ -9,7 +9,13 @@ import { checks, closeWelcome, no, sitePage, store, style, until } from "./page.
 
 const T = await load("features/look/pack/pack.shared.ts"), b = await openBrowser(), out = process.argv[2];
 b.ctx.setDefaultTimeout(8000);
-const shot = (p, name) => out ? p.screenshot({ path: `${out}/${name}.png` }) : null, count = (p, s) => p.locator(s).count();
+/** With a drawn picture in place of the empty answers of the mocked file server. */
+const shot = async (p, name) => {
+  if (!out) return;
+  await p.route("https://tr.rbxcdn.com/*", (r) => r.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path fill="#4a8" d="M0 0h8v8H0z"/><circle cx="4" cy="4" r="2.4" fill="#fd8"/></svg>' }));
+  await p.evaluate(() => Promise.all([...document.querySelectorAll(".rx-rich img")].map((i) => { i.src += "?drawn"; return i.decode().catch(() => {}); })));
+  await p.screenshot({ path: `${out}/${name}.png` });
+}, count = (p, s) => p.locator(s).count();
 const U = "https://www.roblox.com/users/42/profile", G = "https://www.roblox.com/games/11/tower", C = "https://www.roblox.com/communities/12/b", EVIL = "https://roblox.com.evil.com/users/1/profile", INVITE = "https://www.roblox.com/games/11/x?privateServerLinkCode=77";
 const link = (href, words = href) => `<a class="text-link" target="_blank" href="${href}">${words}</a>`;
 const TOKENS = `.dark-theme{--color-surface-0:#121215;--color-surface-100:#191a1f;--color-content-emphasis:#f7f7f8;--color-content-default:#d5d7dd;--color-content-muted:#bcbec8}.light-theme{--color-surface-0:#fff;--color-surface-100:#f7f7f8;--color-content-emphasis:#202227;--color-content-default:#494d5a;--color-content-muted:#6a6f81}
@@ -33,12 +39,14 @@ const API = {
 const open = (path = "/x", mode, content) => b.page(path, html(mode, content), API), look = { "theme.logo": "", "theme.background": "", "theme.favicon": "", "theme.scrollbar": "default", "theme.font": "default" };
 const under = (p) => p.evaluate(() => getComputedStyle(document.body, "::before").backgroundImage);
 await closeWelcome(b.ctx);
-let PNG = "";
+const PNG = await b.worker.evaluate(async () => {
+  const c = new OffscreenCanvas(640, 400), x = c.getContext("2d"); for (let i = 0; i < 40; i++) { x.fillStyle = i % 2 ? "#fff" : `hsl(${i * 9} 90% 45%)`; x.fillRect(i * 16, 0, 16, 400); }
+  return "data:image/png;base64," + btoa(String.fromCharCode(...new Uint8Array(await (await c.convertToBlob({ type: "image/png" })).arrayBuffer())));
+});
 await checks(() => b.close(), {
   async "nothing chosen: nothing changes, and nothing of it is loaded"() {
     const p = await open(); await until(() => count(p, 'style[data-rx="look/fixes"]'), 0, "fixes only where they belong");
     assert.equal(await under(p), "none"); assert.equal(await p.locator("link[rel=icon]").getAttribute("href"), "https://images.rbxcdn.com/theirs.ico"); assert.equal(await count(p, "#roxtra-global,#roxtra-font"), 0);
-    PNG = await p.evaluate(() => { const c = document.createElement("canvas"), x = c.getContext("2d"); c.width = 640; c.height = 400; for (let i = 0; i < 40; i++) { x.fillStyle = i % 2 ? "#fff" : `hsl(${i * 9} 90% 45%)`; x.fillRect(i * 16, 0, 16, 400); } return c.toDataURL("image/png"); });
     await p.close();
   },
   async "background, logo, tab icon and scrollbar are there at the first paint, and go again without a reload"() {
@@ -83,18 +91,18 @@ await checks(() => b.close(), {
     for (const [plus, all, want] of [[false, false, [true, true, true, true]], [true, false, [false, true, true, true]], [true, true, [false, false, false, true]], [false, true, [true, false, false, true]]]) { await b.set({ "bar.hidePlus": plus, "hide.plusAds": all }); await until(see, want, `${plus} ${all}`); } await b.set({ "bar.hidePlus": false, "hide.plusAds": false });
     await p.close();
   },
-  async "avatar pictures: Roblox's own request loses two words, from the next page on, for as long as it is on"() {
-    const go = (p) => p.evaluate(async () => {
-      const body = JSON.stringify([{ requestId: "a", targetId: 42, type: "AvatarHeadShot", includeBackground: true, includeProfileFrame: true }]), u = "https://thumbnails.roblox.com/v1/batch";
-      await fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body }); await new Promise((r) => { const x = new XMLHttpRequest(); x.open("POST", u); x.onloadend = r; x.send(body); });
-    });
-    const seen = async (p) => { bodies.length = 0; await go(p); return bodies.map((x) => Object.keys(JSON.parse(x)[0]).filter((k) => k.startsWith("include")).join("+")); }, flag = (p) => p.evaluate(() => localStorage.getItem("rx.thumbs"));
-    const p = await open(); assert.deepEqual(await seen(p), Array(2).fill("includeBackground+includeProfileFrame")); await b.set({ "theme.noThumbBackground": true }); await until(() => flag(p), "includeBackground", "told");
-    for (let i = 0; i < 2; i++) { const q = await open(); assert.deepEqual(await seen(q), Array(2).fill("includeProfileFrame")); await until(() => flag(q), "includeBackground", "told again"); await q.close(); }
-    await b.set({ "theme.noProfileFrame": true }); await until(() => flag(p), "includeBackground includeProfileFrame", "both"); await b.set({ "theme.noThumbBackground": false, "theme.noProfileFrame": false }); await until(() => flag(p), null, "off"); await p.close();
+  async "avatar pictures: Roblox's own request loses two words, also the first one of a page, and only while it is on"() {
+    const body = JSON.stringify([{ requestId: "a", targetId: 42, type: "AvatarHeadShot", includeBackground: true, includeProfileFrame: true }]), both = "includeBackground+includeProfileFrame";
+    const ask = `(() => { const body = ${JSON.stringify(body)}, u = "https://thumbnails.roblox.com/v1/batch"; const f = fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body }); return f.then(() => new Promise((r) => { const x = new XMLHttpRequest(); x.open("POST", u); x.onloadend = () => r(1); x.send(body); })); })()`;
+    const kept = () => bodies.splice(0).map((x) => Object.keys(JSON.parse(x)[0]).filter((k) => k.startsWith("include")).join("+")), fresh = async () => { bodies.length = 0; const p = await open("/x", "dark", `<script>${ask}</script>`); await until(() => bodies.length, 2, "both asked"); return [p, kept()]; };
+    const [p, plain] = await fresh(); assert.deepEqual(plain, [both, both]);
+    await b.set({ "theme.noThumbBackground": true }); await until(async () => { await p.evaluate(ask); return kept(); }, ["includeProfileFrame", "includeProfileFrame"], "on this page too");
+    const [q, first] = await fresh(); assert.deepEqual(first, ["includeProfileFrame", "includeProfileFrame"], "from the first request"); assert.equal(await count(q, "html>script"), 0, "no trace");
+    await b.set({ "theme.noProfileFrame": true }); await until(async () => { await q.evaluate(ask); return kept(); }, ["", ""], "both"); await b.set({ "theme.noThumbBackground": false, "theme.noProfileFrame": false });
+    const [n, off] = await fresh(); assert.deepEqual(off, [both, both]); for (const x of [p, q, n]) await x.close();
   },
   async "pasted links: named once, only where the text is the address; the link stays Roblox's"() {
-    asked.length = 0; const p = await open("/users/7/profile"), pills = p.locator(".rx-rich"); await until(() => pills.allInnerTexts(), ["Mika", "Tower Climb", "Builders"], "three names"); await until(() => count(p, ".rx-rich img"), 3, "pictures");
+    asked.length = 0; const p = await open("/users/7/profile"), pills = p.locator(".rx-rich"); await until(() => pills.allInnerTexts(), ["Mika", "Tower Climb", "Builders"], "three names"); await until(() => count(p, ".rx-rich img"), 3, "pictures"); await until(() => pills.first().evaluate((e) => e.offsetHeight), 20, "no higher than a line of text");
     assert.equal(asked.filter((u) => /multiget|v2\/groups|v1\/users$|v1\/games\?/.test(u)).length, 4, asked.join("\n")); assert.equal(await p.locator(`a[href="${G}"]`).evaluate((a) => a.firstChild.data), G);
     assert.deepEqual(await p.locator("#about a:not(:has(.rx-rich))").allInnerTexts(), ["my profile", EVIL, INVITE]); await p.waitForTimeout(300); await shot(p, "links-dark");
     await pills.nth(2).hover(); await until(() => b.leaks.some((u) => u.includes("groups.roblox.com/v1/groups/12")), true, "the hover card still opens on it"); await p.mouse.move(0, 0);
