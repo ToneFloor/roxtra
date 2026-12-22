@@ -1,7 +1,7 @@
 // The life of a feature on a page. Each test names what breaks for the user if it fails.
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { fakeChrome, fakePage, later, load } from "../kit.mjs";
+import { fakeChrome, fakePage, load } from "../kit.mjs";
 
 const CODE = `export { createRuntime, motion } from "./core/runtime"; export { settingsReady, setting } from "./core/settings/store";
 export { readPage } from "./core/pages"; export * as dom from "./core/dom";`;
@@ -121,12 +121,12 @@ test("an element taken away with the exit animation shows again when it is place
 });
 
 test("switching off lets the UI animate out, pressing it meanwhile is impossible, and a page change does not wait", async () => {
-  const left = [];
+  const left = [], gone = Promise.withResolvers();
   await boot({ a: ["games.badges", ["game"], "now", (ctx) => { ctx.place(page.el("div", { id: "ours" }), { at: "body", where: "last" }); }] });
-  core.motion.leave = async (el) => { left.push(el.inert); await later(30); };
+  core.motion.leave = async (el) => { left.push(el.inert); await gone.promise; };
   await save({ "games.badges": false }); await page.calm(10);
   assert.ok(document.querySelector("#ours")?.inert, "still leaving");
-  await page.calm(40); assert.equal(document.querySelector("#ours"), null);
+  gone.resolve(); await page.calm(); assert.equal(document.querySelector("#ours"), null);
   await save({ "games.badges": true }); await page.calm();
   page.go("/home"); assert.equal(document.querySelector("#ours"), null);
   assert.deepEqual(left, [true]);
