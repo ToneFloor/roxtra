@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
 import { copyCore } from "../kit.mjs";
+import { isOnByDefault, wakers } from "../../build/budget.mjs";
 import { packMatches } from "../../build/packs.mjs";
 import { pageTables } from "../../build/tables.mjs";
 
@@ -101,6 +102,11 @@ export const feature: Feature = { on: ${on}, pages: ${pages}, when: ${when} }; e
   const pack = (name) => { let got; new Function("__rx", b.read(`chrome/f/pack-${name}.js`))({ pack: (n, files, near = []) => { got = [n, Object.keys(files), near]; } }); return got; };
   assert.deepEqual(pack("all"), ["all", ["page-all", "yy/public", "zz/all"], []]);
   assert.deepEqual(pack("game"), ["game", ["page-game", "zz/own", "zz/game"], ["zz/near"]]);
+  const list = (name) => new Function(b.read(`chrome/f/${name}.js`).replace("export default", "return"))()();
+  const names = (f) => list(f).ROWS.map((r) => r[0]).filter((n) => n.startsWith("zz/")); // foundation's own feature is in every build
+  assert.deepEqual([names("page-game"), names("later-game")], [["zz/game", "zz/hover", "zz/near"], ["zz/off"]]);
+  assert.match(list("page-game").LATER, /(^| )games:badges( |$)/);
+  assert.deepEqual([b.has("chrome/f/later-all.js"), list("page-all").LATER], [false, undefined]);
   assert.deepEqual(pack("game-near"), ["game-near", ["zz/late", "zz/near"], []], "fetched by the first feature whose place is near");
   for (const f of ["yy-public", "zz-all", "zz-own", "zz-game", "zz-hover", "zz-off", "page-game"]) assert.ok(b.has(`chrome/f/${f}.js`), `${f} is there on its own too`);
   for (const t of ["chrome", "firefox"]) {
@@ -108,6 +114,23 @@ export const feature: Feature = { on: ${on}, pages: ${pages}, when: ${when} }; e
     assert.deepEqual(scripts[0].js, ["content/core.js", "f/pack-all.js"]);
     assert.ok(at("f/pack-game.js") > 0 && scripts[at("f/pack-game.js")].run_at === "document_start" && scripts[at("f/pack-game.js")].matches.includes("https://www.roblox.com/games/*"));
   }
+});
+
+// Breaks if a feature can be on while its page never fetched the list it is in: tried with every mix of values.
+test("the settings that fetch the second list: no `on` can come true without one of them", () => {
+  const defaults = { t: true, u: true, f: false, g: false, c: "off", n: 100 }, other = { t: false, u: false, f: true, g: true, c: "x", n: 5 }, ids = Object.keys(defaults);
+  const leaf = [...ids, { id: "t", not: true }, { id: "f", not: false }, { id: "c", not: "off" }, { id: "n", not: 100 }];
+  const pairs = leaf.flatMap((a) => leaf.flatMap((b) => [{ all: [a, b] }, { any: [a, b] }])), every = [...leaf, ...pairs, ...pairs.flatMap((p) => ["f", "t"].flatMap((x) => [{ all: [x, p] }, { any: [x, p] }]))];
+  let tried = 0;
+  for (const on of every) if (!isOnByDefault(on, defaults)) {
+    const wake = wakers(on, defaults);
+    for (let mix = 0; mix < 2 ** ids.length; mix++) {
+      const now = Object.fromEntries(ids.map((id, i) => [id, (mix >> i) & 1 ? other[id] : defaults[id]]));
+      if (isOnByDefault(on, now)) { tried++; assert.ok(wake.some((id) => now[id] !== defaults[id]), JSON.stringify({ on, now, wake })); }
+    }
+  }
+  assert.ok(tried > 1000);
+  assert.deepEqual([wakers({ all: ["t", "f"] }, defaults), wakers({ any: ["f", "g"] }, defaults), wakers({ id: "c", not: "off" }, defaults)], [["f"], ["f", "g"], ["c"]]);
 });
 
 test("a page's pack comes to its own addresses, in every language, and the list of items is not an item", async () => {

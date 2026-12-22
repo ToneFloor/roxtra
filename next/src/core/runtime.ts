@@ -21,7 +21,7 @@ type Run = {
   slot: { box: HTMLElement; out: () => void } | null;
   busy: Promise<void>; // the last stop, while things animate away
 };
-type Host = { rowsFor(page: PageName): Promise<readonly Row[]>; load(file: string, needs: readonly string[]): Promise<Record<string, unknown>>; page(): Page };
+type Host = { rowsFor(page: PageName, later?: boolean): Promise<readonly Row[]>; load(file: string, needs: readonly string[]): Promise<Record<string, unknown>>; page(): Page };
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const doc = <K extends keyof DocumentEventMap>(type: K, run: (e: DocumentEventMap[K]) => void) => {
@@ -31,7 +31,7 @@ const doc = <K extends keyof DocumentEventMap>(type: K, run: (e: DocumentEventMa
 
 export function createRuntime(host: Host) {
   const rows = new Map<string, Row>(), runs = new Map<string, Run>();
-  const know = (list: readonly Row[]) => { for (const r of list) if (!rows.has(r[0])) { rows.set(r[0], r); runs.set(r[0], { key: null, turn: 0, ctx: null, go: null, undo: [], slot: null, busy: Promise.resolve() }); } };
+  const know = (list: readonly Row[]): boolean => { const had = rows.size; for (const r of list) if (!rows.has(r[0])) { rows.set(r[0], r); runs.set(r[0], { key: null, turn: 0, ctx: null, go: null, undo: [], slot: null, busy: Promise.resolve() }); } return rows.size > had; };
   const urls = new Map<string, Set<(u: URL) => void>>();
   let page = host.page(), href = location.href;
 
@@ -128,6 +128,8 @@ export function createRuntime(host: Host) {
   }
 
   let stale: (() => void) | null = null;
+  /** Features whose setting has left its default since the last look: they are in a list of their own, so nobody else loads it. */
+  const more = async (): Promise<void> => { if (know(await host.rowsFor(page.name, true)) && !stale) sync(true); };
   function moved(): void {
     if (location.href === href) return;
     href = location.href;
@@ -137,24 +139,28 @@ export function createRuntime(host: Host) {
       for (const row of rows.values()) { const r = runs.get(row[0])!; if (row[2] !== "*" && r.key !== null) end(r, false); }
       // Roblox changes the address before it draws: wait for the new content, or features would find the old page's elements
       stale?.();
-      const list = host.rowsFor(next.name), me = stale = settled(600, () => void list.then((l) => { if (stale === me) { stale = null; know(l); sync(false); } }));
+      const list = host.rowsFor(next.name, true), me = stale = settled(600, () => void list.then((l) => { if (stale === me) { stale = null; know(l); sync(false); } }));
     }
     const u = new URL(href);
     for (const set of [...urls.values()]) for (const run of [...set]) run(u);
   }
 
   return {
-    start(list: readonly Row[]): void {
+    /** Resolves when everything that is on is known, also from the second list. */
+    async start(list: readonly Row[]): Promise<void> {
       know(list);
       const p = host.page(); // the address may have changed while the settings were read
       if (p.name === page.name && p.id === page.id) { href = location.href; sync(false); } else moved();
-      watchSettings(() => { if (!stale) sync(true); });
+      const late = more();
+      watchSettings(() => { if (!stale) sync(true); void more(); });
       const nav = (window as { navigation?: EventTarget }).navigation;
-      if (nav) return nav.addEventListener("currententrychange", moved);
-      // Firefox before 147: no event for pushState. Every route change redraws something, so the page's observer notices it.
-      addEventListener("popstate", moved); addEventListener("hashchange", moved);
-      const look = () => { moved(); settled(2 ** 31 - 1, look); };
-      settled(0, look);
+      if (nav) nav.addEventListener("currententrychange", moved);
+      else { // Firefox before 147: no event for pushState. Every route change redraws something, so the page's observer notices it.
+        addEventListener("popstate", moved); addEventListener("hashchange", moved);
+        const look = () => { moved(); settled(2 ** 31 - 1, look); };
+        settled(0, look);
+      }
+      await late;
     },
     /** A message from the worker. Nobody listens to it yet: first start the feature that waits for it. */
     async deliver(type: string, data: unknown, sender: chrome.runtime.MessageSender): Promise<{ ok: true; value: unknown } | { ok: false; error: string }> {

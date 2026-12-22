@@ -4,7 +4,7 @@ import * as core from "./index";
 import { createLoader } from "./loader";
 import { readPage, type PageName } from "./pages";
 import { createRuntime } from "./runtime";
-import { settingsReady } from "./settings/store";
+import { isChanged, settingsReady } from "./settings/store";
 import type { Row } from "./types";
 
 const loader = createLoader(core, (file) => import(chrome.runtime.getURL(`f/${file.replace("/", "-")}.js`)));
@@ -12,18 +12,19 @@ const loader = createLoader(core, (file) => import(chrome.runtime.getURL(`f/${fi
 Object.defineProperty(globalThis, "__rx", { value: loader.use });
 
 const page = () => readPage(location);
-/** The features of one page, or of "all", and their pack. A list that will not load costs those features, never the other ones. */
-const rowsFor = async (name: PageName | "all"): Promise<readonly Row[]> => {
-  if (!LISTED.includes(name)) return [];
-  await loader.unpack(name);
-  return loader.load(`page-${name}`, []).then((m) => m["ROWS"] as readonly Row[], (e) => { core.report("page", e); return []; });
-};
+type List = { ROWS: readonly Row[]; /** Settings: with one of them changed, the page needs its second list, later-<name>. */ LATER?: string };
+/** A list that will not load costs its features, never the other ones. The next change of a setting asks for it again. */
+const list = (file: string): Promise<List> => loader.load(file, []).then((m) => m as List, (e) => { core.report("page", e); return { ROWS: [] }; });
+/** The features of one page and of every page, with their packs. `later`: also those that are off until the user changes a setting, when that happened. */
+const rowsFor = async (page: PageName, later = false): Promise<readonly Row[]> =>
+  (await Promise.all((page === "create" ? [page] : ["all" as const, page]).filter((name) => LISTED.includes(name)).map(async (name) => {
+    await loader.unpack(name);
+    const { ROWS, LATER } = await list(`page-${name}`);
+    return later && LATER && isChanged(LATER) ? [...ROWS, ...(await list(`later-${name}`)).ROWS] : ROWS;
+  }))).flat();
 const runtime = createRuntime({ rowsFor, load: loader.load, page });
 // The packs of this page run right after this script, long before the settings are read.
-const started = settingsReady().then(async () => {
-  const { name } = page();
-  runtime.start((await Promise.all([...(name === "create" ? [] : [rowsFor("all")]), rowsFor(name)])).flat());
-});
+const started = settingsReady().then(async () => runtime.start(await rowsFor(page().name)));
 chrome.runtime.onMessage.addListener((msg, sender, respond) => {
   void started.then(() => runtime.deliver(String(msg?.type), msg?.data, sender)).then(respond, () => respond(null));
   return true;

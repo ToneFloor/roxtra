@@ -7,7 +7,7 @@ const walk = (dir) => !fs.existsSync(dir) ? [] : fs.readdirSync(dir, { withFileT
 const FEATURES = path.join(SRC, "features");
 
 /** ["a.x","a.y","b.z"] to "a:x,y b:z": a third smaller, on every page. */
-function packIds(ids) {
+export function packIds(ids) {
   const groups = new Map();
   for (const id of ids) {
     const m = /^([^.\s,:]+)\.([^\s,:]+)$/.exec(id);

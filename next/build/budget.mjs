@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { evaluate, NEXT } from "./plugins.mjs";
 
-const { isOnByDefault } = await evaluate(`
+export const { isOnByDefault } = await evaluate(`
   export function isOnByDefault(on, d) {
     if (on === "always") return true;
     if (typeof on === "string") { const v = d[on]; return typeof v === "string" ? v !== "" && v !== "off" && v !== "default" : !!v; }
@@ -12,6 +12,14 @@ const { isOnByDefault } = await evaluate(`
     if (on.any) return on.any.some((x) => isOnByDefault(x, d));
     return d[on.id] !== on.not;
   }`);
+
+/** The settings of which one must leave its default before `on` can be true. Only for an `on` that is false with default settings. */
+export function wakers(on, defaults) {
+  if (typeof on === "string") return [on];
+  if (on.all) return wakers(on.all.find((x) => !isOnByDefault(x, defaults)), defaults); // all of them must come true, so this one too
+  if (on.any) return on.any.flatMap((x) => wakers(x, defaults));
+  return [on.id];
+}
 
 /** The features that start by themselves on `page` with default settings, those of every page too. `page` "all": only those. `when` "near": the ones that wait for the screen. */
 export function selfStarters(features, settings, page, when = "alone") {
