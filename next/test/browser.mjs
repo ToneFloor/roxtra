@@ -20,6 +20,8 @@ export async function openBrowser({ settings = {}, ext = EXT, viewport = { width
   const worker = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker", { timeout: 60_000 });
   const leaks = [], errors = [];
   const set = (patch) => worker.evaluate(async (p) => { const k = "roxtra.settings", g = await chrome.storage.local.get(k); await chrome.storage.local.set({ [k]: { ...g[k], ...p } }); }, patch);
+  // A new install takes back two old defaults, once: a setting written before that would be lost.
+  await worker.evaluate(async () => { for (let i = 0; i < 100 && !(await chrome.storage.local.get("roxtra.settingsMigrated"))["roxtra.settingsMigrated"]; i++) await new Promise((r) => setTimeout(r, 50)); });
   if (Object.keys(settings).length) await set(settings);
   return {
     ctx, worker, leaks, errors, set, close: () => ctx.close(),
