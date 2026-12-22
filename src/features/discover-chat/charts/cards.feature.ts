@@ -24,7 +24,10 @@ export const start: Start = async (ctx) => {
   await hiding(false);
   if (ctx.signal.aborted) return;
   let part: Promise<ReturnType<typeof import("./rate").rates> | null> | null = null;
-  const rates = () => part ??= import("./rate").then((m) => ctx.signal.aborted ? null : m.rates(ctx)).catch(() => (part = null)); // not loaded: the next card tries again
+  const rates = () => {
+    let r: ReturnType<typeof import("./rate").rates> | null = null;
+    return part ??= ctx.again(async () => { const m = await import("./rate"); if (!ctx.signal.aborted) r = m.rates(ctx); }).then(() => r);
+  };
   const here = new Map<Element, () => void>(); // every card, and how to start asking about it
   ctx.each(UNIT, (card) => {
     let asked = false;

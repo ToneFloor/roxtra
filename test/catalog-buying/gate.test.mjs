@@ -256,6 +256,7 @@ test("private servers: the status is the answer, and a proven renewal frees the 
   await new Promise((r) => setTimeout(r, 2)); assert.equal((await gate.pay(read())).kind, "bought");
   assert.deepEqual(M.spendOf("patch", R.sent[0].url, { active: true }), { kind: "ps_renew", target: "321", ids: {} });
   assert.equal(M.spendOf("PATCH", R.sent[0].url, { active: false }), null, "turning it off costs nothing");
+  assert.equal(M.spendOf("POST", "https://games.roblox.com/v1/games/vip-servers/7", { Name: "Mine" }).target, "7:Mine", "a capital key is the same payment as the tool's");
 });
 test("spendOf: only Roblox's purchase addresses", () => {
   assert.equal(M.spendOf("GET", "https://economy.roblox.com/v1/purchases/products/5", null), null);

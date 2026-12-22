@@ -18,7 +18,6 @@ export const start: Start = async (ctx) => {
     ctx.style(`.rx-plus-card{font:600 12px/16px var(--rx-font);color:var(--rx-pos);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}`);
     ctx.each<HTMLElement>(PRICE, (el) => {
       const card = el.closest(CARD), line = h("div", { class: "rx-plus-card" });
-      let gone = false;
       const draw = () => {
         const p = tier && parseRobuxAmount(el.textContent), q = tier && p && !p.approx ? plusQuote({ price: p.value, resale: !!card?.querySelector('.restriction-icon[class*="limited"]') || looksResale(card?.textContent ?? ""), tier }) : null;
         if (!q || !tier) return line.remove();
@@ -27,12 +26,11 @@ export const start: Start = async (ctx) => {
         if (!line.isConnected) { (el.closest(".item-card-price") ?? el).after(line); void enter(line, { from: "fade" }); }
       };
       const seen = new MutationObserver(draw); // Roblox puts another item into the same card
-      ctx.near(el, () => { // the catalog holds many more cards than the screen shows
-        if (gone) return;
+      const off = ctx.near(el, () => { // the catalog holds many more cards than the screen shows
         seen.observe(el, { childList: true, characterData: true, subtree: true });
         lines.add(draw); draw();
       });
-      return () => { gone = true; lines.delete(draw); seen.disconnect(); line.remove(); };
+      return () => { off(); lines.delete(draw); seen.disconnect(); line.remove(); };
     });
   };
   go();

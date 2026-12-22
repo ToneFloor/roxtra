@@ -89,14 +89,14 @@ export function openCompletion(ctx: Ctx, uid: number): void {
       el.addEventListener("click", (e) => { if (real(e) && seen(el)) openGame(uid, g, mode, el); });
       return el;
     };
-    const games = list<Game>({ label: "Games", items: [], key: (g) => String(g.placeId), row, rowHeight: 56, scroller: d.body, signal: life.signal }), none = h("p", { class: "muted", hidden: true }, "No game matches."), rest = button({ label: "Show more", size: "s", onPress: () => { many += 50; draw(); } });
+    const games = list<Game>({ label: "Games", items: [], key: (g) => String(g.placeId), row, rowHeight: 56, scroller: d.body, signal: life.signal }), none = h("p", { class: "muted", hidden: true }, "No game matches."), rest = button({ label: "Load more", size: "s", onPress: () => { many += 50; draw(); } });
     function draw(redraw = false): void {
       const q = query.trim().toLowerCase(), all = sortGames(data.games, by, mode).filter((g) => !q || g.name.toLowerCase().includes(q)), o = overall(data.games, mode);
       [o.games, o.badges, o.complete].forEach((v, i) => n[i]!.set({ value: v })); part.textContent = pct(o.percent);
       games.items(all.slice(0, many));
       if (redraw) games.refresh();
       if (none.hidden === !all.length) void collapse(none, !all.length);
-      rest.el.hidden = all.length <= many; rest.set({ label: `Show more (${whole(Math.max(0, all.length - many))})` });
+      rest.el.hidden = all.length <= many;
     }
     const sum = (el: HTMLElement, label: string) => h("div", null, h("b", { class: "num", style: "text-align:start" }, el), h("span", { class: "muted" }, label));
     const out = h("div", null, h("div", { class: "sums" }, sum(n[0]!.el, "games"), sum(n[1]!.el, "badges"), sum(n[2]!.el, "completed"), h("div", null, part, h("span", { class: "muted" }, "overall")), h("div", { class: "again" }, button({ label: "Read again", size: "s", kind: "quiet", onPress: () => void start() }).el)), h("p", { class: "small muted note", role: "status" }, line),

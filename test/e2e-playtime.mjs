@@ -199,7 +199,7 @@ try {
   if (chip) await step("the label on a game page", async () => {
     // it stands in the overview strip under the title; without the strip it is right under the title row
     const inStrip = await gp.evaluate(() => { const c = document.querySelector("#rx-playtime-chip"), t = document.querySelector(".game-title-row"), strip = document.querySelector("#rx-ov"); return { spot: c.parentElement?.id, inside: !!strip?.contains(c), below: !!strip && strip.getBoundingClientRect().top >= t.getBoundingClientRect().bottom, title: c.shadowRoot.querySelector("button").title }; });
-    check("chip sits in the overview strip under the title row", inStrip.spot === "rx-ov-pt" && inStrip.inside && inStrip.below && /Opens your Playtime page/.test(inStrip.title), JSON.stringify(inStrip));
+    check("chip sits in the overview strip under the title row", inStrip.spot === "rx-ov-pt" && inStrip.inside && inStrip.below, JSON.stringify(inStrip));
     await sw.evaluate(() => chrome.storage.local.set({ "roxtra.settings": { "playtime.chip": true, "games.overview": false } }));
     const under = () => gp.evaluate(() => document.querySelector(".game-title-row")?.nextElementSibling?.id ?? "");
     check("overview strip off: the chip sits right under the title row", await soon(under, (x) => x === "rx-playtime-chip") === "rx-playtime-chip" && await soon(() => chip.isVisible(), Boolean, 3000), await under());

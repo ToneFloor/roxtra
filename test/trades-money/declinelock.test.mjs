@@ -8,7 +8,7 @@ test("another tab is changing this account: no trade is read or declined, and th
   const asked = fakeRoblox(() => ({ status: 500 }));
   const { declineFlagged, who, windows, settingsReady } = await load(null, { code: `export { declineFlagged } from "./features/trades-money/trades/decline"; export { who } from "./features/trades-money/trades/store.shared"; export { windows } from "./ui/window.shared"; export { settingsReady } from "./core/settings/store";`, stub: {
     "ui": `export const button = () => ({ el: document.createElement("button"), set() {} });`,
-    "ui/flow.shared": `export const progress = () => ({ el: document.createElement("i"), set() {} }), rollingNumber = progress;`,
+    "ui/flow.shared": `export const progress = () => ({ el: document.createElement("i"), set() {} }), rollingNumber = progress, reorder = () => {};`,
     "ui/window.shared": `export const windows = []; export const openDialog = (o) => { windows.push(o); return { close() {} }; }; export const confirm = async () => true;`,
   } });
   await settingsReady(); await who({ signal: new AbortController().signal });

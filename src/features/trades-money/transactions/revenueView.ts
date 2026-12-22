@@ -4,7 +4,7 @@
 import { h, type Ctx } from "../../../core";
 import { date } from "../../../core/format";
 import { sleep } from "../../../core/net";
-import { button, enter, mask, mount } from "../../../ui";
+import { button, enter, mask, mount, tip } from "../../../ui";
 import { emptyState, failed, rollingNumber, segments, skeleton, swap, tabs } from "../../../ui/flow.shared";
 import { select } from "../../../ui/float.shared";
 import { chart } from "../chart.shared";
@@ -65,7 +65,7 @@ export function drawRevenue(ctx: Ctx, host: HTMLElement, src: RevenueSource, sig
     says.textContent = wait || [pages ? `${n0(rows.length)} records loaded${last ? `, back to ${date(last.at)}` : ""}.` : "", busy ? "Reading more…" : error && pages ? error : end ? "That is everything Roblox has." : stopped ? "Stopped." : capped ? `Paused after ${n0(PAGE_CAP * 100)}, so older days may be missing.` : "", other ? `${n0(other)} in another currency are not counted.` : ""].filter(Boolean).join(" ");
     stop.el.hidden = !busy; older.el.hidden = busy || (end && !error) || (!pages && !!error); older.set({ label: error ? "Try again" : "Load more" });
     const top = topItems(inRange(), 10), most = top[0] ? Math.abs(top[0].total) : 0;
-    best.replaceChildren(...top.length ? top.map((i) => h("div", { class: "line" }, h("div", { class: "nm" }, h("b", { title: i.name }, i.name), h("span", { class: "small muted" }, `  ${i.type || "Item"}, ${n0(i.count)} sold`)), h("b", { class: "num" }, robux(i.total)), h("div", { class: "mt" }, h("i", { style: `width:${most ? (Math.abs(i.total) / most) * 100 : 0}%` })))) : [h("p", { class: "muted" }, busy || !pages ? "Loading…" : "No sales in this range.")]);
+    best.replaceChildren(...top.length ? top.map((i) => h("div", { class: "line" }, h("div", { class: "nm" }, tip(h("b", null, i.name), "robux", i.name), h("span", { class: "small muted" }, `  ${i.type || "Item"}, ${n0(i.count)} sold`)), h("b", { class: "num" }, robux(i.total)), h("div", { class: "mt" }, h("i", { style: `width:${most ? (Math.abs(i.total) / most) * 100 : 0}%` })))) : [h("p", { class: "muted" }, busy || !pages ? "Loading…" : "No sales in this range.")]);
   }
 
   /** One page. A 429 is waited out with a countdown. */
@@ -143,7 +143,7 @@ export function drawRevenue(ctx: Ctx, host: HTMLElement, src: RevenueSource, sig
     mask(h("div", null, kindName, h("div", { class: "big num" }, dash, total.el), change), "robux"), facts);
   const bars = segments<Grain>({ label: "Bars", value: grain, choices: [{ value: "day", label: "Per day" }, { value: "week", label: "Per week" }], onChange: (v) => { grain = v; paint(); } });
   root.box.querySelector(".bar")!.append(bars.el);
-  root.box.append(plotBox, h("div", { class: "says" }, says, stop.el, older.el, button({ label: "Chart CSV", kind: "quiet", size: "s", onPress: () => download(`roxtra-revenue-${slug(src.label)}-${grain}-${dayKey(Date.now())}.csv`, bucketsCsv(points(), grain)) }).el), mask(bottom.el, "robux"));
+  root.box.append(mask(plotBox, "robux"), h("div", { class: "says" }, says, stop.el, older.el, button({ label: "Chart CSV", kind: "quiet", size: "s", onPress: () => download(`roxtra-revenue-${slug(src.label)}-${grain}-${dayKey(Date.now())}.csv`, bucketsCsv(points(), grain)) }).el), mask(bottom.el, "robux"));
   void enter(root.box, { from: "up" });
 
   void src.available(signal).then((v) => { funds = v; paint(); }).catch(() => undefined); // hidden or unknown: no line about it

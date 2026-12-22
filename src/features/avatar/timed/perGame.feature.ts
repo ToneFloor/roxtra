@@ -43,6 +43,8 @@ export const start: Start = async (ctx) => {
     const skip = button({ label: "Play without changing", onPress: play });
     let go = () => {};
     const wearNow = button({ label: "Wear it and play", kind: "primary", disabled: true, onPress: () => go() });
+    /** Closed while the outfit was on its way: nothing starts any more, but it says what happened to the avatar. */
+    const after = (text: string) => { if (!ctx.signal.aborted) void import("../../../ui/toast.shared").then((m) => m.toast({ text })); };
     const d = openDialog({ title: "Outfit for this game", size: "s", closed: true, body: h("div", null, body, status), actions: [skip.el, wearNow.el], onClose: () => { over.abort(); open = null; } });
     open = d;
     try {
@@ -59,11 +61,12 @@ export const start: Start = async (ctx) => {
       draw(`Wear "${o.name}" for this game? This changes your Roblox avatar:`);
       go = () => {
         wearNow.set({ busy: true }); skip.set({ disabled: true });
-        void change(ctx, uid!, () => o.look, { shown }).then((r) => {
+        void change(ctx, uid!, () => o.look, { shown, still: async () => !over.signal.aborted }).then((r) => {
+          if (over.signal.aborted) return after(r.state === "done" ? `You're wearing "${o.name}" now. The game was not started.` : r.state === "partly" ? `Only part of the outfit is on. ${r.why}` : r.state === "changed" ? "Your avatar was not changed." : r.why);
           if (r.state === "done") { status.textContent = "Done. Starting the game."; play(); return; }
           if (r.state === "changed") { shown = r.preview; draw("Your avatar changed somewhere else in the meantime. Look again:"); }
           else { status.textContent = r.state === "partly" ? `Only part of the outfit is on. ${r.why}` : r.why; if (r.state !== "refused") wearNow.set({ disabled: true }); skip.set({ label: "Play anyway" }); }
-        }, () => { status.textContent = "Nothing was changed. Try again."; }).finally(() => { wearNow.set({ busy: false }); skip.set({ disabled: false }); });
+        }, () => { if (over.signal.aborted) return after("Nothing was changed."); status.textContent = "Nothing was changed. Try again."; }).finally(() => { wearNow.set({ busy: false }); skip.set({ disabled: false }); });
       };
       wearNow.set({ disabled: false });
     } catch {

@@ -1,8 +1,9 @@
 // Shared by everything that draws on a profile page: Roblox's markup, and the few kit parts we need.
 import type { Ctx } from "../../core";
 import { ApiError, read, type Life } from "../../core/net";
-import { enter, exit, icon, isStill as still, pageCss, real } from "../../ui";
-export { enter, exit, icon, pageCss, real, still };
+import { enter, exit, icon, isStill as still, oops, pageCss, real } from "../../ui";
+import { rolesUrl } from "./urls";
+export { enter, exit, icon, oops, pageCss, real, still };
 
 // ── Roblox's markup. A change on their side is an edit here ──
 export const CONTENT = ".profile-content", WORN = ".profile-content>.profile-currently-wearing", FRIENDS = ".profile-content>.react-friends-carousel-container";
@@ -15,7 +16,7 @@ export const CHEVRON = "M9.5 6.5l5.5 5.5-5.5 5.5";
 /** One person's public details: join date and About text. */
 export const account = (life: Life, uid: number): Promise<unknown> => read(life, `https://users.roblox.com/v1/users/${uid}`, { maxAge: 300_000, retry: false, parse: (r) => r });
 export const memberships = (ctx: Ctx, uid: number): Promise<unknown> =>
-  read(ctx, `https://groups.roblox.com/v1/users/${uid}/groups/roles?includeLocked=true`, { maxAge: 300_000, parse: (r) => r });
+  read(ctx, rolesUrl(uid), { maxAge: 300_000, parse: (r) => r });
 export const denied = (e: unknown): boolean => e instanceof ApiError && e.status === 403;
 
 /** Roblox's compact date, in the viewer's language. */

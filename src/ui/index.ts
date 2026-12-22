@@ -8,7 +8,7 @@ export { EASE, moving, MS, pose, run, running, setReduced, still as isStill, typ
 export { AWAY, enter, exit, glide, onScreen } from "./motion/enter";
 export { icon } from "./icon";
 export { bar } from "./bar";
-export { button, iconButton, later } from "./button";
+export { button, iconButton, later, oops } from "./button";
 
 import { motion } from "../core";
 import { exit } from "./motion/enter";

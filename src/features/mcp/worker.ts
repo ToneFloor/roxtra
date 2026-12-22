@@ -1,7 +1,7 @@
 // Remote control's place in the background worker. Everything real loads on demand (gate.ts).
 import { answer, type WorkerModule } from "../../core/worker";
 import { mcpBusy, mcpInstalled, mcpMessage, mcpPermission, mcpStart } from "./gate";
-import { MCP_RPC, MCP_SHARE, mcpAsk, type McpStatus, mcpShare } from "./messages";
+import { MCP_AGAIN, MCP_RPC, MCP_SHARE, mcpAsk, type McpStatus, mcpShare } from "./messages";
 
 const NO: McpStatus = { ok: false, error: "The MCP helper did not accept the request." };
 export const worker: WorkerModule = {
@@ -15,5 +15,6 @@ export const worker: WorkerModule = {
     answer(mcpShare, async (m, sender) => await mcpMessage({ ...m, type: MCP_SHARE }, sender) ?? NO),
   ],
   async started(reason) { if (reason) await mcpInstalled(); await mcpStart(); },
+  alarms: { [MCP_AGAIN]: mcpStart },
   busy: mcpBusy,
 };

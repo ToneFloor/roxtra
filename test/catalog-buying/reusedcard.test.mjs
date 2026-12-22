@@ -10,7 +10,7 @@ test("a reused card buys what it shows now, and a press during the change buys n
     "ui": `export { h } from "./core/dom"; export const enter = async () => {}, icon = () => "", pageCss = () => {}, real = () => true;`,
     "features/catalog-buying/public": "export const payments = null;",
     "features/catalog-buying/catalog/cards.shared": `export const CARD = ".catalog-item-container", PICTURE = ".item-card-thumb-container", linkOf = (c) => c.querySelector("a"), bought = () => {}, signedIn = async () => 10;`,
-    "features/catalog-buying/buy/flow": "export const purchase = async (_, ref) => { askedToBuy.push(ref.id); return null; };" } });
+    "features/catalog-buying/buy/flow": "export const purchase = async (_, ref) => { askedToBuy.push(ref.id); return null; }, spent = () => {};" } });
   const price = page.el("span", { class: "text-robux-tile" }, "55"), box = page.el("div", { class: "add-to-cart-btn-container" }), link = page.el("a", { href: "/catalog/1/x" }, page.el("div", { class: "item-card-thumb-container" }, box));
   page.body.append(page.el("div", { class: "catalog-item-container" }, link, page.el("div", { class: "item-card-price" }, price)));
   Object.defineProperty(globalThis.HTMLElement.prototype, "dataset", { configurable: true, get() { return this.data ??= {}; } });

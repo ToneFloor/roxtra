@@ -16,6 +16,7 @@ export { priceGuard, floorGuard, priorSpend, spend } from "${M}/worker/spend";
 export { saveJob, getJob, findJob, ledger as paymentLedger } from "./features/catalog-buying/buy/record";
 export { stageChunk, takeFile, dropFile, stagedLogin } from "${M}/worker/files";
 export { isWrite, toolName, targetOf } from "${M}/worker/calls";
+export { mcpStart } from "${M}/gate";
 export { mcpBusy } from "${M}/worker/busy";
 export { cachedRead, invalidate } from "${M}/worker/cache";
 export { record } from "${M}/worker/log";

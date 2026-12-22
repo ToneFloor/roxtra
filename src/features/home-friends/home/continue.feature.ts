@@ -81,7 +81,7 @@ export const start: Start = async (ctx) => {
   const ask = async (again: boolean) => {
     const accurate = ctx.get("home.continueAccurate"), mine = ctx.get("home.continuePrivate");
     const [visited, played] = await Promise.all([
-      accurate ? read(ctx, recentUrl, { private: true, maxAge: again ? 0 : 300_000, retry: false, parse: parseRecentlyVisited }).catch(() => again ? recent : null) : null,
+      accurate ? read(ctx, recentUrl(ctx.page), { private: true, maxAge: again ? 0 : 300_000, retry: false, parse: parseRecentlyVisited }).catch(() => again ? recent : null) : null,
       mine ? myDays(me).then((d) => lastPlayedDays(d, dayKey(Date.now()))).catch(() => null) : null,
     ]);
     const maybe = played ? privateCandidates(played, new Set((visited ?? []).map((g) => g.universeId))) : [];
@@ -93,8 +93,9 @@ export const start: Start = async (ctx) => {
     const my = ++turn, now = row();
     if (!now) return;
     asked = Date.now();
-    const got = await (early ?? ask(again)), here = new Set(now.map((g) => g.universeId));
-    early = null;
+    const first = early;
+    early = null; // only for the first look: a second one that starts meanwhile asks anew
+    const got = await (first ?? ask(again)), here = new Set(now.map((g) => g.universeId));
     if (my !== turn || ctx.signal.aborted) return;
     recent = got.visited; days = got.played ?? new Map(); priv = got.hidden?.filter((g) => !here.has(g.universeId)) ?? null; ready = true;
     apply();

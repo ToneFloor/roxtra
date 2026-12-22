@@ -24,8 +24,9 @@ export async function show(ctx: Ctx): Promise<void> {
   shown = location.pathname;
   ctx.undo(() => { shown = ""; });
   const o = { maxAge: TTL, retry: false };
-  const it: HiddenItem | null = await (bundle ? read(ctx, `https://catalog.roblox.com/v1/bundles/${id}/details`, { ...o, parse: normalizeBundle }) : read(ctx, `https://economy.roblox.com/v2/assets/${id}/details`, { ...o, parse: normalizeAsset })).catch(() => null);
-  if (!it) return; // nothing public is left: Roblox's page stays as it is
+  let it = null as HiddenItem | null;
+  await ctx.again(async () => { it = await (bundle ? read(ctx, `https://catalog.roblox.com/v1/bundles/${id}/details`, { ...o, parse: normalizeBundle }) : read(ctx, `https://economy.roblox.com/v2/assets/${id}/details`, { ...o, parse: normalizeAsset })); });
+  if (!it || ctx.signal.aborted) return; // nothing public is left: Roblox's page stays as it is
   const [thumb, rap] = await Promise.all([picture(ctx, bundle, id), it.limited ? read(ctx, `https://economy.roblox.com/v1/assets/${id}/resale-data`, { ...o, parse: parseRap }).catch(() => null) : null]);
   if (ctx.signal.aborted) return;
   const price = priceInfo(it, rap), el = factsCard({

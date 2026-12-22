@@ -95,7 +95,7 @@ export function makeCard(ctx: Ctx, NATIVE: string, ours: (el: Element) => boolea
         mask(h("div", { class: "who" }, tip(h("div", { class: "name" }, who?.displayName ?? `User ${user}`), "friends", who?.displayName ?? ""), who && h("div", { class: "at muted" }, `@${who.name}`),
           line.text && tip(h("div", { class: "st muted", style: `--dot:var(${DOT[line.kind]})` }, line.text), "friends", line.text)), "friends")),
       says && mask(h("p", { class: "say" }, says), "friends"),
-      tags.length > 0 && h("div", { class: "tags" }, tags.map((t) => { const chip = badge(t.label, { color: t.color }); if (t.kind === "custom") return mask(tip(chip, "friends", t.tooltip), "friends"); chip.title = t.tooltip; return chip; })),
+      tags.length > 0 && h("div", { class: "tags" }, tags.map((t) => { const chip = badge(t.label, t.kind === "banned" ? { tone: "bad" } : { color: t.color }); if (t.kind === "custom") return mask(tip(chip, "friends", t.tooltip), "friends"); chip.title = t.tooltip; return chip; })),
       !look ? words("Couldn't load what they wear.") : !items.length ? words("Only the default look: no accessories or clothing.") : h("div", { class: "items" }, items.slice(0, SHOWN).map((a) => {
         const tile = h("a", { href: `https://www.roblox.com/catalog/${a.id}`, title: a.name, "aria-label": a.name });
         thumb(life, "assets", a.id).then((src) => { if (src && !life.signal.aborted) { const img = h("img", { alt: "", src }); img.onload = () => { tile.append(img); void enter(img, { from: "fade" }); }; } }, () => {});

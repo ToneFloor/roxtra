@@ -5,4 +5,4 @@ import { read, whoIs } from "../../../core/net";
 import { recentUrl } from "./recent.shared";
 
 export const feature: Feature = { on: "home.continueAccurate", pages: ["home"], when: "dom" };
-export const start: Start = async (ctx) => { if (await whoIs(ctx)) await read(ctx, recentUrl, { private: true, retry: false, parse: () => null }).catch(() => {}); };
+export const start: Start = async (ctx) => { if (await whoIs(ctx)) await read(ctx, recentUrl(ctx.page), { private: true, retry: false, parse: () => null }).catch(() => {}); };

@@ -1,14 +1,14 @@
 // "Copy outfit": a button by Currently Wearing and a line in the profile's "..." menu. The window itself is copy/panel.ts.
 import { h, type Feature, type Start } from "../../core";
 import { button, mount } from "../../ui";
-import { enter, real } from "./page.shared";
+import { enter, oops, real } from "./page.shared";
 
-export const feature: Feature = { on: "profile.copyOutfit", pages: ["profile"], when: "idle" };
+export const feature: Feature = { on: "profile.copyOutfit", pages: ["profile"], when: { near: "#user-profile-header-contextual-menu-button,.profile-currently-wearing" } };
 
 export const start: Start = async (ctx) => {
   const uid = ctx.page.id;
   if (!uid) return;
-  const open = () => void import("./copy/panel").then((m) => m.openCopy(ctx, { uid }), () => {}), press = (e: Event) => { if (real(e)) open(); };
+  const open = () => import("./copy/panel").then((m) => m.openCopy(ctx, { uid })), press = (e: Event) => { if (real(e)) void open().catch(oops); };
   // Roblox's menu exists only while it is open
   ctx.on(document, "click", (e) => {
     if (!(e.target as Element | null)?.closest?.("#user-profile-header-contextual-menu-button")) return;

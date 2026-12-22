@@ -70,7 +70,7 @@ export async function more(ctx: View, list: TradeList, again = false): Promise<v
   l.busy = true; l.error = ""; cursors.set(list, seen); changed();
   try {
     await who(ctx);
-    const p = await tradePage(ctx, list, cursor ?? "", again);
+    const p = await tradePage(ctx, list, cursor ?? "", !cursor); // the first page is asked once a visit: an answer kept from the last one may lack a trade
     await nameAll(ctx, p.rows);
     if (cursor) seen.add(cursor);
     l.looped = !!p.next && seen.has(p.next);

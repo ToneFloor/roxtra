@@ -93,22 +93,25 @@ function tester(life: Life): Tester {
     void reorder(list, () => { const want = items.map(row); for (const c of [...list.children]) if (!want.includes(c as HTMLElement)) c.remove(); want.forEach((w, n) => { if (list.children[n] !== w) list.insertBefore(w, list.children[n] ?? null); }); });
     say();
   }
+  const refText = (r: Ref) => (r.kind === "bundle" ? `https://www.roblox.com/bundles/${r.id}/` : String(r.id));
   async function add(refs: readonly Ref[]): Promise<void> {
     if (!refs.length) return;
     note.textContent = `Looking up ${refs.length} ${refs.length === 1 ? "item" : "items"}…`;
-    const found = await find(life, refs), lost: string[] = [];
+    const found = await find(life, refs), lost: string[] = [], again: Ref[] = [];
     if (life.signal.aborted) return;
     let bad = 0;
     found.forEach((parts, n) => {
-      if (!parts.length) lost.push(`Bundle ${refs[n]?.id} not found.`);
-      for (const p of parts) {
-        if (items.some((i) => i.id === p.id)) continue;
+      if (!parts || parts.some((p) => p.lost)) again.push(refs[n]!);
+      if (parts && !parts.length) lost.push(`Bundle ${refs[n]?.id} not found.`);
+      for (const p of parts ?? []) {
+        if (p.lost || items.some((i) => i.id === p.id)) continue;
         const ok = previewable(p.assetTypeId);
         if (!ok) bad++;
         items.push(ok ? p : { ...p, on: false, bad: whyNot(p.assetTypeId) });
       }
     });
-    note.textContent = [...lost, bad ? `${bad} can't be shown on the model: see the list.` : ""].filter(Boolean).join(" ");
+    if (again.length && !field.input.value.trim()) field.set({ value: again.map(refText).join(" ") });
+    note.textContent = [again.length ? `Couldn't read ${again.length} of ${refs.length}. Press Add to try again.` : "", ...lost, bad ? `${bad} can't be shown on the model: see the list.` : ""].filter(Boolean).join(" ");
     draw(); changed(0);
   }
 
@@ -118,7 +121,7 @@ function tester(life: Life): Tester {
   (field.input as HTMLElement).addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !e.repeat) { e.preventDefault(); take(); } });
   const clear = button({ label: "Clear all", icon: iTrash, kind: "quiet", size: "s", onPress: () => { items.length = 0; draw(); changed(); } });
   const copy = button({ label: "Copy IDs", icon: iCopy, kind: "quiet", size: "s", onPress: () => {
-    const text = [...new Set(items.map((i) => (i.from ? `https://www.roblox.com/bundles/${i.from}/` : String(i.id))))].join(" "); // can be pasted here again
+    const text = [...new Set(items.map((i) => refText(i.from ? { id: i.from, kind: "bundle" } : { id: i.id, kind: "asset" })))].join(" "); // can be pasted here again
     navigator.clipboard.writeText(text).then(() => { note.textContent = "Copied."; }, () => { note.textContent = "Couldn't copy."; });
   } });
   const skins = SKIN.map((c) => { const b = h("button", { type: "button", class: "c", title: `#${c}`, "aria-label": `Body color #${c}`, "aria-pressed": "false", style: { background: `#${c}` } }); b.addEventListener("click", () => pick(c)); return [c, b] as const; });

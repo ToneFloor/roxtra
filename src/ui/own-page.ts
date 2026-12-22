@@ -26,6 +26,8 @@ export const ownPage: OwnPage = (mode) => {
   dark.addEventListener("change", draw);
   draw();
   void font();
-  settingsReady().then(() => { look(); watchSettings(look); }, () => {}); // unreadable: the plain look
+  watchSettings(look);
+  const start = () => { settingsReady().then(look, () => { setTimeout(start, 2000); }); }; // unreadable: the plain look until it can be read
+  start();
   return (next) => { mode = next; draw(); };
 };

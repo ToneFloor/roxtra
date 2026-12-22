@@ -4,7 +4,7 @@
 import { h, type Feature, type Start } from "../../../core";
 import { ApiError, read, viewer } from "../../../core/net";
 import { thumb } from "../../../core/lookups";
-import { button, mask, mount } from "../../../ui";
+import { button, mask, mount, tip } from "../../../ui";
 import { avatar, badge, emptyState, failed, reorder, skeleton, swap } from "../../../ui/flow.shared";
 import { textField } from "../../../ui/forms.shared";
 import { iServer } from "../../../ui/icons";
@@ -80,7 +80,7 @@ export const start: Start = async (ctx) => {
       for (const u of p.users) {
         let c = cards.get(u.id);
         if (!c) {
-          const face = h("span"), end = h("span"), el = h("li", { "data-uid": u.id }, face, h("a", { href: `/users/${u.id}/profile`, title: `@${u.name}` }, u.display || u.name), end);
+          const face = h("span"), end = h("span"), el = h("li", { "data-uid": u.id }, face, tip(h("a", { href: `/users/${u.id}/profile` }, u.display || u.name), "friends", `@${u.name}`), end);
           mask(el, "friends"); face.append(avatar({ name: u.display || u.name, size: 32 }));
           void thumb(ctx, "users/avatar-headshot", u.id, "48x48").then((src) => { if (src) face.replaceChildren(avatar({ name: u.display || u.name, src, size: 32 })); }, () => {});
           cards.set(u.id, c = { el, end }); people.append(el);

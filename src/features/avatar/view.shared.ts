@@ -30,11 +30,13 @@ export const VIEW_CSS = `
 /** Out of sight and out of reach, but still laid out. Not `visibility`: every root of the kit starts afresh, so a 3D model inside would stay in sight. */
 export function away(el: HTMLElement, on: boolean): void { el.style.opacity = on ? "0" : ""; el.inert = on; }
 // ── pictures ──
+const waiting = new WeakMap<Element, () => void>(); // weak, like the observer: a tile that was scrolled away and dropped goes with its picture
+let io: IntersectionObserver | undefined;
 /** Runs once, when `el` is almost on screen. */
 export function whenNear(life: Life, el: Element, run: () => void): void {
-  const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); run(); } }, { rootMargin: "240px" });
+  io ??= new IntersectionObserver((es) => { for (const { target, isIntersecting } of es) if (isIntersecting) { io!.unobserve(target); const go = waiting.get(target); waiting.delete(target); go?.(); } }, { rootMargin: "240px" });
+  waiting.set(el, () => { if (!life.signal.aborted) run(); });
   io.observe(el);
-  life.signal.addEventListener("abort", () => io.disconnect(), { once: true });
 }
 /** `now`: for a few in a small scrolling box, where "almost on screen" can't be seen. */
 export function picture(life: Life, kind: ThumbKind, id: number, size = "150x150", alt = "", now = false): HTMLElement {

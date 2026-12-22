@@ -29,7 +29,7 @@ await Promise.all([1, 2].map(async () => {
   const b = await openBrowser(); await closeWelcome(b.ctx); await store(b, stored);
   for (let p; (p = todo.shift());) {
     const skip = new Set(), stuck = [], see = async (fails) => {
-      const hits = new Set(), from = Date.now(), routes = Object.fromEntries(Object.entries(p.routes).map(([glob, a]) => [glob, /svg|image/.test(glob) ? a : async (q) => {
+      const hits = new Set(); let from = Date.now(); const routes = Object.fromEntries(Object.entries(p.routes).map(([glob, a]) => [glob, /svg|image/.test(glob) ? a : async (q) => {
         const u = new URL(q.url()), key = q.method() + u.host + u.pathname, first = long ? Date.now() - from < 12_000 : !hits.has(key);
         hits.add(key);
         return fails && first ? { status: 500, json: { errors: [{ code: 0, message: "InternalServerError" }] } } : typeof a === "function" ? a(q) : { json: a };
@@ -38,6 +38,7 @@ await Promise.all([1, 2].map(async () => {
       const page = await b.page(p.at, p.html, routes), seen = {}; page.setDefaultTimeout(fails ? 30_000 : 5000);
       for (const [state, go] of p.states ?? [["", null]]) {
         if (skip.has(state)) continue;
+        from = Date.now(); // what a press or a hover asks for fails too
         if (go && !await go(page).then(() => true, () => false)) { if (fails) stuck.push(`${state} can't be opened`); else skip.add(state); continue; } // not there with the settings as shipped
         let now = {}, turn = 0;
         // the second time: until all of them are there

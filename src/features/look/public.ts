@@ -62,7 +62,7 @@ export const topBar = (): Promise<typeof import("./nav/button.shared")> => impor
 
 export type LayoutTab = "sidebar" | "topbar" | "home" | "more";
 /** Open the Layout editor (gear menu "Layout", "Customize Home"). Call it from a real press. Does nothing while `layout.editor` is off. */
-export function openLayout(tab: LayoutTab = "sidebar"): void { if (setting("layout.editor")) import("./editor/editor").then((m) => m.open(tab)).catch((e) => report("layout", e)); }
+export function openLayout(tab: LayoutTab = "sidebar"): void { if (setting("layout.editor")) import("./editor/editor").then((m) => m.open(tab)).catch(async (e) => { report("layout", e); (await import("../../ui/toast.shared")).toast({ text: "Couldn't open this. Try again.", kind: "bad" }); }).catch(() => {}); }
 
 /** The theme pack block for the settings. It carries the pack format, so ask for it when it is opened. */
 export const themes = (): Promise<typeof import("./pack/panel")> => import("./pack/panel");

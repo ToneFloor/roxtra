@@ -3,7 +3,7 @@ import { h } from "../../../../../core";
 import { item as itemRow, rows, text } from "../../../../../core/lookups";
 import { emptyState, skeleton } from "../../../../../ui/flow.shared";
 import { toggle } from "../../../../../ui/forms.shared";
-import { read, type Life } from "../../../net";
+import { read, sleep, type Life } from "../../../net";
 import type { Meta } from "../../../look/types";
 import { failed } from "../../../view.shared";
 import type { Screen } from "../app";
@@ -39,7 +39,15 @@ export const screen: Screen = (e, ctx) => {
   const shapePicture = (n: number, shape?: string) => {
     const img = h("img", { alt: "" }), box = h("span", { class: "pic" }, img);
     img.addEventListener("load", () => img.classList.add("on"), { once: true });
-    void read(ctx, "https://thumbnails.roblox.com/v1/batch", { body: [{ requestId: "s", type: "Asset", targetId: n, size: "150x150", format: "webp", ...(shape ? { headShape: shape } : {}) }], maxAge: 600_000, parse: rows }).then((r) => { const u = r[0]?.["imageUrl"]; if (typeof u === "string" && u) img.src = u; }, () => {});
+    const load = async () => {
+      for (let i = 0; i < 4; i++) { // "Pending": Roblox draws it on demand
+        if (i) await sleep(ctx, 900);
+        const r = (await read(ctx, "https://thumbnails.roblox.com/v1/batch", { body: [{ requestId: "s", type: "Asset", targetId: n, size: "150x150", format: "webp", ...(shape ? { headShape: shape } : {}) }], maxAge: i ? 0 : 600_000, parse: rows }))[0], u = r?.["imageUrl"];
+        if (typeof u === "string" && u) { img.src = u; return; }
+        if (r?.["state"] !== "Pending") return;
+      }
+    };
+    void load().catch(() => {});
     return box;
   };
   store.on(draw, ctx.signal);

@@ -1,6 +1,6 @@
 // "View outfits" by Currently Wearing and in the profile's "..." menu. A button of our own only: nothing is asked until it is pressed.
 import { h, type Feature, type Start } from "../../../core";
-import { button, enter, mount, real } from "../../../ui";
+import { button, enter, mount, oops, real } from "../../../ui";
 
 export const feature: Feature = { on: "profile.viewOutfits", pages: ["profile"], when: { near: "#user-profile-header-contextual-menu-button,.profile-currently-wearing" } };
 
@@ -14,10 +14,10 @@ export const start: Start = async (ctx) => {
     const box = h("div", { "data-rx": "outfits-dialog", style: { minHeight: "360px" } }), d = openDialog({ title: "Outfits", size: "l", body: box });
     win = d;
     void d.closed.then(() => { win = null; });
-    await outfitsPanel(ctx, box, { userId: uid, prices: () => ctx.get("profile.prices"), ...(ctx.get("profile.copyOutfit") ? { onCopy: (outfit: number) => { d.close(); void openCopy(ctx, { uid, outfit }).catch(() => {}); } } : {}) });
+    await outfitsPanel(ctx, box, { userId: uid, prices: () => ctx.get("profile.prices"), ...(ctx.get("profile.copyOutfit") ? { onCopy: (outfit: number) => { d.close(); void openCopy(ctx, { uid, outfit }).catch(oops); } } : {}) });
   };
   ctx.undo(() => win?.close());
-  const go = () => void open().catch(() => win?.close()), press = (e: Event) => { if (real(e)) go(); };
+  const go = () => void open().catch((e: unknown) => { win?.close(); oops(e); }), press = (e: Event) => { if (real(e)) go(); };
 
   // Roblox's menu exists only while it is open
   ctx.on(document, "click", (e) => {

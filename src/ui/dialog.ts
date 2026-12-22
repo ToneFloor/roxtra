@@ -41,7 +41,7 @@ function open(o: DialogOptions & { sealed?: boolean }): Dialog {
   const close = () => {
     if (!up) return;
     up = false;
-    away.disconnect();
+    away.disconnect(); o.signal?.removeEventListener("abort", close);
     if (!side) windows.splice(windows.indexOf(me), 1);
     for (const f of me.closing) f();
     // no longer modal, so the page works again at once; as a popover it stays on top while it fades
@@ -64,6 +64,7 @@ function open(o: DialogOptions & { sealed?: boolean }): Dialog {
   // taken away or moved elsewhere by the page, or ended by the signal of whoever opened it: whoever waits for an answer gets one
   const away = new MutationObserver(() => { if (host.parentNode !== document.body) close(); });
   for (const n of [document.body, document.documentElement, document]) away.observe(n, { childList: true });
+  o.signal?.addEventListener("abort", close);
   if (!side) windows.push(me);
   attr(el.querySelector("[autofocus],[data-rx-first]") ?? win, "autofocus", ""); // the window itself, not its Close button: no tip pops up
   if (side) { el.popover = "manual"; el.showPopover(); } else el.showModal();
@@ -106,12 +107,12 @@ export const confirm: Confirm = (o) => new Promise((resolve) => {
   const ok = button({ label: o.confirm, kind: o.danger ? "danger" : "primary", disabled: true, onPress: (e) => {
     if (!ready(e)) return;
     // the browser reports a cover a little late: only if nothing was reported just after the press either. Any change in between calls arm(), which forgets this press
-    clearTimeout(timer); timer = window.setTimeout(() => { if (onTop()) { yes = true; d.close(); } }, 150);
+    clearTimeout(timer); timer = window.setTimeout(() => { if (onTop()) { yes = true; d.close(); } }, seen ? 320 : 150); // in a frame: longer than the 0.3 s the answers may be apart, so one from after the press counts
   } });
   if (o.danger) ok.el.classList.add("k-fill");
   (word ?? no.el).setAttribute("data-rx-first", ""); // the safe choice has the focus
   const note = h("p", { class: "k-ask", role: "alert" }, "Something on the page covered this window. Read it again before you go on.");
-  const d = open({ title: o.title, size: "s", sealed: true, body: word ? [o.body, h("label", { class: "k-ask" }, `Type ${o.word} to continue`, word)] : o.body, actions: [no.el, ok.el], onClose: () => { questions--; cancelAnimationFrame(next); gone.abort(); io.disconnect(); ro.disconnect(); removeEventListener("resize", settle); clearTimeout(timer); for (const t of hidden) try { t.showPopover(); } catch { /* gone, or open again */ } resolve(yes); } });
+  const d = open({ title: o.title, size: "s", sealed: true, signal: o.signal, body: word ? [o.body, h("label", { class: "k-ask" }, `Type ${o.word} to continue`, word)] : o.body, actions: [no.el, ok.el], onClose: () => { questions--; cancelAnimationFrame(next); gone.abort(); io.disconnect(); ro.disconnect(); removeEventListener("resize", settle); clearTimeout(timer); for (const t of hidden) try { t.showPopover(); } catch { /* gone, or open again */ } resolve(yes); } });
   const el = d.el as HTMLDialogElement, win = el.querySelector<HTMLElement>(".k-wn") ?? el;
   el.setAttribute("role", "alertdialog");
 

@@ -57,7 +57,7 @@ export function bulkWindow(page: Ctx, me: number): Dialog {
     if (!list.length || halt) return;
     const yes = await confirm({ title: `Turn ${word} ${many(list.length)}?`, confirm: `Turn ${word} ${list.length}`, danger: !to, body: h("div", { style: { display: "grid", gap: "12px" } },
       h("div", null, to ? "Turning a paid server on again can cost Robux. ROXTRA never renews one for you: expired servers are skipped." : "Nobody can join them until you turn them on again. ROXTRA does not change price or renewal."),
-      h("ul", { style: { margin: "0", paddingLeft: "20px", maxHeight: "30vh", overflow: "auto", overflowWrap: "anywhere" } }, list.map((s) => h("li", null, `${s.name}${s.game ? ` (${s.game})` : ""}${to ? `: ${cost(s)}` : ""}`)))) });
+      h("ul", { style: { margin: "0", paddingLeft: "20px", maxHeight: "30vh", overflow: "auto", overflowWrap: "anywhere" } }, list.map((s) => h("li", null, mask(h("span", null, s.name), "servers"), `${s.game ? ` (${s.game})` : ""}${to ? `: ${cost(s)}` : ""}`)))) });
     if (!yes || ctx.signal.aborted || halt) return;
     halt = new AbortController();
     const ends: Switched[] = [];

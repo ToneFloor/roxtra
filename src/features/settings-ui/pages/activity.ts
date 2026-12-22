@@ -35,6 +35,7 @@ const main = h("main", null, pageHead("Activity", "Kept on this device only. Not
 
 function top(): void {
   bar.replaceChildren(accountBar({ select, badge }, { ...who, viewing, what: "activity", onPick: (id) => { picked = true; void show(id); } }));
+  dispatchEvent(new Event("resize")); // a list of names that is still open closes: its button is gone
   const on = (v: unknown) => (v ? "On" : "Off");
   state.textContent = [`Friend activity alerts: ${on(setting("notify.friends"))}`, `Trade alerts: ${on(setting("notify.trades"))}`, `Item price and stock alerts: ${on(setting("notify.items"))}`,
     `Mute alerts on a schedule: ${setting("notify.quiet") ? `${setting("notify.quietFrom")}:00 to ${setting("notify.quietTo")}:00` : "Off"}`].join(" · ");
@@ -45,7 +46,7 @@ async function show(uid: number | null): Promise<void> {
   turn.abort();
   const mine = turn = new AbortController(), { signal } = mine;
   viewing = uid; data = null; panel = null;
-  top();
+  top(); view.replaceChildren(skeleton("text", { count: 8, height: 44 })); // never the lists of the account before under the new name
   if (uid === null) { view.replaceChildren(emptyState({ title: "No activity saved", text: "Log in to Roblox in this browser to start." })); return; }
   let stored: Record<string, unknown> = {}, names: unknown;
   const ready = () => { data = parse(uid, stored, names); panel?.sync(); };
@@ -76,12 +77,14 @@ async function people(): Promise<void> {
   who = await accountsWithData(life, "rx.nt.");
   bar.style.visibility = "";
   if (who.signedIn) await adoptOld(who.signedIn).catch(() => {}); // the old lists stay where they are and are tried again next time
-  const next = picked && viewing !== null && who.ids.includes(viewing) ? viewing : who.signedIn ?? who.ids[0] ?? null;
+  // Roblox did not say who is signed in: what is on screen stays
+  const next = (picked || who.signedIn === null) && viewing !== null && who.ids.includes(viewing) ? viewing : who.signedIn ?? who.ids[0] ?? null;
   if (next !== viewing || before !== who.signedIn || !data) await show(next); else top();
 }
 settingsReady().then(async () => {
   maskOwnPage();
-  watchSettings(() => { top(); panel?.sync(); });
+  // streamer mode: names already written into the lists, the picker or an open question go too. Items and creators hold no names of people, and maybe a price that is being typed
+  watchSettings((changed) => { if (!/^#(items|creators)$/.test(location.hash) && (changed("streamer.preset") || changed("streamer.p.ownName") || changed("streamer.p.friends"))) void show(viewing); else { top(); panel?.sync(); } });
   root.box.append(main);
   // the page stands before Roblox says who is signed in; the account line only keeps its place, or it would say "not logged in"
   bar.style.visibility = "hidden"; top(); view.replaceChildren(skeleton("text", { count: 8, height: 44 }));

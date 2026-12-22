@@ -30,8 +30,8 @@ export const start: Start = async (ctx) => {
 
   const friendly = () => organize() && (friend || isBest(cats, user) || !!titleOf(cats, user));
   const open = async () => {
-    edit.set({ busy: true });
-    try { (await import("../friends/organize")).openOrganize(ctx, edit.el, { me: me!, id: user, name: (await (await import("./header")).nameOf(ctx, user)), friend: friendly() }); } catch { edit.set({ label: "Couldn't open. Reload the page." }); }
+    draw(); edit.set({ busy: true }); // its own word again after "Couldn't open"
+    try { (await import("../friends/organize")).openOrganize(ctx, edit.el, { me: me!, id: user, name: (await (await import("./header")).nameOf(ctx, user)), friend: friendly() }); } catch { edit.set({ label: "Couldn't open. Try again." }); }
     edit.set({ busy: false });
   };
   const edit = button({ label: "Category", icon: iPlus, kind: "quiet", size: "s", onPress: () => void open() });
@@ -41,9 +41,9 @@ export const start: Start = async (ctx) => {
     const on = { staff: ctx.get("tags.staff"), star: ctx.get("tags.star"), banned: ctx.get("tags.banned"), custom: mine(), verified: false, new: false, veteran: false, mutual: false }; // Roblox's own header already says those four
     const title = friendly() && ctx.get("friends.titles") ? titleOf(cats, user) : "", best = friendly() && isBest(cats, user);
     const want: [key: string, make: () => HTMLElement][] = [
-      ...(title ? [[`title:${title}`, () => { const el = badge(title); el.title = "The title you gave this friend"; return mask(el, "friends"); }] as [string, () => HTMLElement]] : []),
-      ...(best ? [["best", () => { const el = badge("Best friend", { icon: HEART }); el.classList.add("best"); el.title = "One of your best friends"; return mask(el, "friends"); }] as [string, () => HTMLElement]] : []),
-      ...computeTags(factsOf(cache, user), { now: Date.now(), on, cats }).map((t) => [`${t.key}:${t.label}:${t.color}`, () => { const el = badge(t.label, { color: t.color }); el.dataset["tag"] = t.key; if (t.kind !== "custom") el.title = t.tooltip; return t.kind === "custom" ? mask(tip(el, "friends", t.tooltip), "friends") : el; }] as [string, () => HTMLElement]),
+      ...(title ? [[`title:${title}`, () => mask(tip(badge(title), "friends", "The title you gave this friend"), "friends")] as [string, () => HTMLElement]] : []),
+      ...(best ? [["best", () => { const el = badge("Best friend", { icon: HEART }); el.classList.add("best"); return mask(tip(el, "friends", "One of your best friends"), "friends"); }] as [string, () => HTMLElement]] : []),
+      ...computeTags(factsOf(cache, user), { now: Date.now(), on, cats }).map((t) => [`${t.key}:${t.label}:${t.color}`, () => { const el = badge(t.label, t.kind === "banned" ? { tone: "bad" } : { color: t.color }); el.dataset["tag"] = t.key; if (t.kind !== "custom") el.title = t.tooltip; return t.kind === "custom" ? mask(tip(el, "friends", t.tooltip), "friends") : el; }] as [string, () => HTMLElement]),
     ];
     for (const [key, el] of chips) if (!want.some(([k]) => k === key)) { el.remove(); chips.delete(key); }
     for (const [key, make] of want) { let el = chips.get(key); const fresh = !el; el ??= make(); chips.set(key, el); row.append(el); if (fresh && !first) void enter(el, { from: "fade" }); }
@@ -57,12 +57,12 @@ export const start: Start = async (ctx) => {
   if (me) onSaved(ctx, me, { cats(c) { cats = c; draw(); } });
   ctx.watch(["tags.staff", "tags.star", "tags.banned", "tags.custom", "friends.categorize", "friends.titles"], draw);
   await Promise.all([
-    lookUp(ctx, [user], { groups: ctx.get("tags.staff") || ctx.get("tags.star"), account: ctx.get("tags.banned") ? "one" : null }, draw).catch(() => {}),
+    ctx.again(async () => { if ((await lookUp(ctx, [user], { groups: ctx.get("tags.staff") || ctx.get("tags.star"), account: ctx.get("tags.banned") ? "one" : null }, draw)).failed) throw new Error("no tags"); }),
     // whether you are friends decides if the title and Best friend can be set here. Roblox does not say it to visitors
-    organize() ? read(ctx, "https://apis.roblox.com/profile-platform-api/v1/profiles/batch/get", {
+    organize() ? ctx.again(() => read(ctx, "https://apis.roblox.com/profile-platform-api/v1/profiles/batch/get", {
       private: true, retry: false, maxAge: 300_000, body: { profileType: "User", profileIds: [String(user)], components: [{ component: "UserProfileHeader" }] },
       parse: (v) => { const p = (v as { profiles?: Record<string, { components?: { UserProfileHeader?: unknown } } | undefined> } | null)?.profiles; return parseHeaderRelation(p?.[String(user)]?.components?.UserProfileHeader).friend; },
-    }).then((f) => { friend = f === true; draw(); }, () => {}) : null,
+    }).then((f) => { friend = f === true; draw(); })) : null,
   ]);
   if (!row.childElementCount) host.style.minHeight = "0"; // nothing to say and nothing to press: no empty line. A removed place would be put back
 };

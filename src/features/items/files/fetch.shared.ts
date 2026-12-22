@@ -19,7 +19,8 @@ const WORDS: Readonly<Record<Why, string>> = {
 };
 export const NOTHING = "This item has no image inside it.";
 export class NoImage extends Error {}
-export const fileMessage = (e: unknown): string => (e instanceof NoImage ? NOTHING : e instanceof Error && e.message === "window" ? "Couldn't open the window. Reload the page and try again." : WORDS[e instanceof AssetFileError ? e.why : "network"]);
+export const fileMessage = (e: unknown): string => (e instanceof NoImage ? NOTHING : e instanceof Error && e.message === "window" ? "Couldn't open this. Try again."
+  : e instanceof AssetFileError ? WORDS[e.why] : typeof (e as { status?: unknown } | null)?.status === "number" ? WORDS.network : "ROXTRA couldn't read this file."); // the last: it came, but it is not what we know
 
 /** Older files come from *.rbxcdn.com, newer ones from contentdelivery.roblox.com. Anything else is refused. */
 export function fileAddress(json: unknown): string {

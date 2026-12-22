@@ -114,6 +114,7 @@ export const workerPlugin = (exportsOf, onPart, part = false) => ({ name: "rx-wo
     const file = rel(r.path);
     if (a.kind === "dynamic-import") {
       const name = partName(r.path);
+      if (file.startsWith("ui/")) return { path: file, external: true }; // page code that a public.ts drags in: checkWorker refuses it when any is left
       if (!name) return { errors: [{ text: `import() is for files of an area, not ${file}` }] };
       onPart(name, r.path);
       return { path: "rx-part:" + name, external: true };

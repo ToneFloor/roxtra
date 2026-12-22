@@ -50,8 +50,9 @@ export function onCards(ctx: Ctx, need: () => Need | null, draw: (list: readonly
     const key = itemKey(ref);
     cards.set(card, key); card.dataset["rxKey"] = key;
     soon(card);
-    if (seen.has(card)) ask(card); else ctx.near(card, () => { seen.add(card); ask(card); });
-    return () => { cards.delete(card); delete card.dataset["rxKey"]; clear(card); };
+    let off = () => {};
+    if (seen.has(card)) ask(card); else off = ctx.near(card, () => { seen.add(card); ask(card); });
+    return () => { off(); cards.delete(card); delete card.dataset["rxKey"]; clear(card); };
   }, { attrs: ["href"] });
   // Roblox can swap just the picture box or the price, with our marks in it
   ctx.each<HTMLElement>(`:is(${on.cards}) ${on.part}`, (box) => { const card = box.closest<HTMLElement>(on.cards); if (card) soon(card); });

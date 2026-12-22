@@ -44,7 +44,7 @@ export const start: Start = async (ctx) => {
     mark(true);
     at.insertAdjacentElement("afterend", box);
     const inner: Ctx = Object.create(ctx, { signal: { value: AbortSignal.any([ctx.signal, mine.signal]) }, undo: { value: (run: () => void) => mine.signal.addEventListener("abort", run, { once: true }) } }) as Ctx;
-    try { (await load()).openPanel(inner, box, close); if (!mine.signal.aborted) void collapse(box, true); } catch (e) { report("avatar tools", e); if (host === box) close(); }
+    try { (await load()).openPanel(inner, box, close); if (!mine.signal.aborted) void collapse(box, true); } catch (e) { report("avatar tools", e); if (host !== box) return; close(); void import("../../../ui/toast.shared").then((m) => m.toast({ text: "Couldn't open this. Try again.", kind: "bad" })); }
   };
   studio.show = () => { void (host ? Promise.resolve() : open()).then(() => host?.scrollIntoView({ block: "nearest" })); };
   ctx.undo(() => { studio.show = null; life?.abort(); host?.remove(); });

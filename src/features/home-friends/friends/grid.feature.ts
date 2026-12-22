@@ -107,7 +107,8 @@ export const start: Start = async (ctx) => {
   const filter = button({ label: "Filter", icon: iFilter, size: "s", onPress: () => {
     const row = (i: Offer) => ({ label: i.label, ...(i.count === undefined ? {} : { hint: String(i.count) }), checked: i.key === view.key, onPress: () => void choose(i.key === view.key ? "all" : i.key, view.sort) });
     const own = offers.filter((i) => i.key.startsWith("cat:")), rest = offers.filter((i) => !own.includes(i));
-    openMenu(filter.el, { label: "Filter the friends on this page", items: [...rest.map(row), ...(own.length && rest.length ? ["line" as const] : []), ...own.map(row)] });
+    const menu = openMenu(filter.el, { label: "Filter the friends on this page", items: [...rest.map(row), ...(own.length && rest.length ? ["line" as const] : []), ...own.map(row)] });
+    for (const el of [...menu.el.querySelectorAll<HTMLElement>("button")].slice(rest.length)) mask(el, "friends"); // the names you gave your categories
   } });
   const clear = iconButton({ icon: iClose, label: "Clear the filter", size: "s", onPress: () => { filter.el.focus(); void choose("all", view.sort); } });
   const tools = h("div", { class: "tools" }, filter.el, clear.el, sort.el);
@@ -120,7 +121,7 @@ export const start: Start = async (ctx) => {
     offers = [...all.filter(([key]) => count[key] !== 0 || key === view.key), ...data.cats.defs.map((d): [FilterKey, string] => [`cat:${d.id}`, d.name])].map(([key, label]) => ({ key, label, count: count[key] }));
     const now = offers.find((i) => i.key === view.key);
     filter.set({ label: now ? "Filter (1)" : "Filter", pressed: now ? true : null, disabled: !offers.length });
-    filter.el.title = now ? `${now.label}${now.count === undefined ? "" : ` (${now.count})`}` : "";
+    tip(filter.el, "friends", now ? `${now.label}${now.count === undefined ? "" : ` (${now.count})`}` : "");
     clear.el.hidden = !now;
     sort.set({ value: view.sort });
     const line = note || (cards.length && !left ? "No friends on this page match this filter." : "");
@@ -189,7 +190,7 @@ export const start: Start = async (ctx) => {
   const loadPresence = async (again = false): Promise<boolean> => {
     const ids = [...new Set(list().map((e) => e.id))], need = ids.filter((i) => !asked.has(i) || (again && !doing.has(i)));
     for (const i of need) asked.add(i); // by itself only once per visit; a press asks again for those Roblox left out
-    if (need.length) for (const [i, k] of await import("./lookups").then((m) => m.kinds(ctx, need), () => new Map<number, Kind>())) doing.set(i, k);
+    if (need.length) for (const [i, k] of await import("./lookups").then((m) => m.kinds(ctx, need)).catch(() => new Map<number, Kind>())) doing.set(i, k);
     if (doing.size) data.presence = doing; // no answer at all stays unknown: no filter says 0
     return !ids.length || ids.some((i) => doing.has(i));
   };
@@ -219,7 +220,7 @@ export const start: Start = async (ctx) => {
   const save = () => { try { sessionStorage.setItem(VIEW, JSON.stringify(view)); } catch { /* blocked: only this page remembers it */ } };
 
   const later = async (run: () => Promise<unknown>) => {
-    try { await run(); } catch { note = "Couldn't open this. Reload the page and try again."; sync(); } // a part that would not load
+    try { await run(); } catch { note = "Couldn't open this. Try again."; sync(); } // a part that would not load
   };
   const organize = (anchor: HTMLElement, id: number, name: string) => later(async () => { ready(); (await import("./organize")).openOrganize(ctx, anchor, { me, id, name }); });
 

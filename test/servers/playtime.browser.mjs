@@ -80,7 +80,10 @@ try {
   check("switched on while it loads: no name", /Account 1/.test(await slow.locator("#vu-select").textContent()) && !(await readable(slow)).length, await slow.locator("#vu-select").textContent()); await slow.close();
   await b.set({ "streamer.preset": "off" }); await p.waitForTimeout(500); check("off again: the names are back, and the links", /Me/.test(await p.locator("#vu-select").textContent()) && await p.locator("#pt-top a").first().evaluate((e) => getComputedStyle(e).pointerEvents) === "auto");
 
-  await p.click("#vu-bar button"); await press(p.getByRole("option", { name: /Alt/ })); await p.waitForTimeout(900);
+  await p.evaluate(() => { const a = chrome.storage.local, get = a.get.bind(a); a.get = async (k) => { await new Promise((r) => setTimeout(r, 1200)); a.get = get; return get(k); }; });
+  await p.click("#vu-bar button"); await press(p.getByRole("option", { name: /Alt/ })); await p.waitForTimeout(100);
+  check("while the other account is read: no numbers of the one before", await p.locator(".pt-stat b").evaluateAll((l) => l.every((e) => getComputedStyle(e).visibility === "hidden")));
+  await p.waitForTimeout(2000);
   check("the other account: only its own minutes", await stat(0) === "17m" && await stat(3) === "17m", await stat(3));
   await p.click("#pt-more"); await press(p.getByRole("menuitem", { name: /Delete/ })); await p.getByRole("alertdialog").waitFor(); await p.waitForTimeout(700);
   check("delete names the account", /Alt \(@alt\)/.test(await p.getByRole("alertdialog").textContent()));

@@ -6,7 +6,7 @@ import { date } from "../../core/format";
 import { experience, thumb } from "../../core/lookups";
 import { send } from "../../core/messages";
 import { readKeys } from "../../core/store";
-import { button, enter, mask, mount } from "../../ui";
+import { button, enter, mask, mount, tip } from "../../ui";
 import { buildGrid, dayKey, dayTotals, formatDuration, mergeMonths, openPlaytime, playtimeKeys, topGames, totalInWindow } from "../servers/public";
 import { CONTENT } from "./page.shared";
 import { id, text } from "./parse.shared";
@@ -24,11 +24,11 @@ export async function playtimeCard(ctx: Ctx, me: number): Promise<void> {
   if (!Object.keys(totals).length || !await ctx.find(CONTENT)) return;
   const host = h("section", { id: "rx-playtime", "aria-label": "Your playtime", style: "margin:24px 0;order:8" }), root = mount(host, { signal: ctx.signal, css: CSS });
   // the year of the Playtime page, so a day has the same shade there
-  const cells = buildGrid(today, totals).cols.slice(-WEEKS).flat().map((c) => c ? h("i", { title: `${date(`${c.day}T12:00:00`)}: ${c.minutes ? formatDuration(c.minutes) : "no play"}`, style: c.level ? `--l:${[20, 45, 70, 100][c.level - 1]}%` : null }) : h("i", { class: "e" }));
+  const cells = buildGrid(today, totals).cols.slice(-WEEKS).flat().map((c) => c ? tip(h("i", { style: c.level ? `--l:${[20, 45, 70, 100][c.level - 1]}%` : null }), "roxtra", `${date(`${c.day}T12:00:00`)}: ${c.minutes ? formatDuration(c.minutes) : "no play"}`) : h("i", { class: "e" }));
   const games = topGames(days, today, 30, 8).filter((g) => Number(g.u) > 0).slice(0, 5).map((g) => { const pic = h("i"), name = h("b", null, "Game"), link = h("a", null, pic, name, h("span", { class: "num" }, formatDuration(g.minutes))); return { u: Number(g.u), pic, name, link }; });
   root.box.append(mask(h("div", { class: "p" },
     h("div", { class: "p-head" }, h("div", null, h("h2", null, "Your playtime"), h("p", { class: "muted small" }, `${formatDuration(totalInWindow(days, today, 7))} in 7 days, ${formatDuration(totalInWindow(days, today, 30))} in 30 days. Only you see this.`)),
-      button({ label: "Open Playtime", kind: "quiet", size: "s", onPress: () => void send(openPlaytime).catch(() => {}) }).el),
+      button({ label: "Open Playtime", kind: "quiet", size: "s", onPress: () => send(openPlaytime) }).el),
     h("div", { class: "p-in" }, h("div", { class: "p-days", role: "img", "aria-label": `Playtime per day, last ${WEEKS} weeks` }, cells), games.length > 0 && h("ul", { class: "p-games", "aria-label": "Most played, last 30 days" }, games.map((g) => h("li", null, g.link))))), "roxtra"));
   ctx.place(host, { at: CONTENT, where: "last" });
   void enter(host);

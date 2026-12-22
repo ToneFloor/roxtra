@@ -34,7 +34,7 @@ export const start: Start = async (ctx) => {
   onChange(ctx, null, KEY, (raw) => { all = clean(raw); keep(true, all); glideParts(draw); });
   ctx.undo(() => { glideParts(() => paint(null)); if (!ctx.get("groups.layout")) keep(false, all); });
 
-  const host = h("div", { id: "rx-cl-btn" }), edit = iconButton({ label: "Edit layout", icon: SLIDERS, kind: "normal", onPress: () => { import("./layout-editor").then((m) => m.editLayout(ctx, String(id), edit.el)).catch(() => edit.set({ label: "Reload the page to use this" })); } });
+  const host = h("div", { id: "rx-cl-btn" }), edit = iconButton({ label: "Edit layout", icon: SLIDERS, kind: "normal", onPress: () => import("./layout-editor").then((m) => m.editLayout(ctx, String(id), edit.el)) });
   mount(host, { signal: ctx.signal }).box.append(edit.el);
   ctx.place(host, { at: ROW, where: "first" });
 };

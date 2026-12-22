@@ -3,7 +3,7 @@
 // Adapted from RoValra (GPL-3.0) src/content/features/trading/{tradePreview,tradeQuickActions}.js @4c2206d, https://github.com/NotValra/RoValra. Modified for Roxtra.
 import { h } from "../../../core";
 import { thumb } from "../../../core/lookups";
-import { button, iconButton, mask, use } from "../../../ui";
+import { button, iconButton, mask, tip, use } from "../../../ui";
 import { tooltip } from "../../../ui/float.shared";
 import { iCopy, iDownload } from "../../../ui/icons";
 import { playerLink } from "../rolimons/table";
@@ -20,7 +20,7 @@ function quick(ctx: View, t: Trade): HTMLElement {
   const link = (label: string, href: string) => { const el = button({ label, href, kind: "quiet", size: "s" }).el; el.setAttribute("target", "_blank"); el.setAttribute("rel", "noopener noreferrer"); return el; };
   const say = (text: string, kind: "good" | "bad") => void import("../../../ui/toast.shared").then((m) => m.toast({ text, kind }));
   const copy = iconButton({ icon: iCopy, label: "Copy trade ID", kind: "quiet", size: "s", onPress: () => void navigator.clipboard.writeText(String(t.id)).then(() => say("Trade ID copied", "good"), () => say("Couldn't copy", "bad")) });
-  const save = t.list === "Completed" && ctx.get("trades.proof") && iconButton({ icon: iDownload, label: "Save proof picture", kind: "quiet", size: "s", onPress: () => void import("./proofPicture").then((m) => m.saveProof(ctx, t, save as ReturnType<typeof iconButton>)) });
+  const save = t.list === "Completed" && ctx.get("trades.proof") && iconButton({ icon: iDownload, label: "Save proof picture", kind: "quiet", size: "s", onPress: () => import("./proofPicture").then((m) => m.saveProof(ctx, t, save as ReturnType<typeof iconButton>)) });
   return h("div", { class: "tp-do" }, ctx.get("trades.quick") && [link("Profile", `/users/${t.user.id}/profile`), link("New trade", `/users/${t.user.id}/trade`), link("Rolimons", playerLink(t.user.id)), copy.el], save && save.el);
 }
 
@@ -30,7 +30,7 @@ function card(ctx: View, t: Trade): HTMLElement | "" {
   const item = (a: TradeAsset) => {
     const box = h("i"), worth = s.basis === "value" ? worthOf(a) : a.recentAveragePrice, name = `${a.name || `Item ${a.assetId}`}${a.serialNumber && ctx.get("trades.showSerials") ? ` #${a.serialNumber.toLocaleString("en-US")}` : ""}`;
     void thumb(ctx, "assets", a.assetId).then((src) => { if (src) box.append(h("img", { src, alt: "" })); }, () => {});
-    return h("div", { class: "tp-it" }, box, h("span", { title: name }, name), h("b", { class: "num" }, worth ? robux(worth) : "No price"));
+    return h("div", { class: "tp-it" }, box, tip(h("span", null, name), "trades", name), h("b", { class: "num" }, worth ? robux(worth) : "No price"));
   };
   const side = (name: string, items: TradeAsset[], x: typeof s.give, total: number, rap: number) => h("section", null, h("header", null, h("span", { class: "muted" }, name), h("b", { class: "num" }, known(total, (s.basis === "value" ? x.unknownValue : x.unknownRap) || x.unknownRobux))),
     s.basis === "value" && h("div", { class: "small muted num" }, `RAP ${known(rap, x.unknownRap || x.unknownRobux)}`), items.map(item), x.unknownRobux ? h("div", { class: "small" }, "Robux amount not readable") : x.robux > 0 && h("div", { class: "small num" }, `Includes ${robux(x.robuxNet)}${x.robuxNet !== x.robux ? " after the 30% fee" : ""}`));

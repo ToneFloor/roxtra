@@ -29,8 +29,8 @@ async function act(run: () => Promise<S.Back | void>, said: string): Promise<boo
   } catch (e) { toast({ text: e instanceof Refused ? e.message : "Couldn't save. Nothing was changed.", kind: "bad" }); return false; }
 }
 /** Taking an entry off a list always asks first. */
-async function drop(what: string, run: () => Promise<S.Back>, verb = "Remove"): Promise<void> {
-  if (await confirm({ title: `${verb} ${what}?`, body: "It goes off this list. You can undo this right after.", confirm: verb, danger: true })) void act(run, "Removed");
+async function drop({ signal }: Env, what: string, run: () => Promise<S.Back>, verb = "Remove"): Promise<void> {
+  if (await confirm({ signal, title: `${verb} ${what}?`, body: "It goes off this list. You can undo this right after.", confirm: verb, danger: true })) void act(run, "Removed");
 }
 /** Short lists: rows by key, kept in place. `make` gives a row and how to refresh it. */
 function rows<T>(box: HTMLElement, key: (x: T) => string, make: (x: T) => { el: HTMLElement; sync?(x: T): void }, none: () => HTMLElement): (next: readonly T[]) => void {
@@ -54,7 +54,7 @@ function longList<T>(e: Env, o: { id: string; label: string; all(): readonly T[]
   const all = list({ label: o.label, items: shown(), key: o.key, rowHeight: 44, row: o.row, signal: e.signal });
   const empty = h("div", { class: "ac-empty" }), count = h("p", { class: "muted", role: "status" });
   const clear = button({ label: o.wipe, kind: "danger", onPress: async () => {
-    if (await confirm({ title: `${o.wipe}?`, body: o.ask(), confirm: o.wipe, danger: true })) void act(() => S.wipe(e.uid, o.stored), "Deleted");
+    if (await confirm({ signal: e.signal, title: `${o.wipe}?`, body: o.ask(), confirm: o.wipe, danger: true })) void act(() => S.wipe(e.uid, o.stored), "Deleted");
   } });
   clear.el.id = o.id === "ac-log" ? "ac-delete" : "ac-clear-alerts";
   const find = o.search ? searchField({ label: o.search, onSearch: (v) => { q = v; sync(); } }) : null;
@@ -93,7 +93,7 @@ function friends(e: Env): Panel {
   const head = h("h2", null), box = h("div", { class: "rows" }), msg = h("p", { id: "ac-pmsg", class: "muted", role: "status" }), found = h("div", { id: "ac-picker" });
   const put = rows<number>(box, (id) => `${id}:${e.data().friends.includes(id)}:${nameOf(id).n}`, (id) => {
     const f = nameOf(id), chosen = e.data().friends.includes(id);
-    return { el: h("div", { class: "ac-fr", "data-id": id }, who(f), badge(chosen ? "chosen" : "pinned"), chosen ? button({ label: "Stop watching", kind: "quiet", size: "s", onPress: () => void drop(hides("friends") ? "this friend" : f.n, () => S.dropFriend(e.uid, id), "Stop watching") }).el : null) };
+    return { el: h("div", { class: "ac-fr", "data-id": id }, who(f), badge(chosen ? "chosen" : "pinned"), chosen ? button({ label: "Stop watching", kind: "quiet", size: "s", onPress: () => void drop(e, hides("friends") ? "this friend" : f.n, () => S.dropFriend(e.uid, id), "Stop watching") }).el : null) };
   }, () => emptyState({ title: "Nobody yet", text: "Pin friends in the Friends tools, or choose some below." }));
 
   let mine: F[] | null = null, q = "";
@@ -151,7 +151,7 @@ function items(e: Env): Panel {
       if (await act(() => S.setTarget(e.uid, w, v), v === null ? "Saved: any drop" : `Saved: R$ ${number(v)} or less`)) { saved = v; field.set({ value: text() }); draw(); }
     }
     return {
-      el: h("div", { class: "ac-it", "data-id": w.id }, h("p", null, link(itemUrl(w), w.name)), h("div", { class: "price" }, h("span", { class: "muted small" }, "at or below R$"), field.el, go.el), button({ label: "Remove", kind: "quiet", size: "s", onPress: () => void drop(w.name, () => S.dropItem(e.uid, w)) }).el),
+      el: h("div", { class: "ac-it", "data-id": w.id }, h("p", null, link(itemUrl(w), w.name)), h("div", { class: "price" }, h("span", { class: "muted small" }, "at or below R$"), field.el, go.el), button({ label: "Remove", kind: "quiet", size: "s", onPress: () => void drop(e, w.name, () => S.dropItem(e.uid, w)) }).el),
       // saved from another tab: a price being typed here stays
       sync(now) { const typing = field.input.value.trim() !== text(); saved = now.target; if (!typing) field.set({ value: text() }); draw(); },
     };
@@ -167,7 +167,7 @@ function creators(e: Env): Panel {
   const put = rows<Creator>(box, (c) => `${keyOf(c)}:${c.name}`, (c) => {
     const group = c.type === "Group";
     return { el: h("div", { class: "ac-cr", "data-id": c.id }, h("p", null, link(`https://www.roblox.com/${group ? `communities/${c.id}` : `users/${c.id}/profile`}`, c.name || `${group ? "Community" : "User"} ${c.id}`), h("span", { class: "muted small" }, ` ${group ? "Community" : "User"} ID ${c.id}`)),
-      button({ label: "Remove", kind: "quiet", size: "s", onPress: () => void drop(c.name || "this creator", () => S.dropCreator(e.uid, c)) }).el) };
+      button({ label: "Remove", kind: "quiet", size: "s", onPress: () => void drop(e, c.name || "this creator", () => S.dropCreator(e.uid, c)) }).el) };
   }, () => emptyState({ title: "No creators yet", text: "Add a player or community to be told about their new items." }));
   const input = textField({ label: "Creator to watch", hideLabel: true, placeholder: "Profile or community link, or an ID", maxLength: 200, onInput: () => input.set({ error: null }), onSubmit: () => void add() });
   input.input.id = "ac-cr-in";

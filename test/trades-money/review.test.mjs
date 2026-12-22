@@ -82,6 +82,16 @@ test("the trade lists are read again on the next visit, and only then", async ()
   b.c.abort(); assert.equal(S.listing("Inbound").started, true, "one of two features stopped");
   a.c.abort(); assert.equal(S.listing("Inbound").started, false);
 });
+// Breaks if the next visit is given the answer of the last one, kept for a minute: a trade replaced by one with the same partner then gets the old result.
+test("each visit asks for the first page itself, once", async () => {
+  fakeChrome(); const page = fakePage("https://www.roblox.com/trades"), user = page.el("meta", { name: "user-data" }); user.dataset = { userid: "10" }; page.head.append(user); // signed in: only then an answer is kept
+  const S = await load("features/trades-money/trades/store.shared.ts"), asked = fakeRoblox((q) => ({ json: q.url.endsWith("/authenticated") ? { id: 10, name: "me", displayName: "me" } : { data: [], nextPageCursor: null } })), pages = () => asked.filter((q) => /Inbound/.test(q.url)).length;
+  for (const n of [1, 2]) {
+    const c = new AbortController(), view = { signal: c.signal, get: () => false };
+    await Promise.all([S.more(view, "Inbound"), S.more(view, "Inbound")]); await S.more(view, "Inbound");
+    assert.equal(pages(), n); c.abort();
+  }
+});
 // Breaks if a list is read once per visit: a new trade gets no result, or the result of an older one with the same partner.
 test("a list read again shows what Roblox has now, and keeps what is known of a trade", async () => {
   fakeChrome(); fakePage();

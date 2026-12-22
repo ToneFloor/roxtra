@@ -4,7 +4,7 @@
 import { h, type Feature, type Start } from "../../../core";
 import { experience } from "../../../core/lookups";
 import { viewer } from "../../../core/net";
-import { enter, icon, pageCss } from "../../../ui";
+import { enter, icon, oops, pageCss } from "../../../ui";
 import { iLock } from "../../../ui/icons";
 import { TILE, tileHasPlay } from "../../catalog-buying/public";
 import { join, shownThumb } from "../public";
@@ -81,7 +81,7 @@ export const start: Start = (ctx) => {
     e.preventDefault(); e.stopPropagation(); // never also the tile's link
     if (!tile || !e.isTrusted) return;
     const at = tile, placeId = placeOf(at) || (universeOf(at) === universe ? found : 0), title = at.querySelector(TITLE)?.textContent ?? "", picture = at.querySelector<HTMLImageElement>(PICTURE);
-    if (priv) { if (!open) void list(at, title, placeId, picture); return; }
+    if (priv) { if (!open) list(at, title, placeId, picture).catch(oops); return; }
     if (placeId) void join({ kind: "public", placeId }, { press: e, notice: { kind: "auto", title, thumb: shownThumb(picture) } });
   }, { capture: true });
   ctx.watch(["discover.tileButtons", "discover.tilePlay", "discover.quickPlayPrivate"], drop);

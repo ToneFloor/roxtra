@@ -87,7 +87,7 @@ test("the same hand turn is hidden behind the torso and visible in front", async
 
 test("unavailable, mismatched, incomplete or still previews keep the original thumbnail", async () => {
   for (const responses of [
-    [new Response("", { status: 403 })], [{ ...meta, targetId: 7 }], [{ ...meta, state: "Pending" }],
+    [new Response("", { status: 403 })], [{ ...meta, targetId: 7 }],
     [meta, { frames: [still, still] }], [meta, { frames: [still, { ...turned, Head: null }] }],
   ]) {
     const f = fixture(...responses);
@@ -97,7 +97,7 @@ test("unavailable, mismatched, incomplete or still previews keep the original th
     assert.equal(f.callbacks.size, 0);
   }
   // no usable answer is not "no preview": the caller hears it
-  for (const responses of [[new Response("", { status: 429 })], [{ ...meta, imageUrl: "https://t1.rbxcdn.com.invalid/preview" }], [meta, new Response("broken")]]) {
+  for (const responses of [[new Response("", { status: 429 })], [new Response("", { status: 503 })], [{ ...meta, state: "Pending" }], [{ ...meta, imageUrl: "https://t1.rbxcdn.com.invalid/preview" }], [meta, new Response("broken")]]) {
     const f = fixture(...responses);
     await assert.rejects(f.play());
     assert.equal(f.requests.length, responses.length);

@@ -68,10 +68,17 @@ function make(o: ButtonOptions, square: boolean): Handle<ButtonState> {
     if (s.disabled || s.busy || !real(e)) { e.preventDefault(); return; }
     const work: unknown = o.onPress?.(e);
     // a file or an answer that did not come: a press never does just nothing
-    if (work instanceof Promise) work.catch((x: unknown) => { if ((x as Error)?.name !== "AbortError") { report("button", x); void import("./toast.shared").then((m) => m.toast({ text: "That didn't work. Try again.", kind: "bad" }), () => {}); } });
+    if (work instanceof Promise) work.catch(oops);
   });
   return { el, set(p) { const was = { ...s }; Object.assign(s, p); draw(was); } };
 }
+
+/** For a press that waits for a file or an answer, on something that is no button of the kit (those do it themselves): `work.catch(oops)`. */
+export const oops = (x: unknown): void => {
+  if ((x as Error | undefined)?.name === "AbortError") return;
+  report("press", x);
+  void import("./toast.shared").then((m) => m.toast({ text: "That didn't work. Try again.", kind: "bad" }), () => {});
+};
 
 export const button: Button = (o) => make(o, false);
 export const iconButton: IconButton = (o) => {

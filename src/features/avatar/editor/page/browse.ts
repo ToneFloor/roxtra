@@ -87,17 +87,18 @@ export function browse(e: Editor, ctx: Ctx, at: Spot): HTMLElement {
 }
 
 function items(e: Editor, ctx: Ctx, scroller: HTMLElement, next: ReturnType<typeof listOf>, sub: Sub, again: () => void, src: Source): HTMLElement {
+  const lazy = (p: Promise<unknown>) => void p.catch((x: unknown) => e.oops("Couldn't open this.", x));
   const own = src === "Inventory" && sub.name === "Creations", foot = h("div", { role: "status" }), all: Card[] = [];
   const grid = list<Card>({ label: sub.name, items: [], key: (c) => c.key, rowHeight: 162, minWidth: 116, gap: 12, scroller, signal: ctx.signal, row: (c) => cardEl(e, {
     name: c.name, line: priceLine(c) || (c.limited ? "Limited" : ""), on: worn(e, c), pic: cardPicture(ctx, c), key: c.key,
     press: () => import("./add").then((m) => m.wearCard(e, c)).then(() => { if (c.offSale && c.price === null && src !== "Inventory") e.say(`${c.name} is off sale. Save only works for things you own.`); }),
     menu: () => [
-      ...(c.kind === "Asset" ? [] : [{ label: "What is in it", onPress: () => void import("./tools/contents").then((m) => m.contents(e, c)) }]),
+      ...(c.kind === "Asset" ? [] : [{ label: "What is in it", onPress: () => lazy(import("./tools/contents").then((m) => m.contents(e, c))) }]),
       ...(c.kind !== "Outfit" ? [{ label: "Item page", onPress: () => openTab(catalogLink(c.id, c.kind)) }] : []),
       ...(own ? [
-        { label: "Rename", onPress: () => void import("./tools/outfits").then((m) => m.rename(e, Number(c.id), c.name, again)) },
-        { label: "Replace with this avatar", onPress: () => void import("./tools/outfits").then((m) => m.replace(e, Number(c.id), again)) },
-        "line" as const, { label: "Delete", danger: true, onPress: () => void import("./tools/outfits").then((m) => m.remove(e, Number(c.id), again)) }] : []),
+        { label: "Rename", onPress: () => lazy(import("./tools/outfits").then((m) => m.rename(e, Number(c.id), c.name, again))) },
+        { label: "Replace with this avatar", onPress: () => lazy(import("./tools/outfits").then((m) => m.replace(e, Number(c.id), again))) },
+        "line" as const, { label: "Delete", danger: true, onPress: () => lazy(import("./tools/outfits").then((m) => m.remove(e, Number(c.id), again))) }] : []),
     ],
   }) });
   let token: string | null = "", busy = false;
@@ -122,5 +123,5 @@ function items(e: Editor, ctx: Ctx, scroller: HTMLElement, next: ReturnType<type
   ctx.undo(() => io.disconnect());
   check();
   e.store.on(() => { for (const el of grid.el.querySelectorAll<HTMLElement>("[data-key]")) { const c = all.find((x) => x.key === el.dataset["key"]); if (c) mark(el, worn(e, c)); } }, ctx.signal);
-  return h("div", { class: "form", style: { maxWidth: "none" } }, own ? h("div", { class: "actions" }, button({ label: "Save this avatar as an outfit", onPress: () => void import("./tools/outfits").then((m) => m.create(e, again)) }).el) : null, grid.el, foot, end);
+  return h("div", { class: "form", style: { maxWidth: "none" } }, own ? h("div", { class: "actions" }, button({ label: "Save this avatar as an outfit", onPress: () => import("./tools/outfits").then((m) => m.create(e, again)) }).el) : null, grid.el, foot, end);
 }

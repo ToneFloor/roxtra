@@ -318,7 +318,7 @@ test("the browser stops a guest's call when the helper says they were cut off, a
   login = "login-j"; const event = () => { const ls = new Set(); return { addListener: (f) => ls.add(f), emit: (...a) => { for (const f of ls) f(...a); } }; };
   const port = { sent: [], onMessage: event(), onDisconnect: event(), postMessage(m) { port.sent.push(m); if (m.reqId) queueMicrotask(() => port.onMessage.emit({ ok: true, connected: true, reqId: m.reqId })); }, disconnect() {} };
   store["mcp.connected"] = true; chrome.runtime.connectNative = () => port; chrome.permissions = { contains: async () => true };
-  const S = await loadOld({ groups: true, more: MORE + `\nexport { mcpStart } from "./features/mcp/gate";` }); await S.mcpStart();
+  const S = await loadOld({ groups: true, more: MORE }); await S.mcpStart();
   let next, out = 0; globalThis.fetch = async (u) => { if (new URL(u).pathname.endsWith("/authenticated")) return json({ id: ME }); out++; return json({}); };
   const steps = async (op, p, f) => { await f("https://groups.roblox.com/v1/x", {}); await new Promise((r) => { next = r; }); await f("https://groups.roblox.com/v1/x", {}); return { ok: true, data: {} }; };
   globalThis.__groups.group = steps;

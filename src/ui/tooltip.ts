@@ -1,5 +1,5 @@
 import type { OpenPopover, Tooltip } from "./api";
-import { float, hide, show } from "./float";
+import { float, hide, place, show } from "./float";
 import { attr, focused, h, later, uid, use } from "./index";
 
 const CSS = `
@@ -11,7 +11,9 @@ let lastHid = 0; // moving along a row of buttons: after the first, the next one
 export const tooltip: Tooltip = (anchor, text, o) => {
   const wait = o?.card ? 250 : 80; // the way into a card is longer
   let el: HTMLElement | null = null, t = 0;
-  const keys = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); off(); } };
+  const keys = (e: KeyboardEvent) => { if (e.key === "Escape") { if (anchor.isConnected) e.stopPropagation(); off(); } };
+  // its button may scroll, or go away without the pointer leaving it
+  const follow = () => { if (!anchor.isConnected) off(); else if (el) place(el, anchor); }, lost = () => { if (!anchor.isConnected) off(); };
   const on = () => {
     const words = typeof text === "function" ? text() : text;
     if (el || !words || !anchor.isConnected || anchor.closest("[data-rx-lifted]")) return;
@@ -22,12 +24,12 @@ export const tooltip: Tooltip = (anchor, text, o) => {
     el.addEventListener("pointerleave", () => later(off, wait));
     show(el, anchor, o?.card ? { side: "right", passive: true } : { side: "up", middle: true, passive: true });
     if (words !== anchor.getAttribute("aria-label")) attr(anchor, "aria-describedby", el.id);
-    addEventListener("keydown", keys, true);
+    addEventListener("keydown", keys, true); addEventListener("scroll", follow, true); addEventListener("pointerover", lost, true);
   };
   const off = () => {
     clearTimeout(t);
     if (!el) return;
-    removeEventListener("keydown", keys, true);
+    removeEventListener("keydown", keys, true); removeEventListener("scroll", follow, true); removeEventListener("pointerover", lost, true);
     attr(anchor, "aria-describedby", null);
     hide(el, anchor); el = null; lastHid = performance.now();
   };

@@ -67,7 +67,7 @@ export const start: Start = async (ctx) => {
     filterBox = openPopover(filters.el, { label: "Filters", body: h("div", { style: { display: "grid", gap: "8px" } }, ticks.map((t) => t.el), h("div", { style: { display: "flex", gap: "8px" } }, nums.map((n) => n.el)), clear.el) });
   } });
   filters.el.id = "rx-filters";
-  const refresh = iconButton({ icon: iRefresh, label: "Refresh", kind: "normal", size: "s", onPress() { void load(true); block?.refresh(); } });
+  const refresh = iconButton({ icon: iRefresh, label: "Refresh", kind: "normal", size: "s", onPress() { void load(true); if (privateOpen) block?.refresh(); else late = true; } });
   refresh.el.id = "rx-refresh";
   const privates = button({ label: "Private servers", size: "s", pressed: false, onPress: () => void togglePrivate() });
   privates.el.id = "rx-priv-btn";
@@ -178,7 +178,7 @@ export const start: Start = async (ctx) => {
       const again = tried && !source().length;
       note = ""; failed = owed = false; if (again) { list.before(wait); draw(); }
       shown = fresh ? PAGE : shown + PAGE; say("Loading servers…");
-      const kind = kindOf(), friends = fresh && signedIn && ctx.get("servers.friends") ? store.loadFriends(ctx) : null;
+      const kind = kindOf(), friends = fresh && signedIn && ctx.get("servers.friends") ? ctx.again(() => store.loadFriends(ctx)) : null;
       try { await store.load(ctx, kind, fresh || !store.lists[kind]); }
       catch { failed = true; owed = fresh && !auto && store.wait > 0; } // while Roblox makes us wait, the line above the list says so
       tried = true;
@@ -189,13 +189,15 @@ export const start: Start = async (ctx) => {
   }
 
   // ── private servers and regions have their own files ──
-  let privateOpen = false, block: { el: HTMLElement; refresh(): void } | null = null;
+  let privateOpen = false, late = false /* Refresh was pressed while it was closed */, block: { el: HTMLElement; refresh(): void } | null = null;
   async function togglePrivate(): Promise<void> {
     privateOpen = !privateOpen; privates.set({ pressed: privateOpen });
+    if (privateOpen && block && late) block.refresh();
+    late = false;
     if (privateOpen && !block) {
       privates.set({ busy: true });
       try { block = (await import("../private/block")).block(ctx, store); if (!ctx.signal.aborted) privateBox.append(block.el); }
-      catch { privateOpen = false; privates.set({ pressed: false }); note = "Couldn't open private servers. Reload the page and try again."; draw(); }
+      catch { privateOpen = false; privates.set({ pressed: false }); note = "Couldn't open private servers. Try again."; draw(); }
       privates.set({ busy: false });
     }
     show(privateBox, privateOpen);
@@ -204,15 +206,18 @@ export const start: Start = async (ctx) => {
     privates.el.hidden = !signedIn || !ctx.get("servers.private");
     if (privates.el.hidden && privateOpen) { privateOpen = false; privates.set({ pressed: false }); show(privateBox, false); }
     const on = signedIn && ctx.get("servers.region");
-    if (on !== !!region) {
-      region = on ? await import("./region").then((m) => m.regionPart(ctx, store), () => null) : null;
-      if (ctx.signal.aborted) return;
+    let lost: unknown = null;
+    const next = on === !!region ? region : on ? await import("./region").then((m) => m.regionPart(ctx, store)).catch((e: unknown) => { lost = e; return null; }) : null;
+    if (ctx.signal.aborted) return;
+    if (next !== region) {
+      region = next;
       regionBox.replaceChildren(...(region ? [region.bar] : [])); show(regionBox, !!region);
       cards.clear(); list.replaceChildren(); // every card gains or loses a line
     }
     draw();
+    if (lost) throw lost;
   };
-  ctx.watch(["servers.health", "servers.recent", "servers.friends", "servers.private", "servers.region"], () => void options());
+  ctx.watch(["servers.health", "servers.recent", "servers.friends", "servers.private", "servers.region"], () => void ctx.again(options));
 
   ctx.place(root, { at: "#game-instances", where: "last" });
   store.watch(ctx, () => { if ((due || owed) && !store.busy && !store.wait) { const auto = owed; due = owed = false; if (auto || stale()) void load(true, auto); } lock(); if (!store.busy || store.lists[kindOf()]) draw(); }, lock);
@@ -220,6 +225,6 @@ export const start: Start = async (ctx) => {
     readSaved(uid, SAVED.recent, normalizeRecent).then((r) => { recent = r; drawRecent(); }, () => { /* nothing to show; nothing is saved over them */ });
     ctx.undo(watchSaved(uid, SAVED.recent, (raw) => { recent = normalizeRecent(raw); drawRecent(); }));
   }
-  await options();
+  await options().catch(() => { void ctx.again(options); }); // the servers don't wait for the regions
   await load(true);
 };

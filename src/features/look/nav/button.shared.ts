@@ -1,6 +1,6 @@
 // One of ROXTRA's buttons in the top bar, left of your name. Always in the same order, whichever loads first; the Layout editor can order and hide
 // them (layout/live.ts). Other areas get this through public.ts.
-import { h, type Ctx } from "../../../core";
+import { h, hides, watchSettings, type Ctx } from "../../../core";
 import { enter, exit, iconButton, mask, mount, pageCss } from "../../../ui";
 import type { Part } from "../streamer/parts";
 import { ICONS, OWN } from "../layout/live";
@@ -14,7 +14,7 @@ export type TopBarOptions = {
   readonly load?: () => unknown;
 };
 export type TopBarButton = {
-  /** A number on the button's corner, or beside the icon (`wide`). null: none. `said` is read out after the label: "3 waiting". It is masked as `part`. */
+  /** A number on the button's corner, or beside the icon (`wide`). null: none. `said` is read out after the label: "3 waiting", and only while streamer mode shows `part`. */
   value(text: string | null, part: Part, said?: string, wide?: boolean): void;
   /** Take it away before the feature stops. */
   remove(): void;
@@ -35,19 +35,22 @@ const CSS = `
 export function topBarButton(ctx: Pick<Ctx, "signal" | "on" | "place">, { id, label, icon, href, open, load }: TopBarOptions): TopBarButton {
   pageCss(PAGE);
   const host = h("div"), li = h("li", { class: OWN, "data-rx-key": `bar:${id}`, "data-rx-name": label }, host), root = mount(host, { signal: ctx.signal, closed: true, css: CSS });
+  let told = "", kind: Part = "robux";
+  const name = () => b.set({ label: told && !hides(kind) ? `${label}, ${told}` : label }); // the label is also what the button says when pointed at
   const press = async () => {
     b.set({ busy: true });
-    try { await open!(b.el); b.set({ label }); } catch { if (!ctx.signal.aborted) b.set({ label: "Couldn't load, try again" }); } finally { b.set({ busy: false }); }
+    try { await open!(b.el); name(); } catch { if (!ctx.signal.aborted) b.set({ label: "Couldn't load, try again" }); } finally { b.set({ busy: false }); }
   };
   const b = iconButton({ label, icon, ...(href ? { href } : { onPress: () => void press() }) }), one = h("div", { class: "one" }, b.el);
   let mark: HTMLElement | null = null;
   root.box.append(one);
+  ctx.signal.addEventListener("abort", watchSettings(name), { once: true });
   if (load) ctx.on(b.el, "pointerenter", () => { void Promise.resolve().then(load).catch(() => {}); }, { once: true });
   const out = ctx.place(li, { at: ICONS, where: "first" });
   void enter(one, { from: "fade" });
   return {
     value(text, part, said, wide = false) {
-      b.set({ label: text !== null && said ? `${label}, ${said}` : label });
+      told = text !== null && said ? said : ""; kind = part; name();
       if (text === null) { if (mark) void exit(mark, { to: "scale" }); mark = null; return; }
       if (mark) { mark.textContent = text; return; }
       mark = mask(h("span", { class: `n${wide ? " wide" : ""}`, "aria-hidden": "true" }, text), part);

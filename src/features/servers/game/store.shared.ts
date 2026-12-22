@@ -21,6 +21,7 @@ export class ServerStore {
   lists: Lists = {};
   /** null: not known, because nobody asked or Roblox did not answer. */
   friends: FriendServer[] | null = null;
+  friendsAt = 0;
   /** The first five players of a server, as Roblox's own tokens for their pictures. */
   readonly tokens = new Map<string, string[]>();
   /** What a server's region is, once the region part knows it. */
@@ -44,7 +45,7 @@ export class ServerStore {
   /** Seconds until Roblox takes another list request. */
   get wait(): number { return Math.max(0, Math.ceil((this.#until - Date.now()) / 1000)); }
   get waitText(): string { return `Roblox limits server lookups. Try again in ${this.wait}s.`; }
-  get all(): Srv[] { return everything(this.lists, this.friends ?? []); }
+  get all(): Srv[] { return everything(this.lists, this.friends ?? [], this.friendsAt); }
 
   /** One at a time. false: something else is running. */
   async alone(run: () => Promise<void>): Promise<boolean> {
@@ -62,13 +63,12 @@ export class ServerStore {
     const next = cursor && had ? [...new Map([...had.servers, ...p.servers].map((s) => [s.id, s])).values()] : p.servers;
     this.lists = { ...this.lists, [kind]: { servers: next, cursor: p.cursor, at: Date.now() } };
   }
-  /** A failed answer keeps the friends we knew. */
+  /** Rejects when Roblox did not answer: the friends we knew stay. */
   async loadFriends(ctx: Ctx): Promise<void> {
     const url = `https://games.roblox.com/v1/games/${this.placeId}/servers/Friend?limit=100`;
-    const got = await read(ctx, url, { private: true, maxAge: 0, retry: false, parse: (raw) => { const p = parsePage(raw); return { ...p, friends: normalizeFriendServers((raw as { data: unknown }).data) }; } }).catch(() => null);
-    if (!got) return;
+    const got = await read(ctx, url, { private: true, maxAge: 0, retry: false, parse: (raw) => { const p = parsePage(raw); return { ...p, friends: normalizeFriendServers((raw as { data: unknown }).data) }; } });
     for (const [id, t] of got.tokens) this.tokens.set(id, t);
-    this.friends = got.friends;
+    this.friends = got.friends; this.friendsAt = Date.now();
   }
   async limited<T>(p: Promise<T>): Promise<T> {
     try { return await p; } catch (e) {
@@ -120,16 +120,16 @@ export async function quickJoin(ctx: Ctx, store: ServerStore, what: Quick, n: nu
   if (store.busy) return false;
   const say = (text: string, failed = true) => { if (!ctx.signal.aborted) tell(text, failed); };
   const pick = async (): Promise<string | null> => {
-    const look = () => plan(what, n, store.lists, store.friends ?? [], Date.now(), !store.wait);
-    let p = look();
+    const look = (ask: boolean) => plan(what, n, store.lists, store.friends ?? [], Date.now(), ask, store.friendsAt);
+    let p = look(!store.wait);
     if (p.need && store.wait) say(store.waitText);
     else if (p.need) {
       say("Looking up servers…", false);
       const old = p.pick;
-      try { await store.load(ctx, p.need.kind, p.need.fresh); p = { ...plan(what, n, store.lists, store.friends ?? [], Date.now(), false), need: null }; }
+      try { await store.load(ctx, p.need.kind, p.need.fresh); p = { ...look(false), need: null }; }
       catch (e) { if (!old) { say(e instanceof ApiError && e.status === 429 ? store.waitText : "Couldn't load servers."); return null; } p = { pick: old, need: null }; }
     }
-    if (!p.pick) { if (!p.need) say(noServer(what, n)); return null; }
+    if (!p.pick) { if (!p.need) say(noServer(what, n, !!store.lists.Asc?.cursor)); return null; }
     say(`Joining a ${p.pick.playing} / ${p.pick.max} server…`, false);
     return p.pick.id;
   };

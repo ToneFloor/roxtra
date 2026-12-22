@@ -61,11 +61,10 @@ export const start: Start = async (ctx) => {
   ctx.place(section, { at: WORN, where: "last" });
   side.check();
 
-  let offers: Map<number, Offer> | null = null, again = true;
+  let offers: Map<number, Offer> | null = null;
   const prices = async (): Promise<void> => {
-    if (ctx.get("profile.prices")) offers ??= await read(ctx, offersUrl, { body: { items: all.map((i) => ({ itemType: "Asset", id: i.id })) }, parse: parseOffers }).catch(() => null);
+    if (ctx.get("profile.prices")) offers ??= await read(ctx, offersUrl, { body: { items: all.map((i) => ({ itemType: "Asset", id: i.id })) }, parse: parseOffers });
     if (ctx.signal.aborted) return;
-    if (ctx.get("profile.prices") && !offers && again) { again = false; ctx.after(20_000, () => void prices()); }
     const on = ctx.get("profile.prices") ? offers : null;
     for (const [id, el] of cards) {
       const o = on?.get(id);
@@ -78,6 +77,6 @@ export const start: Start = async (ctx) => {
     cost.textContent = text; cost.title = sum?.how ?? "";
     if (text) void enter(cost, { from: "fade" });
   };
-  ctx.watch(["profile.prices", "outfits.cost"], () => void prices());
-  await prices();
+  ctx.watch(["profile.prices", "outfits.cost"], () => void ctx.again(prices));
+  void ctx.again(prices);
 };

@@ -11,7 +11,7 @@ export const start: Start = (ctx) => {
   if (uid === null || !ctx.slot) return;
   const go = button({ label: "Quick outfits", icon: iHanger, wide: true, onPress: () => {
     go.set({ busy: true });
-    void import("./outfits").then((m) => m.pickOutfit(ctx, uid)).finally(() => go.set({ busy: false }));
+    return import("./outfits").then((m) => m.pickOutfit(ctx, uid)).finally(() => go.set({ busy: false }));
   } });
   mount(host, { signal: ctx.signal, css: ":host{display:block;padding-top:8px}" }).box.append(go.el);
   ctx.slot.append(host);

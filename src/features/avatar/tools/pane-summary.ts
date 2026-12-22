@@ -8,7 +8,7 @@ import { limitedValue, formatRobux, isLimitedInfo, type PriceInfo } from "../loo
 import { colorList } from "../look/groups";
 import { assetIdsText, itemListText } from "../look/text";
 import { SCALE_KEYS, isObj, type Look, type WAsset } from "../look/types";
-import { mask } from "../../../ui";
+import { mask, tip } from "../../../ui";
 import { copyButton, costBox, itemGroups } from "../view.shared";
 import type { Pane } from "./panel";
 import { preview } from "./preview";
@@ -31,7 +31,7 @@ export const pane: Pane = (ctx, d) => {
     void rapOf(ctx, mine.map((a) => a.id)).then((rap) => {
       const v = limitedValue(mine as WAsset[], prices, rap), known = v.lines.filter((x) => x.source !== "none").length;
       line.replaceChildren(`Value of your ${v.lines.length === 1 ? "Limited" : `${v.lines.length} Limiteds`}: `, mask(h("b", { class: "num" }, known ? formatRobux(v.total) + (known < v.lines.length ? "+" : "") : "unknown"), "robux"), known < v.lines.length ? ` (${v.lines.length - known} without a price)` : "");
-      line.title = v.lines.map((x) => `${x.name}: ${x.source === "none" ? "no price" : formatRobux(x.value) + (x.source === "rap" ? " average price" : " cheapest listing")}`).join("\n");
+      tip(line, "robux", v.lines.map((x) => `${x.name}: ${x.source === "none" ? "no price" : formatRobux(x.value) + (x.source === "rap" ? " average price" : " cheapest listing")}`).join("\n"));
     });
   }
   function draw(): void {

@@ -2,12 +2,13 @@
 // Move, turn or resize one accessory: with the coloured handles in the 3D view, with sliders, or by typing. Always inside Roblox's limits.
 import { h } from "../../../../../core";
 import { button } from "../../../../../ui";
-import { emptyState, segments } from "../../../../../ui/flow.shared";
+import { emptyState, segments, skeleton } from "../../../../../ui/flow.shared";
 import { slider, textField } from "../../../../../ui/forms.shared";
 import { AXES, canRefine, refineBounds, REFINE_DEFAULT, refineOf, withRefine, type Axis, type Refine } from "../../../look/refine";
-import { picture } from "../../../view.shared";
+import { failed, picture } from "../../../view.shared";
 import type { Screen } from "../app";
 import type { Place } from "../engine";
+import { rulesNow } from "../now";
 
 type Mode = "position" | "rotation" | "scale";
 const COLOR: Record<Axis, string> = { X: "#d42327", Y: "#08a84b", Z: "#0f5ff3" }, WORDS: Record<Mode, Record<Axis, string>> = { position: { X: "Left and right", Y: "Up and down", Z: "Forward and back" }, rotation: { X: "Tilt", Y: "Turn", Z: "Roll" }, scale: { X: "Size", Y: "Size", Z: "Size" } };
@@ -49,7 +50,13 @@ export const screen: Screen = (e, ctx, arg) => {
   }
   const kind = segments<Mode>({ label: "What to change", value: mode, choices: [{ value: "position", label: "Move" }, { value: "rotation", label: "Turn" }, { value: "scale", label: "Resize" }], onChange: (m) => { mode = m; fields(); stage.engine?.recentre(); handles(); } });
   let shownIds = "";
+  /** Without Roblox's limits nothing can be moved, and that is not "Nothing to adjust". */
+  function limits(): void {
+    el.replaceChildren(skeleton("box", { height: 160 }));
+    rulesNow(ctx).then((r) => { e.rules = r; draw(); }, (x: unknown) => { if (!ctx.signal.aborted) el.replaceChildren(failed("Couldn't load what can be adjusted.", x, limits)); });
+  }
   function draw(): void {
+    if (!e.rules) return;
     const all = able();
     if (!item()) id = all[0]?.id ?? 0;
     const key = `${id} ${all.map((a) => a.id).join()}`;
@@ -90,6 +97,6 @@ export const screen: Screen = (e, ctx, arg) => {
   void stage.started.then((g) => { if (!ctx.signal.aborted) ctx.undo(g.onFrame(handles)); }, () => {});
   ctx.undo(() => { store.drop(); over.replaceChildren(); });
   store.on(draw, ctx.signal);
-  draw();
+  if (e.rules) draw(); else limits();
   return el;
 };

@@ -24,7 +24,8 @@ export const feature: Feature = { on: "store.passes", pages: ["game"], when: { n
 export const start: Start = async (ctx) => {
   const game = await gameOf(ctx), uid = viewer(), b = await storeBox(ctx);
   if (!game || !b) return;
-  const tier = plusTier(ctx).catch(() => null);
+  let plus: Tier | null = null;
+  const tier = ctx.again(async () => { plus = await plusTier(ctx); }).then(() => plus);
   let more: HTMLElement | null = null;
   const products = button({ label: "Developer products", kind: "quiet", onPress: () => { products.set({ disabled: true }); b.below.prepend(more = shop(ctx, { kind: "product", game, uid, tier })); } });
   b.tools.prepend(products.el);
@@ -70,7 +71,7 @@ function shop(ctx: Ctx, o: ShopOptions): HTMLElement {
         cursor = p.next === cursor ? null : p.next;
         draw();
       } while (all && cursor && left > 0);
-      if (cursor) say(left > 0 ? button({ label: "Load more from Roblox", onPress: () => void more(isPass) }).el : h("span", { role: "alert" }, `Stopped at ${whole(items.length)}. There are more.`));
+      if (cursor) say(left > 0 ? button({ label: "Load more", onPress: () => void more(isPass) }).el : h("span", { role: "alert" }, `Stopped at ${whole(items.length)}. There are more.`));
     } catch (e) { if (ctx.signal.aborted) return; wait.remove(); say(failed(items.length ? "Couldn't load the rest." : `Couldn't load ${what}.`, e, () => void more(isPass))); }
   }
   const say = (el: HTMLElement) => { foot.replaceChildren(el); foot.hidden = false; };
@@ -89,7 +90,7 @@ function shop(ctx: Ctx, o: ShopOptions): HTMLElement {
   const show = isPass ? null : button({ label: "Show created and updated dates", kind: "quiet", size: "s", onPress: () => { dates = true; show!.set({ label: "Dates shown", disabled: true }); grid.refresh(); } });
   const el = h("section", { class: isPass ? "" : "part", "aria-label": isPass ? "Game passes" : "Developer products" }, isPass ? null : h("h3", null, "Developer products"),
     h("div", { class: "bar" }, h("div", { class: "find" }, searchField({ label: `Search ${what}`, placeholder: `Search ${what}`, onSearch: (q) => { term = q; draw(); } }).el),
-      select({ label: "Sort", hideLabel: true, value: "default", choices: SORTS, onChange: (v) => { sort = v; draw(); } }).el, filter.el, o.tools ?? show?.el), isPass ? null : shopCategories(ctx, o.game.universeId, (c) => void open(c)), count, wait, grid.el, empty, foot);
+      filter.el, select({ label: "Sort", hideLabel: true, value: "default", choices: SORTS, onChange: (v) => { sort = v; draw(); } }).el, o.tools ?? show?.el), isPass ? null : shopCategories(ctx, o.game.universeId, (c) => void open(c)), count, wait, grid.el, empty, foot);
   void more(isPass);
   void o.tier.then((t) => { if (!t || ctx.signal.aborted) return; tier = t; grid.refresh(); draw(); });
   if (!isPass) void enter(el);

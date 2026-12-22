@@ -138,12 +138,12 @@ export const start: Start = async (ctx) => {
     const need = ids.filter((i) => !asked.has(i));
     if (!need.length) return;
     for (const i of need) asked.add(i);
+    const drawn = () => { if (!ctx.signal.aborted) { redraw(); arrange(!!ctx.get("home.friendsOrder")); } }; // each as it comes: a slow one holds nothing back
     await Promise.all([
-      ctx.get("home.usernames") ? people(ctx, need).then((got) => { for (const [i, p] of got) names.set(i, p); }).catch(() => {}) : null,
-      wantStatus() ? presences(ctx, need).then(heard).catch(() => {}) : null,
+      ctx.get("home.usernames") ? people(ctx, need).then((got) => { for (const [i, p] of got) names.set(i, p); }).catch(() => {}).then(drawn) : null,
+      wantStatus() ? presences(ctx, need).then(heard).catch(() => {}).then(drawn) : null,
     ]);
     if (ctx.signal.aborted) return;
-    redraw(); arrange(!!ctx.get("home.friendsOrder"));
     const lost = need.filter((i) => (ctx.get("home.usernames") && !names.has(i)) || (wantStatus() && !doing.has(i)));
     if (lost.length && later.length) ctx.after(later[0]!, () => { for (const i of lost) asked.delete(i); void load(lost, later.slice(1)); });
   };

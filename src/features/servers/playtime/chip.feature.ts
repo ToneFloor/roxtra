@@ -3,7 +3,7 @@
 import { h, type Feature, type Start } from "../../../core";
 import { read, viewer } from "../../../core/net";
 import { send } from "../../../core/messages";
-import { mask, mount, real } from "../../../ui";
+import { mask, mount, oops, real, tip } from "../../../ui";
 import { gameMeta, PLAYTIME_SPOT } from "../../games/public";
 import { openPlaytime } from "./messages";
 import { formatHours, WEEKLY_SCREENTIME_URL, weeklyMinutesFor } from "./model";
@@ -26,9 +26,12 @@ export const start: Start = async (ctx) => {
 
   const host = h("span", { id: "rx-playtime-chip", "data-source": weekly !== null ? "roblox" : "tracker" }), root = mount(host, { signal: ctx.signal, css: CSS });
   const chip = h("button", { type: "button" }, h("i"), weekly !== null ? `Played ${formatHours(weekly)} this week` : mine!.played);
-  ctx.on(chip, "click", (e) => { if (real(e)) void send(openPlaytime).catch(() => {}); });
+  ctx.on(chip, "click", (e) => { if (real(e)) void send(openPlaytime).catch(oops); });
   // plain hover text: the kit's tooltip would cost every game page 10 KB
-  const say = (more = "") => { chip.title = [weekly !== null ? "Roblox's own count for the last 7 days." : "", more, "Opens your Playtime page."].filter(Boolean).join(" "); };
+  const say = (more = "") => {
+    tip(chip, "roxtra", [weekly !== null ? "Roblox's own count for the last 7 days." : "", more, "Opens your Playtime page."].filter(Boolean).join(" "));
+    if (chip.matches(":hover")) chip.dispatchEvent(new PointerEvent("pointerenter")); // the pointer was faster than the numbers
+  };
   say(mine?.more);
   if (!mine) { let asked = false; const ask = () => { if (!asked) { asked = true; void recorded().then((r) => { if (r) say(r.more); }); } }; ctx.on(chip, "pointerenter", ask); ctx.on(chip, "focus", ask); }
   root.box.append(mask(chip, "roxtra"));

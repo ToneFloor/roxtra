@@ -3,7 +3,7 @@
 import { h, type Feature, type Start } from "../../../core";
 import { robux } from "../../../core/format";
 import { hasPlus } from "../../../core/lookups";
-import { read } from "../../../core/net";
+import { read, viewer } from "../../../core/net";
 import { icon, mount } from "../../../ui";
 import { tooltip } from "../../../ui/float.shared";
 import { iInfo } from "../../../ui/icons";
@@ -16,7 +16,10 @@ export const priceOf = (raw: unknown): number | null => { const n = Number((raw 
 
 export const start: Start = async (ctx) => {
   const universe = (await ctx.find(gameMeta(ctx.page.id)))?.dataset["universeId"] ?? "";
-  if (!/^[1-9]\d{0,15}$/.test(universe) || await hasPlus(ctx) !== true) return;
+  if (!/^[1-9]\d{0,15}$/.test(universe) || !viewer()) return;
+  const plus = await hasPlus(ctx);
+  if (plus === null) throw new Error("Roblox did not say who has Plus"); // the core starts this again later
+  if (!plus) return;
   const price = await read(ctx, `https://apis.roblox.com/cloud/v2/universes/${universe}`, { maxAge: 600_000, retry: false, parse: priceOf }); // a failed read is let out: the core starts this again later
   if (!price || ctx.signal.aborted) return;
   const text = `Without Roblox Plus: ${robux(price)} a month`, host = h("span", { id: "rx-ps-plus", style: { display: "inline-flex", verticalAlign: "text-bottom", marginInlineStart: "4px" } });

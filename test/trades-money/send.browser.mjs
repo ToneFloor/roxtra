@@ -32,6 +32,11 @@ await run("send Robux", { settings: { "plus.sendRobux": true, "profile.sendTrade
     await win.getByRole("button", { name: "Review" }).click(); await answer(ask, "Send R$ 25"); await p.getByText("Robux sent").waitFor();
     check("one transfer, to the page's user, for the amount asked", JSON.stringify(w.posts) === JSON.stringify([["begin", { transferOrigin: 1, recipientId: 42 }], ["req-1", { robuxAmount: 25 }]]), w.posts); await p.close();
   });
+  await step("closed during the checks", async () => {
+    const w = world(); let asked = 0; w.routes[`${T}/user-transfer-limit`] = async () => { if (asked++) await new Promise((r) => setTimeout(r, 1500)); return { json: limits }; };
+    const p = await b.page("/users/42/profile", profile(false), w.routes), win = await go(p, "25"); await p.keyboard.press("Escape"); await win.waitFor({ state: "detached" }); await p.waitForTimeout(2500);
+    check("a closed window asks and sends nothing", asked > 1 && await p.getByRole("alertdialog").count() === 0 && w.posts.length === 0, [asked, w.posts]); await p.close();
+  });
   await step("no answer", async () => {
     const w = world({ end: { status: 504 } }), p = await b.page("/users/42/profile", profile(false), w.routes), win = await go(p, "30"); await answer(p.getByRole("alertdialog"), "Send R$ 30");
     await win.getByText(/it may have been sent/).waitFor(); await shot(p, "send-unknown"); check("sent once", w.posts.length === 2, w.posts); await p.close();

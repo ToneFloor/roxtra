@@ -22,6 +22,15 @@ test("a quick join asks for one list at most, and for none when the answer is lo
   // breaks if stale data is trusted, or if waiting for Roblox throws a usable answer away
   assert.deepEqual(plan("smallest", { Asc: page([srv("a", 1)]) }, { now: 1000 + P.STALE_MS }), ["a", "Asc"]);
   assert.deepEqual(plan("smallest", { Asc: page([srv("a", 1)]) }, { now: 1000 + P.STALE_MS, can: false }), ["a", null]);
+  assert.deepEqual(plan("smallest", { Asc: page([srv("a", 10)]) }, { now: 1000 + P.STALE_MS }), [null, "Asc"], "nothing in an old list: a new one may have room");
+  assert.deepEqual([P.noServer("smallest", 3, true), P.noServer("smallest", 3, false)], ["No server with room found. Press again to look further.", "No server with room found."]);
+});
+
+test("a friends' answer from before the list does not bring old player numbers back (break: quick join picks a full server)", () => {
+  const lists = { Open: page([srv("a", 10)], null, 2000) }, friends = [srv("a", 3), srv("f", 1)];
+  assert.deepEqual(P.everything(lists, friends, 1000).map((s) => [s.id, s.playing]).sort(), [["a", 10], ["f", 1]]);
+  assert.equal(P.plan("random", 3, { Open: page([srv("a", 10)], null, 2000) }, [srv("a", 3)], 2000, true, 1000).pick, null);
+  assert.equal(P.everything(lists, friends, 3000).find((s) => s.id === "a").playing, 3, "a newer one counts");
 });
 
 test("the saved view: anything a page script writes there becomes a plain default", () => {
@@ -54,7 +63,7 @@ test("the store: one request at a time, one shared wait, friends survive a faile
   assert.ok(store.wait > 5 && store.wait <= 7, `waits ${store.wait}`);
   await assert.rejects(store.limited(Promise.reject(new S.ApiError(500, "", null))));
   store.friends = [{ ...srv("f", 2), friends: [{ id: 1, name: "a" }] }];
-  await store.loadFriends(ctx); // the request layer refuses: nobody is signed in
+  await assert.rejects(store.loadFriends(ctx)); // the request layer refuses: nobody is signed in
   assert.equal(store.friends.length, 1);
 });
 

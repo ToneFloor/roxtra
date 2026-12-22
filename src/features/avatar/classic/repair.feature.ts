@@ -33,8 +33,8 @@ export const start: Start = (ctx) => {
     const card = thumb.closest<HTMLElement>(CARD) ?? thumb, id = Number(thumb.dataset["thumbnailTargetId"]), life = new AbortController();
     if (!Number.isSafeInteger(id) || id <= 0) return;
     const mine: Ctx = Object.create(ctx, { signal: { value: AbortSignal.any([ctx.signal, life.signal]) } }) as Ctx, gone = () => mine.signal.aborted;
-    let tries = 0;
-    const look = () => { if (!gone()) ctx.near(card, () => { if (!gone()) void check(); }); };
+    let tries = 0, off = () => {};
+    const look = () => { if (!gone()) off = ctx.near(card, () => { if (!gone()) void check(); }); };
     /** 4 s, 12 s, 36 s... Roblox is still drawing, or did not answer. */
     const later = (ms = 4000 * 3 ** tries++) => { if (tries <= TRIES) ctx.after(ms, look); };
     async function check(): Promise<void> {
@@ -60,7 +60,7 @@ export const start: Start = (ctx) => {
     async function picture(found: Inspection): Promise<void> {
       const r = await repairedPicture(mine, found, gone);
       if (gone()) return;
-      if ("why" in r) { card.dataset["rxObErr"] = r.why; ctx.after(PICTURE_AGAIN, () => { if (!gone()) ctx.near(card, () => void picture(found)); }); return; }
+      if ("why" in r) { card.dataset["rxObErr"] = r.why; ctx.after(PICTURE_AGAIN, () => { if (!gone()) off = ctx.near(card, () => void picture(found)); }); return; }
       delete card.dataset["rxObErr"];
       if (thumb.querySelector(".rx-ob-pic")) return;
       const img = h("img", { class: "rx-ob-pic", alt: `${found.outfit.name} without its missing items`, "data-rx": "outfit-repaired" });
@@ -69,7 +69,7 @@ export const start: Start = (ctx) => {
     }
     look();
     return () => {
-      life.abort(); broken.delete(card);
+      life.abort(); off(); broken.delete(card);
       thumb.classList.remove("rx-ob-host", "rx-ob-fixed");
       thumb.querySelectorAll(".rx-ob-badge,.rx-ob-pic").forEach((x) => x.remove());
       for (const k of ["rxBroken", "rxObId", "rxObErr"]) delete card.dataset[k];

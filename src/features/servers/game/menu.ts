@@ -25,10 +25,11 @@ export function toggle(ctx: Ctx, store: ServerStore, anchor: HTMLElement): void 
     return b;
   };
   const rows = [row("rx-q-random", "Random server", "random"), row("rx-q-small", "Smallest server", "smallest"), row("rx-q-full", "Fullest server", "fullest"), row("rx-q-empty", "Emptiest with at least", "emptiest")] as const;
+  const used = () => field.set({ value: String(n) }); // 0 or no number: say which one counts
   const field = textField({ label: "Minimum players", hideLabel: true, type: "number", value: String(n), maxLength: 2,
-    onInput(v) { const c = parseCount(v); if (!c) return; n = Math.min(99, c); try { localStorage.setItem(N_KEY, String(n)); } catch { /* only for this visit */ } },
-    onSubmit() { if (!store.busy && !store.wait) go("emptiest", "kit"); } });
-  field.input.classList.add("rx-num");
+    onInput(v) { const c = parseCount(v); if (c === null) return; n = Math.min(99, Math.max(1, c)); try { localStorage.setItem(N_KEY, String(n)); } catch { /* only for this visit */ } },
+    onSubmit() { used(); if (!store.busy && !store.wait) go("emptiest", "kit"); } });
+  field.input.classList.add("rx-num"); field.input.addEventListener("blur", used);
   field.el.style.width = "52px"; field.input.style.textAlign = "center"; rows[3].el.style.flex = "1";
   const body = h("div", { id: "rx-quick", style: { width: "316px", margin: "-10px" } }, rows[0].el, rows[1].el, rows[2].el,
     h("div", { style: { display: "flex", alignItems: "center", gap: "8px", paddingRight: "12px" } }, rows[3].el, field.el, "players"), line);

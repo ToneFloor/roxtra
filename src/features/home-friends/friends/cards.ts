@@ -31,6 +31,11 @@ export function putUnderName(li: HTMLElement, el: HTMLElement): void {
   const at = name?.nextElementSibling?.matches("a.rx-rv-link") ? name.nextElementSibling : name;
   if (at) at.after(el); else (li.querySelector(".avatar-card-caption") ?? li).append(el);
 }
+/** Under the @name (the reveal feature may have written its own): the same place on every card, whatever Roblox says below it. */
+export function putUnderAt(li: HTMLElement, el: HTMLElement): void {
+  const at = li.querySelector(".avatar-card-label.rx-rv-user") ?? [...li.querySelectorAll(".avatar-card-label")].find((l) => l.textContent?.trim().startsWith("@"));
+  if (at) at.after(el); else putUnderName(li, el);
+}
 /** After Roblox's last grey line and the reveal feature's own lines. */
 export function putLast(li: HTMLElement, el: HTMLElement): void {
   const lines = [...li.querySelectorAll(".avatar-card-label")].filter((l) => !l.closest(".rx-rv-meta") && ![...l.classList].some((c) => c.startsWith("rx-")));

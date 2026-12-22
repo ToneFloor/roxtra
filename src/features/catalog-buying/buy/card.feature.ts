@@ -8,7 +8,7 @@ import { bought, CARD, linkOf, PICTURE, signedIn } from "../catalog/cards.shared
 import { cardItem, itemKey } from "../catalog/facts";
 import { payments } from "../public";
 import { itemPath } from "./offer";
-import { purchase, type Said } from "./flow";
+import { purchase, type Said, spent } from "./flow";
 import type { Ref } from "./types";
 import { cardLabel } from "./words";
 
@@ -71,7 +71,7 @@ export const start: Start = async (ctx) => {
     if (said.get(key) !== "Not confirmed" || busy === key || n >= 3) return;
     looks.set(key, n + 1);
     const gate = await payments(ctx), p = await gate.open(me, "buy", key);
-    if (p && await gate.recheck(me, p) === "bought") { said.set(key, "Owned"); bought(key); all(key); }
+    if (p && await gate.recheck(me, p) === "bought") { spent(); said.set(key, "Owned"); bought(key); all(key); }
   };
   ctx.on(document, "visibilitychange", () => {
     if (!document.hidden) for (const key of said.keys()) { const [kind, id] = key.split(":"); void lookAgain({ kind: kind as Ref["kind"], id: Number(id) }).catch(() => {}); }

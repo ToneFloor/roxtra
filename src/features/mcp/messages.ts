@@ -4,6 +4,7 @@ import { isObj } from "./worker/value";
 
 export const MCP_HOST = "com.roxtra.roles";
 export const MCP_SHARE = "rx-mcp-share";
+export const MCP_AGAIN = "mcp.again"; // an alarm
 export const MCP_RPC = "rx-mcp";
 export const MCP_LOG_KEY = "mcp.log";
 export const MCP_PERM: chrome.permissions.Permissions = { permissions: ["nativeMessaging"] };

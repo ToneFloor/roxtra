@@ -3,7 +3,7 @@ import { h, type Ctx } from "../../../core";
 import { dateTime } from "../../../core/format";
 import { button, enter, mount, pageCss } from "../../../ui";
 import { iFilter } from "../../../ui/icons";
-import { CARD, cardId, onRequests, putLast } from "./cards";
+import { CARD, cardId, onRequests, putUnderAt } from "./cards";
 import { again, inbox, moreRequests } from "./inbox.shared";
 import { requestSentText } from "./requests-model";
 
@@ -21,7 +21,7 @@ export function showRequests(ctx: Ctx, me: number): void {
       if (!text) { c.line?.remove(); c.line = null; continue; }
       if (c.line?.isConnected) { if (c.line.textContent !== text) { c.line.textContent = text; c.line.title = dateTime(at); } continue; } // asked again since
       c.line = h("div", { class: "rx-rq-sent", title: dateTime(at) }, text);
-      putLast(li, c.line); void enter(c.line, { from: "fade" });
+      putUnderAt(li, c.line); void enter(c.line, { from: "fade" });
     }
   };
   /** The first page at every visit, the next one only while a card on the page has no date yet. */
@@ -63,7 +63,8 @@ export function showRequests(ctx: Ctx, me: number): void {
     void enter(host, { from: "fade" });
   };
   again(); // the list may be from an earlier visit
-  ctx.url(() => { again(); place(); soon(); });
+  let was = onRequests();
+  ctx.url(() => { const on = onRequests(); if (on && !was) again(); was = on; place(); soon(); }); // still here: an open window keeps its list
   ctx.undo(() => close?.());
   place();
 }

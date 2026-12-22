@@ -9,7 +9,7 @@ import { readKeys, update, unscoped, watchKeys } from "../../../core/store";
 import { saveSettings } from "../../../core/settings/save";
 import { button, iconButton, mask, mount } from "../../../ui";
 import { openMenu, select } from "../../../ui/float.shared";
-import { badge, emptyState, reorder, rollingNumber, segments, skeleton, swap, tabs } from "../../../ui/flow.shared";
+import { badge, emptyState, failed, reorder, rollingNumber, segments, skeleton, swap, tabs } from "../../../ui/flow.shared";
 import { toggle } from "../../../ui/forms.shared";
 import { iClock, iDownload, iMore, iTrash } from "../../../ui/icons";
 import { ownPage } from "../../../ui/own-page";
@@ -24,7 +24,7 @@ type Name = { n: string; rp: number };
 const CSS = `
 .rx{min-height:100vh;background:var(--rx-surface-0)}
 .pg{display:grid;gap:32px;max-width:920px;margin:0 auto;padding:32px 24px 64px}
-.who{display:grid;gap:16px}.pg[aria-busy] :is(.who,.stats b,#pt-heat [role=status]){visibility:hidden}
+.who{display:grid;gap:16px}.pg[aria-busy] :is(.who,.stats b,#pt-heat [role=status]){visibility:hidden}[data-old] :is(.stats b,.pt-grid,.rows,#pt-heat [role=status]){visibility:hidden}
 .state{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:16px;border-radius:var(--rx-r3);background:var(--rx-surface-1);box-shadow:inset 0 0 0 1px var(--rx-line)}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}.stats b{display:block;font-size:24px;line-height:32px;color:var(--rx-text-strong)}
 .part{display:grid;gap:12px;min-width:0}.head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap}
@@ -49,7 +49,8 @@ const host = h("div");
 document.body.append(host);
 const root = mount(host, { css: CSS }), life = { signal: root.signal }, noon = (day: string) => new Date(`${day}T12:00:00`);
 
-let kept: Kept = { days: {}, recent: [], games: {} }, me: number | null = null, viewing: number | null = null, picked = false, users: number[] = [], people: Record<string, Person> = {};
+const broken = h("div");
+let kept: Kept = { days: {}, recent: [], games: {} }, keptOf: number | null = null, me: number | null = null, viewing: number | null = null, picked = false, users: number[] = [], people: Record<string, Person> = {};
 let names: Record<string, Name> = {}, range: "7" | "30" | "365" = "30", readable = true;
 const icons = new Map<string, string | null>(), asked = new Set<string>(); // each game is looked up once per page
 
@@ -162,14 +163,18 @@ function drawWho(): void {
 let stopWatch = () => {}, turn = 0;
 async function load(): Promise<void> {
   const mine = ++turn, uid = viewing, today = dayKey(Date.now());
+  const old = uid !== keptOf; // what is on screen is another account's until this one is read
+  if (old) readable = false;
+  root.box.toggleAttribute("data-old", old);
   stopWatch(); stopWatch = () => {};
   if (uid) stopWatch = watchKeys(playtimeKeys(today, uid), () => { if (!waiting) waiting = setTimeout(() => { waiting = undefined; void load(); }, 300); });
   try {
     const got = uid ? await readPlaytime(uid, today) : { days: {}, recent: [], games: {} }, n = (await readKeys([K_NAMES]))[K_NAMES];
     if (mine !== turn) return; // another account was picked meanwhile
-    kept = got; readable = true;
+    if (old) { topRows.clear(); recentRows.clear(); top.replaceChildren(); recent.replaceChildren(); } // at once: a row that leaves would fade out in sight
+    kept = got; keptOf = uid; readable = true; root.box.removeAttribute("data-old"); broken.replaceChildren();
     names = { ...(n && typeof n === "object" ? n as Record<string, Name> : {}), ...names };
-  } catch { if (mine !== turn) return; readable = false; toast({ text: "Your playtime can't be read right now. Reload the page to try again.", kind: "bad" }); return; }
+  } catch { if (mine !== turn) return; readable = false; broken.replaceChildren(failed("Couldn't read the saved playtime. Nothing was changed.", null, () => void load())); return; }
   draw();
 }
 let waiting: ReturnType<typeof setTimeout> | undefined;
@@ -197,7 +202,7 @@ async function loadPeople(): Promise<void> {
 
 // ── export and delete ──
 function exportAll(): void {
-  download("roxtra-playtime.json", JSON.stringify({ format: "roxtra-playtime", version: 1, exportedAt: new Date().toISOString(), userId: viewing, days: kept.days, recent: kept.recent, games: kept.games, names }, null, 2), "application/json");
+  download("roxtra-playtime.json", JSON.stringify({ format: "roxtra-playtime", version: 1, exportedAt: new Date().toISOString(), userId: keptOf, days: kept.days, recent: kept.recent, games: kept.games, names }, null, 2), "application/json");
   toast({ text: "Exported", kind: "good" });
 }
 async function remove(): Promise<void> {
@@ -213,7 +218,7 @@ async function start(): Promise<void> {
   maskOwnPage();
   const { box } = root, shell = h("main", { class: "pg", "aria-busy": "true" });
   shell.append(pageHead("Playtime", "Recorded on this computer only. Nothing is uploaded.", button({ label: "All settings", href: "options.html", kind: "quiet" }).el, more.el),
-    who, h("section", { class: "state", id: "pt-status" }, h("div", null, stateTitle, stateText), track.el),
+    who, broken, h("section", { class: "state", id: "pt-status" }, h("div", null, stateTitle, stateText), track.el),
     h("section", { class: "stats", id: "pt-stats", "aria-label": "Totals" }, stats.map((s) => s.el)),
     h("section", { class: "part", id: "pt-heat" }, h("div", { class: "head" }, h("h2", null, "Last year"), readout), mask(h("div", { class: "wrap" }, year), "roxtra"),
       h("div", { class: "leg muted small", "aria-hidden": "true" }, h("span", null, "Less"), [0, 1, 2, 3, 4].map((l) => h("div", { class: `pt-c l${l}` })), h("span", null, "More"))),

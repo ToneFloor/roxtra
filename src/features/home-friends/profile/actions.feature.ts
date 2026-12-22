@@ -2,7 +2,7 @@
 // The feature runs while one of the two is on, so each part follows its own setting while it runs.
 // Each waits for a confirm window that names the person as Roblox knows them, then asks Roblox for the live status once more (friend-actions.ts).
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-276.js:12968 + 13420-13475 + 13640-13690 + 15190-15260
-import { h, type Feature, type Start } from "../../../core";
+import { h, hides, type Feature, type Start } from "../../../core";
 import { whoIs } from "../../../core/net";
 import { button, enter, exit, mask, mount, type ButtonOptions } from "../../../ui";
 import { badge, swap } from "../../../ui/flow.shared";
@@ -81,13 +81,13 @@ export const start: Start = async (ctx) => {
     };
     const act = async (a: TrustAction) => {
       if (busy || unsure) return;
-      const name = await nameOf(ctx, user), c = confirmText(a, name);
+      const name = hides("friends") ? "this person" : await nameOf(ctx, user), c = confirmText(a, name); // plain text: a title can't be blurred
       const yes = !ctx.signal.aborted && await confirm({ title: c.title, body: h("p", null, c.body), confirm: c.confirm, danger: c.danger });
       if (!yes || ctx.signal.aborted || !on() || target() !== user || busy) return;
       busy = a; draw();
       try {
         const r = await sendTrust(ctx, me, user, a);
-        if (r === "sent") { st = afterAction(a); toast({ text: doneText(a, name), kind: "good" }); }
+        if (r === "sent") { st = afterAction(a); toast({ text: hides("friends") ? "Done" : doneText(a, name), kind: "good" }); }
         else { st = await trustStatus(ctx, user).catch(() => st); toast({ text: "That changed meanwhile. Nothing was sent.", kind: "bad" }); }
       } catch (e) { unsure = e instanceof NotDone && e.unclear; failed(e); }
       busy = null;

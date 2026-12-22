@@ -61,7 +61,7 @@ function mutuals(ctx: Ctx, all: readonly { id: number; name: string }[]): Child 
     // the initial is there until the picture is, and stays when there is none
     return h("a", { href: `/users/${f.id}/profile`, title: name, "aria-description": `#${f.id}` }, h("div", { class: "rx-face", "aria-hidden": "true", "data-initial": [...name][0]!.toUpperCase() }, picture(thumb(ctx, "users/avatar-headshot", f.id))), h("span", null, name));
   }));
-  return [list, all.length > 40 ? `and ${all.length - 40} more` : null];
+  return [mask(list, "friends"), all.length > 40 ? `and ${all.length - 40} more` : null];
 }
 
 /** Fills one About dialog. Every section has its place from the start, so the order never depends on which answer comes first.
@@ -93,13 +93,13 @@ function fill(ctx: Ctx, root: HTMLElement, host: Element, dialog: Element, uid: 
     load(live) {
       if (!shown()) quiet(account(ctx, uid).then((r) => Date.parse(text(obj(r)?.["created"], 40))).then((at) => { if (live() && at > 0 && !shown()) joined.show(`${date(at)} (${span(at, Date.now()) || "today"})`); }));
       if (!other) return;
-      quiet(read(ctx, "https://presence.roblox.com/v1/presence/users", { body: { userIds: [uid] }, maxAge: 20_000, retry: false, parse: (r) => parseOnline(r, uid, Date.now()) }).then((t) => { if (live() && t) online.show(t); }));
+      quiet(read(ctx, "https://presence.roblox.com/v1/presence/users", { body: { userIds: [uid] }, maxAge: 20_000, retry: false, parse: (r) => parseOnline(r, uid, Date.now()) }).then((t) => { if (live() && t) online.show(mask(h("span", null, t), "friends")); }));
       quiet(insights(ctx, uid, "tc_info_boost").then(async (i) => {
         if (!live() || !i.friendsSince) return;
         const { playedTogether: u } = await insights(ctx, uid, "profile_info_boost");
         if (!live() || !u) return;
         const game = await read(ctx, `https://games.roblox.com/v1/games?universeIds=${u}`, { maxAge: 300_000, parse: (r) => { const g = rows(r).find((x) => x["id"] === u), place = id(g?.["rootPlaceId"]); return place ? { place, name: text(g?.["name"], 100) || "Untitled game" } : null; } });
-        if (live() && game) together.show(h("a", { href: `/games/${game.place}/-` }, game.name));
+        if (live() && game) together.show(mask(h("a", { href: `/games/${game.place}/-` }, game.name), "friends"));
       }));
     },
     clear() { for (const s of [joined, online, together]) s.hide(); },
@@ -134,7 +134,7 @@ function fill(ctx: Ctx, root: HTMLElement, host: Element, dialog: Element, uid: 
     load(live) {
       if (me === null) return;
       if (box) return note.show(box.el); // the same box again: it may hold text that could not be saved
-      void readNote(me, uid).then((n) => { if (live()) note.show((box = noteBox(n, (t) => saveNote(me, uid, t))).el); }, () => { if (live()) note.show("Your notes can't be read right now. They are not changed."); });
+      void readNote(me, uid).then((n) => { if (live()) note.show(mask((box = noteBox(n, (t) => saveNote(me, uid, t))).el, "friends")); }, () => { if (live()) note.show("Your notes can't be read right now. They are not changed."); });
     },
     clear() { box?.flush(); note.hide(); }, // a note that was being typed is kept
   }, {

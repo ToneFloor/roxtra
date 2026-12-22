@@ -13,7 +13,7 @@ export const start: Start = (ctx) => {
   const host = h("div", { id: "rx-done" }), root = mount(host, { signal: ctx.signal }); // 32 px in a line of 28: nothing below moves. Its text ends where the tiles do
   const open = button({ label: "Game completion", kind: "quiet", size: "s", onPress: () => {
     open.set({ busy: true });
-    void import("../completion/view").then((m) => { if (!ctx.signal.aborted) m.openCompletion(ctx, uid); }).finally(() => open.set({ busy: false }));
+    return import("../completion/view").then((m) => { if (!ctx.signal.aborted) m.openCompletion(ctx, uid); }).finally(() => open.set({ busy: false }));
   } });
   root.box.append(open.el);
   ctx.place(host, { at: BADGES, where: "after" });

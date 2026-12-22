@@ -17,7 +17,7 @@ import type { Decision, Direction } from "./automation.shared";
 import { emptyFilter, isFiltering, rowMatches } from "./filter";
 import type { TradeRisk, UNKNOWN_RISK } from "./risk";
 import {
-  changed, detail, isAbort, isKnown, isProjected, judging, known, listing, more, myId, onTrades, price, prices, robux, sidesOf, signed, sorry, statusOf, values, verdict, VERDICT, visit, waitAfter, who,
+  changed, detail, isAbort, isKnown, isProjected, judging, known, listing, more, myId, noValues, onTrades, price, prices, robux, sidesOf, signed, sorry, statusOf, values, verdict, VERDICT, visit, waitAfter, who,
   type Side, type Trade, type TradeAsset, type View,
 } from "./store.shared";
 
@@ -156,7 +156,12 @@ export function openInsights(ctx: View): Dialog {
     return { el, paint };
   }
   const gone = (id: number) => { risks.delete(id); open.delete(id); };
-  async function block(t: Trade, d: Decision | null): Promise<void> { try { await (await import("./decline")).blockTrader(view, t, d, auto, gone); } catch { note = "Couldn't open that. Try again."; changed(); } }
+  async function block(t: Trade, d: Decision | null): Promise<void> { try { await (await import("./decline")).blockTrader(view, t, d, auto, gone); } catch { note = "Couldn't open this. Try again."; changed(); } }
+  /** Without this a failed read would leave the shown trades unjudged until something else changes. */
+  let waits = false;
+  const askLater = () => { if (waits || !noValues()) return; waits = true; void sleep(view, 31_000).then(() => { waits = false; draw(); }, () => {}); };
+  /** The numbers and dates over the completed trades. */
+  const loadDone = (extra: HTMLElement) => void import("./completed").then(async (m) => { await m.load(view); done = m; changed(); }).catch(() => { if (!life.signal.aborted) extra.replaceChildren(failed("Couldn't load the overview.", null, () => { extra.replaceChildren(); loadDone(extra); })); });
 
   // ── one list ──
   function list(type: ListTab): Child {
@@ -167,7 +172,7 @@ export function openInsights(ctx: View): Dialog {
     draw = () => {
       if (!listing(type).busy) void fill(type);
       const all = l.rows, of = (t: Trade) => ({ tradeId: t.id, userName: t.user.name, displayName: t.user.displayName ?? "", detail: t.shown, verdict: verdict(view, t.shown)?.verdict ?? null, riskRank: riskFor(t)?.rank ?? null });
-      void price(view, all.flatMap((t) => (t.shown ? t.shown.offers.flatMap((o) => o.userAssets.map((a) => a.assetId)) : [])));
+      void price(view, all.flatMap((t) => (t.shown ? t.shown.offers.flatMap((o) => o.userAssets.map((a) => a.assetId)) : []))).then(askLater);
       const show = all.filter((t) => rowMatches(of(t), spec)), now = show.map((t) => t.id).join();
       for (const r of rows.values()) r.paint();
       if (now !== order) {
@@ -201,7 +206,7 @@ export function openInsights(ctx: View): Dialog {
       ].flat().filter((x): x is HTMLElement => !!x));
     };
     if (!l.started && !l.busy) void more(view, type);
-    if (type === "Completed") { if (!done) void import("./completed").then(async (m) => { await m.load(view); done = m; changed(); }).catch(() => undefined); head.append(extra); }
+    if (type === "Completed") { if (!done) loadDone(extra); head.append(extra); }
     draw();
     return [h("div", { class: "said" }, hint, clear.el), head, box, foot];
   }
@@ -218,7 +223,7 @@ export function openInsights(ctx: View): Dialog {
       line([on.live ? "Rules are live: nothing happens without your confirmation." : "Rules: dry run. Nothing is declined or canceled.", flagged.length ? `${plural(flagged.length, "trade")} would be ${out ? "canceled" : "declined"}.` : "",
         left ? `${plural(left, "trade")} left alone because you would receive a projected item.` : "", paused ? "Rules about value wait: Rolimons values are not available right now." : ""].filter(Boolean).join(" ")),
       ...(on.live && flagged.length && !paused ? [h("div", null, button({ label: `${verb} ${plural(flagged.length, "flagged trade")}…`, kind: "danger", size: "s",
-        onPress: () => void import("./decline").then((m) => m.declineFlagged(view, flagged, (out ? "outbound" : "inbound") satisfies Direction, auto!, gone)).catch(() => { note = "Couldn't open that. Try again."; changed(); }) }).el)] : []),
+        onPress: () => void import("./decline").then((m) => m.declineFlagged(view, flagged, (out ? "outbound" : "inbound") satisfies Direction, auto!, gone)).catch(() => { note = "Couldn't open this. Try again."; changed(); }) }).el)] : []),
     ]];
   }
 

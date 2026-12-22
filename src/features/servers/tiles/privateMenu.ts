@@ -1,7 +1,7 @@
 // The list behind the lock on a game tile. The same servers, pins and hidden ones as the Private servers block on the game's page.
 import { h, type Ctx } from "../../../core";
 import { viewer } from "../../../core/net";
-import { button, mask, use } from "../../../ui";
+import { button, mask, tip, use } from "../../../ui";
 import { openPopover } from "../../../ui/float.shared";
 import { emptyState, failed, skeleton, swap } from "../../../ui/flow.shared";
 import { readSaved, SAVED } from "../game/store.shared";
@@ -24,7 +24,7 @@ export function privateMenu(ctx: Ctx, from: HTMLElement, title: string, place: (
       const [got, state] = await Promise.all([serversOf(ctx, placeId), readSaved(me, SAVED.private, openPrivate).catch(() => ({ pinned: [], hidden: [] }))]);
       if (got.error && !got.rows.length) throw got.error;
       const list = arrangePrivate(got.rows.filter((r) => r.accessCode), state).shown;
-      await swap(box, list.length ? h("ul", null, list.map((r) => h("li", { "data-pid": r.id }, mask(h("div", null, h("b", { title: r.name }, r.name), h("span", { class: "num" }, [r.owner && (r.ownerId === me ? "by you" : `by ${r.owner}`), r.max ? `${r.playing} of ${r.max} players` : `${r.playing} playing`].filter(Boolean).join(" · "))), "servers"),
+      await swap(box, list.length ? h("ul", null, list.map((r) => h("li", { "data-pid": r.id }, mask(h("div", null, tip(h("b", null, r.name), "servers", r.name), h("span", { class: "num" }, [r.owner && (r.ownerId === me ? "by you" : `by ${r.owner}`), r.max ? `${r.playing} of ${r.max} players` : `${r.playing} playing`].filter(Boolean).join(" · "))), "servers"),
         button({ label: "Join", size: "s", onPress(e) {
           void join({ kind: "private", placeId, accessCode: r.accessCode! }, { press: e, notice: { kind: "server", title, thumb: shownThumb(picture) } });
           pop.close();

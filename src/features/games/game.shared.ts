@@ -1,5 +1,6 @@
 // What the features of a game page share: which game this is, its numbers, and Roblox's stats row. Loaded once per page.
 import { h, type Ctx } from "../../core";
+import { passes } from "../../core/again";
 import { read, viewer } from "../../core/net";
 import { feed, type Feed } from "./logic/feed";
 import { canManage } from "./logic/manage";
@@ -43,10 +44,12 @@ export function feedsOf(universeId: number): Feeds {
   return f;
 }
 
-/** May the signed-in viewer manage it? Signed out or unclear: no. For what to show only; an action asks again. */
+/** For `.catch`: a clear no is `v`. A lost answer goes on, so the part is asked for again. */
+export const noIs = <T>(v: T) => (e: unknown): T => { if (passes(e)) throw e; return v; };
+/** May the signed-in viewer manage it? Signed out: no. Rejects when Roblox did not answer. For what to show only; an action asks again. */
 export async function managed(ctx: Ctx, universeId: number): Promise<boolean> {
   if (viewer() === null) return false;
-  return read(ctx, `https://develop.roblox.com/v1/universes/multiget/permissions?ids=${universeId}`, { private: true, maxAge: 10 * MINUTE, retry: false, parse: (r) => canManage(r, universeId) }).catch(() => false);
+  return read(ctx, `https://develop.roblox.com/v1/universes/multiget/permissions?ids=${universeId}`, { private: true, maxAge: 10 * MINUTE, retry: false, parse: (r) => canManage(r, universeId) }).catch(noIs(false));
 }
 
 // ── your avatar changed on this page ──
@@ -105,10 +108,10 @@ export function addLine(ctx: Ctx, order: number, el: HTMLElement): void {
   ctx.place(el, { at: lineBox, where: "last" });
 }
 let beside: HTMLElement | null = null;
-/** Behind the creator's name, on the same line. It takes no width and no height there, so one that comes late moves neither Play nor the cards. */
+/** Behind the creator's name, on the same line. Out of the flow, so one that comes late moves neither Play nor the cards; as wide as what is left of the column, then "…". */
 export function addBeside(ctx: Ctx, order: number, el: HTMLElement): () => Promise<void> {
   dress(ctx, order, el);
-  ctx.style(`#rx-gx-by{display:inline-flex;gap:12px;margin:0 -999px 0 12px;white-space:nowrap}#rx-gx-by>.${LINE}{max-width:none;margin:0;line-height:1}`);
+  ctx.style(`.game-title-container:has(#rx-gx-by){position:relative}#rx-gx-by{position:absolute;display:inline-flex;gap:12px;width:-webkit-fill-available;margin-inline-start:12px;white-space:nowrap}#rx-gx-by>.${LINE}{min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;line-height:inherit}`);
   ctx.undo(() => { el.remove(); if (!beside?.childElementCount) beside?.remove(); });
   return ctx.place(el, { at: () => { beside ??= h("span", { id: "rx-gx-by" }); if (!beside.isConnected) document.querySelector(BY)?.append(beside); return beside; }, where: "last" });
 }

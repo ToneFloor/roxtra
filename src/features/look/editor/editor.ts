@@ -36,7 +36,7 @@ let opened: Promise<Editor> | null = null;
 export async function open(tab: LayoutTab): Promise<void> {
   if (opened) return (await opened).show(tab);
   opened = editor(tab);
-  try { await opened; } catch { opened = null; toast({ kind: "bad", text: "Couldn't read your saved layout. Reload the page and try again." }); }
+  try { await opened; } catch { opened = null; toast({ kind: "bad", text: "Couldn't read your saved layout. Try again." }); }
 }
 
 async function editor(tab: LayoutTab): Promise<Editor> {

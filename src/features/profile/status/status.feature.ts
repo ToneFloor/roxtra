@@ -3,7 +3,7 @@
 import { h, type Feature, type Start } from "../../../core";
 import { viewer } from "../../../core/net";
 import { mask } from "../../../ui";
-import { enter, MORE, pageCss, real } from "../page.shared";
+import { enter, MORE, oops, pageCss, real } from "../page.shared";
 import { readStatus } from "../statusText";
 
 export const feature: Feature = { on: "profile.status", pages: ["profile"], when: "dom" }; // it pushes the page: asked before Roblox draws it
@@ -21,7 +21,7 @@ export const start: Start = async (ctx) => {
   const draw = () => {
     const edit = mine && ctx.get("profile.statusEdit");
     const el = edit ? h("button", { type: "button", class: `rx-bubble${status ? "" : " rx-empty"}`, title: "Edit your status" }, status || "Add a status") : status ? h("p", { class: "rx-bubble" }, status) : null;
-    if (edit) el!.addEventListener("click", (e) => { if (real(e)) void import("./statusEdit").then((m) => m.editStatus(ctx, uid, (now) => { status = now; draw(); }), () => {}); });
+    if (edit) el!.addEventListener("click", (e) => { if (real(e)) void import("./statusEdit").then((m) => m.editStatus(ctx, uid, (now) => { status = now; draw(); })).catch(oops); });
     host.replaceChildren(...el ? [el] : []);
     if (el) void enter(el, { from: "scale" });
   };

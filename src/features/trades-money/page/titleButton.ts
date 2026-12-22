@@ -2,8 +2,10 @@
 // title, the button floats at the bottom right, clear of the chat, as in 0.8.0. A title that comes later still gets it.
 import { h, type Ctx } from "../../../core";
 import { button, mount, type Dialog } from "../../../ui";
+import { iChart, iHistory, iSearch, iServer, iTrash } from "../../../ui/icons";
 
 type Window = Pick<Dialog, "close" | "closed">;
+const ICONS: Record<string, string> = { "rx-trades": iChart, "rx-spend": iHistory, "rx-inv-open": iSearch, "rx-badges-remove": iTrash, "rx-ps-bulk": iServer };
 const TITLE = "#content h1", GRACE = 8000; // Roblox often writes it seconds late, and a button that jumps is worse than one that waits
 // Right beside the title's words, inside it, like "Customize Home". Whichever loads first, the page's own button stands first and those of a single tab
 // follow it. A hidden one leaves no gap.
@@ -31,7 +33,7 @@ export async function titleButton(ctx: Ctx, id: string, label: string, open: (ti
   const make = (style: string, at?: "row" | "line") => {
     host = h("div", { id, style, "data-rx-title": at });
     sync();
-    b = button({ label, size: "s", pressed: !!now, busy, onPress: () => void press() });
+    b = button({ label, icon: ICONS[id], size: "s", pressed: !!now, busy, onPress: () => void press() });
     mount(host, { signal: ctx.signal }).box.append(b.el);
     return host;
   };

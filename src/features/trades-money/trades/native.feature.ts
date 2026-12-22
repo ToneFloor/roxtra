@@ -2,11 +2,11 @@
 // The detail levels and the received-Robux option follow RoGold 2.1.2 (Alrovi ApS), used with the owner's permission; not covered by ROXTRA's
 // GPL grant. Nothing here sends anything to Roblox.
 import { h, type Ctx, type Feature, type Start } from "../../../core";
-import { enter, pageCss } from "../../../ui";
+import { enter, pageCss, tip } from "../../../ui";
 import { sameTrades, type Both } from "./opened.shared";
 import { appOf, chipPlace, MARK, openedTrade, ROW, rowCount, rowsIn, rowText, tabsIn, under, type ListRow, type PageSide } from "./page.shared";
 import {
-  arrow, brief, chipLabel, detail, isAbort, isKnown, itemInfo, itemLink, itemTitle, listing, matchRows, more, myId, noValues, onTrades, outcome, partnerNames, price, result, sidesOf, sideSum, signed, tabOfStatus, tabType, values, verdict, waitAfter, who,
+  arrow, brief, chipLabel, detail, isAbort, isKnown, itemInfo, itemLink, itemTitle, judging, listing, matchRows, more, myId, noValues, onTrades, outcome, partnerNames, price, result, sidesOf, sideSum, signed, tabOfStatus, tabType, values, verdict, waitAfter, who,
   type ItemInfo, type Outcome, type Side, type Trade, type TradeDetail, type TradeList,
 } from "./store.shared";
 
@@ -128,9 +128,9 @@ export const start: Start = async (ctx) => {
       const s = verdict(ctx, trade.shown), old = row.el.querySelector<HTMLElement>(`[${MARK}=chip]`);
       if (!s || !row.el.isConnected) { if (old?.dataset.trade !== String(trade.id)) old?.remove(); continue; }
       const label = chipLabel({ verdict: s.verdict, pct: s.diffPct, diff: s.diff });
-      if (old?.dataset.trade === String(trade.id) && old.textContent === label) continue;
-      const place = chipPlace(row), chip = h("span", { class: `rx-tn-chip${place.end ? "" : " rx-tn-inl"}`, [MARK]: "chip", "data-verdict": s.verdict, "data-trade": trade.id,
-        title: ctx.get("trades.preview") ? null : `${s.verdict === "unknown" ? "Some items have no price" : signed(s.diff, s.diffPct)} on ${s.basis === "value" ? "Rolimons Value" : "RAP"}` }, label);
+      if (old?.dataset.trade === String(trade.id) && old.textContent === label && old.dataset.basis === s.basis) continue;
+      const place = chipPlace(row), chip = h("span", { class: `rx-tn-chip${place.end ? "" : " rx-tn-inl"}`, [MARK]: "chip", "data-verdict": s.verdict, "data-trade": trade.id, "data-basis": s.basis }, label);
+      if (!ctx.get("trades.preview")) tip(chip, "trades", `${s.verdict === "unknown" ? "Some items have no price" : signed(s.diff, s.diffPct)} on ${s.basis === "value" ? "Rolimons Value" : "RAP"}`);
       if (old) old.replaceWith(chip); else { place.el.append(chip); void enter(chip, { from: "fade" }); }
     }
   }
@@ -154,10 +154,11 @@ function itemLine(card: HTMLElement, id: number, i: ItemInfo): void {
   const url = itemLink(id), nested = !!card.closest("a"), flag = i.flags[0], acronym = values.items.get(id)?.acronym, title = `${acronym ? `Short name: ${acronym}\n` : ""}${itemTitle(i)}`;
   const parts = [i.value ? h("span", null, "Val ", h("b", null, brief(i.value))) : h("span", null, i.rap ? "No value" : "No price"),
     flag && h("span", { class: "rx-tn-flag", "data-flag": flag }, flag), i.demand && h("span", { class: "rx-tn-flag", "data-demand": i.demand }, i.demand), i.trend && h("span", { class: "rx-tn-flag", "data-trend": i.trend }, arrow(i.trend))];
-  const props = { class: "rx-tn-item", [MARK]: "item", "data-k": key, title, "aria-label": title.replaceAll("\n", ". ") };
+  const props = { class: "rx-tn-item", [MARK]: "item", "data-k": key, "aria-label": title.replaceAll("\n", ". ") };
   // a link inside Roblox's own link is not allowed: then it is a span that opens the same page
   const go = (e: Event) => { e.stopPropagation(); if (nested) { e.preventDefault(); if (e.isTrusted) window.open(url, "_blank", "noopener,noreferrer"); } };
   const line = nested ? h("span", { ...props, role: "link", tabindex: 0, onclick: go, onkeydown: (e: KeyboardEvent) => { if (e.key === "Enter") go(e); } }, parts) : h("a", { ...props, href: url, target: "_blank", rel: "noopener noreferrer", onclick: go }, parts);
+  tip(line, "trades", title);
   if (old) old.replaceWith(line); else { card.append(line); void enter(line, { from: "fade" }); }
   // what doesn't fit goes, last first. Never "Projected": it warns that the price is not real, so it gets shorter, then "Val" goes
   const over = () => line.scrollWidth > line.clientWidth + 1, warns = line.querySelector("[data-flag=Projected]");
@@ -169,28 +170,30 @@ function itemLine(card: HTMLElement, id: number, i: ItemInfo): void {
 /** Reads the trades of rows on screen, one after another. A row that left before its turn waits until it is back. */
 function reader(ctx: Ctx) {
   const rows = new Map<Element, Trade>(), seen = new Set<Element>(), tries = new Map<number, number>();
-  let busy = false;
+  let busy = false, later = false;
   const io = new IntersectionObserver((list) => { for (const e of list) if (e.isIntersecting) seen.add(e.target); else seen.delete(e.target); void run(); });
   ctx.undo(() => io.disconnect());
   const pause = (ms: number) => new Promise<void>((done) => { ctx.after(ms, done); });
-  const next = () => [...seen].map((el) => rows.get(el)).find((t) => t && !t.detail && (!t.shown || !fresh.has(t.id)) && (tries.get(t.id) ?? 0) < 3);
+  const next = () => [...seen].map((el) => rows.get(el)).find((t) => t && (t.shown ? !fresh.has(t.id) && !judging(ctx, t.shown) : (tries.get(t.id) ?? 0) < 3));
   const fresh = new Set<number>();
   async function run(): Promise<void> {
     if (busy) return;
     busy = true;
     for (let t = next(), wait = 3000; t && !ctx.signal.aborted; t = next()) {
-      if (t.shown) { fresh.add(t.id); await price(ctx, assetsOf(t.shown)); continue; } // this tab still knows it: only its values are missing
+      if (t.shown) { fresh.add(t.id); await price(ctx, assetsOf(t.shown)); continue; } // only its values are missing
       try { await detail(ctx, t); wait = 3000; if (!t.detail) tries.set(t.id, (tries.get(t.id) ?? 0) + 1); await pause(350); } catch (e) {
         if (isAbort(e)) break;
         await pause(Math.max(wait, waitAfter(e))); wait = Math.min(60_000, wait * 2);
       }
     }
     busy = false;
+    if (later || !fresh.size || !noValues()) return;
+    later = true; ctx.after(31_000, () => { later = false; fresh.clear(); void run(); }); // by then Rolimons may be asked again
   }
   return {
     want(el: Element, t: Trade) { rows.set(el, t); io.observe(el); void run(); },
     /** Trades that failed too often get their tries back. */
-    anew() { tries.clear(); },
+    anew() { tries.clear(); fresh.clear(); },
     forget(el: Element) { rows.delete(el); seen.delete(el); io.unobserve(el); },
   };
 }

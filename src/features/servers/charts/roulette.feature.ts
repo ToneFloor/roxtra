@@ -12,7 +12,7 @@ export const start: Start = (ctx) => {
   const host = h("div", { id: "rx-roul-banner", style: { display: "inline-block", verticalAlign: "top" } }), root = mount(host, { signal: ctx.signal });
   const open = button({ label: "Roulette", icon: iDice, size: "s", async onPress() {
     open.set({ busy: true });
-    try { (await import("./window")).openRoulette(ctx, open.el); } catch { open.set({ label: "Couldn't open. Try again" }); }
+    try { (await import("./window")).openRoulette(ctx, open.el); } catch { open.set({ label: "Couldn't open. Try again." }); }
     open.set({ busy: false });
   } });
   open.el.setAttribute("aria-haspopup", "dialog"); open.el.title = "Discovery Roulette: a random game from a chart";

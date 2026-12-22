@@ -1,6 +1,6 @@
 // The always loaded part: it knows when the rest is needed. Not connected and nothing asked: nothing else of MCP is loaded.
 import { accountsForMcp } from "./areas";
-import { MCP_RPC, MCP_SHARE, type McpStatus } from "./messages";
+import { MCP_AGAIN, MCP_RPC, MCP_SHARE, type McpStatus } from "./messages";
 import { isObj } from "./worker/value";
 
 type Bridge = typeof import("./worker/bridge");
@@ -28,9 +28,10 @@ export function mcpMessage(m: unknown, sender: Sender): Promise<McpStatus> | nul
 }
 const shareFrom = async (m: unknown, sender: Sender): Promise<McpStatus> => (await bridge()).shareFrom(m, sender);
 
-/** Browser start and install or update. */
+/** Browser start, install or update, and after the helper went away by itself: asked again after a minute, then every five, until it answers or the
+ *  user disconnects. */
 export async function mcpStart(): Promise<void> {
-  if ((await chrome.storage.local.get("mcp.connected"))["mcp.connected"] === true) await (await bridge()).status();
+  if ((await chrome.storage.local.get("mcp.connected"))["mcp.connected"] === true && !(await (await bridge()).status()).ok) await chrome.alarms?.create(MCP_AGAIN, { delayInMinutes: 5 });
 }
 /** 0.6.5 and earlier kept an approval mode. Nothing reads it any more. */
 export const mcpInstalled = async (): Promise<void> => { await Promise.allSettled([chrome.storage.local, chrome.storage.session].map(async (a) => a.remove("mcp.approval"))); };

@@ -14,7 +14,7 @@ const CSS = `
 [data-rx-rv-was]{display:none!important}
 [data-rx-rv-wait] :is(.avatar-name,.avatar-card-label,img,.text-truncate-end){visibility:hidden}[data-rx-rv-wait] .avatar-card-container.disabled{opacity:1;filter:none}
 .rx-rv-meta{max-width:100%;margin-top:2px;font-size:12px;line-height:16px;color:var(--rx-text-muted)}
-.rx-rv-chip{display:inline-block;padding:0 8px;border-radius:var(--rx-pill);background:var(--rx-neg-soft);color:var(--rx-neg)}
+.rx-rv-chip{display:inline-block;height:20px;padding:0 7px;border-radius:var(--rx-r1);font-weight:600;line-height:20px;background:var(--rx-neg-soft);color:var(--rx-neg)}
 .rx-rv-meta~.rx-home-meta>.rx-hm-user{display:none}
 .rx-rv-meta>.rx-rv-user{max-width:92px;margin:0 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 img.rx-rv-img{object-fit:cover;object-view-box:inset(11.9% 28.3% 44.6% 28.3%)}img.rx-rv-full{object-fit:contain}

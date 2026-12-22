@@ -1,5 +1,6 @@
 // Roblox's People search leaves banned players out. When the search is exactly a username or an id, and Roblox says that account is banned, its card goes first.
 import { h, type Ctx, type Feature, type Start } from "../../core";
+import { passes } from "../../core/again";
 import { read } from "../../core/net";
 import { enter, pageCss } from "../../ui";
 import { bannedPicture } from "../profile/public";
@@ -18,18 +19,21 @@ export const start: Start = (ctx) => {
     if (text === last) return;
     last = text; off(); off = () => {};
     const mine = ++turn;
-    if (text) void find(ctx, text).then((who) => { if (who && mine === turn && !ctx.signal.aborted) off = put(ctx, who); }, () => {}); // nothing found out: nothing shown
+    if (text) void ctx.again(async () => { const who = mine === turn && await find(ctx, text); if (who && mine === turn && !ctx.signal.aborted) off = put(ctx, who); });
   };
   ctx.url(follow); follow(); // a new search does not always load a new page
 };
 
 async function find(ctx: Ctx, text: string): Promise<Account | null> {
+  let lost: unknown = null;
+  const no = (e: unknown) => { if (passes(e)) lost = e; return null; };
   const { username, id } = lookupPlan(text);
-  const named = username && await read(ctx, "https://users.roblox.com/v1/usernames/users", { body: { usernames: [username], excludeBannedUsers: false }, maxAge: 300_000, retry: false, parse: (r) => accountNamed(listed(r), username) }).catch(() => null);
+  const named = username && await read(ctx, "https://users.roblox.com/v1/usernames/users", { body: { usernames: [username], excludeBannedUsers: false }, maxAge: 300_000, retry: false, parse: (r) => accountNamed(listed(r), username) }).catch(no);
   for (const uid of new Set([named, id])) {
-    const who = uid ? await account(ctx, uid).catch(() => null) : null;
+    const who = uid ? await account(ctx, uid).catch(no) : null;
     if (who?.banned) return who;
   }
+  if (lost) throw lost;
   return null;
 }
 

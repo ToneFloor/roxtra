@@ -46,6 +46,9 @@ export function barBalance(ctx: Ctx): void {
     const seen = new MutationObserver(go);
     seen.observe(own, { childList: true, characterData: true, subtree: true });
     live.add(go); go();
+    // something was paid here: the short text can stay the same ("12K+") while the number is another one
+    const paid = () => { asked = { text: "", at: 0, n: 0 }; const uid = viewer(); if (uid) try { sessionStorage.removeItem(key(uid)); } catch { /* blocked */ } go(); };
+    addEventListener("navigation-update-user-currency", paid, { signal: life.signal });
     return () => { live.delete(go); turn++; life.abort(); seen.disconnect(); off(); };
   });
 }

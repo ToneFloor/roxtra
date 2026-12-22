@@ -85,14 +85,14 @@ export function block(ctx: Ctx, store: ServerStore): { el: HTMLElement; refresh(
       if (own && !hidden) items.push({ label: "Copy invite link", icon: iLink, onPress: () => void ask(r, true).then((m) => { const url = m ? safeInviteLink(m.d.link) : null; if (url) copy(url, "Invite link copied"); else toast({ text: "No invite link yet.", kind: "bad" }); }, () => toast({ text: "Couldn't read the invite link.", kind: "bad" })) });
       if (own && !hidden && ctx.get("servers.psRegen") && canRegenerate(details.get(r.id)?.d ?? null)) items.push({ label: "New invite link…", danger: true, onPress: () => void act(r, "servers.psRegen", { kind: "link" }).catch(() => {}) });
       items.push({ label: hidden ? "Unhide" : "Hide", onPress: () => void put(r.id, "hidden", !hidden) });
-      openMenu(more.el, { label: r.name, items });
+      openMenu(more.el, { label: "More for this server", items });
     } });
     const el = h("li", { class: "ln rx-line", "data-pid": r.id, style: { flexWrap: "wrap" } }, h("div", null, h("div", { style: { display: "flex", gap: "8px", alignItems: "center" } }, mask(h("b", null, r.name), "servers"), marks), sub, money), go, more.el, extra);
     let faced = false;
     const draw = () => {
       const m = details.get(r.id), d = m?.d, hidden = state.hidden.includes(r.id), quick = ctx.get("servers.psQuick") && !!d && !d.expired && !hidden;
       marks.replaceChildren(...(state.pinned.includes(r.id) ? [badge("Pinned", { icon: iPin })] : []), ...(d && !d.expired && d.active === false ? [badge("Inactive", { tone: "warn" })] : []), ...(d?.expired ? [badge("Expired", { tone: "bad" })] : []));
-      sub.textContent = [own ? "by you" : r.owner ? `by ${r.owner}` : "", r.max ? `${r.playing} of ${r.max} players` : `${r.playing} playing`].filter(Boolean).join(" · ");
+      sub.replaceChildren(...(own ? ["by you · "] : r.owner ? [mask(h("span", null, `by ${r.owner}`), "servers"), " · "] : []), r.max ? `${r.playing} of ${r.max} players` : `${r.playing} playing`);
       money.hidden = !own; money.textContent = m === undefined ? "Loading details…" : renewalText(d ?? null, Date.now(), day);
       if (go) go.hidden = hidden;
       ticks.hidden = !quick; active.el.hidden = d?.active === null; open.el.hidden = d?.friendsAllowed === null;
@@ -151,7 +151,7 @@ export function block(ctx: Ctx, store: ServerStore): { el: HTMLElement; refresh(
       const open = button({ label: "Open", size: "s", href: l.url }).el;
       open.title = "Opens Roblox's own join page for this link";
       return h("li", { class: "ln", "data-url": l.url }, h("div", null, mask(h("b", null, l.name || "Private server link"), "servers"), h("span", { class: "muted small" }, l.at ? `Saved ${day(l.at)}` : "")), open,
-        iconButton({ icon: iLink, label: "Copy this link", size: "s", onPress: () => copy(l.url, "Link copied") }).el, iconButton({ icon: iClose, label: `Remove the saved link ${l.name}`.trim(), size: "s", onPress: () => void unsave(l) }).el);
+        iconButton({ icon: iLink, label: "Copy this link", size: "s", onPress: () => copy(l.url, "Link copied") }).el, iconButton({ icon: iClose, label: "Remove this saved link", size: "s", onPress: () => void unsave(l) }).el);
     })));
   }
 
@@ -175,7 +175,7 @@ export function block(ctx: Ctx, store: ServerStore): { el: HTMLElement; refresh(
       });
       short = !got.complete;
       wait.remove(); draw();
-      for (const r of list) if (details.get(r.id) === null) void load(r, true); // these failed before
+      for (const r of list) if (details.has(r.id) && (fresh || details.get(r.id) === null)) void load(r, true); // Refresh reads the settings again too, else only what failed before
     } catch (e) {
       if (ctx.signal.aborted) return;
       wait.remove();

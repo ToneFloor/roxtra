@@ -17,7 +17,7 @@ export function moreRequests(life: Life): Promise<Inbox> {
   const mine = turn;
   return (running ??= (async () => {
     const page = await read(life, `https://friends.roblox.com/v1/my/friends/requests?limit=100&sortOrder=Desc${next ? `&cursor=${encodeURIComponent(next)}` : ""}`, {
-      private: true, maxAge: 0, parse: (v) => { if (!isObj(v) || !Array.isArray(v["data"])) throw new Error("no list"); return { rows: normalizeRequests(v["data"]), next: text(v["nextPageCursor"]) || null }; },
+      private: true, fresh: true, parse: (v) => { if (!isObj(v) || !Array.isArray(v["data"])) throw new Error("no list"); return { rows: normalizeRequests(v["data"]), next: text(v["nextPageCursor"]) || null }; },
     });
     if (mine !== turn) return inbox();
     const known = new Set(all.map((r) => r.id));

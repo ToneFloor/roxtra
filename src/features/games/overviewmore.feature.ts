@@ -37,8 +37,8 @@ function more(ctx: Ctx, game: Game): HTMLElement {
   };
   const { numbers } = feedsOf(game.universeId);
   draw(); numbers.follow(ctx, MINUTE, draw);
-  void managed(ctx, game.universeId).then((yes) => { // asked only when someone looks
-    if (!yes) return;
+  void ctx.again(async () => { // asked only when someone looks
+    if (!await managed(ctx, game.universeId)) return;
     const hub = creatorHub(game.universeId);
     acts.append(button({ label: "Creator Hub", kind: "quiet", size: "s", href: hub.overview }).el, button({ label: "Analytics", kind: "quiet", size: "s", href: hub.analytics }).el);
   });

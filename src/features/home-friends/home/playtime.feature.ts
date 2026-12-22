@@ -35,10 +35,11 @@ export const start: Start = async (ctx) => {
     shown = (s) => {
       for (const { k, n } of spans) n.set({ value: s[k] });
       if (!s.top.length) { top.textContent = ""; return; }
-      games(ctx, s.top.map((t) => Number(t.u))).then((g) => { // names are extra: without them the line just ends earlier
+      void ctx.again(() => games(ctx, s.top.map((t) => Number(t.u))).then((g) => { // names are extra: without them the line just ends earlier
+        if (s !== sum) return; // newer numbers have asked for themselves
         const best = s.top.flatMap((t) => { const name = g.get(Number(t.u))?.name; return name ? [`${name} ${formatDuration(t.minutes)}`] : []; });
         top.textContent = best.length ? `Most played: ${best.join(", ")}` : ""; tip(top, "roxtra", top.textContent);
-      }).catch(() => {});
+      }));
     };
     shown(sum);
   };

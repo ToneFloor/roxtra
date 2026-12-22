@@ -7,7 +7,7 @@ import { avatar } from "../../../ui/flow.shared";
 import { iCheck } from "../../../ui/icons";
 import { dock, toast } from "../../../ui/toast.shared";
 import { confirm } from "../../../ui/window.shared";
-import { friendsOf, fullName, headshot, people } from "../data/api.shared";
+import { friendsOf, fullName, headshot, people, type Person } from "../data/api.shared";
 import { forget, whyNot } from "../data/store.shared";
 import { bulkSummary, resolveSelection } from "./bulk-run";
 import { avatarBox, CARD, cardId, owner } from "./cards";
@@ -79,10 +79,10 @@ export const start: Start = async (ctx) => {
       if (!all || ctx.signal.aborted) return void (ctx.signal.aborted || toast({ text: "Couldn't load your friends list. Nothing was changed.", kind: "bad" }));
       const who = resolveSelection(all, picked), ids = who.map((f) => f.id), n = ids.length;
       if (!n) return void toast({ text: "Nobody you selected is on your friends list any more.", kind: "bad" });
-      const names = await people(ctx, ids);
+      const names = await people(ctx, ids).catch(() => new Map<number, Person>()); // the question names them by id then
       if (ctx.signal.aborted || !grid) return;
       const rows = ids.map((id) => { const p = names.get(id), pic = h("span"), at = (src: string | null) => pic.replaceChildren(avatar({ name: p?.displayName ?? "?", src, size: 32 })); at(null); void headshot(ctx, id).then((src) => { if (src) at(src); }); return h("div", null, pic, mask(h("span", null, p ? fullName(p, id) : `User ${id} (Roblox gave no name)`), "friends")); });
-      const yes = await confirm({ title: `Remove ${n} friend${n === 1 ? "" : "s"}?`, confirm: `Unfriend ${n}`, danger: true, body: [h("style", null, PEOPLE), h("p", null, "This can't be undone from here. You would have to send each of them a new friend request."), h("div", { class: "who", tabindex: 0 }, rows)] });
+      const yes = await confirm({ title: `Unfriend ${n} ${n === 1 ? "person" : "people"}?`, confirm: `Unfriend ${n}`, danger: true, body: [h("style", null, PEOPLE), h("p", null, "This can't be undone from here. You would have to send each of them a new friend request."), h("div", { class: "who", tabindex: 0 }, rows)] });
       if (!yes || ctx.signal.aborted || !grid) return;
       asking = false;
       await remove(ids);

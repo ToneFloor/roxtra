@@ -1,6 +1,7 @@
 // Adapted from RoValra (GPL-3.0) content/features/catalog/{pricefloor,ownedSince,lastEquipped,recentlyViewed}.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // What the Details row says about an item. Every fact has a fixed place: a late answer fills its own place, or leaves it, and pushes nothing around.
 import { h, report, type Ctx, type SettingId } from "../../core";
+import { passes } from "../../core/again";
 import { button, mask, type Child } from "../../ui";
 import { collapse, reorder, rollingNumber, swap } from "../../ui/flow.shared";
 import { textField } from "../../ui/forms.shared";
@@ -27,35 +28,38 @@ export function cells(n: Need, onEmpty: () => void): Child {
   const add = (el: HTMLElement | null) => { if (el) grid.append(el); };
   let late = 0;
   const check = () => { if (!late && !n.signal.aborted && !grid.childElementCount && ![...more.children].some((x) => !(x as HTMLElement).hidden)) onEmpty(); };
-  /** A fact that needs its own question: its place is kept, and given up when there is no answer. */
-  const lateFact = (label: string, get: Promise<HTMLElement | null>) => {
-    const el = factWaiting(label);
-    late++; add(el);
-    void get.catch((e: unknown) => { report("items", e); return null; }).then((got) => {
-      late--;
-      if (n.signal.aborted) return;
-      if (got) void swap(el, [...got.childNodes]); else void reorder(grid, () => el.remove());
-      if (got?.title) el.title = got.title;
-      check();
+  /** Asked again after a lost answer. `lost`: still none after the last time, which is not "nothing to say". */
+  const ask = (get: () => Promise<HTMLElement | null>, then: (got: HTMLElement | null, lost: boolean) => void) => {
+    const o: { got: HTMLElement | null; lost: boolean } = { got: null, lost: false };
+    late++;
+    void ctx.again(async () => { if (n.signal.aborted) return; try { o.got = await get(); o.lost = false; } catch (e) { o.lost = passes(e); throw e; } }).then(() => { late--; if (n.signal.aborted) return; then(o.got, o.lost); check(); });
+  };
+  /** A fact that needs its own question: its place is kept until the answer. */
+  const lateFact = (label: string, get: () => Promise<HTMLElement | null>) => {
+    const el = factWaiting(label), go = () => ask(get, (got, lost) => {
+      if (got) { void swap(el, [...got.childNodes]); if (got.title) el.title = got.title; }
+      else if (lost) void swap(el, [...fact(label, button({ label: "Try again", size: "s", onPress: () => { void swap(el, [...factWaiting(label).childNodes]); go(); } }).el, "Couldn't load this.").childNodes]);
+      else void reorder(grid, () => el.remove());
     });
+    add(el); go();
   };
   /** A list under the facts: opens when it has something. */
-  const lateList = (get: Promise<HTMLElement | null>) => {
+  const lateList = (get: () => Promise<HTMLElement | null>) => {
     const el = h("div", { hidden: true });
-    late++; more.append(el);
-    void get.catch((e: unknown) => { report("items", e); return null; }).then((got) => { late--; if (n.signal.aborted) return; if (got) { el.append(got); void collapse(el, true); } check(); });
+    more.append(el);
+    ask(get, (got) => { if (got) { el.append(got); void collapse(el, true); } });
   };
 
-  if (on("items.priceFloor") && me) { const q = priceFloorQuery(d, item.type === "Bundle"); if (q) lateFact("Price floor", floor(n, q)); }
+  if (on("items.priceFloor") && me) { const q = priceFloorQuery(d, item.type === "Bundle"); if (q) lateFact("Price floor", () => floor(n, q)); }
   if (on("items.fee")) for (const r of feeRows(d)) { const f = afterFee(r.price); add(fact(`You receive (${r.label.toLowerCase()})`, robux(f.receive), `after the 30% fee (${robux(f.fee)}) on ${robux(r.price)}`)); }
   if (on("items.saleTimer")) add(timer(n));
   if (on("items.ownedPrice") && me) add(mine(n));
-  if (on("items.rapAfter") && item.type === "Asset" && isLimitedItem(d) && resalePrice(d)) lateFact("Estimated RAP if you buy", rap(n));
+  if (on("items.rapAfter") && item.type === "Asset" && isLimitedItem(d) && resalePrice(d)) lateFact("Estimated RAP if you buy", () => rap(n));
   if (on("items.friendsOwn") && me) add(friends(n, me));
   if (on("items.owned") && me && d.owned) add(owned(n));
   if (on("items.fee") && (isLimitedItem(d) || resalePrice(d) !== null)) more.append(sellAt(n)); // only what can be sold again
-  if (on("items.soldIn")) lateList(games(n));
-  if (on("items.bundles") && item.type === "Asset") lateList(bundles(n));
+  if (on("items.soldIn")) lateList(() => games(n));
+  if (on("items.bundles") && item.type === "Asset") lateList(() => bundles(n));
   if (on("items.bundleIds") && item.type === "Bundle") { const ids = bundleIds(d.bundledItems); if (ids) more.append(ids); }
   check();
   return [grid, more];

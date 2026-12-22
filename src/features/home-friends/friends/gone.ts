@@ -37,7 +37,7 @@ export function showGone(ctx: Ctx, grid: Grid | null, me: number, gone: readonly
   };
   if (v.rows.isConnected) void reorder(v.rows, list); else list(); // still folded: `reorder` would take rows outside the page for removed ones
   // the saved name may be old or missing: Roblox stopped sending names with the friends list
-  if (fresh.length) void people(ctx, fresh.map((g) => g.id)).then((all) => { for (const [id, p] of all) { const a = v.drawn.get(id)?.querySelector("a"); if (a) a.textContent = fullName(p, id); } });
+  if (fresh.length) void ctx.again(() => people(ctx, fresh.map((g) => g.id)).then((all) => { for (const [id, p] of all) { const a = v.drawn.get(id)?.querySelector("a"); if (a) a.textContent = fullName(p, id); } }));
   if (!v.host.isConnected && around) { void reorder(around, () => grid.put(v.host, 1)); void enter(v.host, { from: "fade" }); }
 }
 function row(me: number, g: GoneEntry): HTMLElement {

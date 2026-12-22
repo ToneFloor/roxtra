@@ -1,6 +1,6 @@
 // "Recently viewed": the list itself, for the card on item pages and for the top of the catalog.
 import { h, report, type Ctx } from "../../core";
-import { button, iconButton, mask, type Child } from "../../ui";
+import { button, iconButton, mask, tip, type Child } from "../../ui";
 import { disclosure, emptyState, failed, reorder, skeleton, swap } from "../../ui/flow.shared";
 import { iClose } from "../../ui/icons";
 import { ago } from "../../core/format";
@@ -56,8 +56,8 @@ export function recentList(ctx: Ctx, me: number, ready: Promise<unknown>, saved?
     const pic = h("div", { class: "pic" }), line = h("span", { class: "small muted" });
     void thumb(ctx, e.type === "Asset" ? "assets" : "bundles/thumbnails", e.id, "150x150").then((src) => { if (src) pic.replaceWith(h("img", { class: "pic", alt: "", src, loading: "lazy" })); }, () => {});
     lines.set(itemKey(e), line);
-    return h("li", null, pic, h("div", { class: "txt" }, h("a", { href: itemHref(e, e.name), title: e.name }, e.name), line),
-      iconButton({ icon: iClose, label: `Remove ${e.name} from the list`, size: "s", onPress: () => void change({ do: "remove", item: e }) }).el);
+    return h("li", null, pic, h("div", { class: "txt" }, tip(h("a", { href: itemHref(e, e.name) }, e.name), "roxtra", e.name), line),
+      iconButton({ icon: iClose, label: "Remove from the list", size: "s", onPress: () => void change({ do: "remove", item: e }) }).el);
   };
   const prices = () => { for (const e of shown) { const l = lines.get(itemKey(e)); if (l) l.textContent = [priceWords(e, now.get(itemKey(e)), ctx.get("items.recentChanges")), ago(e.at)].filter(Boolean).join(" · "); } };
   ctx.watch(["items.recentChanges"], prices);

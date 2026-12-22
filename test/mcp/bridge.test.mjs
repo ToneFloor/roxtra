@@ -150,6 +150,38 @@ test("rpc accounts.list calls mcpAccounts.list and posts rpc_result", async () =
   assert.deepEqual(port.sent.at(-1), { op: "rpc_result", id: "1", ok: true, data: { accounts: [] } });
 });
 
+// Fails if a helper that went away by itself is never asked again, or if a browser with remote control disconnected keeps asking.
+test("a helper that goes away by itself is asked again later; after Disconnect it is not", async () => {
+  const env = makeEnv({ permission: true }), alarms = [];
+  env.chrome.alarms = { create: async (name, o) => { alarms.push([name, o.delayInMinutes]); } };
+  const { mcpStart } = await load(env);
+  const port = await openConnected(env);
+  port.disconnect(); await tick();
+  assert.deepEqual(alarms, [["mcp.again", 1]]);
+  const retry = mcpStart(); await tick();
+  env.ports.at(-1).disconnect(); await retry; // still down
+  assert.deepEqual(alarms.at(-1), ["mcp.again", 5]);
+  const back = await openConnected(env); alarms.length = 0;
+  const off = ask(env, { type: "rx-mcp", op: "disconnect" }); await tick();
+  for (const f of back.sent.filter((m) => m.op === "disconnect")) reply(back, f, { ok: true, connected: false });
+  await off; await mcpStart(); await tick();
+  assert.deepEqual(alarms, []);
+});
+
+// Fails if a reconnect that was already under way finishes after Disconnect and switches remote control back on.
+test("Disconnect also ends a reconnect that is still waiting", async () => {
+  const env = makeEnv({ permission: true }), { mcpStart } = await load(env);
+  env.storage.set("mcp.connected", true);
+  let go; env.chrome.permissions.contains = () => new Promise((r) => { go = () => r(true); });
+  const retry = mcpStart(); await tick();
+  const off = ask(env, { type: "rx-mcp", op: "disconnect" }); await tick();
+  const port = env.ports.at(-1); reply(port, port.sent.find((m) => m.op === "disconnect"), { ok: true, connected: false });
+  assert.equal((await off).connected, false);
+  go(); await retry; await tick();
+  assert.equal(env.storage.get("mcp.connected"), false);
+  assert.equal(env.ports.flatMap((p) => p.sent).some((m) => m.op === "connect"), false);
+});
+
 test("rpc roblox.fetch forwards failure fields intact", async () => {
   const env = makeEnv();
   env.roblox = async (op, params) => {

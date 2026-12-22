@@ -64,12 +64,12 @@ export const start: Start = (ctx) => {
   const again = () => later();
 
   const find = searchField({ label: "Search these items", size: "s", placeholder: "Search these items", onSearch: (q) => { words = q.trim(); void apply(); } });
-  const open = button({ label: "Filter", icon: iFilter, size: "s", onPress: () => { void import("./gridFilters").then((m) => { if (!ctx.signal.aborted) m.openFilters(open.el, filter, (f) => {
+  const open = button({ label: "Filter", icon: iFilter, size: "s", onPress: () => import("./gridFilters").then((m) => { if (!ctx.signal.aborted) m.openFilters(open.el, filter, (f) => {
     filter = f; const n = inUse(f);
     open.set({ label: n ? `Filter (${n})` : "Filter", pressed: n ? true : null });
     later(200);
     if (!n) void apply();
-  }); }); } });
+  }); }) });
   const allowed = () => { const on = ctx.get("avatar.gridFilters"); open.el.hidden = !on; if (!on && inUse(filter)) { filter = NONE; open.set({ label: "Filter", pressed: null }); void apply(); } };
   allowed(); ctx.watch(["avatar.gridFilters"], allowed);
   mount(host, { signal: ctx.signal, css: `:host{clear:both}.bar{display:flex;align-items:center;gap:var(--rx-s2)}.bar>:first-child{flex:1;min-width:0}p{min-height:16px;margin:4px 0 8px}` })

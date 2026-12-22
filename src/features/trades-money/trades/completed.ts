@@ -1,7 +1,7 @@
 // The Completed tab: the running total, when trades were completed, and the items in them.
 // Found dates are kept per account. Order of the sources and the recent items follow RoValra (GPL-3.0), see dates.ts.
 import { h } from "../../../core";
-import { button, enter, mask, real } from "../../../ui";
+import { button, enter, mask, real, tip } from "../../../ui";
 import { disclosure } from "../../../ui/flow.shared";
 import { thumb } from "../../../core/lookups";
 import { change, saved } from "../saved";
@@ -69,10 +69,10 @@ export function paint(box: HTMLElement, rows: Trade[], view: View, filter: (q: s
   const items = (title: string, list: SeenItem[]) => h("div", null, h("p", { class: "small muted" }, title), list.length ? h("div", { style: "display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 12px" }, list.map((i) => {
     const pic = h("img", { alt: "", width: 24, height: 24, style: "border-radius:var(--rx-r1);background:var(--rx-surface-3)" });
     void thumb(view, "assets", i.assetId).then((u) => { if (u) pic.src = u; }).catch(() => undefined);
-    const b = h("button", { type: "button", "data-asset": i.assetId, title: `${i.name}${i.rap ? `, RAP ${robux(i.rap)}` : ""}. Show its trades`, style: "display:flex;align-items:center;gap:6px;max-width:100%;padding:3px 8px 3px 3px;border:1px solid var(--rx-line);border-radius:var(--rx-r2);background:none;color:var(--rx-text);cursor:pointer;font-size:12px" }, pic,
+    const b = h("button", { type: "button", "data-asset": i.assetId, style: "display:flex;align-items:center;gap:6px;max-width:100%;padding:3px 8px 3px 3px;border:1px solid var(--rx-line);border-radius:var(--rx-r2);background:none;color:var(--rx-text);cursor:pointer;font-size:12px" }, pic,
       h("span", { style: "overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:150px" }, `${i.name}${i.count > 1 ? ` ×${i.count}` : ""}`));
     b.addEventListener("click", (e) => { if (real(e)) filter(i.name); });
-    return b;
+    return tip(b, "trades", `${i.name}${i.rap ? `, RAP ${robux(i.rap)}` : ""}. Show its trades`);
   })) : h("p", { class: "small" }, "None in the loaded trades."));
   const recent = () => { const r = recentItems(loaded.map((x) => ({ detail: x.shown!, created: x.created })), myId()); return [items("You gave", r.gave), items("You received", r.got)]; };
   box.replaceChildren(

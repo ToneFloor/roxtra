@@ -10,21 +10,22 @@ const GAMES = "https://games.roblox.com/v1/games", LIKE = "rx-dc-like";
 export function rates(ctx: Ctx): { see(card: Element): void; gone(card: Element): void; again(): void } {
   const likes = () => ctx.get("discover.likeRatio"), near = new Map<Element, number>(), changed = new Map<Element, { ours: string; theirs: string }>();
   ctx.style(`.${LIKE}{margin-right:6px}`);
-  /** An id is asked once; a failed one again when its card comes back. */
+  /** An id is asked once. A lost answer is asked again by itself (ctx.again), then left: a card that is drawn again must not ask without end. */
   const lookup = <T>(max: number, known: Map<number, T>, url: string, parse: ReadOptions<Map<number, T>>["parse"], got: () => void) => {
     const asked = new Set<number>();
     let next: number[] = [], timer: (() => void) | null = null;
-    const send = async () => {
+    const send = () => {
       timer = null;
       const all = next; next = [];
       for (let i = 0; i < all.length; i += max) {
         const ids = all.slice(i, i + max);
-        try { for (const [id, v] of await read(ctx, `${url}${ids.join(",")}`, { parse, maxAge: 600_000 })) known.set(id, v); if (known === votes) for (const id of ids) if (!known.has(id)) unrated.add(id); } catch { for (const id of ids) asked.delete(id); }
-        if (ctx.signal.aborted) return;
+        void ctx.again(async () => {
+          try { for (const [id, v] of await read(ctx, `${url}${ids.join(",")}`, { parse, maxAge: 600_000 })) known.set(id, v); }
+          finally { if (!ctx.signal.aborted) { if (known === votes) for (const id of ids) if (!known.has(id)) unrated.add(id); got(); } }
+        });
       }
-      got();
     };
-    return (id: number) => { if (known.has(id) || asked.has(id)) return; asked.add(id); next.push(id); timer ??= ctx.after(200, () => void send()); };
+    return (id: number) => { if (known.has(id) || asked.has(id)) return; asked.add(id); next.push(id); timer ??= ctx.after(200, send); };
   };
   const rate = (card: Element, id: number) => {
     const v = votes.get(id), pct = v && likePercent(v.up, v.down);

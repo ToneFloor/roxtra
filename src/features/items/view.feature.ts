@@ -33,7 +33,7 @@ export const start: Start = async (ctx) => {
   const pill = button({ label: "3D", size: "s", onPress: () => show(false) }); pill.el.classList.add("open3d"); pill.el.title = "See this item in 3D, on your avatar";
   const back = button({ label: "2D", size: "s", onPress: () => close() }); back.el.title = "Back to the picture";
   const which = segments<Mode>({ label: "Show this item", value: mode, choices: [{ value: "me", label: "On my avatar" }, { value: "item", label: "Item only" }], onChange: (m) => { mode = m; void draw(false); } });
-  const test = button({ label: "Test on avatar", size: "s", onPress: () => { line.textContent = ""; openTester(ctx, [{ id: item.id, kind: item.type === "Bundle" ? "bundle" : "asset" }], test.el).catch(() => { line.textContent = "The UGC Tester did not open. Try again."; }); } });
+  const test = button({ label: "Test on avatar", size: "s", onPress: () => { line.textContent = ""; openTester(ctx, [{ id: item.id, kind: item.type === "Bundle" ? "bundle" : "asset" }], test.el).catch(() => { line.textContent = "Couldn't open this. Try again."; }); } });
   test.el.title = "Try this item together with others in the UGC Tester. Nothing is worn or bought"; test.el.hidden = true;
   const paintTest = () => { test.el.hidden = !ctx.get("avatar.ugcTester") || (kind?.is !== "asset" && kind?.is !== "bundle"); };
   ctx.watch(["avatar.ugcTester"], paintTest);

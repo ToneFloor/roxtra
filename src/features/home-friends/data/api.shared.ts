@@ -1,5 +1,6 @@
 // What this area reads from Roblox beyond core's shared lookups. Loaded once per page, so Home's parts share one answer.
 import type { Ctx } from "../../../core";
+import { passes } from "../../../core/again";
 import { experience, person, presence, thumb, type Person, type Presence as Doing } from "../../../core/lookups";
 import { read, type Life } from "../../../core/net";
 import { normalizeFriends } from "../friends/bulk-run";
@@ -8,10 +9,11 @@ import { presenceMap, type Presence } from "./presence";
 import { chunk, isObj, num, text } from "./read";
 
 export type { Person } from "../../../core/lookups";
-/** Core sends single questions in groups of 100. What Roblox left out, or what failed, is missing in the map: unknown, never "gone". */
+/** Core sends single questions in groups of 100. What Roblox left out, or what failed, is missing in the map: unknown, never "gone". Rejects when not one got an answer. */
 const many = async <T>(ids: readonly number[], ask: (id: number) => Promise<T | null>): Promise<Map<number, T>> => {
-  const got = await Promise.all(ids.map((i) => ask(i).catch(() => null)));
-  return new Map(ids.flatMap((i, n) => { const v = got[n]; return v == null ? [] : [[i, v] as const]; }));
+  const got = await Promise.allSettled(ids.map((i) => ask(i))), lost = got.flatMap((r) => r.status === "rejected" && passes(r.reason) ? [r.reason as Error] : []);
+  if (lost.length && lost.length === ids.length) throw lost[0];
+  return new Map(ids.flatMap((i, n) => { const r = got[n]!; return r.status === "rejected" || r.value == null ? [] : [[i, r.value] as const]; }));
 };
 export const people = (life: Life, ids: readonly number[]): Promise<Map<number, Person>> => many(ids, (i) => person(life, i));
 /** "Ann (@ann)". The id when Roblox gives no name: never a made up one. */

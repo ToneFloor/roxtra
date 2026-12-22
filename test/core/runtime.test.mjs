@@ -75,9 +75,9 @@ test("a part that got no answer is asked again while its feature runs, a clear n
   const real = globalThis.setTimeout; t.after(() => { globalThis.setTimeout = real; });
   globalThis.setTimeout = (f, ms, ...a) => real(f, ms === 15_000 || ms === 60_000 ? 5 : ms, ...a);
   const n = { lost: 0, no: 0, gone: 0 }, fail = (key, status) => async () => { n[key]++; throw Object.assign(new Error(key), { name: "ApiError", status }); };
-  await boot({ a: ["peek.enabled", "*", "now", (ctx) => { void ctx.again(fail("lost", 0)); void ctx.again(fail("no", 403)); }], b: ["games.badges", "*", "now", (ctx) => void ctx.again(fail("gone", 500))] });
-  await save({ "games.badges": false }); await page.calm(60);
-  assert.deepEqual([n.lost, n.no], [3, 1]); assert.ok(n.gone < 3, "a feature that stopped asks nothing");
+  await boot({ a: ["peek.enabled", "*", "now", (ctx) => { void ctx.again(fail("lost", 0)); void ctx.again(fail("no", 403)); }], b: ["games.badges", "*", "now", (ctx) => void ctx.again(async () => { await save({ "games.badges": false }); return fail("gone", 500)(); })] });
+  await page.calm(60);
+  assert.deepEqual(n, { lost: 3, no: 1, gone: 1 }, "a feature that stopped asks nothing");
 });
 
 test("another setting of a running feature reaches it without a restart", async () => {

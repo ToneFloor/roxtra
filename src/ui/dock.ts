@@ -31,7 +31,7 @@ function stand(): Stand {
   if (top) {
     tops.set(top.box, s); top.box.append(el);
     // the window goes, its messages stay
-    top.closing.add(() => { [...el.children].forEach((c, i) => { const left = [...c.children]; if (left.length) stand().el.children[i]?.append(...left); }); });
+    top.closing.add(() => { [...el.children].forEach((c, i) => { const left = [...c.children]; if (left.length) up().el.children[i]?.append(...left); }); });
   } else {
     s.host = h("div"); document.body.append(s.host);
     el.popover = "manual";
@@ -49,6 +49,9 @@ function stand(): Stand {
   return s;
 }
 
+/** Where messages go now, on top of the page. */
+function up(): Stand { const s = stand(); if (s.el.popover && !s.el.matches(":popover-open")) s.el.showPopover(); return s; }
+
 /** Nothing left on the page: take the whole thing away again. */
 function tidy(): void {
   if (!page || [...page.el.children].some((c) => c.childElementCount)) return;
@@ -56,8 +59,7 @@ function tidy(): void {
 }
 
 export const dock: Dock = (el, side = "middle") => {
-  const s = stand(), col = s.el.children[COLUMN[side]] as HTMLElement;
-  if (s.el.popover && !s.el.matches(":popover-open")) s.el.showPopover();
+  const col = up().el.children[COLUMN[side]] as HTMLElement;
   void reorder(col, () => col.prepend(el));
   let there = true;
   return () => {

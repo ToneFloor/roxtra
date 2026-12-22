@@ -44,24 +44,24 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
   };
   /** Roblox's list does not say who is banned. That is one request per person: only for the rows on screen, eight at a time. Failed ones get one more round. */
   const seen = new Map<number, HTMLElement>(), askedBan = new Set<number>();
-  let asking = false, second = false;
-  const lookBanned = async () => {
-    if (asking) return;
-    asking = true;
+  let asking: Promise<void> | null = null, second = false, whole = false; // whole: "Check everyone" was pressed
+  const unsure = (r: FriendRequest) => !r.banned && factsOf(cache, r.id).banned === undefined;
+  const lookBanned = () => asking ??= (async () => {
     await null; // a row is put in its place right after it is made
     while (!life.signal.aborted && (on.banned || hideBanned)) {
-      const ids = [...seen].filter(([i, el]) => el.isConnected && !askedBan.has(i) && factsOf(cache, i).banned === undefined).slice(0, 8).map(([i]) => i);
+      const ids = inbox().all.filter((r) => (whole || seen.get(r.id)?.isConnected) && !askedBan.has(r.id) && unsure(r)).slice(0, 8).map((r) => r.id);
       if (!ids.length) break;
       for (const i of ids) askedBan.add(i);
       const { failed } = await lookUp({ signal: life.signal }, ids, { account: "one" }, draw).catch(() => ({ failed: true }));
+      if (failed && whole) { whole = false; note = "Some tags failed to load."; draw(); } // the button is still there
       if (failed && !second && !life.signal.aborted) { second = true; over(ctx.after(20_000, () => { askedBan.clear(); void lookBanned(); })); }
     }
-    asking = false;
-  };
+    asking = null; whole = false;
+  })();
 
   // ── the panel ──
   const chips = h("div", { class: "chips", role: "group", "aria-label": "Tags" }), info = h("p", { class: "muted small", role: "status" }), all = h("div");
-  const every = button({ label: "Check everyone", kind: "quiet", size: "s", onPress: () => { every.set({ busy: true }); void lookAll(true).finally(() => every.set({ busy: false })); } });
+  const every = button({ label: "Check everyone", kind: "quiet", size: "s", onPress: () => { every.set({ busy: true }); note = ""; askedBan.clear(); whole = true; void Promise.all([lookAll(true), lookBanned()]).finally(() => every.set({ busy: false })); } });
   const retry = button({ label: "Try again", kind: "quiet", size: "s", onPress: () => void load() });
   const top = h("div", { class: "top" }, searchField({ label: "Search requests", onSearch: (q) => { query = q; draw(); } }).el,
     h("div", { class: "line" }, select<RequestSort>({ label: "Sort", value: sort, choices: SORTS.map(([value, label]) => ({ value, label })), onChange: (v) => { sort = v; if (v === "priority") void lookAll(false); draw(); } }).el,
@@ -74,7 +74,7 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
   const row = (first: FriendRequest): HTMLElement => {
     let name = "", sig = "";
     const link = h("a", { href: `https://www.roblox.com/users/${first.id}/profile`, target: "_blank", rel: "noopener" }), under = mask(h("p", { class: "muted small" }), "friends"), marks = h("div", { class: "tags" });
-    const more = iconButton({ icon: iFolder, label: "Organize", size: "s", onPress: () => { import("./organize").then((m) => m.openOrganize(ctx, more.el, { me, id: first.id, name, friend: false }), () => {}); } });
+    const more = iconButton({ icon: iFolder, label: "Organize", size: "s", onPress: () => import("./organize").then((m) => m.openOrganize(ctx, more.el, { me, id: first.id, name, friend: false })) });
     const el = h("div", { class: "who" }, h("div", null, mask(link, "friends"), under, marks), more.el);
     const draw = (r: FriendRequest) => {
       const tags = tagsOf(r).filter((t) => t.kind !== "mutual"), now = JSON.stringify([r, tags, on.custom]);
@@ -82,7 +82,7 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
       sig = now; more.el.hidden = !on.custom; link.textContent = name = r.displayName || r.name || `User ${r.id}`;
       under.textContent = [r.name && `@${r.name}`, r.mutual.length ? `${r.mutual.length} mutual` : "", requestSentText(r.sentAt, Date.now()) || "Date unknown"].filter(Boolean).join(" · ");
       tip(under, "friends", [r.sentAt ? dateTime(r.sentAt) : "", r.mutual.join(", ")].filter(Boolean).join("\n"));
-      marks.replaceChildren(...tags.map((t) => { const b = badge(t.label, { color: t.color }); if (t.kind === "custom") return mask(tip(b, "friends", t.tooltip), "friends"); b.title = t.tooltip; return b; }));
+      marks.replaceChildren(...tags.map((t) => { const b = badge(t.label, t.kind === "banned" ? { tone: "bad" } : { color: t.color }); if (t.kind === "custom") return mask(tip(b, "friends", t.tooltip), "friends"); b.title = t.tooltip; return b; }));
     };
     paint.set(el, draw); draw(first); seen.set(first.id, el); void lookBanned();
     return el;
@@ -92,8 +92,8 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
   let drawn = "", pills = new Map<string, ReturnType<typeof chip>>();
   function draw(): void {
     if (life.signal.aborted) return;
-    const people = rows(), base = filterRequests(people, { query, minMutual: mutual ? 1 : 0, hideBanned }), index = new Map(people.map((r) => [r.id, tagsOf(r).map((t) => t.key)])), count = countTags(base, index);
-    const kinds: { key: string; label: string; n: number | undefined }[] = [{ key: "all", label: "All", n: base.length }, ...TAG_KINDS.filter((t) => t.kind !== "mutual" && on[t.kind] && (count[t.kind] || tag === t.kind || t.kind === "staff" || t.kind === "star")).map((t) => ({ key: t.kind, label: t.label, n: (t.kind === "staff" || t.kind === "star") && people.some((r) => !checkedRoles.has(r.id)) && !count[t.kind] ? undefined : count[t.kind] ?? 0 })), // nobody found yet is not 0
+    const people = rows(), unknown = people.filter(unsure).length, base = filterRequests(people, { query, minMutual: mutual ? 1 : 0, hideBanned }), index = new Map(people.map((r) => [r.id, tagsOf(r).map((t) => t.key)])), count = countTags(base, index);
+    const kinds: { key: string; label: string; n: number | undefined }[] = [{ key: "all", label: "All", n: base.length }, ...TAG_KINDS.filter((t) => t.kind !== "mutual" && on[t.kind] && (count[t.kind] || tag === t.kind || t.kind === "staff" || t.kind === "star")).map((t) => ({ key: t.kind, label: t.label, n: t.kind === "banned" ? unknown ? undefined : count.banned ?? 0 : (t.kind === "staff" || t.kind === "star") && people.some((r) => !checkedRoles.has(r.id)) && !count[t.kind] ? undefined : count[t.kind] ?? 0 })), // nobody found yet is not 0
       ...(on.custom ? cats.defs.map((c) => ({ key: `cat:${c.id}`, label: c.name, n: count[`cat:${c.id}`] ?? 0 })) : [])];
     if (!kinds.some((k) => k.key === tag)) tag = "all";
     const sig = JSON.stringify(kinds.map((k) => [k.key, k.label, k.n === undefined]));
@@ -105,9 +105,9 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
     } else for (const k of kinds) pills.get(k.key)?.set({ ...(k.n === undefined ? {} : { count: k.n }), pressed: k.key === tag });
 
     const shown = sortRequests(filterByTag(base, index, tag), sort, (id) => priorityRank(index.get(id))), known = people.filter((r) => checkedRoles.has(r.id) || (checked.has(r.id) && !(on.staff || on.star))).length;
-    const left = need() && !loading && known < people.length;
-    info.textContent = [loading ? `Loading ${people.length}…` : `${shown.length} of ${people.length}`, inbox().full && `Only the newest ${MOST} are listed`, left && `Tags known for ${known}`, note, broken && people.length && "Roblox stopped answering, so the list is not complete"].filter(Boolean).join(". ");
-    every.el.hidden = !left; retry.el.hidden = !broken || !people.length;
+    const left = need() && !loading && known < people.length, bans = (on.banned || hideBanned) && !loading && unknown > 0;
+    info.textContent = [loading ? `Loading ${people.length}…` : `${shown.length} of ${people.length}`, inbox().full && `Only the newest ${MOST} are listed`, left && `Tags known for ${known}`, bans && `Banned or not known for ${people.length - unknown}`, note, broken && people.length && "Roblox stopped answering, so the list is not complete"].filter(Boolean).join(". ");
+    every.el.hidden = !left && !bans; retry.el.hidden = !broken || !people.length;
     // a filter that hides everybody, or nobody there at all
     const empty = !shown.length && !loading;
     if (broken && !people.length) all.replaceChildren(failed("Couldn't load your friend requests.", broken, () => void load()));
@@ -118,10 +118,15 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
 
   /** Roblox often sends no names. A row waits for the answer about its name, so nobody is "User 201" for a moment first. */
   const asked = new Set<number>();
-  const nameAll = async () => {
+  let late = false;
+  const nameAll = async (): Promise<void> => {
     const blank = inbox().all.filter((r) => !r.name && !asked.has(r.id)).map((r) => r.id);
     for (const i of blank) asked.add(i);
-    if (blank.length) for (const [id, p] of await people({ signal: life.signal }, blank).catch(() => { for (const i of blank) asked.delete(i); return []; })) names.set(id, p);
+    if (blank.length) for (const [id, p] of await people({ signal: life.signal }, blank).catch(() => {
+      for (const i of blank) asked.delete(i);
+      if (!late && !life.signal.aborted) { late = true; over(ctx.after(20_000, () => { late = false; void nameAll().then(draw); })); } // until Roblox answers
+      return [];
+    })) names.set(id, p);
     for (const i of blank) named.add(i);
   };
   const load = async () => {

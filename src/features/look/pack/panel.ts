@@ -107,7 +107,7 @@ export function themePacks(o: ThemePacksOptions): HTMLElement {
     const seen = worn, trusted = from?.allowCss === true ? from.pack.css : undefined;
     if (o.embedded && trusted && !from?.source.startsWith("builtin:")) { bad("Edit this theme in the full ROXTRA settings to keep its own CSS."); return; }
     let mine = seen, make: typeof import("./creator");
-    try { make = await import("./creator"); } catch { bad("Couldn't open the theme creator. Reload the page and try again."); return; }
+    try { make = await import("./creator"); } catch { bad("Couldn't open the theme creator. Try again."); return; }
     void swap(el, make.openCreator({ start: from?.pack ?? null, mode: o.get("theme.creatorMode") === "classic" ? "classic" : "visual", save: (f) => { download(f); toast({ text: "Theme pack saved." }); }, close: () => void swap(el, home, { from: "left" }),
       apply: async (p) => { const ok = await put(mine, p, "creator", !!p.css && p.css === trusted); mine = worn; return ok; } }), { from: "right" });
     el.scrollIntoView({ block: "nearest" });
