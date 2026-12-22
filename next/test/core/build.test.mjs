@@ -107,6 +107,7 @@ export const feature: Feature = { on: ${on}, pages: ${pages}, when: ${when} }; e
   const list = (name) => new Function(b.read(`chrome/f/${name}.js`).replace("export default", "return"))()();
   const names = (f) => list(f).ROWS.map((r) => r[0]).filter((n) => n.startsWith("zz/")); // foundation's own feature is in every build
   assert.deepEqual([names("page-game"), names("later-game")], [["zz/game", "zz/hover", "zz/near"], ["zz/off"]]);
+  assert.ok(pack("later-game")[1].includes("later-game") && pack("later-game")[1].includes("zz/off"), "a theme comes in one fetch with its list");
   assert.match(list("page-game").LATER, /(^| )games:badges( |$)/);
   assert.deepEqual([b.has("chrome/f/later-all.js"), list("page-all").LATER], [false, undefined]);
   assert.deepEqual(pack("game-near"), ["game-near", ["zz/late", "zz/near"], []], "fetched by the first feature whose place is near");

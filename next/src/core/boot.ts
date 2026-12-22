@@ -20,7 +20,9 @@ const rowsFor = async (page: PageName, later = false): Promise<readonly Row[]> =
   (await Promise.all((page === "create" ? [page] : ["all" as const, page]).filter((name) => LISTED.includes(name)).map(async (name) => {
     await loader.unpack(name);
     const { ROWS, LATER } = await list(`page-${name}`);
-    return later && LATER && isChanged(LATER) ? [...ROWS, ...(await list(`later-${name}`)).ROWS] : ROWS;
+    if (!later || !LATER || !isChanged(LATER)) return ROWS;
+    await loader.unpack(`later-${name}`);
+    return [...ROWS, ...(await list(`later-${name}`)).ROWS];
   }))).flat();
 const runtime = createRuntime({ rowsFor, load: loader.load, page });
 // The packs of this page run right after this script, long before the settings are read.

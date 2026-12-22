@@ -101,16 +101,18 @@ async function build() {
   };
   const row = (f) => [f.name, f.on, f.pages, f.when, allNeeds(f.name), ...(f.slot ? [f.slot] : [])];
   // a feature that is off until the user changes something is in a second list, f/later-<page>.js. LATER: the settings that make a page fetch it
-  const LISTED = [], defaults = Object.fromEntries(settings.all.map((s) => [s.id, s.default])), isOff = (f) => !isOnByDefault(f.on, defaults);
+  const LISTED = [], second = {}, defaults = Object.fromEntries(settings.all.map((s) => [s.id, s.default])), isOff = (f) => !isOnByDefault(f.on, defaults);
   for (const page of ["all", ...Object.keys(pages.PAGES), "other", "create"]) {
     const list = found.features.filter((f) => page === "all" ? f.pages === "*" : f.pages !== "*" && f.pages.includes(page)), later = list.filter(isOff);
     if (!list.length) continue;
     LISTED.push(page);
     const wake = later.length ? `LATER:${JSON.stringify(packIds([...new Set(later.flatMap((f) => wakers(f.on, defaults)))]))},` : "";
     out.set(`f/page-${page}.js`, `export default()=>({${wake}ROWS:${short(list.filter((f) => !isOff(f)).map(row))}});\n`);
-    if (later.length) out.set(`f/later-${page}.js`, `export default()=>({ROWS:${short(later.map(row))}});\n`);
+    if (!later.length) continue;
+    second[page] = later;
+    out.set(`f/later-${page}.js`, `export default()=>({ROWS:${short(later.map(row))}});\n`);
   }
-  const packs = makePacks({ features: found.features, settings: settings.all, listed: LISTED, needs: allNeeds });
+  const packs = makePacks({ features: found.features, settings: settings.all, listed: LISTED, later: second, needs: allNeeds });
   for (const [name, { files }] of Object.entries(packs)) out.set(`f/pack-${name}.js`, packCode(name, files, packs[name + "-near"]?.starts ?? [], (f) => out.get(`f/${f.replace("/", "-")}.js`)));
   const bundle = async (file, { extra = {}, ...options }, plugins = []) => {
     const r = await esbuild.build({ ...base, format: "iife", outdir: "x", ...options, plugins: [tablesPlugin({ ...tables, "rx:features": `export const LISTED = ${JSON.stringify(LISTED)};`,
