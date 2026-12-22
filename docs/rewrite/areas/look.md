@@ -590,15 +590,15 @@ Gaps these scripts showed, now built:
 
 Built: all 18 settings. `theme.scrollbar` (+ 4), `theme.favicon`, `theme.font` = Google Font + `theme.googleFont`, `theme.logo`, `theme.background` (+ 2), `theme.noThumbBackground`, `theme.noProfileFrame`, `retro.page2016`, `ui.siteFixes`, `ui.richLinks`, `hide.plusAds`.
 
-**Where:** most of it is CSS in `appearance.ts`, loaded only while one is on. Own files: `favicon`, `fixes`, `richlinks` (+ `richlink.ts`), `thumbs.feature.ts` (+ `thumbs.ts`).
+**Where:** most of it is CSS in `appearance.ts`, loaded only while one is on. Own files: `favicon`, `fixes`, `richlinks` (+ `richlink.ts`), `worker.ts` (avatar pictures).
 
 **Read on Roblox's public pages, signed out (2026-12-21)**
 - Its security policy has no rule for style sheets or fonts, so Google Fonts load. Pictures may come from `data:`, rbxcdn.com and roblox.com.
-- Its scripts ask for avatar pictures with `POST thumbnails.roblox.com/v1/batch` and add `includeBackground: true` / `includeProfileFrame: true` only when they want them. So we drop those two words and touch nothing else.
+- The address of an avatar picture says what is on it: `…-Png/`, `…-Png-Background/`, `…-Png-ProfileFrame/`, `…-Png-Background-ProfileFrame/`. Without those words it is the plain picture: 36 of 36 answered, for players nobody had asked plain ones for.
 - Its text colours, for the contrast test.
 
 **Better than the reference**
-- Avatar pictures: one request is touched, two words leave it, and only while a switch is on. The script goes in inline, which Roblox's security header allows today; a header that forbids it would silently end the feature. It comes right after the settings are read, so a picture asked for before that keeps its background.
+- Avatar pictures: one browser rule sends a decorated picture's address to the plain one, only while a switch is on. No script in Roblox's page, nothing on a page's start, and no request of Roblox is rewritten. (The plan was a page-world script: about 670 bytes on every page, and it had to run before Roblox's.) If Roblox ever changes these addresses the pictures simply keep their backgrounds.
 - Layout fixes load only on the pages that have those elements. The bell's line is in `page.feature.ts`.
 - Background: text sits on a plate that adds what the dimming lacks, so any picture keeps 4.5 to 1. The reference had no such floor.
 - Pictures come from `data:` or rbxcdn.com only (the theme packs' own check). A link on www.roblox.com would be a signed-in request to any address there.
@@ -618,11 +618,10 @@ Built: all 18 settings. `theme.scrollbar` (+ 4), `theme.favicon`, `theme.font` =
 | `retro.header`, `retro.flat`, `retro.compact` | `retro.page2016` only does page and boxes; no rule is shared |
 | `bar.hidePlus` | It alone hides the link in the sidebar. `hide.plusAds` only does adverts on pages |
 | Private server price (`plus.psTooltip`) | A box with the price, its text or any button is never hidden |
-| ROXTRA's own avatar pictures | Nothing to do: without the two words Roblox sends them plain. Checked on public pictures: asked with `includeBackground=true` the address ends in `-Png-Background`, without it or with `false` it is the plain one |
+| ROXTRA's own avatar pictures | On a page the rule covers them too. They are asked for plain anyway |
 | `ui.hideUpsells`, `ui.hideRobuxBonus` | Other elements: phone, app and Premium notes; the bonus picture |
 | Hover cards (`peek.*`), right-click copy | They work on the link itself, so a named link gets the same card and menu. No second card |
 | Streamer mode | Names of players and communities in a named link are masked |
 | Home sections (`home.order`) | It reads the heading that `ui.siteFixes` narrows. Nobody else styles it |
-| Equip multiple accessories | It also wraps `fetch` on /my/avatar. Each passes on what it does not know, in any order |
 
-**Not checked on the real site:** the names in `fixes.feature.ts` and `PLUS_ADS` (only shown signed in), and a picture with a profile frame: none of the 444 public pictures asked had one.
+**Not checked on the real site:** the names in `fixes.feature.ts` and `PLUS_ADS` (only shown signed in).

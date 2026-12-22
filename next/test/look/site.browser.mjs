@@ -20,15 +20,15 @@ const shot = async (p, name) => {
 }, count = (p, s) => p.locator(s).count();
 const U = "https://www.roblox.com/users/42/profile", G = "https://www.roblox.com/games/11/tower", C = "https://www.roblox.com/communities/12/b", EVIL = "https://roblox.com.evil.com/users/1/profile", INVITE = "https://www.roblox.com/games/11/x?privateServerLinkCode=77";
 const link = (href, words = href) => `<a class="text-link" target="_blank" href="${href}">${words}</a>`;
-const TOKENS = `.dark-theme{--color-surface-0:#121215;--color-surface-100:#191a1f;--color-content-emphasis:#f7f7f8;--color-content-default:#d5d7dd;--color-content-muted:#bcbec8}.light-theme{--color-surface-0:#fff;--color-surface-100:#f7f7f8;--color-content-emphasis:#202227;--color-content-default:#494d5a;--color-content-muted:#6a6f81}
+const TOKENS = `.dark-theme{--color-surface-0:#121215;--color-surface-100:#191a1f;--color-surface-300:#272930;--color-content-emphasis:#f7f7f8;--color-content-default:#d5d7dd;--color-content-muted:#bcbec8}.light-theme{--color-surface-0:#fff;--color-surface-100:#f7f7f8;--color-surface-300:#f7f7f8;--color-content-emphasis:#202227;--color-content-default:#494d5a;--color-content-muted:#6a6f81}
 body.rbx-body{background-color:var(--color-surface-0);color:var(--color-content-emphasis);font:14px/20px Arial}#header{background:var(--color-surface-100)!important;z-index:5}#left-navigation-container{background:var(--color-surface-100)}.content{margin:0 24px 0 324px!important;padding-top:24px;min-height:560px!important}#container-main{padding-top:64px;min-height:1500px}
-.icon-logo{width:118px;height:30px;background:#888}.muted{color:var(--color-content-muted)}.text-link{color:#528bff}.section-content{padding:15px;background:var(--color-surface-300,#191a1f);margin:12px 0}.navbar-stream{margin:0 10px}.tile{width:120px;height:120px;background:#5a7;display:inline-block;margin-right:12px}`;
+.icon-logo{width:118px;height:30px;background:#888}.muted{color:var(--color-content-muted)}.text-link{color:#528bff}.section-content{padding:15px;background:var(--color-surface-300);margin:12px 0}.navbar-stream{margin:0 10px}.tile{width:120px;height:120px;background:#5a7;display:inline-block;margin-right:12px}`;
 const CONTENT = `<h1>Tower Climb</h1><p>Plain text on the page.</p><p class="muted">Small grey text: 12 online, 87% liked</p><div class="section-content"><h3>About</h3><p id="about">Add me ${link(U)} and play ${link(G)} with ${link(C)} or ${link(U, "my profile")}. ${link(EVIL)} ${link(INVITE)}</p></div><div class="tile"></div><div class="tile"></div><div class="tile"></div>
 <div class="subscribe-upsell-container subscribe-upsell-banner">Subscribe to Plus</div><div id="game-instances"><div class="padding-bottom-large" id="upsell"><i class="icon-regular-roblox-plus"></i>Get Plus</div><div class="padding-bottom-large" id="price"><i class="icon-regular-roblox-plus"></i><span class="create-server-banner-text">100 Robux</span></div></div><button class="btn-primary-md">Play</button>`;
 const html = (mode = "dark", content = CONTENT) => sitePage({ mode, css: TOKENS, content })
   .replace("<title>", '<link rel="icon" href="https://images.rbxcdn.com/theirs.ico"><script src="https://js.rbxcdn.com/head.js"></script><title>')
   .replace('<div class="content">', '<main class="container-main" id="container-main"><div class="content" id="content">').replace('<div id="header" class="rbx-header">', '<div id="header" class="rbx-header"><span class="icon-logo"></span><div id="navbar-stream" class="navbar-stream notification-margins">Bell</div>');
-const asked = [], bodies = [], ok = (json) => (q) => { asked.push(q.url()); return { json }; };
+const asked = [], ok = (json) => (q) => { asked.push(q.url()); return { json }; };
 const pic = (t) => ({ data: [{ targetId: t, state: "Completed", imageUrl: `https://tr.rbxcdn.com/${t}.png` }] });
 const API = {
   "https://js.rbxcdn.com/head.js": async () => { await new Promise((r) => setTimeout(r, 200)); return { headers: { "content-type": "text/javascript" }, json: 0 }; },
@@ -36,7 +36,7 @@ const API = {
   "https://users.roblox.com/v1/users": ok({ data: [{ id: 42, name: "mika", displayName: "Mika", hasVerifiedBadge: false }] }), "https://games.roblox.com/v1/games/multiget-place-details*": ok([{ placeId: 11, universeId: 111 }]),
   "https://games.roblox.com/v1/games?*": ok({ data: [{ id: 111, name: "Tower Climb" }] }), "https://groups.roblox.com/v2/groups*": ok({ data: [{ id: 12, name: "Builders" }] }),
   "https://thumbnails.roblox.com/v1/users/*": ok(pic(42)), "https://thumbnails.roblox.com/v1/games/*": ok(pic(111)), "https://thumbnails.roblox.com/v1/groups/*": ok(pic(12)),
-  "https://thumbnails.roblox.com/v1/batch": (q) => { bodies.push(q.postData()); return { json: { data: [] } }; },
+  "https://thumbnails.roblox.com/v1/batch": { data: [] },
 };
 const open = (path = "/x", mode, content) => b.page(path, html(mode, content), API), look = { "theme.logo": "", "theme.background": "", "theme.favicon": "", "theme.scrollbar": "default", "theme.font": "default" };
 const under = (p) => p.evaluate(() => getComputedStyle(document.body, "::before").backgroundImage);
@@ -45,7 +45,15 @@ const PNG = await b.worker.evaluate(async () => {
   const c = new OffscreenCanvas(640, 400), x = c.getContext("2d"); for (let i = 0; i < 40; i++) { x.fillStyle = i % 2 ? "#fff" : `hsl(${i * 9} 90% 45%)`; x.fillRect(i * 16, 0, 16, 400); }
   return "data:image/png;base64," + btoa(String.fromCharCode(...new Uint8Array(await (await c.convertToBlob({ type: "image/png" })).arrayBuffer())));
 });
-await checks(() => b.close(), {
+/** What a part leaves behind when it breaks off never reaches the next one. */
+const KEY = "roxtra.settings", start = await b.worker.evaluate((k) => chrome.storage.local.get(k), KEY);
+const tidy = (parts) => Object.fromEntries(Object.entries(parts).map(([name, run]) => [name, async () => {
+  try { await run(); } finally {
+    for (const p of b.ctx.pages().slice(1)) await p.close();
+    await b.worker.evaluate(async ([k, s]) => { await chrome.storage.local.remove(["roxtra.themePack", "roxtra.themeCss"]); await chrome.storage.local.set({ [k]: s[k] ?? {} }); }, [KEY, start]);
+  }
+}]));
+await checks(() => b.close(), tidy({
   async "nothing chosen: nothing changes, and nothing of it is loaded"() {
     const p = await open(); await until(() => count(p, 'style[data-rx="look/fixes"]'), 0, "fixes only where they belong");
     assert.equal(await under(p), "none"); assert.equal(await p.locator("link[rel=icon]").getAttribute("href"), "https://images.rbxcdn.com/theirs.ico"); assert.equal(await count(p, "#roxtra-global,#roxtra-font"), 0);
@@ -93,15 +101,11 @@ await checks(() => b.close(), {
     for (const [plus, all, want] of [[false, false, [true, true, true, true]], [true, false, [false, true, true, true]], [true, true, [false, false, false, true]], [false, true, [true, false, false, true]]]) { await b.set({ "bar.hidePlus": plus, "hide.plusAds": all }); await until(see, want, `${plus} ${all}`); } await b.set({ "bar.hidePlus": false, "hide.plusAds": false });
     await p.close();
   },
-  async "avatar pictures: Roblox's own request loses two words, also the first one of a page, and only while it is on"() {
-    const body = JSON.stringify([{ requestId: "a", targetId: 42, type: "AvatarHeadShot", includeBackground: true, includeProfileFrame: true }]), both = "includeBackground+includeProfileFrame";
-    const ask = `(() => { const body = ${JSON.stringify(body)}, u = "https://thumbnails.roblox.com/v1/batch"; const f = fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body }); return f.then(() => new Promise((r) => { const x = new XMLHttpRequest(); x.open("POST", u); x.onloadend = () => r(1); x.send(body); })); })()`;
-    const kept = () => bodies.splice(0).map((x) => Object.keys(JSON.parse(x)[0]).filter((k) => k.startsWith("include")).join("+")), fresh = async () => { bodies.length = 0; const p = await open("/x", "dark", `<script>${ask}</script>`); await until(() => bodies.length, 2, "both asked"); return [p, kept()]; };
-    const [p, plain] = await fresh(); assert.deepEqual(plain, [both, both]);
-    await b.set({ "theme.noThumbBackground": true }); await until(async () => { await p.evaluate(ask); return kept(); }, ["includeProfileFrame", "includeProfileFrame"], "on this page too");
-    const [q, first] = await fresh(); assert.deepEqual(first, ["includeProfileFrame", "includeProfileFrame"], "from the first request"); assert.equal(await count(q, "html>script"), 0, "no trace");
-    await b.set({ "theme.noProfileFrame": true }); await until(async () => { await q.evaluate(ask); return kept(); }, ["", ""], "both"); await b.set({ "theme.noThumbBackground": false, "theme.noProfileFrame": false });
-    const [n, off] = await fresh(); assert.deepEqual(off, [both, both]); for (const x of [p, q, n]) await x.close();
+  async "avatar pictures: Chrome takes the rule, sends on only decorated ones, and forgets it with the switch"() {
+    const at = (words) => `https://tr.rbxcdn.com/30DAY-AvatarHeadshot-7FE4004004678A9EACE8FDE2084D861F-Png${words}/150/150/AvatarHeadshot/Webp/noFilter`;
+    const hit = (words) => b.worker.evaluate(async (url) => (await chrome.declarativeNetRequest.testMatchOutcome({ url, type: "image", initiator: "https://www.roblox.com" })).matchedRules.length, at(words)), see = () => Promise.all(["", "-Background", "-ProfileFrame", "-Background-ProfileFrame"].map(hit));
+    assert.deepEqual(await see(), [0, 0, 0, 0]);
+    for (const [background, frame, want] of [[true, false, [0, 1, 0, 1]], [true, true, [0, 1, 1, 1]], [false, true, [0, 0, 1, 1]], [false, false, [0, 0, 0, 0]]]) { await b.set({ "theme.noThumbBackground": background, "theme.noProfileFrame": frame }); await until(see, want, `${background} ${frame}`); }
   },
   async "pasted links: named once, only where the text is the address; the link stays Roblox's"() {
     asked.length = 0; const p = await open("/users/7/profile"), pills = p.locator(".rx-rich"); await until(() => pills.allInnerTexts(), ["Mika", "Tower Climb", "Builders"], "three names"); await until(() => count(p, ".rx-rich img"), 3, "pictures"); await until(() => pills.first().evaluate((e) => e.offsetHeight), 20, "no higher than a line of text");
@@ -118,4 +122,4 @@ await checks(() => b.close(), {
     await until(wide, (w) => w < 200, "as wide as its words"); await b.set({ "ui.siteFixes": false }); await until(wide, 600, "off"); await b.set({ "ui.siteFixes": true }); await p.close();
   },
   async [no]() { assert.deepEqual(b.leaks.filter((u) => !/presence|friends|economy|locale|\/home|apis\.roblox|groups\.roblox\.com\/v1|games\.roblox\.com\/v2\/groups/.test(u)), []); assert.ok(!b.leaks.some((u) => /evil/.test(u))); },
-});
+}));

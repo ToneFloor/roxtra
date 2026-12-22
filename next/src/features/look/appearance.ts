@@ -94,7 +94,7 @@ function backdrop(get: Get): string {
   const veil = (part: number) => `color-mix(in srgb,var(--color-surface-0,#fff) ${part}%,transparent)`, plate = veil(Math.ceil(Math.max(0, 100 - (100 - VEIL) * 100 / (100 - dim))));
   return `${B}.rbx-body{background:none!important;--color-content-muted:var(--color-content-default)}${B}.rbx-body :is(#wrap,#container-main){background-color:transparent!important}
 ${B}::before{content:"";position:fixed;inset:-${2 * blur}px;z-index:-1;pointer-events:none;background:linear-gradient(${veil(dim)} 0 0),url("${url}") center/cover,var(--color-surface-0,#fff)${blur ? `;filter:blur(${blur}px)` : ""}}
-${B}.rbx-body :is(#content,.container-footer){background-color:${plate}!important}${B} #content{border-radius:4px;box-shadow:0 0 0 12px ${plate}}`;
+${B}.rbx-body :is(#content,.container-footer){background-color:${plate}!important}${B} #content{box-shadow:0 0 0 12px ${plate}}`;
 }
 
 /** A Google Fonts family, from its name or from a link that carries it. Only letters, digits and spaces come back, so it is safe in CSS and in an address. */
@@ -132,7 +132,7 @@ ${B} :is(.btn-primary-md,.btn-cta-md,.btn-growth-md){background-color:${a}!impor
   if (get("perf.lighter")) css.push(LIGHTER);
   for (const [id, rules] of RETRO) if (get(id)) css.push(rules);
   const logo = cleanImageUrl(get("theme.logo"));
-  if (logo) css.push(`${B}.rbx-body :is(#header,.rbx-header) :is(.icon-logo,.icon-logo-r){background:url("${logo}") center/contain no-repeat!important}`);
+  if (logo) css.push(`${B}.rbx-body :is(#header.rbx-header,.rbx-header) :is(.icon-logo,.icon-logo-r){background:url("${logo}") center/contain no-repeat!important}`);
   css.push(...[backdrop(get), scrollbar(get)].filter(Boolean));
   for (const [id, list] of GONE) if (get(id)) css.push(`:is(${list}){display:none!important}`);
   if (get("hide.playInBrowser")) css.push("#game-details-play-button-container .stacked-play-buttons-container{flex:1 1 auto}");

@@ -1,24 +1,21 @@
-// Breaks if: one of Roblox's requests is changed that is not its picture list, or the script needs something from outside, which Roblox's world does not have.
+// Breaks if: a plain picture (or any other address) is sent on, which would loop or break it, one switch takes the other's part away too, or the rule stays after switching off.
 import assert from "node:assert/strict";
-import { load } from "../kit.mjs";
-const { plainPictures } = await load("features/look/thumbs.ts"), run = (0, eval)(`(${plainPictures})`); // as text, the way it gets into the page
-const BATCH = "https://thumbnails.roblox.com/v1/batch", list = [{ requestId: "a", targetId: 1, type: "AvatarHeadShot", includeBackground: true, includeProfileFrame: true }, { requestId: "b", targetId: 2, type: "Asset" }], body = JSON.stringify(list);
-function world(...drop) {
-  const sent = [];
-  class XHR { open(m, u) { this.u = u; } send(b) { sent.push([this.u, b]); } }
-  const fetch = (u, o) => { sent.push([String(u), o?.body, o]); return "answer"; };
-  Object.assign(globalThis, { window: { fetch }, XMLHttpRequest: XHR });
-  run(drop);
-  return { sent, xhr: (u, b) => { const x = new XHR(); x.open("POST", u); x.send(b); return sent.at(-1)[1]; }, fetch: (u, b) => { assert.equal(window.fetch(u, b === undefined ? undefined : { method: "POST", body: b }), "answer"); return sent.at(-1)[1]; } };
+import { fakeChrome, load } from "../kit.mjs";
+const { plainPictures } = await load("features/look/worker.ts", { worker: true });
+const at = (words, host = "tr.rbxcdn.com", kind = "AvatarHeadshot") => `https://${host}/30DAY-${kind}-7FE4004004678A9EACE8FDE2084D861F-Png${words}/150/150/${kind}/Webp/noFilter`, B = "-Background", F = "-ProfileFrame";
+const go = (rule, url) => url.replace(new RegExp(rule.condition.regexFilter), rule.action.redirect.regexSubstitution.replace(/\\(\d)/g, "$$$1"));
+for (const [bg, frame, want] of [[true, true, ["", "", "", ""]], [true, false, ["", "", F, F]], [false, true, ["", B, "", B]]]) {
+  const rule = plainPictures(bg, frame);
+  ["", B, F, B + F].forEach((words, i) => { assert.equal(go(rule, at(words)), at(want[i]), `${bg} ${frame} ${words}`); assert.equal(go(rule, go(rule, at(words))), at(want[i]), "once is enough"); });
+  for (const other of [at(B + F, "tr.rbxcdn.com.evil.com"), at(B + F, "evil.com/tr.rbxcdn.com"), at(B + F, "tr.rbxcdn.com", "Asset"), at(B + F).replace("/150/150", "x/150/150"), "https://tr.rbxcdn.com/abc-Background/1"]) assert.equal(go(rule, other), other);
 }
-const both = world("includeBackground", "includeProfileFrame");
-const plain = JSON.stringify([{ requestId: "a", targetId: 1, type: "AvatarHeadShot" }, list[1]]);
-for (const go of [both.xhr, both.fetch]) {
-  assert.equal(go(BATCH, body), plain); assert.equal(go(new URL(BATCH), body), plain);
-  for (const [u, b] of [["https://thumbnails.roblox.com/v1/batchother", body], ["https://evil.com/?https://thumbnails.roblox.com/v1/batch", body], ["https://apis.roblox.com/x", body], [BATCH, "not json"], [BATCH, "null"], [BATCH, "[null]"], [BATCH, ' [{"targetId":1}]']]) assert.equal(go(u, b), b, `${u} ${b}`);
-}
-const form = new FormData(); assert.equal(both.fetch(BATCH, form), form); both.fetch(BATCH); assert.equal(both.sent.at(-1)[2], undefined);
-assert.deepEqual(JSON.parse(world("includeBackground").xhr(BATCH, body))[0], { requestId: "a", targetId: 1, type: "AvatarHeadShot", includeProfileFrame: true });
-// one request object used twice: first for pictures, then for something else
-const { sent } = world("includeBackground"), x = new XMLHttpRequest(); x.open("POST", BATCH); x.open("POST", "/other"); x.send(body); assert.equal(sent[0][1], body);
+assert.equal(plainPictures(false, false), null);
+
+const chrome = fakeChrome(), other = { id: 7, condition: {} };
+let rules = [other], writes = 0;
+chrome.declarativeNetRequest = { getDynamicRules: async () => rules, updateDynamicRules: async ({ removeRuleIds, addRules }) => { writes++; rules = [...rules.filter((r) => !removeRuleIds.includes(r.id)), ...addRules]; } };
+const { worker } = await load("features/look/worker.ts", { worker: true }), set = (bg, frame) => worker.settings({ get: (id) => ({ "theme.noThumbBackground": bg, "theme.noProfileFrame": frame })[id] });
+await set(false, false); assert.equal(writes, 0, "off costs nothing");
+await set(true, false); await set(true, false); assert.equal(writes, 1, "written once"); assert.equal(rules.length, 2);
+await set(true, true); assert.equal(rules.length, 2); await set(false, false); assert.deepEqual(rules, [other], "only its own rule goes");
 console.log("thumbs: ok");
