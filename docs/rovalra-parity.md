@@ -59,21 +59,21 @@ Counted per table row (one row can fold several RoValra settings, e.g. a parent 
 | QuickPlayEnable (+ private servers, paid price, play button region) | Quick Play | has `discover.quickPlay`, `games.paidPrice`, `servers.joinMode` | private servers not in the Quick Play menu |
 | wideGameTileStatsEnabled | Player counts on wide tiles | has `home.playerCounts` | |
 | whatamIJoiningEnabled (+ always get info, close on background) | Join info dialog | partial launch notice (`content/launch-notice`) | server info list not shown |
-| EnableImprovedEvents (+ events tab) | Better experience events | missing | official virtual-events API; medium |
-| EnableGameTrailer (+ autoplay) | Plays the trailer video in the carousel | missing | needs RoValra's HLS video streamer port; medium-large |
+| EnableImprovedEvents (+ events tab) | Better experience events | done (rewrite) `games.events`, `games.eventsTab`, `games.eventNotify` | own tab or the end of About; Roblox's own events block is left alone. Not seen live |
+| EnableGameTrailer (+ autoplay) | Plays the trailer video in the carousel | done (rewrite, off) `games.trailer`, `games.trailerAutoplay` | an overlay with Play trailer, not a takeover of the carousel. Not seen live |
 | EnableDevProducts | Developer products | has `store.passes` | |
 | storeSaleFilterEnabled | Sale filter | has `store.saleFilter` | |
-| shopWidgetsEnabled / shopOffersEnabled | In-game shop / discounts | partial `store.passes` | in-game offer widgets not shown |
-| QuickOutfitsEnabled | Equip an outfit from the game page | partial `avatar.outfitPerGame` | no quick list on the game page |
+| shopWidgetsEnabled / shopOffersEnabled | In-game shop / discounts | done (rewrite) `store.shopWidgets`, `store.offers` | categories over the developer products; Robux packs left out. Not seen live |
+| QuickOutfitsEnabled | Equip an outfit from the game page | done (rewrite, off) `games.quickOutfits` | same wear flow and question as the other avatar tools. Not seen live |
 | privateGameViewerEnabled (+ fallback) | Private / moderated games | has `games.restricted` | |
-| gamePassViewerEnabled | Passes of private games | partial `games.restricted` | |
+| gamePassViewerEnabled | Passes of private games | done (rewrite) `games.restrictedPasses` | also the public record on a pass page that shows an error; never a buy button. Not seen live |
 | friendsPlayedEnabled | Friends who played | has `games.friendsPlayed` | |
 | underReviewPillEnabled | All-ages review status | has `games.allAges` | |
 | chartsLuckyRollEnabled | Random experience roll | has `discover.roulette` | |
 | botdataEnabled | Bot detector | has `games.botDetector` | |
 | subplacesEnabled (+ sorting) | Subplaces tab | has `games.subplaces` | |
 | hiddenBadgesEnabled | Hidden badges | has `games.hiddenBadges` | RoValra's uses backend; ROXTRA scans your own badges |
-| badgeLayoutToggleEnabled | Badge layout toggle | partial `games.badgeTab`, `games.badgePaging` | no grid/list switch |
+| badgeLayoutToggleEnabled | Badge layout toggle | done (rewrite) `games.badgeGrid` | List is the default until you pick. Not seen live |
 | badgeSortEnabled / badgeOwnershipEnabled / badgeEarnedDateEnabled | Badge extras | has `games.badgeSort`, `games.badgeOwnership`, `games.badgeDate` | |
 | freeBadgeQuotaEnabled | Free badges left today | ported `games.badgeQuota` | |
 | gameStatTimestampsEnabled | Exact created/updated | has `games.statTips`, `games.updatedAgo` | |
@@ -86,7 +86,7 @@ Counted per table row (one row can fold several RoValra settings, e.g. a parent 
 | PrivateQuickLinkCopy (+ friends toggle) | Copy / regenerate link, friends toggle | has `servers.private`, `servers.psRegen`, `servers.psQuick` | |
 | autoFriendsAllowedEnabled | Friends allowed on new private servers | missing | needs a page-world XHR hook on the purchase; acts on account (would default OFF) |
 | thumbnailAltTextEnabled | ALT text on thumbnails | ported `games.altText` | |
-| thumbnailAiDisclosureEnabled | AI disclosure on thumbnails | missing | economy v2 asset details; small |
+| thumbnailAiDisclosureEnabled | AI disclosure on thumbnails | done (rewrite, off) `games.aiThumbNotice` | RoValra's guess from name and dates, worded as one. Not seen live |
 
 ## Profile
 

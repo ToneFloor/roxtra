@@ -447,9 +447,37 @@ All 27 settings and the Playlist button are written. The main ones pass in a rea
 
 `storebar` (either switch) owns the box `#rx-store`; `store` (`store.passes`) and `storespent` (`store.spent`) put their part in and take it out. A switch that flips never touches the other part: a total you read stays. `storetab` watches `store.passes`, because spending alone shows nothing to a signed-out visitor.
 
+### RoValra features of PR #34 (decisions 48 and 49)
+
+All 11 settings are built, on stand-in pages only. Roblox's answers for events, media, the shop and discounts were taken from RoValra's code, never seen live.
+
+| Setting | Where it is | Files |
+|---|---|---|
+| `games.events`, `games.eventsTab` | Events tab, or the end of About; a game without events leaves no box there | `eventstab`, `events`, `eventsabout`, `eventlist.shared`, `logic/events` |
+| `games.eventNotify` | On upcoming events. Asks, sends once, says when it doesn't know. The events come from the universe behind the address | `notify` |
+| `games.trailer`, `games.trailerAutoplay` | On the game picture, right corner. Player and video load on Play | `trailer`, `player`, `logic/media` |
+| `games.quickOutfits` | Under Play. Wearing is `offerLook` of `avatar/public` | `quickoutfits`, `outfits` |
+| `store.shopWidgets` | Chips over "Developer products" | `shopcategories`, `logic/shop` |
+| `store.offers` | On top of the Store box | `offers` |
+| `games.badgeGrid` | Badge header, right of the sort menu | `badgegrid` |
+| `games.restrictedPasses` | Closed game page and a pass page with an error | `closedpasses`, `closedpass`, `closed` |
+| `games.aiThumbNotice` | Under the maturity label | `aithumb` |
+
+How they stay out of the way of what was there:
+
+- The in-game shop lists passes and products that "Developer products" and the pass list already show. So it is a filter on that list, not a second list or button.
+- "Stop videos on game pages from playing by themselves" (`ui.noVideoAutoplay`) wins over `games.trailerAutoplay`. Where Roblox shows a video itself, our button is hidden.
+- The badge header has one owner, `inHeader()` in `badgedata.shared`: title, sort, view, whichever comes first.
+- The ALT button has the left corner of the picture, the trailer the right one.
+- The avatar note stands above Play, Quick outfits below. An outfit set for this game still asks on Play, whatever you put on before.
+- The card of `games.restricted` stays first on a closed game page, by CSS order; the universe lookup is shared.
+- `storetile.shared` holds the card and the pages of passes and products, for the Store tab, the shop and closed games.
+
+Different from 0.8.0's version in PR #34, on purpose: a list of events that failed says so instead of "No past events"; nothing polls while a trailer plays; a trailer does not start by itself with reduced motion.
+
 ### Safety
 
-- The only request that changes something is `launch-update` (server controls, off by default). It goes through core's `write()`, once, for the account that saw the dialog. The dialog names what Roblox names for the universe behind the address.
+- Two requests change something, both off by default and both after `confirm`: Notify me on an event (`rsvps`), and `launch-update` (server controls). Both go through core's `write()`, once, for the account that saw the dialog. The dialog names what Roblox names for the universe behind the address.
 - One other agent reviewed the spending total and the server controls. It found five things, all fixed: a repeated cursor counted as "whole history" (and could show R$ 0), a row without an id counted twice across pages, an unknown outcome drawn as a failure, and no warning before a second try.
 - Private parts: `friends` (the line and its list), `amounts` (the spent box).
 - Movable parts for `look`: the order of the tabs, the strip (`[data-rx-slot="games/overview"]`), the lines under the creator (`#rx-gx`), songs and creator row (`[data-rx-slot="games/songs"]`, `[data-rx-slot="games/studio"]`).

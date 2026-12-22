@@ -87,6 +87,11 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Find hidden badges you earned (button, logged in), show friends who can join your private server, All-ages review notice (managers only)
 - ✅ Confirm before joining private server links (on by default): a ?privateServerLinkCode= link waits for Join before Roblox starts
 - ✅ ALT button on game pictures that carry a description (on by default, no request); "Free badges: 3 left today" in the stats row (off by default); "Restart servers for updates" / "Shut down all servers" in the game's ... menu on experiences you manage (off by default, asks first, Creator Hub's own request; stand-in tested only, never run against a real experience). RoValra ports 2026-12-20
+- ✅ Events tab (on by default): a game's upcoming and past events with picture, time, how many are going, and Join while one runs. Can sit at the end of About instead. "Notify me" (off by default) marks you as going after a confirm
+- ✅ In-game shop categories and your in-game discounts in the Store tab (on by default, read-only)
+- ✅ List / Grid switch on a game's badge list (on by default), also for the sorted list
+- ✅ Passes of games you can't open, and the public record of a pass whose page only shows an error (on by default). Nothing can be bought there
+- ✅ Off by default: Play trailer on the game picture for an uploaded video Roblox does not show (and starting it by itself, without sound), Quick outfits under Play (asks first), a line under the maturity label when a picture was probably made with Roblox's AI tools (a guess). RoValra ports 2026-12-21, tested on stand-in pages only
 - ✅ Playtime tracking (off until you turn it on): a Playtime page with a heatmap and totals
 - ✅ "Played X h" chip on game pages: last 7 days from Roblox's own screen time; falls back to your tracked total
 
