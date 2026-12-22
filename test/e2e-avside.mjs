@@ -146,7 +146,7 @@ try {
   // ── Copy IDs ──
   await step("Copy IDs", async () => {
   await waitFor(page, async () => /is now what you wear/.test(await status())); // one thing at a time
-  await btn("Copy ids").click();
+  await btn("Copy IDs").click();
   await waitFor(page, async () => /Copied/.test(await status()));
   check("Copy IDs copies what you wear", (await page.evaluate(() => navigator.clipboard.readText().catch(() => ""))) === "101, 104", await page.evaluate(() => navigator.clipboard.readText().catch((e) => String(e))));
   });
@@ -156,7 +156,7 @@ try {
   const r0 = await page.evaluate(() => window.__redraws ?? 0);
   await side.getByRole("radio", { name: "R6" }).click();
   await waitFor(page, () => nW((w) => w.url.endsWith("set-player-avatar-type")) >= 1);
-  await page.waitForTimeout(300);
+  await waitFor(page, async () => await page.evaluate(() => window.__redraws ?? 0) > r0); // once Roblox has answered
   const ty = writes.filter((w) => w.url.endsWith("set-player-avatar-type"));
   check("R6: one set-player-avatar-type {1}, Redraw pressed, R6 shown", ty.length === 1 && ty[0].body.playerAvatarType === 1 && (await page.evaluate(() => window.__redraws ?? 0)) > r0
     && await waitFor(page, async () => await side.getByRole("radio", { name: "R6" }).getAttribute("aria-checked") === "true"), JSON.stringify(ty));
@@ -164,10 +164,10 @@ try {
 
   // ── Wear by ID folds open the Advanced panel inside the block ──
   await step("Wear by ID folds open the Advanced panel inside the block", async () => {
-  await btn("Wear by id, worn items, adjust").click();
-  check("Wear by ID opens the Advanced panel inside the quick tools", await waitFor(page, () => side.locator("[data-rx=advanced]").getByLabel("Wear by id").isVisible()));
+  await btn("Wear by ID, worn items, adjust").click();
+  check("Wear by ID opens the Advanced panel inside the quick tools", await waitFor(page, () => side.locator("[data-rx=advanced]").getByLabel("Wear by ID").isVisible()));
   check("worn list loads in it", await waitFor(page, () => side.locator("[data-rx=advanced] [data-rx=adv-item][data-id='101']").isVisible()));
-  check("Open ROXTRA studio button present", await btn("Open ROXTRA studio").isVisible());
+  check("Open ROXTRA avatar tools button present", await btn("Open ROXTRA avatar tools").isVisible());
   });
 
   // ── Avatars tab: the block stays; the new outfit list is checked without a scroll; a 429 is retried ──

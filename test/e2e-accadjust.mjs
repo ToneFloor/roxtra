@@ -95,6 +95,7 @@ await ctx.route(/^https:\/\/[^/]*\.(roblox|rbxcdn)\.com\//, async (route) => {
   }
   // every other model asset (the R15 rig's body-part meshes): the renderer's own head mesh, so the body draws without any real asset
   if (host === "assetdelivery.roblox.com" && /\/v1\/asset\/?$/.test(p)) return route.fulfill({ status: 200, headers: { ...cors, "content-type": "application/octet-stream" }, body: HEAD_MESH });
+  if (host === "cdn.foundation.roblox.com" && p.startsWith("/current/fonts/builder-sans/")) return route.fulfill({ status: 404 }); // the font of our own pages
   st.others.add(`${m} ${host}${p}${u.search}`);
   return json(route, { errors: [{ code: 0, message: "not mocked" }] }, 404);
 });
