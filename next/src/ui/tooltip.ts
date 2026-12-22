@@ -8,18 +8,19 @@ const CSS = `
 
 let lastHid = 0; // moving along a row of buttons: after the first, the next one comes at once
 
-export const tooltip: Tooltip = (anchor, text) => {
+export const tooltip: Tooltip = (anchor, text, o) => {
+  const wait = o?.card ? 250 : 80; // the way into a card is longer
   let el: HTMLElement | null = null, t = 0;
   const keys = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); off(); } };
   const on = () => {
     const words = typeof text === "function" ? text() : text;
     if (el || !words || !anchor.isConnected || anchor.closest("[data-rx-lifted]")) return;
     use(CSS);
-    el = h("div", { class: "k-tip", role: "tooltip", id: uid() }, words);
+    el = h("div", o?.card ? { class: "k-pp", role: "group", "aria-label": o.card, id: uid() } : { class: "k-tip", role: "tooltip", id: uid() }, words);
     // stays while the pointer is on it, so long texts can be read and zoomed
     el.addEventListener("pointerenter", () => clearTimeout(t));
-    el.addEventListener("pointerleave", () => later(off, 80));
-    show(el, anchor, { side: "up", middle: true, passive: true });
+    el.addEventListener("pointerleave", () => later(off, wait));
+    show(el, anchor, o?.card ? { side: "right", passive: true } : { side: "up", middle: true, passive: true });
     if (words !== anchor.getAttribute("aria-label")) attr(anchor, "aria-describedby", el.id);
     addEventListener("keydown", keys, true);
   };
@@ -32,7 +33,7 @@ export const tooltip: Tooltip = (anchor, text) => {
   };
   const later = (f: () => void, ms: number) => { clearTimeout(t); t = window.setTimeout(f, ms); };
   anchor.addEventListener("pointerenter", (e) => { if (e.pointerType !== "touch") later(on, performance.now() - lastHid < 300 ? 0 : 400); });
-  anchor.addEventListener("pointerleave", () => later(off, 80));
+  anchor.addEventListener("pointerleave", () => later(off, wait));
   anchor.addEventListener("focus", () => { if (anchor.matches(":focus-visible")) on(); });
   anchor.addEventListener("blur", off);
   anchor.addEventListener("pointerdown", off);
