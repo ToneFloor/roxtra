@@ -37,5 +37,5 @@ export const start: Start = async (ctx) => {
   });
   ctx.undo(() => { box.link = null; });
   ctx.place(all, { at: CONTENT, where: "last" });
-  if (link) all.scrollIntoView({ block: "start" });
+  if (link) all.scrollIntoView({ block: "start" }); // so that its content loads, which then keeps it here
 };

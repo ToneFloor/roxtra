@@ -1,5 +1,5 @@
 // Somebody's inventory: seven categories, 25 items a page. Read only. Category idea from BTRoblox; code, look and icons are ROXTRA's own.
-import { h, type Feature, type Start } from "../../core";
+import { h, type Ctx, type Feature, type Start } from "../../core";
 import { read } from "../../core/net";
 import { thumb } from "../../core/lookups";
 import { box } from "./inventoryBox.shared";
@@ -28,6 +28,7 @@ export const parsePage = (v: unknown): { items: Item[]; next: string } => ({
 export const link = (i: Item): string => i.type === "Place" ? `https://www.roblox.com/games/${i.id}` : (TYPES.Creations.split(",") as string[]).includes(i.type) ? `https://create.roblox.com/store/asset/${i.id}` : `https://www.roblox.com/catalog/${i.id}`;
 
 const CSS = `
+#rx-pinv{scroll-margin-top:72px}
 #rx-pinv .rx-pi-grid{display:grid;grid-template-columns:repeat(auto-fill,152px);gap:12px;min-height:300px;margin-top:12px;align-content:start;transition:opacity var(--rx-dur-2) var(--rx-ease)}
 #rx-pinv .rx-pi-grid[aria-busy=true]{opacity:.5}
 #rx-pinv .rx-pi-card{display:flex;flex-direction:column;gap:6px;min-width:0;color:var(--rx-text);text-decoration:none}
@@ -40,6 +41,14 @@ const CSS = `
 #rx-pinv .rx-pi-foot button{height:32px;padding:0 12px;border:0;border-radius:var(--rx-r2);background:var(--rx-surface-3);color:var(--rx-text-strong);font:600 13px/1 var(--rx-font);cursor:pointer;transition:background-color var(--rx-dur-1) var(--rx-ease),opacity var(--rx-dur-1) var(--rx-ease)}
 #rx-pinv .rx-pi-foot button:hover{background:var(--rx-press)}#rx-pinv .rx-pi-foot button:disabled{opacity:.45;cursor:default}#rx-pinv .rx-pi-foot button:focus-visible{outline:2px solid var(--rx-focus);outline-offset:2px}
 #rx-pinv .rx-pi-pager{min-width:60px;text-align:center;color:var(--rx-text-muted);font:400 13px/18px var(--rx-font)}`;
+
+/** A link leads here: the section stays at the top while the page above it still grows, until the person moves, 12 s at most. */
+const stay = (ctx: Ctx, el: HTMLElement): void => {
+  const grow = new ResizeObserver(() => el.scrollIntoView({ block: "start", behavior: "instant" })), end = () => grow.disconnect();
+  for (const x of [document.body, el.parentElement]) if (x) grow.observe(x);
+  for (const type of ["wheel", "touchstart", "pointerdown", "keydown"] as const) ctx.on(window, type, end, { capture: true, passive: true });
+  ctx.after(12_000, end); ctx.undo(end);
+};
 
 export const start: Start = (ctx) => {
   const host = ctx.hit as HTMLElement, uid = ctx.page.id;
@@ -91,6 +100,7 @@ export const start: Start = (ctx) => {
     try { const p = await panel; if (one) p.open(one); } catch (e) { panel = null; if (!ctx.signal.aborted) outfits.replaceChildren(lost(e, () => { outfits.replaceChildren(); void openOutfits(one); })); }
   };
   const first = box.link;
+  if (first) stay(ctx, host.parentElement ?? host);
   const bar = categories<Name | typeof OUTFITS>("Inventory category", [...names, OUTFITS], first ? OUTFITS : tab, (n) => {
     if (n === OUTFITS) return void openOutfits();
     outfits.hidden = true; grid.hidden = false;

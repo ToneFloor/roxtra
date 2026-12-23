@@ -166,5 +166,5 @@ test("a note that can't be saved says so, and what is stored stays", async () =>
   await assert.rejects(n.saveNote(5, 2, "two", ""));
 });
 test("links to outfits", () => {
-  assert.deepEqual([n.outfitIn("#rx-outfits"), n.outfitIn("#rx-outfit-12"), n.outfitIn("#rx-outfit-x"), n.outfitIn("")], [{ outfit: null }, { outfit: 12 }, null, null]);
+  assert.deepEqual([n.outfitIn("#rx-outfits"), n.outfitIn("#!#rx-outfit-6490859896616163"), n.outfitIn("#rx-outfit-x"), n.outfitIn("")], [{ outfit: null }, { outfit: 6490859896616163 }, null, null]);
 });

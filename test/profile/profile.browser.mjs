@@ -223,5 +223,8 @@ await run("profile", NEIGHBOURS, async (b, check) => {
   const link = await b.page(`${PROFILE}#rx-outfit-5`, profilePage(), profileRoutes());
   await link.getByRole("heading", { name: "Beach Fit" }).waitFor(); await link.waitForTimeout(1000);
   check("an outfit link opens that outfit, even with the section closed", await link.getByRole("heading", { name: "Beach Fit" }).isVisible());
+  const late = () => link.evaluate(() => { const box = document.querySelector("#rx-pinv"); box.before(Object.assign(document.createElement("div"), { style: "height:1500px" })); return new Promise((r) => setTimeout(() => r(Math.round(box.getBoundingClientRect().top)), 200)); });
+  let place = await late(); check("a part that comes late above it does not push it out of sight", place > 0 && place < 600, place);
+  await link.keyboard.press("Shift"); place = await late(); check("after the person did something it does not pull them back", place > 1000, place);
   await link.close();
 });
