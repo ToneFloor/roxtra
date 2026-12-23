@@ -1,5 +1,4 @@
-// The community's Robux, when the viewer's role may see it. No place is kept free: most roles never get one.
-// Adapted from RoValra (GPL-3.0) features/groups/groupFundsPill.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
+// The community's balance as a pill, only for a viewer whose role may see it.
 import type { Feature, Start } from "../../core";
 import { viewer } from "../../core/net";
 import { mask } from "../../ui";
@@ -10,10 +9,13 @@ import { pill, ROW } from "./pill";
 export const feature: Feature = { on: "groups.fundsPill", pages: ["communities"], when: { near: ROW } };
 export const start: Start = async (ctx) => {
   const gid = ctx.page.id, me = viewer();
-  if (!gid || !me || !(await membership(ctx, gid, me))?.money) return; // no question about money without the right to ask it
+  if (!gid || !me || !(await membership(ctx, gid, me))?.money) return; // no money request before Roblox said yes
   const [robux, open] = await Promise.all([funds(ctx, gid), fundsPublic(ctx, gid)]);
   if (robux === null || ctx.signal.aborted) return;
-  const why = open === true ? "visible to all members" : open === false ? "hidden from regular members, you can see them through your role" : "you can see them through your role";
-  const p = pill(ctx, "funds", `R$ ${full(robux)}${open === false ? " (private)" : ""}`, `Community funds (${why})`, { href: `/communities/configure?id=${gid}#!/revenue/summary` });
-  mask(p.el, "robux").classList.add("rx-gx-funds");
+  const tip = open ? "Community balance. Everybody can see it"
+    : open === false ? "Community balance. Only members who may spend or pay out can see it"
+    : "Community balance";
+  const { el } = pill(ctx, "funds", `R$ ${full(robux)}${open === false ? " (private)" : ""}`, tip, { href: `/communities/configure?id=${gid}#!/revenue/summary` });
+  el.classList.add("rx-gx-funds");
+  mask(el, "robux");
 };

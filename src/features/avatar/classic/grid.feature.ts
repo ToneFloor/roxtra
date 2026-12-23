@@ -1,7 +1,4 @@
-// A search field above the items in Roblox's own editor, and filters by creator, price, sale and Limited. It works on the items Roblox has loaded:
-// a search asks for nothing, a filter reads the items' details in groups. ROXTRA's own editors (avatar.studio, aved.recent) have
-// their own search: never two at once.
-// Derived from RoValra (GPL-3.0) src/content/features/avatar/filters.js @4c2206d, https://github.com/NotValra/RoValra. Written new for Roxtra.
+// Search and filters above the items in Roblox's own avatar editor, for the items it has loaded so far. Cards are only marked, never moved.
 import { h, type Feature, type Start } from "../../../core";
 import { item } from "../../../core/lookups";
 import { button, mount } from "../../../ui";
@@ -10,77 +7,90 @@ import { searchField } from "../../../ui/forms.shared";
 import { iFilter } from "../../../ui/icons";
 import { classify } from "../look/cost";
 import { toPrice } from "../view.shared";
-import { type Facts, inUse, NONE, named, passes } from "./gridFilter";
+import { inUse, named, NONE, passes, type Facts, type Filter } from "./gridFilter";
 import { THUMB } from "./page.shared";
 
-const PANE = ".right-wrapper > .tab-content", LIST = `${PANE} ul.item-cards-stackable`, OUT = "data-rx-out";
-export const feature: Feature = { on: { all: ["avatar.gridSearch", { any: [{ id: "avatar.aved", not: true }, { id: "aved.recent", not: true }] }] }, pages: ["avatar"], when: { near: "#avatar-react-container" }, slot: { at: PANE, where: "first", height: 60 } };
+const TAB = ".right-wrapper > .tab-content", CARD = `${TAB} ul.item-cards-stackable > li`, OUT = "data-rx-out";
+// aved.recent brings a search of its own, but only inside aved
+export const feature: Feature = {
+  on: { all: ["avatar.gridSearch", { any: [{ id: "avatar.aved", not: true }, { id: "aved.recent", not: true }] }] }, pages: ["avatar"],
+  when: { near: "#avatar-react-container" }, slot: { at: TAB, where: "first", height: 60 },
+};
 
-const nameOf = (card: Element): string => card.querySelector("[data-item-name]")?.getAttribute("data-item-name") || card.querySelector(".item-card-name")?.textContent || "";
-/** "Asset:12" or "Bundle:5"; null for an outfit. */
-function keyOf(card: Element): `${"Asset" | "Bundle"}:${number}` | null {
-  const t = card.querySelector<HTMLElement>(THUMB)?.dataset, id = Number(t?.["thumbnailTargetId"]), kind = /^(asset|bundle)/i.exec(t?.["thumbnailType"] ?? "Asset")?.[1];
-  return kind && Number.isSafeInteger(id) && id > 0 ? `${/^a/i.test(kind) ? "Asset" : "Bundle"}:${id}` : null;
+/** ms of quiet. Cards: Roblox adds a row in a few frames. Filter: between two keys. Fold: the next tab's items are on their way. */
+const CARDS = 100, TYPING = 250, FOLD = 700;
+const CSS = `.bar{display:flex;gap:var(--rx-s2)}.bar>:first-child{flex:1;min-width:0}.note{min-height:16px;margin-top:4px;color:var(--rx-text-muted);font-size:12px;line-height:16px}`;
+
+type Key = `${"Asset" | "Bundle"}:${number}`;
+/** null: an outfit, or something else we can't ask about. */
+function keyOf(card: Element): Key | null {
+  const t = card.querySelector<HTMLElement>(THUMB), id = Number(t?.dataset["thumbnailTargetId"]), kind = /^(asset|bundle)/i.exec(t?.dataset["thumbnailType"] || "Asset")?.[1]?.toLowerCase();
+  return kind && Number.isSafeInteger(id) && id > 0 ? `${kind === "asset" ? "Asset" : "Bundle"}:${id}` : null;
 }
+const nameOf = (card: HTMLElement): string => card.dataset["itemName"] ?? card.querySelector<HTMLElement>("[data-item-name]")?.dataset["itemName"] ?? card.querySelector(".item-card-name")?.textContent ?? "";
 
 export const start: Start = (ctx) => {
-  const host = ctx.slot;
-  if (!host) return;
-  ctx.style(`${LIST}>[${OUT}]{display:none!important}`);
-  let words = "", filter = NONE, turn = 0, soon: (() => void) | null = null;
-  const note = h("p", { class: "small muted", role: "status" });
-  const lists = () => [...document.querySelectorAll<HTMLElement>(LIST)].filter((l) => l.checkVisibility() && l.childElementCount > 0);
+  const slot = ctx.slot;
+  if (!slot) return;
+  const cards = new Set<HTMLElement>(), facts = new Map<Key, Facts | null>();
+  let words = "", filter: Filter = NONE, failed = false, turn = 0, folding: (() => void) | null = null, open = true, cancel = () => {};
+  const filtering = () => inUse(filter) > 0 && !failed;
 
-  const apply = async (): Promise<void> => {
-    const mine = ++turn, facts = new Map<Element, Facts | null>(), all = lists();
-    let on = inUse(filter) > 0, failed = false;
-    if (!words && !on) { note.textContent = ""; for (const l of all) void reorder(l, () => { for (const c of l.children) c.removeAttribute(OUT); }); return; }
-    if (on) {
-      note.textContent = "Checking the items…";
-      try {
-        await Promise.all(all.flatMap((l) => [...l.children]).map(async (c) => {
-          const key = keyOf(c), row = key && await item(ctx, key);
-          facts.set(c, row ? { ...classify(toPrice(row)), creator: typeof row["creatorName"] === "string" ? row["creatorName"] : "" } : null);
-        }));
-      } catch { on = false; failed = true; } // the name search still counts, and what the last filter hid comes back
-      if (mine !== turn || ctx.signal.aborted) return;
-    }
-    let shown = 0, total = 0, unsure = 0;
-    for (const l of all) void reorder(l, () => {
-      for (const c of l.children) {
-        const right = named(nameOf(c), words), ok = right && (!on || passes(facts.get(c) ?? null, filter));
-        c.toggleAttribute(OUT, !ok);
-        total++; if (ok) shown++; else if (right && on && !facts.get(c)) unsure++;
-      }
-    });
-    note.textContent = failed ? "Couldn't load the item details, so the filters are not used. Change a filter to try again." : `${shown} of ${total} loaded items.${unsure ? ` ${unsure} without details are hidden.` : ""} Scroll down to load more.`;
-  };
-  /** Cards come and go one by one: look once when it is quiet. */
-  const later = (ms = 80): void => { soon?.(); soon = ctx.after(ms, () => {
-    soon = null; const pane = document.querySelector(PANE);
-    if (pane && !pane.checkVisibility()) { ctx.near(pane, again); return; } // the full editor is there instead: look when Roblox's comes back
-    const some = lists().length > 0; void collapse(host, some); if (some && (words || inUse(filter))) void apply();
-  }); };
-  const again = () => later();
+  const btn = button({ label: "Filter", icon: iFilter, onPress: () => { void import("./gridFilters").then((m) => { if (!ctx.signal.aborted) m.openFilters(btn.el, filter, use); }); } });
+  const field = searchField({ label: "Search these items", onSearch: (q) => { words = q.trim(); void look(); } }), note = h("div", { class: "note", role: "status" });
+  mount(slot, { signal: ctx.signal, css: CSS }).box.append(h("div", { class: "bar" }, field.el, btn.el), note);
+  for (const type of ["keydown", "keypress", "keyup"] as const) ctx.on(slot, type, (e) => e.stopPropagation()); // Roblox has shortcuts on letters
 
-  const find = searchField({ label: "Search these items", size: "s", placeholder: "Search these items", onSearch: (q) => { words = q.trim(); void apply(); } });
-  const open = button({ label: "Filter", icon: iFilter, size: "s", onPress: () => import("./gridFilters").then((m) => { if (!ctx.signal.aborted) m.openFilters(open.el, filter, (f) => {
-    filter = f; const n = inUse(f);
-    open.set({ label: n ? `Filter (${n})` : "Filter", pressed: n ? true : null });
-    later(200);
-    if (!n) void apply();
-  }); }) });
-  const allowed = () => { const on = ctx.get("avatar.gridFilters"); open.el.hidden = !on; if (!on && inUse(filter)) { filter = NONE; open.set({ label: "Filter", pressed: null }); void apply(); } };
-  allowed(); ctx.watch(["avatar.gridFilters"], allowed);
-  mount(host, { signal: ctx.signal, css: `:host{clear:both}.bar{display:flex;align-items:center;gap:var(--rx-s2)}.bar>:first-child{flex:1;min-width:0}p{min-height:16px;margin:4px 0 8px}` })
-    .box.append(h("div", { class: "bar" }, find.el, open.el), note);
-  ctx.on(host, "keydown", (e) => e.stopPropagation()); // letters typed here are not Roblox's shortcuts
+  /** null: its details are not here yet. */
+  function shows(card: HTMLElement): boolean | null {
+    if (!named(nameOf(card), words)) return false;
+    if (!filtering()) return true;
+    const key = keyOf(card), known = key ? facts.get(key) : null;
+    return known === undefined ? null : passes(known, filter);
+  }
+  function draw(): void {
+    const now = [...cards].map((card) => [card, shows(card)] as const), change = now.filter(([card, on]) => on !== null && card.hasAttribute(OUT) === on);
+    for (const list of new Set(change.map(([card]) => card.parentElement))) if (list) void reorder(list, () => { for (const [card, on] of change) if (card.parentElement === list) card.toggleAttribute(OUT, !on); });
+    if (failed) { note.textContent = "Couldn't load the item details, so the filters are not used. Change a filter to try again."; return; }
+    if (!words && !filtering()) { note.textContent = ""; return; }
+    if (now.some(([, on]) => on === null)) { note.textContent = "Checking the items…"; return; }
+    const blank = filtering() ? now.filter(([card]) => { const key = keyOf(card); return !(key && facts.get(key)) && named(nameOf(card), words); }).length : 0;
+    note.textContent = `${now.filter(([, on]) => on).length} of ${cards.size} loaded items.${blank ? ` ${blank} without details are hidden.` : ""} Scroll down to load more.`;
+  }
+  async function look(): Promise<void> {
+    const mine = ++turn;
+    cancel();
+    const tab = document.querySelector(TAB); // the one of now: Roblox may replace it
+    if (!tab) return;
+    if (!tab.checkVisibility()) { cancel = ctx.near(tab, () => { void look(); }); return; } // behind the full editor: rest until Roblox's items are back
+    if (cards.size) { folding?.(); folding = null; if (!open) { open = true; void collapse(slot!, true); } }
+    else folding ??= ctx.after(FOLD, () => { folding = null; if (!cards.size) { open = false; void collapse(slot!, false); } });
+    draw();
+    const ask = filtering() ? new Set([...cards].filter((c) => shows(c) === null).map((c) => keyOf(c)!)) : [];
+    const got = await Promise.all([...ask].map(async (key) => { const r = await item(ctx, key); facts.set(key, r ? { ...classify(toPrice(r)), creator: String(r["creatorName"] ?? "") } : null); })).catch(() => null);
+    if (mine !== turn || ctx.signal.aborted) return; // typed on, or another filter
+    if (!got) failed = true;
+    if (!got || got.length) draw();
+  }
+  const soon = (ms: number) => { turn++; cancel(); cancel = ctx.after(ms, () => { void look(); }); };
+  function use(f: Filter): void {
+    if (f !== NONE && !ctx.get("avatar.gridFilters")) return; // its window was still open
+    filter = f; failed = false;
+    const n = inUse(f);
+    btn.set({ label: n ? `Filter (${n})` : "Filter", pressed: n > 0 });
+    if (n) soon(TYPING); else void look();
+  }
+  const buttonOn = () => { btn.el.hidden = !ctx.get("avatar.gridFilters"); if (btn.el.hidden) use(NONE); };
 
-  // Roblox changes the list with every tab and adds to it on scroll. A card whose name can't match is never seen
-  ctx.each(`${LIST}>li`, (card: HTMLElement) => {
-    if (words && !named(nameOf(card), words)) card.setAttribute(OUT, "");
-    later();
-    return () => { card.removeAttribute(OUT); later(600); }; // the next tab's items may be on their way
-  }, { attrs: ["data-thumbnail-target-id"] });
-  later(600);
+  ctx.style(`[${OUT}]{display:none!important}`);
+  ctx.each(CARD, (card) => {
+    cards.add(card);
+    card.toggleAttribute(OUT, shows(card) !== true); // before it is painted. Not known yet: it comes when it may
+    soon(CARDS);
+    return () => { cards.delete(card); if (!ctx.signal.aborted) soon(CARDS); };
+  }, { attrs: ["data-thumbnail-target-id", "data-thumbnail-type", "data-item-name"] });
+  ctx.undo(() => { for (const card of document.querySelectorAll(`[${OUT}]`)) card.removeAttribute(OUT); });
+  ctx.watch(["avatar.gridFilters"], buttonOn);
+  btn.el.hidden = !ctx.get("avatar.gridFilters");
+  ctx.each(TAB, () => soon(CARDS));
 };

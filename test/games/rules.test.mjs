@@ -4,6 +4,10 @@ import test from "node:test";
 import { load } from "../kit.mjs";
 const m = await load("", { code: 'export * from "./features/games/logic/stats"; export * from "./features/games/logic/places"; export * from "./features/games/logic/badges"; export * from "./features/games/logic/items";' });
 
+test("a page of badges is as long as its setting says", async () => { // breaks if: one of the two numbers changes alone
+  const text = await load("", { code: 'export { default } from "./features/settings-ui/text/games";' });
+  assert.match(JSON.stringify(text), new RegExp(`"title":"${m.PAGE_SIZE} badges per page"`));
+});
 test("badge total: never while one badge is unknown or the list is cut short", () => {
   const known = new Map([[1, null], [2, "2024-01-01T00:00:00Z"]]);
   assert.equal(m.isComplete(known, [1, 2], true), true);

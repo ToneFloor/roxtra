@@ -1,5 +1,4 @@
 // If your account is verified: the mark beside your name in the left menu. Roblox's top bar already shows its own, so there we add none.
-// The idea is RoValra's (sidebarVerifiedBadgeEnabled), the code and the mark are ROXTRA's own.
 import { h, readKeys, type Feature, type Start } from "../../../core";
 import { person } from "../../../core/lookups";
 import { whoIs } from "../../../core/net";

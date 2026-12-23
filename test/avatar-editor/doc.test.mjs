@@ -38,8 +38,20 @@ test("more than the limit may be tried, and says so before Save", () => {
   assert.match(m.issues(D([A(1, 11), A(2, 11)]).look)[0].text, /Two of the same kind/); assert.match(m.issues(D([A(1, 999)]).look, [8])[0].text, /can't be worn/);
 });
 test("a head replaces the old head with its face; a second press takes the set off", () => {
-  const head = look([A(20, 79), A(21, 78)]), d = m.pressSet(D([A(10, 79), A(11, 78), A(1)]), head, "DynamicHead"); assert.deepEqual(ids(d).sort((a, b) => a - b), [1, 20, 21]); assert.deepEqual(ids(m.pressSet(d, head, "DynamicHead")), [1]);
+  const head = look([A(20, 79), A(21, 78)]), d = m.pressSet(D([A(10, 79), A(11, 78), A(1)]), head, "head"); assert.deepEqual(ids(d).sort((a, b) => a - b), [1, 20, 21]); assert.deepEqual(ids(m.pressSet(d, head, "head")), [1]);
 });
+const has = (d, ...n) => assert.deepEqual(ids(d).sort((a, b) => a - b), n), put = (worn, set, kind = null) => m.pressSet(D(worn), look(set), kind);
+test("one head at the end, whatever a set or a press brings, or Save sends two. The face stays unless the set has its own", () => {
+  has(put([A(10, 79), A(11, 78), A(1)], [A(20, 17), A(2)]), 1, 2, 11, 20); has(put([A(20, 17), A(12, 78)], [A(10, 79), A(11, 78)]), 10, 11); has(put([], [A(20, 17), A(10, 79)]), 10); has(put([], [A(10, 79), A(20, 17)]), 20);
+  has(m.press(D([A(10, 79), A(11, 78)]), A(20, 17)), 11, 20); has(m.press(D([A(20, 17)]), A(10, 79)), 10);
+});
+test("a set clears the whole place of what it brings, a single piece only its own type", () => {
+  const moves = [A(1, 48), A(2, 51), A(3, 55)], shoes = [A(4, 70), A(5, 71)], makeup = [A(6, 88), A(7, 90)], all = [...moves, ...shoes, ...makeup, A(8)];
+  has(put(all, [A(20, 55), A(21, 53)], "moves"), 4, 5, 6, 7, 8, 20, 21); has(put(all, [A(20, 70), A(21, 71)], "shoes"), 1, 2, 3, 6, 7, 8, 20, 21); has(put(all, [A(20, 89)], "makeup"), 1, 2, 3, 4, 5, 8, 20);
+  has(m.press(D(all), A(20, 55)), 1, 2, 4, 5, 6, 7, 8, 20); has(m.press(D(all), A(20, 70)), 1, 2, 3, 5, 6, 7, 8, 20); has(m.press(D(all), A(20, 88)), 1, 2, 3, 4, 5, 7, 8, 20);
+});
+test("only a character brings its body size", () => { const set = look([A(9, 27)], { scales: { ...SCALES, height: 1.05 } }); assert.equal(m.pressSet(D([]), set, "character").look.scales.height, 1.05); assert.equal(m.pressSet(D([]), set, null).look.scales.height, 1); });
+test("an emote in a set does not count: a second press takes the rest off", () => { const set = look([A(1), A(5, 61)]), d = m.pressSet(D([]), set, null); assert.deepEqual(ids(d), [1]); assert.deepEqual(ids(m.pressSet(d, set, null)), []); });
 test("what an outfit does not say stays as it was", () => { const d = m.wearAll(D([A(1)], {}, A(9, 92)), look([A(2)], { type: null, colors: null, scales: null })); assert.equal(d.look.type, "R15"); assert.deepEqual(d.look.colors, colors()); assert.equal(d.bg.id, 9); });
 
 const L = look([A(1), A(2, 41)]), cam = { fieldOfViewDeg: 30, yRotDeg: 0, distanceScale: 1 };

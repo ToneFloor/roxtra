@@ -1,41 +1,41 @@
-// The servers you joined with ROXTRA's buttons. Shape and limits are 0.8.0's: { "<place>": [{ id, t }] }, newest first.
-// Adapted from RoValra (GPL-3.0) content/features/games/serverlist/recentservers.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
+// The servers you joined through ROXTRA, per game, newest first: the saved shape, its limits and every change. No page, no network.
 import { isServerId, rows, type Srv } from "./model.shared";
 
 export const RECENT_KEY = "roxtra.servers.recent", RECENT_PER_PLACE = 15, RECENT_PLACES = 40;
 export type RecentEntry = { id: string; t: number };
 export type RecentState = Record<string, RecentEntry[]>;
 
+const isPlain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+/** The games joined last. */
+const newest = (games: readonly [string, RecentEntry[]][]): RecentState => Object.fromEntries([...games].sort((a, b) => b[1][0]!.t - a[1][0]!.t).slice(0, RECENT_PLACES));
+
 export function normalizeRecent(raw: unknown): RecentState {
-  const out: RecentState = {};
-  for (const [place, list] of Object.entries(raw && typeof raw === "object" ? raw : {})) {
-    if (!/^\d+$/.test(place)) continue;
-    const seen = new Map<string, RecentEntry>();
-    for (const { id, t } of rows(list)) if (isServerId(id) && typeof t === "number" && Number.isFinite(t) && !seen.has(id)) seen.set(id, { id, t });
-    if (seen.size) out[place] = [...seen.values()].sort((a, b) => b.t - a.t).slice(0, RECENT_PER_PLACE);
-  }
-  return out;
+  if (!isPlain(raw)) return {};
+  return newest(Object.entries(raw).flatMap(([place, saved]): [string, RecentEntry[]][] => {
+    const kept = new Map<string, RecentEntry>();
+    for (const { id, t } of rows(saved)) if (isServerId(id) && typeof t === "number" && Number.isFinite(t) && !kept.has(id)) kept.set(id, { id, t });
+    const list = [...kept.values()].sort((a, b) => b.t - a.t).slice(0, RECENT_PER_PLACE);
+    return /^\d+$/.test(place) && list.length ? [[place, list]] : [];
+  }));
 }
+/** For a change: what we don't understand is never written over. */
+export function openRecent(raw: unknown): RecentState {
+  if (raw !== undefined && !isPlain(raw)) throw new Error("Recent servers can't be read");
+  return normalizeRecent(raw);
+}
+
 export function addRecent(state: RecentState, placeId: number, serverId: string, now: number): RecentState {
-  if (!Number.isInteger(placeId) || placeId <= 0 || !isServerId(serverId)) return state;
-  const next: RecentState = { ...state, [placeId]: [{ id: serverId, t: now }, ...(state[placeId] ?? []).filter((e) => e.id !== serverId)].slice(0, RECENT_PER_PLACE) };
-  const keep = Object.entries(next).sort(([, a], [, b]) => (b[0]?.t ?? 0) - (a[0]?.t ?? 0)).slice(0, RECENT_PLACES);
-  return Object.keys(next).length > RECENT_PLACES ? Object.fromEntries(keep) : next;
+  if (!Number.isSafeInteger(placeId) || placeId <= 0 || !isServerId(serverId)) return state;
+  const list = [{ id: serverId, t: now }, ...(state[placeId] ?? []).filter((e) => e.id !== serverId)].slice(0, RECENT_PER_PLACE);
+  return newest(Object.entries({ ...state, [placeId]: list }));
 }
-/** Without a server: all of this game. */
 export function removeRecent(state: RecentState, placeId: number, serverId?: string): RecentState {
-  const { [placeId]: list, ...rest } = state;
+  const { [placeId]: list, ...others } = state;
   if (!list) return state;
   const left = serverId === undefined ? [] : list.filter((e) => e.id !== serverId);
-  return left.length ? { ...rest, [placeId]: left } : rest;
+  return left.length === list.length ? state : left.length ? { ...state, [placeId]: left } : others;
 }
-/** `live`: the server as loaded now. Without it there is no Rejoin: it may be gone. */
 export function recentRows(entries: readonly RecentEntry[], pool: readonly Srv[]): (RecentEntry & { live: Srv | null })[] {
-  const by = new Map(pool.map((s) => [s.id, s]));
-  return entries.map((e) => ({ ...e, live: by.get(e.id) ?? null }));
-}
-/** What is stored, for a change to it. Something we can't read is never saved over. */
-export function openRecent(raw: unknown): RecentState {
-  if (raw !== undefined && (raw === null || typeof raw !== "object" || Array.isArray(raw))) throw new Error("Recent servers can't be read");
-  return normalizeRecent(raw);
+  const loaded = new Map(pool.map((s) => [s.id, s]));
+  return entries.map((e) => ({ ...e, live: loaded.get(e.id) ?? null }));
 }

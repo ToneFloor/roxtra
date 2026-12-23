@@ -30,6 +30,10 @@ await checks(b, {
     await b.set({ "store.passes": false, "store.spent": false }); await until(() => theirs.evaluateAll((l) => l.filter((x) => x.offsetParent && !x.style.order).length), 2, "off: as Roblox drew them");
     await b.set({ "store.passes": true, "store.spent": true });
   },
+  async "Roblox redraws the inside of a card"() { // breaks if: our line on it stays away because the card itself is the same one
+    const p = await b.page("/games/500/x", gamePage({ store: CARDS.replace("</ul>", '<li class="list-item"><a href="https://www.roblox.com/game-pass/14/x"><span>Mine</span></a></li></ul>') }), { ...ROUTES, [PASSES]: passes() }), line = p.locator(".store-cards .rx-gs-inl"); await p.click("#tab-store a");
+    await until(() => line.allInnerTexts().then(String), "Owned", "our line"); await p.locator(".store-cards > li").last().evaluate((li) => { li.innerHTML = '<a href="https://www.roblox.com/game-pass/14/x"><span>Mine</span></a>'; }); await until(() => line.allInnerTexts().then(String), "Owned", "back again");
+  },
   async "developer products"() {
     const products = record({ developerProducts: [{ ProductId: 21, Name: "100 coins", PriceInRobux: 25, IsForSale: true, IconImageAssetId: 0, UniverseId: 7 }], nextPageCursor: null });
     const p = await b.page("/games/500/x", gamePage(), { ...ROUTES, [PASSES]: passes(), [PRODUCTS]: products }); await p.click("#tab-store a"); await until(() => tiles(p), /Zebra/, "passes"); assert.equal(products.sent.length, 0);
@@ -48,6 +52,13 @@ await checks(b, {
       if (!light) { assert.equal(asked.sent.length, 2, "the passes are not read again"); await press(part.getByRole("button", { name: /^All/ })); await until(inPart, "100 coins,Pet egg", "all again");
         await b.set({ "store.shopWidgets": false, "store.offers": false }); await until(() => part.getByRole("button", { name: /Boosts/ }).count().then(async (n) => n && await part.getByRole("button", { name: /Boosts/ }).isVisible() ? "there" : "gone"), "gone", "off"); await until(() => box.getByText("20% off your next purchase").count(), 0, "discounts off"); await b.set({ "store.shopWidgets": true, "store.offers": true }); }
     }
+  },
+  async "the shop switched off while Roblox answers"() { // breaks if: a late answer brings the categories back after the switch went off
+    let send; const late = new Promise((r) => (send = r)), widget = record(async () => { await late; return { json: { categories: [{ name: "Boosts", items: [{ type: "Product", id: 21 }] }] } }; });
+    const p = await b.page("/games/500/x", gamePage(), { ...ROUTES, [PASSES]: passes(), [PRODUCTS]: { developerProducts: [{ ProductId: 21, Name: "100 coins", PriceInRobux: 25, IsForSale: true, IconImageAssetId: 0 }], nextPageCursor: null }, "https://apis.roblox.com/marketplace-widgets/v1/widgets/shop-widgets*": widget });
+    await p.click("#tab-store a"); await press(p.locator("#rx-store").getByRole("button", { name: "Developer products" })); await until(async () => widget.sent.length, 1, "asked");
+    await b.set({ "store.shopWidgets": false }); await p.waitForTimeout(300); send(); await p.waitForTimeout(500);
+    assert.equal(await p.locator("#rx-store").getByRole("button", { name: /Boosts/ }).count(), 0, "a late answer is dropped"); await b.set({ "store.shopWidgets": true });
   },
   async "what I spent"() {
     const spent = record((q, n) => n === 1 ? { json: { data: [buy(1, 100), buy(2, 50), buy(3, 999, { details: { name: "Elsewhere", place: { placeId: 8, universeId: 8 } } })], nextPageCursor: "two" } } : n === 2 ? { status: 400 } : { json: { data: [buy(2, 50), buy(4, 7)], nextPageCursor: null } });

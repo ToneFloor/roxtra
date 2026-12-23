@@ -3,7 +3,7 @@ import { h, report, type Ctx } from "../../../../core";
 import { thumb } from "../../../../core/lookups";
 import { enter, exit, iconButton } from "../../../../ui";
 import { iRefresh } from "../../../../ui/icons";
-import type { Engine, Handles } from "./engine";
+import type { Engine, Handles, Play } from "./engine";
 import type { Doc } from "./state";
 
 export type Stage = ReturnType<typeof makeStage>;
@@ -47,9 +47,13 @@ export function makeStage(ctx: Ctx, me: number, prefs: Promise<Prefs>, dark: boo
     el, top, over, box, started,
     get engine() { return engine; },
     show(d: Doc) { wanted = d; engine?.show(d); },
-    play(name: string) { engine?.play(name); },
+    play(what: Play) { engine?.play(what); },
     /** R6 has no swim, run or emotes of its own: Roblox plays the next best thing. */
-    act(name: string, type: string | null) { engine?.play(type === "R6" ? name === "swim" || name === "run" ? "walk" : name.startsWith("emote.") ? `dance${Number(name.slice(6)) % 3 + 1}` : name : name); },
+    act(what: Play, type: string | null) {
+      if (type !== "R6" || !what || "file" in what) engine?.play(what);
+      else if ("emote" in what) engine?.play({ move: (["dance1", "dance2", "dance3"] as const)[what.emote % 3]! });
+      else engine?.play({ move: what.move === "swim" || what.move === "run" ? "walk" : what.move });
+    },
     handles: (id: number): Handles | null => engine?.handles(id) ?? null,
     say: tell,
   };

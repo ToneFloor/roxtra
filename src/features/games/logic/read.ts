@@ -9,6 +9,8 @@ export const positiveId = (v: unknown): number | null => {
   const n = typeof v === "number" || typeof v === "string" ? Number(v) : NaN;
   return Number.isSafeInteger(n) && n > 0 ? n : null;
 };
+/** At most `max` letters, with "…" for the rest. */
+export const clip = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 /** A date as ms, null when it is none. */
 export const time = (v: unknown): number | null => { const t = typeof v === "string" ? Date.parse(v) : NaN; return Number.isFinite(t) ? t : null; };
 

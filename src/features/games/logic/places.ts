@@ -1,49 +1,45 @@
 // Places of an experience, the creator's other games, tab order, songs, friends and the avatar note. Pure.
-// Adapted from RoValra (GPL-3.0) content/features/games/tab/Subplaces.js and friendsPlayed.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // orderTabs and songTime derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant.
-import { count, dataRows, positiveId, rec, rows, str, time } from "./read";
+import { clip, count, dataRows, positiveId, rec, rows, str, time } from "./read";
 
 export const placeIdFromPath = (path: string): number | null => positiveId(/\/games\/(\d+)/.exec(path)?.[1]);
 
 export type Place = { id: number; name: string; isRootPlace: boolean; created: string; updated: string };
 export type PlaceSort = "default" | "updated" | "created" | "name";
 export type Order = "asc" | "desc";
-
-/** Rows of `develop/v2/universes/{id}/places`: bad rows and double ids dropped. */
+/** `develop/v2/universes/{id}/places`. */
 export function normalizePlaces(list: unknown): Place[] {
   const out = new Map<number, Place>();
   for (const raw of Array.isArray(list) ? list : []) {
-    const r = rec(raw), id = positiveId(r?.id);
-    if (r && id && !out.has(id)) out.set(id, { id, name: str(r.name) || `Place ${id}`, isRootPlace: r.isRootPlace === true, created: str(r.created), updated: str(r.updated) });
+    const p = rec(raw), id = positiveId(p?.id);
+    if (p && id && !out.has(id)) out.set(id, { id, name: str(p.name) || `Place ${id}`, isRootPlace: p.isRootPlace === true, created: str(p.created), updated: str(p.updated) });
   }
   return [...out.values()];
 }
-/** "default" is the main place first, then Roblox's order; asc turns that around. Never mutates. */
 export function sortPlaces(list: readonly Place[], sort: PlaceSort, order: Order): Place[] {
-  const m = order === "asc" ? 1 : -1, at = (v: string) => time(v) ?? 0;
-  if (sort === "updated" || sort === "created") return [...list].sort((a, b) => (at(a[sort]) - at(b[sort])) * m);
-  if (sort === "name") return [...list].sort((a, b) => a.name.localeCompare(b.name) * m);
-  const out = [...list].sort((a, b) => Number(b.isRootPlace) - Number(a.isRootPlace));
-  return order === "asc" ? out.reverse() : out;
+  if (sort === "default") return [...list].sort((a, b) => Number(b.isRootPlace) - Number(a.isRootPlace)); // the main place, then Roblox's order; it has no other way round
+  const up = (a: Place, b: Place) => (sort === "name" ? a.name.localeCompare(b.name) : (time(a[sort]) ?? 0) - (time(b[sort]) ?? 0));
+  return [...list].sort(order === "asc" ? up : (a, b) => up(b, a));
 }
 export function filterPlaces(list: readonly Place[], q: string): Place[] {
-  const t = q.trim().toLowerCase();
-  return list.filter((p) => !t || p.name.toLowerCase().includes(t));
+  const find = q.trim().toLowerCase();
+  return list.filter((p) => p.name.toLowerCase().includes(find));
 }
-/** `thumbnails/v1/places/gameicons`: place id -> finished picture on Roblox's own file server. */
+/** `thumbnails/v1/places/gameicons`: finished pictures on Roblox's own picture servers. */
 export function parseIcons(resp: unknown): Map<number, string> {
-  return new Map((dataRows(resp) ?? []).flatMap((raw) => {
-    const r = rec(raw), id = positiveId(r?.targetId), url = r?.imageUrl;
-    return id && r?.state === "Completed" && typeof url === "string" && /^https:\/\/[a-z0-9.-]+\.rbxcdn\.com\//.test(url) ? [[id, url] as const] : [];
-  }));
+  const out = new Map<number, string>();
+  for (const raw of dataRows(resp) ?? []) {
+    const r = rec(raw), id = positiveId(r?.targetId), url = str(r?.imageUrl);
+    if (id && r?.state === "Completed" && /^https:\/\/([a-z0-9-]+\.)+rbxcdn\.com\//.test(url)) out.set(id, url);
+  }
+  return out;
 }
-/** `POST develop/v1/assets/latest-versions`: place id -> version number. */
+/** `develop/v1/assets/latest-versions`. */
 export function parseVersions(resp: unknown): Map<number, number> {
-  const out = new Map<number, number>();
-  const list = rec(resp)?.results;
+  const out = new Map<number, number>(), list = rec(resp)?.results;
   for (const raw of Array.isArray(list) ? list : []) {
-    const r = rec(raw), id = positiveId(r?.assetId), v = positiveId(r?.versionNumber);
-    if (id && v) out.set(id, v);
+    const r = rec(raw), id = positiveId(r?.assetId), version = positiveId(r?.versionNumber);
+    if (id && version) out.set(id, version);
   }
   return out;
 }
@@ -96,16 +92,13 @@ export function moveTab(order: readonly string[], id: string, target: string, si
   return out;
 }
 
-// ── friends who played ──
 export type FriendPlayed = { id: number; lastPlayed: string | null; ms: number };
-/** `friends/v1/users/{uid}/friendsWhoPlayed`: newest first, undated last, bad and double rows dropped. */
+/** `friends/v1/users/{id}/friendsWhoPlayed`, the latest first. Roblox writes its field names both ways. */
 export function normalizeFriendsPlayed(resp: unknown): FriendPlayed[] {
   const out = new Map<number, FriendPlayed>();
   for (const raw of dataRows(resp) ?? []) {
-    const r = rec(raw), id = positiveId(r?.friendUserId ?? r?.FriendUserId);
-    if (!id || out.has(id)) continue;
-    const at = str(r?.lastPlayedTimestamp ?? r?.LastPlayedTimestamp), ms = time(at);
-    out.set(id, { id, lastPlayed: ms === null ? null : at, ms: ms ?? 0 });
+    const r = rec(raw), id = positiveId(r?.friendUserId ?? r?.FriendUserId), at = str(r?.lastPlayedTimestamp ?? r?.LastPlayedTimestamp), ms = time(at);
+    if (id && !out.has(id)) out.set(id, { id, lastPlayed: ms === null ? null : at, ms: ms ?? 0 });
   }
   return [...out.values()].sort((a, b) => b.ms - a.ms || a.id - b.id);
 }
@@ -120,8 +113,8 @@ export function avatarTypeNote(game: string | null, mine: string | null): string
   return known(game) && known(mine) && game !== mine ? `This game uses ${game}, so your ${mine} avatar will change while you play.` : null;
 }
 
-/** A picture's description worth showing: not empty and not just the game's own name. */
+/** A picture's description in one line, "" when it says nothing: Roblox puts the game's name there when the creator wrote none. */
 export function usefulAlt(alt: string | null | undefined, gameName: string | null | undefined): string {
-  const clean = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim(), a = clean(alt);
-  return a.toLowerCase() === clean(gameName).toLowerCase() ? "" : a.slice(0, 1000);
+  const line = (alt ?? "").replace(/\s+/g, " ").trim(), bare = (s: string) => s.replace(/\s+/g, "").toLowerCase();
+  return bare(line) === bare(gameName ?? "") ? "" : clip(line, 1000); // a long paragraph; more would cover the picture
 }

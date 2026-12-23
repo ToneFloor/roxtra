@@ -134,7 +134,7 @@ await part("a bundle", async (page) => {
 
 });
 await part("the catalog, signed out", async (page) => {
-  // catalog landing (selector .catalog-results is from RoValra, unverified logged in)
+  // catalog landing (selector .catalog-results is unverified logged in)
   await go(page, "/catalog");
   await page.waitForTimeout(4000);
   check("catalog landing page (logged out): no recently viewed section", (await page.locator("#rx-recent").count()) === 0);

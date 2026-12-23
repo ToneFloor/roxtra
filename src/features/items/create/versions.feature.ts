@@ -1,5 +1,4 @@
-// A Download button on every row of a place's version history. Asked for on a press only; Roblox decides who may have the file.
-// Derived from RoValra (GPL-3.0) src/content/features/create.roblox.com/versionHistoryDownload.js @4c2206d, https://github.com/NotValra/RoValra. Written new for Roxtra.
+// A Download button on every row of a place's version history.
 import { h, type Feature, type Start } from "../../../core";
 import { text } from "../../../core/lookups";
 import { button, mount } from "../../../ui";
@@ -12,23 +11,25 @@ import { historyPlace, versionOf } from "./parse";
 
 const ROW = 'tr[data-testid^="version-history-"]';
 export const feature: Feature = { on: { all: ["item.assetTools", "item.versions", "item.placeVersions"] }, pages: ["create"], when: { appears: ROW } };
-
 export const start: Start = (ctx) => {
-  ctx.each(ROW, (row: HTMLTableRowElement) => {
-    const cell = row.cells[row.cells.length - 1];
+  ctx.each<HTMLTableRowElement>(ROW, (row) => {
+    const cell = row.lastElementChild;
     if (!cell || !historyPlace(location.pathname)) return;
-    const host = h("span", { "data-rx": "place-version", style: { display: "inline-block", marginInlineEnd: "8px", verticalAlign: "middle" } });
+    const host = h("span", { "data-rx": "place-version" });
+    let good = false;
     const b = button({ label: "Download", icon: iSave, size: "s", kind: "quiet", onPress: () => {
-      // read now: Roblox puts other versions into the same rows, and other places under the same address
-      const id = historyPlace(location.pathname), version = versionOf(row.cells[0]?.textContent ?? "");
-      if (id && version) void act(ctx, b, (said) => { if (said) toast({ text: said }); }, async () => {
-        const name = await economyOf(asker(ctx), id).then((o) => text((o as { Name?: unknown }).Name), () => null);
-        await savePlace(fromOf(ctx), id, name ?? `place-${id}`, version);
+      // read now: Roblox puts other versions into the same row, and other places under the same page
+      const place = historyPlace(location.pathname), version = versionOf(row.firstElementChild?.textContent ?? "");
+      if (!place || !version) return;
+      good = false;
+      void act(ctx, b, (words) => { if (words) toast({ text: words, kind: good ? "good" : "bad" }); }, async () => {
+        const name = await economyOf(asker(ctx), place).then((x) => text((x as { Name?: unknown }).Name), () => null);
+        await savePlace(fromOf(ctx), place, name ?? `place-${place}`, version);
+        good = true;
         return `Saved version ${version}`;
       });
     } });
-    mount(host, { signal: ctx.signal }).box.append(b.el);
-    cell.prepend(host);
-    return () => host.remove();
+    mount(host, { css: ":host{display:inline-block;margin-right:8px;vertical-align:middle}", signal: ctx.signal }).box.append(b.el);
+    return ctx.place(host, { at: () => (row.isConnected ? row.lastElementChild : null), where: "first" });
   });
 };

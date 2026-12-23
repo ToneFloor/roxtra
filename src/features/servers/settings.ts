@@ -46,7 +46,7 @@ export default [
     desc: "On your own private servers that allow friends, shows up to five of your friends' faces. One friends request and one picture request, only after you open Private servers.",
     keywords: "private server friends can join faces avatars" },
   { id: "servers.psAutoFriends", group: "Games", type: "toggle", default: false, risk: "acts-on-account", needs: "login", page: "/games",
-    label: "Friends allowed on new private servers",
+    label: "Ask to let friends into a new private server",
     desc: "Right after you create a private server on a game page, asks whether your friends may join it. Servers you already have are left alone.",
     keywords: "private server friends allowed automatic new create" },
   { id: "servers.privateBulk", group: "Games", type: "toggle", default: false, risk: "acts-on-account", needs: "login", page: "/inventory",

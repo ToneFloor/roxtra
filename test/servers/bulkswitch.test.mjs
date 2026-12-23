@@ -58,6 +58,20 @@ test("off: a refusal and a lost answer are not told as done, and Stop holds the 
   assert.deepEqual(sent.map((s) => s[2]), Array(3).fill('{"active":false}'));
   assert.equal(summary([{ state: "unknown", status: 0 }, { state: "refused", why: "answer", status: 400, retryAfter: null }, { state: "done", value: {} }], 4, false), "Turned off 1 of 4. 1 may have worked: Roblox did not answer. Roblox refused 1. 1 not sent.");
 });
+// Breaks if a rate limit at the reading is told as "couldn't be read", or the closing line says Roblox refused what was never sent.
+test("on: too fast at the reading waits and tries that server again", async () => {
+  const sent = roblox({ 1: full(1) }), real = globalThis.fetch, waits = [];
+  let reads = 0;
+  globalThis.fetch = async (url, o = {}) => /vip-servers/.test(url) && (o.method ?? "GET") === "GET" && !reads++ ? new Response("{}", { status: 429, headers: { "retry-after": "1" } }) : real(url, o);
+  const ends = [];
+  await switchAll({ signal: new AbortController().signal }, 7, [row(1)], true, { gap: 1, each: (s, r) => ends.push([s.id, r.state]), wait: (s) => waits.push(s) });
+  assert.deepEqual([ends, waits, reads, sent.length], [[[1, "done"]], [1], 2, 1]);
+});
+test("the closing line tells every kind of ending", () => {
+  const no = (why) => ({ state: "refused", why, status: 0, retryAfter: null });
+  assert.equal(summary([no("unchecked"), no("unchecked")], 2, true), "Turned on 0 of 2. Couldn't check who is logged in, so nothing was sent for 2.");
+  assert.equal(summary([{ state: "done", value: {} }, { state: "skipped", text: "Already on" }, no("answer"), no("account")], 6, true), "Turned on 1 of 6. 1 skipped. Roblox refused 1. Your Roblox account changed. 3 not sent.");
+});
 test("only your own servers are listed, and an unknown state or price stays unknown", () => {
   assert.deepEqual(normalizeMine([{ privateServerId: 1, name: "A", ownerId: 7, active: true, priceInRobux: 0, universeName: "G" }, { privateServerId: 2, name: "B", ownerId: 8 }, { privateServerId: "3" }, { privateServerId: 4 }], 7),
     [{ id: 1, name: "A", game: "G", active: true, price: 0 }, { id: 4, name: "Private server 4", game: "", active: null, price: null }]);

@@ -71,6 +71,11 @@ test("owned since: found on page 2, the second list adds when it was worn", asyn
   assert.match(await own.ownedSince(p.ask, hat, d), /^Owned since .*2020 .*Last equipped \d+y ago$/);
   assert.deepEqual(p.asked, ["recentAdded0", "recentAdded1", "recentEquipped0"]);
 });
+test("owned since: the date stays when the second list fails", async () => { // breaks when a found date is thrown away, or a failed lookup reads as "never worn"
+  const p = pages({ recentAdded: [[{ itemId: 5, acquisitionTime: "2020-01-05T12:00:00Z" }]] }), said = await own.ownedSince(p.ask, hat, d);
+  assert.match(said, /^Owned since .*2020 /); assert.doesNotMatch(said, /Never equipped/);
+  await assert.rejects(own.ownedSince(pages({}).ask, hat, d), "nothing found and no answer is not \"not in your inventory\"");
+});
 test("owned since: past the first 800 it says so", async () => { // 0.8.0 said "Never equipped"
   const far = Array.from({ length: 20 }, () => other), p = pages({ recentAdded: far, recentEquipped: far });
   assert.equal(await own.ownedSince(p.ask, hat, d), "Not found in your newest 800 items of this type."); assert.equal(p.asked.length, 16);

@@ -1,5 +1,5 @@
 {
- "//": "old: bytes 0.8.0 injects per page (commit 8921a19, with the scripts/page-bytes.mjs it had), plus what the 45 RoValra features of PR #34 added to that same old build (decision 48). A page may cost half of that. search, tradeWith, plus and other are set to 46080 (23,040 at start, measured: 45054): the Looks add up to 105 bytes to every page while off. core, theme and early: limits for those files. worker: background.js. part: any feature, shared or lazy file. An area sets its own in features/<area>/budgets.json: { \"avatar/editor\": 90000, \"worker mcp/runtime\": 20000, \"avatar/stacking\": 4000 } (a file, a worker part, an early script).",
+ "//": "old: bytes 0.8.0 injects per page (commit 8921a19, with the scripts/page-bytes.mjs it had), plus what the 45 features of PR #34 added to that same old build (decision 48). A page may cost half of that. search, tradeWith, plus and other are set to 46080 (23,040 at start, measured: 45054): the Looks add up to 105 bytes to every page while off. core, theme and early: limits for those files. worker: background.js. part: any feature, shared or lazy file. An area sets its own in features/<area>/budgets.json: { \"avatar/editor\": 90000, \"worker mcp/runtime\": 20000, \"avatar/stacking\": 4000 } (a file, a worker part, an early script).",
  "core": 18432,
  "theme": 4096,
  "early": 2048,

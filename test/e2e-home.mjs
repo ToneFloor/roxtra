@@ -1,6 +1,6 @@
 // Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-home.mjs
 // Home page e2e. MOCK ONLY: the real Home page needs a login, so this serves a stand-in page at https://www.roblox.com/home
-// built from RoValra's selectors/class names (#HomeContainer .react-friends-carousel-container .friends-carousel-tile ...)
+// built from Roblox's class names (#HomeContainer .react-friends-carousel-container .friends-carousel-tile ...)
 // and mocks every Roblox API. The Continue row mirrors the logged-in SDUI tile markup of docs/port/specs/live-selectors.md ("/charts LOGGED IN":
 // div#collection-carousel-item > div.height-full > div.sdui-game-tile > a.sdui-game-tile-primary[?placeId=&universeId=] + footer); its section
 // wrapper and scroller classes are ASSUMED (only "H2 headings under .game-home-page-container" is verified). Anything not mocked is aborted and counted, so nothing real is ever reached.

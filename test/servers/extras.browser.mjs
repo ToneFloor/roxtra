@@ -88,6 +88,10 @@ try {
     check("streamer mode covers the id", await c.locator("#rx-join-info [data-rx-private=servers]").evaluate((e) => getComputedStyle(e).filter !== "none"), await c.locator("#rx-join-info").innerHTML());
     await b.set({ "streamer.preset": "off" }); await c.mouse.move(5, 5);
     check("it goes by itself", await soon(() => deepCount(c, "#rx-launch"), (n) => n === 0, 12_000) === 0);
+    // the same server once more: an id only after Roblox saw you leave it
+    await c.mouse.move(5, 700); await c.waitForTimeout(400); await c.hover("#one"); await play.waitFor(); await c.waitForTimeout(400); r.calls.length = 0; await play.click(); await c.waitForSelector("#rx-launch"); await soon(() => r.calls.length, (n) => n > 0);
+    await c.waitForTimeout(300); presence = ""; await soon(() => r.calls.filter((x) => x === "POST presence").length, (n) => n === 2, 9000); check("left it: no id yet", await deepCount(c, "#rx-join-info") === 0);
+    presence = JOB; check("back in the same server: its id shows", await soon(() => deepCount(c, "#rx-join-info"), (n) => n === 1, 12_000) === 1 && !/before/.test(await c.locator("#rx-join-info").textContent()));
   });
   await c.close();
   }
@@ -120,6 +124,22 @@ try {
     await p.close();
     plus = false; const q = await b.page(`/games/${PLACE}/Tower`, body, g.routes); await q.click("#tab"); await q.waitForTimeout(2500);
     check("without Plus: no mark", await deepCount(q, "#rx-ps-plus") === 0); await q.close();
+  });
+
+  // a server made while the first list is still on its way is new too; the ones in that list are not
+  await part("new server, early", async () => {
+    const list = [priv(91, "My base", ME, "x-mine-12345")], asked = []; let first = true;
+    const g = roblox({
+      "https://games.roblox.com/v1/games/*/private-servers*": async () => { const now = [...list]; if (first) { first = false; await new Promise((go) => setTimeout(go, 5000)); } return { json: { data: now, nextPageCursor: null } }; },
+      "https://games.roblox.com/v1/games/vip-servers/*": () => { list.push(priv(95, "Fresh one", ME, "x-new-12345")); return { json: {} }; },
+      "https://games.roblox.com/v1/vip-servers/*": (q) => { const id = Number(q.url().split("/").pop()); asked.push(id); return { json: { id, name: "Fresh one", active: true, game: { id: UNIVERSE, name: "Tower Climb", rootPlace: { id: PLACE } }, permissions: { friendsAllowed: false }, subscription: { active: true, price: 0 } } }; },
+    });
+    const p = await b.page(`/games/${PLACE}/Tower`, gamePage(), g.routes);
+    await p.click("h1"); await soon(() => first, (x) => !x, 8000);
+    await p.evaluate(() => fetch("https://games.roblox.com/v1/games/vip-servers/50", { method: "POST" }));
+    await p.getByRole("alertdialog").waitFor({ timeout: 20_000 });
+    check("asked about the new one only", /vip-servers\/95\//.test(await p.getByRole("alertdialog").textContent()) && asked.join() === "95", asked);
+    await p.close();
   });
 
   // ── bulk ──

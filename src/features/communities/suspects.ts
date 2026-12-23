@@ -1,15 +1,27 @@
-// Member check: repeated display names and near-identical pictures. A hint, never proof.
-// Adapted from RoValra (GPL-3.0) features/groups/Antibots.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra. Same weights as its scan.
+// "Check members": who shares a display name or a look with others, and how much that weighs. A hint, never proof.
 import type { Member } from "./members";
 
-export type Suspect = Member & { readonly score: number; readonly sameName: number; readonly sameLook: number };
-const step = (n: number, table: readonly (readonly [number, number])[]) => table.find(([from]) => n >= from)?.[1] ?? 0;
-const NAME = [[25, 60], [10, 50], [4, 35], [2, 20]] as const, LOOK = [[10, 40], [5, 30], [3, 15], [2, 10]] as const;
-/** `looks`: groups of user ids with nearly the same picture. Highest score first. */
-export function suspects(members: readonly Member[], looks: readonly (readonly number[])[], min = 20): Suspect[] {
-  const names = new Map<string, number>(), look = new Map(looks.flatMap((g) => g.map((x) => [x, g.length] as const)));
+export type Suspect = Member & { /** 0 to 100 */ readonly score: number; /** Members with this name, this one included. */ readonly sameName: number; /** Size of the picture group, this one included; 0: in none. */ readonly sameLook: number };
+
+/** Every doubling of a group adds the same weight, up to 32 alike: among 100 to 500 members that is no chance any more.
+ *  One signal ends at 50: a shared name or a shared look is half of the story, both together make 100. */
+const points = (alike: number): number => (alike < 2 ? 0 : Math.round(Math.min(1, Math.log2(alike) / 5) * 50));
+/** Three alike in one way, or a pair alike in both. A chance pair stays out. */
+const MIN = points(3);
+/** A badge warns from eight alike in one way. Bad takes both signals: one at its full weight and four alike in the other, or as much. */
+export const WARN = points(8), BAD = points(32) + points(4);
+
+export function suspects(members: readonly Member[], looks: readonly (readonly number[])[], min = MIN): Suspect[] {
+  const names = new Map<string, number>(), look = new Map<number, number>();
   for (const m of members) names.set(m.displayName, (names.get(m.displayName) ?? 0) + 1);
-  return members.map((m) => { const sameName = names.get(m.displayName) ?? 0, sameLook = look.get(m.userId) ?? 0; return { ...m, sameName, sameLook, score: Math.min(100, step(sameName, NAME) + step(sameLook, LOOK)) }; })
-    .filter((m) => m.score >= min).sort((a, b) => b.score - a.score || a.userId - b.userId);
+  for (const group of looks) if (group.length > 1) for (const id of group) look.set(id, Math.max(look.get(id) ?? 0, group.length));
+  return members.map((m) => {
+    const sameName = names.get(m.displayName)!, sameLook = look.get(m.userId) ?? 0;
+    return { ...m, score: points(sameName) + points(sameLook), sameName, sameLook };
+  }).filter((s) => s.score > 0 && s.score >= min).sort((a, b) => b.score - a.score || a.userId - b.userId);
 }
-export const reason = (s: Suspect): string => [s.sameName > 1 ? `display name used by ${s.sameName} members` : "", s.sameLook > 1 ? `avatar near-identical to ${s.sameLook - 1} other${s.sameLook > 2 ? "s" : ""}` : ""].filter(Boolean).join("; ");
+
+export const reason = (s: Suspect): string => [
+  s.sameName > 1 && `display name used by ${s.sameName} members`,
+  s.sameLook > 1 && `avatar near-identical to ${s.sameLook - 1} ${s.sameLook === 2 ? "other" : "others"}`,
+].filter(Boolean).join("; ");

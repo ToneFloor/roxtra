@@ -1,48 +1,49 @@
-// Adapted from RoAvatar (GPL-3.0) src/react/categoryShared.ts@18a7c4fd2a3d488bf4a74b5d459524be23a7d416, https://github.com/steinann/RoAvatar. Modified for Roxtra.
-// What a press on an item does to the look. Looks in, looks out. The editor lets you go over Roblox's limits while you try things; Save says so.
+// What a press on an item does to the avatar. No page, no requests: a state goes in, a new one comes out. Going over Roblox's limits is fine here, only Save minds.
 import { addAsset } from "../../look/plan";
 import type { Look, WAsset } from "../../look/types";
+import type { Move } from "./engine";
 import { BACKGROUND_TYPE, type Doc } from "./state";
 
-export const EMOTE = 61, HEAD = 17, DYNAMIC_HEAD = 79;
-const FREE = { accessories: 1000, layered: 1000 };
-/** What makes room for a set of its kind. */
-export const CLEARS = {
-  DynamicHead: [78, 79, 76, 77, 17], Shoes: [70, 71], AnimationPack: [48, 49, 50, 51, 52, 53, 54, 55, 56, 78], Character: [79, 17, 27, 29, 28, 30, 31], MakeupLook: [88, 90, 89, 76, 77],
-} as const satisfies Record<string, readonly number[]>;
-export type SetKind = keyof typeof CLEARS;
+export const EMOTE = 61, DYNAMIC_HEAD = 79;
+/** What moves the body, and the movement that shows it. 49 is the fall apart at the end: nothing to show. */
+const MOVES: Readonly<Record<number, Move>> = { 48: "climb", 50: "fall", 51: "idle", 52: "jump", 53: "run", 54: "swim", 55: "walk", 56: "pose" };
+/** Types that share one place on the avatar. Every other type is a place of its own. */
+const HEADS = [17, DYNAMIC_HEAD], SHARED: readonly (readonly number[])[] = [HEADS, [70, 71], [48, 49, 50, 51, 52, 53, 54, 55, 56], [88, 89, 90]];
+const placeOf = (t: number): readonly number[] => SHARED.find((p) => p.includes(t)) ?? [];
+export type SetKind = "character" | "head" | "shoes" | "moves" | "makeup";
+const MANY = { accessories: 1000, layered: 1000 };
 
-const without = (l: Look, types: readonly number[]): Look => ({ ...l, assets: l.assets.filter((a) => !types.includes(a.assetType.id)) });
-export function putOn(l: Look, item: WAsset): Look {
-  const base = item.assetType.id === HEAD ? without(l, CLEARS.DynamicHead) : l, r = addAsset(base.assets, item, null, FREE);
-  return "error" in r ? l : { ...base, assets: r.assets };
+const without = (assets: readonly WAsset[], types: readonly number[]): readonly WAsset[] => types.length ? assets.filter((a) => !types.includes(a.assetType.id)) : assets;
+/** null: it can't be added. */
+const add = (assets: readonly WAsset[], item: WAsset): WAsset[] | null => { const r = addAsset(assets, item, null, MANY); return "error" in r ? null : r.assets; };
+/** Alone, a shoe, a movement or a piece of makeup only takes off its own type; the rest of the pair or pack stays. */
+function putOn(l: Look, item: WAsset): Look {
+  const t = item.assetType.id, place = placeOf(t), assets = add(without(l.assets, place === HEADS ? place : place.length ? [t] : []), item);
+  return assets ? { ...l, assets } : l;
 }
 export const takeOff = (l: Look, ids: readonly number[]): Look => ({ ...l, assets: l.assets.filter((a) => !ids.includes(a.id)) });
 export const isOn = (l: Look, id: number): boolean => l.assets.some((a) => a.id === id);
-/** Everything of a set is on. An empty set is not "on". */
+/** An empty list is never on, or its card would look pressed. */
 export const allOn = (l: Look, ids: readonly number[]): boolean => ids.length > 0 && ids.every((id) => isOn(l, id));
 
-/** A press on one item. An emote changes nothing worn: null, play it. */
+/** null: play it, nothing changes. */
 export function press(d: Doc, item: WAsset): Doc | null {
-  const t = item.assetType.id;
-  if (t === EMOTE) return null;
-  if (t === BACKGROUND_TYPE) return { ...d, bg: d.bg?.id === item.id ? null : item };
+  if (item.assetType.id === EMOTE) return null;
+  if (item.assetType.id === BACKGROUND_TYPE) return { ...d, bg: d.bg?.id === item.id ? null : item };
   return { ...d, look: isOn(d.look, item.id) ? takeOff(d.look, [item.id]) : putOn(d.look, item) };
 }
-/** A press on a bundle, a head, shoes, an animation pack, a makeup look or a character: on, or off again when all of it is worn. */
+/** A set clears the places of what it brings, and nothing else. `kind` null: not known, and then it brings no body size. */
 export function pressSet(d: Doc, set: Look, kind: SetKind | null): Doc {
-  const ids = set.assets.map((a) => a.id);
+  const items = set.assets.filter((a) => a.assetType.id !== EMOTE), ids = items.map((a) => a.id);
   if (allOn(d.look, ids)) return { ...d, look: takeOff(d.look, ids) };
-  let look = kind ? without(d.look, CLEARS[kind]) : d.look;
-  for (const a of set.assets) look = putOn(look, a);
-  if (kind === "Character" && set.scales) look = { ...look, scales: set.scales };
-  return { ...d, look };
+  if (!items.length) return d;
+  const look = items.reduce(putOn, { ...d.look, assets: [...without(d.look.assets, items.flatMap((a) => placeOf(a.assetType.id)))] });
+  return { ...d, look: kind === "character" && set.scales ? { ...look, scales: set.scales } : look };
 }
-/** A whole avatar: an outfit, someone else's look, a device avatar. What it does not say stays as it is. */
-export const wearAll = (d: Doc, look: Look, bg?: WAsset | null): Doc => ({ bg: bg === undefined ? d.bg : bg, look: { assets: look.assets, type: look.type ?? d.look.type, colors: look.colors ?? d.look.colors, scales: look.scales ?? d.look.scales } });
+/** What `look` does not say stays as it is. `bg` null: none. Not given: Roblox did not say, so the user's stays. */
+export const wearAll = (d: Doc, look: Look, bg?: WAsset | null): Doc => ({
+  bg: bg === undefined ? d.bg : bg, look: { assets: look.assets.filter((a) => a.assetType.id !== EMOTE), type: look.type ?? d.look.type, colors: look.colors ?? d.look.colors, scales: look.scales ?? d.look.scales } });
 
-/** Depth is not on a slider of its own: it follows the new width. */
-export const depthFor = (width: number): number => Math.round((1 - (1 - width) / 2) * 1000) / 1000;
-
-/** The animation to show after wearing an item of this kind. */
-export const animationFor = (type: number): string => ({ 48: "climb", 50: "fall", 51: "idle", 52: "jump", 53: "run", 54: "swim", 55: "walk", 56: "pose" } as Record<number, string>)[type] ?? "idle";
+/** Roblox moves the depth half as far from 1 as the width. */
+export const depthFor = (width: number): number => Math.round((1 + (width - 1) / 2) * 1000) / 1000;
+export const animationFor = (type: number): Move => MOVES[type] ?? "idle";

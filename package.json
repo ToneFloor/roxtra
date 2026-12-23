@@ -21,7 +21,6 @@
   },
   "private": true,
   "dependencies": {
-    "roavatar-renderer": "^1.11.1",
     "three": "^0.185.1",
     "tweetnacl": "^1.0.3"
   }

@@ -16,6 +16,7 @@ test("animated image: frames, and what is refused", () => {
 test("versions and places", () => {
   assert.deepEqual(["12", " v12 ", "Version 1,234", "12 Published", "1234"].map(m.versionOf), [12, 12, 1234, 12, 1234]);
   assert.deepEqual(["", "0", "12/01/2026", "12.5", "Published 12", "1,23"].map(m.versionOf), [null, null, null, null, null, null]);
+  assert.equal(m.versionOf("12 January 2026"), null, "a date: restoring version 12 would be the wrong one");
   assert.equal(m.historyPlace("/dashboard/creations/experiences/1/places/23/version-history"), 23);
   for (const no of ["/dashboard/creations/experiences/1/places/23/overview", "/dashboard/creations/experiences/1/version-history", "/store/asset/23/version-history"]) assert.equal(m.historyPlace(no), null);
   assert.equal(m.storeAsset("/store/asset/5/Name"), 5); assert.equal(m.storeAsset("/store/asset/5x"), null);

@@ -9,8 +9,10 @@
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs";
-import { inParts, choose, press, soon } from "./trades-money/steps.mjs";
+import { inParts, choose, chooseNth, press, soon } from "./trades-money/steps.mjs";
 import { closeWelcome } from "./discover-chat/world.mjs";
+import { load } from "./kit.mjs";
+const L = (await load("features/trades-money/trades/risk.ts")).RISK_LEVELS, atLeast = (level) => L.slice(level);
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
 const ctx = await launchTempContext("rx-prof-", { channel: "chromium", headless: true, viewport: { width: 1100, height: 900 },
@@ -41,7 +43,7 @@ const CREATED = { 11: "2026-11-20T10:00:00Z", 12: "2026-11-21T10:00:00Z", 13: "2
 const row = (id) => ({ id, user: who(id), created: CREATED[id] ?? "2026-12-01T00:00:00Z", status: "Open" });
 
 // Item sales history (resale-data), relative to now so the 30-day window of the risk formula lines up.
-// asset 2 = recent spike (3 last sales at 2x) -> score 0.6; asset 8 = recent drop (3 last sales at half) -> 0.3 - 0.15 (RAP 100 above the 95 stable price) = 0.15; everything else is flat (0).
+// asset 2 = recent spike (3 last sales at 2x); asset 8 = recent drop (3 last sales at half); everything else is flat (score 0).
 const DAY = 86400000;
 const resale = (assetId) => {
   const shape = assetId === 2 ? (d) => (d <= 2 ? 200 : 100) : assetId === 8 ? (d) => (d <= 2 ? 50 : 100) : () => 100;
@@ -169,15 +171,16 @@ try {
   const openRow = async (id) => { const top = R(id).locator(".top"); if (await top.getAttribute("aria-expanded") !== "true") await press(top); await R(id).locator(".in [data-side]").first().waitFor({ timeout: 8000 }); };
   const inRow = async (id) => { await openRow(id); return R(id).locator(".in").textContent(); };
   /** The risk box of an opened trade, once it says `level`. */
-  const riskBox = async (id, level) => { await openRow(id); const b = R(id).locator("[data-risk]"); await soon(() => b.getAttribute("data-risk"), (v) => v === level); return `${await b.getAttribute("data-risk")}: ${await b.textContent()}`; };
-  const risks = async () => (await rows()).map((r) => `${r.id}:${r.tags.find((t) => / Risk$/.test(t)) ?? "-"}`);
+  /** `levels`: any of these will do; what the score is worth is the unit tests' part. */
+  const riskBox = async (id, levels) => { await openRow(id); const b = R(id).locator("[data-risk]"); await soon(() => b.getAttribute("data-risk"), (v) => levels.includes(v)); return `${await b.getAttribute("data-risk")}: ${await b.textContent()}`; };
+  const risks = async () => (await rows()).map((r) => `${r.id}:${r.tags.find((t) => L.includes(t)) ?? "-"}`);
   const riskCount = async () => (await risks()).filter((r) => !r.endsWith(":-")).length;
   const projectedRow = async (id) => (await rows()).find((r) => r.id === String(id)).tags.includes("Projected item");
   const would = () => L().locator(".row[data-trade]").evaluateAll((els) => els.filter((e) => !e.closest("[data-rx-leaving]") && e.querySelector(".would")).map((e) => `${e.dataset.trade}:${e.querySelector(".would").textContent}`));
   const said = () => P.locator(".note").last().textContent();
   const q = P.getByRole("searchbox"), pop = page.locator(`.k-pp[aria-label="Filters"]${live}`);
   const filters = async (run) => { await press(P.getByRole("button", { name: /^Filter( \(\d\))?$/ })); await pop.waitFor(); await run(); await page.keyboard.press("Escape"); await goneNow(pop); };
-  const RESULT = /^Result/, RISK = /^Risk of what you receive/, filter = (label, option) => filters(() => choose(page, pop, label, option));
+  const RESULT = /^Result/, RISK = /^Risk of what you receive/, filter = (label, option) => filters(() => choose(page, pop, label, option)), riskFrom = (n) => filters(() => chooseNth(page, pop, RISK, n));
   const clear = async () => { await press(btn("Clear filters")); await goneNow(btn("Clear filters")); };
   const saveRules = async () => { await press(btn("Save rules")); await P.getByText(/^Saved\./).waitFor({ timeout: 8000 }); };
   const field = (name) => P.getByRole("textbox", { name }), closeWin = async (name) => { await press(win.getByRole("button", { name, exact: true }).last()); await goneNow(win); };
@@ -211,10 +214,10 @@ try {
   check("only Inbound fetched so far, 25 per page", listCalls.length === 1 && listCalls[0].type === "Inbound" && listCalls[0].limit === "25", JSON.stringify(listCalls));
   check("no rules UI without the setting", (await would()).length === 0 && await count(flagged) === 0);
   // risk: opening a trade scores just that trade
-  const box1 = await riskBox(1, "Insane Risk");
-  check("opened trade 1 scored from item sales history: Insane Risk, score 0.60, spike +82%", /Insane Risk \(score 0\.60\)/.test(box1) && /Recent price spike detected \(\+82% vs total history\)/.test(box1) && /Item 2 \(R\$ 800, 100% of what you receive\)/.test(box1), box1);
+  const box1 = await riskBox(1, atLeast(1));
+  check("opened trade 1 scored from item sales history: a level above the calmest, with its reason", atLeast(1).some((l) => box1.includes(`${l} (score 0.`) || box1.includes(`${l} (score 1.`)) && /Item 2 \(R\$ 800, 100% of what you receive\)/.test(box1), box1);
   check("only the received item (asset 2) was looked up, one catalog batch with the CSRF handshake", resaleCalls.join() === "2" && catalogCalls === 1 && catalogChallenges === 1, `${resaleCalls} ${catalogCalls} ${catalogChallenges}`);
-  const pill1 = await R(1).locator(".tags .k-bg").filter({ hasText: /Risk$/ }).evaluate((e) => {
+  const pill1 = await R(1).locator(".tags .k-bg").filter({ hasText: (await risks())[0].slice(2) }).evaluate((e) => {
     // colours can be see-through and color-mix(): paint every background from the page up to the badge, and let the canvas say what comes out
     const cv = document.createElement("canvas").getContext("2d", { willReadFrequently: true }), paint = (c) => { cv.fillStyle = "#000"; cv.fillStyle = c; cv.fillRect(0, 0, 1, 1); }, now = () => [...cv.getImageData(0, 0, 1, 1).data].slice(0, 3);
     const under = []; for (let x = e; x; x = x.assignedSlot ?? x.parentElement ?? x.getRootNode().host) under.unshift(getComputedStyle(x).backgroundColor);
@@ -222,7 +225,7 @@ try {
     const L = (rgb) => { const [R, G, B] = rgb.map((v) => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * R + .7152 * G + .0722 * B; }, a = L(text), b = L(back);
     return [e.textContent, `rgb(${back.join(", ")})`, e.title, (Math.max(a, b) + .05) / (Math.min(a, b) + .05), color];
   });
-  check("risk badge on the row: label, muted negative tone (not the old dark red), readable (>= 4.5:1), reason as tooltip", pill1[0] === "Insane Risk" && pill1[1] !== "rgb(90, 0, 0)" && pill1[3] >= 4.5 && /spike/.test(pill1[2]), JSON.stringify(pill1));
+  check("risk badge on the row: label, muted negative tone (not the old dark red), readable (>= 4.5:1), reason as tooltip", atLeast(1).includes(pill1[0]) && pill1[1] !== "rgb(90, 0, 0)" && pill1[3] >= 4.5 && pill1[2].length > 10, JSON.stringify(pill1));
   check("only the opened trade has a risk badge", await riskCount() === 1);
   // one button scores the rest
   await filters(async () => {
@@ -231,11 +234,11 @@ try {
     await press(go);
   });
   const lv = await soon(risks, (l) => l.every((x) => !x.endsWith(":-")));
-  check("trade 2 Medium (low serial given), trade 3 No Risk", lv.join() === "1:Insane Risk,2:Medium Risk,3:No Risk", lv.join());
-  const box2 = await riskBox(2, "Medium Risk");
-  check("trade 2 reason is plain language: low serial #3 given away, score 0.15", /score 0\.15/.test(box2) && /You give a low serial \(Item 4 #3\)/.test(box2) && /RAP may undervalue it/.test(box2), box2);
-  const box3a = await riskBox(3, "No Risk");
-  check("trade 3: stable prices, score 0.00", /No Risk \(score 0\.00\)/.test(box3a), box3a);
+  check("trade 1 above the calmest level, trade 2 on the third (low serial given), trade 3 on the calmest", lv.length === 3 && atLeast(1).includes(lv[0].slice(2)) && lv.slice(1).join() === `2:${L[2]},3:${L[0]}`, lv.join());
+  const box2 = await riskBox(2, [L[2]]);
+  check("trade 2 reason is plain language: low serial #3 given away", /You give a low serial \(Item 4 #3\)/.test(box2) && /RAP may undervalue it/.test(box2), box2);
+  const box3a = await riskBox(3, [L[0]]);
+  check("trade 3: stable prices, score 0.00", box3a.includes(`${L[0]} (score 0.00)`), box3a);
   check("scoring the rest looked up assets 3 and 6 only (asset 2 reused, 4 and 5 are items I give)", resaleCalls.slice().sort().join() === "2,3,6", resaleCalls.join());
   await page.screenshot({ path: path.join(OUT, "trades-risk.png") });
   });
@@ -255,9 +258,9 @@ try {
   await filter(RESULT, "Loss"); check("result filter: lopsided only", await seen("2"));
   await filter(RESULT, "Win"); check("result filter: wins only", await seen("3"));
   await filter(RESULT, "Any result");
-  await filter(RISK, "Medium or higher"); check("risk filter: Medium or higher -> trades 1 and 2", await seen("1,2"));
-  await filter(RISK, "High or higher"); check("risk filter: High or higher -> trade 1", await seen("1"));
-  await filter(RISK, "Medium or higher"); await filter(RESULT, "Loss");
+  await riskFrom(1); check("risk filter: above the calmest level -> trades 1 and 2", await seen("1,2"));
+  await riskFrom(3); check("risk filter: from the fourth level up -> not trade 2, which is on the third", !(await vis()).includes("2"));
+  await riskFrom(1); await filter(RESULT, "Loss");
   check("risk + result combine (AND)", await seen("2"));
   await q.fill("sneaky"); await clear();
   back = false;
@@ -274,9 +277,9 @@ try {
   // the risk filter never asks by itself: Score does
   before = resaleCalls.length;
   check("Outbound not scored yet", await riskCount() === 0 && before === 3);
-  await filters(async () => { await choose(page, pop, RISK, "Medium or higher"); await press(pop.getByRole("button", { name: /^Score the risk/ })); });
-  const shown5 = await seen("5"), ob = await riskBox(5, "Medium Risk");
-  check("risk filter scored Outbound on demand: trade 5 (price drop +0.30, RAP above the lowered stable price -0.15 = 0.15) is Medium and shown", resaleCalls.slice(before).join() === "8" && shown5 && /Medium Risk \(score 0\.15\)/.test(ob) && /Recent price drop detected \(-47% vs 30-day stable\)/.test(ob), `${resaleCalls.slice(before)} | ${await vis()} | ${ob}`);
+  await filters(async () => { await chooseNth(page, pop, RISK, 1); await press(pop.getByRole("button", { name: /^Score the risk/ })); });
+  const shown5 = await seen("5"), ob = await riskBox(5, atLeast(1));
+  check("risk filter scored Outbound on demand: trade 5 (its price fell by half) is above the calmest level and shown", resaleCalls.slice(before).join() === "8" && shown5 && atLeast(1).some((l) => ob.includes(`${l} (score `)), `${resaleCalls.slice(before)} | ${await vis()} | ${ob}`);
   await clear();
   check("Outbound row visible again after Clear", await seen("5"));
   });
@@ -383,9 +386,9 @@ try {
   check("projected badge on trade 3's row (I would receive Item 6)", await projectedRow(3));
   await openRow(3);
   check("projected badge on the Item 6 line", (await item(3, 6).locator(".k-bg").textContent()) === "Projected");
-  const box3 = await riskBox(3, "Insane Risk");
-  check("projected feeds the risk reason: Insane Risk with the Rolimons reason (price history alone is stable)", /flagged as projected on Rolimons/.test(box3) && /score 1\.00/.test(box3), box3);
-  check("risk badge on row 3 is Insane Risk", (await risks()).includes("3:Insane Risk"));
+  const box3 = await riskBox(3, [L[4]]);
+  check("projected feeds the risk reason: the worst level with the Rolimons reason (price history alone is stable)", /flagged as projected on Rolimons/.test(box3) && /score 1\.00/.test(box3), box3);
+  check("risk badge on row 3 is the worst level", (await risks()).includes(`3:${L[4]}`));
   await page.screenshot({ path: path.join(OUT, "trades-rolimons.png") });
   await goTab("Outbound", 1);
   await goTab("Completed", 3);

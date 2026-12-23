@@ -20,7 +20,7 @@ const places = m.normalizePlaces([
 assert.deepEqual(places.map((p) => p.id), [3, 1, 2], "bad rows and duplicate ids dropped");
 const ids = (l) => l.map((p) => p.id);
 assert.deepEqual(ids(m.sortPlaces(places, "default", "desc")), [1, 3, 2], "main place first, API order kept");
-assert.deepEqual(ids(m.sortPlaces(places, "default", "asc")), [2, 3, 1], "asc reverses default");
+assert.deepEqual(ids(m.sortPlaces(places, "default", "asc")), [1, 3, 2], "the default has one order only");
 assert.deepEqual(ids(m.sortPlaces(places, "updated", "desc")), [2, 3, 1]);
 assert.deepEqual(ids(m.sortPlaces(places, "updated", "asc")), [1, 3, 2]);
 assert.deepEqual(ids(m.sortPlaces(places, "created", "desc")), [2, 3, 1]);

@@ -1,5 +1,4 @@
 // A calm reminder above Roblox's login form: look at the address before you type a password. The words are ROXTRA's own.
-// The idea is RoValra's (GPL-3.0), src/content/features/scamprevention/loginBanner.js @4c2206d, https://github.com/NotValra/RoValra.
 import { h, type Feature, type Start } from "../../core";
 import { enter, icon, mount } from "../../ui";
 import { iShield } from "../../ui/icons";

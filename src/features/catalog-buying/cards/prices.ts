@@ -1,36 +1,36 @@
-// Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant ("Paid Access Price").
-// Adapted from RoValra (GPL-3.0) content/features/games/quickplay.js (paid-access part) @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
-// Which games cost Robux to enter. Pure.
-const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
-const rows = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v : []).filter((r) => r && typeof r === "object") as Record<string, unknown>[];
+// Which games cost Robux to enter, for the tag on game cards. No page, no request. paid.feature.ts asks, draws and remembers.
 
-/** games.roblox.com/v1/games refuses more ids than this (error 9, seen live 2026-12-15). */
+/** The sign or the whole word: "RobuxKing99" is a friend's name. */
+export const saysRobux = (text: string): boolean => /\bRobux\b|R\$/.test(text);
+/** Roblox refuses 51. */
 export const GAMES_BATCH = 50;
 export function chunk<T>(a: readonly T[], n: number): T[][] {
   const out: T[][] = [];
   if (n >= 1) for (let i = 0; i < a.length; i += n) out.push(a.slice(i, i + n));
   return out;
 }
-/** From the link's `universeId`, or the id attribute of the logged-out card. A place id is not a universe id. */
+/** The link's own universeId first. A place id is another number: never used. */
 export function universeIdOfCard(idAttr: string | null | undefined, href: string | null | undefined): number | null {
-  const m = /[?&]universeId=(\d{1,15})(?:&|$|#)/.exec(href ?? "");
-  return m ? Number(m[1]) : idAttr && /^\d{1,15}$/.test(idAttr) ? Number(idAttr) : null;
+  const digits = /[?&]universeId=(\d{1,15})(?=[&#]|$)/.exec(href ?? "")?.[1] ?? /^\d{1,15}$/.exec(idAttr ?? "")?.[0];
+  return Number(digits) || null;
 }
-/** Universe id to price, only for games that cost something. */
 export function paidPrices(v: unknown): Map<number, number> {
-  const out = new Map<number, number>();
-  for (const g of rows((v as { data?: unknown } | null)?.data)) if (isNum(g["id"]) && isNum(g["price"]) && g["price"] > 0) out.set(g["id"], Math.floor(g["price"]));
-  return out;
+  const rows = (v as { data?: unknown } | null)?.data;
+  return new Map((Array.isArray(rows) ? rows : []).flatMap((r: { id?: unknown; price?: unknown } | null) => {
+    const price = typeof r?.price === "number" && Number.isFinite(r.price) ? Math.floor(r.price) : 0;
+    return typeof r?.id === "number" && price > 0 ? [[r.id, price] as const] : [];
+  }));
 }
-/** What the viewer can play already: bought, or free for them. */
-export const playableIds = (v: unknown): Set<number> => new Set(rows(v).flatMap((r) => (isNum(r["universeId"]) && r["isPlayable"] === true ? [r["universeId"]] : [])));
+export const playableIds = (v: unknown): Set<number> => new Set((Array.isArray(v) ? v : []).flatMap((r: { universeId?: unknown; isPlayable?: unknown } | null) => (typeof r?.universeId === "number" && r.isPlayable === true ? [r.universeId] : [])));
 
+/** Price 0: looked up, nothing to show. */
 export type Known = Map<number, { price: number; at: number }>;
-/** The tab's memory: `{ <universe>: [price, savedAt] }`. Old, future-dated and broken entries are dropped. */
+/** The saved memory without what is old or broken. Roblox's scripts can write there. */
 export function freshPrices(raw: unknown, now: number, ttl: number): Known {
   const out: Known = new Map();
-  for (const [k, v] of Object.entries(raw && typeof raw === "object" ? raw : {})) {
-    if (Array.isArray(v) && isNum(v[0]) && isNum(v[1]) && /^\d+$/.test(k) && now - v[1] <= ttl && now >= v[1]) out.set(Number(k), { price: v[0], at: v[1] });
+  if (raw && typeof raw === "object") for (const [key, v] of Object.entries(raw)) {
+    const [price, at] = Array.isArray(v) ? v as unknown[] : [];
+    if (/^\d{1,15}$/.test(key) && typeof price === "number" && price >= 0 && typeof at === "number" && at <= now && now - at <= ttl) out.set(Number(key), { price, at });
   }
   return out;
 }

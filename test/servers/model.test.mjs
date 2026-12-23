@@ -258,6 +258,10 @@ assert.match(m.parsePrivateLink(L2, 111).error, /different game/);
 for (const bad of ["", "nope", "javascript:alert(1)", "http://www.roblox.com/share?code=abcdef0123456789&type=Server", "https://evil.example/share?code=abcdef0123456789&type=Server",
   "https://www.roblox.com.evil.example/share?code=abcdef0123456789&type=Server", "https://www.roblox.com/share?code=abcdef0123456789&type=ExperienceDetails", "https://www.roblox.com/share?code=<x>&type=Server",
   "https://www.roblox.com/games/920587237", "https://www.roblox.com/users/1/profile"]) assert.equal(m.parsePrivateLink(bad, 920587237).ok, false, bad);
+// DATA: a cut code would be saved as a good link that leads nowhere.
+const extras = "x=" + "1".repeat(900) + "&";
+assert.deepEqual(m.parsePrivateLink(L2.replace("?", `?${extras}`), 920587237), { ok: true, url: "https://www.roblox.com/games/920587237?privateServerLinkCode=1234567890" }, "a long link is read to its end");
+assert.match(m.parsePrivateLink(L2.replace("?", `?${extras.repeat(5)}`), 920587237).error, /too long/);
 let ls = m.normalizePrivate({ pinned: ["a"], hidden: [] });
 ls = m.addLink(ls, 920587237, L2, "  Dad's server  ", 10);
 ls = m.addLink(ls, 920587237, L1, "", 20);
@@ -292,7 +296,7 @@ assert.equal(m.normalizeVipDetails({ active: false }).active, false);
 assert.equal(m.normalizeVipDetails({}).active, null, "unknown stays unknown, not false");
 
 assert.equal(m.canRegenerate(vd), true);
-assert.equal(m.canRegenerate({ ...vd, active: false }), false, "inactive server: regenerate disabled (RoValra behaviour)");
+assert.equal(m.canRegenerate({ ...vd, active: false }), false, "inactive server: regenerate disabled");
 assert.equal(m.canRegenerate({ ...vd, expired: true }), false);
 assert.equal(m.canRegenerate({ ...vd, active: null }), true);
 assert.equal(m.canRegenerate(null), false);

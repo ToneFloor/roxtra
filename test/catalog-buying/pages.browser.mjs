@@ -17,6 +17,9 @@ await run("pages", {}, async (b, check, step) => {
     await p.evaluate(() => { document.querySelector("#price").textContent = "900"; }); await until("the new price", async () => (await line.innerText()) === "Balance after: R$ 100"); check("the price changes: the line follows, once", await line.count() === 1);
     await open("1.2K", "250"); await line.waitFor(); check("a shortened balance is looked up", (await line.innerText()) === "Balance after: R$ 1,000", await line.innerText());
     await open("100", "250"); await line.waitFor(); check("short", /150 short/.test(await line.innerText()) && await p.locator(".rx-after.rx-warn").count() === 1);
+    await open("1,000", '1.2K</span> <span class="text-robux">300'); await still(900); check("a shortened amount is passed over, never guessed from", (await line.innerText()) === "Balance after: R$ 700", await line.innerText());
+    await open("1,000", "<s>250</s>200"); await line.waitFor(); check("a struck price inside the amount does not count", (await line.innerText()) === "Balance after: R$ 800", await line.innerText());
+    await open("1,000", "1.2K"); await still(900); check("no exact price at all: no line", await line.count() === 0);
     await open("1,000", "250", "#cart"); await still(900); check("Add to Cart is no purchase", await line.count() === 0);
     check("Roblox's Confirm was never pressed", await p.evaluate(() => window.yes ?? 0) === 0); await p.close();
   });
@@ -28,6 +31,13 @@ await run("pages", {}, async (b, check, step) => {
     await c.locator(".rx-paid").first().waitFor(); await still(300);
     check("only the game you still have to pay for has a price", (await c.locator(".rx-paid").allInnerTexts()).join() === "R$ 25" && await c.locator("li").nth(0).locator(".rx-paid").count() === 1); check("one request for all cards", infos === 1, infos);
     await b.set({ "games.paidPrice": false }); await until("tags go", async () => await c.locator(".rx-paid").count() === 0); check("off, live", true); await c.close();
+    // breaks when a paid game shows nothing because Roblox didn't say whether you may play, or when that guess is saved or stays after the answer
+    await b.set({ "games.paidPrice": true }); let down = true;
+    const d = await b.page("/charts", charts(), { ...all, "https://games.roblox.com/v1/games?universeIds=*": async (q) => ({ json: { data: new URL(q.url()).searchParams.get("universeIds").split(",").map((id) => ({ id: +id, price: { 99: 25, 55: 400 }[id] ?? null })) } }),
+      "https://games.roblox.com/v1/games/multiget-playability-status*": async () => (down ? { status: 500 } : { json: [{ universeId: 99, isPlayable: false }, { universeId: 55, isPlayable: true }] }) });
+    await until("both prices", async () => (await d.locator(".rx-paid").allInnerTexts()).sort().join() === "R$ 25,R$ 400"); const kept = await d.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith("rx.paid")).map((k) => sessionStorage.getItem(k)).join());
+    check("playability unknown: the price is shown, not saved", !kept.includes("25,") && !kept.includes("400,"), kept); down = false;
+    await until("the playable game's tag goes", async () => (await d.locator(".rx-paid").allInnerTexts()).join() === "R$ 25", 45_000); check("a later answer takes the tag away", true); await d.close();
   });
 
   await step("an item Roblox hides", async () => {

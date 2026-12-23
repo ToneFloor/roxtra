@@ -34,10 +34,14 @@ export function ageLabel(raw: unknown): string | null {
 /** How many friend requests or messages wait. Throws when Roblox did not say: that is not "none". */
 export function waiting(raw: unknown): number { const n = (raw as { count?: unknown } | null)?.count; if (typeof n !== "number" || !Number.isSafeInteger(n) || n < 0) throw new Error("No count in the answer"); return n; }
 
-// Roblox's body classes for its age looks. Kids is in its public stylesheet (2026-12-21); the other three are RoValra's, not seen there
-const LOOK: Readonly<Record<string, string>> = { normal: "age-roblox-theme", kids: "age-kids-theme", select: "age-select-theme", startmode: "age-startmode-theme" };
-export const AGE_CLASSES: readonly string[] = Object.values(LOOK);
-export const ageClass = (theme: string): string => Object.hasOwn(LOOK, theme) ? LOOK[theme]! : "";
-/** The label beside the logo: your words, else the name of the look you chose, else "" for Roblox's own. */
-export const ageBadge = (mode: string, words: string, theme: string): string =>
-  (mode === "text" ? words.replace(/\s+/g, " ").trim().slice(0, 30) : "") || (theme === "kids" ? "Kids" : theme === "select" || theme === "startmode" ? "Select" : "");
+// ── the age looks: a class on Roblox's body (2026-12-21: only the kids one is in its public style sheet) ──
+const LOOKS: ReadonlyMap<string, readonly [cls: string, words: string]> = new Map([
+  ["normal", ["age-roblox-theme", ""]], ["kids", ["age-kids-theme", "Kids"]], ["select", ["age-select-theme", "Select"]], ["startmode", ["age-startmode-theme", "Select"]],
+]);
+export const AGE_CLASSES: readonly string[] = [...LOOKS.values()].map(([cls]) => cls);
+export const ageClass = (theme: string): string => LOOKS.get(theme)?.[0] ?? "";
+/** The words beside the logo. "": Roblox's own label. */
+export function ageBadge(mode: string, words: string, theme: string): string {
+  const own = mode === "text" ? [...words.replace(/\s+/g, " ").trim()].slice(0, 40).join("").trim() : "";
+  return own || (LOOKS.get(theme)?.[1] ?? "");
+}

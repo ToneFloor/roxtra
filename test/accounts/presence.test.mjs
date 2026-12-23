@@ -113,6 +113,28 @@ for (const [name, change] of [["off", [{ "presence.offline": false }]], ["off an
     await set({ "presence.offline": true, "presence.studio": false });
     assert.equal(await ask(), "ask");
   });
+test("a yes that waited behind another tab's question while the switch went off and on again is dropped", async () => {
+  const held = Promise.withResolvers(), begun = Promise.withResolvers();
+  fakeRoblox(async () => { begun.resolve(); await held.promise; return { json: { id: uid } }; });
+  const first = ask(); await begun.promise;
+  const waiting = yes(); await later(5);
+  await set({ "presence.offline": false }); await set({ "presence.offline": true });
+  held.resolve(); await first;
+  assert.equal(await waiting, null); assert.equal(rules.size, 0); assert.equal(chrome.storage.local.data[YES], undefined);
+  assert.equal(await ask(), "ask");
+});
+test("switched on: the page that asks at that same moment gets its question", async () => {
+  const { local } = chrome.storage, get = local.get;
+  local.get = async function (...a) { await later(4); return get.apply(this, a); };
+  for (const ms of [0, 1, 2, 3, 6]) {
+    await set({ "presence.offline": false }); await later(40);
+    const saved = Promise.withResolvers(), heard = (c, area) => { if (area === "local" && c[KEY]) saved.resolve(); };
+    chrome.storage.onChanged.addListener(heard);
+    const save = w.as((api) => api.saveSettings({ "presence.offline": true }));
+    await saved.promise; chrome.storage.onChanged.removeListener(heard); if (ms) await later(ms);
+    assert.equal(await ask(), "ask", `${ms} ms after the save`); await save;
+  }
+});
 test("only a page of www.roblox.com may ask", async () => {
   const r = await w.send("rx-presence", { said: null }, { id: "roxtra-test", frameId: 0, url: "https://evil.example/", tab: { id: 8 } });
   assert.equal(r.ok, false);

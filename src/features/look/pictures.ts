@@ -1,7 +1,6 @@
 // Avatar pictures without the backgrounds and frames players chose. A picture's address says what is on it (…-Png-Background-ProfileFrame/150/…),
 // and the address without those words is the plain picture (36 of 36 on public pictures nobody had asked for plain, 2026-12-21). So one browser rule
 // sends the first to the second: no script in Roblox's page, only while a switch is on, and every other address passes as it was.
-// The idea is RoValra's (GPL-3.0) @4c2206d, https://github.com/NotValra/RoValra: xhr/intercept.js. The code is ROXTRA's own.
 import type { Snapshot } from "../../core/worker";
 
 const RULE = 4101; // unique among the dynamic rules

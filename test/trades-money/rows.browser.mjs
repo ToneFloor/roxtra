@@ -42,6 +42,11 @@ await run("trade rows", { settings: { "trades.rules": true, "trades.live": true,
     const png = fs.readFileSync(await file.path()); check("a PNG, twice as sharp", png.readUInt32BE(0) === 0x89504e47 && png.readUInt32BE(16) === 1920, png.length); if (SHOTS) fs.writeFileSync(`${SHOTS}/proof.png`, png);
     await p.locator(".x-row").hover(); await p.locator(".k-pp:visible:not([inert])").getByRole("button", { name: "Save proof picture" }).waitFor(); check("also on its row", true); await p.close();
   });
+  await step("a trade that can't be read", async () => { // breaks if it is asked for in a circle while the pointer rests, or never again
+    let up = false, tries = 0; const p = await b.page("/trades", pageOf(T[1], "Inbound", false).replace("Pending", "Waiting"), { "https://trades.roblox.com/v1/trades/1": async () => { tries++; return up ? { json: T[1] } : { status: 400 }; }, ...routes }), row = p.locator(".x-row"), tip = p.locator(".k-pp:visible:not([inert])");
+    await p.evaluate(() => sessionStorage.clear()); await p.reload(); await row.waitFor(); await p.waitForTimeout(1500); await row.hover(); await p.waitForTimeout(1200); const n = tries; await p.waitForTimeout(2500); check("no card, and not asked in a circle", await tip.count() === 0 && n > 0 && tries === n, [n, tries]);
+    up = true; await p.mouse.move(900, 800); await p.waitForTimeout(400); await row.hover(); await tip.getByText("You give").waitFor(); check("the next visit of the pointer asks again", tries > n, [n, tries]); await p.close();
+  });
   await step("streamer mode", async () => { await b.set({ "streamer.preset": "streaming" }); const p = await b.page("/trades", pageOf(T[1], "Inbound", false), routes); await p.waitForTimeout(1500); await p.locator(".x-row").hover(); await p.waitForTimeout(1200); await shot(p, "card-streamer"); const t = p.locator(".k-pp:visible:not([inert])"); check("no amount is readable in the card", !await t.count() || await t.getByText("R$ 1,500").count() === 0 || await t.locator(".tp").evaluate((e) => { const c = getComputedStyle(e); return c.filter !== "none" || c.visibility === "hidden"; })); await p.close(); await b.set({ "streamer.preset": "off" }); });
   check("nothing was accepted, declined or sent", !b.leaks.some((l) => /^POST .*trades/.test(l)), b.leaks);
 });

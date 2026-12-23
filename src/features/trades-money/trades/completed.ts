@@ -1,5 +1,5 @@
 // The Completed tab: the running total, when trades were completed, and the items in them.
-// Found dates are kept per account. Order of the sources and the recent items follow RoValra (GPL-3.0), see dates.ts.
+// Found dates are kept per account. Order of the sources: see dates.ts.
 import { h } from "../../../core";
 import { button, enter, mask, real, tip } from "../../../ui";
 import { disclosure } from "../../../ui/flow.shared";
@@ -8,7 +8,7 @@ import { change, saved } from "../saved";
 import { inboxPage, tradeRobuxPage } from "./api";
 import { capDates, parseDates, type CompletedDate } from "./dates";
 import { recentItems, type SeenItem } from "./filter";
-import { dateFinder } from "./finddates";
+import { dateFinder, inTurn } from "./finddates";
 import { history, sparkPath, tally } from "./history";
 import { changed, isAbort, myId, prices, robux, signed, statusOf, verdict, who, type Trade, type View } from "./store.shared";
 
@@ -24,10 +24,11 @@ export async function load(view: View): Promise<void> {
 }
 
 async function findAll(view: View, list: Trade[]): Promise<void> {
-  const uid = myId(), found: Record<string, CompletedDate> = {}, todo = list.filter((t) => !dates.get(t.id));
+  const uid = myId(), found: Record<string, CompletedDate> = {}, todo = inTurn(list.filter((t) => !dates.get(t.id)));
   if (busy || !uid || !todo.length) return;
   busy = true; says = "Reading your Roblox inbox…"; changed();
-  const find = dateFinder({ inbox: (n) => inboxPage(view, n), robux: (cursor) => tradeRobuxPage(view, uid, cursor) });
+  const find = dateFinder({ inbox: (n) => inboxPage(view, n), robux: (cursor) => tradeRobuxPage(view, uid, cursor) },
+    list.flatMap((t) => { const d = dates.get(t.id); return d ? [{ user: t.user.id, sent: Date.parse(t.created), completed: d.completed }] : []; }));
   let problem = "";
   try {
     for (const [i, t] of todo.entries()) {

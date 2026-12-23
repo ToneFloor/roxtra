@@ -1,44 +1,54 @@
 // Readers for what the About dialog and the community tiles show. Same rules as parse.shared.ts.
-// ID check, roles and creator stats are adapted from RoValra (GPL-3.0) src/content/features/profile, https://github.com/NotValra/RoValra. Modified for Roxtra.
 import { ago } from "../../core/format";
 import { flag, id, obj, rows, text } from "./parse.shared";
 
+/** Is this person's ID verified? Asked about one person, Roblox may leave the id out of the only row. */
 export function parseVerified(v: unknown, uid: number): boolean | null {
-  const list = rows(v), only = list.length === 1 && list[0]!["userId"] === undefined ? list[0]!["isVerified"] : null; // Roblox leaves the id out when one was asked
-  return typeof only === "boolean" ? only : flag(list, uid, "isVerified");
+  const list = rows(v), only = list.length === 1 ? list[0] : undefined;
+  return flag(only && only["userId"] == null ? [{ ...only, userId: uid }] : list, uid, "isVerified");
 }
 
-// ── communities ──
 /** Community id to this person's role there. */
 export function parseRoles(v: unknown): Map<number, string> {
-  const out = new Map<number, string>();
-  for (const r of rows(v)) { const gid = id(obj(r["group"])?.["id"]), name = text(obj(r["role"])?.["name"], 80); if (gid && name && !out.has(gid)) out.set(gid, name); }
-  return out;
-}
-export const communityId = (href: string | null): number | null => id(/^(?:https:\/\/www\.roblox\.com)?(?:\/[a-z]{2}(?:-[a-z]{2})?)?\/(?:communities|groups)\/(\d+)(?:[/?#]|$)/i.exec(href ?? "")?.[1]);
-const count = (v: unknown): number => { const n = Number(v); return n > 0 && Number.isFinite(n) ? n : 0; };
-/** Communities they own: owner rank, or named as the owner. */
-export function parseOwned(v: unknown, uid: number): { count: number; members: number } {
-  const own = new Map<number, number>();
+  const roles = new Map<number, string>();
   for (const r of rows(v)) {
-    const g = obj(r["group"]), gid = id(g?.["id"]), owner = obj(g?.["owner"]);
-    if (gid && !own.has(gid) && (obj(r["role"])?.["rank"] === 255 || Number(owner?.["userId"] ?? owner?.["id"]) === uid)) own.set(gid, count(g?.["memberCount"]));
+    const group = id(obj(r["group"])?.["id"]), name = text(obj(r["role"])?.["name"], 80).trim(); // again: the cut can end on a space
+    if (group && name && !roles.has(group)) roles.set(group, name);
   }
-  return { count: own.size, members: [...own.values()].reduce((a, b) => a + b, 0) };
+  return roles;
 }
-export const parseGameIds = (v: unknown): { ids: number[]; next: string } => ({ ids: rows(v).flatMap((g) => id(g["id"]) ?? []), next: text(obj(v)?.["nextPageCursor"], 500) });
+/** The community a link points at, with or without a language in front. */
+export function communityId(href: string | null): number | null {
+  const u = href === null ? null : URL.parse(href, "https://www.roblox.com");
+  return u && /^https?:$/.test(u.protocol) && /^(www\.)?roblox\.com$/.test(u.hostname) ? id(/^\/(?:[a-z]{2,3}(?:-[a-z0-9]{2,4})?\/)?(?:communities|groups)\/(\d+)(?:\/|$)/i.exec(u.pathname)?.[1]) : null;
+}
+
+/** A count from Roblox, also as text. Anything else adds nothing. */
+const amount = (v: unknown): number => { const n = typeof v === "number" || typeof v === "string" ? Number(v) : 0; return n > 0 && Number.isFinite(n) ? n : 0; };
+const OWNER_RANK = 255; // Roblox's own number for the owner's role
+export function parseOwned(v: unknown, uid: number): { count: number; members: number } {
+  const owned = new Map<number, number>();
+  for (const r of rows(v)) {
+    const group = obj(r["group"]), n = id(group?.["id"]), owner = obj(group?.["owner"]);
+    if (n && !owned.has(n) && (obj(r["role"])?.["rank"] === OWNER_RANK || id(owner?.["userId"] ?? owner?.["id"]) === uid)) owned.set(n, amount(group?.["memberCount"]));
+  }
+  return { count: owned.size, members: [...owned.values()].reduce((a, b) => a + b, 0) };
+}
+export const parseGameIds = (v: unknown): { ids: number[]; next: string } => ({ ids: rows(v).flatMap((r) => id(r["id"]) ?? []), next: text(obj(v)?.["nextPageCursor"], 1000) });
 export function parseGameStats(v: unknown): { playing: number; visits: number } {
-  const list = rows(v), sum = (k: string) => list.reduce((n, g) => n + count(g[k]), 0);
-  return { playing: sum("playing"), visits: sum("visits") };
+  let playing = 0, visits = 0;
+  for (const r of rows(v)) { playing += amount(r["playing"]); visits += amount(r["visits"]); }
+  return { playing, visits };
 }
 
 // ── words ──
-/** 1234 to "1.2K". Rounds up into the next unit: 999,999 is "1M", never "1000K". */
+/** 1234 is "1.2K". Rounds, unlike the core's `short`, and goes to the next unit before it would say "1000K". */
 export function compact(n: number): string {
-  if (!(n > 0) || !Number.isFinite(n)) return "0";
-  let unit = 0, v = n;
-  while (unit < 3 && Math.round(v * (unit ? 10 : 1)) / (unit ? 10 : 1) >= 1000) { v /= 1000; unit++; }
-  return unit ? `${Math.round(v * 10) / 10}${"KMB"[unit - 1]}` : String(Math.round(v));
+  if (!(n > 0)) return "0";
+  const at = (u: number) => u ? Math.round(n / 1000 ** u * 10) / 10 : Math.round(n);
+  let unit = 0;
+  while (at(unit) >= 1000 && unit < 3) unit++;
+  return `${at(unit)}${["", "K", "M", "B"][unit]}`;
 }
 /** "Last online" as Roblox tells it, "" when it does not. */
 export function parseOnline(v: unknown, uid: number, now: number): string {
@@ -47,12 +57,20 @@ export function parseOnline(v: unknown, uid: number, now: number): string {
   return kind === 1 ? "Online now" : kind === 2 ? `Online now · ${where ? `Playing ${where}` : "In a game"}` : kind === 3 ? `Online now · ${where && !/^studio$/i.test(where) ? `In Studio: ${where}` : "In Studio"}` : "";
 }
 
-// ── notes ──
+// ── private notes ──
+/** User id to note. This is how they are stored. */
 export type Notes = Record<string, string>;
-export const cleanNote = (v: unknown): string => typeof v === "string" ? v.replace(/\r\n?/g, "\n").trim().slice(0, 256) : "";
-export const parseNotes = (v: unknown): Notes => Object.fromEntries(Object.entries(obj(v) ?? {}).map(([k, n]) => [k, cleanNote(n)]).filter(([k, n]) => n && /^\d+$/.test(k!)));
-/** A new map with this note; an empty one takes it out. Everybody else's stays. */
+export const MAX_NOTE = 500; // a short paragraph. It may grow, never shrink: saved notes would be cut
+/** A note as it is stored. The cut never goes through a letter or an emoji made of several parts. */
+export function cleanNote(v: unknown): string {
+  const all = typeof v === "string" ? v.replace(/\r\n?/g, "\n").trim() : "";
+  if (all.length <= MAX_NOTE) return all;
+  let end = 0;
+  for (const { index, segment } of new Intl.Segmenter().segment(all)) { if (index + segment.length > MAX_NOTE) break; end = index + segment.length; }
+  return all.slice(0, end).trim();
+}
+export const parseNotes = (v: unknown): Notes => Object.fromEntries(Object.entries(obj(v) ?? {}).map(([uid, note]) => [uid, cleanNote(note)] as const).filter(([uid, note]) => id(uid) && note));
 export function withNote(map: Notes, uid: number, note: string): Notes {
-  const { [uid]: _, ...rest } = map, n = cleanNote(note);
-  return n ? { ...rest, [uid]: n } : rest;
+  const { [uid]: _, ...others } = map, text = cleanNote(note);
+  return text ? { ...others, [uid]: text } : others;
 }

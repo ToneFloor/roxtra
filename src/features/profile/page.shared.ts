@@ -15,8 +15,8 @@ export const CHEVRON = "M9.5 6.5l5.5 5.5-5.5 5.5";
 
 /** One person's public details: join date and About text. */
 export const account = (life: Life, uid: number): Promise<unknown> => read(life, `https://users.roblox.com/v1/users/${uid}`, { maxAge: 300_000, retry: false, parse: (r) => r });
-export const memberships = (ctx: Ctx, uid: number): Promise<unknown> =>
-  read(ctx, rolesUrl(uid), { maxAge: 300_000, parse: (r) => r });
+export const memberships = (ctx: Ctx, uid: number, retry = true): Promise<unknown> =>
+  read(ctx, rolesUrl(uid), { retry, maxAge: 300_000, parse: (r) => r });
 export const denied = (e: unknown): boolean => e instanceof ApiError && e.status === 403;
 
 /** Roblox's compact date, in the viewer's language. */

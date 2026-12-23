@@ -14,8 +14,8 @@ test("wear and take off", () => {
   const off = w.planWear(cur, { id: 1, name: "Old hat", assetTypeId: 8 }, false, rules);
   assert.deepEqual(off.assets, []);
   assert.ok(off.lines.some((l) => /Take off \(1\): Old hat/.test(l)));
-  assert.match(w.planWear(cur, { id: 1, name: "Old hat", assetTypeId: 8 }, true, rules).error, /already/, "wearing it twice sends nothing");
-  assert.match(w.planWear(cur, t, false, rules).error, /not wearing/, "taking off what is not worn sends nothing");
+  assert.match(w.planWear(cur, { id: 1, name: "Old hat", assetTypeId: 8 }, true, rules).error, /^Old hat is already on\.$/, "wearing it twice sends nothing");
+  assert.match(w.planWear(cur, t, false, rules).error, /^New hat is not on\.$/, "taking off what is not worn sends nothing");
   assert.ok(w.planWear(cur, { id: 3, name: "Tee", assetTypeId: 2 }, true, rules).error, "types Roblox's API will not wear are refused before any request");
   const full = { ...cur, assets: Array.from({ length: 10 }, (_, i) => hat(100 + i)) };
   assert.match(w.planWear(full, t, true, rules).error, /limit/, "the accessory limit is explained, nothing is sent");

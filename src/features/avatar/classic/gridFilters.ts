@@ -18,6 +18,6 @@ export function openFilters(at: HTMLElement, f: Filter, use: (f: Filter) => void
     for (const t of [creator, min, max]) t.set({ value: "" });
     sale.set({ value: "all" }); limited.set({ checked: false });
   } });
-  openPopover(at, { label: "Filters", side: "down", body: h("div", { style: { display: "grid", gridTemplateColumns: "minmax(0,1fr)", gap: "12px", width: "280px" } }, creator.el,
-    h("div", { style: { display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: "12px" } }, min.el, max.el), sale.el, limited.el, h("div", null, clear.el)) });
+  openPopover(at, { label: "Filters", side: "down", body: h("div", { style: { display: "grid", gridTemplateColumns: "minmax(0,1fr)", gap: "12px", width: "280px" } },
+    h("div", { style: { display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: "12px" } }, min.el, max.el), creator.el, sale.el, limited.el, h("div", null, clear.el)) });
 }

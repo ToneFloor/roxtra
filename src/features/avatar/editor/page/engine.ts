@@ -1,340 +1,163 @@
-// Adapted from RoAvatar (GPL-3.0) src/main.tsx, src/react/avatarPreview.tsx, src/react/gpose.tsx, src/react/localThumb.ts and src/react/generic/lookAnimation.ts
-// @18a7c4fd2a3d488bf4a74b5d459524be23a7d416, https://github.com/steinann/RoAvatar. Modified for Roxtra.
-// The only file that touches the 3D engine (roavatar-renderer with its own three.js). Everything else hands it a look and gets a canvas. It draws only
-// while something moves: after 20 quiet seconds, in a hidden tab and with reduced motion it stands still.
-import { AllHeadShapes, API, Asset, AttachmentWrapper, Authentication, CFrame, FindFirstMatchingAttachment, FLAGS, FullBodyColors, generateOutfitThumbnail, getCameraCFrameForAvatarCustomized, getCameraCFrameForHeadshotCustomized, getCameraCFrameForHeadshotNonCustomized,
-  getThumbnailCameraCFrame, HumanoidDescriptionWrapper, lerpCFrame, lerpVec3, LocalOutfit, multiply, normalize, dot, Outfit, OutfitModel, OutfitRenderer, RBXRenderer, RegularBodyColors, specialClamp, Vector3 as Vec, type AnimatorWrapper, type BasePartWrapper, type Instance } from "roavatar-renderer";
-import { Color, Matrix4, Quaternion, Vector3 } from "three";
+// The one door between the editor and our 3D engine (../engine). No other file of the page may use three.js or the engine.
+import { AmbientLight, Color, ColorManagement, DirectionalLight, Mesh, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, Scene, ShadowMaterial, Vector3, WebGLRenderer } from "three";
 import { isStill } from "../../../../ui";
 import { asking } from "../../../../ui/window.shared";
-import { readOutfitLook } from "../../look/read";
-import type { Look, WAsset } from "../../look/types";
+import type { WAsset } from "../../look/types";
+import { bounds, makeStore, type Shown } from "../engine/figure";
+import type { Figure } from "../engine/kinds";
+import { makeLink } from "../engine/link";
+import { HEADSHOT, LIGHT, makeLights } from "../engine/material";
+import type { V3 } from "../engine/math";
+import { makeMotion, type Moment, type Play } from "../engine/motion";
+import { askNames } from "../engine/names";
+import { openSaved, savedForm, type LocalJson } from "../engine/pack";
+import { makeView, poseShot, type Pose } from "../engine/view";
 import type { Doc } from "./state";
-import { patient } from "./wire";
 
-type V3 = [number, number, number];
+export type { LocalJson } from "../engine/pack";
+export type { Pose } from "../engine/view";
+export type { Moment, Move, Play } from "../engine/motion";
 export type Options = { effects: boolean; muted: boolean; exact: boolean; dark: boolean };
-/** Roblox's two pictures, with our camera or with Roblox's own ("old"). */
-export type Pose = { kind: "head" | "body"; old: boolean; fov: number; turn: number; distance: number };
-export type LocalJson = { name: string; id: number; creator?: number; date: number; image?: string; buffer: string; bg?: number };
+/** CSS pixels from the top left of the box. */
 export type Place = { x: number; y: number };
-/** One moment of an animation: Roblox's own pictures are taken at one. */
-export type Moment = { seconds?: number; keyframe?: number };
-/** Where the handles go on screen: the middle, and the end of each arrow. */
-export type Handles = { origin: Place; X: Place; Y: Place; Z: Place; ring(axis: "X" | "Y" | "Z"): Place[]; /** How far the ends are from the middle, in studs. */ long: number };
+export type Handles = { origin: Place; X: Place; Y: Place; Z: Place; ring(axis: "X" | "Y" | "Z"): Place[]; long: number };
 export type Studio = { fov: number; sun: { color: string; power: number }; moon: { color: string; power: number }; ambient: boolean; shadow: boolean; clear: boolean; back: string };
 export type Said = { state: "loading" | "ready" | "error"; text?: string };
+export const SUN = LIGHT.sun, MOON = LIGHT.moon, BACK = { dark: "#1b1c1f", light: "#f2f2f3" };
 
-export const SKIN = RegularBodyColors, ALL_COLORS = FullBodyColors, HEAD_SHAPES = AllHeadShapes;
-const QUIET_MS = 20_000, GRAVITY = 196.2, JUMP = 50, LOOK_S = 10, LOOK_IN = 0.08, FOV = 70;
-export const SUN = 3.5342917352885173, MOON = 0.3, BACK = { dark: "#2b2d33", light: "#f2f2f3" };
-const file = (path: string) => chrome.runtime.getURL(`avatar/${path}`);
-const smooth = (x: number) => 6 * x ** 5 - 15 * x ** 4 + 10 * x ** 3;
-
-/** The engine asks for `DracoDecoderModule()` when the first packed mesh comes. Only then is the 720 KB decoder loaded. */
-function lazyDraco(): void {
-  const g = globalThis as { DracoDecoderModule?: (o?: object) => Promise<unknown> };
-  let real: Promise<unknown> | undefined;
-  g.DracoDecoderModule = (o) => real ??= new Promise((ok, no) => {
-    const s = document.createElement("script"), mine = g.DracoDecoderModule;
-    s.src = file("page/draco.js");
-    s.onload = () => { const m = g.DracoDecoderModule; if (!m || m === mine) return no(new Error("The mesh decoder did not load")); g.DracoDecoderModule = mine!; void Promise.resolve(m(o)).then(ok, no); };
-    s.onerror = () => { real = undefined; no(new Error("The mesh decoder did not load")); };
-    document.head.append(s);
-  });
-}
-
-/** Item sounds: all of them through contexts we know, so muting also stops one that is playing. */
-function soundSwitch(muted: boolean): (m: boolean) => void {
-  const all: AudioContext[] = [], Native = window.AudioContext;
-  window.AudioContext = class extends Native { constructor(o?: AudioContextOptions) { super(o); all.push(this); if (!FLAGS.AUDIO_ENABLED) void this.suspend(); } } as typeof AudioContext;
-  const set = (m: boolean) => { FLAGS.AUDIO_ENABLED = !m; for (const c of all) void (m ? c.suspend() : c.resume()).catch(() => {}); };
-  set(muted);
-  return set;
-}
-
-export function toModel(d: Doc): OutfitModel {
-  const m = new OutfitModel(), { look } = d;
-  m.outfit.fromJson({ name: "Avatar", playerAvatarType: look.type ?? "R15", assets: structuredClone(look.assets), ...(look.colors ? { bodyColor3s: look.colors } : {}), ...(look.scales ? { scale: look.scales } : {}) } as never);
-  if (d.bg) { const a = new Asset(); a.fromJson(structuredClone(d.bg) as never); m.background = a; }
-  return m;
-}
-const toLook = (o: Outfit): Look => readOutfitLook(JSON.parse(JSON.stringify(o.toJson())));
-const toItem = (a: Asset): WAsset => ({ id: Number(a.id), name: a.name, assetType: { id: Number(a.assetType.id), name: String(a.assetType.name) } });
+const NO_BODY = "Couldn't load the body.", NO_ITEM = "Couldn't load an item. It may be deleted, or the connection is bad.", NO_3D = "This browser couldn't start 3D", NO_PICTURE = "The picture couldn't be made";
+const AWAKE = 20_000, AWAKE_STILL = 1500, STEP = 0.1, SLICE = 8, PATIENCE = 1500, SMALL = 150, TURNS = 48;
+const EMPTY: ReturnType<typeof bounds> = { mid: [0, 4.6, 0], box: { lo: [-2, 0, -1], hi: [2, 5, 1] }, head: { lo: [-0.6, 4, -0.6], hi: [0.6, 5.2, 0.6] } };
+const pause = (ms = 0) => new Promise<void>((ok) => { setTimeout(ok, ms); });
 
 export async function startEngine(box: HTMLElement, o: Options, say: (s: Said) => void, signal: AbortSignal) {
-  if (/firefox/i.test(navigator.userAgent)) { // its buffers belong to another world there; a copy is ours
-    const native = Response.prototype.arrayBuffer;
-    Response.prototype.arrayBuffer = async function () { return structuredClone(await native.call(this)); };
-  }
-  lazyDraco();
-  Object.assign(FLAGS, { ENABLE_API_RBX_CACHE: false, ASSETS_PATH: file("assets/rbxasset/"), RIG_PATH: file("assets/"), GET_WORKER_FUNC: () => new Worker(file("page/worker.js")), FETCH_FUNC: patient,
-    API_REQUEST_RETRY: false, USE_POST_PROCESSING: o.effects, POST_PROCESSING_IS_DOUBLE_SIZE: o.effects, RBF_PATCH_ENABLED: !o.exact });
-  const mute = soundSwitch(o.muted);
-  if (o.effects) (await import("rx:effects")).install();
   signal.throwIfAborted();
-  RBXRenderer.createLoadingIcon = false;
-  if (!await RBXRenderer.fullSetup(true, true, false) || !RBXRenderer.renderer) throw new Error("This browser couldn't start 3D");
-  const scene = RBXRenderer.firstScene, auth = new Authentication();
-  RBXRenderer.wellLitDirectionalLightIntensity *= 2.25;
-  if (!o.effects) { if (scene.directionalLight2) scene.directionalLight2.visible = false; scene.msaa = 0; }
-  const back = () => o.dark ? BACK.dark : BACK.light;
-  RBXRenderer.setBackgroundColor(back());
-  const holder = RBXRenderer.getRendererElement(), canvas = () => RBXRenderer.getRendererDom()!;
-  box.append(holder);
+  ColorManagement.enabled = false; // every colour here is as the screen shows it, like Roblox's own pictures
+  let gl: WebGLRenderer; try { gl = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" }); } catch { throw new Error(NO_3D); }
+  const end = new AbortController(), dead = end.signal, scene = new Scene(), camera = new PerspectiveCamera(50, 1, 0.1, 400), lights = makeLights(), store = makeStore(lights, Math.min(8, gl.capabilities.getMaxAnisotropy()));
+  const sun = new DirectionalLight(0xffffff, 1), shade = new ShadowMaterial({ opacity: 0.28 }), floor = new Mesh(new PlaneGeometry(80, 80), shade);
+  gl.shadowMap.enabled = true; gl.shadowMap.type = PCFSoftShadowMap; gl.shadowMap.autoUpdate = false; sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.radius = 4; Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 1, far: 60 });
+  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(sun, sun.target, floor, new AmbientLight(0xffffff, 0));
+  gl.domElement.style.cssText = "display:block;width:100%;height:100%"; box.append(gl.domElement);
 
-  // ── the figure ──
-  let doc: Doc | null = null, fresh = false, main = "idle", held = false, frozen: Moment | null = null, outfit: OutfitRenderer | null = null;
-  const rig = (): Instance | undefined => outfit?.currentRig, root = () => rig()?.FindFirstChild("HumanoidRootPart"), animator = (): AnimatorWrapper | undefined => outfit?.animatorW;
-  /** The same look without the items Roblox no longer serves, or serves broken. null: all are fine. */
-  const served = async (d: Doc): Promise<{ doc: Doc; gone: WAsset[] } | null> => {
-    const files = await Promise.all(d.look.assets.map((a) => API.Asset.GetRBX(`rbxassetid://${a.id}`).catch(() => null))), gone = d.look.assets.filter((_, i) => !files[i] || files[i] instanceof Response);
-    return gone.length ? { doc: { ...d, look: { ...d.look, assets: d.look.assets.filter((a) => !gone.includes(a)) } }, gone } : null;
-  };
-  let missing = "", tried: Doc | null = null;
-  /** One item that can't be loaded stops the engine: show the rest. */
-  async function without(d: Doc): Promise<void> {
-    tried = d;
-    const rest = await served(d).catch(() => null);
-    if (doc !== d || signal.aborted) return;
-    if (!rest) return say({ state: "error", text: "Couldn't load an item. It may be deleted, or the connection is bad." });
-    missing = `Not shown, because we couldn't load the file: ${rest.gone.map((a) => a.name).join(", ")}.`;
-    outfit?.setOutfitModel(toModel(rest.doc)); wake();
-  }
-  const apply = () => {
-    fresh = false; missing = ""; tried = null;
-    if (!doc) return;
-    say({ state: "loading" });
-    const m = toModel(doc);
-    if (outfit) return outfit.setOutfitModel(m);
-    outfit = new OutfitRenderer(auth, m);
-    outfit.doCameraUpdate = false; outfit.doCameraUpdateOnLoad = false;
-    outfit.backgroundRenderer.affectSceneLighting = o.effects;
-    outfit.onSuccess.Connect(() => { void outfit?.setMainAnimation(main); recentre(); wake(); });
-    outfit.onRenderSuccess.Connect(() => { say({ state: "ready", ...(missing ? { text: missing } : {}) }); wake(); });
-    outfit.onError.Connect((kind: unknown) => {
-      if (kind === "humanoidDescription" && doc && tried !== doc) return void without(doc);
-      say({ state: "error", text: kind === "rig" ? "Couldn't load the body." : "Couldn't load an item. It may be deleted, or the connection is bad." });
-    });
-    outfit.setOutfitModel(m);
-  };
-  API.Events.OnLoadingAssets.Connect(() => wake());
-
-  // ── camera ──
-  let locked = true, pose: Pose | null = null, studio: Studio | null = null, change: { from: CFrame; fov: number; at: number; to?: CFrame } | null = null, fov = FOV, before: Vector3 | null = null;
-  const centre = (): Vector3 | null => { const p = root()?.Prop("Position") as Vec | undefined; return p ? new Vector3(p.X, p.Y + 0.5, p.Z) : null; };
-  const recentre = () => { const c = centre(), { controls, camera } = scene; if (!c || !controls) return; camera.position.sub(controls.target).add(c); controls.target.copy(c); controls.update(); };
-  const glide = () => { if (!isStill()) change = { from: RBXRenderer.getCameraCFrame(), fov, at: performance.now() }; wake(); };
-  function cameraNow(): { cf: CFrame | null; fov: number } {
-    const r = rig();
-    if (!pose || !r) return { cf: null, fov: studio?.fov ?? FOV };
-    if (!pose.old) return { cf: (pose.kind === "head" ? getCameraCFrameForHeadshotCustomized(r, pose.fov, pose.turn, pose.distance) : getCameraCFrameForAvatarCustomized(r, pose.fov, pose.turn)) ?? null, fov: pose.fov };
-    if (pose.kind === "body") return { cf: getThumbnailCameraCFrame(r, FOV) ?? null, fov: FOV };
-    const c = getCameraCFrameForHeadshotNonCustomized(r);
-    return { cf: c.cframe, fov: c.fov };
-  }
-  function moveCamera(now: number): boolean {
-    const { controls } = scene;
-    if (locked && !pose) recentre();
-    if (controls) { controls.maxDistance = pose ? 8 : 25; controls.enabled = !pose; controls.update(); }
-    const to = cameraNow();
-    fov = to.fov;
-    if (change) {
-      const t = Math.min(1, (now - change.at) / 250), target = to.cf ?? change.to ?? RBXRenderer.getCameraCFrame();
-      RBXRenderer.setCameraCFrame(lerpCFrame(change.from, target, smooth(t))); fov = change.fov + (to.fov - change.fov) * smooth(t);
-      if (t === 1) change = null;
-    } else if (to.cf) RBXRenderer.setCameraCFrame(to.cf);
-    RBXRenderer.setCameraFov(fov);
-    return !!change;
-  }
-
-  // ── looking at the camera ──
-  let lookAt: { at: number; pos: V3 } | null = null, stare: V3 | null = null;
-  function face(target: V3, weight: number): void {
-    const r = rig(), head = r?.Child("Head"), chest = r?.Child("UpperTorso");
-    if (!head || !chest || weight <= 0) return;
-    const hn = (head.w as BasePartWrapper).GetAssemblyNode(), a = hn.getParentConnector(), b = (chest.w as BasePartWrapper).GetAssemblyNode().getParentConnector();
-    if (!a?.HasProperty("Transform") || !b?.HasProperty("Transform")) return;
-    const from = hn.traversedRestCFrame.lookVector(), want = normalize(multiply(CFrame.lookAt((head.Prop("CFrame") as CFrame).Position, target).rotationOnly().lookVector(), [1, 1, 1]));
-    const far = specialClamp(dot(from, want), 0, 0.3) / 0.3, to = CFrame.lookAt([0, 0, 0], normalize(lerpVec3(new Vec(...from), new Vec(...want), far).toVec3())).inverse();
-    a.setProperty("Transform", lerpCFrame(a.Prop("Transform") as CFrame, to, weight * 0.6));
-    b.setProperty("Transform", lerpCFrame(b.Prop("Transform") as CFrame, to, weight * 0.4));
-  }
-  const cameraAt = (): V3 => scene.camera.position.toArray();
-
-  // ── jumping ──
-  let up = -1, push = 0, air = 0;
-  function fly(dt: number): void {
-    if (up < 0) return;
-    let step = push * dt;
-    push -= GRAVITY * dt; air += dt; up += step;
-    if (up < 0) step -= up;
-    const part = root();
-    if (part && step) { const cf = (part.Prop("CFrame") as CFrame).clone(); cf.Position[1] += step; part.setProperty("CFrame", cf); }
-    void outfit?.setMainAnimation(up < 0 ? main : step > 0 && air <= 0.31 ? "jump" : "fall");
-  }
+  let opts = { ...o }, now: Shown | null = null, seq = 0, newest = 0, doc: Doc | null = null, awake = 0, frame = 0, nap = 0, dirty = true, last = 0, studio: Studio | null = null, posed: Pose | null = null, stood = false, w = 1, h = 1;
+  const watchers = new Set<() => void>(), freeWatchers = new Set<(on: boolean) => void>(), making = new Map<number, (f: Figure | null, why?: "body" | "item") => void>(), lost = new WeakMap<WAsset[], number[]>();
+  const draw = () => { dirty = true; if (!frame && !nap && !dead.aborted && !document.hidden) frame = requestAnimationFrame(tick); };
+  const wake = (ms = isStill() ? AWAKE_STILL : AWAKE) => { awake = Math.max(awake, performance.now() + ms); draw(); };
+  const link = makeLink(dead, { figure: (n, f) => making.get(n)?.(f), failed: (n, why) => making.get(n)?.(null, why) });
+  const motion = makeMotion(link.clip, draw), view = makeView(gl.domElement, camera, { moved: draw, free: (on) => { for (const f of freeWatchers) f(on); }, still: isStill }, dead);
 
   // ── drawing ──
-  let last = 0, until = 0, asked = 0, stopped = false;
-  const frames = new Set<() => void>();
-  const wake = (ms = 1000) => { until = Math.max(until, performance.now() + ms); if (!asked && !stopped && !document.hidden) { last = performance.now(); asked = requestAnimationFrame(frame); } };
-  const fit = () => { const w = box.clientWidth, h = box.clientHeight; if (w && h && (RBXRenderer.resolution[0] !== w || RBXRenderer.resolution[1] !== h)) RBXRenderer.setRendererSize(w, h); };
-  function draw(now: number, dt: number): boolean {
-    if (fresh) apply();
-    fit();
-    fly(dt);
-    outfit?.animateOnce(held ? 0 : dt, frozen?.seconds, frozen?.keyframe);
-    if (outfit) { outfit.backgroundRenderer.cameraAffectsRotation = !!pose || !!studio; outfit.backgroundRenderer.cameraAffectsTransparency = !pose && !studio; }
-    const gliding = moveCamera(now), r = rig();
-    if (r && (lookAt || stare)) {
-      if (lookAt && !pose) { const t = (now - lookAt.at) / 1000 / LOOK_S; face(lookAt.pos, t < LOOK_IN ? smooth(t / LOOK_IN) : t > 1 - LOOK_IN ? 1 - smooth((t - 1 + LOOK_IN) / LOOK_IN) : 1); if (t >= 1) lookAt = null; }
-      if (stare && studio) face(stare, 1);
-      r.preRender(); RBXRenderer.addInstance(r, auth);
-    }
-    RBXRenderer.animateAll(false);
-    for (const f of frames) f();
-    return gliding || up >= 0 || !!lookAt;
+  function light(plain: boolean): void {
+    const s = plain ? null : studio, k = !plain && !s && posed?.kind === "head" ? HEADSHOT : LIGHT, set = (v: Vector3, c: { color: string; power: number } | undefined, or: number) => { if (c) { const k = new Color(c.color); v.set(k.r, k.g, k.b).multiplyScalar(c.power); } else v.setScalar(or); };
+    set(lights.sun.value, s?.sun, k.sun); set(lights.moon.value, s?.moon, k.moon); lights.all.value.setScalar(s && !s.ambient ? 0 : k.all);
+    lights.sunFrom.value.set(...(s && aims.sun || LIGHT.from)); if (k === HEADSHOT) lights.moonFrom.value.set(...HEADSHOT.fill); else if (s && aims.moon) lights.moonFrom.value.set(...aims.moon); else lights.moonFrom.value.set(...LIGHT.from).negate();
   }
-  function frame(now: number): void {
-    asked = 0;
-    if (stopped || document.hidden) return;
-    if (asking()) { last = now; asked = requestAnimationFrame(frame); return; } // the picture stands still behind the question
-    const busy = draw(now, Math.min(0.1, Math.max(0, now - last) / 1000)) || API.Misc.getCurrentlyLoading() || !!outfit?.currentlyUpdating || !scene.isFullyCompiled();
-    last = now;
-    if (busy || now < until) asked = requestAnimationFrame(frame);
+  function paint(what = scene): void {
+    const back = studio ? studio.clear ? null : studio.back : BACK[opts.dark ? "dark" : "light"]; if (back) gl.setClearColor(new Color(back), 1); else gl.setClearColor(0, 0);
+    light(what !== scene); lights.toView.value.setFromMatrix4(camera.matrixWorldInverse); floor.visible = !posed && (studio?.shadow ?? true);
+    if (floor.visible && what === scene) { const f = lights.sunFrom.value; sun.position.set(f.x, Math.max(1.6, f.y * 2), f.z).setLength(30); gl.shadowMap.needsUpdate = true; } // steeper than the light, so the shadow stays near the feet
+    gl.render(what, camera);
   }
-  /** Someone is here: play on for a while. With reduced motion only what was asked for moves. */
-  const attend = () => wake(isStill() ? 1500 : QUIET_MS);
-  const opt = { signal, passive: true } as const;
-  for (const t of ["pointermove", "pointerdown", "wheel", "keydown"] as const) window.addEventListener(t, attend, opt);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) attend(); }, { signal });
-  new ResizeObserver(() => wake()).observe(box);
+  function stand(): void { if (!now) return; const y = now.figure.hip + motion.lift; now.root.position.y = y; view.follow([0, y - 0.35, 0]); }
+  function tick(at: number): void {
+    frame = 0; if (dead.aborted) return;
+    if (asking()) { nap = window.setTimeout(() => { nap = 0; last = performance.now(); draw(); }, 200); return; } // a question is open: the picture waits, and goes on where it was
+    const dt = Math.min(STEP, Math.max(0, (at - last) / 1000)); last = at; dirty = false;
+    const alive = at < awake && !motion.held, turning = motion.step(alive ? dt : motion.held || motion.looking ? dt : 0); stand(); const moving = view.step(at);
+    paint(); for (const f of [...watchers]) f(); if (alive || moving || dirty || turning) draw();
+  }
 
-  // ── the mouse ── the engine's own controls turn and zoom. As in Blender the middle button turns too; Shift and drag, or the right button, moves the camera off the figure
-  const free = new Set<(on: boolean) => void>(), unlock = (on: boolean) => { if (locked === !on) return; locked = !on; for (const f of free) f(on); if (!on) glide(); };
-  let tapped = 0;
-  if (scene.controls) scene.controls.mouseButtons.MIDDLE = scene.controls.mouseButtons.LEFT;
-  holder.addEventListener("contextmenu", (e) => e.preventDefault(), { signal });
-  holder.addEventListener("pointerdown", (e) => { if ((e.button === 2 || e.shiftKey || e.ctrlKey || e.metaKey) && !pose) unlock(true); }, { signal });
-  holder.addEventListener("mousedown", (e) => { if (e.button === 1) e.preventDefault(); }, { signal }); // no scroll mark
-  holder.addEventListener("click", (e) => {
-    if (e.timeStamp - tapped < 300 && !pose) { const now = performance.now(); if (!lookAt) lookAt = { at: now, pos: cameraAt() }; else if (now - lookAt.at > LOOK_IN * LOOK_S * 1000) lookAt = { at: Math.min(lookAt.at, now - (1 - LOOK_IN) * LOOK_S * 1000), pos: lookAt.pos }; wake(LOOK_S * 1000); }
-    tapped = e.timeStamp;
-  }, { signal });
+  // ── a new figure ──
+  const make = (d: Doc, aside: boolean): [number, Promise<{ f: Figure | null; why: "body" | "item" | undefined }>] => { const n = ++seq; return [n, new Promise((ok) => { making.set(n, (f, why) => { making.delete(n); ok({ f, why }); }); link.make(n, d.look, opts.exact, store.have, aside); })]; };
+  /** Brings pictures and programs to the graphics card in small bites, so the page keeps answering. */
+  async function arrive(f: Figure, aside: boolean): Promise<Shown | null> {
+    let from = performance.now(); for (const t of store.take(f)) { gl.initTexture(t); if (performance.now() - from > SLICE) { await pause(); if (dead.aborted) return null; from = performance.now(); } }
+    const s = store.build(f, aside); s.root.position.y = f.hip; const all = new Scene(); all.add(s.root); await Promise.race([gl.compileAsync(all, camera), pause(PATIENCE)]).catch(() => {}); return dead.aborted ? null : s;
+  }
+  const tidy = () => { if (!making.size) store.sweep(); };
+  async function show(d: Doc): Promise<void> {
+    doc = d; say({ state: "loading" }); making.delete(newest); const [n, made] = make(d, false); newest = n;
+    const { f, why } = await made; if (n !== newest || dead.aborted) return; if (!f) { say({ state: "error", text: why === "body" ? NO_BODY : NO_ITEM }); return; }
+    const next = await arrive(f, false); if (!next || n !== newest) { next?.free(); return; }
+    await Promise.race([motion.take(next), pause(PATIENCE)]); if (n !== newest || dead.aborted) { next.free(); return; }
+    const old = now; now = next; scene.add(next.root); old?.free(); tidy(); motion.step(0); stand();
+    const names = [...(lost.get(d.look.assets) ?? []).map((id) => `#${id}`), ...f.lost.map((id) => d.look.assets.find((a) => a.id === id)?.name || `#${id}`)];
+    say({ state: "ready", ...(names.length ? { text: `Not shown, because we couldn't load the file: ${names.join(", ")}.` } : {}) }); wake();
+  }
 
-  // ── an accessory's place on screen ──
-  const toScreen = (v: Vector3): Place => { const p = v.clone().project(scene.camera); return { x: (p.x + 1) / 2 * box.clientWidth, y: (1 - p.y) / 2 * box.clientHeight }; };
+  // ── files of the picture ──
+  /** Draws at exactly this size and puts everything back, all in one go: nobody sees it. */
+  function print(px: number, draw: () => void): HTMLCanvasElement {
+    const c = document.createElement("canvas"); c.width = c.height = px;
+    try { gl.setPixelRatio(1); gl.setSize(px, px, false); draw(); c.getContext("2d")!.drawImage(gl.domElement, 0, 0, px, px); } finally { fit(); }
+    return c;
+  }
+  const fit = () => { gl.setPixelRatio(Math.min(2, devicePixelRatio)); gl.setSize(w, h, false); camera.aspect = w / h; view.step(performance.now()); paint(); };
+  const save = (c: HTMLCanvasElement, type: string, quality: number) => new Promise<Blob>((ok, no) => { c.toBlob((b) => { if (b) ok(b); else no(new Error(NO_PICTURE)); }, type, quality); });
+  const text = (b: Blob) => new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result as string); r.onerror = () => no(new Error(NO_PICTURE)); r.readAsDataURL(b); });
+  let shooting: Promise<unknown> = Promise.resolve(), smalls: Promise<unknown> = Promise.resolve(); const kept = new Map<string, string>();
+  async function small(get: () => Promise<Doc>, quality: number): Promise<string | null> {
+    const { f } = await make(await get(), true)[1]; if (!f || dead.aborted) return null; const s = await arrive(f, true); if (!s) return null; const pose = makeMotion(link.clip, () => {});
+    try {
+      await pose.freeze(null); await pose.take(s); pose.step(0); if (dead.aborted) return null; const other = new Scene(); other.add(s.root);
+      const all = bounds(s).box, tall = all.hi[1] - all.lo[1], wide = all.hi[0] - all.lo[0], at: V3 = [(all.lo[0] + all.hi[0]) / 2, (all.lo[1] + all.hi[1]) / 2, 0], far = Math.max(tall, wide) * 0.53 / Math.tan(15 * Math.PI / 180) - Math.min(0, all.lo[2]);
+      const c = print(SMALL, () => { const was = studio; studio = null; camera.aspect = 1; camera.fov = 30; camera.position.set(at[0], at[1], -far); camera.up.set(0, 1, 0); camera.lookAt(...at); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); try { paint(other); } finally { studio = was; } });
+      return await text(await save(c, "image/webp", quality));
+    } finally { pose.stop(); s.free(); tidy(); }
+  }
+
+  // ── lights of the studio ──
+  const aims: { sun: V3 | null; moon: V3 | null } = { sun: null, moon: null }; let stare: V3 | null = null;
+  const eye = (): V3 => { const p = camera.position, r = now?.root.position; return [p.x - (r?.x ?? 0), p.y - (r?.y ?? 3), p.z - (r?.z ?? 0)]; };
+
+  /** The box the picture's camera looks at: read off again only after the figure or its pose changed. */
+  let frameOf: { of: Shown; at: number; b: typeof EMPTY } | null = null;
+  const framed = () => { if (!now) return EMPTY; if (frameOf?.of !== now || frameOf.at !== motion.changes) frameOf = { of: now, at: motion.changes, b: bounds(now) }; return frameOf.b; };
+  const spot = new Vector3(), place = (v: V3): Place => { spot.set(...v).project(camera); return { x: (spot.x + 1) / 2 * w, y: (1 - spot.y) / 2 * h }; };
   function handles(id: number): Handles | null {
-    const r = rig(), hd = r?.FindFirstChildOfClass("Humanoid")?.FindFirstChildOfClass("HumanoidDescription");
-    if (!r || !hd) return null;
-    const it = new HumanoidDescriptionWrapper(hd).getAccessoryDescriptionWithId(BigInt(id))?.Prop("Instance") as Instance | undefined, handle = it?.FindFirstChild("Handle");
-    if (!handle?.className.includes("Part")) return null;
-    const cf = (handle.Prop("CFrame") as CFrame).clone(), size = handle.Prop("Size") as Vec, long = Math.max(1, (size.X + size.Y + size.Z) / 3);
-    cf.Orientation = [0, 0, 0];
-    for (const c of handle.GetChildren()) if (c.className === "Attachment") { const on = FindFirstMatchingAttachment(c.Prop("Name") as string, r); if (on) { cf.Orientation = new AttachmentWrapper(on).getWorldCFrame().Orientation; break; } }
-    const pos = new Vector3(), turn = new Quaternion(), s = new Vector3();
-    (cf.getTHREEMatrix() as unknown as Matrix4).decompose(pos, turn, s);
-    const at = (x: number, y: number, z: number) => toScreen(new Vector3(x, y, z).multiplyScalar(long).applyQuaternion(turn).add(pos));
-    // Roblox counts X and Z the other way round
-    return { origin: toScreen(pos), X: at(-1, 0, 0), Y: at(0, 1, 0), Z: at(0, 0, -1), long,
-      ring: (axis) => Array.from({ length: 33 }, (_, i) => { const a = i / 32 * Math.PI * 2, c = Math.cos(a), d = Math.sin(a); return axis === "X" ? at(0, d, c) : axis === "Y" ? at(c, 0, d) : at(c, d, 0); }) };
+    const g = now?.hangs.get(id), bone = g && now?.bones[g.bone]; if (!g || !bone) return null;
+    const m = bone.matrixWorld, c = g.at, mid = new Vector3(c[0], c[1], c[2]).applyMatrix4(m), long = g.long, axis = (k: number, way: number) => new Vector3(c[3 + k], c[6 + k], c[9 + k]).transformDirection(m).multiplyScalar(way);
+    const X = axis(0, -1), Y = axis(1, 1), Z = axis(2, -1), off = (a: Vector3, k: number, b?: Vector3, l = 0): V3 => { const v = mid.clone().addScaledVector(a, k * long); if (b) v.addScaledVector(b, l * long); return [v.x, v.y, v.z]; };
+    const round = { X: [Y, Z], Y: [Z, X], Z: [X, Y] } as const;
+    return { origin: place([mid.x, mid.y, mid.z]), X: place(off(X, 1)), Y: place(off(Y, 1)), Z: place(off(Z, 1)), long, ring: (a) => { const [p, q] = round[a]; return Array.from({ length: TURNS + 1 }, (_, i) => { const t = i % TURNS / TURNS * 2 * Math.PI; return place(off(p, Math.cos(t), q, Math.sin(t))); }); } };
   }
 
-  // ── screenshot studio ──
-  const light = (l: typeof scene.directionalLight, s: { color: string; power: number }) => { if (l) { l.color.set(s.color); l.intensity = s.power; } };
-  const DEFAULTS = { SUN: [-5, 15, -8] as V3, MOON: [5, -7, 5] as V3 };
-  const lightsBefore = { sun: scene.directionalLight ? { c: `#${scene.directionalLight.color.getHexString()}`, p: scene.directionalLight.intensity } : null, moon: scene.directionalLight2?.visible };
-  function setStudio(s: Studio | null): void {
-    if (!!s !== !!studio) glide();
-    studio = s;
-    const on = s ?? { sun: { color: lightsBefore.sun?.c ?? "#ffffff", power: lightsBefore.sun?.p ?? SUN }, moon: { color: "#ffffff", power: MOON }, ambient: true, shadow: true, clear: false, back: back() };
-    light(scene.directionalLight, on.sun); light(scene.directionalLight2, on.moon);
-    if (scene.directionalLight2) scene.directionalLight2.visible = s ? true : lightsBefore.moon ?? false;
-    if (scene.ambientLight) scene.ambientLight.visible = on.ambient;
-    if (scene.shadowPlane) scene.shadowPlane.visible = on.shadow;
-    if (outfit) outfit.backgroundRenderer.affectSceneLighting = o.effects && on.ambient;
-    RBXRenderer.setBackgroundTransparent(on.clear);
-    if (!on.clear) RBXRenderer.setBackgroundColor(on.back);
-    if (!s) { stare = null; scene.directionalLight?.position.set(...DEFAULTS.SUN); scene.directionalLight2?.position.set(...DEFAULTS.MOON); }
-    wake();
-  }
+  const size = new ResizeObserver(() => { w = Math.max(1, box.clientWidth); h = Math.max(1, box.clientHeight); fit(); }); size.observe(box);
+  dead.addEventListener("abort", () => { cancelAnimationFrame(frame); clearTimeout(nap); size.disconnect(); motion.stop(); now?.free(); store.stop(); floor.geometry.dispose(); shade.dispose(); sun.dispose(); gl.dispose(); gl.forceContextLoss(); gl.domElement.remove(); watchers.clear(); freeWatchers.clear(); for (const f of [...making.values()]) f(null); });
+  signal.addEventListener("abort", () => end.abort(signal.reason), { once: true });
+  for (const e of ["pointerdown", "pointermove", "wheel", "keydown", "focus"]) window.addEventListener(e, () => wake(), { signal: dead, passive: true });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) wake(); }, { signal: dead });
+  gl.domElement.addEventListener("dblclick", () => { if (posed || studio) return; motion.look(motion.looking ? null : eye); wake(); }, { signal: dead });
 
-  const drawn = new Map<string, Promise<string | null>>();
-  let queue: Promise<unknown> = Promise.resolve();
-  const small = async (m: OutfitModel, quality: number): Promise<string | null> => { const r = await generateOutfitThumbnail(auth, m.outfit, [150, 150], "webp", quality).catch(() => undefined); return typeof r === "string" && r.startsWith("data:image/") ? r : null; };
-  const track = () => animator()?.getCurrentAnimationTrack();
-
-  attend();
   const engine = {
-    show(d: Doc): void { doc = d; fresh = true; attend(); },
-    play(name: string): void { main = name; held = false; frozen = null; void outfit?.setMainAnimation(name); attend(); },
-    get playing() { return main; },
-    /** Animations this body really has. */
-    has: (name: string): boolean => !!outfit?.hasAnimationSetAnimation(name),
-    jump(): void { if (up >= 0 || pose || !root()) return; up = 0; push = JUMP; air = 0; wake(2000); },
-    recentre(): void { unlock(false); }, onFree(f: (on: boolean) => void): void { free.add(f); },
-    /** Called after each drawn frame, for things that sit on top of the figure. */
-    onFrame(f: () => void): () => void { frames.add(f); wake(); return () => { frames.delete(f); }; },
-    handles,
-    pose(p: Pose | null): void { if (!!p !== !!pose || p?.kind !== pose?.kind || p?.old !== pose?.old) glide();
-      const { camera, controls } = scene;
-      if (controls && p && !pose) before = camera.position.clone().sub(controls.target);
-      if (controls && !p && before) { // back to where the camera stood before the picture, not to a close-up without a head
-        controls.maxDistance = 25; camera.position.copy(controls.target).add(before); controls.update(); before = null;
-        if (change) change.to = RBXRenderer.getCameraCFrame();
-      }
-      pose = p; wake();
+    show(d: Doc) { void show(d); },
+    play(what: Play) { stood = false; motion.play(what); wake(); }, get playing(): Play { return motion.what; }, jump() { if (posed) return; motion.jump(); wake(); },
+    recentre: () => view.recentre(), onFree(f: (on: boolean) => void) { freeWatchers.add(f); }, onFrame(f: () => void) { watchers.add(f); return () => { watchers.delete(f); }; }, handles,
+    /** The figure stands as in Roblox's picture while the camera is there, unless the panel chose a movement. */
+    pose(p: Pose | null) {
+      const m = motion.what; if (p && !posed && !motion.held && m && "move" in m && m.move === "idle") { stood = true; motion.look(null); }
+      if (stood) { motion.play(p?.kind === "head" && p.old ? null : { move: "idle" }); if (p) void motion.freeze(null); else stood = false; } // Roblox's own headshot has the rest pose
+      posed = p; view.pose(p ? () => { const b = framed(); return poseShot(posed ?? p, b.box, b.head, b.mid, now?.figure.type === "R6"); } : null); wake();
     },
-    studio: setStudio,
-    stare(on: boolean): void { stare = on ? cameraAt() : null; wake(); },
-    aim(which: "sun" | "moon", here: boolean): void { const l = which === "sun" ? scene.directionalLight : scene.directionalLight2, p = here ? new Vector3(0, 0, 15).applyQuaternion(scene.camera.quaternion).toArray() : which === "sun" ? DEFAULTS.SUN : DEFAULTS.MOON; l?.position.set(...p); wake(); },
-    hold(on: boolean): void { held = on; if (!on) frozen = null; attend(); }, get held() { return held; },
-    /** 0 to 1 through the animation that plays. */
-    time: (): number => { const t = track(); return t?.length ? Math.min(1, t.timePosition / t.length) : 0; },
-    seek(v: number): void { const t = track(); if (t) t.setTime(Math.max(0, v * t.length - 0.001)); held = true; frozen = null; wake(); },
-    freeze(at: Moment): void { held = true; frozen = at; wake(); },
-    /** The moment of an emote its maker chose for pictures. */
-    async moment(id: number): Promise<Moment> {
-      const r = await API.Asset.GetRBX(`rbxassetid://${id}`), a = r instanceof Response ? undefined : r.generateTree().FindFirstChildOfClass("Animation"), num = (n: string) => { const v = a?.FindFirstChild(n)?.PropOrDefault("Value", 0); return typeof v === "number" ? v : undefined; };
-      const keyframe = num("ThumbnailKeyframe");
-      return keyframe !== undefined ? { keyframe } : { seconds: num("ThumbnailTime") ?? -1 };
+    studio(s: Studio | null) { if (!s) { aims.sun = aims.moon = null; if (stare) { stare = null; motion.look(null); } } studio = s; view.lens(s?.fov ?? null); wake(); },
+    stare(on: boolean) { stare = on ? eye() : null; const to = stare; motion.look(to ? () => to : null, Infinity); wake(); },
+    aim(which: "sun" | "moon", here: boolean) { const p = camera.position, t = view.shown.at, d = new Vector3(p.x - t[0], p.y - t[1], p.z - t[2]).normalize(); aims[which] = here ? [d.x, d.y, d.z] : null; wake(); },
+    hold(on: boolean) { motion.hold(on); wake(); }, get held() { return motion.held; }, time: () => motion.time, seek(v: number) { motion.seek(v); wake(); },
+    freeze(at: Moment | null) { stood = false; void motion.freeze(at); wake(); }, moment: (id: number) => motion.moment(id),
+    shot(px: number, type: "png" | "jpeg" | "webp"): Promise<Blob> {
+      const run = shooting.then(async () => save(print(px, () => { camera.aspect = 1; view.step(performance.now()); paint(); }), `image/${type}`, 0.95)).catch(() => { throw new Error(NO_PICTURE); });
+      shooting = run.catch(() => {}); return run;
     },
-    async shot(size: number, type: "png" | "jpeg" | "webp"): Promise<Blob> {
-      const n = o.effects ? size / 2 : size, ratio = RBXRenderer.renderer!.getPixelRatio();
-      stopped = true; cancelAnimationFrame(asked); asked = 0;
-      try {
-        RBXRenderer.renderer!.setPixelRatio(1); RBXRenderer.setRendererSize(n, n);
-        moveCamera(performance.now()); RBXRenderer.animateAll(false);
-        return await new Promise<Blob>((ok, no) => canvas().toBlob((b) => b ? ok(b) : no(new Error("The picture couldn't be made")), `image/${type}`, 0.95));
-      } finally { RBXRenderer.renderer!.setPixelRatio(ratio); fit(); stopped = false; wake(); }
-    },
-    /** A small picture of a look, one at a time. Items Roblox no longer serves are left out. Kept while the editor is open. */
+    /** One after the other, so ten saved avatars don't stop the page. */
     picture(key: string, get: () => Promise<Doc>, quality = 0.7): Promise<string | null> {
-      let p = drawn.get(key);
-      if (p) return p;
-      p = queue.then(async () => {
-        const d = await get(), m = toModel(d), first = await small(m, quality);
-        if (first) return first;
-        const rest = await served(d);
-        return rest ? small(toModel(rest.doc), quality) : null;
-      }).catch(() => null);
-      queue = p; drawn.set(key, p);
-      void p.then((v) => { if (!v) drawn.delete(key); });
-      return p;
+      const run = smalls.then(async () => { const have = kept.get(key); if (have) return have; if (dead.aborted) return null; const s = await small(get, quality); if (s) kept.set(key, s); return s; }).catch(() => null); smalls = run; return run;
     },
-    /** To and from the shape device avatars have been stored in since 0.6. */
-    pack(d: Doc, name: string, me: number): LocalJson { const m = toModel(d); m.outfit.name = name; m.outfit.creatorId = me; const l = new LocalOutfit(m.outfit); l.update(m); return JSON.parse(JSON.stringify(l.toJson())) as LocalJson; },
-    async unpack(j: LocalJson): Promise<Doc> { const m = await new LocalOutfit(new Outfit()).fromJson(structuredClone(j) as never).toOutfitModel(auth); return { look: toLook(m.outfit), bg: m.background ? toItem(m.background) : null }; },
-    options(next: Partial<Options>): void {
-      Object.assign(o, next);
-      if (next.muted !== undefined) mute(next.muted);
-      if (next.exact !== undefined) { FLAGS.RBF_PATCH_ENABLED = !next.exact; for (const r of scene.renderDescs.values()) { const m = (r as { meshDesc?: { layerDesc?: unknown } }).meshDesc; if (m && "layerDesc" in m) m.layerDesc = undefined; } if (doc) fresh = true; }
-      if (next.dark !== undefined && !studio) RBXRenderer.setBackgroundColor(new Color(back()));
-      wake();
-    },
-    stop(): void { stopped = true; cancelAnimationFrame(asked); outfit?.destroy(); holder.remove(); RBXRenderer.renderer?.dispose(); },
+    pack: (d: Doc, n: string, me: number): LocalJson => savedForm(d, n, me),
+    async unpack(j: LocalJson): Promise<Doc> { const { doc: d, gone } = await openSaved(j, askNames); if (gone.length) lost.set(d.look.assets, gone); return d; },
+    options(next: Partial<Options>) { const again = next.exact !== undefined && next.exact !== opts.exact; opts = { ...opts, ...next }; if (again && doc) void show(doc); wake(); }, stop() { end.abort(); },
   };
-  signal.addEventListener("abort", engine.stop, { once: true });
+  draw();
   return engine;
 }
 export type Engine = Awaited<ReturnType<typeof startEngine>>;

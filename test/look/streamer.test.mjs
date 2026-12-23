@@ -63,6 +63,8 @@ assert.match(css, /pointer-events:none!important/);
 assert.ok(!/:hover/.test(m.buildPartsCss(ids)), "no :hover rule may exist in the hiding CSS");
 assert.ok(!/visibility:visible|filter:none|display:block/.test(css), "nothing may un-hide");
 // Robux and personal text uses visibility (blur can leak digits); names use blur
+// breaks when the birthday lists are hidden only on the settings page: they can be read on stream wherever else Roblox shows them
+for (const id of ["MonthDropdown", "DayDropdown", "YearDropdown"]) assert.match(m.buildPartsCss(["personal"]), new RegExp(`^:is\\((?:#[\\w-]+,)*#${id},[^{]*\\{visibility:hidden`), id);
 assert.match(m.buildPartsCss(["robux"]), /^:is\([^)]*#navigation-robux-container[^{]*\)\{visibility:hidden/);
 assert.match(m.buildPartsCss(["friends"]), /^:is\([^{]*\)\{filter:blur/);
 // Every rule is wrapped in forgiving :is() and braces balance

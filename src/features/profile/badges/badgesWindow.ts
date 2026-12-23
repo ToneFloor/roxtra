@@ -1,88 +1,121 @@
-// CHANGES THE ACCOUNT, for good: removes several of your own badges. The list comes from Roblox, the question names each badge, one is sent at a time, Stop is
-// checked before each, and the first answer that does not come ends the run.
-// Adapted from RoValra (GPL-3.0) src/content/features/profile/badges/bulkRemover.js, https://github.com/NotValra/RoValra. Modified for Roxtra.
+// Remove several of your own badges in one go. There is no way back: only what the user picked, saw named in the question and said yes to is ever sent, each badge once.
 import { h, type Ctx } from "../../../core";
 import { bulk, type BulkResult } from "../../../core/bulk";
 import { thumb } from "../../../core/lookups";
-import { pages, write, type Life, type Outcome } from "../../../core/net";
+import { pages, write, type Life } from "../../../core/net";
 import { button, type Dialog } from "../../../ui";
 import { emptyState, failed, skeleton } from "../../../ui/flow.shared";
 import { checkbox, searchField } from "../../../ui/forms.shared";
-import { list } from "../../../ui/list.shared";
+import { list as rowsOf } from "../../../ui/list.shared";
 import { confirm, openDialog } from "../../../ui/window.shared";
 import { parseBadges, type Badge } from "../extraParse";
 import { picture } from "../row.shared";
 
-const API = "https://badges.roblox.com/v1", GAP = 600, many = (n: number) => `${n.toLocaleString("en-US")} badge${n === 1 ? "" : "s"}`;
-const CSS = `.b-top{position:sticky;top:-4px;z-index:1;display:grid;gap:8px;padding:4px 0 8px;background:var(--rx-surface-1)}.b-top>div{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--rx-text-muted)}.b-top p{margin:0;color:var(--rx-text-strong)}.b-top p:empty{display:none}
-.b-row{display:flex;align-items:center;gap:12px}.b-row>i{flex:none;width:40px;height:40px;border-radius:50%;background:var(--rx-surface-3);overflow:hidden}.b-row img{display:block;width:100%;height:100%}.b-row img:not([src]){display:none}
-.b-row>div{min-width:0}.b-row b,.b-row small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.b-row small{font-size:12px;line-height:16px;color:var(--rx-text-muted)}`;
+const API = "https://badges.roblox.com/v1";
+const GAP = 1000; // one a second: a person's pace, and Roblox refuses faster ones
+const MAX_PAGES = 30; // 3000 badges
+const many = (n: number): string => `${n.toLocaleString("en-US")} ${n === 1 ? "badge" : "badges"}`;
 
-/** Removes `chosen` one by one. Ends at Stop and at the first answer that did not come. null: another run is going. */
-export async function removeBadges(life: Life, me: number, chosen: readonly Badge[], onResult: (r: BulkResult<Badge>, done: number) => void, onWait?: (seconds: number) => void): Promise<BulkResult<Badge>[] | null> {
-  const lost = new AbortController();
-  return bulk({ signal: AbortSignal.any([life.signal, lost.signal]) }, chosen, (b): Promise<Outcome<unknown>> => write(life, `${API}/user/badges/${b.id}`, { as: me, method: "DELETE" }),
-    { as: me, gap: GAP, onResult(r, done) { if (r.outcome.state === "unknown") lost.abort(); onResult(r, done); }, ...onWait ? { onWait } : {} });
+export function removeBadges(life: Life, me: number, chosen: readonly Badge[], onResult: (r: BulkResult<Badge>, done: number) => void, onWait?: (seconds: number) => void): Promise<BulkResult<Badge>[] | null> {
+  // write() sends nothing once `life` has ended, and waits for the one that is on its way
+  const end = new AbortController(), until: Life = { signal: AbortSignal.any([life.signal, end.signal]) };
+  return bulk(until, chosen, (b) => write(life, `${API}/user/badges/${b.id}`, { as: me, method: "DELETE" }), {
+    as: me, gap: GAP, onWait,
+    onResult: (r, done) => { if (r.outcome.state === "unknown") end.abort(); onResult(r, done); },
+  });
 }
-/** What happened, in words. `total`: how many the user said yes to. */
+
 export function summary(all: readonly BulkResult<Badge>[], total: number): string {
-  const done = all.filter((r) => r.outcome.state === "done").length, no = all.filter((r) => r.outcome.state === "refused"), lost = all.find((r) => r.outcome.state === "unknown"), left = total - all.length;
-  const account = no.some((r) => r.outcome.state === "refused" && r.outcome.why === "account");
-  return [`Removed ${done} of ${total}.`, no.length > 0 && (account ? "Another account is logged in now." : `Roblox refused ${many(no.length)}.`), lost && `Roblox did not answer for “${lost.item.name}”, so it may be gone. The list below is read again.`, left > 0 && `${many(left)} not touched.`].filter(Boolean).join(" ");
+  const done = all.filter((r) => r.outcome.state === "done").length, other = all.some((r) => r.outcome.state === "refused" && r.outcome.why === "account");
+  const refused = all.filter((r) => r.outcome.state === "refused").length, lost = all.find((r) => r.outcome.state === "unknown"), left = total - all.length + (other ? 1 : 0); // refused before it was sent
+  return [
+    `Removed ${done.toLocaleString("en-US")} of ${total.toLocaleString("en-US")}.`,
+    other ? "Another account is logged in now." : refused && `Roblox refused ${many(refused)}.`,
+    lost && `Roblox did not answer for “${lost.item.name}”, so it may be gone. The list below is read again.`,
+    left && `${many(left)} not touched.`,
+  ].filter(Boolean).join(" ");
 }
+
+const CSS = `
+.b-top{position:sticky;top:-4px;z-index:1;display:grid;gap:8px;padding:4px 0 8px;background:var(--rx-surface-1)}
+.b-top>div{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--rx-text-muted)}
+.b-said{margin:0 0 8px;color:var(--rx-text-strong)}.b-said:empty{display:none}
+.b-row{display:flex;align-items:center;gap:12px;height:100%}
+.b-row>span{flex:none;width:40px;height:40px;border-radius:50%;overflow:hidden;background:var(--rx-surface-2)}.b-row img{width:100%;height:100%}.b-row img:not([src]){visibility:hidden}
+.b-row>div{min-width:0;color:var(--rx-text-muted)}.b-row :is(b,small){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.b-row b{color:var(--rx-text-strong)}.b-row small{font-size:12px}`;
 
 export function badgesWindow(ctx: Ctx, me: number): Dialog {
+  const view = new AbortController(), life: Life = { signal: AbortSignal.any([ctx.signal, view.signal]) };
   let all: Badge[] = [], shown: Badge[] = [], whole = true, words = "", running = false, halt = new AbortController();
-  const chosen = new Set<number>(), gone = new Set<number>();
-  const box = h("div", { style: { minHeight: "360px" } }), said = h("p", { role: "status" }), total = h("span");
+  const chosen = new Set<number>(), gone = new Set<number>(); // gone: Roblox's list can still hold a badge that was removed a moment ago
+
+  const said = h("p", { class: "b-said", role: "status" }), holder = h("div"), total = h("span");
   const go = button({ label: "Remove", kind: "danger", disabled: true, onPress: () => void remove() });
   const stop = button({ label: "Stop", onPress: () => { halt.abort(); stop.set({ label: "Stopping", disabled: true }); } });
-  const win = openDialog({ title: "Remove badges", closed: true, css: CSS, body: box, actions: [stop.el, go.el] }), life = { signal: AbortSignal.any([ctx.signal, win.root.signal]) };
-  ctx.undo(() => win.close());
-
-  const count = () => {
-    go.set({ label: chosen.size ? `Remove ${many(chosen.size)}` : "Remove", disabled: !chosen.size || running });
-    every.set({ checked: shown.length > 0 && shown.every((b) => chosen.has(b.id)), disabled: running || !shown.length });
-    go.el.hidden = running; stop.el.hidden = !running;
-  };
-  const table = list<Badge>({ label: "Your badges", items: [], key: (b) => String(b.id), rowHeight: 56, scroller: win.body, signal: life.signal, row: (b) => h("div", { class: "b-row", "data-id": b.id },
-    checkbox({ label: `Choose ${b.name}`, hideLabel: true, checked: chosen.has(b.id), disabled: running, onChange: (on) => { if (on) chosen.add(b.id); else chosen.delete(b.id); count(); } }).el,
-    h("i", null, picture(thumb(life, "badges/icons", b.id))), h("div", null, h("b", { title: b.name }, b.name), b.game && h("small", null, b.game))) });
-  const every = checkbox({ label: "Choose all shown", onChange: (on) => { for (const b of shown) if (on) chosen.add(b.id); else chosen.delete(b.id); table.refresh(); count(); } });
+  stop.el.hidden = true;
   const find = searchField({ label: "Search your badges", placeholder: "Search by badge or game", onSearch: (q) => { words = q.trim().toLowerCase(); draw(); } });
+  const every = checkbox({ label: "Choose all shown", onChange: (on) => { for (const b of shown) choose(b, on); draw(); table.refresh(); } });
+  const top = h("div", { class: "b-top", hidden: true }, find.el, h("div", null, every.el, total));
+  const win = openDialog({ title: "Remove badges", closed: true, css: CSS, body: [top, said, holder], actions: [stop.el, go.el], signal: ctx.signal, onClose: () => view.abort() });
+  const none = h("p", { hidden: true }, "No badge by that name.");
+  const table = rowsOf<Badge>({ label: "Your badges", items: [], key: (b) => String(b.id), rowHeight: 56, scroller: win.body, signal: view.signal, row: (b) => h("div", { class: "b-row", "data-id": b.id },
+    checkbox({ label: `Choose ${b.name}`, hideLabel: true, checked: chosen.has(b.id), disabled: running, onChange: (on) => { choose(b, on); count(); } }).el,
+    h("span", null, picture(thumb(life, "badges/icons", b.id))), h("div", null, h("b", null, b.name), h("small", null, b.game))) });
+
+  const choose = (b: Badge, on: boolean) => { if (on) chosen.add(b.id); else chosen.delete(b.id); };
+  const count = () => {
+    go.set({ label: chosen.size ? `Remove ${many(chosen.size)}` : "Remove", disabled: running || !chosen.size });
+    every.set({ checked: shown.length > 0 && shown.every((b) => chosen.has(b.id)), disabled: running || !shown.length });
+    total.textContent = `${many(all.length)}${whole ? "" : ", maybe more"}`;
+  };
   const draw = () => {
     shown = words ? all.filter((b) => `${b.name}\n${b.game}`.toLowerCase().includes(words)) : all;
-    total.textContent = `${many(all.length)}${whole ? "" : ", maybe more"}`;
-    table.items(shown); count();
+    table.items(shown); none.hidden = shown.length > 0; count();
   };
 
-  async function load(): Promise<void> {
-    box.replaceChildren(skeleton("text", { count: 8, height: 40 }));
-    const got = await pages(life, (cursor) => `${API}/users/${me}/badges?limit=100&sortOrder=Desc${cursor && `&cursor=${encodeURIComponent(cursor)}`}`, { max: 30, private: true, fresh: true, parse: parseBadges });
-    if (life.signal.aborted) return;
-    all = [...new Map(got.items.map((b) => [b.id, b])).values()].filter((b) => !gone.has(b.id)); whole = got.complete;
-    chosen.clear();
-    if (all.length) box.replaceChildren(h("div", { class: "b-top" }, find.el, h("div", null, every.el, total), said), table.el);
-    else box.replaceChildren(said, got.complete ? emptyState({ title: "You have no badges" }) : failed("Couldn't load your badges.", got.error, () => void load()));
-    draw(); table.refresh();
+  /** `keep`: what the last run said stays above the list. */
+  async function load(keep = ""): Promise<void> {
+    said.textContent = keep; top.hidden = true;
+    holder.replaceChildren(skeleton("text", { count: 8, height: 40 }));
+    const got = await pages(life, (cursor) => `${API}/users/${me}/badges?limit=100&sortOrder=Desc${cursor && `&cursor=${encodeURIComponent(cursor)}`}`, { max: MAX_PAGES, private: true, fresh: true, parse: parseBadges });
+    const now = [...new Map(got.items.map((b) => [b.id, b])).values()].filter((b) => !gone.has(b.id)), here = new Set(now.map((b) => b.id));
+    all = now; whole = got.complete;
+    for (const n of chosen) if (!here.has(n)) chosen.delete(n);
+    if (got.error && !got.items.length) { count(); holder.replaceChildren(failed("Couldn't load your badges.", got.error, () => start(keep))); return; }
+    if (got.error) said.textContent = [keep, "Roblox stopped answering, so this list is not complete."].filter(Boolean).join(" ");
+    if (!all.length && whole) { count(); holder.replaceChildren(emptyState({ title: "You have no badges" })); return; }
+    top.hidden = false; holder.replaceChildren(none, table.el); draw(); table.refresh();
   }
+  const start = (keep?: string) => void load(keep).catch(() => {}); // rejects only when the window is closed
+
   async function remove(): Promise<void> {
-    const list = all.filter((b) => chosen.has(b.id)); // fixed now: what the question names is what is sent
-    if (!list.length || running) return;
-    if (!await confirm({ title: `Remove ${many(list.length)} for good?`, danger: true, confirm: `Remove ${list.length}`, body: [h("p", null, "This can't be undone. You would have to earn them again, and some can't be earned any more."),
-      h("ul", { style: { maxHeight: "36vh", overflow: "auto", margin: "0", paddingInlineStart: "20px", overflowWrap: "anywhere" } }, list.map((b) => h("li", null, b.name, b.game && ` (${b.game})`)))] }) || life.signal.aborted) return;
-    running = true; halt = new AbortController(); stop.set({ label: "Stop", disabled: false });
-    said.textContent = `0 of ${list.length} done`; count(); table.refresh();
-    const end = await removeBadges({ signal: AbortSignal.any([life.signal, halt.signal]) }, me, list, (r, done) => {
-      if (r.outcome.state === "done") { gone.add(r.item.id); chosen.delete(r.item.id); all = all.filter((b) => b !== r.item); draw(); }
-      said.textContent = `${done} of ${list.length} done`;
-    }, (s) => { said.textContent = `Roblox asks to wait ${s} seconds`; });
+    const list = all.filter((b) => chosen.has(b.id)); // fixed here: what the question names is what is sent
+    if (running || !list.length) return;
+    const yes = await confirm({ title: `Remove ${many(list.length)} for good?`, danger: true, confirm: `Remove ${list.length.toLocaleString("en-US")}`, signal: view.signal, body: [
+      h("p", null, "This can't be undone. You would have to earn them again, and some can't be earned any more."),
+      h("ul", { style: { maxHeight: "30vh", overflow: "auto", overflowWrap: "anywhere" } }, list.map((b) => h("li", null, b.game ? `${b.name} (${b.game})` : b.name))),
+    ] });
+    if (!yes || running || life.signal.aborted) return;
+    running = true; halt = new AbortController();
+    find.input.disabled = true; stop.set({ label: "Stop", disabled: false }); stop.el.hidden = false; go.el.hidden = true; count(); table.refresh();
+    said.textContent = `0 of ${list.length} done`;
+    let end: BulkResult<Badge>[] | null = null, broke = "";
+    try {
+      end = await removeBadges({ signal: AbortSignal.any([life.signal, halt.signal]) }, me, list, (r, done) => {
+        said.textContent = `${done} of ${list.length} done`;
+        if (r.outcome.state === "unknown") chosen.delete(r.item.id); // sent again only when the user picks it again
+        if (r.outcome.state !== "done") return;
+        gone.add(r.item.id); chosen.delete(r.item.id); all = all.filter((b) => b.id !== r.item.id); draw();
+      }, (s) => { said.textContent = `Roblox asks to wait ${s} seconds`; });
+    } catch { broke = "Something went wrong. Your badges are read again."; }
     running = false;
     if (life.signal.aborted) return;
+    find.input.disabled = false; stop.el.hidden = true; go.el.hidden = false;
+    if (broke) return start(broke);
     said.textContent = end ? summary(end, list.length) : "Another list of changes is still running. Nothing was removed.";
-    if (end?.some((r) => r.outcome.state === "unknown")) await load(); else { count(); table.refresh(); }
+    if (end?.some((r) => r.outcome.state === "unknown")) start(said.textContent);
+    else if (!all.length && whole) { top.hidden = true; count(); holder.replaceChildren(emptyState({ title: "You have no badges" })); } else { draw(); table.refresh(); }
   }
-  void load().catch(() => {});
-  count();
+  start();
   return win;
 }

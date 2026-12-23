@@ -33,6 +33,9 @@ export const tradePage = (ctx: Life, list: TradeList, cursor = "", fresh = false
   read(ctx, `${TRADES}${list}?limit=25&sortOrder=Desc${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { parse: parseTradePage, maxAge: MINUTE, private: true, fresh });
 /** `fresh`: right before it is declined. */
 export const trade = (ctx: Life, tradeId: number, fresh = false): Promise<TradeDetail> => read(ctx, `${TRADES}${tradeId}`, { parse: parseTrade, maxAge: 5 * MINUTE, private: true, fresh });
+/** For somebody who waits with a finger on a button: asked without waiting out a limit, and given up after `ms`. null: no answer by then. */
+export const tradeSoon = (ctx: Life, tradeId: number, ms = 3000): Promise<TradeDetail | null> =>
+  read({ signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(ms)]) }, `${TRADES}${tradeId}`, { parse: parseTrade, maxAge: 5 * MINUTE, private: true, retry: false }).catch(() => null);
 /** 100 ids at most. */
 export const users = (ctx: Life, ids: readonly number[]): Promise<TradeUser[]> =>
   read(ctx, "https://users.roblox.com/v1/users", { body: { userIds: ids, excludeBannedUsers: false }, maxAge: 5 * MINUTE, parse: (r) => rows(obj(r).data).map(user).filter((u) => u.id && u.name) });

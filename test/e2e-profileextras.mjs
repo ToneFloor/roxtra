@@ -158,7 +158,7 @@ try {
   // 3. notes: add, persist, reload, other user untouched, clear
   await sw.evaluate(async () => { await chrome.storage.local.set({ "roxtra.profile.notes@77": { 42: "secret note by 77" } }); });
   await load(); await about(); await slot("note");
-  check("note shows the placeholder (account 77's note about the same user is not shown)", /Add a private note/.test(await rowText("note")) && !/secret note by 77/.test(await page.$eval("#rx-about", (e) => e.textContent)));
+  check("note shows the placeholder (account 77's note about the same user is not shown)", /Write something about this player/.test(await rowText("note")) && !/secret note by 77/.test(await page.$eval("#rx-about", (e) => e.textContent)));
   await editNote(); await page.fill("#rx-about textarea", "  met in Obby Fun  "); await page.keyboard.press("Control+Enter");
   await page.waitForFunction(() => /met in Obby Fun/.test(document.querySelector("#rx-about .rx-note")?.textContent ?? ""));
   await page.waitForTimeout(300);
@@ -173,7 +173,7 @@ try {
   await page.waitForFunction(() => /<img/.test(document.querySelector("#rx-about .rx-note")?.textContent ?? ""));
   check("note text is text, not HTML", !(await page.$("#rx-about [data-rx=note] img")));
   await editNote(); await page.fill("#rx-about textarea", "   "); await page.keyboard.press("Control+Enter");
-  await page.waitForFunction(() => /Add a private note/.test(document.querySelector("#rx-about .rx-note")?.textContent ?? "")); await page.waitForTimeout(300);
+  await page.waitForFunction(() => /Write something about this player/.test(document.querySelector("#rx-about .rx-note")?.textContent ?? "")); await page.waitForTimeout(300);
   notes = await getNotes();
   check("empty note deletes only this user's note", notes?.["42"] === undefined && notes?.["43"] === "other user", JSON.stringify(notes));
   check("account 77's notes are untouched and no unscoped key was written", (await getNotes(77))?.["42"] === "secret note by 77" && !(await sw.evaluate(async () => "roxtra.profile.notes" in (await chrome.storage.local.get(null)))));

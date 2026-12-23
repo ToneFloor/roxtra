@@ -15,7 +15,7 @@ export function rowMatches(r: FilterRow, f: FilterSpec): boolean {
 }
 
 export type SeenItem = { assetId: number; name: string; count: number; rap: number; lastAt: string };
-/** What I gave and got last, newest first, each item once. */
+/** What I gave and got last, newest first, each item once. Twelve a side: about six lines of tags in the narrow panel, so the trades stay in sight. */
 export function recentItems(trades: readonly { detail: TradeDetail; created: string }[], myId: number | null, cap = 12): { gave: SeenItem[]; got: SeenItem[] } {
   const gave = new Map<number, SeenItem>(), got = new Map<number, SeenItem>();
   const note = (into: Map<number, SeenItem>, items: readonly TradeAsset[], lastAt: string) => {

@@ -1,35 +1,51 @@
-// How many Robux I may still send. Roblox limits what leaves in 24 hours and in 30 days, both counted back from now. Pure.
-// Adapted from RoValra (GPL-3.0) src/content/core/utils/trackers/robuxTransfers.js @4c2206d, https://github.com/NotValra/RoValra. Modified for Roxtra.
+// The sums behind sending Robux: Roblox's limits, what I sent, what is left of it, and the typed amount. It stands behind a payment, so whatever it
+// can't read is an error. Never a 0, and never "no limit".
+
 export const DAY = 86_400_000, MONTH = 30 * DAY;
-export type Limits = { daily: number; monthly: number; /** null: Roblox gave none. */ once: number | null };
-export type Sent = { at: number; /** What came back is taken off: 0 when all of it did. */ amount: number; /** Roblox's id for the transfer. */ id: string | null };
+/** `once`: the most per transfer; null: Roblox gave none. */
+export type Limits = { daily: number; monthly: number; once: number | null };
+/** `amount`: what really left, 0 when all of it came back. `id`: Roblox's own, the only proof that an unclear transfer went through. */
+export type Sent = { at: number; amount: number; id: string | null };
 
-const obj = (v: unknown): Record<string, unknown> => (v !== null && typeof v === "object" ? v as Record<string, unknown> : {});
-const whole = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
+const whole = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
 export function parseLimits(raw: unknown): Limits {
-  const { dailyLimit, monthlyLimit, perTransferLimit } = obj(raw);
-  if (!whole(dailyLimit) || !whole(monthlyLimit)) throw new Error("Not the transfer limits");
-  return { daily: dailyLimit, monthly: monthlyLimit, once: whole(perTransferLimit) && perTransferLimit > 0 ? perTransferLimit : null };
+  const o = raw as Record<string, unknown> | null, daily = o?.["dailyLimit"], monthly = o?.["monthlyLimit"], once = o?.["perTransferLimit"];
+  if (!whole(daily) || !whole(monthly)) throw new Error("Not the transfer limits");
+  return { daily, monthly, once: whole(once) && once > 0 ? once : null };
 }
 
-/** My transfers, newest first, what came back taken off. Robux that left in a way we can't read is an error: a missing one would make the rest too high. */
+type Row = { created?: unknown; currency?: { amount?: unknown } | null; details?: { transferRole?: unknown; transferRequestId?: unknown } | null } | null;
+/** Newest first. One row nobody can read spoils the list: without it, more would seem to be left than Roblox allows. */
 export function parseSent(rows: readonly unknown[]): Sent[] {
-  const all = new Map<string, Sent>();
-  rows.forEach((row, i) => {
-    const r = obj(row), d = obj(r["details"]), amount = obj(r["currency"])["amount"], at = Date.parse(String(r["created"])), role = d["transferRole"];
-    if (typeof amount !== "number" || !Number.isFinite(amount) || Number.isNaN(at) || (amount < 0 && role !== "Sender")) throw new Error("A transfer that can't be read");
-    if (role !== "Sender" && role !== "SenderRefund") return; // somebody sent it to me
-    const id = d["transferRequestId"] == null ? null : String(d["transferRequestId"]), key = id ?? `row ${i}`, one = all.get(key) ?? { at, amount: 0 };
-    all.set(key, { id, at: Math.min(one.at, at), amount: one.amount - amount });
-  });
-  return [...all.values()].sort((a, b) => b.at - a.at);
+  const all: Sent[] = [], byId = new Map<string, Sent>();
+  for (const r of rows as readonly Row[]) {
+    const at = typeof r?.created === "string" ? Date.parse(r.created) : NaN, amount = r?.currency?.amount, role = r?.details?.transferRole, given = r?.details?.transferRequestId;
+    if (!Number.isFinite(at) || !Number.isSafeInteger(amount)) throw new Error("A transfer without a date or an amount");
+    const out = -(amount as number), mine = role === "Sender";
+    if (mine ? out < 0 : out > 0) throw new Error("Robux moved in a way we don't know");
+    if (!mine && role !== "SenderRefund") continue; // Robux I received
+    // a number too long to be exact would be another transfer's id
+    const id = typeof given === "string" && given ? given : Number.isSafeInteger(given) ? String(given) : null, same = id === null ? undefined : byId.get(id);
+    if (same) { same.amount += out; same.at = Math.min(same.at, at); continue; }
+    const s: Sent = { at, amount: out, id };
+    all.push(s);
+    if (id !== null) byId.set(id, s);
+  }
+  for (const s of all) s.amount = Math.max(0, s.amount) || 0; // a refund whose transfer is not in the list; and no -0
+  return all.sort((a, b) => b.at - a.at);
 }
 
-export type Room = { limit: number; used: number; left: number; /** When the oldest transfer stops counting, and what that gives back. */ next: Omit<Sent, "id"> | null };
+/** `next`: when the oldest counted transfer stops counting, and what that gives back. */
+export type Room = { limit: number; used: number; left: number; next: { at: number; amount: number } | null };
+/** What may still be sent, `span` ms back from `now`. */
 export function room(sent: readonly Sent[], limit: number, span: number, now: number): Room {
-  const mine = sent.filter((s) => s.amount > 0 && s.at > now - span), used = mine.reduce((n, s) => n + s.amount, 0), old = mine.reduce<Sent | null>((a, s) => (!a || s.at < a.at ? s : a), null);
-  return { limit, used, left: Math.max(0, limit - used), next: old && { at: old.at + span, amount: old.amount } };
+  const counted = sent.filter((s) => s.amount > 0 && s.at > now - span), used = counted.reduce((n, s) => n + s.amount, 0);
+  const oldest = counted.reduce<Sent | null>((a, s) => (a && a.at <= s.at ? a : s), null);
+  return { limit, used, left: Math.max(0, limit - used), next: oldest && { at: oldest.at + span, amount: oldest.amount } };
 }
 
-/** What was typed, as Robux to send: digits only, 1 or more. null: not an amount. */
-export const amountOf = (typed: string): number | null => (/^\d{1,9}$/.test(typed.trim()) && Number(typed) > 0 ? Number(typed) : null);
+/** Plain digits only, else null. Anything else is refused and not repaired: a wrong guess sends another amount than the user meant. */
+export function amountOf(typed: string): number | null {
+  const n = /^[0-9]{1,9}$/.test(typed.trim()) ? Number(typed.trim()) : 0;
+  return n > 0 ? n : null;
+}

@@ -14,3 +14,10 @@ test("private servers: one tab failed is said, both failed is an error, other pe
   const r = await myServers(life(), 1); assert.deepEqual([r.list.map((x) => x.id), r.complete], [[1], false]);
   fakeRoblox(() => ({ status: 500 })); await assert.rejects(myServers(life(), 2));
 });
+test("a trade's record right before the confirm: a rate limit or silence is given up on (breaks if the verdict waits it out)", async () => {
+  const { tradeSoon } = await load("features/trades-money/trades/api.ts"); const hold = setTimeout(() => {}, 5000);
+  fakeRoblox(() => new Promise(() => {})); assert.equal(await tradeSoon(life(), 6, 100), null);
+  let asked = 0; const from = Date.now();
+  fakeRoblox(() => { asked++; return { status: 429, headers: { "retry-after": "20" } }; }); assert.equal(await tradeSoon(life(), 5, 3000), null); assert.ok(asked === 1 && Date.now() - from < 2500, `${asked} times, ${Date.now() - from} ms`);
+  clearTimeout(hold);
+});

@@ -97,7 +97,7 @@ export default [
     keywords: "updated date sales sold count created time" },
   { id: "item.attributes", group: "Items", type: "toggle", default: true, page: "/catalog",
     label: "More item attributes",
-    desc: "Adds particles, scripts, sounds, lights, fire, smoke, sparkles, beams and trails, and \"Can't be sold in games\", to the facts on an item page. For accessories, gear and clothing this reads the item's file once when the page opens. Files Roblox does not share with you show nothing.",
+    desc: "Adds particles, scripts, sounds, lights, fire, smoke, sparkles, beams and trails, and \"Marketplace only\", to the facts on an item page. For accessories, gear and clothing this reads the item's file once when the page opens. Files Roblox does not share with you show nothing.",
     keywords: "attributes particles scripts sounds lights fire smoke trail beam" },
   { id: "item.assetTools", group: "Items", type: "toggle", default: true, page: "/catalog",
     label: "File row on item pages: Download, Content, Explorer",

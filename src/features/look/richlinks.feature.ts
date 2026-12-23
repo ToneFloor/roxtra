@@ -1,36 +1,46 @@
-// A pasted Roblox link in a description shows as the picture and name of what it leads to. The link itself stays Roblox's: same address,
-// same clicks, and the hover cards (peek.*) and the right-click menu work on it as on any other.
-// Derived from RoValra (GPL-3.0) @4c2206d, https://github.com/NotValra/RoValra: richRobloxLinks.js. Modified for ROXTRA.
+// A pasted Roblox link shows the picture and name of what it leads to. The link stays Roblox's: its own text stays inside, only not visible.
 import { h, type Feature, type Start } from "../../core";
 import { thumb } from "../../core/lookups";
 import { enter, mask, pageCss } from "../../ui";
 import { nameOf, pasted } from "./richlink";
 
-const LINK = 'a.text-link[href*="roblox.com/"]';
+const LINK = "a.text-link";
 export const feature: Feature = { on: "ui.richLinks", pages: ["profile", "communities", "game", "item", "bundle", "pass"], when: { near: LINK } };
 
-// As high as a line of text and on its baseline (the name's), so nothing around it moves up or down.
-// Roblox's own words stay in the link, at size 0 while our pill is there: when Roblox writes the link again, or this goes off, they show
-const CSS = `a.text-link:has(>.rx-rich){font-size:0!important;line-height:0;text-decoration:none!important}
-.rx-rich{display:inline-flex;align-items:center;gap:var(--rx-s1);max-width:100%;height:20px;padding:0 8px 0 2px;border-radius:var(--rx-pill);background:color-mix(in srgb,currentColor 14%,transparent);color:var(--rx-text-strong);font:600 14px/20px var(--rx-font);vertical-align:baseline}
-a:hover>.rx-rich{background:color-mix(in srgb,currentColor 22%,transparent)}.rx-rich img{width:16px;height:16px;border-radius:4px;flex:none}.rx-rich img.round{border-radius:50%}.rx-rich span{align-self:baseline;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}`;
+// At 14 px text: as high as its line of 20 px, a 16 px picture. The link itself has no height, or its empty line would push the text around it apart. The tint is the link's own colour, so it is right in both themes.
+// :has(), not a mark on the link: when Roblox writes its text anew, our label is gone and the text shows by itself.
+const CSS = `${LINK}:has(>.rx-rich){font-size:0!important;line-height:0!important;text-decoration:none!important}
+.rx-rich{display:inline-flex;align-items:baseline;gap:.3em;box-sizing:border-box;max-width:100%;padding:0 .4em 0 .25em;border-radius:.4em;background:color-mix(in srgb,currentColor 12%,transparent);line-height:1.42;vertical-align:baseline;text-decoration:none}
+${LINK}:is(:hover,:focus-visible)>.rx-rich{background:color-mix(in srgb,currentColor 22%,transparent)}
+.rx-rich>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rx-rich>img{flex:none;align-self:center;width:1.14em;height:1.14em;border-radius:.25em;object-fit:cover}.rx-rich>img.rx-round{border-radius:50%}`;
 
 export const start: Start = (ctx) => {
   pageCss(CSS);
-  ctx.each(LINK, (el) => {
-    const a = el as HTMLAnchorElement, target = pasted(a.textContent ?? "", a.href);
-    if (!target) return;
-    let pill: HTMLElement | null = null;
-    ctx.near(a, () => void (async () => {
-      const got = await nameOf(ctx, target);
-      if (!got) return;
-      const src = await thumb(ctx, got.picture, got.pictureId).catch(() => null);
-      if (ctx.signal.aborted || !a.isConnected || pasted(a.textContent ?? "", a.href)?.url !== target.url) return; // Roblox used the element for something else
-      pill = h("span", { class: "rx-rich", title: target.url }, src && h("img", { src, alt: "", class: target.kind === "user" && "round" }), h("span", null, got.name));
-      if (got.part) mask(pill, got.part);
-      a.append(pill);
-      void enter(pill, { from: "fade" });
-    })().catch(() => {})); // no name: the address stays
-    return () => pill?.remove();
-  });
+  ctx.each<HTMLAnchorElement>(LINK, (a) => {
+    let label: HTMLElement | null = null, seen: string | null = null, wait = () => {}, gone = false;
+    const words = () => [...a.childNodes].map((n) => (n === label ? "" : n.textContent)).join("");
+    const look = () => {
+      const now = words();
+      if (now === seen && (!label || label.parentNode === a)) return; // our own change
+      seen = now; wait(); label?.remove(); label = null;
+      const target = pasted(now, a.href);
+      if (target) wait = ctx.near(a, async () => {
+        const named = await nameOf(ctx, target).catch(() => null);
+        if (!named) return;
+        // the lookup took a moment: still this link, to the same place?
+        ctx.frame(() => getComputedStyle(a).fontSize, (size) => {
+          if (gone || label || !a.isConnected || words() !== now || seen !== now) return;
+          const el = label = h("span", { class: "rx-rich", title: a.href, style: { "font-size": size } }, h("span", null, named.name));
+          if (named.part) mask(el, named.part);
+          a.append(el);
+          void enter(el, { from: "fade" });
+          void thumb(ctx, named.picture, named.pictureId).then((src) => { if (src && el.isConnected) el.prepend(h("img", { src, alt: "", class: named.picture === "users/avatar-headshot" ? "rx-round" : null })); }, () => {});
+        });
+      });
+    };
+    const texts = new MutationObserver(look);
+    texts.observe(a, { childList: true, characterData: true, subtree: true });
+    look();
+    return () => { gone = true; texts.disconnect(); wait(); label?.remove(); };
+  }, { attrs: ["href"] });
 };

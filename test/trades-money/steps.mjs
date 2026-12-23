@@ -22,6 +22,13 @@ export async function choose(page, scope, label, option) {
   await press(it);
   await it.waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
 }
+/** Like choose, by place in the list (0: the first): for choices whose words may change. */
+export async function chooseNth(page, scope, label, n) {
+  await press(scope.getByRole("button", { name: label }).first());
+  const it = page.getByRole("option").nth(n), all = page.getByRole("listbox");
+  await press(it);
+  await all.first().waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+}
 /** The words of the tip on screen, or null. One that is fading out is `inert` and does not count. */
 export const tipText = async (page) => { const t = page.locator(".k-tip:not([inert])"); return await t.count() ? (await t.last().innerText()).trim() : null; };
 /** Point at `loc` and read its tip. null: none came. Moves away first, so an older tip is never read. */

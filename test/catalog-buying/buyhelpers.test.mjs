@@ -2,8 +2,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { load } from "../kit.mjs";
-const parts = await Promise.all(["buy/plus-line", "buy/words", "cards/prices", "missing/records"].map((f) => load(`features/catalog-buying/${f}.ts`)));
+const parts = await Promise.all(["buy/plus-line", "buy/words", "buy/texts", "cards/prices", "missing/records"].map((f) => load(`features/catalog-buying/${f}.ts`)));
 const m = Object.assign({}, ...parts, { R: parts[1].robux });
+
+test("an amount with a struck price or a second number inside, and the word Robux", () => { // breaks when 250 and 200 become a price of 250,200, or a friend's name hides a game's price
+  const t = (nodeValue) => ({ nodeType: 3, nodeValue }), el = (name, ...childNodes) => ({ nodeType: 1, name, childNodes }), amount = (...parts) => m.parseRobuxText(m.texts(el("span", ...parts), (e) => e.name === "s"));
+  assert.equal(amount(el("s", t("250")), t("200")), 200); assert.equal(amount(el("s", t("250")), t(" "), t("200")), 200); assert.equal(amount(t("R$ "), el("b", t("1,234"))), 1234);
+  assert.equal(amount(el("b", t("250")), el("b", t("200"))), null); for (const s of ["50\n100", "50\t100"]) assert.equal(m.parseRobuxText(s), null);
+  for (const s of ["25 Robux", "Robux", "R$ 25", m.texts(el("p", el("b", t("25 Robux")), el("b", t("Playing"))), () => false)]) assert.equal(m.saysRobux(s), true, s);
+  for (const s of ["RobuxKing99", "Robux99", "Robux_King", "robuxking99", "Free"]) assert.equal(m.saysRobux(s), false, s);
+});
 
 test("0.8.0's checks", () => {
   // ── parseRobuxText: exact amounts only ──
@@ -16,6 +24,8 @@ test("0.8.0's checks", () => {
   assert.equal(m.parseRobuxText("Free"), null);
   assert.equal(m.parseRobuxText("12,34"), null);         // malformed grouping
   assert.equal(m.parseRobuxText("1.5"), null);
+  for (const s of ["1 234", "1\u202f234", "1\u00a0234 Robux"]) assert.equal(m.parseRobuxText(s), 1234, s); // a space as thousands sign
+  for (const s of ["12 50", "1234 567", "250 90", "1 234,567", "1 2345"]) assert.equal(m.parseRobuxText(s), null, s); // two numbers side by side are not one
   assert.equal(m.parseRobuxText(""), null);
   assert.equal(m.parseRobuxText(null), null);
 

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { fakeChrome, fakePage, fakeRoblox, load } from "../kit.mjs";
 const F = "./features/trades-money/", life = () => ({ signal: new AbortController().signal });
 const { mergeRules, normalizeRules } = await load("features/trades-money/trades/rules.ts");
-const { assessTrade } = await load("features/trades-money/trades/risk.ts");
+const { assessTrade, RISK_LEVELS } = await load("features/trades-money/trades/risk.ts");
 const { wholeNumber } = await load("features/trades-money/trades/reading.ts");
 const P = await load("features/trades-money/transactions/parse.ts");
 const locks = () => { let line = Promise.resolve(); Object.defineProperty(globalThis, "navigator", { configurable: true, value: { locks: { request(_k, run) { const p = line.then(run); line = p.catch(() => {}); return p; } } } }); };
@@ -38,10 +38,10 @@ test("no rules until they are read, and none from a closed panel", async () => {
   area.get = get; const old = panel(), late = m.loadAutomation(old.view, 10, () => {}); old.a.abort(); await late;
   assert.equal(m.automation.now, null);
 });
-test("items without any price: a calm rest never makes the trade 'No Risk'", () => {
+test("items without any price: a calm rest never makes the trade the calmest level", () => {
   const a = (assetId, rap) => ({ id: assetId, assetId, name: `i${assetId}`, recentAveragePrice: rap }), side = (id, userAssets) => ({ user: { id, name: "u" }, robux: 0, userAssets });
-  const calm = { level: "No Risk", score: 0, reasons: [], insufficient: false, metrics: {} }, go = (...got) => assessTrade({ id: 1, offers: [side(10, [a(9, 100)]), side(20, got)] }, 10, new Map([[1, calm]])).level;
-  assert.equal(go(a(1, 100), a(2, null), a(3, null), a(4, null)), "Not enough sales data"); assert.equal(go(a(1, 100)), "No Risk");
+  const calm = { level: RISK_LEVELS[0], score: 0, reasons: [], insufficient: false, metrics: {} }, go = (...got) => assessTrade({ id: 1, offers: [side(10, [a(9, 100)]), side(20, got)] }, 10, new Map([[1, calm]])).level;
+  assert.equal(go(a(1, 100), a(2, null), a(3, null), a(4, null)), "Not enough sales data"); assert.equal(go(a(1, 100)), RISK_LEVELS[0]);
 });
 test("three sales with id 0 are three sales, each with its own key; the same id twice is one", () => {
   const r = (o) => ({ id: 0, transactionType: "Sale", created: "2026-12-01T00:00:00Z", currency: { amount: 7, type: "Robux" }, ...o }), all = P.normaliseAll([r(), r(), r()]);

@@ -1,4 +1,4 @@
-// Breaks if the game page and the member check stop agreeing on what "the same avatar" is.
+// Breaks if the game page and the member check stop agreeing on what "the same avatar" is, a verdict starts at another share or from fewer players, or a picture gets another code.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { load } from "../kit.mjs";
@@ -11,20 +11,30 @@ test("one limit for both users", () => {
   assert.deepEqual(m.similarClusters([{ id: 1, hash: base }, { id: 2, hash: flip(m.BOT_SIMILARITY + 1) }]), [], "one bit over: different");
 });
 test("scoring", () => {
-  // 60 headshots, all far apart inside every window of 10
-  const spread = Array.from({ length: 60 }, (_, i) => flip(7 * (i % 8)).slice(0, 56) + (i % 2 ? "01010101" : "10101010"));
-  const withTwin = [...spread]; withTwin[1] = withTwin[0];
-  assert.ok(m.scoreBots(withTwin).bots >= 2, "two identical headshots in one window are both counted");
-  assert.equal(m.scoreBots(spread.slice(0, 10)).level, "unknown", "too few headshots: no verdict");
-});
-test("the same answers as 0.8.0 on random input", async () => {
-  const old = await import("../fixtures/old-0.8.0.mjs");
+  // random codes: about half of the places differ between any two
   let s = 7; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647;
-  for (let n = 0; n < 40; n++) {
-    const hashes = Array.from({ length: 90 }, () => rnd() < 0.1 ? null : flip(Math.floor(rnd() * 64)));
-    const rows = hashes.map((hash, id) => ({ id, hash })), grid = Array.from({ length: 72 }, () => Math.floor(rnd() * 255));
-    assert.deepEqual(m.scoreBots(hashes), old.scoreBots(hashes));
-    assert.deepEqual(m.similarClusters(rows), old.similarClusters(rows));
-    assert.equal(m.dHash(grid), old.dHash(grid)); assert.equal(m.aHash(grid.slice(0, 64)), old.aHash(grid.slice(0, 64)));
-  }
+  const n = 300, spread = Array.from({ length: n }, () => Array.from({ length: 64 }, () => rnd() < 0.5 ? "1" : "0").join(""));
+  assert.equal(m.scoreBots(spread).bots, 0);
+  const withTwin = [...spread]; withTwin[1] = withTwin[0];
+  assert.equal(m.scoreBots(withTwin).bots, 2, "two identical headshots beside each other are both counted");
+  assert.notEqual(m.scoreBots(Array(n).fill(base)).level, m.scoreBots(spread).level, "all alike is another verdict than all different");
+  assert.equal(m.scoreBots(spread.slice(0, 3)).level, "unknown", "too few headshots: no verdict");
+});
+let seed = 7;
+const code = () => Array.from({ length: 64 }, () => (seed = seed * 16807 % 2147483647) < 1073741823 ? "1" : "0").join("");
+/** `n` players of whom the first `k` look like the others in their group of 20. */
+const crowd = (n, k) => { const twin = Array.from({ length: Math.ceil(n / 20) }, code); return Array.from({ length: n }, (_, i) => i < k ? twin[Math.floor(i / 20)] : code()); };
+test("the borders of the verdict, and the fewest players for one", () => {
+  for (const [bots, level] of [[12, "none"], [13, "some"], [35, "some"], [36, "lots"]]) assert.deepEqual(m.scoreBots(crowd(100, bots)), { sampled: 100, bots, pct: bots, level });
+  assert.deepEqual(m.scoreBots(crowd(39, 39)), { sampled: 39, bots: 0, pct: 0, level: "unknown" });
+  assert.equal(m.scoreBots([...crowd(40, 40), null]).level, "lots"); assert.equal(m.scoreBots([...crowd(39, 39), null]).level, "unknown", "a missing picture is no player");
+});
+test("twins count beside each other in the list, not across two groups", () => {
+  const list = crowd(60, 0);
+  assert.equal(m.scoreBots(list.with(19, list[0])).bots, 2); assert.equal(m.scoreBots(list.with(20, list[0])).bots, 0);
+});
+test("the codes of a small known picture", () => {
+  assert.equal(m.aHash(Array.from({ length: 64 }, (_, i) => i < 16 ? 200 : 10)), "1".repeat(16) + "0".repeat(48)); assert.equal(m.aHash(Array(64).fill(90)), "0".repeat(64), "as bright as the average is not brighter");
+  const row = [1, 2, 3, 3, 2, 1, 5, 5, 9]; // to the right: up, up, same, down, down, up, same, up
+  assert.equal(m.dHash(Array.from({ length: 72 }, (_, i) => row[i % 9])), "11000101".repeat(8));
 });

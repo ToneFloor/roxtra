@@ -9,16 +9,18 @@ import { sheet } from "./sheet";
 export const feature: Feature = { on: "always", pages: "*", when: "now" };
 
 const CSS = {
-  // Guess: the notification, phone and app-banner names come from other extensions' lists, not from a live page. A wrong one hides nothing.
-  "ui.hideAds": ".ads-container,.abp,.abp-container,.ad-slot,[id^=Skyscraper-Abp],[id^=Leaderboard-Abp],[id^=Footer-Abp],.game-ads-container,.profile-ads-container,.sdk-ad,.rbx-ad,.ad-container," +
+  // Guesses, never seen on a live page: the ad boxes' names and the two words in the bell's list. A wrong one hides nothing.
+  "ui.hideAds": ".ads-container,.abp,.abp-container,.ad-slot,[id*=-Abp],[class*=-ads-container],.sdk-ad,.rbx-ad,.ad-container," +
     "#notification-stream-popover :is([class*=advertis i],[class*=sponsor i]){display:none!important}",
   // Never the plain `.section`: it wraps whole pages, and this makes it the frame of everything fixed inside it
-  "perf.skipOffscreen": "body.rbx-body :is(.container-list,.game-home-page-container>div,[data-testid=home-page-game-grid]){content-visibility:auto;contain-intrinsic-size:auto 320px}",
-  "ui.siteFixes": "#navbar-stream.notification-margins{margin-inline:0!important}", // the bell; the rest is in fixes.feature.ts
+  "perf.skipOffscreen": ".container-list,.game-home-page-container>div,[data-testid=home-page-game-grid]{content-visibility:auto;contain-intrinsic-size:auto 320px}",
+  // the bell sits closer to its neighbours. The other three fixes: fixes.feature.ts
+  "ui.siteFixes": "#navbar-stream.notification-margins{margin-inline:0!important}",
 };
 const IDS = Object.keys(CSS) as (keyof typeof CSS)[];
 
 const LAYOUT = "roxtra.layout";
+type Layout = Record<string, Record<string, unknown[]> | undefined> | undefined;
 
 export const start: Start = async (ctx) => {
   const own = sheet(ctx, "roxtra-page");
@@ -36,20 +38,18 @@ export const start: Start = async (ctx) => {
   let nav: Promise<void> | null = null;
   door.nav = () => nav ??= import("./nav/nav").then((m) => m.start(ctx));
   ctx.undo(() => { door.nav = door.wear = null; });
-  const arrange = (raw: unknown) => {
-    const l = raw as Record<string, Record<string, unknown[]> | undefined> | undefined;
-    if (["sidebar", "topbar"].some((r) => ["order", "hidden", "links"].some((k) => l?.[r]?.[k]?.length))) door.nav?.().catch((e) => { nav = null; report("layout", e); });
+  const arrange = (l: Layout) => {
+    if ([l?.["sidebar"], l?.["topbar"]].some((r) => Object.values(r ?? {}).flat().length)) door.nav?.().catch((e) => { nav = null; report("layout", e); });
   };
   let newer = false;
-  ctx.undo(watchKeys([PACK], (c) => { newer = true; wear(c[PACK] as Pack); }));
-  ctx.undo(watchKeys([LAYOUT], (c) => arrange(c[LAYOUT])));
+  ctx.undo(watchKeys([PACK, LAYOUT], (c) => { if (PACK in c) { newer = true; wear(c[PACK] as Pack); } arrange(c[LAYOUT] as Layout); })); // only what changed is in it
   const got = await readKeys([PACK, LAYOUT]);
   if (ctx.signal.aborted) return;
   if (!newer) worn = got[PACK] as Pack;
   (door.wear = () => wear(worn))();
-  arrange(got[LAYOUT]);
+  arrange(got[LAYOUT] as Layout);
   ctx.each("body", (el) => {
-    const to = now().mode, from = to === "dark" ? "light" : "dark";
-    if (!live && (to === "dark" || to === "light") && el.classList.replace(`${from}-theme`, `${to}-theme`)) was = from;
+    const to = now().mode, from = ({ dark: "light", light: "dark" } as Record<string, string>)[to as string];
+    if (!live && from && el.classList.replace(`${from}-theme`, `${to}-theme`)) was = from;
   });
 };

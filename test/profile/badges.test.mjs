@@ -2,7 +2,7 @@
 // Breaks if: a badge nobody chose is sent, the run goes on after an answer that never came or after Stop, or an unclear one is counted as removed.
 import assert from "node:assert/strict";
 import { beforeEach, mock, test } from "node:test";
-import { fakeChrome, fakePage, fakeRoblox, load } from "../kit.mjs";
+import { fakeChrome, fakePage, fakeRoblox, later, load } from "../kit.mjs";
 
 const { removeBadges, summary } = await load("features/profile/badges/badgesWindow.ts");
 const badge = (id) => ({ id, name: `Badge ${id}`, game: "" }), LIST = [1, 2, 3, 4].map(badge);
@@ -42,4 +42,16 @@ test("Stop: nothing more is sent", async () => {
   const life = new AbortController(); life.stopAt = 1;
   const all = await go(life);
   assert.equal(sent().length, 1); assert.equal(summary(all, 4), "Removed 1 of 4. 3 badges not touched.");
+});
+test("Stop while Roblox is asked who is signed in: that badge is not sent either", async () => {
+  const life = new AbortController(), asked = Promise.withResolvers(), held = Promise.withResolvers();
+  R = fakeRoblox(async (q) => { if (q.url.endsWith("/users/authenticated")) { asked.resolve(); await held.promise; return { json: { id: 10 } }; } return { json: {} }; });
+  const run = go(life); await asked.promise;
+  life.abort(); held.resolve();
+  assert.equal(summary(await run, 4), "Removed 0 of 4. 4 badges not touched."); await later(20); assert.equal(sent().length, 0);
+});
+test("Stop while a removal is on its way: it still counts", async () => {
+  const life = new AbortController();
+  R = fakeRoblox(async (q) => { if (q.method === "DELETE") { life.abort(); await later(20); } return { json: q.url.endsWith("/users/authenticated") ? { id: 10 } : {} }; });
+  assert.equal(summary(await go(life), 4), "Removed 1 of 4. 3 badges not touched."); assert.equal(sent().length, 1);
 });

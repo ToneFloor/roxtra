@@ -1,49 +1,60 @@
-// "Restart servers for updates" and "Shut down all servers" in the game's "..." menu, for people who manage it. Every rule about what may be
-// sent is in logic/manage.ts, with its tests.
-// Adapted from RoValra (GPL-3.0) src/content/features/games/serverControls.js @4c2206d, https://github.com/NotValra/RoValra. Modified for Roxtra.
-import { h, type Ctx, type Feature, type Start } from "../../core";
+// "Restart old servers" and "Shut down all servers" in the "..." menu, for people who can manage the game. Every check is in logic/manage.ts; this connects it to the page.
+import { h, type Feature, type Start } from "../../core";
 import { read, viewer, write } from "../../core/net";
 import { real } from "../../ui";
 import { toast } from "../../ui/toast.shared";
 import { confirm } from "../../ui/window.shared";
-import { managed } from "./game.shared";
+import { gameOf, managed } from "./game.shared";
 import { canManage, parseUniverse, runServerAction, SERVER_ACTIONS, type ServerAction, type ServerDeps } from "./logic/manage";
 import { placeIdFromPath } from "./logic/places";
 import { parseGameName } from "./logic/stats";
 
-const MENU = "#game-context-menu ul.dropdown-menu";
+const MENU = "#game-context-menu ul.dropdown-menu", THEIRS = "#rbx-configure-game";
 export const feature: Feature = { on: "games.serverControls", pages: ["game"], when: { appears: MENU } };
 
-const placeId = () => placeIdFromPath(location.pathname);
-const universeOf = (ctx: Ctx, place: number, fresh: boolean) => read(ctx, `https://apis.roblox.com/universes/v1/places/${place}/universe`, { fresh, retry: false, parse: parseUniverse });
+/** Games whose last action got no clear answer. Kept while the page lives, until one is confirmed done. */
+const unsure = new Set<number>();
 
 export const start: Start = async (ctx) => {
-  const place = placeId();
-  if (place === null || viewer() === null || !await managed(ctx, await universeOf(ctx, place, false))) return;
-  ctx.style("li.rx-srvctl>button{display:block;width:100%;text-align:start;border:0;background:none;color:inherit;font:inherit;cursor:pointer}");
-  let unsure = false; // the last one may have happened: the next dialog says so
+  const game = await gameOf(ctx);
+  if (!game || !(await managed(ctx, game.universeId)) || ctx.signal.aborted) return;
+  ctx.style(".rx-srvctl>button{display:block;width:100%;padding:10px 12px;border:0;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}.rx-srvctl>button:is(:hover,:focus-visible){background:rgb(128 128 128/.16)}.rx-srvctl>button:focus-visible{outline:2px solid currentColor;outline-offset:-2px}");
+
+  let asked: number | null = null;
+  // what decides over live servers is read past every cache, and a busy Roblox is told at once: a question long after the press would surprise
+  const fresh = { fresh: true, private: true, retry: false } as const;
   const deps: ServerDeps = {
-    placeId, viewer, universeOf: (p) => universeOf(ctx, p, true),
-    mayManage: (u) => read(ctx, `https://develop.roblox.com/v1/universes/multiget/permissions?ids=${u}`, { private: true, fresh: true, retry: false, parse: (r) => canManage(r, u) }),
-    nameOf: (u) => read(ctx, `https://games.roblox.com/v1/games?universeIds=${u}`, { fresh: true, retry: false, parse: (r) => parseGameName(r, u) }),
-    ask: (action, name) => { const a = SERVER_ACTIONS[action]; return confirm({ title: a.title, body: h("div", null, h("p", null, h("b", null, name)), h("p", null, a.body), unsure ? h("p", null, h("b", null, "Roblox didn't answer last time, so that may have worked already. Check your servers first.")) : null), confirm: a.go, danger: a.danger }); },
+    placeId: () => placeIdFromPath(location.pathname), viewer,
+    universeOf: (place) => read(ctx, `https://apis.roblox.com/universes/v1/places/${place}/universe`, { ...fresh, parse: parseUniverse }),
+    mayManage: (id) => read(ctx, `https://develop.roblox.com/v1/universes/multiget/permissions?ids=${id}`, { ...fresh, parse: (r) => canManage(r, id) }),
+    nameOf: (id) => read(ctx, `https://games.roblox.com/v1/games?universeIds=${id}`, { ...fresh, parse: (r) => parseGameName(r, id) }),
+    ask: (action, name, id) => {
+      const a = SERVER_ACTIONS[action];
+      asked = id;
+      return confirm({ title: a.title, confirm: a.go, danger: a.danger, signal: ctx.signal, body: [h("p", null, h("b", null, name)), h("p", null, a.body),
+        unsure.has(id) ? h("p", null, h("b", null, "Roblox didn't answer last time, so that may have worked already. Check your servers first.")) : null] });
+    },
     send: (url, body, as) => write(ctx, url, { as, body }),
   };
   let busy = false;
-  const run = async (action: ServerAction) => {
+  async function run(action: ServerAction): Promise<void> {
     if (busy) return;
     busy = true;
     try {
-      const r = await runServerAction(action, deps);
-      if (r.kind === "unknown") unsure = true; else if (r.kind === "done") unsure = false;
-      if (r.kind !== "cancelled") toast({ text: r.text, kind: r.kind === "done" ? "good" : r.kind === "unknown" ? "info" : "bad", ms: r.kind === "done" ? 5000 : 0 });
-    } finally { busy = false; }
+      const end = await runServerAction(action, deps);
+      if (asked !== null && end.kind === "unknown") unsure.add(asked);
+      if (asked !== null && end.kind === "done") unsure.delete(asked);
+      if (end.kind !== "cancelled") toast({ text: end.text, kind: end.kind === "done" ? "good" : end.kind === "refused" ? "bad" : "info", ms: end.kind === "done" ? 6000 : 0 }); // long enough to read one sentence twice
+    } finally { busy = false; asked = null; }
+  }
+
+  const entry = (action: ServerAction): HTMLElement => {
+    const b = h("button", { type: "button", role: "menuitem" }, SERVER_ACTIONS[action].label);
+    ctx.on(b, "click", (e) => { if (real(e)) void run(action); });
+    return h("li", { class: "rx-srvctl", role: "none", "data-rx": action }, b);
   };
-  ctx.each<HTMLElement>(MENU, (menu) => {
-    const items = (["restart", "shutdown"] as const).map((k) => h("li", { class: "rx-srvctl", "data-rx": k }, h("button", { type: "button", role: "menuitem", onclick: (e: Event) => { e.preventDefault(); if (real(e)) void run(k); } }, SERVER_ACTIONS[k].label)));
-    const after = menu.querySelector("#rbx-configure-game")?.closest("li");
-    if (after) after.after(...items); else menu.append(...items);
-    return () => { for (const el of items) el.remove(); };
-  });
-  ctx.undo(() => { for (const el of document.querySelectorAll("li.rx-srvctl")) el.remove(); });
+  const first = entry("restart"), second = entry("shutdown");
+  ctx.place(first, { at: () => document.querySelector(`${MENU} ${THEIRS}`)?.closest("li") ?? [...document.querySelectorAll(`${MENU}>li:not(.rx-srvctl)`)].at(-1) ?? null, where: "after" });
+  ctx.place(second, { at: first, where: "after" });
+  ctx.each(`${MENU} ${THEIRS}`, (el) => { const li = el.closest("li"); if (li && li.nextElementSibling !== first) li.after(first, second); }); // Roblox drew its entry after ours
 };

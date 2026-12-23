@@ -63,6 +63,20 @@ const placed = g.placeLayer(lay, [1, 2], 2, 0);
 assert.ok(placed.find((a) => a.id === 2).meta.order < placed.find((a) => a.id === 1).meta.order, "drag jacket to the inside");
 assert.equal(g.placeLayer(lay, [1, 2], 2, 1), null);
 
+// breaks when pulling equal layers apart takes the order of the hair or the makeup: that list is saved to the account
+const tied = [A(1, 68, "Sweater", { meta: { order: 12 } }), A(2, 67, "Jacket", { meta: { order: 12 } }), A(3, 41, "Hair", { meta: { order: 13 } }), A(4, 88, "Blush", { meta: { order: 11 } })];
+const free = g.moveLayer(tied, 1, "out"), at = (id) => free.find((a) => a.id === id).meta.order;
+assert.deepEqual([at(2), at(1), at(3), at(4)], [10, 12, 13, 11], "the two layers part, under the hair, beside the makeup"); assert.equal(tied[0].meta.order, 12, "the list that came in is not changed");
+
+// breaks when putting on a layer moves one that did not have to, or lies anywhere but inside those with its number: that list is saved to the account
+const on = g.toggleItem([A(1, 65, "Shirt", { meta: { order: 10 } }), A(2, 67, "Jacket", { meta: { order: 12 } }), A(3, 41, "Hair", { meta: { order: 13 } }), A(5, 8, "Cap")], A(4, 65, "New"), { wearableAssetTypes: W.map(([id, name]) => ({ id, name, maxNumber: 4 })) });
+assert.deepEqual(on.assets.map((a) => [a.id, a.meta?.order]), [[4, 10], [1, 11], [2, 12], [3, 13], [5, undefined]]);
+
+// breaks when a list goes out with hair or a layer without an order: Roblox refuses the whole list, so nothing could be taken off
+const bare = [A(1, 8, "Cap"), A(2, 41, "Hair"), A(3, 67, "Jacket")], orders = (l) => l.map((a) => a.meta?.order), look = { type: "R15", assets: bare, colors: null, scales: null };
+assert.deepEqual(orders(g.toggleItem(bare, bare[0], RULES).assets), [13, 12], "one press"); assert.deepEqual(orders(g.planWear(look, { id: 1, name: "Cap", assetTypeId: 8 }, false, RULES).assets), [13, 12], "item page");
+assert.deepEqual(orders(g.buildPlan(bare, [A(9, 61)], new Set([1]), RULES).assets), [13, 12], "every addition refused"); assert.deepEqual(orders(g.moveLayer([...bare, A(4, 68, "Sweater")], 3, "in")), [undefined, 13, 11, 12], "a layer moved");
+
 // ── accessory adjust (position / rotation / scale) ──
 assert.equal(g.canRefine(RULES, 8), true); assert.equal(g.canRefine(RULES, 41), false, "hair is not in accessoryRefinementTypes");
 const b = g.refineBounds(RULES, "Back Accessory");

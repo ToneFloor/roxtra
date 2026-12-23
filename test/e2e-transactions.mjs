@@ -139,7 +139,7 @@ try {
   check("type switch refetches", /transactionType=Sale/.test(reqs[reqs.length - 1]), reqs[reqs.length - 1]);
   });
   await step("revenue analytics", async () => {
-  // ── Revenue analytics: a section under Roblox's Summary table (selector from RoValra), nothing loads before Show ──
+  // ── Revenue analytics: a section under Roblox's Summary table, nothing loads before Show ──
   const pa = await ctx.newPage(); const aReqs = [];
   pa.on("pageerror", e => errs.push(e.message));
   pa.on("request", r => { if (/roblox\.com/.test(r.url()) && !/www\.roblox\.com\/transactions/.test(r.url())) aReqs.push(r.method() + " " + r.url()); if (/roblox\.com/.test(r.url()) && r.method() !== "GET") nonGet.push(r.method() + " " + r.url()); });

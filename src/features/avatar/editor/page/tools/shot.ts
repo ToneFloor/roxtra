@@ -1,58 +1,97 @@
-// Adapted from RoAvatar (GPL-3.0) src/react/gpose.tsx@18a7c4fd2a3d488bf4a74b5d459524be23a7d416, https://github.com/steinann/RoAvatar. Modified for Roxtra.
-// Screenshot studio: pose, camera, light, background, and a file up to 4096 pixels. Everything goes back when you leave.
+// A screenshot studio: pose, camera, light and background, then a square picture as a file. Nothing of it touches the avatar or Roblox.
 import { h } from "../../../../../core";
-import { button, iconButton } from "../../../../../ui";
+import { button } from "../../../../../ui";
 import { disclosure, emptyState, segments, skeleton } from "../../../../../ui/flow.shared";
 import { select } from "../../../../../ui/float.shared";
 import { colorField, slider, textField, toggle } from "../../../../../ui/forms.shared";
 import { iPlay } from "../../../../../ui/icons";
 import { parseRefs } from "../../../look/refs";
-import type { Screen } from "../app";
-import { BACK, MOON, SUN, type Engine, type Studio } from "../engine";
+import type { Editor, Screen } from "../app";
+import type { Engine, Play, Studio } from "../engine";
 import { saveFile, shotName } from "../file";
 import { label, R15, R6 } from "./play";
 
-type From = "avatar" | "emote" | "id";
-const HELLO = 3576686446, ANIMATION = 17684049321;
-const PAUSE = "M8 5v14M16 5v14";
+type Source = "avatar" | "emote" | "file";
+type FileType = "png" | "jpeg" | "webp";
+type Values = Pick<typeof import("../engine"), "SUN" | "MOON" | "BACK">;
+/** Both made by Roblox and free, so they play for everyone: the emote Shrug, and the cheer every R15 body has. */
+const EXAMPLE = { emote: 3576968026, file: 507770677 } as const;
+/** The editor's own lens: opening the studio changes nothing in the view. */
+const FOV = 70;
+
 export const screen: Screen = (e, ctx) => {
-  const el = h("div", { class: "form" }, skeleton("box", { height: 240 }));
-  void e.stage.started.then((g) => { if (!ctx.signal.aborted) el.replaceChildren(...build(g)); }, () => { if (!ctx.signal.aborted) el.replaceChildren(emptyState({ title: "Screenshots need the 3D view", text: "3D couldn't start in this browser." })); });
-  function build(g: Engine): HTMLElement[] {
-    const s: Studio = { fov: 70, sun: { color: "#ffffff", power: SUN }, moon: { color: "#ffffff", power: MOON }, ambient: true, shadow: true, clear: false, back: e.hello.theme === "light" ? BACK.light : BACK.dark }, put = () => g.studio({ ...s, sun: { ...s.sun }, moon: { ...s.moon } });
-    put();
-    ctx.undo(() => { g.studio(null); g.play("idle"); });
-    // pose
-    const run = iconButton({ icon: PAUSE, label: "Pause", kind: "normal", onPress: () => { g.hold(!g.held); sync(); } }), sync = () => run.set({ icon: g.held ? iPlay : PAUSE, label: g.held ? "Play" : "Pause" });
-    const time = slider({ label: "Moment", min: 0, max: 1, step: 0.001, value: 0, format: (v) => `${Math.round(v * 100)}%`, onInput: (v) => { g.seek(v); sync(); }, onChange: (v) => { g.seek(v); sync(); } });
-    let shown = -1;
-    ctx.undo(g.onFrame(() => { const t = g.held ? shown : g.time(); if (Math.abs(t - shown) > 0.004) { shown = t; time.set({ value: t }); } }));
-    const from = h("div"), id = textField({ label: "Link or ID", value: "", onSubmit: (v) => { const n = Number(/^\s*\d+\s*$/.test(v) ? v : parseRefs(v)[0]?.id); if (!Number.isSafeInteger(n) || n <= 0) return id.set({ error: "Paste a link or an ID." }); id.set({ error: null }); g.play(`${kind === "emote" ? "emote" : "id"}.${n}`); sync(); } });
-    let kind: From = "avatar";
-    const show = () => {
-      if (kind === "avatar") { const all = e.store.look.type === "R6" ? R6 : R15; from.replaceChildren(select({ label: "Animation", value: "idle", choices: all.map((v) => ({ value: v, label: label(v) })), onChange: (v) => { g.play(v); sync(); } }).el); g.play("idle"); }
-      else { const n = kind === "emote" ? HELLO : ANIMATION; id.set({ value: String(n), error: null }); from.replaceChildren(id.el); g.play(`${kind === "emote" ? "emote" : "id"}.${n}`); }
-      sync();
-    };
-    const source = segments<From>({ label: "Pose", value: kind, choices: [{ value: "avatar", label: "Avatar" }, { value: "emote", label: "Emote" }, { value: "id", label: "Animation ID" }], onChange: (v) => { kind = v; show(); } });
-    show();
-    // light
-    const lamp = (name: "sun" | "moon", text: string, first: number) => h("section", null, h("h3", null, text), colorField({ label: "Color", value: s[name].color, onChange: (v) => { s[name].color = v; put(); } }).el,
-      slider({ label: "Strength", min: 0, max: 10, step: 0.1, value: first, format: (v) => v.toFixed(1), onInput: (v) => { s[name].power = v; put(); }, onChange: (v) => { s[name].power = v; put(); } }).el,
-      h("div", { class: "actions" }, button({ label: "Shine from the camera", size: "s", onPress: () => g.aim(name, true) }).el, button({ label: "Put back", size: "s", kind: "quiet", onPress: () => g.aim(name, false) }).el));
-    const back = colorField({ label: "Background", value: s.back, onChange: (v) => { s.back = v; put(); } });
-    // file
-    let type: "png" | "jpeg" | "webp" = "png", size: "1024" | "2048" | "4096" = "1024";
-    const clear = toggle({ label: "See-through background", checked: false, onChange: (v) => { s.clear = v; hint(); put(); } }), note = h("p", { class: "small muted" }), hint = () => { note.textContent = s.clear && type === "jpeg" ? "A jpeg can't be see-through. Use png or webp." : ""; };
-    const go = button({ label: "Save the picture", onPress: () => { go.set({ busy: true }); g.shot(Number(size), type).then((b) => { saveFile(shotName(new Date(), type), b); e.say("The picture is in your downloads.", "good"); }, (x: unknown) => e.oops(size === "4096" ? "Your graphics card couldn't make a picture this big. Try a smaller one." : "The picture couldn't be made.", x)).finally(() => go.set({ busy: false })); } });
-    return [
-      h("section", null, h("h3", null, "Pose"), source.el, from, h("div", { class: "axis", style: { gridTemplateColumns: "auto minmax(0,1fr)" } }, run.el, time.el), h("div", { class: "actions" }, button({ label: "Look at the camera", size: "s", onPress: () => g.stare(true) }).el, button({ label: "Look ahead", size: "s", kind: "quiet", onPress: () => g.stare(false) }).el)),
-      h("section", null, h("h3", null, "Camera"), slider({ label: "Field of view", min: 20, max: 120, step: 1, value: 70, format: (v) => `${v}°`, onInput: (v) => { s.fov = v; put(); }, onChange: (v) => { s.fov = v; put(); } }).el, h("p", { class: "small muted" }, "Drag to turn, scroll to zoom, hold the right button to move sideways.")),
-      h("section", null, h("h3", null, "Background"), back.el, clear.el, toggle({ label: "Shadow on the floor", checked: true, onChange: (v) => { s.shadow = v; put(); } }).el),
-      disclosure({ label: "Light", body: () => h("div", { class: "form" }, toggle({ label: "Light from everywhere", checked: s.ambient, onChange: (v) => { s.ambient = v; put(); } }).el, lamp("sun", "Sun", SUN), lamp("moon", "Moon", MOON)) }).el,
-      h("section", null, h("h3", null, "File"), h("div", { class: "fields" }, segments({ label: "Type", value: type, choices: [{ value: "png", label: "png" }, { value: "jpeg", label: "jpeg" }, { value: "webp", label: "webp" }], onChange: (v) => { type = v; hint(); } }).el,
-        segments({ label: "Size", value: size, choices: [{ value: "1024", label: "1K" }, { value: "2048", label: "2K" }, { value: "4096", label: "4K" }], onChange: (v) => { size = v; } }).el), note, h("div", { class: "actions" }, go.el)),
-    ];
-  }
-  return el;
+  const root = h("div", { class: "form" }, skeleton("box", { height: 320 }));
+  Promise.all([e.stage.started, import("../engine")]).then(([engine, values]) => { if (!ctx.signal.aborted) root.replaceChildren(...studio(e, ctx, engine, values)); },
+    () => { if (!ctx.signal.aborted) root.replaceChildren(emptyState({ title: "Screenshots need the 3D view", text: "3D couldn't start in this browser." })); });
+  return root;
 };
+
+function studio(e: Editor, ctx: Parameters<Screen>[1], engine: Engine, { SUN, MOON, BACK }: Values): HTMLElement[] {
+  const { store, stage } = e, section = (title: string, ...kids: (HTMLElement | null)[]) => h("section", null, h("h3", null, title), ...kids);
+  let scene: Studio = { fov: FOV, sun: { color: "#ffffff", power: SUN }, moon: { color: "#ffffff", power: MOON }, ambient: true, shadow: true, clear: false, back: BACK[e.hello.theme === "dark" ? "dark" : "light"] };
+  const put = (p: Partial<Studio>) => { scene = { ...scene, ...p }; engine.studio(scene); };
+
+  // ── pose ──
+  let source: Source = "avatar", body = store.look.type, held = false, last = -1;
+  const from = h("div"), pause = button({ label: "Pause", onPress: () => { engine.hold(!engine.held); follow(); } });
+  const moment = slider({ label: "Moment", min: 0, max: 100, value: 0, format: (v) => `${v}%`, onInput: (v) => { engine.seek(v / 100); follow(); } });
+  /** After each drawn frame. While paused the slider stays where the user put it. */
+  function follow(): void {
+    if (engine.held !== held) { held = engine.held; pause.set({ label: held ? "Play" : "Pause", icon: held ? iPlay : null }); }
+    const now = Math.round(engine.time() * 100);
+    if (!held && now !== last) { last = now; moment.set({ value: now }); }
+  }
+  const play = (what: Play) => { stage.act(what, store.look.type); follow(); };
+  function choose(): void {
+    if (source === "avatar") {
+      const list = select({ label: "Animation", value: "idle", choices: (body === "R6" ? R6 : R15).map((a) => ({ value: a, label: label(a) })), onChange: (v) => { list.set({ value: v }); play({ move: v }); } });
+      from.replaceChildren(list.el);
+      return play({ move: "idle" });
+    }
+    const kind = source, show = (n: number) => play(kind === "emote" ? { emote: n } : { file: n }), start = (v: string) => { was = v; const ref = parseRefs(v)[0]; if (ref?.kind !== "asset") return box.set({ error: "Paste a link or an ID." }); box.set({ error: null }); show(ref.id); };
+    let was = String(EXAMPLE[kind]);
+    const box = textField({ label: "Link or ID", value: was, onSubmit: start });
+    box.input.addEventListener("change", (ev) => { if (ev.isTrusted && box.input.value !== was) start(box.input.value); }); // Enter has already started it
+    from.replaceChildren(box.el);
+    show(EXAMPLE[kind]);
+  }
+
+  // ── light ──
+  const most = Math.max(SUN, MOON) * 3; // far too bright, for who wants that
+  const light = (which: "sun" | "moon", title: string, normal: number) => {
+    const set = (p: Partial<Studio["sun"]>) => put({ [which]: { ...scene[which], ...p } });
+    return h("section", { role: "group", "aria-label": title }, h("h4", null, title), h("div", { class: "small muted" }, "Color"), colorField({ label: "Color", value: scene[which].color, onChange: (color) => set({ color }) }).el,
+      slider({ label: "Strength", min: 0, max: most, step: most / 300, value: normal, format: (v) => `${Math.round(v / normal * 100)}%`, onInput: (power) => set({ power }) }).el,
+      h("div", { class: "actions" }, button({ label: "Shine from the camera", onPress: () => engine.aim(which, true) }).el, button({ label: "Put back", kind: "quiet", onPress: () => engine.aim(which, false) }).el));
+  };
+
+  // ── file ──
+  let type: FileType = "png", size = 1024;
+  const warn = h("p", { class: "small muted", role: "status" }), check = () => { warn.textContent = type === "jpeg" && scene.clear ? "A jpeg can't be see-through. Use png or webp." : ""; };
+  const save = button({ label: "Save the picture", kind: "primary", onPress: () => void take() });
+  async function take(): Promise<void> {
+    const px = size, as = type;
+    save.set({ busy: true });
+    try { saveFile(shotName(new Date(), as), await engine.shot(px, as)); e.say("The picture is in your downloads.", "good"); }
+    catch (x) { e.oops(px === 4096 ? "Your graphics card couldn't make a picture this big. Try a smaller one." : "The picture couldn't be made.", x); } finally { save.set({ busy: false }); }
+  }
+
+  put({});
+  choose();
+  ctx.undo(engine.onFrame(follow));
+  store.on(() => { if (store.look.type === body) return; body = store.look.type; if (source === "avatar") choose(); }, ctx.signal); // R6 has other movements
+  ctx.undo(() => {
+    if (e.ctx.signal.aborted) return; // the whole editor closes, 3D too
+    engine.stare(false); engine.aim("sun", false); engine.aim("moon", false); engine.studio(null);
+    stage.act({ move: "idle" }, store.look.type);
+  });
+  return [
+    section("Pose", segments<Source>({ label: "Pose", value: source, choices: [{ value: "avatar", label: "Avatar" }, { value: "emote", label: "Emote" }, { value: "file", label: "Animation ID" }], onChange: (v) => { source = v; choose(); } }).el, from, h("div", { class: "actions" }, pause.el), moment.el,
+      h("div", { class: "actions" }, button({ label: "Look at the camera", onPress: () => engine.stare(true) }).el, button({ label: "Look ahead", kind: "quiet", onPress: () => engine.stare(false) }).el)),
+    section("Camera", slider({ label: "Field of view", min: 10, max: 100, value: FOV, format: (v) => `${v}°`, onInput: (fov) => put({ fov }) }).el, h("p", { class: "small muted" }, "Drag to turn, scroll to zoom, hold the right button to move sideways.")),
+    section("Background", colorField({ label: "Background", value: scene.back, onChange: (back) => put({ back }) }).el, toggle({ label: "See-through background", checked: false, onChange: (clear) => { put({ clear }); check(); } }).el, toggle({ label: "Shadow on the floor", checked: true, onChange: (shadow) => put({ shadow }) }).el),
+    disclosure({ label: "Light", body: h("div", { class: "form" }, toggle({ label: "Light from everywhere", checked: true, onChange: (ambient) => put({ ambient }) }).el, light("sun", "Main light", SUN), light("moon", "Second light", MOON)) }).el,
+    section("File", segments<FileType>({ label: "Type", value: type, choices: (["png", "jpeg", "webp"] as const).map((v) => ({ value: v, label: v })), onChange: (v) => { type = v; check(); } }).el,
+      segments({ label: "Size", value: "1024", choices: [{ value: "1024", label: "1K" }, { value: "2048", label: "2K" }, { value: "4096", label: "4K" }], onChange: (v) => { size = Number(v); } }).el, warn, h("div", { class: "actions" }, save.el)),
+  ];
+}

@@ -99,23 +99,23 @@ assert.deepEqual([s.giveValueTotal, s.getValueTotal], [1500, 900]);
 
 // ── risk: projected received item ──
 const none = new Map();
-const flat = new Map([[6, { level: "No Risk", score: 0, reasons: [], insufficient: false, metrics: {} }]]);
+const L = k.RISK_LEVELS, flat = new Map([[6, { level: L[0], score: 0, reasons: [], insufficient: false, metrics: {} }]]);
 const tr3 = trade([a(5, 500)], [a(6, 900)]);
 let risk = k.assessTrade(tr3, 10, flat);
-assert.equal(risk.level, "No Risk");
+assert.equal(risk.level, L[0]);
 risk = k.assessTrade(tr3, 10, flat, { projected: (id) => table.get(id)?.projected === true });
-assert.equal(risk.level, "Insane Risk"); assert.equal(risk.score, 1);
+assert.equal(risk.level, L[4]); assert.equal(risk.score, 1);
 assert.match(risk.reasons[0], /Item 6 is flagged as projected on Rolimons/);
 assert.ok(!risk.reasons.some((x) => /stable prices/.test(x)), "no 'stable' line next to a projected warning");
 // a projected item I GIVE does not raise the risk of what I receive
 risk = k.assessTrade(trade([a(6, 900)], [a(5, 500)]), 10, new Map([[5, flat.get(6)]]), { projected: (id) => id === 6 });
-assert.equal(risk.level, "No Risk", "only received items count");
+assert.equal(risk.level, L[0], "only received items count");
 // a projected item with no sales history still counts
 risk = k.assessTrade(tr3, 10, none, { projected: (id) => id === 6 });
-assert.equal(risk.level, "Insane Risk");
+assert.equal(risk.level, L[4]);
 // small projected share is weighted by RAP like every other item
 risk = k.assessTrade(trade([a(5, 500)], [a(6, 100), a(9, 9900)]), 10, new Map([[6, flat.get(6)], [9, { ...flat.get(6) }]]), { projected: (id) => id === 6 });
-assert.equal(risk.level, "No Risk", "R$ 100 of R$ 10,000 barely moves the score (0.01)");
+assert.equal(risk.level, L[0], "R$ 100 of R$ 10,000 barely moves the score (0.01)");
 assert.match(risk.reasons[0], /Item 6 is flagged as projected/, "but it is still listed");
 // ── one player (recorded response in test/fixtures/rolimons-player.json) ──
 import fs from "node:fs";

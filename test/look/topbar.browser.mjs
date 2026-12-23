@@ -111,6 +111,9 @@ try {
     const link = p.locator("#rx-webclient>a");
     assert.deepEqual(await p.locator(".left-nav li").evaluateAll((l) => l.map((x) => x.textContent.replace(/[^A-Za-z ]/g, "").trim()).slice(1)), ["Home", "Friends", "Communities", "Web Client", "Roblox Plus"]);
     assert.deepEqual([await link.getAttribute("href"), await link.getAttribute("target"), await link.getAttribute("rel")], ["https://play.roblox.com/games/start?placeId=1818", "_blank", "noopener noreferrer"]);
+    // breaks when every link that matches pulls at the row: the two never stop, and the tab hangs
+    const moves = await p.evaluate(async () => { const ul = document.querySelector(".left-nav ul"), li = document.createElement("li"); li.innerHTML = '<a href="https://www.roblox.com/communities">Mine</a>'; let n = 0; const o = new MutationObserver((r) => { n += r.length; }); o.observe(ul, { childList: true }); ul.append(li); await new Promise((r) => setTimeout(r, 400)); li.remove(); await new Promise((r) => setTimeout(r, 100)); o.disconnect(); return n; });
+    assert.ok(moves <= 4, `the row stands still beside a second link: ${moves}`);
     await b.set({ "bar.sidebarTiny": true });
     await until(() => link.locator("span").nth(1).isVisible(), false, "no label"); assert.equal(await link.locator("svg").isVisible(), true);
     assert.equal(await mark().isVisible(), false, "the name is gone, and its mark");

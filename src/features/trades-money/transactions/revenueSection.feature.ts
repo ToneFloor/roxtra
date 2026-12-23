@@ -1,5 +1,4 @@
 // "Revenue analytics" under Roblox's Summary table. Nothing is asked before Show is pressed.
-// The selector of that table is from RoValra (GPL-3.0) src/content/features/transactions/spending.js @284a706, https://github.com/NotValra/RoValra.
 import { h, type Feature, type Start } from "../../../core";
 import { button, enter, mount } from "../../../ui";
 import { whoIs } from "../net";

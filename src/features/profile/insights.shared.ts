@@ -1,36 +1,45 @@
-// What Roblox says about you and somebody else: mutual friends, since when, where from. Apart from page.shared.ts, which every profile loads at its start.
-// Adapted from RoValra (GPL-3.0) src/content/features/profile, https://github.com/NotValra/RoValra. Modified for Roxtra.
+// What Roblox knows about you and other players: mutual friends, since when and where you became friends, a friend's age group, the game you play together.
+// Kept apart from page.shared.ts, which every profile loads at its start.
 import { read, type Life } from "../../core/net";
-import { id, obj, rows, text } from "./parse.shared";
+import { id, obj, rows, text, type Obj } from "./parse.shared";
 import { insightsBody, insightsUrl, type Kind } from "./urls";
 
-// Roblox sends the number or the name. Index: the number.
-const ORIGINS = [["", ""], ["PlayerSearch", "player search"], ["InGame", "a game"], ["UserProfile", "a profile"], ["QqContactImporter", "QQ contacts"], ["WeChatContactImporter", "WeChat contacts"], ["QrCode", "a QR code"], ["ProfileShare", "a shared profile"],
-  ["PhoneContactImporter", "phone contacts"], ["OffNetworkFriendLink", "a friend link"], ["FriendRecommendations", "People you may know"], ["", "a school member list"], ["", "the Connections page"]] as const;
-/** "Friended from a QR code"; null for a source we have no words for. */
+export type Insights = { mutual: { id: number; name: string }[]; friendsSince: number | null; ageBand: string | null; playedTogether: number | null; origin: string | null };
+
+/** Roblox's number and name for a source, and our words. For the last two only the number is known. */
+const SOURCES: readonly (readonly [number, string | null, string])[] = [
+  [1, "PlayerSearch", "player search"], [2, "InGame", "a game"], [3, "UserProfile", "a profile"], [4, "QqContactImporter", "QQ contacts"],
+  [5, "WeChatContactImporter", "WeChat contacts"], [6, "QrCode", "a QR code"], [7, "ProfileShare", "a shared profile"], [8, "PhoneContactImporter", "phone contacts"],
+  [9, "OffNetworkFriendLink", "a friend link"], [10, "FriendRecommendations", "People you may know"], [11, null, "a school member list"], [12, null, "the Connections page"],
+];
 export function originText(v: unknown): string | null {
-  const words = (ORIGINS.find(([name]) => name && name === v) ?? ORIGINS[Number(v)])?.[1];
+  const words = v == null ? undefined : SOURCES.find(([n, name]) => String(v) === String(n) || v === name)?.[2];
   return words ? `Friended from ${words}` : null;
 }
-export type Insights = { mutual: { id: number; name: string }[]; friendsSince: number | null; ageBand: string | null; playedTogether: number | null; origin: string | null };
-const ms = (v: unknown): number | null => { const n = Number(obj(v)?.["seconds"]); return n > 0 && n < 1e11 ? n * 1000 : null; };
-/** Only the entry of this person counts. A broken piece is skipped, the others stay. */
-export function parseInsights(v: unknown, uid: number): Insights {
-  const out: Insights = { mutual: [], friendsSince: null, ageBand: null, playedTogether: null, origin: null };
-  const mine = rows(v, "userInsights").find((e) => String(e["targetUser"]) === String(uid)), list = mine?.["profileInsights"];
-  for (const raw of Array.isArray(list) ? list : []) {
-    const i = obj(raw);
-    if (i?.["insightCase"] === 1) {
-      out.mutual = Object.entries(obj(obj(i["mutualFriendInsight"])?.["mutualFriends"]) ?? {}).flatMap(([k, p]) => { const n = id(k), o = obj(p); return n ? [{ id: n, name: text(o?.["displayName"] || o?.["username"] || o?.["name"], 60) }] : []; });
-    } else if (i?.["insightCase"] === 4) out.friendsSince = ms(obj(i["friendshipAgeInsight"])?.["friendsSinceDateTime"]);
-    else if (i?.["insightCase"] === 2) out.origin = originText(obj(i["friendRequestOriginInsight"])?.["friendRequestOriginSource"]);
-    else if (i?.["insightCase"] === 5) out.ageBand = text(obj(i["userAgeVerifiedInsight"])?.["verifiedAgeBandLabel"], 30) || null;
-    else if (i?.["insightCase"] === 8) { const p = obj(i["playedTogetherInsight"]); if (p?.["havePlayedTogether"] === true) out.playedTogether = id(p["mostFrequentUniverseId"]); }
-  }
+
+const none = (): Insights => ({ mutual: [], friendsSince: null, ageBand: null, playedTogether: null, origin: null });
+const LATEST = Date.UTC(2100, 0); // later than this is a broken date
+/** What each case tells. Every reader takes a broken insight as "nothing". */
+const READ: Record<number, (i: Obj) => Partial<Insights>> = {
+  1: (i) => ({ mutual: Object.entries(obj(obj(i["mutualFriendInsight"])?.["mutualFriends"]) ?? {}).flatMap(([key, v]) => {
+    const n = id(key), who = obj(v);
+    return n ? [{ id: n, name: text(who?.["displayName"], 60) || text(who?.["username"], 60) || text(who?.["name"], 60) }] : [];
+  }) }),
+  2: (i) => ({ origin: originText(obj(i["friendRequestOriginInsight"])?.["friendRequestOriginSource"]) }),
+  4: (i) => { const at = Number(obj(obj(i["friendshipAgeInsight"])?.["friendsSinceDateTime"])?.["seconds"]) * 1000; return { friendsSince: at > 0 && at < LATEST ? at : null }; },
+  5: (i) => ({ ageBand: text(obj(i["userAgeVerifiedInsight"])?.["verifiedAgeBandLabel"], 30) || null }),
+  8: (i) => { const t = obj(i["playedTogetherInsight"]); return { playedTogether: t?.["havePlayedTogether"] === true ? id(t["mostFrequentUniverseId"]) : null }; },
+};
+
+function insightsOf(entries: Obj[], uid: number): Insights {
+  const list = entries.find((e) => id(e["targetUser"]) === uid)?.["profileInsights"], out = none();
+  for (const i of Array.isArray(list) ? list.map(obj) : []) if (i) Object.assign(out, READ[Number(i["insightCase"])]?.(i));
   return out;
 }
+/** What the answer says about this person, never about another. An answer without its list throws. */
+export const parseInsights = (v: unknown, uid: number): Insights => insightsOf(rows(v, "userInsights"), uid);
 
-/** Requests two features share. The request layer sends each once. */
+/** One request for up to 100 people. ask.feature.ts sends the same one early, so these options and those stay alike. */
 export const manyInsights = (life: Life, uids: readonly number[], kind: Kind): Promise<Map<number, Insights>> =>
-  read(life, insightsUrl, { body: insightsBody(uids, kind), maxAge: 300_000, private: true, retry: false, parse: (r) => new Map(uids.map((u) => [u, parseInsights(r, u)])) });
-export const insights = async (life: Life, uid: number, kind: Kind): Promise<Insights> => (await manyInsights(life, [uid], kind)).get(uid)!;
+  read(life, insightsUrl, { body: insightsBody(uids, kind), private: true, retry: false, maxAge: 300_000, parse: (v) => { const all = rows(v, "userInsights"); return new Map(uids.map((uid) => [uid, insightsOf(all, uid)])); } });
+export const insights = async (life: Life, uid: number, kind: Kind): Promise<Insights> => (await manyInsights(life, [uid], kind)).get(uid) ?? none();

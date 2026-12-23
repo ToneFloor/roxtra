@@ -175,7 +175,7 @@ try {
     }
     new MutationObserver((_, seen) => { if (document.head) { seen.disconnect(); document.head.append(m); } }).observe(document, { childList: true, subtree: true });
   });
-  let batchCalls = 0, serversB = 0, awardedUrl = "";
+  let batchCalls = 0, heads = 0, serversB = 0, awardedUrl = "";
   await b.route(/badges\.roblox\.com\/v1\/users\/777\/badges\/awarded-dates/, (r) => { awardedUrl = r.request().url(); json(r, { data: [{ badgeId: 2124439922, awardedDate: "2023-05-06T10:00:00Z" }] }); });
   await b.route(/friends\.roblox\.com\/v1\/users\/777\/friendsWhoPlayed/, (r) => { uniHeader = r.request().headers()["roblox-universe-id"] ?? ""; json(r, { data: [
     { friendUserId: 11, lastPlayedTimestamp: "2026-11-01T00:00:00Z" }, { friendUserId: 12, lastPlayedTimestamp: "2026-12-01T00:00:00Z" }, { friendUserId: 13 }] }); });
@@ -184,7 +184,7 @@ try {
   await b.route(/tr\.rbxcdn\.com\/mock\//, (r) => r.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "content-type": "image/png" }, body: PNG }));
   await b.route(/tr\.rbxcdn\.com\/mock\/bot\.png/, (r) => r.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "content-type": "image/png" }, body: BOT_PNG }));
   await b.route(/games\.roblox\.com\/v1\/games\/\d+\/servers\/Public/, (r) => { serversB++; json(r, { nextPageCursor: null, data: Array.from({ length: 60 }, (_, i) => ({ id: "s" + i, maxPlayers: 12, playing: 5, fps: 60, ping: 50, playerTokens: Array.from({ length: 5 }, (_, k) => `tok-${i}-${k}`) })) }); });
-  await b.route(/thumbnails\.roblox\.com\/v1\/batch/, (r) => { batchCalls++; if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: pre });
+  await b.route(/thumbnails\.roblox\.com\/v1\/batch/, (r) => { batchCalls++; if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: pre }); heads += r.request().postDataJSON().filter((x) => x.token).length;
     const reqs = JSON.parse(r.request().postData()); json(r, { data: reqs.map((q) => ({ requestId: q.requestId, targetId: 0, state: "Completed", imageUrl: "https://tr.rbxcdn.com/mock/bot.png" })) }); });
   // account 888 bookmarked this very game; account 777 (signed in below) must not see it, change it, or inherit it
   await sw.evaluate(async () => { await chrome.storage.local.set({ "roxtra.gameBookmarks@888": { version: 1, categories: [], bookmarks: { 383310974: { universeId: 383310974, rootPlaceId: 920587237, name: "Adopt Me! (888)", categoryIds: [], addedAt: 1 } } } }); });
@@ -234,7 +234,10 @@ try {
     // bot chip (mock: identical headshots)
     await b.waitForSelector("#rx-gx-bots", { timeout: 20000 });
     const botTxt = await b.textContent("#rx-gx-bots");
-    check("bot chip: lots, from 250 identical headshots (50 servers x 5), one servers call", /Lots of possible bots \(100%\)/.test(botTxt) && serversB === 1 && /^lots:250:100$/.test(await b.getAttribute("#rx-gx", "data-rx-bot")), `${botTxt} servers=${serversB} batch=${batchCalls} attr=${await b.getAttribute("#rx-gx", "data-rx-bot")}`);
+    check("bot chip: lots, from identical headshots only, one servers call", /Lots of possible bots \(100%\)/.test(botTxt) && serversB === 1 && /^lots:\d+:100$/.test(await b.getAttribute("#rx-gx", "data-rx-bot")), `${botTxt} servers=${serversB} batch=${batchCalls} attr=${await b.getAttribute("#rx-gx", "data-rx-bot")}`);
+    // breaks if: the line tells another number of players than the ones whose headshots were compared
+    const told = await b.getAttribute("#rx-gx-bots", "title"), scored = (await b.getAttribute("#rx-gx", "data-rx-bot")).split(":")[1];
+    check("bot chip: the count shown is the count scored", heads > 0 && scored === String(heads) && told.includes(`${heads} players`) && told.includes(`${heads} of them`), `asked=${heads} scored=${scored} told=${told}`);
     await b.waitForTimeout(500);
   });
   await step("badge progress", b, async () => {

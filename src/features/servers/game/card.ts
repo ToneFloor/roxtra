@@ -1,7 +1,7 @@
 // One server, drawn once and then only changed where it changed.
 import { h, type Ctx } from "../../../core";
 import { button, iconButton, mask, tip } from "../../../ui";
-import { avatar, badge, progress, rollingNumber } from "../../../ui/flow.shared";
+import { avatar, badge, progress, reorder, rollingNumber } from "../../../ui/flow.shared";
 import { toast } from "../../../ui/toast.shared";
 import { iLink } from "../../../ui/icons";
 import { FPS_LAGGY, FPS_OK, friendLabel, health, isServerId, joinUrl, PING_LAGGY, PING_OK, type Srv } from "./model.shared";
@@ -79,4 +79,16 @@ export const LINE_CSS = `
 export function line(o: { id: string; title: string; private?: string; sub: string; end: readonly (HTMLElement | null)[]; class?: string }): HTMLElement {
   const title = h("b", { class: o.class ?? null }, o.title);
   return h("li", { class: "ln rx-line", "data-id": isServerId(o.id) ? o.id : "" }, h("div", null, o.private ? mask(title, o.private) : title, h("span", { class: "muted small num rx-count" }, o.sub)), o.end);
+}
+/** Puts `next` into `box`. What stays keeps its element; what is on its way out is left to go. */
+export function arrange(box: HTMLElement, next: readonly HTMLElement[]): void {
+  const now = [...box.children].filter((c) => !c.hasAttribute("data-rx-leaving"));
+  if (now.length !== next.length || next.some((el, i) => el !== now[i])) void reorder(box, () => {
+    for (const el of now) if (!next.includes(el as HTMLElement)) el.remove();
+    let at = box.firstElementChild;
+    for (const el of next) {
+      while (at?.hasAttribute("data-rx-leaving")) at = at.nextElementSibling;
+      if (at === el) at = at.nextElementSibling; else box.insertBefore(el, at);
+    }
+  });
 }

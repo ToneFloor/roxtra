@@ -1,18 +1,15 @@
 // Tags on people: what Roblox says about someone, turned into small chips. Rules only. "Not known" is never shown as "no".
-// Staff and Video Star by group membership follow RoValra:
-// Adapted from RoValra (GPL-3.0) content/features/profile/header/RoValraBadges.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
-// Adapted from RoValra (GPL-3.0) content/core/xhr/intercept.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 import { ago } from "../../../core/format";
 import { categoriesOf, type CategoryState } from "./cats";
 import { id, isObj, list, text } from "./read";
 
-/** "Official Group of Roblox" and "Roblox Video Stars": public groups, seen live 2026-12-15. */
+/** Roblox has no usable public flag for its staff or for Video Stars: membership of these two public communities decides. */
 export const STAFF_GROUP_ID = 1200769, VIDEO_STAR_GROUP_ID = 4199740;
 export type TagKind = "staff" | "star" | "verified" | "banned" | "new" | "veteran" | "mutual" | "custom";
 /** In the order chips are drawn. */
 export const TAG_KINDS = [
-  { kind: "staff", label: "Roblox Staff", color: "#d13438", setting: "tags.staff" },
-  { kind: "star", label: "Video Star", color: "#c98a00", setting: "tags.star" },
+  { kind: "staff", label: "Roblox Staff", color: "#b3261e", setting: "tags.staff" }, // dark enough for the white words on it, in both themes
+  { kind: "star", label: "Video Star", color: "#946200", setting: "tags.star" },
   { kind: "verified", label: "Verified", color: "#0f766e", setting: "tags.verified" },
   { kind: "banned", label: "Banned", color: "#7a1f1f", setting: "tags.banned" },
   { kind: "new", label: "New account", color: "#1a9e5c", setting: "tags.new" },
@@ -33,8 +30,9 @@ const s = (n: number) => (n === 1 ? "" : "s");
 export function computeTags(f: Facts, o: { now: number; on?: Partial<Record<TagKind, boolean>>; cats?: CategoryState }): Tag[] {
   const age = accountAgeDays(f.created, o.now);
   const why: Record<Exclude<TagKind, "custom">, string | false> = {
-    staff: typeof f.staffRole === "string" && `Member of the Official Group of Roblox (role: ${f.staffRole}). Community membership is public; it is not proof of current employment.`,
-    star: typeof f.starRole === "string" && `Member of the Roblox Video Stars community (role: ${f.starRole}), Roblox's program for video creators.`,
+    // an empty role name is still a member
+    staff: f.staffRole != null && `Member of the Official Group of Roblox (role: ${f.staffRole}). Community membership is public; it is not proof of current employment.`,
+    star: f.starRole != null && `Member of the Roblox Video Stars community (role: ${f.starRole}), Roblox's program for video creators.`,
     verified: f.verified === true && "Has the verified badge Roblox gives to notable accounts.",
     banned: f.banned === true && "Roblox has banned this account.",
     new: age !== null && age < 30 && `Account created ${ago(f.created, o.now)}.`,
@@ -48,16 +46,19 @@ export function computeTags(f: Facts, o: { now: number; on?: Partial<Record<TagK
 }
 
 // ── Roblox's answers. Anything unexpected is "unknown", never a guessed "no" ──
-const roleName = (role: Record<string, unknown>): string | null => (typeof role["rank"] === "number" && role["rank"] <= 0 ? null : text(role["name"]) || "Member");
+/** The role's name, or null for no member: rank 0 is Roblox's "Guest". */
+const memberRole = (role: unknown): string | null => (isObj(role) && typeof role["rank"] === "number" && role["rank"] > 0 ? text(role["name"]) || "Member" : null);
+/** One person's communities. null role: looked up, not a member. */
 export function parseGroupRoles(a: unknown): { staff: string | null; star: string | null } | null {
   if (!isObj(a) || !Array.isArray(a["data"])) return null;
-  const in_ = (group: number) => a["data"] instanceof Array ? a["data"].filter(isObj).map((r) => (isObj(r["group"]) && isObj(r["role"]) && r["group"]["id"] === group ? roleName(r["role"]) : null)).find((x) => x !== null) ?? null : null;
-  return { staff: in_(STAFF_GROUP_ID), star: in_(VIDEO_STAR_GROUP_ID) };
+  const rows = list(a["data"]).filter(isObj), role = (group: number) => memberRole(rows.find((r) => isObj(r["group"]) && r["group"]["id"] === group)?.["role"]);
+  return { staff: role(STAFF_GROUP_ID), star: role(VIDEO_STAR_GROUP_ID) };
 }
+/** One page of a member list. null: not a page, so nobody stores half a list. */
 export function parseRosterPage(a: unknown): { rows: [number, string][]; next: string | null } | null {
   if (!isObj(a) || !Array.isArray(a["data"])) return null;
-  const rows = a["data"].filter(isObj).flatMap((r): [number, string][] => {
-    const user = isObj(r["user"]) ? id(r["user"]["userId"]) : null, role = isObj(r["role"]) ? roleName(r["role"]) : null;
+  const rows = list(a["data"]).filter(isObj).flatMap((r): [number, string][] => {
+    const user = isObj(r["user"]) ? id(r["user"]["userId"]) : null, role = memberRole(r["role"]);
     return user && role !== null ? [[user, role]] : [];
   });
   return { rows, next: text(a["nextPageCursor"]) || null };

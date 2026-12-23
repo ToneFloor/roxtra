@@ -1,4 +1,4 @@
-// Quota, permission, ALT and compact badge text: ported from test/unit/rovalraports.test.mjs and btrextras.test.mjs, checks unchanged.
+// Quota, permission, ALT and compact badge text.
 // Then restarting and shutting down servers. Breaks if: the target comes from the page, another universe's row counts as permission,
 // anything is sent after a switch of accounts, or "no answer" is told as "it failed" or sent twice.
 import assert from "node:assert/strict";
@@ -12,7 +12,6 @@ test("free badge quota", () => {
   assert.equal(G.parseQuota(5), 5);
   assert.equal(G.parseQuota(0), 0);
   for (const v of [-1, 1.5, "5", null, {}, 1e9]) assert.equal(G.parseQuota(v), null);
-  assert.equal(G.quotaText(3), "3 left today");
 });
 
 test("canManage: only an explicit true for that universe", () => {
@@ -29,6 +28,11 @@ test("server action requests: restart closes old versions only, shutdown closes 
   for (const bad of [0, -1, 1.5, NaN]) assert.throws(() => G.serverActionRequest("restart", bad));
   assert.equal(G.SERVER_ACTIONS.shutdown.danger, true);
   assert.equal(G.SERVER_ACTIONS.restart.danger, false);
+});
+test("the words of both server actions", () => {
+  // Breaks if: the two buttons, or the two yes buttons, can be taken for each other.
+  const { restart, shutdown } = G.SERVER_ACTIONS;
+  assert.deepEqual([restart.label, restart.go, shutdown.label, shutdown.go], ["Restart old servers", "Restart servers", "Shut down all servers", "Shut down servers"]);
 });
 
 test("usefulAlt skips empty text and the game's own name", () => {

@@ -1,5 +1,4 @@
 // Readers for Roblox's answers about a person. Unknown in, clean data out. "Can't read this" throws; "Roblox does not say" is null.
-// Social links, follows, ID check, roles and creator stats are adapted from RoValra (GPL-3.0) src/content/features/profile, https://github.com/NotValra/RoValra. Modified for Roxtra.
 export type Obj = Record<string, unknown>;
 export const obj = (v: unknown): Obj | null => v && typeof v === "object" && !Array.isArray(v) ? v as Obj : null;
 export const id = (v: unknown): number | null => { const n = typeof v === "string" && /^\d{1,16}$/.test(v) ? Number(v) : v; return typeof n === "number" && Number.isSafeInteger(n) && n > 0 ? n : null; };
@@ -20,25 +19,33 @@ export const parsePeople = (v: unknown): Person[] => rows(v).flatMap((r) => {
   return uid && !standIn(name) && !standIn(displayName) ? [{ id: uid, name, displayName }] : [];
 });
 
-// ── header ──
 export type SocialLink = { url: string; label: string; icon: string };
-const SITES: Record<string, [name: string, icon: string]> = { facebook: ["Facebook", "facebook"], x: ["X", "twitter"], twitter: ["X", "twitter"], youtube: ["YouTube", "youtube"], twitch: ["Twitch", "twitch"], guilded: ["Guilded", "guilded"], discord: ["Discord", "discord"] };
-/** http(s) links only, without a user or password in them, each once, ten at most, known sites first. */
+/** Site, its name, and Roblox's icon for it. This is also the order on the page: the sites most people know come first. */
+const SITES: readonly (readonly [string, string, string])[] = [
+  ["facebook", "Facebook", "facebook"], ["x", "X", "twitter"], ["twitter", "X", "twitter"], ["youtube", "YouTube", "youtube"],
+  ["twitch", "Twitch", "twitch"], ["guilded", "Guilded", "guilded"], ["discord", "Discord", "discord"],
+];
+const MAX_LINKS = 10; // Roblox offers fewer sites than this, and more would push the header down
+/** The links a player added. Only web addresses, each once. */
 export function parseSocial(v: unknown): SocialLink[] {
-  const raw = obj(obj(obj(obj(v)?.["components"])?.["About"])?.["socialLinks"]) ?? {}, order = Object.keys(SITES), at = (k: string) => { const i = order.indexOf(k.toLowerCase()); return i < 0 ? 99 : i; };
-  const out = new Map<string, SocialLink>();
-  for (const k of Object.keys(raw).sort((a, b) => at(a) - at(b))) {
-    const o = obj(raw[k]), href = o ? o["url"] : raw[k];
-    if (typeof href !== "string" || !URL.canParse(href)) continue;
-    const u = new URL(href), site = SITES[k.toLowerCase()];
-    if (!/^https?:$/.test(u.protocol) || u.username || u.password || out.has(u.href)) continue;
-    out.set(u.href, { url: u.href, label: text(o?.["target"], 60) || site?.[0] || u.hostname.replace(/^www\./, ""), icon: site ? `icon-regular-${site[1]}` : "" });
-    if (out.size === 10) break;
-  }
-  return [...out.values()];
+  const found = obj(obj(obj(obj(v)?.["components"])?.["About"])?.["socialLinks"]), seen = new Set<string>();
+  return Object.entries(found ?? {}).map(([key, link]) => {
+    const at = SITES.findIndex(([site]) => site === key.toLowerCase());
+    return { link, rank: at < 0 ? SITES.length : at };
+  }).sort((a, b) => a.rank - b.rank).flatMap(({ link, rank }) => {
+    const site = SITES[rank], to = typeof link === "string" ? link : obj(link)?.["url"], u = typeof to === "string" ? URL.parse(to) : null;
+    if (!u || !/^https?:$/.test(u.protocol) || u.username || u.password || seen.has(u.href)) return [];
+    seen.add(u.href);
+    return [{ url: u.href, label: text(obj(link)?.["target"], 60) || (site?.[1] ?? u.hostname.replace(/^www\./, "")), icon: site ? `icon-regular-${site[2]}` : "" }];
+  }).slice(0, MAX_LINKS);
 }
-export const flag = (list: Obj[], uid: number, key: string): boolean | null => { const v = list.find((r) => Number(r["userId"]) === uid)?.[key]; return typeof v === "boolean" ? v : null; };
-/** Does this person follow the viewer? */
+
+/** A yes/no field in this person's row. null: no such row, or Roblox does not say. */
+export function flag(list: Obj[], uid: number, key: string): boolean | null {
+  const said = list.find((r) => id(r["userId"]) === uid)?.[key];
+  return typeof said === "boolean" ? said : null;
+}
+/** Does this person follow you? (`isFollowing` is the other way round.) */
 export const parseFollows = (v: unknown, uid: number): boolean | null => flag(rows(v, "followings"), uid, "isFollowed");
 
 /** "3y 2m", "5m 3d", "12d", "today"; "" for a time ahead of now. Counts years of 365 and months of 30 days. */

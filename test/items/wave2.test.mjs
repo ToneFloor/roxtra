@@ -1,4 +1,4 @@
-// The five features after RoValra's: friends' dates, price marks, previous price, attributes. The banners' half is in catalog-buying/heroes.test.mjs.
+// Five newer features: friends' dates, price marks, previous price, attributes. The banners' half is in catalog-buying/heroes.test.mjs.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { load } from "../kit.mjs";
@@ -26,10 +26,17 @@ test("the previous price: off sale only, never the 0 and 1 that stand on retired
   assert.equal(on("2026-01-02T00:00:00Z"), Date.parse("2026-01-02T00:00:00Z"));
   for (const v of ["2027-01-01T00:00:00Z", "0001-01-01T00:00:00Z", "x", null, undefined]) assert.equal(on(v), null, String(v));
 });
+test("every kind of attribute has one word of its own", () => { // breaks when a kind is dropped, or one kind of light or script gets another word
+  const word = (className) => { const w = a.attributesIn([{ className, children: [] }]); assert.equal(w.length, 1, className); return w[0]; };
+  const kinds = [["Beam"], ["Fire"], ["ParticleEmitter"], ["PointLight", "SpotLight", "SurfaceLight"], ["LocalScript", "ModuleScript", "Script"], ["Smoke"], ["Sound"], ["Sparkles"], ["Trail"]].map((names) => new Set(names.map(word)));
+  for (const k of kinds) assert.equal(k.size, 1, [...k].join());
+  assert.equal(new Set(kinds.flatMap((k) => [...k])).size, 9);
+});
 test("attributes from the names in the file, at any depth", () => { // breaks when it calls itself (a file can be 20,000 deep) or takes "ManuScript" for a script
   const n = (className, ...children) => ({ className, children });
-  assert.deepEqual(a.attributesIn([n("Accessory", n("Part", n("SpotLight"), n("ParticleEmitter"), n("ModuleScript")), n("ManuScript"), n("Highlight"))]), ["Particles", "Scripts", "Light source"]);
+  assert.equal(a.attributesIn([n("Accessory", n("Part", n("SpotLight"), n("ParticleEmitter"), n("ModuleScript")))]).length, 3, "three kinds");
+  assert.equal(new Set(a.attributesIn([n("Part", n("SpotLight"), n("SpotLight"), n("Sound"))])).size, 2, "each once"); assert.deepEqual(a.attributesIn([n("Accessory", n("Part"), n("ManuScript"))]), []);
   let deep = n("Sound"); for (let i = 0; i < 20_000; i++) deep = n("Folder", deep);
-  assert.deepEqual(a.attributesIn([deep]), ["Sound"]); assert.deepEqual(a.attributesIn([]), []);
+  assert.equal(a.attributesIn([deep]).length, 1); assert.deepEqual(a.attributesIn([]), []);
   assert.equal(a.shopOnly({ saleLocationType: "ShopOnly" }), true); assert.equal(a.shopOnly({ saleLocation: { saleLocationType: "ShopOnly" } }), true); assert.equal(a.shopOnly({ saleLocation: null }), false);
 });

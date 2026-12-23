@@ -12,7 +12,7 @@ export function sheet(ctx: Pick<Ctx, "undo">, id: string): (css: string) => void
     if (css && el.isConnected) return;
     document.getElementById(id)?.remove();
     if (!css) return;
-    const i = ORDER.indexOf(id), there = (ids: string[]) => ids.map((x) => document.getElementById(x)).find(Boolean), next = there(ORDER.slice(i + 1)), last = there(ORDER.slice(0, i).reverse());
-    if (next) next.before(el); else if (last) last.after(el); else (document.head ?? document.documentElement).append(el);
+    const next = ORDER.slice(ORDER.indexOf(id) + 1).map((x) => document.getElementById(x)).find(Boolean);
+    if (next) next.before(el); else (document.head ?? document.documentElement).append(el);
   };
 }

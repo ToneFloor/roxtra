@@ -48,7 +48,7 @@ export default {
   "games.botDetector": { title: "Possible bot warning", short: "Flag games where many players look identical. Similar avatars alone don’t prove bot activity." },
   "games.friendsPlayed": { title: "Friends who played", short: "Show how many friends played this game. Click the count to see who." },
   "games.altText": { title: "Picture descriptions", short: "Add an ALT button to game pictures that have a description, and show it on click." },
-  "games.badgeQuota": { title: "Free badges left today", short: "Show how many badges the game can still create for free in its stats row." },
+  "games.badgeQuota": { title: "Free badges today", short: "Adds the number of badges you can still make for free today to a game’s stats row." },
   "games.aiThumbNotice": { title: "AI picture notice", short: "Note under the maturity label when a game picture was probably made with Roblox’s AI tools. It is a guess." },
   "games.events": { title: "Past events", short: "A small button beside Roblox’s Events. It shows what is over and how many people went." },
   "games.trailer": { title: "Game trailers", short: "Add Play trailer to the picture of games with an uploaded video that Roblox does not show." },

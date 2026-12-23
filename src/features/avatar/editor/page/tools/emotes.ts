@@ -25,7 +25,7 @@ export const screen: Screen = (e, ctx) => {
     if (!have) return;
     slots.replaceChildren(...have.map((x, i) => {
       const pick = h("button", { type: "button", class: "slot", "aria-pressed": String(at === i + 1), "aria-label": `Slot ${i + 1}: ${x?.name ?? "empty"}`, title: x?.name ?? "Empty" }, x ? picture(ctx, "assets", x.assetId) : h("span", { class: "pic" }), h("span", { class: "small" }, String(i + 1)));
-      pick.addEventListener("click", (ev) => { if (!ev.isTrusted) return; at = i + 1; if (x) e.stage.act(`emote.${x.assetId}`, e.store.look.type); draw(); });
+      pick.addEventListener("click", (ev) => { if (!ev.isTrusted) return; at = i + 1; if (x) e.stage.act({ emote: x.assetId }, e.store.look.type); draw(); });
       return h("div", { style: { position: "relative" } }, pick, x ? h("span", { class: "more", style: { position: "absolute", top: "2px", right: "2px" } }, iconButton({ icon: iClose, label: `Empty slot ${i + 1}`, kind: "quiet", size: "s", onPress: () => { at = i + 1; void put(null); } }).el) : null);
     }));
     for (const [id, c] of cards) mark(c, have.some((s) => s?.assetId === id));
@@ -47,7 +47,7 @@ export const screen: Screen = (e, ctx) => {
       draw();
     } catch (err) { note.textContent = err instanceof Error ? err.message : "Nothing was sent. Try again."; } finally { busy = false; }
   }
-  const card = (x: Emote) => { const c = cardEl(e, { name: x.name, pic: picture(ctx, "assets", x.assetId), on: !!have?.some((s) => s?.assetId === x.assetId), press: () => { e.stage.act(`emote.${x.assetId}`, e.store.look.type); return put(x); } }); cards.set(x.assetId, c); return c; };
+  const card = (x: Emote) => { const c = cardEl(e, { name: x.name, pic: picture(ctx, "assets", x.assetId), on: !!have?.some((s) => s?.assetId === x.assetId), press: () => { e.stage.act({ emote: x.assetId }, e.store.look.type); return put(x); } }); cards.set(x.assetId, c); return c; };
   const load = (): Promise<void> => slotsNow(ctx).then((s) => { have = s; const free = s.findIndex((x) => !x); at = free < 0 ? 1 : free + 1; draw(); }, (x: unknown) => { if (!ctx.signal.aborted) slots.replaceChildren(failed("Couldn't load your emote slots.", x, () => void load())); });
   const more = async (): Promise<void> => {
     foot.replaceChildren(skeleton("box", { height: 120 }));
@@ -63,11 +63,11 @@ export const screen: Screen = (e, ctx) => {
     const ref = parseRefs(v)[0], row = ref?.kind === "asset" ? await itemRow(ctx, `Asset:${ref.id}`).catch(() => undefined) : undefined;
     if (!ref || !row || row["assetType"] !== EMOTE_ASSET_TYPE) return link.set({ error: "That is not an emote." });
     link.set({ error: null, value: "" });
-    e.stage.act(`emote.${ref.id}`, e.store.look.type);
+    e.stage.act({ emote: ref.id }, e.store.look.type);
     await put({ assetId: ref.id, name: text(row["name"]) ?? `#${ref.id}` }, slot);
   };
   const link = textField({ label: "Emote by link or ID", placeholder: "roblox.com/catalog/…", onSubmit: (v) => void byLink(v) });
   void load(); void more();
-  ctx.undo(() => e.stage.act("idle", e.store.look.type));
+  ctx.undo(() => e.stage.act({ move: "idle" }, e.store.look.type));
   return h("div", { class: "form", style: { maxWidth: "none" } }, h("div", { style: { position: "sticky", top: "calc(-1 * var(--rx-s3))", zIndex: "2", background: "var(--rx-surface-1)", paddingBlock: "var(--rx-s2)" } }, slots, note), grid, foot, link.el);
 };

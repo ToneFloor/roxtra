@@ -70,6 +70,13 @@ await run("card", {}, async (b, check, part) => {
 
   await p3.close();
 
+  await part("a clear no, and half an answer", async () => { // breaks when a 404 turns into "Couldn't load this.", or a known date is lost or has no new try
+    const no = async () => ({ status: 404, json: { errors: [] } }), half = await b.page("/catalog/5/Blue-hat", itemPage(), routes({ ...hat, owned: true }, { "https://itemconfiguration.roblox.com/v1/items/price-floor*": no,
+      "https://avatar.roblox.com/v1/avatar-inventory*": async (q) => (q.url().includes("recentAdded") ? { json: { avatarInventoryItems: [{ itemId: 5, acquisitionTime: "2020-01-05T12:00:00Z" }] } } : no()) })), c = half.locator("#rx-item");
+    await c.getByText("You receive (price)").waitFor(); await until(half, "the floor leaves", async () => await c.getByText("Price floor").count() === 0); check("a clear no: the fact leaves its place", await c.getByText("Couldn't load this.").count() === 0);
+    await c.getByRole("button", { name: "When did I get it?" }).click(); await c.getByText(/^Owned since .*2020/).waitFor(); check("the date stays, with a new try for the rest", await c.getByRole("button", { name: "Try again" }).isVisible()); await half.close();
+  });
+
   await part("a name that Roblox draws late", async () => {
     await b.set({ "items.recent": true }); // switched off further up
     const late = await b.page("/catalog/8/Late-hat", itemPage().replace("<h1>Blue hat</h1>", ""), routes({ ...hat, id: 8, name: "Late hat" }, { "https://catalog.roblox.com/v1/assets/8/bundles*": { data: [] } })), c4 = late.locator("#rx-item"), names = () => c4.locator(".rec > li a").allTextContents();

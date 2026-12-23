@@ -6,6 +6,7 @@ import type { Ref } from "../../look/refs";
 import { isObj, type Look, type WAsset } from "../../look/types";
 import { read, type Life } from "../../net";
 import type { Editor } from "./app";
+import type { Play } from "./engine";
 import { lookUrl, OUTFIT_KIND, readLookRow, type Card } from "./lists";
 import { readBackground } from "./now";
 import type { Doc } from "./state";
@@ -21,7 +22,7 @@ export const toItem = (n: number, name: string, type: number): WAsset => ({ id: 
 async function bundleLook(life: Life, n: number): Promise<{ look: Look; kind: SetKind | null; name: string } | null> {
   const r = await itemRow(life, `Bundle:${n}`);
   if (!r) return null;
-  const inside = Array.isArray(r["bundledItems"]) ? (r["bundledItems"] as unknown[]).filter(isObj) : [], body = inside.find((x) => x["type"] === "UserOutfit"), kind = ({ 1: "Character", 2: "AnimationPack", 3: "Shoes", 4: "DynamicHead" } as const)[r["bundleType"] as 1] ?? null, name = text(r["name"]) ?? `Bundle ${n}`;
+  const inside = Array.isArray(r["bundledItems"]) ? (r["bundledItems"] as unknown[]).filter(isObj) : [], body = inside.find((x) => x["type"] === "UserOutfit"), kind = ({ 1: "character", 2: "moves" } as const)[r["bundleType"] as 1] ?? null, name = text(r["name"]) ?? `Bundle ${n}`;
   const outfit = body && id(body["id"]);
   if (outfit) { const o = await getOutfit(life, outfit); return { look: o.look, kind, name }; }
   const ids = inside.filter((x) => x["type"] === "Asset").map((x) => id(x["id"]));
@@ -36,7 +37,7 @@ export async function outfitDoc(life: Life, n: number, fresh = false): Promise<{
   return { name: o.name, look: o.look, bg };
 }
 export async function lookDoc(life: Life, look: string | number): Promise<Look> {
-  const raw = await read(life, lookUrl(look), { parse: (x) => x, maxAge: 60_000 }), l = (isObj(raw) && isObj(raw["look"]) ? raw["look"] : raw) as Record<string, unknown>, p = isObj(l["avatarProperties"]) ? l["avatarProperties"] : {}, ids = readLookRow(raw).holds;
+  const raw = await read(life, lookUrl(look), { parse: (x) => x, maxAge: 60_000 }), l = (isObj(raw) && isObj(raw["look"]) ? raw["look"] : raw) as Record<string, unknown>, p = isObj(l["avatarProperties"]) ? l["avatarProperties"] : {}, row = readLookRow(raw), ids = [...row.holds, ...row.emotes];
   const found = await Promise.all(ids.map((x) => itemRow(life, `Asset:${x}`)));
   const assets = found.map((r, i) => { const t = r && id(r["assetType"]); return t ? { ...toItem(ids[i]!, text(r["name"]) ?? `#${ids[i]}`, t), ...metaOf(l, ids[i]!) } : null; }).filter((a): a is WAsset => !!a);
   if (assets.length < ids.length / 2) throw new Error("Most items of this look are gone.");
@@ -61,30 +62,30 @@ export async function setOf(life: Life, c: Pick<Card, "kind" | "id">): Promise<L
 export async function wearCard(e: Editor, c: Card): Promise<void> {
   const n = Number(c.id), type = e.store.look.type;
   if (c.kind === "Asset") {
-    if (c.type === EMOTE) return e.stage.act(`emote.${n}`, type);
+    if (c.type === EMOTE) return e.stage.act({ emote: n }, type);
     const next = press(e.store.doc, toItem(n, c.name, c.type));
-    if (next) { e.store.set(next); if (c.type >= 48 && c.type <= 56) e.stage.act(animationFor(c.type), type); }
+    if (next) { e.store.set(next); if (c.type >= 48 && c.type <= 56) e.stage.act({ move: animationFor(c.type) }, type); }
     return;
   }
-  if (c.kind === "Look") { const l = await lookDoc(e.ctx, c.id); e.store.set(wearAll(e.store.doc, l)); return; }
+  if (c.kind === "Look") { const l = await lookDoc(e.ctx, c.id); if (l.assets.every((a) => a.assetType.id === EMOTE)) return e.say("There is nothing to wear in this look."); return e.store.set(wearAll(e.store.doc, l)); }
   if (c.kind === "Bundle") { const b = await bundleLook(e.ctx, n); if (!b) throw new Error("This bundle couldn't be read."); return wearSet(e, b.look, b.kind); }
-  const kind = OUTFIT_KIND[c.type] ?? "Outfit", o = await outfitDoc(e.ctx, n);
-  if (kind === "Outfit") return void e.store.set(wearAll(e.store.doc, o.look, o.bg));
+  const kind = OUTFIT_KIND[c.type] ?? "own", o = await outfitDoc(e.ctx, n);
+  if (kind === "own") return void e.store.set(wearAll(e.store.doc, o.look, o.bg));
   wearSet(e, o.look, kind);
 }
 function wearSet(e: Editor, look: Look, kind: SetKind | null): void {
   e.store.set(pressSet(e.store.doc, look, kind));
-  if (kind === "AnimationPack") e.stage.act("walk", e.store.look.type);
+  if (kind === "moves") e.stage.act({ move: "walk" }, e.store.look.type);
 }
 
 export async function addRefs(e: Editor, refs: readonly Ref[]): Promise<{ failed: string[] }> {
   const failed: string[] = [], puts: ((d: Doc) => Doc)[] = []; // put on together at the end: the user may change things while we look them up
-  let play = "";
+  let play: Play = null;
   for (const r of refs) {
-    if (r.kind === "bundle") { const b = await bundleLook(e.ctx, r.id); if (b) puts.push((d) => b.look.assets.every((a) => d.look.assets.some((x) => x.id === a.id)) ? d : pressSet(d, b.look, b.kind)); else failed.push(`${r.id} is not a bundle Roblox knows.`); continue; }
+    if (r.kind === "bundle") { const b = await bundleLook(e.ctx, r.id); if (b) puts.push((d) => b.look.assets.every((a) => a.assetType.id === EMOTE || d.look.assets.some((x) => x.id === a.id)) ? d : pressSet(d, b.look, b.kind)); else failed.push(`${r.id} is not a bundle Roblox knows.`); continue; }
     const row = await itemRow(e.ctx, `Asset:${r.id}`), t = row ? id(row["assetType"]) : null;
     if (!row || !t) { failed.push(`${r.id} is not an item Roblox knows.`); continue; }
-    if (t === EMOTE) { play = `emote.${r.id}`; continue; }
+    if (t === EMOTE) { play = { emote: r.id }; continue; }
     if (!TYPE[t]) { failed.push(`${text(row["name"]) ?? r.id} can't be worn.`); continue; }
     const item = toItem(r.id, text(row["name"]) ?? `#${r.id}`, t);
     puts.push((d) => d.look.assets.some((a) => a.id === r.id) || d.bg?.id === r.id ? d : press(d, item) ?? d); // adding never takes off

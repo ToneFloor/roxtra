@@ -1,6 +1,6 @@
 // create.roblox.com: animated images, the off-sale card, a place's versions, Favorite, and the Download button they share a spot with.
 //   node build.mjs --test && RX_OUT=dist-test node test/items/create.browser.mjs
-// Markup and test ids: the public store pages, read signed out on 2026-12-21. The version table is a guess (RoValra's selectors).
+// Markup and test ids: the public store pages, read signed out on 2026-12-21. The version table is a guess.
 // Breaks if: Download lands loose beside the card, a favourite is sent without the question or shown as saved when it was not, a version is fetched
 // before a press, or the wrong version is saved.
 import { run, until } from "./world.mjs";
@@ -31,7 +31,7 @@ await run("create.roblox.com", { "item.storeFavorite": true }, async (b, check, 
   await b.worker.evaluate(() => { globalThis.favs = []; globalThis.mode = "ok"; const real = fetch; globalThis.fetch = async (u, o = {}) => { const url = String(u); if (url.includes("/users/authenticated")) return new Response('{"id":10}'); if (!url.includes("/favorite")) return real(u, o); globalThis.favs.push(`${o.method} ${url}`); if (globalThis.mode === "lost") throw new TypeError("Failed to fetch"); return new Response("{}", { status: globalThis.mode === "no" ? 400 : 200 }); }; });
   const sent = () => b.worker.evaluate(() => globalThis.favs), mode = (m) => b.worker.evaluate((x) => { globalThis.mode = x; }, m);
   let mine = null;
-  const favs = { "https://catalog.roblox.com/v1/favorites/users/10/assets/*/favorite": () => ({ json: mine, headers: cors }), "https://catalog.roblox.com/v1/favorites/assets/*/count": say(41) };
+  let total = 41; const favs = { "https://catalog.roblox.com/v1/favorites/users/10/assets/*/favorite": () => ({ json: mine, headers: cors }), "https://catalog.roblox.com/v1/favorites/assets/*/count": async () => say(total)() };
 
   await part("animated image and favourite", async () => {
     const page = await b.ctx.newPage(); const sheet = Buffer.from((await page.evaluate(() => { const c = document.createElement("canvas"); c.width = 128; c.height = 64; const g = c.getContext("2d"); g.fillStyle = "#e03030"; g.fillRect(0, 0, 64, 64); g.fillStyle = "#3060e0"; g.fillRect(64, 0, 64, 64); return c.toDataURL(); })).split(",")[1], "base64"); await page.close();
@@ -53,6 +53,7 @@ await run("create.roblox.com", { "item.storeFavorite": true }, async (b, check, 
     await mode("no"); await yes(); await p.getByText("Roblox didn't save that. Nothing changed.").waitFor(); check("refused: said so, still not a favourite", /^Favorite · 41/.test((await star.innerText()).trim()));
     await mode("lost"); await yes(); await p.getByText("still shows the old state").waitFor(); check("a lost answer: Roblox is asked what is true", (await sent()).length === 2 && /^Favorite · 41/.test((await star.innerText()).trim()));
     await mode("ok"); await yes(); await p.getByRole("button", { name: /^Favorited · 42/ }).waitFor(); check("added, once", (await sent()).filter((x) => x === "POST https://catalog.roblox.com/v1/favorites/users/10/assets/555/favorite").length === 3);
+    total = 57; await b.set({ "item.storeFavorite": false }); await until(p, "Favorite goes", async () => await p.getByRole("button", { name: /^Favorite/ }).count() === 0); await b.set({ "item.storeFavorite": true }); await p.getByRole("button", { name: /^Favorite · 57/ }).waitFor(); check("the number is asked anew, never from memory", true);
     await b.set({ "item.assetTools": false }); await until(p, "Favorite stays without Download", async () => await row.count() === 0 && await p.getByRole("button", { name: /^Favorite/ }).isVisible()); check("Download off: Favorite keeps its place", true); await b.set({ "item.assetTools": true });
     await b.set({ "item.animPreview": false }); await until(p, "Roblox's picture is back", () => p.locator("img.pic").isVisible()); check("preview off, live", true); await b.set({ "item.animPreview": true }); await p.close();
   });

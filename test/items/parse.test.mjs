@@ -87,7 +87,7 @@ assert.equal(m.priceChange(null, null).kind, "same");
 // ── moved from btrextras.test.mjs: catalog cards, File row, Updated / Sales ──
 assert.deepEqual(m.cardItem("https://www.roblox.com/catalog/109855952672286/Heavy-Tactical-Vest"), { type: "Asset", id: 109855952672286 });
 assert.deepEqual(m.cardItem("/bundles/192/Korblox"), { type: "Bundle", id: 192 });
-assert.deepEqual(m.cardItem("/de/catalog/5/x"), { type: "Asset", id: 5 });
+assert.deepEqual(m.cardItem("/de/catalog/5/x"), { type: "Asset", id: 5 }); assert.deepEqual(m.cardItem("//www.roblox.com/catalog/5/x"), { type: "Asset", id: 5 });
 assert.equal(m.cardItem("/catalog?Category=11"), null);
 assert.equal(m.cardItem("/games/5/x"), null);
 assert.equal(m.cardItem(""), null);

@@ -1,8 +1,10 @@
 // The trades page: values on Roblox's own view, the insights panel, and declining. See world.mjs for how to run it.
 // Breaks if: a chip lands on another trade's row, a decline is sent without the confirm or for a trade that changed, a page script can press it, a failed
 // Rolimons looks like a verdict, a decline is sent twice, sales are read for a closed trade or while the risk is off, or a losing trade shows a green risk.
+import { load } from "../kit.mjs";
 import { whole } from "./steps.mjs";
 import { answer, html, ME, run, shot, store, stored, until, usual } from "./world.mjs";
+const LEVELS = (await load("features/trades-money/trades/risk.ts")).RISK_LEVELS;
 
 const me = { id: ME, name: "me", displayName: "me" }, asset = (n, rap) => ({ id: 700 + n, assetId: n, name: `Item ${n}`, serialNumber: null, recentAveragePrice: rap, originalPrice: 0, assetStock: 0 });
 const deal = (id, uid, name, mine, theirs, robux = 0) => ({ id, status: "Open", created: "2026-12-01T00:00:00Z", offers: [{ user: me, userAssets: mine, robux: 0 }, { user: { id: uid, name, displayName: name }, userAssets: theirs, robux }] });
@@ -78,7 +80,7 @@ await run("trade card", {}, async (b, check, step) => {
     const { page, res, asked, ck, risk } = await open({ light }), tone = (l) => l.locator("b").first().getAttribute("data-tone");
     check("a losing trade with a falling item is bad, with its reasons", /With demand and trend: Bad trade/.test(await ck.innerText()) && /Going down: Item 2/.test(await ck.innerText()) && await tone(ck) === "bad", await ck.innerText());
     check("each reason has its bullet, which carries its colour", await ck.locator("ul").evaluate((e) => getComputedStyle(e).listStyleType) === "disc");
-    await risk.getByText(/still a loss/).waitFor(); check("a low price risk is not green on a losing trade", /items you get: (No|Low) Risk/.test(await risk.innerText()) && await tone(risk) === "info", await risk.innerText());
+    await risk.getByText(/still a loss/).waitFor(); const text = await risk.innerText(); check("a low price risk is not green on a losing trade", LEVELS.slice(0, 2).some((l) => text.includes(`items you get: ${l}`)) && await tone(risk) === "info", await risk.innerText());
     check("the sales are read once, of the item you get", asked.length === 1 && asked[0].includes(cid(2)), asked);
     const words = await res.locator(".res").innerText(); check("dollars beside the value, short name and trend per item", /Value R\$ 1,500 ≈ \$18\.75/.test(words) && /R\$ 1,500 ≈ \$18\.75[\s\S]*R\$ 1,500 ≈ \$18\.75/.test(words) && /Item 1 I1/.test(words) && /↘ Lowering/.test(words), words);
     check("they say that it is no sale price", /cost to buy at \$0\.0125 each\. Not a sale price/.test(await res.locator(".usd").first().getAttribute("title")));
@@ -87,7 +89,7 @@ await run("trade card", {}, async (b, check, step) => {
     await b.set({ "trades.level": "advanced" }); await page.close();
   });
   await step("no sales to read", async () => {
-    const { page, res, risk } = await open({ resale: { status: 404 } }); await res.locator("[data-risk='Not enough sales data']").waitFor(); check("nothing to score is not enough data, as in insights, never No Risk", !/No Risk/.test(await risk.innerText()), await risk.innerText()); await page.close();
+    const { page, res, risk } = await open({ resale: { status: 404 } }); await res.locator("[data-risk='Not enough sales data']").waitFor(); check("nothing to score is not enough data, as in insights, never the calmest level", !(await risk.innerText()).includes(LEVELS[0]), await risk.innerText()); await page.close();
     const bad = await open({ resale: { status: 500 } }); await bad.risk.getByText(/couldn't be read/).waitFor(); check("no answer is Unknown", await bad.risk.getAttribute("data-risk") === "Unknown"); await bad.page.close();
   });
   await step("an item nobody has a price for", async () => { // unlisted, no RAP, no Robux: a total that is missing something never looks like a real one

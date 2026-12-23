@@ -66,6 +66,8 @@ test("rarityLabel follows Roblox's words", () => {
   assert.equal(O.rarityLabel(5), "Extreme");
   assert.equal(O.rarityLabel(1), "Insane");
   assert.equal(O.rarityLabel(0.4), "Impossible");
+  // Breaks if: Roblox's fraction is shown as a percentage: 13% of the players as "0.1% (Impossible)"
+  assert.equal(O.rarityText(0.13), "13.0% (Hard)");
 });
 
 test("canManage, creatorHub, creatorGames", () => {

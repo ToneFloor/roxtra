@@ -31,7 +31,7 @@ export const CSS = `
 .it .tick{position:absolute;right:var(--rx-s1);top:0;aspect-ratio:1;width:100%;pointer-events:none;color:var(--rx-accent-on,var(--rx-surface-0));opacity:0}.it.on .tick{opacity:1}.it .tick svg{position:absolute;right:0;bottom:var(--rx-s1);width:20px;height:20px;padding:3px;border-radius:50%;background:var(--rx-emph)}
 .it .more{position:absolute;top:var(--rx-s1);right:var(--rx-s1);opacity:0;border-radius:var(--rx-r2);background:var(--rx-surface-2)}.it:is(:hover,:focus-within) .more{opacity:1}@media(hover:none){.it .more{opacity:1}}
 .it .name{display:block;margin-top:var(--rx-s1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--rx-text-strong)}.it .sub{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.small{font-size:12px;line-height:16px}.muted{color:var(--rx-text-muted)}
+.small{font-size:12px;line-height:16px}.muted{color:var(--rx-text-muted)}.muted a{color:inherit}
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--rx-s2);padding:var(--rx-s2) var(--rx-s3);border-radius:var(--rx-r3);background:var(--rx-surface-2)}.bar .say{flex:1 0 100%;min-width:0}.bar .gap{flex:1}
 .bar .say.warn{color:var(--rx-warn)}.savebox{padding:2px}
 .form{display:grid;gap:var(--rx-s4);max-width:560px;align-content:start}.form section{display:grid;gap:var(--rx-s3)}

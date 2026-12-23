@@ -19,8 +19,7 @@ export const screen: Screen = (e, ctx) => {
   const back = button({ label: "Use Roblox's editor", onPress: () => { back.set({ busy: true }); void leave(e).finally(() => back.set({ busy: false })); } });
   return h("div", { class: "form" }, ...rows.map((r) => r.el),
     h("section", null, h("h3", null, "Roblox's editor"), h("p", { class: "muted" }, "Shows Roblox's own editor on this page. You can come back any time."), h("div", { class: "actions" }, back.el)),
-    h("section", { class: "small muted" }, h("p", null, "Editor based on RoAvatar by steinann and contributors (GPL-3.0). 3D by roavatar-renderer (GPL-3.0) with three.js (MIT), n8ao (CC0) and postprocessing (Zlib). Not affiliated with or endorsed by RoAvatar or Roblox."),
-      h("p", null, h("a", { href: "https://github.com/steinann/RoAvatar", target: "_blank", rel: "noopener" }, "RoAvatar on GitHub"))));
+    h("p", { class: "small muted" }, "The 3D view uses three.js (MIT) and Google's Draco (Apache 2.0). ", h("a", { href: "/licences.txt", target: "_blank", rel: "noreferrer" }, "Their licences")));
 };
 async function leave(e: Editor): Promise<void> {
   if (e.store.dirty.length) {

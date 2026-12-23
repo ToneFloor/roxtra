@@ -1,6 +1,5 @@
 // The "Trade insights" panel: my trades with their result, what the rules say, and what is in each one. Lists come from the shared store,
 // so the panel and Roblox's own page always agree. Risk, history, rules and decline load when they are first needed.
-// Search, filters and pills follow RoValra (GPL-3.0, content/features/trading @284a706), rewritten for ROXTRA.
 import { h } from "../../../core";
 import { ago, dateTime } from "../../../core/format";
 import { sleep } from "../../../core/net";
@@ -15,7 +14,7 @@ import type * as Auto from "./automation.shared";
 import type * as Peek from "./peek";
 import type { Decision, Direction } from "./automation.shared";
 import { emptyFilter, isFiltering, rowMatches } from "./filter";
-import type { TradeRisk, UNKNOWN_RISK } from "./risk";
+import type { RiskLevel, TradeRisk, UNKNOWN_RISK } from "./risk";
 import {
   changed, detail, isAbort, isKnown, isProjected, judging, known, listing, more, myId, onTrades, price, prices, robux, sidesOf, signed, sorry, statusOf, values, verdict, VERDICT, visit, waitAfter, who,
   type Side, type Trade, type TradeAsset, type View,
@@ -41,6 +40,8 @@ type Tab = "Inbound" | "Outbound" | "Completed" | "Rules";
 type ListTab = Exclude<Tab, "Rules">;
 const TONE = { win: "good", loss: "bad", fair: "neutral", unknown: "neutral" } as const;
 const NOT_JUDGED: typeof UNKNOWN_RISK = "Not enough sales data"; // the risk code loads later
+/** Its levels from the second up, for the filter. */
+const RISKY = ["Slight", "Raised", "High", "Extreme"] satisfies RiskLevel[];
 const day = (iso: string) => dateTime(iso) || "?";
 const titled = (title: string, el: HTMLElement) => { el.title = title; return el; };
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -147,7 +148,7 @@ export function openInsights(ctx: View): Dialog {
       top.replaceChildren(h("b", { class: "nm" }, t.user.displayName || t.user.name),
         known ? h("span", { class: `sum num${on.pills ? s.diff > 0 ? " win" : s.diff < 0 ? " loss" : "" : ""}` }, signed(s.diff, s.diffPct)) : h("span"), icon(iDown, 20),
         h("span", { class: "tags" }, t.failed ? badge("Unavailable") : s ? badge(VERDICT[s.verdict], { tone: TONE[s.verdict] }) : badge("Loading…"),
-          on.pills && r ? titled(r.reasons.join("\n"), badge(r.level, { tone: r.level === "No Risk" || r.level === "Low Risk" ? "good" : r.rank >= 3 ? "bad" : r.level === "Medium Risk" ? "warn" : "neutral" })) : null, projected ? badge("Projected item", { tone: "bad" }) : null),
+          on.pills && r ? titled(r.reasons.join("\n"), badge(r.level, { tone: r.level === NOT_JUDGED ? "neutral" : r.rank >= 3 ? "bad" : r.rank === 2 ? "warn" : "good" })) : null, projected ? badge("Projected item", { tone: "bad" }) : null),
         t.list === "Completed" && on.dates ? h("span", { class: "wide small muted" }, `${date?.direction === "received" ? "Received" : date?.direction === "sent" ? "Sent" : "Created"} ${day(t.created)}${date ? ` · Completed ${day(date.completed)}` : date === null ? " · Completed: not found" : ""}`) : "",
         d?.decline ? h("span", { class: "wide small would" }, `Would ${d.direction === "outbound" ? "cancel" : "decline"}: ${d.reasons.join("; ")}`) : "");
       if (open.has(t.id)) body.replaceChildren(h("div", { style: "display:contents" }, ...[inside(t, d)].flat().filter((x): x is Node => x instanceof Node)));
@@ -235,7 +236,7 @@ export function openInsights(ctx: View): Dialog {
     const set = (p: Partial<typeof spec>) => { spec = { ...spec, ...p }; const n = Number(spec.verdict !== "all") + Number(spec.minRisk > 0); filters.set({ label: n ? `Filter (${n})` : "Filter", pressed: n ? true : null }); draw(); };
     openPopover(filters.el, { label: "Filters", body: h("div", { class: "pop" },
       select({ label: "Result", value: spec.verdict, choices: [{ value: "all", label: "Any result" }, ...(["win", "fair", "loss", "unknown"] as const).map((v) => ({ value: v, label: VERDICT[v] }))], onChange: (verdict) => set({ verdict }) }).el,
-      on.risk ? select({ label: "Risk of what you receive", value: String(spec.minRisk), choices: ["Any risk", "Low or higher", "Medium or higher", "High or higher", "Insane"].map((label, i) => ({ value: String(i), label })), onChange: (v) => set({ minRisk: Number(v) }) }).el : null, on.risk && tab !== "Rules" ? scoreAll(listing(tab).rows) : null) });
+      on.risk ? select({ label: "Risk of what you receive", value: String(spec.minRisk), choices: ["Any risk", ...RISKY.map((l, i) => (i < 3 ? `${l} or more` : l))].map((label, i) => ({ value: String(i), label })), onChange: (v) => set({ minRisk: Number(v) }) }).el : null, on.risk && tab !== "Rules" ? scoreAll(listing(tab).rows) : null) });
   } });
   const toolbar = search ? h("div", { class: "bar" }, search.el, filters.el) : null, credit = h("p", { class: "credit small muted" });
   const painter = () => {

@@ -539,7 +539,7 @@ try {
     // About, a11y names, speed, layout shift, errors
     const ver = await o2.evaluate(() => chrome.runtime.getManifest().version);
     const about = await o2.locator("#about").textContent();
-    check("About: version, licence, credits, private line", about.includes(ver) && about.includes("GPL-3.0") && about.includes("RoValra") && about.includes("RoGold") && about.includes("Private build: not for distribution"));
+    check("About: version, licence, credits, private line", about.includes(ver) && about.includes("GPL-3.0") && about.includes("RoGold") && about.includes("Private build: not for distribution"));
     await search(o2, "theme"); await search(o2, ""); // the word list is there, as after the searches above
     // From the letter to the painted list. The page only answers real typing, and waits 120 ms on purpose for the next letter.
     await o2.locator("#q").evaluate((q) => {

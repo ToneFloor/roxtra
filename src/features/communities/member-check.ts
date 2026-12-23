@@ -10,8 +10,7 @@ import { dHash, grayGrid, similarClusters } from "../profile/public";
 import { isAbort, readPage, roles, sorry, usersUrl } from "./api";
 import { full, plural } from "./format";
 import { entryRoles, mergeMembers, parseMembers, type Member } from "./members";
-import { reason, suspects, type Suspect } from "./suspects";
-
+import { BAD, reason, suspects, WARN, type Suspect } from "./suspects";
 
 const CSS = `.set{display:flex;flex-wrap:wrap;align-items:center;gap:var(--rx-s3);margin:var(--rx-s4) 0}.who{display:flex;align-items:center;gap:var(--rx-s3);height:100%}.who>div{flex:1;min-width:0}.who a{color:var(--rx-text-strong);font-weight:600}.who .muted{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}`;
 const SIZES = ["100", "300", "500"] as const, HANDS = 6; // pictures compared at the same time
@@ -52,7 +51,7 @@ export function show(page: Ctx, gid: number, from: Element): void {
   bar.el.hidden = true;
   const row = (m: Suspect, src: string | null) => h("div", { class: "who", "data-uid": m.userId }, avatar({ name: m.displayName, src, size: 40 }),
     h("div", null, h("a", { href: `/users/${m.userId}/profile`, target: "_blank", rel: "noopener" }, m.displayName), h("div", { class: "small muted" }, `@${m.username} · ${reason(m)}`)),
-    badge(`Score ${m.score}`, { tone: m.score >= 85 ? "bad" : m.score >= 60 ? "warn" : "neutral" }));
+    badge(`Score ${m.score}`, { tone: m.score >= BAD ? "bad" : m.score >= WARN ? "warn" : "neutral" }));
   const run = async () => {
     go.set({ busy: true }); bar.el.hidden = false; bar.set({ value: null });
     try {

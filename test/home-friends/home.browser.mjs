@@ -2,6 +2,7 @@
 // Breaks if: Roblox is asked before the row is near, names come from the (empty) friends list, a game's name is read as HTML, a script's click pins or
 // changes privacy, sections jump out of order, Continue loses one of Roblox's tiles, Customize Home falls below the heading,
 // a friend's line stays "Offline" after Roblox's own badge changed,
+// a badge newer than our line changes nothing,
 // or switching everything off leaves something behind.
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
@@ -60,6 +61,35 @@ try {
     fay.splice(0, fay.length, ...old);
     await badge.evaluate((e) => e.replaceChildren());
     await until(page, () => ![...document.querySelectorAll(".rx-hm-status")].some((e) => e.textContent.includes("Tower")));
+  });
+
+  await step("a badge that is newer than our line", async () => {
+    // breaks when only later changes of a badge count: a tile that comes with its badge already in it, and another place in Studio
+    const fay = FRIENDS.find((f) => f[2] === "Fay"), old = fay.slice(), tile = page.locator(`.friends-carousel-tile:has(a[href*="/${fay[0]}/"])`), says = (text) => until(page, (t) => [...document.querySelectorAll(".rx-hm-status")].some((e) => e.textContent === t), text);
+    fay.splice(3, 2, 3, "Place A");
+    await tile.evaluate((t) => { const fresh = t.cloneNode(true); fresh.querySelectorAll(".rx-home-meta,.rx-pin,.rx-hm-title,.rx-hm-best").forEach((e) => e.remove()); fresh.querySelector(".avatar-status").innerHTML = '<span class="studio icon-studio" title="Place A"></span>'; t.replaceWith(fresh); });
+    await says("In Studio: Place A");
+    fay[4] = "Place B"; await tile.evaluate((t) => { t.querySelector(".avatar-status>*").title = "Place B"; });
+    await says("In Studio: Place B");
+    fay.splice(0, fay.length, ...old); await tile.evaluate((t) => t.querySelector(".avatar-status").replaceChildren());
+    await until(page, () => ![...document.querySelectorAll(".rx-hm-status")].some((e) => e.textContent.startsWith("In Studio: Place")));
+  });
+
+  await step("the same badge twice, with an answer that lags once", async () => {
+    // breaks when what was dealt with once is remembered after the badge said something else: "Playing Tower" would stay for good
+    const fay = FRIENDS.find((f) => f[2] === "Fay"), old = fay.slice(), badge = page.locator(`.friends-carousel-tile:has(a[href*="/${fay[0]}/"]) .avatar-status`), asks = () => log.filter((l) => l === `status ${fay[0]}`).length;
+    const says = (t) => until(page, ([id, t]) => document.querySelector(`.friends-carousel-tile:has(a[href*="/${id}/"]) .rx-hm-status`)?.textContent.startsWith(t), [fay[0], t]), show = (on) => badge.evaluate((e, on) => { e.innerHTML = on ? '<span class="game icon-game" title="Tower"></span>' : ""; }, on);
+    fay.splice(3, 2, 2, "Tower"); await show(true); await says("Playing Tower");
+    const before = asks(); await show(false); await page.waitForTimeout(900); assert.equal(asks(), before + 1, "asked once"); await says("Playing Tower"); // Roblox's answer lags
+    await show(true); await page.waitForTimeout(900); assert.equal(asks(), before + 1, "the badge agrees");
+    fay.splice(0, fay.length, ...old); await show(false); await says("Offline"); assert.equal(asks(), before + 2);
+  });
+
+  await step("empty boxes at the start are no reason to ask again", async () => {
+    // breaks when a box Roblox has not filled yet counts as offline
+    const from = log.length, p = await b.page("/home", homePage().replace(/<span data-testid="presence-icon"[^>]*><\/span>/g, ""), routes);
+    await until(p, () => [...document.querySelectorAll(".rx-hm-status")].some((e) => e.textContent.startsWith("Playing"))); await p.waitForTimeout(1200);
+    assert.equal(log.slice(from).filter((l) => l.startsWith("status")).length, 1); await p.close(); await page.bringToFront();
   });
 
   await step("sections and Continue", async () => {

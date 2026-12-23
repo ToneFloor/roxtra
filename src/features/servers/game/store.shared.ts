@@ -87,7 +87,7 @@ export function serverStore(ctx: Ctx): ServerStore | null {
   return current;
 }
 
-const gameName = () => document.querySelector(".game-title-container h1, .game-name")?.textContent?.trim() ?? "";
+export const gameName = () => document.querySelector(".game-title-container h1, .game-name")?.textContent?.trim() ?? "";
 // ── this account's saved lists. 0.7 kept both without an account: the first one seen here gets them, once ──
 export const SAVED = { recent: RECENT_KEY, private: "roxtra.servers.private" } as const;
 type Saved = (typeof SAVED)[keyof typeof SAVED];

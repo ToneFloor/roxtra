@@ -32,7 +32,7 @@ ${store === null ? "" : `<div id="store" class="tab-pane">${store}</div>`}<div i
 export const game = (over = {}) => ({ id: UNIVERSE, rootPlaceId: PLACE, name: "Real name", creator: { id: 9, name: "Maker", type: "User" }, playing: 1234, visits: 9_123_456, favoritedCount: 2100, maxPlayers: 12, genre: "Obby", created: ago(400 * DAY), updated: ago(720_000), ...over });
 /** Is `ours` drawn after `theirs` on the same row, not over it? */
 export const isBehind = async (p, theirs, ours) => { const [a, b] = await Promise.all([theirs, ours].map((s) => p.locator(s).boundingBox())); return b.x >= a.x + a.width && b.y < a.y + a.height && b.y + b.height > a.y; };
-export const badge = (id, over = {}) => ({ id, name: `Badge ${id}`, displayName: `Badge ${id}`, description: "", created: ago((100 - id) * DAY), updated: ago(id * DAY), awarder: { id: PLACE, type: "Place" }, enabled: true, statistics: { pastDayAwardedCount: id, awardedCount: 1000 - id, winRatePercentage: id / 10 }, ...over });
+export const badge = (id, over = {}) => ({ id, name: `Badge ${id}`, displayName: `Badge ${id}`, description: "", created: ago((100 - id) * DAY), updated: ago(id * DAY), awarder: { id: PLACE, type: "Place" }, enabled: true, statistics: { pastDayAwardedCount: id, awardedCount: 1000 - id, winRatePercentage: id / 100 }, ...over });
 /** Every read a plain game page makes. Give your own answers after these: `{ ...ROUTES, "https://...": ... }` replaces one by its address. */
 export const ROUTES = {
   "https://apis.roblox.com/virtual-events/v2/universes/7/experience-events*": { data: [] },

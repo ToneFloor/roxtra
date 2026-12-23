@@ -26,18 +26,17 @@ test("0.8.0's link with ?avatarHistory starts at View others, anything else at t
   const { cat, sub } = m.browse.firstSpot(true); assert.equal(m.lists.INVENTORY[cat].subs[sub].tool, "others");
   const first = m.browse.firstSpot(); assert.deepEqual([first.cat, first.sub], [0, 0]);
 });
-test("the 3D engine is not loaded with the first screen", () => { const dir = new URL("../../src/features/avatar/editor/page/", import.meta.url); for (const f of ["main.ts", "app.ts", "browse.ts", "stage.ts", "worn.ts", "cards.ts", "lists.ts", "saved.ts", "state.ts", "wear.ts"]) assert.doesNotMatch(fs.readFileSync(new URL(f, dir), "utf8"), /^import (?!type)[^\n]*(?:\.\/engine"|roavatar-renderer|"three"|\.\/tools\/)/m, f); });
+test("the 3D engine is not loaded with the first screen", () => { const dir = new URL("../../src/features/avatar/editor/page/", import.meta.url); for (const f of ["main.ts", "app.ts", "browse.ts", "stage.ts", "worn.ts", "cards.ts", "lists.ts", "saved.ts", "state.ts", "wear.ts"]) assert.doesNotMatch(fs.readFileSync(new URL(f, dir), "utf8"), /^import (?!type)[^\n]*(?:\.\/engine"|"three"|\.\/tools\/)/m, f); });
 
 test("the lists get their answers through the worker", async () => {
   const w = roblox(), life = { signal: new AbortController().signal }, none = m.lists.NO_FILTER, ask = async (src, cat, sub, filter = m.lists.baseFilter(src)) => m.lists.listOf(ME, src, cat, sub, filter)(life, "");
   const body = { avatarInventoryItems: [{ itemId: 5, itemName: "Cap", itemCategory: { itemType: 1, itemSubType: 8 } }], data: [], favorites: [], lookIds: [], widgets: {}, nextPageToken: "n" };
   const asked = [];
   globalThis.fetch = async (url, o) => { asked.push([o?.method ?? "GET", String(url)]); return new Response(JSON.stringify(body), { status: 200 }); };
-  const [recent, , clothing] = m.lists.INVENTORY, page = await ask("Inventory", recent, recent.subs[0]);
+  const [recent] = m.lists.INVENTORY, page = await ask("Inventory", recent, recent.subs[0]);
   assert.deepEqual(page.cards.map((c) => [c.key, c.type]), [["Asset 5", 8]]); assert.equal(page.next, "n");
-  await ask("Inventory", clothing, clothing.subs[1]); await ask("Inventory", m.lists.INVENTORY[4], m.lists.INVENTORY[4].subs[3]);
-  await ask("Favorites", m.lists.FAVORITES[1], m.lists.FAVORITES[1].subs[1]); await ask("Favorites", m.lists.FAVORITES[1], m.lists.FAVORITES[1].subs[2]); await ask("Favorites", m.lists.FAVORITES[4], m.lists.FAVORITES[4].subs[1]);
-  await ask("Marketplace", { name: "Hair" }, { name: "All", taxonomy: "abc" }, { ...none, q: "a&b#c", creator: "x y", min: 0, max: 5 }); await ask("Marketplace", { name: "Avatars" }, { name: "All", taxonomy: m.lists.AVATAR_TAB });
+  for (const [src, cats] of [["Inventory", m.lists.INVENTORY], ["Favorites", m.lists.FAVORITES]]) for (const cat of cats) for (const sub of cat.subs) if (!sub.tool) await ask(src, cat, sub);
+  await ask("Marketplace", { name: "Hair" }, { name: "All", taxonomy: "abc" }, { ...none, q: "a&b#c", creator: "x y", min: 0, max: 5 }); await ask("Marketplace", { name: "Looks" }, { name: "All", taxonomy: m.lists.PUBLISHED });
   assert.ok(asked.length >= 8); for (const [method, url] of asked) assert.ok(m.mayRead(method, url), url); assert.equal(w.sent.length, 0);
   assert.ok(asked.some(([, u]) => u.includes("keyword=a%26b%23c") && u.includes("minPrice=0")));
 });
@@ -47,6 +46,22 @@ test("add by link: a change made while it loads is kept, and what is worn stays 
   globalThis.fetch = async (_, o) => { const { items } = JSON.parse(o.body); e.store.set({ look: look([A(1), A(2)]), bg: null }); return new Response(JSON.stringify({ data: items.map((i) => ({ id: i.id, itemType: "Asset", assetType: 8, name: `N${i.id}` })) })); };
   const r = await m.add.addRefs(e, [{ id: 31, kind: "asset" }, { id: 1, kind: "asset" }]);
   assert.deepEqual(r.failed, []); assert.deepEqual(e.store.look.assets.map((a) => a.id).sort((a, b) => a - b), [1, 2, 31]);
+});
+test("a bundle with an emote in it: its card counts as worn without the emote, and its link takes nothing off", async () => {
+  const e = editor({ look: look([A(41)]), bg: null }), part = (id, assetType) => ({ id, assetType, itemType: "Asset", type: "Asset", name: `N${id}` }), bundle = { id: 900, itemType: "Bundle", bundleType: 9, name: "Set", price: 5, bundledItems: [part(41, 8), part(42, 61)] };
+  globalThis.fetch = async (_, o) => new Response(JSON.stringify({ data: JSON.parse(o.body).items.map((i) => i.id === 900 ? bundle : part(i.id, i.id === 42 ? 61 : 8)) }));
+  const r = await m.add.addRefs(e, [{ id: 900, kind: "bundle" }]); assert.deepEqual(r.failed, []); assert.deepEqual(e.store.look.assets.map((a) => a.id), [41]);
+  assert.deepEqual(m.lists.shopCard(bundle).holds, [41]);
+});
+test("a look: nothing to wear in it changes nothing, and its emote is listed but never worn", async () => {
+  const e = editor({ look: look([A(1)]), bg: null }), said = [], types = { 51: 8, 52: 61 }, wear = (id, items) => { globalThis.fetch = async (u, o) => new Response(JSON.stringify(o?.body ? { data: JSON.parse(o.body).items.map((i) => ({ id: i.id, itemType: "Asset", assetType: types[i.id], name: `N${i.id}` })) } : { look: { lookId: id, name: "L", items } })); return m.add.wearCard(e, { key: `Look ${id}`, kind: "Look", id, name: "L", type: 0 }); };
+  e.say = (t) => said.push(t); const item = (id) => ({ itemType: "Asset", id, assetType: types[id], isPurchasable: true }), before = e.store.doc;
+  await wear("a1", []); await wear("a2", [item(52)]); assert.equal(e.store.doc, before); assert.deepEqual(said, Array(2).fill("There is nothing to wear in this look."));
+  await wear("a3", [item(51), item(52)]); assert.deepEqual(e.store.look.assets.map((a) => a.id), [51]); assert.deepEqual((await m.add.setOf(e.ctx, { kind: "Look", id: "a3" })).assets.map((a) => a.id), [51, 52]);
+});
+test("the shop's menu is Roblox's as it is sent, after our own entry", () => {
+  const sub = (name) => ({ name, taxonomy: name }), menu = m.lists.readMenu({ categories: [{ name: "Clothing", taxonomy: "c", subcategories: [sub("Shirts"), sub("Classic Shirts")] }, { name: "Accessories", taxonomy: "a", subcategories: [sub("Neck Accessory")] }] });
+  assert.deepEqual(menu.map((c) => [c.name, ...c.subs.map((s) => s.name)]), [["Looks", "All"], ["Clothing", "All", "Shirts", "Classic Shirts"], ["Accessories", "All", "Neck Accessory"]]); assert.throws(() => m.lists.readMenu({}), /No shop menu/);
 });
 test("an outfit whose background Roblox does not name leaves yours on", async () => {
   const e = editor({ look: look([A(1)]), bg: A(9, 92) });

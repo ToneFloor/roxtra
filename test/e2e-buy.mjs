@@ -129,7 +129,7 @@ try {
   await mp.route(/\/purchase/i, (r) => { calls.purchase++; r.abort(); });
 
   await part("purchase dialog", async () => {
-  // B1 purchase dialog. Markup copied from the structure RoValra's purchase code expects (unverified against a real logged-in dialog).
+  // B1 purchase dialog. A made-up copy of Roblox's dialog (unverified against a real logged-in one).
   const dlgHtml = (s) => `<div class="unified-purchase-dialog-content" role="dialog" style="position:fixed;top:120px;left:380px;width:520px;padding:22px;background:#fff;border:1px solid #bbb;border-radius:12px;font:14px sans-serif">
     <div id="rbx-unified-purchase-heading" style="display:flex;justify-content:space-between"><span class="text-heading-medium" style="font-size:20px;font-weight:700">Buy Item</span><span><span class="icon-robux-16x16"></span> <span class="text-robux">${s.heading}</span></span></div>
     <div style="display:flex;gap:16px;margin-top:16px"><div class="unified-modal-thumbnail-container" style="width:110px;height:110px;background:#ddd"></div>

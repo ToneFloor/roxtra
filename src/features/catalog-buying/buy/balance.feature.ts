@@ -5,14 +5,13 @@ import { read, viewer } from "../../../core/net";
 import { enter, mask, pageCss } from "../../../ui";
 import { plusTier } from "../../trades-money/public";
 import { describePurchase, dialogPlusQuote, looksLikeBuyButton, parseCurrency, parseRobuxText } from "./plus-line";
+import { texts } from "./texts";
 
 const BUTTON = "button,[role=button],input[type=button],a[class*=btn],a[class*=Button]";
 export const feature: Feature = { on: "buy.balanceAfter", pages: ["item", "bundle", "game", "pass", "home", "charts"], when: { hover: BUTTON } };
 
-// Selectors from RoValra. Not checked signed in: a logged-out browser can't open this dialog.
+// Not checked signed in: a logged-out browser can't open this dialog.
 const DIALOG = ".unified-purchase-dialog-content,.foundation-web-dialog-content,.modal-dialog .modal-content,#simplemodal-container .modal-content";
-const HEADING = "#rbx-unified-purchase-heading", PRICE = ".text-robux,.text-robux-lg", STRUCK = '[style*="line-through"],s,del,.line-through';
-const CONFIRM = '[data-testid="purchase-confirm-button"],.modal-button.btn-primary-md,#confirm-btn,.modal-footer .btn-primary-md';
 const BUY = '.PurchaseButton,.rbx-gear-passes-purchase,.btn-buy-md,[data-testid="buy-button"],[data-product-id]';
 const PLUS = '.icon-regular-roblox-plus,[class*="roblox-plus"]';
 const resold = (t: string) => /best\s+price|resellers?|resale/i.test(t);
@@ -21,18 +20,21 @@ const CSS = `.rx-after{margin-top:6px;width:100%;color:var(--rx-text);font:400 1
 .rx-after-main{font-weight:600}.rx-after.rx-warn .rx-after-main{color:var(--rx-neg)}
 .rx-after-plus{margin-top:2px;font-size:12px;color:var(--rx-text-muted)}`;
 
-/** The price Roblox shows, not the balance in the heading and not a struck-through one, and where our line goes. */
-function readDialog(dlg: HTMLElement): { price: number; balance: number | null; host: Element } | null {
+const HEADING = "#rbx-unified-purchase-heading", NEWER = ".unified-purchase-dialog-content,.foundation-web-dialog-content", AMOUNT = ".text-robux,.text-robux-lg";
+const CONFIRM = '[data-testid="purchase-confirm-button"],.modal-button.btn-primary-md,#confirm-btn,.modal-footer .btn-primary-md';
+const NOT_THE_PRICE = 's,del,.line-through,[style*="line-through"],.rx-after';
+const exact = (a: Element | null | undefined) => (a ? parseRobuxText(texts(a, (part) => part.matches(NOT_THE_PRICE))) : null); // a struck price can stand inside the amount
+/** The price, the balance when the heading says it exactly, and where our line goes. null: not a purchase, or a price we can't be sure of. */
+export function readDialog(dlg: HTMLElement): { price: number; balance: number | null; host: Element } | null {
   const heading = dlg.querySelector(HEADING);
-  if (!heading && !dlg.matches(".unified-purchase-dialog-content,.foundation-web-dialog-content") && !dlg.querySelector(CONFIRM)) return null; // another window
-  for (const el of dlg.querySelectorAll(PRICE)) {
-    if (heading?.contains(el) || el.closest(".rx-after") || el.closest(STRUCK)) continue;
-    const price = parseRobuxText(el.textContent);
-    if (price === null) continue;
-    const host = dlg.querySelector(".unified-modal-thumbnail-container")?.nextElementSibling ?? el.closest(".min-w-0,.modal-body,.modal-message") ?? el.parentElement?.parentElement;
-    return host ? { price, balance: parseRobuxText(heading?.querySelector(PRICE)?.textContent), host } : null;
-  }
-  return null;
+  if (!heading && !dlg.matches(NEWER) && !dlg.querySelector(CONFIRM)) return null;
+  const amount = [...dlg.querySelectorAll(AMOUNT)].find((a) => !heading?.contains(a) && !a.closest(NOT_THE_PRICE) && exact(a) !== null), price = exact(amount);
+  if (!amount || price === null) return null;
+  const balance = exact(heading?.querySelector(AMOUNT)); // the first amount or none: a second one may be something else
+  const from = amount.closest(CONFIRM) ?? amount; // never inside Confirm
+  const inside = (el: Element | null | undefined): Element | null => (el && el !== heading && dlg.contains(el) && !el.matches(CONFIRM) ? el : null);
+  const host = inside(dlg.querySelector(".unified-modal-thumbnail-container")?.nextElementSibling) ?? inside(from.closest(".min-w-0,.modal-body,.modal-message")) ?? inside(from.parentElement?.parentElement) ?? dlg;
+  return { price, balance, host };
 }
 const balanceNow = async (ctx: Ctx): Promise<number | null> => {
   const uid = await viewer();

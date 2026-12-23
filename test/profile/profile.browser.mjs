@@ -137,6 +137,38 @@ await run("profile", NEIGHBOURS, async (b, check) => {
   await until(page, "switching notes off keeps what was typed", async () => (await stored(b, NOTES))?.[THEM] === "half a note");
   await b.set({ "profileExtras.notes": true });
   await row("note").locator(".rx-note", { hasText: "half a note" }).waitFor();
+  // a save that fails, then one that works: the first text must not come back over the second
+  const lines = await stored(b, NOTES), box = row("note").locator("textarea"), away = () => about.locator("h3").first().click();
+  await still(page, "#rx-about"); await row("note").locator(".rx-note").click(); await box.fill("first try");
+  await put(b, { [NOTES]: "unreadable" }); await away(); await row("note").getByText("Not saved.").waitFor();
+  await put(b, { [NOTES]: lines }); await box.fill("second try"); await away();
+  await until(page, "the second try is stored", async () => (await stored(b, NOTES))?.[THEM] === "second try");
+  await page.locator("#close").click(); await page.locator(".more-btn").click();
+  await row("note").locator(".rx-note", { hasText: "second try" }).waitFor(); check("a failed text does not come back after a good save", await box.count() === 0);
+  // a save that fails as About closes keeps its text; another tab can store a newer note meanwhile, and that one must stay
+  const open = async () => { await page.locator(".more-btn").click(); await row("note").waitFor(); await still(page, "#rx-about"); }, leave = () => page.locator("#close").click();
+  const lose = async (words, then) => {
+    await row("note").locator(".rx-note").click(); await box.fill(words); await put(b, { [NOTES]: "unreadable" }); await leave();
+    await page.getByText(words ? "Your private note is not saved." : "Your private note is not removed.").last().waitFor(); await page.waitForTimeout(300); await put(b, { [NOTES]: then });
+  };
+  await lose("lost one", { ...lines, [THEM]: "from another tab" }); await open();
+  await row("note").locator(".rx-note", { hasText: "from another tab" }).waitFor(); check("the newer note stands there, the kept text only beside it", await box.count() === 0 && (await row("note").locator(".rx-kept").innerText()).includes("lost one"));
+  await leave(); await page.waitForTimeout(300); check("closing leaves the newer note alone", (await stored(b, NOTES))[THEM] === "from another tab");
+  await open(); await row("note").getByRole("button", { name: "Use this text" }).click(); check("a press takes the kept text", await box.inputValue() === "lost one"); await away();
+  await until(page, "and it is stored then", async () => (await stored(b, NOTES))?.[THEM] === "lost one");
+  await lose("lost two", { ...lines, [THEM]: "lost one" }); await open();
+  check("nothing changed meanwhile: the text is back in the box", await box.inputValue() === "lost two" && await row("note").locator(".rx-kept").count() === 0); await leave();
+  await until(page, "and it can be saved", async () => (await stored(b, NOTES))?.[THEM] === "lost two");
+  // two that fail, with a newer one stored between them; then one that was to be removed
+  const offers = () => row("note").locator(".rx-kept").allInnerTexts();
+  await open(); await lose("A", { ...lines, [THEM]: "B" }); await open(); await lose("C", { ...lines, [THEM]: "B" }); await open();
+  const both = await offers(); check("both are offered, oldest first", both.length === 2 && both[0].includes("“A”") && both[1].includes("“C”") && await box.count() === 0, both);
+  await row("note").locator(".rx-note").click(); await box.fill("lost two"); await leave(); await until(page, "set back by hand", async () => (await stored(b, NOTES))?.[THEM] === "lost two");
+  await open(); check("still only offers", await box.count() === 0 && (await offers()).length === 2, await offers()); await leave(); await page.waitForTimeout(300);
+  check("closing saves none of them", (await stored(b, NOTES))[THEM] === "lost two");
+  await open(); await lose("", { ...lines, [THEM]: "lost two" }); await open();
+  check("a removal that failed is said in words", (await offers()).at(-1).includes("You wanted to remove this note, but that wasn't saved."), await offers());
+  await row("note").getByRole("button", { name: "Remove the note" }).click(); await until(page, "removed now", async () => (await stored(b, NOTES))?.[THEM] === undefined);
   check("nothing about the note was sent", !b.leaks.some((l) => /note/i.test(l)));
   await page.close();
 

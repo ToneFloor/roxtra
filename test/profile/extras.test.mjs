@@ -1,10 +1,9 @@
-// What the profile header, the About dialog and the community tiles read. The checks of 0.8.0's test/unit/profileextras.test.mjs and the profile
-// part of rovalraports.test.mjs; `m` and `P` only give the new functions their old names. A line with "was:" changed: see profile.md.
+// What the profile header, the About dialog and the community tiles read. The checks of 0.8.0's test/unit/profileextras.test.mjs and of a second one; `m` and `P` only give the new functions their old names. A line with "was:" changed: see profile.md.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fakeChrome, load } from "../kit.mjs";
 const n = await load("", { code: `export * from "./features/profile/parse.shared"; export * from "./features/profile/insights.shared"; export * from "./features/profile/aboutParse"; export { readNote, saveNote } from "./features/profile/note"; export { outfitIn } from "./features/profile/inventoryBox.shared";` });
-const m = { ...n, normalizeNote: n.cleanNote, normalizeNotes: n.parseNotes, MAX_NOTE: 256, aggregateGames: (data) => n.parseGameStats({ data }), ownedCommunities: (data, uid) => n.parseOwned({ data }, uid), spanLabel: n.span };
+const m = { ...n, normalizeNote: n.cleanNote, normalizeNotes: n.parseNotes, aggregateGames: (data) => n.parseGameStats({ data }), ownedCommunities: (data, uid) => n.parseOwned({ data }, uid), spanLabel: n.span };
 const P = { parseSocialLinks: n.parseSocial, parseFollowsYou: n.parseFollows, parseVerification: n.parseVerified, roleNames: n.parseRoles, communityIdFromHref: n.communityId };
 
 test("0.8.0's checks: insights, notes, creator stats, words", () => {
@@ -32,7 +31,7 @@ assert.equal(m.parseInsights({ userInsights: [{ targetUser: 42, profileInsights:
 
 // ── notes ──
 assert.equal(m.normalizeNote("  hi\r\nthere  "), "hi\nthere");
-assert.equal(m.normalizeNote("x".repeat(400)).length, m.MAX_NOTE);
+assert.equal(m.normalizeNote("x".repeat(700)).length, 500); assert.equal(m.MAX_NOTE, 500);
 assert.equal(m.normalizeNote(5), "");
 const n1 = m.withNote({}, 1, "friend of bob");
 const n2 = m.withNote(n1, 2, "other");
@@ -61,6 +60,7 @@ assert.equal(m.compact(1000), "1K"); assert.equal(m.compact(1234), "1.2K");
 assert.equal(m.compact(999_999), "1M", "no '1000K'");
 assert.equal(m.compact(5_600_000), "5.6M"); assert.equal(m.compact(2_000_000_000), "2B");
 assert.equal(m.compact(999_999_999), "1B");
+assert.equal(m.compact(1_249_999), "1.2M", "rounded once"); assert.equal(m.compact(12_349_999), "12.3M");
 assert.equal(m.compact(-5), "0"); assert.equal(m.compact(NaN), "0");
 const D = 86_400_000, now = 10_000 * D;
 assert.equal(m.spanLabel(now - 12 * D, now), "12d");
@@ -133,6 +133,30 @@ test("two notes saved at the same moment are both kept, and nobody else's is los
   assert.deepEqual(d["roxtra.profile.notes@5"], { 1: "old", 2: "two", 3: "three" });
   await n.saveNote(5, 2, "  "); assert.deepEqual(d["roxtra.profile.notes@5"], { 1: "old", 3: "three" });
   assert.equal(await n.readNote(5, 3), "three"); assert.equal(await n.readNote(6, 3), "", "another account sees nothing");
+});
+test("saving one note leaves the others exactly as stored, also what this version can't read", async () => {
+  const others = { 2: { text: "newer form" }, 3: "x".repeat(600) }, d = fakeChrome({ local: { "roxtra.profile.notes@5": { ...others, 4: "mine" }, "rx.us.mig.pn": { to: 5, at: 1 } } }).storage.local.data;
+  await n.saveNote(5, 9, "new"); await n.saveNote(5, 4, "");
+  assert.deepEqual(d["roxtra.profile.notes@5"], { ...others, 9: "new" });
+});
+test("texts that could not be saved: none is replaced silently, and none goes back into the box once something newer was there", async () => {
+  const store = async (words) => { await chrome.storage.local.set({ "roxtra.profile.notes@5": words ? { 7: words } : {} }); };
+  const fresh = async () => { fakeChrome(); return load("features/profile/note.ts"); }, words = (k) => [k.draft, k.offers.map((o) => o.typed)];
+  let N = await fresh();
+  N.keep(5, 7, "A", "X"); assert.deepEqual(words(N.keptFor(5, 8, "X")), [undefined, []], "another player"); assert.deepEqual(words(N.keptFor(6, 7, "X")), [undefined, []], "another account");
+  assert.deepEqual(words(N.keptFor(5, 7, "X")), ["A", []], "nothing changed: back in the box"); assert.deepEqual(words(N.keptFor(5, 7, "X")), [undefined, []], "the box has it now");
+  // A fails, B is stored elsewhere, C fails too
+  N.keep(5, 7, "A", "X"); assert.deepEqual(words(N.keptFor(5, 7, "B")), [undefined, ["A"]]);
+  N.keep(5, 7, "C", "B"); const both = N.keptFor(5, 7, "B"); assert.deepEqual(words(both), [undefined, ["A", "C"]], "oldest first");
+  N.drop(both.offers[0]); assert.deepEqual(words(N.keptFor(5, 7, "B")), [undefined, ["C"]], "taking one leaves the other an offer");
+  // B was seen here, then the note is X again
+  N = await fresh(); N.keep(5, 7, "A", "X"); N.keptFor(5, 7, "B"); assert.deepEqual(words(N.keptFor(5, 7, "X")), [undefined, ["A"]]);
+  // B came and went in another tab, never seen here
+  N = await fresh(); N.keep(5, 7, "A", "X"); await store("B"); await store("X"); assert.deepEqual(words(N.keptFor(5, 7, "X")), [undefined, ["A"]]);
+  // somebody else's note changed
+  N = await fresh(); N.keep(5, 7, "A", "X"); await chrome.storage.local.set({ "roxtra.profile.notes@5": { 7: "X", 8: "new" } }); assert.deepEqual(words(N.keptFor(5, 7, "X")), ["A", []]);
+  // removing it failed: always asked, an empty box would say nothing
+  N = await fresh(); N.keep(5, 7, "", "X"); assert.deepEqual(words(N.keptFor(5, 7, "X")), [undefined, [""]]);
 });
 test("a note that can't be saved says so, and what is stored stays", async () => {
   const c = fakeChrome({ local: { "roxtra.profile.notes@5": "broken", "rx.us.mig.pn": { to: 5, at: 1 } } });

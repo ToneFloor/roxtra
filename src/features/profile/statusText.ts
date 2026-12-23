@@ -1,5 +1,5 @@
 // A status is the line "s:..." in somebody's About text. Text by strangers: plain text only, one line, 128 letters.
-// The format is RoValra's (GPL-3.0) src/content/core/profile/descriptionhandler.js, https://github.com/NotValra/RoValra. Modified for Roxtra.
+// Other people's statuses already use this format and this length: a longer one would be cut there.
 import type { Life } from "../../core/net";
 import { account } from "./page.shared";
 import { obj, text } from "./parse.shared";

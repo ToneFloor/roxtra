@@ -1,67 +1,98 @@
-// "This trade is a loss for you ...": both sides' Value and RAP inside Roblox's own box that asks to send or accept a trade. It adds text and nothing else: it
-// presses nothing, stops nothing, and an item without a price means "no verdict", never "fair". Roblox's words are read in English.
-// Adapted from RoValra (GPL-3.0) src/content/features/trading/confirmtrade.js @4c2206d, https://github.com/NotValra/RoValra. Modified for Roxtra.
+// Win or loss, inside Roblox's own "are you sure?" of a trade. Only text: sending stays Roblox's, and its buttons are never touched or held up.
 import { h, type Feature, type Start } from "../../../core";
 import { enter, mask, mount } from "../../../ui";
+import { tradeSoon } from "./api";
 import { judge, nameCopies, readOffer, sameTrades, type Both, type Judged, type Offer } from "./opened.shared";
 import { openedTrade } from "./page.shared";
-import { isAbort, isKnown, known as amount, price, sidesOf, signed, values, VERDICT, who } from "./store.shared";
+import { isAbort, isKnown, known, price, sidesOf, signed, values, VERDICT, who, type Trade } from "./store.shared";
 
-export const feature: Feature = { on: "trades.confirm", pages: ["trades", "tradeWith"], when: { near: ".trade-request-window-offer,[data-collectibleiteminstanceid],#content a[href*='/catalog/']" } };
+export const feature: Feature = { on: "trades.confirm", pages: ["trades", "tradeWith"], when: { near: '.trade-request-window-offer,[data-collectibleiteminstanceid],#content a[href*="/catalog/"]' } };
 
-const DIALOG = ":is(.modal-window,.foundation-web-dialog-content,[role=dialog],[role=alertdialog])", PRESS = "button,[role=button],a", WORDS = /^(make offer|send( offer| trade| request| trade request)?|accept( trade)?)$/i;
-const said = (el: Element) => (el.textContent ?? "").replace(/\s+/g, " ").trim();
-const CSS = `.box{box-sizing:border-box;min-height:132px;margin:12px 0;padding:12px 16px;border-radius:var(--rx-r2);background:var(--rx-surface-3);text-align:start}
-.box[data-verdict=loss]{background:var(--rx-neg-soft)}h3{margin:0 0 8px}[data-verdict=loss] h3{color:var(--rx-neg)}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:8px}.two b{display:block}`;
+const BOXES = ".modal-window,.foundation-web-dialog-content,[role=dialog],[role=alertdialog]", BUTTONS = 'button,[role=button],a[class*="btn"]';
+const WORDS = /^(make offer|send( (offer|trade|request|trade request))?|accept( trade)?)$/i;
+const LATEST = 4000; // a slow computer opens the box within this; a person has rarely got to another box by then
+const SETTLE = 50; // three frames: the box's buttons don't all come in the same one
 
-export const start: Start = async (ctx) => {
+const CSS = `
+.box{box-sizing:border-box;min-height:132px;margin:12px 0;padding:12px 16px;border-radius:var(--rx-r2);background:var(--rx-surface-1);text-align:start}
+.box[data-verdict=loss]{background:var(--rx-neg-soft)}[data-verdict=loss] h3{color:var(--rx-neg)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:8px 0}.two b{display:block}`;
+const CHECK = "Check both sides yourself.";
+
+/** What was on the page at the press. `trade`: the one trade of our lists that this is. */
+type Press = { at: number; page: Both<Offer>; trade: Trade | null; open: Set<Element> };
+
+export const start: Start = (ctx) => {
   const making = ctx.page.name === "tradeWith";
-  let asked: { at: number; offers: Both<Offer>; known: ReturnType<typeof sameTrades>[0] | null } | null = null;
-  ctx.on(document, "click", (e) => {
-    const b = (e.target as Element | null)?.closest?.(PRESS);
-    if (!b || b.closest(DIALOG) || !WORDS.test(said(b))) return;
+  let press: Press | null = null;
+
+  function read(): Press | null {
     const o = openedTrade(document.querySelector("#content") ?? document.body), same = o && !making ? sameTrades(o) : [];
-    asked = o && { at: Date.now(), offers: { give: readOffer(o.give), get: readOffer(o.get) }, known: same.length === 1 ? same[0]! : null };
+    return o && { at: Date.now(), page: { give: readOffer(o.give), get: readOffer(o.get) }, trade: same.length === 1 ? same[0]! : null, open: new Set([...document.querySelectorAll(BOXES)].filter((b) => b.checkVisibility())) };
+  }
+  ctx.on(document, "click", (e) => {
+    const t = e.target instanceof Element ? e.target : null;
+    if (t?.closest(BOXES)) return;
+    const text = t?.closest(BUTTONS)?.textContent?.replace(/\s+/g, " ").trim();
+    if (text && WORDS.test(text)) press = read(); // a click on anything else while a slow page thinks changes nothing
   }, { capture: true, passive: true });
-  ctx.each(`${DIALOG} :is(button,[role=button])`, (b) => {
-    if (!asked || Date.now() - asked.at > 5000) return;
-    const { offers, known } = asked;
-    asked = null; // one press, one box
-    ctx.after(30, () => { const d = b.closest(DIALOG); if (d) void warn(d, offers, known); }); // its other buttons are there by then
+
+  ctx.each(`:is(${BOXES}) :is(${BUTTONS})`, (b) => {
+    const box = b.closest<HTMLElement>(BOXES)!, p = press;
+    if (!p || p.open.has(box)) return;
+    press = null;
+    if (Date.now() - p.at < LATEST) ctx.after(SETTLE, () => put(box, p));
   });
 
-  async function warn(dialog: Element, offers: Both<Offer>, known: ReturnType<typeof sameTrades>[0] | null): Promise<void> {
-    const host = mask(h("div"), "trades"), box = h("div", { class: "box", role: "status" }, h("p", { class: "muted" }, "Checking both sides…"));
-    footer(dialog).before(host);
+  function put(dialog: HTMLElement, p: Press): void {
+    let row: Element | undefined = [...dialog.querySelectorAll(BUTTONS)].at(-1);
+    if (!row || !dialog.isConnected) return;
+    // up to the row of the buttons. A spinner or a divider in it is no reason to stop; words, a field or a picture above them are
+    const { top, bottom } = row.getBoundingClientRect(), beside = (i: Element) => { const r = i.getBoundingClientRect(), y = (r.top + r.bottom) / 2; return i.matches("img") && y >= top && y <= bottom; };
+    const inRow = (c: Element) => c.matches(BUTTONS) || !!c.querySelector(BUTTONS) || (!c.textContent?.trim() && [c, ...c.querySelectorAll("img,input")].every((x) => !x.matches("img,input") || beside(x)));
+    for (let up = row.parentElement; up && up !== dialog && [...up.children].every(inRow); up = up.parentElement) row = up;
+    const host = h("div"), say = mask(h("div", { class: "box", role: "status" }, h("p", { class: "muted" }, "Checking both sides…")), "trades");
+    row.before(host);
+    mount(host, { signal: ctx.signal, css: CSS }).box.append(say);
     ctx.undo(() => host.remove());
-    mount(host, { signal: ctx.signal, css: CSS }).box.append(box);
-    void enter(box);
-    try {
-      const me = await who(ctx), sides = known?.shown ? sidesOf(known.shown, me) : null;
-      if (sides) for (const [side, from] of [["give", sides.mine], ["get", sides.theirs]] as const) { // Roblox's own record of this trade, not the page
-        offers[side] = { items: from.userAssets.map((a) => ({ id: a.assetId, copy: null, rap: a.recentAveragePrice || null })), robux: from.robux, unread: 0 };
-      } else await Promise.all([nameCopies(ctx, offers.give, me), nameCopies(ctx, offers.get, making ? ctx.page.id : null)]);
-      const ids = [...offers.give.items, ...offers.get.items].flatMap((i) => i.id ?? []);
-      await price(ctx, ids);
-      const basis = ctx.get("trades.rolimons") && values.state === "ok" && ids.every(isKnown) && ctx.get("trades.valueBasis") !== "rap" ? "value" : "rap";
-      paint(box, judge(offers, values.items, basis, ctx.get("trades.fairBand"), ctx.get("trades.robuxAfterTax")));
-    } catch (e) { if (!isAbort(e)) box.replaceChildren(h("h3", null, "Not checked"), h("p", null, "The values couldn't be read. Check both sides yourself.")); }
+    void enter(say, { from: "fade" });
+    void verdict(p).then((j) => draw(say, j), (e: unknown) => {
+      if (!isAbort(e) && !ctx.signal.aborted) say.replaceChildren(h("h3", null, "Not checked"), h("p", null, `The values couldn't be read. ${CHECK}`));
+    });
+  }
+
+  async function verdict({ page, trade }: Press): Promise<Judged> {
+    const me = await who(ctx);
+    let both = page;
+    const record = trade && (trade.detail ?? await tradeSoon(ctx, trade.id)); // never the short copy: Roblox's scripts can edit that
+    const s = record && sidesOf(record, me); // null: what the page showed has to do
+    if (s) {
+      const side = (o: typeof s.mine): Offer => ({ items: o.userAssets.map((a) => ({ id: a.assetId || null, copy: null, rap: a.recentAveragePrice || null })), robux: o.robux, unread: 0 });
+      both = { give: side(s.mine), get: side(s.theirs) };
+    } else await Promise.all([nameCopies(ctx, both.give, me), nameCopies(ctx, both.get, making ? ctx.page.id : null)]);
+    const ids = [...both.give.items, ...both.get.items].flatMap((i) => i.id ?? []);
+    await price(ctx, ids);
+    // half of the values missing: all by RAP, never a mix
+    const byValue = ctx.get("trades.rolimons") && values.state === "ok" && ctx.get("trades.valueBasis") !== "rap" && ids.every(isKnown);
+    const j = judge(both, values.items, byValue ? "value" : "rap", ctx.get("trades.fairBand"), ctx.get("trades.robuxAfterTax"));
+    if (trade && !s && j.out.verdict === "unknown") throw new Error("The trade couldn't be read");
+    return j;
+  }
+
+  function draw(say: HTMLElement, { out, give, get, missing }: Judged): void {
+    if (ctx.signal.aborted) return;
+    const unsure = out.verdict === "unknown", value = out.basis === "value", nothing = !give.items && !get.items;
+    const side = (name: string, s: typeof give, total: number) => {
+      const gap = (n: number) => n || s.unknownRobux || nothing;
+      return h("div", { class: "num" }, h("span", { class: "small muted" }, name), h("b", null, known(total, gap(value ? s.unknownValue : s.unknownRap))),
+        value && h("span", { class: "small muted" }, `RAP ${known(s.rap + s.robuxNet, gap(s.unknownRap)).replace("Unknown", "unknown")}`));
+    };
+    const what = { win: "is a win for you", fair: "is fair", loss: "is a loss for you", unknown: "" }[out.verdict];
+    say.dataset.verdict = out.verdict;
+    say.replaceChildren(
+      h("h3", { class: "num" }, unsure ? VERDICT.unknown : `This trade ${what}: ${signed(out.diff, out.pct)}`),
+      h("div", { class: "two" }, side("You give", give, out.gave), side("You get", get, out.got)),
+      h("p", { class: "small muted" }, unsure ? `${missing === 1 ? "One item or amount" : missing ? `${missing} items or amounts` : "Some items or amounts"} couldn't be read. ${CHECK}`
+        : `${value ? "By Rolimons Value, or RAP where there is none" : "By RAP"}${get.robux !== get.robuxNet ? ", Robux after Roblox's 30% fee" : ""}.`));
   }
 };
-
-const TITLE = { win: "This trade is a win for you", fair: "This trade is fair", loss: "This trade is a loss for you", unknown: VERDICT.unknown } as const;
-function paint(box: HTMLElement, { out, give, get, missing }: Judged): void {
-  const unknown = out.verdict === "unknown";
-  const side = (name: string, s: typeof give, total: number) => h("div", { class: "num" }, h("span", { class: "muted small" }, name), h("b", null, amount(total, s.unknownRobux || (out.basis === "value" ? s.unknownValue : s.unknownRap))), out.basis === "value" && h("span", { class: "muted small" }, `RAP ${amount(s.rap + s.robuxNet, s.unknownRap || s.unknownRobux).replace("U", "u")}`));
-  box.dataset["verdict"] = out.verdict;
-  box.replaceChildren(h("h3", { class: "num" }, unknown ? TITLE.unknown : `${TITLE[out.verdict]}: ${signed(out.diff, out.pct)}`), h("div", { class: "two" }, side("You give", give, out.gave), side("You get", get, out.got)),
-    h("p", { class: "small muted" }, unknown ? `${missing === 1 ? "One item or amount" : `${missing || "Some"} items or amounts`} couldn't be read. Check both sides yourself.` : `By ${out.basis === "value" ? "Rolimons Value, or RAP where there is none" : "RAP"}${get.robuxNet !== get.robux ? ", Robux after Roblox's 30% fee" : ""}.`));
-}
-/** The row of buttons, so that our box stands right above it; the last button itself when there is no such row. */
-function footer(dialog: Element): Element {
-  const press = (el: Element) => [...el.querySelectorAll("button,[role=button]")], bare = (s: string) => s.replace(/\s/g, "");
-  let el = press(dialog).at(-1)!;
-  while (el.parentElement && el.parentElement !== dialog && bare(el.parentElement.textContent ?? "") === bare(press(el.parentElement).map((b) => b.textContent).join(""))) el = el.parentElement;
-  return el;
-}

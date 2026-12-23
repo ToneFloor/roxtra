@@ -1,5 +1,4 @@
-// Animated Images have a blank picture on their Creator Store page: play the image there. Its file lists the frames, which are parts of a few pictures.
-// Derived from RoValra (GPL-3.0) src/content/features/create.roblox.com/animatedImageDownload.js @4c2206d, https://github.com/NotValra/RoValra. Written new for Roxtra.
+// The Creator Store shows a blank picture for an Animated Image. This plays the image in its place.
 import { h, type Feature, type Start } from "../../../core";
 import { enter, isStill } from "../../../ui";
 import { asker } from "../ask";
@@ -10,32 +9,40 @@ import { ANIMATED_IMAGE, parseAnimation, storeAsset } from "./parse";
 
 const PICTURE = '[data-testid="PLAYWRIGHT_thumbnailColumn"] img';
 export const feature: Feature = { on: "item.animPreview", pages: ["create"], when: { near: PICTURE } };
-
 export const start: Start = async (ctx) => {
-  const id = storeAsset(ctx.page.path);
+  const id = storeAsset(ctx.page.path), { signal } = ctx, file = { ask: asker, signal };
   if (!id || assetFacts(await economyOf(asker(ctx), id)).typeId !== ANIMATED_IMAGE) return;
-  const file = (asset: number) => fileBytes({ ask: asker, signal: ctx.signal }, asset), frames = parseAnimation(new TextDecoder().decode(await file(id)));
-  const sheets = new Map(await Promise.all([...new Set(frames.map((f) => f.sheet))].map(async (s) => [s, await createImageBitmap(new Blob([await file(s) as BlobPart]))] as const)));
+  const frames = parseAnimation(new TextDecoder().decode(await fileBytes(file, id))), sheets = new Map<number, ImageBitmap>();
   ctx.undo(() => { for (const s of sheets.values()) s.close(); });
-  const img = document.querySelector<HTMLImageElement>(PICTURE), first = frames[0]!;
-  if (!img || ctx.signal.aborted) return;
-  // Roblox's classes give the canvas the size and shape of the picture it stands in for, so nothing moves
-  const canvas = h("canvas", { class: img.className, "data-rx": "anim-preview", role: "img", "aria-label": "Animated preview", width: first.w, height: first.h, style: { objectFit: "contain" } }), brush = canvas.getContext("2d");
-  if (!brush) return;
-  ctx.style(`${PICTURE}:has(+[data-rx=anim-preview]){display:none!important}`);
-
-  let at = 0, due = 0, next = 0;
-  const draw = () => { const f = frames[at]!; brush.clearRect(0, 0, first.w, first.h); brush.drawImage(sheets.get(f.sheet)!, f.x, f.y, f.w, f.h, 0, 0, first.w, first.h); };
-  const step = (now: number) => {
-    next = requestAnimationFrame(step); // rests in a hidden tab
-    if (now < due) return;
-    due = now + frames[at]!.ms; draw(); at = (at + 1) % frames.length;
+  // one after another: the file helper keeps the last file only
+  for (const sheet of new Set(frames.map((f) => f.sheet))) {
+    const picture = await createImageBitmap(new Blob([await fileBytes(file, sheet) as BlobPart]));
+    if (signal.aborted) { picture.close(); return; }
+    sheets.set(sheet, picture);
+  }
+  const theirs = await ctx.find<HTMLImageElement>(PICTURE), [first] = frames;
+  if (!theirs || !first) return;
+  const canvas = h("canvas", { "data-rx": "anim-preview", class: theirs.className, role: "img", "aria-label": "Animated preview" }), pen = canvas.getContext("2d");
+  if (!pen) return;
+  canvas.width = Math.round(first.w); canvas.height = Math.round(first.h);
+  canvas.style.objectFit = "contain"; // all of it, not stretched
+  const draw = (i: number) => {
+    const f = frames[i], from = f && sheets.get(f.sheet);
+    if (!from) return;
+    pen.clearRect(0, 0, canvas.width, canvas.height);
+    pen.drawImage(from, f.x, f.y, f.w, f.h, 0, 0, canvas.width, canvas.height);
   };
-  draw();
-  ctx.place(canvas, { at: () => document.querySelector(PICTURE) });
+  draw(0);
+  ctx.style(`${PICTURE}:has(+[data-rx=anim-preview]){display:none!important}`); // hidden only while ours stands behind it
+  ctx.place(canvas, { at: PICTURE });
   void enter(canvas, { from: "fade" });
-  if (frames.length < 2 || isStill()) return;
-  const seen = new IntersectionObserver((list) => { cancelAnimationFrame(next); if (list.at(-1)?.isIntersecting) next = requestAnimationFrame(step); });
-  seen.observe(canvas);
-  ctx.undo(() => { seen.disconnect(); cancelAnimationFrame(next); });
+  if (frames.length < 2) return;
+
+  let at = 0, timer = 0, seen = false;
+  const next = () => { timer = window.setTimeout(() => { at = (at + 1) % frames.length; draw(at); next(); }, frames[at]?.ms); };
+  const play = () => { clearTimeout(timer); if (seen && !document.hidden && !isStill()) next(); };
+  const eye = new IntersectionObserver((all) => { seen = all.at(-1)?.isIntersecting ?? false; play(); });
+  eye.observe(canvas);
+  ctx.on(document, "visibilitychange", play);
+  ctx.undo(() => { clearTimeout(timer); eye.disconnect(); });
 };

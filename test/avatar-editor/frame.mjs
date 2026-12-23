@@ -17,7 +17,7 @@ export const look = (assets, over = {}) => ({ type: "R15", assets, colors: color
 
 let n = 0;
 /** The 3D engine is not needed to load a tool: an empty one keeps these tests quick. */
-const noEngine = { name: "no-engine", setup(b) { b.onResolve({ filter: /^(?:roavatar-renderer|three|rx:effects)$/ }, (a) => ({ path: a.path, namespace: "none" })); b.onLoad({ filter: /.*/, namespace: "none" }, () => ({ contents: "module.exports = {};", loader: "js" })); } };
+const noEngine = { name: "no-engine", setup(b) { b.onResolve({ filter: /^three(?:$|\/)/ }, (a) => ({ path: a.path, namespace: "none" })); b.onLoad({ filter: /.*/, namespace: "none" }, () => ({ contents: "module.exports = {};", loader: "js" })); } };
 /** `code` as it runs in the frame: like kit.load, with the page's request file in the place of core/net. `stubs`: { "./file": code to use instead }. */
 export async function loadPage(code, stubs = {}) {
   const stub = { name: "stubs", setup(b) { b.onResolve({ filter: /^\.\.?\// }, (a) => stubs[a.path] ? { path: a.path, namespace: "stub" } : undefined); b.onLoad({ filter: /.*/, namespace: "stub" }, (a) => ({ contents: stubs[a.path], loader: "js" })); } };

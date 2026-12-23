@@ -83,6 +83,24 @@ try {
   check("Try again brings the servers, and the message goes", !await down.locator("#rx-servers .k-fa").isVisible()); await down.close();
   b.errors.splice(0, b.errors.length, ...b.errors.filter((e) => !/status of 500/.test(e))); // the refusal above
 
+  // friends: switched on while the list is there, and more of them than fit
+  await b.set({ "servers.friends": false });
+  const crowd = roblox({ "https://games.roblox.com/v1/games/*/servers/Friend*": (q) => { crowd.calls.push(q.url()); return { json: { data: Array.from({ length: 12 }, (_, i) => ({ id: `f${i}`, maxPlayers: 12, playing: 3, fps: 60, ping: 60, playerTokens: [], players: [{ id: 20 + i, name: `pal${i}` }] })) } }; } });
+  const pals = await b.page(`/games/${PLACE}/Tower`, gamePage(), crowd.routes), away = () => pals.locator("#rx-friends > li:not([data-rx-leaving])").count();
+  await pals.click("#tab"); await pals.waitForSelector("#rx-list > li"); await pals.waitForTimeout(500);
+  check("friends off: not asked for", crowd.count("/servers/Friend") === 0);
+  await b.set({ "servers.friends": true });
+  check("switched on: they come without Refresh and without a new list", await soon(away, (n) => n === 8) === 8 && crowd.count("/servers/Friend") === 1 && crowd.count("/servers/Public") === 1, crowd.calls);
+  await press(pals.locator("#rx-friends-box").getByRole("button", { name: "Show all" })); check("all of them can be reached", await soon(away, (n) => n === 12) === 12); await pals.close();
+  const shy = roblox({ "https://games.roblox.com/v1/games/*/servers/Friend*": (q) => { shy.calls.push(q.url()); return { status: 403 }; } }), alone = await b.page(`/games/${PLACE}/Tower`, gamePage(), shy.routes);
+  await alone.click("#tab"); await alone.waitForSelector("#rx-list > li"); await alone.waitForTimeout(1200);
+  check("a refused friends request is not sent again by itself", shy.count("/servers/Friend") === 1, shy.calls);
+  check("the servers go on without them: no friends' part, no message about it", await alone.locator("#rx-list > li").count() === 24 && await alone.locator("#rx-friends-box").isHidden() && await alone.locator("#rx-friends-only").isHidden() && /24 of \d+ shown/.test(await alone.locator("#rx-servers .rx-msg").textContent()), await alone.locator("#rx-servers .rx-msg").textContent());
+  await alone.close();
+  const refusal = (e) => /status of 403/.test(e) || /^\[ROXTRA\] servers\/list ApiError: 403 from \S+\/servers\/Friend\s/.test(e), told = b.errors.filter(refusal);
+  check("the refusal is logged once", told.filter((e) => e.startsWith("[ROXTRA]")).length === 1 && told.length === 2, told);
+  b.errors.splice(0, b.errors.length, ...b.errors.filter((e) => !refusal(e))); // only these two: any other error still fails the last check
+
   // Play mode: the user's rule, and Roblox's pick when there is no server to find
   await b.set({ "servers.joinMode": "smallest" }); r.state.limit = false; launched.length = 0;
   const two = await b.page(`/games/${PLACE}/Tower`, gamePage(), r.routes);

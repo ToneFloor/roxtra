@@ -8,6 +8,7 @@ import { iFilter } from "../../../../ui/icons";
 import { list } from "../../../../ui/list.shared";
 import { failed } from "../../view.shared";
 import type { Editor, Screen } from "./app";
+import type { Move } from "./engine";
 import { cardEl, cardPicture, mark, priceLine, worn } from "./cards";
 import { baseFilter, FAVORITES, INVENTORY, isFiltered, listOf, nextFilled, shopMenu, SORTS, type Card, type Category, type Filter, type Source, type Sub, type Tool } from "./lists";
 import { part } from "./life";
@@ -29,7 +30,7 @@ export function browse(e: Editor, ctx: Ctx, at: Spot): HTMLElement {
   scroll.append(box);
   let shop: readonly Category[] | null = null, shown = part(ctx);
   const menu = (): readonly Category[] | null => at.src === "Inventory" ? INVENTORY : at.src === "Favorites" ? FAVORITES : shop;
-  const source = segments<Source>({ label: "Where from", value: at.src, choices: (["Inventory", "Marketplace", "Favorites"] as const).map((value) => ({ value, label: value })), onChange: (v) => { at.src = v; at.cat = at.sub = 0; at.filter = { ...baseFilter(v), q: "" }; find.set({ value: "" }); draw(); } });
+  const source = segments<Source>({ label: "Where from", value: at.src, choices: (["Inventory", "Marketplace", "Favorites"] as const).map((value) => ({ value, label: value })), onChange: (v) => { at.src = v; /* past the looks, which cost a request each */ at.cat = v === "Marketplace" ? 1 : 0; at.sub = 0; at.filter = { ...baseFilter(v), q: "" }; find.set({ value: "" }); draw(); } });
   const find = searchField({ label: "Search", placeholder: "Search", value: at.filter.q, onSearch: (q) => { if (q === at.filter.q) return; at.filter = { ...at.filter, q }; show(); } });
   const filter = button({ label: "Filter", icon: iFilter, onPress: () => openFilters() });
 
@@ -59,8 +60,8 @@ export function browse(e: Editor, ctx: Ctx, at: Spot): HTMLElement {
     cats.replaceChildren(...m.map((x, i) => chip({ label: x.name, pressed: i === at.cat, onPress: () => { at.cat = i; at.sub = 0; draw(); } }).el));
     subs.hidden = c.subs.length < 2;
     subs.replaceChildren(...c.subs.map((x, i) => chip({ label: x.name, pressed: i === at.sub, onPress: () => { at.sub = i; draw(); } }).el));
-    const move = ({ Walk: "walk", Run: "run", Fall: "fall", Jump: "jump", Swim: "swim", Climb: "climb" } as Record<string, string>)[c.subs[at.sub]!.name];
-    if (c.name === "Animations") e.stage.act(move ?? "idle", e.store.look.type);
+    const move = ({ Walk: "walk", Run: "run", Fall: "fall", Jump: "jump", Swim: "swim", Climb: "climb" } as Record<string, Move>)[c.subs[at.sub]!.name];
+    if (c.name === "Animations") e.stage.act({ move: move ?? "idle" }, e.store.look.type);
     show();
   }
   function show(): void {

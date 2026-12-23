@@ -300,3 +300,9 @@ test("50 playlists already: an old bookmark category still becomes a playlist, b
   const s = B.mergeBookmarks({ version: 1, lists }, old, 1);
   assert.deepEqual(s.lists.find((l) => l.name === "Obby")?.items.map((i) => i.universeId), [5]);
 });
+// Breaks if moved categories follow the age of their games instead of the order they were saved in.
+test("old categories become playlists in their saved order", () => {
+  const game = (universeId, category) => ({ universeId, rootPlaceId: universeId * 10, name: `G${universeId}`, categoryIds: [category], addedAt: universeId });
+  const s = B.mergeBookmarks(undefined, { version: 1, categories: [{ id: "a", name: "Alpha" }, { id: "b", name: "Beta" }], bookmarks: { 1: game(1, "b"), 2: game(2, "a") } }, 1);
+  assert.deepEqual(s.lists.map((l) => [l.name, l.items.map((i) => i.universeId)]), [["Bookmarks", [1, 2]], ["Alpha", [2]], ["Beta", [1]]]);
+});

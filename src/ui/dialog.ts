@@ -64,7 +64,7 @@ function open(o: DialogOptions & { sealed?: boolean }): Dialog {
   // taken away or moved elsewhere by the page, or ended by the signal of whoever opened it: whoever waits for an answer gets one
   const away = new MutationObserver(() => { if (host.parentNode !== document.body) close(); });
   for (const n of [document.body, document.documentElement, document]) away.observe(n, { childList: true });
-  o.signal?.addEventListener("abort", close);
+  if (o.signal?.aborted) queueMicrotask(close); else o.signal?.addEventListener("abort", close); // over before it began: not inside this call, confirm() is not ready for it yet
   if (!side) windows.push(me);
   attr(el.querySelector("[autofocus],[data-rx-first]") ?? win, "autofocus", ""); // the window itself, not its Close button: no tip pops up
   if (side) { el.popover = "manual"; el.showPopover(); } else el.showModal();

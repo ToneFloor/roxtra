@@ -26,5 +26,5 @@ test("counts", () => {
 test("age look and label", () => {
   assert.equal(ageClass("kids"), "age-kids-theme");
   assert.equal(ageClass("toString"), "", "not a name every object has");
-  assert.deepEqual([ageBadge("", "", ""), ageBadge("text", "  my \n words ", "kids"), ageBadge("text", " ", "select"), ageBadge("text", "x".repeat(50), "").length], ["", "my words", "Select", 30]);
+  assert.deepEqual([ageBadge("", "", ""), ageBadge("text", "  my \n words ", "kids"), ageBadge("text", " ", "select"), ageBadge("text", "x".repeat(50), "").length], ["", "my words", "Select", 40]);
 });

@@ -106,7 +106,7 @@ try {
     await members2.locator("[data-uid]").first().waitFor();
     const rows = await members2.locator("[data-uid]").evaluateAll(els => els.map(e => ({ uid: e.dataset.uid, score: /Score \d+/.exec(e.textContent)?.[0], why: e.textContent })));
     check("exactly the 7 seeded bots are flagged, incl. one in a second rank-1 role (not Alice/Bob/Cara, not the Admin)", rows.length === 7 && rows.every(r => [1,2,3,4,5,6,11].includes(Number(r.uid))), JSON.stringify(rows.map(r => r.uid)));
-    check("score = name 7x (35) + 7 identical avatars (30) = 65", rows.every(r => r.score === "Score 65"), rows[0]?.score);
+    check("score = name 7x (28) + 7 identical avatars (28) = 56", rows.every(r => r.score === "Score 56"), rows[0]?.score);
     check("reason text names both signals", /display name used by 7/.test(rows[0].why) && /near-identical to 6 others/.test(rows[0].why), rows[0].why);
     page.off("request", onReq);
     check("scan is read-only (no DELETE/PUT/PATCH, no POST to the groups API)", writes.length === 0, writes.join(","));

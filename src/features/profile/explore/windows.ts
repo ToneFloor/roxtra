@@ -1,133 +1,168 @@
-// The four windows of "Explore". Read only. Closing one ends its requests.
-// Adapted from RoValra (GPL-3.0) src/content/features/profile/{header/avatarDownload,header/donationlink,hiddengames}.js, https://github.com/NotValra/RoValra. Modified for Roxtra.
-import { h, type Child, type Ctx } from "../../../core";
+// The four windows behind "Explore" on a profile. They only read. Closing one ends its requests.
+import { h, type Ctx } from "../../../core";
 import { robux } from "../../../core/format";
 import { person, thumb } from "../../../core/lookups";
 import { download, pages, read, sleep, type Life } from "../../../core/net";
 import { button, enter, type Dialog } from "../../../ui";
 import { emptyState, failed, segments, skeleton, swap } from "../../../ui/flow.shared";
 import { iDownload } from "../../../ui/icons";
-import { list } from "../../../ui/list.shared";
+import { list as rowsOf } from "../../../ui/list.shared";
 import { openDialog } from "../../../ui/window.shared";
 import { asAvatar3dError, loadViewer, plainNote } from "../../avatar/public";
 import { hiddenPlaces, parseGames, parsePasses, parsePlaces, type Pass } from "../extraParse";
 import { obj, rows } from "../parse.shared";
 import { picture } from "../row.shared";
 
-const CSS = `.x-pic{display:grid;place-items:center;height:360px;border-radius:var(--rx-r3);background:var(--rx-surface-3);overflow:hidden}.x-pic>img{width:100%;height:100%;object-fit:contain}.x-pic>img:not([src]){display:none}.x-3d{position:relative;height:480px;border-radius:var(--rx-r3);background:var(--rx-surface-3)}.x-3d>p{margin:0;padding:220px 16px 0;text-align:center}
-.x-all{display:grid;gap:16px}.x-top{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:40px}.x-top p{margin:0}
-.x-row{display:flex;align-items:center;gap:12px;padding:0 8px;border-radius:var(--rx-r2);color:inherit;text-decoration:none;transition:background-color var(--rx-dur-1) var(--rx-ease)}.x-row:hover{background:var(--rx-hover)}.x-row:focus-visible{outline:2px solid var(--rx-focus);outline-offset:-2px}
-.x-row>i{flex:none;width:48px;height:48px;border-radius:var(--rx-r2);background:var(--rx-surface-3);overflow:hidden}.x-row img{display:block;width:100%;height:100%}.x-row img:not([src]){display:none}
-.x-row>div{flex:1;min-width:0}.x-row b,.x-row small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.x-row small{font-size:12px;line-height:16px;color:var(--rx-text-muted)}`;
+const many = (n: number, one: string, more = `${one}s`): string => `${n.toLocaleString("en-US")} ${n === 1 ? one : more}`;
+const CSS = `
+.x-3d{position:relative;height:min(60vh,460px)}.x-3d>p{margin:0}
+.x-pic{display:grid;place-items:center;height:min(50vh,360px);margin-bottom:12px}.x-pic img{max-width:100%;max-height:min(50vh,360px)}
+.x-said{margin:12px 0 0;min-height:20px;color:var(--rx-text-strong)}
+.x-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin-bottom:8px}.x-top p{margin:0;color:var(--rx-text-muted)}
+.x-row{display:flex;align-items:center;gap:12px;height:100%;border-radius:var(--rx-r2);color:var(--rx-text-muted);text-decoration:none}.x-row:hover b{text-decoration:underline}
+.x-row:focus-visible{outline:2px solid var(--rx-focus);outline-offset:-2px}
+.x-row>i{flex:none;width:40px;height:40px;border-radius:var(--rx-r1);overflow:hidden;background:var(--rx-surface-2)}.x-row img{width:100%;height:100%;object-fit:cover}.x-row img:not([src]){visibility:hidden}
+.x-row>span{flex:1;min-width:0}.x-row :is(b,small){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.x-row b,.x-row>em{color:var(--rx-text-strong)}.x-row small{font-size:12px}.x-row>em{flex:none;font-style:normal}`;
 
-type View = { life: Life; win: Dialog };
-const none = (title: string, text?: string) => emptyState({ title, ...text ? { text } : {} });
-/** A window that shows grey blocks until `load` has something, and offers another try when Roblox does not answer. */
-function show(ctx: Ctx, title: string, load: (v: View) => Promise<Child>, o: { height?: string; actions?: HTMLElement[] } = {}): void {
-  const box = h("div", { style: { minHeight: o.height ?? "240px" } }), win = openDialog({ title, css: CSS, body: box, size: "m", ...o.actions ? { actions: o.actions } : {} });
-  const view = { win, life: { signal: AbortSignal.any([ctx.signal, win.root.signal]) } };
-  ctx.undo(() => win.close());
+/** A window with grey lines in it until `load` has something to show. */
+function open(ctx: Ctx, title: string, load: (life: Life, box: HTMLElement, win: Dialog) => Promise<unknown>, more: { body?: HTMLElement; actions?: HTMLElement[] } = {}): Life {
+  const view = new AbortController(), life: Life = { signal: AbortSignal.any([ctx.signal, view.signal]) }, box = h("div");
+  const win = openDialog({ title, css: CSS, body: [box, more.body], actions: more.actions, signal: ctx.signal, onClose: () => view.abort() });
   const go = () => {
-    box.replaceChildren(skeleton("text", { count: 4, height: 48 }));
-    load(view).then((kid) => { if (!view.life.signal.aborted) void swap(box, kid, { from: "fade" }); }, (e: unknown) => {
-      if (!view.life.signal.aborted) void swap(box, failed("Couldn't load this.", e, go));
-    });
+    box.replaceChildren(skeleton("text", { count: 6, height: 40 }));
+    load(life, box, win).catch((e: unknown) => { if (!life.signal.aborted) void swap(box, failed("Couldn't load this.", e, go)); });
   };
   go();
+  return life;
 }
 
-/** A picture or model that Roblox may still be drawing. null: it has none. */
-async function drawn(life: Life, path: string): Promise<string | null> {
-  for (let i = 0; i < 6; i++) {
+const LOOKS = 6; // Roblox draws a picture in a few seconds; after about six it counts as "none"
+/** The address of a picture or model Roblox draws on demand. null: there is none. */
+async function drawn(life: Life, url: string, row: (v: unknown) => unknown): Promise<string | null> {
+  for (let i = 0; i < LOOKS; i++) {
     if (i) await sleep(life, 1000);
-    const r = await read(life, `https://thumbnails.roblox.com/v1/users/${path}`, { maxAge: 0, parse: (v) => obj(v)?.["data"] ? rows(v)[0] ?? null : obj(v) }), url = r?.["imageUrl"];
-    if (r?.["state"] === "Completed" && typeof url === "string" && /^https:\/\/[a-z0-9.-]+\.rbxcdn\.com\//.test(url)) return url;
-    if (r?.["state"] !== "Pending") break;
+    const said = obj(await read(life, url, { maxAge: 0, parse: row })), at = said?.["imageUrl"];
+    if (said?.["state"] === "Completed") return typeof at === "string" && /^https:\/\/([a-z0-9-]+\.)*rbxcdn\.com\//i.test(at) ? at : null;
+    if (said?.["state"] !== "Pending") return null;
   }
   return null;
 }
 
-export const avatar3d = (ctx: Ctx, uid: number): void => show(ctx, "3D avatar", async ({ life }) => {
-  const [url, api] = await Promise.all([drawn(life, `avatar-3d?userId=${uid}`), loadViewer()]);
-  if (!url) return none("No 3D avatar", "Roblox has no model of this player right now.");
-  const box = h("div", { class: "x-3d" });
-  void Promise.resolve().then(() => api.mountViewer(life, box, url).ready).catch((e: unknown) => { const err = asAvatar3dError(e); if (!life.signal.aborted) box.replaceChildren(h("p", { class: "muted" }, plainNote(err.kind, err.retryAfter))); });
-  return box;
-}, { height: "480px" });
-
-// the largest size Roblox draws of each
-const SHOTS = { "avatar": ["Full", "720x720"], "avatar-bust": ["Bust", "420x420"], "avatar-headshot": ["Head", "720x720"] } as const;
-type Shot = keyof typeof SHOTS;
-export function savePicture(ctx: Ctx, uid: number): void {
-  let shot: Shot = "avatar", url: string | null = null;
-  const save = button({ label: "Save picture", icon: iDownload, kind: "primary", disabled: true, onPress: () => void keep() }), note = h("p", { class: "muted", role: "status", style: { margin: "0", minHeight: "20px" } });
-  let keep = async () => {};
-  show(ctx, "Avatar picture", async ({ life }) => {
-    const frame = h("div", { class: "x-pic" });
-    const pick = async (to: Shot) => {
-      shot = to; url = null; save.set({ disabled: true }); note.textContent = "";
-      const got = await drawn(life, `${to}?userIds=${uid}&size=${SHOTS[to][1]}&format=Png&isCircular=false`).catch(() => null);
-      if (shot !== to || life.signal.aborted) return;
-      url = got; save.set({ disabled: !got });
-      if (!got) note.textContent = "Roblox has no such picture right now.";
-      void swap(frame, picture(Promise.resolve(got)), { from: "fade" });
-    };
-    keep = async () => {
-      const from = url, kind = SHOTS[shot][0].toLowerCase();
-      if (!from) return;
-      save.set({ busy: true });
-      try {
-        const [bytes, who] = await Promise.all([download(life, from, 20_000_000), person(life, uid).catch(() => null)]), blob = window.URL.createObjectURL(new Blob([bytes as BlobPart], { type: "image/png" }));
-        h("a", { href: blob, download: `${who?.name ?? uid}_${kind}.png` }).click();
-        setTimeout(() => window.URL.revokeObjectURL(blob), 10_000);
-        note.textContent = "Saved to your downloads.";
-      } catch { note.textContent = "The picture couldn't be saved."; }
-      save.set({ busy: false });
-    };
-    void pick(shot);
-    return h("div", { class: "x-all" }, frame, segments({ label: "Picture", value: shot, choices: (Object.keys(SHOTS) as Shot[]).map((value) => ({ value, label: SHOTS[value][0] })), onChange: (v) => void pick(v) }).el, note);
-  }, { height: "452px", actions: [save.el] });
+export function avatar3d(ctx: Ctx, uid: number): void {
+  open(ctx, "3D avatar", async (life, box) => {
+    const model = await drawn(life, `https://thumbnails.roblox.com/v1/users/avatar-3d?userId=${uid}`, (v) => v);
+    if (life.signal.aborted) return;
+    if (!model) return swap(box, emptyState({ title: "No 3D avatar", text: "Roblox has no model of this player right now." }));
+    const stage = h("div", { class: "x-3d" });
+    box.replaceChildren(stage);
+    try {
+      const viewer = await loadViewer();
+      if (!life.signal.aborted) await viewer.mountViewer(life, stage, model).ready;
+    } catch (e) {
+      if (life.signal.aborted) return;
+      const { kind, retryAfter } = asAvatar3dError(e);
+      stage.replaceChildren(h("p", { role: "status" }, plainNote(kind, retryAfter)));
+    }
+  });
 }
 
-/** Everything on the profile's Creations: 10 pages of 50 at most. */
-const listed = (life: Life, uid: number) => pages(life, (cursor) => `https://games.roblox.com/v2/users/${uid}/games?accessFilter=2&limit=50&sortOrder=Asc${cursor && `&cursor=${encodeURIComponent(cursor)}`}`, { max: 10, parse: parseGames });
-const row = (href: string, icon: Promise<string | null>, name: string, sub?: string, end?: string) => h("a", { class: "x-row", href, target: "_blank", rel: "noopener" }, h("i", null, picture(icon)), h("div", null, h("b", null, name), sub && h("small", null, sub)), end && h("b", { class: "num" }, end));
-const many = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : one.endsWith("s") ? "es" : "s"}`;
+/** What Roblox calls each picture, and the largest size it draws. */
+const SHOTS = { full: ["Full", "avatar", "720x720"], bust: ["Bust", "avatar-bust", "420x420"], head: ["Head", "avatar-headshot", "720x720"] } as const;
+type Shot = keyof typeof SHOTS;
+const MAX_FILE = 20_000_000;
 
-const FIRST = 50, AT_ONCE = 5;
-export const passes = (ctx: Ctx, uid: number): void => show(ctx, "Passes for sale", async ({ life, win }) => {
-  const all = await listed(life, uid), some = all.items.slice(0, FIRST);
-  if (all.error) throw all.error;
-  if (!some.length) return none("No public games");
-  const found: Pass[] = [], note = h("p", { class: "muted", role: "status" });
-  let up = true, failed = 0, cut = all.items.length > FIRST;
-  const sorted = () => [...found].sort((a, b) => (a.price - b.price) * (up ? 1 : -1) || a.name.localeCompare(b.name));
-  const table = list<Pass>({ label: "Passes", items: [], key: (p) => String(p.id), rowHeight: 64, scroller: win.body, signal: life.signal,
-    row: (p) => row(`https://www.roblox.com/game-pass/${p.id}/-`, p.icon ? thumb(life, "assets", p.icon) : Promise.resolve(null), p.name, p.game, robux(p.price)) });
-  const order = segments({ label: "Order", value: "up", choices: [{ value: "up", label: "Cheapest" }, { value: "down", label: "Dearest" }], onChange: (v) => { up = v === "up"; table.items(sorted()); } });
-  void (async () => {
-    for (let i = 0; i < some.length; i += AT_ONCE) {
-      note.textContent = `Looking in ${some.length} games…`;
-      await Promise.all(some.slice(i, i + AT_ONCE).map((g) => read(life, `https://apis.roblox.com/game-passes/v1/universes/${g.id}/game-passes?pageSize=100&passView=Full`, { parse: (v) => parsePasses(v, g.name) })
-        .then((p) => { found.push(...p.items); cut ||= p.more; }, () => { failed++; })));
-      if (life.signal.aborted) return;
-      table.items(sorted());
-    }
-    note.textContent = [`${many(found.length, "pass")} on sale.`, cut && "There may be more.", failed && `Roblox did not answer for ${many(failed, "game")}.`].filter(Boolean).join(" ");
-    void enter(note, { from: "fade" });
-  })();
-  return h("div", { class: "x-all" }, h("div", { class: "x-top" }, note, order.el), table.el);
-});
+export function savePicture(ctx: Ctx, uid: number): void {
+  let shot: Shot = "full", turn = 0, ready: { shot: Shot; url: string } | null = null;
+  const said = h("p", { class: "x-said", role: "status" });
+  const save = button({ label: "Save picture", kind: "primary", icon: iDownload, disabled: true, onPress: () => void keep() });
+  const pick = segments<Shot>({ label: "Picture", value: shot, choices: (Object.keys(SHOTS) as Shot[]).map((value) => ({ value, label: SHOTS[value][0] })), onChange: (v) => { shot = v; show(); } });
+  let show = () => {};
+  const life = open(ctx, "Avatar picture", async (life, box) => {
+    const frame = h("div", { class: "x-pic" });
+    const draw = async () => {
+      const mine = ++turn, [, kind, size] = SHOTS[shot], what = shot;
+      ready = null; save.set({ disabled: true }); said.textContent = "";
+      frame.replaceChildren(skeleton("box", { width: 240, height: 240 }));
+      try {
+        const url = await drawn(life, `https://thumbnails.roblox.com/v1/users/${kind}?userIds=${uid}&size=${size}&format=Png&isCircular=false`, (v) => rows(v)[0]);
+        if (mine !== turn || life.signal.aborted) return;
+        if (!url) { frame.replaceChildren(); said.textContent = "Roblox has no such picture right now."; return; }
+        const img = h("img", { src: url, alt: `${SHOTS[what][0]} picture of the avatar` });
+        frame.replaceChildren(img); void enter(img, { from: "fade" });
+        ready = { shot: what, url }; save.set({ disabled: false });
+      } catch (e) { if (mine === turn && !life.signal.aborted) frame.replaceChildren(failed("Couldn't load this.", e, () => show())); }
+    };
+    show = () => void draw();
+    box.replaceChildren(frame);
+    await draw();
+  }, { body: h("div", null, pick.el, said), actions: [save.el] });
 
-export const hidden = (ctx: Ctx, uid: number): void => show(ctx, "Hidden games", async ({ life, win }) => {
-  const may = await read(life, `https://inventory.roblox.com/v1/users/${uid}/can-view-inventory`, { maxAge: 300_000, parse: (v) => { const can = obj(v)?.["canView"]; if (typeof can !== "boolean") throw new Error("no answer"); return can; } });
-  if (!may) return none("Their inventory is private", "Without it nobody can tell what else they made.");
-  const [made, open] = await Promise.all([pages(life, (cursor) => `https://inventory.roblox.com/v1/users/${uid}/places/inventory?cursor=${encodeURIComponent(cursor)}&itemsPerPage=100&placesTab=Created`, { max: 10, parse: parsePlaces }), listed(life, uid)]);
-  // with half of what the profile lists, a public one would be called hidden
-  if (open.error || made.error) throw open.error ?? made.error;
-  if (!open.complete) return none("Too many games", "This player has more public ones than ROXTRA can compare.");
-  const found = hiddenPlaces(made.items, open.items);
-  if (!found.length) return none(made.complete ? "Nothing hidden" : "Nothing hidden so far", made.complete ? "Their profile shows everything they made." : "They made more than ROXTRA can look through.");
-  return h("div", { class: "x-all" }, h("p", { class: "muted", style: { margin: "0" } }, `${many(found.length, "game")} not on their profile.${made.complete ? "" : " There may be more."}`),
-    list({ label: "Hidden games", items: found, key: (p) => String(p.universe), rowHeight: 64, scroller: win.body, signal: life.signal, row: (p) => row(`https://www.roblox.com/games/${p.place}/-`, thumb(life, "games/icons", p.universe), p.name) }).el);
-});
+  async function keep(): Promise<void> {
+    const it = ready, mine = turn;
+    if (!it) return;
+    save.set({ busy: true }); said.textContent = "";
+    let words = "Saved to your downloads.";
+    try {
+      const [bytes, who] = await Promise.all([download(life, it.url, MAX_FILE), person(life, uid).catch(() => null)]);
+      const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "image/png" }));
+      h("a", { href: url, download: `${who?.name ?? uid} avatar (${it.shot}).png` }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000); // the browser may still be reading it
+    } catch { words = "The picture couldn't be saved."; }
+    save.set({ busy: false });
+    if (mine === turn) said.textContent = words; // another picture is shown by now: the line belongs to that one
+  }
+}
+
+const GAMES_PAGE = 50; // the most Roblox gives; also how many games are looked at for passes: one request each
+const AT_ONCE = 4;
+const MAX_PAGES = 10;
+const publicGames = (life: Life, uid: number, max: number) => pages(life, (cursor) => `https://games.roblox.com/v2/users/${uid}/games?accessFilter=2&limit=${GAMES_PAGE}&sortOrder=Asc${cursor && `&cursor=${encodeURIComponent(cursor)}`}`, { max, parse: parseGames });
+const row = (href: string, name: string, icon: Promise<string | null>, under?: string, price?: number) =>
+  h("a", { class: "x-row", href, target: "_blank", rel: "noopener" }, h("i", null, picture(icon)), h("span", null, h("b", null, name), under && h("small", null, under)), price !== undefined && h("em", null, robux(price)));
+
+export function passes(ctx: Ctx, uid: number): void {
+  open(ctx, "Passes for sale", async (life, box, win) => {
+    const games = await publicGames(life, uid, 1);
+    if (games.error) throw games.error;
+    if (!games.items.length) return swap(box, emptyState({ title: "No public games" }));
+    const found = new Map<number, Pass>(), left = [...games.items], said = h("p", { role: "status" }, `Looking in ${many(left.length, "game")}…`);
+    let dearest = false, more = !games.complete, lost = 0;
+    const table = rowsOf<Pass>({ label: "Passes for sale", items: [], key: (p) => String(p.id), rowHeight: 56, scroller: win.body, signal: life.signal, row: (p) => row(`https://www.roblox.com/game-pass/${p.id}/-`, p.name, p.icon ? thumb(life, "assets", p.icon) : Promise.resolve(null), p.game, p.price) });
+    const draw = () => table.items([...found.values()].sort((a, b) => (dearest ? b.price - a.price : a.price - b.price) || a.name.localeCompare(b.name)));
+    const order = segments({ label: "Order", value: "cheap", choices: [{ value: "cheap", label: "Cheapest" }, { value: "dear", label: "Dearest" }], onChange: (v) => { dearest = v === "dear"; draw(); } });
+    await swap(box, [h("div", { class: "x-top" }, said, order.el), table.el]);
+    const look = async () => {
+      for (let g = left.shift(); g; g = left.shift()) {
+        const game = g;
+        try {
+          const got = await read(life, `https://apis.roblox.com/game-passes/v1/universes/${game.id}/game-passes?pageSize=100&passView=Full`, { maxAge: 300_000, parse: (v) => parsePasses(v, game.name) });
+          for (const p of got.items) found.set(p.id, p);
+          more ||= got.more;
+          if (got.items.length) draw();
+        } catch (e) { if (life.signal.aborted) throw e; lost++; }
+      }
+    };
+    await Promise.all(Array.from({ length: AT_ONCE }, look));
+    said.textContent = [`${many(found.size, "pass", "passes")} on sale.`, more && "There may be more.", lost && `Roblox did not answer for ${many(lost, "game")}.`].filter(Boolean).join(" ");
+  });
+}
+
+export function hidden(ctx: Ctx, uid: number): void {
+  open(ctx, "Hidden games", async (life, box, win) => {
+    const say = (title: string, text: string) => swap(box, emptyState({ title, text }));
+    const may = await read(life, `https://inventory.roblox.com/v1/users/${uid}/can-view-inventory`, { private: true, parse: (v) => {
+      const yes = obj(v)?.["canView"];
+      if (typeof yes !== "boolean") throw new Error("Roblox sent something unexpected");
+      return yes;
+    } });
+    if (!may) return say("Their inventory is private", "Without it nobody can tell what else they made.");
+    const [listed, made] = await Promise.all([publicGames(life, uid, MAX_PAGES), pages(life, (cursor) => `https://inventory.roblox.com/v1/users/${uid}/places/inventory?cursor=${encodeURIComponent(cursor)}&itemsPerPage=100&placesTab=Created`, { max: MAX_PAGES, private: true, parse: parsePlaces })]);
+    // half of what the profile lists would call a public game hidden
+    if (listed.error || made.error) throw listed.error ?? made.error;
+    if (!listed.complete) return say("Too many games", "This player has more public ones than ROXTRA can compare.");
+    const found = hiddenPlaces(made.items, listed.items);
+    if (!found.length) return made.complete ? say("Nothing hidden", "Their profile shows everything they made.") : say("Nothing hidden so far", "They made more than ROXTRA can look through.");
+    const table = rowsOf({ label: "Hidden games", items: found, key: (p) => String(p.universe), rowHeight: 56, scroller: win.body, signal: life.signal, row: (p) => row(`https://www.roblox.com/games/${p.place}/-`, p.name, thumb(life, "games/icons", p.universe)) });
+    return swap(box, [h("div", { class: "x-top" }, h("p", { role: "status" }, `${many(found.length, "game")} not on their profile.${made.complete ? "" : " There may be more."}`)), table.el]);
+  });
+}

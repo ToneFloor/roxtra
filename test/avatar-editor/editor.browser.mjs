@@ -15,9 +15,8 @@ try { await checks("full editor", b, async (check) => {
   check("our page does not leave its address in Roblox's page", await page.evaluate(() => !document.documentElement.innerHTML.includes("chrome-extension://")));
   await until("the avatar is drawn in 3D", async () => await shown() !== null, 45_000);
   const before = [...b.scripts], kb = before.reduce((n, x) => n + x.kb, 0); // the browser's own timing list leaves out an extension's files
-  console.log(`     first 3D picture after ${Math.round(await shown())} ms, ${Math.round(kb)} KB of script before it (0.8.0: 2,860 KB):`, before.filter((x) => x.kb > 20).map((x) => `${x.name} ${Math.round(x.kb)}`).join(", "));
-  check("the engine is among the scripts before the avatar, and they are less than half of 0.8.0's", before.some((x) => x.name.startsWith("engine-")) && kb > 500 && kb < 1430, String(kb));
-  check("no Draco without a packed mesh", !before.some((x) => x.name.startsWith("draco")));
+  console.log(`     first 3D picture after ${Math.round(await shown())} ms, ${Math.round(kb)} KB of script before it:`, before.filter((x) => x.kb > 20).map((x) => `${x.name} ${Math.round(x.kb)}`).join(", "));
+  check("the engine is among the scripts before the avatar, and they stay small", before.some((x) => x.name.startsWith("engine-")) && kb > 500 && kb < 1430, String(kb));
   await page.screenshot({ path: path.join(SHOTS, "editor-dark.png") });
 
   const card = (name) => f.getByRole("button", { name: new RegExp(`^${name}`) }).and(f.locator(".main")), pressed = (name) => card(name).getAttribute("aria-pressed");

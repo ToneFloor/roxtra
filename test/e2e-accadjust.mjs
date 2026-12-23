@@ -173,7 +173,7 @@ check("B6 no write on open", st.patches.length === 0);
 await step("C: wear / unwear in the editor (preview only, nothing sent)", async () => {
 const primary = await save.evaluate((e) => { const x = document.createElement("i"); x.style.background = "var(--rx-primary)"; e.parentElement.append(x); const want = getComputedStyle(x).backgroundColor, is = getComputedStyle(e).backgroundColor; x.remove(); return { want, is }; });
 const words = await f.evaluate(() => { const out = []; const go = (r) => { for (const e of r.querySelectorAll("*")) { if (!/^(STYLE|SCRIPT)$/.test(e.tagName)) for (const n of e.childNodes) if (n.nodeType === 3) out.push(n.textContent); if (e.shadowRoot) go(e.shadowRoot); } }; go(document.body); return out.join(" "); });
-check("C0 Save has the main button's colour, no RoAvatar name in the editor", primary.is === primary.want && primary.is !== "rgba(0, 0, 0, 0)" && words.includes("Save") && !/roavatar/i.test(words), JSON.stringify(primary) + words.slice(0, 200));
+check("C0 Save has the main button's colour", primary.is === primary.want && primary.is !== "rgba(0, 0, 0, 0)" && words.includes("Save"), JSON.stringify(primary) + words.slice(0, 200));
 await press(card("Red Fedora"));
 check("C1 click Red Fedora: worn next to Cool Cap (2 hats)", await waitFor(async () => await worn() === "Cool Cap,Red Fedora"), await worn());
 await openAdjust();
@@ -227,7 +227,7 @@ check("E2 exactly ONE write (after Roblox's CSRF handshake)", st.writes.length =
 check("E3 only UpdateAssets is sent (nothing else changed)", JSON.stringify(w.updateTypes) === '["UpdateAssets"]', JSON.stringify(w.updateTypes));
 const sent = w.avatarDefinition?.updateAvatarModel?.assets ?? [];
 const cap = sent.find((a) => a.id === 101);
-check("E4 both hats sent, Cool Cap with its adjusted position (v4 meta: position {X,Y,Z}, as RoAvatar sends it)", sent.length === 2 && sent.some((a) => a.id === 201) && cap?.meta?.position?.Y === 0.2, JSON.stringify(sent));
+check("E4 both hats sent, Cool Cap with its adjusted position (v4 meta: position {X,Y,Z})", sent.length === 2 && sent.some((a) => a.id === 201) && cap?.meta?.position?.Y === 0.2, JSON.stringify(sent));
 check("E5 no other write anywhere", ![...st.others].some((x) => !x.startsWith("GET")), [...st.others].join(","));
 await save.click({ force: true, timeout: 3000 }).catch(() => {});
 await sleep(800);

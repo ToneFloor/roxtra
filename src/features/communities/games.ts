@@ -1,19 +1,17 @@
 // Experiences of a community or player: hidden games, and the rows and totals of the creator dashboard. null is "Roblox did not say", never 0.
-// Hidden games and place visits adapted from RoValra (GPL-3.0) features/groups/hiddenGroupGames.js, placevisits.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 import { csv } from "./format";
 import { count, id, image, obj, rows, str, time } from "./parse";
 
-export type Listed = { readonly id: number; readonly name: string; readonly placeId: number | null; /** false: private. null: unknown. */ readonly active: boolean | null; readonly created: number | null; readonly updated: number | null; readonly visits: number | null };
-/** Rows of develop v1 universes, games v2 games and gamesV2. Archived ones are left out. */
-export const parseList = (raw: unknown): Listed[] => rows(raw).flatMap((r) => {
-  const uid = id(r["id"]);
-  return !uid || r["isArchived"] === true ? [] : [{ id: uid, name: str(r["name"]), placeId: id(obj(r["rootPlace"])["id"] ?? r["rootPlaceId"]) || null,
-    active: typeof r["isActive"] === "boolean" ? r["isActive"] : null, created: time(r["created"]), updated: time(r["updated"]), visits: count(r["placeVisits"]) }];
-});
-/** In the list of all games, but not in the public one. */
-export const hiddenOnly = <T extends { readonly id: number }>(all: readonly T[], pub: readonly { readonly id: number }[]): T[] => { const known = new Set(pub.map((g) => g.id)); return all.filter((g) => !known.has(g.id)); };
-/** Known numbers added up. null when none is known. */
-export const sum = (list: readonly (number | null)[]): number | null => list.reduce<number | null>((n, x) => (x == null ? n : (n ?? 0) + x), null);
+/** One experience of a listing. `id` is the universe; `active` false: private. Times are ms. */
+export type Listed = { readonly id: number; readonly name: string; readonly placeId: number | null; readonly active: boolean | null; readonly created: number | null; readonly updated: number | null; readonly visits: number | null };
+/** The readable rows of any of Roblox's three listings. */
+export const parseList = (raw: unknown): Listed[] => rows(raw).filter((r) => id(r["id"]) && r["isArchived"] !== true).map((r) => ({
+  id: id(r["id"]), name: str(r["name"]), placeId: id(obj(r["rootPlace"])["id"]) || id(r["rootPlaceId"]) || null, active: typeof r["isActive"] === "boolean" ? r["isActive"] : null,
+  created: time(r["created"]), updated: time(r["updated"]), visits: count(r["placeVisits"]) }));
+/** What is not in the public list. Pass a public list that was really read: with an empty one everything is hidden. */
+export function hiddenOnly<T extends { readonly id: number }>(all: readonly T[], pub: readonly { readonly id: number }[]): T[] { const seen = new Set(pub.map((g) => g.id)); return all.filter((g) => !seen.has(g.id)); }
+/** Adds up the known numbers. Nothing known is null, not 0. */
+export const sum = (list: readonly (number | null)[]): number | null => list.reduce((a, n) => (n == null ? a : (a ?? 0) + n), null);
 
 export type Game = {
   readonly universeId: number; readonly placeId: number | null; readonly name: string; readonly playing: number | null; readonly visits: number | null; readonly favorites: number | null;

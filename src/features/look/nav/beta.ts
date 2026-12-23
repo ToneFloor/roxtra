@@ -1,31 +1,42 @@
-// Roblox's test programs: reading the list, and what to show. Rules only.
-// Adapted from RoValra (GPL-3.0) src/content/features/navigation/betaprograms.js @4c2206d, https://github.com/NotValra/RoValra. Modified for Roxtra.
-type Obj = Readonly<Record<string, unknown>>;
+// Roblox's test programs: what it offers, which one you are in, and earlier ones that are gone. Rules only. "None" is said only when Roblox said so.
 export type Program = { readonly id: string; readonly name: string; readonly desc: string };
 export type Row = Program & { readonly state: "joined" | "open" | "gone" };
-/** Programs this account was offered before, per account. */
+/** Kept per account: programs seen before. */
 export const SEEN = "roxtra.betaPrograms.seen";
+const MAX_SEEN = 40;
 
-const obj = (v: unknown): Obj | null => v && typeof v === "object" && !Array.isArray(v) ? v as Obj : null;
-const word = (v: unknown, max: number): string => typeof v === "string" || typeof v === "number" ? String(v).replace(/\s+/g, " ").trim().slice(0, max) : "";
-const programs = (list: readonly unknown[]): Program[] => {
+type Obj = Readonly<Record<string, unknown>>;
+const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
+/** Strangers' text on one line. */
+const tidy = (v: unknown, max: number): string => (typeof v === "string" || typeof v === "number" ? String(v).replace(/\s+/g, " ").trim().slice(0, max).trim() : "");
+const idOf = (v: unknown) => tidy(v, 100);
+/** Reads Roblox's rows and our own stored ones alike. */
+function programs(list: unknown): Program[] {
   const out = new Map<string, Program>();
-  for (const p of list.map(obj)) { const id = word(p?.["id"], 100); if (p && id && !out.has(id)) out.set(id, { id, name: word(p["displayName"] ?? p["name"], 80) || id, desc: word(p["description"] ?? p["desc"], 300) }); }
+  for (const p of Array.isArray(list) ? list : []) {
+    const id = isObj(p) ? idOf(p["id"]) : "";
+    if (id && !out.has(id)) out.set(id, { id, name: tidy(p["displayName"], 80) || tidy(p["name"], 80) || id.slice(0, 80), desc: tidy(p["description"] ?? p["desc"], 300) });
+  }
   return [...out.values()];
-};
-/** Throws on anything that is not a list: "none" is only said when Roblox said so. */
-export function parsePrograms(raw: unknown): Program[] { const l = obj(raw)?.["betaPrograms"]; if (!Array.isArray(l)) throw new Error("No programs in the answer"); return programs(l); }
-/** The program you are in, "" for none. */
-export function parseJoined(raw: unknown): string {
-  const all = obj(raw), o = all?.["optIn"];
-  if (!all || (o !== null && o !== undefined && !obj(o))) throw new Error("No opt-in in the answer");
-  return word(obj(o)?.["programId"], 100);
 }
-const seen = (raw: unknown): Program[] => Array.isArray(raw) ? programs(raw) : [];
-export const keepSeen = (offered: readonly Program[], old: unknown): Program[] => [...offered, ...seen(old).filter((p) => !offered.some((o) => o.id === p.id))].slice(0, 40);
-/** Yours first, also when Roblox no longer offers it: you must be able to leave. */
+
+export function parsePrograms(raw: unknown): Program[] {
+  if (!isObj(raw) || !Array.isArray(raw["betaPrograms"])) throw new Error("No list of programs in the answer");
+  return programs(raw["betaPrograms"]);
+}
+/** The id of the program you are in, "" for none. */
+export function parseJoined(raw: unknown): string {
+  const mine = isObj(raw) ? raw["optIn"] ?? null : undefined;
+  if (mine === null) return "";
+  if (!isObj(mine)) throw new Error("Roblox did not say which program");
+  return idOf(mine["programId"]);
+}
+/** Offered now first, then the older ones. */
+export const keepSeen = (offered: readonly Program[], old: unknown): Program[] => programs([...offered, ...programs(old)]).slice(0, MAX_SEEN);
+
 export function betaRows(offered: readonly Program[], joined: string, old: unknown): Row[] {
-  const before = seen(old).filter((p) => !offered.some((o) => o.id === p.id)), all = [...offered, ...before];
-  const mine = joined ? all.find((p) => p.id === joined) ?? { id: joined, name: "Your current program", desc: "No longer offered" } : null;
-  return [...(mine ? [{ ...mine, state: "joined" as const }] : []), ...offered.filter((p) => p !== mine).map((p) => ({ ...p, state: "open" as const })), ...before.filter((p) => p !== mine).map((p) => ({ ...p, state: "gone" as const }))];
+  const all = programs([...offered, ...programs(old)]), open = new Set(offered.map((p) => p.id));
+  // yours is always there, or you could not leave it
+  const mine = joined ? [{ ...(all.find((p) => p.id === joined) ?? { id: joined, name: "Your current program", desc: "No longer offered" }), state: "joined" as const }] : [];
+  return [...mine, ...all.filter((p) => p.id !== joined).map((p) => ({ ...p, state: open.has(p.id) ? "open" as const : "gone" as const }))];
 }

@@ -8,7 +8,8 @@ type Get = <K extends SettingId>(id: K) => SettingValue<K>;
 const B = BODY, BB = B + B.slice(4);
 
 const BUTTONS = ".btn-primary-md,.btn-secondary-md,.btn-control-md,.btn-cta-md,.btn-growth-md";
-// Guess: the phone and app banner names come from other extensions' lists, not from a live page. A wrong one hides nothing.
+// Seen in Roblox's own page scripts (2026-12-22): the three containers, phoneUpsell and phone-upsell. Of the app banner only the height variable --top-app-banner-height
+// was seen, so its names are guesses, and so is premium-upsell. A wrong one hides nothing.
 const UPSELLS = "#verificationUpsell-container,#phoneVerificationUpsell-container,#contactMethodPrompt-container,#top-app-banner,.premium-upsell,[id*=phoneUpsell i],[id*=phone-upsell i],[class*=phone-upsell i]," +
   "[class*=phoneUpsell i],[data-testid*=phone-upsell i],#desktop-app-banner,.desktop-app-banner,[id*=app-banner i],[class*=app-banner i],[data-testid*=desktop-app-banner i]";
 /** The campaign picture under Gift Cards. Its link is the only one in the menu with nothing but the class "flex" (2026-12-17). */
@@ -16,27 +17,26 @@ const PROMO = "#left-navigation-container li>a[class=flex],#left-navigation-cont
 /** Roblox Plus: the link at once, its row (and the gap) through the tag from nav/plus.feature.ts. */
 const PLUS = `#left-navigation-container nav>ul>li>a[href$="/plus"],#left-navigation-container nav>ul>li[data-rx-plus]`;
 
-// Adapted from RoValra (GPL-3.0) @4c2206d, https://github.com/NotValra/RoValra: hidePlayInBrowser.scss, hide_ignore_all_requests.scss,
-// hideFriendRequestCount.scss, hideMessageCount.scss, removeDownloadButton.js, hideAddFriendsButton.js. Modified for ROXTRA.
-// lessPlus.js (the Plus adverts on pages). Roblox only shows them signed in, so these names are guesses here. A wrong one hides nothing. A box that
-// also holds something to press or the private server price (plus.psTooltip puts its mark there) stays.
-const PLUS_ADS = `.subscribe-upsell-container.subscribe-upsell-banner,:is(.buy-robux-content div div div.flex:has(a[href="/plus"]),#game-instances .padding-bottom-large:has(.icon-regular-roblox-plus)):not(:has(button,.create-server-banner-text,.private-server-price))`;
-const COUNT = ":is(.foundation-web-badge,.foundation-web-status-indicator,.notification,.nav-item-badge)", MENU = ":is(.left-nav nav,#left-navigation-container)";
-/** The link itself, or (older menus) its row. */
-const count = (href: string, old: string) => `${MENU} :is(a[href*="${href}"],li:has(a[href*="${href}"])) ${COUNT},${old} ${COUNT}`;
+const PLAY = "#game-details-play-button-container";
+/** The number at a link of the left menu: one element inside the link (live menu, 2026-12-22). */
+const count = (path: string) => `#left-navigation-container a[href*="${path}"] .foundation-web-status-indicator`;
+/** Whole beginnings: a game called "plus" ends in /plus too. Not a link in someone's own words. */
+const TO_PLUS = `a:is([href^="/plus"],[href^="https://www.roblox.com/plus"]):not(.text-link)`;
+
 const GONE: readonly (readonly [SettingId, string])[] = [
   ["ui.hideUpsells", UPSELLS],
   ["ui.hideChat", "#chat-container,.chat-container,.react-chat-root"],
   ["ui.hideSidebarPromo", PROMO],
   ["bar.hidePlus", PLUS],
-  ["hide.plusAds", PLUS_ADS],
-  ["hide.playInBrowser", "#game-details-play-button-container .play-on-web-button-container"],
+  // These adverts were never seen signed in. So by the link: what directly holds one goes, unless it holds a button or a price too. The Plus page itself: lookCss
+  ["hide.plusAds", `#content :has(>${TO_PLUS}):not(:has(button,[class*=robux],.private-server-price))`],
+  ["hide.playInBrowser", `${PLAY} .play-on-web-button-container`],
   ["hide.ignoreAll", ".request-tab-header .ignore-button"],
-  ["hide.friendCount", count("/users/friends", "#nav-friends")],
-  ["hide.messageCount", count("/messages", "#nav-message")],
+  ["hide.friendCount", count("/users/friends")],
+  ["hide.messageCount", count("/my/messages")],
   ["hide.appButton", ".download-app-nav-item"],
-  // only the first tile, and only while it leads to nobody's profile
-  ["hide.addFriends", "#HomeContainer .friends-carousel-tile:first-child:has(.add-friends-icon-container):not(:has(a[href*='/users/']))"],
+  // the list's own child around the tile, or the row would keep a gap
+  ["hide.addFriends", `#HomeContainer .react-friends-carousel-container [class*="friends-carousel-list-container"]>:has(.friends-carousel-tile .add-friends-icon-container)`],
 ];
 
 const RETRO: readonly (readonly [SettingId, string])[] = [
@@ -71,45 +71,50 @@ ${TILES}{transition:translate ${time(2)}}${TILES}:hover{translate:0 -2px}
 :where(.modal-backdrop,.tab-content>.tab-pane.active,[role=tabpanel]){animation:rx-m-fade ${time(2)}}
 ${PRESS}{transition:scale ${time(1)},background-color ${time(1)}}${PRESS}:active:not(:disabled){scale:.97}}`;
 
-// Scrollbar, tab icon, font and pictures: ideas and choices derived from RoValra (GPL-3.0) @4c2206d, https://github.com/NotValra/RoValra:
-// customScrollbar.js, customFont.js, customRobloxBanner.js. The code is ROXTRA's own.
-const within = (v: number, low: number, high: number) => Math.min(high, Math.max(low, Math.round(v) || 0));
+/** Percent of the theme's own colour over the picture where there is text: the lowest with 4.5 to 1 for every Roblox text colour, on all white and on all black (test/look/appearance.test.mjs). */
+export const VEIL = 92;
+/** A number in its range. Nonsense is its lowest. */
+const within = (v: unknown, min: number, max: number) => Math.min(max, Math.max(min, Number(v) || 0));
 
-/** Chrome ignores ::-webkit-scrollbar where the standard properties are set, so those go back to auto first. Firefox has only those. */
-function scrollbar(get: Get): string {
-  const mode = get("theme.scrollbar"), thumb = get("theme.scrollbarThumb"), track = get("theme.scrollbarTrack"), w = within(get("theme.scrollbarWidth"), 1, 24);
-  if (mode === "theme") return "html{scrollbar-color:#7d808c transparent}"; // reads on dark and on light; a worn pack with its own colours is the theme then
-  if (mode === "hidden") return "*:not([class*=friends-carousel-list-container]){scrollbar-width:none!important}"; // with home.friendsWheel that row moves by its bar only
-  if (mode !== "custom" || ![thumb, track].every((c) => /^#[0-9a-f]{6}$/i.test(c))) return "";
-  return `@supports selector(::-webkit-scrollbar){*{scrollbar-width:auto!important;scrollbar-color:auto!important}::-webkit-scrollbar{width:${w}px;height:${w}px}::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:${track}}::-webkit-scrollbar-thumb{background:${thumb};border-radius:${within(get("theme.scrollbarRadius"), 0, 12)}px}}
-@supports not selector(::-webkit-scrollbar){*{scrollbar-color:${thumb} ${track}!important;scrollbar-width:${w < 10 ? "thin" : "auto"}!important}}`;
-}
-
-/** How much of the theme's own colour lies over the picture where there is text. 91% and stronger small text keep 4.5 to 1 on any picture (appearance.test.mjs). */
-export const VEIL = 91;
-/** The picture stands behind the page on its own layer, so it never reaches a window of ours. The text gets a plate: what the dimming lacks. */
-function backdrop(get: Get): string {
-  const url = cleanImageUrl(get("theme.background")), dim = within(get("theme.backgroundDim"), 0, 90), blur = get("perf.lighter") ? 0 : within(get("theme.backgroundBlur"), 0, 20);
-  if (!url) return "";
-  const veil = (part: number) => `color-mix(in srgb,var(--color-surface-0,#fff) ${part}%,transparent)`, plate = veil(Math.ceil(Math.max(0, 100 - (100 - VEIL) * 100 / (100 - dim))));
-  return `${BB}{background:none!important;--color-content-muted:var(--color-content-default)}${BB} :is(#wrap,#container-main){background-color:transparent!important}
-${B}::before{content:"";position:fixed;inset:-${2 * blur}px;z-index:-1;pointer-events:none;background:linear-gradient(${veil(dim)} 0 0),url("${url}") center/cover,var(--color-surface-0,#fff)${blur ? `;filter:blur(${blur}px)` : ""}}
-${BB} :is(#content,.private-message-page,.container-footer){background-color:${plate}!important}${B} #content{box-shadow:0 0 0 12px ${plate}}`;
-}
-
-/** A Google Fonts family, from its name or from a link that carries it. Only letters, digits and spaces come back, so it is safe in CSS and in an address. */
+/** From a plain name, a page or sheet address of Google Fonts, or a pasted import line. Nothing but a clean name comes out. */
 export function googleFamily(v: string): string | null {
-  const link = /\/specimen\/([^/?#]+)|[?&]family=([^&:]+)/.exec(v), name = (link?.[1] ?? link?.[2] ?? v).replace(/\+|%20/g, " ").trim();
-  return /^[a-z0-9][a-z0-9 ]{0,63}$/i.test(name) ? name : null;
+  const link = /(?:fonts\.google\.com\/(?:noto\/)?specimen\/|fonts\.googleapis\.com\/css2?\?(?:[^\s"')]*&)?family=)([^?&:#/"')|\s]+)/i.exec(v), name = (link?.[1] ?? v).replace(/\+|%20/g, " ").trim();
+  return name.length <= 64 && /^[a-z\d]+(?: [a-z\d]+)*$/i.test(name) ? name : null;
 }
-/** A sheet of its own: the rules beside an @import wait until Google has answered. */
+const googleFont = (get: Get) => get("theme.font") === "google" ? googleFamily(get("theme.googleFont")) : null;
+/** A sheet of its own: rules beside an import wait until Google has answered. The older address also takes weights the font does not have. */
 export function fontCss(get: Get): string {
-  const family = get("theme.font") === "google" && googleFamily(get("theme.googleFont"));
-  return family ? `@import url("https://fonts.googleapis.com/css?family=${family.replaceAll(" ", "+")}:400,600,700&display=swap");` : ""; // this address, not css2, allows a weight the font lacks
+  const name = googleFont(get);
+  return name ? `@import url("https://fonts.googleapis.com/css?family=${name.replace(/ /g, "+")}:400,600,700&display=swap");` : "";
+}
+
+/** The picture stands still behind the page: in the body's own layer, so never over a window. It takes the place of a worn pack's. Where text lies on it, a plate adds what the dimming lacks. */
+function background(url: string, get: Get): string {
+  const dim = Math.round(within(get("theme.backgroundDim"), 0, 90)), blur = get("perf.lighter") ? 0 : within(get("theme.backgroundBlur"), 0, 20);
+  const veil = (n: number) => `color-mix(in srgb,var(--color-surface-0,#fff) ${n}%,transparent)`, plate = veil(Math.ceil((VEIL - dim) / (100 - dim) * 100));
+  // three times the blur beyond the window: no pale edge. 12 px of plate around the text: clear of the letters, inside Roblox's own margins
+  return `${BB}{isolation:isolate;background-image:none!important}${BB}::before{content:"";position:fixed;inset:-${3 * blur}px;z-index:-1;pointer-events:none;background:linear-gradient(${veil(dim)} 0 0),url("${url}") center/cover no-repeat var(--color-surface-0,#fff)${blur ? `;filter:blur(${blur}px)` : ""}}
+${BB} :is(#wrap,#container-main,.container-main,:where(#container-main,.container-main)>.content){background:none!important}
+${BB} :is(#content,.private-message-page,.container-footer){--color-content-muted:var(--color-content-default);background-color:${plate}!important;box-shadow:0 0 0 12px ${plate}!important}`;
+}
+
+const HEX = /^#[0-9a-f]{6}$/i;
+function scrollbar(get: Get): string {
+  const kind = get("theme.scrollbar");
+  // 3.9 to 1 on white, 4.7 to 1 on Roblox's dark page. :where, so a pack's own colours win; never color-scheme, that makes see-through frames solid
+  if (kind === "theme") return ":where(html){scrollbar-color:#7d808c transparent}";
+  // the friends row on Home moves only by its bar
+  if (kind === "hidden") { const all = `:not(#HomeContainer [class*="friends-carousel-list-container"])`; return `${all}{scrollbar-width:none!important}${all}::-webkit-scrollbar{display:none!important}`; }
+  const thumb = get("theme.scrollbarThumb"), track = get("theme.scrollbarTrack");
+  if (kind !== "custom" || !HEX.test(thumb) || !HEX.test(track)) return "";
+  const w = within(get("theme.scrollbarWidth"), 1, 32);
+  // Chrome ignores its own rules where the standard ones are set, so those are taken back, but in the two rows our looks scroll without a bar. Firefox knows only the standard ones
+  return `@supports selector(::-webkit-scrollbar){:where(:not(#horizontal-tabs,#left-navigation-container nav>ul)){scrollbar-color:auto!important;scrollbar-width:auto!important}}::-webkit-scrollbar{width:${w}px;height:${w}px}::-webkit-scrollbar-thumb{background:${thumb};border-radius:${within(get("theme.scrollbarRadius"), 0, 12)}px}::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:${track}}
+@supports not selector(::-webkit-scrollbar){html{scrollbar-color:${thumb} ${track}!important}${w < 10 ? "html{scrollbar-width:thin!important}html :where(*){scrollbar-width:thin}" : ""}}`;
 }
 
 /** Order matters: later rules win, the user's own CSS is last. */
-export function lookCss(get: Get): string {
+export function lookCss(get: Get, onPlus = false): string {
   const css: string[] = [];
   if (get("theme.amoled")) css.push(`${B}.dark-theme{--color-surface-0:#000;--color-surface-100:#0a0a0b;--color-surface-200:#101012;--color-surface-300:#18181b;--color-common-navigation-bar:#000}
 ${B}.dark-theme,${B}.dark-theme :is(#wrap,.content,.container-main){background-color:#000!important}`);
@@ -124,18 +129,20 @@ ${B} :is(.btn-primary-md,.btn-cta-md,.btn-growth-md){background-color:${a}!impor
     css.push(`${B}{--rx-radius:${r}}${B} :is(${BUTTONS},.game-card-thumb-container,.thumbnail-2d-container,.card,.rbx-tab,.modal-content,input,textarea){border-radius:${r}!important}`);
     if (shape === "square") css.push(`${B} :is(.input-field,.form-control,select,.dropdown-menu,.popover,.navbar-search,.section-content,.game-card-thumb,[class*=radius-]){border-radius:0!important}`);
   }
-  const family = get("theme.font") === "google" && googleFamily(get("theme.googleFont")), font = family ? `"${family}","Builder Sans",sans-serif` : FONTS[get("theme.font")];
+  const google = googleFont(get), font = google ? `"${google}","Builder Sans",sans-serif` : FONTS[get("theme.font")];
   if (font) css.push(`${BB}{--rx-font:${font}}${BB},${BB} *:not(i):not([class*=icon]){font-family:${font}!important}`); // twice the class: your choice beats a worn pack
   const w = get("layout.width");
   if (w !== 100 && w >= 80 && w <= 140) css.push(`${B} .content,${B} .container-main>.content{max-width:${Math.round(10.4 * w)}px!important}`);
   if (get("perf.reduceMotion")) css.push(CALM); else if (get("ui.smoothMotion")) css.push(SMOOTH);
   if (get("perf.lighter")) css.push(LIGHTER);
   for (const [id, rules] of RETRO) if (get(id)) css.push(rules);
-  const logo = cleanImageUrl(get("theme.logo"));
+  const logo = cleanImageUrl(get("theme.logo")), picture = cleanImageUrl(get("theme.background"));
   if (logo) css.push(`${BB} :is(#header.rbx-header,.rbx-header) :is(.icon-logo,.icon-logo-r){background:url("${logo}") center/contain no-repeat!important}`);
-  css.push(...[backdrop(get), scrollbar(get)].filter(Boolean));
-  for (const [id, list] of GONE) if (get(id)) css.push(`:is(${list}){display:none!important}`);
-  if (get("hide.playInBrowser")) css.push("#game-details-play-button-container .stacked-play-buttons-container{flex:1 1 auto}");
+  if (picture) css.push(background(picture, get));
+  const bars = scrollbar(get);
+  if (bars) css.push(bars);
+  for (const [id, list] of GONE) if (get(id) && !(onPlus && id === "hide.plusAds")) css.push(`:is(${list}){display:none!important}`);
+  if (get("hide.playInBrowser")) css.push(`${PLAY} .stacked-play-buttons-container{flex:1 1 auto!important;width:100%!important;max-width:none!important}`);
   return css.join("\n");
 }
 export const LOOK_IDS = ["theme.amoled", "theme.accentOn", "theme.accent", "theme.roundness", "theme.font", "theme.googleFont", "theme.logo", "theme.background", "theme.backgroundDim", "theme.backgroundBlur",

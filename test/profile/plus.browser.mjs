@@ -8,6 +8,7 @@ import { shot } from "./shots.mjs";
 const PNG = { contentType: "image/png" }, about = (q) => q.url().endsWith(`/users/${THEM}`);
 const communities = [["Bravo", 1], ["Charlie", 2], ["Alpha", 3]].map(([n, id]) => `<div id="collection-carousel-item" style="flex:none;width:152px"><div class="base-tile"><a href="https://www.roblox.com/communities/${id}/x"><span style="display:block;width:152px;height:152px;border-radius:8px;background:#7a869a"></span><div class="base-tile-metadata"><div><span>${n}</span></div></div></a></div></div>`).join("");
 const page_ = (light) => profilePage().replace(/(<div class="profile-communities"[^>]*><h2[^>]*>Communities<\/h2>)[\s\S]*?(<\/div><\/div>)\n<script>/, `$1<div style="display:flex;gap:12px;overflow:hidden">${communities}</div>$2\n<script>`)
+  .replace(/<h2[^>]*>Communities<\/h2>/, (h2) => `<a href="/communities/elsewhere" style="display:block;position:relative;margin-top:20px">${h2}</a>`) // as Roblox has it on other rows: a press on Sort must not open it
   .replace(`<div class="user-profile-header">`, `<div class="user-profile-header"><div class="user-profile-header-details-avatar-container" style="padding:8px"><div class="avatar avatar-card-fullbody" style="width:96px;height:96px;border-radius:50%;background:#7a869a"></div></div>`)
   .replace("</head>", light ? "<style>body{background:#fff!important;color:#202227!important}.radius-circle{background:#e3e5e8!important}</style></head>" : "</head>").replace("dark-theme", light ? "light-theme" : "dark-theme");
 const insight = (list) => ({ userInsights: [{ targetUser: String(THEM), profileInsights: list }] });
@@ -63,7 +64,7 @@ await run("plus", { "profile.usernameColor": true }, async (b, check, part) => {
     await until(page, "the picture can be saved", () => save.isEnabled());
     await page.waitForTimeout(400); await shot(page, `picture-${name}`);
     const file = page.waitForEvent("download"); await press(save);
-    check(`${name}: saved under the name Roblox gives`, (await file).suggestedFilename() === `user${THEM}_full.png`, (await file).suggestedFilename()); await close();
+    check(`${name}: saved under the name Roblox gives`, (await file).suggestedFilename() === `user${THEM} avatar (full).png`, (await file).suggestedFilename()); await close();
     await open("3D avatar"); await until(page, "a model or a plain sentence", async () => await dialog.locator("canvas").count() || /\w/.test(await dialog.locator(".x-3d").innerText({ timeout: 500 }).catch(() => "")));
     await page.waitForTimeout(600);
     const three = await dialog.locator(".x-3d").evaluate((box) => { // sizes from the outside in: says which layer is empty

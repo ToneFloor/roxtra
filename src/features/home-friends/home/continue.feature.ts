@@ -1,6 +1,5 @@
 // The Continue row in the order you really played, with your private games in it. Roblox's own tiles are reused and never removed.
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-1.js:195217-195384 (accurate Continue, private games)
-// The refresh after playing: adapted from RoValra (GPL-3.0) content/features/home/accurateContinue.js @4c2206d, https://github.com/NotValra/RoValra. Modified for Roxtra.
 import { h, type Feature, type Start } from "../../../core";
 import { read, whoIs } from "../../../core/net";
 import { icon, mask, pageCss } from "../../../ui";
@@ -19,6 +18,9 @@ export const feature: Feature = { on: { any: ["home.continueAccurate", "home.con
 
 const TILE = ".sdui-game-tile", ITEM = '[id="collection-carousel-item"]', LINK = "a.sdui-game-tile-primary", NAME = '[data-sdui-text="true"].text-title-medium';
 const CSS = `[data-rx-cont-off]{display:none!important}.rx-cont-foot{display:flex;align-items:center;gap:4px;min-height:18px;font-size:12px;line-height:18px;color:var(--rx-text-muted)}.rx-cont-foot>.k-ic{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}`;
+declare const __RX_TEST__: boolean | undefined;
+/** The setting's text promises "at most once a minute". */
+const TEST = typeof __RX_TEST__ !== "undefined" && __RX_TEST__, REFRESH = TEST ? 1500 : 60_000, RETRY = TEST ? 1500 : 20_000;
 type Mine = Game & { wrap: HTMLElement };
 
 export const start: Start = async (ctx) => {
@@ -80,13 +82,14 @@ export const start: Start = async (ctx) => {
   /** `again`: ask Roblox anew. Without an answer the order stays as it is. */
   const ask = async (again: boolean) => {
     const accurate = ctx.get("home.continueAccurate"), mine = ctx.get("home.continuePrivate");
+    let missed = false;
     const [visited, played] = await Promise.all([
-      accurate ? read(ctx, recentUrl(ctx.page), { private: true, maxAge: again ? 0 : 300_000, retry: false, parse: parseRecentlyVisited }).catch(() => again ? recent : null) : null,
-      mine ? myDays(me).then((d) => lastPlayedDays(d, dayKey(Date.now()))).catch(() => null) : null,
+      accurate ? read(ctx, recentUrl(ctx.page), { private: true, maxAge: again ? 0 : 300_000, retry: false, parse: parseRecentlyVisited }).catch(() => null).then((v) => { missed ||= !v; return v ?? (again ? recent : null); }) : null,
+      mine ? myDays(me).then((d) => lastPlayedDays(d, dayKey(Date.now()))).catch(() => again ? days : null) : null,
     ]);
     const maybe = played ? privateCandidates(played, new Set((visited ?? []).map((g) => g.universeId))) : [];
-    const hidden = maybe.length ? await read(ctx, `https://develop.roblox.com/v1/universes/multiget?${maybe.map((u) => `ids=${u}`).join("&")}`, { private: true, maxAge: 300_000, retry: false, parse: (raw) => parsePrivateUniverses(raw, maybe) }).catch(() => null) : null;
-    return { visited, played, hidden, whole: !(accurate && !visited || maybe.length && !hidden) };
+    const hidden = maybe.length ? await read(ctx, `https://develop.roblox.com/v1/universes/multiget?${maybe.map((u) => `ids=${u}`).join("&")}`, { private: true, maxAge: again ? 0 : 300_000, retry: false, parse: (raw) => parsePrivateUniverses(raw, maybe) }).catch(() => { missed = true; return again ? priv : null; }) : null;
+    return { visited, played, hidden, whole: !missed };
   };
   let early: ReturnType<typeof ask> | null = ask(false); // before Roblox draws the row, so its order does not change under the pointer
   const load = async (again = false) => {
@@ -99,7 +102,7 @@ export const start: Start = async (ctx) => {
     if (my !== turn || ctx.signal.aborted) return;
     recent = got.visited; days = got.played ?? new Map(); priv = got.hidden?.filter((g) => !here.has(g.universeId)) ?? null; ready = true;
     apply();
-    if (!got.whole && lost++ < 3) ctx.after(20_000, () => { if (my === turn) void load(true); }); // a lost answer would leave the private games out until a reload
+    if (!got.whole && lost++ < 3) ctx.after(RETRY, () => { if (my === turn) void load(true); }); // a lost answer would leave the private games out until a reload
   };
   ctx.undo(() => {
     for (const el of added.values()) el.remove();
@@ -111,9 +114,7 @@ export const start: Start = async (ctx) => {
   // Roblox redraws the row or gives a tile another game: order it again, in the same frame
   ctx.each(`${SECTION.split(",").map((s) => `${s} ${LINK}`).join(",")}`, (a) => { if (a.closest("[data-rx-cont]")) return undefined; box = a.closest(SECTION); soon(); return soon; }, { attrs: ["href"] });
   ctx.watch(["home.continueAccurate", "home.continuePrivate"], () => void load());
-  const WAIT = __RX_TEST__ ? 1_500 : 60_000; // between two refreshes
-  // Back from a game. A game in a window leaves this tab visible, so the focus counts too
-  const back = () => { if (!document.hidden && Date.now() - asked >= WAIT && ctx.get("home.continueAccurate") && ctx.get("home.continueRefresh")) void load(true); };
-  ctx.on(document, "visibilitychange", back);
-  ctx.on(window, "focus", back);
+  // Back from a game. Both events: a game in a window of its own leaves this tab visible the whole time. `load` marks the time at once, so two events ask once.
+  const back = () => { if (!document.hidden && ctx.get("home.continueAccurate") && ctx.get("home.continueRefresh") && Date.now() - asked >= REFRESH) void load(true); };
+  ctx.on(document, "visibilitychange", back); ctx.on(window, "focus", back);
 };

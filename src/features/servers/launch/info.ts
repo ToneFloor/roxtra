@@ -1,7 +1,4 @@
-// "Server details" in the launch notice: public or private, the server's id, and its city when Server region already looked that one up.
-// Roblox picks the server of a normal Play. Which one it was comes from your own presence, asked at most three times after the press: joining sends
-// no request more and waits for nothing here.
-// Derived from RoValra (GPL-3.0) src/content/features/games/gameLaunch/whatAmIJoining.js, core/games/joinDialog/joinInfo.js @4c2206d, https://github.com/NotValra/RoValra. Written new for Roxtra.
+// "Server details" in the launch notice: what kind of server, and which one once Roblox has put you in it. The join never waits for this.
 import { h, setting } from "../../../core";
 import { read, viewer } from "../../../core/net";
 import { button, mask, tip } from "../../../ui";
@@ -10,47 +7,69 @@ import { isServerId, rows } from "../game/model.shared";
 import { describeAnswer, readAnswer, REGION_KEY } from "../game/region.model";
 import type { JoinTarget } from "./uri";
 
-const WHAT = { public: "Public server", server: "Public server", private: "Private server", follow: "Friend's server" } as const;
-const LOOKS_MS = [6000, 7000, 9000], STAY_MS = 8000;
-const later = (ms: number) => new Promise<void>((go) => setTimeout(go, ms));
-/** The game covers the browser: what is written here waits until you are back. */
-const back = () => new Promise<void>((go) => { if (!document.hidden) go(); else document.addEventListener("visibilitychange", () => go(), { once: true }); });
+const KIND: Record<JoinTarget["kind"], string> = { public: "Public server", server: "Public server", private: "Private server", follow: "Friend's server" };
+/** ms before each look: the game needs some seconds to start and Roblox some more to say so. The last look is 27 s after the press. */
+const LOOKS = [5000, 8000, 14_000];
+/** Seconds the notice stays after its last news: enough to read an id and press Copy. */
+const STAY = 8;
 
-/** The server `me` is in, in this game (0: any game). "": in none. */
+const pause = (ms: number) => new Promise<void>((go) => { setTimeout(go, ms); });
+/** The game covers the browser: news waits until someone can see it. */
+const seen = (): Promise<unknown> => document.hidden ? new Promise((go) => document.addEventListener("visibilitychange", go, { once: true })).then(seen) : Promise.resolve();
+
 export function serverIn(raw: unknown, me: number, placeId: number): string {
   const p = rows((raw as { userPresences?: unknown } | null)?.userPresences).find((r) => r["userId"] === me);
-  if (!p) throw new Error("Not my presence");
-  return p["userPresenceType"] === 2 && isServerId(p["gameId"]) && (!placeId || p["placeId"] === placeId || p["rootPlaceId"] === placeId) ? p["gameId"] : "";
-}
-/** City from what the server browser already asked in this tab. A page script can write there, so it is only ever shown. */
-function cityOf(id: string): string {
-  if (!setting("servers.region")) return "";
-  try { const a = readAnswer(JSON.parse(sessionStorage.getItem(REGION_KEY) ?? "{}")[id]), d = a && describeAnswer(a); return d?.view?.known ? d.text : ""; } catch { return ""; }
+  if (!p) throw new Error("Roblox did not say where you are");
+  const here = p["userPresenceType"] === 2 && (!placeId || p["placeId"] === placeId || p["rootPlaceId"] === placeId);
+  return here && isServerId(p["gameId"]) ? p["gameId"] : "";
 }
 
-/** Resolves when the notice may go: some seconds after the last news, with the page in view and nobody pointing at it.
- *  `line`: what the notice says about the server. `plain`: only that there is one, so the better words take its place. */
+/** The server Roblox put you in. `again`: still the one from before the press, so it may be the old one. */
+async function findServer(notice: HTMLElement, me: number, placeId: number): Promise<{ id: string; again: boolean } | null> {
+  const life = new AbortController(), look = () => read(life, "https://presence.roblox.com/v1/presence/users", { body: { userIds: [me] }, private: true, maxAge: 0, retry: false, parse: (raw) => serverIn(raw, me, placeId) }).catch(() => null);
+  const old = await look();
+  if (old === null) return null; // old and new can't be told apart
+  let left = !old, last: string | null = null;
+  for (const ms of LOOKS) {
+    await pause(ms); await seen();
+    if (!notice.isConnected) return null;
+    last = await look();
+    if (last && (left || last !== old)) return { id: last, again: false };
+    left ||= last === ""; // out of the old one in between: the same id is a new join
+  }
+  return last ? { id: last, again: true } : null;
+}
+
+/** Any script of the page can write there: for display only. */
+function cityOf(id: string): string {
+  if (!setting("servers.region")) return "";
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(REGION_KEY) ?? "null") as Record<string, unknown> | null, a = saved && Object.hasOwn(saved, id) ? readAnswer(saved[id]) : null, r = a && describeAnswer(a);
+    return r?.kind === "region" && r.view?.known ? r.text : "";
+  } catch { return ""; }
+}
+
+function showId(notice: HTMLElement, id: string, again: boolean): void {
+  const copy = button({ label: "Copy ID", size: "s", onPress: () => void navigator.clipboard.writeText(id).then(() => copy.set({ label: "Copied" }), () => copy.set({ label: "Not copied" })) });
+  copy.el.style.flex = "none";
+  const text = mask(tip(h("span", { style: { flex: "1", minWidth: "0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, id), "servers", id), "servers");
+  const row = h("div", { id: "rx-join-info", hidden: true }, again ? h("div", { class: "muted small" }, "Roblox still names the server you were in before:") : null,
+    h("div", { class: "small", style: { display: "flex", alignItems: "center", gap: "8px", minWidth: "0", marginBottom: "10px" } }, text, copy.el));
+  notice.firstElementChild!.after(row);
+  void collapse(row, true);
+}
+
+/** Resolves when the notice may close. */
 export async function details(notice: HTMLElement, line: HTMLElement, plain: boolean, t: JoinTarget, city: string): Promise<void> {
-  const me = viewer(), placeId = t.kind === "follow" ? 0 : t.placeId, up = () => notice.isConnected;
-  if (plain) line.textContent = WHAT[t.kind];
-  const show = (id: string) => {
-    const near = city ? "" : cityOf(id), copy = button({ label: "Copy ID", size: "s", onPress: () => void navigator.clipboard.writeText(id).then(() => copy.set({ label: "Copied" }), () => copy.set({ label: "Not copied" })) });
-    if (near) line.textContent += ` · ${near}`;
-    const row = h("div", { id: "rx-join-info", class: "muted small", style: { display: "flex", alignItems: "center", gap: "8px", marginBottom: "10px" } },
-      mask(tip(h("span", { class: "num", style: { flex: "1", minWidth: "0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, id), "servers", id), "servers"), copy.el);
-    notice.firstElementChild!.after(row);
-    void collapse(row, true);
-  };
-  const where = () => read({ signal: new AbortController().signal }, "https://presence.roblox.com/v1/presence/users", { body: { userIds: [me] }, private: true, fresh: true, retry: false, parse: (v) => serverIn(v, me!, placeId) }).catch(() => null);
-  if (t.kind === "server") show(t.jobId);
-  else if (t.kind !== "private" && me) {
-    const before = await where(); // null: can't tell the old server from the new one, so none is shown
-    for (const ms of before === null ? [] : LOOKS_MS) {
-      await later(ms); await back();
-      if (!up()) return;
-      const now = await where();
-      if (now && now !== before) { show(now); break; }
+  if (plain) line.textContent = KIND[t.kind];
+  const me = viewer();
+  if (me && t.kind !== "private") {
+    const at = t.kind === "server" ? { id: t.jobId, again: false } : await findServer(notice, me, t.kind === "public" ? t.placeId : 0);
+    if (at && notice.isConnected) {
+      const where = city || at.again ? "" : cityOf(at.id);
+      if (where) line.textContent += ` · ${where}`;
+      showId(notice, at.id, at.again);
     }
   }
-  do { await back(); await later(STAY_MS); } while (up() && (document.hidden || notice.matches(":hover,:focus-within")));
+  for (let left = STAY; left > 0 && notice.isConnected;) { await pause(1000); if (!document.hidden && !notice.parentElement?.matches(":hover,:focus-within")) left--; }
 }

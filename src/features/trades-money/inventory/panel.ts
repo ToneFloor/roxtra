@@ -1,6 +1,6 @@
 // The inventory and favorites panel: one page of 100 at a time, 2,000 at most. Search, sort and filters work on what is loaded, and the
-// panel says so. Reads only, except "Remove from favorites" (off by default, own list, after a question). Follows RoGold's inventory page
-// and RoValra's RAP overlay (CREDITS.md), rewritten for ROXTRA.
+// panel says so. Reads only, except "Remove from favorites" (off by default, own list, after a question). Follows RoGold's inventory page,
+// rewritten for ROXTRA.
 import { h, type Ctx } from "../../../core";
 import { date } from "../../../core/format";
 import { item } from "../../../core/lookups";
