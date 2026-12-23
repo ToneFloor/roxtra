@@ -88,6 +88,7 @@ try {
   await press($("#ax-locknow")); await $("#ax-unlock-pass").waitFor(); await shot("10-locked"); await until("the names are gone", async () => (await $(".ax-row").count()) === 0);
   await $("#ax-unlock-pass").fill("not this one"); await enter($("#ax-unlock-pass")); await until("the field says it is wrong", async () => (await $("#ax-unlock-pass").getAttribute("aria-invalid")) === "true"); await shot("11-wrong");
   await $("#ax-unlock-pass").fill(PASS); await enter($("#ax-unlock-pass")); await $("#ax-current").waitFor();
+  await until("the check after unlocking is over, or it is counted as the next one", () => $("#ax-refresh").isEnabled());
   // a saved login that has died: said, and the browser's login stays
   await b.ctx.clearCookies(); await b.signIn("alice"); const before = b.roblox.asked; await press($("#ax-refresh"));
   await until("Roblox was asked and has answered, or that question would be the one without an answer", async () => b.roblox.asked > before && await $("#ax-refresh").isEnabled());
