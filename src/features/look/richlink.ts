@@ -16,9 +16,9 @@ type Row = Readonly<Record<string, unknown>>;
 export type Named = { readonly name: string; readonly picture: ThumbKind; readonly pictureId: number; readonly part?: Part };
 const named = (r: Row | null, picture: ThumbKind, pictureId: number | null, part?: Part): Named | null => { const name = text(r?.["name"], 60); return name && pictureId ? { name, picture, pictureId, ...(part ? { part } : {}) } : null; };
 
-const place = /* @__PURE__ */ batch<number, number>({ max: 50, maxAge: 600_000, load: async (l, ids) => new Map((await read(l, `https://games.roblox.com/v1/games/multiget-place-details?${ids.map((i) => `placeIds=${i}`).join("&")}`, { parse: (v) => rows({ data: v }), maxAge: 0, retry: false }))
+const place = /* @__PURE__ */ batch<number, number>({ max: 50, maxAge: 600_000, load: async (l, ids) => new Map((await read(l, `https://games.roblox.com/v1/games/multiget-place-details?${ids.map((i) => `placeIds=${i}`).join("&")}`, { parse: (v) => rows({ data: v }), maxAge: 0 }))
   .flatMap((r) => { const p = id(r["placeId"]), u = id(r["universeId"]); return p && u ? [[p, u] as const] : []; })) });
-const group = /* @__PURE__ */ batch<number, Row>({ max: 100, maxAge: 600_000, load: async (l, ids) => new Map((await read(l, `https://groups.roblox.com/v2/groups?groupIds=${ids.join(",")}`, { parse: rows, maxAge: 0, retry: false }))
+const group = /* @__PURE__ */ batch<number, Row>({ max: 100, maxAge: 600_000, load: async (l, ids) => new Map((await read(l, `https://groups.roblox.com/v2/groups?groupIds=${ids.join(",")}`, { parse: rows, maxAge: 0 }))
   .flatMap((r) => id(r["id"]) ? [[id(r["id"])!, r] as const] : [])) });
 
 /** null: Roblox did not say, or not a kind we name. */

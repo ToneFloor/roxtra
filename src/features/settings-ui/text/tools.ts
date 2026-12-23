@@ -23,7 +23,7 @@ export default {
   // Performance
   "ui.smoothMotion": { title: "Smoother animations", short: "Add motion to menus, game pictures and buttons. Reduce animations takes priority." },
   "perf.reduceMotion": { title: "Reduce animations", short: "Turn off transitions and animations across Roblox, including smoother transitions." },
-  "perf.skipOffscreen": { title: "Render visible sections first", short: "Wait to draw off-screen sections of long pages until you scroll near them." },
+  "perf.skipOffscreen": { title: "Render visible sections first", short: "Wait to draw Home's long list of games until you scroll near it." },
   "perf.lighter": { title: "Use fewer visual effects", short: "Remove blur, stop decorative loops and pause idle 3D previews to reduce the work your browser does." },
   // Advanced
   "settings.inRoblox": { title: "ROXTRA in Roblox settings", short: "Switch between Roblox and ROXTRA settings and search both. Account actions and custom CSS stay on the full settings page." },

@@ -38,7 +38,9 @@ export const start: Start = async (ctx) => {
   let shown = PAGE, note = "", region: RegionPart | null = null;
 
   // ── the frame ──
-  ctx.style("#game-instances:has(>#rx-servers) #rbx-public-running-games,#game-instances:has(>#rx-servers)>.section-content-off{display:none}");
+  // Roblox fills its own part about a second late and pushes ours down: ours stays unseen until then, its room kept. After 5 s it shows anyway: an error line may look like the loading line
+  ctx.style("#game-instances:has(>#rx-servers) #rbx-public-running-games,#game-instances:has(>#rx-servers)>.section-content-off{display:none}" +
+    "#running-game-instances-container:is(:empty,:has(>.items-center))~#rx-servers{visibility:hidden;animation:rx-late 0s 5s forwards}@keyframes rx-late{to{visibility:visible}}");
   const root = h("div", { id: "rx-servers" }), ui = mount(root, { signal: ctx.signal, css: CSS });
   const status = h("div", { class: "muted small rx-msg", role: "status", style: { minHeight: "16px" } });
   const list = h("ul", { id: "rx-list", class: "grid", "aria-label": "Servers" }), none = h("div", { role: "status", hidden: true }), wait = skeleton("box", { count: 8, height: 230 });

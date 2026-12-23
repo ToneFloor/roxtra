@@ -9,7 +9,7 @@ import { move } from "./row-motion.shared";
 // always: a layout the user saved counts even with both switches off
 export const feature: Feature = { on: "always", pages: ["home"], when: "now" };
 
-const BOX = "[data-rx-ho]";
+const BOX = "[data-rx-ho]", TALL = "rx.home.row";
 const ROWS: Readonly<Record<string, string>> = {
   2: "display:grid!important;grid-auto-flow:column!important;grid-template-rows:repeat(2,auto)!important;grid-auto-columns:max-content!important;overflow-x:auto!important;row-gap:14px!important",
   wrap: "display:flex!important;flex-wrap:wrap!important;overflow:visible!important;transform:none!important;gap:14px 6px!important",
@@ -40,7 +40,13 @@ export const start: Start = (ctx) => {
   page(pageText()); row(rowText()); order(orderText());
   // our own box waits in its place before its code is here: name it, so it stands where the user put it
   ctx.each('[data-rx-slot="home-friends/greeting"]', (el) => { el.id = "rx-motd"; tag(); });
-  ctx.each(FRIENDS, tag);
+  // Roblox draws an empty friends row first and fills it a second later: everything below jumps down. So the empty one is as high as the full one was last time
+  const room = ctx.style("");
+  try { const tall = Number(localStorage.getItem(TALL)); if (tall > 0 && tall < 2000) room(`${FRIENDS}>.friends-carousel-0-friends{min-height:${tall}px}`); } catch { /* blocked: it jumps */ }
+  ctx.each<HTMLElement>(FRIENDS, (el) => {
+    tag();
+    return ctx.after(10_000, () => { room(""); try { localStorage.setItem(TALL, String(el.querySelector(ROW) ? el.offsetHeight : 0)); } catch { /* blocked or full */ } });
+  });
   // a section's name can come later than the section itself
   ctx.each(`${BOX}>*,${BOX} [data-testid="section-header-title-subtitle-container"],${BOX} [data-testid="hero-unit"],${BOX} h2,${BOX} h3`, tag);
 

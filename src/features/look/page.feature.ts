@@ -12,10 +12,12 @@ const CSS = {
   // Guesses, never seen on a live page: the ad boxes' names and the two words in the bell's list. A wrong one hides nothing.
   "ui.hideAds": ".ads-container,.abp,.abp-container,.ad-slot,[id*=-Abp],[class*=-ads-container],.sdk-ad,.rbx-ad,.ad-container," +
     "#notification-stream-popover :is([class*=advertis i],[class*=sponsor i]){display:none!important}",
+  // Only a grid of Home that comes after another: the endless last one gains. A box on the first screen that is taller than the guess pushes all below it down.
   // Never the plain `.section`: it wraps whole pages, and this makes it the frame of everything fixed inside it
-  "perf.skipOffscreen": ".container-list,.game-home-page-container>div,[data-testid=home-page-game-grid]{content-visibility:auto;contain-intrinsic-size:auto 320px}",
-  // the bell sits closer to its neighbours. The other three fixes: fixes.feature.ts
-  "ui.siteFixes": "#navbar-stream.notification-margins{margin-inline:0!important}",
+  "perf.skipOffscreen": "[data-testid=home-page-game-grid]~[data-testid=home-page-game-grid]{content-visibility:auto;contain-intrinsic-size:auto 320px}",
+  // the bell sits closer to its neighbours. Roblox puts the footer right under the main box, which is short while a page is empty: the footer stood on the screen,
+  // then jumped away. Now a short page gets it by scrolling. The other four fixes: fixes.feature.ts and shop.feature.ts
+  "ui.siteFixes": "#navbar-stream.notification-margins{margin-inline:0!important}#container-main{min-height:100vh}",
 };
 const IDS = Object.keys(CSS) as (keyof typeof CSS)[];
 

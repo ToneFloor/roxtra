@@ -52,7 +52,7 @@ export default [
     keywords: "animations slow computer faster" },
   { id: "perf.skipOffscreen", group: "Performance", type: "toggle", default: true,
     label: "Skip drawing off-screen parts",
-    desc: "Uses content-visibility so the browser doesn't lay out or paint long sections of a page until you scroll near them. Faster, smoother scrolling on long pages.",
+    desc: "Uses content-visibility so the browser doesn't lay out or paint Home's long last list of games until you scroll near it. Home is ready sooner.",
     keywords: "faster speed lag slow computer" },
   { id: "perf.lighter", group: "Performance", type: "toggle", default: false,
     label: "Lighter visuals",

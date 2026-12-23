@@ -36,6 +36,8 @@ test("defaults: ads hidden, long lists drawn late; both switches work live", asy
   await boot(["page"]);
   assert.match(css("roxtra-page"), /\.ads-container.*display:none!important.*content-visibility:auto.*#navbar-stream/s);
   assert.ok(!/\.section[\s,{:)]/.test(css("roxtra-page")), "never the plain .section");
+  assert.deepEqual(css("roxtra-page").match(/[^{}]+(?=\{[^}]*content-visibility)/g), ["[data-testid=home-page-game-grid]~[data-testid=home-page-game-grid]"], "never Home's first grid: it pushes the page down");
+  assert.ok(css("roxtra-page").includes("#container-main{min-height:100vh}"), "the footer starts below the window's edge");
   await set({ "roxtra.settings": { "ui.hideAds": false } }); await page.calm();
   assert.ok(!css("roxtra-page").includes("ads-container"));
   await set({ "roxtra.settings": { "ui.hideAds": false, "perf.skipOffscreen": false, "ui.siteFixes": false } }); await page.calm();

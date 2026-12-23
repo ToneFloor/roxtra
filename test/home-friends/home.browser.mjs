@@ -3,7 +3,7 @@
 // changes privacy, sections jump out of order, Continue loses one of Roblox's tiles, Customize Home falls below the heading,
 // a friend's line stays "Offline" after Roblox's own badge changed,
 // a badge newer than our line changes nothing,
-// a pinned friend's own row keeps saying what it heard first, our own rows push Roblox's sections down after they were drawn,
+// a pinned friend's own row keeps saying what it heard first, our own rows or the late friends row push Roblox's sections down after they were drawn,
 // or switching everything off leaves something behind.
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
@@ -193,6 +193,29 @@ try {
     assert.ok(ways.length >= 4, "Roblox's sections were watched");
     assert.deepEqual(ways.filter((w) => w.length > 2), [], "a section moved after it was drawn");
     await p.close(); await b.set({ "home.pinnedRow": false }); await page.bringToFront();
+  });
+
+  await step("the friends row comes late: from the second visit on nothing below it jumps", async () => {
+    // what Roblox does: the sections first, with an empty box for the friends, and the row a second later
+    const visit = async () => {
+      const p = await b.page("/home", homePage().replace(/<body[^>]*>/, (m) => `${m}<template>`).replace("</body>", () => "</template></body>"), routes);
+      await p.waitForTimeout(800);
+      const tops = () => p.evaluate(() => { const row = document.querySelector(".friend-carousel-container"); return [...row.parentElement.children].filter((e) => e !== row && e.offsetHeight).map((e) => Math.round(e.getBoundingClientRect().top)); });
+      await p.evaluate(() => {
+        const t = document.querySelector("template"), box = t.content.querySelector(".friend-carousel-container");
+        window.row = [...box.childNodes]; box.innerHTML = '<div class="friends-carousel-0-friends"></div>'; t.replaceWith(t.content);
+      });
+      await p.waitForTimeout(400); const before = await tops();
+      await p.evaluate(() => document.querySelector(".friend-carousel-container").replaceChildren(...window.row));
+      await p.locator(".rx-hm-status").first().waitFor(); await p.waitForTimeout(500); const after = await tops();
+      assert.ok(after.length >= 4 && after.length === before.length, "Roblox's sections were watched");
+      return { p, moved: Math.max(...after.map((y, i) => Math.abs(y - before[i]))) };
+    };
+    await page.evaluate(() => localStorage.removeItem("rx.home.row")); // the pages before this one have kept a height already
+    const first = await visit(); assert.ok(first.moved > 100, `the stand-in does what Roblox does: ${first.moved}`);
+    await first.p.waitForFunction(() => Number(localStorage.getItem("rx.home.row")) > 100, null, { timeout: 12000 }); await first.p.close();
+    const second = await visit(); assert.ok(second.moved < 3, `moved ${second.moved} px`);
+    await second.p.close(); await page.bringToFront();
   });
 
   await step("everything off leaves nothing", async () => {

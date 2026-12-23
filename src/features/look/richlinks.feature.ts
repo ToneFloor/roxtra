@@ -21,30 +21,32 @@ export const start: Start = (ctx) => {
   pageCss(CSS);
   ctx.each<HTMLAnchorElement>(LINK, (a) => {
     if (!a.matches(NAMED)) return; // Roblox may give it another address: then we are called again
-    let label: HTMLElement | null = null, seen: string | null = null, wait = () => {}, gone = false;
+    let label: HTMLElement | null = null, seen: string | null = null, wait = () => {}, turn = 0; // turn: a newer text ends the lookup before it, also when the same words come back
     const words = () => [...a.childNodes].map((n) => (n === label ? "" : n.textContent)).join("");
     const look = () => {
       const now = words();
       if (now === seen && (!label || label.parentNode === a)) return; // our own change
       seen = now; wait(); label?.remove(); label = null;
-      const target = pasted(now, a.href);
-      if (target) wait = ctx.near(a, async () => {
-        const named = await nameOf(ctx, target).catch(() => null);
+      const target = pasted(now, a.href), mine = ++turn;
+      // a lookup takes a moment, and over a minute when answers get lost: still this link, to the same place?
+      const still = () => mine === turn && a.isConnected && words() === now;
+      if (target) wait = ctx.near(a, () => ctx.again(async () => {
+        if (!still()) return;
+        const named = await nameOf(ctx, target);
         if (!named) return;
-        // the lookup took a moment: still this link, to the same place?
         ctx.frame(() => { const s = getComputedStyle(a); return { "font-size": s.fontSize, "line-height": s.lineHeight }; }, (style) => {
-          if (gone || label || !a.isConnected || words() !== now || seen !== now) return;
+          if (!still()) return;
           const el = label = h("span", { class: "rx-rich", title: a.href, style }, h("span", null, named.name));
           if (named.part) mask(el, named.part);
           a.append(el);
           void enter(el, { from: "fade" });
           void thumb(ctx, named.picture, named.pictureId).then((src) => { if (src && el.isConnected) el.prepend(h("img", { src, alt: "", class: named.picture === "users/avatar-headshot" ? "rx-round" : null })); }, () => {});
         });
-      });
+      }));
     };
     const texts = new MutationObserver(look);
     texts.observe(a, { childList: true, characterData: true, subtree: true });
     look();
-    return () => { gone = true; texts.disconnect(); wait(); label?.remove(); };
+    return () => { turn++; texts.disconnect(); wait(); label?.remove(); };
   }, { attrs: ["href"] });
 };

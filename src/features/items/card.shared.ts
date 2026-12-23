@@ -16,9 +16,10 @@ b{font-weight:600;line-height:32px;color:var(--rx-text-strong)}
 @container (width>=600px){.tall b{line-height:48px}}
 @container (width<600px){div{display:block;padding:12px 0}b{display:block;line-height:24px}}`;
 
-/** While Roblox starts, it empties the page and fills it again, the price chart last: the card would stand alone at the top for seconds and then
- *  jump away. So it waits unseen, its room kept. A page that never fills shows it after 15 s. */
-const WAIT = `#item-details-container:is(:has(>item-details:empty),:has(#item-list-container-recommendations):not(:has(#item-info-container-frontend>:not(.spinner))))>#rx-item,#asset-resale-data-container:has(.price-chart-spinner)~#rx-item{visibility:hidden;animation:rx-late 0s 15s forwards}@keyframes rx-late{to{visibility:visible}}`;
+/** While Roblox starts, it empties the page and fills it again, the price chart last: the card, Roblox's rows of other items and its star would stand
+ *  at the top for seconds and then jump away. So they wait unseen, their room kept. A page that never fills shows them after 15 s. */
+const UNDRAWN = "#item-details-container:is(:has(>item-details:empty),:has(#item-list-container-recommendations):not(:has(#item-info-container-frontend>:not(.spinner))))";
+const WAIT = `${UNDRAWN}>#rx-item,${UNDRAWN} :is(#sponsored-catalog-items,[id^=item-list-container-],#favorites-button),#asset-resale-data-container:has(.price-chart-spinner)~#rx-item{visibility:hidden;animation:rx-late 0s 15s forwards}@keyframes rx-late{to{visibility:visible}}`;
 
 const EMPTY = "data-rx-empty";
 let card: HTMLElement | null = null, refresh = () => {};
