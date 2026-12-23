@@ -34,6 +34,8 @@ export const start: Start = async (ctx) => {
   onChange(ctx, null, KEY, (raw) => { all = clean(raw); keep(true, all); glideParts(draw); });
   ctx.undo(() => { glideParts(() => paint(null)); if (!ctx.get("groups.layout")) keep(false, all); });
 
+  // Roblox's button gives way for ours: in a small window its "..." was pushed out of the page
+  ctx.style(".group-profile-header-info .actions-btn-container{min-width:min-content!important;flex:0 1 255px}.group-profile-header-info .actions-btn-container>button{white-space:nowrap}");
   const host = h("div", { id: "rx-cl-btn" }), edit = iconButton({ label: "Edit layout", icon: SLIDERS, kind: "normal", onPress: () => import("./layout-editor").then((m) => m.editLayout(ctx, String(id), edit.el)) });
   mount(host, { signal: ctx.signal }).box.append(edit.el);
   ctx.place(host, { at: ROW, where: "first" });

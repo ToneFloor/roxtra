@@ -6,7 +6,7 @@ export const feature: Feature = { on: { all: ["layout.editor", "home.customizeBu
 
 // A plain button in the page: the kit would cost 65 KB for one button at page start. Same tokens, same sizes, same feedback.
 const CSS = `
-[data-rx-hh]{display:flex;align-items:center;gap:12px}[data-rx-hh]>h1{min-width:0}[data-rx-hh]::before,[data-rx-hh]::after{content:none}
+[data-rx-hh]{display:flex;align-items:center;gap:16px}[data-rx-hh]>h1{min-width:0}[data-rx-hh]::before,[data-rx-hh]::after{content:none}
 #rx-hl-bar{margin:0 0 8px}
 #rx-hl-btn{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:var(--rx-r2,8px);cursor:pointer;white-space:nowrap;
 font:600 13px/1 var(--rx-font,inherit);color:var(--rx-text-strong,inherit);background-color:var(--color-action-standard-background,var(--rx-press,rgba(128,128,128,.16)));transition:scale .12s}

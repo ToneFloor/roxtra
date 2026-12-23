@@ -5,7 +5,8 @@ import { reorder } from "../../../ui/flow.shared";
 import { iCheck } from "../../../ui/icons";
 import { cellOf, PICTURE } from "./cards.shared";
 
-const CSS = `[data-rx-pin]{position:relative}
+// isolate: our pills stay below the search row, which stands still while the cards scroll under it
+const CSS = `[data-rx-pin]{position:relative;isolation:isolate}
 .rx-own,.rx-left{position:absolute;z-index:2;display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 8px;border-radius:var(--rx-pill);background:var(--rx-surface-0);color:var(--rx-text-strong);box-shadow:var(--rx-shadow-1);font:600 12px/20px var(--rx-font);pointer-events:none}
 .rx-own{top:8px;right:8px}.rx-left{bottom:24px;left:8px}.rx-left[data-out]{color:var(--rx-neg)}
 .rx-own>.k-ic,.rx-filter>.k-ic{fill:none;stroke:var(--rx-pos);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}

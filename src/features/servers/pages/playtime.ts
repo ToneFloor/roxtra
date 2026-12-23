@@ -23,7 +23,7 @@ import { adoptPlaytime, allKeys, deletePlaytime, readMeta, readPlaytime, type Ke
 type Name = { n: string; rp: number };
 const CSS = `
 .rx{min-height:100vh;background:var(--rx-surface-0)}
-.pg{display:grid;gap:32px;max-width:900px;margin:0 auto;padding:32px 24px 64px}
+.pg{display:grid;gap:32px;max-width:900px;margin:0 auto;padding:32px 24px 64px}.pg>:empty{display:none}
 .who{display:grid;gap:16px}.pg[aria-busy] :is(.who,.stats b,#pt-heat [role=status]){visibility:hidden}[data-old] :is(.stats b,.pt-grid,.rows,.k-em,#pt-heat [role=status]){visibility:hidden}
 .state{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:16px;border-radius:var(--rx-r3);background:var(--rx-surface-1);box-shadow:inset 0 0 0 1px var(--rx-line)}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}.stats b{display:block;font-size:24px;line-height:32px;color:var(--rx-text-strong)}

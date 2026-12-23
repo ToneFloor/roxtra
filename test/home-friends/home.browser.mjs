@@ -138,7 +138,7 @@ try {
       t.selectNodeContents(h); const w = t.getBoundingClientRect();
       return b && { right: Math.round(b.left - w.right), middle: Math.round(Math.abs(b.top + b.bottom - w.top - w.bottom) / 2) };
     });
-    const beside = (g) => assert.ok(g && g.right >= 0 && g.right <= 12 && g.middle <= 2, JSON.stringify(g));
+    const beside = (g) => assert.ok(g && g.right >= 0 && g.right <= 16 && g.middle <= 2, JSON.stringify(g));
     beside(await gap());
     await page.evaluate(() => { const row = document.querySelector("#HomeContainer h1").parentElement, fresh = document.createElement("div"); fresh.className = "section"; fresh.innerHTML = "<h1>Home</h1>"; row.replaceWith(fresh); });
     await page.locator("#rx-hl-btn").waitFor();
