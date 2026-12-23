@@ -20,8 +20,25 @@ try { await checks("full editor", b, async (check) => {
   check("no Draco without a packed mesh", !before.some((x) => x.name.startsWith("draco")));
   await page.screenshot({ path: path.join(SHOTS, "editor-dark.png") });
 
-  // ── try on, take off, undo ──
   const card = (name) => f.getByRole("button", { name: new RegExp(`^${name}`) }).and(f.locator(".main")), pressed = (name) => card(name).getAttribute("aria-pressed");
+
+  // ── a big inventory scrolls, and only then asks for more ──
+  const again = async () => { await f.getByRole("button", { name: "Recently worn" }).click(); await f.getByRole("button", { name: "All", exact: true }).click(); };
+  w.many = 6; await again(); await f.getByText("Thing 3", { exact: true }).waitFor(); await page.waitForTimeout(700);
+  const early = w.pages, spot = await f.getByText("Thing 3", { exact: true }).boundingBox();
+  await page.mouse.move(spot.x + 20, spot.y - 40);
+  await until("the last item is reached with the wheel", async () => { await page.mouse.wheel(0, 1500); return f.getByText("Thing 299", { exact: true }).isVisible(); });
+  check("the list scrolls to its end, and its pages come while you scroll", early < 4 && w.pages === 6, `${early} pages at first, ${w.pages} at the end`);
+  w.many = 0; await again(); await card("Red Fedora").waitFor();
+
+  // ── move the camera ──
+  const mid = await f.locator(".canvas").boundingBox(), centre = f.getByRole("button", { name: "Back to the middle" });
+  const pull = async (button, key) => { await page.mouse.move(mid.x + mid.width / 2, mid.y + mid.height / 2); if (key) await page.keyboard.down(key); await page.mouse.down({ button }); await page.mouse.move(mid.x + mid.width / 2 + 60, mid.y + mid.height / 2 + 40, { steps: 4 }); await page.mouse.up({ button }); if (key) await page.keyboard.up(key); };
+  await pull("left"); await pull("middle"); check("dragging alone keeps the avatar in the middle", !await centre.isVisible());
+  for (const button of ["left", "middle"]) { await pull(button, "Shift"); await centre.waitFor(); await centre.click(); await centre.waitFor({ state: "hidden" }); }
+  check("Shift and drag moves the camera, with the left and the middle button", true);
+
+  // ── try on, take off, undo ──
   await card("Red Fedora").click(); await until("worn", async () => await pressed("Red Fedora") === "true");
   await f.getByText("1 change not saved").waitFor();
   await card("Red Fedora").click(); await f.getByText("Everything is saved").waitFor();

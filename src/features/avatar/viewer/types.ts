@@ -4,7 +4,8 @@ import type { RenderBody } from "./model.shared";
 
 /** A render body (Roblox builds the model, needs a signed-in viewer) or the address or hash of a ready 3D thumbnail. */
 export type ViewerSource = RenderBody | string;
-export type Orbit = { yaw: number; pitch: number; zoom: number };
+/** `pan`: how far the point it turns around was moved from the middle of the model. */
+export type Orbit = { yaw: number; pitch: number; zoom: number; pan: readonly [number, number, number] };
 /** Fixed camera of the profile thumbnail tool. */
 export type PreviewCam = { framing: "body" | "headshot"; fov: number; yaw: number; pitch: number; distanceScale: number };
 export type PartInfo = { name: string; min: [number, number, number]; max: [number, number, number]; center: [number, number, number]; tris: number };

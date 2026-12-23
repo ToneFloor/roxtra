@@ -55,6 +55,10 @@ export async function openEditorPage(over = {}, settings = {}) {
     if (p === "avatar/v4/avatar") return json({ avatarConfigurations: { background: { backgroundAsset: { id: w.bg } }, thumbnailCustomizations: [], emotes: w.emotes } });
     if (p === "avatar/v1/avatar-rules") return json(RULES);
     if (p === "avatar/v1/emotes") return json(w.emotes);
+    if (p === "avatar/v1/avatar-inventory" && w.many) { // a big inventory: pages of 50
+      const at = Number(u.searchParams.get("pageToken") ?? 0); w.pages = Math.max(w.pages ?? 0, at + 1);
+      return json({ avatarInventoryItems: Array.from({ length: 50 }, (_, i) => ({ itemId: 9000 + at * 50 + i, itemName: `Thing ${at * 50 + i}`, itemCategory: { itemType: 1, itemSubType: 8 } })), nextPageToken: at + 1 < w.many ? String(at + 1) : null });
+    }
     if (p === "avatar/v1/avatar-inventory") return json({ avatarInventoryItems: /outfit/i.test(u.search) ? w.outfits.map((o) => ({ itemId: o.id, itemName: o.name, itemCategory: { itemType: 2, itemSubType: 3 } })) : Object.keys(ITEMS).map((id) => ({ itemId: Number(id), itemName: ITEMS[id][2], itemCategory: { itemType: 1, itemSubType: ITEMS[id][0] } })), nextPageToken: null });
     if (p === "catalog/v1/search/navigation-menu-items") return json({ categories: [{ name: "Clothing", category: "Clothing", taxonomy: "abc", subcategories: [{ name: "Shirts", taxonomy: "abd" }] }] });
     if (p === "catalog/v1/catalog/items/details") return json({ data: (JSON.parse(q.postData() || "{}").items ?? []).filter((i) => ITEMS[i.id]).map((i) => ({ id: i.id, itemType: "Asset", assetType: ITEMS[i.id][0], name: ITEMS[i.id][2], price: 5, creatorName: "Maker" })) });

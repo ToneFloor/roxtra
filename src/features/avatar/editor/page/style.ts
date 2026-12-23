@@ -20,7 +20,7 @@ export const CSS = `
 .mini:is(:hover,:focus-visible){box-shadow:inset 0 0 0 2px var(--rx-emph)}.mini .pic{width:100%;height:100%;background:none;border-radius:0}.mini.bad{box-shadow:inset 0 0 0 2px var(--rx-neg)}
 .mini svg{width:22px;height:22px}.counts{flex:1 0 100%;display:flex;gap:var(--rx-s3)}.counts .over-it{color:var(--rx-neg)}
 .right{position:relative;min-width:0;min-height:0;display:flex;flex-direction:column;border-radius:var(--rx-r3);background:var(--rx-surface-1);overflow:hidden}
-.page{flex:1;min-height:0;display:flex;flex-direction:column}
+.right>.k-pane,.page{flex:1;min-height:0;display:flex;flex-direction:column}
 .head{display:flex;align-items:center;gap:var(--rx-s2);padding:var(--rx-s3) var(--rx-s3) 0}.head h2{flex:1}.head .grow{flex:1;min-width:0}
 .cats{display:flex;flex-wrap:wrap;gap:var(--rx-s1);padding:var(--rx-s2) var(--rx-s3) 0}
 .scroll{flex:1;min-height:0;overflow:auto;padding:var(--rx-s3) var(--rx-s3) 56px}
