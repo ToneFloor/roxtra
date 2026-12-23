@@ -3,14 +3,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { load } from "../kit.mjs";
 
-const m = await load("features/items/bundleIds.ts");
-const parts = m.bundleParts([
-  { id: 5, type: "UserOutfit", name: "Look" }, { id: 1, type: "Asset", name: " Arm " }, { id: 1, type: "Asset", name: "dup" },
-  { id: 0, type: "Asset" }, { id: 2.5, type: "Asset" }, null, { id: 3, type: "Asset" },
-]);
-assert.deepEqual(parts.map((p) => [p.id, p.type, p.name]), [[1, "Asset", "Arm"], [3, "Asset", "Asset 3"], [5, "UserOutfit", "Look"]]);
-assert.equal(m.allIdsText(parts), "1, 3");
-assert.deepEqual(m.bundleParts(undefined), []);
+test("the parts of a bundle: once each, items before outfits, only real ids", async () => {
+  const m = await load("features/items/bundleIds.ts");
+  const parts = m.bundleParts([
+    { id: 5, type: "UserOutfit", name: "Look" }, { id: 1, type: "Asset", name: " Arm " }, { id: 1, type: "Asset", name: "dup" },
+    { id: 0, type: "Asset" }, { id: 2.5, type: "Asset" }, null, { id: 3, type: "Asset" },
+  ]);
+  assert.deepEqual(parts.map((p) => [p.id, p.type, p.name]), [[1, "Asset", "Arm"], [3, "Asset", "Asset 3"], [5, "UserOutfit", "Look"]]);
+  assert.equal(m.allIdsText(parts), "1, 3");
+  assert.deepEqual(m.bundleParts(undefined), []);
+});
 
 const s = await load("features/items/stages.ts");
 /** Which pictures exist, and which one is seen. */

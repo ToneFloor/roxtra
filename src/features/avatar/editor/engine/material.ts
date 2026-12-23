@@ -1,6 +1,8 @@
 // How a surface looks. Roblox lights its avatar pictures in the colours of the screen (sRGB), with one light from behind and above and a weak one from the other
 // side; the numbers were fitted to its own picture of an R6 body, where they are right to about one step in 255.
-import { DoubleSide, FrontSide, Matrix3, ShaderMaterial, type Texture, Vector3, Vector4 } from "three";
+// One program draws every surface of every figure: what a surface has is a number it is given, not a program of its own. So all of it can be compiled while the
+// first files are still on their way, and nothing is compiled when a figure is there.
+import { DoubleSide, FrontSide, GLSL3, Matrix3, RawShaderMaterial, type ShaderMaterialParameters, type Texture, Vector3, Vector4 } from "three";
 import type { Surface } from "./kinds";
 import type { V3 } from "./math";
 
@@ -14,117 +16,54 @@ export const LAMPS = 4;
 export type Lights = { sunFrom: { value: Vector3 }; moonFrom: { value: Vector3 }; sun: { value: Vector3 }; moon: { value: Vector3 }; all: { value: Vector3 }; toView: { value: Matrix3 }; /** lamps of worn items, seen from the camera: place and range, colour, way and cone */ lampAt: { value: Vector4[] }; lampTone: { value: Vector3[] }; lampWay: { value: Vector4[] }; lamps: { value: number }; /** 1: draw what shines and nothing else */ only: { value: number } };
 export const makeLights = (): Lights => ({ sunFrom: { value: new Vector3(...LIGHT.from) }, moonFrom: { value: new Vector3(...LIGHT.from).negate() }, sun: { value: new Vector3().setScalar(LIGHT.sun) }, moon: { value: new Vector3().setScalar(LIGHT.moon) }, all: { value: new Vector3().setScalar(LIGHT.all) }, toView: { value: new Matrix3() }, only: { value: 0 }, lamps: { value: 0 }, lampAt: { value: Array.from({ length: LAMPS }, () => new Vector4()) }, lampTone: { value: Array.from({ length: LAMPS }, () => new Vector3()) }, lampWay: { value: Array.from({ length: LAMPS }, () => new Vector4()) } });
 
-const VERTEX = `
-#include <common>
+/** A shader written out in full: it is the same program in every scene and on every target, so it can be compiled before it is needed. */
+export const shader = ({ vertexShader, fragmentShader, ...o }: ShaderMaterialParameters & { vertexShader: string; fragmentShader: string }) => { const all = "precision highp float; precision highp int; precision highp sampler2D;\n"; return new RawShaderMaterial({ glslVersion: GLSL3, vertexShader: all + vertexShader, fragmentShader: `${all}out vec4 color;\n${fragmentShader}`, ...o }); };
+
+/** Where a point is, seen from the camera: bent by the bones (`soft`), or stiff. */
+const PLACE = `in vec3 position; in vec4 skinIndex, skinWeight; uniform mat4 projectionMatrix, viewMatrix, modelViewMatrix; uniform bool soft;
+#define USE_SKINNING
 #include <skinning_pars_vertex>
-varying vec2 vUv; varying vec3 vNor; varying vec3 vEye;
-#ifdef BODY
-attribute float area; uniform vec3 tones[6];
-#endif
-#ifdef COL
-attribute vec4 col; varying vec4 vCol;
-#endif
-#ifdef BUMP
-attribute vec4 tan4; varying vec4 vTan;
-#endif
-varying vec3 vTone; uniform vec3 tone;
+mat4 place() { return soft ? viewMatrix * (getBoneMatrix(skinIndex.x) * skinWeight.x + getBoneMatrix(skinIndex.y) * skinWeight.y + getBoneMatrix(skinIndex.z) * skinWeight.z + getBoneMatrix(skinIndex.w) * skinWeight.w) : modelViewMatrix; }
+`;
+/** A stiff thing says that it has no bones, or the card finds there what was used last and complains. */
+const bent = (soft: boolean) => ({ soft: { value: soft }, ...(soft ? {} : { boneTexture: { value: null } }) });
+const VERTEX = `${PLACE}in vec3 normal; in vec2 uv; in vec4 col, tan4; in float area; uniform mat3 normalMatrix; uniform vec3 tones[6]; uniform bool dyed;
+out vec2 vUv; out vec3 vNor, vEye, vTone, vCol; out vec4 vTan;
 void main() {
-  vUv = uv; vTone = tone;
-#ifdef BODY
-  vTone = tones[int(area + .5)];
-#endif
-#ifdef COL
-  vCol = col;
-#endif
-#include <beginnormal_vertex>
-#include <skinbase_vertex>
-#include <skinnormal_vertex>
-  vNor = normalMatrix * objectNormal;
-#ifdef BUMP
-  vec4 t = vec4(tan4.xyz, 0.);
-#ifdef USE_SKINNING
-  t = bindMatrixInverse * skinMatrix * t;
-#endif
-  vTan = vec4((modelViewMatrix * vec4(t.xyz, 0.)).xyz, tan4.w);
-#endif
-#include <begin_vertex>
-#include <skinning_vertex>
-  vec4 at = modelViewMatrix * vec4(transformed, 1.); vEye = -at.xyz; gl_Position = projectionMatrix * at;
+  mat4 to = place(); vec4 at = to * vec4(position, 1.); vUv = uv; vTone = tones[int(area + .5)]; vCol = dyed ? col.rgb : vec3(1.);
+  vNor = soft ? mat3(to) * normal : normalMatrix * normal; vTan = vec4(mat3(to) * tan4.xyz, tan4.w); vEye = -at.xyz; gl_Position = projectionMatrix * at;
 }`;
-const FRAGMENT = `
-#include <common>
-uniform vec4 lampAt[LAMPS], lampWay[LAMPS]; uniform vec3 lampTone[LAMPS]; uniform int lamps; uniform float only;
-uniform vec3 sunFrom, moonFrom, sun, moon, all, by; uniform mat3 toView; uniform float alpha, shine;
-varying vec2 vUv; varying vec3 vNor; varying vec3 vEye; varying vec3 vTone;
-#ifdef MAP
-uniform sampler2D map;
-#endif
-#ifdef COL
-varying vec4 vCol;
-#endif
-#ifdef BUMP
-uniform sampler2D normalMap; varying vec4 vTan;
-#endif
-#ifdef PBR
-uniform sampler2D roughMap, metalMap; uniform bvec2 has;
-#endif
-#ifdef GLOW
-uniform sampler2D glowMap; uniform vec3 glow;
-#endif
+// a picture that isn't there reads as nothing at all, 0 0 0 0
+const FRAGMENT = `uniform vec4 lampAt[${LAMPS}], lampWay[${LAMPS}]; uniform vec3 lampTone[${LAMPS}]; uniform int lamps, mode; uniform float only, alpha; uniform bool neon, bump, pbr, rough, shines;
+uniform vec3 sunFrom, moonFrom, sun, moon, all, by, glow; uniform mat3 toView; uniform sampler2D map, normalMap, roughMap, metalMap, glowMap;
+in vec2 vUv; in vec3 vNor, vEye, vTone, vCol; in vec4 vTan;
 void main() {
-  vec3 base = vTone; float a = alpha;
-#ifdef MAP
-  vec4 t = texture2D(map, vUv);
-#if MODE == 0
-  base = t.rgb * by + vTone * (1. - t.a);
-#elif MODE == 1
-  if (t.a < .1) discard; base = t.rgb / t.a * by; a *= t.a;
-#elif MODE == 2
-  base = t.rgb * by;
-#else
-  base = t.rgb * mix(vec3(1.), vTone, t.a);
-#endif
-#endif
-#ifdef COL
-  base *= vCol.rgb;
-#endif
-#ifdef NEON
-  gl_FragColor = vec4(base, a); return;
-#endif
-  if (only > .5) {
-#ifdef GLOW
-    gl_FragColor = vec4(min(pow(pow(base, vec3(2.2)) * texture2D(glowMap, vUv).r * glow, vec3(1. / 2.2)), 1.), a); return;
-#endif
-    gl_FragColor = vec4(0., 0., 0., a); return;
-  }
-  vec3 n = normalize(vNor); if (!gl_FrontFacing) n = -n;
-#ifdef BUMP
-  vec3 m = texture2D(normalMap, vUv).xyz * 2. - 1.; vec3 u = normalize(vTan.xyz - n * dot(n, vTan.xyz)); n = normalize(m.x * u + m.y * cross(n, u) * vTan.w + m.z * n);
-#endif
+  vec4 t = texture(map, vUv); float a = alpha; if (mode == 1) { if (t.a < .1) discard; a *= t.a; }
+  vec3 base = vCol * (mode == 0 ? t.rgb * by + vTone * (1. - t.a) : mode == 1 ? t.rgb / t.a * by : mode == 2 ? t.rgb * by : t.rgb * mix(vec3(1.), vTone, t.a));
+  if (neon) { color = vec4(base, a); return; }
+  vec3 shine = pow(base, vec3(2.2)) * texture(glowMap, vUv).r * glow; // it shines in its own colour
+  if (only > .5) { color = vec4(shines ? min(pow(shine, vec3(1. / 2.2)), 1.) : vec3(0.), a); return; }
+  vec3 n = normalize(vNor), m = texture(normalMap, vUv).xyz * 2. - 1.; if (!gl_FrontFacing) n = -n;
+  if (bump) { vec3 u = normalize(vTan.xyz - n * dot(n, vTan.xyz)); n = normalize(m.x * u + m.y * cross(n, u) * vTan.w + m.z * n); }
   vec3 s = toView * sunFrom, w = toView * moonFrom, e = normalize(vEye); float d = dot(n, s);
   vec3 light = all + sun * max(d, 0.) + moon * max(dot(n, w), 0.);
-  for (int i = 0; i < LAMPS; i++) {
+  for (int i = 0; i < ${LAMPS}; i++) {
     if (i >= lamps) break; vec3 g = lampAt[i].xyz + vEye; float far = length(g); g /= max(far, .01);
     light += lampTone[i] * pow(max(1. - far / lampAt[i].w, 0.), 2.) * max(dot(n, g), 0.) * smoothstep(lampWay[i].w - .05, lampWay[i].w + .05, dot(-g, lampWay[i].xyz));
   }
-  float h = d > 0. ? max(dot(n, normalize(s + e)), 0.) : 0.;
-#ifdef PBR
-  float r = has.x ? max(texture2D(roughMap, vUv).r, .4) : .65, p = 2. / (r * r * r * r) - 2.; // the plain surface below is about .65
-  vec3 c = base * light + sun * GLEAM * (p + 2.) / 11.5 * pow(h, p) * mix(vec3(1.), base * 2.5, has.y ? texture2D(metalMap, vUv).r : 0.);
-#else
-  vec3 c = base * light + sun * GLEAM * pow(h, TIGHT);
-#endif
-#ifdef GLOW
-  c = pow(pow(max(c, 0.), vec3(2.2)) + pow(base, vec3(2.2)) * texture2D(glowMap, vUv).r * glow, vec3(1. / 2.2)); // it shines in its own colour
-#endif
-  gl_FragColor = vec4(c, a);
+  // a plain surface has a roughness of about .65
+  float h = d > 0. ? max(dot(n, normalize(s + e)), 0.) : 0., r = rough ? max(texture(roughMap, vUv).r, .4) : .65, p = pbr ? 2. / (r * r * r * r) - 2. : ${LIGHT.tight};
+  vec3 c = base * light + sun * ${LIGHT.gleam / LIGHT.sun} * (p + 2.) / 11.5 * pow(h, p) * mix(vec3(1.), base * 2.5, texture(metalMap, vUv).r);
+  if (shines) c = pow(pow(max(c, 0.), vec3(2.2)) + shine, vec3(1. / 2.2));
+  color = vec4(c, a);
 }`;
 const MODES = { over: 0, holes: 1, opaque: 2, tint: 3 };
 /** `image` gives the texture of a key, or null when it could not be had. */
-export function material(s: Surface, image: (key: string | null) => Texture | null, lights: Lights, tones: { value: Vector3[] }, has: { col: boolean; tan: boolean }): ShaderMaterial {
-  const map = image(s.map), normal = has.tan ? image(s.normal) : null, mask = s.glow && image(s.glow.mask), rough = image(s.rough), metal = image(s.metal), clear = s.alpha < 1;
-  const m = new ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, side: s.double ? DoubleSide : FrontSide, transparent: clear || s.mode === "holes" && !!map, depthWrite: !clear,
-    defines: { LAMPS, MODE: MODES[s.mode], GLEAM: `${LIGHT.gleam / LIGHT.sun}`, TIGHT: `${LIGHT.tight}`, ...(s.tone === "body" ? { BODY: 1 } : {}), ...(map ? { MAP: 1 } : {}), ...(has.col ? { COL: 1 } : {}), ...(normal ? { BUMP: 1 } : {}), ...(s.neon ? { NEON: 1 } : {}), ...(mask ? { GLOW: 1 } : {}), ...(rough || metal ? { PBR: 1 } : {}) },
-    uniforms: { ...lights, tones, tone: { value: new Vector3(...(s.tone === "body" ? [1, 1, 1] as V3 : s.tone)) }, by: { value: new Vector3(...s.by) }, alpha: { value: s.alpha }, shine: { value: s.shine }, map: { value: map }, normalMap: { value: normal }, roughMap: { value: rough }, metalMap: { value: metal }, has: { value: [!!rough, !!metal] }, glowMap: { value: mask }, glow: { value: new Vector3(...(s.glow?.tint ?? [0, 0, 0])).multiplyScalar(s.glow?.power ?? 0) } } });
-  return m;
+export function material(s: Surface, image: (key: string | null) => Texture | null, lights: Lights, tones: Vector3[], has: { soft: boolean; col: boolean; tan: boolean }): RawShaderMaterial {
+  const map = image(s.map), normal = has.tan ? image(s.normal) : null, mask = s.glow && image(s.glow.mask), rough = image(s.rough), metal = image(s.metal), clear = s.alpha < 1, own = s.tone === "body" ? tones : new Array<Vector3>(6).fill(new Vector3(...s.tone));
+  return shader({ vertexShader: VERTEX, fragmentShader: FRAGMENT, side: s.double ? DoubleSide : FrontSide, transparent: clear || s.mode === "holes" && !!map, depthWrite: !clear,
+    uniforms: { ...lights, ...bent(has.soft), dyed: { value: has.col }, tones: { value: own }, by: { value: new Vector3(...s.by) }, alpha: { value: s.alpha }, mode: { value: map ? MODES[s.mode] : 0 }, neon: { value: s.neon }, map: { value: map }, bump: { value: !!normal }, normalMap: { value: normal },
+      pbr: { value: !!rough || !!metal }, rough: { value: !!rough }, roughMap: { value: rough }, metalMap: { value: metal }, shines: { value: !!mask }, glowMap: { value: mask }, glow: { value: new Vector3(...(s.glow?.tint ?? [0, 0, 0])).multiplyScalar(s.glow?.power ?? 0) } } });
 }
+/** What stands between the light and the floor: only where it is counts. */
+export const shadow = (soft: boolean) => shader({ vertexShader: `${PLACE}void main() { gl_Position = projectionMatrix * place() * vec4(position, 1.); }`, fragmentShader: "void main() { color = vec4(1.); }", uniforms: bent(soft) });

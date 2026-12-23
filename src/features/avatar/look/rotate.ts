@@ -27,8 +27,8 @@ export function normalizeRotator(raw: unknown): RotatorState {
   };
 }
 /** Asked right before each change, with the account Roblox reports now. "stop": somebody else is signed in, switch off. "wait": we don't know, skip this turn. */
-export const rotatorAccountCheck = (ownerId: number, signedIn: number | null): "go" | "stop" | "wait" =>
-  !(ownerId > 0) ? "stop" : signedIn === null ? "wait" : signedIn === ownerId ? "go" : "stop";
+export const rotatorAccountCheck = (ownerId: number, signedIn: number | null | undefined): "go" | "stop" | "wait" =>
+  !(ownerId > 0) ? "stop" : !signedIn ? "wait" : signedIn === ownerId ? "go" : "stop";
 export const isRotationActive = (s: RotatorState): boolean => s.enabled && s.userId > 0 && s.outfitIds.length >= MIN_ROTATION_OUTFITS;
 export const nextRotationAt = (s: RotatorState): number | null => (isRotationActive(s) ? s.lastRotatedAt + s.intervalMinutes * 60_000 : null);
 export function pickNextOutfitId(s: RotatorState): number | null {

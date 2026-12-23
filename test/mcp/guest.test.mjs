@@ -308,10 +308,10 @@ test("the activity list says which guest did it; each sees their own; no number 
   await ask(S, { ...G(), name: "second" }, "group.info", { groupId: 8 }); let mine = (await ask(S, { ...G(), name: "second" }, "guest.status", {})).data.activity; assert.deepEqual(mine.map((e) => [e.guest, e.target]), [["second", "community 8"]]);
   mine = (await ask(S, G(), "guest.status", {})).data.activity; assert.deepEqual(mine.map((e) => [e.guest, e.target]), [["partner", "group_exile community 7, user 56"]]);
   for (let i = 0; i < 150; i++) await ask(S, G(), "eco.favorites", { action: "follow_game", universeId: 100 + i });
-  await new Promise((r) => setTimeout(r, 600));
+  const saved = async (n) => { for (let i = 0; i < 200 && store["mcp.log"]?.length !== n; i++) await new Promise((r) => setTimeout(r, 25)); }; await saved(101); // a busy computer saves later than half a second
   const log = store["mcp.log"]; assert.deepEqual(log.filter((e) => !e.guest).map((e) => e.target), ["community 7, user 99"]); assert.equal(log.filter((e) => e.guest).length, 100);
   for (let i = 0; i < 120; i++) await S.answerCall("group.info", { groupId: 100 + i }, () => true);
-  await new Promise((r) => setTimeout(r, 600)); assert.deepEqual([store["mcp.log"].filter((e) => !e.guest).length, store["mcp.log"].length], [100, 200]);
+  await saved(200); assert.deepEqual([store["mcp.log"].filter((e) => !e.guest).length, store["mcp.log"].length], [100, 200]);
 });
 // Break: ignore the helper's word that the guest was cut off.
 test("the browser stops a guest's call when the helper says they were cut off, and leaves the other calls alone", async () => {

@@ -43,12 +43,11 @@ export const start: Start = async (ctx) => {
   part("plus.stats", saved, async (draw) => {
     const shown = () => /robux sent to friends/i.test(document.querySelector(BOX)?.textContent ?? ""); // Roblox says it all itself to some
     if (shown()) return;
-    const o = await read(ctx, "https://apis.roblox.com/roblox-subscriptions/v1/roblox-plus/benefits", { private: true, retry: false, parse: (v) => v as Record<string, unknown> | null });
-    const total = amount(o?.["robuxSavedWithPlus"]);
-    if (total === null) throw new Error("No saved amount in the answer");
+    const o = await read(ctx, "https://apis.roblox.com/roblox-subscriptions/v1/roblox-plus/benefits", { private: true, retry: false,
+      parse: (v) => { const all = v as Record<string, unknown> | null, total = amount(all?.["robuxSavedWithPlus"]); if (total === null) throw new Error("No saved amount in the answer"); return { ...all, total }; } });
     if (shown()) return;
-    const row = (name: string, key: string) => { const n = amount(o?.[key]); return h("div", null, h("dt", null, name), h("dd", { class: "num" }, n === null ? "Unknown" : whole(n))); };
-    draw(section("Your savings with Plus", h("div", null, h("p", { class: "big num" }, `${robux(total)} saved`),
+    const row = (name: string, key: string) => { const n = amount((o as Record<string, unknown>)[key]); return h("div", null, h("dt", null, name), h("dd", { class: "num" }, n === null ? "Unknown" : whole(n))); };
+    draw(section("Your savings with Plus", h("div", null, h("p", { class: "big num" }, `${robux(o.total)} saved`),
       h("dl", null, row("Items bought for less", "itemsBoughtWithPlusDiscount"), row("Robux sent to friends", "robuxSentToFriends"), row("Free private servers", "privateServersCreatedForFree"))), "Counted by Roblox."));
   });
 

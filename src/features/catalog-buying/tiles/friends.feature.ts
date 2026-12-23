@@ -46,7 +46,7 @@ export const start: Start = (ctx) => {
     if (key === drawn) return;
     drawn = key;
     const { shown, more } = stackOf(list), els = shown.map((p) => face(p.userId));
-    if (more) { const m = h("span", { class: "rx-tb-more" }, `+${more}`); tooltip(m, `${more} more friend${more === 1 ? "" : "s"} playing`); els.push(m as unknown as HTMLButtonElement); }
+    if (more) { const m = mask(h("span", { class: "rx-tb-more" }, `+${more}`), "friends"); tooltip(m, () => (hides("friends") ? "" : `${more} more friend${more === 1 ? "" : "s"} playing`)); els.push(m as unknown as HTMLButtonElement); }
     box.replaceChildren(...els);
     void enterAll(els);
   };

@@ -19,11 +19,10 @@ export async function titleButton(ctx: Ctx, id: string, label: string, open: (ti
     if (now) return now.close();
     b.set({ busy: busy = true });
     try {
-      const d = await open(titled);
-      if (ctx.signal.aborted) return d.close();
-      now = d;
+      const d = now = await open(titled);
       b.set({ busy: false, pressed: true, label });
       void d.closed.then(() => { now = null; b.set({ pressed: false }); });
+      if (ctx.signal.aborted || here?.() === false) d.close(); // another page or tab came while the file loaded
     } catch { b.set({ busy: false, label: "Couldn't load, try again" }); }
     finally { busy = false; }
   };

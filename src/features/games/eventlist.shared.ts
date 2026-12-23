@@ -14,7 +14,8 @@ const ROW = 288; // picture 144, then 20 + 18 + 36 + 18 of text with its gaps an
 const CSS = `${PIC}.k-cd{height:100%;padding:0;overflow:hidden}.in{display:flex;flex-direction:column;gap:4px;height:100%;padding-bottom:12px}.in>.pic{width:100%;height:144px;margin-bottom:4px;aspect-ratio:auto;border-radius:0}.in>:not(.pic){margin:0 12px!important;overflow:hidden}
 .in>:is(b,small){flex:none;text-overflow:ellipsis;white-space:nowrap}.in>p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;font-size:13px;line-height:18px}.in>.went{margin-top:auto!important;min-height:18px}`;
 
-export function showEvents(ctx: Ctx, events: readonly GameEvent[]): void {
+/** `more`: Roblox has older ones too. */
+export function showEvents(ctx: Ctx, events: readonly GameEvent[], more: boolean): void {
   const stop = new AbortController(), life = { signal: AbortSignal.any([ctx.signal, stop.signal]) };
   const tile = (e: GameEvent): HTMLElement => {
     const went = h("small", { class: "went muted" });
@@ -23,5 +24,5 @@ export function showEvents(ctx: Ctx, events: readonly GameEvent[]): void {
       h("small", { class: "muted" }, [e.end === null ? "" : `Ended ${date(e.end)}`, e.category].filter(Boolean).join(" · ")), e.text ? h("p", null, e.text) : null, went) });
   };
   const box = h("div"), d = openDialog({ title: "Past events", body: box, size: "l", css: CSS, signal: ctx.signal, onClose: () => stop.abort() });
-  box.append(list({ label: "Past events", items: events, key: (e) => e.id, row: tile, rowHeight: ROW, gap: 12, minWidth: 240, scroller: d.body, signal: life.signal }).el);
+  box.append(list({ label: "Past events", items: events, key: (e) => e.id, row: tile, rowHeight: ROW, gap: 12, minWidth: 240, scroller: d.body, signal: life.signal }).el, more ? h("p", { class: "muted", style: { marginTop: "12px" } }, `Only the ${whole(events.length)} newest are shown.`) : "");
 }

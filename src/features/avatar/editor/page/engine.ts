@@ -1,23 +1,20 @@
 // The one door between the editor and our 3D engine (../engine). No other file of the page may use three.js or the engine.
-import { AmbientLight, Color, ColorManagement, DirectionalLight, LinearMipmapLinearFilter, Mesh, NoColorSpace, PCFShadowMap, PerspectiveCamera, PlaneGeometry, Scene, ShadowMaterial, Texture, Vector3, WebGLRenderer } from "three";
+import { AmbientLight, Color, ColorManagement, DirectionalLight, Group, Mesh, PCFShadowMap, PerspectiveCamera, PlaneGeometry, Scene, ShadowMaterial, Vector3, WebGLRenderer } from "three";
 import { isStill } from "../../../../ui";
 import { asking } from "../../../../ui/window.shared";
-import type { WAsset } from "../../look/types";
 import { makeBackdrop } from "../engine/backdrop";
-import { makeEffects, type EffectOptions, type Effects, type Lamp } from "../engine/effects";
+import { ink, makeEffects, type EffectOptions, type Effects, type Lamp } from "../engine/effects";
 import { bounds, makeStore, type Shown } from "../engine/figure";
 import { makeGlow } from "../engine/glow";
 import type { Figure } from "../engine/kinds";
-import { makeLink } from "../engine/link";
+import { makeLink, type Link, type Made } from "../engine/link";
 import { HEADSHOT, LAMPS, LIGHT, makeLights } from "../engine/material";
 import type { V3 } from "../engine/math";
 import { makeMotion, type Moment, type Play } from "../engine/motion";
-import { askNames } from "../engine/names";
-import { openSaved, savedForm, type LocalJson } from "../engine/pack";
+import { gone } from "../engine/pack";
 import { FOV, makeView, poseShot, type Pose } from "../engine/view";
 import type { Doc } from "./state";
 
-export type { LocalJson } from "../engine/pack";
 export type { Pose } from "../engine/view";
 export type { Moment, Move, Play } from "../engine/motion";
 export type Options = { effects: boolean; muted: boolean; exact: boolean; dark: boolean; /** whose avatar it is: decides the clothes Roblox puts on a bare body */ me?: number | null };
@@ -26,16 +23,18 @@ export type Place = { x: number; y: number };
 export type Handles = { origin: Place; X: Place; Y: Place; Z: Place; ring(axis: "X" | "Y" | "Z"): Place[]; long: number };
 export type Studio = { fov: number; sun: { color: string; power: number }; moon: { color: string; power: number }; ambient: boolean; shadow: boolean; clear: boolean; back: string };
 export type Said = { state: "loading" | "ready" | "error"; text?: string };
+/** What was begun before the 3D code was here: the helper thread, and the first avatar. */
+export type Ahead = { link: Link; d: Doc | null; made: Promise<Made> | null };
 export const SUN = LIGHT.sun, MOON = LIGHT.moon, BACK = { dark: "#1b1c1f", light: "#f2f2f3" };
 
-const NO_BODY = "Couldn't load the body.", BARE = "One of the items is broken, and we couldn't find out which. Here is the avatar without them.", NO_ITEM = "Couldn't load an item. It may be deleted, or the connection is bad.", NO_3D = "This browser couldn't start 3D", NO_PICTURE = "The picture couldn't be made";
+const NO_BODY = "Couldn't load the body.", BARE = "One of the items is broken, and we couldn't find out which. Here is the avatar without them.", NO_3D = "This browser couldn't start 3D", NO_PICTURE = "The picture couldn't be made";
 const AWAKE = 20_000, AWAKE_STILL = 1500, STEP = 0.1, SLICE = 8, PATIENCE = 1500, SMALL = 150, TURNS = 48;
 /** Where the floor shadow's light stands: in front, so the shadow falls behind the figure. The light on the figure itself comes from the side, as Roblox has it. */
 const SHADOW: V3 = [-0.05, 1, -0.9];
 const EMPTY: ReturnType<typeof bounds> = { tall: 5, mid: [0, 4.6, 0], box: { lo: [-2, 0, -1], hi: [2, 5, 1] }, head: { lo: [-0.6, 4, -0.6], hi: [0.6, 5.2, 0.6] } };
 const pause = (ms = 0) => new Promise<void>((ok) => { setTimeout(ok, ms); });
 
-export async function startEngine(box: HTMLElement, o: Options, say: (s: Said) => void, signal: AbortSignal) {
+export async function startEngine(box: HTMLElement, o: Options, say: (s: Said) => void, signal: AbortSignal, ahead: Ahead | null = null) {
   signal.throwIfAborted();
   ColorManagement.enabled = false; // every colour here is as the screen shows it, like Roblox's own pictures
   let gl: WebGLRenderer; try { gl = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" }); } catch { throw new Error(NO_3D); }
@@ -45,41 +44,38 @@ export async function startEngine(box: HTMLElement, o: Options, say: (s: Said) =
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(sun, sun.target, floor, new AmbientLight(0xffffff, 0));
   gl.domElement.style.cssText = "display:block;width:100%;height:100%"; box.append(gl.domElement);
 
-  let opts = { ...o }, now: Shown | null = null, seq = 0, newest = 0, doc: Doc | null = null, awake = 0, frame = 0, nap = 0, dirty = true, last = 0, studio: Studio | null = null, posed: Pose | null = null, stood = false, w = 1, h = 1;
-  const watchers = new Set<() => void>(), freeWatchers = new Set<(on: boolean) => void>(), making = new Map<number, (f: Figure | null, why?: "body" | "item", bare?: boolean) => void>(), lost = new WeakMap<WAsset[], number[]>();
+  let opts = { ...o }, now: Shown | null = null, seq = 0, newest = 0, took = 0, doc: Doc | null = null, awake = 0, frame = 0, nap = 0, dirty = true, last = 0, studio: Studio | null = null, posed: Pose | null = null, stood = false, w = 1, h = 1;
+  const watchers = new Set<() => void>(), freeWatchers = new Set<(on: boolean) => void>();
   const draw = () => { dirty = true; if (!frame && !nap && !dead.aborted && !document.hidden) frame = requestAnimationFrame(tick); };
   const wake = (ms = isStill() ? AWAKE_STILL : AWAKE) => { awake = Math.max(awake, performance.now() + ms); draw(); };
-  const link = makeLink(dead, { figure: (n, f, bare) => making.get(n)?.(f, undefined, bare), failed: (n, why) => making.get(n)?.(null, why) });
+  const link = ahead?.link ?? makeLink(dead);
   const motion = makeMotion(link.clip, draw), view = makeView(gl.domElement, camera, { moved: draw, free: (on) => { for (const f of freeWatchers) f(on); }, still: isStill }, dead);
 
   // ── what items give off, and the background ──
-  let fx: Effects | null = null, wall: { image: string | number; back: ReturnType<typeof makeBackdrop> } | null = null, lamps: readonly Lamp[] = []; const glow = makeGlow(gl), aim = new Vector3();
-  const picture = async (ref: string | number): Promise<Texture | null> => { const b = await link.picture(ref); if (!b) return null; const t = new Texture(b); t.colorSpace = NoColorSpace; t.flipY = false; t.minFilter = LinearMipmapLinearFilter; t.anisotropy = Math.min(8, gl.capabilities.getMaxAnisotropy()); t.needsUpdate = true; return t; };
-  const giving = (muted: boolean, point: (l: readonly Lamp[]) => void): EffectOptions => ({ texture: picture, sound: async (ref) => (await link.load(ref, "")).bytes, muted, lights: { point } });
+  const wall = makeBackdrop(), glow = makeGlow(gl), aim = new Vector3(), first = new Group(); let fx: Effects | null = null, lamps: readonly Lamp[] = [];
+  const giving = (muted: boolean, point: (l: readonly Lamp[]) => void): EffectOptions => ({ texture: (ref) => store.image(`${ref} whole`), sound: async (ref) => (await link.load(ref, "")).bytes, muted, lights: { point } });
+  // one thing of each kind, never seen: all programs are made now, while the first files are on their way
+  first.visible = false; first.add(...[...store.first(), ink(), ...(opts.effects ? glow.inks : [])].map((m) => new Mesh(floor.geometry, m))); scene.add(first, wall.root);
+  const ready = gl.compileAsync(scene, camera);
   /** Everything that follows the bones and the camera, just before it is drawn. */
-  const around = (dt: number): void => { wall?.back.step(camera.position, aim.set(...view.shown.at), !!posed || !!studio); fx?.step(dt, camera); };
-  async function hang(f: Figure, d: Doc): Promise<boolean> {
-    if (!f.back) { wall?.back.free(); wall = null; return true; } if (wall?.image === f.back.image) return true;
-    const t = await picture(f.back.image); if (dead.aborted || !t || doc !== d) { t?.dispose(); return !!t; }
-    wall?.back.free(); wall = { image: f.back.image, back: makeBackdrop(t, f.back.tint) }; scene.add(wall.back.root); draw(); return true;
-  }
+  const around = (dt: number): void => { wall.step(camera.position, aim.set(...view.shown.at), !!posed || !!studio); fx?.step(dt, camera); };
 
   // ── drawing ──
   function light(plain: boolean): void {
     const s = plain ? null : studio, k = !plain && !s && posed?.kind === "head" ? HEADSHOT : LIGHT, set = (v: Vector3, c: { color: string; power: number } | undefined, or: number) => { if (c) { const k = new Color(c.color); v.set(k.r, k.g, k.b).multiplyScalar(c.power); } else v.setScalar(or); };
     set(lights.sun.value, s?.sun, k.sun); set(lights.moon.value, s?.moon, k.moon); lights.all.value.setScalar(s && !s.ambient ? 0 : k.all);
-    if (opts.effects && wall && !plain && !s?.clear) { const c = wall.back.colour, top = Math.max(...c, 0.01); lights.all.value.multiply(aim.set(...c.map((v) => 1 + (v / top - 1) * 0.35) as V3)); } // the background colours the figure a little
+    const c = wall.colour; if (opts.effects && c && !plain && !s?.clear) { const top = Math.max(...c, 0.01); lights.all.value.multiply(aim.set(...c.map((v) => 1 + (v / top - 1) * 0.35) as V3)); } // the background colours the figure a little
     const on = plain ? [] : lamps; lights.lamps.value = Math.min(LAMPS, on.length); on.slice(0, LAMPS).forEach((l, i) => { aim.copy(l.at).applyMatrix4(camera.matrixWorldInverse); lights.lampAt.value[i]!.set(aim.x, aim.y, aim.z, l.range); lights.lampTone.value[i]!.copy(l.colour); aim.copy(l.way).transformDirection(camera.matrixWorldInverse); lights.lampWay.value[i]!.set(aim.x, aim.y, aim.z, l.cone <= -1 ? -2 : l.cone); });
     lights.sunFrom.value.set(...(s && aims.sun || LIGHT.from)); if (k === HEADSHOT) lights.moonFrom.value.set(...HEADSHOT.fill); else if (s && aims.moon) lights.moonFrom.value.set(...aims.moon); else lights.moonFrom.value.set(...LIGHT.from).negate();
   }
   function paint(what = scene): void {
     const back = studio ? studio.clear ? null : studio.back : BACK[opts.dark ? "dark" : "light"]; if (back) gl.setClearColor(new Color(back), 1); else gl.setClearColor(0, 0);
-    light(what !== scene); lights.toView.value.setFromMatrix4(camera.matrixWorldInverse); floor.visible = !posed && (studio?.shadow ?? true);
+    light(what !== scene); lights.toView.value.setFromMatrix4(camera.matrixWorldInverse); floor.visible = !!now && !posed && (studio?.shadow ?? true);
     if (floor.visible && what === scene) { const f = studio && aims.sun || SHADOW; sun.position.set(f[0], Math.max(0.5, f[1]), f[2]).setLength(30); gl.shadowMap.needsUpdate = true; } // never flat, so the shadow stays near the feet
-    if (wall && studio?.clear) wall.back.root.visible = false;
+    if (studio?.clear) wall.root.visible = false;
     gl.render(what, camera);
     if (opts.effects && what === scene && now?.shines) glow.draw(scene, camera, () => {
-      const off = [floor, fx?.root, wall?.back.root].filter((x) => x?.visible); for (const x of off) x!.visible = false; const c = gl.getClearColor(new Color()), a = gl.getClearAlpha(); gl.setClearColor(0, 0); lights.only.value = 1;
+      const off = [floor, fx?.root, wall.root].filter((x) => x?.visible); for (const x of off) x!.visible = false; const c = gl.getClearColor(new Color()), a = gl.getClearAlpha(); gl.setClearColor(0, 0); lights.only.value = 1;
       return () => { for (const x of off) x!.visible = true; gl.setClearColor(c, a); lights.only.value = 0; };
     });
   }
@@ -88,29 +84,26 @@ export async function startEngine(box: HTMLElement, o: Options, say: (s: Said) =
     frame = 0; if (dead.aborted) return;
     if (asking()) { nap = window.setTimeout(() => { nap = 0; last = performance.now(); draw(); }, 200); return; } // a question is open: the picture waits, and goes on where it was
     const dt = Math.min(STEP, Math.max(0, (at - last) / 1000)); last = at; dirty = false;
-    const alive = at < awake && !motion.held, turning = motion.step(alive ? dt : motion.held || motion.looking ? dt : 0); stand(); const moving = view.step(at); around(alive ? dt : 0);
+    const alive = at < awake && !motion.held, turning = motion.step(dt, alive); stand(); const moving = view.step(at); around(alive ? dt : 0);
     paint(); for (const f of [...watchers]) f(); if (alive || moving || dirty || turning) draw();
   }
 
   // ── a new figure ──
-  const make = (d: Doc, aside: boolean): [number, Promise<{ f: Figure | null; why: "body" | "item" | undefined; bare: boolean }>] => { const n = ++seq; return [n, new Promise((ok) => { making.set(n, (f, why, bare = false) => { making.delete(n); ok({ f, why, bare }); }); link.make(n, d.look, d.bg?.id ?? null, opts.exact, store.have, opts.me ?? 0, aside); })]; };
-  /** Brings pictures and programs to the graphics card in small bites, so the page keeps answering. */
-  async function arrive(f: Figure, aside: boolean): Promise<Shown | null> {
-    let from = performance.now(); for (const t of store.take(f)) { gl.initTexture(t); if (performance.now() - from > SLICE) { await pause(); if (dead.aborted) return null; from = performance.now(); } }
-    const s = store.build(f, aside); s.root.position.y = f.hip; const all = new Scene(); all.add(s.root); await Promise.race([gl.compileAsync(all, camera), pause(PATIENCE)]).catch(() => {}); return dead.aborted ? null : s;
+  const make = (d: Doc, have: string[], aside = false): Promise<Made> => link.make(d.look, aside ? null : d.bg?.id ?? null, opts.exact, have, opts.me ?? 0, aside, aside ? "pose" : motion.move);
+  /** Brings the pictures to the graphics card in small bites, so the page keeps answering. */
+  async function arrive(f: Figure, have: string[], aside: boolean): Promise<Shown | null> {
+    let from = performance.now(); for (const t of store.take(f, have)) { gl.initTexture(t); if (performance.now() - from > SLICE) { await pause(); if (dead.aborted) return null; from = performance.now(); } }
+    const s = store.build(f, aside); s.root.position.y = f.hip; await Promise.race([ready, pause(PATIENCE)]); return dead.aborted ? null : s;
   }
-  async function present(d: Doc): Promise<void> {
-    doc = d; say({ state: "loading" }); making.get(newest)?.(null); const [n, made] = make(d, false); newest = n;
-    const { f, why, bare } = await made; if (n !== newest || dead.aborted) return; if (!f) { say({ state: "error", text: why === "body" ? NO_BODY : NO_ITEM }); return; }
-    const next = await arrive(f, false); if (!next || n !== newest) { next?.free(); return; }
-    let mine: readonly Lamp[] = []; const things = makeEffects(f.sparks, next.bones, giving(opts.muted, (l) => { mine = l; })); let hung = true; void things.ready.then(draw);
-    await Promise.race([Promise.all([motion.take(next), things.ready, hang(f, d).then((ok) => { hung = ok; })]), pause(PATIENCE)]); if (n !== newest || dead.aborted) { things.free(); next.free(); return; }
-    const old = now; now = next; scene.add(next.root); old?.free(); fx?.free(); fx = things; lamps = mine; scene.add(fx.root); motion.step(0); stand();
-    const names = [...(lost.get(d.look.assets) ?? []).map((id) => `#${id}`), ...[...f.lost, ...(hung || !d.bg ? [] : [d.bg.id])].map((id) => (d.bg?.id === id ? d.bg : d.look.assets.find((a) => a.id === id))?.name || `#${id}`)];
-    say({ state: "ready", ...(bare ? { text: BARE } : names.length ? { text: `Not shown, because we couldn't load the file: ${names.join(", ")}.` } : {}) }); wake();
+  /** Every look that gets done is shown, unless a newer one was quicker. How it went is said about the last one. */
+  async function present(d: Doc, have: string[]): Promise<void> {
+    doc = d; say({ state: "loading" }); const n = newest = ++seq, early = ahead?.d === d ? ahead.made : null; ahead = null; const { f, late, bare } = await (early ?? make(d, have)); if (late || dead.aborted) return; if (!f) { if (n === newest) say({ state: "error", text: NO_BODY }); return; }
+    const next = await arrive(f, have, false); if (!next) return; if (n > took) { took = n; await Promise.race([motion.take(next), pause(PATIENCE)]); } if (n !== took || dead.aborted) { next.free(); return; }
+    const old = now; now = next; scene.add(next.root); old?.free(); fx?.free(); fx = makeEffects(f.sparks, next.bones, giving(opts.muted, (l) => { lamps = l; })); scene.add(fx.root); wall.hang(f.back && store.image(f.back.image), f.back?.tint); motion.step(0); stand(); wake(); if (n !== newest) return;
+    const names = [...(gone.get(d.look.assets) ?? []).map((id) => `#${id}`), ...f.lost.map((id) => (d.bg?.id === id ? d.bg : d.look.assets.find((a) => a.id === id))?.name || `#${id}`)];
+    say({ state: "ready", ...(bare ? { text: BARE } : names.length ? { text: `Not shown, because we couldn't load the file: ${names.join(", ")}.` } : {}) });
   }
-
-  const show = (d: Doc) => void store.during(() => present(d));
+  const show = (d: Doc) => void store.during((have) => present(d, have));
 
   // ── files of the picture ──
   /** Draws at exactly this size and puts everything back, all in one go: nobody sees it. */
@@ -123,13 +116,13 @@ export async function startEngine(box: HTMLElement, o: Options, say: (s: Said) =
   const save = (c: HTMLCanvasElement, type: string, quality: number) => new Promise<Blob>((ok, no) => { c.toBlob((b) => { if (b) ok(b); else no(new Error(NO_PICTURE)); }, type, quality); });
   const text = (b: Blob) => new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result as string); r.onerror = () => no(new Error(NO_PICTURE)); r.readAsDataURL(b); });
   let shooting: Promise<unknown> = Promise.resolve(), smalls: Promise<unknown> = Promise.resolve(); const kept = new Map<string, string>();
-  async function small(d: Doc, quality: number): Promise<string | null> {
-    const { f, bare } = await make(d, true)[1]; if (!f || bare || dead.aborted) return null; const s = await arrive(f, true); if (!s) return null; const pose = makeMotion(link.clip, () => {}), things = makeEffects(f.sparks, s.bones, giving(true, () => {}));
+  async function small(key: string, d: Doc, have: string[], quality: number): Promise<string | null> {
+    const { f, bare } = await make(d, have, true), s = f && !bare ? await arrive(f, have, true) : null; if (!f || !s) return null; const pose = makeMotion(link.clip, () => {}), things = makeEffects(f.sparks, s.bones, giving(true, () => {}));
     try {
-      await pose.freeze(null); await Promise.all([pose.take(s), Promise.race([things.ready, pause(PATIENCE)])]); pose.step(0); if (dead.aborted) return null; const other = new Scene(); other.add(s.root, things.root);
+      await pose.freeze(null); await pose.take(s); pose.step(0); if (dead.aborted) return null; const other = new Scene(); other.add(s.root, things.root);
       const { box: all, head } = bounds(s), top = Math.max(all.hi[1], head.hi[1]), tall = top - all.lo[1], wide = all.hi[0] - all.lo[0], at: V3 = [(all.lo[0] + all.hi[0]) / 2, (all.lo[1] + top) / 2, 0], far = Math.max(tall, wide) * 0.53 / Math.tan(15 * Math.PI / 180) - Math.min(0, all.lo[2]);
       const c = print(SMALL, () => { const was = studio; studio = null; camera.aspect = 1; camera.fov = 30; camera.position.set(at[0], at[1], -far); camera.up.set(0, 1, 0); camera.lookAt(...at); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); things.step(0, camera); try { paint(other); } finally { studio = was; } });
-      return await text(await save(c, "image/webp", quality));
+      const done = await text(await save(c, "image/webp", quality)); if (!f.lost.length) kept.set(key, done); return done; // one that lacks something is made anew the next time
     } finally { pose.stop(); things.free(); s.free(); }
   }
 
@@ -150,10 +143,11 @@ export async function startEngine(box: HTMLElement, o: Options, say: (s: Said) =
   }
 
   const size = new ResizeObserver(() => { w = Math.max(1, box.clientWidth); h = Math.max(1, box.clientHeight); fit(); }); size.observe(box);
-  dead.addEventListener("abort", () => { cancelAnimationFrame(frame); clearTimeout(nap); size.disconnect(); motion.stop(); fx?.free(); wall?.back.free(); glow.free(); now?.free(); store.stop(); floor.geometry.dispose(); shade.dispose(); sun.dispose(); gl.dispose(); gl.forceContextLoss(); gl.domElement.remove(); watchers.clear(); freeWatchers.clear(); for (const f of [...making.values()]) f(null); });
+  dead.addEventListener("abort", () => { cancelAnimationFrame(frame); clearTimeout(nap); size.disconnect(); motion.stop(); fx?.free(); wall.free(); glow.free(); now?.free(); store.stop(); floor.geometry.dispose(); shade.dispose(); sun.dispose(); gl.dispose(); gl.forceContextLoss(); gl.domElement.remove(); watchers.clear(); freeWatchers.clear(); });
   signal.addEventListener("abort", () => end.abort(signal.reason), { once: true });
   for (const e of ["pointerdown", "pointermove", "wheel", "keydown", "focus"]) window.addEventListener(e, () => wake(), { signal: dead, passive: true });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) wake(); }, { signal: dead });
+  gl.domElement.addEventListener("webglcontextrestored", () => { store.forget(); if (doc) show(doc); }, { signal: dead }); // after a driver reset
   gl.domElement.addEventListener("dblclick", () => { if (posed || studio) return; motion.look(motion.looking ? null : eye); wake(); }, { signal: dead });
 
   const engine = {
@@ -177,10 +171,8 @@ export async function startEngine(box: HTMLElement, o: Options, say: (s: Said) =
     },
     /** One after the other, so ten saved avatars don't stop the page. */
     picture(key: string, get: () => Promise<Doc>, quality = 0.7): Promise<string | null> {
-      const run = smalls.then(async () => { const have = kept.get(key); if (have) return have; if (dead.aborted) return null; const d = await get(), s = await store.during(() => small(d, quality)); if (s) kept.set(key, s); return s; }).catch(() => null); smalls = run; return run;
+      const run = smalls.then(async () => { const have = kept.get(key); if (have) return have; if (dead.aborted) return null; const d = await get(); return store.during((have) => small(key, d, have, quality)); }).catch(() => null); smalls = run; return run;
     },
-    pack: (d: Doc, n: string, me: number): LocalJson => savedForm(d, n, me),
-    async unpack(j: LocalJson): Promise<Doc> { const { doc: d, gone } = await openSaved(j, askNames); if (gone.length) lost.set(d.look.assets, gone); return d; },
     options(next: Partial<Options>) { const again = next.exact !== undefined && next.exact !== opts.exact; opts = { ...opts, ...next }; if (next.muted !== undefined) fx?.muted(opts.muted); if (again && doc) show(doc); wake(); }, stop() { end.abort(); },
   };
   draw();

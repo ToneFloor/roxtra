@@ -34,9 +34,9 @@ export function show(page: Ctx): void {
   const gone = new AbortController(), box = h("div", null, skeleton("text", { count: 1 }), skeleton("box", { height: 260 }));
   const win = openDialog({ title: "Creator dashboard", size: "l", body: box, css: CSS, onClose: () => { open = false; gone.abort(); } });
   page.undo(win.close);
-  void whoIs(gone).then((me) => {
-    if (!gone.signal.aborted) void swap(box, me ? desk(page, gone, me) : emptyState({ title: "You are logged out", text: "Log in to Roblox to see your creator dashboard." }));
-  });
+  const go = () => { whoIs(gone).then((me) => { if (!gone.signal.aborted) void swap(box, me ? desk(page, gone, me) : emptyState({ title: "You are logged out", text: "Log in to Roblox to see your creator dashboard." })); },
+    (e: unknown) => { if (!gone.signal.aborted) void swap(box, failed("Roblox couldn't say who is logged in.", e, () => { void swap(box, skeleton("box", { height: 260 })); go(); })); }); };
+  go();
 }
 
 function desk(page: Ctx, gone: AbortController, me: number): HTMLElement {
@@ -48,13 +48,14 @@ function desk(page: Ctx, gone: AbortController, me: number): HTMLElement {
   const draw = (key: string) => {
     life.abort(); life = new AbortController();
     const at: Desk = { page, life, me, owner: key === "0" ? { type: "user", id: me } : { type: "group", id: Number(key) }, label: key === "0" ? "you" : names.get(key) ?? key }, made = new Map<string, HTMLElement>();
-    const load = { games: async () => (await import("./dashboard-games")).games(at), money: async () => (await import("./dashboard-money")).money(at) } as const;
+    const load = { games: async (again: () => void) => (await import("./dashboard-games")).games(at, again), money: async () => (await import("./dashboard-money")).money(at) } as const;
     void swap(box, tabs<keyof typeof load>({ label: "Dashboard", value: "games", tabs: [{ value: "games", label: "Games" }, { value: "money", label: "Money" }], panel: (v) => {
       let el = made.get(v);
       if (!el) {
         const mine = el = h("div", { "data-tab": v }, skeleton("box", { height: 72 }), skeleton("text", { count: 4 }));
         made.set(v, mine);
-        const go = () => { load[v]().then((x) => { void swap(mine, x); }, (e: unknown) => { if (!isAbort(e)) void swap(mine, failed(sorry(e, `the ${v}`), e, () => { void swap(mine, skeleton("text", { count: 4 })); go(); })); }); };
+        const again = () => { void swap(mine, skeleton("text", { count: 4 })); go(); };
+        const go = () => { load[v](again).then((x) => { void swap(mine, x); }, (e: unknown) => { if (!isAbort(e)) void swap(mine, failed(sorry(e, `the ${v}`), e, again)); }); };
         go();
       }
       return el;

@@ -38,7 +38,7 @@ export async function beta(ctx: Ctx, me: number, at: HTMLElement): Promise<void>
   const line = (r: Row, current: Row | undefined) => {
     const leave = r.state === "joined", b = r.state === "gone" ? null : button({ label: leave ? "Leave" : "Join", size: "s", onPress: () => void set() });
     const set = async () => {
-      const yes = await confirm({ title: `${leave ? "Leave" : "Join"} ${r.name}?`, confirm: leave ? "Leave program" : "Join program",
+      const yes = await confirm({ signal: ctx.signal, title: `${leave ? "Leave" : "Join"} ${r.name}?`, confirm: leave ? "Leave program" : "Join program",
         body: leave ? "This changes your Roblox account. You stop getting this program's test versions." : `This changes your Roblox account. Your Roblox app gets this program's test versions, which can be less stable.${current ? ` You leave ${current.name}.` : ""}` });
       if (!yes || ctx.signal.aborted) return;
       b?.set({ busy: true });

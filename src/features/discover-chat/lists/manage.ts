@@ -74,7 +74,7 @@ export async function openPlaylists(ctx: Ctx): Promise<void> {
         { label: "Remove", danger: true, onPress: () => { const to = place(it); void save({ type: "remove", id, universeId: it.universeId }).then((s) => { if (s) toast({ text: `${name} removed`, action: { label: "Undo", onPress: () => void save({ type: "putBack", id, item: it, to }) } }); }); } }] });
     } });
     text.append(...line());
-    ctx.near(pic, () => void thumb(ctx, "games/icons", it.universeId).then((src) => { if (src) pic.style.backgroundImage = `url("${encodeURI(src)}")`; }, () => {}));
+    signal.addEventListener("abort", ctx.near(pic, () => void thumb(ctx, "games/icons", it.universeId).then((src) => { if (src) pic.style.backgroundImage = `url("${encodeURI(src)}")`; }, () => {})), { once: true });
     return h("div", { class: "row" }, drag ? iconButton({ icon: iGrip, label: `Move ${name}`, size: "s" }).el : null, pic, text, more.el);
   }
   const key = (it: Item) => `${it.universeId}:${it.name}:${it.note}`;

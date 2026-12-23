@@ -28,7 +28,7 @@ export const start: Start = (ctx) => {
   let look = saved();
   ctx.style(CSS);
   const host = h("div"), box = () => document.querySelector<HTMLElement>(BOX);
-  mount(host, { signal: ctx.signal }).box.append(segments<Look>({ label: "Badge view", value: look, choices: [{ value: "list", label: "List" }, { value: "grid", label: "Grid" }], onChange: (next) => {
+  mount(host, { signal: ctx.signal }).box.append(segments<Look>({ label: "Badge view", size: "s", value: look, choices: [{ value: "list", label: "List" }, { value: "grid", label: "Grid" }], onChange: (next) => {
     look = next; save(look);
     const at = box(), list = [...at?.querySelectorAll<HTMLElement>("ul.stack-list") ?? []].filter((l) => l.checkVisibility()).at(-1), change = () => { at?.toggleAttribute(MARK, look === "grid"); };
     if (list) void reorder(list, change); else change();

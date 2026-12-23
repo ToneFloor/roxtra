@@ -1,7 +1,7 @@
 // What the outside review of 2026-12-21 found in the parts that touch money and saved data. The review reproduced each of these on the old code.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fakeChrome, fakePage, fakeRoblox, load } from "../kit.mjs";
+import { fakeChrome, fakePage, fakeRoblox, later, load } from "../kit.mjs";
 const F = "./features/trades-money/", life = () => ({ signal: new AbortController().signal });
 const { mergeRules, normalizeRules } = await load("features/trades-money/trades/rules.ts");
 const { assessTrade, RISK_LEVELS } = await load("features/trades-money/trades/risk.ts");
@@ -102,6 +102,13 @@ test("each visit asks for the first page itself, once", async () => {
     await Promise.all([S.more(view, "Inbound"), S.more(view, "Inbound")]); await S.more(view, "Inbound");
     assert.equal(pages(), n); c.abort();
   }
+});
+// Breaks if a lost answer is kept: every part of the trades page then stays away until the page is loaded again.
+test("who is logged in is asked again after no answer", async () => {
+  fakeChrome(); fakePage(); let n = 0;
+  const S = await load("features/trades-money/trades/store.shared.ts"), life = { signal: new AbortController().signal };
+  fakeRoblox(() => n ? { json: { id: 10, name: "me", displayName: "me" } } : { status: 400 });
+  await assert.rejects(S.who(life)); await later(); n = 1; assert.deepEqual([await S.who(life), S.myId()], [10, 10]);
 });
 // Breaks if a list is read once per visit: a new trade gets no result, or the result of an older one with the same partner.
 test("a list read again shows what Roblox has now, and keeps what is known of a trade", async () => {

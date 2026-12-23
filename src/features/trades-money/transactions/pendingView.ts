@@ -3,6 +3,7 @@
 import { h } from "../../../core";
 import { button, mask } from "../../../ui";
 import { disclosure, emptyState, failed, progress, swap } from "../../../ui/flow.shared";
+import { plural } from "../money/format";
 import type { Life } from "../net";
 import { records, totals, typesUsed } from "./api";
 import { describeEstimate, makeGate, resetEstimate, runEstimate } from "./pending";
@@ -25,7 +26,7 @@ export function pendingView(view: Life, uid: number): HTMLElement {
     if (e.status === "insufficient" || e.status === "too-many") return void swap(box, emptyState({ title: "No estimate this time", text: e.status === "insufficient" ? "There is not enough history to tell what clears in the next 24 hours." : "There are too many pending sales to tell what clears in the next 24 hours." }));
     if (e.status === "failed" || !("low" in e)) return void swap(box, failed("Couldn't work out the estimate.", bad, redo));
     const d = describeEstimate(e, Date.now());
-    void swap(box, h("div", { class: "stack" }, mask(h("h2", null, d.headline), "robux"), mask(h("div", null, d.lines.map((l) => h("p", null, l))), "robux"), mask(h("p", { class: "muted" }, `${d.pending} pending now, in ${d.count.toLocaleString("en-US")} transactions.`), "robux"),
+    void swap(box, h("div", { class: "stack" }, mask(h("h2", null, d.headline), "robux"), mask(h("div", null, d.lines.map((l) => h("p", null, l))), "robux"), mask(h("p", { class: "muted" }, `${d.pending} pending now, in ${plural(d.count, "transaction")}.`), "robux"),
       h("div", { style: "width:100%" }, disclosure({ label: "How this is worked out", body: h("p", { class: "muted" }, `It compares how long your earlier sales stayed pending with the ones that are pending now. It is a guess, not Roblox's number. ${d.notes}`) }).el), button({ label: "Work it out again", size: "s", onPress: redo }).el));
   }
   // a finished estimate is kept for when the window opens again; a half one starts over

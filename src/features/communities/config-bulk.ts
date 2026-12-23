@@ -22,7 +22,7 @@ export function bulkBar(c: Tools, me: Me, roles: readonly Role[], data: Data): B
   const tick = checkbox({ label: "Enable bulk actions", onChange: (v) => { on = v; if (!v) data.picked.clear(); data.draw(); } });
   const shown = button({ label: "Select shown", size: "s", onPress: () => { for (const m of data.shown()) if (m.userId !== me.userId && m.rank < me.rank) data.picked.add(m.userId); data.draw(); } });
   const clear = button({ label: "Clear", size: "s", kind: "quiet", onPress: () => { data.picked.clear(); data.draw(); } });
-  const pick = select({ label: "New role", hideLabel: true, value: target, choices: targets.map((r) => ({ value: String(r.id), label: `${r.name} (rank ${r.rank})` })), onChange: (v) => { target = v; } });
+  const pick = select({ label: "New role", hideLabel: true, size: "s", value: target, choices: targets.map((r) => ({ value: String(r.id), label: `${r.name} (rank ${r.rank})` })), onChange: (v) => { target = v; } });
   const role = button({ label: "Change role…", size: "s", onPress: () => { const r = targets.find((x) => String(x.id) === target); if (r) void ask({ kind: "role", role: r }); } });
   const exile = button({ label: "Exile…", size: "s", kind: "danger", onPress: () => { void ask({ kind: "exile" }); } });
   const stop = button({ label: "Stop", size: "s", onPress: () => run?.abort() });
@@ -35,7 +35,7 @@ export function bulkBar(c: Tools, me: Me, roles: readonly Role[], data: Data): B
     asking = true;
     const why = [...new Set(plan.skipped.map((x) => x.why))].join(", ");
     const yes = await confirm({
-      title: change ? `Change the role of ${plural(n, "member")}?` : `Exile ${plural(n, "member")}?`, confirm: change ? `Change ${plural(n, "role")}` : `Exile ${plural(n, "member")}`, danger: !change,
+      title: change ? `Change the role of ${plural(n, "member")}?` : `Exile ${plural(n, "member")}?`, confirm: change ? `Change ${plural(n, "role")}` : `Exile ${plural(n, "member")}`, danger: !change, signal: c.life.signal,
       body: h("div", null, h("p", null, change ? `They get the role "${action.role.name}" (rank ${action.role.rank}).` : "They are removed from the community. They can ask to join again unless they are banned."),
         h("ul", { style: { maxHeight: "240px", overflow: "auto", margin: "12px 0" }, tabindex: 0, "aria-label": "Members" }, ...plan.ok.map((m) => h("li", null, `${m.displayName} (@${m.username}) · ${m.role}`))),
         plan.skipped.length > 0 && h("p", null, `Skipped ${plural(plan.skipped.length, "member")}: ${why}.`),

@@ -513,10 +513,11 @@ test("a search without an answer, or with a fault at Roblox, is asked once more;
   assert.deepEqual(await go("#adopt me", () => ({ status: 400 })), ["ApiError", 1], "a refusal is an answer");
   assert.deepEqual(await go("#adopt me", () => ({ status: 429 })), ["Limited", 1]);
   assert.equal((await go("#adopt me", (n, stop) => { stop.abort(); return "lost"; }))[1], 1, "typed on");
-  // silence: 20 times faster here, so our 6 s are about 300 ms and the core's 15 s are 750 ms
-  const real = AbortSignal.timeout, silence = () => new Promise(() => {}); AbortSignal.timeout = (ms) => real.call(AbortSignal, Math.round(ms / 20));
+  // silence: 20 times faster here, so our 6 s are about 300 ms and the core's 15 s are 750 ms. `core`: its limits, because a clock is wrong on a busy PC
+  const real = AbortSignal.timeout, silence = () => new Promise(() => {}), core = [];
+  AbortSignal.timeout = (ms) => { const s = real.call(AbortSignal, Math.round(ms / 20)); if (ms === 15_000) core.push(s); return s; };
   try {
-    const t0 = Date.now(); assert.deepEqual(await go("#adopt me", (n) => n === 1 ? silence() : good), [["Adopt Me!"], 2]); assert.ok(Date.now() - t0 < 650, "not after the core's whole limit");
+    assert.deepEqual(await go("#adopt me", (n) => n === 1 ? silence() : good), [["Adopt Me!"], 2]); assert.ok(!core[0].aborted, "not after the core's whole limit");
     assert.deepEqual(await go("#adopt me", silence), ["ApiError", 2], "silent every time: it ends");
     assert.equal((await go("#adopt me", (n, stop) => { setTimeout(() => stop.abort(), 20); return silence(); }))[1], 1, "typed on while it was silent");
   } finally { AbortSignal.timeout = real; }

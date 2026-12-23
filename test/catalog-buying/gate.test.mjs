@@ -97,7 +97,7 @@ test("owned, balance or price that can't be read: stop, nothing sent", async () 
 
 test("the account changed, or can't be read, after the confirm: nothing is sent or saved", async () => {
   const c = await gate.check(HAT);
-  for (const v of [11, null]) { R.viewer = v; assert.equal((await gate.pay(c.order)).code, "Account"); }
+  for (const [v, code] of [[11, "Account"], [null, "Unchecked"]]) { R.viewer = v; assert.equal((await gate.pay(c.order)).code, code); }
   assert.equal((await gate.check(HAT, { viewer: 10 })).ok, false);
   assert.deepEqual([R.sent.length, (await jobs()).length], [0, 0]);
   // the other account may buy it: the open payment of the first one is not its business
@@ -168,6 +168,18 @@ test("a read proves an open payment: recheck and check close it", async () => {
   R.owned["Asset:1"] = new Error("500"); assert.equal(await gate.recheck(10, payment), "unreadable");
   R.owned["Asset:1"] = true; assert.equal(await gate.recheck(10, payment), "bought");
   assert.equal((await jobs())[0].state, "done");
+});
+
+// breaks if the payment goes out with the record's own target: "item:<uuid>" names no item that can be asked about
+test("a raw request's payment, saved by its sale ids only, can be checked again", async () => {
+  for (const path of [`apis.roblox.com/marketplace-sales/v1/item/${U(1)}/purchase-item`, "economy.roblox.com/v1/purchases/products/9001"]) {
+    fakeChrome(); R = roblox();
+    await M.through(M.ledger, { uid: 10, since: Date.now(), ...M.spendOf("POST", `https://${path}`, {}) }, undefined, async () => ({ kind: "unknown" }), () => "unknown");
+    const { payment } = await gate.check(HAT);
+    assert.equal(await gate.recheck(10, payment), "no"); assert.equal((await jobs())[0].state, "unknown", "not owned yet closes nothing");
+    R.owned["Asset:1"] = new Error("500"); assert.equal(await gate.recheck(10, payment), "unreadable");
+    R.owned["Asset:1"] = true; assert.equal(await gate.recheck(10, payment), "bought"); assert.equal((await jobs())[0].state, "done");
+  }
 });
 
 test("bought but pending stays open until a read confirms it", async () => {

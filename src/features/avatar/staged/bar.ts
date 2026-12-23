@@ -21,11 +21,13 @@ export function makeBar(ctx: Ctx, s: Stage, m: Model, say: Report): HTMLElement 
   const more = iconButton({ icon: iDown, label: "More ways to save", onPress: () => {
     const name = textField({ label: "Save this look as a new outfit", placeholder: "Outfit name", maxLength: 100, onInput: () => name.set({ error: null }), onSubmit: () => { void make(); } });
     const go = button({ label: "Save outfit", onPress: () => { void make(); } }), pop = openPopover(more.el, { label: "Save as an outfit", body: h("div", { class: "stack" }, name.el, h("div", null, go.el)) });
+    let busy = false;
     async function make(): Promise<void> {
       const wrong = checkOutfitName(name.input.value), me = viewer(), text = name.input.value.trim();
       if (wrong || !me) { name.set({ error: wrong ?? "Log in to Roblox first." }); return; }
-      go.set({ busy: true });
-      const r = await send(ctx, me, async () => { const p = await preview(ctx, s.edit); return "error" in p ? p : createOutfitStep(text, p.out); }).finally(() => go.set({ busy: false }));
+      if (busy) return; // Enter in the field does not ask the button
+      busy = true; go.set({ busy });
+      const r = await send(ctx, me, async () => { const p = await preview(ctx, s.edit); return "error" in p ? p : createOutfitStep(text, p.out); }).catch((e: unknown) => ({ state: "refused" as const, why: e instanceof Error ? e.message : "Nothing was sent. Try again." }));
       pop.close();
       if (r.state === "done") say(`Saved the outfit "${text}".${s.dirty() ? " Your avatar itself is not saved yet." : ""}`, "good");
       else say(r.state === "unknown" ? "Roblox did not answer, so the outfit may be saved. Look in Avatars before you try again." : r.why, "bad");

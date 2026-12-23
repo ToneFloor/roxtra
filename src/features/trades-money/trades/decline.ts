@@ -31,7 +31,7 @@ export async function declineFlagged(view: View, flagged: Agreed[], direction: D
   const list = structuredClone(flagged); // what is shown here is what is done, whatever loads meanwhile
   running = true;
   try {
-    if (!await confirm({ title: `${verb} ${n === 1 ? "this trade" : `these ${n} trades`}?`, confirm: `${verb} ${n}`, cancel: out ? "Keep" : "Cancel", danger: true,
+    if (!await confirm({ signal: view.signal, title: `${verb} ${n === 1 ? "this trade" : `these ${n} trades`}?`, confirm: `${verb} ${n}`, cancel: out ? "Keep" : "Cancel", danger: true,
       body: [h("p", null, "This can't be undone. Each one is read again first; one that changed is left alone."), h("ul", { style: "list-style:none;margin:12px 0 0;padding:0" }, list.map((a) => row(a.decision, out)))] })) return;
     if (view.signal.aborted) return;
     const life = new AbortController(), stop = () => life.abort();
@@ -69,7 +69,7 @@ export async function blockTrader(view: View, t: Trade, decision: Decision | nul
     if (!known) return note("Not blocked", "Roblox did not say who this is. Nothing was changed. Try again in a minute.");
     if (already) return note("Already blocked", `@${known} is already blocked. You can unblock them in your Roblox privacy settings.`);
     let also = t.list === "Inbound";
-    if (!await confirm({ title: `Block @${known}?`, confirm: "Block", danger: true, body: [h("p", null, "They can't send you trades or messages, or join you in games, until you unblock them in your Roblox privacy settings."),
+    if (!await confirm({ signal: view.signal, title: `Block @${known}?`, confirm: "Block", danger: true, body: [h("p", null, "They can't send you trades or messages, or join you in games, until you unblock them in your Roblox privacy settings."),
       h("div", { style: "margin-top:12px" }, checkbox({ label: "Decline this trade too", checked: also, onChange: (on) => { also = on; } }).el)] }) || view.signal.aborted) return;
     const d: Decision = decision ?? { tradeId: t.id, userId: them.id, userName: them.displayName || known, decline: true, reasons: [], notes: [], direction: "inbound", giveValue: null, receiveValue: null, delta: null, percent: null, skippedProjected: false, whitelisted: false, waiting: false };
     const r = await blockNow({ seen, decision: d, alsoDecline: also }, me, roblox(view, auto?.addLog));

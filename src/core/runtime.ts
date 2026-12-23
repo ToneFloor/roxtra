@@ -81,7 +81,7 @@ export function createRuntime(host: Host) {
     }
     if ("message" in when) return; // see wake()
     if ("hover" in when) {
-      const over = (e: Event) => { const hit = (e.target as Element | null)?.closest?.(when.hover); if (hit) go(hit); };
+      const over = (e: Event) => { const hit = (e.composedPath() as Element[]).find((x) => x.matches?.(when.hover)); if (hit) go(hit); }; // the path: also into our own open roots
       undo.push(doc("pointerover", over), doc("focusin", over));
       return;
     }
@@ -106,21 +106,25 @@ export function createRuntime(host: Host) {
       const box = h("div", { "data-rx-slot": name, style: { minHeight: slot.height + "px" } });
       r.slot = { box, out: place(box, slot) };
     }
-    let started: Promise<boolean> | null = null;
-    const launch = async (hit: Element | null): Promise<boolean> => {
+    let started: Promise<boolean> | null = null, hit: Element | null = null;
+    const hover = typeof when === "object" && "hover" in when;
+    const launch = async (): Promise<boolean> => {
       const m = await host.load(name, needs);
       if (!alive()) return false;
-      for (const off of r.undo.splice(0)) off();
       // the start itself is the slice's work. After an awaited promise all of them would run in one go, behind the slice
       return new Promise((done) => soon(async () => {
         if (!alive()) return done(false);
+        for (const off of r.undo.splice(0)) off();
         const ctx = r.ctx = makeCtx(name, page, hit, r.slot?.box ?? null, urls);
         try { await (m["start"] as Start)(ctx); } catch (e) { failed(e); }
         if (r.ctx === ctx && r.slot && !r.slot.box.childNodes.length && !r.slot.box.shadowRoot) { r.slot.out(); r.slot = null; } // nothing to show after all
         done(true);
       }));
     };
-    r.go = (hit) => started ??= launch(hit).catch((e) => { started = null; failed(e); return false; });
+    r.go = (el) => {
+      if (!started || hover) hit = el; // the pointer moves on while the file loads: the last one counts
+      return started ??= launch().catch((e) => { started = null; failed(e); return false; });
+    };
     arm(when, r.undo, r.go);
   }
 
@@ -186,6 +190,7 @@ export function createRuntime(host: Host) {
       if (!h || input === null) return { ok: false, error: h ? "Not readable" : "Nobody listens here" };
       try { return { ok: true, value: await h.run(input) }; } catch (e) { return { ok: false, error: String((e as Error)?.message ?? e) }; }
     },
+    more,
     running: () => [...runs].filter(([, r]) => r.ctx).map(([name]) => name),
   };
 }
@@ -229,7 +234,8 @@ function makeCtx(name: string, page: Page, hit: Element | null, slot: HTMLElemen
     find: (sel: string, ms = 2 ** 31 - 1) => find(sel, ms, signal) as Promise<never>,
     each(sel: string, run: (el: never) => void | (() => void), o?: { attrs?: readonly string[] }) { if (alive()) undo(each(sel, run as never, o?.attrs)); },
     near(el, run) {
-      const off = near(el, safe(run)), stop = () => { off(); const i = undos.indexOf(stop); if (i >= 0) undos.splice(i, 1); };
+      const out = () => { const i = undos.indexOf(stop); if (i >= 0) undos.splice(i, 1); }; // done or called off: let go of the element
+      const off = near(el, () => { out(); safe(run)(); }), stop = () => { off(); out(); };
       if (alive()) undos.push(stop); else off();
       return stop;
     },

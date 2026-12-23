@@ -142,6 +142,8 @@ test("Roblox's answers", () => {
   assert.deepEqual([...p.keys()], [1, 2]); assert.equal(p.get(1).price, 5); assert.equal(p.get(1).name, "A");
   assert.equal(p.get(2).price, undefined); assert.equal(p.get(2).lowestResalePrice, undefined);
   assert.throws(() => C.parsePrices({ errors: [] }, "Asset"), "an error body is not an empty catalog");
+  const sale = C.parsePrices({ data: [{ id: 4, itemRestrictions: ["Collectible"], lowestResalePrice: 9, collectibleItemId: "aa-4" }, { id: 5, price: 3, collectibleItemId: "aa-5" }] }, "Asset");
+  assert.deepEqual(C.buildLines([item(4, 8), item(5, 8)], sale, new Map([[4, false], [5, false]])).map((l) => l.item), ["aa-4", undefined], "only a Limited is resold, under this id");
   assert.deepEqual(C.parseBundle({ data: [{ id: 5, bundleType: "UserOutfit", items: [] }, { id: 6, name: "Real", items: [{ id: 7, type: "Asset" }, { id: 8, type: "UserOutfit" }] }] }), { id: 6, name: "Real", assetIds: [7] });
   assert.equal(C.parseBundle({ data: [] }), null);
 });

@@ -1,7 +1,7 @@
 // Sales of the items somebody offers, for the risk score. Asks the endpoint that is still updated: 0.8.0 read one that stopped in January 2025.
 // Its id for an item is in the item's catalog details.
 import { item } from "../../../core/lookups";
-import { ApiError, read } from "../net";
+import { ApiError, read, type Life } from "../net";
 import type { Point } from "../money/market";
 import { assessTrade, calculateItemRisk, type ItemRisk, type TradeRisk } from "./risk";
 import { isProjected, myId, sidesOf, type TradeDetail, type View } from "./store.shared";
@@ -18,16 +18,20 @@ export function parseSales(raw: unknown): { rap: number | null; prices: Point[];
 /** null: Roblox has no sales for it. Missing: not asked, or the request failed. */
 const scores = new Map<number, ItemRisk | null>();
 const received = (d: TradeDetail): number[] => (sidesOf(d, myId())?.theirs.userAssets ?? []).filter((a) => (a.recentAveragePrice ?? 0) > 0).map((a) => a.assetId);
-async function score(view: View, id: number): Promise<void> {
-  const d = await item(view, `Asset:${id}`), cid = d?.["collectibleItemId"];
-  if (typeof cid !== "string" || !/^[\w-]{8,64}$/.test(cid)) { scores.set(id, null); return; }
+async function salesOf(life: Life, id: number): Promise<ReturnType<typeof parseSales> & { best: number | null } | null> {
+  const d = await item(life, `Asset:${id}`), cid = d?.["collectibleItemId"];
+  if (typeof cid !== "string" || !/^[\w-]{8,64}$/.test(cid)) return null;
   try {
-    const s = await read(view, `https://apis.roblox.com/marketplace-sales/v1/item/${cid}/resale-data`, { parse: parseSales, maxAge: 600_000, keep: true });
-    scores.set(id, calculateItemRisk(s.prices, { rap: s.rap, bestPrice: above0(d?.["lowestResalePrice"]) }, s.volumes));
+    return { ...await read(life, `https://apis.roblox.com/marketplace-sales/v1/item/${cid}/resale-data`, { parse: parseSales, maxAge: 600_000, keep: true }), best: above0(d?.["lowestResalePrice"]) };
   } catch (e) {
     if (!(e instanceof ApiError && (e.status === 400 || e.status === 404))) throw e; // not an answer about the item: ask again later
-    scores.set(id, null);
+    return null;
   }
+}
+export const rapOf = async (life: Life, id: number): Promise<number | null> => (await salesOf(life, id))?.rap ?? null;
+async function score(view: View, id: number): Promise<void> {
+  const s = await salesOf(view, id);
+  scores.set(id, s && calculateItemRisk(s.prices, { rap: s.rap, bestPrice: s.best }, s.volumes));
 }
 /** The trade's risk, or null when it can't be told now. Throws when Roblox limits us or doesn't answer: then nothing is shown as scored. */
 export async function riskOf(view: View, d: TradeDetail): Promise<TradeRisk | null> {

@@ -96,11 +96,14 @@ async function begun(mine = turn): Promise<McpStatus> {
   } catch { close(false); }
   return DOWN;
 }
+/** No answer, but the port opens again by itself. */
+const waits = (s: McpStatus): McpStatus => s.ok ? s : { ...s, waiting: true };
 /** Also opens the port again after a browser start or an update, but only for a bridge the user connected and did not disconnect. */
 export async function status(): Promise<McpStatus> {
-  if (port) try { const s = reply(await send("status")); return s.ok ? { ...s, live: true } : s; } catch { return DOWN; }
-  const mine = turn, stored = await chrome.storage.local.get(FLAG).catch((): Obj => ({}));
-  if (stored?.[FLAG] === true && await permitted()) { const s = await begun(mine); return s.ok || mine !== turn ? s : { ...s, waiting: true }; }
+  const wanted = async () => (await chrome.storage.local.get(FLAG).catch((): Obj => ({})))?.[FLAG] === true;
+  if (port) try { const s = reply(await send("status")); return s.ok ? { ...s, live: true } : s; } catch { return await wanted() ? waits(DOWN) : DOWN; }
+  const mine = turn;
+  if (await wanted() && await permitted()) { const s = await begun(mine); return mine !== turn ? s : waits(s); }
   return { ok: true, connected: false, hasReport: false, takenAt: null, live: false };
 }
 /** The helper owns the shared report, so a dead port proves nothing: open it again and ask. It does not answer: off all the same, and it stays off. */

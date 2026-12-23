@@ -22,7 +22,7 @@ export function seenServer(raw: unknown, id: string): { d: VipDetails; ps: Ps } 
   const d = normalizeVipDetails(raw), o = obj(raw);
   if (!d || String(o?.["id"]) !== id) return null;
   return { d, ps: { id: Number(id), name: typeof o?.["name"] === "string" ? o["name"].trim() : "", active: d.active === true, link: d.link, joinCode: "", game: gameOf(raw),
-    sub: { active: d.renews === true, expired: d.expired, expirationDate: d.expiresAt ? new Date(d.expiresAt).toISOString() : "", price: d.price ?? 0, canRenew: false, insufficient: false, priceChanged: false }, friendsAllowed: d.friendsAllowed === true, users: [] } };
+    sub: { active: d.renews === true, expired: d.expired, expirationDate: d.expiresAt ? new Date(d.expiresAt).toISOString() : "", price: d.price ?? NaN, canRenew: false, insufficient: false, priceChanged: false }, friendsAllowed: d.friendsAllowed === true, users: [] } };
 }
 /** Only Roblox's own two kinds of invite link reach the clipboard. */
 export function safeInviteLink(link: string): string | null {

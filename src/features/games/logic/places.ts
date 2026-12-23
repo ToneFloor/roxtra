@@ -25,15 +25,6 @@ export function filterPlaces(list: readonly Place[], q: string): Place[] {
   const find = q.trim().toLowerCase();
   return list.filter((p) => p.name.toLowerCase().includes(find));
 }
-/** `thumbnails/v1/places/gameicons`: finished pictures on Roblox's own picture servers. */
-export function parseIcons(resp: unknown): Map<number, string> {
-  const out = new Map<number, string>();
-  for (const raw of dataRows(resp) ?? []) {
-    const r = rec(raw), id = positiveId(r?.targetId), url = str(r?.imageUrl);
-    if (id && r?.state === "Completed" && /^https:\/\/([a-z0-9-]+\.)+rbxcdn\.com\//.test(url)) out.set(id, url);
-  }
-  return out;
-}
 /** `develop/v1/assets/latest-versions`. */
 export function parseVersions(resp: unknown): Map<number, number> {
   const out = new Map<number, number>(), list = rec(resp)?.results;

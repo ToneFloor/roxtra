@@ -17,7 +17,7 @@ export function recentPart(ctx: Ctx, store: ServerStore, uid: number, box: HTMLE
   const list = h("ul", { id: "rx-recent", class: "lines", "aria-label": "Recent servers" });
   const clear = button({ label: "Clear", kind: "quiet", size: "s", async onPress() {
     let sure: boolean;
-    try { sure = await (await import("./ask")).sureClear(); } catch { if (!ctx.signal.aborted) tell("Couldn't ask. Nothing was cleared."); return; }
+    try { sure = await (await import("./ask")).sureClear(ctx.signal); } catch { if (!ctx.signal.aborted) tell("Couldn't ask. Nothing was cleared."); return; }
     if (sure && !ctx.signal.aborted) void forget();
   } });
   clear.el.id = "rx-recent-clear"; clear.el.style.justifySelf = "start";

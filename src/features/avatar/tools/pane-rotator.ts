@@ -4,6 +4,7 @@ import { button } from "../../../ui";
 import { emptyState, skeleton } from "../../../ui/flow.shared";
 import { select } from "../../../ui/float.shared";
 import { confirm } from "../../../ui/window.shared";
+import { SWITCHED, UNCHECKED } from "../api/avatar.shared";
 import { intervalLabel, isRotationActive, MAX_ROTATION_OUTFITS, MIN_ROTATION_OUTFITS, nextRotationAt, ROTATION_INTERVALS, rotatorConfirmLines, toggleRotationOutfit, type RotatorState } from "../look/rotate";
 import { freshViewer } from "../net";
 import { changeRotator, readRotator, watchRotator } from "../timed/store.shared";
@@ -38,7 +39,8 @@ export const pane: Pane = (ctx, d) => {
     if (!await confirm({ title: "Start the outfit rotator?", confirm: "Start", body: h("ul", null, rotatorConfirmLines(intervalMinutes, outfitIds.map(own.name), Date.now()).map((l) => h("li", null, l))) })) return;
     go.set({ busy: true });
     try {
-      if (await freshViewer(ctx) !== d.uid) { d.say("You switched accounts. Reload the page to go on.", "bad"); return; }
+      const who = await freshViewer(ctx);
+      if (who !== d.uid) { d.say(who === undefined ? UNCHECKED : SWITCHED, "bad"); return; }
       // only what was agreed to
       await save((now) => (same(now) ? { enabled: true, userId: d.uid, lastRotatedAt: Date.now(), lastOutfitId: null, lastOutfitName: null, lastResult: null, claim: null } : null));
       if (!s.enabled) d.say("Your choice changed in another tab. Look again, then start.", "bad");

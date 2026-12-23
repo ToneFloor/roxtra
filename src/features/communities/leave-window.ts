@@ -42,7 +42,7 @@ export function show(page: Ctx, me: number): void {
       const who = resolveLeave(picked, from); // fixed here: what the confirm names is what is left
       if (!who.length) return;
       go.set({ busy: true });
-      const yes = await confirm({ title: `Leave ${many(who.length)}?`, confirm: `Leave ${many(who.length)}`, danger: true, body: h("div", null,
+      const yes = await confirm({ title: `Leave ${many(who.length)}?`, confirm: `Leave ${many(who.length)}`, danger: true, signal: gone.signal, body: h("div", null,
         h("ul", { style: { maxHeight: "240px", overflow: "auto", margin: "0 0 12px" }, tabindex: 0, "aria-label": "Communities" }, ...who.map((c) => h("li", null, mask(h("span", null, `${c.name} (ID ${c.id})`), "groups")))),
         h("p", null, "One at a time, with a short pause. To come back you have to join each one again.")) });
       go.set({ busy: false });
@@ -63,6 +63,7 @@ export function show(page: Ctx, me: number): void {
     const t = ran && tally(who, ran), text = t ? afterRun("Left", who.length, t, null) : "Another list of changes is still running. Nothing was left."; // the list below names them
     if (gone.signal.aborted) { toast({ text, body: t?.unknown.length ? mask(h("div", null, t.unknown.map((c) => c.name).join(", ")), "groups") : null, ms: 0 }); return; } // the window is gone, what was done must still be said
     say.textContent = text;
+    for (const c of t?.left ?? who) marks.get(c.id)?.replaceChildren("Not left"); // never sent
     void swap(foot, button({ label: "Reload the page", onPress: () => location.reload() }).el);
   }
 }

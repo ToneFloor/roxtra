@@ -11,11 +11,11 @@ const ownText = (el: Element) => [...el.childNodes].filter((n) => n.nodeType ===
 const words = (el: Element) => ownText(el) || (el.children.length ? "" : el.textContent ?? "");
 
 // ── the opened trade ──
-function headings(root: Element): Partial<Record<SideName, Element>> {
-  const out: Partial<Record<SideName, Element>> = {};
+function headings(root: Element): Partial<Record<SideName | "who", Element>> {
+  const out: Partial<Record<SideName | "who", Element>> = {};
   for (const el of root.querySelectorAll("h1,h2,h3,h4,h5,h6,span,div,p,strong")) {
     if (el.children.length > 2 || el.closest(OURS)) continue;
-    const t = words(el), side = t && t.length < 41 ? sideOfHeading(t) : null;
+    const t = words(el), side = /^trade with\b/i.test(t) ? "who" : t && t.length < 41 ? sideOfHeading(t) : null;
     if (side) out[side] ??= el;
   }
   return out;
@@ -35,15 +35,27 @@ function cardsIn(box: Element): Card[] {
   }
   return [...out.values()];
 }
-export type PageSide = { box: HTMLElement; cards: Card[]; /** null: there is an amount and it can't be read. */ robux: number | null };
+export type PageSide = { box: HTMLElement; cards: Card[]; /** null: there is an amount and it can't be read. */ robux: number | null; /** The amount's words: "10K+". */ says: string };
 function sideIn(box: HTMLElement): PageSide {
   const cards = cardsIn(box), line = [...box.querySelectorAll("span,div,p")].find((e) => /^total value\b/i.test(ownText(e)) && !e.closest(OURS)), row = line?.parentElement ?? null;
   const icon = [...box.querySelectorAll('[class*="icon-robux"]')].find((i) => !cards.some((c) => c.el.contains(i)) && !i.closest(OURS) && !row?.contains(i));
-  return { box, cards, robux: icon ? wholeNumber(icon.parentElement?.textContent ?? "") : 0 };
+  const says = icon?.parentElement?.textContent ?? "";
+  return { box, cards, robux: icon ? wholeNumber(says) : 0, says };
 }
-export function openedTrade(app: Element): Record<SideName, PageSide> | null {
-  const { give, get } = headings(app);
-  return give && get ? { give: sideIn(boxAround(give, get)), get: sideIn(boxAround(get, give)) } : null;
+/** The words from "Trade with" to the sides: the partner's names are among them. "": the page doesn't say. */
+function partnerIn(head: Element, side: Element): string {
+  let all = head.parentElement;
+  while (all && !all.contains(side)) all = all.parentElement;
+  const kids = [...all?.children ?? []], at = (el: Element) => kids.findIndex((k) => k.contains(el));
+  return kids.slice(at(head), at(side)).map(rowText).join(" ").replace(/^.*?\btrade with\b/is, "").trim();
+}
+/** `who`: words with the partner's names, "" when the page doesn't say. */
+export type Opened = Record<SideName, PageSide> & { who: string };
+export function openedTrade(app: Element): Opened | null {
+  const { give, get, who } = headings(app);
+  if (!give || !get) return null;
+  const mine = sideIn(boxAround(give, get));
+  return { give: mine, get: sideIn(boxAround(get, give)), who: who ? partnerIn(who, mine.box) : "" };
 }
 const inRow = (el: Element) => { const c = getComputedStyle(el); return c.display.includes("grid") || (c.display.includes("flex") && !c.flexDirection.startsWith("column")); };
 /** Where a card as wide as both sides goes. In their shared box when that stacks its children, else after it. */

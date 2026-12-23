@@ -15,9 +15,11 @@ export type Place = {
 export type Tools = Place & { readonly my: Me | null };
 /** Still the community on screen? */
 export const here = (c: Place): boolean => !c.life.signal.aborted && configureId(location.search) === c.gid;
-/** Still that community and, says Roblox, still that account? Asked before anything is trusted, saved or shared under their name. */
-export const same = async (c: Place): Promise<boolean> => here(c) && await freshViewer(c.life) === c.me && here(c);
-export const STALE = "The logged-in account or page changed. Reload the page, then try again.";
+/** "" while it is still that community and, says Roblox, still that account; else what to tell the user. Asked before anything is trusted, saved or shared under their name. */
+export const stale = async (c: Place): Promise<string> => {
+  const who = here(c) ? await freshViewer(c.life) : null;
+  return who === undefined ? "Roblox couldn't say who is logged in. Try again." : who === c.me && here(c) ? "" : "The logged-in account or page changed. Reload the page, then try again.";
+};
 
 const LOAD = {
   members: async (c: Tools) => (await import("./config-members")).members(c),

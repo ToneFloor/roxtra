@@ -16,6 +16,10 @@ b{font-weight:600;line-height:32px;color:var(--rx-text-strong)}
 @container (width>=600px){.tall b{line-height:48px}}
 @container (width<600px){div{display:block;padding:12px 0}b{display:block;line-height:24px}}`;
 
+/** While Roblox starts, it empties the page and fills it again, the price chart last: the card would stand alone at the top for seconds and then
+ *  jump away. So it waits unseen, its room kept. A page that never fills shows it after 15 s. */
+const WAIT = `#item-details-container:is(:has(>item-details:empty),:has(#item-list-container-recommendations):not(:has(#item-info-container-frontend>:not(.spinner))))>#rx-item,#asset-resale-data-container:has(.price-chart-spinner)~#rx-item{visibility:hidden;animation:rx-late 0s 15s forwards}@keyframes rx-late{to{visibility:visible}}`;
+
 const EMPTY = "data-rx-empty";
 let card: HTMLElement | null = null, refresh = () => {};
 function draw(): HTMLElement {
@@ -56,6 +60,7 @@ function putCard(): HTMLElement | null {
 
 export function itemRow(ctx: Ctx, row: ItemRow): HTMLElement {
   const host = h("div", { slot: row });
+  ctx.style(WAIT);
   ctx.undo(() => { if (card && !card.childElementCount) { card.remove(); card = null; } });
   ctx.place(host, { at: putCard, where: "last" });
   // Roblox draws the resale part later than the rest: then the card moves up to it

@@ -2,7 +2,7 @@
 import { h, type Feature, type Start } from "../../core";
 import { date } from "../../core/format";
 import { viewer } from "../../core/net";
-import { span } from "./parse.shared";
+import { span } from "./span";
 import { insights } from "./insights.shared";
 import { COUNTS, pill } from "./page.shared";
 

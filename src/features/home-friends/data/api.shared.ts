@@ -21,9 +21,16 @@ export const fullName = (p: Person | null | undefined, id: number): string => !p
 
 const plain = (p: Doing): Presence => ({ ...p, placeId: p.placeId ?? 0, rootPlaceId: p.rootPlaceId ?? 0, universeId: p.universeId ?? 0, gameId: p.gameId ?? "", lastOnline: p.lastOnline ?? "" });
 export const presences = (life: Life, ids: readonly number[]): Promise<Map<number, Presence>> => many(ids, (i) => presence(life, i).then((p) => p && plain(p)));
-/** The same without the shared answer of the last 20 seconds: for when we know it is out of date. */
-export const presencesNow = (life: Life, ids: readonly number[]): Promise<Map<number, Presence>> =>
-  read(life, "https://presence.roblox.com/v1/presence/users", { body: { userIds: ids }, parse: (v) => presenceMap([v]), maxAge: 0 });
+type Hear = (now: ReadonlyMap<number, Presence>) => void;
+const hearing = new Set<Hear>();
+/** The same without the shared answer of the last 20 seconds: for when we know it is out of date. Whoever listens (onPresence) hears the answer too. */
+export const presencesNow = async (life: Life, ids: readonly number[]): Promise<Map<number, Presence>> => {
+  const now = await read(life, "https://presence.roblox.com/v1/presence/users", { body: { userIds: ids }, parse: (v) => presenceMap([v]), maxAge: 0 });
+  for (const hear of hearing) hear(now);
+  return now;
+};
+/** Until `life` ends, `hear` gets every answer of `presencesNow`, whoever asked: user id to what they do now, with only the people that question was about. */
+export const onPresence = (life: Life, hear: Hear): void => { hearing.add(hear); life.signal.addEventListener("abort", () => hearing.delete(hear), { once: true }); };
 
 const places = new PlaceNames();
 /** Names of places inside games. An unknown one is just missing. Rejects when an answer is lost: what came is kept for the next time. */

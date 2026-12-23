@@ -1,6 +1,7 @@
 // The result under Roblox's opened trade. One card for the page: when another trade is picked the number moves up or down and the bar slides.
 import { h, type Feature, type Start } from "../../../core";
 import { enter, mount, tip } from "../../../ui";
+import { failed } from "../../../ui/flow.shared";
 import { usdText, usdTitle } from "../money/usd";
 import { checkTrade, type Tone } from "./check";
 import { arrow, barSplit, brief, countedBy, creditParts, itemLink, isAbort, itemTitle, known, myId, result, robux, signed, SITE, values, VERDICT, type Result, type ResultItem, type TradeDetail } from "./store.shared";
@@ -38,18 +39,22 @@ export const start: Start = (ctx) => {
   }
   // the same score as in Trade insights. A trade's box stays while the card is drawn again, so its sales are asked once
   let risk: { key: string; el: HTMLElement; off(): void } | null = null;
-  function riskOfGet({ out, items }: Result): HTMLElement {
-    const side = (s: "give" | "get", id: number) => ({ user: { id, name: "" }, robux: 0, userAssets: items.filter((i) => i.side === s).map((i) => ({ id: 0, assetId: i.id, name: i.name, serialNumber: i.serial, recentAveragePrice: i.info.rap })) });
+  function riskOfGet(now: Result): HTMLElement {
+    const { out, items } = now, side = (s: "give" | "get", id: number) => ({ user: { id, name: "" }, robux: 0, userAssets: items.filter((i) => i.side === s).map((i) => ({ id: 0, assetId: i.id, name: i.name, serialNumber: i.serial, recentAveragePrice: i.info.rap })) });
     const trade: TradeDetail = { id: 0, offers: [side("give", myId() ?? 0), side("get", -1)] }, key = JSON.stringify([trade, out.verdict]);
     if (risk?.key === key) return risk.el;
     const what = "Price risk of the items you get", el = h("div", { class: "more", "data-risk": "busy" }, `${what}: `, h("span", { class: "muted" }, "checking their sales…"));
     const done = (level: string, tone: Tone, why: string[]) => { el.dataset.risk = level; void enter(say(el, what, level, tone, why.map((text) => ({ text, tone: "info" }))), { from: "fade" }); };
     risk?.off();
     risk = { key, el, off: ctx.near(el, () => void import("./sales").then((m) => m.riskOf(ctx, trade)).then((r) => {
-      if (!r?.scored || r.level === "Not enough sales data") return done("Not enough sales data", "info", r?.reasons ?? []);
+      if (!r || r.level === "Not enough sales data") return done("Not enough sales data", "info", r?.reasons ?? []); // a low serial you give is a risk without any sales
       const calm = r.rank < 2, loss = out.verdict === "loss";
       done(r.level, r.rank > 2 ? "bad" : calm && !loss ? "good" : "info", [...(calm && loss ? ["This is only about their prices. The trade itself is still a loss."] : []), ...r.reasons]);
-    }).catch((e: unknown) => { if (!isAbort(e)) done("Unknown", "info", ["Their sales couldn't be read. Open the trade again to ask once more."]); if (risk?.el === el) risk = null; })) };
+    }).catch((e: unknown) => {
+      if (isAbort(e)) return;
+      done("Unknown", "info", []);
+      el.append(failed("Their sales couldn't be read.", e, () => { if (risk?.el === el) { risk = null; el.replaceWith(riskOfGet(now)); } }));
+    })) };
     return el;
   }
 

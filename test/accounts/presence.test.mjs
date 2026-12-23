@@ -123,6 +123,14 @@ test("a yes that waited behind another tab's question while the switch went off 
   assert.equal(await waiting, null); assert.equal(rules.size, 0); assert.equal(chrome.storage.local.data[YES], undefined);
   assert.equal(await ask(), "ask");
 });
+test("off and on again while the browser is still taking the rule away: the old yes does not count once more", async () => {
+  await yes();
+  const held = Promise.withResolvers(), rule = chrome.declarativeNetRequest.updateSessionRules;
+  chrome.declarativeNetRequest.updateSessionRules = async (o) => { if (!o.addRules.length) await held.promise; return rule(o); };
+  await set({ "presence.offline": false }); await set({ "presence.offline": true });
+  const asking = ask(); await later(20); held.resolve();
+  assert.equal(await asking, "ask"); assert.equal(rules.size, 0);
+});
 test("switched on: the page that asks at that same moment gets its question", async () => {
   const { local } = chrome.storage, get = local.get;
   local.get = async function (...a) { await later(4); return get.apply(this, a); };

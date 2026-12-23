@@ -88,7 +88,8 @@ const alerts = (e: Env) => longList<Alert>(e, {
 
 function friends(e: Env): Panel {
   type F = { id: number; n: string; u: string };
-  const nameOf = (id: number): F => ({ id, n: e.data().names[id]?.n || `User ${id}`, u: e.data().names[id]?.u ?? "" });
+  const looked = new Map<number, { n: string; u: string }>(); // a pin is stored without a name
+  const nameOf = (id: number): F => { const had = e.data().names[id] ?? looked.get(id); return { id, n: had?.n || `User ${id}`, u: had?.u ?? "" }; };
   const who = (f: F) => mask(h("p", null, h("b", null, f.n), f.u && f.u !== f.n ? h("span", { class: "muted small" }, ` @${f.u}`) : ""), "friends");
   const head = h("h2", null), box = h("div", { class: "rows" }), msg = h("p", { id: "ac-pmsg", class: "muted", role: "status" }), found = h("div", { id: "ac-picker" });
   const put = rows<number>(box, (id) => `${id}:${e.data().friends.includes(id)}:${nameOf(id).n}`, (id) => {
@@ -130,6 +131,11 @@ function friends(e: Env): Panel {
     const now = watched(e.data().friends, e.data().pins, usePins());
     head.textContent = `Watched friends (${now.length} of ${MAX_FRIENDS})`;
     put(now); all.refresh();
+    const bare = now.filter((id) => !e.data().names[id] && !looked.has(id));
+    if (bare.length) void Promise.all(bare.map((id) => person(e, id).catch(() => null))).then((found) => {
+      for (const p of found) if (p) looked.set(p.id, { n: p.displayName, u: p.name });
+      if (found.some(Boolean) && !e.signal.aborted) sync();
+    });
   }
   sync();
   return { el: h("section", { id: "ac-friends" }, head, box, h("div", { class: "ac-top" }, pick.el, h("div", { class: "grow" }, find.el)), e.mine ? null : h("p", { class: "muted small" }, "Log in to Roblox as this account to choose from its friends list."), msg, found), sync };

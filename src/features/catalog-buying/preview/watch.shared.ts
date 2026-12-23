@@ -9,7 +9,7 @@ import { createPreview } from "./show";
 /** `on`: asked at each card. */
 export function watchCards(ctx: Ctx, root: Document | HTMLElement, cards: string, on: () => boolean = () => true, first?: Element | null): void {
   const preview = createPreview({
-    api: (url) => read(ctx, url, { parse: (v) => v, maxAge: 300_000, retry: false }),
+    api: (url, ok) => read(ctx, url, { parse: (v) => { const r = v as Record<string, unknown> | null; if (!r || !ok(r)) throw new Error("Not a full answer"); return r; }, maxAge: 300_000, retry: false }),
     outfit: async (id) => lookToV2((await outfitLook(ctx, id)).look),
     emote: playEmote,
     viewer: async () => { const v = await loadViewer(); return (box, source, o) => v.mountViewer(ctx, box, source, o); },

@@ -123,7 +123,7 @@ class El extends EventTarget {
   /** Fires on every ancestor, like the real thing. */
   dispatchEvent(e) { Object.defineProperty(e, "target", { value: this, configurable: true }); for (let x = this; x; x = x.parentElement) EventTarget.prototype.dispatchEvent.call(x, relay(e, this)); return true; }
 }
-const relay = (e, target) => { const c = new Event(e.type); Object.defineProperty(c, "target", { value: target }); return c; };
+const relay = (e, target) => { const c = new Event(e.type), path = []; for (let x = target; x; x = x.parentElement) path.push(x); return Object.defineProperties(c, { target: { value: target }, composedPath: { value: () => path } }); };
 function fits(el, parts) {
   const last = parts.at(-1);
   const ok = last.match(/^[a-z][\w-]*|#[\w-]+|\.[\w-]+|\[[^\]]+\]/gi)?.every((p) => p[0] === "#" ? el.id === p.slice(1) : p[0] === "." ? (el.getAttribute("class") ?? "").split(/\s+/).includes(p.slice(1))

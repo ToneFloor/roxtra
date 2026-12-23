@@ -33,6 +33,9 @@ test("pictures: one still being drawn is asked again, alone; other hosts are ref
   const asked = fakeRoblox(() => ({ json: { data: round++ ? [{ targetId: 2, state: "Completed", imageUrl: "https://tr.rbxcdn.com/2" }] : [{ targetId: 1, state: "Completed", imageUrl: "https://tr.rbxcdn.com/1" }, { targetId: 2, state: "Pending" }, { targetId: 3, state: "Blocked" }, { targetId: 4, state: "Completed", imageUrl: "https://evil.test/x.rbxcdn.com/" }] } }));
   assert.deepEqual(await Promise.all([1, 2, 3, 4].map((n) => thumb(life, "assets", n))), ["https://tr.rbxcdn.com/1", "https://tr.rbxcdn.com/2", null, null]);
   assert.deepEqual(asked.map((q) => new URL(q.url).searchParams.get("assetIds")), ["1,2,3,4", "2"]);
+  const long = "9007199254740993", looks = fakeRoblox(() => ({ json: { data: [{ requestId: long, targetId: 0, state: "Completed", imageUrl: "https://tr.rbxcdn.com/look" }] } }));
+  assert.equal(await thumb(life, "looks", long), "https://tr.rbxcdn.com/look", "a published look, whose id is too long for a number");
+  assert.deepEqual([looks[0].body[0].targetId, looks[0].body[0].type], [long, "Look"]);
 });
 
 // Fails if one picture that Roblox is still drawing keeps the others waiting, or if an old picture can't be forgotten.

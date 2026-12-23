@@ -46,15 +46,18 @@ function view(life: Life, scroller: HTMLElement, { all, hidden, capped }: { all:
     return url ? h("a", { class: "game", href: url, target: "_blank", rel: "noopener" }, ...body) : h("div", { class: "game" }, ...body);
   };
   const cards = list<Game>({ label: "Hidden games", items: [], key: (g) => String(g.universeId), row, rowHeight: 64, gap: 8, minWidth: 260, scroller, signal: life.signal });
-  const none = h("div", { hidden: true });
+  const none = h("div", { hidden: true }), bad = h("div");
   const draw = async () => {
-    const mine = ++turn;
-    if (NEEDS_STATS.includes(by) && !loaded) {
-      say.textContent = "Loading likes and players…";
-      const got = await stats(life, all);
+    const mine = ++turn, needs = NEEDS_STATS.includes(by);
+    if (needs && !loaded) {
+      const lost: unknown[] = [];
+      say.textContent = "Loading likes and players…"; bad.replaceChildren();
+      const got = await stats(life, all, false, (e) => { lost.push(e); });
       if (mine !== turn) return;
-      games = got; loaded = true;
+      games = got; loaded = true; // also when some are lost, or each letter typed would ask again
+      if (lost.length) bad.append(h("div", { class: "say" }, failed("Couldn't load some likes and players.", lost[0], () => { loaded = false; go(); })));
     }
+    bad.hidden = !needs;
     const pool = every ? games : games.filter((g) => secret.has(g.universeId)), shown = sortGames(pool.filter((g) => hasWords(g.name, q)), by, dir);
     say.textContent = `${every ? plural(pool.length, "game") : plural(pool.length, "hidden game")}${capped ? " (first 1000 only)" : ""}. Hidden means the community lists it, but not publicly.`;
     none.hidden = shown.length > 0;
@@ -63,10 +66,12 @@ function view(life: Life, scroller: HTMLElement, { all, hidden, capped }: { all:
     if (by !== was) { was = by; cards.refresh(); } // the line of each game says what they are sorted by
   };
   const go = () => { draw().catch((e: unknown) => { if (!isAbort(e)) say.textContent = sorry(e, "likes and players"); }); };
-  const order = iconButton({ icon: iDown, label: "Highest first", onPress: () => { dir = dir === 1 ? -1 : 1; order.set({ icon: dir === 1 ? iUp : iDown, label: dir === 1 ? "Lowest first" : "Highest first" }); go(); } });
-  const bar = h("div", { class: "bar" }, searchField({ label: "Search these games", placeholder: "Search", onSearch: (v) => { q = v; go(); } }).el,
-    select<Sort>({ label: "Sort", hideLabel: true, value: by, choices: SORTS.map(([value, label]) => ({ value, label })), onChange: (v) => { by = v; go(); } }).el, order.el,
+  /** The arrow, in the words of what it sorts. */
+  const face = () => { const [up, down] = by === "name" ? ["A to Z", "Z to A"] : by === "updated" ? ["Oldest first", "Newest first"] : ["Lowest first", "Highest first"]; return dir === 1 ? { icon: iUp, label: up } : { icon: iDown, label: down }; };
+  const order = iconButton({ ...face(), size: "s", onPress: () => { dir = dir === 1 ? -1 : 1; order.set(face()); go(); } });
+  const bar = h("div", { class: "bar" }, searchField({ label: "Search these games", size: "s", placeholder: "Search", onSearch: (v) => { q = v; go(); } }).el,
+    select<Sort>({ label: "Sort", hideLabel: true, size: "s", value: by, choices: SORTS.map(([value, label]) => ({ value, label })), onChange: (v) => { by = v; dir = v === "name" ? 1 : -1; order.set(face()); go(); } }).el, order.el,
     toggle({ label: "Show all games", onChange: (on) => { every = on; go(); } }).el);
   go();
-  return h("div", null, bar, say, cards.el, none);
+  return h("div", null, bar, say, bad, cards.el, none);
 }

@@ -83,14 +83,16 @@ function panel(page: Ctx): { close(): void } {
   async function load(): Promise<void> {
     said.textContent = "";
     box.replaceChildren(skeleton("text", { count: 8, height: 32 }));
-    me = await freshViewer(ctx);
-    if (!me) return problem("You are logged out. Log in to Roblox to see who you have blocked.");
+    const now = await freshViewer(ctx);
+    me = now ?? null;
+    if (!me) return problem(now === null ? "You are logged out. Log in to Roblox to see who you have blocked." : "Roblox couldn't say who is logged in. Try again.");
     const got = await reading();
     if (view.signal.aborted) return;
     if (!got) return problem("Couldn't load your blocked list.", lost);
     const names = await people(ctx, got.ids).catch(() => null); // without names the ids still work
     if (view.signal.aborted) return;
-    if ((await freshViewer(ctx)) !== me) return problem("Your Roblox account changed. Load the list again for this account.");
+    const still = await freshViewer(ctx);
+    if (still !== me) return problem(still === undefined ? "Roblox couldn't say who is logged in. Try again." : "Your Roblox account changed. Load the list again for this account.");
     all = got.ids.map((id) => { const p = names?.get(id); return { id, label: !p ? `User ${id}` : p.displayName === p.name ? `@${p.name}` : `${p.displayName} (@${p.name})` }; });
     whole = got.complete;
     pick();
@@ -110,8 +112,9 @@ function panel(page: Ctx): { close(): void } {
     table.items(who); table.refresh();
     box.replaceChildren(h("div", { class: "ub-top" }, said), table.el);
     tell(`0 of ${who.length} done`);
-    const ids = who.map((p) => p.id), end = await runBulkUnblock({ signal: AbortSignal.any([view.signal, halt.signal]) }, as, ids, async (id) => {
-      const o = await write(page, `${API}/${id}/unblock-user`, { as });
+    const life = { signal: AbortSignal.any([ctx.signal, halt.signal]) }; // for the writes too: Stop also ends the one that still waits for its turn
+    const ids = who.map((p) => p.id), end = await runBulkUnblock(life, as, ids, async (id) => {
+      const o = await write(life, `${API}/${id}/unblock-user`, { as });
       if (o.state === "refused" && o.why === "account") why = "account";
       return o;
     }, (id, s, info) => { set(id, s, info ?? WORDS[s]); if (s !== "waiting" && s !== "working") said.textContent = `${++ended} of ${who.length} done`; });

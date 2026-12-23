@@ -13,7 +13,7 @@ import { list } from "../../../ui/list.shared";
 import { toast } from "../../../ui/toast.shared";
 import { confirm, openDialog } from "../../../ui/window.shared";
 import { dayKey, download } from "../money/csv";
-import { robux, whole } from "../money/format";
+import { plural, robux, whole } from "../money/format";
 import { isAbort, read, sorry, statusOf, viewer, whoIs, write } from "../net";
 import { rolimonsValues, type Values } from "../rolimons/client";
 import { ARCHIVE, Full, readArchive, setArchived } from "./archive";
@@ -92,9 +92,9 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
   const more = button({ label: "Load more", onPress: () => void next() }), save = button({ label: "Download CSV", onPress: () => download(`roxtra-${mode}-${cat.label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}-${dayKey(Date.now())}.csv`, toCsv(visible(), archived)) });
   const prices = button({ label: "Try prices again", kind: "quiet", onPress: () => void loadPrices([...rows.values()].filter((r) => r.price === null && !r.offSale), run) });
   const wipe = button({ label: "Unhide all", kind: "quiet", onPress: () => void unhideAll() });
-  const kind = select({ label: "Category", value: String(cat.id), choices: cats.map((c) => ({ value: String(c.id), label: c.label, hint: c.group })), onChange: (v) => { cat = cats.find((c) => String(c.id) === v) ?? cat; again(); } });
+  const size = inline ? "s" : "m", kind = select({ label: "Category", size, value: String(cat.id), choices: cats.map((c) => ({ value: String(c.id), label: c.label, hint: c.group })), onChange: (v) => { cat = cats.find((c) => String(c.id) === v) ?? cat; again(); } });
   const sorts = () => SORTS.filter(([k]) => (k !== "api" || !inv) && (k !== "valueDesc" || (values && cat.id === 0)) && (k !== "rapDesc" || (inv && cat.id === 0))).map(([value, label]) => ({ value, label }));
-  const order = select<SortKey>({ label: "Sort", hideLabel: true, value: sort, choices: sorts(), onChange: (v) => { const flip = inv && serverOrder(v) !== serverOrder(sort); sort = v; if (flip) again(); else draw(); } });
+  const order = select<SortKey>({ label: "Sort", hideLabel: true, size, value: sort, choices: sorts(), onChange: (v) => { const flip = inv && serverOrder(v) !== serverOrder(sort); sort = v; if (flip) again(); else draw(); } });
   // up to five stand in the first row right below: no second row of the same
   const totals = values ? valuesView(view, { get best() { return (full?.rows.length ?? rows.size) > 5 ? 12 : 0; }, mine: own, usd: ctx.get("limiteds.usd") }) : null, count = button({ label: "Count all", size: "s", onPress: () => void countAll() }), countBox = h("div", { style: "margin-top:12px" }, count.el);
   if (totals) { head.append(h("div", null, totals.el, countBox)); head.hidden = true; }
@@ -112,12 +112,12 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
         : state === "none" ? emptyState({ title: "Nothing matches", text: cursor ? "Only loaded items are searched. Load more, or loosen the filters." : "Loosen the filters." })
         : state === "empty" ? emptyState({ title: "No items here", text: "Pick another category." }) : failed(error, bad, () => void next()));
     }
-    says.textContent = blocked ? "" : [note, state === "grid" && error, onlyLimiteds ? "This inventory is private, but Roblox still lists its Limiteds." : "", all.length ? `${whole(v.length)} of ${whole(all.length)} loaded items.` : "", gone ? `${gone} hidden by you.` : "", hides && !archiveOk && pages ? "Your hidden items couldn't be read, so hiding is off." : "",
+    says.textContent = blocked ? "" : [note, state === "grid" && error, onlyLimiteds ? "This inventory is private, but Roblox still lists its Limiteds." : "", all.length ? `${whole(v.length)} of ${plural(all.length, "loaded item")}.` : "", gone ? `${gone} hidden by you.` : "", hides && !archiveOk && pages ? "Your hidden items couldn't be read, so hiding is off." : "",
       noPrices ? "Couldn't load some prices." : "", !all.length ? "" : capped && cursor ? `That is the limit of ${whole(MOST_PAGES * 100)}.` : cursor ? "Search, sort and filters only look at what is loaded." : looped ? "Roblox repeated a page, so some may be missing." : "That is everything Roblox gave."].filter(Boolean).join(" ");
     if (!values) { // without the value totals, RAP is still added up
       const known = cat.id === 0 && !blocked ? all.filter((r) => r.rap !== null) : [];
       rapOnly.hidden = !known.length;
-      rapOnly.textContent = `RAP total ${robux(known.reduce((s, r) => s + r.rap!, 0))} over ${whole(known.length)} items${cursor ? " loaded so far" : ""}.`;
+      rapOnly.textContent = `RAP total ${robux(known.reduce((s, r) => s + r.rap!, 0))} over ${plural(known.length, "item")}${cursor ? " loaded so far" : ""}.`;
     }
     if (totals) {
       const on = cat.id === 0 && !!all.length && !blocked;
@@ -208,7 +208,7 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
     if (removing || !as || !canUnfavorite(ctx.get("inventory.unfavorite"), as, uid, mode)) return;
     removing = true;
     try {
-      if (!await confirm({ title: "Remove this favorite?", body: [h("p", null, h("b", null, r.name)), h("p", null, "It is removed from your favorites on Roblox. You can add it again on its page.")], confirm: "Remove", danger: true }) || life.signal.aborted) return;
+      if (!await confirm({ signal: life.signal, title: "Remove this favorite?", body: [h("p", null, h("b", null, r.name)), h("p", null, "It is removed from your favorites on Roblox. You can add it again on its page.")], confirm: "Remove", danger: true }) || life.signal.aborted) return;
       const o = await write(view, unfavoriteUrl(uid, r.assetId), { as, method: "DELETE" });
       removedAt = Date.now();
       if (o.state === "done" || (o.state === "refused" && o.status === 409)) { rows.delete(r.key); note = `Removed ${r.name}.`; } // 409: it was no favorite any more
@@ -217,14 +217,14 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
     draw();
   }
 
-  root.append(h("div", { class: "bar" }, kind.el, order.el, searchField({ label: "Search", placeholder: "Name, creator or ID", onSearch: (q) => { text = q; draw(); } }).el),
+  root.append(h("div", { class: "bar" }, kind.el, order.el, searchField({ label: "Search", size, placeholder: "Name, creator or ID", onSearch: (q) => { text = q; draw(); } }).el),
     h("div", { class: "ticks" }, checkbox({ label: "Limiteds only", onChange: (on) => { limitedOnly = on; draw(); } }).el, hides ? checkbox({ label: "Show hidden items", onChange: (on) => { showHidden = on; draw(); } }).el : null),
     head, own ? mask(rapOnly, "robux") : rapOnly, says, body, h("div", { class: "foot" }, more.el, prices.el, save.el, hides ? wipe.el : h("span")));
   if (hides) { const stop = watchKeys([ARCHIVE], () => void readHidden().then(() => draw(true))); life.signal.addEventListener("abort", stop, { once: true }); }
   draw();
   void (async () => {
     if (hides) await readHidden();
-    if (!inv && ctx.get("inventory.unfavorite")) me = await whoIs(view);
+    if (!inv && ctx.get("inventory.unfavorite")) void ctx.again(async () => { me = await whoIs(view); draw(true); }); // the list doesn't wait for its buttons
     if (inv && await canView(view, uid) === false) {
       // a private inventory can still list its Limiteds. When Roblox refuses those too, next() says private
       onlyLimiteds = true; cats = cats.filter((c) => c.id === 0); cat = cats[0]!;

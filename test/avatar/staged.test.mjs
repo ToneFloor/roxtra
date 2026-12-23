@@ -22,6 +22,9 @@ function setup(first = L(A(1), A(2, 11)), answer = null) {
   };
   return { roblox, s: makeStage(first, RULES, { say: (text, tone) => roblox.said.push([text, tone]), saved: () => roblox.saved++, change }) };
 }
+test("a moved hat taken off and put on again: Save asks for it without its old place, or it would say \"Saved\" and send nothing", async () => {
+  const { roblox, s } = setup(L({ ...A(1), meta: { version: 1, position: { X: 0.1, Y: 0, Z: 0 } } })); s.toggle(A(1)); s.toggle(A(1)); assert.equal(s.dirty(), true); await s.save(); assert.deepEqual(roblox.sent[0].assets[0].meta, {});
+});
 test("pressing, undo, redo and discard send nothing", () => {
   const { roblox, s } = setup();
   assert.equal(s.dirty(), false);

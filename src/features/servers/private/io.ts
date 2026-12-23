@@ -15,7 +15,7 @@ export const alone = <T>(id: number, run: () => Promise<T>): Promise<T | null> =
 export function change(ctx: Ctx, setting: "servers.privateManage" | "servers.psRegen" | "servers.psQuick" | "servers.psAutoFriends", seen: Ps, c: Change, as: number, now?: () => Promise<Ps | null>): Promise<Result> {
   const io: IO = {
     read: (id) => now ? now() : read(ctx, psUrl(id), { parse: normalizePs, fresh: true, private: true, retry: false }),
-    confirm: (d) => confirm({ title: c.kind === "remove" && hides("friends") ? "Remove this player?" : d.title, confirm: d.confirm, danger: d.danger, body: h("div", { style: { display: "grid", gap: "8px" } }, d.lines.map((l, i) => {
+    confirm: (d) => confirm({ signal: ctx.signal, title: c.kind === "remove" && hides("friends") ? "Remove this player?" : d.title, confirm: d.confirm, danger: d.danger, body: h("div", { style: { display: "grid", gap: "8px" } }, d.lines.map((l, i) => {
       const el = h("div", { class: i && i === d.lines.length - 1 ? "muted small" : null, style: { overflowWrap: "anywhere" } }, l);
       return !i || c.kind === "name" ? mask(el, "servers") : c.kind === "remove" ? mask(el, "friends") : el; // never the lines about money
     })) }),

@@ -1,5 +1,5 @@
 // The shared reads. Breaks if: two features ask twice, the pace is not the fastest one's, a failed first read never recovers (0.8.0 lost the
-// whole strip), a failed ownership read counts as "not owned" or asks again in a loop, or old bot results pile up.
+// whole strip), a failed ownership read counts as "not owned" or asks again in a loop, old bot results pile up, or a lost answer is kept as a bot result.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { later, load } from "../kit.mjs";
@@ -101,4 +101,20 @@ test("bot results: 0.8.0's shape is read, old and broken ones go when a new one 
   for (const id of [2, 3, 4, 5, 6, 7]) assert.equal(readBots(store, id, now), null, `rx.bot.${id}`);
   saveBots(store, 9, s, now);
   assert.deepEqual([...m.keys()].sort(), ["other", "rx.bot.1", "rx.bot.9"]);
+});
+
+test("bot check: lost answers are a failure and nothing is kept; pictures Roblox has not drawn are no verdict", async () => {
+  const kept = new Map(), T = globalThis.T = {}, players = { data: Array.from({ length: 6 }, (_, s) => ({ playerTokens: Array.from({ length: 10 }, (_, i) => `${s}-${i}`) })) };
+  globalThis.localStorage = { get length() { return kept.size; }, key: (i) => [...kept.keys()][i] ?? null, getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v), removeItem: (k) => void kept.delete(k) };
+  const { start } = await load("features/games/bots.feature.ts", { stub: {
+    "core": "export const h = () => ({});",
+    "core/net": "export const read = async (_, url, o) => o.parse(await globalThis.T.answer(url, o.body));",
+    "features/games/game.shared": "export const gameOf = async () => ({ placeId: 500 }), creatorLine = async () => ({}), lineBox = () => null, addLine = () => {}, noLines = () => {};",
+    "features/profile/public": "export { aHash, scoreBots } from './features/profile/bots'; export const grayGrid = async () => null;", // no picture can be read
+  } });
+  const run = (pictures) => { T.answer = async (url, body) => url.endsWith("/batch") ? pictures(body) : players; return start({ signal: new AbortController().signal, undo() {} }); };
+  const drawn = (state) => (body) => ({ data: body.map(({ requestId }) => ({ requestId, state, imageUrl: "https://tr.rbxcdn.com/x" })) });
+  await assert.rejects(run(async () => { throw new Error("lost"); }), /lost/); await assert.rejects(run(drawn("Completed")), /headshot/);
+  assert.equal(kept.size, 0, "the next visit asks again");
+  await run(drawn("Pending")); assert.equal(JSON.parse(kept.get("rx.bot.500")).s.level, "unknown");
 });

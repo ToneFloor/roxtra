@@ -54,16 +54,19 @@ export function avatar3d(ctx: Ctx, uid: number): void {
     const model = await drawn(life, `https://thumbnails.roblox.com/v1/users/avatar-3d?userId=${uid}`, (v) => v);
     if (life.signal.aborted) return;
     if (!model) return swap(box, emptyState({ title: "No 3D avatar", text: "Roblox has no model of this player right now." }));
-    const stage = h("div", { class: "x-3d" });
-    box.replaceChildren(stage);
-    try {
-      const viewer = await loadViewer();
-      if (!life.signal.aborted) await viewer.mountViewer(life, stage, model).ready;
-    } catch (e) {
-      if (life.signal.aborted) return;
-      const { kind, retryAfter } = asAvatar3dError(e);
-      stage.replaceChildren(h("p", { role: "status" }, plainNote(kind, retryAfter)));
-    }
+    const show = async (): Promise<void> => {
+      const stage = h("div", { class: "x-3d" });
+      box.replaceChildren(stage);
+      try {
+        const viewer = await loadViewer();
+        if (!life.signal.aborted) await viewer.mountViewer(life, stage, model).ready;
+      } catch (e) {
+        if (life.signal.aborted) return;
+        const { kind, retryAfter } = asAvatar3dError(e);
+        box.replaceChildren(failed(plainNote(kind, retryAfter), e, () => void show()));
+      }
+    };
+    await show();
   });
 }
 
@@ -127,7 +130,7 @@ export function passes(ctx: Ctx, uid: number): void {
     if (games.error) throw games.error;
     if (!games.items.length) return swap(box, emptyState({ title: "No public games" }));
     const found = new Map<number, Pass>(), left = [...games.items], said = h("p", { role: "status" }, `Looking in ${many(left.length, "game")}…`);
-    let dearest = false, more = !games.complete, lost = 0;
+    let dearest = false, more = !games.complete, lost = 0, why: unknown;
     const table = rowsOf<Pass>({ label: "Passes for sale", items: [], key: (p) => String(p.id), rowHeight: 56, scroller: win.body, signal: life.signal, row: (p) => row(`https://www.roblox.com/game-pass/${p.id}/-`, p.name, p.icon ? thumb(life, "assets", p.icon) : Promise.resolve(null), p.game, p.price) });
     const draw = () => table.items([...found.values()].sort((a, b) => (dearest ? b.price - a.price : a.price - b.price) || a.name.localeCompare(b.name)));
     const order = select({ label: "Sort", hideLabel: true, size: "s", value: "cheap", choices: [{ value: "cheap", label: "Price: low to high" }, { value: "dear", label: "Price: high to low" }], onChange: (v) => { dearest = v === "dear"; draw(); } });
@@ -140,10 +143,11 @@ export function passes(ctx: Ctx, uid: number): void {
           for (const p of got.items) found.set(p.id, p);
           more ||= got.more;
           if (got.items.length) draw();
-        } catch (e) { if (life.signal.aborted) throw e; lost++; }
+        } catch (e) { if (life.signal.aborted) throw e; lost++; why = e; }
       }
     };
     await Promise.all(Array.from({ length: AT_ONCE }, look));
+    if (lost === games.items.length) throw why; // no answer at all is not "0 passes"
     said.textContent = [`${many(found.size, "pass", "passes")} on sale.`, more && "There may be more.", lost && `Roblox did not answer for ${many(lost, "game")}.`].filter(Boolean).join(" ");
   });
 }

@@ -17,15 +17,20 @@ export const block = (on: boolean): Promise<void> => chrome.declarativeNetReques
 const choice = (get: Snapshot["get"]): Mode | null => get("presence.offline") ? "offline" : get("presence.studio") ? "studio" : null;
 const savedYes = async () => (await chrome.storage.local.get(YES))[YES] as Yes | undefined;
 
+let line: Promise<unknown> = Promise.resolve();
+/** One at a time, in the order it came in: an older question must not take the rule of a newer one away, and a newer one must not find the yes that a save is about to remove. */
+const next = <T>(run: () => Promise<T>): Promise<T> => { const mine = line.then(run); line = mine.catch(() => {}); return mine; };
+
 /** How often each choice was found not to be the one, after a save. More than when a question came in: its choice ended meanwhile, also when it is on again now. */
 const ended: Record<Mode, number> = { offline: 0, studio: 0 };
 export async function presenceSettings(get: Snapshot["get"]): Promise<void> {
   const mode = choice(get);
   for (const m of ["offline", "studio"] as const) if (m !== mode) ended[m]++;
-  if (mode !== "offline") await block(false);
-  if (!mode) await chrome.storage.session.remove(NO);
-  const yes = await savedYes();
-  if (yes && yes.mode !== mode) await chrome.storage.local.remove(YES);
+  await Promise.all([mode !== "offline" && block(false), next(async () => { // the rule goes at once, whatever is running
+    if (!mode) await chrome.storage.session.remove(NO);
+    const yes = await savedYes();
+    if (yes && yes.mode !== mode) await chrome.storage.local.remove(YES);
+  })]);
 }
 
 async function work(said: PresenceSaid | null, before: typeof ended, late: AbortSignal): Promise<PresenceDo> {
@@ -53,11 +58,8 @@ async function work(said: PresenceSaid | null, before: typeof ended, late: Abort
   return sure ? mode : null;
 }
 
-let line: Promise<unknown> = Promise.resolve();
-/** One at a time: an older question that finds out it is too late must not take the rule of a newer one away. What counts, and the time to wait, is from when it
- *  came in, not from its turn: a yes that waited can have ended, and nobody waits longer than for one answer. */
+/** What counts, and the time to wait, is from when it came in, not from its turn: a yes that waited can have ended, and nobody waits longer than for one answer. */
 export function decide(said: PresenceSaid | null): Promise<PresenceDo> {
-  const before = { ...ended }, late = AbortSignal.timeout(WHO_MS), mine = line.then(() => work(said, before, late));
-  line = mine.catch(() => {});
-  return mine;
+  const before = { ...ended }, late = AbortSignal.timeout(WHO_MS);
+  return next(() => work(said, before, late));
 }

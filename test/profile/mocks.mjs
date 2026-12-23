@@ -50,7 +50,7 @@ export const LOOK = {
 };
 /** What the viewer wears. */
 export const MINE = { playerAvatarType: "R6", scales: { height: 1, width: 1, head: 1, depth: 1, proportion: 0, bodyType: 0 }, bodyColor3s: colors("FFFFFF"), emotes: [], assets: [asset(2001, "My Hat", 8, "Hat"), asset(2027, "My Torso", 27, "Torso")] };
-const PRICES = { 1001: { price: 100 }, 1002: { price: 5 }, 1003: { price: 8 }, 1004: { price: 0, priceStatus: "Off Sale", itemRestrictions: ["Limited"], lowestResalePrice: 25000 }, 1005: { priceStatus: "Off Sale", isOffSale: true }, 1006: { priceStatus: "Off Sale", isOffSale: true } };
+const PRICES = { 1001: { price: 100 }, 1002: { price: 5 }, 1003: { price: 8 }, 1004: { price: 0, priceStatus: "Off Sale", itemRestrictions: ["Limited"], lowestResalePrice: 25000, collectibleItemId: "00000000-0000-4000-8000-000000001004" }, 1005: { priceStatus: "Off Sale", isOffSale: true }, 1006: { priceStatus: "Off Sale", isOffSale: true } };
 export const nameOf = (id) => LOOK.assets.find((a) => a.id === id)?.name ?? `Item ${id}`;
 const url = (q) => new URL(q.url()), body = (q) => JSON.parse(q.postData() ?? "{}");
 

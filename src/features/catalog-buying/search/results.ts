@@ -64,7 +64,7 @@ export const normalizeItems = (raw: unknown, q: string): Result[] => collect(und
 });
 export const normalizeGroups = (raw: unknown, q: string): Result[] => collect(under(raw, "data"), (g) => {
   const id = posInt(g["id"]), name = str(g["name"]), members = num(g["memberCount"]);
-  return id && name ? { key: `group:${id}`, kind: "group", group: "groups", id, title: name, score: matchScore(q, name), sub: members === null ? "" : `${fmtCount(members)} members`, href: `/communities/${id}/${slug(name)}`,
+  return id && name ? { key: `group:${id}`, kind: "group", group: "groups", id, title: name, score: matchScore(q, name), sub: members === null ? "" : `${fmtCount(members)} member${members === 1 ? "" : "s"}`, href: `/communities/${id}/${slug(name)}`,
     thumb: { type: "group", id }, badge: verified(g["hasVerifiedBadge"]) } : null;
 });
 

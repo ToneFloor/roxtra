@@ -4,6 +4,7 @@ import { button } from "../../../../../ui";
 import { toggle } from "../../../../../ui/forms.shared";
 import type { Editor, Screen } from "../app";
 import { settled } from "../net";
+import { keepNow } from "../recovery";
 import { readPrefs, type Prefs } from "../stage";
 
 const ROWS: readonly [keyof Prefs, string, string][] = [
@@ -21,11 +22,12 @@ export const screen: Screen = (e, ctx) => {
     h("section", null, h("h3", null, "Roblox's editor"), h("p", { class: "muted" }, "Shows Roblox's own editor on this page. You can come back any time."), h("div", { class: "actions" }, back.el)),
     h("p", { class: "small muted" }, "The 3D view uses three.js (MIT) and Google's Draco (Apache 2.0). ", h("a", { href: "/licences.txt", target: "_blank", rel: "noreferrer" }, "Their licences")));
 };
-async function leave(e: Editor): Promise<void> {
+export async function leave(e: Editor): Promise<void> {
   if (e.store.dirty.length) {
     const { confirm } = await import("../../../../../ui/window.shared");
     if (!await confirm({ title: "Leave without saving?", confirm: "Leave", body: h("p", null, e.prefs?.recovery ? "Your changes are not saved at Roblox. This editor offers them again the next time." : "Your changes are not saved and will be gone.") })) return;
   }
+  try { await keepNow(); } catch { return e.say("Your unsaved changes couldn't be kept on this computer, so you are still here. Save them first.", "bad"); }
   // a change on its way is waited for: closing now would give up our turn too early, and Roblox's editor would show the avatar from before it
   if (await settled()) e.host({ rxEditor: "saved" });
   e.host({ rxEditor: "roblox" });

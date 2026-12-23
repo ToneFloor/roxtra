@@ -12,7 +12,7 @@ export interface GateIO {
   /** Ends every payment that was not sent yet. */
   signal?: AbortSignal;
   /** Who is signed in, asked from Roblox now. */
-  viewer(): Promise<number | null>;
+  viewer(): Promise<number | null | undefined>;
   ledger: Ledger;
   payment(j: Job): Payment;
 }
@@ -67,7 +67,7 @@ export function createGate(io: GateIO): Gate {
       return no("owned", `You already own ${name ?? "this"}.`, name);
     }
     if (has?.v !== false) return unread("whether you own this", name);
-    if (open && open.id !== o.again?.id) return no("open", OPEN, name, io.payment(open));
+    if (open && open.id !== o.again?.id) return no("open", OPEN, name, { ...io.payment(open), target, name }); // a raw request saved only sale ids: recheck needs the item
     if (paid) return no("owned", PAID, name); // "not owned" is an old answer
     const balance = whole(row(cash?.v)?.["robux"]);
 
@@ -97,6 +97,7 @@ export function createGate(io: GateIO): Gate {
     try { order.request(crypto.randomUUID()); } catch { return refuse("Ids", `Roblox's answer had IDs we can't use. ${NOTHING}`); }
     const now = await io.viewer().catch(() => null);
     if (gone()) return refuse("Stopped", STOPPED); // a read that was cut off says nothing
+    if (!now) return refuse("Unchecked", `Couldn't read who is logged in. ${NOTHING}`);
     if (now !== order.viewer) return refuse("Account", SWITCHED);
     const m = order.kind === "buy" ? /^(Asset|Bundle):(\d+)$/.exec(order.target) : null;
     if (m && Date.now() - order.since > 5000) { // the confirm may have been open for an hour

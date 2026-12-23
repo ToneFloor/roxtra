@@ -21,6 +21,8 @@ import { wornList } from "./worn";
 export type Editor = {
   readonly ctx: Ctx; readonly me: number; readonly hello: Hello; readonly store: Store; readonly stage: Stage;
   rules: Rules | null; prefs: Prefs | null;
+  /** The avatar is here. Before that nothing can be taken from the editor or put on it, and this says so. */
+  loaded(): boolean;
   issues(): Issue[];
   say(text: string, kind?: "info" | "good" | "bad", action?: { label: string; onPress(): void }): void;
   oops(what: string, e: unknown): void;
@@ -50,6 +52,7 @@ export function openEditor(ctx: Ctx, hello: Hello, host: (s: Say) => void): void
   let view = part(ctx);
   const e: Editor = {
     ctx, me: hello.me, hello, store, stage, rules: null, prefs: null, host,
+    loaded() { if (!store.ready) e.say("Your avatar is still loading. Try again in a moment."); return store.ready; },
     issues: () => store.ready ? issues(store.look, e.rules?.wearableAssetTypes?.map((t) => t.id)) : [],
     say: (text, kind = "info", action) => { toast({ text, kind, ...(action ? { action } : {}) }); },
     oops: (what, x) => { if (ctx.signal.aborted) return; report("avatar editor", x); toast({ text: what + waitText(x), kind: "bad" }); },
@@ -68,7 +71,7 @@ export function openEditor(ctx: Ctx, hello: Hello, host: (s: Say) => void): void
   void prefs.then((p) => { e.prefs = p; for (const r of prefRuns) r(); });
 
   // ── on the 3D view ──
-  const tool = (icon: string, label: string, open: () => void | Promise<unknown>) => iconButton({ icon, label, kind: "quiet", onPress: () => { if (store.ready) return open(); } });
+  const tool = (icon: string, label: string, open: () => void | Promise<unknown>) => iconButton({ icon, label, kind: "quiet", onPress: () => { if (e.loaded()) return open(); } });
   const play = tool(iPlay, "Play an animation", () => import("./tools/play").then((m) => m.playMenu(e, play.el)));
   const pics = tool(iCamera, "Pictures", () => { openMenu(pics.el, { label: "Pictures", items: [{ label: "Screenshot", onPress: () => e.view("shot") }, { label: "Roblox's picture", onPress: () => e.view("render") }] }); });
   stage.top.append(h("div", { class: "tools", role: "toolbar", "aria-label": "Tools" }, tool(iMove, "Move, turn, resize", () => e.view("adjust")).el, tool(iLayers, "Layer order", () => e.view("layers")).el, tool(iPerson, "Profile picture", () => e.view("picture")).el, pics.el, play.el),

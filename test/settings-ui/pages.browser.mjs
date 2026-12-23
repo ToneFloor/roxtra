@@ -32,7 +32,8 @@ try {
   // ── settings ──
   let p = await open("options.html"); await p.locator("#shell.all").waitFor();
   assert.equal(await p.locator(".row").count(), (await load("core/settings/registry.ts")).SETTINGS.length, "every setting is there");
-  assert.ok(await p.evaluate(() => performance.getEntriesByType("layout-shift").reduce((n, e) => n + e.value, 0)) < 0.02);
+  const moved = async () => { const n = await p.evaluate(() => new Promise((done) => { let n = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) n += e.value; }).observe({ type: "layout-shift", buffered: true }); setTimeout(() => done(n), 300); })); assert.ok(n < 0.02, `the page moved: ${n}`); };
+  await moved();
   await p.locator("#nav-g-Games").click(); const hash = await p.evaluate(() => location.hash);
   await p.reload(); await p.locator("#shell.ready").waitFor(); assert.equal(await p.evaluate(() => location.hash), hash); assert.equal(await p.locator("#nav-g-Games").getAttribute("aria-current"), "page");
   await p.locator("#nav-changed").click(); await p.goBack(); assert.equal(await p.evaluate(() => location.hash), hash);
@@ -51,7 +52,7 @@ try {
     return ids.flatMap((id) => { const box = document.createElement("div"); try { art.draw(id, box, values); return box.children.length > 2 ? [] : [`${id}: empty`]; } catch (e) { return [`${id}: ${e.message}`]; } });
   }, [ids, all]), [], "every example draws");
   await p.locator("#rx-themepacks").getByText("Midnight Red").waitFor({ timeout: 5000 });
-  assert.ok(await p.evaluate(() => performance.getEntriesByType("layout-shift").reduce((n, e) => n + (e.hadRecentInput ? 0 : e.value), 0)) < 0.02);
+  await moved();
 
   // a hostile file
   await p.locator("#nav-manage-settings").click(); await p.locator("#import").waitFor();

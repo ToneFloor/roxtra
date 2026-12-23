@@ -91,10 +91,37 @@ test("an earlier unclear payment: a second one needs its own yes and one more re
   const was = { kind: "open", payment: { id: "p1" }, message: "" };
   const no = world({ pays: [was, { kind: "bought" }], says: [true, false] });
   assert.equal((await changeServer(no.io, ps(), renew, 7)).state, "cancelled"); assert.equal(no.log.orders.length, 1); assert.equal(no.log.asked[1].title, "Pay again?");
-  const late = world({ pays: [was, { kind: "bought" }], reads: [ps(), ps(), live] }); // it went through while they were deciding
-  assert.equal((await changeServer(late.io, ps(), renew, 7)).state, "refused"); assert.equal(late.log.orders.length, 1);
+  const late = world({ pays: [was, { kind: "bought" }], reads: [ps(), ps(), live], waiting: was.payment }); // it went through while they were deciding
+  assert.equal((await changeServer(late.io, ps(), renew, 7)).state, "refused"); assert.equal(late.log.orders.length, 1); assert.equal(late.log.proven, 1, "closed, or it is asked about again next month");
   const yes = world({ pays: [was, { kind: "bought" }] });
   assert.equal((await changeServer(yes.io, ps(), renew, 7)).state, "done"); assert.deepEqual(yes.log.orders[1][1], { again: { id: "p1" } });
+});
+
+test("an earlier unclear payment, and Roblox shows the server as renewed: it is closed as paid, and no second one is offered", async () => { // breaks if: the questions come before the look at what Roblox shows
+  const w = world({ pays: [{ kind: "open", payment: { id: "p1" }, message: "" }, { kind: "bought" }], reads: [live], waiting: { id: "p1" } }), r = await changeServer(w.io, ps(), renew, 7);
+  assert.deepEqual([r.state, w.log.asked.length, w.log.orders.length, w.log.proven], ["done", 0, 0, 1]); assert.match(r.text, /already renewed. Nothing was paid now/); assert.equal(r.server, live);
+});
+
+test("a payment that starts while Roblox is still answering is not settled by that answer", async () => { // breaks if: the open payment is looked up after the server was read
+  const w = world({ reads: [live] }), read = w.io.read; let job = null;
+  w.io.gate = async () => ({ async open() { return job; }, async proven() { w.log.proven++; } });
+  w.io.read = () => { job = { id: "newer" }; return read(); };
+  assert.equal((await changeServer(w.io, ps(), renew, 7)).state, "done"); assert.equal(w.log.proven, 0);
+  assert.equal((await changeServer(w.io, ps(), renew, 7)).state, "done"); assert.equal(w.log.proven, 1, "the next look settles it");
+});
+
+test("turning a server on: another price while the question was open stops it", async () => { // breaks if: nothing is read between the yes and the request
+  const off = (price) => ps({ active: true, expired: false, price }, { active: false }), on = { kind: "active", on: true };
+  const w = world({ reads: [off(0), off(150)] }), r = await changeServer(w.io, off(0), on, 7);
+  assert.deepEqual([r.state, w.log.asked.length, w.log.writes.length], ["refused", 1, 0]); assert.match(r.text, /price or the server changed/);
+  const ok = world({ reads: [off(NaN)] }); assert.equal((await changeServer(ok.io, off(NaN), on, 7)).state, "done"); assert.equal(ok.log.writes.length, 1, "still unknown is no change");
+});
+
+test("turning a server on says that it can cost Robux, with Roblox's price of now", async () => { // breaks if: the price is the page's old one, or an unknown one counts as free
+  const said = async (sub, from = ps) => { const w = world({ says: [false], reads: [from(sub, { active: false })] }); await changeServer(w.io, ps({ active: true, expired: false }), { kind: "active", on: true }, 7); return w.log.asked[0].lines.join(" "); };
+  assert.match(await said({ active: true, expired: false, price: 150 }), /can cost Robux. This one is R\$ 150 a month/);
+  assert.doesNotMatch(await said({ active: true, expired: false, price: 0 }), /Robux/);
+  assert.match(await said({}, () => seenServer({ id: 9, active: false, subscription: { expired: false } }, "9").ps), /can cost Robux. Roblox did not say the price/);
 });
 
 test("paid but still read as expired: not shown as expired, which would invite a second payment", async () => {

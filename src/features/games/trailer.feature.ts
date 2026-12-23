@@ -34,10 +34,10 @@ export const start: Start = async (ctx) => {
   function play(byHand: boolean): void {
     if (close) return;
     const stop = new AbortController(), life = { signal: AbortSignal.any([ctx.signal, stop.signal]) };
-    const video = h("video", { controls: true, autoplay: true, playsinline: true, "aria-label": "Trailer" }), shut = button({ label: "Close", icon: iClose, size: "s", onPress: () => close?.(true) });
+    const video = h("video", { controls: true, playsinline: true, "aria-label": "Trailer" }), shut = button({ label: "Close", icon: iClose, size: "s", onPress: () => close?.(true) });
     const film = h("div", { class: "film" }, video, h("div", { class: "shut" }, shut.el));
     video.muted = !byHand;
-    if (byHand) void video.play().catch(() => {}); // still inside the press: the browser then allows sound, however long loading takes
+    void video.play().catch(() => {}); // by hand this is still inside the press: the browser then allows sound, however long loading takes
     corner.hidden = true;
     box.append(film); void enter(film, { from: "fade" });
     if (byHand) video.focus();
@@ -49,6 +49,14 @@ export const start: Start = async (ctx) => {
       if (back) go.el.focus();
     };
     life.signal.addEventListener("abort", quiet, { once: true });
+    // in a hidden tab it rests until they are back. The browser's own small window over other tabs can still be seen
+    let rests = false;
+    const look = () => {
+      if (!document.hidden) { if (rests) void video.play().catch(() => {}); rests = false; }
+      else if (!video.paused && (video.getRootNode() as ShadowRoot).pictureInPictureElement !== video) { rests = true; video.pause(); }
+    };
+    document.addEventListener("visibilitychange", look, life);
+    look();
     const failed = () => {
       if (life.signal.aborted) return;
       const had = film.contains((film.getRootNode() as ShadowRoot).activeElement);

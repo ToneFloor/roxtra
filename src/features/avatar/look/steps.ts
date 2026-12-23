@@ -21,7 +21,7 @@ const META_KEYS = ["order", "puffiness", "position", "rotation", "scale", "headS
 export function wearingPayload(assets: readonly WAsset[]): { assets: Record<string, unknown>[] } {
   return { assets: assets.map(({ id, assetType, meta, currentVersionId }) => ({
     id, assetType: { id: assetType.id, name: assetType.name },
-    ...(meta ? { meta: { version: typeof meta.version === "number" ? meta.version : 1, ...Object.fromEntries(META_KEYS.filter((k) => meta[k] !== undefined && meta[k] !== null).map((k) => [k, meta[k]])) } } : {}),
+    ...(meta && Object.keys(meta).length ? { meta: { version: typeof meta.version === "number" ? meta.version : 1, ...Object.fromEntries(META_KEYS.filter((k) => meta[k] !== undefined && meta[k] !== null).map((k) => [k, meta[k]])) } } : {}),
     ...(currentVersionId ? { currentVersionId } : {}),
   })) };
 }

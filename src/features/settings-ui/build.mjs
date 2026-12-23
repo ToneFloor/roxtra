@@ -21,7 +21,7 @@ export async function build({ out, esbuild, base }) {
   for (const [name, file] of [["settings-previews", "previews/index.ts"], ["settings-manage", "view/manage.ts"]]) {
     const r = await esbuild.build({ ...base, entryPoints: [path.join(HERE, file)], format: "esm", outdir: "x", plugins: [tablesPlugin(rx)] });
     put(`f/${name}.js`, r.outputFiles[0].text);
-    const kit = Object.keys(r.metafile.inputs).filter((f) => /src\/ui\/(?!dom|icons)/.test(f) && Object.values(r.metafile.outputs)[0].inputs[f]?.bytesInOutput);
+    const kit = Object.keys(r.metafile.inputs).filter((f) => /src\/ui\/(?!dom|icons|corners)/.test(f) && Object.values(r.metafile.outputs)[0].inputs[f]?.bytesInOutput);
     if (kit.length) throw new Error(`${name} carries its own copy of ${kit.join(", ")}`);
   }
 }

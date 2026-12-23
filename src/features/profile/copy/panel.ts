@@ -151,7 +151,8 @@ function panel(page: Ctx, t: CopyTarget): Panel {
 
   async function tryOn(): Promise<void> {
     if (!want) return;
-    if (await freshViewer(ctx) !== me) throw new Error("Your Roblox account changed. Nothing was changed. Close this and open it again.");
+    const viewer = await freshViewer(ctx);
+    if (viewer !== me) throw new Error(viewer === undefined ? "Roblox couldn't say who is logged in. Nothing was changed. Try again." : "Your Roblox account changed. Nothing was changed. Close this and open it again.");
     const own = new Set(all.filter((l) => l.kind === "Asset" && l.status === "owned").map((l) => l.id)), { look: next, left: out, kept } = ownedLook(want.look, own, await wearing(ctx));
     const note = [out.length && `Left out, you don't own them (${out.length}): ${names(out)}.`, kept.length && `Kept from your avatar for those slots: ${names(kept)}.`].filter(Boolean).join(" ");
     let saved: { ok: boolean; text: string } | null = null as { ok: boolean; text: string } | null;
@@ -219,8 +220,9 @@ function panel(page: Ctx, t: CopyTarget): Panel {
   /** Items with a payment that never got a clear answer are not offered again, and those bought a moment ago count as owned. The gate checks this too, right before it pays. */
   async function locks(who: number): Promise<void> {
     const gate = await payments(page), held = new Set<string>(), got = new Set<string>();
-    for (const l of all) if (buyPlan([l], new Set(), new Set()).length) {
-      if (await gate.open(who, "buy", l.key)) held.add(l.key); else if (await gate.paid(who, "buy", l.key)) got.add(l.key);
+    for (const l of all) if (buyPlan([l], new Set(), new Set([l.key])).length) for (const [kind, target] of [["buy", l.key], ["buy_resale", l.item]] as const) {
+      if (!target) continue;
+      if (await gate.open(who, kind, target)) held.add(l.key); else if (await gate.paid(who, kind, target)) got.add(l.key);
     }
     if (open && held.size + got.size && !doing) { all = owned(all, got).map((l) => held.has(l.key) ? { ...l, locked: true } : l); paint(); }
   }

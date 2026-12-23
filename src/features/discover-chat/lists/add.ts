@@ -1,6 +1,6 @@
 // "Add to playlist": tick the lists an experience is in. Ticks save at once.
 import { h } from "../../../core";
-import { button } from "../../../ui";
+import { button, mask } from "../../../ui";
 import { openPopover } from "../../../ui/float.shared";
 import { swap } from "../../../ui/flow.shared";
 import { checkbox, textField } from "../../../ui/forms.shared";
@@ -30,8 +30,8 @@ export async function openAdd(signal: AbortSignal, anchor: HTMLElement, game: Ga
     name.input.focus();
   } }).el;
   draw(state); foot.append(more());
-  const pop = openPopover(anchor, { label: "Add to playlist", body: h("div", { style: { display: "grid", gap: "8px", width: "240px" } }, h("h3", null, "Add to playlist"), rows, foot, error,
-    button({ label: "All playlists", size: "s", wide: true, onPress: () => { pop.close(); all(); } }).el) }), close = () => pop.close();
+  const pop = openPopover(anchor, { label: "Add to playlist", body: mask(h("div", { style: { display: "grid", gap: "8px", width: "240px" } }, h("h3", null, "Add to playlist"), rows, foot, error,
+    button({ label: "All playlists", size: "s", wide: true, onPress: () => { pop.close(); all(); } }).el), "roxtra") }), close = () => pop.close();
   signal.addEventListener("abort", close, { once: true });
   void pop.closed.then(() => signal.removeEventListener("abort", close));
 }

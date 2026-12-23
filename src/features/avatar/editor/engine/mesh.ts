@@ -16,12 +16,13 @@ export const version = (b: Uint8Array): string => /^version (\d+\.\d+)/.exec(tex
 export const isPacked = (b: Uint8Array): boolean => Number(version(b)) >= 7;
 
 function old(b: Uint8Array, scale: number): Mesh {
-  const s = text.decode(b), from = s.indexOf("["), n = (s.slice(from).match(/-?\d[\d.eE+-]*|-?\.\d[\d.eE+-]*|nan|-?inf/gi) ?? []).map((x) => { const v = Number(x); return Number.isFinite(v) ? v : 0; });
-  const count = Math.floor(n.length / 9); if (from < 0 || !count) throw bad("no corners"); if (count !== 3 * Number(s.slice(0, from).trim().split(/\s+/).at(-1))) throw bad("cut off"); // the file says how many triangles it has
+  const s = text.decode(b), from = s.indexOf("["), count = 3 * Number(s.slice(0, from).trim().split(/\s+/).at(-1)); if (from < 0 || !(count > 0)) throw bad("no corners"); if (count > 3 * CAP.triangles) throw bad("too many triangles"); // the file says how many it has
+  const n = new Float64Array(count * 9 + 9), next = /-?\d[\d.eE+-]*|-?\.\d[\d.eE+-]*|nan|-?inf/gi; let have = 0; next.lastIndex = from;
+  for (let x; have < n.length && (x = next.exec(s)); have++) { const v = Number(x[0]); if (Number.isFinite(v)) n[have] = v; } if (Math.floor(have / 9) !== count) throw bad("cut off");
   // the same corner is written again for every triangle that uses it
-  const seen = new Map<string, number>(), pos: number[] = [], nor: number[] = [], uv: number[] = [], idx = new Uint32Array(count - count % 3);
+  const seen = new Map<string, number>(), pos: number[] = [], nor: number[] = [], uv: number[] = [], idx = new Uint32Array(count);
   for (let i = 0; i < idx.length; i++) {
-    const v = n.slice(i * 9, i * 9 + 8), key = v.join(); let at = seen.get(key);
+    const v = n.subarray(i * 9, i * 9 + 8), key = v.join(); let at = seen.get(key); if (seen.size > CAP.corners) throw bad("too many corners");
     if (at === undefined) { seen.set(key, at = seen.size); pos.push(v[0]! * scale, v[1]! * scale, v[2]! * scale); nor.push(v[3]!, v[4]!, v[5]!); uv.push(v[6]!, 1 - v[7]!); }
     idx[i] = at;
   }

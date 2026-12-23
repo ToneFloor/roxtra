@@ -15,7 +15,9 @@ export const start: Start = (ctx) => {
   if (!id) return;
   ctx.style(`#rx-plus{margin:4px 0 8px;font:400 12px/16px var(--rx-font);color:var(--rx-text-muted)}#rx-plus b{font-weight:600;font-size:14px;color:var(--rx-pos);font-variant-numeric:tabular-nums}`);
   // a sale can start or end between two pages, so not from an older answer than a minute
-  const details = () => read(ctx, `https://catalog.roblox.com/v1/catalog/items/${id}/details?itemType=${type}`, { private: true, maxAge: 60_000, retry: false, parse: (v) => { if (!v || typeof v !== "object") throw new Error("No details"); return v; } });
+  const details = () => read(ctx, `https://catalog.roblox.com/v1/catalog/items/${id}/details?itemType=${type}`, { private: true, maxAge: 60_000, retry: false, parse: (v) => { if (!Array.isArray((v as { itemRestrictions?: unknown } | null)?.itemRestrictions)) throw new Error("No details"); return v; } }); // without that list a reseller's price looks like Roblox's own
+  const lines = new Set<() => void>();
+  ctx.watch(["plus.tier", "plus.showFor"], () => { for (const go of lines) go(); });
   ctx.each<HTMLElement>(PRICE, (el) => {
     let turn = 0, line: HTMLElement | null = null, said = "", late: (() => void) | null = null, lost = 0;
     const draw = async (): Promise<void> => {
@@ -36,7 +38,7 @@ export const start: Start = (ctx) => {
     const go = () => void draw().catch(() => { line?.remove(); line = null; said = ""; const ms = [15_000, 60_000][lost++]; late?.(); late = ms ? ctx.after(ms, go) : null; });
     const seen = new MutationObserver(go);
     seen.observe(el, { childList: true, characterData: true, subtree: true });
-    go();
-    return () => { turn++; late?.(); seen.disconnect(); line?.remove(); };
+    lines.add(go); go();
+    return () => { lines.delete(go); turn++; late?.(); seen.disconnect(); line?.remove(); };
   });
 };

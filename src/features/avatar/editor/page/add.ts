@@ -10,7 +10,7 @@ import type { Play } from "./engine";
 import { lookUrl, OUTFIT_KIND, readLookRow, type Card } from "./lists";
 import { readBackground } from "./now";
 import { onto, type Doc } from "./state";
-import { animationFor, EMOTE, press, pressSet, setOn, wearAll, type SetKind } from "./wear";
+import { animationFor, EMOTE, isOn, keepOn, press, pressSet, setOn, wearAll, type SetKind } from "./wear";
 
 const TYPE: Record<number, string> = { 2: "TShirt", 8: "Hat", 11: "Shirt", 12: "Pants", 17: "Head", 18: "Face", 19: "Gear", 27: "Torso", 28: "RightArm", 29: "LeftArm", 30: "LeftLeg", 31: "RightLeg", 41: "HairAccessory", 42: "FaceAccessory", 43: "NeckAccessory", 44: "ShoulderAccessory",
   45: "FrontAccessory", 46: "BackAccessory", 47: "WaistAccessory", 48: "ClimbAnimation", 49: "DeathAnimation", 50: "FallAnimation", 51: "IdleAnimation", 52: "JumpAnimation", 53: "RunAnimation", 54: "SwimAnimation", 55: "WalkAnimation", 56: "PoseAnimation", 61: "EmoteAnimation",
@@ -74,10 +74,10 @@ export async function wearCard(e: Editor, c: Card): Promise<void> {
   if (c.kind === "Look" && s.look.assets.every((a) => a.assetType.id === EMOTE)) return e.say("There is nothing to wear in this look.");
   wearSet(e, s, before === sets ? was : e.store.doc); // two outfits pressed at once don't mix
 }
-/** `was`: what was on when it was pressed. What the user changed since then goes on top. */
+/** `was`: what was on when it was pressed. What the user changed since then goes on top, and what was put on takes its place from the set. */
 export function wearSet(e: Editor, { look, kind, bg }: Put, was = e.store.doc): void {
-  const now = e.store.doc, next = kind === "own" ? wearAll(was, look, bg) : pressSet(was, look, kind);
-  sets++; e.store.set(now === was ? next : onto(was, now, next));
+  const now = e.store.doc, next = kind === "own" ? wearAll(was, look, bg) : pressSet(was, look, kind), mine = now.look.assets.filter((a) => !isOn(was, a.id)), all = now === was ? next : onto(was, now, next);
+  sets++; e.store.set(mine.length ? { ...all, look: keepOn(all.look, mine) } : all);
   if (kind === "moves") e.stage.act({ move: "walk" }, e.store.look.type);
 }
 

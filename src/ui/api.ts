@@ -85,7 +85,8 @@ export type TextField = (o: TextOptions) => Handle<TextState> & { readonly input
 /** The computer's own colour picker plus the code as text. `value` is always #rrggbb. */
 export type ColorField = (o: { label: string; value: string; onChange(hex: string): void }) => Handle<{ value: string }>;
 /** Two to five choices side by side with a sliding marker. */
-export type Segments = <V extends string>(o: { label: string; value: V; choices: readonly Choice<V>[]; onChange(v: V): void }) => Handle<{ value: V }>;
+/** `size: "s"`: 32 high like the small buttons, for a bar of ours in Roblox's page. */
+export type Segments = <V extends string>(o: { label: string; value: V; choices: readonly Choice<V>[]; size?: "s"; onChange(v: V): void }) => Handle<{ value: V }>;
 export interface SearchOptions { label: string; size?: "s" | "m"; placeholder?: string; value?: string; /** 120 ms after the last key; at once on clear. */ onSearch(q: string): void }
 export type SearchField = (o: SearchOptions) => Handle<{ value: string }> & { readonly input: HTMLInputElement };
 

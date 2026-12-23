@@ -32,6 +32,12 @@ assert.equal(calls.length, 1, "20 asks in 6 minutes: still one fetch");
 r = await run([1, 2, 999], T + 6 * M);
 assert.deepEqual(Object.keys(r.rows).sort(), ["1", "2"]);
 
+// 3b. older than six hours: the page waits for the new prices. If they don't come, the old ones, marked as old
+wipe(); behave = () => res(200, table, { etag: "e" }); await run([1], T);
+const newer = structuredClone(table), old = (now) => rolimonsRows([1], { fetch: fake, now, behind: () => assert.fail("nothing goes on behind an answer that waited") }); newer.items[1][3] = 900;
+behave = () => res(500, {}); r = await old(T + 7 * 60 * M); assert.deepEqual([r.rows[1][3], r.stale, r.fetchedAt], [200, true, T]);
+behave = () => res(200, newer, { etag: "f" }); r = await old(T + 9 * 60 * M); assert.deepEqual([r.rows[1][3], r.stale], [900, false], "breaks if a day-old price is the first thing seen");
+
 // 4. concurrent asks share one request
 wipe(); let n = 0; behave = async () => { n++; await new Promise((x) => setTimeout(x, 20)); return res(200, table, { etag: "e" }); };
 await Promise.all([run([1], T), run([2], T), run([1, 2], T)]);

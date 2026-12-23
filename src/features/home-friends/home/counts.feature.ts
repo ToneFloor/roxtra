@@ -70,7 +70,7 @@ export const start: Start = async (ctx) => {
     if (!universe || el.closest(".friend-carousel-container,[data-rx-cont]")) return;
     const t: Tile = { universe, chip: null };
     tiles.set(el, t);
-    ctx.near(el, () => { if (tiles.get(el) !== t) return; want.add(el); flushing ??= ctx.after(150, flush); });
-    return () => { if (tiles.get(el) === t) tiles.delete(el); t.chip?.remove(); };
+    const off = ctx.near(el, () => { want.add(el); flushing ??= ctx.after(150, flush); });
+    return () => { off(); tiles.delete(el); t.chip?.remove(); };
   }, { attrs: ["href", "id"] });
 };

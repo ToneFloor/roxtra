@@ -6,7 +6,6 @@ import { iDownload } from "../../../ui/icons";
 import { sleep } from "../net";
 import { putUnder, sameTrades, shownTrade } from "./opened.shared";
 import { oneTrade, Said } from "./onetrade";
-import { normName, partnerOf } from "./reading";
 import { detail, listing, more, sorry, who, type Trade } from "./store.shared";
 
 export const feature: Feature = { on: "trades.proof", pages: ["trades"], when: { near: '#content a[href*="/catalog/"]' } };
@@ -25,7 +24,7 @@ export const start: Start = (ctx) => {
   const soon = (ms = REDRAW) => { off?.(); off = ctx.after(ms, () => { off = null; draw(); }); };
   function draw(): void {
     const s = shownTrade(), open = s?.tabs.open;
-    if (!s || (open ? open !== "Completed" : !sameTrades(s.trade, ["Completed"]).length)) { host.remove(); return; }
+    if (!s || (open ? open !== "Completed" : !sameTrades(s.trade, "Completed").some((t) => t.shown))) { host.remove(); return; }
     const was = host.isConnected;
     putUnder(host, s.trade);
     if (!was) void enter(b.el, { from: "fade" });
@@ -49,14 +48,12 @@ export const start: Start = (ctx) => {
   async function which(): Promise<Trade> {
     const s = shownTrade();
     if (!s) throw new Said("This trade is closed.");
-    const page = s.trade; // all of it before anything is awaited: the page can move on
-    const names = new Set([...s.app.querySelectorAll("h1,h2,h3,h4,h5,h6,span,div,p")].flatMap((el) => (el.children.length < 3 ? normName(partnerOf(el.textContent ?? "")) || [] : [])));
+    const can = () => sameTrades(s.trade, "Completed"); // by what the page showed at the press: it can move on
     await who(ctx);
     const l = listing("Completed");
     while (l.busy && !ctx.signal.aborted) await sleep(ctx, 100); // the list's own part is reading it
     if (!l.started) await more(ctx, "Completed");
     if (!l.started) throw new Said(l.error || sorry(l.why, "trades"));
-    const mates = l.rows.filter((t) => names.has(normName(t.user.name)) || names.has(normName(t.user.displayName)));
-    return oneTrade((names.size ? mates : l.rows).slice(0, MOST), (t) => detail(ctx, t), () => sameTrades(page, ["Completed"]));
+    return oneTrade(can().slice(0, MOST), (t) => detail(ctx, t), can);
   }
 };

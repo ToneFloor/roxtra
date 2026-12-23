@@ -9,7 +9,7 @@ import { select } from "../../../ui/float.shared";
 import { checkbox, searchField } from "../../../ui/forms.shared";
 import { list } from "../../../ui/list.shared";
 import { openDialog } from "../../../ui/window.shared";
-import { whole } from "../money/format";
+import { plural, whole } from "../money/format";
 import { isAbort, statusOf, type Life } from "../net";
 import { earned, gameBadges, loadScan, saveScan, scan, type Scan } from "./run";
 import { figure, isObtainable, MAX_OWNED, overall, rarity, sortBadges, sortGames, type Game, type Mode, type SortBy } from "./scan";
@@ -27,7 +27,7 @@ const CSS = `
 const BADGES = `.bd{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;align-items:center;height:100%}.bd img{display:block;border-radius:var(--rx-rp);background:var(--rx-surface-3)}.bd.no img{opacity:.45}.cut{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.got{color:var(--rx-pos)}.top{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:16px}`;
 /** A near miss never shows as 100%. */
 const pct = (p: number | null): string => (p === null ? "?" : `${(p > 99.9 && p < 100 ? 99.9 : p).toFixed(1).replace(/\.0$/, "")}%`);
-const counted = (n: number, word: string) => `${word}${n === 1 ? "" : "s"}`, plural = (n: number, word: string) => `${whole(n)} ${counted(n, word)}`;
+const counted = (n: number, word: string) => `${word}${n === 1 ? "" : "s"}`;
 function pic(life: Life, kind: ThumbKind, id: number | null, size: number, ask: string): HTMLElement {
   const img = h("img", { alt: "", loading: "lazy", width: size, height: size });
   if (id) void thumb(life, kind, id, ask).then((u) => { if (u) img.src = u; }).catch(() => undefined);

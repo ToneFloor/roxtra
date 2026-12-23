@@ -15,6 +15,14 @@ test("reading: the first s: line, plain, 128 letters at most", () => {
   assert.equal(statusFrom("s:a\u202eb\u0007c"), "abc", "no direction or control characters");
 });
 
+test("reading: an answer about nobody is not kept, so the next look asks again", async () => {
+  fakePage(); fakeChrome();
+  const { readStatus } = await load("features/profile/statusText.ts"), life = { signal: new AbortController().signal };
+  let about = {}; fakeRoblox(() => ({ json: about }));
+  await assert.rejects(readStatus(life, 10));
+  about = { id: 10, description: "s:hi" };
+  assert.equal(await readStatus(life, 10), "hi");
+});
 test("writing: only that line changes, byte for byte", () => {
   assert.equal(withStatus("hello\r\ns:old\r\n\r\n  world \n", "new\nline"), "hello\r\ns:newline\r\n\r\n  world \n");
   assert.equal(withStatus("s:old\ns:second", "x"), "s:x\ns:second", "a later line that looks the same is the user's own text");

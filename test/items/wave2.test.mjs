@@ -9,7 +9,8 @@ test("when a friend got it: the item itself or a bundle's first item, never a gu
   assert.deepEqual(s.datedAs({ type: "Bundle", id: 7 }, { bundledItems: [{ id: 9, type: "UserOutfit" }, { id: 1, type: "Asset", assetType: 28 }] }), { id: 1, type: 28 });
   assert.equal(s.datedAs({ type: "Asset", id: 5 }, {}), null, "no type: nothing to ask");
   assert.deepEqual(s.copiesIn({ data: [{ assetId: 5, created: "2025-05-01T00:00:00Z" }, { assetId: 5, created: "2024-05-01T00:00:00Z" }, { assetId: 6, created: "2000-01-01T00:00:00Z" }, { assetId: 5, created: "x" }, null], nextPageCursor: "n" }, 5),
-    { times: ["2024-05-01T00:00:00Z", "2025-05-01T00:00:00Z"], next: "n" });
+    { times: ["2024-05-01T00:00:00Z", "2025-05-01T00:00:00Z"].map(Date.parse), next: "n" });
+  assert.deepEqual(s.copiesIn({ data: [{ assetId: 5, created: "2015-01-01T00:00:00Z", updated: "2026-02-03T00:00:00Z" }] }, 5).times, [Date.parse("2026-02-03T00:00:00Z")], "breaks if a traded Limited shows the day it was made");
   assert.throws(() => s.copiesIn({}, 5), "an answer we can't read is not an empty inventory");
 });
 test("at most five pages, and it stops where Roblox's list ends", async () => { // breaks when one press reads somebody's whole inventory

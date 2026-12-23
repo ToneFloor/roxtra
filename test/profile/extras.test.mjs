@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fakeChrome, load } from "../kit.mjs";
-const n = await load("", { code: `export * from "./features/profile/parse.shared"; export * from "./features/profile/insights.shared"; export * from "./features/profile/aboutParse"; export { readNote, saveNote } from "./features/profile/note"; export { outfitIn } from "./features/profile/inventoryBox.shared";` });
+const n = await load("", { code: `export * from "./features/profile/parse.shared"; export * from "./features/profile/flag"; export * from "./features/profile/span"; export * from "./features/profile/insights.shared"; export * from "./features/profile/aboutParse"; export { readNote, saveNote } from "./features/profile/note"; export { outfitIn } from "./features/profile/inventoryBox.shared";` });
 const m = { ...n, normalizeNote: n.cleanNote, normalizeNotes: n.parseNotes, aggregateGames: (data) => n.parseGameStats({ data }), ownedCommunities: (data, uid) => n.parseOwned({ data }, uid), spanLabel: n.span };
 const P = { parseSocialLinks: n.parseSocial, parseFollowsYou: n.parseFollows, parseVerification: n.parseVerified, roleNames: n.parseRoles, communityIdFromHref: n.communityId };
 

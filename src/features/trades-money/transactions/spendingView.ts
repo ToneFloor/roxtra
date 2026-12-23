@@ -10,7 +10,7 @@ import { table } from "../../../ui/list.shared";
 import { openDialog } from "../../../ui/window.shared";
 import { chart } from "../chart.shared";
 import { dayKey, download } from "../money/csv";
-import { robux, short, signed } from "../money/format";
+import { plural, robux, short, signed } from "../money/format";
 import { isAbort, sorry, whoIs } from "../net";
 import { myServers, records, totals, type Frame, type Server } from "./api";
 import { normaliseAll, type RawTx, type Tx } from "./parse";
@@ -67,12 +67,12 @@ export function openSpending(ctx: Ctx): Dialog {
     draw = () => { // the tab as it is drawn now: a page that was asked for before it was left and opened again lands here
       const v = visible(), g = grandTotals(v), rob = v.filter(isRobux), by = grain === "day" ? totalsByDay(rob) : totalsByMonth(rob), s = by.slice(-BARS), oldest = all.at(-1), full = pages >= MOST_PAGES;
       spent.set({ value: g.spent }); earned.set({ value: g.earned });
-      net.textContent = !pages ? "" : `Net ${signed(g.net, null)} over ${g.count.toLocaleString("en-US")} transactions${g.other ? `. ${g.other} in another currency are not counted` : ""}.`;
+      net.textContent = !pages ? "" : `Net ${signed(g.net, null)} over ${plural(g.count, "transaction")}${g.other ? `. ${g.other} in another currency ${g.other === 1 ? "is" : "are"} not counted` : ""}.`;
       plot.el.hidden = !s.length;
-      if (s.length) plot.set({ keys: s.map((b) => b.key), title: (i) => (grain === "day" ? date(`${s[i]!.key}T00:00`) : s[i]!.key), format: robux, axis: (n) => short(n), note: (i) => `${s[i]!.count} transactions`,
+      if (s.length) plot.set({ keys: s.map((b) => b.key), title: (i) => (grain === "day" ? date(`${s[i]!.key}T00:00`) : s[i]!.key), format: robux, axis: (n) => short(n), note: (i) => plural(s[i]!.count, "transaction"),
         bars: [{ label: "Spent", color: "var(--rx-neg)", values: s.map((b) => b.spent) }, { label: "Earned", color: "var(--rx-pos)", values: s.map((b) => b.earned) }] });
       list.items(v); items.items(totalsByItem(rob));
-      says.textContent = error || (busy && !pages ? "Loading…" : [`${v.length.toLocaleString("en-US")} of ${all.length.toLocaleString("en-US")} loaded transactions${oldest ? `, back to ${date(oldest.at)}` : ""}.`, by.length > BARS ? `The chart shows the last ${BARS} ${grain}s with transactions.` : "", looped ? "Roblox repeated a page, so older ones are missing." : full && cursor ? `That is the limit of ${MOST_PAGES * 100}.` : cursor ? "Filters only look at what is loaded." : "That is everything Roblox gave."].filter(Boolean).join(" "));
+      says.textContent = error || (busy && !pages ? "Loading…" : [`${v.length.toLocaleString("en-US")} of ${all.length.toLocaleString("en-US")} loaded transaction${all.length === 1 ? "" : "s"}${oldest ? `, back to ${date(oldest.at)}` : ""}.`, by.length > BARS ? `The chart shows the last ${BARS} ${grain}s with transactions.` : "", looped ? "Roblox repeated a page, so older ones are missing." : full && cursor ? `That is the limit of ${MOST_PAGES * 100}.` : cursor ? "Filters only look at what is loaded." : "That is everything Roblox gave."].filter(Boolean).join(" "));
       more.set({ busy, disabled: !error && (!cursor || full) && pages > 0, label: error ? "Try again" : "Load more" }); save.set({ disabled: !v.length });
     };
     async function next(): Promise<void> {

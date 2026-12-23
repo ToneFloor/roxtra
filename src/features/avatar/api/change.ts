@@ -3,10 +3,9 @@
 //   something changed elsewhere is never undone -> what would happen is still what the user agreed to -> each request is on the allow list and
 //   sent once -> what is worn now is read back, and only a change that shows there is reported as done.
 // The press comes before: a kit button or confirm() (they only answer to the real thing). No requests of its own: `net` is handed in.
-import { diffLooks, describeDiff, sorted, type Diff } from "../look/diff";
+import { diffLooks, describeDiff, sameExtras, sorted, type Diff } from "../look/diff";
 import { parseEmoteResult } from "../look/emotes";
 import { readAvatar, UnreadableError } from "../look/read";
-import { refineOf } from "../look/refine";
 import { assertAllowedStep, AVATAR_URL, colorsStep, errorText, parseWearResult, scalesStep, wearOutfitSteps, wearStep, type Step } from "../look/steps";
 import { parseThumbResult } from "../look/thumbcam";
 import { isObj, type Look, type WAsset } from "../look/types";
@@ -17,7 +16,7 @@ export type Net = {
   /** core/net: checks who is signed in, sends once, never throws for a failure. */
   write(life: Life, url: string, o: { as: number; method?: "POST" | "PATCH"; body?: unknown }): Promise<Sent<unknown>>;
   /** Who Roblox says is signed in right now. */
-  viewer(life: Life): Promise<number | null>;
+  viewer(life: Life): Promise<number | null | undefined>;
 };
 /** Your change, made on what is worn right now. */
 export type Edit = (cur: Look) => Look | { error: string };
@@ -33,14 +32,14 @@ export type Outcome =
   /** No answer, so it may have worked. Never sent again by itself. */
   | { state: "unknown"; why: string; look: Look | null };
 
-export const SWITCHED = "You switched accounts. Reload the page to go on.";
+export const SWITCHED = "You switched accounts. Reload the page to go on.", UNCHECKED = "Roblox couldn't say who is logged in, so nothing was changed. Try again.";
 const NO_ANSWER = "Roblox did not answer, so this may have worked. Look at your avatar before you try again.";
 type Failure = { state: "refused" | "unknown"; why: string };
 
 /** Why a write did not go through, in words. */
 export function failure(r: Exclude<Sent<unknown>, { state: "done" }>): Failure {
   if (r.state === "unknown") return { state: "unknown", why: NO_ANSWER };
-  const why = { cancelled: "Stopped before anything was sent.", account: SWITCHED, unchecked: "Roblox couldn't say who is logged in, so nothing was changed. Try again.",
+  const why = { cancelled: "Stopped before anything was sent.", account: SWITCHED, unchecked: UNCHECKED,
     rate: r.retryAfter ? `Roblox is limiting requests. Try again in ${Math.ceil(r.retryAfter)} seconds.` : "Roblox is limiting requests. Try again in a minute.",
     challenge: "Roblox wants a security check first. Change something in Roblox's own editor, then try again.", answer: "" }[r.why];
   return { state: "refused", why: why || (r.status === 401 ? "Roblox says you are not logged in. Reload the page." : errorText(r.body, "Roblox refused the change.")) };
@@ -79,8 +78,7 @@ const agreed = ({ diff: d }: Preview): string => {
 /** What Roblox said yes to and is still as it was. A value it rounds, or something else that changed meanwhile, is no failure. */
 function untaken({ cur, diff: d }: Preview, now: Look): string[] {
   const was = new Map(cur.assets.map((a) => [a.id, a])), is = new Map(now.assets.map((a) => [a.id, a]));
-  const fit = (a: WAsset) => sorted([refineOf(a), a.meta?.order ?? null, a.meta?.puffiness ?? 1]);
-  const stuck = (a: WAsset) => { const n = is.get(a.id), old = fit(was.get(a.id)!); return !n || (fit(n) === old && fit(a) !== old); };
+  const stuck = (a: WAsset) => { const n = is.get(a.id); return !n || sameExtras(n, was.get(a.id)!); };
   return [
     ...d.added.filter((a) => !is.has(a.id)).map((a) => `${a.name} is not on`), ...d.removed.filter((a) => is.has(a.id)).map((a) => `${a.name} is still on`),
     ...d.metaChanged.filter(stuck).map((a) => `${a.name} is not adjusted`),
@@ -104,7 +102,8 @@ export function makeChanger(net: Net, turn: <T>(uid: number, run: () => Promise<
     if (l) after(l);
     return l;
   };
-  const isSame = async (ctx: Life, as: number) => as > 0 && await net.viewer(ctx).catch(() => null) === as;
+  /** null: still `as`. Else why nothing may be sent. */
+  const notThem = async (ctx: Life, as: number): Promise<string | null> => { const now = as > 0 ? await net.viewer(ctx).catch(() => undefined) : null; return now === undefined ? UNCHECKED : now === as ? null : SWITCHED; };
 
   async function make(ctx: Life, edit: Edit): Promise<Preview | { error: string }> {
     let cur: Look;
@@ -133,7 +132,8 @@ export function makeChanger(net: Net, turn: <T>(uid: number, run: () => Promise<
     preview: make,
     /** `shown`: the preview the user agreed to. Without it, only for a change that is plain from the button itself (one item on or off). */
     change: (ctx: Life, as: number, edit: Edit, o: { shown?: Preview; label?: string; /** Asked last, right before the first request: false stops it. Once begun it finishes, half an outfit is worse. */ still?(): Promise<boolean> } = {}): Promise<Outcome> => turn(as, async (): Promise<Outcome> => {
-      if (!await isSame(ctx, as)) return { state: "refused", why: SWITCHED };
+      const no = await notThem(ctx, as);
+      if (no) return { state: "refused", why: no };
       const p = await make(ctx, edit);
       if ("error" in p) return { state: "refused", why: p.error };
       if (o.shown && agreed(o.shown) !== agreed(p)) return { state: "changed", preview: o.shown.lines.join() === p.lines.join() ? { ...p, lines: describeDiff(p.diff, undefined, true) } : p };
@@ -155,7 +155,8 @@ export function makeChanger(net: Net, turn: <T>(uid: number, run: () => Promise<
     }),
     /** One request that does not touch the worn look: emotes, thumbnail camera, saving an outfit. `build` reads fresh and may refuse. */
     send: (ctx: Life, as: number, build: () => Promise<Step | { error: string }>, nameOf: (id: number) => string = (id) => `#${id}`): Promise<{ state: "done" } | Failure> => turn(as, async () => {
-      if (!await isSame(ctx, as)) return { state: "refused", why: SWITCHED } as const;
+      const no = await notThem(ctx, as);
+      if (no) return { state: "refused", why: no } as const;
       let step: Step | { error: string };
       try { step = await build(); } catch (e) { return { state: "refused", why: e instanceof UnreadableError ? e.message : "Roblox couldn't be asked what is saved now, so nothing was changed. Try again." } as const; }
       if ("error" in step) return { state: "refused", why: step.error } as const;

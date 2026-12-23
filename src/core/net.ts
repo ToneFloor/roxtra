@@ -1,5 +1,5 @@
 // Requests from a page: roblox.com or one of our own. See netcore.ts for read, write, batch, pages and download.
-import { createNet, type Life } from "./netcore";
+import { ApiError, createNet, type Life } from "./netcore";
 export { ApiError, type Life, type Outcome, type ReadOptions, type WriteOptions } from "./netcore";
 
 const positive = (v: unknown): number | null => { const n = Number(v); return Number.isSafeInteger(n) && n > 0 ? n : null; };
@@ -49,11 +49,15 @@ const net = createNet({
 });
 export const { read, write, batch, pages, download, freshViewer, sleep } = net;
 
-/** The signed-in user, also on pages that don't say: then Roblox is asked once. null: signed out or not known. */
+/** The signed-in user, also on pages that don't say: then Roblox is asked once. null: signed out. Rejects when Roblox gave no answer: a feature that starts with this is started again later. */
 let asked: Promise<number | null> | undefined;
 export function whoIs(life: Life): Promise<number | null> {
   const id = viewer();
-  if (id || meta("user-data") || document.querySelector("#wrap.logged-out, body.logged-out")) return Promise.resolve(id);
-  asked ??= freshViewer({ signal: new AbortController().signal }, true).then((v) => { if (v === null) setTimeout(() => { asked = undefined; }, 10_000); return v; });
-  return life.signal.aborted ? Promise.resolve(null) : asked.then((v) => viewer() ?? v);
+  if (id || life.signal.aborted || meta("user-data") || document.querySelector("#wrap.logged-out, body.logged-out")) return Promise.resolve(id);
+  asked ??= freshViewer({ signal: new AbortController().signal }, true).then((v) => {
+    if (!v) setTimeout(() => { asked = undefined; }, v === null ? 10_000 : 0);
+    if (v === undefined) throw new ApiError(0, "Roblox didn't say who is logged in");
+    return v;
+  });
+  return asked.then((v) => viewer() ?? v, (e) => viewer() ?? Promise.reject(e));
 }

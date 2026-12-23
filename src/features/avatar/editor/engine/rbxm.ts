@@ -16,10 +16,11 @@ const SAME: Record<string, string> = { size: "Size", Color3uint8: "Color", shape
   RoughnessMapContent: "RoughnessMap", EmissiveMaskContent: "EmissiveMask", FaceControlsContent: "FaceControls", ImageContent: "Image", AudioContent: "SoundId" };
 /** Texts that are really bytes. */
 const BYTES = /^(?:AttributesSerialize|ValuesAndTimes|Tags|.*Serialize[d]?|HSRData.*|FACSDataLite|WrapDeformer.*|PhysicsData|.*Mesh[Dd]ata.*|.*Grid.*)$/;
-const put = (i: Inst, name: string, v: Value) => {
+/** What every object brings and nobody here asks for. A movement has up to 30,000 objects. */
+const IDLE = /^(?:Tags|SourceAssetId|DefinesCapabilities|Capabilities|HistoryId|UniqueId)$/, NONE = new Uint8Array();
+const put = (i: Inst, name: string, v: Value, key = SAME[name] ?? name) => {
   if (name === "Name") { if (typeof v === "string") i.name = v; return; }
-  const key = SAME[name] ?? name;
-  if (v === "" && typeof i.props.get(key) === "string") return; // the new name is there but empty: the old one has it
+  if (v === NONE || v === "" && typeof i.props.get(key) === "string") return; // the new name is there but empty: the old one has it
   i.props.set(key, v);
 };
 const make = (cls: string): Inst => ({ cls, name: cls, props: new Map(), kids: [], up: null });
@@ -57,10 +58,11 @@ const zig = (u: number) => (u >>> 1) ^ -(u & 1);
 /** The 24 turns that have a number of their own: Y, then X, then Z, in quarter turns. */
 const TURNS: Record<number, [number, number, number]> = { 2: [0, 0, 0], 3: [1, 0, 0], 5: [0, 2, 2], 6: [-1, 0, 0], 7: [0, 2, 1], 9: [0, 1, 1], 10: [0, 0, 1], 12: [0, -1, 1], 13: [-1, -1, 0], 14: [0, -1, 0], 16: [1, -1, 0], 17: [0, 1, 2],
   20: [0, 2, 0], 21: [-1, 2, 0], 23: [0, 0, 2], 24: [1, 2, 0], 25: [0, 0, -1], 27: [0, -1, -1], 28: [0, 2, -1], 30: [0, 1, -1], 31: [1, 1, 0], 32: [0, 1, 0], 34: [-1, 1, 0], 35: [0, -1, 2] };
+const QUARTERS = new Map<number, number[]>();
 function quarter(id: number): number[] {
-  const t = TURNS[id]; if (!t) throw bad("turn");
+  const have = QUARTERS.get(id); if (have) return have; const t = TURNS[id]; if (!t) throw bad("turn");
   const c = (n: number) => [1, 0, -1, 0][n & 3]!, s = (n: number) => [0, 1, 0, -1][n & 3]!, [x, y, z] = t, cx = c(x), sx = s(x), cy = c(y), sy = s(y), cz = c(z), sz = s(z);
-  return [cy * cz + sy * sx * sz, -cy * sz + sy * sx * cz, sy * cx, cx * sz, cx * cz, -sx, -sy * cz + cy * sx * sz, sy * sz + cy * sx * cz, cy * cx];
+  const all = [cy * cz + sy * sx * sz, -cy * sz + sy * sx * cz, sy * cx, cx * sz, cx * cz, -sx, -sy * cz + cy * sx * sz, sy * sz + cy * sx * cz, cy * cx]; QUARTERS.set(id, all); return all;
 }
 
 export class Bytes {
@@ -77,9 +79,9 @@ export class Bytes {
   f64() { return this.v.getFloat64(this.at(8), true); }
   u64() { return this.u32() + this.u32() * 2 ** 32; }
   take(n: number) { const o = this.at(n); return this.b.subarray(o, o + n); }
-  raw() { return this.take(this.u32()); }
+  raw() { const n = this.u32(); return n ? this.take(n) : NONE; }
   str() { return text.decode(this.raw()); }
-  floats(n: number) { if (n * 4 > this.left) throw bad("cut off"); return Array.from({ length: n }, () => this.f32()); }
+  floats(n: number) { if (n * 4 > this.left) throw bad("cut off"); const o = this.at(n * 4), out: number[] = []; for (let i = 0; i < n; i++) out.push(this.v.getFloat32(o + i * 4, true)); return out; }
   // columns: all first bytes, then all second ones ...
   columns(n: number): Uint32Array { const b = this.take(n * 4), out = new Uint32Array(n); for (let i = 0; i < n; i++) out[i] = b[i]! << 24 | b[n + i]! << 16 | b[2 * n + i]! << 8 | b[3 * n + i]!; return out; }
   ints(n: number) { return Array.from(this.columns(n), zig); }
@@ -88,8 +90,8 @@ export class Bytes {
   many(n: number, k: number): number[][] { const c = Array.from({ length: k }, () => this.reals(n)); return Array.from({ length: n }, (_, i) => c.map((x) => x[i]!)); }
   refs(n: number) { let sum = 0; return this.ints(n).map((v) => sum = sum + v | 0); }
   cframes(n: number): CF[] {
-    const turn = Array.from({ length: n }, () => { const id = this.u8(); return id ? quarter(id) : this.floats(9); });
-    return this.many(n, 3).map((p, i) => [...p, ...turn[i]!]);
+    const turn = Array.from({ length: n }, () => { const id = this.u8(); return id ? quarter(id) : this.floats(9); }), x = this.columns(n), y = this.columns(n), z = this.columns(n);
+    return turn.map((t, i) => [turned(x[i]!), turned(y[i]!), turned(z[i]!), t[0]!, t[1]!, t[2]!, t[3]!, t[4]!, t[5]!, t[6]!, t[7]!, t[8]!]);
   }
 }
 
@@ -138,8 +140,8 @@ function binary(b: Uint8Array): Inst[] {
       const n = c.u32(); if ((made += n) > CAP.objects) throw bad("objects");
       groups.set(id, c.refs(n).map((ref) => { const i = make(cls); all.set(ref, i); return i; }));
     } else if (name === "PROP") later.push(() => { // links may point at objects of a later chunk
-      const list = groups.get(c.u32()), prop = c.str(); if (!list || !c.left) return; if ((set += list.length) > CAP.values) throw bad("values");
-      values(c, c.u8(), list.length, prop, shared, (ref) => all.get(ref) ?? null)?.forEach((v, i) => put(list[i]!, prop, v));
+      const list = groups.get(c.u32()), prop = c.str(); if (!list || !c.left) return; if ((set += list.length) > CAP.values) throw bad("values"); if (IDLE.test(prop)) return;
+      const key = SAME[prop]; values(c, c.u8(), list.length, prop, shared, (ref) => all.get(ref) ?? null)?.forEach((v, i) => put(list[i]!, prop, v, key));
     });
     else { c.u8(); const n = c.u32(), kids = c.refs(n), ups = c.refs(n); kids.forEach((k, i) => { const kid = all.get(k); if (!kid) return; if (hung.has(kid)) throw bad("an object in two places"); hung.add(kid); hang(kid, all.get(ups[i]!) ?? null, roots); }); }
   }

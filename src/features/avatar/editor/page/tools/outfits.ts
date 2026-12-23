@@ -4,12 +4,13 @@ import { forgetPictures } from "../../../../../core/lookups";
 import { button } from "../../../../../ui";
 import { textField } from "../../../../../ui/forms.shared";
 import { confirm, openDialog } from "../../../../../ui/window.shared";
-import { describeDiff, diffLooks, send, type Step } from "../../../api/avatar.shared";
+import { describeDiff, diffLooks, send, whole, type Step } from "../../../api/avatar.shared";
 import { checkOutfitName } from "../../../look/steps";
 import { deleteOutfitStep, NAME_MAX, newOutfitStep, renameOutfitStep, updateOutfitStep } from "../../steps";
 import { outfitDoc } from "../add";
 import type { Editor } from "../app";
 import { alike, changedParts } from "../state";
+import { COVERED, sawIt, watchBar } from "../visible";
 
 const UNSURE = "Roblox did not answer, so it may have worked. Look at your outfits before you try again.";
 type Sent = Awaited<ReturnType<typeof send>>;
@@ -23,20 +24,27 @@ const go = async (e: Editor, build: () => Promise<Step | { error: string }>, goo
 /** Asks for a name. The window stays open until it worked. */
 export function askName(title: string, label: string, first: string, max: number, note: string | null, run: (name: string) => Promise<boolean>, check: (name: string) => string | null = (n) => n.trim() ? null : "Type a name."): void {
   let busy = false;
-  const submit = async () => {
+  const stop = new AbortController(), opened = performance.now(), submit = async () => {
     const name = field.input.value.trim(), wrong = check(name);
-    field.set({ error: wrong });
+    if (wrong) field.set({ error: wrong });
     if (wrong || busy) return;
     busy = true; ok.set({ busy: true });
-    try { if (await run(name)) win.close(); } finally { busy = false; ok.set({ busy: false }); }
+    try {
+      await new Promise((r) => setTimeout(r, opened + 1200 - performance.now())); // Enter right away: the window is still sliding in, not covered
+      const seen = await sawIt(box);
+      if (stop.signal.aborted) return; // closed meanwhile: that was a no
+      field.set({ error: seen ? null : COVERED }); // not before that: a line that goes away moves the window, and one that moved was not seen
+      if (seen && await run(name)) win.close();
+    } finally { busy = false; ok.set({ busy: false }); }
   };
   const field = textField({ label: "Name", value: first, maxLength: max, onSubmit: () => void submit() }), ok = button({ label, kind: "primary", onPress: () => void submit() });
-  const win = openDialog({ title, size: "s", closed: true, body: h("div", null, note ? h("p", null, note) : null, field.el), actions: [button({ label: "Cancel", onPress: () => win.close() }).el, ok.el] });
+  const win = openDialog({ title, size: "s", closed: true, body: h("div", null, note ? h("p", null, note) : null, field.el), actions: [button({ label: "Cancel", onPress: () => win.close() }).el, ok.el], onClose: () => stop.abort() });
+  const box = watchBar(win.el.querySelector<HTMLElement>(".k-wn")!, stop.signal);
   field.input.focus(); field.input.select();
 }
 export function create(e: Editor, after: () => void): void {
   const wrong = e.issues()[0], d = e.store.doc;
-  if (!e.store.ready) return;
+  if (!e.loaded()) return;
   if (wrong) return e.say(wrong.text, "bad");
   askName("Save as a new outfit", "Save", "Untitled Avatar", NAME_MAX, d.bg === undefined ? "Roblox did not say which background you use, so the outfit has none." : null, (name) => go(e, () => Promise.resolve(newOutfitStep(name, d.look, d.bg?.id ?? 0)), `"${name}" is saved.`, after), checkOutfitName);
 }
@@ -60,11 +68,11 @@ async function agreed(e: Editor, id: number, ask: (o: Outfit, again: boolean) =>
 }
 export async function replace(e: Editor, id: number, after: () => void): Promise<void> {
   const wrong = e.issues()[0], d = e.store.doc;
-  if (!e.store.ready) return;
+  if (!e.loaded()) return;
   if (wrong) return e.say(wrong.text, "bad");
   try {
     await agreed(e, id, async (o, again) => {
-      const parts = changedParts(o, d), diff = diffLooks(o.look, d.look);
+      const parts = changedParts(o, d), diff = diffLooks(o.look, whole(d.look));
       if (!parts.length) { e.say(`"${o.name}" already is this avatar.`, "good"); return false; }
       return confirm({ title: `Replace "${o.name}"?`, confirm: "Replace", danger: true, body: h("div", null, again ? h("p", null, CHANGED) : null, h("p", null, "The avatar in the editor takes its place. What was in this outfit is gone."),
         lines([...(diff.noop ? [] : describeDiff(diff, { add: "New in it", remove: "Gone from it" })), ...(parts.includes("UpdateBackground") ? [`Background: ${d.bg?.name ?? "none"}${o.bg === undefined ? " (Roblox did not say which one it has now)" : ` instead of ${o.bg?.name ?? "none"}`}`] : [])])) });

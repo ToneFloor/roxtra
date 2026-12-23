@@ -29,7 +29,7 @@ const no = (text: string): UnreadableError => Object.assign(new UnreadableError(
  *  `had` has (a sick server must never become "take everything off"). Modest on the background: undefined when Roblox does not say. */
 export async function docNow(life: Life, me: number, had?: Doc): Promise<Doc> {
   const [look, bg] = await Promise.all([wornNow(life), v4Now(life).then(readBackground, () => undefined)]), who = await freshViewer(life);
-  if (who !== me) throw no(who === null ? "Roblox couldn't say who is logged in, so nothing was changed. Try again." : "You switched accounts. Reload the page to go on.");
+  if (who !== me) throw no(who === undefined ? "Roblox couldn't say who is logged in, so nothing was changed. Try again." : "You switched accounts. Reload the page to go on.");
   if (!look.assets.length && had?.look.assets.length) throw no("Roblox says you wear nothing. That is not what the editor loaded, so nothing was changed. Try again, or reload the page.");
   return { look, bg };
 }

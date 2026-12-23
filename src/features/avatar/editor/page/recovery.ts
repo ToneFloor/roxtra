@@ -1,13 +1,16 @@
 // Unsaved work survives a closed tab. One copy per account, in the shape 0.8.0 wrote, and next to it what Roblox had then: so only the changes come back,
 // on top of what is worn now.
 import { readFor, scoped, update, updateFor } from "../../../../core/store";
+import { openSaved, savedForm, type LocalJson } from "../engine/pack";
 import type { Editor } from "./app";
-import type { LocalJson } from "./engine";
+import { ApiError } from "./net";
 import { changeCount, onto, type Doc } from "./state";
 
 const KEY = "rxav.recovery-outfit", BASE = "rxav.recovery-base", WAIT = 800;
 const asRecord = (v: unknown): LocalJson | null => { try { const j = (typeof v === "string" ? JSON.parse(v) : v) as LocalJson | null; return j && typeof j === "object" && typeof j.buffer === "string" ? j : null; } catch { return null; } };
-let mine = 0;
+let mine = 0, write = (): Promise<void> => Promise.resolve();
+/** Writes changes that still wait, before the user goes to Roblox's editor. Rejects when they couldn't be kept. */
+export const keepNow = (): Promise<void> => write();
 /** After a Save: gone, unless the user went on changing things meanwhile. */
 export async function cleared(e: Editor): Promise<void> {
   if (e.store.dirty.length) return;
@@ -26,17 +29,24 @@ export async function offerRecovery(e: Editor): Promise<void> {
   const keep = async () => {
     if (!e.prefs?.recovery || !store.ready) return;
     if (!store.dirty.length) return cleared(e);
-    const d = store.doc, from = store.saved, engine = await e.stage.started, j = engine.pack(d, "Recovery", e.me), b = engine.pack(from, "Before", e.me);
+    const j = savedForm(store.doc, "Recovery", e.me), b = savedForm(store.saved, "Before", e.me);
     j.date = b.date = mine = Date.now();
     await updateFor(e.me, [KEY, BASE], () => ({ [KEY]: j, [BASE]: b }));
   };
-  store.on((_, why) => { if (why === "live" || why === "saved") return; clearTimeout(t); t = window.setTimeout(() => { last = last.then(keep).catch(() => {}); }, WAIT); }, ctx.signal);
+  const run = () => { clearTimeout(t); t = 0; const one = last.then(keep); last = one.catch(() => {}); return one; };
+  write = () => t || store.dirty.length ? run() : last;
+  store.on((_, why) => { if (why === "live" || why === "saved") return; clearTimeout(t); t = window.setTimeout(() => void run().catch(() => {}), WAIT); }, ctx.signal);
   if (!have || !e.prefs?.recovery && !(await import("./stage").then((m) => m.readPrefs())).recovery) return;
-  try {
-    const now = store.saved, engine = await e.stage.started;
-    const whole = async (j: LocalJson): Promise<Doc> => { const { look, bg } = await engine.unpack(j); return { bg, look: { ...look, colors: look.colors ?? now.look.colors, scales: look.scales ?? now.look.scales, type: look.type ?? now.look.type } }; };
-    const d = await whole(have), from = then && then.date === have.date ? await whole(then) : now, back = () => onto(from, d, store.saved), n = changeCount(store.saved, back());
-    if (!n || store.dirty.length) return;
-    e.say(`Last time you left ${n} unsaved ${n === 1 ? "change" : "changes"}.`, "info", { label: "Bring back", onPress: () => store.set(back()) });
-  } catch { /* an old record nobody can read any more: the next change writes over it */ }
+  const offer = async (): Promise<void> => {
+    try {
+      const now = store.saved;
+      const whole = async (j: LocalJson): Promise<Doc> => { const { look, bg } = await openSaved(j); return { bg, look: { ...look, colors: look.colors ?? now.look.colors, scales: look.scales ?? now.look.scales, type: look.type ?? now.look.type } }; };
+      const d = await whole(have), from = then && then.date === have.date ? await whole(then) : now, back = () => onto(from, d, store.saved), n = changeCount(store.saved, back());
+      if (!n || store.dirty.length || ctx.signal.aborted) return;
+      e.say(`Last time you left ${n} unsaved ${n === 1 ? "change" : "changes"}.`, "info", { label: "Bring back", onPress: () => store.set(back()) });
+    } catch (x) { // an old record nobody can read any more: the next change writes over it
+      if (x instanceof ApiError && !store.dirty.length && !ctx.signal.aborted) e.say("Last time you left unsaved changes, but Roblox didn't say what the items are.", "bad", { label: "Try again", onPress: () => void offer() });
+    }
+  };
+  await offer();
 }

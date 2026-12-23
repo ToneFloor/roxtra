@@ -8,7 +8,7 @@ import { amountOf, type Limits, type Sent } from "./limits";
 export type Receiver = { id: number; name: string; displayName: string };
 export type IO = {
   /** Who is signed in, the balance and the limits: asked from Roblox now. */
-  viewer(): Promise<number | null>;
+  viewer(): Promise<number | null | undefined>;
   balance(uid: number): Promise<number>;
   limits(): Promise<Limits>;
   /** Everything sent since then; rejects when that can't be read completely. */

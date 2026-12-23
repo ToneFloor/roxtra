@@ -43,10 +43,12 @@ const amount = (key: "awarded" | "pastDay" | "winRate", dir: 1 | -1): By => (a, 
   const x = a[key], y = b[key];
   return x === null || y === null ? Number(x === null) - Number(y === null) : dir * (x - y);
 };
+/** Roblox rounds the rate, so big games have many alike. It is made of yesterday's wins: those decide then, and after them all wins. */
+const rate = (dir: 1 | -1): By => (a, b) => amount("winRate", dir)(a, b) || amount("pastDay", dir)(a, b) || amount("awarded", dir)(a, b);
 const ORDER: Record<BadgeSort, By> = {
   default: () => 0, updated: latest("updated"), newest: latest("created"), oldest: (a, b) => latest("created")(b, a),
   mostWon: amount("awarded", -1), leastWon: amount("awarded", 1), wonYesterday: amount("pastDay", -1),
-  rarest: amount("winRate", 1), easiest: amount("winRate", -1), name: (a, b) => a.name.localeCompare(b.name),
+  rarest: rate(1), easiest: rate(-1), name: (a, b) => a.name.localeCompare(b.name),
 };
 export const sortBadges = (list: readonly BadgeInfo[], sort: BadgeSort): BadgeInfo[] => [...list].sort(ORDER[readSort(sort)]);
 

@@ -2,7 +2,8 @@
 // same, so the line is there only when that section is off or has nothing to show. The worker asks them, at most once per 10 minutes.
 import { h, type Feature, type Start } from "../../core";
 import { number } from "../../core/format";
-import { read } from "../../core/net";
+import { read, viewer } from "../../core/net";
+import { mask } from "../../ui";
 import { COUNTS, enter, pageCss } from "./page.shared";
 import { obj } from "./parse.shared";
 
@@ -25,6 +26,7 @@ export const start: Start = (ctx) => {
     if (!says) return;
     pageCss(`a.rx-stat[data-rx=rolimons]{display:block;width:fit-content;margin-top:8px;font:400 14px/20px var(--rx-font);color:var(--rx-text);text-decoration:none}a.rx-stat[data-rx=rolimons]:hover{text-decoration:underline}`);
     const line = h("a", { class: "rx-stat", "data-rx": "rolimons", href: rolimonsPlayerLink(uid), title: "View graph on Rolimon's", target: "_blank", rel: "noopener noreferrer" }, `Rolimon's ${says}`);
+    if (viewer() === uid) mask(line, "robux"); // as on your own inventory
     take = ctx.place(line, { at: () => document.querySelector(COUNTS)?.parentElement ?? null, where: "after" });
     void enter(line);
   };

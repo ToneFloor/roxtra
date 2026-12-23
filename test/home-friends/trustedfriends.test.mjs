@@ -35,7 +35,7 @@ assert.equal(await m.runAction("add", async () => "Friends", send), "sent");
 assert.equal(sent, 1);
 assert.equal(await m.runAction("add", async () => "TrustedFriends", send), "changed");
 assert.equal(await m.runAction("remove", async () => "NotFriends", send), "changed");
-assert.equal(await m.runAction("accept", async () => { throw new Error("x"); }, send), "changed");
+await assert.rejects(m.runAction("accept", async () => { throw new Error("x"); }, send), /x/, "no answer is not \"That changed meanwhile\"");
 assert.equal(await m.runAction("decline", async () => null, send), "changed");
 assert.equal(sent, 1, "nothing sent when the status no longer allows it");
 // a failing send propagates (the UI shows "Roblox refused that")

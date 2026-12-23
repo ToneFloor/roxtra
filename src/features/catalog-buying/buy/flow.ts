@@ -55,7 +55,7 @@ function unclear(ctx: Ctx, viewer: number, p: Payment): Promise<"bought" | "agai
       void swap(note, r === "no" ? "Roblox says you don't own it. That can still change for a minute or two." : "Couldn't read it. Look at your transactions.");
     };
     const d = openDialog({ title: "Did this go through?", size: "s", closed: true, css: CSS, signal: ctx.signal, onClose: () => { if (end) resolve(end); else void Promise.resolve(looking).then(() => resolve(end)); }, body: [ // closed while it looks: the payment may settle, so its answer still counts
-      h("p", null, h("b", null, p.name ?? "This item"), p.price === null ? "" : ` for ${p.price ? robux(p.price) : "free"}, sent ${dateTime(p.at)}. Roblox gave no clear answer, so it isn't sent again by itself.`), note],
+      h("p", null, h("b", null, p.name ?? "This item"), `${p.price === null ? "" : ` for ${p.price ? robux(p.price) : "free"}`}, sent ${dateTime(p.at)}. Roblox gave no clear answer, so it isn't sent again by itself.`), note],
       actions: [button({ label: "It did not go through", kind: "quiet", onPress: () => { end = "again"; d.close(); } }).el, button({ label: "Transactions", href: "/transactions" }).el, look.el] });
   });
 }

@@ -7,12 +7,13 @@ import { CARD, cardId, onRequests, putUnderAt } from "./cards";
 import { again, inbox, moreRequests } from "./inbox.shared";
 import { requestSentText } from "./requests-model";
 
-export function showRequests(ctx: Ctx, me: number): void {
+/** `others`: who was on the page when the address changed to this tab. Those are still the friends' cards, which have no date to wait for. */
+export function showRequests(ctx: Ctx, me: number, others: ReadonlySet<number>): void {
   pageCss(".rx-rq-sent{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:16px;color:var(--rx-text-muted)}");
 
   // ── dates ──
   const cards = new Map<HTMLElement, { id: number; line: HTMLElement | null }>(), sent = new Map<number, number>(); // a date stays right, whatever happens to the list
-  let busy = false;
+  let visit = 0, busy = -1; // busy: the visit that is asking. Every visit asks for itself, an older one that slept after a lost answer ends when it wakes up
   const draw = () => {
     for (const r of inbox().all) sent.set(r.id, r.sentAt);
     const on = onRequests();
@@ -26,16 +27,18 @@ export function showRequests(ctx: Ctx, me: number): void {
   };
   /** The first page at every visit, the next one only while a card on the page has no date yet. */
   const fill = async () => {
-    if (busy) return;
-    busy = true;
+    const now = visit;
+    if (busy === now) return;
+    busy = now;
     await ctx.again(async () => {
-      while (onRequests() && !ctx.signal.aborted && !inbox().complete && !inbox().full) {
-        if (inbox().all.length && [...cards.values()].every((c) => sent.has(c.id))) break;
+      while (now === visit && onRequests() && !ctx.signal.aborted && !inbox().complete && !inbox().full) {
+        if (inbox().all.length && [...cards.values()].every((c) => others.has(c.id) || sent.has(c.id))) break;
         await moreRequests(ctx);
         draw();
       }
     });
-    busy = false; draw();
+    if (busy === now) busy = -1;
+    draw();
   };
   let due = false;
   const soon = () => { if (due) return; due = true; queueMicrotask(() => { due = false; if (!ctx.signal.aborted) { place(); draw(); void fill(); } }); }; // other cards can mean another tab
@@ -45,6 +48,8 @@ export function showRequests(ctx: Ctx, me: number): void {
     cards.set(li, c); soon();
     return () => { c.line?.remove(); if (cards.get(li) === c) cards.delete(li); };
   }, { attrs: ["id"] });
+  // Roblox wrote a card's words anew and threw our line out
+  ctx.each(`${CARD} :is(.avatar-name,.avatar-card-label)`, (el) => { const li = el.closest<HTMLElement>(CARD), c = li && cards.get(li); if (c?.line && !c.line.isConnected) draw(); });
 
   // ── the panel's button, only on this tab ──
   let away: (() => Promise<void>) | null = null, close: (() => void) | null = null;
@@ -64,7 +69,7 @@ export function showRequests(ctx: Ctx, me: number): void {
   };
   again(); // the list may be from an earlier visit
   let was = onRequests();
-  ctx.url(() => { const on = onRequests(); if (on && !was) again(); was = on; place(); soon(); }); // still here: an open window keeps its list
+  ctx.url(() => { const on = onRequests(); if (on && !was) { again(); visit++; others = new Set([...cards.values()].map((c) => c.id)); } was = on; place(); soon(); }); // still here: an open window keeps its list
   ctx.undo(() => close?.());
   place();
 }

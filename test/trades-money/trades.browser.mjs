@@ -90,7 +90,9 @@ await run("trade card", {}, async (b, check, step) => {
   });
   await step("no sales to read", async () => {
     const { page, res, risk } = await open({ resale: { status: 404 } }); await res.locator("[data-risk='Not enough sales data']").waitFor(); check("nothing to score is not enough data, as in insights, never the calmest level", !(await risk.innerText()).includes(LEVELS[0]), await risk.innerText()); await page.close();
-    const bad = await open({ resale: { status: 500 } }); await bad.risk.getByText(/couldn't be read/).waitFor(); check("no answer is Unknown", await bad.risk.getAttribute("data-risk") === "Unknown"); await bad.page.close();
+    const low = await open({ resale: { status: 404 }, T: { ...world(), 1: deal(1, 21, "Loser", [{ ...asset(1, 1100), serialNumber: 3 }], [asset(2, 900)]) } }); await low.risk.getByText(/low serial \(Item 1 #3\)/).waitFor(); check("a low serial you give counts without any sales", LEVELS.slice(2).includes(await low.risk.getAttribute("data-risk")), await low.risk.innerText()); await low.page.close();
+    const reply = { status: 500 }, bad = await open({ resale: reply }); await bad.risk.getByText(/couldn't be read/).waitFor(); check("no answer is Unknown", await bad.risk.getAttribute("data-risk") === "Unknown"); await shot(bad.page, "card-risk-lost");
+    const lost = bad.asked.length; Object.assign(reply, { status: 200 }, steady); await bad.risk.getByRole("button", { name: "Try again" }).click(); await bad.risk.getByText(/still a loss/).waitFor(); check("Try again asks once more", bad.asked.length === lost + 1, bad.asked); await bad.page.close();
   });
   await step("an item nobody has a price for", async () => { // unlisted, no RAP, no Robux: a total that is missing something never looks like a real one
     const get = async (...theirs) => { const o = await open({ T: { ...world(), 1: deal(1, 21, "Loser", [asset(1, 1100)], theirs) } }), text = await o.res.locator(".res").innerText(); await shot(o.page, `card-missing-${theirs.length}`); await o.page.close(); return text; };

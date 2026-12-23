@@ -6,7 +6,7 @@ import { cancelIfPending } from "./labels";
 import { actionUrl, parseTrustStatus, runAction, statusUrl, type TrustAction, type TrustStatus } from "./trust-model";
 
 const live = { private: true, fresh: true, retry: false } as const;
-/** Withdraws the request you sent to `user`. "answered": it is not waiting any more, or that could not be read. Then nothing was sent. */
+/** Withdraws the request you sent to `user`. "answered": it is not waiting any more, so nothing was sent. */
 export const cancelRequest = (life: Life, me: number, user: number): Promise<"sent" | "answered"> => cancelIfPending(user,
   () => read(life, `https://friends.roblox.com/v1/users/${me}/friends/statuses?userIds=${user}`, { ...live, parse: (v) => v }),
   async () => must(await unfriend(life, me, user)));

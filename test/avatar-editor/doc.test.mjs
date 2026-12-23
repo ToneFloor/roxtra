@@ -26,6 +26,20 @@ test("two shirts, one from each side: a clash, and mine wins after a yes", () =>
   const base = D([]), mine = D([A(1, 11)]), r = m.rebase(base, mine, D([A(2, 11), A(3)]));
   assert.deepEqual(r.clash.sort(), ["Item 1", "Item 2"]); assert.deepEqual(ids(m.mineFirst(mine, r.doc)).sort(), [1, 3]);
 });
+test("a classic head from one side and a dynamic one from the other: a clash, mine wins, and both together stop a Save", () => {
+  const mine = D([A(2, 79)]), r = m.rebase(D([A(1, 17)]), mine, D([A(3, 17)])); assert.deepEqual(r.clash.sort(), ["Item 2", "Item 3"]); assert.deepEqual(ids(m.mineFirst(mine, r.doc)), [2]);
+  assert.match(m.issues(look([A(2, 79), A(3, 17)]))[0].text, /Two of the same kind/);
+});
+test("the bar and Save count the same: the extras an item has, not how they were written down", () => {
+  const n = (was, is) => { const a = D([was].flat()), b = D([is].flat()), n = m.changeCount(a, b); assert.equal(n > 0, m.changedParts(a, b).length > 0); return n; }, moved = { version: 1, position: { X: 0.1, Y: 0, Z: 0 } };
+  assert.equal(n(A(1, 79), A(1, 79, { version: 1, headShape: "Roundy" })), 1); assert.equal(n(A(1, 79), A(1, 79, { version: 1, staticFacialAnimation: true })), 1); assert.equal(n(A(1, 8, moved), A(1)), 1, "taken off and put on again: back in its plain place");
+  assert.equal(n(A(1, 65), A(1, 65, { order: 3 })), 1); assert.equal(n(A(1, 79), A(1, 79, { staticFacialAnimation: false })), 0); assert.equal(n(A(1), A(1, 8, { version: 1, scale: { X: 1, Y: 1, Z: 1 } })), 0);
+  const hair = D([A(1, 41)]), hat = A(2); assert.equal(m.changeCount(hair, m.press(m.press(hair, hat), hat)), 0, "a hat on and off writes down the hair's layer, and that is no change");
+});
+test("a layer that only got another number, because something else was put on, is not what somebody changed", () => {
+  const J = (id, order) => A(id, 67, { order }), was = D([J(5, 12)]), pressed = D([J(7, 12), J(5, 13)]);
+  for (const r of [m.rebase(was, pressed, D([])), m.rebase(was, D([]), pressed)]) { assert.deepEqual(r.clash, []); assert.deepEqual(ids(r.doc), [7]); }
+});
 test("taking off here what was moved there is a clash", () => { assert.deepEqual(m.rebase(D([A(1)]), D([]), D([A(1, 8, { position: { X: 1, Y: 0, Z: 0 } })])).clash, ["Item 1"]); });
 
 test("a press puts on, a second one takes off; one shirt at a time", () => {

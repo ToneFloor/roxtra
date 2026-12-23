@@ -43,7 +43,7 @@ export function gameOf(card: Element): Game {
 }
 /** Look up what the link leaves out: the universe of a place, or the start place of a universe. */
 export async function complete(ctx: Ctx, g: Game): Promise<Game> {
-  const id = (v: unknown) => (Number.isSafeInteger(v) && (v as number) > 0 ? v as number : 0);
+  const id = (v: unknown) => { if (!Number.isSafeInteger(v) || (v as number) <= 0) throw new Error("No id in the answer"); return v as number; }; // thrown: an unread answer is not kept for the next press
   if (!g.universeId && g.placeId) g = { ...g, universeId: await read(ctx, `https://apis.roblox.com/universes/v1/places/${g.placeId}/universe`, { maxAge: 3_600_000, retry: false, parse: (v) => id((v as { universeId?: unknown } | null)?.universeId) }).catch(() => 0) };
   if (!g.placeId && g.universeId) g = { ...g, placeId: await read(ctx, `https://games.roblox.com/v1/games?universeIds=${g.universeId}`, { maxAge: 600_000, retry: false, parse: (v) => id((v as { data?: { rootPlaceId?: unknown }[] } | null)?.data?.[0]?.rootPlaceId) }).catch(() => 0) };
   return g;

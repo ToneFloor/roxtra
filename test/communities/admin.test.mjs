@@ -1,6 +1,6 @@
 // Configure tools: roles, members, who a bulk action reaches, permissions, audit log, CSV. Ported unchanged from test/unit/groupadmin.test.mjs.
 import assert from "node:assert/strict";
-import { load } from "../kit.mjs";
+import { fakeChrome, fakePage, fakeRoblox, load } from "../kit.mjs";
 const a = await load("features/communities/members.ts"), r = await load("features/communities/roles.ts"), l = await load("features/communities/audit.ts");
 const m = { ...a, ...r, ...l, assignableRoles: a.assignable, parseLastOnline: a.parseOnline, flattenPerms: r.flatten, permMatrix: r.matrix, permCount: r.countOn, comparePair: r.pair, auditLabel: l.typeLabel, auditCounts: l.counts };
 
@@ -104,3 +104,12 @@ assert.equal(m.planBulk(crowd.slice(1), owner, { kind: "exile" }).ok.length, 500
 // the report for agents keeps its format
 const snap = m.snapshot(5, 10, r3, r4, new Map([[3, pa]]), 0);
 assert.deepEqual(snap, { kind: "roxtra.roleCompare", version: 1, takenAt: "1970-01-01T00:00:00.000Z", groupId: 5, viewerId: 10, from: 3, to: 4, roles: [{ id: 3, name: "Mod", rank: 100, permissions: pa }, { id: 4, name: "Admin", rank: 200, permissions: null }] });
+
+// before roles are trusted or shared: only another account, or nobody, is called a change (break: no answer from Roblox said as "account changed")
+fakePage("https://www.roblox.com/communities/configure?id=5"); fakeChrome(); globalThis.performance.getEntriesByType ??= () => [];
+const { stale } = await load("features/communities/config-tabs.ts");
+const says = (answer, gid = 5) => { fakeRoblox(() => answer); return stale({ life: new AbortController(), gid, me: 10 }); };
+assert.equal(await says({ json: { id: 10 } }), "");
+for (const x of [{ json: { id: 11 } }, { status: 401 }]) assert.match(await says(x), /account or page changed/);
+assert.match(await says({ json: { id: 10 } }, 6), /account or page changed/, "another community on screen");
+for (const x of ["lost", { status: 500 }, { json: {} }]) assert.match(await says(x), /^Roblox couldn't say who is logged in/);

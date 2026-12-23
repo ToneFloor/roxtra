@@ -17,7 +17,7 @@ import type { Decision, Direction } from "./automation.shared";
 import { emptyFilter, isFiltering, rowMatches } from "./filter";
 import type { RiskLevel, TradeRisk, UNKNOWN_RISK } from "./risk";
 import {
-  changed, countedBy, detail, isAbort, isKnown, isProjected, judging, known, listing, more, myId, onTrades, price, prices, robux, sidesOf, signed, sorry, values, verdict, VERDICT, visit, waitAfter, who,
+  changed, countedBy, detail, isAbort, isKnown, isProjected, judging, known, listing, more, myId, onTrades, plural, price, prices, robux, sidesOf, signed, sorry, values, verdict, VERDICT, visit, waitAfter, who,
   type Side, type Trade, type TradeAsset, type View,
 } from "./store.shared";
 
@@ -45,7 +45,6 @@ const NOT_JUDGED: typeof UNKNOWN_RISK = "Not enough sales data"; // the risk cod
 const RISKY = ["Slight", "Raised", "High", "Extreme"] satisfies RiskLevel[];
 const day = (iso: string) => dateTime(iso) || "?";
 const titled = (title: string, el: HTMLElement) => { el.title = title; return el; };
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /** Roblox's own words for the lists. */
 const named = (t: Tab) => (t === "Inbound" ? "Received" : t === "Outbound" ? "Sent" : t);

@@ -24,7 +24,7 @@ export const start: Start = async (ctx) => {
     if (hiding() && list.some((c) => c.facts.owned)) rearrange(list.map((c) => c.card), mark); else mark();
     tally();
   }, clear);
-  const tally = () => { const n = document.querySelectorAll("[data-rx-owned]").length; count.textContent = n ? String(n) : ""; if (sw) sw.title = n ? `${n} you own on this page` : "Hide the items you already own"; };
+  const tally = () => { const n = document.querySelectorAll("[data-rx-owned]").length; count.textContent = n ? ` (${n})` : ""; if (sw) sw.title = n ? `${n} you own on this page` : "Hide the items you already own"; };
 
   const show = (next: boolean) => {
     if (next === hiding()) return;

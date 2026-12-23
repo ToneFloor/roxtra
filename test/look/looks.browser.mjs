@@ -118,7 +118,7 @@ Object.assign(parts, {
     const p = await open("game"), body = p.locator("body"), main = p.locator(".game-main-content"); await until(() => style(body, "--color-surface-0"), /ffeedd/i, "the pack's page"); await until(() => body.getAttribute("class"), /light-theme/, "the pack's mode"); await until(() => style(main, "display"), "grid", "the look's layout"); await shot(p, "pack-game");
     await b.worker.evaluate(() => chrome.storage.local.remove(["roxtra.themePack", "roxtra.themeCss"])); await until(() => style(body, "background-color"), "rgb(17, 17, 19)", "the look's page"); await until(() => body.getAttribute("class"), /dark-theme/, "the look's mode");
     await b.set({ "theme.accentOn": true, "theme.accent": "#00aaff", "theme.roundness": "square", "theme.font": "mono", "games.smallThumb": true });
-    await until(() => style(p.locator(".btn-cta-md"), "background-color"), "rgb(0, 170, 255)", "your highlight"); assert.equal(await style(body, "--rx-radius"), "0"); assert.match(await style(p.locator("h1"), "font-family"), /monospace/);
+    await until(() => style(p.locator(".btn-cta-md"), "background-color"), "rgb(0, 170, 255)", "your highlight"); assert.equal(await style(body, "--rx-radius"), "0px"); assert.match(await style(p.locator("h1"), "font-family"), /monospace/);
     await until(() => p.locator("#game-details-carousel-container").evaluate((e) => e.offsetWidth), 480, "your small picture"); assert.equal(await sideways(p), 0); await p.close();
   },
   async "off again, live: every trace goes"() {

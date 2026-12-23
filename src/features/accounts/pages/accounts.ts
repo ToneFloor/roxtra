@@ -40,7 +40,7 @@ function problem(e: Refusal | null): void {
   alert.hidden = true; void collapse(alert, true);
 }
 /** `check`: also ask Roblox who is signed in. The stored list shows at once either way. Asked anyway when the list wasn't on screen yet, or
- *  when the login in the browser looks like another account than the one shown. */
+ *  when the login in the browser isn't the saved one of the account shown. */
 let masked = false;
 async function refresh(check: boolean): Promise<void> {
   try {
@@ -49,7 +49,7 @@ async function refresh(check: boolean): Promise<void> {
     const was = st, s = await ask<State>("state", { check: false });
     broken = "";
     const open = s.enabled && s.unlocked && s.locked && !s.recovery;
-    checking = open && (check || shown !== "main" || (!!s.likely && s.likely !== was?.current?.userId));
+    checking = open && (check || shown !== "main" || s.likely !== was?.current?.userId);
     st = { ...s, current: checking ? null : was?.current ?? null };
     draw();
     if (!checking) return;
@@ -328,7 +328,7 @@ function draw(): void {
   if (name !== "wait") next.querySelector<HTMLElement>(".gate input")?.focus({ preventScroll: true });
 }
 
-box.append(h("div", { class: "page" }, pageHead("Accounts", "Your own Roblox accounts, saved on this device only.", button({ label: "All settings", kind: "quiet", href: "options.html#accounts" }).el),
+box.append(h("div", { class: "page" }, pageHead("Accounts", "Your own Roblox accounts, saved on this device only.", button({ label: "All settings", kind: "quiet", href: "options.html#g-Accounts" }).el),
   alert, view, h("p", { class: "muted small", id: "ax-safety", role: "note" }, "A saved login works like a password. Anyone who can use this browser while your accounts are unlocked can use them. Only save accounts that are yours, and never share an export.")));
 alert.hidden = true;
 draw();

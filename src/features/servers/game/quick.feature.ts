@@ -7,9 +7,9 @@ import { chevron, dice, PLAY_BOX } from "./buttons";
 export const feature: Feature = { on: "servers.quick", pages: ["game"], when: { appears: `${PLAY_BOX} > button` } };
 
 const CSS = `${PLAY_BOX}:has(>#rx-quick-chev){display:flex;flex-direction:row}
-${PLAY_BOX}:has(>#rx-quick-chev)>button:not(.rx-qb){flex:1;min-width:0;border-top-right-radius:0;border-bottom-right-radius:0}
+${PLAY_BOX}:has(>#rx-quick-chev)>button:not(.rx-qb){flex:1;min-width:0;border-top-right-radius:0!important;border-bottom-right-radius:0!important}
 .rx-qb{order:8;flex:none;align-self:stretch;width:44px;display:flex;align-items:center;justify-content:center;padding:0;border:0;border-left:1px solid rgb(0 0 0/.22);border-radius:0;cursor:pointer}
-#rx-quick-chev{order:9;width:40px;border-radius:0 8px 8px 0}
+#rx-quick-chev{order:9;width:40px;border-radius:0 var(--rx-r2,8px) var(--rx-r2,8px) 0}
 .rx-qb:is(:hover,[aria-expanded=true]):not(:disabled){box-shadow:inset 0 0 0 99px rgb(255 255 255/.1)}
 .rx-qb:focus-visible{outline:2px solid currentColor;outline-offset:-4px}.rx-qb:disabled{opacity:.6;cursor:default}
 .rx-qb>svg{transition:rotate var(--rx-dur-2,200ms) var(--rx-ease,ease)}.rx-qb[aria-expanded=true]>svg{rotate:180deg}.rx-qb:active>svg{scale:.9}`;

@@ -76,6 +76,8 @@ export const FAVORITES: readonly Category[] = [{ name: "Everything", subs: [{ na
 // ── the shop's menu ──
 /** Stands where a category of Roblox's has its code: the looks people published. Roblox's menu does not have them. */
 export const PUBLISHED = "roxtra:looks";
+/** Filters that do nothing in a list of only looks: the answer has no name of the maker, and the Marketplace's come in one order, off sale or not. */
+export const idle = (sub?: Sub): readonly (keyof Filter)[] => sub?.taxonomy === PUBLISHED ? ["creator", "offSale", "sort"] : sub?.want?.length && sub.want.every(([kind]) => kind === "Look") ? ["creator"] : [];
 /** Roblox's own menu, names and order as they send it, so what they add shows up by itself. "All" is the whole category, which they have no entry for. */
 export function readMenu(raw: unknown): Category[] {
   const named = (list: unknown) => (Array.isArray(list) ? list as unknown[] : []).flatMap((r) => { const name = isObj(r) ? text(r["name"]) : null; return isObj(r) && name ? [{ r, name, taxonomy: text(r["taxonomy"]) }] : []; });
@@ -146,7 +148,7 @@ async function looks(life: Life, ids: readonly (string | number)[], f: Filter): 
       try { out[i] = lookCard(await read(life, lookUrl(ids[i]!), { parse: readLookRow, maxAge: 300_000 })); } catch (e) { if ((e as { status?: unknown }).status !== 404) { at = ids.length; throw e; } }
     }
   }));
-  return out.filter((c): c is Card => !!c && passes(c, low(f.creator), f)); // the answer has no name of the maker, so that filter can't count here
+  return out.filter((c): c is Card => !!c && passes(c, "", f)); // no name of the maker: among other things, a look can't pass a filter on it
 }
 const lookIds = (list: readonly unknown[]): (string | number)[] => [...new Set(list.flatMap((x) => id(x) ?? text(x) ?? []))];
 

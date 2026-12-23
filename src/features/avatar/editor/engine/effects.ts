@@ -1,14 +1,15 @@
 // Draws what items give off: particles, trails and beams, and passes on their lights and sounds. All with one picture are one draw call. A particle is
 // not moved step by step: its place follows from its start and its age, so standing still for a picture is a matter of choosing the ages.
-import { BufferAttribute, BufferGeometry, type Camera, CustomBlending, DoubleSide, Group, InterleavedBuffer, InterleavedBufferAttribute, Matrix4, Mesh, type Object3D, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, ZeroFactor, type Texture, Vector3 } from "three";
+import { BufferAttribute, BufferGeometry, type Camera, CustomBlending, DoubleSide, Group, InterleavedBuffer, InterleavedBufferAttribute, Matrix4, Mesh, type Object3D, OneFactor, OneMinusSrcAlphaFactor, type RawShaderMaterial, ZeroFactor, type Texture, Vector3 } from "three";
 import { dot, draw, drawnFor } from "./drawn";
+import { shader } from "./material";
 import { matrix } from "./math";
 import { makeSounds } from "./sound";
 import { alive, LIMIT, STEPS, thin, type Beam, type Curve, type Light, type Particles, type Range, type Ref, type Spark, type Trail } from "./sparks";
 
 export type Lamp = { at: Vector3; /** sRGB times brightness */ colour: Vector3; range: number; /** where a cone points */ way: Vector3; /** cosine of half the cone, -1: to all sides */ cone: number };
 export type EffectOptions = {
-  /** Multiplied by alpha, flipY off. It belongs to the effects from then on: free() throws it away. */ texture(ref: Ref): Promise<Texture | null>;
+  /** Multiplied by alpha, flipY off; null: it couldn't be had. */ texture(ref: Ref): Texture | null;
   sound(ref: Ref): Promise<ArrayBuffer | null>; muted: boolean;
   /** Gets the lamps once; their places are kept current in every step. Called with [] at the end. */ lights: { point(lamps: readonly Lamp[]): void };
 };
@@ -16,12 +17,15 @@ export type EffectOptions = {
 const P = 15, V = 9, QUAD = V * 4, LAMPS = 4, HISTORY = 96, H = 7, SLOTS = 2048, RAD = Math.PI / 180;
 type Cloud = { s: Particles; bone: Object3D; own: Matrix4; here: Matrix4; data: Float32Array; room: number; count: number; due: number; /** times each picture of the grid is asked for */ frames: number };
 type Band = { s: Trail | Beam; bone: Object3D; a: Matrix4; b: Matrix4; past: Float32Array<ArrayBuffer>; count: number };
-type Batch = { clouds: Cloud[]; bands: Band[]; sort: boolean; quads: number; mesh: Mesh<BufferGeometry, ShaderMaterial> | null; cover: Mesh<BufferGeometry, ShaderMaterial> | null; data: Float32Array<ArrayBuffer>; buffer: InterleavedBuffer | null; range: { start: number; count: number }; texture: Texture | null };
+type Batch = { clouds: Cloud[]; bands: Band[]; sort: boolean; quads: number; mesh: Mesh<BufferGeometry, RawShaderMaterial> | null; cover: Mesh<BufferGeometry, RawShaderMaterial> | null; data: Float32Array<ArrayBuffer>; buffer: InterleavedBuffer | null; range: { start: number; count: number }; /** drawn by us */ own: Texture | null };
 
-const VERTEX = "attribute vec2 at; attribute vec4 tint; varying vec2 vAt; varying vec4 vTint; void main() { vAt = at; vTint = tint; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }";
-const FRAGMENT = "uniform sampler2D map; varying vec2 vAt; varying vec4 vTint; void main() { gl_FragColor = texture2D(map, vAt) * vTint; }";
+const VERTEX = "in vec3 position; in vec2 at; in vec4 tint; uniform mat4 projectionMatrix, viewMatrix; out vec2 vAt; out vec4 vTint; void main() { vAt = at; vTint = tint; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }";
+const FRAGMENT = "uniform sampler2D map; in vec2 vAt; in vec4 vTint; void main() { color = texture(map, vAt) * vTint; }";
 // a second time over nothing, writing only how much is covered: light must cover too, or a see-through picture file loses it
-const COVER = "uniform sampler2D map; varying vec2 vAt; varying vec4 vTint; void main() { vec4 c = texture2D(map, vAt) * vTint; gl_FragColor = vec4(max(0., max(c.r, max(c.g, c.b)) - c.a)); }";
+const COVER = "uniform sampler2D map; in vec2 vAt; in vec4 vTint; void main() { vec4 c = texture(map, vAt) * vTint; color = vec4(max(0., max(c.r, max(c.g, c.b)) - c.a)); }";
+
+/** How a batch is drawn. Without a picture: to compile its program early. */
+export const ink = (map: Texture | null = null, onlyCover = false) => shader({ vertexShader: VERTEX, fragmentShader: onlyCover ? COVER : FRAGMENT, uniforms: { map: { value: map } }, transparent: true, depthWrite: false, side: DoubleSide, blending: CustomBlending, blendSrc: onlyCover ? ZeroFactor : OneFactor, blendDst: onlyCover ? OneFactor : OneMinusSrcAlphaFactor, blendSrcAlpha: OneFactor, blendDstAlpha: onlyCover ? OneFactor : OneMinusSrcAlphaFactor });
 
 export function makeEffects(all: Spark[], bones: Object3D[], o: EffectOptions) {
   const root = new Group(), batches = new Map<string, Batch>(), list = thin(all).filter((s) => bones[s.bone]), sounds = makeSounds(list, o.sound, o.muted);
@@ -40,26 +44,21 @@ export function makeEffects(all: Spark[], bones: Object3D[], o: EffectOptions) {
 
   for (const s of list) if (s.kind === "particles" || s.kind === "trail" || s.kind === "beam") {
     const own = typeof s.map === "string" ? drawnFor(s.map) : s.map === null ? s.kind === "particles" ? "sparkle" : "square" : null, key = own ? `drawn/${own}` : String(s.map), bone = bones[s.bone]!;
-    let q = batches.get(key); if (!q) batches.set(key, q = { clouds: [], bands: [], sort: false, quads: 0, mesh: null, cover: null, data: out, buffer: null, range: { start: 0, count: 0 }, texture: null });
+    let q = batches.get(key); if (!q) batches.set(key, q = { clouds: [], bands: [], sort: false, quads: 0, mesh: null, cover: null, data: out, buffer: null, range: { start: 0, count: 0 }, own: null });
     if (s.kind === "particles") { const room = Math.min(LIMIT.each, Math.ceil(alive(s)) + 1); q.clouds.push({ s, bone, own: new Matrix4().fromArray(matrix(s.at)), here: new Matrix4(), data: new Float32Array(room * P), room, count: 0, due: 0, frames: s.grid[0] * s.grid[1] }); q.quads += room; q.sort ||= s.add < 1; }
     else { q.bands.push({ s, bone, a: new Matrix4().fromArray(matrix(s.at)), b: new Matrix4().fromArray(matrix(s.to)), past: new Float32Array(s.kind === "trail" ? HISTORY * H : 0), count: 0 }); q.quads += s.kind === "trail" ? HISTORY : s.parts; }
   }
   const lamps = list.filter((s): s is Light => s.kind === "light" && s.bright > 0 && s.range > 0).sort((l, m) => m.bright * m.range - l.bright * l.range).slice(0, LAMPS).map((s) => ({ s, own: new Matrix4().fromArray(matrix(s.at)), lamp: { at: new Vector3(), colour: new Vector3(...s.colour).multiplyScalar(s.bright), range: s.range, way: new Vector3(0, -1, 0), cone: s.way ? s.cone : -1 } as Lamp }));
   if (lamps.length) o.lights.point(lamps.map((l) => l.lamp));
 
-  function build(q: Batch, texture: Texture) {
+  for (const [key, q] of batches) {
+    const own = drawnFor(key), texture = own ? q.own = draw(own) : o.texture(key) ?? (q.bands.length ? q.own = draw("square") : null); if (!texture) continue; // a ribbon without its picture is a plain band, a particle is nothing
     const index = new Uint32Array(q.quads * 6), geo = new BufferGeometry(); for (let i = 0; i < q.quads; i++) index.set([0, 1, 2, 2, 1, 3].map((k) => i * 4 + k), i * 6);
-    q.data = new Float32Array(q.quads * QUAD); q.buffer = new InterleavedBuffer(q.data, V).setUsage(35048 /* changes every frame */); q.texture = texture;
+    q.data = new Float32Array(q.quads * QUAD); q.buffer = new InterleavedBuffer(q.data, V).setUsage(35048 /* changes every frame */);
     geo.setIndex(new BufferAttribute(index, 1)); geo.setAttribute("position", new InterleavedBufferAttribute(q.buffer, 3, 0)); geo.setAttribute("at", new InterleavedBufferAttribute(q.buffer, 2, 3)); geo.setAttribute("tint", new InterleavedBufferAttribute(q.buffer, 4, 5)); geo.setDrawRange(0, 0);
-    const draws = (fragmentShader: string, order: number, onlyCover: boolean) => { const m = new Mesh(geo, new ShaderMaterial({ vertexShader: VERTEX, fragmentShader, uniforms: { map: { value: texture } }, transparent: true, depthWrite: false, side: DoubleSide, blending: CustomBlending, blendSrc: onlyCover ? ZeroFactor : OneFactor, blendDst: onlyCover ? OneFactor : OneMinusSrcAlphaFactor, blendSrcAlpha: OneFactor, blendDstAlpha: onlyCover ? OneFactor : OneMinusSrcAlphaFactor })); m.frustumCulled = false; m.renderOrder = order; root.add(m); return m; };
-    q.mesh = draws(FRAGMENT, 5, false); q.cover = draws(COVER, 6, true); q.mesh.visible = q.cover.visible = false;
+    const draws = (order: number, onlyCover: boolean) => { const m = new Mesh(geo, ink(texture, onlyCover)); m.frustumCulled = false; m.renderOrder = order; root.add(m); return m; };
+    q.mesh = draws(5, false); q.cover = draws(6, true); q.mesh.visible = q.cover.visible = false;
   }
-  const ready = Promise.all([...batches].map(async ([key, q]) => {
-    const own = drawnFor(key); let t = own ? draw(own) : await o.texture(/^\d+$/.test(key) ? Number(key) : key).catch(() => null);
-    t ??= q.bands.length ? draw("square") : null; // a ribbon without its picture is a plain band, a particle is nothing
-    if (dead) t?.dispose(); else if (t) build(q, t);
-  })).then(() => {});
-
   /** One more particle that is `age` seconds old already. */
   function spawn(c: Cloud, age: number) {
     const { s } = c, life = pick(s.life); if (age >= life || c.count >= c.room || live >= LIMIT.all) return;
@@ -151,7 +150,7 @@ export function makeEffects(all: Spark[], bones: Object3D[], o: EffectOptions) {
   }
 
   return {
-    root, /** settles when every picture is here or given up: draw again then */ ready,
+    root,
     /** `root` belongs in the scene itself, not under the figure. Call it when the bones are in place. */
     step(dt: number, camera: Camera): boolean {
       dt = Math.min(0.1, Math.max(0, dt || 0)); time = fresh ? 0 : (time + dt) % 3600; if (fresh) { seed = 1; live = 0; } let moving = false;
@@ -173,7 +172,7 @@ export function makeEffects(all: Spark[], bones: Object3D[], o: EffectOptions) {
     clear(on: boolean) { over = on; },
     free() {
       if (dead) return; dead = true; root.removeFromParent(); sounds.free(); if (lamps.length) o.lights.point([]);
-      for (const q of batches.values()) { q.mesh?.geometry.dispose(); q.mesh?.material.dispose(); q.cover?.material.dispose(); q.texture?.dispose(); q.mesh = null; } batches.clear();
+      for (const q of batches.values()) { q.mesh?.geometry.dispose(); q.mesh?.material.dispose(); q.cover?.material.dispose(); q.own?.dispose(); q.mesh = null; } batches.clear();
     },
   };
 }

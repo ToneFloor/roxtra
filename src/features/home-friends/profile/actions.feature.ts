@@ -101,13 +101,16 @@ export const start: Start = async (ctx) => {
       if (cancel ? cancel.nextElementSibling === host : host.parentElement === head) return;
       if (cancel) cancel.after(host); else head.append(host);
     };
-    /** Roblox is asked only while the setting is on. No answer, or an odd one: nothing is shown. */
-    const show = async () => {
-      const mine = ++turn, now = await trustStatus(ctx, user).catch(() => null);
-      if (mine !== turn || !now || ctx.signal.aborted) return;
-      if (!busy) st = now;
-      draw(); put();
-      if (!host.hidden) void enter(host, { from: "fade" });
+    /** Roblox is asked only while the setting is on. A clear no, or an odd answer: nothing is shown. */
+    const show = () => {
+      const mine = ++turn;
+      return ctx.again(async () => {
+        const now = mine === turn && await trustStatus(ctx, user);
+        if (mine !== turn || !now || ctx.signal.aborted) return;
+        if (!busy) st = now;
+        draw(); put();
+        if (!host.hidden) void enter(host, { from: "fade" });
+      });
     };
     ctx.each(`:is(${HEADER}) :is(${NATIVE})`, () => { put(); return put; }, { attrs: ["class", "disabled"] });
     ctx.watch(["friends.trusted"], () => { if (on()) void show(); else { turn++; void exit(host, { to: "fade" }); } });

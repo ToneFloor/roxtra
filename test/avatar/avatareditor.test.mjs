@@ -7,11 +7,6 @@ const HEX = { headColor3: "#111111", torsoColor3: "#222222", leftArmColor3: "#33
 const SC = { height: 1, width: 0.9, head: 1, depth: 0.9, proportion: 0.2, bodyType: 0.1 };
 const RULES = { wearableAssetTypes: m.FALLBACK_TYPES, scales: undefined, bodyColorsPalette: [{ brickColorId: 194, hexColor: "#A3A2A5", name: "Medium stone grey" }, { brickColorId: 1004, hexColor: "#FF0000", name: "Really red" }] };
 
-// ── normalising ──
-assert.equal(m.normType(1), "R6"); assert.equal(m.normType(3), "R15"); assert.equal(m.normType("R15"), "R15"); assert.equal(m.normType(2), null);
-assert.equal(m.normHex("#abc"), "#AABBCC"); assert.equal(m.normHex("ff8800"), "#FF8800"); assert.equal(m.normHex("#12345"), null); assert.equal(m.normHex(5), null);
-// 0.8.0 also had six checks here that an unreadable answer becomes an empty look. That was the bug behind "one click takes everything off": see read.test.mjs.
-
 // ── cost (rules shared with the item tiles, see outfitMath.ts) ──
 const det = new Map([
   [1, { price: 100 }], [2, { price: 0 }], [3, { priceStatus: "Free" }], [4, {}],

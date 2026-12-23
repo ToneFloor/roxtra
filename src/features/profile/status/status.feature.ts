@@ -5,7 +5,7 @@ import { mask } from "../../../ui";
 import { enter, MORE, oops, pageCss, real } from "../page.shared";
 import { readStatus } from "../statusText";
 
-export const feature: Feature = { on: "profile.status", pages: ["profile"], when: "dom" }; // it pushes the page: asked before Roblox draws it
+export const feature: Feature = { on: "profile.status", pages: ["profile"], when: "now" }; // it pushes the page: asked long before Roblox draws it
 
 const CSS = `
 [data-rx=bubble]{margin-top:12px}[data-rx=bubble][hidden]{display:none}
@@ -14,10 +14,11 @@ button.rx-bubble{cursor:pointer;transition:background-color var(--rx-dur-1) var(
 .rx-bubble.rx-empty{color:var(--rx-text-muted)}`;
 
 export const start: Start = async (ctx) => {
-  const uid = ctx.page.id, me = viewer();
+  const uid = ctx.page.id;
   if (!uid) return;
   let status = await readStatus(ctx, uid), placed = false;
   if (!await ctx.find(MORE)) return;
+  const me = viewer(); // at the start the page did not say yet
   pageCss(CSS);
   const host = mask(h("div", { "data-rx": "bubble" }), "friends");
   const draw = () => {

@@ -41,11 +41,11 @@ export function toggle(ctx: Ctx, store: ServerStore, anchor: HTMLElement): void 
     const all = [...body.querySelectorAll<HTMLElement>("button:not(:disabled),input")], at = all.indexOf((body.getRootNode() as ShadowRoot).activeElement as HTMLElement);
     all[(at + step + all.length) % all.length]?.focus();
   });
-  const off = store.watch(ctx, () => {
+  const off = store.watch({ every: ctx.every, undo() {} }, () => { // undone below, when it closes
     for (const b of rows) b.set({ disabled: store.busy || store.wait > 0 });
     if (store.wait) say(store.waitText); else if (/^Roblox is limiting requests/.test(words)) say("");
   });
   const mine = open = openPopover(anchor, { label: "Quick join", body, side: "down" });
-  void mine.closed.then(() => { off(); if (open === mine) open = null; });
-  ctx.undo(() => mine.close());
+  ctx.signal.addEventListener("abort", mine.close);
+  void mine.closed.then(() => { off(); ctx.signal.removeEventListener("abort", mine.close); if (open === mine) open = null; });
 }

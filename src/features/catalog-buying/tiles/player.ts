@@ -46,7 +46,7 @@ export function playerCard(ctx: Ctx): PlayerCard {
       const F = `https://friends.roblox.com/v1/users/${uid}`, ask = { signal: AbortSignal.any([ctx.signal, life.signal]) };
       const n = (what: string) => read(ask, `${F}/${what}/count`, { maxAge: 600_000, retry: false, parse: (v) => count((v as { count?: unknown } | null)?.count) }).catch(() => null);
       let bad: unknown;
-      const [who, ...counts] = await Promise.all([read(ask, `https://users.roblox.com/v1/users/${uid}`, { maxAge: 600_000, retry: false, parse: (v) => v as Record<string, unknown> }).catch((e: unknown) => { bad = e; return null; }), n("friends"), n("followers"), n("followings")]);
+      const [who, ...counts] = await Promise.all([read(ask, `https://users.roblox.com/v1/users/${uid}`, { maxAge: 600_000, retry: false, parse: (v) => { const r = v as Record<string, unknown> | null; if (!text(r?.["name"], 40)) throw new Error("No name in the answer"); return r; } }).catch((e: unknown) => { bad = e; return null; }), n("friends"), n("followers"), n("followings")]);
       if (life.signal.aborted) return;
       const name = text(who?.["name"], 40), img = h("img", { alt: "", decoding: "async" });
       void thumb(ask, "users/avatar-headshot", uid, "150x150").then((u) => { if (u) img.src = u; }, () => {});

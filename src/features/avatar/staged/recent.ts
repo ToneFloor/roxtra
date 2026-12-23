@@ -33,7 +33,7 @@ export function makeRecent(ctx: Ctx, s: Stage): HTMLElement {
     }
     redraw = draw;
     if (d.got) draw(); else void load();
-    return h("div", null, grid, foot);
+    return h("div", { class: "recent" }, grid, foot);
   }
   s.watch(() => { const now = s.draft.map((a) => a.id).join(); if (now !== worn) { worn = now; if (data.equipped.got || data.added.got) redraw(); } });
   return h("section", { class: "stack", "aria-label": "Recent items" },

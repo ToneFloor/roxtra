@@ -10,7 +10,7 @@ import { confirm } from "../../../../../ui/window.shared";
 import { failed } from "../../../view.shared";
 import type { Editor, Screen } from "../app";
 import { cardEl, drawnPicture } from "../cards";
-import type { LocalJson } from "../engine";
+import { openSaved, savedForm, type LocalJson } from "../../engine/pack";
 import { showLook } from "./contents";
 import { saveFile } from "../file";
 import { askName } from "./outfits";
@@ -54,18 +54,17 @@ async function change(run: (list: unknown[]) => unknown[] | null): Promise<void>
 }
 /** -1 also when two fit: then nobody can say which one is meant. */
 export const at = (l: readonly unknown[], j: LocalJson): number => { const i = l.findIndex((x) => sameAvatar(j, x)); return l.some((x, k) => k > i && sameAvatar(j, x)) ? -1 : i; };
+/** Without 3D it is kept too, only without a picture. */
 async function shoot(e: Editor, name: string): Promise<LocalJson> {
-  const g = await e.stage.started, d = e.store.doc, j = g.pack(d, name, e.me), image = await g.picture(`now ${Date.now()}`, () => Promise.resolve(d), 0.6);
-  j.id = newId(); j.date = Date.now();
-  if (image) j.image = image; else delete j.image;
-  return j;
+  const d = e.store.doc, image = await e.stage.started.then((g) => g.picture(`now ${Date.now()}`, () => Promise.resolve(d), 0.6)).catch(() => null);
+  return { ...savedForm(d, name, e.me), id: newId(), ...(image ? { image } : {}) };
 }
 const words = (x: unknown) => /quota|space/i.test(String(x)) ? "This computer has no room left for it. Nothing was saved." : x instanceof Error ? x.message : "It couldn't be saved.";
 
 export const screen: Screen = (e, ctx) => {
   const box = h("div", null, skeleton("box", { height: 240 }));
   const attempt = async (run: () => Promise<void>, good: string): Promise<boolean> => { try { await run(); e.say(good, "good"); await draw(); return true; } catch (x) { e.say(words(x), "bad"); return false; } };
-  const add = button({ label: "Keep this avatar", onPress: () => { if (e.store.ready) askName("Keep this avatar on this device", "Keep", "Untitled Avatar", NAME, "It stays on this device and is not sent to Roblox.", (name) => attempt(async () => { const j = await shoot(e, name); await change((l) => { if (l.length >= MAX) throw new Error(`There is room for ${MAX} avatars. Delete one first.`); return [j, ...l]; }); }, `"${name}" is kept on this device.`)); } });
+  const add = button({ label: "Keep this avatar", onPress: () => { if (e.loaded()) askName("Keep this avatar on this device", "Keep", "Untitled Avatar", NAME, "It stays on this device and is not sent to Roblox.", (name) => attempt(async () => { const j = await shoot(e, name); await change((l) => { if (l.length >= MAX) throw new Error(`There is room for ${MAX} avatars. Delete one first.`); return [j, ...l]; }); }, `"${name}" is kept on this device.`)); } });
   const out = button({ label: "Export", kind: "quiet", onPress: () => void readKeys([KEY]).then((v) => { const l = readList(v[KEY]) ?? []; if (!l.length) return e.say("There is nothing to export yet."); saveFile("localOutfits.json", new Blob([JSON.stringify(l)], { type: "application/json" })); }) });
   const pick = h("input", { type: "file", accept: ".json,application/json", hidden: true }), into = button({ label: "Import", kind: "quiet", onPress: () => pick.click() });
   pick.addEventListener("change", () => { const f = pick.files?.[0]; pick.value = ""; if (f) void (async () => {
@@ -86,12 +85,12 @@ export const screen: Screen = (e, ctx) => {
       const all = stored.filter(ok);
       if (!all.length) { box.replaceChildren(emptyState({ title: "Nothing kept yet", text: "Avatars you keep here stay on this device. Roblox and other people don't see them." })); return; }
       box.replaceChildren(h("div", { class: "items" }, all.map((j) => {
-        const doc = async () => (await e.stage.started).unpack(j), image = j.image && /^data:image\//.test(j.image) ? j.image : null;
+        const doc = () => openSaved(j), image = j.image && /^data:image\//.test(j.image) ? j.image : null;
         const img = image ? h("span", { class: "pic" }, h("img", { alt: "", class: "on", src: image })) : drawnPicture(ctx, async () => (await e.stage.started).picture(`kept ${j.id} ${j.date} ${j.name}`, doc));
-        return cardEl(e, { name: j.name, line: date(j.date, ctx.get("ui.dateFormat")), pic: img, press: async () => { const d = await doc(), now = e.store.doc; e.store.set({ bg: d.bg, look: { ...d.look, type: d.look.type ?? now.look.type, colors: d.look.colors ?? now.look.colors, scales: d.look.scales ?? now.look.scales } }); }, menu: () => [
+        return cardEl(e, { name: j.name, line: date(j.date, ctx.get("ui.dateFormat")), pic: img, press: () => doc().then((d) => { const now = e.store.doc; e.store.set({ bg: d.bg, look: { ...d.look, type: d.look.type ?? now.look.type, colors: d.look.colors ?? now.look.colors, scales: d.look.scales ?? now.look.scales } }); }, (x: unknown) => e.say(words(x), "bad")), menu: () => [
           { label: "What is in it", onPress: () => showLook(e, j.name, async () => ({ ...await doc(), kind: "own" })) },
           { label: "Rename", onPress: () => askName("Rename this avatar", "Rename", j.name, NAME, null, (name) => attempt(() => change((l) => { const i = at(l, j); if (i < 0) return null; l[i] = { ...(l[i] as LocalJson), name }; return l; }), `It is called "${name}" now.`)) },
-          { label: "Replace with this avatar", onPress: () => void (async () => { if (await confirm({ title: `Replace "${j.name}"?`, confirm: "Replace", danger: true, body: h("p", null, "The avatar in the editor takes its place on this device.") })) await attempt(async () => { const n = await shoot(e, j.name); n.date = j.date; n.id = j.id; await change((l) => { const i = at(l, j); if (i < 0) return null; l[i] = n; return l; }); }, `"${j.name}" is replaced.`); })() },
+          { label: "Replace with this avatar", onPress: () => void (async () => { if (e.loaded() && await confirm({ title: `Replace "${j.name}"?`, confirm: "Replace", danger: true, body: h("p", null, "The avatar in the editor takes its place on this device.") })) await attempt(async () => { const n = await shoot(e, j.name); n.date = j.date; n.id = j.id; await change((l) => { const i = at(l, j); if (i < 0) return null; l[i] = n; return l; }); }, `"${j.name}" is replaced.`); })() },
           "line", { label: "Delete", danger: true, onPress: () => void (async () => { if (await confirm({ title: `Delete "${j.name}"?`, confirm: "Delete", danger: true, body: h("p", null, "It is only on this device, so it can't be brought back.") })) await attempt(() => change((l) => { const i = at(l, j); if (i < 0) return null; l.splice(i, 1); return l; }), `"${j.name}" is deleted.`); })() },
         ] });
       })));

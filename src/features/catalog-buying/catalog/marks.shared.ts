@@ -8,7 +8,7 @@ import { cellOf, PICTURE } from "./cards.shared";
 // isolate: our pills stay below the search row, which stands still while the cards scroll under it
 const CSS = `[data-rx-pin]{position:relative;isolation:isolate}
 .rx-own,.rx-left{position:absolute;z-index:2;display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 8px;border-radius:var(--rx-pill);background:var(--rx-surface-0);color:var(--rx-text-strong);box-shadow:var(--rx-shadow-1);font:600 12px/20px var(--rx-font);pointer-events:none}
-.rx-own{top:8px;right:8px}.rx-left{bottom:24px;left:8px}.rx-left[data-out]{color:var(--rx-neg)}
+.rx-own{top:8px;right:8px}.rx-left{bottom:24px;left:8px;transition:translate var(--rx-dur-1) var(--rx-ease)}:has(>.add-to-cart-btn-container)>.rx-left{translate:0 -20px}.rx-left[data-out]{color:var(--rx-neg)}
 .rx-own>.k-ic,.rx-filter>.k-ic{fill:none;stroke:var(--rx-pos);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
 [data-rx-block="1"],[data-rx-hide-owned] [data-rx-owned]{display:none!important}
 .rx-filters{display:inline-flex;align-items:stretch;gap:8px;margin-inline:9px 0}
@@ -38,17 +38,19 @@ export function rearrange(cards: readonly HTMLElement[], change: () => void): vo
 }
 
 const ROW = ".catalog-search-options-filters";
-/** The result takes it out. A button in Roblox's own filter row, or right above the results when Roblox shows no such row. */
+/** The result takes it out. A button in Roblox's own filter row, or right above the results while Roblox shows no such row (a narrow window). */
 export function filterButton(ctx: Ctx, el: HTMLElement, where: "first" | "last"): () => void {
   styles();
   el.classList.add("rx-inpage");
-  // a box each: one that is shared would go with the feature that placed it
-  const box = h("div", { class: "rx-filters", style: where === "last" ? "order:1" : null }, el);
-  let gone = false, away: (() => Promise<void>) | undefined;
-  void ctx.find(ROW, 10_000).then((row) => { // Roblox draws the row after the first cards, on a slow computer seconds later
-    if (ctx.signal.aborted || gone) return;
-    away = ctx.place(box, { at: () => document.querySelector(ROW) ?? document.querySelector("#results, .results-container, .catalog-results"), where: row ? "last" : "before" });
-  });
+  let gone = false, away: (() => Promise<void>) | undefined, row: boolean | undefined;
+  const settle = () => {
+    const shown = !!document.querySelector(ROW)?.checkVisibility();
+    if (gone || shown === row) return;
+    row = shown; void away?.();
+    // a box each, and a new one for each place: a shared one would go with the feature that placed it, and the old one is still on its way out
+    away = ctx.place(h("div", { class: "rx-filters", style: where === "last" ? "order:1" : null }, el), { at: () => document.querySelector(shown ? ROW : "#results, .results-container, .catalog-results"), where: shown ? "last" : "before" });
+  };
+  void ctx.find(ROW, 10_000).then(() => { settle(); ctx.on(window, "resize", settle); }); // Roblox draws the row after the first cards, on a slow computer seconds later
   void enter(el, { from: "fade" });
   return () => { gone = true; el.remove(); void away?.(); };
 }

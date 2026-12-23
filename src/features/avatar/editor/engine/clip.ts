@@ -11,10 +11,10 @@ const FINE = 60, COARSE = 30, LONG = 20, MOST = 180, TICKS = 2400;
 
 const bounce = (k: number): number => { const n = 7.5625, d = 2.75; return k < 1 / d ? n * k * k : k < 2 / d ? n * (k - 1.5 / d) ** 2 + 0.75 : k < 2.5 / d ? n * (k - 2.25 / d) ** 2 + 0.9375 : n * (k - 2.625 / d) ** 2 + 0.984375; };
 /** How a curve arrives: fast first, soft or springy at the end. */
-const SOFT: Record<number, (k: number) => number> = { 2: (k) => k <= 0 ? 0 : k >= 1 ? 1 : 2 ** (-10 * k) * Math.sin((k * 10 - 0.75) * 2 * Math.PI / 3) + 1, 3: (k) => 1 - (1 - k) ** 3, 4: bounce, 5: (k) => 1 - (1 - k) ** 3 };
+const EVEN = (k: number) => k, HOLD = () => 0, SOFT: Record<number, (k: number) => number> = { 2: (k) => k <= 0 ? 0 : k >= 1 ? 1 : 2 ** (-10 * k) * Math.sin((k * 10 - 0.75) * 2 * Math.PI / 3) + 1, 3: (k) => 1 - (1 - k) ** 3, 4: bounce, 5: (k) => 1 - (1 - k) ** 3 };
 /** Roblox's styles: Linear, Constant, Elastic, Cubic, Bounce, CubicV2. In and Out are swapped in all but the last, as Roblox's reference says. */
 export function easing(style: number, way: number): (k: number) => number {
-  if (style === 1) return () => 0; const end = SOFT[style]; if (!end) return (k) => k; const start = (k: number) => 1 - end(1 - k);
+  if (style === 1) return HOLD; const end = SOFT[style]; if (!end) return EVEN; const start = (k: number) => 1 - end(1 - k);
   return way === 2 ? (k) => k < 0.5 ? start(2 * k) / 2 : 0.5 + end(2 * k - 1) / 2 : (way === 0) === (style === 5) ? start : end;
 }
 const mix = (a: Turn, b: Turn, k: number): Turn => { // the shorter way round, at even speed

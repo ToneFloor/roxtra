@@ -29,7 +29,7 @@ export const start: Start = async (ctx) => {
 
   // ── the menu ──
   let wanted: BadgeSort = "default";
-  const menu = select<BadgeSort>({ label: "Sort badges", hideLabel: true, value: "default", choices: BADGE_SORTS, onChange: (v) => { save(v); void apply(v); } });
+  const menu = select<BadgeSort>({ label: "Sort badges", hideLabel: true, size: "s", value: "default", choices: BADGE_SORTS, onChange: (v) => { save(v); void apply(v); } });
   const wrong = h("div");
   mount(head, { signal: ctx.signal, css: ".rx,.k-fa{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px}" }).box.append(wrong, menu.el);
   inHeader(ctx, head, 1);

@@ -2,6 +2,7 @@
 // that moment, so a hat added in another tab or in the app stays on.
 import type { Edit, Outcome, Rules, WAsset } from "../api/avatar.shared";
 import { History, rebase, sameLook, savePlan, stageToggle } from "../look/draft";
+import { whole } from "../look/diff";
 import { withRefine, type Refine } from "../look/refine";
 import type { Look } from "../look/types";
 
@@ -40,7 +41,7 @@ export function makeStage(first: Look, rules: Rules, t: StageTools) {
   }
   const edit: Edit = (cur) => {
     const next = savePlan(rebase(base.assets, draft, cur.assets, rules), rules), was = new Set(base.assets.map((a) => a.id)), lost = draft.filter((a) => !was.has(a.id) && !next.some((x) => x.id === a.id));
-    return lost.length ? { error: `Your avatar changed on Roblox and there is no room for ${lost.map((a) => a.name).join(", ")} any more. Nothing was saved.` } : { ...cur, assets: next };
+    return lost.length ? { error: `Your avatar changed on Roblox and there is no room for ${lost.map((a) => a.name).join(", ")} any more. Nothing was saved.` } : whole({ ...cur, assets: next });
   };
   return {
     rules,

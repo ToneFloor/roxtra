@@ -2,9 +2,9 @@
 import { h, type Feature, type Start } from "../../../core";
 import { enter, mask, mount } from "../../../ui";
 import { tradeSoon } from "./api";
-import { judge, nameCopies, readOffer, sameTrades, type Both, type Judged, type Offer } from "./opened.shared";
-import { openedTrade } from "./page.shared";
-import { countedBy, isAbort, isKnown, known, price, sidesOf, signed, values, VERDICT, who, type Trade } from "./store.shared";
+import { judge, nameCopies, onPage, readOffer, sameTrades, type Both, type Judged, type Offer } from "./opened.shared";
+import { openedTrade, tabsIn, type Opened } from "./page.shared";
+import { countedBy, isAbort, isKnown, known, price, signed, values, VERDICT, who, type Trade } from "./store.shared";
 
 export const feature: Feature = { on: "trades.confirm", pages: ["trades", "tradeWith"], when: { near: '.trade-request-window-offer,[data-collectibleiteminstanceid],#content a[href*="/catalog/"]' } };
 
@@ -19,16 +19,16 @@ const CSS = `
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:8px 0}.two b{display:block}`;
 const CHECK = "Check both sides yourself.";
 
-/** What was on the page at the press. `trade`: the one trade of our lists that this is. */
-type Press = { at: number; page: Both<Offer>; trade: Trade | null; open: Set<Element> };
+/** What was on the page at the press. `trade`: the only one of our lists that it can be. */
+type Press = { at: number; o: Opened; page: Both<Offer>; trade: Trade | null; open: Set<Element> };
 
 export const start: Start = (ctx) => {
   const making = ctx.page.name === "tradeWith";
   let press: Press | null = null;
 
   function read(): Press | null {
-    const o = openedTrade(document.querySelector("#content") ?? document.body), same = o && !making ? sameTrades(o) : [];
-    return o && { at: Date.now(), page: { give: readOffer(o.give), get: readOffer(o.get) }, trade: same.length === 1 ? same[0]! : null, open: new Set([...document.querySelectorAll(BOXES)].filter((b) => b.checkVisibility())) };
+    const root = document.querySelector("#content") ?? document.body, o = openedTrade(root), same = o && !making ? sameTrades(o, tabsIn(root)?.open) : [];
+    return o && { at: Date.now(), o, page: { give: readOffer(o.give), get: readOffer(o.get) }, trade: same.length === 1 ? same[0]! : null, open: new Set([...document.querySelectorAll(BOXES)].filter((b) => b.checkVisibility())) };
   }
   ctx.on(document, "click", (e) => {
     const t = e.target instanceof Element ? e.target : null;
@@ -61,21 +61,23 @@ export const start: Start = (ctx) => {
     });
   }
 
-  async function verdict({ page, trade }: Press): Promise<Judged> {
+  async function verdict({ o, page, trade }: Press): Promise<Judged> {
     const me = await who(ctx);
     let both = page;
     const record = trade && (trade.detail ?? await tradeSoon(ctx, trade.id)); // never the short copy: Roblox's scripts can edit that
-    const s = record && sidesOf(record, me); // null: what the page showed has to do
+    const s = onPage(o, record); // null: what the page showed has to do
     if (s) {
       const side = (o: typeof s.mine): Offer => ({ items: o.userAssets.map((a) => ({ id: a.assetId || null, copy: null, rap: a.recentAveragePrice || null })), robux: o.robux, unread: 0 });
       both = { give: side(s.mine), get: side(s.theirs) };
     } else await Promise.all([nameCopies(ctx, both.give, me), nameCopies(ctx, both.get, making ? ctx.page.id : null)]);
-    const ids = [...both.give.items, ...both.get.items].flatMap((i) => i.id ?? []);
+    const items = [...both.give.items, ...both.get.items], ids = items.flatMap((i) => i.id ?? []);
     await price(ctx, ids);
+    const bare = items.filter((i) => i.id && !i.rap && !values.items.get(i.id)?.rap), soon = { signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(5000)]) };
+    if (bare.length) { const { rapOf } = await import("./sales"); await Promise.all(bare.map(async (i) => { i.rap = await rapOf(soon, i.id!).catch(() => null); })); } // neither the page nor Rolimons said it
     // half of the values missing: all by RAP, never a mix
     const byValue = ctx.get("trades.rolimons") && values.state === "ok" && ctx.get("trades.valueBasis") !== "rap" && ids.every(isKnown);
     const j = judge(both, values.items, byValue ? "value" : "rap", ctx.get("trades.fairBand"), ctx.get("trades.robuxAfterTax"));
-    if (trade && !s && j.out.verdict === "unknown") throw new Error("The trade couldn't be read");
+    if (trade && !record && j.out.verdict === "unknown") throw new Error("The trade couldn't be read");
     return j;
   }
 

@@ -13,6 +13,6 @@ export const start: Start = async (ctx) => {
   const box = h("div", { style: { minHeight: "360px" } }), win = openDialog({ title: "Outfits", size: "l", body: box });
   ctx.undo(win.close);
   const panel = await outfitsPanel(ctx, box, { userId: uid, prices: () => ctx.get("profile.prices"),
-    ...(ctx.get("profile.copyOutfit") ? { onCopy: (outfit: number) => void openCopy(ctx, { uid, outfit }).catch(() => {}) } : {}) });
+    ...(ctx.get("profile.copyOutfit") ? { onCopy: (outfit: number) => void openCopy(ctx, { uid, outfit }).catch((e: unknown) => void import("../../ui").then((m) => m.oops(e), () => {})) } : {}) });
   if (link.outfit) panel.open(link.outfit);
 };

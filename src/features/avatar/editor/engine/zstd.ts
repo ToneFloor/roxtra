@@ -32,7 +32,7 @@ function readTable(b: Uint8Array, most: number): [Table, number] {
     const n = 32 - Math.clz32(left), low = (1 << n) - 1 - left; let v = bits(n - 1);
     if (v >= low) { v += bits(1) << n - 1; if (v >= 1 << n - 1) v -= low; }
     const count = v - 1; p.push(count); left -= Math.abs(count); if (left < 1 || p.length > 256) throw bad();
-    if (!count) for (let r = 3; r === 3;) { r = bits(2); for (let k = 0; k < r; k++) p.push(0); }
+    if (!count) for (let r = 3; r === 3;) { r = bits(2); for (let k = 0; k < r; k++) p.push(0); if (p.length > 256) throw bad(); }
   }
   return [table(p, log), at + 7 >> 3];
 }

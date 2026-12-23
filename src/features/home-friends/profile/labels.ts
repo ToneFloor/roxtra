@@ -14,9 +14,9 @@ export const isHeaderLabel = (label: string): boolean => /^(message|chat|friends
 
 /** Only when Roblox says a request YOU sent to `user` is waiting. The words are not checked on a real account: anything else means "no". */
 export const isRequestSent = (json: unknown, user: number): boolean => list(isObj(json) ? json["data"] : null).filter(isObj).find((r) => r["id"] === user)?.["status"] === "RequestSent";
-/** Withdrawing uses Roblox's "unfriend" call, so it must never run on someone who is a friend by now: the live status decides. */
+/** Withdrawing uses Roblox's "unfriend" call, so it must never run on someone who is a friend by now: the live status decides. Rejects, with nothing sent, when Roblox does not give it. */
 export async function cancelIfPending(user: number, getStatus: () => Promise<unknown>, send: () => Promise<unknown>): Promise<"sent" | "answered"> {
-  if (!isRequestSent(await getStatus().catch(() => null), user)) return "answered";
+  if (!isRequestSent(await getStatus(), user)) return "answered";
   await send();
   return "sent";
 }

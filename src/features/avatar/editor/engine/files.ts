@@ -8,17 +8,17 @@ import { readModel, type CF, type Inst } from "./rbxm";
 /** Four bytes per dot, colour not multiplied by alpha. */
 export type Pixels = { w: number; h: number; data: Uint8ClampedArray };
 /** What a model weighs in memory for each byte of its file, measured. */
-const ROOM = 96 << 20, MODEL = 40;
+const ROOM = 96 << 20, MODEL = 40, /** So long a file that didn't come counts as lost before it is asked for again: a dragged slider would wait for it every time. */ AGAIN = 5000;
 export type Fetch = (ref: Ref, format: string) => Promise<Uint8Array>;
 /** Roblox's servers refused the file or don't have it: asking again changes nothing while the editor is open. */
 export class Gone extends Error {}
 
 export function makeFiles(fetch: Fetch, draco: () => Promise<Draco>, decode: (b: Uint8Array) => Promise<Pixels>, /** hears which item the next work belongs to, 0: none */ now: (id: number) => void = () => {}) {
-  const kept = new Map<string, { value: Promise<unknown>; size: number }>(); let room = ROOM, D: Promise<Draco> | null = null;
+  const kept = new Map<string, { value: Promise<unknown>; size: number; until: number }>(); let room = ROOM, D: Promise<Draco> | null = null;
   function keep<T>(key: string, size: (v: T) => number, make: () => Promise<T>): Promise<T> {
-    const have = kept.get(key); if (have) { kept.delete(key); kept.set(key, have); return have.value as Promise<T>; }
-    const e = { value: make(), size: 0 }; kept.set(key, e);
-    e.value.then((v) => { e.size = size(v); room -= e.size; for (const [k, o] of kept) { if (room >= 0) break; if (o !== e && o.size) { kept.delete(k); room += o.size; } } }, (x: unknown) => { if (!(x instanceof Gone)) kept.delete(key); });
+    const have = kept.get(key); if (have && performance.now() < have.until) { kept.delete(key); kept.set(key, have); return have.value as Promise<T>; }
+    const e = { value: make(), size: 0, until: Infinity }; kept.set(key, e);
+    e.value.then((v) => { e.size = size(v); room -= e.size; for (const [k, o] of kept) { if (room >= 0) break; if (o !== e && o.size) { kept.delete(k); room += o.size; } } }, (x: unknown) => { if (!(x instanceof Gone)) e.until = performance.now() + AGAIN; });
     return e.value;
   }
   const bytes = (ref: Ref, format = "") => keep(`b ${ref} ${format}`, (b) => b.length, () => fetch(ref, format));
@@ -37,3 +37,8 @@ export function makeFiles(fetch: Fetch, draco: () => Promise<Draco>, decode: (b:
   return self;
 }
 export type AllFiles = ReturnType<typeof makeFiles>;
+/** The files of one figure: each is asked for once, whatever became of it, and stays at hand until the figure is done. A figure that is `over` hears nothing any more, so all its work ends there. */
+export function forOne<K extends AllFiles>(files: K, over: () => boolean): K {
+  const all = new Map<string, Promise<unknown>>(), one = <T>(key: string, get: () => Promise<T>): Promise<T> => { let p = all.get(key) as Promise<T> | undefined; if (!p) { all.set(key, p = get().finally(() => over() ? new Promise(() => {}) : undefined)); p.catch(() => { /* whoever uses it hears it */ }); } return p; };
+  return { ...files, model: (r, form = "", of) => one(`m ${r} ${form}`, () => files.model(r, form, of)), mesh: (r, of) => one(`g ${r}`, () => files.mesh(r, of)), pixels: (r) => one(`p ${r}`, () => files.pixels(r)) };
+}

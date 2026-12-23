@@ -26,6 +26,7 @@ const parts = () => {
 };
 const less = (good, now) => [...Object.keys(good).filter((k) => !/ error$/.test(k) && (now[k] ?? 0) < good[k]), ...Object.keys(now).filter((k) => / error$/.test(k) && now[k] > (good[k] ?? 0))].map((k) => `${k} ${now[k] ?? 0}/${good[k] ?? 0}`);
 
+const OFF = "badges"; // the one tab that is off as shipped
 const missing = {}, todo = pages.filter((p) => only.some((n) => p.name.includes(n)));
 await Promise.all([1, 2].map(async () => {
   const b = await openBrowser(); await closeWelcome(b.ctx); await store(b, stored);
@@ -41,7 +42,7 @@ await Promise.all([1, 2].map(async () => {
       for (const [state, go] of p.states ?? [["", null]]) {
         if (skip.has(state)) continue;
         from = Date.now(); // what a press or a hover asks for fails too
-        if (go && !await go(page).then(() => true, () => false)) { if (fails) stuck.push(`${state} can't be opened`); else skip.add(state); continue; } // not there with the settings as shipped
+        if (go && !await go(page).then(() => true, () => false)) { if (fails || state !== OFF) stuck.push(`${state} can't be opened${fails ? "" : ", not even with good answers"}`); if (!fails) skip.add(state); continue; }
         let now = {}, turn = 0;
         // the second time: until all of them are there
         for (const end = Date.now() + (fails ? long ? 60_000 : 25_000 : state ? 2500 : 3500); Date.now() < end && (!fails || !Object.keys(now).length || less(good[state], now).length); now = await page.evaluate(parts)) {

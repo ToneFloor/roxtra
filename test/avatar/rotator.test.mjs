@@ -1,7 +1,7 @@
 // One turn of the outfit rotator: who wears, for whom, and that nothing is sent twice. No network, no clock: every tool is a stand-in.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { load } from "../kit.mjs";
+import { fakePage, later, load } from "../kit.mjs";
 const { takeTurn } = await load("features/avatar/timed/turn.shared.ts");
 const T0 = 10_000_000, MIN = 60_000;
 
@@ -64,6 +64,15 @@ test("an outfit that fails or does not answer is not tried again: the one after 
   }
   const { w, tools } = setup({ outfit: async () => { throw new Error("deleted"); } });
   assert.equal(await takeTurn(5, tools), false); assert.equal(w.s.lastResult, "failed"); assert.equal(w.s.lastOutfitId, 12);
+});
+test("a hidden tab leaves the turn to the others, and goes on when it is shown", async () => {
+  const page = fakePage(), { w, tools } = setup(), timers = [], rot = globalThis.rot = { ...tools, claims: 0, change: (...a) => (rot.claims++, tools.change(...a)) }, EL = `const el = () => document.createElement("div"); export `;
+  const { start } = await load("features/avatar/timed/rotator.feature.ts", { stub: {
+    "ui": `${EL} const button = () => ({ el: el() }), mount = () => ({ box: el() });`, "ui/toast.shared": "export const dock = () => () => {};", "core/net": "export const freshViewer = rot.who, sleep = rot.sleep;", "features/avatar/net": "export const viewer = () => 5;",
+    "features/avatar/timed/store.shared": "export const readRotator = rot.read, changeRotator = rot.change, watchRotator = () => {};", "features/avatar/api/avatar.shared": "export const change = async () => ({ state: 'done' });", "features/avatar/api/wearable.shared": "export const wearable = async () => ({ name: 'o', look: {} });" } });
+  document.hidden = true; await start({ signal: new AbortController().signal, undo() {}, on: (t, type, run) => t.addEventListener(type, run), after: (_ms, run) => { timers.push(run); return () => {}; } });
+  await later(5); timers.pop()(); await later(10); assert.equal(rot.claims, 0); assert.equal(w.s.lastOutfitId, 11);
+  document.visibilityState = "visible"; page.show(true); await later(5); timers.pop()(); await later(20); assert.equal(w.s.lastOutfitId, 12);
 });
 test("a claim left by a closed tab runs out", async () => {
   const { w, tools } = setup(); w.s.claim = "dead";

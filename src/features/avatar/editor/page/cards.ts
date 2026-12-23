@@ -5,24 +5,14 @@ import { icon } from "../../../../ui";
 import { openMenu } from "../../../../ui/float.shared";
 import { iCheck, iMore } from "../../../../ui/icons";
 import type { MenuItem } from "../../../../ui";
-import { batch, read } from "../../../../core/net";
-import { rows } from "../../../../core/lookups";
 import { formatRobux } from "../../look/cost";
 import { noPicture, picture, whenNear } from "../../view.shared";
 import type { Editor } from "./app";
 import type { Card } from "./lists";
 import { allOn, isOn } from "./wear";
 
-/** Pictures of published looks: only the batch address has them. */
-const lookPicture = /* @__PURE__ */ batch<string, string>({ max: 100, wait: 30, maxAge: 600_000, load: async (l, ids) => new Map((await read(l, "https://thumbnails.roblox.com/v1/batch", {
-  body: ids.map((id) => ({ requestId: id, type: "Look", targetId: id, size: "150x150", format: "webp" })), maxAge: 0, parse: rows })).flatMap((r) => r["state"] === "Completed" && typeof r["requestId"] === "string" && typeof r["imageUrl"] === "string" ? [[r["requestId"], r["imageUrl"]] as const] : [])) });
-export function cardPicture(ctx: Ctx, c: Pick<Card, "kind" | "id">): HTMLElement {
-  if (c.kind !== "Look") return picture(ctx, c.kind === "Asset" ? "assets" : c.kind === "Bundle" ? "bundles/thumbnails" : "users/outfits", Number(c.id));
-  const img = h("img", { alt: "", decoding: "async" }), box = h("span", { class: "pic" }, img);
-  img.addEventListener("load", () => img.classList.add("on"), { once: true });
-  whenNear(ctx, box, () => { lookPicture(ctx, String(c.id)).then((src) => { if (src) img.src = src; else noPicture(box); }, () => {}); });
-  return box;
-}
+const PICTURE = { Asset: "assets", Bundle: "bundles/thumbnails", Outfit: "users/outfits", Look: "looks" } as const;
+export const cardPicture = (ctx: Ctx, c: Pick<Card, "kind" | "id">): HTMLElement => picture(ctx, PICTURE[c.kind], c.kind === "Look" ? String(c.id) : Number(c.id));
 /** A picture our own 3D engine draws, for things Roblox has none of. */
 export function drawnPicture(ctx: Ctx, draw: () => Promise<string | null>): HTMLElement {
   const img = h("img", { alt: "" }), box = h("span", { class: "pic" }, img);
@@ -45,8 +35,7 @@ export function cardEl(e: Editor, o: CardOptions): HTMLElement {
   const main = h("button", { type: "button", class: "main", title: o.hint ?? o.name, "aria-pressed": o.on === undefined ? null : String(o.on) }, o.pic, h("span", { class: "tick" }, icon(iCheck)), h("span", { class: "name" }, o.name), h("span", { class: "sub small muted num" }, o.line || "\u00a0"));
   const el = h("div", { class: o.on ? "it on" : "it", "data-key": o.key ?? null }, main);
   main.addEventListener("click", (ev) => {
-    if (!ev.isTrusted || el.getAttribute("aria-busy")) return;
-    if (!e.store.ready) return e.say("Your avatar is still loading. Try again in a moment.");
+    if (!ev.isTrusted || el.getAttribute("aria-busy") || !e.loaded()) return;
     const r = o.press();
     if (!r) return;
     el.setAttribute("aria-busy", "true");

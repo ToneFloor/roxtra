@@ -24,6 +24,7 @@ h4{margin:var(--rx-s3) 0 var(--rx-s1)}.tiles{display:grid;grid-template-columns:
 .worn .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}.worn .acts{position:absolute;inset:var(--rx-s1) var(--rx-s1) auto auto;display:flex;background:var(--rx-surface-1);border-radius:var(--rx-r2)}
 .press{border:0;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}.press:hover{background:var(--rx-hover)}.press:focus-visible{outline:2px solid var(--rx-emph)}
 .what{flex:1;min-width:0}.what>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.thumb{width:48px}.line{min-height:40px;border-top:1px solid var(--rx-line)}
+.above{margin:0;padding:var(--rx-s3) 0}.recent{height:240px;overflow:hidden auto;scrollbar-width:thin}.recent .tiles{grid-auto-rows:116px}.recent .pic{aspect-ratio:auto;height:86px}.recent .press{outline-offset:-2px}
 .grip{border:0;background:none;color:inherit;cursor:grab;padding:var(--rx-s1);touch-action:none}.pair{display:grid;grid-template-columns:minmax(0,1fr) 76px;gap:var(--rx-s2);align-items:end}`;
 const PAGE = `[data-rx-aved-hide]{display:none!important}
 li.item-card[data-rx-staged] :is(.item-card-equipped,.icon-check-selection,[class*=checkmark],[class*=check-selection],[class*=selected-icon]){display:none!important}
@@ -45,8 +46,8 @@ export async function open(ctx: Ctx): Promise<boolean> {
   if (ctx.get("avatar.studio")) await new Promise<void>((shown) => ctx.near(line, shown)); // while the full editor hides Roblox's, the picture has no height to measure
   let b = boxes();
   for (let i = 0; !b && i < 20 && !ctx.signal.aborted; i++) { await new Promise((r) => setTimeout(r, 500)); b = boxes(); }
-  const me = viewer();
-  if (!b || !me) return false;
+  const me = viewer(), room = ctx.slot;
+  if (!b || !me || !room) return false;
   let look: Look, rules: Rules;
   try { [look, rules] = await Promise.all([wornNow(ctx), getRules(ctx)]); } catch (e) { if (passes(e)) throw e; return false; } // a lost answer: the core starts this again
   if (ctx.signal.aborted) return false;
@@ -59,9 +60,9 @@ export async function open(ctx: Ctx): Promise<boolean> {
   if (b.height >= 160) m.el.style.height = `${Math.round(Math.min(b.height, 560))}px`;
   view.box.append(m.el);
   left.box.append(h("div", { class: "side" }, makeBar(ctx, s, m, say), status, ctx.get("aved.wear") ? makeWearing(ctx, s) : null));
-  right.box.append(h("div", { class: "side" }, makeAdjust(ctx, s, m, tool), ctx.get("aved.recent") ? makeRecent(ctx, s) : null));
+  right.box.append(h("div", { class: "side above" }, makeAdjust(ctx, s, m, tool), ctx.get("aved.recent") ? makeRecent(ctx, s) : null));
   ctx.style(PAGE);
-  ctx.place(view.el, { at: ".left-wrapper .avatar-thumbnail", where: "last" }); ctx.place(left.el, { at: ".left-wrapper .redraw-avatar", where: "after" }); ctx.place(right.el, { at: ".right-wrapper > .tab-content", where: "before" });
+  ctx.place(view.el, { at: ".left-wrapper .avatar-thumbnail", where: "last" }); ctx.place(left.el, { at: ".left-wrapper .redraw-avatar", where: "after" }); room.append(right.el);
   const hidden = b.hide;
   for (const el of hidden) el.setAttribute("data-rx-aved-hide", "");
   ctx.undo(() => { for (const el of hidden) el.removeAttribute("data-rx-aved-hide"); });

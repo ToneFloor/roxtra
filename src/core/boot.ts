@@ -1,5 +1,6 @@
 // content/core.js: the one script on every Roblox page. Reads the settings once, then runs the features this page needs.
 import { LISTED } from "rx:features";
+import { again } from "./again";
 import * as core from "./index";
 import { createLoader, wait } from "./loader";
 import { readPage, type PageName } from "./pages";
@@ -7,15 +8,19 @@ import { createRuntime, doc } from "./runtime";
 import { isChanged, settingsReady } from "./settings/store";
 import type { Row } from "./types";
 
-// `again`: a browser may remember an address that failed
-const loader = createLoader(core, (file, again) => import(chrome.runtime.getURL(`f/${file.replace("/", "-")}.js${again ? "?" + again : ""}`)));
+// `nth`: a browser may remember an address that failed
+const loader = createLoader(core, (file, nth) => import(chrome.runtime.getURL(`f/${file.replace("/", "-")}.js${nth ? "?" + nth : ""}`)));
 // Early scripts run right after this one in the same private world and use the same core. Page scripts can't see it.
 Object.defineProperty(globalThis, "__rx", { value: loader.use });
 
 const page = () => readPage(location);
 type List = { ROWS: readonly Row[]; /** Codes of settings: with one of them changed, the page needs its second list, later-<name>. */ LATER?: string };
-/** A list that will not load costs its features, never the other ones. The next change of a setting asks for it again. */
-const list = (file: string): Promise<List> => loader.load(file, []).then((m) => m as List, (e) => { core.report("page", e); return { ROWS: [] }; });
+/** A list that will not load costs its features, never the other ones, and is asked for again. */
+const list = (file: string): Promise<List> => loader.load(file, []).then((m) => m as List, (e) => {
+  core.report("page", e);
+  void wait(3000).then(() => again(new AbortController(), "page", () => loader.load(file, []).then(runtime.more)));
+  return { ROWS: [] };
+});
 /** The features of one page and of every page, with their packs. `later`: also those that are off until the user changes a setting, when that happened. */
 const rowsFor = async (page: PageName, later = false): Promise<readonly Row[]> =>
   (await Promise.all((page === "create" ? [page] : ["all" as const, page]).filter((name) => LISTED.includes(name)).map(async (name) => {

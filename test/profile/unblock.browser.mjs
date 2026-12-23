@@ -1,6 +1,6 @@
 // Unblocking several people on the Privacy tab.   node build.mjs --test && RX_OUT=dist-test node test/profile/unblock.browser.mjs
 // Breaks if: it shows while the setting is off, the list is read before the window opens, anybody is unblocked without the confirm click, somebody who
-// was not chosen is unblocked, a refused person counts as unblocked, or Stop lets the next request out.
+// was not chosen is unblocked, a refused person counts as unblocked, or Stop lets the next request out, also one that only waits for the account check.
 import { ME, profileRoutes, run, until } from "./mocks.mjs";
 
 const API = "https://apis.roblox.com/user-blocking-api/v1/users", U = { 901: ["zed", "Zed Z"], 902: ["amy", "Amy"], 903: ["bo", "Bo"], 904: ["cy", "Cy"], 905: ["dee", "Dee"], 906: ["", ""] }; // 906: the names service answers without a name (decision 36)
@@ -8,11 +8,12 @@ const PRIVACY = "/my/account#!/privacy";
 const html = `<!doctype html><html><head><title>Settings</title><meta name="user-data" data-userid="${ME}" data-name="me"><meta name="csrf-token" data-token="t"></head><body class="rbx-body dark-theme"><div id="settings-container"><div class="tab-content rbx-tab-content"><p>Roblox's own privacy settings</p></div></div></body></html>`;
 
 await run("unblock", {}, async (b, check) => {
-  let blocked = Object.keys(U).map(Number), reads = 0, slow = 0;
+  let blocked = Object.keys(U).map(Number), reads = 0, slow = 0, asked = 0, hold = null;
   const sent = [];
   const routes = profileRoutes([], {
     [`${API}/get-blocked-users*`]: (q) => { reads++; const two = new URL(q.url()).searchParams.get("cursor") === "p2"; return { json: { blockedUserIds: two ? blocked.slice(4) : blocked.slice(0, 4), cursor: !two && blocked.length > 4 ? "p2" : "" } }; },
     [`${API}/*/unblock-user`]: async (q) => { const id = Number(/users\/(\d+)\//.exec(q.url())[1]); sent.push(id); if (slow) await new Promise((r) => setTimeout(r, slow)); if (id === 904) return { status: 400 }; blocked = blocked.filter((x) => x !== id); return { json: {} }; },
+    "https://users.roblox.com/v1/users/authenticated": async () => { asked++; await hold; return { json: { id: ME, name: "me", displayName: "Me" } }; },
     "https://users.roblox.com/v1/users": (q) => ({ json: { data: JSON.parse(q.postData()).userIds.filter((id) => U[id]).map((id) => ({ id, name: U[id][0], displayName: U[id][1] })) } }),
   });
 
@@ -55,5 +56,15 @@ await run("unblock", {}, async (b, check) => {
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await page.locator(".ub-said", { hasText: "Unblocked 1 of 3." }).waitFor();
   check("Stop: nobody after the one in flight", sent.length === 1, sent);
+
+  // Stop while Roblox is still asked who is logged in: that person's request has not left yet
+  await page.getByRole("button", { name: "Back to the list" }).click();
+  let letGo; hold = new Promise((r) => { letGo = r; }); asked = 0; sent.length = 0;
+  await go.click(); await page.getByRole("button", { name: "Unblock 2", exact: true }).click();
+  await until(page, "the account check is out", () => asked === 1);
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  letGo(); hold = null;
+  await page.locator(".ub-said", { hasText: "Unblocked 0 of 2. You stopped it." }).waitFor();
+  check("Stop during the account check: nobody is unblocked", sent.length === 0 && await page.locator(".ub-row", { hasText: "Not sent" }).count() === 2, sent);
   await page.close();
 });

@@ -6,7 +6,7 @@ import { emptyState, swap } from "../../ui/flow.shared";
 import { checkbox } from "../../ui/forms.shared";
 import { table } from "../../ui/list.shared";
 import { permissions, roles as readRoles } from "./api";
-import { here, same, STALE, type Tools } from "./config-tabs";
+import { here, stale, type Tools } from "./config-tabs";
 import { csv, day, download, full, known } from "./format";
 import type { Role } from "./members";
 import { countOn, differs, matrix, pair, permsCsv, snapshot, type PermRow, type Perms } from "./roles";
@@ -28,11 +28,12 @@ export async function roles(c: Tools): Promise<HTMLElement> {
 
   async function loadAll(): Promise<void> {
     get.set({ busy: true }); said.textContent = "";
-    if (!await same(c)) { get.set({ busy: false }); said.textContent = STALE; return; }
+    let no = await stale(c);
+    if (no) { get.set({ busy: false }); said.textContent = no; return; }
     await Promise.all(asked.filter((r) => !perms.has(r.id)).map((r) => permissions(c.life, c.gid, r.id).then((p) => { perms.set(r.id, p); }, () => {}))); // null: hidden, never "none on"
-    const ok = await same(c); // what was read belongs to whoever was signed in meanwhile
+    no = await stale(c); // what was read belongs to whoever was signed in meanwhile
     get.set({ busy: false });
-    if (!ok) { perms.clear(); said.textContent = STALE; } else { const left = asked.filter((r) => !perms.has(r.id)).length; get.set(left ? { label: `Load the last ${left} again` } : { label: "Permissions loaded", disabled: true }); void swap(box, compare(c, all, perms)); }
+    if (no) { perms.clear(); said.textContent = no; } else { const left = asked.filter((r) => !perms.has(r.id)).length; get.set(left ? { label: `Load the last ${left} again` } : { label: "Permissions loaded", disabled: true }); void swap(box, compare(c, all, perms)); }
     grid.items(all.map((r) => ({ ...r })));
   }
   const save = button({ label: "Download CSV", onPress: () => download(`roxtra-roles-${c.gid}-${today()}.csv`, csv(["Rank", "Role", "Members", "Role ID"], all.map((r) => [r.rank, r.name, r.members, r.id]))) });
@@ -67,7 +68,7 @@ function compare(c: Tools, all: readonly Role[], perms: ReadonlyMap<number, Perm
 /** The report on the two picked roles: only on a press, only while the same account is signed in, and what is in it is said first. */
 function report(c: Tools, two: [Role, Role], perms: ReadonlyMap<number, Perms | null>, now: () => [Role, Role] | null): HTMLElement {
   const [from, to] = two, said = h("span", { role: "status" });
-  const still = async () => { if (!await same(c)) { said.textContent = STALE; return false; } const p = now(); return p?.[0] === from && p[1] === to; };
+  const still = async () => { const no = await stale(c); if (no) { said.textContent = no; return false; } const p = now(); return p?.[0] === from && p[1] === to; };
   const make = () => snapshot(c.gid, c.me, from, to, perms); // fixed at the press
   const json = button({ label: "Agent JSON", size: "s", onPress: async () => {
     const text = `${JSON.stringify(make(), null, 2)}\n`;

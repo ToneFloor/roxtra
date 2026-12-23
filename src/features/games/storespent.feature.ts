@@ -16,7 +16,7 @@ export const start: Start = async (ctx) => {
   const game = await gameOf(ctx), uid = viewer(), b = uid === null ? null : await storeBox(ctx);
   if (!game || uid === null || !b) return;
   let part: HTMLElement | null = null;
-  const open = button({ label: "Total I spent in this game", kind: "quiet", onPress: () => { open.set({ disabled: true }); b.below.append(part = spending(ctx, game, uid)); void enter(part); } });
+  const open = button({ label: "Total I spent in this game", kind: "quiet", size: "s", onPress: () => { open.set({ disabled: true }); b.below.append(part = spending(ctx, game, uid)); void enter(part); } });
   b.tools.append(open.el); b.fit();
   ctx.undo(() => { open.el.remove(); part?.remove(); b.fit(); });
 };

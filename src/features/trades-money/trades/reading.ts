@@ -9,7 +9,6 @@ export function sideOfHeading(text: string): "give" | "get" | null {
   if (t.length > 40 || !/^(items? you|your (offer|request))\b/.test(t)) return null;
   return /\b(gave|give|giving|offer(ed|ing)?)\b/.test(t) ? "give" : /\b(received?|receiving|get|got|getting|request(ed)?)\b/.test(t) ? "get" : null;
 }
-export const partnerOf = (text: string): string | null => /^trade with\s+@?(.{1,40})$/i.exec(flat(text))?.[1] ?? null;
 const TABS: Readonly<Record<string, TradeList>> = { received: "Inbound", inbound: "Inbound", sent: "Outbound", outbound: "Outbound", completed: "Completed", closed: "Inactive", inactive: "Inactive" };
 export const tabType = (text: string): TradeList | null => { const t = flat(text).toLowerCase(); return Object.hasOwn(TABS, t) ? TABS[t]! : null; };
 /** A row's status words, for when no tab says that it is the open one. */
@@ -32,17 +31,18 @@ export const normName = (s: string | null | undefined): string => flat(s).replac
 type Named = { user: { id: number; name?: string; displayName?: string } };
 const namesOf = (t: { user: { name?: string; displayName?: string } }): string[] => [...new Set([normName(t.user.name), normName(t.user.displayName)])].filter((n) => n.length >= 3);
 export const partnerNames = (trades: readonly { user: { name?: string; displayName?: string } }[]): Set<string> => new Set(trades.flatMap(namesOf));
+/** Does the name stand alone in the text? "bob" is not in "Bobby" and "ted" is not in "Completed". Both in small letters. */
+const has = (text: string, name: string): boolean => { for (let i = text.indexOf(name); i >= 0; i = text.indexOf(name, i + 1)) if (![text[i - 1], text[i + name.length]].some((c) => /[\p{L}\p{N}_]/u.test(c ?? ""))) return true; return false; };
+/** Can this trade's partner be the one in the words beside "Trade with"? Without words nobody is ruled out. */
+export const isWith = (t: Named, said: string): boolean => { const low = flat(said).toLowerCase(); return !low || [t.user.name, t.user.displayName].map(normName).some((n) => n && has(low, n)); };
 /** Roblox's trade list leaves names out for some users. */
 export const namelessUsers = (trades: readonly Named[]): number[] => [...new Set(trades.filter((t) => t.user?.id > 0 && !(t.user.name && t.user.displayName)).map((t) => t.user.id))];
 
-/** Which trade is which row. `rows`: their texts in page order; `trades`: Roblox's list, same order. A name must stand alone in the row:
- *  "bob" is not in "Bobby" and "ted" is not in "Completed". Two trades with one partner keep their order; when the page has more or fewer rows
- *  for that partner than we have trades, nobody can say which is which: none. Unless the page only shows the first of our trades: then row by row,
+/** Which trade is which row. `rows`: their texts in page order; `trades`: Roblox's list, same order. Two trades with one partner keep their
+ *  order; when the page has more or fewer rows for that partner than we have trades, nobody can say which is which: none. Unless the page only shows the first of our trades: then row by row,
  *  without the last rows that would fit just as well if one trade had gone or come in between. */
 export function matchRows(rows: readonly string[], trades: readonly { id: number; user: { name: string; displayName?: string } }[]): Map<number, number> {
   const out = new Map<number, number>(), low = rows.map((r) => flat(r).toLowerCase());
-  const letter = /[\p{L}\p{N}_]/u;
-  const has = (row: string, name: string) => { for (let i = row.indexOf(name); i >= 0; i = row.indexOf(name, i + 1)) if (!letter.test(row[i - 1] ?? "") && !letter.test(row[i + name.length] ?? "")) return true; return false; };
   const fits = (k: number, n: number) => !!trades[n] && namesOf(trades[n]).some((name) => has(low[k]!, name));
   if (low.length < trades.length && low.every((_, k) => fits(k, k))) {
     let sure = low.length;

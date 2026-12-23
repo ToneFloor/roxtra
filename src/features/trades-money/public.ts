@@ -17,6 +17,7 @@ export { premiumPct, trendPct, windowStats, type Point, type Window } from "./mo
 export { detectPlusDiscount, needsPlusLookup, parsePlusFlag, plusEligibility, plusPrice, plusQuote, resolveTier, type Detected, type Quote, type ShowFor, type Tier, type TierSetting } from "./money/plus";
 export { robuxAfterTax, sideSum, sidesOf, summarize, type Summary, type TradeDetail, type TradeOffer } from "./money/sum";
 export { itemLink as rolimonsItemLink, playerLink as rolimonsPlayerLink, type RolimonsItem, type RolimonsPlayer } from "./rolimons/table";
+export { acquiredAt } from "./inventory/rows";
 export { firstTransaction, normalise, normaliseAll, type RawTx, type Tx } from "./transactions/parse";
 
 /** Bars and lines on the kit's tokens, with a readout by mouse and keyboard: `const c = (await loadChart()).chart({ label, height }); c.set(data)`. */

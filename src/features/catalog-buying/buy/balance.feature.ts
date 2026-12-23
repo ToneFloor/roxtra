@@ -43,16 +43,17 @@ const balanceNow = async (ctx: Ctx): Promise<number | null> => {
 
 /** Keeps the line right for as long as the dialog is there. */
 function follow(ctx: Ctx, dlg: HTMLElement, resale: () => boolean): () => void {
-  let turn = 0, frame = 0;
+  let turn = 0, frame = 0, late = () => {};
   const line = () => dlg.querySelector<HTMLElement>(".rx-after");
   const draw = async () => {
     const now = ++turn, r = readDialog(dlg);
+    late();
     if (!r) { line()?.remove(); return; }
     const text = (dlg.textContent ?? "").replace(line()?.textContent || "\0", ""), done = !!dlg.querySelector(PLUS) || /\bplus\b/i.test(text);
     const balance = r.balance ?? await balanceNow(ctx); // the heading is exact and free, unless it says "1.2K"
     const tier = balance !== null && ctx.get("buy.plusPrice") && !done ? await plusTier(ctx).catch(() => null) : null;
     if (now !== turn || ctx.signal.aborted || !dlg.isConnected) return;
-    if (balance === null) { line()?.remove(); return; } // never an old number next to a new price
+    if (balance === null) { line()?.remove(); if (viewer()) late = ctx.after(5000, () => void draw()); return; } // never an old number next to a new price
     const d = describePurchase({ balance, price: r.price, plus: dialogPlusQuote({ price: r.price, tier, resale: resale() || resold(text), alreadyDiscounted: done }) });
     const key = `${d.text}|${d.plusText ?? ""}`, old = line();
     if (old?.dataset["key"] === key) return;
@@ -67,7 +68,7 @@ function follow(ctx: Ctx, dlg: HTMLElement, resale: () => boolean): () => void {
   const seen = new MutationObserver(() => { frame ||= requestAnimationFrame(() => { frame = 0; void draw(); }); });
   seen.observe(dlg, { childList: true, subtree: true, characterData: true });
   void draw();
-  return () => { turn++; seen.disconnect(); cancelAnimationFrame(frame); line()?.remove(); };
+  return () => { turn++; late(); seen.disconnect(); cancelAnimationFrame(frame); line()?.remove(); };
 }
 
 export const start: Start = (ctx) => {

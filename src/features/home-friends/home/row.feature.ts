@@ -68,7 +68,7 @@ export const start: Start = async (ctx) => {
 
   // ── saved on this device ──
   let pins: readonly number[] | null = null, cats: CategoryState | null = null;
-  onSaved(ctx, me, { pins(p) { pins = p; if (tiles.size) changed(); }, cats(s) { cats = s; for (const t of tiles.values()) draw(t); } });
+  onSaved(ctx, me, { pins(p) { pins = p; if (tiles.size) { changed(); wantSoon(); } }, cats(s) { cats = s; for (const t of tiles.values()) draw(t); } });
   const [savedPins, savedCats] = await Promise.all([readPins(me).catch(() => []), readCats(me).catch(() => EMPTY_CATS)]);
   if (ctx.signal.aborted) return;
   pins ??= savedPins; cats ??= savedCats;
@@ -98,12 +98,15 @@ export const start: Start = async (ctx) => {
   const heard = () => { drawAll(); if (byStatus()) arrange(true); if (wantsPlaces()) places.want(subplaceIds(status.got)); };
   const status = topic<Presence>(wantsStatus, (ids) => presences(ctx, ids), () => { heard(); look(); });
 
-  /** Tiles on screen, and the friends behind them up to a full request. With an order by status everybody. */
+  let onScreen = false;
+  /** Its own row hides a pinned friend's tile, so that never comes on screen: the whole row counts for it. Any sooner, and it would be asked for alone. The badge in it stays live. */
+  const wantsPinned = (t: Tile) => onScreen && ctx.get("home.pins") && !!pins?.includes(t.id);
+  /** Tiles on screen, pinned friends, and the friends behind those on screen up to a full request. With an order by status everybody. */
   const want = () => {
     const row = [...document.querySelectorAll(LINK)].map((a) => tiles.get(a)).filter((t) => t !== undefined);
     const next = (asked: ReadonlySet<number>): number[] => {
-      const open = row.filter((t) => !asked.has(t.id)), first = open.findIndex((t) => t.near), near = open.filter((t) => t.near);
-      return first < 0 ? [] : [...near, ...open.slice(first).filter((t) => !t.near)].slice(0, Math.max(near.length, BATCH)).map((t) => t.id);
+      const open = row.filter((t) => !asked.has(t.id)), first = open.findIndex((t) => t.near), near = open.filter((t) => t.near || wantsPinned(t));
+      return [...new Set([...near, ...first < 0 ? [] : open.slice(first)])].slice(0, Math.max(near.length, BATCH)).map((t) => t.id);
     };
     if (ctx.get("home.usernames")) names.want(next(names.asked));
     if (wantsStatus()) status.want(byStatus() ? row.map((t) => t.id) : next(status.asked));
@@ -129,18 +132,17 @@ export const start: Start = async (ctx) => {
   const look = () => {
     if (looking || !wantsStatus()) return;
     looking = true;
-    ctx.after(BADGE_WAIT, async () => {
-      looking = false;
+    ctx.after(BADGE_WAIT, () => { looking = false; void ctx.again(async () => { // a lost answer is asked for again, for those who are still out of date by then
       const old = new Map<Tile, string>();
       for (const t of tiles.values()) { const p = status.got.get(t.id), says = p && old.size < BATCH ? outdated(t, p) : null; if (says) old.set(t, says); }
-      if (!old.size || !wantsStatus()) return;
-      const now = await presencesNow(ctx, [...new Set([...old.keys()].map((t) => t.id))]).catch(() => null); // no answer: the next badge brings them up again
-      if (!now || ctx.signal.aborted) return;
+      if (!old.size || document.hidden || !wantsStatus()) return; // hidden: one question when the user is back, not one per badge
+      const now = await presencesNow(ctx, [...new Set([...old.keys()].map((t) => t.id))]);
+      if (ctx.signal.aborted) return;
       for (const [t, says] of old) if (now.has(t.id)) t.settled = says;
       for (const [id, p] of now) status.got.set(id, p);
       heard();
       if (old.size === BATCH && now.size) look(); // there may be more
-    });
+    }); });
   };
   const badges = new MutationObserver(() => { for (const t of tiles.values()) badgeOf(t); look(); });
   ctx.undo(() => badges.disconnect());
@@ -228,6 +230,7 @@ export const start: Start = async (ctx) => {
   // ── the tiles ──
   let wanting = false;
   const wantSoon = () => { if (!wanting) { wanting = true; queueMicrotask(() => { wanting = false; if (!ctx.signal.aborted) want(); }); } }; // tiles that come together ask together
+  ctx.each(ROW, (el) => ctx.near(el, () => { onScreen = true; wantSoon(); })); // the browser says this together with the tiles
   ctx.each(LINK, (a) => {
     const tile = a.closest<HTMLElement>(TILE), wrap = tile && wrapOf(tile), id = linkId(a);
     if (!tile || !wrap || !id) return;
@@ -235,7 +238,7 @@ export const start: Start = async (ctx) => {
     tiles.set(a, t);
     const off = ctx.near(tile, () => { t.near = true; draw(t); wantSoon(); });
     if (a.parentElement) badges.observe(a.parentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "title"] });
-    arrange(false); if (byStatus()) wantSoon();
+    arrange(false); if (byStatus() || wantsPinned(t)) wantSoon();
     badgeOf(t); look(); // it may come with a badge that is newer than our answer
     return () => { off(); tiles.delete(a); undress(t); };
   }, { attrs: ["href"] });
@@ -243,5 +246,5 @@ export const start: Start = async (ctx) => {
   ctx.each(`${ROW} ${TILE} ${LABELS},${ROW} ${TILE} .rx-rv-meta`, (el) => { const a = el.closest(TILE)?.querySelector(LINK), t = a && tiles.get(a); if (t) draw(t); });
   ctx.each(`${ROW} ${TILE} .add-friends-icon-container`, (el) => { const wrap = wrapOf(el); wrap?.setAttribute("data-rx-add", ""); return () => wrap?.removeAttribute("data-rx-add"); });
   ctx.watch(["home.usernames", "home.status", "home.pins", "home.friendsOrder", "home.subplace", "home.presenceLinks", "friends.categorize", "friends.titles"], () => { want(); changed(); });
-  ctx.on(document, "visibilitychange", () => { if (!document.hidden) drawAll(); }); // "Last online 5m ago" has moved on
+  ctx.on(document, "visibilitychange", () => { if (!document.hidden) { drawAll(); look(); } }); // "Last online 5m ago" has moved on, and so have the badges
 };

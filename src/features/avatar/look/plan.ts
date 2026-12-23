@@ -1,5 +1,5 @@
 // Roblox's wearing rules: what fits, what replaces what, and which layer lies over which. Lists go in, new lists come out; no list that came in is changed.
-import { describeDiff, diffLooks } from "./diff";
+import { describeDiff, diffLooks, LAYER_ORDER, orderOf } from "./diff";
 import type { Look, Rules, WAsset, WearableType } from "./types";
 
 type Typed = { readonly assetType: { readonly id: number } };
@@ -31,11 +31,7 @@ const how = (assets: readonly Typed[], is: (t: number) => boolean) => assets.fil
 export const countLimits = (assets: readonly { assetType: { id: number } }[]): Caps => ({ accessories: how(assets, isAccessory), layered: how(assets, isLayered) });
 
 // ── layers: a higher order lies further out ──
-/** The place each type starts at. The stored orders of 330 public avatars (2026-12-22) have these as the most common per type: hair 13 on 112 of 130, jacket 12, shirt 10,
- *  T-shirt 9, pants 6, shoes 5, lashes 1. Roblox refuses the whole list when one of these types comes without an order. */
-export const LAYER_ORDER: Readonly<Record<number, number>> = { 76: 0, 77: 1, 70: 5, 71: 5, 66: 6, 69: 7, 72: 8, 64: 9, 65: 10, 68: 11, 67: 12, 41: 13, 88: 14, 89: 15, 90: 16 };
 export const hasLayerOrder = (t: number): boolean => LAYER_ORDER[t] !== undefined;
-const orderOf = (a: WAsset): number => { const o = a.meta?.["order"]; return typeof o === "number" && Number.isFinite(o) ? o : LAYER_ORDER[a.assetType.id] ?? 0; };
 const withOrder = (a: WAsset, order: number): WAsset => (a.meta?.["order"] === order ? a : { ...a, meta: { ...a.meta, order } });
 
 /** Every type that needs an order has one: also what Roblox handed out without. */
@@ -80,6 +76,12 @@ export function placeLayer(assets: readonly WAsset[], seq: readonly number[], id
   return now && applyLayerMeta(now);
 }
 
+/** No two layers with one number. The sort keeps the list's order among equals, so a new one, first in the list, lies inside those with its number. */
+export function noTies(list: readonly WAsset[]): WAsset[] {
+  const layers = list.filter((a) => hasLayerOrder(a.assetType.id)).sort((a, b) => orderOf(a) - orderOf(b)), orders = rising(layers.map(orderOf));
+  return list.map((a) => { const i = layers.indexOf(a); return i < 0 ? a : withOrder(a, orders[i]!); });
+}
+
 // ── adding ──
 export type AddError = "worn" | "type" | "accessories" | "layers";
 export type AddResult = { assets: WAsset[]; replaced: WAsset[] } | { error: AddError };
@@ -94,10 +96,7 @@ export function addAsset(assets: readonly WAsset[], item: WAsset, rules?: Rules 
   const replaced = isStackType(type) ? [] : assets.filter((a) => a.assetType.id === type).slice((rule?.maxNumber ?? 1) - 1), place = LAYER_ORDER[type];
   const mine: WAsset = { id, name, assetType: { ...assetType }, ...(currentVersionId === undefined ? {} : { currentVersionId }), ...(meta ? { meta } : {}) };
   const list = ordered([place === undefined ? mine : withOrder(mine, place), ...assets.filter((a) => !replaced.includes(a))]);
-  if (place === undefined) return { assets: list, replaced };
-  // the sort keeps the list's order among equals, so the new one lies inside those with its number
-  const layers = list.filter((a) => hasLayerOrder(a.assetType.id)).sort((a, b) => orderOf(a) - orderOf(b)), orders = rising(layers.map(orderOf));
-  return { assets: list.map((a) => { const i = layers.indexOf(a); return i < 0 ? a : withOrder(a, orders[i]!); }), replaced };
+  return { assets: place === undefined ? list : noTies(list), replaced };
 }
 const reason = (item: WAsset, e: AddError, caps: Caps): string => `${item.name}: ${{
   worn: "already worn", type: "this type cannot be worn through the avatar API",

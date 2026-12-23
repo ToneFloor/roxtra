@@ -62,8 +62,7 @@ try {
     check("hidden-games count = all minus public", hiddenInfo.startsWith("3 hidden games"), hiddenInfo);
     const gameNames = () => games.locator("a.game b").allTextContents();
     check("cards shown", (await gameNames()).length === 3);
-    await pick(page, games, "Sort", "Name"); await press(games.getByRole("button", { name: "Highest first" })); // the button says what it is now: a press turns it round
-    await games.getByRole("button", { name: "Lowest first" }).waitFor();
+    await pick(page, games, "Sort", "Name"); await games.getByRole("button", { name: "A to Z", exact: true }).waitFor(); // names start at A without another press, and the arrow says so
     await settle("sorted by name", async () => (await gameNames())[0] === "Hidden C");
     const names = await gameNames();
     check("sort by name ascending is alphabetical, case-insensitive", JSON.stringify(names) === JSON.stringify(["Hidden C", "secret a", "Secret B"]), names.join("|"));

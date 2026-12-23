@@ -3,6 +3,7 @@
 // changes privacy, sections jump out of order, Continue loses one of Roblox's tiles, Customize Home falls below the heading,
 // a friend's line stays "Offline" after Roblox's own badge changed,
 // a badge newer than our line changes nothing,
+// a pinned friend's own row keeps saying what it heard first, our own rows push Roblox's sections down after they were drawn,
 // or switching everything off leaves something behind.
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
@@ -85,6 +86,21 @@ try {
     fay.splice(0, fay.length, ...old); await show(false); await says("Offline"); assert.equal(asks(), before + 2);
   });
 
+  await step("pinned friends in a row of their own", async () => {
+    // breaks when that row does not hear what the friends row learns: its tile is hidden, but Roblox keeps the badge in it live
+    await b.set({ "home.pinnedRow": true });
+    const ivy = FRIENDS.find((f) => f[2] === "Ivy"), old = ivy.slice(), line = page.locator("#rx-pinrow .one .small"), badge = page.locator(`.friends-carousel-tile:has(a[href*="/${ivy[0]}/"]) .avatar-status`);
+    await line.filter({ hasText: "Online" }).waitFor();
+    const asks = log.length; ivy.splice(3, 2, 2, "Tower");
+    await badge.evaluate((e) => { e.innerHTML = '<span class="game icon-game" title="Tower"></span>'; });
+    await line.filter({ hasText: "Playing Tower" }).waitFor();
+    assert.deepEqual(log.slice(asks).filter((l) => l.startsWith("status")), [`status ${ivy[0]}`], "one question for both rows");
+    ivy.splice(0, ivy.length, ...old);
+    await badge.evaluate((e) => { e.innerHTML = '<span class="online icon-online"></span>'; });
+    await line.filter({ hasText: "Online" }).waitFor();
+    await b.set({ "home.pinnedRow": false }); await page.locator("#rx-pinrow").waitFor({ state: "detached" });
+  });
+
   await step("empty boxes at the start are no reason to ask again", async () => {
     // breaks when a box Roblox has not filled yet counts as offline
     const from = log.length, p = await b.page("/home", homePage().replace(/<span data-testid="presence-icon"[^>]*><\/span>/g, ""), routes);
@@ -151,6 +167,32 @@ try {
     await b.set({ "home.privacy": true });
     await page.locator('[data-rx="privacy"]').waitFor();
     assert.equal(log.includes("privacy"), false, "nothing read before a press");
+  });
+
+  await step("our own rows are there together with Roblox's", async () => {
+    // breaks when the playtime line, the privacy buttons or the pinned friends come only after Roblox has drawn its row: the sections below would jump or glide
+    await b.set({ "home.pinnedRow": true });
+    const p = await b.page("/home", homePage().replace(/<body[^>]*>/, (m) => `${m}<template>`).replace("</body>", () => "</template></body>"), routes);
+    await p.waitForTimeout(2500); // Roblox draws Home itself, some time after the HTML
+    await p.evaluate(() => {
+      // how far each section stands from the friends row, after every drawn frame: Chrome's own "layout-shift" leaves out what glides
+      const t = document.querySelector("template"), far = window.far = new Map(), top = (e) => e.getBoundingClientRect().top;
+      const look = () => requestAnimationFrame(() => setTimeout(() => {
+        const row = document.querySelector(".friend-carousel-container");
+        for (const e of row.parentElement.children) {
+          const list = far.get(e) ?? [], y = Math.round(top(e) - top(row));
+          if (e.id !== "rx-home" && e.offsetHeight && (!list.length || Math.abs(y - list.at(-1)) >= 3)) far.set(e, [...list, y]);
+        }
+        look();
+      }));
+      t.replaceWith(t.content); look();
+    });
+    for (const ours of ['[data-rx="playtime"] .line', '[data-rx="privacy"]', "#rx-pinrow .one"]) await p.locator(ours).first().waitFor();
+    await p.waitForTimeout(1000);
+    const ways = await p.evaluate(() => [...window.far].map(([e, y]) => [e.className, ...y]));
+    assert.ok(ways.length >= 4, "Roblox's sections were watched");
+    assert.deepEqual(ways.filter((w) => w.length > 2), [], "a section moved after it was drawn");
+    await p.close(); await b.set({ "home.pinnedRow": false }); await page.bringToFront();
   });
 
   await step("everything off leaves nothing", async () => {

@@ -3,6 +3,7 @@
 import { COLOR_KEYS, isObj, type Colors, type Look, type Scales, type WAsset } from "../../look/types";
 import type { Doc } from "../page/state";
 import { CAP } from "./caps";
+import { askNames } from "./names";
 
 export type LocalJson = { name: string; id: number; creator?: number; date: number; image?: string; buffer: string; bg?: number };
 /** What Roblox says about an item: the saved form has only its number. */
@@ -11,7 +12,7 @@ export type Known = { name: string; type: number };
 const R15 = 1, ONE_COLOR = 2, CREATOR = 4;
 const ORDER = 1, PLACE = 2, TURN = 4, SCALE = 8, LONG = 16, OLD_SHAPE = 32, STILL = 64, SHAPE = 128;
 const SIZES = ["height", "width", "depth", "head", "bodyType", "proportion"] as const, AXES = ["X", "Y", "Z"] as const;
-const LAYERED = new Set([64, 65, 66, 67, 68, 69, 70, 71, 72, 76, 77]);
+export const LAYERED = new Set([64, 65, 66, 67, 68, 69, 70, 71, 72, 76, 77]);
 const NAMES: Record<number, string> = { 2: "TShirt", 8: "Hat", 11: "Shirt", 12: "Pants", 17: "Head", 18: "Face", 19: "Gear", 27: "Torso", 28: "RightArm", 29: "LeftArm", 30: "LeftLeg", 31: "RightLeg", 41: "HairAccessory", 42: "FaceAccessory", 43: "NeckAccessory", 44: "ShoulderAccessory", 45: "FrontAccessory",
   46: "BackAccessory", 47: "WaistAccessory", 48: "ClimbAnimation", 50: "FallAnimation", 51: "IdleAnimation", 52: "JumpAnimation", 53: "RunAnimation", 54: "SwimAnimation", 55: "WalkAnimation", 56: "PoseAnimation", 57: "EarAccessory", 58: "EyeAccessory", 61: "EmoteAnimation", 64: "TShirtAccessory", 65: "ShirtAccessory",
   66: "PantsAccessory", 67: "JacketAccessory", 68: "SweaterAccessory", 69: "ShortsAccessory", 70: "LeftShoeAccessory", 71: "RightShoeAccessory", 72: "DressSkirtAccessory", 76: "EyebrowAccessory", 77: "EyelashAccessory", 78: "MoodAnimation", 79: "DynamicHead", 88: "FaceMakeup", 89: "LipMakeup", 90: "EyeMakeup", 92: "AvatarBackground" };
@@ -89,12 +90,14 @@ function inOrder(assets: WAsset[]): WAsset[] {
   const sorted = [...layers].sort((a, b) => (count(a.meta?.["order"]) ?? 256) - (count(b.meta?.["order"]) ?? 256)), place = new Map(sorted.map((a, i) => [a.id, i + 1]));
   return assets.map((a) => place.has(a.id) ? { ...a, meta: { version: 1, ...a.meta, order: place.get(a.id)! } } : a);
 }
-/** `gone`: numbers no one at Roblox knows any more. */
-export async function openSaved(j: LocalJson, ask: (ids: number[]) => Promise<Map<number, Known>>): Promise<{ doc: Doc; gone: number[] }> {
+/** For the items of an avatar opened here: numbers no one at Roblox knows any more. The 3D view names them. */
+export const gone = new WeakMap<WAsset[], number[]>();
+/** Works without the 3D view. Rejects with a sentence for the user when the avatar is damaged, or when Roblox gives no answer about an item (an ApiError: worth another try). */
+export async function openSaved(j: LocalJson, ask = askNames): Promise<Doc> {
   const { items, ...rest } = unpackLook(j.buffer), bg = Number.isSafeInteger(j.bg) && j.bg! > 0 ? j.bg! : 0, seen = new Set<number>(), once = items.filter((a) => !seen.has(a.id) && !!seen.add(a.id));
   const known = await ask([...seen, ...(bg && !seen.has(bg) ? [bg] : [])]);
   const as = (x: Item): WAsset | null => { const k = known.get(x.id); return k ? { id: x.id, name: k.name || `#${x.id}`, assetType: { id: k.type, name: NAMES[k.type] ?? "Item" }, ...(x.meta ? { meta: x.meta } : {}) } : null; };
   const assets = inOrder(once.map(as).filter((a) => a !== null)); if (assets.filter((a) => LAYERED.has(a.assetType.id)).length > CAP.layers) throw broken();
-  return { doc: { look: { ...rest, assets }, bg: bg ? as({ id: bg }) : null }, gone: [...seen, ...(bg ? [bg] : [])].filter((id) => !known.has(id)) };
+  gone.set(assets, [...seen, ...(bg ? [bg] : [])].filter((id) => !known.has(id))); return { look: { ...rest, assets }, bg: bg ? as({ id: bg }) : null };
 }
 export const savedForm = (d: Doc, name: string, me: number): LocalJson => ({ name, id: 0, ...(me > 0 ? { creator: me } : {}), date: Date.now(), buffer: packLook(d.look, me), bg: d.bg?.id ?? 0 });

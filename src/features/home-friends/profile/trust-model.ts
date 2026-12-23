@@ -29,9 +29,9 @@ export function confirmText(a: TrustAction, name: string): { title: string; body
 }
 export const doneText = (a: TrustAction, name: string): string => ({ add: `Trusted friend request sent to ${name}`, accept: `${name} is now a trusted friend`, decline: "Request declined", remove: `${name} is no longer a trusted friend` })[a];
 
-/** "changed": the live status no longer allows it, or could not be read. Then nothing was sent. */
+/** "changed": the live status no longer allows it, so nothing was sent. Rejects, with nothing sent, when Roblox does not give it. */
 export async function runAction(a: TrustAction, read: () => Promise<TrustStatus | null>, send: () => Promise<unknown>): Promise<"sent" | "changed"> {
-  const st = await read().catch(() => null);
+  const st = await read();
   if (!actionsFor(st).includes(a)) return "changed";
   await send();
   return "sent";

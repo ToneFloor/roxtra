@@ -1,22 +1,28 @@
 // The trade that is open on Roblox's page, or being made on /users/<id>/trade: what is on each side, as far as it can be read, and which trade of
 // our lists it is. What can't be read is counted, so that nobody takes the rest for the whole trade.
 import { pages, type Life } from "../../../core/net";
-import { tabsIn, appOf, openedTrade, under, MARK, type PageSide, type Tabs } from "./page.shared";
-import { wholeNumber } from "./reading";
-import { itemInfo, listing, myId, outcome, sidesOf, sideSum, type Outcome, type Side, type Trade, type TradeList } from "./store.shared";
+import { fits } from "../page/digits";
+import { tabsIn, appOf, openedTrade, under, MARK, type Opened, type PageSide, type Tabs } from "./page.shared";
+import { isWith, wholeNumber } from "./reading";
+import { itemInfo, listing, myId, outcome, sidesOf, sideSum, type Outcome, type Side, type Trade, type TradeDetail, type TradeList } from "./store.shared";
 import type { Basis, RolimonsItem } from "../rolimons/table";
 
 export type Both<T> = Record<"give" | "get", T>;
 export const LISTS = ["Inbound", "Outbound", "Completed", "Inactive"] as const;
-/** The trades with exactly these items, and these Robux where the page shows them. More than one: the page alone can't tell which it is. */
-export function sameTrades(o: Both<PageSide>, lists: readonly TradeList[] = LISTS): Trade[] {
-  const key = (ids: number[]) => ids.sort((a, b) => a - b).join(), give = key(o.give.cards.map((c) => c.id)), get = key(o.get.cards.map((c) => c.id));
-  if (!give && !get) return [];
-  return lists.flatMap((l) => listing(l).rows).filter((t) => {
-    const s = t.shown && sidesOf(t.shown, myId());
-    return s && key(s.mine.userAssets.map((a) => a.assetId)) === give && key(s.theirs.userAssets.map((a) => a.assetId)) === get
-      && (o.give.robux === null || o.give.robux === s.mine.robux) && (o.get.robux === null || o.get.robux === s.theirs.robux);
-  });
+/** A trade's two sides when they are what the page shows: the same items and Robux, also where the page cuts them short ("10K+" is no 1,000). Else null. */
+export function onPage(o: Opened, d: TradeDetail | null): ReturnType<typeof sidesOf> {
+  const s = d && sidesOf(d, myId()), key = (ids: number[]) => ids.sort((a, b) => a - b).join();
+  const same = (p: PageSide, { userAssets, robux }: NonNullable<typeof s>["mine"]) => {
+    const cut = p.robux === null && /\d+([.,]\d+)?\s*[kmb](?![a-z])/i.exec(p.says)?.[0].replace(",", "."); // "1,5K" in other languages
+    return key(p.cards.map((c) => c.id)) === key(userAssets.map((a) => a.assetId)) && (cut ? robux !== null && fits(robux, cut) : p.robux === null || p.robux === robux);
+  };
+  return s && same(o.give, s.mine) && same(o.get, s.theirs) ? s : null;
+}
+/** The trades this can be: in the open tab (null: any), with the partner the page names. One that isn't read yet can be it too, so the page's trade is
+ *  only known when there is exactly one. */
+export function sameTrades(o: Opened, tab: TradeList | null | undefined): Trade[] {
+  if (!o.give.cards.length && !o.get.cards.length) return [];
+  return (tab ? [tab] : LISTS).flatMap((l) => listing(l).rows).filter((t) => isWith(t, o.who) && (!t.shown || !!onPage(o, t.shown)));
 }
 
 // ── an offer, before Roblox's confirm box ──
@@ -62,7 +68,7 @@ export function judge(o: Both<Offer>, items: ReadonlyMap<number, RolimonsItem>, 
 }
 
 // ── where things go ──
-export type Shown = { app: Element; tabs: Tabs; trade: Both<PageSide> };
+export type Shown = { app: Element; tabs: Tabs; trade: Opened };
 export function shownTrade(): Shown | null {
   const tabs = tabsIn(document.querySelector("#content") ?? document), app = tabs && appOf(tabs), trade = app && openedTrade(app);
   return tabs && app && trade ? { tabs, app, trade } : null;

@@ -2,8 +2,9 @@
 import { h, report, type Ctx } from "../../../../core";
 import { thumb } from "../../../../core/lookups";
 import { enter, exit, iconButton } from "../../../../ui";
+import { failed } from "../../../../ui/flow.shared";
 import { iRefresh } from "../../../../ui/icons";
-import type { Engine, Handles, Play } from "./engine";
+import type { Ahead, Engine, Handles, Play } from "./engine";
 import type { Doc } from "./state";
 
 export type Stage = ReturnType<typeof makeStage>;
@@ -24,29 +25,40 @@ export function makeStage(ctx: Ctx, me: number, prefs: Promise<Prefs>, dark: boo
   const el = h("div", { class: "stage" }, still, box, over as unknown as HTMLElement, top, centre.el, status);
   thumb(ctx, "users/avatar", me, "420x420").then((src) => { if (src && !engine) { still.src = src; still.classList.add("on"); } }, () => {});
 
-  let engine: Engine | null = null, wanted: Doc | null = null, seen = false, said = 0;
+  let engine: Engine | null = null, ahead: Ahead & { exact: boolean } | null = null, wanted: Doc | null = null, seen = false, said = 0, started: Promise<Engine>;
   const tell = (text: string, wait = 0) => { clearTimeout(said); said = window.setTimeout(() => { status.textContent = text; }, wait); };
   tell("Loading 3D…", 600);
+  /** Stays until something else is said. */
+  const fail = (what: string, e: unknown, again: () => void) => { clearTimeout(said); const el = failed(what, e, () => { tell("Loading 3D…"); again(); }); el.style.pointerEvents = "auto"; status.replaceChildren(el); };
+  /** The files of the first avatar are on their way as soon as it is known, whether the 3D code is here or not. */
+  const ask = () => { if (ahead && wanted && !ahead.d) { ahead.d = wanted; ahead.made = ahead.link.make(wanted.look, wanted.bg?.id ?? null, ahead.exact, [], me); } };
   async function boot(): Promise<Engine> {
-    const [{ startEngine }, p] = await Promise.all([import("./engine"), prefs]);
-    const e = await startEngine(box, { effects: p.effects, exact: p.exact, muted: p.muted, dark, me }, (s) => {
-      if (s.state === "loading") return tell("Loading 3D…", 500);
-      if (s.state === "error") return tell(s.text ?? "");
-      tell(s.text ?? "");
-      if (!seen) { seen = true; still.classList.remove("on"); box.classList.add("on"); performance.mark("rx-avatar-shown"); }
-    }, ctx.signal);
-    engine = e;
-    e.onFree((free) => { if (free && centre.el.hidden) { centre.el.hidden = false; void enter(centre.el, { from: "scale" }); } else if (!free && !centre.el.hidden) void exit(centre.el, { remove: false }); });
-    if (wanted) e.show(wanted);
-    return e;
+    const end = new AbortController(), signal = AbortSignal.any([ctx.signal, end.signal]);
+    try {
+      const linked = Promise.all([import("../engine/link"), prefs]).then(([m, p]) => { signal.throwIfAborted(); ahead = { link: m.makeLink(signal), d: null, made: null, exact: p.exact }; ask(); });
+      const [{ startEngine }, p] = await Promise.all([import("./engine"), prefs, linked]);
+      const e = await startEngine(box, { effects: p.effects, exact: p.exact, muted: p.muted, dark, me }, (s) => {
+        if (s.state === "loading") return tell("Loading 3D…", 500);
+        if (s.state === "error") return fail(s.text ?? "", null, () => { if (wanted) engine?.show(wanted); });
+        tell(s.text ?? "");
+        if (!seen) { seen = true; still.classList.remove("on"); box.classList.add("on"); performance.mark("rx-avatar-shown"); }
+      }, signal, ahead);
+      engine = e;
+      e.onFree((free) => { if (free && centre.el.hidden) { centre.el.hidden = false; void enter(centre.el, { from: "scale" }); } else if (!free && !centre.el.hidden) void exit(centre.el, { remove: false }); });
+      if (wanted) e.show(wanted);
+      return e;
+    } catch (x) { end.abort(); box.replaceChildren(); throw x; }
   }
-  const started = new Promise((ok) => requestAnimationFrame(() => setTimeout(ok))).then(boot); // the page is drawn first
-  started.catch((e: unknown) => { if (ctx.signal.aborted) return; report("avatar 3d", e); still.classList.add("on"); tell("3D couldn't start in this browser. You can still change your avatar and save it."); });
+  const painted = new Promise((ok) => requestAnimationFrame(() => setTimeout(ok))); // the page is drawn first
+  function start(): Promise<Engine> {
+    const mine = painted.then(boot); mine.catch((e: unknown) => { if (ctx.signal.aborted) return; report("avatar 3d", e); still.classList.add("on"); fail("3D couldn't start in this browser. You can still change your avatar and save it.", e, () => { started = start(); }); }); return mine;
+  }
+  started = start();
   ctx.on(box, "keydown", (e) => { if (e.code === "Space" && e.isTrusted) { e.preventDefault(); engine?.jump(); } });
   return {
-    el, top, over, box, started,
+    el, top, over, box, /** the newest try */ get started() { return started; },
     get engine() { return engine; },
-    show(d: Doc) { wanted = d; engine?.show(d); },
+    show(d: Doc) { wanted = d; if (engine) engine.show(d); else ask(); },
     play(what: Play) { engine?.play(what); },
     /** R6 has no swim, run or emotes of its own: Roblox plays the next best thing. */
     act(what: Play, type: string | null) {

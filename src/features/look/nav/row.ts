@@ -2,7 +2,7 @@
 import { icon, type IconPath } from "../../../ui";
 
 /** One of Roblox's rows with an icon and a name. Not the one with your own name, which holds more. */
-export const isRow = (li: Element) => li.querySelectorAll(":scope>a>span").length > 1 && !li.querySelector(":scope>a>div");
+export const isRow = (li: Element) => li.querySelectorAll(":scope>a>span").length > 1 && !li.querySelector(":scope>a>div:not([role=presentation])");
 
 export function rowLike(model: Element, path: IconPath, label: string): { li: HTMLElement; a: HTMLAnchorElement } {
   const li = model.cloneNode(true) as HTMLElement, a = li.querySelector("a")!, [pic, name, ...rest] = a.querySelectorAll<HTMLElement>(":scope>span");

@@ -1,7 +1,7 @@
 // Your own pictures, font and scrollbar, plain avatar pictures, names on pasted links, layout fixes, Plus ads, the 2016 page:
 // node build.mjs --test && RX_OUT=dist-test node test/look/site.browser.mjs (pictures: SHOTS, or test/shots)
 // Breaks if: a choice comes after the first paint or stays after it is switched off, a picture is asked from another server, one of these fights
-// a neighbour (accent, AMOLED, retro, a worn pack, streamer mode), or Roblox's own requests or links are damaged.
+// a neighbour (accent, AMOLED, retro, a worn pack, streamer mode), names on pasted links load for Roblox's own links or another site's, or Roblox's own requests or links are damaged.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -116,6 +116,17 @@ await checks(() => b.close(), tidy({
     await b.set({ "streamer.preset": "streaming" }); await until(() => style(pills.first(), "filter"), (f) => f !== "none", "a player's name is private"); await b.set({ "streamer.preset": "off" });
     await b.set({ "ui.richLinks": false }); await until(() => pills.count(), 0, "off"); assert.equal(await p.locator(`a[href="${U}"]`).first().innerText(), U); await b.set({ "ui.richLinks": true }); await p.close();
     const l = await open("/users/7/profile", "light"); await until(() => count(l, ".rx-rich img"), 3, "light"); await l.waitForTimeout(300); await shot(l, "links-light"); await l.close();
+  },
+  async "pasted links: Roblox's own links load nothing of it; words that come later and a link that gets another address still count"() {
+    const other = "https://devforum.roblox.com/t/credits/1", p = await open("/users/7/profile", "dark", `<p id="about"><a class="text-link dynamic-overflow-container" href="${U}"><span>me</span></a> <a class="creator-name text-link" href="${C}">Builders</a> ${link(INVITE)} ${link(EVIL)}</p>`);
+    const names = () => p.locator(".rx-rich").allInnerTexts(), there = () => p.evaluate(() => [...document.querySelectorAll("style")].some((s) => s.textContent.includes(".rx-rich{")));
+    await p.waitForTimeout(1500); assert.equal(await there(), false, "the header, a creator, an invite and another site have no name to show");
+    await p.locator("#about").evaluate((e, href) => { const a = document.createElement("a"); a.className = "text-link"; a.href = href; a.append("soon"); e.append(a); }, G); await until(there, true, "a link that can have a name"); assert.deepEqual(await names(), [], "its words are not the address");
+    await p.locator("#about a").last().evaluate((a) => { a.firstChild.data = a.href; }); await until(names, ["Tower Climb"], "now they are");
+    // what React does when it uses a link again: no element comes or goes
+    const again = (href) => p.locator("#about a").nth(3).evaluate((a, h) => { a.setAttribute("href", h); if (a.firstChild === a.lastChild) a.firstChild.data = h; else a.textContent = h; }, href);
+    for (const [href, name] of [[U, "Mika"], [C, "Builders"], [other, null], [U, "Mika"]]) { await again(href); await until(names, [...(name ? [name] : []), "Tower Climb"], href); }
+    await p.close();
   },
   async "layout fixes: on by default where they belong, off with their switch"() {
     const p = await open("/home", "dark", '<a data-testid="section-header-title-subtitle-container" style="display:flex;width:600px"><h2>Continue</h2></a>'), head = p.locator("#content [data-testid]"), wide = () => head.evaluate((e) => e.offsetWidth);

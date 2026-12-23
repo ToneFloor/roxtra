@@ -95,7 +95,8 @@ const waiting = (status) => ({ data: [{ id: 42, status }] });
 test("cancel a request: sent only while it is still waiting, so a new friend is never removed (break: trusting the page)", async () => {
   const cancel = (m, life) => m.cancelRequest(life, 10, 42);
   assert.deepEqual(await onProfile(cancel, waiting("RequestSent")), { sent: ["/users/42/unfriend"], out: "sent" });
-  for (const odd of [waiting("Friends"), waiting("RequestReceived"), waiting(2), { data: [{ id: 43, status: "RequestSent" }] }, {}, "lost"]) assert.deepEqual(await onProfile(cancel, odd), { sent: [], out: "answered" }, JSON.stringify(odd));
+  for (const odd of [waiting("Friends"), waiting("RequestReceived"), waiting(2), { data: [{ id: 43, status: "RequestSent" }] }, {}]) assert.deepEqual(await onProfile(cancel, odd), { sent: [], out: "answered" }, JSON.stringify(odd));
+  const blind = await onProfile(cancel, "lost"); assert.deepEqual([blind.sent, blind.out instanceof Error], [[], true], "no answer: nothing is sent, and it is an error");
   const other = await onProfile(cancel, waiting("RequestSent"), { who: 11 });
   assert.deepEqual(other.sent, []); assert.match(other.out.message, /Another account/);
   const lost = await onProfile(cancel, waiting("RequestSent"), { answer: () => "lost" });

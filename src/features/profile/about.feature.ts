@@ -10,9 +10,10 @@ import { compact, parseGameIds, parseGameStats, parseOnline, parseOwned, parseVe
 import { insights } from "./insights.shared";
 import { keep, Newer, noteBox, readNote, saveNote } from "./note";
 import { ABOUT_HEAD, account, enter, exit, memberships, MORE, pageCss } from "./page.shared";
-import { id, obj, rows, span, text } from "./parse.shared";
+import { id, obj, rows, text } from "./parse.shared";
 import { pieces } from "./pieces";
 import { picture } from "./row.shared";
+import { span } from "./span";
 
 export const feature: Feature = {
   on: { any: [{ all: ["profileExtras.enabled", { any: ["profileExtras.friends", "profileExtras.extras", "profileExtras.creator", "profileExtras.notes"] }] }, "profile.idVerified", "profile.ageChecked", "profile.friendedFrom"] },
@@ -130,7 +131,7 @@ export const start: Start = (ctx) => {
         const at = obj(await account(ctx, uid))?.["created"], day = typeof at === "string" ? date(at) : "", long = day && span(Date.parse(at as string), Date.now());
         return saysJoined(dialog) ? "" : day && `${day}${long && ` (${long})`}`;
       }) },
-      { on: () => other && extras("extras"), ...line("online", async () => parseOnline(await read(ctx, "https://presence.roblox.com/v1/presence/users", { body: { userIds: [uid] }, private: true, retry: false, maxAge: 20_000, parse: (v) => v }), uid, Date.now())) },
+      { on: () => other && extras("extras"), ...line("online", () => read(ctx, "https://presence.roblox.com/v1/presence/users", { body: { userIds: [uid] }, private: true, retry: false, maxAge: 20_000, parse: (v) => parseOnline(v, uid, Date.now()) })) },
       { on: () => other && extras("friends"), clear: () => hide("mutual"), load: ask(async (live) => {
         const { mutual } = await known(), rest = mutual.length - MOST_MUTUAL;
         if (!live() || !mutual.length) return;

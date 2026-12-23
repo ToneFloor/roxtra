@@ -17,12 +17,12 @@ export type Want = {
   /** "one": created and banned, a request per person. "many": created only, signed in, 100 at a time. */
   account?: "one" | "many" | null;
 };
-/** `failed`: some answers did not come, so those people show fewer tags. `skipped`: staff and stars were left out. */
-export type Found = { failed: boolean; skipped: boolean };
+/** `failed`: some answers did not come, so those people show fewer tags. */
+export type Found = { failed: boolean };
 
 /** Fills the cache for `users`, except what is still fresh. `step` after each part that landed. */
 export async function lookUp(life: Life, users: readonly number[], want: Want, step: () => void): Promise<Found> {
-  const c = await loadCache(), now = Date.now(), found: Found = { failed: false, skipped: false }, touched = new Set<number>();
+  const c = await loadCache(), now = Date.now(), found: Found = { failed: false }, touched = new Set<number>();
   const slot = (user: number): Entry => { touched.add(user); return (c[user] ??= {}); };
   const roles = (user: number, staff: string | null | undefined, star: string | null | undefined) => { const e = slot(user); e.g = now; if (staff) e.s = staff; else delete e.s; if (star) e.t = star; else delete e.t; };
   const lost = () => { found.failed = true; };
@@ -32,7 +32,7 @@ export async function lookUp(life: Life, users: readonly number[], want: Want, s
     const need = stale(c, users, "g", now);
     if (!need.length) return;
     if (need.length <= ROSTER_BREAKEVEN) await Promise.all(need.map((user) => read(life, `https://groups.roblox.com/v1/users/${user}/groups/roles?includeLocked=true`, { parse: parsed(parseGroupRoles) }).then((r) => roles(user, r.staff, r.star), lost)));
-    else if (!want.everyone) { found.skipped = true; return; }
+    else if (!want.everyone) return;
     else {
       const all = await roster(life, now);
       if (!all) return lost();
@@ -70,19 +70,17 @@ const roster = (life: Life, now: number) => (running ??= loadRoster(life, now).c
 async function loadRoster(life: Life, now: number): Promise<Roster | null> {
   const saved = (await readKeys([ROSTER]))[ROSTER] as Roster | null;
   if (rosterFresh(saved, now)) return saved;
-  // a read that failed, or that the user walked away from, is not started again for an hour in this tab
+  // a read that failed is not started again for an hour in this tab. One that the user walked away from is
   if (now - (Number(sessionStorage.getItem(FAILED)) || 0) < HOUR) return null;
-  sessionStorage.setItem(FAILED, String(now));
   const staff = await members(life, STAFF_GROUP_ID), star = staff && await members(life, VIDEO_STAR_GROUP_ID);
-  if (!staff || !star) return null; // half a list would hide people for a day
+  if (!staff || !star) { sessionStorage.setItem(FAILED, String(now)); return null; } // half a list would hide people for a day
   await chrome.storage.local.set({ [ROSTER]: { t: now, staff, star } });
-  sessionStorage.removeItem(FAILED);
   return { t: now, staff, star };
 }
 async function members(life: Life, group: number): Promise<Record<string, string> | null> {
   const out: Record<string, string> = {};
   for (let page = 0, next = ""; page < 60; page++) {
-    const r = await read(life, `https://groups.roblox.com/v1/groups/${group}/users?limit=100&sortOrder=Asc${next ? `&cursor=${encodeURIComponent(next)}` : ""}`, { parse: parseRosterPage, maxAge: 0 });
+    const r = await read(life, `https://groups.roblox.com/v1/groups/${group}/users?limit=100&sortOrder=Asc${next ? `&cursor=${encodeURIComponent(next)}` : ""}`, { parse: parseRosterPage, maxAge: 0 }).catch((e: unknown) => { if (life.signal.aborted) throw e; return null; });
     if (!r) return null;
     for (const [user, role] of r.rows) out[user] = role;
     if (!r.next) return out;

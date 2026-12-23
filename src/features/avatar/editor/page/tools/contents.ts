@@ -15,7 +15,7 @@ export function contents(e: Editor, c: Pick<Card, "kind" | "id" | "name" | "type
 export function showLook(e: Editor, title: string, get: () => Promise<Put>): void {
   const stop = new AbortController(), box = h("div", null, skeleton("box", { height: 200 }));
   let set: Put | null = null;
-  const all = button({ label: "Put everything on", disabled: true, onPress: () => { if (!set) return; if (set.kind === "own" || !setOn(e.store.doc, set.look)) wearSet(e, set); win.close(); } }); // a set that is on would come off
+  const all = button({ label: "Put everything on", disabled: true, onPress: () => { if (!set || !e.loaded()) return; if (set.kind === "own" || !setOn(e.store.doc, set.look)) wearSet(e, set); win.close(); } }); // a set that is on would come off
   const win = openDialog({ title, body: box, actions: [all.el], size: "m", closed: true, css: VIEW_CSS + CSS.replace(":host{display:block;height:100%}\n.rx{height:100%;", ".rx{"), onClose: () => stop.abort() });
   const load = () => get().then((s) => {
     if (stop.signal.aborted) return;

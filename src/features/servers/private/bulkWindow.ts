@@ -56,7 +56,7 @@ export function bulkWindow(page: Ctx, me: number): Dialog {
   async function run(to: boolean): Promise<void> {
     const list = due(to), word = to ? "on" : "off";
     if (!list.length || halt) return;
-    const yes = await confirm({ title: `Turn ${word} ${many(list.length)}?`, confirm: `Turn ${word} ${list.length}`, danger: !to, body: h("div", { style: { display: "grid", gap: "12px" } },
+    const yes = await confirm({ signal: ctx.signal, title: `Turn ${word} ${many(list.length)}?`, confirm: `Turn ${word} ${list.length}`, danger: !to, body: h("div", { style: { display: "grid", gap: "12px" } },
       h("div", null, to ? "Turning a paid server on again can cost Robux. ROXTRA never renews one for you: expired servers are skipped." : "Nobody can join them until you turn them on again. ROXTRA does not change price or renewal."),
       h("ul", { style: { margin: "0", paddingLeft: "20px", maxHeight: "30vh", overflow: "auto", overflowWrap: "anywhere" } }, list.map((s) => h("li", null, mask(h("span", null, s.name), "servers"), `${s.game ? ` (${s.game})` : ""}${to ? `: ${cost(s)}` : ""}`)))) });
     if (!yes || ctx.signal.aborted || halt) return;

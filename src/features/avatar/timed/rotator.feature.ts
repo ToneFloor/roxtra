@@ -38,7 +38,8 @@ export const start: Start = async (ctx) => {
     if (mine !== turn || ctx.signal.aborted || !s) return;
     badge(s);
     const wait = rotatorDelayMs(s, Date.now());
-    if (wait !== null) timer = ctx.after(wait, () => { void rotate().catch((e: unknown) => report("rotator", e)).finally(arm); });
+    // a hidden tab can't ask Roblox anything, so it leaves the turn to one that can; shown again, it sets its timer anew
+    if (wait !== null) timer = ctx.after(wait, () => { if (!document.hidden) void rotate().catch((e: unknown) => report("rotator", e)).finally(arm); });
   }
   async function rotate(): Promise<void> {
     const [{ takeTurn }, { wearable }, { change }] = await Promise.all([import("./turn.shared"), import("../api/wearable.shared"), import("../api/avatar.shared")]);

@@ -10,7 +10,7 @@ import { select } from "../../../ui/float.shared";
 import { chart } from "../chart.shared";
 import { dayKey, download } from "../money/csv";
 import { convert, formatMoney } from "../money/fiat";
-import { percent, robux, short } from "../money/format";
+import { percent, plural, robux, short } from "../money/format";
 import { ApiError, isAbort, statusOf } from "../net";
 import { devexRate, type Period, type RevenueSource } from "../public";
 import { firstTransaction, normalise, type Tx } from "./parse";
@@ -53,16 +53,16 @@ export function drawRevenue(ctx: Ctx, host: HTMLElement, src: RevenueSource, sig
     change.className = ch === null ? "muted" : ch >= 0 ? "up" : "down";
     change.textContent = !known ? "" : ch !== null ? `${percent(ch * 100)} against ${robux(c.prev.total)} in the ${days} days before` : c.complete || busy ? "" : "Older records are needed to compare";
     const at = money(c.cur.total), bank = funds === null ? null : money(funds);
-    facts.replaceChildren(...[known && `${n0(c.cur.count)} transactions`, known && c.cur.count > 0 && `${robux(c.cur.avg)} each`, known && c.cur.pending > 0 && `${robux(c.cur.pending)} still pending`, known && at && `${at} at the DevEx rate`, funds !== null && `${src.availableShort ?? src.availableLabel}: ${robux(funds)}${bank ? ` (${bank})` : ""}`].filter(Boolean).map((t) => h("span", null, t as string)));
+    facts.replaceChildren(...[known && plural(c.cur.count, "transaction"), known && c.cur.count > 0 && `${robux(c.cur.avg)} each`, known && c.cur.pending > 0 && `${robux(c.cur.pending)} still pending`, known && at && `${at} at the DevEx rate`, funds !== null && `${src.availableShort ?? src.availableLabel}: ${robux(funds)}${bank ? ` (${bank})` : ""}`].filter(Boolean).map((t) => h("span", null, t as string)));
     if (hidden) { plotBox.replaceChildren(emptyState({ title: "Hidden for your role", text: "Roblox does not show these transactions to you." })); best.replaceChildren(); says.textContent = ""; stop.el.hidden = older.el.hidden = true; return; }
     if (pages) {
       const p = points(), settled = p.map((x) => Math.max(0, Math.abs(x.total) - Math.abs(x.pending))), pending = p.map((x) => Math.abs(x.pending));
-      plot.set({ keys: p.map((x) => x.key), title: (i) => `${grain === "day" ? "" : "Week of "}${date(`${p[i]!.key}T00:00`)}`, format: robux, axis: (v) => short(v), stacked: true, note: (i) => `${n0(p[i]!.count)} transactions`,
+      plot.set({ keys: p.map((x) => x.key), title: (i) => `${grain === "day" ? "" : "Week of "}${date(`${p[i]!.key}T00:00`)}`, format: robux, axis: (v) => short(v), stacked: true, note: (i) => plural(p[i]!.count, "transaction"),
         bars: [{ label: pending.some((v) => v) ? "Arrived" : "Revenue", color: "var(--rx-emph)", values: settled }, ...(pending.some((v) => v) ? [{ label: "Pending", color: "var(--rx-text-muted)", values: pending }] : [])] });
       if (!drew) { drew = true; void swap(plotBox, plot.el); }
     } else if (error && !busy) { drew = false; plotBox.replaceChildren(failed(error, bad, () => void load("resume"))); } else if (drew) { drew = false; plotBox.replaceChildren(skeleton("box", { height: 180 })); }
     const last = rows.at(-1);
-    says.textContent = wait || [pages ? `${n0(rows.length)} records loaded${last ? `, back to ${date(last.at)}` : ""}.` : "", busy ? "Reading more…" : error && pages ? error : end ? "That is everything Roblox has." : stopped ? "Stopped." : capped ? `Paused after ${n0(PAGE_CAP * 100)}, so older days may be missing.` : "", other ? `${n0(other)} in another currency are not counted.` : ""].filter(Boolean).join(" ");
+    says.textContent = wait || [pages ? `${plural(rows.length, "record")} loaded${last ? `, back to ${date(last.at)}` : ""}.` : "", busy ? "Reading more…" : error && pages ? error : end ? "That is everything Roblox has." : stopped ? "Stopped." : capped ? `Paused after ${n0(PAGE_CAP * 100)}, so older days may be missing.` : "", other ? `${n0(other)} in another currency ${other === 1 ? "is" : "are"} not counted.` : ""].filter(Boolean).join(" ");
     stop.el.hidden = !busy; older.el.hidden = busy || (end && !error) || (!pages && !!error); older.set({ label: error ? "Try again" : "Load more" });
     const top = topItems(inRange(), 10), most = top[0] ? Math.abs(top[0].total) : 0;
     best.replaceChildren(...top.length ? top.map((i) => h("div", { class: "line" }, h("div", { class: "nm" }, tip(h("b", null, i.name), "robux", i.name), h("span", { class: "small muted" }, `  ${i.type || "Item"}, ${n0(i.count)} sold`)), h("b", { class: "num" }, robux(i.total)), h("div", { class: "mt" }, h("i", { style: `width:${most ? (Math.abs(i.total) / most) * 100 : 0}%` })))) : [h("p", { class: "muted" }, busy || !pages ? "Loading…" : "No sales in this range.")]);
@@ -134,14 +134,14 @@ export function drawRevenue(ctx: Ctx, host: HTMLElement, src: RevenueSource, sig
   const bottom = tabs({ label: "Details", value: "best", tabs: [{ value: "best", label: "Best sellers" }, { value: "cats", label: "Categories" }], panel: (t) => {
     if (t === "best") return h("div", null, h("div", { class: "tools" }, h("span", { class: "small muted" }, "In the chosen range"), button({ label: "Download CSV", size: "s", onPress: () => download(`roxtra-top-sellers-${slug(src.label)}-${dayKey(Date.now())}.csv`, itemsCsv(topItems(inRange(), 500))) }).el), best);
     if (!asked) void categories();
-    return h("div", null, h("div", { class: "tools" }, segments<Period>({ label: "Period", value: period, choices: [{ value: "Day", label: "Day" }, { value: "Week", label: "Week" }, { value: "Month", label: "Month" }, { value: "Year", label: "Year" }], onChange: (v) => { period = v; void categories(); } }).el), cats);
+    return h("div", null, h("div", { class: "tools" }, segments<Period>({ label: "Period", size: "s", value: period, choices: [{ value: "Day", label: "Day" }, { value: "Week", label: "Week" }, { value: "Month", label: "Month" }, { value: "Year", label: "Year" }], onChange: (v) => { period = v; void categories(); } }).el), cats);
   } });
 
   root.box.append(
-    h("div", { class: "bar" }, select({ label: "Range", hideLabel: true, value: String(days), choices: [7, 30, 90, 365].map((n) => ({ value: String(n), label: `Last ${n} days` })), onChange: (v) => { days = Number(v); if (days > 90) grain = "week"; else if (days < 30) grain = "day"; bars.set({ value: grain }); void load("new"); } }).el,
-      src.types.length > 1 ? select({ label: "Kind", hideLabel: true, value: type, choices: src.types.map(([value, label]) => ({ value, label })), onChange: (v) => { type = v; void load("new"); } }).el : null),
+    h("div", { class: "bar" }, select({ label: "Range", hideLabel: true, size: "s", value: String(days), choices: [7, 30, 90, 365].map((n) => ({ value: String(n), label: `Last ${n} days` })), onChange: (v) => { days = Number(v); if (days > 90) grain = "week"; else if (days < 30) grain = "day"; bars.set({ value: grain }); void load("new"); } }).el,
+      src.types.length > 1 ? select({ label: "Kind", hideLabel: true, size: "s", value: type, choices: src.types.map(([value, label]) => ({ value, label })), onChange: (v) => { type = v; void load("new"); } }).el : null),
     mask(h("div", null, kindName, h("div", { class: "big num" }, dash, total.el), change), "robux"), facts);
-  const bars = segments<Grain>({ label: "Bars", value: grain, choices: [{ value: "day", label: "Per day" }, { value: "week", label: "Per week" }], onChange: (v) => { grain = v; paint(); } });
+  const bars = segments<Grain>({ label: "Bars", size: "s", value: grain, choices: [{ value: "day", label: "Per day" }, { value: "week", label: "Per week" }], onChange: (v) => { grain = v; paint(); } });
   root.box.querySelector(".bar")!.append(bars.el);
   root.box.append(mask(plotBox, "robux"), h("div", { class: "says" }, says, stop.el, older.el, button({ label: "Chart CSV", kind: "quiet", size: "s", onPress: () => download(`roxtra-revenue-${slug(src.label)}-${grain}-${dayKey(Date.now())}.csv`, bucketsCsv(points(), grain)) }).el), mask(bottom.el, "robux"));
   void enter(root.box, { from: "up" });

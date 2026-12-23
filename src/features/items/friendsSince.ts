@@ -3,6 +3,7 @@ import { h } from "../../core";
 import { date, dateTime } from "../../core/format";
 import { button, mask, tip } from "../../ui";
 import { collapse, swap, waitText } from "../../ui/flow.shared";
+import { acquiredAt } from "../trades-money/public";
 import { statusOf, type Ask } from "./ask";
 import type { FriendOwners } from "./friends";
 import { posId, type ItemDetails, type ItemRef } from "./parse.shared";
@@ -19,14 +20,14 @@ export function datedAs(item: ItemRef, d: Pick<ItemDetails, "assetType" | "bundl
   const a = item.type === "Asset" ? { id: item.id, assetType: d.assetType } : d.bundledItems?.find((i) => i.type === "Asset" && i.assetType);
   return a?.assetType ? { id: a.id, type: a.assetType } : null;
 }
-export function copiesIn(json: unknown, id: number): { times: string[]; next: string } {
+export function copiesIn(json: unknown, id: number): { times: number[]; next: string } {
   const o = json as { data?: unknown; nextPageCursor?: unknown } | null;
   if (!Array.isArray(o?.data)) throw new Error("not an inventory");
-  const times = o.data.flatMap((r: { assetId?: unknown; created?: unknown } | null) => (posId(r?.assetId) === id && typeof r?.created === "string" && !Number.isNaN(Date.parse(r.created)) ? [r.created] : []));
-  return { times: times.sort((a, b) => Date.parse(a) - Date.parse(b)), next: typeof o.nextPageCursor === "string" ? o.nextPageCursor : "" };
+  const times = o.data.flatMap((r: { assetId?: unknown; created?: string; updated?: string } | null) => (posId(r?.assetId) === id ? acquiredAt(r?.created, r?.updated) ?? [] : []));
+  return { times: times.sort((a, b) => a - b), next: typeof o.nextPageCursor === "string" ? o.nextPageCursor : "" };
 }
 /** shortcut: the oldest copy on the first page that has one; read on to the end when somebody misses an older copy. */
-export async function gotAt(ask: Ask, user: number, item: Dated): Promise<string | null> {
+export async function gotAt(ask: Ask, user: number, item: Dated): Promise<number | null> {
   for (let page = 0, cursor = ""; page < PAGES; page++) {
     const { times, next } = await ask(`https://inventory.roblox.com/v2/users/${user}/inventory/${item.type}?limit=${PAGE_SIZE}&sortOrder=Desc${cursor && `&cursor=${encodeURIComponent(cursor)}`}`,
       { parse: (x) => copiesIn(x, item.id), private: true, maxAge: 600_000, retry: false });

@@ -17,14 +17,15 @@ export function renewalLine(p: Ps, format?: string): string {
   if (sub.price <= 0) return "Free private server";
   return sub.active ? on("Renews", "Renews automatically") : on("Ends", "Renewal is off");
 }
-export const costsRobux = (p: Ps): boolean => p.sub.price > 0 || p.sub.expired || p.sub.priceChanged;
+/** A price Roblox did not say counts as one. */
+export const costsRobux = (p: Ps): boolean => p.sub.price !== 0 || p.sub.expired || p.sub.priceChanged;
 
 export type Change = { kind: "name"; name: string } | { kind: "active"; on: boolean } | { kind: "friends"; on: boolean } | { kind: "remove"; user: PsUser } | { kind: "renew"; on: boolean } | { kind: "link" };
 /** Why it can't be sent, or "". */
 export function blocked(p: Ps, c: Change): string {
   if (c.kind === "name") { const n = c.name.trim(); return !n ? "Type a name first." : n.length > NAME_MAX ? `Names can be at most ${NAME_MAX} characters.` : n === p.name ? "That is already the name." : ""; }
   if (c.kind === "active") return c.on && p.sub.expired ? "An expired server has to be renewed before it can be turned on." : "";
-  if (c.kind === "renew") return !c.on ? "" : !p.sub.canRenew ? "Roblox does not allow renewing this server right now." : p.sub.insufficient ? "You don't have enough Robux to renew this server." : "";
+  if (c.kind === "renew") return !c.on ? "" : !p.sub.canRenew ? "Roblox does not allow renewing this server right now." : p.sub.insufficient ? "You don't have enough Robux to renew this server." : Number.isNaN(p.sub.price) ? "Roblox did not say the price, so nothing can be paid here." : "";
   return p.sub.expired ? "Renew the server before changing who can join." : "";
 }
 /** Renewing from now on, or right now: the change that can cost Robux. */
@@ -47,10 +48,11 @@ export const whichServer = (p: Ps): string => `${p.name.trim() ? `"${p.name}"` :
 /** The confirm. `lines` ends with the exact request. */
 export function describe(p: Ps, c: Change, format?: string): { title: string; lines: string[]; confirm: string; danger: boolean } {
   const r = requestFor(p, c), day = date(p.sub.expirationDate, format), price = `R$ ${p.sub.price.toLocaleString("en-US")}`;
+  const cost = p.sub.price === 0 ? [] : [`Turning a paid server on again can cost Robux. ${p.sub.price > 0 ? `This one is ${price} a month.` : "Roblox did not say the price of this one."}`];
   const ask = (title: string, confirm: string, danger: boolean, ...words: string[]) => ({ title, confirm, danger, lines: [whichServer(p), ...words, `${r.method} ${r.url.replace("https://", "")} ${JSON.stringify(r.body)}`] });
   switch (c.kind) {
     case "name": return ask("Rename this private server?", "Rename", false, `New name: "${c.name.trim()}"`);
-    case "active": return c.on ? ask("Turn this private server on?", "Turn on", false, "Players you allowed (and friends, if allowed) can join it again.")
+    case "active": return c.on ? ask("Turn this private server on?", "Turn on", false, "Players you allowed (and friends, if allowed) can join it again.", ...cost)
       : ask("Turn this private server off?", "Turn off", true, "Nobody can join it until you turn it back on. Players in it now are not removed by this.");
     case "friends": return c.on ? ask("Let your friends join?", "Allow friends", false, "All your friends can join this server without an invite.")
       : ask("Stop friends joining?", "Stop friends", false, "Only the players you allowed and people with the invite link can still get in.");

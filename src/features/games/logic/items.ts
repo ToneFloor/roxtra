@@ -70,10 +70,11 @@ export const countItems = (list: readonly StoreItem[]): Counts => {
   return { total: list.length, onSale: n("onSale"), offSale: n("offSale"), discounted: n("discounted"), owned: n("owned") };
 };
 
-/** Item id to the place in `found` of the element that shows it. By its link, else by a name only one item has: a wrong price line is worse than none. */
+/** Item id to the place in `found` of the element that shows it. By its link, else by a name only one item on sale has: a wrong price line is worse than none.
+ *  Not by the name of one that is off sale: Roblox doesn't list those, and big games sell products under the names of their old passes. */
 export function matchCards(found: readonly { id: number | null; text: string }[], items: readonly StoreItem[]): Map<number, number> {
   const out = new Map<number, number>(), ids = new Set(items.map((i) => i.id)), flat = (s: string) => s.trim().toLowerCase(), named = new Map<string, number | null>();
-  for (const i of items) named.set(flat(i.name), named.has(flat(i.name)) ? null : i.id);
+  for (const i of items) if (i.forSale) named.set(flat(i.name), named.has(flat(i.name)) ? null : i.id);
   const take = (id: number | null | undefined, at: number) => { if (id && ids.has(id) && !out.has(id)) out.set(id, at); };
   found.forEach((f, at) => take(f.id, at));
   found.forEach((f, at) => { if (f.id === null) take(named.get(flat(f.text)), at); });

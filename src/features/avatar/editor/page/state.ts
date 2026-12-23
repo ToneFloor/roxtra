@@ -1,20 +1,19 @@
 // What the editor is working on: a look and its background, with undo. No page, no requests.
-import { diffLooks } from "../../look/diff";
-import { COLOR_KEYS, SCALE_KEYS, type Look, type Meta, type WAsset } from "../../look/types";
+import { sameExtras } from "../../look/diff";
+import { COLOR_KEYS, SCALE_KEYS, type Look, type WAsset } from "../../look/types";
 import type { Part } from "../steps";
 
 /** `bg` null: no background. undefined: Roblox did not say, so it is never written. */
 export type Doc = { readonly look: Look; readonly bg: WAsset | null | undefined };
 export const MAX_STEPS = 100, BACKGROUND_TYPE = 92;
 
-const metaKey = (m?: Meta) => JSON.stringify(Object.entries(m ?? {}).filter(([k, v]) => k !== "version" && v !== undefined && v !== null).sort(([a], [b]) => a < b ? -1 : 1));
 const near = (a: number, b: number) => Math.abs(a - b) < 0.0005;
-const sameItem = (a?: WAsset, b?: WAsset) => !!a === !!b && metaKey(a?.meta) === metaKey(b?.meta);
+const sameItem = (a?: WAsset, b?: WAsset) => a && b ? sameExtras(a, b) : a === b;
 const byId = (d: Doc) => new Map(d.look.assets.map((a) => [a.id, a]));
 /** What `b` has that `a` has not. A part `b` does not know is not in the list. Compares what is worn, not how it was written down, so undoing to the saved look is "nothing to save" again. */
 export function changedParts(a: Doc, b: Doc): Part[] {
-  const x = a.look, y = b.look, out: Part[] = [], ids = new Map(x.assets.map((i) => [i.id, i]));
-  if (x.assets.length !== y.assets.length || y.assets.some((i) => { const o = ids.get(i.id); return !o || metaKey(o.meta) !== metaKey(i.meta); })) out.push("UpdateAssets");
+  const x = a.look, y = b.look, out: Part[] = [], worn = byId(a);
+  if (x.assets.length !== y.assets.length || y.assets.some((i) => !sameItem(worn.get(i.id), i))) out.push("UpdateAssets");
   if (x.colors && y.colors ? COLOR_KEYS.some((k) => x.colors![k].toUpperCase() !== y.colors![k].toUpperCase()) : !!y.colors) out.push("UpdateBodyColors");
   if (y.type && x.type !== y.type) out.push("UpdateAvatarType");
   if (x.scales && y.scales ? SCALE_KEYS.some((k) => !near(x.scales![k], y.scales![k])) : !!y.scales) out.push("UpdateScales");
@@ -34,13 +33,15 @@ export function rebase(base: Doc, mine: Doc, now: Doc): { doc: Doc; clash: strin
   if (both("UpdateAssets")) {
     const b = byId(base), m = byId(mine), n = byId(now), out: WAsset[] = [];
     for (const id of new Set([...m.keys(), ...n.keys()])) {
-      const was = b.get(id), a = m.get(id), c = n.get(id), mineMoved = !sameItem(a, was);
+      // off on one side: only another layer number on the other is no change, because putting on something else moves the numbers
+      const as = (x?: WAsset) => x && !(m.has(id) && n.has(id)) ? { ...x, meta: { ...x.meta, order: 0 } } : x;
+      const was = as(b.get(id)), a = as(m.get(id)), c = as(n.get(id)), mineMoved = !sameItem(a, was);
       if (mineMoved && !sameItem(c, was) && !sameItem(a, c)) clash.push((a ?? c)!.name);
-      const keep = mineMoved ? a : c;
+      const keep = (mineMoved ? m : n).get(id);
       if (keep) out.push(keep);
     }
     // two shirts: each side put one on
-    for (const a of out) if (ONE.includes(a.assetType.id) && out.some((o) => o !== a && o.assetType.id === a.assetType.id) && !clash.includes(a.name)) clash.push(a.name);
+    for (const a of out) if (ONE.includes(a.assetType.id) && out.some((o) => o !== a && spot(o) === spot(a)) && !clash.includes(a.name)) clash.push(a.name);
     assets = out;
   }
   const part = <T>(p: Part, words: string, get: (d: Doc) => T): T => { if (both(p)) clash.push(words); return get(me.has(p) ? mine : now); };
@@ -50,7 +51,7 @@ export function rebase(base: Doc, mine: Doc, now: Doc): { doc: Doc; clash: strin
 /** The user said "use mine": where both sides put on a thing of which there is only one, theirs goes. */
 export function mineFirst(mine: Doc, merged: Doc): Doc {
   const own = new Set(mine.look.assets.map((a) => a.id)), all = merged.look.assets;
-  return { ...merged, look: { ...merged.look, assets: all.filter((a) => own.has(a.id) || !ONE.includes(a.assetType.id) || !all.some((o) => o !== a && own.has(o.id) && o.assetType.id === a.assetType.id)) } };
+  return { ...merged, look: { ...merged.look, assets: all.filter((a) => own.has(a.id) || !ONE.includes(a.assetType.id) || !all.some((o) => o !== a && own.has(o.id) && spot(o) === spot(a))) } };
 }
 /** `d` was made while Roblox had `from`. The same changes on top of `now`; what both changed stays as it is in `d`. */
 export const onto = (from: Doc, d: Doc, now: Doc): Doc => mineFirst(d, rebase(from, d, now).doc);
@@ -112,6 +113,8 @@ export function makeStore(start: Doc) {
 // ── what stops a save ──
 export type Issue = { text: string; ids: number[] };
 const ACC = [8, 41, 42, 43, 44, 45, 46, 47], LAY = [64, 65, 66, 67, 68, 69, 70, 71, 72], MAKEUP = [88, 89, 90], ONE = [2, 11, 12, 17, 18, 19, 27, 28, 29, 30, 31, 48, 49, 50, 51, 52, 53, 54, 55, 56, 76, 77, 78, 79, 97];
+/** A classic head (17) and a dynamic one (79) share one place. */
+const spot = (a: WAsset) => a.assetType.id === 17 ? 79 : a.assetType.id;
 export const LIMITS = { accessories: 10, layered: 10, makeup: 6 } as const;
 const of = (l: Look, types: readonly number[]) => l.assets.filter((a) => types.includes(a.assetType.id));
 export const counts = (l: Look): Record<keyof typeof LIMITS, number> => ({ accessories: of(l, ACC).length, layered: of(l, LAY).length, makeup: of(l, MAKEUP).length });
@@ -119,10 +122,10 @@ export const counts = (l: Look): Record<keyof typeof LIMITS, number> => ({ acces
 export function issues(l: Look, wearable?: readonly number[]): Issue[] {
   const out: Issue[] = [], over = (what: string, types: readonly number[], max: number) => { const all = of(l, types); if (all.length > max) out.push({ text: `${all.length} ${what}, and Roblox allows ${max}. Take ${all.length - max} off.`, ids: all.slice(0, all.length - max).map((a) => a.id) }); };
   over("accessories", ACC, LIMITS.accessories); over("pieces of layered clothing", LAY, LIMITS.layered); over("makeup items", MAKEUP, LIMITS.makeup);
-  for (const t of ONE) { const all = of(l, [t]); if (all.length > 1) out.push({ text: `Two of the same kind: ${all.map((a) => a.name).join(", ")}. Keep one.`, ids: all.slice(1).map((a) => a.id) }); }
+  for (const t of ONE) { const all = l.assets.filter((a) => spot(a) === t); if (all.length > 1) out.push({ text: `Two of the same kind: ${all.map((a) => a.name).join(", ")}. Keep one.`, ids: all.slice(1).map((a) => a.id) }); }
   if (wearable?.length) { const no = l.assets.filter((a) => !wearable.includes(a.assetType.id)); if (no.length) out.push({ text: `${no.map((a) => a.name).join(", ")} can't be worn.`, ids: no.map((a) => a.id) }); }
   return out;
 }
 
 /** How many things differ, for "You had 3 unsaved changes". */
-export const changeCount = (a: Doc, b: Doc): number => { const d = diffLooks(a.look, b.look); return d.added.length + d.removed.length + d.metaChanged.length + (d.colors.length ? 1 : 0) + (d.scales.length ? 1 : 0) + (d.type ? 1 : 0) + (changedParts(a, b).includes("UpdateBackground") ? 1 : 0); };
+export const changeCount = (a: Doc, b: Doc): number => { const x = byId(a), y = byId(b); return [...new Set([...x.keys(), ...y.keys()])].filter((id) => !sameItem(x.get(id), y.get(id))).length + changedParts(a, b).filter((p) => p !== "UpdateAssets").length; };

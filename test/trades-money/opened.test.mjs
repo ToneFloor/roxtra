@@ -1,7 +1,7 @@
 // The verdict before a trade is sent, which trade is the open one, and the communities of the top bar. Each case names the break it catches.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fakeChrome, load } from "../kit.mjs";
+import { fakeChrome, fakePage, fakeRoblox, load } from "../kit.mjs";
 
 fakeChrome();
 const M = await load("", { code: `export * from "./features/trades-money/trades/opened.shared"; export { sideOfHeading } from "./features/trades-money/trades/reading"; export * from "./features/trades-money/page/fundsRead"; export * from "./features/trades-money/trades/onetrade";` });
@@ -39,9 +39,27 @@ test("the box and the page's card can't disagree: the same trade, the same three
   }
 });
 
+// Breaks if an old trade's Robux count for the one on the page: 1,000 for "10K+" turned a loss into a win.
+test("a trade of ours stands for the one on the page only when nothing speaks against it", async () => {
+  fakePage("https://www.roblox.com/trades"); fakeRoblox(() => ({ json: { id: 10, name: "me", displayName: "me" } }));
+  const S = await load("", { code: `export * from "./features/trades-money/trades/opened.shared"; export { listing, who } from "./features/trades-money/trades/store.shared";` }), life = { signal: new AbortController().signal };
+  await S.who(life);
+  const item = (assetId) => ({ assetId }), detail = (robux, ids = [4]) => ({ id: 1, offers: [{ user: { id: 10 }, userAssets: [item(1)], robux: 0 }, { user: { id: 11 }, userAssets: ids.map(item), robux }] });
+  const trade = (id, name, shown) => ({ id, user: { id: 11, name, displayName: name }, shown }), page = (says, robux = null, who = "Bob") => ({ who, give: { cards: [{ id: 1 }], robux: 0, says: "" }, get: { cards: [{ id: 4 }], robux, says } });
+  const old = trade(1, "bob", detail(1000)), now = trade(2, "bob", null), ids = (o, tab) => S.sameTrades(o, tab).map((t) => t.id);
+  S.listing("Completed").rows = [old]; S.listing("Inbound").rows = [now];
+  assert.deepEqual(ids(page("1,000", 1000), "Inbound"), [2], "only the open tab's");
+  assert.deepEqual(ids(page("10K+"), null), [2], "10K+ is no 1,000"); assert.deepEqual(ids(page("1K+"), null), [2, 1], "the unread one can be it too");
+  now.shown = detail(10_500); assert.deepEqual([ids(page("10K+"), null), ids(page("10,000", 10_000), null), ids(page("10K+", null, "Alice"), null), ids(page("10K+", null, ""), null)], [[2], [], [], [2]]);
+  now.shown = detail(5000); assert.deepEqual(ids(page("1,5K+"), null), [], "1,5K+ is no 5,000"); now.shown = detail(1500); assert.deepEqual([ids(page("1,5K+"), null), ids(page("1.5K+"), null)], [[2], [2]]);
+  now.shown = detail(10_500, [4, 4]); assert.deepEqual(ids(page("10K+"), null), [], "two copies are not one");
+  assert.equal(S.onPage(page("10K+"), detail(1000)), null); assert.equal(S.onPage(page("10K+"), detail(10_000)).theirs.robux, 10_000); assert.equal(S.onPage(page("10K+"), null), null);
+});
+
 test("the proof picture's trade: one that can't be read doesn't block another (breaks if it does, or if two that fit are taken for one)", async () => {
-  const tr = (id, shown = null) => ({ id, shown, why: new Error("404") }), a = tr(1, {}), b = tr(2), c = tr(3), asked = [], read = async (t) => { asked.push(t.id); };
+  const tr = (id, shown = null, partner = 11) => ({ id, shown, user: { id: partner }, why: new Error("404") }), a = tr(1, {}), b = tr(2), c = tr(3, {}), asked = [], read = async (t) => { asked.push(t.id); };
   assert.equal(await M.oneTrade([a, b], read, () => [a]), a); assert.deepEqual(asked, [2], "only what was not read yet");
   await assert.rejects(M.oneTrade([a, c], read, () => [a, c]), /^Error: Two of your trades/); await assert.rejects(M.oneTrade([a], read, () => []), /not among your latest/);
+  await assert.rejects(M.oneTrade([a, tr(4, null, 12)], read, () => [a]), /404/, "somebody else's that can't be read may be the right one"); // breaks if another partner's trade gets into the picture
   await assert.rejects(M.oneTrade([a, b], read, () => []), /404/, "it may be the unread one"); await assert.rejects(M.oneTrade([b], async () => { throw new Error("429"); }, () => [a]), /429/, "Roblox is limiting requests: stop");
 });

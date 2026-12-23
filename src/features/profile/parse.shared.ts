@@ -39,19 +39,3 @@ export function parseSocial(v: unknown): SocialLink[] {
     return [{ url: u.href, label: text(obj(link)?.["target"], 60) || (site?.[1] ?? u.hostname.replace(/^www\./, "")), icon: site ? `icon-regular-${site[2]}` : "" }];
   }).slice(0, MAX_LINKS);
 }
-
-/** A yes/no field in this person's row. null: no such row, or Roblox does not say. */
-export function flag(list: Obj[], uid: number, key: string): boolean | null {
-  const said = list.find((r) => id(r["userId"]) === uid)?.[key];
-  return typeof said === "boolean" ? said : null;
-}
-/** Does this person follow you? (`isFollowing` is the other way round.) */
-export const parseFollows = (v: unknown, uid: number): boolean | null => flag(rows(v, "followings"), uid, "isFollowed");
-
-/** "3y 2m", "5m 3d", "12d", "today"; "" for a time ahead of now. Counts years of 365 and months of 30 days. */
-export function span(from: number, now: number): string {
-  const days = Math.floor((now - from) / 86_400_000);
-  if (!(days >= 0)) return "";
-  const y = Math.floor(days / 365), rest = days % 365, m = Math.floor(rest / 30), d = rest % 30;
-  return y ? `${y}y${m ? ` ${m}m` : ""}` : m ? `${m}m${d ? ` ${d}d` : ""}` : d ? `${d}d` : "today";
-}

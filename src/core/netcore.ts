@@ -205,8 +205,8 @@ export function createNet(env: Env) {
 
   const WHO = "https://users.roblox.com/v1/users/authenticated";
   const id = (v: unknown): number => { const n = (v as { id?: unknown } | null)?.id; if (typeof n !== "number" || !Number.isSafeInteger(n) || n <= 0) throw new ApiError(0, "No user id"); return n; };
-  /** Who Roblox says is signed in right now. null: nobody, or it could not be checked. */
-  const freshViewer = (life: Life, retry = false): Promise<number | null> => read(life, WHO, { parse: id, fresh: true, retry, hidden: true }).catch((e) => { if ((e as Error).name === "AbortError") throw e; return null; });
+  /** Who Roblox says is signed in right now. null: nobody. undefined: it could not be checked, so say that and not "you switched accounts". */
+  const freshViewer = (life: Life, retry = false): Promise<number | null | undefined> => read(life, WHO, { parse: id, fresh: true, retry, hidden: true }).catch((e) => { if ((e as Error).name === "AbortError") throw e; return (e as ApiError).status === 401 ? null : undefined; });
 
   async function write<T = unknown>(life: Life, url: string, o: WriteOptions<T>): Promise<Outcome<T>> {
     const a = await guarded(life, url, { method: o.method ?? "POST", headers: o.headers ?? {}, ...(o.body !== undefined ? { body: isRaw(o.body) ? o.body : JSON.stringify(o.body) } : {}), ...(o.gap ? { gap: o.gap } : {}), ...(o.timeout ? { timeout: o.timeout } : {}) }, o.as);

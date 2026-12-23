@@ -32,11 +32,14 @@ async function mayPublish(life: Life, me: number): Promise<boolean | null> {
 export const screen: Screen = (e, ctx) => {
   const list = h("div", { class: "items" }), foot = h("div"), why = h("p", { class: "small muted", role: "status" });
   let cursor: string | null = "";
-  const publish = button({ label: "Publish this avatar", disabled: true, onPress: () => void ask() });
+  let busy = false;
+  /** One question and one request at a time. */
+  const once = async (run: () => Promise<void>) => { if (busy) return; busy = true; publish.set({ busy }); try { await run(); } finally { busy = false; publish.set({ busy }); } };
+  const publish = button({ label: "Publish this avatar", disabled: true, onPress: () => once(ask) });
   void mayPublish(ctx, e.me).then((yes) => { publish.set({ disabled: yes === false }); why.textContent = yes === false ? "Publishing needs Roblox Plus, or a subscription with 1,000 Robux a month or more." : yes === null ? "Roblox did not say if you can publish. You can try." : ""; });
   async function ask(): Promise<void> {
     const wrong = e.issues()[0], d = e.store.doc;
-    if (!e.store.ready) return;
+    if (!e.loaded()) return;
     if (wrong) return e.say(wrong.text, "bad");
     const name = textField({ label: "Name", value: "Untitled Avatar", maxLength: LOOK_NAME_MAX }), about = textField({ label: "Description", value: "An avatar", maxLength: LOOK_TEXT_MAX, rows: 3 });
     if (!await confirm({ title: "Publish this avatar?", confirm: "Publish", body: h("div", { style: { display: "grid", gap: "12px" } }, h("p", null, `Everyone can see and buy this look on the Marketplace, under your name. It has ${d.look.assets.length} items.${d.bg ? " The background is not part of it." : ""}`), name.el, about.el) })) return;
@@ -61,7 +64,7 @@ export const screen: Screen = (e, ctx) => {
       const p = await page(ctx, e.me, cursor);
       cursor = p.next === cursor ? null : p.next;
       list.append(...p.list.map((m) => { const c: Card = { key: `Look ${m.id}`, kind: "Look", id: m.id, name: m.name, type: 0 }; return cardEl(e, { name: m.name, line: m.total === null ? "" : formatRobux(m.total), pic: cardPicture(ctx, c), press: () => wearCard(e, c),
-        menu: () => [{ label: "What is in it", onPress: () => contents(e, c) }, { label: "Open its page", onPress: () => openTab(catalogLink(m.id, "Look")) }, "line", { label: "Take down", danger: true, onPress: () => void down(m) }] }); }));
+        menu: () => [{ label: "What is in it", onPress: () => contents(e, c) }, { label: "Open its page", onPress: () => openTab(catalogLink(m.id, "Look")) }, "line", { label: "Take down", danger: true, onPress: () => void once(() => down(m)) }] }); }));
       foot.replaceChildren(...(cursor ? [button({ label: "Load more", onPress: () => void more() }).el] : list.children.length ? [] : [emptyState({ title: "Nothing published yet" })]));
     } catch (x) { if (!ctx.signal.aborted) foot.replaceChildren(failed("Couldn't load your looks.", x, () => void more())); }
   }

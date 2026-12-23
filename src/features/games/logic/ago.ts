@@ -1,4 +1,4 @@
-// "12 minutes ago" for the Updated stat, and how often the text needs another look.
+// "12 minutes ago" for the Updated stat.
 import { date } from "../../../core/format";
 export const MIN = 60_000, HOUR = 3_600_000, DAY = 86_400_000; // plain numbers: a sum here would run at import
 
@@ -17,6 +17,3 @@ export function agoText(t: number, now: number, locale?: string): string {
 
 /** Exact local time, e.g. "Thursday, December 18, 2026 at 3:04:05 PM". */
 export const exactText = (t: number, locale?: string): string => new Date(t).toLocaleString(locale, { dateStyle: "full", timeStyle: "medium" });
-
-/** How long until the text can change: 30 s under an hour, 5 min under a day, 30 min after. */
-export const tickDelay = (age: number): number => (age < HOUR ? 30_000 : age < DAY ? 5 * MIN : 30 * MIN);

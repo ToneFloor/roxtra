@@ -13,7 +13,7 @@ import { namelessUsers, type TradeList } from "./reading";
 // Loaded once with the store, for every part of the trades page.
 export { creditParts, itemLink, SITE } from "../rolimons/table";
 export { arrow, barSplit, chipLabel, itemInfo, itemTitle, known, outcome, sidesOf, sideSum, VERDICT, type ItemInfo, type Outcome, type Side, type TradeAsset, type TradeDetail, type TradeUser } from "../money/sum";
-export { brief, robux, signed } from "../money/format";
+export { brief, plural, robux, signed } from "../money/format";
 export { matchRows, partnerNames, tabOfStatus, tabType, type TradeList } from "./reading";
 export { isAbort, sorry };
 /** What a result is counted by: the same words everywhere. */

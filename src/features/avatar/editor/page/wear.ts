@@ -1,5 +1,5 @@
 // What a press on an item does to the avatar. No page, no requests: a state goes in, a new one comes out. Going over Roblox's limits is fine here, only Save minds.
-import { addAsset, isStackType } from "../../look/plan";
+import { addAsset, hasLayerOrder, isStackType, noTies } from "../../look/plan";
 import type { Look, WAsset } from "../../look/types";
 import type { Move } from "./engine";
 import { BACKGROUND_TYPE, type Doc } from "./state";
@@ -25,9 +25,15 @@ const without = (assets: readonly WAsset[], types: readonly number[]): readonly 
 /** null: it can't be added. */
 const add = (assets: readonly WAsset[], item: WAsset): WAsset[] | null => { const r = addAsset(assets, item, null, MANY); return "error" in r ? null : r.assets; };
 /** Alone, a shoe, a movement or a piece of makeup only takes off its own type; the rest of the pair or pack stays. */
+const roomAlone = (t: number): readonly number[] => HEADS.includes(t) ? roomFor(t) : placeOf(t).length ? [t] : [];
 function putOn(l: Look, item: WAsset): Look {
-  const t = item.assetType.id, assets = add(without(l.assets, HEADS.includes(t) ? roomFor(t) : placeOf(t).length ? [t] : []), item);
+  const assets = add(without(l.assets, roomAlone(item.assetType.id)), item);
   return assets ? { ...l, assets } : l;
+}
+/** `mine` are in `l` already, with their layers and extras. The rest makes room for them, as it does for a press. */
+export function keepOn(l: Look, mine: readonly WAsset[]): Look {
+  const room = mine.flatMap((a) => roomAlone(a.assetType.id)), assets = l.assets.filter((a) => mine.some((x) => x.id === a.id) || !room.includes(a.assetType.id));
+  return { ...l, assets: mine.some((a) => hasLayerOrder(a.assetType.id)) ? noTies(assets) : assets };
 }
 export const takeOff = (l: Look, ids: readonly number[]): Look => ({ ...l, assets: l.assets.filter((a) => !ids.includes(a.id)) });
 export const isOn = (d: Doc, id: number): boolean => d.bg?.id === id || d.look.assets.some((a) => a.id === id);

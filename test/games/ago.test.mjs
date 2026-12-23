@@ -29,11 +29,3 @@ test("agoText boundaries", () => {
   assert.equal(m.agoText(early - 25 * HOUR, early, "en-US"), "Dec 16, 2026");
   assert.match(m.exactText(now, "en-US"), /December 18, 2026.*3:00:00/);
 });
-
-test("tickDelay cadence", () => {
-  assert.equal(m.tickDelay(0), 30_000);
-  assert.equal(m.tickDelay(HOUR - 1), 30_000);
-  assert.equal(m.tickDelay(HOUR), 5 * MIN);
-  assert.equal(m.tickDelay(DAY - 1), 5 * MIN);
-  assert.equal(m.tickDelay(DAY), 30 * MIN);
-});

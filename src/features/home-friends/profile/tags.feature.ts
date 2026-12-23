@@ -19,7 +19,7 @@ const CSS = `.row{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.row:no
 export const start: Start = async (ctx) => {
   const user = target(), host = ctx.hit as HTMLElement | null;
   if (!user || !host) return;
-  const me = await whoIs(ctx).catch(() => null); // signed out: only what Roblox says in public, and nothing is saved
+  const me = await whoIs(ctx); // null, signed out: only what Roblox says in public, and nothing is saved
   if (me === user) host.style.minHeight = "0";
   let cats = EMPTY_CATS, cache: Cache = {}, friend = false;
   const other = me && me !== user ? me : null, mine = () => ctx.get("tags.custom") && !!me, organize = () => ctx.get("friends.categorize") && !!other;

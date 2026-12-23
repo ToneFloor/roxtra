@@ -21,8 +21,8 @@ const CSS = `
 #rx-friends .rx-fr-tile:focus-visible{outline:2px solid var(--rx-focus);outline-offset:2px;border-radius:var(--rx-r1)}`;
 
 export async function friends(ctx: Ctx, uid: number): Promise<void> {
-  const list = (await read(ctx, `https://friends.roblox.com/v1/users/${uid}/friends`, { maxAge: 300_000,
-    parse: (r) => rows(r).flatMap((f) => { const n = id(f["id"]); return n ? [{ id: n, name: text(f["displayName"], 60) || text(f["name"], 40) }] : []; }) })).slice(0, 100);
+  const all = await read(ctx, `https://friends.roblox.com/v1/users/${uid}/friends`, { maxAge: 300_000,
+    parse: (r) => rows(r).flatMap((f) => { const n = id(f["id"]); return n ? [{ id: n, name: text(f["displayName"], 60) || text(f["name"], 40) }] : []; }) }), list = all.slice(0, 100);
   if (!list.length || document.querySelector(FRIENDS)) return;
   // Roblox often leaves the names out
   const unnamed = list.filter((f) => !f.name).map((f) => f.id), names = unnamed.length ? await people(ctx, unnamed).catch(() => null) : null;
@@ -36,7 +36,7 @@ export async function friends(ctx: Ctx, uid: number): Promise<void> {
   };
   more(20);
   const side = sideways(row, () => { if (left.length) enterAll(more(20)); });
-  const section = h("section", { id: "rx-friends" }, h("div", { class: "rx-wr-head" }, h("a", { href: `https://www.roblox.com/users/${uid}/friends` }, h("h2", { class: HEADING }, "Friends", h("span", { class: "friends-count" }, `(${list.length})`)))), side.el);
+  const section = h("section", { id: "rx-friends" }, h("div", { class: "rx-wr-head" }, h("a", { href: `https://www.roblox.com/users/${uid}/friends` }, h("h2", { class: HEADING }, "Friends", h("span", { class: "friends-count" }, `(${all.length})`)))), side.el);
   ctx.place(section, { at: CONTENT, where: "last" });
   side.check(); void enter(section, { from: "fade" });
 }

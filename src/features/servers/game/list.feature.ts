@@ -200,14 +200,16 @@ export const start: Start = async (ctx) => {
   const options = async () => {
     privates.el.hidden = !signedIn || !ctx.get("servers.private");
     if (privates.el.hidden && privateOpen) { privateOpen = false; privates.set({ pressed: false }); show(privateBox, false); }
-    const on = signedIn && ctx.get("servers.region");
+    const on = () => signedIn && ctx.get("servers.region");
     let lost: unknown = null;
-    const next = on === !!region ? region : on ? await import("./region").then((m) => m.regionPart(ctx, store)).catch((e: unknown) => { lost = e; return null; }) : null;
+    const file = on() && !region ? await import("./region").catch((e: unknown) => { lost = e; return null; }) : null;
     if (ctx.signal.aborted) return;
+    const next = on() ? region ?? file?.regionPart(ctx, store) ?? null : null; // looked at again: it may have been switched while the file came
     if (next !== region) {
-      region = next;
+      region?.end(); region = next;
       regionBox.replaceChildren(...(region ? [region.bar] : [])); show(regionBox, !!region);
-      cards.clear(); list.replaceChildren(); // every card gains or loses a line
+      for (const off of offs.values()) off();
+      offs.clear(); cards.clear(); list.replaceChildren(); // every card gains or loses a line
     }
     draw();
     if (tried) void askFriends(false); // switched on just now

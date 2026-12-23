@@ -15,10 +15,12 @@ export const CSS = `
 .centre{position:absolute;right:var(--rx-s3);bottom:var(--rx-s3)}
 .status{position:absolute;left:var(--rx-s3);right:64px;bottom:var(--rx-s3);color:var(--rx-text-muted);pointer-events:none}
 .legend{position:absolute;left:0;right:0;bottom:var(--rx-s3);width:max-content;max-width:90%;margin:auto;padding:var(--rx-s2) var(--rx-s3)}
-.wear{max-height:148px;overflow:auto;display:flex;flex-wrap:wrap;gap:var(--rx-s2);padding:var(--rx-s2);border-radius:var(--rx-r3);background:var(--rx-surface-1)}
+/* two whole rows, never a part of a third */
+.wear{display:flex;flex-wrap:wrap;border-radius:var(--rx-r3);background:var(--rx-surface-1)}.side{display:grid;align-content:start;gap:var(--rx-s2);padding:var(--rx-s2) 0 var(--rx-s2) var(--rx-s2)}
+.tray{position:relative;flex:1;min-width:0;max-height:calc(112px + 3*var(--rx-s2));overflow:auto;display:flex;flex-wrap:wrap;align-content:start;gap:var(--rx-s2);padding:var(--rx-s2);scroll-behavior:smooth;scroll-snap-type:y mandatory;scroll-padding:var(--rx-s2)}.tray>*{scroll-snap-align:start}
 .mini{position:relative;flex:none;width:56px;height:56px;padding:0;border:0;border-radius:var(--rx-r2);background:var(--rx-surface-3);color:var(--rx-text-strong);overflow:hidden;cursor:pointer;display:grid;place-items:center}
 .mini:is(:hover,:focus-visible){box-shadow:inset 0 0 0 2px var(--rx-emph)}.mini .pic{width:100%;height:100%;background:none;border-radius:0}.mini.bad{box-shadow:inset 0 0 0 2px var(--rx-neg)}.mini[aria-pressed=true]{box-shadow:0 0 0 2px var(--rx-emph)}
-.mini svg{width:22px;height:22px}.counts{flex:1 0 100%;display:flex;gap:var(--rx-s3)}.counts .over-it{color:var(--rx-neg)}
+.mini svg{width:22px;height:22px}.rest{font:12px/16px var(--rx-font)}.counts{flex:1 0 100%;display:flex;gap:var(--rx-s3);padding:0 var(--rx-s2) var(--rx-s2)}.counts .over-it{color:var(--rx-neg)}
 .right{position:relative;min-width:0;min-height:0;display:flex;flex-direction:column;border-radius:var(--rx-r3);background:var(--rx-surface-1);overflow:hidden}
 .right>.k-pane,.page{flex:1;min-height:0;display:flex;flex-direction:column}
 .head{display:flex;align-items:center;gap:var(--rx-s2);padding:var(--rx-s3) var(--rx-s3) 0}.head h2{flex:1}
@@ -47,5 +49,5 @@ export const CSS = `
 .view{display:block;width:100%;max-width:420px;border-radius:var(--rx-r3);background:var(--rx-surface-2)}
 .lines{margin:0;padding-inline-start:18px}
 :is(.main,.mini,.slot,.swatches button,.canvas):focus-visible{outline:2px solid var(--rx-focus);outline-offset:2px}
-@media(max-width:760px){.app{grid-template:minmax(340px,58vh) minmax(0,1fr)/minmax(0,1fr)}.wear{max-height:72px;flex-wrap:nowrap}.counts{display:none}}
-@media(prefers-reduced-motion:reduce){.it:hover .pic,.swatches button:hover{transform:none}}`;
+@media(max-width:760px){.app{grid-template:minmax(340px,58vh) minmax(0,1fr)/minmax(0,1fr)}.tray{flex-wrap:nowrap;max-height:none;scroll-snap-type:none}.counts{display:none}}
+@media(prefers-reduced-motion:reduce){.tray{scroll-behavior:auto}.it:hover .pic,.swatches button:hover{transform:none}}`;

@@ -126,7 +126,7 @@ export const start: Start = async (ctx) => {
     tip(filter.el, "friends", now ? `${now.label}${now.count === undefined ? "" : ` (${now.count})`}` : "");
     clear.el.hidden = !now;
     sort.set({ value: view.sort });
-    const line = note || (cards.length && !left ? "No friends on this page match this filter." : "");
+    const line = note || (!cards.length || left ? "" : asking && needsPresence(view.key, "pinned") ? "Checking who is online…" : "No friends on this page match this filter.");
     if (said.textContent !== line) said.textContent = line;
     said.hidden = !line;
   };
@@ -176,9 +176,10 @@ export const start: Start = async (ctx) => {
     const move = () => { for (const [id, e] of byId) { const o = String(p.order.get(id) ?? 0); if (e.li.style.order !== o) e.li.style.order = o; e.li.toggleAttribute("data-rx-out", out(id)); } };
     if (glide && drawn && slide) void slide(ul, move); else move();
     const here = cards.filter((c) => !gone.has(c.id));
+    // before the bar, which says that we are asking
+    if (needsPresence(view.key, view.sort) && cards.some((c) => !asked.has(c.id))) void loadPresence().then((ok) => { if (!ok && !note) { note = "Couldn't check who is online."; if (needsPresence(view.key, "pinned")) view = { key: "all", sort: view.sort }; } if (!ctx.signal.aborted) sync(true); });
     drawBar(here, here.filter((c) => !out(c.id)).length);
     drawn = true;
-    if (needsPresence(view.key, view.sort) && cards.some((c) => !asked.has(c.id))) void loadPresence().then((ok) => { if (!ok && !note) { note = "Couldn't check who is online."; if (needsPresence(view.key, "pinned")) view = { key: "all", sort: view.sort }; } if (!ctx.signal.aborted) sync(true); });
     if (left) { left = false; refresh(); }
   };
   // The motion comes with the first sign that something will move: the pointer or the focus on the bar or on a card's button.
@@ -190,13 +191,17 @@ export const start: Start = async (ctx) => {
   const soon = () => { if (due) return; due = true; queueMicrotask(() => { due = false; if (!ctx.signal.aborted) sync(); }); };
 
   // ── what Roblox knows, only when a filter needs it ──
-  const old = (i: number, now = Date.now()) => heard.has(i) && now - heard.get(i)! >= OLD;
+  let asking = 0;
+  /** No answer about this person yet, or one from too long ago: a count with them in it is not known. */
+  const old = (i: number, now = Date.now()) => now - (heard.get(i) ?? 0) >= OLD;
   const loadPresence = async (again = false): Promise<boolean> => {
     const ids = [...new Set(list().map((e) => e.id))], now = Date.now(), need = ids.filter((i) => !asked.has(i) || (again && (!doing.has(i) || old(i, now))));
     for (const i of need) asked.add(i); // by itself only once per visit; a press asks again for those Roblox left out, and for old answers
     if (need.length) {
+      asking++;
       const got = await import("./lookups").then((m) => m.kinds(ctx, need)).catch(() => new Map<number, Kind>());
-      if (got.size) for (const i of need) { const k = got.get(i); if (k) { doing.set(i, k); heard.set(i, Date.now()); } else doing.delete(i); } // left out this time: not known any more
+      asking--;
+      if (got.size) for (const i of need) { const k = got.get(i); heard.set(i, Date.now()); if (k) doing.set(i, k); else doing.delete(i); } // left out this time: not known any more
     }
     if (doing.size) data.presence = doing; // no answer at all stays unknown: no filter says 0
     return !ids.length || ids.some((i) => doing.has(i) && !(again && old(i, now)));

@@ -52,6 +52,7 @@ test("switching live starts and stops it, with everything undone, and a quick do
   await save({ "games.badges": true }); await page.calm();
   page.body.dispatchEvent(new Event("click"));
   assert.deepEqual([started.length, clicks, seen, !!document.querySelector("#ours"), page.head.children.length], [1, 1, 1, true, 1]);
+  for (const end = Date.now() + 5000; !ticks && Date.now() < end;) await page.calm(); // a busy computer
   assert.ok(ticks > 0);
   await save({ "games.badges": false }); await page.calm();
   const before = ticks;
@@ -96,6 +97,14 @@ test("what was given up comes back when the user returns to the tab", async (t) 
   Date.now = () => now() + 200_000; await come(); assert.equal(parts, 4, "it worked: over");
 });
 
+test("a list of features that did not come is asked again, and its features then start", async () => { // breaks if: one lost file costs a page all its features until a reload
+  page = fakePage("https://www.roblox.com/games/1818/Crossroads"); chrome = fakeChrome({ local: {} }); core = await load(null, { code: CODE }); started = [];
+  let list = [];
+  const rt = core.createRuntime({ rowsFor: async () => list, page: () => core.readPage(location), load: async (file) => ({ start: () => { started.push(file); } }) });
+  await core.settingsReady(); await rt.start(list); await page.calm(); assert.deepEqual(started, []);
+  list = [["a", "games.badges", ["game"], "now", []]]; await rt.more(); await page.calm(); assert.deepEqual(started, ["a"]);
+});
+
 test("another setting of a running feature reaches it without a restart", async () => {
   const got = [];
   await boot({ a: ["peek.enabled", "*", "now", (ctx) => ctx.watch(["peek.delay"], () => got.push(ctx.get("peek.delay")))] });
@@ -120,13 +129,16 @@ test("in-page navigation: page features restart after Roblox drew, features for 
 });
 
 test("moments: near, hover and appears load nothing before; a hidden tab loads nothing at all", async () => {
-  await boot({ n: ["games.badges", ["game"], { near: "#n" }, (ctx) => assert.equal(ctx.hit.id, "n")], h: ["games.badges", ["game"], { hover: ".link" }, (ctx) => assert.equal(ctx.hit.localName, "a")], p: ["games.badges", ["game"], { appears: "#p" }] });
+  let hovered = null;
+  await boot({ n: ["games.badges", ["game"], { near: "#n" }, (ctx) => assert.equal(ctx.hit.id, "n")], h: ["games.badges", ["game"], { hover: ".link" }, (ctx) => { hovered = ctx.hit; }], p: ["games.badges", ["game"], { appears: "#p" }] });
   assert.deepEqual(loads, []);
   const n = page.el("div", { id: "n" }), link = page.el("a", { class: "link" }, page.el("span"));
   page.body.append(n, link); await page.calm();
   assert.deepEqual(loads, []);
   page.scrollTo(n); await page.calm(); assert.deepEqual(loads, ["n"]);
-  link.children[0].dispatchEvent(new Event("pointerover")); link.dispatchEvent(new Event("pointerover")); await page.calm(); assert.deepEqual(started.at(-1), "h game:1818");
+  const next = page.el("a", { class: "link" }); page.body.append(next);
+  link.children[0].dispatchEvent(new Event("pointerover")); next.dispatchEvent(new Event("pointerover")); await page.calm(); assert.deepEqual(started.at(-1), "h game:1818");
+  assert.equal(hovered, next, "the pointer went on while the file loaded: the last one counts");
   page.show(false); page.body.append(page.el("i", { id: "p" })); await page.calm(); assert.equal(loads.length, 2);
   page.show(true); await page.calm(); assert.deepEqual(loads, ["n", "h", "p"]);
 });

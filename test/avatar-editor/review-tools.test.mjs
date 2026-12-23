@@ -24,7 +24,10 @@ const DIR = "./features/avatar/editor/page", m = await loadPage(["outfits", "emo
 const dev = await loadPage(`export * from "${DIR}/tools/device";`, { ...stubs, "./outfits": `export const askName = (title, label, first, max, note, run) => { ui.renamed = run(ui.name()); };` });
 m.setCode(CODE); m.setMe(ME);
 const D = (...n) => ({ look: look(n.map((x) => A(x))), bg: null }), ctx = () => ({ signal: new AbortController().signal, undo() {}, get: () => "language" });
-function editor(d = D(1, 2)) { step.ahead += 60_000; const store = m.makeStore(d), said = []; store.reset(d); return { store, said, me: ME, ctx: ctx(), issues: () => [], say: (text, kind) => said.push({ text, kind }), oops: (text, x) => said.push({ text, kind: "bad", x }), host() {}, stage: { act() {}, started: Promise.resolve({}) } }; }
+function editor(d = D(1, 2), here = true) {
+  step.ahead += 60_000; const store = m.makeStore(d), said = [], say = (text, kind) => said.push({ text, kind }); if (here) store.reset(d);
+  return { store, said, me: ME, ctx: ctx(), loaded: () => store.ready || void say("still loading"), issues: () => [], say, oops: (text, x) => said.push({ text, kind: "bad", x }), host() {}, stage: { act() {}, started: Promise.resolve({}) } };
+}
 
 /** Roblox with one outfit, 5. */
 function outfits() {
@@ -63,6 +66,17 @@ test("two device avatars alike but for their background, renamed to one name: De
   await press((await show())[0], "Rename"); await press((await show())[1], "Rename"); assert.deepEqual(list().map((j) => j.name), ["Same", "Same"]); assert.equal(new Set(list().map((j) => j.id)).size, 2);
   await press((await show())[1], "Delete"); assert.deepEqual(list().map((j) => j.bg), [1], "the second one, with background 2, is gone"); assert.deepEqual(local[KEY][1], odd, "what we can't read stays");
 });
+test("the avatar is not here yet: Keep and Replace store no empty one, and say why", async () => {
+  local[KEY] = [J("Day", 1)]; ui.cards = []; ui.renamed = null; ui.name = () => "New"; ui.confirm = () => true;
+  const e = editor(D(), false); e.stage.started = Promise.resolve({ picture: async () => null });
+  dev.screen(e, ctx()); await later(20); ui.cards.at(-1).menu().find((x) => x.label === "Replace with this avatar").onPress(); ui.buttons["Keep this avatar"](); await later(20); await ui.renamed;
+  assert.deepEqual(local[KEY], [J("Day", 1)]); assert.deepEqual(e.said.map((s) => s.text), ["still loading", "still loading"]);
+});
+test("3D can't start: an avatar is kept all the same, only without a picture", async () => {
+  local[KEY] = [J("Day", 1)]; ui.renamed = null; ui.name = () => "New"; const e = editor(D(7, 8)); e.stage.started = Promise.reject(new Error("no 3D")); e.stage.started.catch(() => {});
+  dev.screen(e, ctx()); await later(20); ui.buttons["Keep this avatar"](); await later(20); await ui.renamed;
+  const kept = local[KEY].find((j) => j.name === "New"); assert.deepEqual([local[KEY].length, kept?.creator, kept?.bg, "image" in (kept ?? {})], [2, ME, 0, false]); assert.ok(kept.buffer.length > 8);
+});
 test("ids: the first keeps its own, the others get new ones, and when two still fit nobody is touched", () => {
   const l = dev.numbered([J("A", 1), J("A", 2), J("B", 1, { id: 0 }), null]); assert.equal(l[0].id, 1); assert.equal(new Set(l.slice(0, 3).map((j) => j.id)).size, 3); assert.ok(l.slice(0, 3).every((j) => Number.isSafeInteger(j.id) && j.id > 0));
   assert.equal(dev.numbered(l), null, "once is enough"); assert.equal(dev.at(l, l[1]), 1); assert.equal(dev.at([J("A", 1), J("A", 1)], J("A", 1)), -1); assert.equal(dev.at(l, { ...l[1], name: "Z" }), -1);
@@ -85,11 +99,28 @@ test("an emote by link goes into the slot that was picked when it was sent", asy
   const three = button(3); slot(3); assert.equal(button(3), three, "a new button in its place would lose the focus"); assert.equal(three.getAttribute("aria-pressed"), "true"); assert.equal(button(2).getAttribute("aria-pressed"), "false");
 });
 
+/** On a busy computer a fixed wait is too short. */
+const until = async (ok) => { for (let i = 0; i < 150 && !ok(); i++) await later(20); };
+test("an emote is saved also when the panel is left meanwhile, and the editor says so", async () => {
+  let answer, reads = 0; const wait = new Promise((ok) => { answer = ok; }), sent = [], stop = new AbortController(), e = editor();
+  fakeRoblox(async (q) => {
+    const u = new URL(q.url);
+    if (u.pathname.endsWith("/users/authenticated")) return { json: { id: ME } };
+    if (q.method === "PATCH") { sent.push(q.body); return { json: { success: true } }; }
+    if (u.pathname === "/v2/avatar/avatar") { if (reads++) await wait; return { json: { playerAvatarType: "R15", assets: [], emotes: [] } }; }
+    return { json: { avatarInventoryItems: [], data: /items\/details/.test(u.pathname) ? [{ id: 778, itemType: "Asset", assetType: 61, name: "Bow" }] : [] } };
+  });
+  m.emotes.screen(e, { ...ctx(), signal: stop.signal }); await later(20); ui.fields["Emote by link or ID"].onSubmit("778"); await until(() => reads > 1); assert.equal(sent.length, 0); stop.abort(); answer(); await until(() => e.said.length);
+  assert.equal(sent.length, 1); assert.deepEqual(e.said, [{ text: "Bow is in slot 1.", kind: "good" }]);
+  const left = new AbortController(), e2 = editor(); m.emotes.screen(e2, { ...ctx(), signal: left.signal }); await later(20); ui.fields["Emote by link or ID"].onSubmit("779"); left.abort(); await until(() => e2.said.length);
+  assert.equal(sent.length, 1); assert.match(e2.said[0]?.text ?? "", /not saved/, "left while the link was still looked up");
+});
+
 const ids = (e) => e.store.look.assets.map((a) => a.id).sort((a, b) => a - b), outfit = (id) => ({ key: `Outfit ${id}`, kind: "Outfit", id, name: "O", type: 3 });
 test("\"Put everything on\" does what the card does: a bundle leaves the other clothes on and never comes off, an outfit brings its background", async () => {
   const e = editor({ look: look([A(1), A(2, 11), A(3, 70), A(4, 71)]), bg: null }), part = (id) => ({ id, type: "Asset", name: `N${id}` });
   fakeRoblox((q) => ({ json: { data: (q.body?.items ?? []).map((i) => i.itemType === "Bundle" ? { id: i.id, itemType: "Bundle", bundleType: 9, name: "Shoes", bundledItems: [part(320), part(321)] } : { id: i.id, itemType: "Asset", assetType: i.id === 320 ? 70 : 71, name: `N${i.id}` }) } }));
-  const all = async (c) => { m.contents.contents(e, c); await later(80); ui.buttons["Put everything on"](); }, shoes = { kind: "Bundle", id: 319, name: "Shoes", type: 0 };
+  const all = async (c) => { ui.cards = []; m.contents.contents(e, c); await until(() => ui.cards.length); ui.buttons["Put everything on"](); }, shoes = { kind: "Bundle", id: 319, name: "Shoes", type: 0 };
   await all(shoes); assert.deepEqual(ids(e), [1, 2, 320, 321], "hat and shirt stay, the old shoes go");
   await all(shoes); assert.deepEqual(ids(e), [1, 2, 320, 321], "it is on already");
   outfits(); await all(outfit(5)); assert.deepEqual(ids(e), [20]); assert.equal(e.store.doc.bg?.id, 8);
@@ -103,6 +134,25 @@ test("a hat put on while an outfit still loads stays on, and two outfits pressed
   fakeRoblox(async (q) => { const [, v, , id] = new URL(q.url).pathname.split("/"); await wait[id]; return v === "v4" ? { json: { outfitConfigurations: { background: { backgroundAsset: { id: 0 } } } } } : { json: { id: Number(id), name: "O", outfitType: "Avatar", playerAvatarType: "R15", assets: [A(id * 10)], bodyColor3s: look([]).colors, scale: look([]).scales } }; });
   const first = m.add.wearCard(e, outfit(61)); await m.add.wearCard(e, { key: "Asset 7", kind: "Asset", id: 7, name: "Hat", type: 8 }); late[61](); await first; assert.deepEqual(ids(e), [7, 610]);
   const second = m.add.wearCard(e, outfit(62)); await m.add.wearCard(e, outfit(63)); assert.deepEqual(ids(e), [630]); late[62](); await second; assert.deepEqual(ids(e), [620]);
+});
+
+/** An outfit is pressed, `during` happens before Roblox answers, then the outfit is there. */
+async function meanwhile(e, id, assets, during) {
+  let late; const wait = new Promise((ok) => { late = ok; });
+  fakeRoblox(async (q) => { await wait; return q.url.includes("/v4/") ? { json: { outfitConfigurations: { background: { backgroundAsset: { id: 0 } } } } } : { json: { id, name: "O", outfitType: "Avatar", playerAvatarType: "R15", assets, bodyColor3s: look([]).colors, scale: look([]).scales } }; });
+  const set = m.add.wearCard(e, outfit(id)); await during((n, type) => m.add.wearCard(e, { key: `Asset ${n}`, kind: "Asset", id: n, name: "New", type })); late(); await set;
+}
+test("what is put on while an outfit loads takes its place from the outfit: one head at the end, no brows under a classic one, one left shoe", async () => {
+  const holds = { 71: [A(710, 17)], 72: [A(720, 79), A(721, 76)], 73: [A(730, 70), A(731, 71)] };
+  for (const [id, type, on] of [[71, 79, [7]], [72, 17, [7]], [73, 70, [7, 731]]]) { const e = editor({ look: look([A(1)]), bg: null }); await meanwhile(e, id, holds[id], (press) => press(7, type)); assert.deepEqual(ids(e), on, String(id)); }
+});
+test("two jackets put on while an outfit loads keep their order, also one made by hand, and the jacket from before goes with the look it was on", async () => {
+  for (const [hand, on] of [[{}, [8, 7]], [{ 7: { order: 12, puffiness: 0.5 }, 8: { order: 13 } }, [7, 8]]]) {
+    const e = editor({ look: look([A(5, 67, { order: 12 })]), bg: null });
+    await meanwhile(e, 74, [A(740, 67, { order: 12 })], async (press) => { await press(7, 67); await press(8, 67); e.store.edit({ ...e.store.look, assets: e.store.look.assets.map((a) => ({ ...a, meta: { ...a.meta, ...hand[a.id] } })) }); });
+    const all = [...e.store.look.assets].sort((a, b) => a.meta.order - b.meta.order); assert.deepEqual(all.map((a) => a.id).filter((n) => n !== 740), on);
+    assert.equal(new Set(all.map((a) => a.meta.order)).size, 3, "no two with one number"); assert.equal(all.find((a) => a.id === 7).meta.puffiness, hand[7]?.puffiness);
+  }
 });
 
 test("your own color: shown while it moves, one undo step when it rests, and kept when the panel closes", () => {

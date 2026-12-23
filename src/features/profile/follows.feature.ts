@@ -3,7 +3,7 @@ import { h, type Feature, type Start } from "../../core";
 import { read, viewer } from "../../core/net";
 import { mask, tip } from "../../ui";
 import { enter, pageCss, USERNAME } from "./page.shared";
-import { parseFollows } from "./parse.shared";
+import { parseFollows } from "./flag";
 
 export const feature: Feature = { on: "profile.followsYou", pages: ["profile"], when: { near: USERNAME } };
 

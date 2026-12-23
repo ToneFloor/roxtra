@@ -27,6 +27,9 @@ assert.equal(p.renewalLine({ ...ps, sub: { ...ps.sub, active: false } }, "yyyy-m
 assert.equal(p.renewalLine({ ...ps, sub: { ...ps.sub, expired: true } }, "dd/mm/yyyy"), "Expired on 15/01/2027");
 assert.equal(p.renewalLine({ ...ps, sub: { ...ps.sub, price: 0 } }, "x"), "Free private server");
 assert.equal(p.costsRobux({ ...ps, sub: { ...ps.sub, price: 0 } }), false);
+// a price that is missing is not "free"
+const silent = p.normalizePs({ ...raw, subscription: { ...raw.subscription, price: undefined } });
+assert.ok(Number.isNaN(silent.sub.price)); assert.ok(p.costsRobux(silent)); assert.match(p.blocked(silent, { kind: "renew", on: true }), /did not say the price/); assert.equal(p.blocked(ps, { kind: "renew", on: true }), "");
 
 assert.equal(p.blocked(ps, { kind: "name", name: "  " }), "Type a name first.");
 assert.match(p.blocked(ps, { kind: "name", name: "x".repeat(51) }), /at most 50/);

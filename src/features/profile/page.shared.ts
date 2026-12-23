@@ -2,6 +2,7 @@
 import type { Ctx } from "../../core";
 import { ApiError, read, type Life } from "../../core/net";
 import { enter, exit, icon, isStill as still, oops, pageCss, real } from "../../ui";
+import { id, obj, rows } from "./parse.shared";
 import { rolesUrl } from "./urls";
 export { enter, exit, icon, oops, pageCss, real, still };
 
@@ -14,9 +15,10 @@ export const HEADING = "content-emphasis text-heading-small padding-none inline-
 export const CHEVRON = "M9.5 6.5l5.5 5.5-5.5 5.5";
 
 /** One person's public details: join date and About text. */
-export const account = (life: Life, uid: number): Promise<unknown> => read(life, `https://users.roblox.com/v1/users/${uid}`, { maxAge: 300_000, retry: false, parse: (r) => r });
+export const account = (life: Life, uid: number): Promise<unknown> => read(life, `https://users.roblox.com/v1/users/${uid}`, { maxAge: 300_000, retry: false,
+  parse: (v) => { if (id(obj(v)?.["id"]) !== uid) throw new Error("Not this person"); return v; } }); // checked in here: what `parse` gives back is kept
 export const memberships = (ctx: Ctx, uid: number, retry = true): Promise<unknown> =>
-  read(ctx, rolesUrl(uid), { retry, maxAge: 300_000, parse: (r) => r });
+  read(ctx, rolesUrl(uid), { retry, maxAge: 300_000, parse: (v) => { rows(v); return v; } });
 export const denied = (e: unknown): boolean => e instanceof ApiError && e.status === 403;
 
 // Roblox's own classes for the pills in the row with the friend counts

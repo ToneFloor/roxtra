@@ -28,6 +28,7 @@ function shop(over = {}) {
     "https://catalog.roblox.com/v1/assets/*/bundles*": (q) => ({ json: { data: /assets\/1006\//.test(q.url()) ? [{ id: 192, name: "Korblox Deathspeaker", bundleType: "BodyParts", items: [{ id: 1006, type: "Asset" }, { id: 555, type: "UserOutfit" }] }] : [] } }),
     "https://catalog.roblox.com/v1/bundles/192/details": { id: 192, name: "Korblox Deathspeaker", bundleType: "BodyParts", creator: { id: 1, name: "Roblox", type: "User" }, product: { id: 4220, isForSale: true, priceInRobux: 170, isFree: false },
       collectibleItemDetail: { collectibleItemId: uuid(192), collectibleProductId: uuid(1192), price: 170, saleLocation: { saleLocationType: "ShopAndAllExperiences", saleLocationTypeId: 5 }, saleStatus: "OnSale", collectibleItemType: "NonLimited" } },
+    "https://apis.roblox.com/marketplace-sales/v1/item/*/resellers*": { data: [{ price: 25000, collectibleProductId: uuid(6004), collectibleItemInstanceId: uuid(7004), seller: { sellerId: 77, sellerType: "User", name: "seller" } }] },
     "https://apis.roblox.com/marketplace-sales/v1/item/*/purchase-item": buy,
     "https://apis.roblox.com/marketplace-sales/v1/item/*/purchase-resale": buy,
   };
@@ -101,6 +102,18 @@ await run("copy outfit", {}, async (b, check, part) => {
   await until(again, "still locked after a reload", async () => (await chip(again, "Asset:1002")) === "Check your inventory");
   await until(again, "it is not in the plan", async () => /^Buy 2 for R\$ 178$/.test(await again.locator('[data-rx="co-buy"]').innerText()));
   check("an unclear payment is not offered again", await again.locator('[data-key="Asset:1002"] [role="checkbox"]').count() === 0 && lost.bought.length === 1);
+  });
+
+  // the same for a Limited: the record has its resale under another name
+  await scene("no clear answer for a Limited", async () => {
+  const lost = shop({ fail: 1004, robux: 30000, owned: new Set([1001, 1002, 1003, 1006]) }), first = await open(lost), box = (page) => page.locator('[data-key="Asset:1004"] [role="checkbox"]');
+  await box(first).click(); await ready(first); await buy(first); await press(yes(first));
+  await press(first.getByRole("button", { name: /^Yes, buy 1 for / })); // more than the limit
+  await said(first, "Bought 0 of 1.");
+  await first.close();
+  const again = await open(lost);
+  await until(again, "a Limited is still locked after a reload", async () => (await chip(again, "Asset:1004")) === "Check your inventory");
+  check("its resale is not offered again", await box(again).count() === 0 && lost.bought.length === 1, lost.bought);
   });
 
   // Roblox still says "not owned" right after the purchase

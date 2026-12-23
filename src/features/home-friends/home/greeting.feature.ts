@@ -21,13 +21,15 @@ export const start: Start = async (ctx) => {
   if (!me || !slot) return;
   const meta = document.querySelector<HTMLElement>('meta[name="user-data"]')?.dataset;
   let displayName = meta?.["displayname"]?.trim() ?? "", username = meta?.["name"]?.trim() ?? "";
-  const kept = keptHead(me);
-  const [words, own, face] = await Promise.all([greetings(), displayName || username ? null : people(ctx, [me]).catch(() => null), kept ?? headshot(ctx, me)]);
-  if (face && !kept) keepHead(me, face);
+  const [words, own] = await Promise.all([greetings(), displayName || username ? null : people(ctx, [me]).catch(() => null)]);
   if (own) { displayName = own.get(me)?.displayName ?? ""; username = own.get(me)?.name ?? ""; }
   if (ctx.signal.aborted) return;
   const root = mount(slot, { signal: ctx.signal, css: CSS });
 
+  // the words never wait for the picture: Roblox may still be drawing it
+  let face = keptHead(me), pic = h("span");
+  const fill = () => { const img = h("img", { alt: "", src: face }), into = pic; img.onload = () => { into.append(img); void enter(img, { from: "fade" }); }; img.onerror = () => keepHead(me, null); };
+  if (!face) void headshot(ctx, me).then((src) => { if (src && !ctx.signal.aborted) { keepHead(me, face = src); fill(); } });
   let line: string | null = null, from = "";
   const draw = () => {
     const source = ctx.get("home.greetingSource"), mine = ctx.get("home.greetingMine"), key = `${source}\n${mine}`;
@@ -35,8 +37,8 @@ export const start: Start = async (ctx) => {
       from = key;
       try { line = words.nextMessage(source, mine, localStorage.getItem(LAST)); if (line) localStorage.setItem(LAST, line); } catch { line = words.nextMessage(source, mine, null); }
     }
-    const said = line ? words.fillMessage(line, { displayName, username, hour: new Date().getHours() }) : "", say = said ? tip(h("p", { class: "say" }, said), "ownName", said) : null, pic = h("span", { class: "pic" });
-    if (face) { const img = h("img", { alt: "", src: face }); img.onload = () => { pic.append(img); void enter(img, { from: "fade" }); }; img.onerror = () => keepHead(me, null); }
+    const said = line ? words.fillMessage(line, { displayName, username, hour: new Date().getHours() }) : "", say = said ? tip(h("p", { class: "say" }, said), "ownName", said) : null;
+    pic = h("span", { class: "pic" }); if (face) fill();
     return h("div", { class: "in" }, ctx.get("home.greetingAvatar") ? mask(pic, "ownName") : null, h("div", { class: "text" },
       mask(h("h2", { class: "hi" }, `Hello, ${displayName || username || "friend"}!`), "ownName"),
       ctx.get("home.greetingUsername") && username ? mask(h("div", { class: "muted" }, `@${username}`), "ownName") : null,

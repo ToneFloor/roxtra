@@ -36,7 +36,7 @@ export const start: Start = (ctx) => {
   let words = "", filter: Filter = NONE, broken: HTMLElement | null = null, turn = 0, folding: (() => void) | null = null, open = true, cancel = () => {};
   const filtering = () => inUse(filter) > 0 && !broken;
 
-  const btn = button({ label: "Filter", icon: iFilter, onPress: () => { void import("./gridFilters").then((m) => { if (!ctx.signal.aborted) m.openFilters(btn.el, filter, use); }); } });
+  const btn = button({ label: "Filter", icon: iFilter, onPress: () => import("./gridFilters").then((m) => { if (!ctx.signal.aborted) m.openFilters(btn.el, filter, use); }) });
   const field = searchField({ label: "Search these items", onSearch: (q) => { words = q.trim(); void look(); } }), note = h("div", { class: "note", role: "status" });
   mount(slot, { signal: ctx.signal, css: CSS }).box.append(h("div", { class: "bar" }, field.el, btn.el), note);
   for (const type of ["keydown", "keypress", "keyup"] as const) ctx.on(slot, type, (e) => e.stopPropagation()); // Roblox has shortcuts on letters

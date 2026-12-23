@@ -114,6 +114,9 @@ export function sparks(id: number, root: Inst, item: Inst, bone: number, handleO
 /** Half the size of a part as it is worn, stretch included. */
 function vecOf(p: { on: CF; part: Inst }): V3 { return vec(p.part, "Size", 100, [1, 1, 1]).map((v, i) => clamp(Math.abs(v) * Math.hypot(p.on[3 + i]!, p.on[6 + i]!, p.on[9 + i]!) / 2, 0, 100) || 0) as V3; }
 
+/** The pictures its effects will ask for, before the item is in its place. */
+export const pictures = (item: Inst): Ref[] => [...within([item])].flatMap((i) => /^(?:ParticleEmitter|Trail|Beam)$/.test(i.cls) && yes(i, "Enabled", true) ? fileOf(str(i, "Texture") || str(i, "TextureId")) ?? [] : []).filter((r) => typeof r === "number").slice(0, LIMIT.item);
+
 export const alive = (p: Particles): number => p.rate * p.life[1] + p.burst;
 /** Slows down what would have too many particles in the air: each, and all together. What a figure has too many of is left out. */
 export function thin(from: Spark[]): Spark[] {

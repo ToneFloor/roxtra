@@ -62,5 +62,12 @@ try { await checks("editor gate", b, async (check) => {
   // ── an item that Roblox deleted; the shirt from above has a file that is no shirt ──
   w.gone = 101; page = await b.open(); f = await ready(page); await f.getByText(/Not shown.*Cool Cap, Old Shirt/).waitFor(); check("one deleted item and one with a broken file: the rest is still drawn in 3D", await f.evaluate(() => performance.getEntriesByName("rx-avatar-shown").length === 1)); w.gone = 0; await page.close();
 
+  // ── the window that asks for an outfit's name sends too ──
+  page = await b.open(); f = await ready(page); const were = w.sent.length, naming = async () => { await f.getByRole("button", { name: "Save this avatar as an outfit" }).click(); const box = f.getByRole("dialog").getByRole("textbox"); await box.waitFor(); return box; };
+  await f.getByRole("button", { name: "Avatars", exact: true }).first().click(); await f.getByRole("button", { name: "Creations", exact: true }).click(); await page.waitForTimeout(700);
+  let name = await naming(); await name.press("Enter"); await name.press("Escape"); await page.waitForTimeout(2000); check("closed right after Enter: no outfit is made", w.sent.length === were, w.sent.slice(were));
+  name = await naming(); await page.evaluate(() => { const d = document.createElement("div"); d.style.cssText = "position:fixed;inset:0;z-index:99999;background:#fff;opacity:.95;pointer-events:none"; document.body.append(d); }); await page.waitForTimeout(1500);
+  await name.press("Enter"); await f.getByRole("dialog").getByText(/covered or moved this button/).waitFor(); await page.waitForTimeout(700); check("under something else it makes no outfit, and says why", w.sent.length === were, w.sent.slice(were)); await page.close();
+
   check("no change went anywhere unknown", !b.leaks.some((l) => !l.startsWith("GET")), b.leaks);
 }); } finally { await b.close(); }

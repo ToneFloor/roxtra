@@ -39,6 +39,10 @@ try {
   await page.click("#rx-rg-all"); await wait(2000); await page.click("#rx-rg-stop"); await wait(300);
   check("Show regions can be stopped", /Stopped after \d+ of \d+/.test(await page.locator(".rx-rgmsg").textContent()) && asked.length > before && asked.length < before + 5, asked.length);
   await b.set({ "servers.regionAuto": false }); await wait(300);
+  await page.click("#rx-rg-all"); await wait(300); await b.set({ "servers.region": false }); await wait(400);
+  const off = asked.length; await wait(2500);
+  check("switched off: the bar is gone and nothing more is asked", asked.length === off && await page.locator("#rx-region-bar").count() === 0, [off, asked.length]);
+  await b.set({ "servers.region": true }); await page.waitForSelector("#rx-rg-all");
 
   // private servers
   check("nothing about private servers before the button", !r.calls.some((c) => c.includes("private")) && await page.locator("#rx-private").count() === 0);

@@ -120,5 +120,19 @@ try { await checks("full editor", b, async (check) => {
   check("no change went anywhere unknown", !b.leaks.some((l) => !l.startsWith("GET")), b.leaks); if (b.leaks.length) console.log("     lookups without a mock:", [...new Set(b.leaks)].join(", "));
   check("no script errors", !b.errors.length, b.errors);
   await page.close();
-  b.w.light = true; const p2 = await b.open(); await ready(p2); await p2.waitForTimeout(3000); await p2.screenshot({ path: path.join(SHOTS, "editor-light.png") }); check("light theme", await frameOf(p2).evaluate(() => document.body.classList.contains("light-theme")));
+  b.w.light = true; const p2 = await b.open(); await ready(p2); await p2.waitForTimeout(3000); await p2.screenshot({ path: path.join(SHOTS, "editor-light.png") }); check("light theme", await frameOf(p2).evaluate(() => document.body.classList.contains("light-theme"))); await p2.close();
+
+  // ── 26 things worn: two whole rows, how many more there are, and the plus, also in a small window ──
+  const many = [[10, 8, "Hat"], [1, 11, "Shirt"], [1, 12, "Pants"], [1, 2, "TShirt"], [1, 18, "Face"], ...[27, 28, 29, 30, 31].map((t) => [1, t, "Part"]), ...[48, 50, 51, 52, 53, 54, 55].map((t) => [1, t, "Animation"])].flatMap(([n, id, name]) => Array.from({ length: n }, (_, i) => ({ id: 9000 + id * 10 + i, name: `${name} ${i + 1}`, assetType: { id, name }, currentVersionId: 1 })));
+  b.w.light = false; b.w.worn = { ...b.w.worn, assets: many }; const p3 = await b.open(), h = await ready(p3);
+  const rows = () => h.locator(".wear").evaluate((el) => {
+    const box = el.querySelector(".tray").getBoundingClientRect(), all = [...el.querySelector(".tray").children].map((x) => x.getBoundingClientRect()), inside = all.filter((r) => r.top > box.top - 1 && r.bottom < box.bottom + 1).length, [plus, more] = [...el.querySelector(".side").children].map((x) => x.getBoundingClientRect());
+    return { worn: all.length, inside, cut: all.filter((r) => r.bottom > box.top + 1 && r.top < box.bottom - 1).length - inside, more: el.querySelector(".side").lastElementChild.textContent, seen: [plus, more].every((r) => r.height > 0 && r.bottom <= innerHeight) };
+  });
+  for (const [width, height] of [[1600, 900], [882, 593]]) {
+    await p3.setViewportSize({ width, height }); await p3.evaluate(() => scrollTo(0, 9999)); await p3.waitForTimeout(600); const a = await rows(); await p3.screenshot({ path: path.join(SHOTS, `editor-worn-${width}.png`) });
+    check(`26 things worn at ${width}x${height}: whole rows only, and the button counts the rest`, a.worn === 26 && a.cut === 0 && a.inside > 0 && a.more === `${26 - a.inside} more` && a.seen, a);
+    await h.locator(".wear .rest").click(); await p3.waitForTimeout(900); const z = await rows(); check("a press on it shows the next whole rows", z.cut === 0 && z.inside > 0 && z.more === `${26 - z.inside} more`, z);
+  }
+  await p3.close();
 }); } finally { await b.close(); }

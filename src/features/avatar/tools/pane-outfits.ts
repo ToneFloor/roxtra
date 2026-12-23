@@ -93,13 +93,15 @@ export const pane: Pane = (ctx, d) => {
   }
   const name = textField({ label: "Save what you wear as", placeholder: "Outfit name", maxLength: 100, onInput: () => name.set({ error: null }), onSubmit: () => submit() });
   const go = button({ label: "Save outfit", kind: "primary", onPress: () => submit() });
+  let saving = false;
   function submit(): void {
     const wrong = checkOutfitName(name.input.value);
     if (wrong) { name.set({ error: wrong }); return; }
     const look = d.look, text = name.input.value.trim();
     if (!look) { d.say("Your avatar is not loaded. Try again in a moment.", "bad"); return; }
-    go.set({ busy: true });
-    void confirm({ title: `Save "${text}" as a new outfit?`, confirm: "Save outfit", body: h("p", null, `${items(look.assets.length)}: ${look.assets.map((a) => a.name).join(", ")}`) }).then((yes) => yes ? saveOutfit(ctx, text, look) : { ok: false, text: "" }).then((r) => { d.say(r.text, r.ok ? "good" : "bad"); if (r.ok) { name.set({ value: "" }); void load(); } }, (e: Error) => d.say(e.message, "bad")).finally(() => go.set({ busy: false }));
+    if (saving) return; // Enter in the field does not ask the button
+    saving = true; go.set({ busy: true });
+    void confirm({ title: `Save "${text}" as a new outfit?`, confirm: "Save outfit", body: h("p", null, `${items(look.assets.length)}: ${look.assets.map((a) => a.name).join(", ")}`) }).then((yes) => yes ? saveOutfit(ctx, text, look) : { ok: false, text: "" }).then((r) => { d.say(r.text, r.ok ? "good" : "bad"); if (r.ok) { name.set({ value: "" }); void load(); } }, (e: Error) => d.say(e.message, "bad")).finally(() => { saving = false; go.set({ busy: false }); });
   }
   d.watch(ctx, () => rows.refresh()); // how far each one is from what you wear
   if (own.rows.length) draw(); else void load();

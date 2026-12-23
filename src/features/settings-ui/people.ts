@@ -14,7 +14,7 @@ export async function accountsWithData(life: Life, prefix: string): Promise<Acco
   const [keys, have, signedIn] = await Promise.all([
     area.getKeys ? area.getKeys() : area.get(null).then(Object.keys) as Promise<string[]>,
     readKeys([NAMES]).then((g) => clean(g[NAMES])),
-    freshViewer(life),
+    freshViewer(life).then((id) => id ?? null),
   ]);
   const ids = new Set(keys.flatMap((k) => { const at = unscoped(k); return at?.key.startsWith(prefix) ? [at.uid] : []; }));
   if (signedIn !== null) ids.add(signedIn);

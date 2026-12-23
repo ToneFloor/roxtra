@@ -4,8 +4,8 @@ import { cardItem, type ItemRef } from "../../items/public";
 import { ASSET_NAME, buildItemAvatar, previewable, renderBody, type V2Avatar, type ViewerOpts, type ViewerSource } from "../../avatar/public";
 
 export type PreviewIO = {
-  /** A public read of Roblox's API, already parsed as JSON. */
-  api(url: string): Promise<unknown>;
+  /** A public read of Roblox's API. An answer that is not `ok` rejects, and is not kept. */
+  api(url: string, ok: (r: Rec) => boolean): Promise<Rec>;
   outfit(id: number): Promise<V2Avatar>;
   emote(box: HTMLElement, id: number, signal: AbortSignal): Promise<boolean>;
   viewer(): Promise<(box: HTMLElement, source: ViewerSource, o: ViewerOpts) => { readonly ready: Promise<void>; destroy(): void }>;
@@ -25,7 +25,7 @@ export function createPreview(io: PreviewIO) {
   let rest = 0; // no previews before this time: Roblox said "too many", or nobody is signed in
 
   async function bundle(id: number): Promise<ViewerSource | undefined> {
-    const items = rec(await io.api(`${CATALOG}/bundles/${id}/details`))["items"], outfit = (Array.isArray(items) ? items : []).map(rec).find((i) => i["type"] === "UserOutfit")?.["id"];
+    const { items } = await io.api(`${CATALOG}/bundles/${id}/details`, (r) => Array.isArray(r["items"])), outfit = (items as unknown[]).map(rec).find((i) => i["type"] === "UserOutfit")?.["id"];
     if (typeof outfit !== "number" || !Number.isSafeInteger(outfit) || outfit <= 0) return;
     const av = await io.outfit(outfit);
     return (av.assets ?? []).some((a) => previewable(a.assetType?.id)) ? renderBody(av) : undefined;
@@ -33,14 +33,14 @@ export function createPreview(io: PreviewIO) {
   async function model(id: number, type: number): Promise<ViewerSource | undefined> {
     if (!previewable(type)) return;
     if (FLAT.includes(type)) { const av = buildItemAvatar(null, { id, assetTypeId: type }); return av ? renderBody(av) : undefined; }
-    const t = rec(await io.api(`https://thumbnails.roblox.com/v1/assets-thumbnail-3d?assetId=${id}`));
+    const t = await io.api(`https://thumbnails.roblox.com/v1/assets-thumbnail-3d?assetId=${id}`, (r) => typeof r["state"] === "string" && r["state"] !== "Pending"); // still being drawn: the next look asks again
     return t["state"] === "Completed" && typeof t["imageUrl"] === "string" ? t["imageUrl"] : undefined;
   }
   async function play(host: HTMLElement, { id, type }: ItemRef, hint: string, signal: AbortSignal): Promise<boolean> {
     let source: ViewerSource | undefined;
     if (type === "Bundle") source = await bundle(id);
     else {
-      const kind = hint === "EmoteAnimation" ? 61 : Number(hint) || Number(Object.keys(ASSET_NAME).find((k) => ASSET_NAME[+k] === hint)) || Number(rec(await io.api(`${CATALOG}/catalog/items/${id}/details?itemType=Asset`))["assetType"]);
+      const kind = hint === "EmoteAnimation" ? 61 : Number(hint) || Number(Object.keys(ASSET_NAME).find((k) => ASSET_NAME[+k] === hint)) || Number((await io.api(`${CATALOG}/catalog/items/${id}/details?itemType=Asset`, (r) => typeof r["assetType"] === "number"))["assetType"]);
       if (signal.aborted) return false;
       if (kind === 61) return io.emote(host, id, signal);
       source = await model(id, kind);

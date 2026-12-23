@@ -4,7 +4,7 @@
 import { h, type Ctx, type Feature, type Start } from "../../../core";
 import { enter, pageCss, tip } from "../../../ui";
 import { sameTrades, type Both } from "./opened.shared";
-import { appOf, chipPlace, MARK, openedTrade, ROW, rowCount, rowsIn, rowText, tabsIn, under, type ListRow, type PageSide } from "./page.shared";
+import { appOf, chipPlace, MARK, openedTrade, ROW, rowCount, rowsIn, rowText, tabsIn, under, type ListRow, type Opened, type PageSide } from "./page.shared";
 import {
   arrow, brief, chipLabel, detail, isAbort, isKnown, itemInfo, itemLink, itemTitle, judging, listing, matchRows, mayAsk, more, myId, noValues, onTrades, outcome, partnerNames, price, result, sidesOf, sideSum, signed, tabOfStatus, tabType, values, verdict, waitAfter, who,
   type ItemInfo, type Outcome, type Side, type Trade, type TradeDetail, type TradeList,
@@ -45,7 +45,7 @@ export const start: Start = async (ctx) => {
     const spot = under(o);
     if (!(spot.where === "last" ? el.parentElement === spot.at : el.previousElementSibling === spot.at)) { if (spot.where === "last") spot.at.append(el); else spot.at.after(el); }
   };
-  function paintOpened(o: Both<PageSide>, tab: TradeList | null): void {
+  function paintOpened(o: Opened, tab: TradeList | null): void {
     const ids = [...o.give.cards, ...o.get.cards].map((c) => c.id);
     void price(ctx, ids);
     // never the last trade's result, and never RAP in the place of a value that didn't come
@@ -55,7 +55,7 @@ export const start: Start = async (ctx) => {
       return put(none, o);
     }
     none.remove();
-    const same = sameTrades(o), match = same.length === 1 ? same[0]! : null, known = match?.shown ? sidesOf(match.shown, myId()) : null, level = ctx.get("trades.level");
+    const same = sameTrades(o, tab), match = same.length === 1 ? same[0]! : null, known = match?.shown ? sidesOf(match.shown, myId()) : null, level = ctx.get("trades.level");
     const sums = {} as Both<Side>, infos = {} as Both<ItemInfo[]>;
     for (const side of SIDES) {
       const { cards, robux: amount } = o[side], assets = known?.[side === "give" ? "mine" : "theirs"].userAssets ?? [];
@@ -64,6 +64,7 @@ export const start: Start = async (ctx) => {
       if (level !== "beginner") cards.forEach((c, i) => itemLine(c.el, c.id, infos[side][i]!));
       else for (const c of cards) c.el.querySelector(`[${MARK}=item]`)?.remove();
     }
+    queue.first(o.who ? same : []);
     const s = match ? verdict(ctx, match.shown) : null, basis = ctx.get("trades.valueBasis") === "rap" ? "rap" : "value";
     const out: Outcome = s ? { basis: s.basis, gave: s.giveTotal, got: s.getTotal, diff: s.diff, pct: s.diffPct, verdict: s.verdict } : outcome(sums.give, sums.get, basis, ctx.get("trades.fairBand"));
     // the card itself is card.feature.ts: it loads when this box is almost on the screen
@@ -169,11 +170,11 @@ function itemLine(card: HTMLElement, id: number, i: ItemInfo): void {
 /** Reads the trades of rows on screen, one after another. A row that left before its turn waits until it is back. */
 function reader(ctx: Ctx) {
   const rows = new Map<Element, Trade>(), seen = new Set<Element>(), tries = new Map<number, number>();
-  let busy = false;
+  let busy = false, first: readonly Trade[] = [];
   const io = new IntersectionObserver((list) => { for (const e of list) if (e.isIntersecting) seen.add(e.target); else seen.delete(e.target); void run(); });
   ctx.undo(() => io.disconnect());
   const pause = (ms: number) => new Promise<void>((done) => { ctx.after(ms, done); });
-  const next = () => [...seen].map((el) => rows.get(el)).find((t) => t && (t.shown ? !fresh.has(t.id) && !judging(ctx, t.shown) : (tries.get(t.id) ?? 0) < 3));
+  const next = () => [...first, ...[...seen].map((el) => rows.get(el))].find((t) => t && (t.shown ? !fresh.has(t.id) && !judging(ctx, t.shown) : (tries.get(t.id) ?? 0) < 3));
   const fresh = new Set<number>();
   async function run(): Promise<void> {
     if (busy) return;
@@ -189,6 +190,8 @@ function reader(ctx: Ctx) {
   }
   return {
     want(el: Element, t: Trade) { rows.set(el, t); io.observe(el); void run(); },
+    /** The trades the opened one can be, also off the screen: while one is unread nobody knows which it is. */
+    first(list: readonly Trade[]) { first = list; void run(); },
     /** Rolimons may be asked again about the rows without a result. */
     prices() { if (!busy && fresh.size && mayAsk()) { fresh.clear(); void run(); } },
     /** Trades that failed too often get their tries back. */

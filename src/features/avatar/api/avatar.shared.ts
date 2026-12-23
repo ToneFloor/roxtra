@@ -41,4 +41,4 @@ export { COLOR_LABEL, colorList, groupAssets, lookToV2 } from "../look/groups";
 export { normHex, readOutfitLook, UnreadableError, type Outfit, type OutfitRef } from "../look/read";
 export { createOutfitStep, checkOutfitName, errorText, overwriteOutfitStep, wearStep, type Step } from "../look/steps";
 export * from "../look/types";
-export type { Edit, Outcome, Preview } from "./change";
+export { SWITCHED, UNCHECKED, type Edit, type Outcome, type Preview } from "./change";

@@ -42,7 +42,7 @@ export const start: Start = async (ctx) => {
 
   // ── developer products: after the button, one page a press ──
   let products: HTMLElement | null = null;
-  const open = button({ label: "Developer products", kind: "quiet", onPress: () => {
+  const open = button({ label: "Developer products", kind: "quiet", size: "s", onPress: () => {
     open.set({ disabled: true });
     const part = productShelf(ctx, look, game.universeId, passes);
     shelves.push(part);
@@ -110,10 +110,10 @@ function shelf(ctx: Ctx, look: Look, o: ShelfOptions): Shelf {
   let all: StoreItem[] = [], items: readonly StoreItem[] = [], next: string | null = null, pages = 0, busy = false, error: unknown = null, mode: SaleMode = "onSale", sort: StoreSort = "default", term = "";
   const complete = () => pages > 0 && next === null, capped = () => next !== null && pages >= PAGES[o.kind];
 
-  const find = searchField({ label: `Search ${o.what}`, placeholder: `Search ${o.what}`, onSearch: (q) => { term = q; draw(); } });
+  const find = searchField({ label: `Search ${o.what}`, placeholder: `Search ${o.what}`, size: "s", onSearch: (q) => { term = q; draw(); } });
   find.el.classList.add("find");
-  const filter = select<SaleMode>({ label: "Sale filter", hideLabel: true, value: mode, choices: isPass && signedIn ? [...FILTERS, { value: "owned", label: "Owned" }] : FILTERS, onChange: (v) => { mode = v; draw(); } });
-  const order = select<StoreSort>({ label: "Sort", hideLabel: true, value: sort, choices: SORTS, onChange: (v) => { sort = v; draw(); } });
+  const filter = select<SaleMode>({ label: "Sale filter", hideLabel: true, size: "s", value: mode, choices: isPass && signedIn ? [...FILTERS, { value: "owned", label: "Owned" }] : FILTERS, onChange: (v) => { mode = v; draw(); } });
+  const order = select<StoreSort>({ label: "Sort", hideLabel: true, size: "s", value: sort, choices: SORTS, onChange: (v) => { sort = v; draw(); } });
   const count = h("p", { class: "count muted", role: "status" }), foot = h("div"), more = button({ label: "Load more", onPress: () => void read() }), moreRow = h("div", { class: "more", style: { justifyContent: "center" } }, more.el);
   const tiles = list<StoreItem>({ label: o.title, items: [], key: itemKey, row: (i) => itemTile(ctx, i, look.tier, look.dates), rowHeight: ROW, gap: 12, minWidth: 240, signal: ctx.signal });
   const el = h("section", { "aria-label": o.title, class: o.heading ? "part" : "" }, o.heading ? h("h3", null, o.title) : null, h("div", { class: "bar" }, find.el, filter.el, order.el, o.tools), o.chips, count, tiles.el, foot);

@@ -23,8 +23,9 @@ await checks(b, {
     await p.locator("#rx-store").getByRole("searchbox", { name: "Search game passes" }).fill("app"); await until(() => tiles(p), "Apple", "search"); assert.equal(asked.sent.length, 1, "one request for all of it");
   },
   async "Roblox's own cards"() {
-    const p = await b.page("/games/500/x", gamePage({ store: CARDS }), { ...ROUTES, [PASSES]: passes() }); await p.click("#tab-store a");
+    const p = await b.page("/games/500/x", gamePage({ store: `${CARDS}<ul class="their-products"><li class="list-item"><span>Old one</span></li></ul>` }), { ...ROUTES, [PASSES]: passes() }); await p.click("#tab-store a");
     await until(() => tiles(p), "Mine", "only what Roblox does not show"); const theirs = p.locator(".store-cards > li");
+    assert.ok(await p.locator(".their-products > li").isVisible(), "a product with the name of a pass that is off sale stays");
     await choose(p, "#rx-store", "Sort", "Name: A to Z"); await until(() => theirs.evaluateAll((l) => l.sort((x, y) => x.style.order - y.style.order).map((x) => x.innerText.split("\n")[0]).join()), "Apple,Zebra", "sorted with CSS order");
     await p.locator("#rx-store").getByRole("searchbox", { name: "Search game passes" }).fill("zeb"); await until(() => theirs.evaluateAll((l) => l.filter((x) => x.offsetParent).length), 1, "searched");
     await b.set({ "store.passes": false, "store.spent": false }); await until(() => theirs.evaluateAll((l) => l.filter((x) => x.offsetParent && !x.style.order).length), 2, "off: as Roblox drew them");

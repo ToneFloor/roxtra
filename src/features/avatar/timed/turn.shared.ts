@@ -7,7 +7,7 @@ export type TurnTools = {
   read(uid: number): Promise<RotatorState>;
   change(uid: number, change: (now: RotatorState) => Partial<RotatorState> | null): Promise<RotatorState>;
   /** Who Roblox says is signed in right now. null: nobody, or it can't say. */
-  who(): Promise<number | null>;
+  who(): Promise<number | null | undefined>;
   /** Reads the outfit and gives back how to wear it. */
   outfit(id: number): Promise<{ name: string; wear(still: () => Promise<boolean>): Promise<boolean | "partly"> }>;
   sleep(ms: number): Promise<void>;

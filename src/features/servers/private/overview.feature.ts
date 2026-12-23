@@ -70,7 +70,7 @@ export const start: Start = async (ctx) => {
   function draw(): void {
     const s = psStatus(p), open = manage() && !p.sub.expired;
     put(name, p.name || "Private server"); if (status.textContent !== s.label) status.replaceChildren(badge(s.label, { tone: s.tone === "pos" ? "good" : s.tone === "neg" ? "bad" : "neutral", dot: true }));
-    put(renewal.v, renewalLine(p)); put(price.v, p.sub.price > 0 ? `R$ ${p.sub.price.toLocaleString("en-US")} a month` : "Free");
+    put(renewal.v, renewalLine(p)); put(price.v, p.sub.price > 0 ? `R$ ${p.sub.price.toLocaleString("en-US")} a month` : p.sub.price === 0 ? "Free" : "Unknown");
     put(friends.v, p.friendsAllowed ? "Your friends can join" : "Only the players below"); put(link.v, p.link ? "On: anyone with the link can join" : "No link");
     copy.set({ disabled: !p.link });
     peopleTitle.textContent = `Allowed players (${p.users.length})`; nobody.hidden = p.users.length > 0;

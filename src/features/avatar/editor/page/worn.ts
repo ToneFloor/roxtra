@@ -6,7 +6,7 @@ import { openMenu, openPopover, tooltip } from "../../../../ui/float.shared";
 import { textField } from "../../../../ui/forms.shared";
 import { iPlus } from "../../../../ui/icons";
 import { canRefine } from "../../look/refine";
-import { hasLayerOrder } from "../../look/plan";
+import { isLayered } from "../../look/plan";
 import { parseRefs } from "../../look/refs";
 import type { WAsset } from "../../look/types";
 import { failed, picture } from "../../view.shared";
@@ -18,15 +18,19 @@ export const catalogLink = (id: number | string, kind = "Asset"): string => `htt
 export const openTab = (url: string): void => { window.open(url, "_blank", "noopener"); };
 
 export function wornList(e: Editor): HTMLElement {
-  const { ctx, store } = e, plus = h("button", { type: "button", class: "mini", "aria-label": "Add an item by link or ID" }), line = h("div", { class: "counts small muted" }), el = h("div", { class: "wear", role: "group", "aria-label": "What this avatar wears" }, plus, line);
+  const { ctx, store } = e, plus = h("button", { type: "button", class: "mini", "aria-label": "Add an item by link or ID" }), rest = h("button", { type: "button", class: "mini rest", hidden: true }), tray = h("div", { class: "tray", role: "group", "aria-label": "What this avatar wears" }), line = h("div", { class: "counts small muted" }), el = h("div", { class: "wear" }, h("div", { class: "side" }, plus, rest), tray, line);
   plus.append(icon(iPlus));
   tooltip(plus, "Add by link or ID");
   const tiles = new Map<number, HTMLElement>();
+  /** Two rows show. What does not is counted, and a press goes there: further down, and from the end back to the start. */
+  const count = () => { const n = [...tiles.values()].filter((t) => { const y = t.offsetTop + t.offsetHeight / 2 - tray.scrollTop; return y < 0 || y > tray.clientHeight; }).length; rest.hidden = !n; rest.textContent = `${n} more`; };
+  rest.addEventListener("click", (ev) => { if (ev.isTrusted) tray.scrollTop = tray.scrollTop + tray.clientHeight < tray.scrollHeight - 1 ? tray.scrollTop + tray.clientHeight : 0; });
+  tray.addEventListener("scrollend", count); new ResizeObserver(count).observe(tray);
   const act = (a: WAsset, back: boolean) => {
     const b = tiles.get(a.id)!, more = canRefine(e.rules, a.assetType.id);
     openMenu(b, { label: a.name, items: [
       ...(more ? [{ label: "Move, turn, resize", onPress: () => e.view("adjust", a.id) }] : []),
-      ...(hasLayerOrder(a.assetType.id) ? [{ label: "Layer order", onPress: () => e.view("layers") }] : []),
+      ...(isLayered(a.assetType.id) ? [{ label: "Layer order", onPress: () => e.view("layers") }] : []),
       { label: "Item page", onPress: () => openTab(catalogLink(a.id)) },
       { label: "Take off", onPress: () => back ? store.set({ ...store.doc, bg: null }) : store.edit(takeOff(store.look, [a.id])) },
     ] });
@@ -41,17 +45,18 @@ export function wornList(e: Editor): HTMLElement {
     if (!store.ready) return;
     const { look, bg } = store.doc, all: [WAsset, boolean][] = [...(bg ? [[bg, true] as [WAsset, boolean]] : []), ...look.assets.map((a): [WAsset, boolean] => [a, false])], ids = new Set(all.map(([a]) => a.id));
     const bad = new Set(e.issues().flatMap((i) => i.ids));
-    if (all.length !== tiles.size || all.some(([a]) => !tiles.has(a.id))) void reorder(el, () => {
+    if (all.length !== tiles.size || all.some(([a]) => !tiles.has(a.id))) void reorder(tray, () => {
       for (const [id, t] of [...tiles]) if (!ids.has(id)) { t.remove(); tiles.delete(id); }
-      for (const [a, back] of all) if (!tiles.has(a.id)) { const t = tile(a, back); tiles.set(a.id, t); plus.before(t); }
+      tray.prepend(...all.filter(([a]) => !tiles.has(a.id)).map(([a, back]) => { const t = tile(a, back); tiles.set(a.id, t); return t; })); // what was just put on is seen
     });
+    count();
     for (const [id, t] of tiles) t.classList.toggle("bad", bad.has(id));
     const n = counts(look);
     line.hidden = !e.prefs?.counter && !(["accessories", "layered", "makeup"] as const).some((k) => n[k] > LIMITS[k]);
     line.replaceChildren(...([["accessories", "Accessories"], ["layered", "Layered"], ["makeup", "Makeup"]] as const).map(([k, t]) => h("span", { class: n[k] > LIMITS[k] ? "over-it num" : "num" }, `${t} ${n[k]}/${LIMITS[k]}`)));
   };
   store.on(draw, ctx.signal); e.onPrefs(draw);
-  plus.addEventListener("click", (ev) => { if (!ev.isTrusted) return;
+  plus.addEventListener("click", (ev) => { if (!ev.isTrusted || !e.loaded()) return;
     const out = h("div", { role: "status", class: "small" });
     const go = async (text: string) => {
       const refs = parseRefs(text);

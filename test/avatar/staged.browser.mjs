@@ -29,5 +29,18 @@ await run("staged editor", { "avatar.aved": true }, async (b, check) => {
 
   const p2 = await b.page("/my/avatar", avatarPage().replace('class="redraw-avatar"', 'class="something-new"'), world().routes(busy));
   await p2.waitForTimeout(2500);
-  check("a page it does not know is left alone", await p2.locator("#rx-aved-left, #rx-aved-view, [data-rx-aved-hide]").count() === 0);
+  check("a page it does not know is left alone", await p2.locator('#rx-aved-left, #rx-aved-view, [data-rx-aved-hide], [data-rx-slot$="staged"]').count() === 0);
+
+  const late = Object.entries(world().routes(busy)).map(([at, a]) => [at, async (q) => { await new Promise((r) => setTimeout(r, 150)); return typeof a === "function" ? a(q) : { json: a }; }]);
+  // Roblox draws this page after we are ready; a stand-in page is there at once. So only what moves after our empty room is there counts
+  await b.ctx.addInitScript(() => new MutationObserver((_, o) => { if (document.querySelector('[data-rx-slot$="staged"]')) { window.roomAt = performance.now(); o.disconnect(); } }).observe(document, { childList: true, subtree: true }));
+  const p3 = await b.page("/my/avatar", avatarPage(), Object.fromEntries(late)); await p3.locator("#rx-aved-right").getByRole("button", { name: "Red Cap" }).waitFor();
+  const moves = await p3.evaluate(async () => {
+    const all = []; new PerformanceObserver((l) => all.push(...l.getEntries())).observe({ type: "layout-shift", buffered: true }); await new Promise((r) => setTimeout(r, 300));
+    return all.map((e) => ({ by: Number(e.value.toFixed(3)), at: Math.round(e.startTime - window.roomAt), what: e.sources.map((s) => s.node?.className || s.node?.id || s.node?.nodeName) }));
+  });
+  console.log("what moved while the editor came:", JSON.stringify(moves));
+  check("Roblox's grid does not jump when the recent items come", moves.every((m) => Number.isFinite(m.at)) && !moves.some((m) => m.at > 140 && m.by > 0.02 && /tab-content|item-card/.test(String(m.what))), moves);
+  const room = await p3.evaluate(() => { const box = document.querySelector('[data-rx-slot$="staged"]'); return { kept: parseFloat(box.style.minHeight), needed: document.querySelector("#rx-aved-right").getBoundingClientRect().height }; });
+  check("the room kept for them is what they need", Math.abs(room.kept - room.needed) <= 1, room);
 });

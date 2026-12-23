@@ -85,12 +85,12 @@ export async function owned(life: Life, o: Owner): Promise<{ list: Listed[]; cap
   catch (e) { const s = statusOf(e); if (s < 400 || s >= 500 || s === 429) throw e; }
   return { ...(await readAll(life, `${GAMES}/v2/${o.type}s/${o.id}/games?accessFilter=2&limit=50&sortOrder=Asc`, parseList, 4, { maxAge: 5 * MINUTE })), publicOnly: true };
 }
-/** Players now, visits, favourites and votes. What Roblox did not give stays null. Icons are loaded apart, for the rows on screen. */
-export async function stats(life: Life, list: readonly Listed[], favorites = false): Promise<Game[]> {
-  const parts = chunks([...new Set(list.map((g) => g.id))], 50), ask = (path: string, ids: readonly number[]) => read(life, `${GAMES}/v1/games${path}?universeIds=${ids.join(",")}`, { maxAge: 2 * MINUTE, parse: listed }).catch((e) => { if (isAbort(e)) throw e; return null; });
+/** Players now, visits, favourites and votes. What Roblox did not give stays null; `lost` hears of each request that failed. Icons are loaded apart, for the rows on screen. */
+export async function stats(life: Life, list: readonly Listed[], favorites = false, lost?: (e: unknown) => void): Promise<Game[]> {
+  const parts = chunks([...new Set(list.map((g) => g.id))], 50), ask = (path: string, ids: readonly number[]) => read(life, `${GAMES}/v1/games${path}?universeIds=${ids.join(",")}`, { maxAge: 2 * MINUTE, parse: listed }).catch((e) => { if (isAbort(e)) throw e; lost?.(e); return null; });
   const [details, votes] = await Promise.all([Promise.all(parts.map((c) => ask("", c))), Promise.all(parts.map((c) => ask("/votes", c)))]);
   const extra = new Map<number, number>();
   if (favorites) await Promise.all(noFavorites(details, parts.flatMap((c, i) => (details[i] ? c : []))).slice(0, 30).map((x) => // rare: details without a count
-    read(life, `${GAMES}/v1/games/${x}/favorites/count`, { maxAge: 5 * MINUTE, parse: (r) => count(obj(r)["favoritesCount"]) }).then((n) => { if (n != null) extra.set(x, n); }, () => {})));
+    read(life, `${GAMES}/v1/games/${x}/favorites/count`, { maxAge: 5 * MINUTE, parse: (r) => count(obj(r)["favoritesCount"]) }).then((n) => { if (n != null) extra.set(x, n); }, (e) => lost?.(e))));
   return merge(list, details, votes, [], extra);
 }

@@ -65,8 +65,8 @@ t("page text: side headings, partner, tabs", () => {
   assert.equal(T.sideOfHeading("Items you will receive"), "get");
   assert.equal(T.sideOfHeading("Items you"), null);
   assert.equal(T.sideOfHeading("Your inventory"), null);
-  assert.equal(T.partnerOf("Trade with  Bob_1"), "Bob_1");
-  assert.equal(T.partnerOf("Trade completed"), null);
+  const bob = { user: { name: "bob_1", displayName: "Fair Pal" } };
+  assert.deepEqual(["Bob_1", "Fair  Pal @bob_1 Pending", "", "Bob_12", "Alice"].map((words) => T.isWith(bob, words)), [true, true, true, false, false], "no words: nobody is ruled out");
   assert.deepEqual(["Received", "Sent", "Completed", "Closed", "Inbound", "Inactive", "Other"].map(T.tabType), ["Inbound", "Outbound", "Completed", "Inactive", "Inbound", "Inactive", null]);
 });
 t("wholeNumber: separators yes, abbreviations never guessed", () => {

@@ -30,16 +30,16 @@ export const start: Start = async (ctx) => {
 
   // who may see versions is asked only when the row is on screen, and only for an item of a community
   let has: { button: HTMLElement; list: HTMLElement } | null = null;
-  const own = () => ctx.near(row, () => void (async () => {
+  const own = () => ctx.near(row, () => void ctx.again(async () => {
     if (has || !ctx.get("item.versions") || !creator) return;
     const me = viewer();
     if (!me) return;
-    const roles = creator.type === "Group" ? await ask(`https://groups.roblox.com/v1/users/${me}/groups/roles?includeLocked=true`, { parse: (x) => x, private: true, maxAge: 600_000 }).catch(() => null) : null;
+    const roles = creator.type === "Group" ? await ask(`https://groups.roblox.com/v1/users/${me}/groups/roles?includeLocked=true`, { parse: (x) => { if (!Array.isArray((x as { data?: unknown } | null)?.data)) throw new Error("No list of communities"); return x; }, private: true, maxAge: 600_000 }) : null;
     if (ctx.signal.aborted || has || !ctx.get("item.versions") || !mayEdit(creator, me, roles)) return;
     has = versions(ctx, item.id, name, say);
     buttons.append(has.button); box.append(has.list);
     void enter(has.button, { from: "fade" });
-  })());
+  }));
   own();
   ctx.watch(["item.versions"], () => { if (ctx.get("item.versions")) return own(); has?.button.remove(); has?.list.remove(); has = null; });
 };

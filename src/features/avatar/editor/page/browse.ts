@@ -10,7 +10,7 @@ import { failed } from "../../view.shared";
 import type { Editor, Screen } from "./app";
 import type { Move } from "./engine";
 import { cardEl, cardPicture, mark, priceLine, worn } from "./cards";
-import { baseFilter, FAVORITES, filtersOn, INVENTORY, listOf, nextFilled, shopMenu, SORTS, type Card, type Category, type Filter, type Source, type Sub, type Tool } from "./lists";
+import { baseFilter, FAVORITES, filtersOn, idle, INVENTORY, listOf, nextFilled, shopMenu, SORTS, type Card, type Category, type Filter, type Source, type Sub, type Tool } from "./lists";
 import { part } from "./life";
 import { catalogLink, openTab } from "./worn";
 
@@ -38,6 +38,7 @@ export function browse(e: Editor, ctx: Ctx, at: Spot): HTMLElement {
   const cats = h("div", { class: "cats", role: "toolbar", "aria-label": "Categories" }), subs = h("div", { class: "cats", role: "toolbar", "aria-label": "Kinds" }), scroll = h("div", { class: "scroll" }), box = h("div");
   scroll.append(box);
   let shop: readonly Category[] | null = null, shown = part(ctx), wait = () => {};
+  const loaded = new Promise<void>((go) => { if (e.store.ready) go(); else e.store.on(() => go(), ctx.signal); });
   const drawCats = row(cats, (i) => { at.cat = i; at.sub = 0; draw(); }), drawSubs = row(subs, (i) => { at.sub = i; draw(); });
   const menu = (): readonly Category[] | null => at.src === "Inventory" ? INVENTORY : at.src === "Favorites" ? FAVORITES : shop;
   const source = segments<Source>({ label: "Where from", value: at.src, choices: (["Inventory", "Marketplace", "Favorites"] as const).map((value) => ({ value, label: value })), onChange: (v) => { at.src = v; /* past the looks, which cost a request each */ at.cat = v === "Marketplace" ? 1 : 0; at.sub = 0; at.filter = { ...baseFilter(v), q: "" }; find.set({ value: "" }); draw(); } });
@@ -45,18 +46,18 @@ export function browse(e: Editor, ctx: Ctx, at: Spot): HTMLElement {
   const filter = button({ label: "Filter", icon: iFilter, onPress: () => openFilters() }), finder = h("div", { class: "grow" }, find.el, filter.el);
 
   function openFilters(): void {
-    const f = at.filter, num = (v: string) => { const n = Number(v); return v.trim() && Number.isFinite(n) && n >= 0 ? Math.floor(n) : null; };
+    const f = at.filter, no = idle(menu()?.[at.cat]?.subs[at.sub]), num = (v: string) => { const n = Number(v); return v.trim() && Number.isFinite(n) && n >= 0 ? Math.floor(n) : null; };
     const use = (p: Partial<Filter>, ms = 0) => { at.filter = { ...at.filter, ...p }; wait(); wait = ctx.after(ms, show); }; // typing: a list costs requests
     const price = (label: string, key: "min" | "max") => textField({ label, type: "number", value: f[key] === null ? "" : String(f[key]), onInput: (v) => use({ [key]: num(v) }, 300) });
     const off = toggle({ label: "Show items that are off sale", checked: f.offSale, onChange: (v) => use({ offSale: v }) }), limited = toggle({ label: "Limiteds only", checked: f.limited, onChange: (v) => use({ limited: v }) });
-    const sort = at.src === "Marketplace" ? select({ label: "Sort", hideLabel: true, value: String(f.sort), choices: SORTS.map((s) => ({ value: String(s.v), label: s.label })), onChange: (v) => use({ sort: Number(v) }) }) : null;
+    const sort = at.src === "Marketplace" && !no.includes("sort") ? select({ label: "Sort", hideLabel: true, value: String(f.sort), choices: SORTS.map((s) => ({ value: String(s.v), label: s.label })), onChange: (v) => use({ sort: Number(v) }) }) : null;
     const creator = textField({ label: "Creator", placeholder: "Name of a player or community", value: f.creator, onInput: (v) => use({ creator: v.trim() }, 300) }), min = price("Lowest price", "min"), max = price("Highest price", "max");
     const clear = button({ label: "Clear filters", kind: "quiet", onPress: () => {
       const base = baseFilter(at.src);
       use({ ...base, q: at.filter.q }); off.set({ checked: base.offSale }); limited.set({ checked: base.limited }); sort?.set({ value: String(base.sort) });
       for (const t of [creator, min, max]) t.set({ value: "" });
     } });
-    openPopover(filter.el, { label: "Filters", side: "down", body: h("div", { class: "form", style: { width: "280px" } }, off.el, limited.el, sort?.el ?? null, creator.el, h("div", { class: "fields" }, min.el, max.el), h("div", { class: "actions" }, clear.el)) });
+    openPopover(filter.el, { label: "Filters", side: "down", body: h("div", { class: "form", style: { width: "280px" } }, no.includes("offSale") ? null : off.el, limited.el, sort?.el ?? null, no.includes("creator") ? null : creator.el, h("div", { class: "fields" }, min.el, max.el), h("div", { class: "actions" }, clear.el)) });
   }
   function draw(): void {
     const m = menu();
@@ -81,18 +82,19 @@ export function browse(e: Editor, ctx: Ctx, at: Spot): HTMLElement {
     const m = menu();
     if (!m) return; // the search is kept: it counts as soon as the Marketplace's menu is there
     wait(); shown.end(); shown = part(ctx);
-    const c = m[at.cat]!, sub = c.subs[at.sub]!, life = shown.ctx, on = filtersOn(at.filter, at.src), { min, max } = at.filter;
+    const c = m[at.cat]!, sub = c.subs[at.sub]!, life = shown.ctx, base = baseFilter(at.src), f: Filter = { ...at.filter, ...Object.fromEntries(idle(sub).map((k) => [k, base[k]])) }, on = filtersOn(f, at.src), { min, max } = f;
     filter.set({ label: on ? `Filter (${on})` : "Filter", pressed: on > 0 });
     finder.hidden = !!sub.tool;
     scroll.scrollTop = 0;
     if (sub.tool) {
       const out = h("div", null, skeleton("box", { height: 240 }));
       void swap(box, out, { from: "fade" });
-      const go = () => TOOLS[sub.tool!]().then((m) => { if (!life.signal.aborted) out.replaceChildren(m.screen(e, life)); }, (x: unknown) => { if (!life.signal.aborted) out.replaceChildren(failed("Couldn't load this.", x, () => void go())); });
+      // a tool shows or changes what is worn: before that is here it could only make something up
+      const go = () => Promise.all([TOOLS[sub.tool!](), loaded]).then(([m]) => { if (!life.signal.aborted) out.replaceChildren(m.screen(e, life)); }, (x: unknown) => { if (!life.signal.aborted) out.replaceChildren(failed("Couldn't load this.", x, () => void go())); });
       void go();
       return;
     }
-    void swap(box, items(e, life, scroll, listOf(e.me, at.src, c, sub, min !== null && max !== null && min > max ? { ...at.filter, min: max, max: min } : at.filter), sub, () => show(), at.src), { from: "fade" });
+    void swap(box, items(e, life, scroll, listOf(e.me, at.src, c, sub, min !== null && max !== null && min > max ? { ...f, min: max, max: min } : f), sub, () => show(), at.src), { from: "fade" });
   }
   ctx.undo(() => shown.end());
   const el = h("div", { class: "page" }, h("div", { class: "head" }, source.el, finder), cats, subs, scroll);

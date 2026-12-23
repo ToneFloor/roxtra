@@ -71,5 +71,5 @@ export async function details(notice: HTMLElement, line: HTMLElement, plain: boo
       showId(notice, at.id, at.again);
     }
   }
-  for (let left = STAY; left > 0 && notice.isConnected;) { await pause(1000); if (!document.hidden && !notice.parentElement?.matches(":hover,:focus-within")) left--; }
+  for (let left = STAY; left > 0 && notice.isConnected;) { await seen(); await pause(1000); if (!document.hidden && !notice.parentElement?.matches(":hover,:focus-within")) left--; }
 }

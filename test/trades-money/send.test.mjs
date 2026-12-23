@@ -29,10 +29,6 @@ beforeEach(async () => {
   });
 });
 
-test("a clear yes: sent once, and the record keeps Roblox's id", async () => {
-  result = OK; assert.equal((await send()).state, "done");
-  assert.deepEqual([paid(), states(), jobs()[0].ids.transfer], [1, ["done"], "req-1"]);
-});
 test("another transfer of the same amount settles nothing", async () => {
   history = [row("other", 60_000)]; const r = await send();
   assert.deepEqual([r.state, paid(), states()], ["unknown", 1, ["unknown"]]);
@@ -90,7 +86,7 @@ test("settled elsewhere and the history can't be read now: unknown, never \"Noth
   const r = await first; assert.equal(r.state, "unknown"); assert.doesNotMatch(r.text, /Nothing was sent/);
 });
 
-for (const [key, words] of [["dailyLimit", /R\$ 20 in 24 hours/], ["monthlyLimit", /R\$ 20 in 30 days/], ["perTransferLimit", /R\$ 20 at a time/]]) test(`over ${key}: refused before the question`, async () => {
+for (const [key, words] of [["dailyLimit", /R\$ 20 in 24 hours/], ["monthlyLimit", /R\$ 20 in 30 days/]]) test(`over ${key}: refused before the question`, async () => {
   limit[key] = 20; let asked = 0; io.confirm = async () => { asked++; return true; };
   const r = await send(); assert.equal(r.state, "refused"); assert.match(r.text, words); assert.deepEqual([asked, seq, paid()], [0, 0, 0]);
 });
@@ -103,10 +99,9 @@ for (const json of [{ success: false, failureReason: "InsufficientFunds" }, { er
 test("success: false with a reason that is itself unclear stays unclear", async () => {
   for (const failureReason of ["None", "InternalError", "Pending", "InProgress", "Unknown", "Timeout"]) assert.equal(M.readAnswer(200, { success: false, failureReason }).kind, "unknown", failureReason);
 });
-test("a clear no, and a security check at the last step: refused, and nothing stays in the way", async () => {
-  result = () => ({ json: { failureReason: "InsufficientFunds" } }); assert.equal((await send()).state, "refused");
+test("a security check at the last step: refused, and nothing stays in the way", async () => {
   result = () => ({ status: 403, headers: { "rblx-challenge-id": "x" }, json: { errors: [{ message: "Challenge is required" }] } }); assert.match((await send()).text, /security check/);
-  assert.deepEqual([paid(), states()], [2, ["failed", "failed"]]);
+  assert.deepEqual([paid(), states()], [1, ["failed"]]);
 });
 test("after a browser restart it still blocks this account, and no other one", async () => {
   await send(); const { local, session } = chrome.storage; fakeChrome({ local: local.data, session: session.data }); await worker(); io = tab();

@@ -41,7 +41,7 @@ export function whenNear(life: Life, el: Element, run: () => void): void {
 /** Roblox has no picture (it blocks some outfits), so the tile must not look as if it still loads. */
 export const noPicture = (box: HTMLElement): void => { if (!box.querySelector(".none")) box.append(h("span", { class: "none", title: "Roblox has no picture of this" }, icon(iEyeOff))); };
 /** `now`: for a few in a small scrolling box, where "almost on screen" can't be seen. */
-export function picture(life: Life, kind: ThumbKind, id: number, size = "150x150", alt = "", now = false): HTMLElement {
+export function picture(life: Life, kind: ThumbKind, id: number | string, size = "150x150", alt = "", now = false): HTMLElement {
   const img = h("img", { alt, decoding: "async" }), box = h("span", { class: "pic" }, img);
   img.addEventListener("load", () => img.classList.add("on"), { once: true });
   const load = () => { thumb(life, kind, id, size).then((src) => { if (src) img.src = src; else noPicture(box); }, () => {}); };

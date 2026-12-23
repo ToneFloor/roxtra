@@ -58,6 +58,7 @@ test("a broken or unknown mesh is an error, not a crash or half a thing", () => 
   assert.throws(() => E.readMesh(join("version 2.00\n", u16(12), u8(40, 12), u32(4, 1), corners(40), u32(0, 1, 9))), /triangle/); assert.throws(() => E.readMesh(join("version 2.00\n", u16(12), u8(40, 12), u32(4e9, 2))), /cut off/);
 });
 
+const O = [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1];
 // ── the body ──
 const LOOK = (scales, type = "R15") => ({ type, assets: [], colors: null, scales: { height: 1, width: 1, head: 1, depth: 1, proportion: 0, bodyType: 0, ...scales } }), none = { model: async () => { throw new Error("no file"); }, lost() {} };
 test("every part is stretched as Roblox does it", async () => {
@@ -90,12 +91,17 @@ test("an animation of curves", () => {
 test("a file without an animation is none, and a damaged one is an error", () => { assert.equal(clip(item("Folder", "Nothing", "")), null); assert.throws(() => E.readModel(enc.encode("<html>no</html>")), /not a model/); assert.throws(() => E.readModel(join("<roblox!", new Uint8Array(24), "INST", u32(0, 500, 0), new Uint8Array(40)))); });
 
 test("Roblox's picture keeps the mood's smile, and an emote moves the face", async () => {
-  const M = await load("features/avatar/editor/engine/motion.ts"), O = [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1], face = (id, v, strong) => ({ clip: { id, rate: 60, steps: 1, long: 0, names: [], table: new Float32Array(), controls: ["Smile", "JawDrop"], face: Float32Array.from([v, v]), marks: [0], hip: 2, strong } });
+  const M = await load("features/avatar/editor/engine/motion.ts"), face = (id, v, strong) => ({ clip: { id, rate: 60, steps: 1, long: 0, names: [], table: new Float32Array(), controls: ["Smile", "JawDrop"], face: Float32Array.from([v, v]), marks: [0], hip: 2, strong } });
   const clips = { 1: face(1, 0.8, false), 2: face(2, 0.1, false), 3: face(3, 0.3, true) }; clips[1].clip.controls = ["Smile"]; clips[1].clip.face = Float32Array.from([0.8]);
   const bone = (name, up) => ({ name, up, c0: O, c1: O, at: O }), obj = () => ({ matrix: { x: null, fromArray(a) { this.x = [...a]; } }, matrixWorldNeedsUpdate: false }), bones = [obj(), obj()], by = (x, v) => Float32Array.from([0, 1, 2, 3, 4, 5].map((i) => i === x ? v : 0));
   const figure = { type: "R15", bones: [bone("Head", -1), bone("Lip", 0)], hip: 2, moves: { idle: [[2, 1]], pose: [[2, 1]], mood: [[1, 1]] }, calm: false, armed: false, face: { bones: [1], controls: ["Smile", "JawDrop"], poses: [{ of: [0], by: by(0, 1) }, { of: [1], by: by(1, 1) }] } };
   const m = M.makeMotion(async (id) => clips[id], () => {}); await m.freeze(null); await m.take({ figure, bones }); const lip = () => bones[1].matrix.x.slice(12, 14).map((v) => Math.round(v * 100) / 100);
   assert.deepEqual(lip().map(Math.abs), [0.8, 0.1], "the smile stays, what the mood says nothing about follows the pose"); m.play({ emote: 3 }); await m.freeze({ seconds: 0 }); assert.deepEqual(lip().map(Math.abs), [0.3, 0.3]); m.stop();
+});
+test("the figure looks at the viewer for a while, turns back, and then all is still, also with reduced motion", async () => {
+  const M = await load("features/avatar/editor/engine/motion.ts"), obj = () => ({ matrix: { x: null, fromArray(a) { this.x = [...a]; } }, matrixWorldNeedsUpdate: false }), bones = [obj(), obj(), obj()], figure = { type: "R15", bones: ["HumanoidRootPart", "UpperTorso", "Head"].map((name, i) => ({ name, up: i - 1, c0: O, c1: O, at: O })), hip: 2, moves: {}, calm: false, armed: false, face: null };
+  const m = M.makeMotion(async () => ({ clip: null }), () => {}), stands = () => bones.flatMap((b) => b.matrix.x); await m.take({ figure, bones }); const rest = stands(); let n = 0, there; m.look(() => [-9, 1, 0]);
+  for (; m.step(1 / 60, false) && n < 3000; n++) if (n === 240) there = stands(); assert.ok(there.some((v, i) => Math.abs(v - rest[i]) > 0.3), "it turns"); assert.ok(n > 480 && n < 660, `after ${n} frames nothing is drawn any more`); assert.deepEqual(stands(), rest);
 });
 
 // ── the saved form ──
@@ -104,53 +110,62 @@ test("a saved avatar opens as it was, and saving it again gives the same bytes",
   const buffer = Buffer.from(BYTES).toString("base64").replaceAll("+", "-").replaceAll("/", "_"), l = E.unpackLook(buffer);
   assert.deepEqual([l.type, l.scales, new Set(Object.values(l.colors))], ["R15", { height: 1.05, width: 1, depth: 0.9, head: 0.95, bodyType: 0.3, proportion: 0.5 }, new Set(["#FFCC99"])]); assert.equal(Object.keys(l.colors).length, 6); assert.deepEqual(l.items.map((x) => x.id), [123456789, 1, 4294967297]);
   const { order, position: p, rotation: r, scale: s } = l.items[0].meta; assert.deepEqual([order, p, r, s].map((v) => JSON.stringify(v)), ['12', '{"X":1,"Y":0,"Z":-1}', '{"X":30,"Y":0,"Z":0}', '{"X":1,"Y":1,"Z":1.5}']); assert.deepEqual(l.items[1].meta, { version: 1, staticFacialAnimation: true, headShape: "Bandit" }); assert.equal(l.items[2].meta, undefined);
-  const known = new Map([[123456789, { name: "Coat", type: 67 }], [1, { name: "Head", type: 79 }], [77, { name: "Sky", type: 92 }]]), { doc, gone } = await E.openSaved({ name: "x", id: 1, date: 1, buffer, bg: 77 }, async () => known);
-  assert.deepEqual([gone, doc.bg.id, doc.look.assets.map((a) => a.name)], [[4294967297], 77, ["Coat", "Head"]]); known.set(4294967297, { name: "Hat", type: 8 }); const again = await E.openSaved({ name: "x", id: 1, date: 1, buffer }, async () => known);
-  assert.equal(E.packLook(again.doc.look, 10), buffer); const j = E.savedForm(doc, "Me", 10); assert.deepEqual([j.name, j.creator, j.bg], ["Me", 10, 77]);
+  const known = new Map([[123456789, { name: "Coat", type: 67 }], [1, { name: "Head", type: 79 }], [77, { name: "Sky", type: 92 }]]), doc = await E.openSaved({ name: "x", id: 1, date: 1, buffer, bg: 77 }, async () => known);
+  assert.deepEqual([E.gone.get(doc.look.assets), doc.bg.id, doc.look.assets.map((a) => a.name)], [[4294967297], 77, ["Coat", "Head"]]); known.set(4294967297, { name: "Hat", type: 8 }); const again = await E.openSaved({ name: "x", id: 1, date: 1, buffer }, async () => known);
+  assert.equal(E.packLook(again.look, 10), buffer); const j = E.savedForm(doc, "Me", 10); assert.deepEqual([j.name, j.creator, j.bg], ["Me", 10, 77]);
 });
 test("a saved avatar that is cut off is never half opened", () => { const whole = [3, 100, 100, 100, 100, 0, 1, 2, 3, 0, 9, 0, 0, 0], b = (n) => Buffer.from(whole.slice(0, n)).toString("base64"); assert.equal(E.unpackLook(b(14)).items[0].id, 9); for (const n of [0, 3, 7, 11, 13]) assert.throws(() => E.unpackLook(b(n)), /damaged/, `${n} bytes`); assert.throws(() => E.unpackLook("no!"), /damaged/); });
 
-// ── the helper thread ──
 // ── the helper thread, played by a stand-in ──
-const figure = (more = {}) => ({ lost: [], images: [], ...more }), hatted = (...ids) => ({ ...LOOK({}), assets: ids.map((id) => ({ id, name: `${id}`, assetType: { id: 8, name: "Hat" } })) });
-/** Runs `play` with fake threads; `made` has all that were started. */
+const figure = (more = {}) => ({ lost: [], images: [], clips: [], sparks: [], ...more }), hatted = (...ids) => ({ ...LOOK({}), assets: ids.map((id) => ({ id, name: `${id}`, assetType: { id: 8, name: "Hat" } })) });
+/** Runs `play` with fake threads; `made` has all that were started. `order` asks for a look, and `got` hears what became of it: its name and what is missing; "late", "bare" or "error". */
 async function threads(play) {
   const made = [], asked = [], was = { Worker: globalThis.Worker, chrome: globalThis.chrome, fetch: globalThis.fetch }, stop = new AbortController(), got = [];
   globalThis.Worker = class { sent = []; ended = 0; constructor(u) { this.url = u; made.push(this); } postMessage(m) { this.sent.push(m); } terminate() { this.ended++; } hear(data) { this.onmessage({ data }); } }; globalThis.chrome = { runtime: { getURL: (p) => `chrome-extension://x/${p}` } };
   globalThis.fetch = (url, { signal }) => { asked.push(signal); return new Promise(() => {}); };
-  try { await play({ made, asked, stop, got, link: E.makeLink(stop.signal, { figure: (n, f, bare) => got.push([n, f.lost, bare]), failed: (n) => got.push([-n]) }) }); } finally { stop.abort(); Object.assign(globalThis, was); }
+  const link = E.makeLink(stop.signal), order = (name, look) => { void link.make(look, null, false, []).then(({ f, late, bare }) => got.push([name, f ? f.lost : late ? "late" : "error", ...(f && bare ? ["bare"] : [])])); };
+  try { await play({ made, asked, stop, got, link, order }); } finally { stop.abort(); Object.assign(globalThis, was); }
 }
 const soon = () => new Promise((r) => { setImmediate(r); });
-test("stopping ends the helper thread, and nothing of it arrives any more", () => threads(async ({ made: [w], asked, stop, got, link }) => {
-  assert.match(w.url, /avatar\/page\/engine-build\.js$/); link.make(1, LOOK({}), null, false, []); assert.equal(w.sent[0].do, "make"); w.hear({ is: "figure", seq: 1, figure: figure() }); assert.deepEqual(got, [[1, [], false]]);
-  w.hear({ is: "need", n: 5, ref: "avatar/heads/head.mesh", format: "" }); await soon(); assert.ok(asked[0] && !asked[0].aborted, "a file is on its way"); link.make(3, LOOK({}), null, false, []);
-  stop.abort(); assert.equal(w.ended, 1, "the thread is stopped"); assert.ok(asked[0].aborted, "the request too"); await soon();
-  w.hear({ is: "figure", seq: 3, figure: figure() }); link.make(4, LOOK({}), null, false, []); assert.deepEqual([got.length, w.sent.length], [1, 2], "nothing comes and nothing goes");
+test("stopping ends the helper thread, and nothing of it arrives any more", () => threads(async ({ made: [w], asked, stop, got, order }) => {
+  assert.match(w.url, /avatar\/page\/engine-build\.js$/); order("a", LOOK({})); assert.equal(w.sent[0].do, "make"); w.hear({ is: "figure", seq: 1, figure: figure() }); await soon(); assert.deepEqual(got, [["a", []]]);
+  w.hear({ is: "need", n: 5, ref: "avatar/heads/head.mesh", format: "" }); await soon(); assert.ok(asked[0] && !asked[0].aborted, "a file is on its way"); order("b", LOOK({}));
+  stop.abort(); assert.equal(w.ended, 1, "the thread is stopped"); assert.ok(asked[0].aborted, "the request too"); await soon(); assert.deepEqual(got.pop(), ["b", "late"], "who waits hears that nothing comes");
+  w.hear({ is: "figure", seq: 2, figure: figure() }); order("c", LOOK({})); await soon(); assert.deepEqual([got.length, w.sent.length], [1, 2], "nothing comes and nothing goes");
 }));
 test("a thread that is stuck or dead is replaced, and the figure comes without the item it was busy with", async () => {
   mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
   try {
-    await threads(async ({ made, got, link }) => {
-      const look = hatted(7, 8), answer = link.clip(99), last = () => made.at(-1).sent.filter((m) => m.do === "make").at(-1); link.make(1, look, null, false, []); made[0].hear({ is: "at", id: 7 });
+    await threads(async ({ made, got, link, order }) => {
+      const look = hatted(7, 8), answer = link.clip(99), last = () => made.at(-1).sent.filter((m) => m.do === "make").at(-1); order("1", look); made[0].hear({ is: "at", id: 7 });
       mock.timers.tick(15_000); assert.equal(made.length, 1, "15 s of work are allowed"); made[0].hear({ is: "here" }); mock.timers.tick(5_000); assert.equal(made.length, 1, "and one that answers may wait for its files");
       mock.timers.tick(5_000); assert.deepEqual([made.length, made[0].ended], [2, 1], "one that doesn't answer is replaced"); assert.deepEqual(last().look.assets.map((a) => a.id), [8]);
-      made[1].hear({ is: "figure", seq: 1, figure: figure({ lost: [8] }) }); assert.deepEqual(got.pop(), [1, [7, 8], false], "both are named");
+      made[1].hear({ is: "figure", seq: 1, figure: figure({ lost: [8] }) }); await soon(); assert.deepEqual(got.pop(), ["1", [7, 8]], "both are named");
       // it dies on something that is no item: all of them go, and when that doesn't help it is an error. The movement gets an answer
-      link.make(2, look, null, false, []); made[1].hear({ is: "at", id: 555 }); made[1].onerror({}); assert.deepEqual([made.length, last().look.assets], [3, []]); assert.equal((await answer).clip, null); made[2].onerror({}); assert.deepEqual(got.pop(), [-2]);
+      order("2", look); made[1].hear({ is: "at", id: 555 }); made[1].onerror({}); assert.deepEqual([made.length, last().look.assets], [3, []]); assert.equal((await answer).clip, null); made[2].onerror({}); await soon(); assert.deepEqual(got.pop(), ["2", "error"]);
       // the broken hat is taken off while the thread is stuck on it: the new look keeps all it has
-      link.make(3, look, null, false, []); made.at(-1).hear({ is: "at", id: 7 }); link.make(4, hatted(8), null, false, []); mock.timers.tick(22_000); assert.deepEqual([last().seq, last().look.assets.map((a) => a.id)], [4, [8]]);
+      order("3", look); made.at(-1).hear({ is: "at", id: 7 }); order("4", hatted(8)); mock.timers.tick(22_000); await soon(); assert.deepEqual([last().seq, last().look.assets.map((a) => a.id)], [4, [8]]); assert.deepEqual(got.pop(), ["3", "late"]);
       const n = made.length; made.at(-1).hear({ is: "figure", seq: 4, figure: figure() }); mock.timers.tick(90_000); assert.equal(made.length, n, "with nothing to do nobody is watched");
     });
-    await threads(async ({ made: [w], link }) => { // twelve files that never come don't hold up the thirteenth
-      link.make(1, LOOK({}), null, false, []); for (let n = 0; n < 13; n++) w.hear({ is: "need", n, ref: `a${n}.mesh`, format: "" }); await soon(); assert.ok(!w.sent.some((m) => m.do === "file"));
-      const beat = setInterval(() => w.hear({ is: "here" }), 500); mock.timers.tick(31_000); await soon(); clearInterval(beat); assert.equal(w.sent.filter((m) => m.do === "file" && !m.bytes).length, 12);
+    await threads(async ({ made: [w], order }) => { // a hundred files that never come don't hold up the next one
+      order("1", LOOK({})); for (let n = 0; n < 101; n++) w.hear({ is: "need", n, ref: `a${n}.mesh`, format: "" }); await soon(); assert.ok(!w.sent.some((m) => m.do === "file"));
+      const beat = setInterval(() => w.hear({ is: "here" }), 500); mock.timers.tick(31_000); await soon(); clearInterval(beat); assert.equal(w.sent.filter((m) => m.do === "file" && !m.bytes).length, 100);
     });
   } finally { mock.timers.reset(); }
 });
+test("a thread that breaks again and again ends with an error the user can answer, never with a loop", async () => {
+  const breaks = (blame, look, others = () => {}) => threads(async ({ made, got, order }) => { others(order); order("it", look); for (let i = 0; i < 40 && !got.some(([n]) => n === "it"); i++) { made.at(-1).hear({ is: "at", id: blame(i) }); made.at(-1).onerror({}); await soon(); } assert.deepEqual(got.at(-1), ["it", "error"]); assert.ok(made.length < 10, `${made.length} threads`); });
+  await breaks(() => 7, hatted(7, 8)); await breaks(() => 555, hatted(7, 8)); await breaks((i) => i + 1, hatted(...Array(30).keys())); await breaks(() => 9, hatted(7, 8), (order) => order("other", hatted(9)));
+  // one that fails by itself while the thread was busy with an item of another look, which is still being made
+  await threads(async ({ made: [w], got, order }) => { order("other", hatted(9)); order("it", hatted(7, 8)); let n = 0; for (; n < 40 && !got.length; n++) { w.hear({ is: "at", id: 9 }); w.hear({ is: "failed", seq: 2 }); await soon(); } assert.deepEqual([got, n < 10], [[["it", "error"]], true], `${n} times`); });
+});
 test("a figure keeps its pieces while others come and go", async () => {
-  const store = (await load("features/avatar/editor/engine/figure.ts")).makeStore({}, 1), box = (key) => ({ key, pos: new Float32Array(9), nor: new Float32Array(9), uv: new Float32Array(6), idx: Uint32Array.of(0, 1, 2) }), late = Promise.withResolvers(), made = (key) => figure({ type: "R15", bones: [], geos: [box(key)], pieces: [], hangs: [], tones: [], frames: [] });
-  const slow = store.during(async () => { store.take(made("slow")); await late.promise; }); await store.during(async () => { store.take(made("quick")); });
-  assert.deepEqual(store.have, ["slow", "quick"], "one is still on its way: nothing is swept"); late.resolve(); await slow; assert.deepEqual(store.have, [], "then what nobody uses goes"); assert.throws(() => store.take(made("alone")), /during/, "and nobody can forget to say so");
+  const store = (await load("features/avatar/editor/engine/figure.ts")).makeStore({}, 1), box = (key) => ({ key, pos: new Float32Array(9), nor: new Float32Array(9), uv: new Float32Array(6), idx: Uint32Array.of(0, 1, 2) }), made = (key, more) => figure({ type: "R15", bones: [], geos: [box(key)], pieces: [], hangs: [], tones: [], frames: [], ...more });
+  let shut = 0; const late = Promise.withResolvers(), picture = { images: [{ key: "p", bitmap: { close() { shut++; } }, w: 1, h: 1 }] }, wear = (key) => store.during(async (have) => { store.take(made(key), have); store.build(made(key, { pieces: [{ id: 1, geo: key, bone: -1, place: O, skin: { map: null, mode: "over", tone: "body", by: [1, 1, 1], normal: null, rough: null, metal: null, glow: null, alpha: 1, shine: 0, neon: false, double: false } }] })); });
+  await wear("old"); const slow = store.during(async (have) => { assert.deepEqual(have, ["old"]); await late.promise; assert.equal(store.take(made("slow", picture), have).length, 1); store.take(made("slow", picture), have); assert.equal(shut, 1, "what came twice is let go"); });
+  await store.during(async (have) => { store.take(made("quick"), have); }); for (const k of ["1", "2", "3"]) await wear(k);
+  assert.deepEqual(store.have, ["old", "1", "2", "3"], "nobody shows it, but the one on its way counts on it"); late.resolve(); await slow; assert.deepEqual(store.have, ["1", "2", "3"], "then what nobody uses goes"); assert.throws(() => store.take(made("alone"), []), /during/, "and nobody can forget to say so");
+  await store.during(async (have) => { store.take(made("3", picture), have); store.forget(); assert.deepEqual([store.have, store.image("p")], [["1", "2", "3"], null], "after a driver reset every picture comes again"); });
 });
 
 // ── strangers' files ──
@@ -165,5 +180,5 @@ test("a model file that is a ring, says more than it has, or goes on for ever is
 test("a saved avatar with far too much in it is refused", async () => {
   const head = [3, 100, 100, 100, 100, 0, 1, 2, 3], form = (n, shape) => Buffer.from([...head, ...Array.from({ length: n }, (_, i) => [0, ...u32(1000 + i)]).flat(), ...(shape ? [128, ...u32(9), ...u32(shape), ...Array(shape).fill(65)] : [])]).toString("base64");
   assert.equal(E.unpackLook(form(200)).items.length, 200); assert.throws(() => E.unpackLook(form(201)), /damaged/); assert.equal(E.unpackLook(form(1, 20)).items[1].meta.headShape.length, 20); assert.throws(() => E.unpackLook(form(1, 1000)), /damaged/); assert.throws(() => E.unpackLook(form(200).slice(0, -2)), /damaged/, "letters are missing");
-  const soft = (n) => E.openSaved({ name: "", id: 0, date: 0, buffer: form(n) }, async (ids) => new Map(ids.map((id) => [id, { name: "", type: 67 }]))); assert.equal((await soft(20)).doc.look.assets.length, 20); await assert.rejects(soft(21), /damaged/);
+  const soft = (n) => E.openSaved({ name: "", id: 0, date: 0, buffer: form(n) }, async (ids) => new Map(ids.map((id) => [id, { name: "", type: 67 }]))); assert.equal((await soft(20)).look.assets.length, 20); await assert.rejects(soft(21), /damaged/);
 });

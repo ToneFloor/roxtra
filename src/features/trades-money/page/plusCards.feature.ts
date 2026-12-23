@@ -36,6 +36,12 @@ export const start: Start = async (ctx) => {
   go();
   ctx.watch(["plus.tier", "plus.showFor"], () => {
     const mine = ++turn;
-    void tierFor(ctx, null, true).catch(() => null).then((t) => { if (mine !== turn || ctx.signal.aborted) return; tier = t; go(); for (const draw of lines) draw(); });
+    void ctx.again(async () => {
+      let lost: unknown;
+      const t = await tierFor(ctx, null, true).catch((e: unknown) => { lost = e; return null; });
+      if (mine !== turn || ctx.signal.aborted) return;
+      tier = t; go(); for (const draw of lines) draw(); // not known: no price, not the old one
+      if (lost) throw lost;
+    });
   });
 };

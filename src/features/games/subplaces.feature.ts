@@ -1,6 +1,7 @@
 // What is in the Subplaces tab: every place of the game, with search and one sort menu. Read when the tab is first shown.
 import { h, type Feature, type Start } from "../../core";
 import { date } from "../../core/format";
+import { thumb } from "../../core/lookups";
 import { batch, read } from "../../core/net";
 import { mount } from "../../ui";
 import { card, emptyState, failed, skeleton, swap } from "../../ui/flow.shared";
@@ -9,7 +10,7 @@ import { searchField } from "../../ui/forms.shared";
 import { list } from "../../ui/list.shared";
 import { pages } from "./cursor";
 import { gameOf } from "./game.shared";
-import { filterPlaces, normalizePlaces, parseIcons, parseVersions, sortPlaces, type Order, type Place, type PlaceSort } from "./logic/places";
+import { filterPlaces, normalizePlaces, parseVersions, sortPlaces, type Order, type Place, type PlaceSort } from "./logic/places";
 import { PIC, pic } from "./pic";
 import { plural, whole } from "./words";
 
@@ -34,12 +35,11 @@ export const start: Start = async (ctx) => {
   const url = `https://develop.roblox.com/v2/universes/${game.universeId}/places?limit=100`, host = h("div"), { box } = mount(host, { signal: ctx.signal, css: CSS });
   ctx.place(host, { at: PANEL, where: "last" });
 
-  const icon = batch<number, string>({ max: 100, maxAge: 600_000, load: (life, ids) => read(life, `https://thumbnails.roblox.com/v1/places/gameicons?placeIds=${ids.join(",")}&size=150x150&format=Webp&isCircular=false`, { retry: false, parse: parseIcons }) });
   const version = batch<number, number>({ max: 100, maxAge: 600_000, load: (life, ids) => read(life, "https://develop.roblox.com/v1/assets/latest-versions", { body: { assetIds: ids, versionStatus: "Published" }, retry: false, parse: parseVersions }) });
   const tile = (p: Place): HTMLElement => {
     const kind = p.isRootPlace ? "Main place" : "Subplace", what = h("small", { class: "muted" }, kind);
     version(ctx, p.id).then((v) => { if (v) what.textContent = `${kind} · v${v}`; }, () => {}); // it has its line already: nothing moves
-    return card({ label: p.name, href: `https://www.roblox.com/games/${p.id}`, body: h("div", { class: "in", title: p.name }, pic(icon(ctx, p.id), 64), h("div", null, h("b", null, p.name), what, Number.isFinite(Date.parse(p.updated)) && h("small", { class: "muted" }, `Updated ${date(p.updated)}`))) });
+    return card({ label: p.name, href: `https://www.roblox.com/games/${p.id}`, body: h("div", { class: "in", title: p.name }, pic(thumb(ctx, "places/gameicons", p.id), 64), h("div", null, h("b", null, p.name), what, Number.isFinite(Date.parse(p.updated)) && h("small", { class: "muted" }, `Updated ${date(p.updated)}`))) });
   };
 
   async function load(): Promise<void> {
@@ -58,9 +58,9 @@ export const start: Start = async (ctx) => {
     const say = (n: number) => { count.textContent = `${plural(n, "place")}${q.trim() ? " match" : ""}${complete ? "" : ` (the first ${whole(2000)})`}`; none.hidden = n > 0; };
     const update = () => { const now = pick(); cards.items(now); say(now.length); };
     say(all.length);
-    const find = searchField({ label: "Search subplaces", placeholder: "Search subplaces", onSearch: (text) => { q = text; update(); } });
+    const find = searchField({ label: "Search subplaces", placeholder: "Search subplaces", size: "s", onSearch: (text) => { q = text; update(); } });
     find.el.classList.add("find");
-    void swap(box, [h("div", { class: "bar" }, find.el, select<Pick>({ label: "Sort subplaces", hideLabel: true, value: sort, choices: SORTS, onChange: (v) => { sort = v; update(); } }).el, count), cards.el, none]);
+    void swap(box, [h("div", { class: "bar" }, find.el, select<Pick>({ label: "Sort subplaces", hideLabel: true, size: "s", value: sort, choices: SORTS, onChange: (v) => { sort = v; update(); } }).el, count), cards.el, none]);
   }
   await load();
 };

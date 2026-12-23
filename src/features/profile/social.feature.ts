@@ -4,7 +4,7 @@ import { read, viewer } from "../../core/net";
 import { parseSocial } from "./parse.shared";
 import { enter, MORE, pageCss, PILL, PILLS } from "./page.shared";
 
-export const feature: Feature = { on: "profile.socialLinks", pages: ["profile"], when: "dom" }; // it pushes the page: asked before Roblox draws it
+export const feature: Feature = { on: "profile.socialLinks", pages: ["profile"], when: "now" }; // it pushes the page: asked long before Roblox draws it
 
 const CSS = `
 .rx-social{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
@@ -14,7 +14,7 @@ const CSS = `
 
 export const start: Start = async (ctx) => {
   const uid = ctx.page.id;
-  if (!uid || !viewer()) return;
+  if (!uid || !await ctx.find("body") || !viewer()) return; // the head says who is logged in
   const links = await read(ctx, "https://apis.roblox.com/profile-platform-api/v1/profiles/get", { maxAge: 300_000, retry: false, parse: parseSocial,
     body: { profileId: String(uid), profileType: "User", components: [{ component: "About" }], includeComponentOrdering: false } });
   if (!links.length || !await ctx.find(MORE)) return;

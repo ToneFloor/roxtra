@@ -10,20 +10,22 @@ export const text = (v: unknown, max = 200): string | null => typeof v === "stri
 export const count = (v: unknown): number | null => typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null;
 
 // ── pictures ──
-const KINDS = { "assets": "assetIds", "bundles/thumbnails": "bundleIds", "users/avatar": "userIds", "users/avatar-headshot": "userIds", "users/outfits": "userOutfitIds", "games/icons": "universeIds", "badges/icons": "badgeIds", "groups/icons": "groupIds" } as const;
+const KINDS = { "assets": "assetIds", "bundles/thumbnails": "bundleIds", "users/avatar": "userIds", "users/avatar-headshot": "userIds", "users/outfits": "userOutfitIds", "games/icons": "universeIds", "places/gameicons": "placeIds", "badges/icons": "badgeIds", "groups/icons": "groupIds", "looks": "" } as const;
 export type ThumbKind = keyof typeof KINDS;
-const pictures = new Map<string, ReturnType<typeof batch<number, string>>>(), drawing = new Set<string>(); // drawing: Roblox has not finished these
+const pictures = new Map<string, ReturnType<typeof batch<number | string, string>>>(), drawing = new Set<string>(); // drawing: Roblox has not finished these
 const LATER = [900, 900, 900, 5000, 15_000]; // ms before a picture that is still being drawn is asked for again; the last two also after a lost answer
-/** The address of a picture, or null when Roblox has none (blocked, deleted, still being drawn after 23 s). Never let words wait for it. */
-export async function thumb(life: Life, kind: ThumbKind, target: number, size = "150x150"): Promise<string | null> {
-  const key = `${kind} ${size}`;
+/** The address of a picture, or null when Roblox has none (blocked, deleted, still being drawn after 23 s). Never let words wait for it.
+ *  "looks", the published ones: only the batch address has them, and their ids are text, too long for a number. */
+export async function thumb(life: Life, kind: ThumbKind, target: number | string, size = "150x150"): Promise<string | null> {
+  const key = `${kind} ${size}`, looks = kind === "looks";
   for (let i = 0; ; i++) {
     let ask = pictures.get(key);
-    if (!ask) pictures.set(key, ask = batch<number, string>({ max: 100, wait: 30, maxAge: 600_000, async load(l, ids) {
-      const list = await read(l, `https://thumbnails.roblox.com/v1/${kind}?${KINDS[kind]}=${ids.join(",")}&size=${size}&format=Webp`, { parse: rows, maxAge: 0 }), found = new Map<number, string>();
+    if (!ask) pictures.set(key, ask = batch<number | string, string>({ max: 100, wait: 30, maxAge: 600_000, async load(l, ids) {
+      const list = await read(l, `https://thumbnails.roblox.com/v1/${looks ? "batch" : `${kind}?${KINDS[kind]}=${ids.join(",")}&size=${size}&format=Webp`}`,
+        { parse: rows, maxAge: 0, ...(looks ? { body: ids.map((targetId) => ({ requestId: targetId, type: "Look", targetId, size, format: "webp" })) } : {}) }), found = new Map<number | string, string>();
       for (const n of ids) drawing.delete(`${key} ${n}`);
       for (const r of list) {
-        const t = id(r["targetId"]), url = r["imageUrl"];
+        const t = looks ? text(r["requestId"]) : id(r["targetId"]), url = r["imageUrl"];
         if (t && r["state"] === "Completed" && typeof url === "string" && /^https:\/\/[a-z0-9.-]+\.rbxcdn\.com\//.test(url)) found.set(t, url);
         else if (t && r["state"] === "Pending") drawing.add(`${key} ${t}`);
       }
@@ -54,7 +56,7 @@ export const presence = batch<number, Presence>({ max: 100, maxAge: 20_000, load
 let plus: { uid: number; answer: Promise<boolean | null> } | undefined;
 /** Does the viewer have Roblox Plus? null: signed out, or Roblox did not say. */
 export async function hasPlus(life: Life): Promise<boolean | null> {
-  const uid = await whoIs(life);
+  const uid = await whoIs(life).catch(() => null);
   if (!uid) return null;
   if (plus?.uid !== uid) {
     const answer = read({ signal: new AbortController().signal }, "https://apis.roblox.com/user-profile-api/v1/user/profiles/get-profiles", { body: { userIds: [uid], fields: ["hasRobloxSubscription"] }, private: true, maxAge: 600_000, retry: false,

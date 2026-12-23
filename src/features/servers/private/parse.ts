@@ -8,7 +8,7 @@ export type PsUser = { id: number; name: string; display: string };
 export type Ps = {
   id: number; name: string; active: boolean; link: string; joinCode: string;
   game: { id: number; name: string; rootPlaceId: number };
-  sub: { active: boolean; expired: boolean; expirationDate: string; price: number; canRenew: boolean; insufficient: boolean; priceChanged: boolean };
+  sub: { active: boolean; expired: boolean; expirationDate: string; /** NaN: Roblox did not say. */ price: number; canRenew: boolean; insufficient: boolean; priceChanged: boolean };
   friendsAllowed: boolean; users: PsUser[];
 };
 
@@ -34,7 +34,7 @@ export function normalizePs(json: unknown): Ps | null {
   return {
     id: id(o["id"]), name: text(o["name"]), active: o["active"] === true, link: text(o["link"]), joinCode: text(o["joinCode"]),
     game: gameOf(o),
-    sub: { active: sub["active"] === true, expired: isExpired(sub), expirationDate: text(sub["expirationDate"]), price: Number.isFinite(price) && price > 0 ? price : 0,
+    sub: { active: sub["active"] === true, expired: isExpired(sub), expirationDate: text(sub["expirationDate"]), price: Number.isFinite(price) ? Math.max(0, price) : NaN,
       canRenew: sub["canRenew"] === true, insufficient: sub["hasInsufficientFunds"] === true, priceChanged: sub["hasPriceChanged"] === true },
     friendsAllowed: perm["friendsAllowed"] === true, users,
   };

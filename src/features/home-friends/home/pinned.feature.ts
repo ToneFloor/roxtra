@@ -5,12 +5,12 @@ import { enter, iconButton, mask, mount, pageCss, tip } from "../../../ui";
 import { avatar, reorder } from "../../../ui/flow.shared";
 import { iPin } from "../../../ui/icons";
 import { toast } from "../../../ui/toast.shared";
-import { fullName, headshot, people, presences, type Person } from "../data/api.shared";
+import { fullName, headshot, onPresence, people, presences, type Person } from "../data/api.shared";
 import { statusLine, type Presence } from "../data/presence";
 import { onSaved, readPins, setPin, whyNot } from "../data/store.shared";
 import { LINK, linkId, ROW, TILE, wrapOf } from "./dom";
 
-export const feature: Feature = { on: { all: ["home.pins", "home.pinnedRow"] }, pages: ["home"], when: { near: `${ROW} ${TILE}` } };
+export const feature: Feature = { on: { all: ["home.pins", "home.pinnedRow"] }, pages: ["home"], when: "dom" }; // it pushes the page: ready before Roblox draws it
 
 const CSS = `.head{margin:0 0 8px;font-weight:600}.row{display:flex;gap:8px;overflow-x:auto;padding:4px;scrollbar-width:thin}
 .one{position:relative;flex:none;width:92px;text-align:center}.one>a{display:grid;justify-items:center;gap:2px;padding:4px 0;border-radius:var(--rx-r2);color:inherit;text-decoration:none}
@@ -22,8 +22,9 @@ export const start: Start = async (ctx) => {
   const me = await whoIs(ctx);
   if (!me || ctx.signal.aborted) return;
   pageCss("[data-rx-pinned]{display:none!important}");
-  let pins = await readPins(me).catch(() => [] as number[]), waiting = false;
-  if (ctx.signal.aborted) return;
+  let pins = await readPins(me).catch(() => [] as number[]), waiting = true;
+  onSaved(ctx, me, { pins(p) { pins = p; soon(); } });
+  if (!await ctx.find(`${ROW} ${TILE}`)) return; // from here to draw() nothing waits: our row stands there in the frame Roblox adds its own
   const host = h("section", { id: "rx-pinrow", "aria-label": "Pinned friends", hidden: true });
   ctx.place(host, { at: () => document.querySelector(`${ROW} .friends-carousel-container`) ?? document.querySelector(ROW)?.lastElementChild ?? null, where: "before" });
   const root = mount(host, { signal: ctx.signal, css: CSS }), row = h("div", { class: "row", role: "list" }), made = new Map<number, HTMLElement>(), naming = new Map<number, (p?: Person) => void>(), wraps = new Map<Element, { id: number; wrap: HTMLElement }>();
@@ -49,7 +50,12 @@ export const start: Start = async (ctx) => {
     for (const [id, p] of doing) { const line = made.get(id)?.querySelector<HTMLElement>("a>.small"), { text } = statusLine(p, Date.now()); if (line && line.textContent !== text) { line.textContent = text; tip(line, "friends", text); } }
   };
   const status = (ids: number[]) => ctx.again(() => presences(ctx, ids).then((got) => { for (const [id, p] of got) doing.set(id, p); say(); }));
-  ctx.on(document, "visibilitychange", () => { if (!document.hidden) say(); }); // "Last online 5m ago" has moved on
+  onPresence(ctx, (now) => { for (const [id, p] of now) if (made.has(id)) doing.set(id, p); say(); }); // the row below asks again when a badge of Roblox changes
+  ctx.on(document, "visibilitychange", () => {
+    if (document.hidden) return;
+    say(); // "Last online 5m ago" has moved on
+    if (!ctx.get("home.status") && made.size) void status([...made.keys()]); // then the row below asks nothing
+  });
   const draw = () => {
     waiting = false;
     if (ctx.signal.aborted) return;
@@ -65,8 +71,8 @@ export const start: Start = async (ctx) => {
     if (!show.length) host.hidden = true;
     if (fresh.length) { void names(fresh); void status(fresh); }
   };
-  const soon = () => { if (!waiting) { waiting = true; queueMicrotask(draw); } };
-  onSaved(ctx, me, { pins(p) { pins = p; soon(); } });
+  function soon(): void { if (!waiting) { waiting = true; queueMicrotask(draw); } }
+  waiting = false;
   ctx.each(LINK, (a) => {
     const tile = a.closest(TILE), wrap = tile && wrapOf(tile), id = linkId(a);
     if (!wrap || !id) return;

@@ -1,5 +1,5 @@
 // Every setting on at once, on every page: node build.mjs --test && RX_OUT=dist-test node test/all-on.browser.mjs [part of a page's name]
-//   PART=1/3: a third of the pages (GitHub runs three side by side by itself). SHOTS=folder: pictures. LIST=1: also what was not mocked.
+//   PART=1/3: a third of the pages (GitHub runs three side by side by itself). SHOTS=folder: pictures. LIST=1: also what was not mocked. SIZES=882: other widths.
 // Breaks if: two features draw on one spot, one covers a control or a text of Roblox's, something stands there twice or outside the window, a page scrolls
 // sideways because of us, a feature fails beside the others, or something of ours stays after everything is switched off.
 import { spawn } from "node:child_process";
@@ -33,7 +33,7 @@ const T = await load("features/look/pack/pack.shared.ts"), PACK = T.validatePack
 const WORN = { "roxtra.themePack": { pack: PACK, source: "import", allowCss: false, revision: "m" }, "roxtra.themeCss": T.storedCss(PACK, false) };
 /** With everything in the top bar at 1141 px, Roblox's own search box is squeezed to 8 px, narrower than its padding: the button beside it touches it. */
 const SQUEEZED = /#rx-ps-btn .* on #navbar-search-input .* by [1-4]x/;
-const SIZES = [1141, 1280, 1920], SHOTS = process.env.SHOTS ?? (process.env.CI ? "test/shots/all-on" : ""), only = process.argv[2] ?? "";
+const SIZES = process.env.SIZES?.split(",").map(Number) ?? [1141, 1280, 1920], SHOTS = process.env.SHOTS ?? (process.env.CI ? "test/shots/all-on" : ""), only = process.argv[2] ?? "";
 
 const bare = (b) => b.worker.evaluate((keys) => chrome.storage.local.remove(keys), Object.keys(WORN));
 async function part(list) {

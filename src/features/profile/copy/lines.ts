@@ -28,7 +28,11 @@ export type Line = {
   covers?: number;
   /** An earlier payment for it has no clear end. */
   locked?: boolean;
+  /** The id a Limited is resold under. The gate files a resale by it, not by `key`. */
+  item?: string;
 };
+/** A catalog row, with that id. */
+type Row = PriceInfo & { item?: string };
 export const lineKey = (kind: Line["kind"], n: number): string => `${kind}:${n}`;
 const pos = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n > 0;
 
@@ -41,11 +45,11 @@ export function statusOf(row: PriceInfo | null | undefined, owned: boolean | nul
 
 export type TargetItem = { id: number; name: string; typeId: number };
 /** One line per item. `prices` null: the catalog could not be read, which is not the same as "not sold". */
-export function buildLines(items: readonly TargetItem[], prices: ReadonlyMap<number, PriceInfo> | null, owned: ReadonlyMap<number, boolean | null>): Line[] {
+export function buildLines(items: readonly TargetItem[], prices: ReadonlyMap<number, Row> | null, owned: ReadonlyMap<number, boolean | null>): Line[] {
   return items.filter((i, n) => items.findIndex((x) => x.id === i.id) === n).map((i) => {
     const has = owned.get(i.id) ?? null, row = prices?.get(i.id);
     const s = prices || has === true ? statusOf(row, has) : { status: "unknown" as const, price: null };
-    return { key: lineKey("Asset", i.id), kind: "Asset", id: i.id, name: row?.name || i.name, typeId: i.typeId, group: groupOf(i.typeId), owned: has, ...s };
+    return { key: lineKey("Asset", i.id), kind: "Asset", id: i.id, name: row?.name || i.name, typeId: i.typeId, group: groupOf(i.typeId), owned: has, ...s, ...(s.status === "limited" && row?.item ? { item: row.item } : {}) };
   });
 }
 
@@ -73,16 +77,17 @@ export function parseBundle(v: unknown): Omit<BundleInfo, "row" | "owned"> | nul
   return b && n ? { id: n, name: text(b["name"], 120) || `Bundle ${n}`, assetIds: rows(b, "items").flatMap((i) => i["type"] === "Asset" ? id(i["id"]) ?? [] : []) } : null;
 }
 /** Catalog rows by id, for one kind of item. */
-export function parsePrices(v: unknown, kind: Line["kind"]): Map<number, PriceInfo> {
+export function parsePrices(v: unknown, kind: Line["kind"]): Map<number, Row> {
   const num = (x: unknown) => typeof x === "number" && Number.isFinite(x) && x >= 0 ? x : undefined;
-  return new Map(rows(v).flatMap((r): [number, PriceInfo][] => {
+  return new Map(rows(v).flatMap((r): [number, Row][] => {
     const n = id(r["id"]), marks = r["itemRestrictions"];
     if (!n || (r["itemType"] ?? kind) !== kind) return [];
-    const p: PriceInfo = { id: n, name: text(r["name"], 120), priceStatus: text(r["priceStatus"], 40), itemRestrictions: Array.isArray(marks) ? marks.filter((m): m is string => typeof m === "string") : [] };
-    const price = num(r["price"]), resale = num(r["lowestResalePrice"]);
+    const p: Row = { id: n, name: text(r["name"], 120), priceStatus: text(r["priceStatus"], 40), itemRestrictions: Array.isArray(marks) ? marks.filter((m): m is string => typeof m === "string") : [] };
+    const price = num(r["price"]), resale = num(r["lowestResalePrice"]), item = text(r["collectibleItemId"], 64);
     if (price !== undefined) p.price = price;
     if (resale !== undefined) p.lowestResalePrice = resale;
     if (typeof r["isOffSale"] === "boolean") p.isOffSale = r["isOffSale"];
+    if (item) p.item = item;
     return [[n, p]];
   }));
 }

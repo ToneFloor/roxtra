@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { load } from "../kit.mjs";
-const m = await load(null, { code: `export * from "./features/avatar/api/change"; export * from "./features/avatar/look/plan"; export * from "./features/avatar/look/steps"; export * from "./features/avatar/look/emotes";` });
+const m = await load(null, { code: `export * from "./features/avatar/api/change"; export * from "./features/avatar/look/plan"; export * from "./features/avatar/look/steps"; export * from "./features/avatar/look/emotes"; export { whole } from "./features/avatar/look/diff";` });
 
 const HEX = Object.fromEntries(["head", "torso", "leftArm", "rightArm", "leftLeg", "rightLeg"].map((k) => [k + "Color3", "#111111"]));
 const SC = { height: 1, width: 0.9, head: 1, depth: 0.9, proportion: 0.2, bodyType: 0.1 };
@@ -153,6 +153,11 @@ test("only what differs is sent; a new body type sends everything, type first", 
   assert.deepEqual(net.sent.map((s) => s.url), ["/v1/avatar/set-scales"]);
   await c.change(ctx, ME, (cur) => ({ ...cur, type: "R6" }));
   assert.deepEqual(net.sent.slice(1).map((s) => s.url), ["/v1/avatar/set-player-avatar-type", "/v2/avatar/set-body-colors", "/v2/avatar/set-wearing-assets", "/v1/avatar/set-scales"]);
+});
+test("a change of only an item's extras is sent: a face, and back to none", async () => {
+  const { net, c } = setup(), face = { version: 1, staticFacialAnimation: true }, set = (meta) => (cur) => m.whole({ ...cur, assets: [A(1), { ...A(2, 79), ...(meta ? { meta } : {}) }] }); net.raw.assets = [A(1), A(2, 79)];
+  await c.change(ctx, ME, set(face)); assert.deepEqual(net.sent[0]?.body.assets[1].meta, face);
+  assert.equal((await c.change(ctx, ME, set())).state, "done"); assert.equal(net.sent.length, 2); assert.ok(net.sent[1].body.assets.every((a) => !("meta" in a)));
 });
 test("single requests: built fresh, checked, and v4 needs success: true", async () => {
   const { net, c } = setup(), emotes = m.emoteStep(m.setEmoteSlot(m.emptyEmoteSlots(), 1, { assetId: 5, name: "Wave" }));

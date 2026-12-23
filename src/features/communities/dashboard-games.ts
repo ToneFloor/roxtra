@@ -2,7 +2,7 @@
 import { h } from "../../core";
 import { date } from "../../core/format";
 import { button, icon } from "../../ui";
-import { badge, emptyState, rollingNumber } from "../../ui/flow.shared";
+import { badge, emptyState, failed, rollingNumber } from "../../ui/flow.shared";
 import { searchField } from "../../ui/forms.shared";
 import { iExternal } from "../../ui/icons";
 import { table } from "../../ui/list.shared";
@@ -17,8 +17,9 @@ import { picture } from "./picture";
 export const tile = (name: string, value: number | null, format: (n: number) => string = compact, exact = value == null ? "Roblox did not say" : full(value)): HTMLElement =>
   h("div", { class: "tile", title: exact }, h("b", null, value == null ? "–" : rollingNumber(value, format).el), h("span", { class: "small muted" }, name));
 
-export async function games(c: Desk): Promise<HTMLElement> {
-  const { list, capped, publicOnly } = await owned(c.life, c.owner), all = sortGames(await stats(c.life, list, true), "playing");
+/** `again`: loads this tab once more. */
+export async function games(c: Desk, again: () => void): Promise<HTMLElement> {
+  const lost: unknown[] = [], { list, capped, publicOnly } = await owned(c.life, c.owner), all = sortGames(await stats(c.life, list, true, (e) => { lost.push(e); }), "playing");
   if (!all.length) return emptyState({ title: publicOnly ? "No public games" : "No games yet", text: publicOnly ? "Roblox did not list private ones for this account." : "What you make in Roblox Studio shows up here." });
   const t = totals(all), missing = unread(all);
   const notes = [missing && `Roblox gave no numbers for ${plural(missing, "game")}, so the totals are too low.`, publicOnly && "Public games only: Roblox did not list private ones for this account.", capped && `Only the first ${all.length} are shown. There are more.`].filter(Boolean);
@@ -47,7 +48,7 @@ export async function games(c: Desk): Promise<HTMLElement> {
   scroller.append(none);
   const find = searchField({ label: "Filter games", placeholder: "Filter by name", onSearch: (v) => { q = v.trim().toLowerCase(); const now = shown(); grid.items(now); none.hidden = now.length > 0; save.set({ disabled: !now.length }); } });
   return h("div", null, h("div", { class: "tiles" }, tile("Games", t.count, (n) => full(n) + (capped ? "+" : "")), tile("Playing now", t.playing), tile("Visits", t.visits), tile("Favorites", t.favorites), tile("Like ratio", t.ratio, ratioText, `${known(t.up, full)} likes, ${known(t.down, full)} dislikes`)),
-    ...notes.map((n) => h("p", { class: "small muted say" }, n as string)), h("div", { class: "bar" }, h("div", { class: "grow" }, find.el), save.el), scroller);
+    lost.length > 0 && h("div", { class: "say" }, failed("Couldn't load some numbers.", null, again)), ...notes.map((n) => h("p", { class: "small muted say" }, n as string)), h("div", { class: "bar" }, h("div", { class: "grow" }, find.el), save.el), scroller);
 }
 
 function name(c: Desk, g: Game): HTMLElement {

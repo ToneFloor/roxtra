@@ -1,7 +1,7 @@
 // Where servers are: a line on every card, "Show regions", "Join closest", and quiet lookups as cards come on screen. Loads only while the
 // setting is on. Each lookup is one request, one at a time, and Roblox's answer is read and dropped: it holds a join ticket.
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-210.js (region line and queue place ~9819-9860, the lookup ~8190).
-import { h, type Ctx } from "../../../core";
+import { h, watchSettings, type Ctx } from "../../../core";
 import { read, sleep } from "../../../core/net";
 import { button, oops } from "../../../ui";
 import { badge, swap } from "../../../ui/flow.shared";
@@ -10,10 +10,11 @@ import { AutoRegion, describeAnswer, joinProbeBody, pickRegionBatch, REGION_BATC
 import { REGION_JOIN_URL } from "./regionRule";
 import { goTo, type ServerStore } from "./store.shared";
 
-export type RegionPart = { readonly bar: HTMLElement; cell(s: Srv): HTMLElement; /** The cards on the page: what "Show regions" asks about. */ shown(list: readonly Srv[]): void };
+export type RegionPart = { readonly bar: HTMLElement; cell(s: Srv): HTMLElement; /** The cards on the page: what "Show regions" asks about. */ shown(list: readonly Srv[]): void; /** It is taken out: nothing is asked any more. */ end(): void };
 const TIP = "Asks Roblox where this server is. It does not start the game.";
 
-export function regionPart(ctx: Ctx, store: ServerStore): RegionPart {
+export function regionPart(page: Ctx, store: ServerStore): RegionPart {
+  const over = new AbortController(), ctx: Ctx = { ...page, signal: AbortSignal.any([page.signal, over.signal]) };
   const book = new RegionBook({
     load: () => { try { const v: unknown = JSON.parse(sessionStorage.getItem(REGION_KEY) ?? "{}"); return v && typeof v === "object" ? v as Record<string, unknown> : {}; } catch { return {}; } },
     save: (all) => sessionStorage.setItem(REGION_KEY, JSON.stringify(all)),
@@ -22,7 +23,7 @@ export function regionPart(ctx: Ctx, store: ServerStore): RegionPart {
   let until = 0, note = "", rows: readonly Srv[] = [], run: AbortController | null = null, queue: string[] = [], pumping = false;
   const wait = () => Math.max(0, Math.ceil((until - Date.now()) / 1000));
   store.region = (id) => { const a = book.get(id), d = a && describeAnswer(a); return d?.kind === "region" && d.view?.known ? d.text : ""; };
-  ctx.undo(() => { store.region = null; run?.abort(); });
+  ctx.signal.addEventListener("abort", () => { store.region = null; eyes.disconnect(); unwatch(); });
 
   // ── one card ──
   function draw(id: string): void {
@@ -60,6 +61,7 @@ export function regionPart(ctx: Ctx, store: ServerStore): RegionPart {
   function cool(seconds: number): void {
     until = Date.now() + Math.max(1, seconds) * 1000; drawAll();
     const stop = ctx.every(1000, () => { if (!wait()) { stop(); drawAll(); void pump(); } bars(); });
+    ctx.signal.addEventListener("abort", stop);
   }
 
   // ── cards that come on screen, slowly, and never more than a few ──
@@ -67,7 +69,7 @@ export function regionPart(ctx: Ctx, store: ServerStore): RegionPart {
     if (pumping) return;
     pumping = true;
     try {
-      while (queue.length && ctx.get("servers.regionAuto") && auto.left > 0 && !wait() && !run) {
+      while (queue.length && !ctx.signal.aborted && ctx.get("servers.regionAuto") && auto.left > 0 && !wait() && !run) {
         const id = queue.shift()!, c = cells.get(id);
         if (!c?.el.isConnected || c.full || book.has(id) || asking.has(id)) continue; // gone, full or known: no request
         auto.take();
@@ -85,7 +87,6 @@ export function regionPart(ctx: Ctx, store: ServerStore): RegionPart {
     for (const { isIntersecting, target } of list) if (isIntersecting) { eyes.unobserve(target); const id = (target as HTMLElement).dataset["rid"]!; if (!book.has(id) && !queue.includes(id)) queue.push(id); }
     void pump();
   });
-  ctx.undo(() => eyes.disconnect());
 
   // ── the buttons above the list ──
   async function batch(): Promise<void> {
@@ -123,7 +124,7 @@ export function regionPart(ctx: Ctx, store: ServerStore): RegionPart {
     if (line.textContent !== text) line.textContent = text;
   }
   bars();
-  ctx.watch(["servers.regionAuto"], () => void pump());
+  const unwatch = watchSettings((changed) => { if (changed("servers.regionAuto")) void pump(); });
 
   return {
     bar,
@@ -134,5 +135,6 @@ export function regionPart(ctx: Ctx, store: ServerStore): RegionPart {
       return el;
     },
     shown(list) { rows = list; queue = queue.filter((id) => list.some((s) => s.id === id)); bars(); },
+    end: () => over.abort(),
   };
 }

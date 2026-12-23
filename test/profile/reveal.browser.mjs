@@ -1,7 +1,7 @@
 // Banned friends on Home and the Friends page: real name, @username, a Banned chip and a rebuilt picture.
 //   node build.mjs --test && RX_OUT=dist-test node test/profile/reveal.browser.mjs
 // Breaks if: somebody without banned friends pays for the feature, a living friend is called banned, pictures are built side by side, a name is read as
-// HTML, a reused tile keeps the last person's name, or switching it off leaves something behind.
+// HTML, a reused tile keeps the last person's name, a card whose name comes late stays "Account Deleted", or switching it off leaves something behind.
 import { ME, PIXEL, profileRoutes, run, until } from "./mocks.mjs";
 
 const GREY = "https://tr.rbxcdn.com/180DAY-87249609dae614261c1058785f217b72/150/150/UnapprovedImage/Webp/noFilter";
@@ -49,4 +49,14 @@ await run("banned friends", {}, async (b, check) => {
   await until(friends, "the Friends page too", async () => await friends.locator("img.rx-rv-img").count() === 2);
   check("the pictures kept from Home are used", renders.length === before, { before, now: renders.length });
   await friends.close();
+
+  // Friends, Requests: Roblox puts the card there first and writes the name later. Alone nothing of ours is loaded yet, beside others it is
+  for (const [others, name] of [["", ""], [GONE, "…"]]) {
+    const late = await b.page("/users/friends", page(tile(17, name, PIXEL).replace('data-t="17"', 'data-t="late"') + others), routes);
+    await late.waitForTimeout(1500);
+    check("a card without a name is left alone", await late.locator('[data-t="late"] [class*=rx-rv]').count() === 0);
+    await late.evaluate(() => { const e = document.querySelector('[data-t="late"] .text-truncate-end'); if (e.firstChild) e.firstChild.data = "Account Deleted"; else e.textContent = "Account Deleted"; });
+    await until(late, `the name came later, ${others ? "beside others" : "alone"}`, async () => await late.locator('[data-t="late"] .rx-rv-chip').count() === 1);
+    await late.close();
+  }
 });

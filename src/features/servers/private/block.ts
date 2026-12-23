@@ -94,10 +94,9 @@ export function block(ctx: Ctx, store: ServerStore): { el: HTMLElement; refresh(
     if (link) copy(link, "Invite link copied"); else bad(seen ? "No invite link yet." : "Couldn't read the invite link.");
   }
 
-  // ── your friends, for the faces: asked once, for the first server that needs them ──
+  // ── your friends, for the faces: asked once, for the first server that needs them, and again when that answer got lost ──
   let friends: Promise<number[]> | null = null;
-  const myFriends = () => friends ??= read(ctx, `https://friends.roblox.com/v1/users/${me}/friends`, { private: true, maxAge: 600_000, retry: false, parse: (raw) => dataRows(raw).map((r) => Number(r["id"])).filter((n) => Number.isSafeInteger(n) && n > 0) })
-    .catch((e: unknown) => { friends = null; throw e; });
+  const myFriends = () => friends ??= new Promise((go) => void ctx.again(async () => go(await read(ctx, `https://friends.roblox.com/v1/users/${me}/friends`, { private: true, maxAge: 600_000, retry: false, parse: (raw) => dataRows(raw).map((r) => Number(r["id"])).filter((n) => Number.isSafeInteger(n) && n > 0) }))));
   // Faces and ticks: derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant.
   async function drawFaces(box: HTMLElement): Promise<void> {
     const all = await myFriends();
@@ -151,7 +150,7 @@ export function block(ctx: Ctx, store: ServerStore): { el: HTMLElement; refresh(
         open.el.hidden = d.friendsAllowed === null; open.set({ ...(held ? {} : { checked: d.friendsAllowed === true }), disabled: d.active === false || (!!held && held !== "friends") });
       }
       faces.hidden = !(ctx.get("servers.psFriends") && !hidden && d?.friendsAllowed && d.active !== false && !over);
-      if (!faces.hidden && !faces.firstChild) drawFaces(faces).catch(() => { /* tried again at a later redraw */ });
+      if (!faces.hidden && !faces.firstChild) void drawFaces(faces);
     } };
     return row;
   }

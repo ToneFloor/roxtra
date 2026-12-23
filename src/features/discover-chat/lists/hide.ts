@@ -1,6 +1,6 @@
 // The Hidden list (a popover) and the block list (a window): keywords and creators whose experiences and items are hidden.
 import { h, type Ctx } from "../../../core";
-import { button } from "../../../ui";
+import { button, mask } from "../../../ui";
 import { openPopover } from "../../../ui/float.shared";
 import { chip, emptyState, reorder, tabs } from "../../../ui/flow.shared";
 import { searchField, textField } from "../../../ui/forms.shared";
@@ -37,7 +37,7 @@ export async function openHidden(ctx: Ctx, anchor: HTMLElement): Promise<void> {
     block.set({ label: rules ? `Block list (${rules})` : "Block list" });
   }
   scroller.append(rows.el); draw(state);
-  const pop = openPopover(anchor, { label: "Hidden games", body: h("div", { style: { display: "grid", gap: "12px", width: "300px" } }, h("h3", null, "Hidden games"), search.el, scroller, none, h("div", { style: { display: "flex", justifyContent: "space-between" } }, block.el, all.el)) });
+  const pop = openPopover(anchor, { label: "Hidden games", body: mask(h("div", { style: { display: "grid", gap: "12px", width: "300px" } }, h("h3", null, "Hidden games"), search.el, scroller, none, h("div", { style: { display: "flex", justifyContent: "space-between" } }, block.el, all.el)), "roxtra") });
   const stop = onHiddenList(draw), close = () => pop.close();
   ctx.signal.addEventListener("abort", close, { once: true });
   void pop.closed.then(() => { stop(); end.abort(); ctx.signal.removeEventListener("abort", close); });
@@ -60,7 +60,7 @@ export async function openBlock(ctx: Ctx): Promise<void> {
     return h("div", { style: { display: "grid", gap: "16px", paddingTop: "16px" } }, h("div", { style: { display: "flex", alignItems: "end", gap: "8px" } }, field.el, button({ label: "Add", kind: "primary", onPress: () => add(field.input.value) }).el), box);
   };
   const win = openDialog({ title: "Block list", body: [h("p", { class: "muted" }, "Hides matching games on Charts and Search, and items in the Catalog. Only on this device; Roblox is not told."),
-    tabs<Tab>({ label: "Block list", value: "keywords", tabs: [{ value: "keywords", label: "Keywords" }, { value: "creators", label: "Creators" }], panel }).el] });
+    mask(tabs<Tab>({ label: "Block list", value: "keywords", tabs: [{ value: "keywords", label: "Keywords" }, { value: "creators", label: "Creators" }], panel }).el, "roxtra")] });
   const stop = onHiddenList(draw), close = () => win.close();
   ctx.signal.addEventListener("abort", close, { once: true });
   void win.closed.then(() => { stop(); ctx.signal.removeEventListener("abort", close); });

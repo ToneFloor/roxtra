@@ -1,6 +1,7 @@
 // Readers for what the About dialog and the community tiles show. Same rules as parse.shared.ts.
 import { ago } from "../../core/format";
-import { flag, id, obj, rows, text } from "./parse.shared";
+import { flag } from "./flag";
+import { id, obj, rows, text } from "./parse.shared";
 
 /** Is this person's ID verified? Asked about one person, Roblox may leave the id out of the only row. */
 export function parseVerified(v: unknown, uid: number): boolean | null {

@@ -4,8 +4,11 @@ import { thumb } from "../../core/lookups";
 import { enter, mask, pageCss } from "../../ui";
 import { nameOf, pasted } from "./richlink";
 
-const LINK = "a.text-link";
-export const feature: Feature = { on: "ui.richLinks", pages: ["profile", "communities", "game", "item", "bundle", "pass"], when: { near: LINK } };
+/** Roblox gives a link it makes of a pasted address this class alone. Its links in the header and to creators have more. */
+const LINK = 'a[class="text-link"]';
+/** Of those, the ones with "roblox.com/" in their address, but no private server invite: only they load this and are watched. Which of them get a name is up to pasted() and nameOf(); the rest (the forum, a badge) stay as they are. Short: the feature lists of six kinds of pages carry it. */
+const NAMED = `${LINK}[href*="roblox.com/" i]:not([href*="privateServer" i])`;
+export const feature: Feature = { on: "ui.richLinks", pages: ["profile", "communities", "game", "item", "bundle", "pass"], when: { near: NAMED } };
 
 // As high as its line (that comes from the page), at 14 px text with a 16 px picture. The link itself has no height, or its empty line would push the text around it apart. The tint is the link's own colour, so it is right in both themes.
 // :has(), not a mark on the link: when Roblox writes its text anew, our label is gone and the text shows by itself.
@@ -17,6 +20,7 @@ ${LINK}:is(:hover,:focus-visible)>.rx-rich{background:color-mix(in srgb,currentC
 export const start: Start = (ctx) => {
   pageCss(CSS);
   ctx.each<HTMLAnchorElement>(LINK, (a) => {
+    if (!a.matches(NAMED)) return; // Roblox may give it another address: then we are called again
     let label: HTMLElement | null = null, seen: string | null = null, wait = () => {}, gone = false;
     const words = () => [...a.childNodes].map((n) => (n === label ? "" : n.textContent)).join("");
     const look = () => {

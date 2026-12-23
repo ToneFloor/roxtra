@@ -18,7 +18,7 @@ export const detailsAnyway = (ask: Ask, item: ItemRef): Promise<ItemDetails> => 
 /** The bundles an asset comes in. */
 export const bundlesOf = (ask: Ask, id: number): Promise<BundleRef[]> => ask(`https://catalog.roblox.com/v1/assets/${id}/bundles?limit=25&sortOrder=Asc`, { parse: normalizeBundles, maxAge: 600_000 });
 /** Creator, dates and sales of an asset. */
-export const economyOf = (ask: Ask, id: number): Promise<unknown> => ask(`https://economy.roblox.com/v2/assets/${id}/details`, { parse: (x) => { if (!x || typeof x !== "object") throw new Error("not an asset"); return x; }, maxAge: 300_000 });
+export const economyOf = (ask: Ask, id: number): Promise<unknown> => ask(`https://economy.roblox.com/v2/assets/${id}/details`, { parse: (x) => { if (typeof (x as { AssetTypeId?: unknown } | null)?.AssetTypeId !== "number") throw new Error("not an asset"); return x; }, maxAge: 300_000 });
 
 export type Point = { value: number; date: string };
 /** `old`: this item is only in the list Roblox stopped updating on January 31, 2025. */

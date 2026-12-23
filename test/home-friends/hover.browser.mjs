@@ -1,5 +1,5 @@
 // The hover card in the built extension, everything mocked: node build.mjs --test && RX_OUT=dist-test node test/home-friends/hover.browser.mjs
-// Breaks if: the card covers Roblox's own card or its Join button, opens for links inside that card, shows the person from before, reads a name as HTML,
+// Breaks if: the card covers Roblox's own card or its Join button, opens for links inside that card, shows the person from before or the first link that was crossed, reads a name as HTML,
 // or asks for outfits before the press.
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
@@ -9,7 +9,7 @@ import { friendRoutes, homeRoutes, hoverRoutes, linksPage, profileRoutes, steps,
 const b = await openBrowser();
 try {
   await closeWelcome(b.ctx); // a tab over ours draws no frames, so nothing would fade in or out
-  const log = [], page = await b.page("/home", linksPage(), { ...homeRoutes(log), ...friendRoutes(log), ...profileRoutes(log), ...hoverRoutes(log) });
+  const log = [], routes = { ...homeRoutes(log), ...friendRoutes(log), ...profileRoutes(log), ...hoverRoutes(log) }, page = await b.page("/home", linksPage(), routes);
   const card = page.locator("#rx-peek:popover-open"), out = async () => { await page.mouse.move(40, 870); await card.waitFor({ state: "hidden" }); };
   const covered = () => page.evaluate(() => { const j = document.querySelector("#join").getBoundingClientRect(), n = document.querySelector("#native").getBoundingClientRect(), c = document.querySelector("#rx-peek").shadowRoot.querySelector(".card").getBoundingClientRect(); return { join: document.elementFromPoint(j.x + j.width / 2, j.y + j.height / 2)?.id, meets: c.left < n.right && c.right > n.left && c.top < n.bottom && c.bottom > n.top, inView: c.left >= 0 && c.top >= 0 && c.right <= innerWidth && c.bottom <= innerHeight, side: c.left >= n.right ? "right" : c.right <= n.left ? "left" : "other" }; });
   const clear = () => page.evaluate(() => document.querySelector("#native")?.remove());
@@ -56,6 +56,15 @@ try {
     await page.keyboard.press("ArrowDown"); assert.equal(await page.evaluate(() => document.activeElement.id), "rx-peek");
     await page.keyboard.press("Escape"); await card.waitFor({ state: "hidden" }); assert.equal(await page.evaluate(() => document.activeElement.id), "b");
     await page.waitForTimeout(800); assert.equal(await card.count(), 0, "Escape means closed: the focus on the link does not open it again");
+  });
+
+  await step("the first card of a page: another link was crossed first, and by keyboard", async () => {
+    // the first link that is pointed at fetches our code, and the pointer moves on meanwhile
+    for (const reach of [async (p) => { await p.hover("#a"); await p.hover("#b"); }, async (p) => { await p.focus("#a"); await p.keyboard.press("Tab"); await p.keyboard.press("Tab"); }]) {
+      const p = await b.page("/home", linksPage(), routes), first = p.locator("#rx-peek:popover-open");
+      await reach(p); await first.getByText("@zed").waitFor(); assert.equal(await first.getByText("@them").count(), 0); await p.close();
+    }
+    await page.bringToFront();
   });
 
   await step("scrolling and the switches", async () => {

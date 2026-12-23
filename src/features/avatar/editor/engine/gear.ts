@@ -51,11 +51,14 @@ function hung(on: CF, a: WAsset, own: CF, f: V3): CF {
   return mul(mul(mul(on, at(p[0] * f[0] + x, p[1] * f[1] + y, p[2] * f[2] + z)), orient(...r)), mul([0, 0, 0, ...turn], scaled(...s)));
 }
 const parts = (roots: Inst[]) => [...within(roots)].filter((i) => /Part$|^Seat$|^SpawnLocation$|Operation$/.test(i.cls));
-export function wear(a: WAsset, roots: Inst[], body: Body): Worn | null {
+/** The parts of an item, before anybody wears it. */
+export function unpacked(roots: Inst[]): Pick<Worn, "solids" | "all" | "root" | "item"> | null {
   const item = roots.find((r) => /^(?:Accessory|Hat|Tool|HopperBin)$/.test(r.cls)) ?? roots.find((r) => r.kids.length) ?? roots[0]; if (!item) return null;
   const all = parts([item]), root = all.find((p) => p.name === "Handle") ?? all[0]; if (!root || all.length > CAP.parts) return null;
-  const solids = all.map(solid).filter((s) => s !== null); if (!solids.length && all.some((p) => num(p, "Transparency") < 1)) return null; // it should be seen, and nothing of it can be drawn
-  const base = { id: a.id, solids, all, root, item };
+  const solids = all.map(solid).filter((s) => s !== null); return !solids.length && all.some((p) => num(p, "Transparency") < 1) ? null : { solids, all, root, item }; // it should be seen, and nothing of it can be drawn
+}
+export function wear(a: WAsset, roots: Inst[], body: Body): Worn | null {
+  const what = unpacked(roots); if (!what) return null; const { item, root } = what, base = { id: a.id, ...what };
   if (item.cls === "Tool") { const bone = body.type === "R6" ? "Right Arm" : "RightHand", grip = body.parts.get(bone)!.points.get("RightGripAttachment") ?? ID; return { ...base, loose: false, bone, at: grip, place: mul(grip, inv(list(item, "Grip", ID))) }; }
   const own = root.kids.filter((k) => k.cls === "Attachment");
   for (const k of own) for (const p of body.parts.values()) {

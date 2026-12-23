@@ -50,15 +50,15 @@ test("changed before: the second list comes with the page, after what everybody 
   assert.deepEqual([[...log].sort(), seconds()], [["+always", "+both", "+game", "+order"], ["later-game"]]);
 });
 
-test("a list that will not load is said, costs only its own features, and is asked for again at the next change", async (t) => {
+test("a list that will not load is said, costs only its own features, and comes by itself a moment later", async (t) => { // breaks if: a file lost once costs a page those features until a reload
   const said = t.mock.method(console, "warn", () => {});
   const save = await boot();
   gone.add("later-game");
   await save({ "games.tabOrder": true }); await page.calm(700); // asked twice by itself, half a second apart
   assert.deepEqual([log, seconds(), said.mock.callCount()], [[], ["later-game", "later-game"], 1]);
   gone.clear();
-  await save({ "games.smallThumb": true });
-  assert.deepEqual([log, seconds()], [["+order"], ["later-game"]]);
+  await page.calm(3100);
+  assert.deepEqual([log, seconds().length], [["+order"], 3]);
 });
 
 test("a feature of several pages is in each page's list with that page only: it runs on all of them after a move inside the tab", async () => {

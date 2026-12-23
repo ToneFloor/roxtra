@@ -2,7 +2,6 @@
 import assert from "node:assert/strict";
 import { load } from "../kit.mjs";
 const m = await load("features/servers/launch/words.ts");
-const st = await import("../fixtures/old-0.8.0.mjs");
 const ld = await load("features/servers/launch/thumb.ts");
 
 const line = (l, hide = false) => m.launchLine(l, hide);
@@ -19,15 +18,6 @@ assert.equal(line({ kind: "server", names: ["", "  "] }), "Selected server", "bl
 // Streamer Mode: no names, only that a friend is there
 assert.equal(line({ kind: "server", names: ["Maya Chen"] }, true), "Server with a friend");
 assert.equal(line({ kind: "server", names: ["A", "B"], region: "Paris, France" }, true), "Server with friends · Paris, France");
-
-// namesHidden follows streamer.ts exactly for the "friends" part
-for (const preset of [undefined, "off", "streaming", "recording", "custom", "bogus"])
-  for (const on of [undefined, false, true]) {
-    const s = { "streamer.preset": preset, [st.partKey("friends")]: on };
-    // changed on purpose: a preset nobody knows hides. The old code showed the names then
-    const unknown = preset === undefined || preset === "bogus";
-    assert.equal(m.namesHidden(s), unknown || st.enabledParts(s).includes("friends"), JSON.stringify(s));
-  }
 
 // thumbnails: only an image the page already loaded from Roblox's CDN
 const img = (src, o = {}) => ({ complete: true, naturalWidth: 150, currentSrc: src, src, ...o });

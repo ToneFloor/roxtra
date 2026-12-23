@@ -28,7 +28,7 @@ await checks(b, {
   },
   async "nothing to play it with"() { const p = await open({ [WHERE]: [{ errors: [{ code: 403 }] }] }); await press(go(p)); await p.locator(".rx-trailer").getByText("This trailer can't be played.").waitFor(); },
   async "by itself"() {
-    await b.set({ "games.trailerAutoplay": true }); let p = await open(); await video(p).waitFor(); assert.equal(await video(p).evaluate((v) => v.muted), true, "without sound");
+    await b.set({ "games.trailerAutoplay": true }); let p = await open(); await until(() => video(p).evaluate((v) => v.currentTime > 0.3 && v.muted).then(String), "true", "it plays, without sound");
     await b.set({ "ui.noVideoAutoplay": true }); p = await open(); await go(p).waitFor(); await p.waitForTimeout(400); assert.equal(await video(p).count(), 0, "the switch that stops videos wins"); 
     p = await open({ [WHERE]: async () => { await new Promise((r) => setTimeout(r, 6000)); return { json: [{ location: "https://c0.rbxcdn.com/m/master" }] }; } }); await press(go(p)); await until(() => video(p).evaluate((v) => v.currentTime > 0.3 && !v.paused).then(String), "true", "pressed by you: plays, also when it loads slowly", 15_000);
     await b.set({ "games.trailerAutoplay": false, "ui.noVideoAutoplay": false });
