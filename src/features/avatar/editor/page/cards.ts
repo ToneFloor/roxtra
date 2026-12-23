@@ -8,7 +8,7 @@ import type { MenuItem } from "../../../../ui";
 import { batch, read } from "../../../../core/net";
 import { rows } from "../../../../core/lookups";
 import { formatRobux } from "../../look/cost";
-import { picture, whenNear } from "../../view.shared";
+import { noPicture, picture, whenNear } from "../../view.shared";
 import type { Editor } from "./app";
 import type { Card } from "./lists";
 import { allOn, isOn } from "./wear";
@@ -20,7 +20,7 @@ export function cardPicture(ctx: Ctx, c: Pick<Card, "kind" | "id">): HTMLElement
   if (c.kind !== "Look") return picture(ctx, c.kind === "Asset" ? "assets" : c.kind === "Bundle" ? "bundles/thumbnails" : "users/outfits", Number(c.id));
   const img = h("img", { alt: "", decoding: "async" }), box = h("span", { class: "pic" }, img);
   img.addEventListener("load", () => img.classList.add("on"), { once: true });
-  whenNear(ctx, box, () => { lookPicture(ctx, String(c.id)).then((src) => { if (src) img.src = src; }, () => {}); });
+  whenNear(ctx, box, () => { lookPicture(ctx, String(c.id)).then((src) => { if (src) img.src = src; else noPicture(box); }, () => {}); });
   return box;
 }
 /** A picture our own 3D engine draws, for things Roblox has none of. */

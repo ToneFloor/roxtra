@@ -1,10 +1,10 @@
 // How a look is drawn, wherever it is shown: item tiles in groups, cost, colours, pictures that load when they are near the screen.
 import { h, report } from "../../core";
 import { item as itemRow, thumb, type ThumbKind } from "../../core/lookups";
-import { button, mask } from "../../ui";
+import { button, icon, mask } from "../../ui";
 import { failed, skeleton, swap } from "../../ui/flow.shared";
 export { failed, waitText } from "../../ui/flow.shared";
-import { iCopy } from "../../ui/icons";
+import { iCopy, iEyeOff } from "../../ui/icons";
 import { classify, costBreakdown, costLabel, formatRobux, isBodyPart, summarizeCost, type PriceInfo } from "./look/cost";
 import { colorList, groupAssets } from "./look/groups";
 import { catalogUrl } from "./look/text";
@@ -17,7 +17,7 @@ export const VIEW_CSS = `
 .tile{position:relative;display:block;min-width:0;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:start;text-decoration:none;cursor:pointer}
 .pic{display:block;position:relative;aspect-ratio:1;overflow:hidden;border-radius:var(--rx-r2);background:var(--rx-surface-3)}
 .pic img{display:block;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity var(--rx-dur-2) var(--rx-ease)}
-.pic img.on{opacity:1}
+.pic img.on{opacity:1}.pic>.none{position:absolute;inset:0;display:grid;place-items:center;color:var(--rx-text-muted)}
 .tile:is(:hover,:focus-visible) .pic{box-shadow:inset 0 0 0 2px var(--rx-emph)}
 .tile .name{display:block;margin-top:var(--rx-s1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--rx-text-strong)}
 .group{margin-top:var(--rx-s5)}.group>h3{margin:0 0 var(--rx-s2)}
@@ -38,11 +38,13 @@ export function whenNear(life: Life, el: Element, run: () => void): void {
   waiting.set(el, () => { if (!life.signal.aborted) run(); });
   io.observe(el);
 }
+/** Roblox has no picture (it blocks some outfits), so the tile must not look as if it still loads. */
+export const noPicture = (box: HTMLElement): void => { if (!box.querySelector(".none")) box.append(h("span", { class: "none", title: "Roblox has no picture of this" }, icon(iEyeOff))); };
 /** `now`: for a few in a small scrolling box, where "almost on screen" can't be seen. */
 export function picture(life: Life, kind: ThumbKind, id: number, size = "150x150", alt = "", now = false): HTMLElement {
   const img = h("img", { alt, decoding: "async" }), box = h("span", { class: "pic" }, img);
   img.addEventListener("load", () => img.classList.add("on"), { once: true });
-  const load = () => { thumb(life, kind, id, size).then((src) => { if (src) img.src = src; }, () => {}); };
+  const load = () => { thumb(life, kind, id, size).then((src) => { if (src) img.src = src; else noPicture(box); }, () => {}); };
   if (now) load(); else whenNear(life, box, load);
   return box;
 }

@@ -31,7 +31,7 @@ export function reveal(ctx: Ctx): void {
     const have = asked.get(id);
     if (have) return have;
     const p = turn.then(() => read(ctx, `https://users.roblox.com/v1/users/${id}`, { maxAge: 600_000, parse: (v) => parseUser(v, id) }))
-      .catch((e: unknown) => { if (e instanceof ApiError && [400, 403, 404].includes(e.status)) return null; ctx.after(55_000, () => { asked.delete(id); }); throw e; }); // a refusal is an answer, a failure is not
+      .catch((e: unknown) => { if (e instanceof ApiError && [400, 403, 404].includes(e.status)) return null; ctx.after(9_000, () => { asked.delete(id); }); throw e; }); // a refusal is an answer, a failure is not
     asked.set(id, p); turn = p.catch(() => {});
     return p;
   };
@@ -83,10 +83,10 @@ export function reveal(ctx: Ctx): void {
     }
     const go = (again: number): void => {
       card.setAttribute("data-rx-rv-wait", ""); // nobody sees "Account Deleted" flash by
-      void who(hit).then((p) => { if (here && p) { show(p); ctx.near(card, () => { if (here) void picture(p); }); } }, () => { if (here && again) ctx.after(60_000, () => { if (here) go(again - 1); }); })
+      void who(hit).then((p) => { if (here && p) { show(p); ctx.near(card, () => { if (here) void picture(p); }); } }, () => { if (here && again) ctx.after(again > 2 ? 10_000 : 60_000, () => { if (here) go(again - 1); }); })
         .finally(() => { if (here) card.removeAttribute("data-rx-rv-wait"); });
     };
-    go(2);
+    go(3);
     return {
       whole() {
         const seen = inspect(card), mine = [...ours];

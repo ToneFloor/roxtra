@@ -44,9 +44,9 @@ export function filterButton(ctx: Ctx, el: HTMLElement, where: "first" | "last")
   // a box each: one that is shared would go with the feature that placed it
   const box = h("div", { class: "rx-filters", style: where === "last" ? "order:1" : null }, el);
   let gone = false, away: (() => Promise<void>) | undefined;
-  void ctx.find(ROW, 3_000).then((row) => { // Roblox draws the row after the first cards
+  void ctx.find(ROW, 10_000).then((row) => { // Roblox draws the row after the first cards, on a slow computer seconds later
     if (ctx.signal.aborted || gone) return;
-    away = ctx.place(box, { at: () => document.querySelector(ROW) ?? document.querySelector("#results, .results-container, .catalog-results")?.parentElement ?? null, where: row ? "last" : "first" });
+    away = ctx.place(box, { at: () => document.querySelector(ROW) ?? document.querySelector("#results, .results-container, .catalog-results"), where: row ? "last" : "before" });
   });
   void enter(el, { from: "fade" });
   return () => { gone = true; el.remove(); void away?.(); };
