@@ -107,13 +107,15 @@ export function addLine(ctx: Ctx, order: number, el: HTMLElement): void {
   ctx.undo(() => { el.remove(); noLines(); });
   ctx.place(el, { at: lineBox, where: "last" });
 }
-let beside: HTMLElement | null = null;
-/** Behind the creator's name, on the same line. Out of the flow, so one that comes late moves neither Play nor the cards; as wide as what is left of the column, then "…". */
-export function addBeside(ctx: Ctx, order: number, el: HTMLElement): () => Promise<void> {
+/** Where "3 friends played" goes: Roblox's "Maturity" row has more room than the creator's. */
+export const RATING = "#game-age-recommendation-container";
+/** Behind Roblox's own words on one row of the title. It gets only what they leave free, then "…", so one that comes late moves nothing. */
+export function addBeside(ctx: Ctx, order: number, el: HTMLElement, row = BY): () => Promise<void> {
   dress(ctx, order, el);
-  ctx.style(`.game-title-container:has(#rx-gx-by){position:relative}#rx-gx-by{position:absolute;display:inline-flex;gap:12px;width:-webkit-fill-available;margin-inline-start:12px;white-space:nowrap}#rx-gx-by>.${LINE}{min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;line-height:inherit}`);
-  ctx.undo(() => { el.remove(); if (!beside?.childElementCount) beside?.remove(); });
-  return ctx.place(el, { at: () => { beside ??= h("span", { id: "rx-gx-by" }); if (!beside.isConnected) document.querySelector(BY)?.append(beside); return beside; }, where: "last" });
+  el.classList.add("rx-gx-by");
+  ctx.style(`${RATING}:has(>.rx-gx-by){display:flex}.${LINE}.rx-gx-by{flex:0 9999 auto;min-width:0;margin:0;margin-inline-start:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:inherit}`);
+  ctx.undo(() => el.remove());
+  return ctx.place(el, { at: () => document.querySelector<HTMLElement>(row) ?? document.querySelector<HTMLElement>(BY), where: "last" });
 }
 function dress(ctx: Ctx, order: number, el: HTMLElement): void {
   ctx.style(`#rx-gx{display:flex;flex-direction:column;align-items:flex-start}

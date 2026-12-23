@@ -16,10 +16,11 @@ addEventListener("click", (e) => { const li = e.target.closest("#horizontal-tabs
 /** `store`: what Roblox drew in its Store tab, or null for a page without one. `managed`: the "..." menu has Roblox's own item too. */
 export const gamePage = ({ signedIn = true, store = "", badges = [1, 2, 3], root = PLACE } = {}) => `<!doctype html><html><head><title>mock</title>
 <meta name="csrf-token" data-token="t">${signedIn ? `<meta name="user-data" data-userid="${USER}" data-name="me">` : ""}
-<style>.tab-pane{display:none}.tab-pane.active{display:block}ul{list-style:none;margin:0;padding:0}.stack-row{min-height:80px}#pad{height:1400px}</style></head><body class="rbx-body dark-theme"><div id="content">
+<style>.tab-pane{display:none}.tab-pane.active{display:block}ul{list-style:none;margin:0;padding:0}.stack-row{min-height:80px}#pad{height:1400px}.game-creator{display:flex;align-items:center}</style></head><body class="rbx-body dark-theme"><div id="content">
 <div id="game-detail-meta-data" data-universe-id="${UNIVERSE}" data-root-place-id="${root}" data-place-id="${PLACE}" data-place-name="Page name"></div>
 <div id="game-details-carousel-container"><div class="carousel-item" style="width:600px;height:300px"><img alt="A castle on a hill at night" width="600" height="300" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></div></div>
-<div class="game-calls-to-action" style="width:320px"><div class="game-title-container"><h1>Page name</h1><div class="game-creator">By <a href="/users/9/profile">Maker</a></div></div>
+<div class="game-calls-to-action" style="width:320px"><div class="game-title-container"><h1>Page name</h1><div class="game-creator"><span>By</span><a href="/users/9/profile">Maker</a></div>
+<div id="game-age-recommendation-container"><div><a>Maturity: Minimal</a></div></div></div>
 <div id="game-details-play-button-container"><button>Play</button></div>
 <ul class="favorite-follow-vote-share"><li>Favorite</li><li class="voting-panel"><span class="count-left">9K+</span><span class="count-right">1K+</span></li></ul></div>
 <div id="game-context-menu"><button>...</button><ul class="dropdown-menu"><li><a id="rbx-configure-game">Configure</a></li><li>Report</li></ul></div>
@@ -29,6 +30,8 @@ export const gamePage = ({ signedIn = true, store = "", badges = [1, 2, 3], root
 ${store === null ? "" : `<div id="store" class="tab-pane">${store}</div>`}<div id="game-instances" class="tab-pane">Servers</div></div></div>${TABS}</body></html>`;
 
 export const game = (over = {}) => ({ id: UNIVERSE, rootPlaceId: PLACE, name: "Real name", creator: { id: 9, name: "Maker", type: "User" }, playing: 1234, visits: 9_123_456, favoritedCount: 2100, maxPlayers: 12, genre: "Obby", created: ago(400 * DAY), updated: ago(720_000), ...over });
+/** Is `ours` drawn after `theirs` on the same row, not over it? */
+export const isBehind = async (p, theirs, ours) => { const [a, b] = await Promise.all([theirs, ours].map((s) => p.locator(s).boundingBox())); return b.x >= a.x + a.width && b.y < a.y + a.height && b.y + b.height > a.y; };
 export const badge = (id, over = {}) => ({ id, name: `Badge ${id}`, displayName: `Badge ${id}`, description: "", created: ago((100 - id) * DAY), updated: ago(id * DAY), awarder: { id: PLACE, type: "Place" }, enabled: true, statistics: { pastDayAwardedCount: id, awardedCount: 1000 - id, winRatePercentage: id / 10 }, ...over });
 /** Every read a plain game page makes. Give your own answers after these: `{ ...ROUTES, "https://...": ... }` replaces one by its address. */
 export const ROUTES = {

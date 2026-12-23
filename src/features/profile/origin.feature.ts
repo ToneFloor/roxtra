@@ -20,7 +20,7 @@ const origin = /* @__PURE__ */ batch<number, string>({ max: 100, maxAge: 600_000
 
 export const start: Start = async (ctx) => {
   if (!await owner(ctx)) return;
-  pageCss(".rx-origin{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--rx-text-muted);font:400 12px/16px var(--rx-font)}");
+  pageCss(".rx-origin{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--rx-text-muted);font:400 12px/16px var(--rx-font)}.avatar-card-label:has(>a)+.rx-origin{margin-top:3px}"); // Roblox's link hangs 3 px out of its label;
   ctx.each<HTMLElement>(CARD, (li) => {
     const uid = cardId(li);
     if (!uid || !onFriends() || isBanned(li)) return; // people who ask, or whom you follow, are no friends yet
