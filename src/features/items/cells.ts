@@ -14,7 +14,7 @@ import { cachedFriends, friendsHeadline, friendsNote, friendsOwn, ownerNames, ty
 import { datedAs, since } from "./friendsSince";
 import { HALF, ownedSince } from "./owned";
 import { marketShows } from "./page.shared";
-import { afterFee, feeRows, floorStatus, gameHref, isLimitedItem, itemHref, listedPrice, ownedPrice, parseFloor, parseGames, parsePrice, priceFloorQuery, rapAfter, resalePrice, robux, saleTimer, soldInUniverses, type ItemDetails, type ItemRef } from "./parse.shared";
+import { afterFee, currentPrice, floorStatus, gameHref, isLimitedItem, itemHref, ownedPrice, parseFloor, parseGames, parsePrice, priceFloorQuery, rapAfter, resalePrice, resaleShare, robux, saleTimer, soldInUniverses, type ItemDetails, type ItemRef } from "./parse.shared";
 
 export const CELLS = ["items.fee", "items.priceFloor", "items.saleTimer", "items.ownedPrice", "items.rapAfter", "items.friendsOwn", "items.friendsOwnSince", "items.soldIn", "items.owned", "items.bundles", "items.bundleIds"] as const satisfies readonly SettingId[];
 export const SELL_CSS = `
@@ -77,13 +77,9 @@ export function cells({ ctx, ask, item, d, me, signal }: Need, onEmpty: () => vo
   // ── the grid: what it costs and what you get first ──
   const query = me && ctx.get("items.priceFloor") ? priceFloorQuery(d, bundle) : null;
   if (query) lateFact("Price floor", () => ask(`https://itemconfiguration.roblox.com/v1/items/price-floor?${query}`, { parse: parseFloor, private: true, maxAge: KEPT }), (floor) => {
-    const price = listedPrice(d), s = price === null ? null : floorStatus(price, floor);
+    const price = currentPrice(d), s = price === null ? null : floorStatus(price, floor);
     return fact("Price floor", robux(floor), !s ? "the lowest price Roblox lets creators set" : s.status === "at" ? h("span", { class: "pos" }, "Sells at the floor") : `${robux(s.diff)} ${s.status} the floor`, "Roblox's lowest price for this kind of item");
   });
-  if (ctx.get("items.fee")) for (const { label, price } of feeRows(d)) {
-    const { receive, fee } = afterFee(price);
-    place(fact(`You receive (${label.toLowerCase()})`, robux(receive), `after the 30% fee (${robux(fee)}) on ${robux(price)}`));
-  }
   const timer = ctx.get("items.saleTimer") ? saleTimer(d) : null;
   if (timer) {
     const time = h("span", null, timer.text);
@@ -100,7 +96,7 @@ export function cells({ ctx, ask, item, d, me, signal }: Need, onEmpty: () => vo
   if (me && ctx.get("items.friendsOwn")) {
     const label = "Who owns this", nameOf = async (id: number) => (await person(ctx, id))?.displayName ?? null, dated = ctx.get("items.friendsOwnSince") ? datedAs(item, d) : null;
     const answer = (f: FriendOwners): HTMLElement => {
-      const names = ownerNames(f), note = friendsNote(f), el = fact(label, friendsHeadline(f), [names && mask(h("span", null, names), "friends"), names && note && " ", note]);
+      const secret = (...text: string[]) => mask(h("span", null, text.filter(Boolean).join(" ")), "friends"), el = fact(label, secret(friendsHeadline(f)), secret(ownerNames(f), friendsNote(f)));
       if (dated && f.owners.length) el.append(since(ask, signal, f.owners, dated, nameOf));
       return el;
     };
@@ -131,11 +127,11 @@ export function cells({ ctx, ask, item, d, me, signal }: Need, onEmpty: () => vo
 
   // ── below it ──
   if (ctx.get("items.fee") && (resale || isLimitedItem(d))) {
-    const low = h("span", { class: "muted" }), sum = h("b", { class: "num" }), fee = h("span", { class: "muted" }), roll = rollingNumber(0, robux);
+    const low = h("span", { class: "muted" }), sum = h("b", { class: "num" }), fee = h("span", { class: "muted" }), roll = rollingNumber(0, robux), share = resaleShare(d), after = `after the ${100 - share}% fee`;
     const draw = (typed: string) => {
-      const price = typed.trim() ? parsePrice(typed) : resale, r = price === null ? null : afterFee(price);
+      const price = typed.trim() ? parsePrice(typed) : resale, r = price === null ? null : afterFee(price, share);
       if (r) { roll.set({ value: r.receive }); if (!sum.contains(roll.el)) sum.replaceChildren(roll.el); } else sum.textContent = "-";
-      fee.textContent = r ? `after the 30% fee of ${robux(r.fee)}` : "after the 30% fee";
+      fee.textContent = r ? `${after} of ${robux(r.fee)}` : after;
     };
     const field = textField({ label: "Sell at", type: "number", placeholder: resale ? "Lowest resale" : "Your price", onInput: draw }), el = h("div", { class: "sell" }, field.el, h("p", null, low, h("span", null, "You receive ", sum), fee));
     follow(() => { low.textContent = resale && !lowSaid() ? `Lowest resale: ${robux(resale)}` : ""; low.hidden = !low.textContent; });

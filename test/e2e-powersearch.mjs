@@ -141,8 +141,8 @@ try {
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Alt+C");
   check("Alt+C copies the user id", (await clip("156")) === "156");
-  await until("the copy is announced", async () => /Copied ID/.test(await page.textContent(".rx-ps-status")), 2000).catch(() => {});
-  check("copy confirmation announced", /Copied ID/.test(await page.textContent(".rx-ps-status")));
+  await until("the copy is announced", async () => /ID copied/.test(await page.textContent(".rx-ps-status")), 2000).catch(() => {});
+  check("copy confirmation announced", /ID copied/.test(await page.textContent(".rx-ps-status")));
   await page.keyboard.press("Alt+L");
   check("Alt+L copies the full link", (await clip("https://www.roblox.com/users/156/profile")) === "https://www.roblox.com/users/156/profile");
 
@@ -235,7 +235,7 @@ try {
   await page.route(/omni-search/, (route) => { limited++; route.fulfill({ status: 429, headers: { "retry-after": "20", "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true" }, body: "{}" }); });
   await box.open();
   await page.keyboard.type("zzqq adopt", { delay: 25 });
-  await page.waitForFunction(() => /rate-limiting/.test(__q(".rx-ps-status")?.textContent ?? ""), null, { timeout: 15000 });
+  await page.waitForFunction(() => /limiting requests/.test(__q(".rx-ps-status")?.textContent ?? ""), null, { timeout: 15000 });
   check("429 shows the quiet slow-down note", true);
   check("the status note is a polite live region", await page.getAttribute(".rx-ps-status", "role") === "status");
   const before = limited; await page.keyboard.type("x", { delay: 25 }); await page.waitForTimeout(1200);

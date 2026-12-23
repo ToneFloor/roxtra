@@ -1,6 +1,7 @@
 // Currently Wearing in one row with category tabs, prices and the price of the whole look, drawn with Roblox's own item cards. Roblox's carousel
 // stays in the page, only hidden while ours is there: when our data fails, people see Roblox's.
 import { h, type Feature, type Start } from "../../core";
+import { number } from "../../core/format";
 import { read } from "../../core/net";
 import { thumb } from "../../core/lookups";
 import { byCategory, parseWorn, type Worn } from "./looks";
@@ -31,7 +32,7 @@ const line = (o: Offer | undefined): (Node | string)[] => {
   if (kind === "unknown") return [];
   if (kind === "free") return [h("span", { class: "text-robux-tile" }, "Free")];
   if (price === null) return [kind === "limited" ? "Price unavailable" : "Off sale"];
-  return [h("span", { class: "icon-robux-16x16" }), h("span", { class: "text-robux-tile" }, price.toLocaleString())];
+  return [h("span", { class: "icon-robux-16x16" }), h("span", { class: "text-robux-tile" }, number(price))];
 };
 
 export const start: Start = async (ctx) => {

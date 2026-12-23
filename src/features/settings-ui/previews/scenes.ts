@@ -15,7 +15,7 @@ const hoverCard: Scene = (s, id, c) => {
   const p = c.you(), card = plate(
     line(c.pic(p.body, p.display), h("div", null, who(p.display, p.name), h("div", { class: "body-colors" }, h("b", null, p.type), Array.from({ length: 6 }, (_, i) => h("i", p.colors ? { style: `background:${p.colors[i]}` } : null))))),
     p.items.length ? worn(c, p.items, false) : note("Only the default look: no accessories or clothing."),
-    line(`${p.total} items total · `, h("b", null, "View profile")), !!s["peek.enabled"] && !!s["peek.outfits"] && foot("Show outfits ▸"));
+    note(`${p.total} items total`), line(h("span", { class: "s-act" }, "View profile"), !!s["peek.enabled"] && !!s["peek.outfits"] && h("span", { class: "s-act" }, "View outfits")));
   card.classList.add("outfit");
   if (id === "peek.delay") { card.classList.add("late"); card.style.setProperty("--late", `${Number(s[id])}ms`); }
   return card;
@@ -58,7 +58,7 @@ const gameStats: Scene = (s, id, c) => {
 const badges: Scene = (s, _id, c) => {
   const list = [...c.badges() ?? [{ name: "Summit", icon: null, rarity: 2.1, owned: null }, { name: "First steps", icon: null, rarity: 78.2, owned: "2026-12-05T12:00:00Z" }]].sort((a, b) => a.rarity - b.rarity);
   const mine = list.filter((b) => b.owned), date = !!s["games.badgeDate"], own = !!s["games.badgeOwnership"], first = mine[0]?.owned;
-  return plate(pair("Badges", date || own ? `You have ${mine.length} of ${list.length}` : ""), !!s["games.badgeSort"] && line("Sort by", h("b", null, "Rarity", icon("down", 14))),
+  return plate(pair("Badges", date || own ? `You have ${mine.length} of ${list.length}` : ""), !!s["games.badgeSort"] && line("Sort", h("b", null, "Rarity", icon("down", 14))),
     ...list.map((b) => { const r = line(b.icon ? c.pic(b.icon, b.name) : icon("star", 22), b.name, note(b.rarity < 0.1 ? "<0.1%" : `${b.rarity.toFixed(1)}%`)); r.classList.toggle("dim", !b.owned && own); return r; }),
     date && !!first && note(`Earned on ${day(first, String(s["ui.dateFormat"]))}`));
 };

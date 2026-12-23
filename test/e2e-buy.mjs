@@ -165,8 +165,8 @@ try {
   r = await open({ heading: "250", price: "250" });
   check("MOCK exactly enough Robux: R$ 0 left, no warning", r?.text === "Balance after: R$ 0" && !r.warn, JSON.stringify(r));
 
-  r = await open({ heading: "1,000", price: "250", late: 900 });
-  check("MOCK price rendered late (900 ms after the dialog opens): still decorated", r?.text === "Balance after: R$ 750", JSON.stringify(r));
+  r = await open({ heading: "1,000", price: "250", open: 6000, late: 900 });
+  check("MOCK a dialog 6 s after the press, its price 900 ms later: still decorated", r?.text === "Balance after: R$ 750", JSON.stringify(r));
   r = await open({ heading: "1,000", price: "250", change: "225", changeAt: 1200 });
   await mp.waitForFunction(() => /R\$ 775/.test(document.querySelector(".rx-after")?.textContent ?? ""), null, { timeout: 6000 }).catch(() => {});
   check("MOCK price changes while the dialog is open (250 -> 225): line updates to R$ 775", /R\$ 775/.test(await mp.$eval(".rx-after", (e) => e.textContent)), await mp.$eval(".rx-after", (e) => e.textContent));
@@ -282,9 +282,9 @@ try {
   // failure
   await mp.evaluate(() => sessionStorage.clear()); reqs.length = 0; failNext = true;
   await mp.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" });
-  await mp.waitForSelector("a.game-card-link"); await mp.waitForTimeout(2500);
+  await mp.waitForSelector(".rx-paid", { timeout: 15000 }).catch(() => {});
   await mp.evaluate(() => window.scrollBy(0, 50)); await mp.waitForTimeout(800);
-  check("MOCK charts: HTTP 429 -> no badge, no crash, no retry storm (1 request in 3 s)", (await mp.locator(".rx-paid").count()) === 0 && reqs.length === 1, `reqs=${reqs.length}`);
+  check("MOCK charts: HTTP 429 -> asked once more after the wait, then the badges come", (await mp.locator(".rx-paid").count()) > 0 && reqs.length === 2, `reqs=${reqs.length}`);
   await setSettings({ "games.paidPrice": false }); await mp.evaluate(() => sessionStorage.clear()); reqs.length = 0;
   await mp.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" });
   await mp.waitForSelector("a.game-card-link"); await mp.waitForTimeout(1500);

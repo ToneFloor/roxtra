@@ -96,9 +96,8 @@ test("0.8.0's checks", () => {
   assert.equal(m.universeIdOfCard(null, "https://www.roblox.com/games/1/x?placeId=777"), null);
   assert.equal(m.universeIdOfCard("abc", "https://www.roblox.com/games/1/x?placeId=1"), null);   // a place id is NOT a universe id
   assert.equal(m.universeIdOfCard(null, "https://www.roblox.com/games/1/x?notuniverseId=9"), null);
-  const rows = { data: [{ id: 1, price: null }, { id: 2, price: 0 }, { id: 3, price: 799 }, { id: 4, price: 200.9 }, { id: 5, price: -4 }, { id: 6 }, { id: 7, price: "50" }, { id: 8, price: 1 }] };
+  const rows = [{ id: 1, price: null }, { id: 2, price: 0 }, { id: 3, price: 799 }, { id: 4, price: 200.9 }, { id: 5, price: -4 }, { id: 6 }, { id: 7, price: "50" }, null, { id: 8, price: 1 }];
   assert.deepEqual([...m.paidPrices(rows)], [[3, 799], [4, 200], [8, 1]]);
-  assert.equal(m.paidPrices(null).size, 0); assert.equal(m.paidPrices({ data: "x" }).size, 0);
   assert.deepEqual([...m.playableIds([{ universeId: 3, isPlayable: true }, { universeId: 4, isPlayable: false }, { universeId: 5 }])], [3]);
   assert.equal(m.playableIds({}).size, 0);
   const NOW = 1_000_000;

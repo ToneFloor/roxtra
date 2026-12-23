@@ -53,6 +53,7 @@ Live probe [RUN], public read-only, ids 6/17/18 (old Roblox test accounts, all `
 Live probe [RUN] on owner's old banned account xg7a (id 83410246, `isBanned: true`, public read-only): `avatar/v1/users/83410246/avatar` 200 with 21 assets (R6; Hat, HairAccessory x2, FaceAccessory x2, NeckAccessory, WaistAccessory x4, Shirt, Pants, DynamicHead + animations); thumbnail state `Blocked`; `/outfits` 400; `games/v2/users/{id}/games` 200. => banned mock outfit = item grid from `avatar` assets (names/prices via catalog details), no rendered thumbnail. Test account for banned-profile feature: xg7a.
 
 ## RoValra decision (2026-12-15)
+**Replaced on 2026-12-22: nothing may be copied from RoValra any more, and its code is gone (`docs/rewrite/CLEANROOM.md`). What follows is history.**
 Owner chose: Roxtra is now GPL-3.0 and may reuse RoValra code (NotValra/RoValra, GPL-3.0, pinned shallow clone at `Roxtra-ref/RoValra`, commit 284a706). Rules: keep per-file copyright/origin notes, log each reused file in `docs/port/RESUSE-LOG.md`, never use RoValra's logo/icons/donator art, never call `apis.rovalra.com`, no wording that implies RoValra endorsement. RoGold stays clean-room (no code).
 
 ## Status 2026-12-15 (late)

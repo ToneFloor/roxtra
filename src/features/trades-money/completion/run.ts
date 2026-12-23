@@ -80,7 +80,7 @@ export async function scan(life: Life, uid: number, report: (part: number, text:
   } while (cursor && owned.length < MAX_OWNED);
   if (!owned.length) return null;
   const ids = [...new Set(owned.map((b) => b.placeId))];
-  say(progress("places"), `Finding ${ids.length.toLocaleString("en-US")} games`);
+  say(progress("places"), `Finding ${ids.length.toLocaleString("en-US")} ${ids.length === 1 ? "game" : "games"}`);
   const found = await gamesOf(life, ids), games = new Map(groupGames(owned, found.places).map((g) => [g.placeId, g] as const));
   missed ||= found.missed;
   let todo: Game[] = [...games.values()].filter((g) => g.universeId !== null), done = 0;

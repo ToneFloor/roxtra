@@ -8,7 +8,7 @@ import { mask, tip } from "../../ui";
 import { toast } from "../../ui/toast.shared";
 import { compact, parseGameIds, parseGameStats, parseOnline, parseOwned, parseVerified } from "./aboutParse";
 import { insights } from "./insights.shared";
-import { drop, keep, keptFor, noteBox, readNote, saveNote } from "./note";
+import { keep, Newer, noteBox, readNote, saveNote } from "./note";
 import { ABOUT_HEAD, account, enter, exit, memberships, MORE, pageCss } from "./page.shared";
 import { id, obj, rows, span, text } from "./parse.shared";
 import { pieces } from "./pieces";
@@ -89,26 +89,38 @@ export const start: Start = (ctx) => {
       if (ABOUT_FRIENDS.includes(key)) mask(el, "friends");
       parts.set(key, el); box.append(el);
     }
-    let take: (() => unknown) | null = null, note: ReturnType<typeof noteBox> | null = null;
-    const show = (key: Key, ...said: Child[]) => {
-      const el = parts.get(key)!, body = h("div", null, ...said), old = el.children[1];
-      if (shown.has(key) && old?.isEqualNode(body)) return;
-      if (old) old.replaceWith(body); else el.append(body);
-      const fresh = !shown.has(key);
-      shown.add(key); box.hidden = false;
+    let take: (() => unknown) | null = null, note: ReturnType<typeof noteBox> | null = null, held = true, waiting = 0;
+    const draw = (keys: Iterable<Key>) => {
+      box.hidden = false;
       if (!take) {
         const at = list(), gap = at && getComputedStyle(at).rowGap; // Roblox's own distance between sections
         if (gap && gap !== "normal") box.style.gap = gap; else box.style.gap = box.style.marginTop = "24px";
         take = ctx.place(box, { at: list, where: "last" });
       }
-      if (fresh) void enter(el);
+      for (const key of keys) void enter(parts.get(key)!);
+    };
+    /** What is there comes in one go, once every part has answered or after 400 ms: one by one, each would push the others down. */
+    const free = () => { if (!held) return; held = false; if (shown.size) draw(shown); };
+    ctx.after(400, free);
+    const first = (go: () => Promise<unknown>) => {
+      let mine = true;
+      waiting++;
+      return () => go().finally(() => { if (mine) { mine = false; if (!--waiting) free(); } });
+    };
+    const show = (key: Key, ...said: Child[]) => {
+      const el = parts.get(key)!, body = h("div", null, ...said), old = el.children[1];
+      if (shown.has(key) && old?.isEqualNode(body)) return;
+      if (old) old.replaceWith(body); else el.append(body);
+      const fresh = !shown.has(key);
+      shown.add(key);
+      if (fresh && !held) draw([key]);
     };
     const hide = (key: Key) => {
       if (!shown.delete(key)) return;
       void exit(parts.get(key)!, { remove: false }).then(() => { box.hidden = !shown.size; });
     };
     /** A lost answer is asked for again later; an answer for a part that is gone is dropped. */
-    const ask = (go: (live: () => boolean) => Promise<unknown>) => (live: () => boolean) => void ctx.again(async () => { if (live()) await go(live); });
+    const ask = (go: (live: () => boolean) => Promise<unknown>) => (live: () => boolean) => void ctx.again(first(async () => { if (live()) await go(live); }));
     const line = (key: Key, find: () => Promise<Child>) => ({ load: ask(async (live) => { const said = await find(); if (live() && said) show(key, h("p", null, said)); }), clear: () => hide(key) });
     const known = () => insights(ctx, uid, "tc_info_boost"), more = () => insights(ctx, uid, "profile_info_boost");
 
@@ -154,25 +166,23 @@ export const start: Start = (ctx) => {
         if (live() && said.length) show("creator", h("p", null, said.join(" · ")));
         if (lost) throw lost;
       }) },
-      { on: () => other && extras("notes"), clear: () => { note?.flush(); note = null; hide("note"); }, load: (live) => void (async () => {
+      { on: () => other && extras("notes"), clear: () => { note?.flush(); note = null; hide("note"); }, load: (live) => void first(async () => {
         if (!me) return;
         await saving; // the box before this one may still be saving
         try {
           const now = await readNote(me, uid);
           if (!live()) return;
-          const { draft, offers } = keptFor(me, uid, now);
-          let over = now;
-          const mine = note = noteBox(now, (typed) => {
-            const run = saveNote(me, uid, typed).then(() => { over = typed; }, (e: unknown) => {
-              if (note !== mine) { // an open box still has it, and tries again itself
+          const mine = note = noteBox(me, uid, now, (typed, over) => {
+            const run = saveNote(me, uid, typed, over).catch((e: unknown) => {
+              if (e instanceof Newer || note !== mine) { // any other text an open box still has, and tries again itself
                 keep(me, uid, typed, over);
-                toast({ text: typed ? "Your private note is not saved. About on this profile keeps your text until you reload or close the page." : "Your private note is not removed. Open About on this profile to try again.", kind: "bad" });
+                toast({ text: typed ? "Your private note is not saved. About on this profile keeps your text until you reload or close the page." : "Your private note is not removed. Try again in About on this profile.", kind: "bad" });
               }
               throw e;
             });
             saving = run.catch(() => {});
             return run;
-          }, draft, offers, drop);
+          });
           show("note", mine.el);
         } catch { if (live()) show("note", h("p", null, "Your notes can't be read right now. They are not changed.")); }
       })() },

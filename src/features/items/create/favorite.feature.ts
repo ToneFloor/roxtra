@@ -23,7 +23,7 @@ export function parseFavorite(v: unknown): boolean {
   throw new Error("not a favorite");
 }
 type Refused = Extract<FavoriteSaid, { state: "refused" }>["why"];
-const WHY: Partial<Record<Refused, string>> = { off: "This button is turned off in ROXTRA.", account: "Another account is logged in now. Reload the page.", rate: "Roblox says to slow down. Try again in a minute.", challenge: "Roblox wants a security check first. Nothing changed." };
+const WHY: Partial<Record<Refused, string>> = { off: "This button is turned off in ROXTRA.", account: "Another account is logged in now. Reload the page.", rate: "Roblox is limiting requests. Try again in a moment. Nothing changed.", challenge: "Roblox wants a security check first. Nothing changed." };
 
 export const feature: Feature = { on: "item.storeFavorite", pages: ["create"], when: { near: BUTTONS } };
 export const start: Start = async (ctx) => {

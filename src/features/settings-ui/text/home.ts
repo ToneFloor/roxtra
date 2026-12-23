@@ -52,7 +52,7 @@ export default {
   "theme.scrollbarTrack": { title: "Scrollbar track", short: "Pick the color behind the handle." },
   "theme.noThumbBackground": { title: "Avatar pictures without backgrounds", short: "Leave out the backgrounds players put behind their avatar pictures." },
   "theme.noProfileFrame": { title: "Avatar pictures without frames", short: "Leave out the frames players put around their avatar pictures." },
-  "ui.dateFormat": { title: "Date format", short: "Choose how dates appear in ROXTRA panels such as Messages." },
+  "ui.dateFormat": { title: "Date format", short: "Choose how dates appear in ROXTRA pages such as Playtime." },
   "ui.classicPlaceIcons": { title: "Classic placeholder icons", short: "Use older Roblox images for games whose creator hasn’t added an icon." },
   "theme.creatorMode": { title: "Theme editor layout", short: "Edit colors directly on a preview or use a list of fields beside it.", choices: {visual: "Visual preview", classic: "List of fields"} },
   "layout.width": { title: "Page width outside Home", short: "Set the width of Roblox’s main content column as a percentage of its usual size." },

@@ -2,7 +2,7 @@
 import { h, type Ctx } from "../../../core";
 import { dateTime } from "../../../core/format";
 import { button, enter, mount, pageCss } from "../../../ui";
-import { iFilter } from "../../../ui/icons";
+import { iPeople } from "../../../ui/icons";
 import { CARD, cardId, onRequests, putUnderAt } from "./cards";
 import { again, inbox, moreRequests } from "./inbox.shared";
 import { requestSentText } from "./requests-model";
@@ -53,7 +53,7 @@ export function showRequests(ctx: Ctx, me: number): void {
     if (on === !!away) return;
     if (!on) { void away?.(); away = null; close?.(); close = null; return; }
     const host = h("span", { id: "rx-friends", style: "display:inline-block;vertical-align:middle;margin-left:16px" }), root = mount(host, { signal: ctx.signal });
-    const b = button({ label: "All requests", icon: iFilter, size: "s", pressed: false, onPress: () => {
+    const b = button({ label: "All requests", icon: iPeople, size: "s", pressed: false, onPress: () => {
       if (close) return close(); // a second press closes it
       b.set({ busy: true });
       return import("./requests-panel").then((m) => { if (!onRequests() || ctx.signal.aborted) return; const d = m.openRequests(ctx, me); close = d.close; b.set({ pressed: true }); void d.closed.then(() => { close = null; b.set({ pressed: false }); }); }).finally(() => b.set({ busy: false }));

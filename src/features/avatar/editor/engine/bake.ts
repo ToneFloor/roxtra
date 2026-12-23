@@ -6,17 +6,16 @@ import type { CF } from "./rbxm";
 
 /** `bone`: what holds the points the mesh itself ties to nothing. `uv`: left, top, width, height in the shared picture. */
 export type Baked = { mesh: Mesh; to: CF; bone: number; uv: [number, number, number, number]; area: number };
-/** A short name for a long key: two different ones meet once in thousands of millions. */
+/** A short name for a long key: two different ones meet once in thousands of millions. cyrb53 by bryc, public domain. */
 export const brief = (s: string): string => { let a = 0xdeadbeef, b = 0x41c6ce57; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); } return `${(a ^ a >>> 16) >>> 0}-${(b ^ b >>> 13) >>> 0}`; };
 export const NOBOX: Box = { lo: [Infinity, Infinity, Infinity], hi: [-Infinity, -Infinity, -Infinity] };
-export const grow = (a: Box, b: Box): void => { for (let k = 0; k < 3; k++) { a.lo[k] = Math.min(a.lo[k]!, b.lo[k]!); a.hi[k] = Math.max(a.hi[k]!, b.hi[k]!); } };
 export function box(pos: Float32Array, to?: CF): Box {
   const lo: V3 = [Infinity, Infinity, Infinity], hi: V3 = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < pos.length; i += 3) { const p = to ? point(to, pos[i]!, pos[i + 1]!, pos[i + 2]!) : [pos[i]!, pos[i + 1]!, pos[i + 2]!]; for (let k = 0; k < 3; k++) { if (p[k]! < lo[k]!) lo[k] = p[k]!; if (p[k]! > hi[k]!) hi[k] = p[k]!; } }
   return { lo, hi };
 }
 /** Turns a normal the right way when the place also stretches: the rows of the inverse, read as columns. */
-export const normalTurn = (to: CF): CF => { const i = inv(to); return [0, 0, 0, i[3]!, i[6]!, i[9]!, i[4]!, i[7]!, i[10]!, i[5]!, i[8]!, i[11]!]; };
+const normalTurn = (to: CF): CF => { const i = inv(to); return [0, 0, 0, i[3]!, i[6]!, i[9]!, i[4]!, i[7]!, i[10]!, i[5]!, i[8]!, i[11]!]; };
 
 export function bake(key: string, all: Baked[], names: Map<string, number>): Geo {
   const n = all.reduce((s, b) => s + b.mesh.pos.length / 3, 0), f = all.reduce((s, b) => s + b.mesh.idx.length, 0), tan = all.some((b) => b.mesh.tan);

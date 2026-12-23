@@ -44,7 +44,7 @@ export class ServerStore {
   tell(): void { for (const run of [...this.#seen]) run(); }
   /** Seconds until Roblox takes another list request. */
   get wait(): number { return Math.max(0, Math.ceil((this.#until - Date.now()) / 1000)); }
-  get waitText(): string { return `Roblox limits server lookups. Try again in ${this.wait}s.`; }
+  get waitText(): string { return `Roblox is limiting requests. Try again in ${this.wait} second${this.wait === 1 ? "" : "s"}.`; }
   get all(): Srv[] { return everything(this.lists, this.friends ?? [], this.friendsAt); }
 
   /** One at a time. false: something else is running. */

@@ -25,7 +25,7 @@ const CSS = `.k-wn{width:min(700px,100%)!important}.k-bd{display:flex;flex-direc
 .hl{position:absolute;border-radius:var(--rx-r2);background:var(--rx-hover);pointer-events:none}.hl[hidden]{display:none}
 .rx-ps-hd{display:flex;align-items:center;justify-content:space-between;padding:10px 12px 4px;color:var(--rx-text-muted);font:600 12px/1.4 var(--rx-font)}.rx-ps-hd a{color:inherit;text-decoration:none}.rx-ps-hd a:hover{color:var(--rx-text-strong);text-decoration:underline}
 .rx-ps-row{position:relative;display:flex;align-items:center;gap:12px;box-sizing:border-box;min-height:52px;padding:6px 12px;border-radius:var(--rx-r2);cursor:pointer}
-.th{display:grid;place-items:center;flex:none;width:40px;height:40px;overflow:hidden;border-radius:var(--rx-r2);background:var(--rx-surface-3);color:var(--rx-text-muted)}.th.o{border-radius:50%}.th img{display:block;width:100%;height:100%;object-fit:cover}
+.th{display:grid;place-items:center;flex:none;width:40px;height:40px;overflow:hidden;border-radius:var(--rx-rp);background:var(--rx-surface-3);color:var(--rx-text-muted)}.th.o{border-radius:50%}.th img{display:block;width:100%;height:100%;object-fit:cover}
 .x{flex:1;min-width:0}.rx-ps-t,.rx-ps-s{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rx-ps-t{color:var(--rx-text-strong);font:600 14px/1.4 var(--rx-font)}.rx-ps-t a{color:inherit;text-decoration:none}.rx-ps-t .k-ic{margin-left:4px;vertical-align:-2px;color:var(--rx-text-muted)}.rx-ps-s{color:var(--rx-text-muted);font:400 12px/1.4 var(--rx-font)}
 .rx-ps-acts{display:none;flex:none;gap:2px}[aria-selected=true]>.rx-ps-acts{display:flex}
 .rx-ps-acts button,.chips button{border:0;border-radius:var(--rx-pill);background:none;color:var(--rx-text);font:600 12px/1 var(--rx-font);cursor:pointer}.rx-ps-acts button{padding:8px 10px}.chips button{padding:8px 12px;background:var(--rx-surface-3)}.rx-ps-acts button:hover,.chips button:hover{background:var(--rx-press);color:var(--rx-text-strong)}
@@ -132,7 +132,7 @@ export function open(ctx: Ctx, text?: string): void {
     if (motion && had.size) for (const el of box.querySelectorAll<HTMLElement>(".rx-ps-row")) if (!had.has(el)) void enter(el, { from: "fade" });
     mode.textContent = parsed.prefix ? MODE[parsed.prefix][1] : "";
     status.className = `rx-ps-status${limited ? " warn" : ""}`;
-    status.textContent = limited ? "Roblox is rate-limiting searches. Wait a few seconds and keep typing." : busy.size ? "Searching…" : broken && (pool.size || flat.length) ? "Couldn't load some results." : "";
+    status.textContent = limited ? "Roblox is limiting requests. Wait a few seconds and keep typing." : busy.size ? "Searching…" : broken && (pool.size || flat.length) ? "Couldn't load some results." : "";
     aloud.textContent = flat.length ? `${flat.length} result${flat.length === 1 ? "" : "s"}. ${flat[at()]?.title ?? ""}` : "";
   }
   /** The highlight slides to the chosen row. */
@@ -174,7 +174,7 @@ export function open(ctx: Ctx, text?: string): void {
   async function act(a: ActionId, r: Result): Promise<void> {
     if (a === "copyId" || a === "copyLink") {
       const text = a === "copyId" ? r.id && String(r.id) : r.href && absoluteUrl(r.href);
-      if (text) await navigator.clipboard.writeText(text).then(() => say(a === "copyId" ? "Copied ID" : "Copied link"), () => say("Couldn't copy. Click the page and try again."));
+      if (text) await navigator.clipboard.writeText(text).then(() => say(a === "copyId" ? "ID copied" : "Link copied"), () => say("Couldn't copy"));
       return;
     }
     if (r.fill) return type(r.fill);

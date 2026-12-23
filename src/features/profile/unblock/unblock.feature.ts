@@ -62,7 +62,7 @@ function panel(page: Ctx): { close(): void } {
     if (st) return h("div", { class: "ub-row", "data-id": p.id }, link, h("span", { "data-s": st.s }, st.text));
     return h("div", { class: "ub-row", "data-id": p.id }, checkbox({ label: `Choose ${p.label}`, hideLabel: true, checked: chosen.has(p.id), onChange: (on) => { if (on) chosen.add(p.id); else chosen.delete(p.id); every.set({ checked: shown.every((x) => chosen.has(x.id)) }); count(); } }).el, link);
   } });
-  const every = checkbox({ label: "Choose all shown", onChange: (on) => { for (const p of shown) if (on) chosen.add(p.id); else chosen.delete(p.id); table.refresh(); count(); } });
+  const every = checkbox({ label: "Select shown", onChange: (on) => { for (const p of shown) if (on) chosen.add(p.id); else chosen.delete(p.id); table.refresh(); count(); } });
   const find = searchField({ label: "Search blocked people", placeholder: "Search", onSearch: (q) => { words = q.trim().toLowerCase(); filter(); } });
   const none = h("p", { hidden: true }, "Nobody by that name."), total = h("span");
   const filter = () => {

@@ -60,8 +60,9 @@ await run("own", {}, async (b, check, part) => {
     const li = (id) => `<li id="${id}" class="list-item avatar-card" style="width:300px;display:inline-block;padding:12px"><div class="avatar-card-container"><div class="avatar avatar-card-fullbody" style="width:60px;height:60px;background:#7a869a;border-radius:50%"><a class="avatar-card-link" href="https://www.roblox.com/users/${id}/profile"></a></div><div class="avatar-card-caption"><a class="text-overflow avatar-name" href="https://www.roblox.com/users/${id}/profile">Friend ${id}</a><div class="avatar-card-label">Offline</div></div></div></li>`, asked = [];
     const html = `<!doctype html><html><head><title>Friends</title><meta name="user-data" data-userid="${ME}" data-name="me"></head><body class="rbx-body dark-theme" style="background:#121215;color:#d5d7dd;font:14px/20px Arial"><div id="content"><h1>My Friends</h1><div class="friends-content section"><ul class="hlist avatar-cards">${li(101)}${li(102)}</ul></div></div></body></html>`;
     const page = await b.page("/users/friends", html, homeRoutes([], { "https://apis.roblox.com/profile-insights-api/v1/multiProfileInsights": (q) => { const m = JSON.parse(q.postData()); asked.push(m.rankingStrategy); return { json: { userInsights: m.userIds.map((id) => ({ targetUser: id, profileInsights: id === "101" ? [{ insightCase: 2, friendRequestOriginInsight: { friendRequestOriginSource: "QrCode" } }] : [] })) } }; } }));
-    await page.locator("#\\31 01 .rx-origin").waitFor();
-    check("under the card Roblox names one for, and only there", await page.locator(".rx-origin").allInnerTexts().then((t) => t.join()) === "Friended from a QR code", asked);
+    const lines = page.locator(".rx-origin"); await page.locator("#\\31 01 .rx-origin", { hasText: "Friended" }).waitFor();
+    check("under the card Roblox names one for, and only there", await lines.allInnerTexts().then((t) => t.filter(Boolean).join()) === "Friended from a QR code", asked);
+    check("the other card keeps the same place free", await lines.evaluateAll((es) => es.map((e) => e.offsetHeight).join()) === "16,16");
     check("two friends, one question for each list", asked.filter((k) => k === "profile_info_boost").length === 1, asked);
     await page.waitForTimeout(600); await shot(page, "friends"); await page.evaluate(() => { location.hash = "#!/friend-requests"; });
   });

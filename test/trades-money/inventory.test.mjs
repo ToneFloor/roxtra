@@ -74,15 +74,16 @@ assert.equal(merged.find((r) => r.assetId === 4).offSale, false, "no catalog ans
 assert.equal(rows.find((r) => r.assetId === 2).limited, false, "input rows are not mutated");
 
 // off-sale items come back from Roblox as price 0 + "Off Sale" (live shape): must NOT read as Free
-const off = m.mergeDetails(m.normaliseInventory([inv(20, "Gone"), inv(21, "Free thing"), inv(22, "Gone limited"), inv(23, "Dead limited"), inv(24, "Flag only")]), new Map([
+const off = m.mergeDetails(m.normaliseInventory([inv(20, "Gone"), inv(21, "Free thing"), inv(22, "Gone limited"), inv(23, "Dead limited"), inv(24, "Flag only"), inv(25, "Sold out")]), new Map([
   [20, { price: 0, lowestPrice: 0, lowestResalePrice: 0, priceStatus: "Off Sale", isOffSale: true, itemRestrictions: [] }],
   [21, { price: 0, lowestPrice: 0, priceStatus: "Free", isOffSale: false, itemRestrictions: [] }],
   [22, { price: 0, lowestResalePrice: 640, priceStatus: "Off Sale", isOffSale: true, itemRestrictions: ["LimitedUnique"] }],
   [23, { price: 0, lowestResalePrice: 0, priceStatus: "Off Sale", isOffSale: true, itemRestrictions: ["Limited"] }],
   [24, { price: 5, isOffSale: true }],
+  [25, { price: 0, lowestResalePrice: 0, priceStatus: "No Resellers", itemRestrictions: ["Collectible"] }],
 ]));
-assert.deepEqual(off.map((r) => [r.price, r.offSale]), [[null, true], [0, false], [640, false], [null, true], [null, true]],
-  "off-sale = no price (not Free); real free = 0; a resellable off-sale limited keeps its resale price; flag alone is enough");
+assert.deepEqual(off.map((r) => [r.price, r.offSale]), [[null, true], [0, false], [640, false], [null, true], [null, true], [null, true]],
+  "off-sale = no price (not Free); real free = 0; a resellable off-sale limited keeps its resale price; flag alone is enough; a Limited nobody resells is not Free");
 
 // ── favorites ──
 const favs = m.normaliseFavorites([
@@ -139,13 +140,6 @@ assert.deepEqual(m.totals([]), { count: 0, limited: 0, rap: 0, rapCount: 0 });
 // ── archive ──
 assert.deepEqual(m.parseArchive([3, 3, "x", -1, 1.5, 7, null]), [3, 7]);
 assert.deepEqual(m.parseArchive("nope"), []); assert.deepEqual(m.parseArchive(undefined), []);
-assert.deepEqual(m.toggleArchive([1, 2], 3), [1, 2, 3]);
-assert.deepEqual(m.toggleArchive([1, 2, 3], 2), [1, 3], "second toggle un-archives");
-assert.deepEqual(m.toggleArchive([1], 0), [1]); assert.deepEqual(m.toggleArchive([1], NaN), [1]);
-const full = Array.from({ length: m.ARCHIVE_CAP }, (_, i) => i + 1);
-const grown = m.toggleArchive(full, 999999);
-assert.equal(grown, full, "changed: a full list refuses, it never drops the oldest");
-assert.equal(m.toggleArchive(full, 7).length, m.ARCHIVE_CAP - 1, "a full list can still give one back");
 
 // ── csv ──
 const csvRows = m.normaliseInventory([

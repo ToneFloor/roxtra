@@ -55,7 +55,7 @@ export async function runBulkUnblock(life: Life, as: number, who: readonly numbe
   const list = [...new Set(who)], out: RunResult = { done: [], failed: [], skipped: [] }, end = new AbortController(), signal = AbortSignal.any([life.signal, end.signal]);
   let now = 0;
   const got = await bulk({ signal }, list, (p) => { now = p; onStatus(p, "working"); return act(p); }, { as, gap,
-    onWait: (s) => onStatus(now, "working", `Roblox asked to slow down. Waiting ${Math.round(s)} s`),
+    onWait: (s) => onStatus(now, "working", `Roblox is limiting requests. Waiting ${Math.round(s)} s`),
     onResult: ({ item, outcome: o }) => {
       if (o.state === "done") out.done.push(item); else out.failed.push({ id: item, status: o.status });
       onStatus(item, o.state === "done" ? "done" : "failed");

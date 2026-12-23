@@ -51,7 +51,7 @@ export const normalizeGames = (raw: unknown, q: string): Result[] => collect(omn
     href: /^\/games\/\d+(\/[\w-]*)?$/.test(path) ? path : `/games/${place}/${slug(name)}` };
 });
 export function itemPriceText(d: Row): string {
-  const resale = num(d["lowestResalePrice"]);
+  const resale = num(d["lowestResalePrice"]) || null; // 0: nobody sells one
   if (strings(d["itemRestrictions"]).some((x) => x === "Limited" || x === "LimitedUnique" || x === "Collectible")) return resale === null ? "Limited" : `Limited · from ${robux(resale)}`;
   if (d["isOffSale"] === true || d["priceStatus"] === "Off Sale") return "Off sale";
   const p = num(d["lowestPrice"]) ?? num(d["price"]);

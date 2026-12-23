@@ -6,7 +6,7 @@ import { textField } from "../../../../../ui/forms.shared";
 import { iClose } from "../../../../../ui/icons";
 import { item as itemRow, text } from "../../../../../core/lookups";
 import { send } from "../../../api/avatar.shared";
-import { diffEmotes, emoteStep, EMOTE_ASSET_TYPE, readEmotes, setEmoteSlot, type Emote, type EmoteSlots } from "../../../look/emotes";
+import { diffEmotes, emoteStep, emptyEmoteSlots, EMOTE_ASSET_TYPE, readEmotes, setEmoteSlot, type Emote, type EmoteSlots } from "../../../look/emotes";
 import { parseRefs } from "../../../look/refs";
 import { AVATAR_URL } from "../../../look/steps";
 import { read, type Life } from "../../../net";
@@ -21,13 +21,19 @@ export const screen: Screen = (e, ctx) => {
   const slots = watchBar(h("div", { class: "slots", role: "group", "aria-label": "Emote slots" }, skeleton("box", { height: 90 })), ctx.signal), note = h("p", { class: "small muted", role: "status" }, "Pick a slot, then an emote. It is saved at once."), grid = h("div", { class: "items" }), foot = h("div");
   const owned: Emotes = { rows: [], next: "" }, cards = new Map<number, HTMLElement>();
   let have: EmoteSlots | null = null, at = 1, busy = false;
+  const cells = emptyEmoteSlots().map(() => h("div", { style: { position: "relative" } })), picks: HTMLElement[] = [], drawn: string[] = [];
   const draw = () => {
     if (!have) return;
-    slots.replaceChildren(...have.map((x, i) => {
-      const pick = h("button", { type: "button", class: "slot", "aria-pressed": String(at === i + 1), "aria-label": `Slot ${i + 1}: ${x?.name ?? "empty"}`, title: x?.name ?? "Empty" }, x ? picture(ctx, "assets", x.assetId) : h("span", { class: "pic" }), h("span", { class: "small" }, String(i + 1)));
+    if (cells[0]!.parentElement !== slots) slots.replaceChildren(...cells);
+    have.forEach((x, i) => {
+      const key = `${x?.assetId} ${x?.name}`, had = cells[i]!.matches(":focus-within");
+      if (drawn[i] === key) return picks[i]!.setAttribute("aria-pressed", String(at === i + 1)); // the slot that was pressed keeps the focus
+      drawn[i] = key;
+      const pick = picks[i] = h("button", { type: "button", class: "slot", "aria-pressed": String(at === i + 1), "aria-label": `Slot ${i + 1}: ${x?.name ?? "empty"}`, title: x?.name ?? "Empty" }, x ? picture(ctx, "assets", x.assetId) : h("span", { class: "pic" }), h("span", { class: "small" }, String(i + 1)));
       pick.addEventListener("click", (ev) => { if (!ev.isTrusted) return; at = i + 1; if (x) e.stage.act({ emote: x.assetId }, e.store.look.type); draw(); });
-      return h("div", { style: { position: "relative" } }, pick, x ? h("span", { class: "more", style: { position: "absolute", top: "2px", right: "2px" } }, iconButton({ icon: iClose, label: `Empty slot ${i + 1}`, kind: "quiet", size: "s", onPress: () => { at = i + 1; void put(null); } }).el) : null);
-    }));
+      cells[i]!.replaceChildren(pick, ...(x ? [h("span", { class: "more", style: { position: "absolute", top: "2px", right: "2px" } }, iconButton({ icon: iClose, label: `Empty slot ${i + 1}`, kind: "quiet", size: "s", onPress: () => { at = i + 1; void put(null); } }).el)] : []));
+      if (had) pick.focus();
+    });
     for (const [id, c] of cards) mark(c, have.some((s) => s?.assetId === id));
   };
   /** `slot`: the one that was picked when the user asked for it. */

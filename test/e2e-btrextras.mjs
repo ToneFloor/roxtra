@@ -182,11 +182,11 @@ await part("versions of your own item", async (pb) => {
   await shows(pb, fileButton(pb, "Download")); await pb.locator(FILE).scrollIntoViewIfNeeded(); // whose item it is, is asked when the row is on screen
   await shows(pb, fileButton(pb, "Versions"));
   check("Versions button only on your own item, nothing loaded before the click", verCalls === 0);
-  const list = pb.locator(`${FILE} .vers`), saves = pb.locator(FILE).getByRole("button", { name: /^Save version \d+$/ });
+  const list = pb.locator(`${FILE} .vers`), saves = pb.locator(FILE).getByRole("button", { name: /^Download version \d+$/ });
   await press(pb, fileButton(pb, "Versions"));
   await list.locator("li b").first().waitFor({ timeout: 10000 });
   const vers = await list.locator("li b").allTextContents();
-  check("versions listed newest first with a Save button each", JSON.stringify(vers) === '["v2","v1"]' && (await saves.count()) === 2, JSON.stringify(vers));
+  check("versions listed newest first with a Download button each", JSON.stringify(vers) === '["v2","v1"]' && (await saves.count()) === 2, JSON.stringify(vers));
   check("no Load more without a next page", !(await fileButton(pb, "Load more").isVisible()));
   await pb.locator(FILE).screenshot({ path: path.join(OUT, "btr-versions.png") });
   await press(pb, fileButton(pb, "Versions"));

@@ -2,7 +2,7 @@
 import { h, type Feature, type Start } from "../../../core";
 import { item } from "../../../core/lookups";
 import { button, mount } from "../../../ui";
-import { collapse, reorder } from "../../../ui/flow.shared";
+import { collapse, failed, reorder } from "../../../ui/flow.shared";
 import { searchField } from "../../../ui/forms.shared";
 import { iFilter } from "../../../ui/icons";
 import { classify } from "../look/cost";
@@ -33,8 +33,8 @@ export const start: Start = (ctx) => {
   const slot = ctx.slot;
   if (!slot) return;
   const cards = new Set<HTMLElement>(), facts = new Map<Key, Facts | null>();
-  let words = "", filter: Filter = NONE, failed = false, turn = 0, folding: (() => void) | null = null, open = true, cancel = () => {};
-  const filtering = () => inUse(filter) > 0 && !failed;
+  let words = "", filter: Filter = NONE, broken: HTMLElement | null = null, turn = 0, folding: (() => void) | null = null, open = true, cancel = () => {};
+  const filtering = () => inUse(filter) > 0 && !broken;
 
   const btn = button({ label: "Filter", icon: iFilter, onPress: () => { void import("./gridFilters").then((m) => { if (!ctx.signal.aborted) m.openFilters(btn.el, filter, use); }); } });
   const field = searchField({ label: "Search these items", onSearch: (q) => { words = q.trim(); void look(); } }), note = h("div", { class: "note", role: "status" });
@@ -51,7 +51,7 @@ export const start: Start = (ctx) => {
   function draw(): void {
     const now = [...cards].map((card) => [card, shows(card)] as const), change = now.filter(([card, on]) => on !== null && card.hasAttribute(OUT) === on);
     for (const list of new Set(change.map(([card]) => card.parentElement))) if (list) void reorder(list, () => { for (const [card, on] of change) if (card.parentElement === list) card.toggleAttribute(OUT, !on); });
-    if (failed) { note.textContent = "Couldn't load the item details, so the filters are not used. Change a filter to try again."; return; }
+    if (broken) { if (broken.parentNode !== note) note.replaceChildren(broken); return; }
     if (!words && !filtering()) { note.textContent = ""; return; }
     if (now.some(([, on]) => on === null)) { note.textContent = "Checking the items…"; return; }
     const blank = filtering() ? now.filter(([card]) => { const key = keyOf(card); return !(key && facts.get(key)) && named(nameOf(card), words); }).length : 0;
@@ -67,15 +67,16 @@ export const start: Start = (ctx) => {
     else folding ??= ctx.after(FOLD, () => { folding = null; if (!cards.size) { open = false; void collapse(slot!, false); } });
     draw();
     const ask = filtering() ? new Set([...cards].filter((c) => shows(c) === null).map((c) => keyOf(c)!)) : [];
-    const got = await Promise.all([...ask].map(async (key) => { const r = await item(ctx, key); facts.set(key, r ? { ...classify(toPrice(r)), creator: String(r["creatorName"] ?? "") } : null); })).catch(() => null);
+    let why: unknown;
+    const got = await Promise.all([...ask].map(async (key) => { const r = await item(ctx, key); facts.set(key, r ? { ...classify(toPrice(r)), creator: String(r["creatorName"] ?? "") } : null); })).catch((x: unknown) => { why = x; return null; });
     if (mine !== turn || ctx.signal.aborted) return; // typed on, or another filter
-    if (!got) failed = true;
+    if (!got) broken = failed("Couldn't load the item details, so the filters are not used.", why, () => { broken = null; void look(); });
     if (!got || got.length) draw();
   }
   const soon = (ms: number) => { turn++; cancel(); cancel = ctx.after(ms, () => { void look(); }); };
   function use(f: Filter): void {
     if (f !== NONE && !ctx.get("avatar.gridFilters")) return; // its window was still open
-    filter = f; failed = false;
+    filter = f; broken = null;
     const n = inUse(f);
     btn.set({ label: n ? `Filter (${n})` : "Filter", pressed: n > 0 });
     if (n) soon(TYPING); else void look();

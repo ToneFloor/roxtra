@@ -36,7 +36,7 @@ export type ItemDetails = {
   price?: number | null; lowestPrice?: number | null; lowestResalePrice?: number | null; priceStatus?: string; isOffSale?: boolean; owned?: boolean;
   bundledItems?: { id: number; type: string; name?: string; assetType?: number }[];
   offSaleDeadline?: string | null; unitsAvailableForConsumption?: number | null; totalQuantity?: number | null; collectibleItemId?: string | null;
-  saleLocation?: { universeIds?: number[]; enabledUniverseIds?: number[]; saleLocationType?: string } | null; saleLocationType?: string;
+  saleLocation?: { universeIds?: number[]; enabledUniverseIds?: number[]; saleLocationType?: string } | null; saleLocationType?: string; byRoblox?: boolean;
 };
 const ids = (v: unknown): number[] | undefined => list(v)?.flatMap((x) => posId(x) ?? []);
 const said = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
@@ -55,7 +55,7 @@ export function parseDetails(json: unknown): (ItemDetails & { id: number }) | nu
     bundledItems: list(o["bundledItems"]) && rows(o["bundledItems"]).flatMap((i) => { const part = posId(i["id"]), type = words(i["type"]); return part && type ? [{ id: part, type, name: said(i["name"]), assetType: posId(i["assetType"]) ?? undefined }] : []; }),
     offSaleDeadline: said(o["offSaleDeadline"]) ?? null, unitsAvailableForConsumption: amount(units) ? units : null, totalQuantity: amount(total) ? total : null,
     collectibleItemId: typeof cid === "string" && /^[\w-]{8,64}$/.test(cid) ? cid : null, // it goes into an address
-    saleLocation: place && { universeIds: ids(place["universeIds"]), enabledUniverseIds: ids(place["enabledUniverseIds"]), saleLocationType: said(place["saleLocationType"]) }, saleLocationType: said(o["saleLocationType"]),
+    saleLocation: place && { universeIds: ids(place["universeIds"]), enabledUniverseIds: ids(place["enabledUniverseIds"]), saleLocationType: said(place["saleLocationType"]) }, saleLocationType: said(o["saleLocationType"]), byRoblox: o["creatorType"] === "User" && o["creatorTargetId"] === 1,
   };
 }
 export function oneItem(json: unknown): ItemDetails & { id: number } {
@@ -72,9 +72,11 @@ export const isLimitedItem = (d?: Pick<ItemDetails, "itemRestrictions"> | null):
 export const offSale = (d: ItemDetails): boolean => d.isOffSale === true || d.priceStatus === "Off Sale";
 
 // ── prices ──
+/** What Roblox pays the seller of a resold Limited, in percent: 70 for its own, 50 for one the community made (its page "Marketplace fees and commissions"). */
+export const resaleShare = (d: ItemDetails): number => (d.itemRestrictions?.includes("Collectible") && !d.byRoblox ? 50 : 70);
 /** Whole numbers all the way: price * 0.7 is 1 too low for some prices, 90 is the first. */
-export function afterFee(price: number): { receive: number; fee: number } {
-  const p = Math.max(0, Math.trunc(price)), receive = Math.floor((p * 7) / 10);
+export function afterFee(price: number, share: number): { receive: number; fee: number } {
+  const p = Math.max(0, Math.trunc(price)), receive = Math.floor((p * share) / 100);
   return { receive, fee: p - receive };
 }
 export function parsePrice(s: string): number | null {
@@ -82,7 +84,8 @@ export function parsePrice(s: string): number | null {
   return /^\d{1,10}$/.test(digits) ? Number(digits) : null;
 }
 export const listedPrice = (d: ItemDetails): number | null => d.lowestPrice ?? d.price ?? null;
-export const currentPrice = (d: ItemDetails): number | null => (offSale(d) ? null : listedPrice(d));
+/** null: nobody sells it now. Roblox calls a sold-out Limited off sale also while people resell it, and gives it the price 0 when nobody does. */
+export const currentPrice = (d: ItemDetails): number | null => (offSale(d) || d.priceStatus === "No Resellers" ? resalePrice(d) : listedPrice(d));
 export const ownedPrice = (d: ItemDetails): number | null => (d.owned === true ? currentPrice(d) : null);
 /** Roblox sends 0 when nobody sells one. */
 export const resalePrice = (d: ItemDetails): number | null => d.lowestResalePrice || null;
@@ -93,12 +96,6 @@ const OPENED = Date.UTC(2006, 0, 1); // Roblox opened in 2006: an earlier date m
 export function lastOnSale(d: Pick<ItemDetails, "offSaleDeadline">, now = Date.now()): number | null {
   const at = Date.parse(d.offSaleDeadline ?? "");
   return at >= OPENED && at <= now ? at : null;
-}
-/** What the seller's fee is shown for. The resale price is not here: it has a field of its own. */
-export function feeRows(d: ItemDetails): { label: "Price" | "Sale price"; price: number }[] {
-  if (offSale(d)) return [];
-  const resale = resalePrice(d), listed = resale ? null : listedPrice(d), own = d.price;
-  return [...(listed ? [{ label: "Price" as const, price: listed }] : []), ...(own && own !== resale && own !== listed ? [{ label: "Sale price" as const, price: own }] : [])];
 }
 /** null: an item without a kind has no floor to ask for. */
 export function priceFloorQuery(d: ItemDetails, isBundle: boolean): string | null {

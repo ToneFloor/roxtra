@@ -21,11 +21,12 @@ export type IO = {
   url(transfer: string): string;
 };
 /** blocked: an earlier transfer is still unclear, nothing was sent now. `lost`: that one, once only the user can say that it never went.
- *  `about`: the words in `text` that say which earlier transfer it is. They show without being asked for, so streamer mode hides them. */
-export type Result = { state: "cancelled" | "done" | "refused" | "unknown" | "blocked"; text: string; lost?: Payment; about?: string };
+ *  `about`: the words in `text` that say which earlier transfer it is. They show without being asked for, so streamer mode hides them.
+ *  `amount`: `text` is about the amount that was typed. */
+export type Result = { state: "cancelled" | "done" | "refused" | "unknown" | "blocked"; text: string; lost?: Payment; about?: string; amount?: true };
 
 const NOTHING = "Nothing was sent.", CHALLENGE = `Roblox wants a security check for this. ${NOTHING} Send it in the Roblox app instead.`, SWITCHED = `Your Roblox account changed. ${NOTHING}`;
-const WHY: Record<Extract<Outcome<unknown>, { state: "refused" }>["why"], string> = { cancelled: NOTHING, account: SWITCHED, unchecked: `Couldn't check who is logged in. ${NOTHING}`, rate: `Roblox asks you to wait a few minutes. ${NOTHING}`, challenge: CHALLENGE, answer: `Roblox did not allow it. ${NOTHING}` };
+const WHY: Record<Extract<Outcome<unknown>, { state: "refused" }>["why"], string> = { cancelled: NOTHING, account: SWITCHED, unchecked: `Couldn't check who is logged in. ${NOTHING}`, rate: `Roblox is limiting requests. Try again in a minute. ${NOTHING}`, challenge: CHALLENGE, answer: `Roblox did not allow it. ${NOTHING}` };
 const obj = (v: unknown): Record<string, unknown> | null => (v !== null && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null);
 
 /** Roblox's answer to the second step. Only a clear yes is "sent" and only a clear no is "not sent". */
@@ -67,8 +68,8 @@ export async function unsent(io: IO, me: number): Promise<Result | null> {
 
 /** `typed`: what the amount field says at this moment. */
 export async function transfer(io: IO, me: number, to: Receiver, typed: () => string): Promise<Result> {
-  const end = (state: Result["state"], text: string): Result => ({ state, text }), text = typed(), amount = amountOf(text), who = `@${to.name}`;
-  if (amount === null) return end("refused", "Type a whole number of Robux, without dots or commas.");
+  const end = (state: Result["state"], text: string): Result => ({ state, text }), bad = (text: string): Result => ({ ...end("refused", text), amount: true }), text = typed(), amount = amountOf(text), who = `@${to.name}`;
+  if (amount === null) return bad("Type a whole number of Robux, without dots or commas.");
   const about = `${robux(amount)} to ${who}`, sent = (): Result => ({ ...end("done", `Sent ${about}.`), about });
   if (me === to.id) return end("refused", "This is you.");
   const since = Date.now(); // before the first look: what another tab sends after this stops this one
@@ -77,8 +78,8 @@ export async function transfer(io: IO, me: number, to: Receiver, typed: () => st
     const [now, cash, max] = await Promise.all([io.viewer().catch(() => null), io.balance(me).catch(() => null), io.limits().catch(() => null)]);
     if (now !== me) return end("refused", now ? SWITCHED : WHY.unchecked);
     if (cash === null) return end("refused", `Couldn't read your Robux. ${NOTHING}`);
-    if (cash < amount) return end("refused", `You don't have ${robux(amount)}. ${NOTHING}`);
-    for (const [most, per] of max ? [[max.once, "at a time"], [max.daily, "in 24 hours"], [max.monthly, "in 30 days"]] as const : []) if (most !== null && amount > most) return end("refused", `Roblox allows ${robux(most)} ${per}. ${NOTHING}`);
+    if (cash < amount) return bad(`You don't have ${robux(amount)}. ${NOTHING}`);
+    for (const [most, per] of max ? [[max.once, "at a time"], [max.daily, "in 24 hours"], [max.monthly, "in 30 days"]] as const : []) if (most !== null && amount > most) return bad(`Roblox allows ${robux(most)} ${per}. ${NOTHING}`);
     return null;
   };
   let tried = "";

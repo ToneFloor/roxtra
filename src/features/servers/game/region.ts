@@ -119,7 +119,7 @@ export function regionPart(ctx: Ctx, store: ServerStore): RegionPart {
   const bar = h("div", { id: "rx-region-bar", style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px" } }, all.el, stop.el, closest.el, line);
   function bars(): void {
     all.set({ disabled: !!run || wait() > 0 || !rows.length }); stop.el.hidden = !run;
-    const text = wait() ? `Roblox limits region lookups. Try again in ${wait()}s.` : note;
+    const text = wait() ? `Roblox is limiting requests. Try again in ${wait()} second${wait() === 1 ? "" : "s"}.` : note;
     if (line.textContent !== text) line.textContent = text;
   }
   bars();

@@ -44,7 +44,7 @@ export function summary(ends: readonly Switched[], total: number, on: boolean): 
   const why = new Map<string, number>();
   for (const r of ends) if (r.state === "refused") why.set(r.why, (why.get(r.why) ?? 0) + 1);
   const words = (kind: string, n: number) => kind === "account" ? "Your Roblox account changed." : kind === "challenge" ? "Roblox wants to check that it is you: use Roblox's own page."
-    : kind === "rate" ? "Roblox asks you to wait a few minutes." : kind === "unchecked" ? `Couldn't check who is logged in, so nothing was sent for ${n}.` : `Roblox refused ${n}.`;
+    : kind === "rate" ? "Roblox is limiting requests. Try again in a few minutes." : kind === "unchecked" ? `Couldn't check who is logged in, so nothing was sent for ${n}.` : `Roblox refused ${n}.`;
   const unsent = total - ends.length + (why.get("account") ?? 0); // the one that met the other account was not sent either
   return [`Turned ${on ? "on" : "off"} ${count("done")} of ${total}.`, unknown && `${unknown} may have worked: Roblox did not answer.`, skipped && `${skipped} skipped.`,
     ...[...why].map(([kind, n]) => words(kind, n)), unsent && `${unsent} not sent.`].filter(Boolean).join(" ");

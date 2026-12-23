@@ -60,7 +60,7 @@ export const emptyState: EmptyState = (o) => {
 /** Roblox asks to wait: how long. Else nothing. */
 export const waitText: WaitText = (e) => {
   const s = (e as { status?: unknown; retryAfter?: unknown } | null) ?? {};
-  return s.status === 429 ? (typeof s.retryAfter === "number" ? ` Roblox asks us to wait ${Math.ceil(s.retryAfter)} seconds.` : " Roblox asks us to wait a moment.") : "";
+  return s.status === 429 ? (typeof s.retryAfter === "number" ? ` Roblox is limiting requests. Try again in ${Math.ceil(s.retryAfter)} second${s.retryAfter > 1 ? "s" : ""}.` : " Roblox is limiting requests. Try again in a moment.") : "";
 };
 const tries = new Map<string, { n: number; at: number }>(); // how often each message pressed its own button lately
 export const failed: Failed = (what, e, retry) => {

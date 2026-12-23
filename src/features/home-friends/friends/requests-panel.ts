@@ -16,9 +16,10 @@ import { computeTags, TAG_KINDS, type Cache, type Tag, type TagKind } from "../d
 import { again, inbox, moreRequests, MOST } from "./inbox.shared";
 import { countTags, filterByTag, filterRequests, priorityRank, requestSentText, sortRequests, type FriendRequest, type RequestSort } from "./requests-model";
 
-const SORTS = [["newest", "Newest first"], ["oldest", "Oldest first"], ["name", "Name"], ["mutual", "Most mutual friends"], ["priority", "Notable first"]] as const;
+const SORTS = [["newest", "Newest first"], ["oldest", "Oldest first"], ["name", "Name: A to Z"], ["mutual", "Most mutual friends"], ["priority", "Notable first"]] as const;
 const CSS = `.top{display:grid;gap:12px;margin-bottom:12px}.line{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px}.chips{display:flex;flex-wrap:wrap;gap:6px}
 .who{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;height:100%;box-shadow:inset 0 -1px var(--rx-line)}.who>div{display:grid;gap:2px;min-width:0}.who>div>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.who .un{display:flex;white-space:pre}.un>span:first-child{overflow:hidden;text-overflow:ellipsis}.un>span:last-child{flex:none}
 .who a{color:var(--rx-text-strong);font-weight:600;text-decoration:none}.who a:hover{text-decoration:underline}.tags{display:flex;gap:4px;height:20px}`;
 
 export function openRequests(ctx: Ctx, me: number): Dialog {
@@ -65,7 +66,7 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
   const retry = button({ label: "Try again", kind: "quiet", size: "s", onPress: () => void load() });
   const top = h("div", { class: "top" }, searchField({ label: "Search requests", onSearch: (q) => { query = q; draw(); } }).el,
     h("div", { class: "line" }, checkbox({ label: "Has mutual friends", onChange: (v) => { mutual = v; draw(); } }).el, checkbox({ label: "Hide banned", onChange: (v) => { hideBanned = v; draw(); void lookBanned(); } }).el,
-      select<RequestSort>({ label: "Sort", value: sort, choices: SORTS.map(([value, label]) => ({ value, label })), onChange: (v) => { sort = v; if (v === "priority") void lookAll(false); draw(); } }).el),
+      select<RequestSort>({ label: "Sort", hideLabel: true, value: sort, choices: SORTS.map(([value, label]) => ({ value, label })), onChange: (v) => { sort = v; if (v === "priority") void lookAll(false); draw(); } }).el),
     chips, h("div", { class: "line" }, info, retry.el, every.el));
   const d = openDialog({ title: "All requests", at: "side", body: [top, all], css: CSS, onClose: stop });
 
@@ -73,14 +74,15 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
   const paint = new WeakMap<Element, (r: FriendRequest) => void>();
   const row = (first: FriendRequest): HTMLElement => {
     let name = "", sig = "";
-    const link = h("a", { href: `https://www.roblox.com/users/${first.id}/profile`, target: "_blank", rel: "noopener" }), under = mask(h("p", { class: "muted small" }), "friends"), marks = h("div", { class: "tags" });
+    const link = h("a", { href: `https://www.roblox.com/users/${first.id}/profile`, target: "_blank", rel: "noopener" }), under = mask(h("p", { class: "muted small un" }), "friends"), marks = h("div", { class: "tags" });
     const more = iconButton({ icon: iFolder, label: "Organize", size: "s", onPress: () => import("./organize").then((m) => m.openOrganize(ctx, more.el, { me, id: first.id, name, friend: false })) });
     const el = h("div", { class: "who" }, h("div", null, mask(link, "friends"), under, marks), more.el);
     const draw = (r: FriendRequest) => {
       const tags = tagsOf(r).filter((t) => t.kind !== "mutual"), now = JSON.stringify([r, tags, on.custom]);
       if (now === sig) return;
       sig = now; more.el.hidden = !on.custom; link.textContent = name = r.displayName || r.name || `User ${r.id}`;
-      under.textContent = [r.name && `@${r.name}`, r.mutual.length ? `${r.mutual.length} mutual` : "", requestSentText(r.sentAt, Date.now()) || "Date unknown"].filter(Boolean).join(" · ");
+      // a long name gives way, never the date
+      under.replaceChildren(h("span", null, r.name && `@${r.name}`), h("span", null, `${r.name && " · "}${r.mutual.length ? `${r.mutual.length} mutual · ` : ""}${requestSentText(r.sentAt, Date.now()) || "Date unknown"}`));
       tip(under, "friends", [r.sentAt ? dateTime(r.sentAt) : "", r.mutual.join(", ")].filter(Boolean).join("\n"));
       marks.replaceChildren(...tags.map((t) => { const b = badge(t.label, t.kind === "banned" ? { tone: "bad" } : { color: t.color }); if (t.kind === "custom") return mask(tip(b, "friends", t.tooltip), "friends"); b.title = t.tooltip; return b; }));
     };

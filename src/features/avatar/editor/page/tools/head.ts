@@ -30,7 +30,7 @@ export const screen: Screen = (e, ctx) => {
     const load = () => Promise.all([itemRow(ctx, `Asset:${a.id}`), shapes(ctx)]).then(([row, mine]) => {
       if (ctx.signal.aborted || head()?.id !== a.id) return;
       if (row?.["supportsHeadShapes"] !== true) { box.replaceChildren(h("p", { class: "muted" }, "This head has only one shape.")); return; }
-      const all: [string | undefined, string, string][] = [[undefined, "As it is", ""], ...mine.map((s): [string, string, string] => [s, spaced(s), "Yours"]), ...HEAD_SHAPES.filter((s) => !mine.includes(s)).map((s): [string, string, string] => [s, spaced(s), "Just to look at"])];
+      const all: [string | undefined, string, string][] = [[undefined, "As it is", ""], ...mine.map((s): [string, string, string] => [s, spaced(s), "Yours"]), ...HEAD_SHAPES.filter((s) => !mine.includes(s)).map((s): [string, string, string] => [s, spaced(s), "Not yours"])];
       const pics = shapePictures(a.id, all.map(([v]) => v)), cards = all.map(([v, name, line], i) => ({ v, el: cardEl(e, { name, line, pic: pics[i]!, press: () => meta({ headShape: head()?.meta?.["headShape"] === v ? undefined : v }) }) }));
       const paint = () => { const now = head()?.meta?.["headShape"]; for (const c of cards) { c.el.classList.toggle("on", (now || undefined) === c.v); c.el.querySelector("button")!.setAttribute("aria-pressed", String((now || undefined) === c.v)); } };
       const before = marks; marks = () => { before(); paint(); };

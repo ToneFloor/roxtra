@@ -57,7 +57,7 @@ test("a look: nothing to wear in it changes nothing, and its emote is listed but
   const e = editor({ look: look([A(1)]), bg: null }), said = [], types = { 51: 8, 52: 61 }, wear = (id, items) => { globalThis.fetch = async (u, o) => new Response(JSON.stringify(o?.body ? { data: JSON.parse(o.body).items.map((i) => ({ id: i.id, itemType: "Asset", assetType: types[i.id], name: `N${i.id}` })) } : { look: { lookId: id, name: "L", items } })); return m.add.wearCard(e, { key: `Look ${id}`, kind: "Look", id, name: "L", type: 0 }); };
   e.say = (t) => said.push(t); const item = (id) => ({ itemType: "Asset", id, assetType: types[id], isPurchasable: true }), before = e.store.doc;
   await wear("a1", []); await wear("a2", [item(52)]); assert.equal(e.store.doc, before); assert.deepEqual(said, Array(2).fill("There is nothing to wear in this look."));
-  await wear("a3", [item(51), item(52)]); assert.deepEqual(e.store.look.assets.map((a) => a.id), [51]); assert.deepEqual((await m.add.setOf(e.ctx, { kind: "Look", id: "a3" })).assets.map((a) => a.id), [51, 52]);
+  await wear("a3", [item(51), item(52)]); assert.deepEqual(e.store.look.assets.map((a) => a.id), [51]); assert.deepEqual((await m.add.setOf(e.ctx, { kind: "Look", id: "a3" })).look.assets.map((a) => a.id), [51, 52]);
 });
 test("the shop's menu is Roblox's as it is sent, after our own entry", () => {
   const sub = (name) => ({ name, taxonomy: name }), menu = m.lists.readMenu({ categories: [{ name: "Clothing", taxonomy: "c", subcategories: [sub("Shirts"), sub("Classic Shirts")] }, { name: "Accessories", taxonomy: "a", subcategories: [sub("Neck Accessory")] }] });

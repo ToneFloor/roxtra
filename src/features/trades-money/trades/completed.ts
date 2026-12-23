@@ -10,7 +10,7 @@ import { capDates, parseDates, type CompletedDate } from "./dates";
 import { recentItems, type SeenItem } from "./filter";
 import { dateFinder, inTurn } from "./finddates";
 import { history, sparkPath, tally } from "./history";
-import { changed, isAbort, myId, prices, robux, signed, statusOf, verdict, who, type Trade, type View } from "./store.shared";
+import { changed, countedBy, isAbort, myId, prices, robux, signed, sorry, verdict, who, type Trade, type View } from "./store.shared";
 
 const KEY = "roxtra.tradeDates", W = 336, H = 56;
 /** null: looked for and not there. Missing: not looked for. */
@@ -37,7 +37,7 @@ async function findAll(view: View, list: Trade[]): Promise<void> {
       if (d) found[t.id] = d;
       says = `Looking: ${i + 1} of ${todo.length}`; changed();
     }
-  } catch (e) { problem = isAbort(e) ? "Stopped." : statusOf(e) === 429 ? "Roblox is limiting this. Try again in a minute." : "Couldn't read your Roblox inbox and Robux records."; }
+  } catch (e) { problem = isAbort(e) ? "Stopped." : sorry(e, "your Roblox inbox and Robux records"); }
   const n = Object.keys(found).length;
   if (n) await change(uid, KEY, parseDates, (have) => capDates({ ...have, ...found }), "td").catch(() => { problem ||= "The dates couldn't be saved, so they are only here for now."; });
   says = [`Found ${n} of ${todo.length}.`, problem].filter(Boolean).join(" ");
@@ -66,7 +66,6 @@ export function paint(box: HTMLElement, rows: Trade[], view: View, filter: (q: s
   const first = !drawn.has(box);
   drawn.set(box, now);
   if (!t.count) { box.replaceChildren(); return; }
-  const value = prices(view).basis === "value";
   const items = (title: string, list: SeenItem[]) => h("div", null, h("p", { class: "small muted" }, title), list.length ? h("div", { style: "display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 12px" }, list.map((i) => {
     const pic = h("img", { alt: "", width: 24, height: 24, style: "border-radius:var(--rx-r1);background:var(--rx-surface-3)" });
     void thumb(view, "assets", i.assetId).then((u) => { if (u) pic.src = u; }).catch(() => undefined);
@@ -79,7 +78,7 @@ export function paint(box: HTMLElement, rows: Trade[], view: View, filter: (q: s
   box.replaceChildren(
     mask(h("div", { "data-total": t.total }, h("h2", { class: `num ${t.total > 0 ? "win" : t.total < 0 ? "loss" : ""}` }, signed(t.total, null)),
       h("p", { class: "small" }, `Win ${t.wins} · Fair ${t.fair} · Loss ${t.losses}${t.unknown ? ` · Can't tell ${t.unknown}` : ""} (${t.count} loaded)`), line(rows, view),
-      h("p", { class: "small muted" }, `At today's ${value ? "Rolimons Value, or RAP where there is none" : "RAP"}, not the prices of that day.`)), "robux"),
+      h("p", { class: "small muted" }, `At today's ${countedBy(prices(view).basis ?? "rap")}, not the prices of that day.`)), "robux"),
     view.get("trades.completedDate") ? h("div", { style: "display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px" }, missing || busy ? button({ label: `Find completed dates (${missing})`, size: "s", busy, onPress: () => void findAll(view, rows) }).el : null, h("span", { class: "small muted", role: "status" }, says)) : "",
     view.get("trades.recentItems") && loaded.length ? disclosure({ label: "Recent trade items", open: recentOpen, onToggle: (o) => { recentOpen = o; }, body: recent }).el : "");
   if (first) void enter(box, { from: "fade" });

@@ -63,8 +63,8 @@ try {
     return { total: cards.length, withLine: rows.filter((r) => r.plus).length, rows };
   });
   check("catalog grid is lazy: only cards near the viewport are priced", g1.withLine > 0 && g1.withLine < g1.total, `${g1.withLine} of ${g1.total}`);
-  const wrong = g1.rows.filter((r) => r.plus && (r.limited || r.price === null || !/^About R\$ [\d,]+ with Plus$/.test(r.plus) || n(r.plus.replace(/[^\d,]/g, "")) !== floor(n(r.price), 10)));
-  check("every card line = floor(90%) of its price, marked 'About' (assumed tier)", wrong.length === 0, JSON.stringify(wrong.slice(0, 3)));
+  const wrong = g1.rows.filter((r) => r.plus && (r.limited || r.price === null || !/^~R\$ [\d,]+ with Plus$/.test(r.plus) || n(r.plus.replace(/[^\d,]/g, "")) !== floor(n(r.price), 10)));
+  check("every card line = floor(90%) of its price, marked '~' (assumed tier)", wrong.length === 0, JSON.stringify(wrong.slice(0, 3)));
   await page.screenshot({ path: path.join(OUT, "plus-grid.png"), clip: { x: 0, y: 0, width: 1280, height: 1000 } });
   await page.evaluate(() => window.scrollBy(0, 4000)); await page.waitForTimeout(1200);
   const g2 = await page.evaluate(() => document.querySelectorAll(".rx-plus-card").length);

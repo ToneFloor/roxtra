@@ -1,6 +1,8 @@
-# RoValra -> ROXTRA parity (2026-12-20)
+# Features RoValra has, and what ROXTRA has (2026-12-20)
 
-RoValra source: `NotValra/RoValra@4c2206d` (GPL-3.0, same licence as ROXTRA). Rows follow RoValra's own settings list
+A comparison of features only. ROXTRA holds no RoValra code since December 2026 (`docs/rewrite/CLEANROOM.md`); "ported" below means the feature exists.
+
+RoValra source: `NotValra/RoValra@4c2206d` (GPL-3.0). Rows follow RoValra's own settings list
 (`src/content/core/settings/settingConfig.js`), grouped by its categories. Child settings are folded into their parent row unless they
 are a feature of their own.
 

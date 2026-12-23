@@ -19,8 +19,6 @@ export const memberships = (ctx: Ctx, uid: number, retry = true): Promise<unknow
   read(ctx, rolesUrl(uid), { retry, maxAge: 300_000, parse: (r) => r });
 export const denied = (e: unknown): boolean => e instanceof ApiError && e.status === 403;
 
-/** Roblox's compact date, in the viewer's language. */
-
 // Roblox's own classes for the pills in the row with the friend counts
 export const PILL = "relative flex justify-center items-center radius-circle stroke-none padding-left-medium padding-right-medium height-800 text-label-medium bg-shift-300 content-action-utility";
 export const PILLS = `.flex-nowrap:has(>.rx-stat){flex-wrap:wrap}.user-profile-header .rx-stat{color:var(--rx-text-strong);opacity:1;gap:4px;border:0;text-decoration:none}.user-profile-header .rx-stat>svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}

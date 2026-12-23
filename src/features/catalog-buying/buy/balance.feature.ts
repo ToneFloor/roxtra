@@ -89,7 +89,7 @@ export const start: Start = (ctx) => {
   ctx.each<HTMLElement>(DIALOG, (dlg) => {
     if (dlg.parentElement?.closest(DIALOG)) return;
     here.set(dlg, null);
-    if (Date.now() - asked < 5000) open(dlg);
+    if (Date.now() - asked < 30_000) open(dlg); // on a slow line Roblox takes a while. A press on any other button has ended this
     return () => { here.get(dlg)?.(); here.delete(dlg); };
   });
   ctx.watch(["buy.plusPrice", "plus.tier", "plus.showFor"], () => { for (const [dlg, stop] of here) if (stop) { stop(); here.set(dlg, null); open(dlg); } });

@@ -46,7 +46,7 @@ await run("extras", {}, async (b, check, part) => {
   const when = card.getByRole("button", { name: "When did they get it?" }); await when.waitFor();
   check("no inventory is read before the press", times(/\/v2\/users/) === 0);
   await when.click(); await card.getByRole("button", { name: "Go on" }).waitFor();
-  check("too many: it says so and keeps what it has", await card.getByText("Roblox asked us to slow down").isVisible() && await card.locator(".since li").count() === 1);
+  check("too many: it says so and keeps what it has", await card.getByText("Roblox is limiting requests").isVisible() && await card.locator(".since li").count() === 1);
   await page.waitForTimeout(2200); await card.getByRole("button", { name: "Go on" }).click(); // the core holds a refused question back for 2 s
   await until(page, "all three friends", async () => await card.locator(".since li").count() === 3, 30_000); await until(page, "the button goes", async () => await card.getByRole("button", { name: "Go on" }).count() === 0);
   const list = (await card.locator(".since li").allInnerTexts()).map((t) => t.replace(/\s+/g, " "));

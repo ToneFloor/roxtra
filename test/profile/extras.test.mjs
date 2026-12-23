@@ -129,15 +129,23 @@ test("roleNames + communityIdFromHref", () => {
 
 test("two notes saved at the same moment are both kept, and nobody else's is lost", async () => {
   const d = fakeChrome({ local: { "roxtra.profile.notes@5": { 1: "old" }, "rx.us.mig.pn": { to: 5, at: 1 } } }).storage.local.data;
-  await Promise.all([n.saveNote(5, 2, "two"), n.saveNote(5, 3, "three")]);
+  await Promise.all([n.saveNote(5, 2, "two", ""), n.saveNote(5, 3, "three", "")]);
   assert.deepEqual(d["roxtra.profile.notes@5"], { 1: "old", 2: "two", 3: "three" });
-  await n.saveNote(5, 2, "  "); assert.deepEqual(d["roxtra.profile.notes@5"], { 1: "old", 3: "three" });
+  await n.saveNote(5, 2, "  ", "two"); assert.deepEqual(d["roxtra.profile.notes@5"], { 1: "old", 3: "three" });
   assert.equal(await n.readNote(5, 3), "three"); assert.equal(await n.readNote(6, 3), "", "another account sees nothing");
 });
 test("saving one note leaves the others exactly as stored, also what this version can't read", async () => {
   const others = { 2: { text: "newer form" }, 3: "x".repeat(600) }, d = fakeChrome({ local: { "roxtra.profile.notes@5": { ...others, 4: "mine" }, "rx.us.mig.pn": { to: 5, at: 1 } } }).storage.local.data;
-  await n.saveNote(5, 9, "new"); await n.saveNote(5, 4, "");
+  await n.saveNote(5, 9, "new", ""); await n.saveNote(5, 4, "", "mine");
   assert.deepEqual(d["roxtra.profile.notes@5"], { ...others, 9: "new" });
+});
+test("a note another tab stored since the box was opened is never written over (breaks if a save doesn't look, or looks before its turn)", async () => {
+  const key = "roxtra.profile.notes@5", d = fakeChrome({ local: { [key]: { 7: "X", 8: "other" }, "rx.us.mig.pn": { to: 5, at: 1 } } }).storage.local.data, N = await load("features/profile/note.ts"), newer = (note) => (e) => e instanceof N.Newer && e.note === note;
+  const both = await Promise.allSettled([N.saveNote(5, 7, "B", "X"), N.saveNote(5, 7, "A", "X")]); assert.deepEqual([both.map((r) => r.status), d[key]], [["fulfilled", "rejected"], { 7: "B", 8: "other" }], "two at the same moment"); assert.ok(newer("B")(both[1].reason));
+  await assert.rejects(N.saveNote(5, 7, "", "X"), newer("B"), "nor removed"); assert.equal(d[key][7], "B");
+  await N.saveNote(5, 7, " B ", "X"); assert.equal(d[key][7], "B", "the same text is no conflict");
+  await N.saveNote(5, 7, "A", "B"); assert.equal(d[key][7], "A", "typed over the newer one");
+  await N.saveNote(5, 7, "", "A"); await assert.rejects(N.saveNote(5, 7, "C", "A"), newer("")); assert.deepEqual(d[key], { 8: "other" }, "removed elsewhere is a change too");
 });
 test("texts that could not be saved: none is replaced silently, and none goes back into the box once something newer was there", async () => {
   const store = async (words) => { await chrome.storage.local.set({ "roxtra.profile.notes@5": words ? { 7: words } : {} }); };
@@ -160,9 +168,9 @@ test("texts that could not be saved: none is replaced silently, and none goes ba
 });
 test("a note that can't be saved says so, and what is stored stays", async () => {
   const c = fakeChrome({ local: { "roxtra.profile.notes@5": "broken", "rx.us.mig.pn": { to: 5, at: 1 } } });
-  await assert.rejects(n.saveNote(5, 2, "two")); assert.equal(c.storage.local.data["roxtra.profile.notes@5"], "broken");
+  await assert.rejects(n.saveNote(5, 2, "two", "")); assert.equal(c.storage.local.data["roxtra.profile.notes@5"], "broken");
   c.storage.local.data["roxtra.profile.notes@5"] = { 1: "old" }; c.storage.local.set = async () => { throw new Error("full"); };
-  await assert.rejects(n.saveNote(5, 2, "two"));
+  await assert.rejects(n.saveNote(5, 2, "two", ""));
 });
 test("links to outfits", () => {
   assert.deepEqual([n.outfitIn("#rx-outfits"), n.outfitIn("#rx-outfit-12"), n.outfitIn("#rx-outfit-x"), n.outfitIn("")], [{ outfit: null }, { outfit: 12 }, null, null]);

@@ -21,13 +21,13 @@ const CSS = `
 .sums{display:flex;flex-wrap:wrap;gap:8px 40px}.sums b{display:block;font-size:20px;line-height:26px;color:var(--rx-text-strong)}.again{margin-inline-start:auto}.note{margin:8px 0 0}
 .bar{display:grid;grid-template-columns:minmax(0,1fr) 200px auto;gap:12px 16px;align-items:end;margin:16px 0 8px}.bar>:last-child{padding-bottom:10px}@media(width<700px){.bar{grid-template-columns:1fr}}
 .g{display:grid;grid-template-columns:40px minmax(0,1fr) minmax(60px,160px) 56px;gap:12px;align-items:center;width:100%;height:100%;padding:0 8px;border:0;border-radius:var(--rx-r2);background:none;color:var(--rx-text);text-align:start;cursor:pointer}.g:hover{background:var(--rx-hover)}
-.g img,.bd img{display:block;border-radius:var(--rx-r2);background:var(--rx-surface-3)}.cut{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.g img,.bd img{display:block;border-radius:var(--rx-rp);background:var(--rx-surface-3)}.cut{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .th{height:4px;border-radius:2px;background:var(--rx-line-strong);overflow:hidden}.th>i{display:block;height:100%;border-radius:2px;background:var(--rx-emph)}.th.all>i{background:var(--rx-pos)}.num{text-align:end}
 .foot{display:flex;justify-content:center;margin-top:8px}`;
-const BADGES = `.bd{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;align-items:center;height:100%}.bd img{display:block;border-radius:var(--rx-r2);background:var(--rx-surface-3)}.bd.no img{opacity:.45}.cut{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.got{color:var(--rx-pos)}.top{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:16px}`;
+const BADGES = `.bd{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;align-items:center;height:100%}.bd img{display:block;border-radius:var(--rx-rp);background:var(--rx-surface-3)}.bd.no img{opacity:.45}.cut{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.got{color:var(--rx-pos)}.top{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:16px}`;
 /** A near miss never shows as 100%. */
 const pct = (p: number | null): string => (p === null ? "?" : `${(p > 99.9 && p < 100 ? 99.9 : p).toFixed(1).replace(/\.0$/, "")}%`);
-const plural = (n: number, word: string) => `${whole(n)} ${word}${n === 1 ? "" : "s"}`;
+const counted = (n: number, word: string) => `${word}${n === 1 ? "" : "s"}`, plural = (n: number, word: string) => `${whole(n)} ${counted(n, word)}`;
 function pic(life: Life, kind: ThumbKind, id: number | null, size: number, ask: string): HTMLElement {
   const img = h("img", { alt: "", loading: "lazy", width: size, height: size });
   if (id) void thumb(life, kind, id, ask).then((u) => { if (u) img.src = u; }).catch(() => undefined);
@@ -79,7 +79,7 @@ export function openCompletion(ctx: Ctx, uid: number): void {
   }
 
   function result({ data, missed }: Scan, lost = ""): HTMLElement {
-    const n = [0, 1, 2].map(() => rollingNumber(0, whole)), part = h("b", { class: "num", style: "text-align:start" });
+    const n = [0, 1, 2].map(() => rollingNumber(0, whole)), had = overall(data.games, mode), part = h("b", { class: "num", style: "text-align:start" });
     const line = [lost, missed ? "Some of it couldn't be read, so this is incomplete and was not saved. " : "", data.badges >= MAX_OWNED ? `Only the newest ${whole(MAX_OWNED)} badges are counted. ` : "", `Read ${ago(data.t)}.`].join("");
     const row = (g: Game) => {
       const f = figure(g, mode), full = f.total !== null && f.owned >= f.total;
@@ -99,9 +99,9 @@ export function openCompletion(ctx: Ctx, uid: number): void {
       rest.el.hidden = all.length <= many;
     }
     const sum = (el: HTMLElement, label: string) => h("div", null, h("b", { class: "num", style: "text-align:start" }, el), h("span", { class: "muted" }, label));
-    const out = h("div", null, h("div", { class: "sums" }, sum(n[0]!.el, "games"), sum(n[1]!.el, "badges"), sum(n[2]!.el, "completed"), h("div", null, part, h("span", { class: "muted" }, "overall")), h("div", { class: "again" }, button({ label: "Read again", size: "s", kind: "quiet", onPress: () => void start() }).el)), h("p", { class: "small muted note", role: "status" }, line),
+    const out = h("div", null, h("div", { class: "sums" }, sum(n[0]!.el, counted(had.games, "game")), sum(n[1]!.el, counted(had.badges, "badge")), sum(n[2]!.el, "completed"), h("div", null, part, h("span", { class: "muted" }, "overall")), h("div", { class: "again" }, button({ label: "Read again", size: "s", kind: "quiet", onPress: () => void start() }).el)), h("p", { class: "small muted note", role: "status" }, line),
       h("div", { class: "bar" }, searchField({ label: "Search games", value: query, onSearch: (q) => { query = q; many = FEW; draw(); } }).el,
-        select<SortBy>({ label: "Sort", value: by, choices: [{ value: "completion", label: "Most complete" }, { value: "badges", label: "Most badges" }, { value: "name", label: "Name" }, { value: "recent", label: "Earned last" }], onChange: (v) => { by = v; draw(); } }).el,
+        select<SortBy>({ label: "Sort", hideLabel: true, value: by, choices: [{ value: "completion", label: "Most complete" }, { value: "badges", label: "Most badges" }, { value: "name", label: "Name: A to Z" }, { value: "recent", label: "Earned last" }], onChange: (v) => { by = v; draw(); } }).el,
         checkbox({ label: "Only badges you can still get", checked: mode === "obtainable", onChange: (on) => { mode = on ? "obtainable" : "all"; draw(true); } }).el), none, games.el, h("div", { class: "foot" }, rest.el));
     draw();
     return out;

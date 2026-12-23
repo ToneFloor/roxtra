@@ -271,7 +271,7 @@ assert.throws(() => m.addLink(ls, 920587237, "https://evil.example/", ""), /robl
 const kept = m.togglePin(m.toggleHide(ls, "z"), "b");
 assert.equal(kept.links.length, 2, "pinning or hiding a server keeps the saved links");
 assert.deepEqual(m.normalizePrivate(JSON.parse(JSON.stringify(kept))).links, kept.links, "links survive storage");
-assert.equal(m.normalizePrivate({ links: [{ placeId: 1, url: "https://evil.example/x", name: "x", at: 1 }, { placeId: 0, url: L1 }, null, { placeId: 920587237, url: L2 }] }).links.length, 0, "a stored link that is not in canonical roblox.com form is dropped");
+assert.equal(m.normalizePrivate({ links: [{ placeId: 1, url: "https://evil.example/x", name: "x", at: 1 }, { placeId: 0, url: L1 }, null, { placeId: 111, url: L2 }] }).links.length, 0, "a stored link that is not roblox.com's, or not for its game, is dropped");
 assert.deepEqual(m.linksFor(kept, 920587237).length, 2); assert.deepEqual(m.linksFor(kept, 5), [], "links belong to the game page they were saved on");
 assert.deepEqual(m.removeLink(kept, L1).links.map((l) => l.url), ["https://www.roblox.com/games/920587237?privateServerLinkCode=1234567890"]);
 assert.deepEqual(m.normalizePrivate({ pinned: ["a"], hidden: [] }).links, [], "an old stored value with no links gets an empty list");
@@ -282,14 +282,6 @@ assert.throws(() => m.addLink(capLinks, 9, L2.replace("920587237", "9"), ""), /A
 const vipExp = Date.parse("2027-01-15T00:00:00Z");
 const vd = m.normalizeVipDetails({ link: "https://www.roblox.com/games/920587237?privateServerLinkCode=123", active: true, subscription: { active: true, expired: false, expirationDate: "2027-01-15T00:00:00Z", price: 100, hasRecurringProfile: true } });
 assert.equal(vd.expiresAt, vipExp); assert.equal(vd.price, 100); assert.equal(vd.renews, true); assert.equal(vd.expired, false); assert.equal(vd.active, true);
-const vipFmt = () => "15 Jan 2027";
-assert.equal(m.renewalText(vd, vipExp - 1e9, vipFmt), "Renews 15 Jan 2027 for R$ 100");
-assert.equal(m.renewalText({ ...vd, renews: false }, vipExp - 1e9, vipFmt), "Ends 15 Jan 2027 (will not renew)");
-assert.equal(m.renewalText(vd, vipExp + 1e9, vipFmt), "Expired 15 Jan 2027", "past expiry date reads Expired");
-assert.equal(m.renewalText({ ...vd, expired: true }, vipExp - 1e9, vipFmt), "Expired 15 Jan 2027");
-assert.equal(m.renewalText(null, 0, vipFmt), "Details unavailable");
-assert.equal(m.renewalText({ ...vd, expiresAt: null, price: null, renews: null }, 0, vipFmt), "Subscription active");
-assert.equal(m.renewalText({ ...vd, price: 0 }, vipExp - 1e9, vipFmt), "Renews 15 Jan 2027", "no price shown for 0");
 assert.equal(m.normalizeVipDetails(null), null);
 assert.equal(m.normalizeVipDetails({ subscription: { expired: true } }).expired, true);
 assert.equal(m.normalizeVipDetails({ active: false }).active, false);

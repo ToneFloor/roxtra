@@ -97,7 +97,7 @@ try {
     check("subplaces listed, main place first", names.length >= 3 && /^Main place/.test(metas[0]), `${names.length} of ${total}: ${names.join(" | ")}`);
     check("hash set and tab active", (await a.evaluate(() => location.hash)) === "#!/subplaces" && (await a.locator("#tab-rx-subplaces.active").count()) === 1 && (await a.locator("#rx-subplaces.active").count()) === 1);
     check("native About pane no longer active", (await a.locator("#about.active").count()) === 0);
-    await choose(a, "#rx-subplaces", "Sort subplaces", "Name (A-Z)"); // one menu now: what to sort by and the direction together
+    await choose(a, "#rx-subplaces", "Sort subplaces", "Name: A to Z"); // one menu now: what to sort by and the direction together
     const byName = [...names].sort((x, y) => x.localeCompare(y)).join("|");
     await settle(() => texts("b").then((x) => x.join("|")), byName);
     const sorted = await texts("b");
@@ -139,7 +139,7 @@ try {
     check("badges sorted by most won (descending)", won.length >= 5 && won.every((v, i) => i === 0 || won[i - 1] >= v), won.slice(0, 8).join(","));
     check("native list hidden while sorted", await a.$eval(".game-badges-list > ul.stack-list:not(.rx-sorted-list)", (e) => getComputedStyle(e).display === "none"));
     await a.screenshot({ path: path.join(OUT, "gx-badges-sorted.png"), clip: await a.locator(".game-badges-list").boundingBox() }).catch(() => {});
-    await choose(a, ".game-badges-list .rx-bsort", "Sort badges", "Default order");
+    await choose(a, ".game-badges-list .rx-bsort", "Sort badges", "Roblox order");
     await settle(() => a.locator(".game-badges-list > ul.stack-list").isVisible().then(String), "true");
     check("default order shows the native list again", await a.$eval(".game-badges-list > ul.stack-list:not(.rx-sorted-list)", (e) => getComputedStyle(e).display !== "none"));
   });
@@ -205,14 +205,14 @@ try {
   });
   await step("sorted badges", b, async () => {
     // sorted list also gets dates
-    await choose(b, ".game-badges-list .rx-bsort", "Sort badges", "Name (A-Z)");
+    await choose(b, ".game-badges-list .rx-bsort", "Sort badges", "Name: A to Z");
     await b.waitForSelector(".rx-sorted-list .badge-row", { timeout: 25000 });
     await b.waitForSelector(".rx-sorted-list .rx-badge-earned", { timeout: 15000 }).catch(() => {});
     const owned = () => b.$$eval(".rx-sorted-list .badge-row", (rows) => rows.filter((r) => !r.classList.contains("rx-badge-unowned")).length);
     await settle(() => owned().then(String), "1");
     const sortedOwned = await owned();
     check("sorted list is decorated too (1 owned)", sortedOwned === 1, `owned=${sortedOwned}`);
-    await choose(b, ".game-badges-list .rx-bsort", "Sort badges", "Default order");
+    await choose(b, ".game-badges-list .rx-bsort", "Sort badges", "Roblox order");
   });
   await step("friends", b, async () => {
     // friends who played

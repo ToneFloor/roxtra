@@ -41,7 +41,7 @@ const CSS = `
 .rows a{color:var(--rx-text-strong);text-decoration:none}.rows a:hover{text-decoration:underline}[data-hide] .rows a{pointer-events:none}.rows b,.rows a{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .bar{height:4px;margin-top:8px;border-radius:var(--rx-pill);background:var(--rx-surface-3);overflow:hidden}.bar>i{display:block;height:100%;border-radius:inherit;background:var(--rx-emph);transform-origin:0 50%;transition:scale var(--rx-dur-3) var(--rx-ease)}
 @container rx (max-width:640px){.stats{grid-template-columns:repeat(2,1fr)}.pg{padding:24px 16px 48px}}`;
-const STATE: Record<string, string> = { playing: "You are in a game right now.", idle: "You are not in a game.", loggedout: "Not logged in to Roblox in this browser. Trying again in a few minutes.", ratelimited: "Roblox asked ROXTRA to slow down. Waiting.", error: "The last check failed. Waiting before the next one." };
+const STATE: Record<string, string> = { playing: "You are in a game right now.", idle: "You are not in a game.", loggedout: "Not logged in to Roblox in this browser. Trying again in a few minutes.", ratelimited: "Roblox is limiting requests. Waiting.", error: "The last check failed. Waiting before the next one." };
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], NAMES_CAP = 1000, SESSIONS = 15;
 
 ownPage();

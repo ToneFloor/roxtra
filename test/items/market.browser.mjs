@@ -19,9 +19,9 @@ await run("market", {}, async (b, check, part) => {
   });
 
   await part("the calculator", async () => {
-    const box = card.getByPlaceholder("Lowest resale");
-    await box.fill("90"); await until(page, "63", async () => (await card.locator(".sell").innerText()).includes("R$ 63")); check("sell at 90: you receive 63, not 62", true);
-    await box.fill(""); await until(page, "630", async () => (await card.locator(".sell").innerText()).includes("R$ 630")); check("empty again: from the lowest resale", true);
+    const box = card.getByPlaceholder("Lowest resale"), fee = (words) => until(page, words, async () => (await card.locator(".sell").innerText()).replace(/\s+/g, " ").includes(words)); // made by the community: Roblox keeps half
+    await box.fill("91"); await fee("after the 50% fee of R$ 46"); check("sell at 91: the odd Robux goes to the fee", true);
+    await box.fill(""); await fee("after the 50% fee of R$ 450"); check("empty again: from the lowest resale", true);
   });
   await part("on a phone", async () => {
     await page.setViewportSize({ width: 360, height: 800 });

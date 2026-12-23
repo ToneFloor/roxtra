@@ -34,7 +34,7 @@ The brief and the plan disagree with the code in these places. My default is in 
 | `servers.enabled` | on | Replaces the public server list: cards, sort, filters, Load more, Refresh, countdown after a rate limit |
 | `servers.health` | on | Health, ping and fps badges on cards |
 | `servers.recent` | on | Servers you joined in this game, with Rejoin when the server is still loaded. Forget one, Clear all |
-| `servers.friends` | on, login | Marks servers with friends. Shortcuts for friends who are not on the visible page |
+| `servers.friends` | on, login | Marks servers with friends, and offers "Friends only". Rows for friends who are on no card only where Roblox's own `#rbx-friends-running-games` is not on the page (it waits up to 3 s for Roblox's list) |
 | `servers.region` | **off**, login | City on cards, Show region, Show regions (10 per click) with Stop, Join closest |
 | `servers.regionAuto` | on, child of region | Looks up cards as they scroll into view. 1 per 1.5 s, 12 per page |
 
@@ -586,7 +586,9 @@ Sections 0 to 7 are the phase 1 spec. Where they differ from this section, this 
 
 **Built: all 24 feature lines of section 1, and the 7 under "Missing in `FEATURES.md`".** The gaps against RoValra in section 1 stay open, as written there.
 
-### RoValra features (decision 48): 5 of 5 built, 2026-12-21
+### Features RoValra has too (decision 48): 5 of 5 built, 2026-12-21
+
+The code was written new in December 2026, from descriptions only: `../CLEANROOM.md`.
 
 | Setting | Where | How |
 |---|---|---|

@@ -76,8 +76,8 @@ async function editor(tab: LayoutTab): Promise<Editor> {
     draw();
 
     const reset = (order: boolean, said: string) => quiet((r === "home" ? saveSettings({ "home.order": order }).catch(failed) : Promise.resolve()).then(() => edit(() => ({ [r]: emptyList() }), said)));
-    const resets = h("div", { class: "bar" }, button({ label: r === "home" ? "Roblox's order" : `Reset ${NAMES[r].toLowerCase()}`, kind: "quiet", size: "s", onPress: () => reset(false, r === "home" ? "Home is back in Roblox's order." : `${NAMES[r]} is back to Roblox's.`) }).el,
-      r === "home" ? button({ label: "ROXTRA's order", kind: "quiet", size: "s", onPress: () => reset(true, "Friends, Continue and Favorites come first.") }).el : null);
+    const resets = h("div", { class: "bar" }, button({ label: r === "home" ? "Roblox order" : `Reset ${NAMES[r].toLowerCase()}`, kind: "quiet", size: "s", onPress: () => reset(false, r === "home" ? "Home is back in Roblox's order." : `${NAMES[r]} is back to Roblox's.`) }).el,
+      r === "home" ? button({ label: "ROXTRA order", kind: "quiet", size: "s", onPress: () => reset(true, "Friends, Continue and Favorites come first.") }).el : null);
     if (!live.length) return [h("p", { class: "note" }, r === "home" ? "Open the Home page to arrange its sections. Your saved layout is kept." : `This page has no ${NAMES[r].toLowerCase()} to arrange. You may need to log in. Your saved layout is kept.`), resets];
     return [h("p", { class: "note muted" }, "Drag to arrange. Switch off to hide."), list, rest, r === "home" ? null : linkForm(r), resets];
   }

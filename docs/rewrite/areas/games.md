@@ -427,7 +427,7 @@ No assertion is dropped or loosened. Each change gets confirmed when it happens.
 - `test/unit/gameoverview.test.mjs`: ported. Its last test (`normalizeVipDetails`) goes to servers.
 - `test/unit/gamestore.test.mjs`, `test/unit/updatedago.test.mjs`: ported.
 
-Credits: parts of this area come from RoValra (GPL-3.0) and RoGold. Rewritten files that still follow that code keep their notice.
+Credits: parts of this area come from RoGold; those files say so. What came from RoValra was written new in December 2026 (`../CLEANROOM.md`).
 
 ## 9. Status (phase 2)
 
@@ -449,7 +449,9 @@ All 27 settings and the Playlist button are written. The main ones pass in a rea
 
 `storebar` (either switch) owns the box `#rx-store`; `store` (`store.passes`) and `storespent` (`store.spent`) put their part in and take it out. A switch that flips never touches the other part: a total you read stays. `storetab` watches `store.passes`, because spending alone shows nothing to a signed-out visitor.
 
-### RoValra features of PR #34 (decisions 48 and 49)
+### Features of PR #34 that RoValra has too (decisions 48 and 49)
+
+The code was written new in December 2026, from descriptions only: `../CLEANROOM.md`.
 
 All settings but the Events tab and Notify me (taken out on 2026-12-22, Roblox has both) are built, on stand-in pages only. Roblox's answers for events, media, the shop and discounts were taken from RoValra's code, never seen live.
 

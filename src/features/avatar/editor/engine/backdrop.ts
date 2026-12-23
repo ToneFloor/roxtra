@@ -38,7 +38,7 @@ export function makeBackdrop(texture: Texture, tint: V3 | null) {
     /** Camera place, what it looks at; `fixed`: a picture or studio view, where the backdrop turns with the camera. */
     step(eye: Vector3, at: Vector3, fixed: boolean) {
       const turn = Math.atan2(at.x - eye.x, at.z - eye.z); root.rotation.y = fixed ? turn : 0;
-      const off = Math.abs(turn) * 180 / Math.PI, k = fixed ? 1 : clamp((GONE - off) / (GONE - WHOLE), 0, 1) * clamp((eye.y + 0.5) * 2, 0, 1); shown.value = k * k * (3 - 2 * k); root.visible = k > 0;
+      const off = Math.abs(turn) * 180 / Math.PI, k = fixed ? 1 : clamp((GONE - off) / (GONE - WHOLE), 0, 1) * clamp(1 + eye.y, 0, 1); /* gone when the camera is a stud under the floor */ shown.value = k * k * (3 - 2 * k); root.visible = k > 0;
     },
     free() { root.removeFromParent(); for (const m of [around, wall]) { m.geometry.dispose(); m.material.dispose(); } texture.dispose(); },
   };

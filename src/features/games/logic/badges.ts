@@ -1,5 +1,6 @@
 // Badge lists: reading, sorting, who has what, and the hidden ones. Pure.
 // hiddenBadges derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant.
+import { number } from "../../../core/format";
 import { count, dataRows, positiveId, rec, str, time } from "./read";
 
 export type BadgeInfo = { id: number; name: string; description: string; created: string; updated: string; awarded: number | null; pastDay: number | null; winRate: number | null };
@@ -7,10 +8,10 @@ export const badgeIdFromHref = (href: string): number | null => positiveId(/\/ba
 
 /** The values are saved on people's devices: never rename one. */
 export const BADGE_SORTS = [
-  { value: "default", label: "Default order" },
-  { value: "name", label: "Name (A-Z)" },
-  { value: "newest", label: "Newest" },
-  { value: "oldest", label: "Oldest" },
+  { value: "default", label: "Roblox order" },
+  { value: "name", label: "Name: A to Z" },
+  { value: "newest", label: "Newest first" },
+  { value: "oldest", label: "Oldest first" },
   { value: "updated", label: "Last updated" },
   { value: "rarest", label: "Rarest" },
   { value: "easiest", label: "Easiest" },
@@ -75,10 +76,10 @@ export const rarityLabel = (pct: number): string => RARITY.find(([from]) => pct 
 /** 0.13 -> "13.0% (Hard)", as Roblox writes it. `winRate` is the fraction Roblox sends. */
 export const rarityText = (winRate: number): string => `${(winRate * 100).toFixed(1)}% (${rarityLabel(winRate * 100)})`;
 /** "0.3% (Insane)" -> "0.3%" with the word as a tooltip; "1569583" -> "1,569,583". null: leave it. */
-export function compactBadgeStat(text: string | null | undefined, locale?: string): { text: string; title: string } | null {
+export function compactBadgeStat(text: string | null | undefined): { text: string; title: string } | null {
   const t = (text ?? "").trim(), rare = /^(\d{1,3}(?:[.,]\d+)?\s?%)\s*\(([^()]{1,40})\)$/.exec(t);
   if (rare) return { text: rare[1]!, title: `${rare[2]} (${rare[1]})` };
-  return /^\d{4,15}$/.test(t) ? { text: new Intl.NumberFormat(locale).format(Number(t)), title: t } : null;
+  return /^\d{4,15}$/.test(t) ? { text: number(Number(t)), title: t } : null;
 }
 
 /** What the title of games.badgePaging promises. */

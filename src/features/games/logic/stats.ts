@@ -1,4 +1,5 @@
 // The numbers of an experience: reading, wording and the players-this-session line. Pure.
+import { number } from "../../../core/format";
 import { count, dataRows, rec, str, time } from "./read";
 
 export type Creator = { id: number; type: "User" | "Group"; name: string };
@@ -39,9 +40,9 @@ export function compact(n: number): string {
   return String(Math.floor(n));
 }
 /** In Roblox's style: short with its plus if its text was short ("9.1M+"), else the full number. */
-export function statText(n: number, robloxText: string, locale?: string): string {
+export function statText(n: number, robloxText: string): string {
   const t = robloxText.trim();
-  return /\d\s*[KMBT]\+?$/i.test(t) ? compact(n) + (t.endsWith("+") ? "+" : "") : n.toLocaleString(locale);
+  return /\d\s*[KMBT]\+?$/i.test(t) ? compact(n) + (t.endsWith("+") ? "+" : "") : number(n);
 }
 
 export type StatKey = "active" | "favorites" | "visits" | "updated";

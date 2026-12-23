@@ -7,10 +7,10 @@ import { nameOf, pasted } from "./richlink";
 const LINK = "a.text-link";
 export const feature: Feature = { on: "ui.richLinks", pages: ["profile", "communities", "game", "item", "bundle", "pass"], when: { near: LINK } };
 
-// At 14 px text: as high as its line of 20 px, a 16 px picture. The link itself has no height, or its empty line would push the text around it apart. The tint is the link's own colour, so it is right in both themes.
+// As high as its line (that comes from the page), at 14 px text with a 16 px picture. The link itself has no height, or its empty line would push the text around it apart. The tint is the link's own colour, so it is right in both themes.
 // :has(), not a mark on the link: when Roblox writes its text anew, our label is gone and the text shows by itself.
 const CSS = `${LINK}:has(>.rx-rich){font-size:0!important;line-height:0!important;text-decoration:none!important}
-.rx-rich{display:inline-flex;align-items:baseline;gap:.3em;box-sizing:border-box;max-width:100%;padding:0 .4em 0 .25em;border-radius:.4em;background:color-mix(in srgb,currentColor 12%,transparent);line-height:1.42;vertical-align:baseline;text-decoration:none}
+.rx-rich{display:inline-flex;align-items:baseline;gap:.3em;box-sizing:border-box;max-width:100%;padding:0 .4em 0 .25em;border-radius:.4em;background:color-mix(in srgb,currentColor 12%,transparent);vertical-align:baseline;text-decoration:none}
 ${LINK}:is(:hover,:focus-visible)>.rx-rich{background:color-mix(in srgb,currentColor 22%,transparent)}
 .rx-rich>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rx-rich>img{flex:none;align-self:center;width:1.14em;height:1.14em;border-radius:.25em;object-fit:cover}.rx-rich>img.rx-round{border-radius:50%}`;
 
@@ -28,9 +28,9 @@ export const start: Start = (ctx) => {
         const named = await nameOf(ctx, target).catch(() => null);
         if (!named) return;
         // the lookup took a moment: still this link, to the same place?
-        ctx.frame(() => getComputedStyle(a).fontSize, (size) => {
+        ctx.frame(() => { const s = getComputedStyle(a); return { "font-size": s.fontSize, "line-height": s.lineHeight }; }, (style) => {
           if (gone || label || !a.isConnected || words() !== now || seen !== now) return;
-          const el = label = h("span", { class: "rx-rich", title: a.href, style: { "font-size": size } }, h("span", null, named.name));
+          const el = label = h("span", { class: "rx-rich", title: a.href, style }, h("span", null, named.name));
           if (named.part) mask(el, named.part);
           a.append(el);
           void enter(el, { from: "fade" });

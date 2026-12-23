@@ -13,12 +13,12 @@ assert.equal(m.parseItemPath("/catalog"), null);
 assert.equal(m.parseItemPath("/catalog/abc"), null);
 
 // fee: floor of 70%, fee is the remainder (a price of 1 keeps 0, rounding would give 1)
-assert.deepEqual(m.afterFee(1584), { receive: 1108, fee: 476 });
-assert.deepEqual(m.afterFee(1), { receive: 0, fee: 1 });
-assert.deepEqual(m.afterFee(7), { receive: 4, fee: 3 });
-assert.deepEqual(m.afterFee(0), { receive: 0, fee: 0 });
-assert.deepEqual(m.afterFee(-5), { receive: 0, fee: 0 });
-for (const p of [10, 99, 100, 12345]) { const r = m.afterFee(p); assert.equal(r.receive + r.fee, p); }
+assert.deepEqual(m.afterFee(1584, 70), { receive: 1108, fee: 476 });
+assert.deepEqual(m.afterFee(1, 70), { receive: 0, fee: 1 });
+assert.deepEqual(m.afterFee(7, 70), { receive: 4, fee: 3 });
+assert.deepEqual(m.afterFee(0, 70), { receive: 0, fee: 0 });
+assert.deepEqual(m.afterFee(-5, 70), { receive: 0, fee: 0 });
+for (const p of [10, 99, 100, 12345]) { const r = m.afterFee(p, 70); assert.equal(r.receive + r.fee, p); }
 assert.equal(m.parsePrice("1,584"), 1584);
 assert.equal(m.parsePrice(" 50 "), 50);
 assert.equal(m.parsePrice("-3"), null);
@@ -44,6 +44,9 @@ assert.equal(m.listedPrice({ price: 7 }), 7);
 assert.equal(m.listedPrice({}), null);
 assert.equal(m.currentPrice({ price: 7, priceStatus: "Off Sale" }), null);
 assert.equal(m.currentPrice({ price: 50, isOffSale: true }), null, "off sale, said the other way: the history must not keep a price");
+// two rows as Roblox sent them on 2026-12-22
+assert.equal(m.currentPrice({ price: 0, lowestResalePrice: 0, priceStatus: "No Resellers" }), null, "a sold-out Limited nobody sells is not free");
+assert.equal(m.currentPrice({ price: 7, lowestPrice: 1550, lowestResalePrice: 1550, isOffSale: true }), 1550, "a sold-out Limited people sell has a price");
 
 // inventory lookup + merge (second scan fills the field the first lacked)
 const inv = [{ itemId: 1, acquisitionTime: "2020-01-01T00:00:00Z" }, { itemId: 2, lastEquipTime: "2021-02-02T00:00:00Z" }];
@@ -145,19 +148,17 @@ assert.deepEqual(m.parseGames({ data: [{ id: 6, name: "B", rootPlaceId: 60 }, { 
   [{ id: 5, name: "A", placeId: 50 }, { id: 6, name: "B", placeId: 60 }], "asked order; rows without a name or page are dropped");
 
 // ── new ──
-test("a seller never sees 1 Robux too little", () => { // breaks with price * 0.7: 143 prices, 90 is the first
-  for (let p = 0; p <= 10_000; p++) assert.equal(m.afterFee(p).receive, Number((BigInt(p) * 70n) / 100n), `price ${p}`);
+test("a seller never sees 1 Robux too little or too much", () => { // breaks with price * 0.7 (143 prices, 90 is the first) and with rounding (101 at 50%)
+  assert.deepEqual([m.afterFee(90, 70), m.afterFee(101, 50)], [{ receive: 63, fee: 27 }, { receive: 50, fee: 51 }]);
+  for (const share of [50, 70]) for (let p = 0; p <= 10_000; p++) assert.equal(m.afterFee(p, share).receive, Number((BigInt(p) * BigInt(share)) / 100n), `price ${p} at ${share}%`);
 });
-test("the prices for You receive", () => { // breaks when an off-sale price or the resale price slips in
-  assert.deepEqual(m.feeRows({ price: 100 }), [{ label: "Price", price: 100 }]);
-  assert.deepEqual(m.feeRows({ price: 100, lowestResalePrice: 80 }), [{ label: "Sale price", price: 100 }]);
-  assert.deepEqual(m.feeRows({ price: 80, lowestResalePrice: 80 }), []);
-  assert.deepEqual(m.feeRows({ price: 100, lowestPrice: 90 }), [{ label: "Price", price: 90 }, { label: "Sale price", price: 100 }]);
-  assert.deepEqual(m.feeRows({ price: 100, isOffSale: true }), []);
-  assert.deepEqual(m.feeRows({ price: 100, priceStatus: "Off Sale" }), []);
-  assert.deepEqual(m.feeRows({ price: 0 }), []);
-  assert.equal(m.resalePrice({ lowestResalePrice: 0 }), null, "0 means nobody sells, not free");
+test("a resold Limited pays 70% when Roblox made it, 50% when the community did", () => { // breaks when the maker or the kind of Limited is not looked at
+  const share = (kind, creatorType, creatorTargetId) => m.resaleShare(m.parseDetails({ id: 5, itemRestrictions: [kind], creatorType, creatorTargetId }));
+  assert.deepEqual([share("Collectible", "User", 7), share("Collectible", "Group", 7), share("Collectible", "User", 1)], [50, 50, 70]);
+  assert.equal(share("Collectible", "Group", 1), 50, "community number 1 is not Roblox"); assert.equal(share("Collectible"), 50, "maker unknown: never promise too much");
+  assert.deepEqual([share("Limited", "User", 1), share("LimitedUnique", "User", 1)], [70, 70]);
 });
+assert.equal(m.resalePrice({ lowestResalePrice: 0 }), null, "0 means nobody sells, not free");
 test("an answer with a price we can't read is refused", () => { // breaks when a wrong shape becomes "free" or "off sale"
   assert.equal(m.parseDetails({ id: 5, price: "100" }), null);
   assert.equal(m.parseDetails({ id: 5, lowestResalePrice: -1 }), null);

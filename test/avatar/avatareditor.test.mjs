@@ -209,6 +209,7 @@ const b64 = (o) => "RXA1~" + Buffer.from(JSON.stringify(o)).toString("base64url"
 for (const bad of ["", "nope", "RXA1~", "RXA1~!!!", b64("not json but quoted") + "~", b64({ v: 2, a: [] }), b64({ v: 1 }), b64({ v: 1, a: "x" })])
   assert.equal(m.decodeLook(bad), null, "malformed look code must return null, never throw: " + bad);
 assert.equal(m.decodeLook("RXA1~" + Buffer.from("not json").toString("base64url")), null, "bad JSON -> null");
+assert.equal(m.decodeLook(b64({ v: 1, t: 0, a: [], s: [1e6, 1, 1, 1, 0, 0] })).scales, null, "a wild size is no size: it would keep the 3D view busy for good");
 const weird = m.decodeLook(b64({ v: 1, t: 0, a: [[5, 8], [5, 8], [-1, 8], ["x", 8]], c: ["zzz", "111111", "222222", "333333", "444444", "555555"], s: null }));
 assert.deepEqual(weird.assets.map((a) => a.id), [5], "duplicate, negative and non-numeric ids dropped");
 assert.equal(weird.colors, null, "one bad hex in the array -> colours dropped entirely, never half a set");

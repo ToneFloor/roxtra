@@ -1,5 +1,5 @@
 // The server list, quick join, dice and play mode in the built extension:  node build.mjs && node test/servers/list.browser.mjs
-// Breaks if: something is asked before the tab opens, sorting asks again, one press asks twice, a script-made click launches, or Play does nothing.
+// Breaks if: something is asked before the tab opens, sorting asks again, one press asks twice, a script-made click launches, Play does nothing, or a friend's row blinks or stands beside Roblox's own.
 import { openBrowser } from "../browser.mjs";
 import { catchLaunches, checker, foreign, gamePage, ME, ours, PLACE, press, roblox, soon, target } from "./mock.mjs";
 
@@ -68,7 +68,7 @@ try {
 
   r.state.limit = true; await page.click("#rx-refresh"); await soon(() => text("#rx-servers .rx-msg"), (t) => /Try again in/.test(t));
   const n = r.count("/servers/Public");
-  check("rate limited: a countdown, and the buttons wait", /Try again in \ds/.test(await text("#rx-servers .rx-msg")) && await page.locator("#rx-refresh").isDisabled() && await page.locator("#rx-quick-rand").isDisabled());
+  check("rate limited: a countdown, and the buttons wait", /Try again in \d seconds?\./.test(await text("#rx-servers .rx-msg")) && await page.locator("#rx-refresh").isDisabled() && await page.locator("#rx-quick-rand").isDisabled());
   await soon(() => r.count("/servers/Public"), (c) => c > n); await page.waitForTimeout(3000); await soon(() => page.locator("#rx-refresh").isEnabled(), Boolean); await page.waitForTimeout(1500);
   check("one try by itself after the countdown, no more, and the buttons come back", r.count("/servers/Public") === n + 1 && await page.locator("#rx-refresh").isEnabled() && await page.locator("#rx-quick-rand").isEnabled());
   await b.set({ "servers.randomButton": false }); await page.waitForTimeout(500);
@@ -85,17 +85,30 @@ try {
 
   // friends: switched on while the list is there, and more of them than fit
   await b.set({ "servers.friends": false });
-  const crowd = roblox({ "https://games.roblox.com/v1/games/*/servers/Friend*": (q) => { crowd.calls.push(q.url()); return { json: { data: Array.from({ length: 12 }, (_, i) => ({ id: `f${i}`, maxPlayers: 12, playing: 3, fps: 60, ping: 60, playerTokens: [], players: [{ id: 20 + i, name: `pal${i}` }] })) } }; } });
+  const crowd = roblox({ "https://games.roblox.com/v1/games/*/servers/Friend*": (q) => { crowd.calls.push(q.url()); return { json: { data: Array.from({ length: 12 }, (_, i) => ({ id: `f${i}`, maxPlayers: 12, playing: crowd.playing ?? 3, fps: 60, ping: 60, playerTokens: [], players: [{ id: 20 + i, name: `pal${i}` }] })) } }; } });
+  await b.worker.evaluate((d) => chrome.storage.local.set(d), { [`roxtra.servers.recent@${ME}`]: { [PLACE]: [{ id: "f0", t: now }] } });
   const pals = await b.page(`/games/${PLACE}/Tower`, gamePage(), crowd.routes), away = () => pals.locator("#rx-friends > li:not([data-rx-leaving])").count();
   await pals.click("#tab"); await pals.waitForSelector("#rx-list > li"); await pals.waitForTimeout(500);
   check("friends off: not asked for", crowd.count("/servers/Friend") === 0);
   await b.set({ "servers.friends": true });
   check("switched on: they come without Refresh and without a new list", await soon(away, (n) => n === 8) === 8 && crowd.count("/servers/Friend") === 1 && crowd.count("/servers/Public") === 1, crowd.calls);
-  await press(pals.locator("#rx-friends-box").getByRole("button", { name: "Show all" })); check("all of them can be reached", await soon(away, (n) => n === 12) === 12); await pals.close();
+  await press(pals.locator("#rx-friends-box").getByRole("button", { name: "Show all" })); check("all of them can be reached", await soon(away, (n) => n === 12) === 12);
+  await press(pals.getByRole("button", { name: /Recent servers/ })); await pals.waitForSelector("#rx-recent > li");
+  const rows = await pals.locator("#rx-friends > li:first-child, #rx-recent > li").elementHandles(), read = () => Promise.all(rows.map((r) => r.evaluate((e) => e.isConnected && !e.hasAttribute("data-rx-leaving") && e.querySelector(".rx-count").textContent)));
+  crowd.playing = 4; await press(pals.locator("#rx-refresh")); const now4 = await soon(read, (l) => l.every((s) => /^4 of 12/.test(s)));
+  check("a new number is written into a friend's row and a recent one, nothing is made anew", rows.length === 2 && now4.every((s) => /^4 of 12/.test(s)) && await pals.locator("#rx-friends > li").count() === 12, now4); await pals.close();
+  let list = () => {}; const PUBLIC = "https://games.roblox.com/v1/games/*/servers/Public*", quick = roblox(), early = await b.page(`/games/${PLACE}/Tower`, gamePage(), { ...quick.routes, [PUBLIC]: async (q) => { await new Promise((go) => { list = go; }); return quick.routes[PUBLIC](q); } });
+  await early.click("#tab"); await soon(() => quick.count("/servers/Friend"), (n) => n === 1); await early.waitForTimeout(400);
+  const tooEarly = await early.locator("#rx-friends > li").count(); list(); await early.waitForSelector("#rx-friends > li");
+  check("the friends answer first: their rows wait for the list, or a server on it would come and go", tooEarly === 0 && await early.locator("#rx-friends > li").evaluateAll((l) => l.map((e) => e.dataset.id).join()) === "f-away", tooEarly); await early.close();
+  const own = roblox(), both = await b.page(`/games/${PLACE}/Tower`, gamePage().replace(/<div id="rbx-public.*?<\/div>/, ""), own.routes); // Roblox's list comes after lookups of its own, later than ours
+  await both.click("#tab"); await both.waitForSelector("#rx-friends-only"); const first = await both.locator("#rx-friends > li").count();
+  await both.evaluate(() => document.querySelector("#rx-servers").insertAdjacentHTML("beforebegin", '<div id="rbx-friends-running-games">Servers My Friends Are In</div><div id="rbx-public-running-games"></div>')); await both.waitForTimeout(500);
+  check("Roblox's own part with friends' servers: no row of ours, before it comes or after, and Friends only is still offered", first === 0 && await both.locator("#rx-friends > li").count() === 0 && await both.locator("#rx-friends-only").isVisible(), first); await both.close();
   const shy = roblox({ "https://games.roblox.com/v1/games/*/servers/Friend*": (q) => { shy.calls.push(q.url()); return { status: 403 }; } }), alone = await b.page(`/games/${PLACE}/Tower`, gamePage(), shy.routes);
   await alone.click("#tab"); await alone.waitForSelector("#rx-list > li"); await alone.waitForTimeout(1200);
   check("a refused friends request is not sent again by itself", shy.count("/servers/Friend") === 1, shy.calls);
-  check("the servers go on without them: no friends' part, no message about it", await alone.locator("#rx-list > li").count() === 24 && await alone.locator("#rx-friends-box").isHidden() && await alone.locator("#rx-friends-only").isHidden() && /24 of \d+ shown/.test(await alone.locator("#rx-servers .rx-msg").textContent()), await alone.locator("#rx-servers .rx-msg").textContent());
+  check("the servers go on without them: no friends' part, no message about it", await alone.locator("#rx-list > li").count() === 24 && await alone.locator("#rx-friends-box").isHidden() && await alone.locator("#rx-friends-only").isHidden() && /24 shown of \d+ loaded/.test(await alone.locator("#rx-servers .rx-msg").textContent()), await alone.locator("#rx-servers .rx-msg").textContent());
   await alone.close();
   const refusal = (e) => /status of 403/.test(e) || /^\[ROXTRA\] servers\/list ApiError: 403 from \S+\/servers\/Friend\s/.test(e), told = b.errors.filter(refusal);
   check("the refusal is logged once", told.filter((e) => e.startsWith("[ROXTRA]")).length === 1 && told.length === 2, told);

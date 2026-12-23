@@ -1,6 +1,6 @@
 // What the outside review found in the outfit, device and emote tools (2026-12-21). The real screens and handlers; only the kit's windows and cards are stand-ins that
 // hand their buttons to the test. Breaks if: an outfit that changed since the question is replaced or deleted, a change of only its background goes unnoticed, two
-// device avatars are mixed up, or an emote lands in a slot that was picked after the link was sent.
+// device avatars are mixed up, or an emote lands in a slot that was picked after the link was sent. Also what putting on a whole set may not do, and what a color being picked may not.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fakePage, fakeRoblox, later } from "../kit.mjs";
@@ -15,12 +15,12 @@ const ui = globalThis.ui = { cards: [], fields: {}, buttons: {}, confirm: () => 
 const UI = "../../../../../ui", EL = `const el = () => document.createElement("div");`, code = (js) => `${EL} export ${js}`;
 const stubs = {
   [UI]: code(`const button = (o) => { ui.buttons[o.label] = o.onPress; return { el: el(), set() {} }; }, iconButton = button, icon = el;`),
-  [`${UI}/forms.shared`]: code(`const textField = (o) => { ui.fields[o.label] = o; return { el: el(), input: el(), set() {} }; };`),
-  [`${UI}/flow.shared`]: code(`const emptyState = el, skeleton = el;`), [`${UI}/window.shared`]: code(`const confirm = async (o) => ui.confirm(o), openDialog = () => ({ close() {} });`), [`${UI}/icons`]: `export const iClose = "";`,
-  "../../../view.shared": code(`const failed = (t, x) => { ui.failed = x; return el(); }, picture = el;`), "../cards": code(`const cardEl = (e, o) => { ui.cards.push(o); return el(); }, drawnPicture = el, mark = () => {};`),
+  [`${UI}/forms.shared`]: code(`const textField = (o) => { ui.fields[o.label] = o; return { el: el(), input: el(), set() {} }; }, colorField = textField;`),
+  [`${UI}/flow.shared`]: code(`const emptyState = el, skeleton = el, chip = () => ({ el: el(), set() {} }), segments = chip;`), [`${UI}/window.shared`]: code(`const confirm = async (o) => ui.confirm(o), openDialog = () => ({ close() {} });`), [`${UI}/icons`]: `export const iClose = "";`,
+  "../../../view.shared": code(`const failed = (t, x) => { ui.failed = x; return el(); }, picture = el, VIEW_CSS = "";`), "../cards": code(`const cardEl = (e, o) => { ui.cards.push(o); return el(); }, drawnPicture = el, mark = () => {};`),
   "../visible": `export const COVERED = "", sawIt = async () => true, watchBar = (x) => x;`, "../file": `export const saveFile = () => {};`, "./contents": `export const showLook = () => {};`, "./stage": `export const readPrefs = async () => ({});`,
 };
-const DIR = "./features/avatar/editor/page", m = await loadPage(["outfits", "emotes"].map((f) => `export * as ${f} from "${DIR}/tools/${f}";`).join("\n") + `export { makeStore } from "${DIR}/state"; export { setMe } from "${DIR}/net"; export { setCode } from "${DIR}/wire";`, stubs);
+const DIR = "./features/avatar/editor/page", m = await loadPage(["outfits", "emotes", "contents", "colors"].map((f) => `export * as ${f} from "${DIR}/tools/${f}";`).join("\n") + `export * as add from "${DIR}/add"; export { makeStore } from "${DIR}/state"; export { setMe } from "${DIR}/net"; export { setCode } from "${DIR}/wire";`, stubs);
 const dev = await loadPage(`export * from "${DIR}/tools/device";`, { ...stubs, "./outfits": `export const askName = (title, label, first, max, note, run) => { ui.renamed = run(ui.name()); };` });
 m.setCode(CODE); m.setMe(ME);
 const D = (...n) => ({ look: look(n.map((x) => A(x))), bg: null }), ctx = () => ({ signal: new AbortController().signal, undo() {}, get: () => "language" });
@@ -78,8 +78,40 @@ test("an emote by link goes into the slot that was picked when it was sent", asy
     if (/items\/details/.test(u.pathname)) { await found; return { json: { data: [{ id: 777, itemType: "Asset", assetType: 61, name: "Wave" }] } }; }
     return { json: { avatarInventoryItems: [], data: [] } };
   });
-  const box = m.emotes.screen(editor(), ctx()); await later(20); const slot = (n) => box.querySelectorAll("button").find((b) => b.getAttribute("aria-label").startsWith(`Slot ${n}:`)).heard.click({ isTrusted: true });
+  const box = m.emotes.screen(editor(), ctx()); await later(20); const button = (n) => box.querySelectorAll("button").find((b) => b.getAttribute("aria-label").startsWith(`Slot ${n}:`)), slot = (n) => button(n).heard.click({ isTrusted: true });
   slot(1); ui.fields["Emote by link or ID"].onSubmit("777"); await later(20); slot(2); look1(); await later(60);
   assert.equal(sent.length, 1); const at = JSON.stringify(sent[0]); assert.match(at, /777/); const put = sent[0].avatarDefinition.updateAvatarConfig.emoteModels ?? Object.values(sent[0].avatarDefinition.updateAvatarConfig)[0];
   assert.deepEqual(put.filter((x) => (x.assetId ?? x.id) === 777).map((x) => x.position), [1], at); assert.ok(at.includes("102"), "slot 2 keeps its emote");
+  const three = button(3); slot(3); assert.equal(button(3), three, "a new button in its place would lose the focus"); assert.equal(three.getAttribute("aria-pressed"), "true"); assert.equal(button(2).getAttribute("aria-pressed"), "false");
+});
+
+const ids = (e) => e.store.look.assets.map((a) => a.id).sort((a, b) => a - b), outfit = (id) => ({ key: `Outfit ${id}`, kind: "Outfit", id, name: "O", type: 3 });
+test("\"Put everything on\" does what the card does: a bundle leaves the other clothes on and never comes off, an outfit brings its background", async () => {
+  const e = editor({ look: look([A(1), A(2, 11), A(3, 70), A(4, 71)]), bg: null }), part = (id) => ({ id, type: "Asset", name: `N${id}` });
+  fakeRoblox((q) => ({ json: { data: (q.body?.items ?? []).map((i) => i.itemType === "Bundle" ? { id: i.id, itemType: "Bundle", bundleType: 9, name: "Shoes", bundledItems: [part(320), part(321)] } : { id: i.id, itemType: "Asset", assetType: i.id === 320 ? 70 : 71, name: `N${i.id}` }) } }));
+  const all = async (c) => { m.contents.contents(e, c); await later(80); ui.buttons["Put everything on"](); }, shoes = { kind: "Bundle", id: 319, name: "Shoes", type: 0 };
+  await all(shoes); assert.deepEqual(ids(e), [1, 2, 320, 321], "hat and shirt stay, the old shoes go");
+  await all(shoes); assert.deepEqual(ids(e), [1, 2, 320, 321], "it is on already");
+  outfits(); await all(outfit(5)); assert.deepEqual(ids(e), [20]); assert.equal(e.store.doc.bg?.id, 8);
+});
+test("an outfit that was just replaced goes on with its background of now", async () => {
+  const o = outfits(), e = editor(); await m.add.wearCard(e, outfit(5)); assert.equal(e.store.doc.bg.id, 8);
+  answers(() => true); const other = editor(); await m.outfits.replace(other, 5, () => {}); assert.equal(o.sent.length, 1, JSON.stringify(other.said)); o.bg = 9; await m.add.wearCard(e, outfit(5)); assert.equal(e.store.doc.bg.id, 9);
+});
+test("a hat put on while an outfit still loads stays on, and two outfits pressed at once don't mix", async () => {
+  const late = {}, slow = (id) => new Promise((ok) => { late[id] = ok; }), wait = { 61: slow(61), 62: slow(62) }, e = editor({ look: look([A(1)]), bg: null });
+  fakeRoblox(async (q) => { const [, v, , id] = new URL(q.url).pathname.split("/"); await wait[id]; return v === "v4" ? { json: { outfitConfigurations: { background: { backgroundAsset: { id: 0 } } } } } : { json: { id: Number(id), name: "O", outfitType: "Avatar", playerAvatarType: "R15", assets: [A(id * 10)], bodyColor3s: look([]).colors, scale: look([]).scales } }; });
+  const first = m.add.wearCard(e, outfit(61)); await m.add.wearCard(e, { key: "Asset 7", kind: "Asset", id: 7, name: "Hat", type: 8 }); late[61](); await first; assert.deepEqual(ids(e), [7, 610]);
+  const second = m.add.wearCard(e, outfit(62)); await m.add.wearCard(e, outfit(63)); assert.deepEqual(ids(e), [630]); late[62](); await second; assert.deepEqual(ids(e), [620]);
+});
+
+test("your own color: shown while it moves, one undo step when it rests, and kept when the panel closes", () => {
+  fakeRoblox(() => ({ status: 404, json: {} }));
+  let rest = null; const e = editor(D(1)), ends = [], head = () => e.store.look.colors.headColor3;
+  m.colors.screen(e, { ...ctx(), undo: (run) => ends.push(run), after: (ms, run) => { rest = run; return () => { rest = null; }; } }); const { onChange } = ui.fields["Your own color"];
+  const steps = () => { let n = 0; for (; e.store.canUndo; n++) e.store.undo(); while (e.store.canRedo) e.store.redo(); return n; };
+  for (const n of [2, 3, 4]) e.store.set(D(1, n));
+  for (let i = 100; i < 250; i++) onChange(`#0000${i.toString(16)}`);
+  assert.equal(head(), "#0000F9", "seen before it rests"); rest(); assert.equal(steps(), 4, "the three edits before it can still be undone"); assert.equal(head(), "#0000F9");
+  onChange("#112233"); for (const run of ends) run(); assert.equal(steps(), 5); assert.equal(head(), "#112233");
 });

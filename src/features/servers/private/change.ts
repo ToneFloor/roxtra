@@ -21,7 +21,7 @@ export type Result = { state: "cancelled" | "done" | "refused" | "unknown"; text
 
 const WHY: Record<Extract<Outcome<unknown>, { state: "refused" }>["why"], string> = {
   cancelled: "Nothing was changed.", account: "Your Roblox account changed. Nothing was changed.", unchecked: "Couldn't check who is logged in. Nothing was changed.",
-  rate: "Roblox asks you to wait a few minutes before changing this server again.", challenge: "Roblox wants to check that it is you. Make this change on Roblox's own page.", answer: "Roblox did not accept the change. Nothing was changed.",
+  rate: "Roblox is limiting requests. Try again in a few minutes.", challenge: "Roblox wants to check that it is you. Make this change on Roblox's own page.", answer: "Roblox did not accept the change. Nothing was changed.",
 };
 const UNCLEAR = "No clear answer from Roblox, so this may have worked.";
 const same = (a: Ps, b: Ps): boolean => a.sub.price === b.sub.price && a.sub.expired === b.sub.expired && a.sub.active === b.sub.active;

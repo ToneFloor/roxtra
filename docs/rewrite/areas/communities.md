@@ -27,7 +27,7 @@ How each claim was checked:
 4. **`test/e2e-banned.mjs` case 1 calls live Roblox** (lines 22-62). PLAN says tests use mocks. It needs a recorded copy, or it stays a check on the owner's PC.
 5. **Shadow roots break the yardstick.** The kit draws every confirm in a closed root, and the rest in open ones. Playwright locators see into open roots, not closed ones. `document.querySelector` inside `page.evaluate` sees into neither, and the old scripts use it a lot. The foundation needs one test-only way in, or the confirm assertions cannot run at all.
 6. **The kit cannot draw everything here.** Our pills and badges sit inside Roblox's own rows and use Roblox's own classes. A shadow root loses those classes. They stay in the page's own DOM, with the kit's `real()` guard on every press.
-7. **Credits must survive.** `groupadmin.ts`, `groupConfig.ts` and `peekGroup.ts` say they derive from RoGold (used with permission, outside our GPL grant). `groupextras.ts` adapts RoValra (GPL). The new code still uses the same audit action list, permission labels and scoring weights, so the new files keep those source lines.
+7. **Credits must survive.** `groupadmin.ts`, `groupConfig.ts` and `peekGroup.ts` say they derive from RoGold (used with permission, outside our GPL grant). The new code still uses the same audit action list and permission labels, so the new files keep those source lines. What came from RoValra was written new in December 2026, with weights of its own (`../CLEANROOM.md`).
 
 ## 1. Features
 

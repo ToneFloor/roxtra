@@ -83,10 +83,11 @@ export const colorField: ColorField = (o) => {
   const pick = h("input", { type: "color", "aria-label": o.label });
   const good = (v: string) => { const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(v.trim())?.[1]?.toLowerCase(); return m ? `#${m.length === 3 ? [...m].map((c) => c + c).join("") : m}` : null; };
   const text = textField({ label: `${o.label}, as a code`, hideLabel: true, maxLength: 7, onInput: (v) => { const c = good(v); if (c) { pick.value = c; o.onChange(c); } } });
-  const set = (p: Partial<{ value: string }>) => { const c = p.value === undefined ? null : good(p.value); if (c) { pick.value = c; text.set({ value: c }); } };
+  // the color it has already is never written back: #ff0 is a good code on the way to #ff0000
+  const set = (p: Partial<{ value: string }>) => { const c = p.value === undefined ? null : good(p.value); if (c && c !== pick.value) { pick.value = c; text.set({ value: c }); } };
   pick.addEventListener("input", (e) => { if (!e.isTrusted) return; text.set({ value: pick.value }); o.onChange(pick.value); });
   text.input.addEventListener("blur", () => text.set({ value: pick.value })); // half a code goes back to the last good one
-  set(o);
+  text.set({ value: pick.value }); set(o);
   return { el: h("div", { class: "k-co" }, pick, text.el), set };
 };
 

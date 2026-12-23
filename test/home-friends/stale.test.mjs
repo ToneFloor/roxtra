@@ -52,9 +52,12 @@ test("Friended from: cards whose answer got lost ask again, in one request", asy
     "ui": UI, "features/home-friends/public": `export const CARD = "ul>li.avatar-card", cardId = (li) => Number(li.id), isBanned = () => false, onFriends = () => true, owner = async () => 9, putLast = (li, el) => li.append(el);`,
     "features/profile/insights.shared": `export const manyInsights = async (l, ids) => { globalThis.__asked.push(ids.length); if (globalThis.__asked.length === 1) throw new Error("lost"); return new Map(ids.map((i) => [i, { origin: "Friended from a game" }])); };`,
   } });
-  await m.start(w.ctx); await later(150);
+  const lines = () => document.querySelectorAll(".rx-origin").map((e) => e.textContent);
+  await m.start(w.ctx);
+  assert.deepEqual(lines(), ["", "", ""], "the line has its place before the answer");
+  await later(150);
   assert.deepEqual(asked, [3, 3]);
-  assert.equal(document.querySelectorAll(".rx-origin").length, 3);
+  assert.deepEqual(lines(), Array(3).fill("Friended from a game"));
 });
 
 test("request dates: a clear no is not asked again", async () => {

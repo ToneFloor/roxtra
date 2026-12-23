@@ -37,6 +37,8 @@ assert.ok(!css({ "perf.reduceMotion": true, "ui.smoothMotion": true }).includes(
 assert.equal(css({ "adv.customCss": "a{color:red}" }), "");
 // "Square" also squares menus and inputs; the milder shapes leave them alone
 assert.ok(css({ "theme.roundness": "square" }).includes(".dropdown-menu") && !css({ "theme.roundness": "round" }).includes(".dropdown-menu"));
+// Breaks if: our own buttons and fields keep their corners next to Roblox's new ones, or a worn pack's radius no longer reaches them.
+for (const shape of ["square", "sharp", "round"]) assert.match(css({ "theme.roundness": shape }), /--rx-r2:var\(--rx-radius\)/, shape);
 // Smoother animations: opacity and transforms only, weakest selectors, off for people who asked their system for less motion
 const smooth = css({ "ui.smoothMotion": true });
 assert.match(smooth, /^@media \(prefers-reduced-motion:no-preference\)/);

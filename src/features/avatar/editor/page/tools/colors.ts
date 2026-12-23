@@ -18,8 +18,9 @@ export const screen: Screen = (e, ctx) => {
   const have = (): Colors => store.look.colors ?? Object.fromEntries(COLOR_KEYS.map((k) => [k, "#A3A2A5"])) as Colors;
   const cur = (): string | null => { const c = have(); if (at !== "all") return c[at]; return COLOR_KEYS.every((k) => c[k] === c.headColor3) ? c.headColor3 : null; };
   const paint = (hex: string, live = false) => { const v = normHex(hex); if (!v) return; const c = have(), next = at === "all" ? Object.fromEntries(COLOR_KEYS.map((k) => [k, v])) as Colors : { ...c, [at]: v }; if (live) store.editLive({ colors: next }); else store.edit({ colors: next }); };
-  const own = colorField({ label: "Your own color", value: (cur() ?? have().headColor3).toLowerCase(), onChange: (v) => paint(v) });
-  own.el.addEventListener("input", (ev) => { const i = ev.target; if (ev.isTrusted && i instanceof HTMLInputElement && i.type === "color") paint(i.value, true); });
+  let rest = () => {};
+  const keep = () => store.set(store.doc); // the browser's picker doesn't say when it is let go: a moment without a new color is one undo step
+  const own = colorField({ label: "Your own color", value: (cur() ?? have().headColor3).toLowerCase(), onChange: (v) => { paint(v, true); rest(); rest = ctx.after(400, keep); } });
   const targets: readonly [Target, string][] = [["all", "Whole body"], ...COLOR_KEYS.map((k): [Target, string] => [k, COLOR_LABEL[k]])];
   const chips = targets.map(([k, label]) => { const c = chip({ label, pressed: k === at, onPress: () => { at = k; draw(); } }); parts.append(c.el); return { k, c }; });
   const draw = () => {
@@ -40,6 +41,6 @@ export const screen: Screen = (e, ctx) => {
   }, (x: unknown) => { if (!ctx.signal.aborted) miss.replaceChildren(failed("Couldn't load the colors.", x, () => void load())); });
   void load();
   store.on(draw, ctx.signal);
-  ctx.undo(() => store.drop());
+  ctx.undo(keep);
   return h("div", { class: "form" }, parts, segments({ label: "Colors", value: which, choices: [{ value: "skin", label: "Skin tones" }, { value: "all", label: "All colors" }], onChange: (v) => { which = v; fill(); } }).el, dots, miss, own.el);
 };

@@ -20,12 +20,13 @@ type Pick = `${PlaceSort} ${Order}`;
 const SORTS: readonly { value: Pick; label: string }[] = [
   { value: "default desc", label: "Main place first" },
   { value: "updated desc", label: "Last updated" }, { value: "updated asc", label: "Longest without update" },
-  { value: "created desc", label: "Newest" }, { value: "created asc", label: "Oldest" },
-  { value: "name asc", label: "Name (A-Z)" }, { value: "name desc", label: "Name (Z-A)" },
+  { value: "created desc", label: "Newest first" }, { value: "created asc", label: "Oldest first" },
+  { value: "name asc", label: "Name: A to Z" }, { value: "name desc", label: "Name: Z to A" },
 ];
 const ROW = 88; // a 64 px picture and its padding
+const WIDE = 288; // at least: a long date in a wide font fits beside the picture
 const CSS = `:host{display:block;padding:12px 0}.bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:12px}.bar>.find{flex:0 1 280px}.bar>.count{margin-inline-start:auto}
-.wait{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}.k-cd{height:100%;padding:12px}.in{display:flex;align-items:center;gap:12px;min-width:0}.in>div{min-width:0}.in :is(b,small){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}${PIC}`;
+.wait{display:grid;grid-template-columns:repeat(auto-fill,minmax(${WIDE}px,1fr));gap:12px}.k-cd{height:100%;padding:12px}.in{display:flex;align-items:center;gap:12px;min-width:0}.in>div{min-width:0}.in :is(b,small){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}${PIC}`;
 
 export const start: Start = async (ctx) => {
   const game = await gameOf(ctx);
@@ -36,9 +37,9 @@ export const start: Start = async (ctx) => {
   const icon = batch<number, string>({ max: 100, maxAge: 600_000, load: (life, ids) => read(life, `https://thumbnails.roblox.com/v1/places/gameicons?placeIds=${ids.join(",")}&size=150x150&format=Webp&isCircular=false`, { retry: false, parse: parseIcons }) });
   const version = batch<number, number>({ max: 100, maxAge: 600_000, load: (life, ids) => read(life, "https://develop.roblox.com/v1/assets/latest-versions", { body: { assetIds: ids, versionStatus: "Published" }, retry: false, parse: parseVersions }) });
   const tile = (p: Place): HTMLElement => {
-    const facts = [p.isRootPlace ? "Main place" : "Subplace", Number.isFinite(Date.parse(p.updated)) ? `Updated ${date(p.updated)}` : ""].filter(Boolean).join(" · "), small = h("small", { class: "muted" }, facts);
-    version(ctx, p.id).then((v) => { if (v) small.textContent = `${facts} · v${v}`; }, () => {}); // it has its line already: nothing moves
-    return card({ label: p.name, href: `https://www.roblox.com/games/${p.id}`, body: h("div", { class: "in", title: p.name }, pic(icon(ctx, p.id), 64), h("div", null, h("b", null, p.name), small)) });
+    const kind = p.isRootPlace ? "Main place" : "Subplace", what = h("small", { class: "muted" }, kind);
+    version(ctx, p.id).then((v) => { if (v) what.textContent = `${kind} · v${v}`; }, () => {}); // it has its line already: nothing moves
+    return card({ label: p.name, href: `https://www.roblox.com/games/${p.id}`, body: h("div", { class: "in", title: p.name }, pic(icon(ctx, p.id), 64), h("div", null, h("b", null, p.name), what, Number.isFinite(Date.parse(p.updated)) && h("small", { class: "muted" }, `Updated ${date(p.updated)}`))) });
   };
 
   async function load(): Promise<void> {
@@ -53,7 +54,7 @@ export const start: Start = async (ctx) => {
     let sort: Pick = "default desc", q = "";
     const pick = () => { const [by, order] = sort.split(" ") as [PlaceSort, Order]; return sortPlaces(filterPlaces(all, q), by, order); };
     const count = h("span", { class: "count muted", role: "status" }), none = h("div", null, emptyState({ title: "No subplaces match", text: "Try another word." }));
-    const cards = list({ label: "Subplaces", items: pick(), key: (p) => String(p.id), row: tile, rowHeight: ROW, gap: 12, minWidth: 260, signal: ctx.signal });
+    const cards = list({ label: "Subplaces", items: pick(), key: (p) => String(p.id), row: tile, rowHeight: ROW, gap: 12, minWidth: WIDE, signal: ctx.signal });
     const say = (n: number) => { count.textContent = `${plural(n, "place")}${q.trim() ? " match" : ""}${complete ? "" : ` (the first ${whole(2000)})`}`; none.hidden = n > 0; };
     const update = () => { const now = pick(); cards.items(now); say(now.length); };
     say(all.length);

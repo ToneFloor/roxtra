@@ -15,7 +15,7 @@ export const VIEW_CSS = `
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:var(--rx-s3)}
 .grid.wide{grid-template-columns:repeat(auto-fill,minmax(144px,1fr))}
 .tile{position:relative;display:block;min-width:0;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:start;text-decoration:none;cursor:pointer}
-.pic{display:block;position:relative;aspect-ratio:1;overflow:hidden;border-radius:var(--rx-r2);background:var(--rx-surface-3)}
+.pic{display:block;position:relative;aspect-ratio:1;overflow:hidden;border-radius:var(--rx-rp);background:var(--rx-surface-3)}
 .pic img{display:block;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity var(--rx-dur-2) var(--rx-ease)}
 .pic img.on{opacity:1}.pic>.none{position:absolute;inset:0;display:grid;place-items:center;color:var(--rx-text-muted)}
 .tile:is(:hover,:focus-visible) .pic{box-shadow:inset 0 0 0 2px var(--rx-emph)}

@@ -58,7 +58,7 @@ function show(ctx: Ctx, me: number, to: Receiver): Promise<void> {
   };
 
   const have = mask(h("p", { class: "have small muted num" }, "Reading your Robux…"), "robux"), say = h("div", { class: "say", role: "status" });
-  const field = textField({ label: "Robux to send", maxLength: 9, onInput: () => say.replaceChildren(), onSubmit: () => press() });
+  const field = textField({ label: "Robux to send", maxLength: 9, onInput: () => { say.replaceChildren(); field.set({ error: null }); }, onSubmit: () => press() });
   field.input.inputMode = "numeric";
   const main = button({ label: "Review", kind: "primary", onPress: () => press() }), lost = button({ label: "It was not sent", onPress: () => act(() => unsent(io, me)) });
   const face = h("span", null, avatar({ name: to.displayName, size: 48 }));
@@ -88,8 +88,8 @@ function show(ctx: Ctx, me: number, to: Receiver): Promise<void> {
     if (closed) { if (r?.text) toast({ text: "Your Robux transfer", body: h("div", null, words(r)), kind: "bad", ms: 0 }); return; }
     stuck = r?.state === "blocked" || r?.state === "unknown";
     lost.el.hidden = !r?.lost;
-    say.replaceChildren(h("span", null, r ? words(r) : ""));
-    if (!r?.text) say.replaceChildren();
+    field.set({ error: r?.amount ? r.text : null });
+    say.replaceChildren(...(r?.text && !r.amount ? [h("span", null, words(r))] : []));
     draw(); void purse();
     if (!stuck) field.input.focus({ preventScroll: true });
   }

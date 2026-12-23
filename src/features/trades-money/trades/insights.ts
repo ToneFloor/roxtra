@@ -1,6 +1,7 @@
 // The "Trade insights" panel: my trades with their result, what the rules say, and what is in each one. Lists come from the shared store,
 // so the panel and Roblox's own page always agree. Risk, history, rules and decline load when they are first needed.
 import { h } from "../../../core";
+import { passes } from "../../../core/again";
 import { ago, dateTime } from "../../../core/format";
 import { sleep } from "../../../core/net";
 import { button, enter, icon, mask, real, type Child, type Dialog } from "../../../ui";
@@ -16,7 +17,7 @@ import type { Decision, Direction } from "./automation.shared";
 import { emptyFilter, isFiltering, rowMatches } from "./filter";
 import type { RiskLevel, TradeRisk, UNKNOWN_RISK } from "./risk";
 import {
-  changed, detail, isAbort, isKnown, isProjected, judging, known, listing, more, myId, onTrades, price, prices, robux, sidesOf, signed, sorry, statusOf, values, verdict, VERDICT, visit, waitAfter, who,
+  changed, countedBy, detail, isAbort, isKnown, isProjected, judging, known, listing, more, myId, onTrades, price, prices, robux, sidesOf, signed, sorry, values, verdict, VERDICT, visit, waitAfter, who,
   type Side, type Trade, type TradeAsset, type View,
 } from "./store.shared";
 
@@ -57,14 +58,14 @@ export function openInsights(ctx: View): Dialog {
   const risks = new Map<number, TradeRisk | "busy">(), open = new Set<number>(), asked = new Set<number>(), broken = new Set<number>(), filling = new Set<ListTab>();
 
   // ── reading ──
-  /** Every trade of this list, three at a time, while its tab is open. Rules judge only what was read on this page; to look at, the copy this tab kept is enough. */
+  /** Every trade of this list, three at a time, while its tab is open; one that got lost once more. Rules judge only what was read on this page; to look at, the copy this tab kept is enough. */
   async function fill(type: ListTab): Promise<void> {
     if (filling.has(type)) return;
     filling.add(type);
     const next = () => tab !== type ? undefined : listing(type).rows.find((t) => !asked.has(t.id) && !(on.rules && type !== "Completed" ? t.detail : t.shown));
     const work = async () => { for (let t; !life.signal.aborted && (t = next());) {
       asked.add(t.id);
-      try { await detail(view, t); } catch (e) { asked.delete(t.id); await sleep(view, Math.max(waitAfter(e), 5000)); }
+      try { await detail(view, t); if (!t.detail && t.why && passes(t.why)) { await sleep(view, 5000); await detail(view, t); } } catch (e) { asked.delete(t.id); await sleep(view, Math.max(waitAfter(e), 5000)); }
     } };
     await Promise.all([work(), work(), work()]).catch((e: unknown) => { if (!isAbort(e)) throw e; }).finally(() => filling.delete(type));
   }
@@ -78,7 +79,7 @@ export function openInsights(ctx: View): Dialog {
     await Promise.all(todo.map(async (t) => {
       try { const { riskOf } = await import("./sales"); await detail(view, t); const r = t.detail && await riskOf(view, t.detail); if (r) risks.set(t.id, r); else risks.delete(t.id); } catch (e) { risks.delete(t.id); if (!isAbort(e)) bad = e; }
     }));
-    note = bad ? statusOf(bad) === 429 ? "Roblox is limiting requests, so some trades have no risk score yet. Try again in a minute." : "Some sales couldn't be read, so some trades have no risk score." : "";
+    note = bad ? `${sorry(bad, "some sales")} Some trades have no risk score yet.` : "";
     changed();
   }
   const riskFor = (t: Trade): TradeRisk | null => { const r = risks.get(t.id); return r && r !== "busy" ? r : null; };
@@ -110,7 +111,7 @@ export function openInsights(ctx: View): Dialog {
     if (!sides || !s) return t.failed || broken.has(t.id) ? failed("Couldn't load this trade.", t.why, () => { t.failed = false; asked.add(t.id); void readOne(t); changed(); }) : skeleton("text", { count: 4 });
     const gaps = (x: Side) => (s.basis === "value" ? x.unknownValue : x.unknownRap), missing = gaps(s.give) + gaps(s.get);
     const side = (name: string, x: Side, rap: number, value: number | null, items: TradeAsset[]) => h("section", { class: "side", "data-side": name === "You give" ? "give" : "get" }, h("header", null, h("b", null, name), h("span", { class: "small muted" }, plural(x.items, "item"))), h("div", { class: "small num" }, total(x, rap, value)), items.map(item));
-    const basis = s.giveValueTotal === null ? null : h("p", { class: "small muted", "data-basis": s.basis }, s.basis === "value" ? "Results use Value, or RAP where an item has none." : "Results use RAP (your setting). Value is only shown.");
+    const basis = s.giveValueTotal === null ? null : h("p", { class: "small muted", "data-basis": s.basis }, `Judged on ${countedBy(s.basis)}${s.basis === "value" ? "" : " (your setting). Value is only shown"}.`);
     return [
       side("You give", s.give, s.giveRapTotal, s.giveValueTotal, sides.mine.userAssets), side("You get", s.get, s.getRapTotal, s.getValueTotal, sides.theirs.userAssets),
       basis, missing ? h("p", { class: "small muted" }, `${plural(missing, "item")} without a price: this trade can't be judged.`) : null,

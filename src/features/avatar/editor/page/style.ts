@@ -17,11 +17,13 @@ export const CSS = `
 .legend{position:absolute;left:0;right:0;bottom:var(--rx-s3);width:max-content;max-width:90%;margin:auto;padding:var(--rx-s2) var(--rx-s3)}
 .wear{max-height:148px;overflow:auto;display:flex;flex-wrap:wrap;gap:var(--rx-s2);padding:var(--rx-s2);border-radius:var(--rx-r3);background:var(--rx-surface-1)}
 .mini{position:relative;flex:none;width:56px;height:56px;padding:0;border:0;border-radius:var(--rx-r2);background:var(--rx-surface-3);color:var(--rx-text-strong);overflow:hidden;cursor:pointer;display:grid;place-items:center}
-.mini:is(:hover,:focus-visible){box-shadow:inset 0 0 0 2px var(--rx-emph)}.mini .pic{width:100%;height:100%;background:none;border-radius:0}.mini.bad{box-shadow:inset 0 0 0 2px var(--rx-neg)}
+.mini:is(:hover,:focus-visible){box-shadow:inset 0 0 0 2px var(--rx-emph)}.mini .pic{width:100%;height:100%;background:none;border-radius:0}.mini.bad{box-shadow:inset 0 0 0 2px var(--rx-neg)}.mini[aria-pressed=true]{box-shadow:0 0 0 2px var(--rx-emph)}
 .mini svg{width:22px;height:22px}.counts{flex:1 0 100%;display:flex;gap:var(--rx-s3)}.counts .over-it{color:var(--rx-neg)}
 .right{position:relative;min-width:0;min-height:0;display:flex;flex-direction:column;border-radius:var(--rx-r3);background:var(--rx-surface-1);overflow:hidden}
 .right>.k-pane,.page{flex:1;min-height:0;display:flex;flex-direction:column}
-.head{display:flex;align-items:center;gap:var(--rx-s2);padding:var(--rx-s3) var(--rx-s3) 0}.head h2{flex:1}.head .grow{flex:1;min-width:0}
+.head{display:flex;align-items:center;gap:var(--rx-s2);padding:var(--rx-s3) var(--rx-s3) 0}.head h2{flex:1}
+/* 180px of search and "Filter (2)": with less room both go to a second line */
+.head:has(>.grow){flex-wrap:wrap}.grow{flex:1 1 305px;min-width:0;display:flex;gap:var(--rx-s2)}.grow>.k-in{flex:1}
 .cats{display:flex;flex-wrap:wrap;gap:var(--rx-s1);padding:var(--rx-s2) var(--rx-s3) 0}
 .scroll{flex:1;min-height:0;overflow:auto;padding:var(--rx-s3) var(--rx-s3) 56px}
 .items{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:var(--rx-s3)}.items.wide{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
@@ -31,6 +33,7 @@ export const CSS = `
 .it .tick{position:absolute;right:var(--rx-s1);top:0;aspect-ratio:1;width:100%;pointer-events:none;color:var(--rx-accent-on,var(--rx-surface-0));opacity:0}.it.on .tick{opacity:1}.it .tick svg{position:absolute;right:0;bottom:var(--rx-s1);width:20px;height:20px;padding:3px;border-radius:50%;background:var(--rx-emph)}
 .it .more{position:absolute;top:var(--rx-s1);right:var(--rx-s1);opacity:0;border-radius:var(--rx-r2);background:var(--rx-surface-2)}.it:is(:hover,:focus-within) .more{opacity:1}@media(hover:none){.it .more{opacity:1}}
 .it .name{display:block;margin-top:var(--rx-s1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--rx-text-strong)}.it .sub{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.k-vl .it :is(.pic,.tick){aspect-ratio:auto;height:122px}
 .small{font-size:12px;line-height:16px}.muted{color:var(--rx-text-muted)}.muted a{color:inherit}
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--rx-s2);padding:var(--rx-s2) var(--rx-s3);border-radius:var(--rx-r3);background:var(--rx-surface-2)}.bar .say{flex:1 0 100%;min-width:0}.bar .gap{flex:1}
 .bar .say.warn{color:var(--rx-warn)}.savebox{padding:2px}

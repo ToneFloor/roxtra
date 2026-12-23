@@ -15,7 +15,7 @@ const FADE = 0.2, JUMP = 50, GRAVITY = 196.2, FRAMES = 30, KEEP = 24, LOOK = { l
 const IDLE: Play = { move: "idle" }, ARM = new Set(["RightUpperArm", "RightLowerArm", "RightHand", "Right Arm"]);
 
 export function makeMotion(get: (id: number) => Promise<Moving>, changed: () => void) {
-  let shown: Shown | null = null, index = new Map<string, number>(), controls: string[] = [], pos = new Float32Array(), rot = new Float32Array(), strength = new Float32Array(), mood = new Float32Array(), arm: Layer | null = null;
+  let shown: Shown | null = null, index = new Map<string, number>(), controls: string[] = [], pos = new Float32Array(), rot = new Float32Array(), strength = new Float32Array(), mood = new Float32Array(), felt = new Uint8Array(), arm: Layer | null = null;
   let what: Play = IDLE, layers: Layer[] = [], seq = 0, changes = 0, held = false, still: { at: Moment | null } | null = null, jump: { t: number; fell: boolean } | null = null, look: { to: () => V3; left: number } | null = null, yaw = 0, pitch = 0;
   const known = new Map<number, Promise<Moving>>();
   function ask(id: number): Promise<Moving> { let k = known.get(id); if (k) known.delete(id); else k = get(id); known.set(id, k); if (known.size > KEEP) known.delete(known.keys().next().value!); void k.then((m) => { if (!m.clip) known.delete(id); }); return k; }
@@ -25,12 +25,12 @@ export function makeMotion(get: (id: number) => Promise<Moving>, changed: () => 
   const moves = (p: Play, ...any: Move[]) => !!p && "move" in p && any.includes(p.move);
   const pick = (l: [number, number][]): number | null => { let r = Math.random() * l.reduce((s, x) => s + x[1], 0); for (const [id, w] of l) if ((r -= w) <= 0) return id; return l[0]?.[0] ?? null; };
   const top = () => layers.at(-1) ?? null;
-  /** Starts a movement over the one that plays. The newest call counts. */
+  /** Starts a movement over the one that plays. The newest call counts. Roblox's pictures show the "pose" of the worn idle, or a figure at rest when it holds something. */
   async function start(p: Play, snap = false): Promise<void> {
-    const mine = ++seq, own = still && !still.at && moves(p, "idle", "pose") ? shown?.figure.moves : null, id = p === null ? null : own ? own["pose"]?.[0]?.[0] ?? own["idle"]?.[0]?.[0] ?? null : layers.length ? pick(files(p)) : files(p)[0]?.[0] ?? null;
+    const mine = ++seq, own = still && !still.at && moves(p, "idle", "pose") ? shown?.figure.moves : null, id = p === null ? null : own ? shown!.figure.armed ? null : own["pose"]?.[0]?.[0] ?? null : layers.length ? pick(files(p)) : files(p)[0]?.[0] ?? null;
     const m = id === null ? null : await ask(id); if (mine !== seq || !shown) return; if (m && !m.clip && !moves(p, "idle")) { await start(IDLE, snap); return; }
     const next = layer(m?.clip ?? null, snap || !layers.length || still ? 1 : 0), c = next.clip;
-    if (still && c) { const mid = shown.figure.type === "R6" && own ? 0 : own?.["pose"] ? 0 : c.long / 2, k = still.at?.keyframe; next.t = clamp(k !== undefined ? c.marks[k] ?? k / FRAMES : (still.at?.seconds ?? mid) % (c.long + 1e-3), 0, c.long); }
+    if (still && c) { const mid = own ? 0 : c.long / 2, k = still.at?.keyframe; next.t = clamp(k !== undefined ? c.marks[k] ?? k / FRAMES : (still.at?.seconds ?? mid) % (c.long + 1e-3), 0, c.long); }
     layers.push(next); if (still) write(-1); changes++; changed();
   }
   function add(l: Layer): void {
@@ -42,7 +42,7 @@ export function makeMotion(get: (id: number) => Promise<Moving>, changed: () => 
         for (let x = 0; x < 3; x++) { const v = (T[p + x]! + (T[q + x]! - T[p + x]!) * k) * big, o = i * 3 + x; pos[o] = pos[o]! + (v - pos[o]!) * w; }
         const s = T[p + 3]! * T[q + 3]! + T[p + 4]! * T[q + 4]! + T[p + 5]! * T[q + 5]! + T[p + 6]! * T[q + 6]! < 0 ? -k : k; turn(i, T[p + 3]! * (1 - k) + T[q + 3]! * s, T[p + 4]! * (1 - k) + T[q + 4]! * s, T[p + 5]! * (1 - k) + T[q + 5]! * s, T[p + 6]! * (1 - k) + T[q + 6]! * s, w);
       }
-      if (!shown?.figure.calm) for (let j = 0; j < l.controls.length; j++) { const i = l.controls[j]!; if (i < 0) continue; const p = a * l.controls.length + j, q = b * l.controls.length + j, v = c.face[p]! + (c.face[q]! - c.face[p]!) * k; strength[i] = strength[i]! + (v - strength[i]!) * w; }
+      if (!shown?.figure.calm) for (let j = 0; j < l.controls.length; j++) { const i = l.controls[j]!; if (i < 0 || felt[i] && !c.strong) continue; const p = a * l.controls.length + j, q = b * l.controls.length + j, v = c.face[p]! + (c.face[q]! - c.face[p]!) * k; strength[i] = strength[i]! + (v - strength[i]!) * w; }
     }
     if (l !== arm) for (let i = 0; i < n; i++) if (!seen[i]) { for (let x = 0; x < 3; x++) pos[i * 3 + x] = pos[i * 3 + x]! * (1 - w); turn(i, 0, 0, 0, 1, w); }
   }
@@ -79,13 +79,13 @@ export function makeMotion(get: (id: number) => Promise<Moving>, changed: () => 
     get what() { return what; }, get held() { return held; }, /** counts the poses that were set, not played */ get changes() { return changes; }, /** how high the figure is above its place */ get lift() { return height(); },
     /** A new figure takes over the movement of the old one. Done when its first pose is complete. */
     async take(s: Shown): Promise<void> {
-      const old = shown?.figure, playing = top(), n = s.bones.length; shown = s; index = new Map(s.figure.bones.map((b, i) => [b.name, i])); controls = s.figure.face?.controls ?? []; pos = new Float32Array(n * 3); rot = new Float32Array(n * 4); strength = new Float32Array(controls.length); mood = new Float32Array(controls.length); arm = null;
+      const old = shown?.figure, playing = top(), n = s.bones.length; shown = s; index = new Map(s.figure.bones.map((b, i) => [b.name, i])); controls = s.figure.face?.controls ?? []; pos = new Float32Array(n * 3); rot = new Float32Array(n * 4); strength = new Float32Array(controls.length); mood = new Float32Array(controls.length); felt = new Uint8Array(controls.length); arm = null;
       const m = s.figure.moves, feel = m["mood"]?.[0]?.[0], hold = s.figure.armed ? m["tool"]?.[0]?.[0] : undefined, mine = s;
       // the same movement goes on where it was, when the new body has the same one
       const plays = playing?.clip?.id, same = !!playing && old?.type === s.figure.type && plays !== undefined && !still && files(what).some(([id]) => id === plays);
       layers = same ? [{ ...layer(playing.clip, 1), t: playing.t }] : [];
       await Promise.all([same ? null : start(what, true).then(() => { const l = top(); if (l && held && !still && playing) l.t = Math.min(playing.t, l.clip?.long ?? 0); }),
-        feel && controls.length ? ask(feel).then(({ clip }) => { if (clip && shown === mine) clip.controls.forEach((c, i) => { const k = controls.indexOf(c); if (k >= 0) mood[k] = clip.face[i]!; }); }) : null,
+        feel && controls.length ? ask(feel).then(({ clip }) => { if (clip && shown === mine) clip.controls.forEach((c, i) => { const k = controls.indexOf(c); if (k >= 0) { mood[k] = clip.face[i]!; felt[k] = 1; } }); }) : null,
         hold ? ask(hold).then(({ clip }) => { if (clip && shown === mine) { const l = layer(clip, 1); l.bones = l.bones.map((b, i) => ARM.has(clip.names[i]!) ? b : -1); arm = l; } }) : null]);
       if (shown === mine) { write(-1); changes++; changed(); }
     },

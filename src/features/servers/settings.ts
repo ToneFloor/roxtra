@@ -28,7 +28,7 @@ export default [
     desc: "Remembers the servers you joined from ROXTRA's buttons (game, server ID, time; 15 per game) on this device only, and offers Rejoin while the server still appears in the loaded list. Roblox's own Play button is not tracked." },
   { id: "servers.friends", group: "Games", type: "toggle", default: true, parent: "servers.enabled", needs: "login", page: "/games",
     label: "Mark servers with friends",
-    desc: "Logged in only. Adds a Friends' servers list and marks servers that contain friends, with one extra request to Roblox's friends-in-servers list when the server browser loads. Roblox's public server list does not say who is in a server." },
+    desc: "Logged in only. Marks servers that contain friends, with one extra request to Roblox's friends-in-servers list when the server browser loads. Adds a Friends' servers list only where Roblox's page has none. Roblox's public server list does not say who is in a server." },
   { id: "servers.private", group: "Games", type: "toggle", default: true, parent: "servers.enabled", needs: "login", page: "/games",
     label: "Private servers block",
     desc: "Logged in only. A Private servers button in the server browser lists the private servers you can see on this game, with Pin (keeps it on top) and Hide, and a place to save private-server links people gave you. Your own servers also show when they renew and for how much, with Copy invite link. Pin, Hide and saved links stay on this device; nothing changes on your Roblox account.",

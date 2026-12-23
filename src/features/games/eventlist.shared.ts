@@ -11,7 +11,7 @@ import { PIC, pic } from "./pic";
 import { whole } from "./words";
 
 const ROW = 288; // picture 144, then 20 + 18 + 36 + 18 of text with its gaps and padding
-const CSS = `${PIC}.k-cd{height:100%;overflow:hidden}.in{display:flex;flex-direction:column;gap:4px;height:100%;padding-bottom:12px}.in>.pic{width:100%;height:144px;margin-bottom:4px;aspect-ratio:auto;border-radius:0}.in>:not(.pic){margin:0 12px!important;overflow:hidden}
+const CSS = `${PIC}.k-cd{height:100%;padding:0;overflow:hidden}.in{display:flex;flex-direction:column;gap:4px;height:100%;padding-bottom:12px}.in>.pic{width:100%;height:144px;margin-bottom:4px;aspect-ratio:auto;border-radius:0}.in>:not(.pic){margin:0 12px!important;overflow:hidden}
 .in>:is(b,small){flex:none;text-overflow:ellipsis;white-space:nowrap}.in>p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;font-size:13px;line-height:18px}.in>.went{margin-top:auto!important;min-height:18px}`;
 
 export function showEvents(ctx: Ctx, events: readonly GameEvent[]): void {

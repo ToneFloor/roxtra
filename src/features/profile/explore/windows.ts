@@ -4,6 +4,7 @@ import { robux } from "../../../core/format";
 import { person, thumb } from "../../../core/lookups";
 import { download, pages, read, sleep, type Life } from "../../../core/net";
 import { button, enter, type Dialog } from "../../../ui";
+import { select } from "../../../ui/float.shared";
 import { emptyState, failed, segments, skeleton, swap } from "../../../ui/flow.shared";
 import { iDownload } from "../../../ui/icons";
 import { list as rowsOf } from "../../../ui/list.shared";
@@ -129,7 +130,7 @@ export function passes(ctx: Ctx, uid: number): void {
     let dearest = false, more = !games.complete, lost = 0;
     const table = rowsOf<Pass>({ label: "Passes for sale", items: [], key: (p) => String(p.id), rowHeight: 56, scroller: win.body, signal: life.signal, row: (p) => row(`https://www.roblox.com/game-pass/${p.id}/-`, p.name, p.icon ? thumb(life, "assets", p.icon) : Promise.resolve(null), p.game, p.price) });
     const draw = () => table.items([...found.values()].sort((a, b) => (dearest ? b.price - a.price : a.price - b.price) || a.name.localeCompare(b.name)));
-    const order = segments({ label: "Order", value: "cheap", choices: [{ value: "cheap", label: "Cheapest" }, { value: "dear", label: "Dearest" }], onChange: (v) => { dearest = v === "dear"; draw(); } });
+    const order = select({ label: "Sort", hideLabel: true, size: "s", value: "cheap", choices: [{ value: "cheap", label: "Price: low to high" }, { value: "dear", label: "Price: high to low" }], onChange: (v) => { dearest = v === "dear"; draw(); } });
     await swap(box, [h("div", { class: "x-top" }, said, order.el), table.el]);
     const look = async () => {
       for (let g = left.shift(); g; g = left.shift()) {

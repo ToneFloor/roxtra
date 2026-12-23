@@ -39,10 +39,10 @@ export async function storeItems(ctx: Ctx, universeId: number, kind: Kind): Prom
   return { items, whole: false };
 }
 
-/** "Owned", "20% off", "With Plus R$ 270", "Already 20% off for you" (Plus takes nothing more off that): what Roblox's own card does not say. */
+/** "Owned", "20% off", "R$ 270 with Plus", "Already 20% off for you" (Plus takes nothing more off that): what Roblox's own card does not say. */
 export function facts(i: StoreItem, tier: Tier | null): string {
   const q = plusFor(i, tier);
-  return [i.owned ? "Owned" : "", q?.applied ? `Already ${q.pct}% off for you` : i.forSale && i.discountPct !== null ? `${i.discountPct}% off` : "", q && !q.applied ? `With Plus ${tier!.assumed ? "~" : ""}${robux(q.plus)}` : ""].filter(Boolean).join(" · ");
+  return [i.owned ? "Owned" : "", q?.applied ? `Already ${q.pct}% off for you` : i.forSale && i.discountPct !== null ? `${i.discountPct}% off` : "", q && !q.applied ? `${tier!.assumed ? "~" : ""}${robux(q.plus)} with Plus` : ""].filter(Boolean).join(" · ");
 }
 export function itemTile(ctx: Ctx, i: StoreItem, tier: Tier | null = null, dates = false): HTMLElement {
   const price = !i.forSale || i.price === null ? h("span", { class: "muted" }, "Off sale") : h("span", null, i.base !== null && i.base > i.price ? [h("s", null, robux(i.base)), " "] : null, i.price === 0 ? "Free" : robux(i.price));

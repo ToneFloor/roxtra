@@ -123,7 +123,8 @@ test("one bad row spoils the whole list (breaks if it is skipped: then too much 
 });
 test("limits: 0 is a limit, no limit per transfer is null, anything else an error (breaks if an unread limit means none)", () => {
   assert.deepEqual(M.parseLimits({ dailyLimit: 0, monthlyLimit: 5, perTransferLimit: 0 }), { daily: 0, monthly: 5, once: null }); assert.equal(M.parseLimits({ dailyLimit: 1, monthlyLimit: 5, perTransferLimit: 3 }).once, 3);
-  for (const bad of [null, { dailyLimit: -1, monthlyLimit: 5 }, { dailyLimit: 1.5, monthlyLimit: 5 }, { dailyLimit: 1 }]) assert.throws(() => M.parseLimits(bad));
+  for (const none of [{}, { perTransferLimit: null }]) assert.equal(M.parseLimits({ dailyLimit: 1, monthlyLimit: 5, ...none }).once, null);
+  for (const bad of [null, { dailyLimit: -1, monthlyLimit: 5 }, { dailyLimit: 1.5, monthlyLimit: 5 }, { dailyLimit: 1 }, ...["300", "", 1.5, -1, true, {}].map((perTransferLimit) => ({ dailyLimit: 1, monthlyLimit: 5, perTransferLimit }))]) assert.throws(() => M.parseLimits(bad), undefined, JSON.stringify(bad));
 });
 test("the very edge of 24 hours (breaks if a transfer counts a day and a moment, or leaves early)", () => {
   const at = (ms) => M.room([{ at: NOW - ms, amount: 10, id: null }], 50, M.DAY, NOW); assert.equal(at(M.DAY).used, 0); assert.equal(at(M.DAY - 1).used, 10); assert.equal(M.room([{ at: NOW, amount: 0, id: null }], 50, M.DAY, NOW).next, null);

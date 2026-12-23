@@ -16,8 +16,6 @@ type FileType = "png" | "jpeg" | "webp";
 type Values = Pick<typeof import("../engine"), "SUN" | "MOON" | "BACK">;
 /** Both made by Roblox and free, so they play for everyone: the emote Shrug, and the cheer every R15 body has. */
 const EXAMPLE = { emote: 3576968026, file: 507770677 } as const;
-/** The editor's own lens: opening the studio changes nothing in the view. */
-const FOV = 70;
 
 export const screen: Screen = (e, ctx) => {
   const root = h("div", { class: "form" }, skeleton("box", { height: 320 }));
@@ -28,7 +26,7 @@ export const screen: Screen = (e, ctx) => {
 
 function studio(e: Editor, ctx: Parameters<Screen>[1], engine: Engine, { SUN, MOON, BACK }: Values): HTMLElement[] {
   const { store, stage } = e, section = (title: string, ...kids: (HTMLElement | null)[]) => h("section", null, h("h3", null, title), ...kids);
-  let scene: Studio = { fov: FOV, sun: { color: "#ffffff", power: SUN }, moon: { color: "#ffffff", power: MOON }, ambient: true, shadow: true, clear: false, back: BACK[e.hello.theme === "dark" ? "dark" : "light"] };
+  let scene: Studio = { fov: engine.lens, sun: { color: "#ffffff", power: SUN }, moon: { color: "#ffffff", power: MOON }, ambient: true, shadow: true, clear: false, back: BACK[e.hello.theme === "dark" ? "dark" : "light"] };
   const put = (p: Partial<Studio>) => { scene = { ...scene, ...p }; engine.studio(scene); };
 
   // ── pose ──
@@ -68,7 +66,7 @@ function studio(e: Editor, ctx: Parameters<Screen>[1], engine: Engine, { SUN, MO
   // ── file ──
   let type: FileType = "png", size = 1024;
   const warn = h("p", { class: "small muted", role: "status" }), check = () => { warn.textContent = type === "jpeg" && scene.clear ? "A jpeg can't be see-through. Use png or webp." : ""; };
-  const save = button({ label: "Save the picture", kind: "primary", onPress: () => void take() });
+  const save = button({ label: "Save the picture", onPress: () => void take() });
   async function take(): Promise<void> {
     const px = size, as = type;
     save.set({ busy: true });
@@ -88,7 +86,7 @@ function studio(e: Editor, ctx: Parameters<Screen>[1], engine: Engine, { SUN, MO
   return [
     section("Pose", segments<Source>({ label: "Pose", value: source, choices: [{ value: "avatar", label: "Avatar" }, { value: "emote", label: "Emote" }, { value: "file", label: "Animation ID" }], onChange: (v) => { source = v; choose(); } }).el, from, h("div", { class: "actions" }, pause.el), moment.el,
       h("div", { class: "actions" }, button({ label: "Look at the camera", onPress: () => engine.stare(true) }).el, button({ label: "Look ahead", kind: "quiet", onPress: () => engine.stare(false) }).el)),
-    section("Camera", slider({ label: "Field of view", min: 10, max: 100, value: FOV, format: (v) => `${v}°`, onInput: (fov) => put({ fov }) }).el, h("p", { class: "small muted" }, "Drag to turn, scroll to zoom, hold the right button to move sideways.")),
+    section("Camera", slider({ label: "Field of view", min: 10, max: 100, value: engine.lens, format: (v) => `${v}°`, onInput: (fov) => put({ fov }) }).el, h("p", { class: "small muted" }, "Drag to turn, scroll to zoom, hold the right button to move sideways.")),
     section("Background", colorField({ label: "Background", value: scene.back, onChange: (back) => put({ back }) }).el, toggle({ label: "See-through background", checked: false, onChange: (clear) => { put({ clear }); check(); } }).el, toggle({ label: "Shadow on the floor", checked: true, onChange: (shadow) => put({ shadow }) }).el),
     disclosure({ label: "Light", body: h("div", { class: "form" }, toggle({ label: "Light from everywhere", checked: true, onChange: (ambient) => put({ ambient }) }).el, light("sun", "Main light", SUN), light("moon", "Second light", MOON)) }).el,
     section("File", segments<FileType>({ label: "Type", value: type, choices: (["png", "jpeg", "webp"] as const).map((v) => ({ value: v, label: v })), onChange: (v) => { type = v; check(); } }).el,

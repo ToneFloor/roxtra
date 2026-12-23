@@ -74,17 +74,18 @@ export const start: Start = async (ctx) => {
   pins ??= savedPins; cats ??= savedCats;
 
   // ── asking ──
-  /** Asks for every id once, 100 at a time. Who got no answer is asked for again twice, then never. */
+  /** Asks for every id once, 100 at a time. A lost request goes out again (Ctx.again). Who is missing in a good answer is asked for twice more, then left alone. */
   const topic = <T>(wanted: () => boolean, ask: (ids: number[]) => Promise<ReadonlyMap<number, T>>, then: () => void) => {
     const got = new Map<number, T>(), asked = new Set<number>();
-    const send = async (ids: number[], turn: number) => {
-      const answer = await ask(ids).catch(() => new Map<number, T>());
+    const send = (ids: number[], turn: number): Promise<void> => ctx.again(async () => {
+      if (!wanted()) { for (const id of ids) asked.delete(id); return; } // switched off meanwhile
+      const answer = await ask(ids);
       if (ctx.signal.aborted) return;
       for (const [id, v] of answer) got.set(id, v);
       if (answer.size) then();
-      const lost = ids.filter((id) => !got.has(id)), wait = AGAIN[turn];
-      if (lost.length && wait) ctx.after(wait, () => { if (wanted()) void send(lost, turn + 1); else for (const id of lost) asked.delete(id); });
-    };
+      const left = ids.filter((id) => !got.has(id)), wait = AGAIN[turn];
+      if (left.length && wait) ctx.after(wait, () => { void send(left, turn + 1); });
+    });
     return { got, asked, want(ids: readonly number[]) {
       const fresh = [...new Set(ids)].filter((id) => !asked.has(id));
       for (const part of chunk(fresh, BATCH)) { for (const id of part) asked.add(id); void send(part, 0); }
@@ -242,4 +243,5 @@ export const start: Start = async (ctx) => {
   ctx.each(`${ROW} ${TILE} ${LABELS},${ROW} ${TILE} .rx-rv-meta`, (el) => { const a = el.closest(TILE)?.querySelector(LINK), t = a && tiles.get(a); if (t) draw(t); });
   ctx.each(`${ROW} ${TILE} .add-friends-icon-container`, (el) => { const wrap = wrapOf(el); wrap?.setAttribute("data-rx-add", ""); return () => wrap?.removeAttribute("data-rx-add"); });
   ctx.watch(["home.usernames", "home.status", "home.pins", "home.friendsOrder", "home.subplace", "home.presenceLinks", "friends.categorize", "friends.titles"], () => { want(); changed(); });
+  ctx.on(document, "visibilitychange", () => { if (!document.hidden) drawAll(); }); // "Last online 5m ago" has moved on
 };

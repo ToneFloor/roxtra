@@ -53,16 +53,18 @@ export const start: Start = async (ctx) => {
     return all.map((u) => ({ ...u, items: u.items.flatMap((r) => known.get(itemKey(r)) ?? []) })).filter((u) => u.items.length);
   }
   async function load() {
-    let there = false;
+    let there = false, lost = 0;
+    const close = () => { wanted = false; fold(); };
     await ctx.again(async () => {
       let all: Shown[];
-      try { all = await collect(); } catch (e) { wanted = false; if (!ctx.signal.aborted) fold(); throw e; }
+      try { all = await collect(); } catch (e) { if (++lost > 1 && !ctx.signal.aborted) close(); throw e; } // one lost answer: the results don't jump up and down for it
       if (ctx.signal.aborted) return;
       there = wanted = all.length > 0;
       if (there) { draw(all); if (!out) { open = false; put(); } } // it was given up and taken away: an answer that comes after all puts it back
       fold();
     });
     if (there || ctx.signal.aborted) return;
+    close(); // a clear no comes here at once
     await moved;
     if (!wanted) { void out?.(); out = null; }
   }

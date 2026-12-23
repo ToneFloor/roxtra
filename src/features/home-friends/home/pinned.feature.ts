@@ -6,7 +6,7 @@ import { avatar, reorder } from "../../../ui/flow.shared";
 import { iPin } from "../../../ui/icons";
 import { toast } from "../../../ui/toast.shared";
 import { fullName, headshot, people, presences, type Person } from "../data/api.shared";
-import { statusLine } from "../data/presence";
+import { statusLine, type Presence } from "../data/presence";
 import { onSaved, readPins, setPin, whyNot } from "../data/store.shared";
 import { LINK, linkId, ROW, TILE, wrapOf } from "./dom";
 
@@ -45,9 +45,11 @@ export const start: Start = async (ctx) => {
     let who: ReadonlyMap<number, Person> | null = null;
     try { who = await people(ctx, ids); } finally { if (!ctx.signal.aborted) for (const id of ids) naming.get(id)?.(who?.get(id)); }
   });
-  const status = (ids: number[]) => ctx.again(() => presences(ctx, ids).then((got) => {
-    for (const id of ids) { const line = made.get(id)?.querySelector("a>.small"), text = statusLine(got.get(id), Date.now()).text; if (line && text) { line.textContent = text; tip(line as HTMLElement, "friends", text); } }
-  }));
+  const doing = new Map<number, Presence>(), say = () => {
+    for (const [id, p] of doing) { const line = made.get(id)?.querySelector<HTMLElement>("a>.small"), { text } = statusLine(p, Date.now()); if (line && line.textContent !== text) { line.textContent = text; tip(line, "friends", text); } }
+  };
+  const status = (ids: number[]) => ctx.again(() => presences(ctx, ids).then((got) => { for (const [id, p] of got) doing.set(id, p); say(); }));
+  ctx.on(document, "visibilitychange", () => { if (!document.hidden) say(); }); // "Last online 5m ago" has moved on
   const draw = () => {
     waiting = false;
     if (ctx.signal.aborted) return;

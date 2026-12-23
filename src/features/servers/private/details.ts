@@ -32,10 +32,3 @@ export function safeInviteLink(link: string): string | null {
   return /^\/games\//i.test(u.pathname) || (/^\/share\/*$/i.test(u.pathname) && u.searchParams.has("code") && /^server$/i.test(u.searchParams.get("type") ?? "")) ? u.href : null;
 }
 export const canRegenerate = (d: VipDetails | null): boolean => !!d && !d.expired && d.active !== false;
-export function renewalText(d: VipDetails | null, now: number, day: (ms: number) => string): string {
-  if (!d) return "Details unavailable";
-  const on = d.expiresAt === null ? "" : ` ${day(d.expiresAt)}`;
-  if (d.expired || (d.expiresAt !== null && d.expiresAt < now)) return `Expired${on}`;
-  if (!on) return d.renews === false ? "Will not renew" : "Subscription active";
-  return d.renews === false ? `Ends${on} (will not renew)` : `Renews${on}${d.price ? ` for R$ ${d.price.toLocaleString("en-US")}` : ""}`;
-}

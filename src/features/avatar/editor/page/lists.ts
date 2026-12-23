@@ -2,7 +2,7 @@
 import { count, id, item as itemRow, rows, text } from "../../../../core/lookups";
 import { isObj } from "../../look/types";
 import { read, sleep, type Life } from "../../net";
-import { EMOTE, type SetKind } from "./wear";
+import { putsOn, type SetKind } from "./wear";
 
 export type Card = {
   /** Kind, space, id. */
@@ -10,7 +10,7 @@ export type Card = {
   /** Asset type; for outfits and bundles Roblox's own number of the kind; 0: a look, or not known. */
   readonly type: number;
   readonly price?: number | null; readonly offSale?: boolean; readonly limited?: boolean; readonly creator?: number | null;
-  /** The items inside, when the list says so. */
+  /** The items it puts on, when the list says so. */
   readonly holds?: readonly number[]; readonly expires?: string; readonly headShapes?: boolean;
 };
 export type Page = { cards: Card[]; /** null: that was all. */ next: string | null };
@@ -23,15 +23,16 @@ export type Sub = { readonly name: string; readonly want?: Want; readonly by?: s
 export type Category = { readonly name: string; readonly subs: readonly Sub[] };
 /** The first page has the token "". */
 export type Next = (life: Life, token: string) => Promise<Page>;
-export type LookRow = { id: string; name: string; creator: number | null; price: number | null; offSale: boolean; limited: boolean; holds: number[]; /** In it, but never worn. */ emotes: number[] };
+export type LookRow = { id: string; name: string; creator: number | null; price: number | null; offSale: boolean; limited: boolean; /** What it puts on. */ holds: number[]; /** Everything in it, also an emote. */ all: number[] };
 
 // ── filters ──
 export const NO_FILTER: Filter = { q: "", offSale: false, limited: false, creator: "", min: null, max: null, sort: 0 };
 /** What is yours or your favorite shows up also when nobody can buy it any more. */
 export const baseFilter = (s: Source): Filter => ({ ...NO_FILTER, offSale: s !== "Marketplace" });
-export function isFiltered(f: Filter, s: Source): boolean { const base = baseFilter(s); return (Object.keys(base) as (keyof Filter)[]).some((k) => k !== "q" && f[k] !== base[k]); }
+/** How many are in use, without the search. The two prices are one. */
+export const filtersOn = (f: Filter, s: Source): number => { const base = baseFilter(s); return [f.creator, f.min !== null || f.max !== null, f.offSale !== base.offSale, f.limited, f.sort !== base.sort].filter(Boolean).length; };
 export const SORTS: readonly { v: number; label: string }[] = [
-  { v: 0, label: "Best match" }, { v: 2, label: "Bestselling" }, { v: 1, label: "Most favorited" }, { v: 3, label: "Newest" }, { v: 4, label: "Price: low to high" }, { v: 5, label: "Price: high to low" },
+  { v: 0, label: "Best match" }, { v: 2, label: "Bestselling" }, { v: 1, label: "Most favorited" }, { v: 3, label: "Newest first" }, { v: 4, label: "Price: low to high" }, { v: 5, label: "Price: high to low" },
 ];
 const low = (s: string) => s.trim().toLowerCase();
 /** `creator`: the maker's name in lower case. */
@@ -90,8 +91,9 @@ export const shopMenu = (life: Life): Promise<Category[]> => read(life, "https:/
 // ── rows into cards ──
 type Row = Readonly<Record<string, unknown>>;
 const LIMITED = ["Limited", "LimitedUnique", "Collectible"], limitedBy = (v: unknown) => Array.isArray(v) && v.some((x) => LIMITED.includes(x as string));
-/** Without emotes: they are never worn, so with one in it a set would never look worn. */
-const idsOf = (list: readonly unknown[], emotes = false): number[] => [...new Set(list.flatMap((x) => (isObj(x) && (x["assetType"] === EMOTE) === emotes && id(x["id"])) || []))];
+const idsOf = (list: readonly unknown[]): number[] => [...new Set(list.flatMap((x) => (isObj(x) && id(x["id"])) || []))];
+/** Only what a press puts on, or a set with an emote or two heads in it would never look worn. */
+const holdsOf = (list: readonly unknown[]): number[] => idsOf(putsOn(list.filter(isObj), (x) => id(x["assetType"]) ?? id(obj(x["assetType"])["id"]) ?? 0));
 const obj = (v: unknown): Row => isObj(v) ? v : {};
 /** A row of the shop, of its details, or of the favorites once favorite() has put it in the same shape. null: no id or no name. */
 export function shopCard(r: Row): Card | null {
@@ -100,7 +102,7 @@ export function shopCard(r: Row): Card | null {
   const own = r["priceStatus"] === "Free" ? 0 : count(r["price"]), resold = r["hasResellers"] === true, no = r["isOffSale"] === true || /^off ?sale$/i.test(String(r["priceStatus"])), inside = r["bundledItems"];
   const price = resold ? count(r["lowestResalePrice"]) || count(r["lowestPrice"]) || own : no ? null : own; // without resellers the lowest price is an old one, or 0
   return { key: `${kind} ${n}`, kind, id: n, name, type: id(r[kind === "Bundle" ? "bundleType" : "assetType"]) ?? 0, price, offSale: !resold && price === null, limited: limitedBy(r["itemRestrictions"]), creator: id(r["creatorTargetId"]),
-    ...(Array.isArray(inside) ? { holds: idsOf(inside.filter((x) => isObj(x) && x["type"] === "Asset")) } : {}), ...(r["supportsHeadShapes"] === true ? { headShapes: true } : {}) };
+    ...(Array.isArray(inside) ? { holds: holdsOf(inside.filter((x) => isObj(x) && x["type"] === "Asset")) } : {}), ...(r["supportsHeadShapes"] === true ? { headShapes: true } : {}) };
 }
 const makerOf = (r: Row): string => low(text(r["creatorName"]) ?? "");
 /** The favorites say price and maker in other words. What is sold as a collectible says so in a part of its own, and that part counts. */
@@ -131,7 +133,7 @@ export function readLookRow(raw: unknown): LookRow {
   if (!isObj(l) || !id(n) && !text(n)) throw new Error("No look in the answer");
   const items = Array.isArray(l["items"]) ? l["items"].filter(isObj) : [], all = items.flatMap((i): unknown[] => { const parts = i["assetsInBundle"]; return Array.isArray(parts) ? parts.filter((x) => isObj(x) && x["isIncluded"] === true) : i["itemType"] === "Bundle" ? [] : [i]; });
   return { id: String(n), name: text(l["name"]) ?? "Look", creator: id(obj(l["curator"])["id"]), price: count(l["totalValue"]), offSale: items.some((i) => i["isPurchasable"] !== true), limited: items.some((i) => limitedBy(i["itemRestrictions"])),
-    holds: idsOf(all), emotes: idsOf(all, true) };
+    holds: holdsOf(all), all: idsOf(all) };
 }
 export const lookCard = (l: LookRow): Card => ({ key: `Look ${l.id}`, kind: "Look", id: l.id, name: l.name, type: 0, price: l.offSale ? null : l.price, offSale: l.offSale, limited: l.limited, creator: l.creator, holds: l.holds });
 /** Six at a time, as many as a browser keeps open to one address. One that is gone is left out; any other fault is the page's, or the list would be short without a word. */
@@ -154,11 +156,11 @@ export const inventoryUrl = (sub: Sub, token: string): string => url(NEWER, { pa
   ...Object.fromEntries((sub.want ?? []).flatMap(([kind, n], i) => [[`itemCategories[${i}].ItemSubType`, n], [`itemCategories[${i}].ItemType`, kind]])) });
 function ownCard(r: Row): Card | null {
   const n = id(r["itemId"]), name = text(r["itemName"]), what = obj(r["itemCategory"]), kind = what["itemType"] === 1 ? "Asset" : "Outfit", expires = text(r["expirationTime"]), inside = obj(r["outfitDetail"])["assets"];
-  return n && name ? { key: `${kind} ${n}`, kind, id: n, name, type: id(what["itemSubType"]) ?? 0, ...(expires ? { expires } : {}), ...(Array.isArray(inside) ? { holds: idsOf(inside) } : {}) } : null;
+  return n && name ? { key: `${kind} ${n}`, kind, id: n, name, type: id(what["itemSubType"]) ?? 0, ...(expires ? { expires } : {}), ...(Array.isArray(inside) ? { holds: holdsOf(inside) } : {}) } : null;
 }
 /** Names are here already. Price and maker are in the shop: what the shop does not know can't pass a filter on them. */
 async function sift(life: Life, p: Page, f: Filter): Promise<Page> {
-  if (!isFiltered(f, "Inventory")) return { ...p, cards: p.cards.filter((c) => passes(c, "", f)) };
+  if (!filtersOn(f, "Inventory")) return { ...p, cards: p.cards.filter((c) => passes(c, "", f)) };
   const cards = await Promise.all(p.cards.map(async (c) => {
     const r = c.kind === "Asset" && low(c.name).includes(low(f.q)) ? await itemRow(life, `Asset:${Number(c.id)}`) : null, shop = r && shopCard(r);
     return shop && passes({ ...shop, ...c }, makerOf(r), f) ? { ...shop, ...c } : null;
@@ -194,7 +196,7 @@ function favorites(me: number, sub: Sub, f: Filter): Next {
 /** `everything`: the shop as a whole. Roblox picks things for you there, until you ask for something. */
 export const searchUrl = (taxonomy: string, f: Filter, cursor: string, everything: boolean): string => url("https://catalog.roblox.com/v2/search/items/details", {
   taxonomy, salesTypeFilter: f.limited ? 2 : 1, limit: 120, sortType: f.sort || null, keyword: f.q.trim(), creatorName: f.creator.trim(), minPrice: f.min, maxPrice: f.max, includeNotForSale: f.offSale || null,
-  categoryFilter: everything && !f.q.trim() && !isFiltered(f, "Marketplace") ? 6 : null, cursor });
+  categoryFilter: everything && !f.q.trim() && !filtersOn(f, "Marketplace") ? 6 : null, cursor });
 /** Each look costs a request. Forty fill the screen a few times. */
 const SHOP_LOOKS = 40;
 async function shopLooks(life: Life, f: Filter): Promise<Page> {

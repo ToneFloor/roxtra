@@ -14,7 +14,7 @@ export const TOKENS = `:where(body){
 --rx-knob:var(--rx-surface-2);--rx-pos:#17703a;--rx-neg:#a8231b;--rx-warn:#8a5a00;--rx-brand:#c8161d;--rx-on-pos:#fff;--rx-on-neg:#fff;--rx-on-warn:#fff;--rx-on-brand:#fff;
 --rx-pos-soft:color-mix(in srgb,var(--rx-pos) 11%,transparent);--rx-neg-soft:color-mix(in srgb,var(--rx-neg) 11%,transparent);--rx-warn-soft:color-mix(in srgb,var(--rx-warn) 13%,transparent);
 --rx-shadow-1:0 1px 2px rgba(0,0,0,.08);--rx-shadow-2:0 0 0 1px var(--rx-line),0 12px 32px rgba(0,0,0,.16);--rx-scrim:var(--color-common-scrim,rgba(10,10,14,.5));
---rx-r1:6px;--rx-r2:8px;--rx-r3:var(--rx-radius,12px);--rx-pill:999px;--rx-s1:4px;--rx-s2:8px;--rx-s3:12px;--rx-s4:16px;--rx-s5:24px;--rx-s6:32px;
+--rx-r1:6px;--rx-r2:8px;--rx-r3:var(--rx-radius,12px);--rx-rp:min(var(--rx-r2),25%);--rx-pill:999px;--rx-s1:4px;--rx-s2:8px;--rx-s3:12px;--rx-s4:16px;--rx-s5:24px;--rx-s6:32px;
 --rx-dur-1:120ms;--rx-dur-2:180ms;--rx-dur-3:240ms;--rx-steps:9s;--rx-ease:cubic-bezier(.2,0,0,1);--rx-ease-in:cubic-bezier(.16,1,.3,1);--rx-ease-out:cubic-bezier(.4,0,1,1)}
 :where(body.dark-theme){
 --rx-surface-0:var(--color-surface-0,#121215);--rx-surface-1:var(--color-surface-100,#191a1f);--rx-surface-2:var(--color-surface-200,#202227);

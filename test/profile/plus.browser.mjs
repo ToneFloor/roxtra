@@ -75,10 +75,13 @@ await run("plus", { "profile.usernameColor": true }, async (b, check, part) => {
 
     // communities: with the role lines of the neighbour in the tiles
     await page.locator(".profile-communities").scrollIntoViewIfNeeded();
-    const sort = page.locator("[data-rx=group-sort] button"), tiles = page.locator(".profile-communities #collection-carousel-item"); await sort.waitFor();
+    const sort = page.locator("[data-rx=group-sort] button[aria-haspopup]"), tiles = page.locator(".profile-communities #collection-carousel-item"); await sort.waitFor();
     const seen = () => tiles.evaluateAll((es) => es.map((e) => [e.getBoundingClientRect().left, e.querySelector("span:not([style])").textContent]).sort((p, q) => p[0] - q[0]).map((e) => e[1]).join()), dom = () => tiles.evaluateAll((es) => es.map((e) => e.querySelector("span:not([style])").textContent).join());
-    await press(sort); await press(page.getByRole("menuitemradio", { name: "A to Z" }).or(page.getByRole("menuitemcheckbox", { name: "A to Z" })).or(items.filter({ hasText: "A to Z" })).first());
-    await until(page, "sorted", async () => await seen() === "Alpha,Bravo,Charlie");
+    const says = async (order, names) => (await sort.innerText()).trim() === order && await seen() === names;
+    // the second round is another visit: the order picked in the first one is still on
+    await until(page, "the button shows the order that is on", () => light ? says("Name: A to Z", "Alpha,Bravo,Charlie") : says("Roblox order", "Bravo,Charlie,Alpha"));
+    await press(sort); await press(page.getByRole("menuitemcheckbox", { name: light ? "Name: Z to A" : "Name: A to Z" }));
+    await until(page, "sorted", () => light ? says("Name: Z to A", "Charlie,Bravo,Alpha") : says("Name: A to Z", "Alpha,Bravo,Charlie"));
     check(`${name}: Roblox's tiles did not move in the page`, await dom() === "Bravo,Charlie,Alpha");
     const spot = await page.evaluate(() => { const h = document.querySelector(".profile-communities h2").getBoundingClientRect(), s = document.querySelector("[data-rx=group-sort]").getBoundingClientRect(); return [h.top, h.bottom, s.top + s.height / 2]; });
     check(`${name}: Sort stands on the heading's line`, spot[2] >= spot[0] && spot[2] <= spot[1], spot);

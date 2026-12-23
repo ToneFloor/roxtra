@@ -2,7 +2,7 @@
 // can't disagree because both ask here. Nothing in here changes anything on Roblox.
 import type { Ctx } from "../../../core";
 import { AGAIN } from "../../../core/again";
-import { itemWorth, type RolimonsItem } from "../rolimons/table";
+import { itemWorth, type Basis, type RolimonsItem } from "../rolimons/table";
 import { rolimonsValues } from "../rolimons/client";
 import { sidesOf, summarize, type ItemInfo, type Outcome, type PriceOpts, type Side, type Summary, type TradeAsset, type TradeDetail, type TradeUser } from "../money/sum";
 import { ApiError, isAbort, sorry, statusOf, whoIs } from "../net";
@@ -15,8 +15,10 @@ export { creditParts, itemLink, SITE } from "../rolimons/table";
 export { arrow, barSplit, chipLabel, itemInfo, itemTitle, known, outcome, sidesOf, sideSum, VERDICT, type ItemInfo, type Outcome, type Side, type TradeAsset, type TradeDetail, type TradeUser } from "../money/sum";
 export { brief, robux, signed } from "../money/format";
 export { matchRows, partnerNames, tabOfStatus, tabType, type TradeList } from "./reading";
-export { isAbort, sorry, statusOf };
-/** How long Roblox asks us to wait, in ms; 0 when it doesn't say. */
+export { isAbort, sorry };
+/** What a result is counted by: the same words everywhere. */
+export const countedBy = (basis: Basis): string => (basis === "value" ? "Rolimons Value, or RAP where there is none" : "RAP");
+/** How long to wait before the next try, in ms; 0 when Roblox doesn't say. */
 export const waitAfter = (e: unknown): number => (e instanceof ApiError ? (e.retryAfter ?? 0) * 1000 : 0);
 
 /** The result card under Roblox's opened trade: native.feature.ts works it out, card.feature.ts draws it. */

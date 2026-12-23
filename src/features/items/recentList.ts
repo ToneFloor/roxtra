@@ -12,7 +12,7 @@ import { changeRecent, clearUntil, priceChange, readRecent, type Recent } from "
 export const RECENT_CSS = `
 .rec{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px 16px}
 .rec>li{display:flex;align-items:center;gap:12px;min-width:0;height:56px}
-.rec .pic{flex:none;width:48px;height:48px;border-radius:var(--rx-r2);background:var(--rx-surface-3);object-fit:cover}
+.rec .pic{flex:none;width:48px;height:48px;border-radius:var(--rx-rp);background:var(--rx-surface-3);object-fit:cover}
 .rec .txt{flex:1;min-width:0}.rec .txt>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rec a{font-weight:600}
 .top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}`;
 

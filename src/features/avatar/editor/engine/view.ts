@@ -5,17 +5,18 @@ import { clamp, type V3 } from "./math";
 
 export type Pose = { kind: "head" | "body"; /** Roblox's own camera */ old: boolean; fov: number; turn: number; distance: number };
 export type Shot = { eye: V3; at: V3; fov: number };
-const RAD = Math.PI / 180, FOV = 55, START = { turn: 28, tilt: 14, far: 7.7 }, GLIDE = 250, NEAR = 1.5, FAR = 40;
+export const FOV = 55;
+const RAD = Math.PI / 180, START = { turn: 28, tilt: 14, far: 7.7 }, GLIDE = 250, NEAR = 1.5, FAR = 40;
 const mix = (a: V3, b: V3, k: number): V3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k], add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 const middle = (b: Box): V3 => mix(b.lo, b.hi, 0.5), size = (b: Box): V3 => add(b.hi, b.lo, -1);
 
-/** Where the profile picture is taken from; `mid` is the middle of the bare head. The body is measured (MEASURED.md): Roblox's own camera exactly, the own settings for people without an emote.
- *  Roblox's own headshot was fitted on 17 public ones: what stands above the head pushes the camera away (4% off on average, 10% at most), and a little up. A higher turn goes to the viewer's right. */
-export function poseShot(p: Pose, all: Box, head: Box, mid: V3, r6: boolean): Shot {
+/** Where the profile picture is taken from; `mid` is the middle of the bare head. The body is measured (MEASURED.md): Roblox's own camera exactly, the own settings for people without an emote; with one the height at rest fits best (1 to 3% off).
+ *  Roblox's own headshot was fitted on 20 pictures: what stands above the head pushes the camera away (5% off on average, 11% at most), and a little up. A higher turn goes to the viewer's right. */
+export function poseShot(p: Pose, all: Box, head: Box, mid: V3, tall: number, r6: boolean): Shot {
   const box = p.kind === "head" ? head : all, at = middle(box), s = size(box);
   if (p.old && p.kind === "body") return { at, eye: add(at, [-0.4056, 0.4056, -0.8192], Math.hypot(...s) / 2 / Math.sin(35 * RAD)), fov: 70 };
-  if (p.old) { const far = clamp(0.89 + (head.hi[1] - mid[1]) * (4.64 - 0.73 * s[2]) - (r6 ? 0.5 : 0), 3, 9), to: V3 = [mid[0], mid[1] + 0.066 * (far - 3), mid[2]]; return { at: to, eye: add(to, [0, 0, -1], far), fov: 30 }; }
-  const t = p.turn * RAD, k = 15 * RAD, dir: V3 = p.kind === "body" ? [-Math.sin(t), Math.sin(k) * Math.cos(t), -Math.cos(k) * Math.cos(t)] : [-Math.sin(t), 0, -Math.cos(t)], far = 1.1 * s[1] / 2 / Math.tan(p.fov * RAD / 2) * (p.kind === "head" ? p.distance : 1);
+  if (p.old) { const top = Math.max(0.6, head.hi[1] - mid[1]), far = clamp(2.22 + 1.8 * top + 1.14 * (top - 0.6) ** 2 - (r6 ? 0.42 : 0), 3, 30), to: V3 = [mid[0], mid[1] + 0.21 * top - 0.146, mid[2]]; return { at: to, eye: add(to, [0, 0, -1], far), fov: 30 }; }
+  const t = p.turn * RAD, k = 15 * RAD, dir: V3 = p.kind === "body" ? [-Math.sin(t), Math.sin(k) * Math.cos(t), -Math.cos(k) * Math.cos(t)] : [-Math.sin(t), 0, -Math.cos(t)], far = 1.1 * (p.kind === "body" ? tall : s[1]) / 2 / Math.tan(p.fov * RAD / 2) * (p.kind === "head" ? p.distance : 1);
   return { at, eye: add(at, dir, far), fov: p.fov };
 }
 

@@ -7,10 +7,10 @@ import { checkbox, textField } from "../../../ui/forms.shared";
 import { openPopover, select } from "../../../ui/float.shared";
 import { iFilter, iRefresh, iServer } from "../../../ui/icons";
 import { viewer } from "../../../core/net";
-import { CARD_CSS, LINE_CSS, line, plain, serverCard, type Card } from "./card";
+import { arrange, CARD_CSS, LINE_CSS, line, plain, serverCard, type Card } from "./card";
 import { heads } from "./heads";
 import { filterServers, friendLabel, isFull, joinUrl, sortServers, type Srv } from "./model.shared";
-import { merged, STALE_MS, type Kind } from "./plan";
+import { listed, STALE_MS, type Kind } from "./plan";
 import { filterCount, filtersOf, PREFS_KEY, readPrefs, SORTS } from "./prefs";
 import { recentPart } from "./recent";
 import type { RegionPart } from "./region";
@@ -71,20 +71,15 @@ export const start: Start = async (ctx) => {
   refresh.el.id = "rx-refresh";
   const privates = button({ label: "Private servers", size: "s", pressed: false, onPress: () => void togglePrivate() });
   privates.el.id = "rx-priv-btn";
-  const more = button({ label: "Load more", wide: true, onPress: () => { if (view().length > shown) { shown += PAGE; draw(); } else void load(false); } });
-  more.el.id = "rx-more"; more.el.hidden = true;
+  const more = button({ label: "Load more", onPress: () => { if (view().length > shown) { shown += PAGE; draw(); } else void load(false); } });
+  more.el.id = "rx-more"; more.el.hidden = true; more.el.style.justifySelf = "center";
   ui.box.append(h("section", { class: "all", "aria-label": "Server browser" }, h("div", { class: "tools" }, h("h2", null, "Servers"), only.el, filters.el, sort.el, privates.el, refresh.el), status, regionBox, privateBox, friendBox, recentBox, wait, list, none, more.el));
   ctx.undo(() => filterBox?.close());
 
   // ── what is shown ──
   const friends = () => ctx.get("servers.friends") ? store.friends ?? [] : [];
-  /** Roblox's own order, or everything that is loaded until that order is there. The friends' servers alone are not a list. */
-  const source = (): Srv[] => {
-    const { Asc, Desc, Open } = store.lists;
-    if (!Asc && !Desc && !Open) return [];
-    return p.sort === "fewest" && Asc ? [...Asc.servers] : p.sort === "most" && (Desc || Open) ? merged(Desc, Open) : store.all;
-  };
   const rules = () => filtersOf(p, ctx.get("servers.health"), friends());
+  const source = () => listed(p.sort, store, !!rules().friendIds);
   const view = () => sortServers(filterServers(source(), rules()), p.sort);
   const join = (press: MouseEvent, id: string) => { goTo(ctx, store, id, press).catch(oops); };
 
@@ -110,18 +105,30 @@ export const start: Start = async (ctx) => {
   }
   const show = (box: HTMLElement, on: boolean) => { if (box.hidden === on) void collapse(box, on); };
 
-  // friends who are not on a card below: two rows or so, the rest at a press
+  // friends who are not on a card below: two rows or so, the rest at a press. Not beside Roblox's own "Servers My Friends Are In": that names the same servers, and stays
+  const THEIRS = "#rbx-friends-running-games";
+  let drawn = false; // Roblox's list is there: it needs two lookups in a row, ours one. Until then our rows wait, 3 s at most
+  const theirs = () => { const el = document.querySelector(THEIRS); return el ? el.checkVisibility() || !root.checkVisibility() : !drawn; }; // behind another tab both are hidden
   const friendList = h("ul", { id: "rx-friends", class: "lines" }), friendTitle = h("h3");
+  let friendRows = new Map<string, HTMLElement>(); // a row stays as long as its server does, only its words change
   let friendKey = "", everyFriend = false;
   const restOfFriends = button({ label: "Show all", kind: "quiet", size: "s", onPress() { everyFriend = true; draw(); } });
   restOfFriends.el.style.justifySelf = "start";
   friendBox.append(friendTitle, friendList, restOfFriends.el);
   function drawFriends(rows: readonly Srv[]): void {
-    const seen = new Set(rows.map((s) => s.id)), all = friends().filter((f) => !seen.has(f.id)), away = everyFriend ? all : all.slice(0, FRIENDS), key = JSON.stringify([all.length, away]);
+    const seen = new Set(rows.map((s) => s.id)), all = theirs() ? [] : friends().filter((f) => !seen.has(f.id)), away = everyFriend ? all : all.slice(0, FRIENDS), key = JSON.stringify([all.length, away]);
     if (friends().length === 0 === !only.el.hidden) { only.el.hidden = !friends().length; if (!only.el.hidden) void enter(only.el, { from: "scale" }); }
     if (key !== friendKey) {
       friendKey = key;
-      if (away.length) { friendTitle.textContent = `Friends' servers (${all.length})`; void reorder(friendList, () => friendList.replaceChildren(...away.map((f) => line({ id: f.id, title: friendLabel(f.friends.map((x) => x.name)), private: "friends", class: "rx-fr", sub: `${f.playing} of ${f.max} players${f.ping === null ? "" : ` · ${Math.round(f.ping)} ms`}`, end: [joinButton(f.id, "Join")] })))); }
+      if (away.length) {
+        friendTitle.textContent = `Friends' servers (${all.length})`;
+        friendRows = new Map(away.map((f) => {
+          const title = friendLabel(f.friends.map((x) => x.name)), sub = `${f.playing} of ${f.max} players${f.ping === null ? "" : ` · ${Math.round(f.ping)} ms`}`, had = friendRows.get(f.id);
+          if (had) { had.querySelector(".rx-fr")!.textContent = title; had.querySelector(".rx-count")!.textContent = sub; }
+          return [f.id, had ?? line({ id: f.id, title, private: "friends", class: "rx-fr", sub, end: [joinButton(f.id, "Join")] })];
+        }));
+        arrange(friendList, [...friendRows.values()]);
+      }
     }
     restOfFriends.el.hidden = away.length === all.length;
     show(friendBox, away.length > 0);
@@ -134,29 +141,31 @@ export const start: Start = async (ctx) => {
     const all = view(), rows = all.slice(0, shown), loaded = source().length, f = rules(), n = filterCount(f);
     filters.set({ label: n ? `Filter (${n})` : "Filter", pressed: n ? true : null });
     if (loaded || (tried && !store.busy && !owed)) wait.remove();
-    drawCards(rows); drawFriends(rows); drawRecent();
+    drawCards(rows);
+    if (tried || Object.keys(store.lists).length) drawFriends(rows); // not before the first page: a server that is on it would show up above and leave again
+    drawRecent();
     region?.shown(rows);
-    const empty = !loaded || all.length || store.busy ? "" : f.min !== null && f.max !== null && f.min > f.max ? "Min is above max, so nothing can match."
+    const empty = all.length || store.busy ? "" : !loaded ? (!failed && store.lists[kindOf()] ? "Roblox lists no public servers of this game right now." : "") : f.min !== null && f.max !== null && f.min > f.max ? "Min is above max, so nothing can match."
       : p.hideFull && source().every(isFull) ? "Every loaded server is full. Try Fullest server in the menu on Play: it asks Roblox for servers with room." : "Loosen a filter.";
     const missing = failed && !loaded && !store.busy && !store.wait && !owed, key = missing ? "failed" : empty;
     if (key !== emptyKey) {
       emptyKey = key; none.hidden = !key;
-      if (key) { none.replaceChildren(missing ? failure("Couldn't load the servers.", failed, () => void load(true)) : emptyState({ icon: iServer, title: "No servers match", text: empty })); void enter(none); }
+      if (key) { none.replaceChildren(missing ? failure("Couldn't load the servers.", failed, () => void load(true)) : emptyState({ icon: iServer, title: loaded ? "No servers match" : "No servers", text: empty })); void enter(none); }
     }
-    say(note || (missing ? "" : failed ? "Couldn't load the servers." : loaded ? (all.length ? `${rows.length} of ${all.length} shown · ` : "") + `${loaded} loaded` : store.busy ? "Loading servers…" : store.lists[kindOf()] ? "No servers found." : ""));
-    more.el.hidden = !(all.length > shown || store.lists[kindOf()]?.cursor);
+    say(note || (missing ? "" : failed ? "Couldn't load the servers." : loaded ? (all.length ? `${rows.length} shown of ` : "") + `${loaded} loaded` : store.busy ? "Loading servers…" : ""));
+    more.el.hidden = !(all.length > shown || (!f.friendIds && store.lists[kindOf()]?.cursor)); // every friend's server is known already
   }
   let words = "", emptyKey = "", failed: unknown = null, due = false, tried = false, owed = false; // owed: Roblox made us wait, one try by itself follows
   const say = (text: string) => { const t = store.wait ? store.waitText : text; if (t !== words) { words = t; status.textContent = t; } };
   const lock = () => { const off = store.wait > 0; refresh.set({ disabled: off, busy: store.busy }); more.set({ disabled: off, busy: store.busy }); if (off) say(""); };
 
   let asking: Promise<void> | null = null, asked = false; // asked: also when Roblox said no, which is not asked again by itself
-  /** Draws when they are there. `again`: also when they are known, or a lost answer is still being waited for. */
+  /** Draws when they are there; while a list is on its way, the end of that draws both. `again`: also when they are known, or a lost answer is still being waited for. */
   function askFriends(again: boolean): Promise<void> | null {
     if (!signedIn || !ctx.get("servers.friends")) { asked = false; return null; }
     if (!again && (store.friends || asked)) return asking;
     asked = true;
-    const job = ctx.again(() => store.loadFriends(ctx)).then(() => { if (asking === job) asking = null; if (!ctx.signal.aborted) draw(); });
+    const job = ctx.again(() => store.loadFriends(ctx)).then(() => { if (asking === job) asking = null; if (!ctx.signal.aborted && !store.busy) draw(); });
     return asking = job;
   }
   async function load(fresh: boolean, auto = false): Promise<void> {
@@ -207,6 +216,8 @@ export const start: Start = async (ctx) => {
   ctx.watch(["servers.health", "servers.recent", "servers.friends", "servers.private", "servers.region"], () => void ctx.again(options));
 
   ctx.place(root, { at: "#game-instances", where: "last" });
+  ctx.each(THEIRS, draw);
+  void ctx.find("#rbx-public-running-games", 3000).then(() => { drawn = true; if (!ctx.signal.aborted) draw(); });
   store.watch(ctx, () => { if ((due || owed) && !store.busy && !store.wait) { const auto = owed; due = owed = false; if (auto || stale()) void load(true, auto); } lock(); if (!store.busy || store.lists[kindOf()]) draw(); }, lock);
   await options().catch(() => { void ctx.again(options); }); // the servers don't wait for the regions
   await load(true);

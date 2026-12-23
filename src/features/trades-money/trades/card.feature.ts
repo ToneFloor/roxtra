@@ -3,7 +3,7 @@ import { h, type Feature, type Start } from "../../../core";
 import { enter, mount, tip } from "../../../ui";
 import { usdText, usdTitle } from "../money/usd";
 import { checkTrade, type Tone } from "./check";
-import { arrow, barSplit, brief, creditParts, itemLink, isAbort, itemTitle, known, myId, result, robux, signed, SITE, values, VERDICT, type Result, type ResultItem, type TradeDetail } from "./store.shared";
+import { arrow, barSplit, brief, countedBy, creditParts, itemLink, isAbort, itemTitle, known, myId, result, robux, signed, SITE, values, VERDICT, type Result, type ResultItem, type TradeDetail } from "./store.shared";
 
 export const feature: Feature = { on: { all: ["trades.native", "trades.rolimons", "trades.insights"] }, pages: ["trades"], when: { near: "[data-rx-tn=res]" } };
 
@@ -20,7 +20,7 @@ const CSS = `
 .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.items a,td a{color:var(--rx-text-strong);text-decoration:none}a:hover{text-decoration:underline}
 .wide{margin-top:12px;overflow-x:auto;contain:inline-size}table{width:100%;border-collapse:collapse}th,td{padding:8px 6px;text-align:start;white-space:nowrap;border-top:1px solid var(--rx-line)}:is(th,td):first-child{padding-inline-start:0}:is(th,td):last-child{padding-inline-end:0}th{color:var(--rx-text-muted);font-weight:600;font-size:12px}
 .flag{padding:0 7px;border-radius:var(--rx-r1);background:var(--rx-warn-soft);color:var(--rx-warn);font-size:12px;font-weight:600}.flag[data-flag=Projected]{background:var(--rx-neg-soft);color:var(--rx-neg)}
-.more{margin-top:12px}.more ul{list-style:disc;margin:4px 0 0;padding-inline-start:18px}[data-tone=good],[data-tone=good]::marker{color:var(--rx-pos)}[data-tone=bad],[data-tone=bad]::marker{color:var(--rx-neg)}.more li{color:var(--rx-text)}.usd{white-space:nowrap}
+.more{margin-top:12px}.more ul{list-style:disc;margin:4px 0 0;padding-inline-start:18px}[data-tone=good],[data-tone=good]::marker{color:var(--rx-pos)}[data-tone=bad],[data-tone=bad]::marker{color:var(--rx-neg)}.more li{color:var(--rx-text)}.usd{white-space:nowrap}td .usd{display:block}td:nth-child(2){min-width:96px;white-space:normal}
 .foot{margin-top:12px}`;
 
 export const start: Start = (ctx) => {
@@ -89,7 +89,7 @@ export const start: Start = (ctx) => {
       rest.append(h("div", { class: "wide" }, h("table", { class: "num" }, h("thead", null, h("tr", null, ["Side", "Item", "Value", "RAP", "Demand", "Trend", "Flags", ...(serials ? ["Serial"] : [])].map((t) => h("th", null, t)))), h("tbody", null, items.map((i) => h("tr", { "data-asset": i.id }, cells(i).map((c) => h("td", null, c))))))));
     }
     const [a, b, c] = creditParts(Date.now(), values.at, values.stale);
-    foot.replaceChildren(`Judged on ${out.basis === "value" ? "Rolimons Value, or RAP where there is none" : "RAP"}. ${a}`, h("a", { href: SITE, target: "_blank", rel: "noopener noreferrer" }, b), c);
+    foot.replaceChildren(`Judged on ${countedBy(out.basis)}. ${a}`, h("a", { href: SITE, target: "_blank", rel: "noopener noreferrer" }, b), c);
   }
   result.draw = draw;
   ctx.undo(() => { if (result.draw === draw) result.draw = null; });

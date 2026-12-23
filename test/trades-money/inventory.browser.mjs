@@ -20,7 +20,7 @@ await run("inventory", { settings: { "inventory.unfavorite": true } }, async (b,
   await d.getByRole("button", { name: "Count all" }).click(); await until(page, "counted", async () => !/At least/.test(await d.innerText())); check("Count all has the whole list", /\b3\b/.test(await d.locator(".sums").innerText()));
   await d.getByLabel("Category").click(); await page.getByRole("option", { name: /^Head accessories/ }).click(); await d.getByText("Zeta Hat").waitFor(); await d.getByText("Off sale").waitFor();
   check("off sale and free are two things", await d.getByText("Free", { exact: true }).count() === 1);
-  await d.getByLabel("Sort").click(); await page.getByRole("option", { name: "Name" }).click(); await until(page, "sorted", async () => (await names(d))[0] === "alpha Cap"); check("sorted by name", true);
+  await d.getByLabel("Sort").click(); await page.getByRole("option", { name: "Name: A to Z" }).click(); await until(page, "sorted", async () => (await names(d))[0] === "alpha Cap"); check("sorted by name", true);
   await d.locator(".card", { hasText: "Zeta Hat" }).getByRole("button", { name: "Hide on this device" }).click(); await until(page, "hidden", async () => !(await names(d)).includes("Zeta Hat"));
   check("hidden, and saved for this inventory only", JSON.stringify(await stored(b, "roxtra.inventory.archive")) === `{"${ME}":[101]}`, await stored(b, "roxtra.inventory.archive"));
   await d.getByRole("checkbox", { name: "Show hidden items" }).click(); await d.locator(".card", { hasText: "Zeta Hat" }).getByRole("button", { name: "Show again" }).click(); await until(page, "gone from the archive", async () => !(await stored(b, "roxtra.inventory.archive"))); check("shown again", true);

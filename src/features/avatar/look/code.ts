@@ -29,5 +29,5 @@ export function decodeLook(code: string): Look | null {
     const got = x.map(read);
     return got.includes(null) ? null : Object.fromEntries(keys.map((k, i) => [k, got[i]])) as Record<K, V>;
   };
-  return { type: p.t === 1 ? "R6" : "R15", assets, colors: list(p.c, COLOR_KEYS, normHex) as Colors | null, scales: list(p.s, SCALE_KEYS, (v) => Number.isFinite(Number(v)) ? Number(v) : null) as Scales | null };
+  return { type: p.t === 1 ? "R6" : "R15", assets, colors: list(p.c, COLOR_KEYS, normHex) as Colors | null, scales: list(p.s, SCALE_KEYS, (v) => typeof v === "number" && v >= 0 && v <= 2 ? v : null) as Scales | null }; // Roblox's sizes run from 0 to 1.05: a wild one would keep the 3D view busy for good
 }

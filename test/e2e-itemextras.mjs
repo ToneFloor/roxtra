@@ -63,7 +63,7 @@ await part("a Limited, signed out", async (page) => {
   const base = Number((await tip.innerText()).replace(/\D/g, ""));
   const amounts = (await sell(page)).match(/R\$ [\d,]+/g).map(v => Number(v.replace(/\D/g, "")));
   const [net, fee] = amounts.slice(-2);
-  check("fee calculator floors proceeds and adds back to lowest resale", base > 0 && net === Math.floor(base * 0.7) && net + fee === base, amounts);
+  check("fee calculator floors proceeds and adds back to lowest resale", base > 0 && net === Math.floor(base * 70 / 100) && net + fee === base, amounts);
   const price = page.locator(`${CARD} .sell input`);
   await price.fill("1,584");
   check("calculator: 1,584 -> R$ 1,108", await soon(async () => (await sell(page)).includes("You receive R$ 1,108"), 3000), await sell(page));
@@ -116,11 +116,10 @@ await part("recently viewed", async (pr) => {
 await part("a bundle", async (page) => {
   await go(page, "/bundles/192/Korblox-Deathspeaker");
   await reveal(page);
-  await cellsIn(page);
-  // not a Limited, so not resellable: no "If you sell at" calculator (owner 2026-12-19); the "You receive" fee cell stays
-  check("bundle page: strip + fee cell, no sell calculator, no 'comes in' row", (await strip(page).getByText(/^Comes in \d+ bundle/).count()) === 0 && (await page.locator(`${CARD} input`).count()) === 0 && (await page.locator(FACT, { hasText: "You receive" }).count()) >= 1);
   // RoGold "Bundle Item IDs" (shared/bundleids.ts): every item with its asset id, Copy all IDs
-  const ids = button(page, /^Items in this bundle \(\d+\)$/), bidOk = await ids.waitFor({ timeout: 15000 }).then(() => true).catch(() => false);
+  const ids = button(page, /^Items in this bundle \(\d+\)$/), bidOk = await ids.waitFor({ timeout: 25000 }).then(() => true).catch(() => false);
+  // not a Limited, so not resellable: no "If you sell at" calculator (owner 2026-12-19)
+  check("bundle page: no sell calculator, no 'You receive', no 'comes in' row", bidOk && (await strip(page).getByText(/^Comes in \d+ bundle|You receive/).count()) === 0 && (await page.locator(`${CARD} input`).count()) === 0);
   if (bidOk) {
     await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: "https://www.roblox.com" });
     await press(page, button(page, "Copy all IDs")); await strip(page).getByText("Copied", { exact: true }).waitFor({ timeout: 3000 }).catch(() => {});

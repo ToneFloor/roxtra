@@ -185,11 +185,11 @@ try {
 
   await part("reset", async () => {
     // ── reset buttons ──
-    await press(lay.getByRole("button", { name: "Roblox's order", exact: true }));
+    await press(lay.getByRole("button", { name: "Roblox order", exact: true }));
     const o6 = await settledOrder("friends", "text:recommended for you", "sort:continue");
     await soon(async () => !(await getLayout()).home.order.length);
     check("Reset to Roblox's order: DOM order, layout cleared, banner switch untouched", o6[0] === "friends" && o6[1] === "text:recommended for you" && o6[2] === "sort:continue" && (await getSettings())["home.order"] === false && !(await getLayout()).home.order.length && !(await shown(".sdui-feed-item-container")), o6.join());
-    await press(lay.getByRole("button", { name: "ROXTRA's order", exact: true }));
+    await press(lay.getByRole("button", { name: "ROXTRA order", exact: true }));
     check("ROXTRA default: Continue + Favorites under the friends again", (await settledOrder("friends", "sort:continue", "sort:favorites")).slice(0, 3).join() === "friends,sort:continue,sort:favorites", (await order()).join());
   });
 

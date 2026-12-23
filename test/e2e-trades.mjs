@@ -12,7 +12,7 @@ import path from "node:path"; import fs from "node:fs";
 import { inParts, choose, chooseNth, press, soon } from "./trades-money/steps.mjs";
 import { closeWelcome } from "./discover-chat/world.mjs";
 import { load } from "./kit.mjs";
-const L = (await load("features/trades-money/trades/risk.ts")).RISK_LEVELS, atLeast = (level) => L.slice(level);
+const LEVELS = (await load("features/trades-money/trades/risk.ts")).RISK_LEVELS, atLeast = (level) => LEVELS.slice(level);
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
 const ctx = await launchTempContext("rx-prof-", { channel: "chromium", headless: true, viewport: { width: 1100, height: 900 },
@@ -173,7 +173,7 @@ try {
   /** The risk box of an opened trade, once it says `level`. */
   /** `levels`: any of these will do; what the score is worth is the unit tests' part. */
   const riskBox = async (id, levels) => { await openRow(id); const b = R(id).locator("[data-risk]"); await soon(() => b.getAttribute("data-risk"), (v) => levels.includes(v)); return `${await b.getAttribute("data-risk")}: ${await b.textContent()}`; };
-  const risks = async () => (await rows()).map((r) => `${r.id}:${r.tags.find((t) => L.includes(t)) ?? "-"}`);
+  const risks = async () => (await rows()).map((r) => `${r.id}:${r.tags.find((t) => LEVELS.includes(t)) ?? "-"}`);
   const riskCount = async () => (await risks()).filter((r) => !r.endsWith(":-")).length;
   const projectedRow = async (id) => (await rows()).find((r) => r.id === String(id)).tags.includes("Projected item");
   const would = () => L().locator(".row[data-trade]").evaluateAll((els) => els.filter((e) => !e.closest("[data-rx-leaving]") && e.querySelector(".would")).map((e) => `${e.dataset.trade}:${e.querySelector(".would").textContent}`));
@@ -234,11 +234,11 @@ try {
     await press(go);
   });
   const lv = await soon(risks, (l) => l.every((x) => !x.endsWith(":-")));
-  check("trade 1 above the calmest level, trade 2 on the third (low serial given), trade 3 on the calmest", lv.length === 3 && atLeast(1).includes(lv[0].slice(2)) && lv.slice(1).join() === `2:${L[2]},3:${L[0]}`, lv.join());
-  const box2 = await riskBox(2, [L[2]]);
+  check("trade 1 above the calmest level, trade 2 on the third (low serial given), trade 3 on the calmest", lv.length === 3 && atLeast(1).includes(lv[0].slice(2)) && lv.slice(1).join() === `2:${LEVELS[2]},3:${LEVELS[0]}`, lv.join());
+  const box2 = await riskBox(2, [LEVELS[2]]);
   check("trade 2 reason is plain language: low serial #3 given away", /You give a low serial \(Item 4 #3\)/.test(box2) && /RAP may undervalue it/.test(box2), box2);
-  const box3a = await riskBox(3, [L[0]]);
-  check("trade 3: stable prices, score 0.00", box3a.includes(`${L[0]} (score 0.00)`), box3a);
+  const box3a = await riskBox(3, [LEVELS[0]]);
+  check("trade 3: stable prices, score 0.00", box3a.includes(`${LEVELS[0]} (score 0.00)`), box3a);
   check("scoring the rest looked up assets 3 and 6 only (asset 2 reused, 4 and 5 are items I give)", resaleCalls.slice().sort().join() === "2,3,6", resaleCalls.join());
   await page.screenshot({ path: path.join(OUT, "trades-risk.png") });
   });
@@ -381,14 +381,14 @@ try {
   check("item line, valued: RAP, Value, demand and trend", /Item 1/.test(it1) && /RAP R\$ 1,000/.test(it1) && v1 === "R$ 1,500" && /Demand: High · Trend: Raising/.test(it1) && (await item(1, 1).locator("a.ext").getAttribute("title")) === "Open on Rolimons", it1);
   check("item line, unvalued: says so and shows Rolimons' RAP (default_value)", /No Value \(Rolimons RAP R\$ 900\)/.test(it2) && /Demand: Normal · Trend: Stable/.test(it2), it2);
   check("Open on Rolimons links to the item page in a new tab", (await item(1, 2).locator("a.ext").getAttribute("href")) === "https://www.rolimons.com/item/2" && (await item(1, 2).locator("a.ext").getAttribute("target")) === "_blank");
-  check("basis hint says Value", /use Value/.test(await basis(1)));
+  check("basis hint says Value", /Judged on Rolimons Value/.test(await basis(1)));
   check("no projected badge on trade 1 or 2", await count(R(1).locator(".it .k-bg")) === 0 && !await projectedRow(1) && !await projectedRow(2));
   check("projected badge on trade 3's row (I would receive Item 6)", await projectedRow(3));
   await openRow(3);
   check("projected badge on the Item 6 line", (await item(3, 6).locator(".k-bg").textContent()) === "Projected");
-  const box3 = await riskBox(3, [L[4]]);
+  const box3 = await riskBox(3, [LEVELS[4]]);
   check("projected feeds the risk reason: the worst level with the Rolimons reason (price history alone is stable)", /flagged as projected on Rolimons/.test(box3) && /score 1\.00/.test(box3), box3);
-  check("risk badge on row 3 is the worst level", (await risks()).includes(`3:${L[4]}`));
+  check("risk badge on row 3 is the worst level", (await risks()).includes(`3:${LEVELS[4]}`));
   await page.screenshot({ path: path.join(OUT, "trades-rolimons.png") });
   await goTab("Outbound", 1);
   await goTab("Completed", 3);
@@ -408,7 +408,7 @@ try {
   await open(); await show(3);
   await valuesHere();
   const onRap = await soon(rowsInfo, (l) => /\|Fair\|/.test(l[0])); await openRow(1);
-  check("valueBasis=RAP: trade 1 is fair again (RAP +1%), Value totals still listed, still one fetch", /Fair Pal\|Fair\|\+R\$ 10 \(\+1%\)/.test(onRap[0]) && /Value R\$ 1,500/.test(await side(1, "give")) && /use RAP \(your setting\)/.test(await basis(1)) && rolCalls.length === 1, onRap[0]);
+  check("valueBasis=RAP: trade 1 is fair again (RAP +1%), Value totals still listed, still one fetch", /Fair Pal\|Fair\|\+R\$ 10 \(\+1%\)/.test(onRap[0]) && /Value R\$ 1,500/.test(await side(1, "give")) && /Judged on RAP \(your setting\)/.test(await basis(1)) && rolCalls.length === 1, onRap[0]);
   check("projected warning is independent of the basis", await projectedRow(3));
   await clearSettings(["trades.valueBasis"]);
   check("Rolimons phase: nothing but the one mocked request left the sandbox", leaks.length === 0 && rolCalls.length === 1, [...new Set(leaks)].join(" "));

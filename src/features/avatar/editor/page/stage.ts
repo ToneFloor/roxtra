@@ -29,7 +29,7 @@ export function makeStage(ctx: Ctx, me: number, prefs: Promise<Prefs>, dark: boo
   tell("Loading 3D…", 600);
   async function boot(): Promise<Engine> {
     const [{ startEngine }, p] = await Promise.all([import("./engine"), prefs]);
-    const e = await startEngine(box, { effects: p.effects, exact: p.exact, muted: p.muted, dark }, (s) => {
+    const e = await startEngine(box, { effects: p.effects, exact: p.exact, muted: p.muted, dark, me }, (s) => {
       if (s.state === "loading") return tell("Loading 3D…", 500);
       if (s.state === "error") return tell(s.text ?? "");
       tell(s.text ?? "");

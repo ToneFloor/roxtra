@@ -13,7 +13,7 @@ import { picture } from "./row.shared";
 const WEEKS = 26; // the setting says "last half year"
 const GAMES = 5, GAME_DAYS = 30;
 const CSS = `
-.p-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin-bottom:12px}.p-head :is(h2,p){margin:0}.p-head p{color:var(--rx-text-muted)}
+.p-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin-bottom:12px}.p-head :is(h2,p){margin:0}.p-head p{color:var(--rx-text-muted)}.p-head>.k-btn{margin-right:-10px}
 .p-body{display:flex;flex-wrap:wrap;align-items:flex-start;gap:16px 32px}
 .p-days{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,12px);grid-auto-columns:12px;gap:3px;flex:none;justify-content:end;max-width:100%;overflow:hidden}
 .p-days i{border-radius:3px;background:var(--rx-hover)}.p-days i[data-l=none]{visibility:hidden}

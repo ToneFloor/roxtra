@@ -80,7 +80,7 @@ try {
   const allRow = await soon(() => box.locator(".g[data-place='10'] .small").textContent(), (t) => /of 5/.test(t));
   check("obtainable switch off counts every badge", /3 of 5 badges/.test(allRow), allRow);
   await tick(box, "Only badges you can still get", true);
-  await choose(page, box, /^Sort/, "Name");
+  await choose(page, box, /^Sort/, "Name: A to Z");
   const byName = await soon(async () => (await rowsNow()).map((x) => x.split("|")[0]).join(), (t) => t === "Alpha Obby,Beta Tycoon,Gamma RPG");
   check("sort by name", byName === "Alpha Obby,Beta Tycoon,Gamma RPG", byName);
   const search = box.getByRole("searchbox", { name: "Search games" });

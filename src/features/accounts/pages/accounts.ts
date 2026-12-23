@@ -140,7 +140,7 @@ function askSave(cur: Who | null): Promise<"save" | "force" | null> {
     const pick = (a: typeof answer) => () => { answer = a; d.close(); };
     const d = openDialog({ title: "Save your current account first?", size: "s", closed: true, onClose: () => resolve(answer),
       body: cur ? h("p", null, "You are logged in as ", own(h("span", null, who(cur))), ", and that account is not saved here. If you switch now, you may need its password to get back.") : "ROXTRA couldn't tell which account is logged in. If you switch now, you may need its password to get back.",
-      actions: [button({ label: "Switch without saving", onPress: pick("force") }).el, ...(cur ? [button({ label: "Save it, then switch", kind: "primary", onPress: pick("save") }).el] : [])] });
+      actions: [button({ label: "Switch without saving", onPress: pick("force") }).el, ...(cur ? [button({ label: "Save and switch", kind: "primary", onPress: pick("save") }).el] : [])] });
   });
 }
 async function switchTo(b: Button, a: PublicAccount, asked = false): Promise<void> {

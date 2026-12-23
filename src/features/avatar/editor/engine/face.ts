@@ -1,4 +1,5 @@
 // Bones that are not body parts (face, fingers, spine), and what the 50 face controls do to them. Runs in the worker.
+import { sane } from "./caps";
 import type { Bone, Face } from "./kinds";
 import { ID, inv, mul, point } from "./math";
 import type { Mesh } from "./mesh";
@@ -16,7 +17,7 @@ const joint = (p: Part, at: CF): CF => mul(p.cf, [...point(p.fit, at[0]!, at[1]!
 export function extraBones(p: Part, m: Mesh, names: Map<string, number>, bones: Bone[]): void {
   for (const b of m.bones) {
     if (names.has(b.name)) continue; const up = m.bones[b.up] ? names.get(m.bones[b.up]!.name) : undefined; if (up === undefined) continue;
-    const at = joint(p, b.at); names.set(b.name, bones.length); bones.push({ name: b.name, up, c0: mul(inv(bones[up]!.at), at), c1: ID, at });
+    const at = joint(p, b.at); if (!sane(...at)) continue; names.set(b.name, bones.length); bones.push({ name: b.name, up, c0: mul(inv(bones[up]!.at), at), c1: ID, at });
   }
 }
 export function faceOf(p: Part, m: Mesh, names: Map<string, number>): Face | null {

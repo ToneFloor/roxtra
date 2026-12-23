@@ -9,15 +9,20 @@ import { changeMine, readMine } from "./public";
 const KEY = "roxtra.profile.notes";
 
 export const readNote = async (me: number, uid: number): Promise<string> => parseNotes(await readMine(me, KEY))[uid] ?? "";
-export async function saveNote(me: number, uid: number, note: string): Promise<void> {
+/** Nothing was written: another tab stored this `note` since. */
+export class Newer extends Error { constructor(readonly note: string) { super("Another tab stored a newer note"); } }
+/** `over`: the note it was typed over. Any other one stays. */
+export async function saveNote(me: number, uid: number, note: string, over: string): Promise<void> {
   const saved = await changeMine(me, KEY, (now) => {
     if (now != null && !obj(now)) throw new Error("The stored notes can't be read"); // never write over them
+    const there = cleanNote(obj(now)?.[uid]);
+    if (there !== over && there !== cleanNote(note)) throw new Newer(there);
     return withNote((obj(now) ?? {}) as Notes, uid, note); // everybody else's stay exactly as stored
   });
   if (!saved) throw new Error("Not signed in");
 }
 
-// ── texts that could not be saved when their box went. They live as long as the page, also when the feature goes off and on ──
+// ── texts that could not be saved: their box went, or another tab was faster. They live as long as the page, also when the feature goes off and on ──
 /** `over`: the stored note it was typed over. `offer`: something newer was there since, so it never goes into the box by itself again. */
 export type Kept = { readonly me: number; readonly uid: number; readonly typed: string; readonly over: string; offer: boolean };
 let kept: Kept[] = [];
@@ -44,13 +49,13 @@ export function keptFor(me: number, uid: number, now: string): { draft?: string;
 }
 export const drop = (it: Kept): void => { kept = kept.filter((k) => k !== it); };
 
-const HINT = "Saves when you leave the box or press Ctrl+Enter. Esc brings the old text back.", FAILED = "Not saved. Your text is still here: try again.";
-/** `first`: the note now. `save` rejects when it is not stored. `draft`: a text that could not be saved before; the box opens with it. `offers`: such
- *  texts that only stand beside the note, each with its button; `taken` when it was pressed. `flush` saves what is being typed. */
-export function noteBox(first: string, save: (note: string) => Promise<void>, draft?: string, offers: readonly Kept[] = [], taken?: (it: Kept) => void): { el: HTMLElement; flush(): void } {
+const HINT = "Saves when you leave the box or press Ctrl+Enter. Esc brings the old text back.", FAILED = "Not saved. Your text is still here: try again.", NEWER = "Another tab changed this note meanwhile.";
+/** `first`: the note now. `save` gets the text and the note it was typed over, and rejects when it is not stored. A text that could not be saved before
+ *  is in the box, or stands beside the note with its button (`keptFor`). `flush` saves what is being typed. */
+export function noteBox(me: number, uid: number, first: string, save: (note: string, over: string) => Promise<void>): { el: HTMLElement; flush(): void } {
   let note = first, area: HTMLTextAreaElement | null = null, busy = false;
   const text = h("button", { type: "button", class: "rx-note", title: "Only on this computer. Press to change it." });
-  const hint = h("p", { class: "rx-hint", role: "status" }), el = h("div", null, text, hint);
+  const hint = h("p", { class: "rx-hint", role: "status" }), beside = h("div"), el = h("div", null, text, hint, beside);
 
   const close = (said: string) => {
     const focused = area?.matches(":focus");
@@ -83,8 +88,8 @@ export function noteBox(first: string, save: (note: string) => Promise<void>, dr
     const box = area, typed = cleanNote(box.value);
     if (typed === note) return close("");
     busy = true; box.readOnly = true;
-    try { await save(typed); note = typed; close(typed ? "Saved" : "Note removed"); }
-    catch { box.readOnly = false; hint.textContent = typed ? FAILED : "The note is not removed. Try again."; }
+    try { await save(typed, note); note = typed; close(typed ? "Saved" : "Note removed"); }
+    catch (e) { if (e instanceof Newer) { note = e.note; show(NEWER); } else { box.readOnly = false; hint.textContent = typed ? FAILED : "The note is not removed. Try again."; } }
     finally { busy = false; }
   }
 
@@ -94,17 +99,23 @@ export function noteBox(first: string, save: (note: string) => Promise<void>, dr
     area?.focus(); area?.setSelectionRange(note.length, note.length);
     if (area) void enter(area, { from: "fade" });
   });
-  for (const it of offers) {
+  const offer = (it: Kept): HTMLElement => {
     const use = h("button", { type: "button" }, it.typed ? "Use this text" : "Remove the note");
     const line = h("p", { class: "rx-hint rx-kept" }, it.typed ? `This wasn't saved: “${it.typed}” ` : "You wanted to remove this note, but that wasn't saved. ", use);
     use.addEventListener("click", (e) => {
       if (!real(e) || area) return; // what is being typed now comes first
-      taken?.(it); line.remove();
+      drop(it); line.remove();
       open(it.typed, HINT).focus();
       if (!it.typed) void done();
     });
-    el.append(line);
-  }
-  if (draft === undefined) close(""); else open(draft, FAILED);
+    return line;
+  };
+  const show = (said: string) => {
+    const { draft, offers } = keptFor(me, uid, note);
+    beside.replaceChildren(...offers.map(offer));
+    close(said);
+    if (draft !== undefined) open(draft, FAILED);
+  };
+  show("");
   return { el, flush: () => void done() };
 }

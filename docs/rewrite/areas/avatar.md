@@ -22,7 +22,7 @@ Proof words: **ran** = executed here. **read** = seen in the code, not executed.
    - Simplest build: one look model, one writer, one set of lists, three thin screens. That is this design.
    - A simpler build still is to drop `avatar.aved` (off by default, most of it exists in the full editor). That breaks "every setting stays", so I keep it. **Owner decision, not mine.**
 3. **"Post effects load only when switched on" is only partly possible. [ran + read]**
-   - The renderer always draws through its effect composer, even with effects off (`roavatar-renderer/dist/index.js:68568-68595`).
+   - The old 3D package (gone since December 2026) always drew through its effect composer, even with effects off.
    - Only the ambient occlusion pass, the bloom and SMAA effects and the exporter can leave the start. That was measured (section 5.2).
 4. **"Twice as light" holds for the start, not for `app.js` alone.** The renderer itself is 1.12 MB after every safe cut. The start halves because React, the second three.js and Draco go away too.
 5. **FEATURES.md is wrong in two places.** It says the ROXTRA avatar editor (`avatar.aved`) is on by default; it is off. It has no line at all for the full editor, which is on. Comments in `content/avatarApp.ts:2` and `content/pages/avatar.ts:73` call the full editor "default OFF".
@@ -303,9 +303,11 @@ app/                 the framed editor
 ```
 
 - Target: no file over 300 lines. No React, react-tooltip or floating-ui. No new package.
-- Credits stay in the files and in CREDITS.md: RoAvatar and roavatar-renderer (GPL-3.0), RoGold parts (own grant), and three.js, postprocessing, n8ao, fzstd, Draco.
+- Credits stay in the files and in CREDITS.md: RoGold parts (own grant) and the libraries. RoAvatar and roavatar-renderer are gone since December 2026: own editor files, own 3D engine (`avatar-editor.md`, `../CLEANROOM.md`). What this page says about "the renderer" is about the old one.
 
 ### 5.2 Size and start of the full editor
+
+> Written for the old 3D package. Since December 2026 ROXTRA has its own engine: `avatar-editor.md`, "The 3D engine".
 
 Measured here with the repo's own bundler, sizes only; the cut renderer has **not** been run in a browser.
 

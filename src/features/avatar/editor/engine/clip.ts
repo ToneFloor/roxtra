@@ -1,4 +1,5 @@
 // Animation files as tables: every joint's movement and every face control, read off at even steps, so the page only has to mix two rows. Runs in the worker.
+import { CAP } from "./caps";
 import { angles, clamp, ID, mul, quat, type V3 } from "./math";
 import { list, num, within, type CF, type Inst } from "./rbxm";
 
@@ -66,11 +67,14 @@ function curves(root: Inst): Tracks {
   return { joints, controls, marks: [], long };
 }
 
-/** Null when the file holds no animation. */
+/** Null when the file holds no animation. One wrong number in it and the whole file is broken: the figure would fly apart. */
 export function readClip(id: number, roots: Inst[]): Clip | null {
   const root = [...within(roots)].find((i) => i.cls === "KeyframeSequence" || i.cls === "CurveAnimation"); if (!root) return null;
   const { joints, controls, marks, long } = root.cls === "CurveAnimation" ? curves(root) : keyframes(root), use = Math.min(long, MOST), rate = use > LONG ? COARSE : FINE, steps = Math.floor(use * rate + 1e-6) + 1, names = [...joints.keys()], faces = [...controls.keys()];
+  if (names.length > CAP.joints || faces.length > CAP.joints || steps * (names.length + faces.length) > CAP.rows || !(steps > 0)) throw new Error("Broken animation: too much");
   const table = new Float32Array(steps * names.length * 7), face = new Float32Array(steps * faces.length), js = [...joints.values()], fs = [...controls.values()];
   for (let s = 0, o = 0, f = 0; s < steps; s++) { const t = s / rate; for (const j of js) { const { p, q } = j(t); table.set(p, o); table.set(q, o + 3); o += 7; } for (const c of fs) face[f++] = c(t); }
-  return { id, rate, steps, long: use, names, table, controls: faces, face, marks, hip: num(root, "AuthoredHipHeight", 2), strong: num(root, "Priority", 2) % 1000 > 0 };
+  for (const v of [table, face]) if (!v.every((x) => Math.abs(x) <= CAP.far)) throw new Error("Broken animation: a place too far away");
+  const hip = num(root, "AuthoredHipHeight", 2);
+  return { id, rate, steps, long: use, names, table, controls: faces, face, marks, hip: hip > 0.2 && hip < 20 ? hip : 2, strong: num(root, "Priority", 2) % 1000 > 0 };
 }

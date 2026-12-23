@@ -27,11 +27,11 @@ export function cardPicture(ctx: Ctx, c: Pick<Card, "kind" | "id">): HTMLElement
 export function drawnPicture(ctx: Ctx, draw: () => Promise<string | null>): HTMLElement {
   const img = h("img", { alt: "" }), box = h("span", { class: "pic" }, img);
   img.addEventListener("load", () => img.classList.add("on"), { once: true });
-  whenNear(ctx, box, () => { void draw().then((src) => { if (src) img.src = src; }); });
+  whenNear(ctx, box, () => { draw().then((src) => { if (src) img.src = src; else noPicture(box); }, () => noPicture(box)); });
   return box;
 }
 
-export const worn = (e: Editor, c: Card): boolean => !e.store.ready ? false : c.kind === "Asset" ? isOn(e.store.look, Number(c.id)) || e.store.doc.bg?.id === c.id : allOn(e.store.look, c.holds ?? []);
+export const worn = (e: Editor, c: Card): boolean => !e.store.ready ? false : c.kind === "Asset" ? isOn(e.store.doc, Number(c.id)) : allOn(e.store.doc, c.holds ?? []);
 export const priceLine = (c: Card): string => c.expires ? leftOf(c.expires) : c.price === undefined ? "" : c.price === null ? c.offSale ? "Off sale" : "" : c.price === 0 ? "Free" : formatRobux(c.price);
 function leftOf(when: string): string {
   const ms = Date.parse(when) - Date.now();

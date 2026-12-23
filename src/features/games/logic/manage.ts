@@ -60,7 +60,7 @@ const REFUSED = {
   account: "Another account is logged in now. Nothing was sent.",
   unchecked: "Couldn't check which account is logged in. Nothing was sent.",
   cancelled: LEFT,
-  rate: `Roblox is rate limiting this. ${KEPT} Try again in a minute.`,
+  rate: `Roblox is limiting requests. ${KEPT} Try again in a moment.`,
   challenge: `Roblox wants a security check first. ${KEPT} Use Creator Hub for this.`,
 };
 /** Checks, asks, checks again and sends once. This ends live servers with players in them. */

@@ -43,5 +43,5 @@ test("the proof picture's trade: one that can't be read doesn't block another (b
   const tr = (id, shown = null) => ({ id, shown, why: new Error("404") }), a = tr(1, {}), b = tr(2), c = tr(3), asked = [], read = async (t) => { asked.push(t.id); };
   assert.equal(await M.oneTrade([a, b], read, () => [a]), a); assert.deepEqual(asked, [2], "only what was not read yet");
   await assert.rejects(M.oneTrade([a, c], read, () => [a, c]), /^Error: Two of your trades/); await assert.rejects(M.oneTrade([a], read, () => []), /not among your latest/);
-  await assert.rejects(M.oneTrade([a, b], read, () => []), /404/, "it may be the unread one"); await assert.rejects(M.oneTrade([b], async () => { throw new Error("429"); }, () => [a]), /429/, "Roblox asks us to wait: stop");
+  await assert.rejects(M.oneTrade([a, b], read, () => []), /404/, "it may be the unread one"); await assert.rejects(M.oneTrade([b], async () => { throw new Error("429"); }, () => [a]), /429/, "Roblox is limiting requests: stop");
 });

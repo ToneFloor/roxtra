@@ -20,7 +20,7 @@ const CSS = `
 .pl .head{display:flex;align-items:center;gap:var(--rx-s2);min-height:40px}.pl .head h3{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pl .items{flex:1;min-height:0;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
 .row{display:flex;align-items:center;gap:var(--rx-s3);height:64px}
-.row>.pic{flex:none;width:48px;height:48px;border-radius:var(--rx-r2);background:var(--rx-surface-3) center/cover}
+.row>.pic{flex:none;width:48px;height:48px;border-radius:var(--rx-rp);background:var(--rx-surface-3) center/cover}
 .row>.tx{flex:1;min-width:0}.row>.tx>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row a{display:block;color:var(--rx-text-strong);font-weight:600;text-decoration:none}.row a:hover{text-decoration:underline}
 @media (max-width:640px){.pl{grid-template-columns:minmax(0,1fr);height:auto}.pl .lists{display:flex;overflow:auto}.pl .lists>button{width:auto}}`;

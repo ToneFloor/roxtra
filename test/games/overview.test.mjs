@@ -32,7 +32,7 @@ test("compact and statText", () => {
   assert.equal(O.compact(1_250_000_000), "1.2B");
   assert.equal(O.compact(45_880_536_708), "45.8B");
   assert.equal(O.statText(9_150_000, "9.1M+"), "9.1M+");
-  assert.equal(O.statText(1234, "1,200", "en-US"), "1,234");
+  assert.equal(O.statText(1234, "1,200"), "1,234");
   assert.equal(O.statText(12_400, "12K"), "12.4K");
 });
 

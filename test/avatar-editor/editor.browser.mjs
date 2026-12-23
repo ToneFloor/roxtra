@@ -53,7 +53,8 @@ try { await checks("full editor", b, async (check) => {
 
   // ── move a hat ──
   await f.getByRole("button", { name: "Move, turn, resize" }).click();
-  await f.getByRole("button", { name: "Cool Cap", exact: true }).first().click();
+  // while a panel slides in, the browser gives a click to the page around the frame now and then, and a window that is not half there yet takes no Enter; a person is not that fast
+  const slidIn = () => page.waitForTimeout(400); await slidIn(); await f.getByRole("button", { name: "Cool Cap", exact: true }).click(); await f.getByRole("heading", { name: "Cool Cap", exact: true }).waitFor();
   const up = f.getByLabel("Up and down, exact"); await up.fill("9"); await up.press("Enter");
   check("past Roblox's limit: not taken", await f.getByText(/0\.25/).count() > 0);
   await up.fill("0.2"); await up.press("Enter"); await f.getByText("2 changes not saved").waitFor();
@@ -89,8 +90,8 @@ try { await checks("full editor", b, async (check) => {
   for (const item of ["Screenshot", "Roblox's picture"]) { await f.getByRole("button", { name: "Pictures", exact: true }).click(); await f.getByRole("menuitem", { name: item }).click(); await f.getByRole("heading", { name: item }).waitFor(); check(`${item} opens`, true); await f.getByRole("button", { name: "Back to your items" }).click(); }
 
   // ── "are you sure?" inside the frame, with Roblox's chat bar over a corner of it: the browser calls all of the frame covered, so our script on the page says whether the window can be seen ──
-  await f.getByRole("button", { name: "Avatars", exact: true }).first().click(); await f.getByRole("button", { name: "On this device", exact: true }).click(); await f.getByRole("button", { name: /Keep this avatar/ }).click();
-  await f.getByRole("dialog").getByRole("textbox").fill("Kept one"); await f.getByRole("dialog").getByRole("textbox").press("Enter"); const kept = f.locator(".items").getByText("Kept one"); await kept.waitFor();
+  await f.getByRole("button", { name: "Avatars", exact: true }).first().click(); await f.getByRole("button", { name: "On this device", exact: true }).click(); await f.getByRole("button", { name: /Keep this avatar/ }).waitFor(); await slidIn(); await f.getByRole("button", { name: /Keep this avatar/ }).click();
+  await f.getByRole("dialog").getByRole("textbox").fill("Kept one"); await slidIn(); await f.getByRole("dialog").getByRole("textbox").press("Enter"); const kept = f.locator(".items").getByText("Kept one"); await kept.waitFor();
   const ask = async () => { await f.getByRole("button", { name: "More for Kept one" }).click(); await f.getByRole("menuitem", { name: "Delete" }).click(); return f.getByRole("alertdialog").getByRole("button", { name: "Delete" }); };
   const lies = await chat(page, false); await page.evaluate(() => { const d = document.createElement("div"); d.id = "cover"; d.style.cssText = "position:fixed;inset:0;z-index:99999;background:#fff;opacity:.9;pointer-events:none"; document.body.append(d); });
   const yes = await ask(); await page.waitForTimeout(3000); check("something over the window that asks: its button stays asleep, and it says why", await yes.isDisabled() && await f.getByText(/covered this window/).isVisible());
@@ -99,15 +100,23 @@ try { await checks("full editor", b, async (check) => {
   await kept.waitFor({ state: "detached" }); check("and with only the chat bar over the frame it works", lies > 0, lies);
 
   // ── an outfit: asks for a name, one request ──
-  await f.getByRole("button", { name: "Avatars", exact: true }).first().click(); await f.getByRole("button", { name: "Creations", exact: true }).click(); await f.getByText("Beach look").first().waitFor();
-  await f.getByRole("button", { name: "Save this avatar as an outfit" }).click(); const name = f.getByRole("dialog").getByRole("textbox"); await name.fill("My test"); await name.press("Enter");
+  await f.getByRole("button", { name: "Avatars", exact: true }).first().click(); await f.getByRole("button", { name: "Creations", exact: true }).click(); await f.getByText("Beach look").first().waitFor(); await slidIn();
+  await f.getByRole("button", { name: "Save this avatar as an outfit" }).click(); const name = f.getByRole("dialog").getByRole("textbox"); await name.fill("My test"); await slidIn(); await name.press("Enter");
   await until("the outfit is made", () => w.outfits.some((o) => o.name === "My test")); check("the outfit is one request", w.sent.filter((x) => x.path === "avatar/v4/outfits/create").length === 1);
 
   // ── back to Roblox's editor ──
-  await f.getByRole("button", { name: "Settings", exact: true }).click();
+  await f.getByRole("button", { name: "Settings", exact: true }).click(); await f.getByRole("button", { name: "Use Roblox's editor" }).waitFor(); await slidIn();
   await Promise.all([page.waitForEvent("load"), f.getByRole("button", { name: "Use Roblox's editor" }).click()]);
   await page.locator("[data-rx=avapp-note]").waitFor(); check("after a Save the page loads again and shows Roblox's editor", await robloxShown(page) && !frameOf(page));
   await page.locator("[data-rx=avapp-reopen]").click(); await ready(page); check("and ours opens again from the note", !await robloxShown(page));
+
+  // ── narrow windows: room to search, and no picture reaches the next card ──
+  const g = frameOf(page); await g.locator(".scroll .pic").nth(2).waitFor();
+  for (const width of [800, 920, 1140]) {
+    await page.setViewportSize({ width, height: 900 }); await page.waitForTimeout(300);
+    const room = (await g.locator(".head .k-in").first().boundingBox()).width, close = await g.locator(".scroll .pic").evaluateAll((all) => { const r = all.map((e) => e.getBoundingClientRect()); return r.flatMap((a, i) => r.slice(i + 1).filter((b) => a.left < b.right + 11 && b.left < a.right + 11 && a.top < b.bottom && b.top < a.bottom)).length; });
+    check(`a window of ${width} px: 175 px or more to search, 12 px between pictures`, room >= 175 && !close, { room, close });
+  }
   check("no change went anywhere unknown", !b.leaks.some((l) => !l.startsWith("GET")), b.leaks); if (b.leaks.length) console.log("     lookups without a mock:", [...new Set(b.leaks)].join(", "));
   check("no script errors", !b.errors.length, b.errors);
   await page.close();

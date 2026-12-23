@@ -4,7 +4,7 @@ import { h, type Ctx, type Feature, type Start } from "../../core";
 import { date } from "../../core/format";
 import { thumb } from "../../core/lookups";
 import { button, mount } from "../../ui";
-import { reorder, swap } from "../../ui/flow.shared";
+import { failed, reorder, swap } from "../../ui/flow.shared";
 import { select } from "../../ui/float.shared";
 import { badgeList, BOX, inHeader, setSorted, type BadgeList } from "./badgedata.shared";
 import { gameOf } from "./game.shared";
@@ -21,24 +21,23 @@ const save = (sort: BadgeSort) => { try { localStorage.setItem(KEY, sort); } cat
 export const start: Start = async (ctx) => {
   const game = await gameOf(ctx);
   if (!game) return;
-  ctx.style(`${BOX}[${MARK}]>:not(.container-header,.rx-badge-progress,.rx-sorted-list,.rx-bmore){display:none!important}${BOX}:not([${MARK}])>:is(.rx-sorted-list,.rx-bmore){display:none!important}
-.rx-sorted-list{position:relative}.rx-pic{display:block;width:150px;height:150px;max-width:100%}.rx-pic>img{display:block;width:100%;height:100%;object-fit:cover}.rx-badge-when{margin:4px 0 0;font-size:12px;line-height:16px;color:${MUTED}}`);
+  ctx.style(`${BOX}[${MARK}]>:not(.container-header,[data-rx-slot],.rx-badge-progress,.rx-sorted-list,.rx-bmore){display:none!important}${BOX}:not([${MARK}])>:is(.rx-sorted-list,.rx-bmore){display:none!important}
+.rx-sorted-list{position:relative;scroll-margin-top:72px}.rx-pic{display:block;width:150px;height:150px;max-width:100%}.rx-pic>img{display:block;width:100%;height:100%;object-fit:cover}.rx-badge-when{margin:4px 0 0;font-size:12px;line-height:16px;color:${MUTED}}`);
 
   let sort: BadgeSort = "default", list: BadgeList | null = null, sorted: BadgeInfo[] = [], page = 0, turn = 0;
   const rows = h("div", { class: "rx-sorted-list" }), more = h("div", { class: "rx-bmore" }), head = h("div", { class: "rx-bsort" });
 
   // ── the menu ──
   let wanted: BadgeSort = "default";
-  const menu = select<BadgeSort>({ label: "Sort badges", hideLabel: true, size: "s", value: "default", choices: BADGE_SORTS, onChange: (v) => { save(v); void apply(v); } });
-  const wrong = h("span", { class: "wrong", role: "status" }), again = button({ label: "Try again", kind: "quiet", size: "s", onPress: () => void apply(wanted) });
-  mount(head, { signal: ctx.signal, css: ".rx{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px}" }).box.append(wrong, again.el, menu.el);
-  const fault = (on: boolean) => { wrong.textContent = on ? "Couldn't load all badges." : ""; again.el.hidden = !on; };
-  fault(false);
+  const menu = select<BadgeSort>({ label: "Sort badges", hideLabel: true, value: "default", choices: BADGE_SORTS, onChange: (v) => { save(v); void apply(v); } });
+  const wrong = h("div");
+  mount(head, { signal: ctx.signal, css: ".rx,.k-fa{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px}" }).box.append(wrong, menu.el);
   inHeader(ctx, head, 1);
 
   // ── the buttons below ──
   const pages = h("span", { class: "muted", role: "status" });
-  const prev = button({ label: "Previous", onPress: () => go(page - 1) }), next = button({ label: "Next", onPress: () => go(page + 1) });
+  const turnTo = (to: number) => { go(to); if (rows.getBoundingClientRect().top < 0) rows.scrollIntoView(); };
+  const prev = button({ label: "Previous", onPress: () => turnTo(page - 1) }), next = button({ label: "Next", onPress: () => turnTo(page + 1) });
   const load = button({ label: "Load more", onPress: () => {
     const ul = [...rows.querySelectorAll<HTMLElement>("ul.stack-list")].at(-1);
     page++; if (ul) void reorder(ul, () => ul.append(...part())); buttons();
@@ -50,13 +49,10 @@ export const start: Start = async (ctx) => {
 
   const part = () => sorted.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map((b) => row(ctx, b, sort));
   function buttons(): void {
-    const paged = ctx.get("games.badgePaging"), last = page + 1 >= pageCount(sorted.length), one = pageCount(sorted.length) === 1;
-    const focus = (b: { el: HTMLElement }) => b.el.matches(":focus");
-    const from = focus(prev) ? next : focus(next) ? prev : null; // the pressed one may go: the keyboard stays here
-    prev.el.hidden = !paged || page === 0; next.el.hidden = !paged || last; load.el.hidden = paged || last;
-    pages.hidden = !paged || one; pages.textContent = `Page ${whole(page + 1)} of ${whole(pageCount(sorted.length))}`;
-    more.hidden = paged ? one : last;
-    if (from && (from === next ? prev : next).el.hidden) from.el.focus();
+    const paged = ctx.get("games.badgePaging"), count = pageCount(sorted.length), last = page + 1 >= count;
+    prev.el.hidden = next.el.hidden = pages.hidden = !paged; load.el.hidden = paged || last;
+    prev.set({ disabled: page === 0 }); next.set({ disabled: last }); pages.textContent = `Page ${whole(page + 1)} of ${whole(count)}`;
+    more.hidden = paged ? count === 1 : last;
   }
   function go(to: number): void {
     const dir = to > page ? "right" : to < page ? "left" : "fade";
@@ -68,11 +64,11 @@ export const start: Start = async (ctx) => {
   const show = () => document.querySelector(BOX)?.toggleAttribute(MARK, sort !== "default");
   async function apply(to: BadgeSort): Promise<void> {
     const mine = ++turn;
-    wanted = to; fault(false); menu.set({ value: to, disabled: false });
+    wanted = to; wrong.replaceChildren(); menu.set({ value: to, disabled: false });
     if (to !== "default" && !list) {
       menu.set({ disabled: true });
       try { list = await badgeList(ctx, game!.universeId); }
-      catch { if (mine === turn && !ctx.signal.aborted) { menu.set({ disabled: false, value: "default" }); fault(true); } return; } // the saved choice stays what was picked
+      catch (e) { if (mine === turn && !ctx.signal.aborted) { menu.set({ disabled: false, value: "default" }); wrong.replaceChildren(failed("Couldn't load all badges.", e, () => void apply(wanted))); } return; } // the saved choice stays what was picked
       if (mine !== turn || ctx.signal.aborted) return;
       menu.set({ disabled: false });
     }

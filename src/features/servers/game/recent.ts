@@ -24,21 +24,20 @@ export function recentPart(ctx: Ctx, store: ServerStore, uid: number, box: HTMLE
   const fold = disclosure({ label: "Recent servers", body: h("div", { class: "part" }, list, clear.el) }), title = fold.el.querySelector("button > span")!;
   box.append(fold.el);
 
-  // a row is drawn again only when its words change, so focus and hover survive
-  const drawn = new Map<string, { key: string; el: HTMLElement }>();
+  // a row stays as long as its server does, only its words and Rejoin change: focus and hover survive
+  let drawn = new Map<string, HTMLElement>();
   function draw(): void {
     // all that are kept: the section is folded, and the setting promises the last 15
     const rows = ctx.get("servers.recent") ? recentRows(saved[placeId] ?? [], store.all) : [];
     if (rows.length) {
-      const next = rows.map(({ id, t, live }) => {
-        const words = `Joined ${ago(t)}`, sub = live ? `${live.playing} of ${live.max} players` : "Not in the loaded servers", key = `${words}|${sub}`, had = drawn.get(id);
-        if (had?.key === key) return had.el;
-        const el = line({ id, title: words, sub, end: [live && rejoin(id), iconButton({ icon: iClose, label: "Forget this server", size: "s", onPress: () => void forget(id) }).el] });
-        drawn.set(id, { key, el });
-        return el;
-      });
-      for (const id of drawn.keys()) if (!rows.some((r) => r.id === id)) drawn.delete(id);
-      arrange(list, next);
+      drawn = new Map(rows.map(({ id, t, live }) => {
+        const words = `Joined ${ago(t)}`, sub = live ? `${live.playing} of ${live.max} players` : "Not in the loaded servers";
+        const el = drawn.get(id) ?? line({ id, title: words, sub, end: [iconButton({ icon: iClose, label: "Forget this server", size: "s", onPress: () => void forget(id) }).el] }), go = el.querySelector("a");
+        el.querySelector("b")!.textContent = words; el.querySelector(".rx-count")!.textContent = sub;
+        if (!live) go?.remove(); else if (!go) el.lastElementChild!.before(rejoin(id));
+        return [id, el];
+      }));
+      arrange(list, [...drawn.values()]);
       title.textContent = `Recent servers (${rows.length})`;
     }
     if (box.hidden === rows.length > 0) void collapse(box, rows.length > 0);

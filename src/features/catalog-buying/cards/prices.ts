@@ -14,9 +14,9 @@ export function universeIdOfCard(idAttr: string | null | undefined, href: string
   const digits = /[?&]universeId=(\d{1,15})(?=[&#]|$)/.exec(href ?? "")?.[1] ?? /^\d{1,15}$/.exec(idAttr ?? "")?.[0];
   return Number(digits) || null;
 }
-export function paidPrices(v: unknown): Map<number, number> {
-  const rows = (v as { data?: unknown } | null)?.data;
-  return new Map((Array.isArray(rows) ? rows : []).flatMap((r: { id?: unknown; price?: unknown } | null) => {
+/** null: Roblox left this game out of its answer. */
+export function paidPrices(games: readonly ({ readonly id?: unknown; readonly price?: unknown } | null)[]): Map<number, number> {
+  return new Map(games.flatMap((r) => {
     const price = typeof r?.price === "number" && Number.isFinite(r.price) ? Math.floor(r.price) : 0;
     return typeof r?.id === "number" && price > 0 ? [[r.id, price] as const] : [];
   }));

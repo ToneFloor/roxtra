@@ -50,10 +50,10 @@ await section("a late history, then the whole card", async () => {
   // Roblox's own price and chart above the card say these: the card must not say them again
   for (const [n, what] of [["285,000", "the lowest price"], ["276,000", "RAP"], ["12,500", "how many were made"]]) check(times(now, n) === 0, `not again: ${what}`, now);
   check(await card.count() === 1 && await card.evaluate((e) => [...e.shadowRoot.children].filter((x) => x.localName !== "style").length === 1), "one item surface");
-  match(now, /199,500/, "you receive 199,500 of 285,000"); match(now, /85,500/, "the fee is 85,500"); match(now, /estimate/i, "an estimate is called one");
+  match(now, /after the 50% fee of R\$ 142,500/, "a Limited made by the community: half of 285,000 is the fee"); match(now, /estimate/i, "an estimate is called one");
   check(await hasFocus(input), "the late answer leaves the focus alone");
   const sell = async (typed, wanted, name) => { await input.fill(typed); check(await soon(async () => wanted.test(await card.locator(".sell").innerText()), 3000), name, await card.locator(".sell").innerText()); };
-  await sell("1,584", /1,108/, "sell at 1,584: 1,108"); await sell("1", /R\$ 0\b/, "sell at 1: 0"); await sell("", /199,500/, "empty again: the lowest price");
+  await sell("1,584", /R\$ 792\b/, "sell at 1,584: 792"); await sell("1", /R\$ 0\b/, "sell at 1: 0"); await sell("", /142,500/, "empty again: the lowest price");
 
   // backwards from "Sell at" to Copy ID and forwards again: the order on the screen is the order of the Tab key
   const copy = market.getByRole("button", { name: /^Copy ID/ }); let steps = 0;
@@ -103,12 +103,12 @@ await section("typing while the history is late", async () => {
   const t = await open({}, { late: HISTORY });
   await t.input.fill("500"); t.release();
   check(await has(t, "276,900"), "the late history arrives"); await pause(500);
-  check(await t.input.inputValue() === "500" && await hasFocus(t.input), "what was typed and the focus stay"); check(await soon(async () => /R\$ 350\b/.test(await t.card.locator(".sell").innerText()), 3000), "sell at 500: 350", await t.card.locator(".sell").innerText());
+  check(await t.input.inputValue() === "500" && await hasFocus(t.input), "what was typed and the focus stay"); check(await soon(async () => /R\$ 250\b/.test(await t.card.locator(".sell").innerText()), 3000), "sell at 500: 250", await t.card.locator(".sell").innerText());
 });
 await section("without Market insights and the RAP estimate", async () => {
-  const t = await open({ "item.insights": false, "items.rapAfter": false }, { details: { price: 100 } });
+  const t = await open({ "item.insights": false, "items.rapAfter": false });
   await t.input.waitFor(); await pause(500); const now = await t.text();
-  match(now, /R\$ 70\b/, "the seller's price: 70 of 100"); match(now, /285,000/, "the lowest resale is still said"); without(now, /Market insights|276,900/, "nothing of the market or the estimate");
+  match(now, /285,000/, "the lowest resale is still said"); without(now, /Market insights|276,900/, "nothing of the market or the estimate");
 });
 await section("no sales history", async () => {
   const t = await open({ "items.fee": false }, { noChart: true });
@@ -122,12 +122,12 @@ await section("market insights alone", async () => {
 await section("the list question fails", async () => {
   const t = await open({ "items.rapAfter": false }, { fail: LISTING });
   await t.input.waitFor(); await t.market.waitFor(); await pause(500); const now = await t.text();
-  match(now, /199,500/, "the calculator has the price without it"); without(now, /276,900/, "no estimate");
+  match(now, /142,500/, "the calculator has the price without it"); without(now, /276,900/, "no estimate");
 });
 await section("Roblox's two answers disagree", async () => {
   const t = await open({}, { listing: { lowestResalePrice: 290000 } });
   check(await has(t, "276,900"), "the estimate"); await pause(500); const now = await t.text();
-  match(now, /199,500/, "the item's own answer counts"); without(now, /290,000|203,000/, "two prices for one thing are never shown");
+  match(now, /142,500/, "the item's own answer counts"); without(now, /290,000|145,000/, "two prices for one thing are never shown");
 });
 await section("only the estimate", async () => {
   const t = await open({ "items.fee": false, "items.friendsOwn": false, "items.recent": false, "item.assetTools": false });
@@ -135,8 +135,8 @@ await section("only the estimate", async () => {
   check(await t.input.count() === 0, "no calculator"); check((await rows(t.page)).join() === "Market,Details" && await t.card.locator(".facts > *").count() === 1, "no other row, no other fact", await rows(t.page));
 });
 await section("an ordinary item", async () => {
-  const t = await open({ "items.friendsOwn": false, "items.recent": false, "item.assetTools": false, "items.rapAfter": false }, { noChart: true, details: { lowestResalePrice: null, price: 100, itemRestrictions: [] } });
-  check(await has(t, "after the 30% fee"), "the fee"); match(await t.text(), /R\$ 70\s+after the 30% fee \(R\$ 30\) on R\$ 100/, "70 of 100");
+  const t = await open({ "items.friendsOwn": false, "items.recent": false, "item.assetTools": false, "items.rapAfter": false }, { noChart: true, details: { lowestResalePrice: null, price: 100, itemRestrictions: [], owned: true } });
+  check(await has(t, "Price (you own this)"), "its facts"); without(await t.text(), /You receive/, "what its maker gets depends on the price floor: we don't say it");
   check(await t.input.count() === 0, "it can't be sold again: no calculator"); check(await t.market.count() === 0, "no Market insights");
 });
 await section("the item's own answer fails", async () => {

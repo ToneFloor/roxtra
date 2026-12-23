@@ -54,7 +54,7 @@ export function badgesWindow(ctx: Ctx, me: number): Dialog {
   const stop = button({ label: "Stop", onPress: () => { halt.abort(); stop.set({ label: "Stopping", disabled: true }); } });
   stop.el.hidden = true;
   const find = searchField({ label: "Search your badges", placeholder: "Search by badge or game", onSearch: (q) => { words = q.trim().toLowerCase(); draw(); } });
-  const every = checkbox({ label: "Choose all shown", onChange: (on) => { for (const b of shown) choose(b, on); draw(); table.refresh(); } });
+  const every = checkbox({ label: "Select shown", onChange: (on) => { for (const b of shown) choose(b, on); draw(); table.refresh(); } });
   const top = h("div", { class: "b-top", hidden: true }, find.el, h("div", null, every.el, total));
   const win = openDialog({ title: "Remove badges", closed: true, css: CSS, body: [top, said, holder], actions: [stop.el, go.el], signal: ctx.signal, onClose: () => view.abort() });
   const none = h("p", { hidden: true }, "No badge by that name.");
@@ -75,9 +75,12 @@ export function badgesWindow(ctx: Ctx, me: number): Dialog {
 
   /** `keep`: what the last run said stays above the list. */
   async function load(keep = ""): Promise<void> {
+    let found = 0;
     said.textContent = keep; top.hidden = true;
     holder.replaceChildren(skeleton("text", { count: 8, height: 40 }));
-    const got = await pages(life, (cursor) => `${API}/users/${me}/badges?limit=100&sortOrder=Desc${cursor && `&cursor=${encodeURIComponent(cursor)}`}`, { max: MAX_PAGES, private: true, fresh: true, parse: parseBadges });
+    const got = await pages(life, (cursor) => `${API}/users/${me}/badges?limit=100&sortOrder=Desc${cursor && `&cursor=${encodeURIComponent(cursor)}`}`, { max: MAX_PAGES, private: true, fresh: true, parse: parseBadges,
+      onPage: (b) => { found += b.length; said.textContent = [keep, `Found ${found.toLocaleString("en-US")} so far…`].filter(Boolean).join(" "); } });
+    said.textContent = keep;
     const now = [...new Map(got.items.map((b) => [b.id, b])).values()].filter((b) => !gone.has(b.id)), here = new Set(now.map((b) => b.id));
     all = now; whole = got.complete;
     for (const n of chosen) if (!here.has(n)) chosen.delete(n);

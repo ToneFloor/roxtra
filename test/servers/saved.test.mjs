@@ -52,6 +52,13 @@ test("damaged entries are dropped and the rest stays; a value that can't be read
   }
 });
 
+test("a saved link spelled another way stays, spelled as today, and two spellings are one (breaks if it is dropped when read: the next save deletes it for good)", async () => {
+  const a = await tab(), link = (path) => `https://www.roblox.com/games/${path}?privateServerLinkCode=x`;
+  data[`${P}@1`] = { pinned: [], hidden: [], links: [{ placeId: 123, url: link("00123"), name: "newest", at: 3 }, { placeId: 123, url: link("123/Some-Name"), name: "older", at: 2 }, { placeId: 12, url: link("12/Some-Name"), name: "other game", at: 1 }] };
+  await a.changeSaved(1, P, a.openPrivate, (now) => a.togglePin(now, "111"));
+  assert.deepEqual(data[`${P}@1`], { pinned: ["111"], hidden: [], links: [{ placeId: 123, url: link(123), name: "newest", at: 3 }, { placeId: 12, url: link(12), name: "other game", at: 1 }] });
+});
+
 test("a settings file never starts Roblox, tracks or acts on the account", async () => {
   const { SETTINGS } = await load("core/settings/registry.ts"), { planImport } = await load("core/settings/import.ts");
   const risky = SETTINGS.filter((s) => s.risk && /^(servers|playtime|discover)\./.test(s.id)), on = (s) => s.type === "select" ? s.choices.map((o) => o.value).find((v) => v !== s.default) : true;

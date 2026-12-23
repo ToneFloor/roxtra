@@ -95,7 +95,7 @@ try {
   for (let n = 1; ; n++) {
     d0 = (await devStat()).n; from = reqs.length; await retype("?datastore");
     const end = Date.now() + 30000, note = () => page.evaluate(() => __q(".rx-ps-status")?.textContent ?? ""), there = () => page.evaluate(() => /DevForum/.test(__q("#rx-ps-list")?.textContent ?? "") && __qa("#rx-ps-list [role=option]").length >= 3);
-    while (!await there() && !/rate-limiting|did not load/.test(await note()) && Date.now() < end) await page.waitForTimeout(100);
+    while (!await there() && !/limiting requests|did not load/.test(await note()) && Date.now() < end) await page.waitForTimeout(100);
     if (await there()) break;
     console.log(`    no DevForum rows, try ${n}: "${await note()}"`);
     if (n === 4) throw new Error("the DevForum gave no rows in 4 tries: " + await note());
@@ -119,7 +119,7 @@ try {
   // ── DevForum 429: cool-down, no retry storm ──────────────────────────────────
   await devLimit(true); const n1 = (await devStat()).n;
   await retype("?ratelimit test");
-  await page.waitForFunction(() => /rate-limiting/.test(__q(".rx-ps-status")?.textContent ?? ""), null, { timeout: 15000 });
+  await page.waitForFunction(() => /limiting requests/.test(__q(".rx-ps-status")?.textContent ?? ""), null, { timeout: 15000 });
   check("429 from the DevForum shows the quiet slow-down note", true);
   await page.keyboard.type("s", { delay: 25 }); await page.waitForTimeout(1500);
   check("during the cool-down the DevForum is not asked again", (await devStat()).n - n1 === 1, `calls ${(await devStat()).n - n1}`);

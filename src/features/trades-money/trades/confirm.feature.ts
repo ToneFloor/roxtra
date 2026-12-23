@@ -4,13 +4,13 @@ import { enter, mask, mount } from "../../../ui";
 import { tradeSoon } from "./api";
 import { judge, nameCopies, readOffer, sameTrades, type Both, type Judged, type Offer } from "./opened.shared";
 import { openedTrade } from "./page.shared";
-import { isAbort, isKnown, known, price, sidesOf, signed, values, VERDICT, who, type Trade } from "./store.shared";
+import { countedBy, isAbort, isKnown, known, price, sidesOf, signed, values, VERDICT, who, type Trade } from "./store.shared";
 
 export const feature: Feature = { on: "trades.confirm", pages: ["trades", "tradeWith"], when: { near: '.trade-request-window-offer,[data-collectibleiteminstanceid],#content a[href*="/catalog/"]' } };
 
 const BOXES = ".modal-window,.foundation-web-dialog-content,[role=dialog],[role=alertdialog]", BUTTONS = 'button,[role=button],a[class*="btn"]';
 const WORDS = /^(make offer|send( (offer|trade|request|trade request))?|accept( trade)?)$/i;
-const LATEST = 4000; // a slow computer opens the box within this; a person has rarely got to another box by then
+const LATEST = 30_000; // a slow computer or connection opens the box within this
 const SETTLE = 50; // three frames: the box's buttons don't all come in the same one
 
 const CSS = `
@@ -34,7 +34,7 @@ export const start: Start = (ctx) => {
     const t = e.target instanceof Element ? e.target : null;
     if (t?.closest(BOXES)) return;
     const text = t?.closest(BUTTONS)?.textContent?.replace(/\s+/g, " ").trim();
-    if (text && WORDS.test(text)) press = read(); // a click on anything else while a slow page thinks changes nothing
+    if (text !== undefined) press = WORDS.test(text) ? read() : null; // another button may open another box. A click beside the buttons while a slow page thinks changes nothing
   }, { capture: true, passive: true });
 
   ctx.each(`:is(${BOXES}) :is(${BUTTONS})`, (b) => {
@@ -93,6 +93,6 @@ export const start: Start = (ctx) => {
       h("h3", { class: "num" }, unsure ? VERDICT.unknown : `This trade ${what}: ${signed(out.diff, out.pct)}`),
       h("div", { class: "two" }, side("You give", give, out.gave), side("You get", get, out.got)),
       h("p", { class: "small muted" }, unsure ? `${missing === 1 ? "One item or amount" : missing ? `${missing} items or amounts` : "Some items or amounts"} couldn't be read. ${CHECK}`
-        : `${value ? "By Rolimons Value, or RAP where there is none" : "By RAP"}${get.robux !== get.robuxNet ? ", Robux after Roblox's 30% fee" : ""}.`));
+        : `Judged on ${countedBy(out.basis)}${get.robux !== get.robuxNet ? ", Robux after Roblox's 30% fee" : ""}.`));
   }
 };

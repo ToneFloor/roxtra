@@ -10,7 +10,7 @@ import { failed } from "../../view.shared";
 import type { Editor, Screen } from "./app";
 import type { Move } from "./engine";
 import { cardEl, cardPicture, mark, priceLine, worn } from "./cards";
-import { baseFilter, FAVORITES, INVENTORY, isFiltered, listOf, nextFilled, shopMenu, SORTS, type Card, type Category, type Filter, type Source, type Sub, type Tool } from "./lists";
+import { baseFilter, FAVORITES, filtersOn, INVENTORY, listOf, nextFilled, shopMenu, SORTS, type Card, type Category, type Filter, type Source, type Sub, type Tool } from "./lists";
 import { part } from "./life";
 import { catalogLink, openTab } from "./worn";
 
@@ -25,41 +25,54 @@ export function firstSpot(others = false): Spot {
   return { src: "Inventory", cat, sub: others ? at(INVENTORY[cat]!) : 0, filter: baseFilter("Inventory") };
 }
 
+/** A row of chips. null: not known yet. The same list again only moves the mark, so a pressed chip keeps the focus. */
+function row(box: HTMLElement, pick: (i: number) => void): (list: readonly { name: string }[] | null, now?: number) => void {
+  let of: readonly { name: string }[] | null | undefined, chips: ReturnType<typeof chip>[] = [];
+  return (list, now) => {
+    if (list !== of) { of = list; chips = (list ?? []).map((x, i) => chip({ label: x.name, pressed: i === now, onPress: () => pick(i) })); box.replaceChildren(...(list ? chips.map((c) => c.el) : [skeleton("box", { width: 280, height: 32 })])); }
+    chips.forEach((c, i) => c.set({ pressed: i === now }));
+  };
+}
+
 export function browse(e: Editor, ctx: Ctx, at: Spot): HTMLElement {
   const cats = h("div", { class: "cats", role: "toolbar", "aria-label": "Categories" }), subs = h("div", { class: "cats", role: "toolbar", "aria-label": "Kinds" }), scroll = h("div", { class: "scroll" }), box = h("div");
   scroll.append(box);
-  let shop: readonly Category[] | null = null, shown = part(ctx);
+  let shop: readonly Category[] | null = null, shown = part(ctx), wait = () => {};
+  const drawCats = row(cats, (i) => { at.cat = i; at.sub = 0; draw(); }), drawSubs = row(subs, (i) => { at.sub = i; draw(); });
   const menu = (): readonly Category[] | null => at.src === "Inventory" ? INVENTORY : at.src === "Favorites" ? FAVORITES : shop;
   const source = segments<Source>({ label: "Where from", value: at.src, choices: (["Inventory", "Marketplace", "Favorites"] as const).map((value) => ({ value, label: value })), onChange: (v) => { at.src = v; /* past the looks, which cost a request each */ at.cat = v === "Marketplace" ? 1 : 0; at.sub = 0; at.filter = { ...baseFilter(v), q: "" }; find.set({ value: "" }); draw(); } });
   const find = searchField({ label: "Search", placeholder: "Search", value: at.filter.q, onSearch: (q) => { if (q === at.filter.q) return; at.filter = { ...at.filter, q }; show(); } });
-  const filter = button({ label: "Filter", icon: iFilter, onPress: () => openFilters() });
+  const filter = button({ label: "Filter", icon: iFilter, onPress: () => openFilters() }), finder = h("div", { class: "grow" }, find.el, filter.el);
 
   function openFilters(): void {
-    let f = { ...at.filter };
-    const set = (p: Partial<Filter>) => { f = { ...f, ...p }; }, num = (v: string) => { const n = Number(v); return v.trim() && Number.isFinite(n) && n >= 0 ? Math.floor(n) : null; };
-    const use = () => { const own = { ...f, q: at.filter.q }; if (own.min !== null && own.max !== null && own.min > own.max) [own.min, own.max] = [own.max, own.min]; at.filter = own; pop.close(); show(); };
-    const pop = openPopover(filter.el, { label: "Filters", side: "down", body: h("div", { class: "form", style: { width: "280px" } },
-      toggle({ label: "Show items that are off sale", checked: f.offSale, onChange: (v) => set({ offSale: v }) }).el, toggle({ label: "Only Limiteds", checked: f.limited, onChange: (v) => set({ limited: v }) }).el,
-      at.src === "Marketplace" ? select({ label: "Sort by", value: String(f.sort), choices: SORTS.map((s) => ({ value: String(s.v), label: s.label })), onChange: (v) => set({ sort: Number(v) }) }).el : null,
-      textField({ label: "Creator", placeholder: "Name of a player or community", value: f.creator, onInput: (v) => set({ creator: v.trim() }), onSubmit: use }).el,
-      h("div", { class: "fields" }, textField({ label: "Lowest price", type: "number", value: f.min === null ? "" : String(f.min), onInput: (v) => set({ min: num(v) }), onSubmit: use }).el, textField({ label: "Highest price", type: "number", value: f.max === null ? "" : String(f.max), onInput: (v) => set({ max: num(v) }), onSubmit: use }).el),
-      h("div", { class: "actions" }, button({ label: "Clear filters", kind: "quiet", onPress: () => { f = { ...baseFilter(at.src), q: at.filter.q }; use(); } }).el, button({ label: "Show", onPress: use }).el)) });
+    const f = at.filter, num = (v: string) => { const n = Number(v); return v.trim() && Number.isFinite(n) && n >= 0 ? Math.floor(n) : null; };
+    const use = (p: Partial<Filter>, ms = 0) => { at.filter = { ...at.filter, ...p }; wait(); wait = ctx.after(ms, show); }; // typing: a list costs requests
+    const price = (label: string, key: "min" | "max") => textField({ label, type: "number", value: f[key] === null ? "" : String(f[key]), onInput: (v) => use({ [key]: num(v) }, 300) });
+    const off = toggle({ label: "Show items that are off sale", checked: f.offSale, onChange: (v) => use({ offSale: v }) }), limited = toggle({ label: "Limiteds only", checked: f.limited, onChange: (v) => use({ limited: v }) });
+    const sort = at.src === "Marketplace" ? select({ label: "Sort", hideLabel: true, value: String(f.sort), choices: SORTS.map((s) => ({ value: String(s.v), label: s.label })), onChange: (v) => use({ sort: Number(v) }) }) : null;
+    const creator = textField({ label: "Creator", placeholder: "Name of a player or community", value: f.creator, onInput: (v) => use({ creator: v.trim() }, 300) }), min = price("Lowest price", "min"), max = price("Highest price", "max");
+    const clear = button({ label: "Clear filters", kind: "quiet", onPress: () => {
+      const base = baseFilter(at.src);
+      use({ ...base, q: at.filter.q }); off.set({ checked: base.offSale }); limited.set({ checked: base.limited }); sort?.set({ value: String(base.sort) });
+      for (const t of [creator, min, max]) t.set({ value: "" });
+    } });
+    openPopover(filter.el, { label: "Filters", side: "down", body: h("div", { class: "form", style: { width: "280px" } }, off.el, limited.el, sort?.el ?? null, creator.el, h("div", { class: "fields" }, min.el, max.el), h("div", { class: "actions" }, clear.el)) });
   }
   function draw(): void {
     const m = menu();
     if (!m) {
-      cats.replaceChildren(); subs.replaceChildren(); void swap(box, skeleton("box", { height: 240 }), { from: "fade" });
+      drawCats(null); drawSubs(null); subs.hidden = false; void swap(box, skeleton("box", { height: 240 }), { from: "fade" });
       shown.end(); shown = part(ctx); // another source ends this lookup, so its late answer changes nothing there
       const life = shown.ctx;
-      shopMenu(life).then((c) => { shop = c; if (!life.signal.aborted) draw(); }, (x: unknown) => { if (!life.signal.aborted) box.replaceChildren(failed("Couldn't load the Marketplace.", x, draw)); });
+      shopMenu(life).then((c) => { shop = c; if (!life.signal.aborted) draw(); }, (x: unknown) => { if (!life.signal.aborted) { drawCats([]); drawSubs([]); box.replaceChildren(failed("Couldn't load the Marketplace.", x, draw)); } });
       return;
     }
     at.cat = Math.min(at.cat, m.length - 1);
     const c = m[at.cat]!;
     at.sub = Math.min(at.sub, c.subs.length - 1);
-    cats.replaceChildren(...m.map((x, i) => chip({ label: x.name, pressed: i === at.cat, onPress: () => { at.cat = i; at.sub = 0; draw(); } }).el));
+    drawCats(m, at.cat);
     subs.hidden = c.subs.length < 2;
-    subs.replaceChildren(...c.subs.map((x, i) => chip({ label: x.name, pressed: i === at.sub, onPress: () => { at.sub = i; draw(); } }).el));
+    drawSubs(c.subs, at.sub);
     const move = ({ Walk: "walk", Run: "run", Fall: "fall", Jump: "jump", Swim: "swim", Climb: "climb" } as Record<string, Move>)[c.subs[at.sub]!.name];
     if (c.name === "Animations") e.stage.act({ move: move ?? "idle" }, e.store.look.type);
     show();
@@ -67,10 +80,10 @@ export function browse(e: Editor, ctx: Ctx, at: Spot): HTMLElement {
   function show(): void {
     const m = menu();
     if (!m) return; // the search is kept: it counts as soon as the Marketplace's menu is there
-    shown.end(); shown = part(ctx);
-    const c = m[at.cat]!, sub = c.subs[at.sub]!, life = shown.ctx;
-    filter.set({ pressed: isFiltered(at.filter, at.src) });
-    find.el.hidden = filter.el.hidden = !!sub.tool;
+    wait(); shown.end(); shown = part(ctx);
+    const c = m[at.cat]!, sub = c.subs[at.sub]!, life = shown.ctx, on = filtersOn(at.filter, at.src), { min, max } = at.filter;
+    filter.set({ label: on ? `Filter (${on})` : "Filter", pressed: on > 0 });
+    finder.hidden = !!sub.tool;
     scroll.scrollTop = 0;
     if (sub.tool) {
       const out = h("div", null, skeleton("box", { height: 240 }));
@@ -79,10 +92,10 @@ export function browse(e: Editor, ctx: Ctx, at: Spot): HTMLElement {
       void go();
       return;
     }
-    void swap(box, items(e, life, scroll, listOf(e.me, at.src, c, sub, at.filter), sub, () => show(), at.src), { from: "fade" });
+    void swap(box, items(e, life, scroll, listOf(e.me, at.src, c, sub, min !== null && max !== null && min > max ? { ...at.filter, min: max, max: min } : at.filter), sub, () => show(), at.src), { from: "fade" });
   }
   ctx.undo(() => shown.end());
-  const el = h("div", { class: "page" }, h("div", { class: "head" }, source.el, h("div", { class: "grow" }, find.el), filter.el), cats, subs, scroll);
+  const el = h("div", { class: "page" }, h("div", { class: "head" }, source.el, finder), cats, subs, scroll);
   draw();
   return el;
 }

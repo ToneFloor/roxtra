@@ -18,7 +18,7 @@ export const start: Start = async (ctx) => {
   const count = h("span"), b = h("button", { type: "button", id: "rx-bl-pill", class: "rx-filter", [LISTS]: "" }, "Block list", count);
   const tally = () => {
     const rulesN = rules.keywords.length + rules.creators.length, n = document.querySelectorAll('.catalog-item-container[data-rx-block="1"]').length;
-    count.textContent = rulesN ? String(rulesN) : "";
+    count.textContent = rulesN ? ` (${rulesN})` : "";
     b.title = n ? `${n} item${n === 1 ? "" : "s"} hidden on this page` : "Hide items by creator or keyword";
   };
   ctx.on(b, "click", () => { openBlockList().catch((e: Error) => toast({ text: e.message, kind: "bad" })); });

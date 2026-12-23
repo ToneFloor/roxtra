@@ -37,7 +37,7 @@ const CSS = `.card{box-sizing:border-box;width:${WIDTH}px;max-width:calc(100vw -
 .who{display:grid;gap:2px;min-width:0;flex:1}.name{font-size:16px;line-height:22px;font-weight:700;color:var(--rx-text-strong)}.name,.at,.st{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.at,.st{font-size:13px;line-height:18px}.st::before{content:"";display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:50%;vertical-align:1px;background:var(--dot)}
 .at a{color:inherit}.tags{display:flex;flex-wrap:wrap;gap:6px}
 .items{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}.items>a{aspect-ratio:1;border-radius:var(--rx-r1);overflow:hidden;background:var(--rx-surface-3);transition:background-color var(--rx-dur-1) var(--rx-ease)}.items>a:hover{background:var(--rx-hover)}.items>a:focus-visible{outline:2px solid var(--rx-focus);outline-offset:1px}.items img{display:block;width:100%;height:100%}
-.foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:space-between;font-size:12px}.foot>span:first-child{display:flex;align-items:center;gap:8px}.dots{display:flex;gap:3px}.dots>i{width:10px;height:10px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--rx-line)}
+.foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px}.foot>a{margin-inline-start:auto}.acts{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}.dots{display:flex;gap:3px}.dots>i{width:10px;height:10px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--rx-line)}
 .stats{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px}.stats b{color:var(--rx-text-strong)}.say{margin:0;white-space:pre-line;overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4}
 .shout{display:grid;gap:4px;padding:10px 12px;border-radius:var(--rx-r2);background:var(--rx-surface-3)}.shout>.say{-webkit-line-clamp:3}`;
 
@@ -72,7 +72,7 @@ export function makeCard(ctx: Ctx, NATIVE: string, ours: (el: Element) => boolea
     src.then((url) => { if (!url || life.signal.aborted) return; const img = h("img", { alt: "", src: url }); img.onload = () => { el.append(img); void enter(img, { from: "fade" }); }; }, () => {});
     return el;
   };
-  const more = (text: string, href: string) => button({ label: text, href, kind: "quiet", size: "s" }).el;
+  const more = (text: string, href: string) => button({ label: text, href, size: "s" }).el;
 
   // ── a player ──
   async function player(life: Life, user: number): Promise<HTMLElement> {
@@ -101,14 +101,16 @@ export function makeCard(ctx: Ctx, NATIVE: string, ours: (el: Element) => boolea
         thumb(life, "assets", a.id).then((src) => { if (src && !life.signal.aborted) { const img = h("img", { alt: "", src }); img.onload = () => { tile.append(img); void enter(img, { from: "fade" }); }; } }, () => {});
         return tile;
       })),
-      h("div", { class: "foot muted" }, h("span", null, [look?.type, look && `${all} item${all === 1 ? "" : "s"}`].filter(Boolean).join(" · "), look?.colors && h("span", { class: "dots", "aria-hidden": "true" }, colorList(look.colors).map((c) => h("i", { title: c.label, style: { background: c.hex } })))), more("View profile", url)));
+      look && h("div", { class: "foot muted" }, [look.type, `${all} item${all === 1 ? "" : "s"}`].filter(Boolean).join(" · "), look.colors && h("span", { class: "dots", "aria-hidden": "true" }, colorList(look.colors).map((c) => h("i", { title: c.label, style: { background: c.hex } })))));
+    const acts = h("div", { class: "acts" }, more("View profile", url)), row = h("div", null, acts);
+    el.append(row);
     if (ctx.get("peek.outfits")) {
-      const row = h("div"), open = button({ label: "Show outfits", kind: "normal", size: "s", wide: true, onPress: () => {
-        const place = h("div"), title = h("div", { class: "muted" }, "Outfits");
-        void swap(row, h("div", { class: "in" }, title, place));
+      const open = button({ label: "View outfits", size: "s", onPress: () => {
+        const place = h("div"), title = h("span", null, "Outfits");
+        void swap(row, h("div", { class: "in" }, h("div", { class: "foot muted" }, title, more("View profile", url)), place));
         outfitsPanel({ ...ctx, signal: life.signal }, place, { userId: user, prices: () => false, compact: true, onLabel: (t) => { title.textContent = t; } }).catch(() => { title.textContent = "Couldn't load the outfits."; });
       } });
-      row.append(open.el); el.append(row);
+      acts.append(open.el);
     }
     return el;
   }
@@ -126,7 +128,7 @@ export function makeCard(ctx: Ctx, NATIVE: string, ours: (el: Element) => boolea
       h("div", { class: "stats muted" }, stat(g.members, "members", "members"), stat(g.visits, "visits", "visits on its public games (first 100)"), made && h("span", null, `Created ${made}`)),
       g.description && h("p", { class: "say" }, g.description),
       g.shout && h("div", { class: "shout" }, h("div", { class: "muted" }, ["Shout", g.shout.poster && ` by ${g.shout.poster}`, g.shout.updated && ` · ${date(g.shout.updated)}`]), h("p", { class: "say" }, g.shout.body)),
-      h("div", { class: "foot muted" }, h("span"), more("View community", `https://www.roblox.com/communities/${group}`))), "groups");
+      h("div", { class: "acts" }, more("View community", `https://www.roblox.com/communities/${group}`))), "groups");
   }
 
   const card: Card = {

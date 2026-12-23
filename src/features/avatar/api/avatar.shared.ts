@@ -16,7 +16,7 @@ const changer = makeChanger({ read, write, viewer: freshViewer }, turn, tell);
 export const { wornNow, preview, change } = changer;
 let sentAt = 0;
 /** What was kept of the outfits before our own last request is old. */
-const sinceSent = (ms: number) => Math.min(ms, Date.now() - sentAt);
+export const sinceSent = (ms: number) => Math.min(ms, Date.now() - sentAt);
 export const send: typeof changer.send = async (...a) => { const r = await changer.send(...a); if (r.state !== "refused") sentAt = Date.now(); return r; };
 /** Only R6 or R15, nothing else. */
 export async function setType(ctx: Life, as: number, t: AvatarType): ReturnType<typeof send> {

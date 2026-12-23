@@ -19,7 +19,7 @@ export const start: Start = (ctx) => {
       const s = pickRandom(list);
       if (!s) say("No public server with room right now.");
       return s ? { kind: "server" as const, placeId, jobId: s.id } : null;
-    } catch (e) { if (!ctx.signal.aborted) say(e instanceof ApiError && e.status === 429 ? "Roblox limits server lookups. Try again in a minute." : "Couldn't load servers."); return null; }
+    } catch (e) { if (!ctx.signal.aborted) say(e instanceof ApiError && e.status === 429 ? "Roblox is limiting requests. Try again in a minute." : "Couldn't load servers."); return null; }
   };
   const el = tileBtn("random", "Join a random server", iDice, (e, card) => {
     if (rolling) return;

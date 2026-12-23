@@ -11,7 +11,7 @@ export default [
     label: "Hover delay (ms)",
     desc: "How long to hover before the preview opens." },
   { id: "peek.outfits", group: "Avatar", type: "toggle", default: true, parent: "peek.enabled",
-    label: "\"Show outfits\" row in the hover preview",
+    label: "\"View outfits\" row in the hover preview",
     desc: "Adds a row to the hover card. Nothing is loaded until you click it; then one request fetches the outfit list and the first few thumbnails." },
   { id: "peek.groups", group: "Avatar", type: "toggle", default: true, parent: "peek.enabled",
     label: "Hover preview on communities",

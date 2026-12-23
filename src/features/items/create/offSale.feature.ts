@@ -30,5 +30,5 @@ export const start: Start = async (ctx) => {
   ctx.place(host, { at: MISSING });
   void enter(host, { from: "down" });
   const url = await thumb(ctx, "assets", id, "150x150").catch(() => null);
-  if (url) picture.append(h("img", { src: url, alt: "" })); else picture.remove();
+  if (url) picture.append(h("img", { src: url, alt: "" })); // without one the square stays: the text beside it must not jump
 };

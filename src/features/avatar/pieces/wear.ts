@@ -16,7 +16,7 @@ export async function item(ctx: Ctx, host: HTMLElement, t: WearItem): Promise<bo
   let worn = isWorn(now, t.id);
   const root = mount(host, { signal: ctx.signal, css: `div{display:flex;flex-wrap:wrap;gap:var(--rx-s3);align-items:center}.bad{color:var(--rx-neg)}` });
   const say = h("span", { class: "small muted", role: "status" });
-  const go = button({ label: worn ? "Take off" : "Wear", onPress: () => {
+  const go = button({ label: worn ? "Take off" : "Wear", size: "s", onPress: () => {
     const wear = !worn;
     go.set({ busy: true }); say.textContent = ""; say.className = "small muted";
     void askAndWear(ctx, { title: wear ? `Wear "${t.name}"?` : `Take off "${t.name}"?`, confirm: wear ? "Wear it" : "Take it off", label: wear ? `Wear ${t.name}` : `Take off ${t.name}`,

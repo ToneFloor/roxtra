@@ -57,7 +57,7 @@ export function plainAnswer(status: number, body: unknown): Outcome {
 function refusal(status: number, body: unknown): { code: string; message: string } {
   const errors = row(body)?.["errors"], first = Array.isArray(errors) ? row(errors[0]) : null, words = str(first?.["userFacingMessage"]) || str(first?.["message"]);
   return { code: status === 401 ? "LoggedOut" : status === 429 ? "Flooded" : status === 403 ? "Challenge" : `HTTP ${status}`,
-    message: status === 401 ? "You are logged out of Roblox. Nothing was paid." : status === 429 ? "Roblox says wait a minute. Nothing was paid." : `Roblox refused${words ? `: ${words.slice(0, 160)}` : ""}. Nothing was paid.` };
+    message: status === 401 ? "You are logged out of Roblox. Nothing was paid." : status === 429 ? "Roblox is limiting requests. Nothing was paid." : `Roblox refused${words ? `: ${words.slice(0, 160)}` : ""}. Nothing was paid.` };
 }
 
 /** The request never left: nothing was spent. Throw it from a `send` for that case only. */

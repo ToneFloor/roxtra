@@ -21,7 +21,7 @@ export const feature: Feature = { on: "store.passes", pages: ["game"], when: { n
 /** Pages of 50 passes and of 400 products: 1,000 and 4,000, more than any shop we saw. */
 const PAGES = { pass: 20, product: 10 };
 const FILTERS: readonly { value: SaleMode; label: string }[] = [{ value: "all", label: "All" }, { value: "onSale", label: "On sale" }, { value: "offSale", label: "Off sale" }, { value: "discounted", label: "Discounted for you" }];
-const SORTS: readonly { value: StoreSort; label: string }[] = [{ value: "default", label: "Roblox order" }, { value: "priceAsc", label: "Price: low to high" }, { value: "priceDesc", label: "Price: high to low" }, { value: "nameAsc", label: "Name (A-Z)" }, { value: "nameDesc", label: "Name (Z-A)" }];
+const SORTS: readonly { value: StoreSort; label: string }[] = [{ value: "default", label: "Roblox order" }, { value: "priceAsc", label: "Price: low to high" }, { value: "priceDesc", label: "Price: high to low" }, { value: "nameAsc", label: "Name: A to Z" }, { value: "nameDesc", label: "Name: Z to A" }];
 
 export const start: Start = async (ctx) => {
   const game = await gameOf(ctx), b = game && await storeBox(ctx);
@@ -35,7 +35,7 @@ export const start: Start = async (ctx) => {
   const passes = shelf(ctx, look, {
     kind: "pass", universeId: game.universeId, what: "game passes", title: "Game passes", tools: [b.tools], more: () => true,
     items: (all) => { if (cards) theirs = cards.match(all); return all; },
-    own: (shown, sorted, all) => { cards?.show({ shown, sorted, line: (i) => facts(i, look.tier) }, all); return shown.filter((i) => !theirs.has(i.id)); },
+    own: cards ? (shown, sorted, all) => { cards.show({ shown, sorted, line: (i) => facts(i, look.tier) }, all); return shown.filter((i) => !theirs.has(i.id)); } : undefined,
   });
   shelves.push(passes);
   b.main.append(passes.el);
@@ -59,7 +59,7 @@ export const start: Start = async (ctx) => {
 
 function productShelf(ctx: Ctx, look: Look, universeId: number, passes: Shelf): Shelf {
   let category: Category | null = null, inside: { items: readonly StoreItem[]; whole: boolean } | null = null, wrong: unknown = null, asked: Promise<void> | null = null;
-  const dates = button({ label: "Show created and updated dates", kind: "quiet", size: "s", onPress: () => { look.dates = true; dates.set({ label: "Dates shown", disabled: true }); part.draw(true); } });
+  const dates = button({ label: "Show created and updated dates", kind: "quiet", size: "s", onPress: () => { look.dates = !look.dates; dates.set({ label: `${look.dates ? "Hide" : "Show"} created and updated dates` }); part.draw(true); } });
   const passesNeeded = () => [...category?.keys ?? []].some((k) => k.startsWith("pass "));
   /** The category's passes: the ones the list above has, or all of them read once. */
   function needPasses(): void {
@@ -97,7 +97,7 @@ type ShelfOptions = {
   more(): boolean;
   /** Which of all items this list is about. */
   items(all: readonly StoreItem[]): readonly StoreItem[];
-  /** Which of the shown ones we draw ourselves. */
+  /** Which of the shown ones we draw ourselves. Only for a list on top of Roblox's cards. */
   own?(shown: readonly StoreItem[], sorted: boolean, all: readonly StoreItem[]): readonly StoreItem[];
   /** The end of the count line. */
   tail?(items: number, complete: boolean): string;
@@ -114,7 +114,7 @@ function shelf(ctx: Ctx, look: Look, o: ShelfOptions): Shelf {
   find.el.classList.add("find");
   const filter = select<SaleMode>({ label: "Sale filter", hideLabel: true, value: mode, choices: isPass && signedIn ? [...FILTERS, { value: "owned", label: "Owned" }] : FILTERS, onChange: (v) => { mode = v; draw(); } });
   const order = select<StoreSort>({ label: "Sort", hideLabel: true, value: sort, choices: SORTS, onChange: (v) => { sort = v; draw(); } });
-  const count = h("p", { class: "count muted", role: "status" }), foot = h("div"), more = button({ label: "Load more", onPress: () => void read() }), moreRow = h("div", { class: "more" }, more.el);
+  const count = h("p", { class: "count muted", role: "status" }), foot = h("div"), more = button({ label: "Load more", onPress: () => void read() }), moreRow = h("div", { class: "more", style: { justifyContent: "center" } }, more.el);
   const tiles = list<StoreItem>({ label: o.title, items: [], key: itemKey, row: (i) => itemTile(ctx, i, look.tier, look.dates), rowHeight: ROW, gap: 12, minWidth: 240, signal: ctx.signal });
   const el = h("section", { "aria-label": o.title, class: o.heading ? "part" : "" }, o.heading ? h("h3", null, o.title) : null, h("div", { class: "bar" }, find.el, filter.el, order.el, o.tools), o.chips, count, tiles.el, foot);
 
@@ -124,12 +124,13 @@ function shelf(ctx: Ctx, look: Look, o: ShelfOptions): Shelf {
     if (cards) tiles.refresh();
     tiles.items(own);
     const n = countItems(items), theirs = shown.length - own.length, matched = o.own && theirs > 0;
-    count.hidden = !pages;
-    count.textContent = `${isPass ? "Game passes: " : ""}${[`${whole(n.total)} loaded: ${whole(n.onSale)} on sale`, `${whole(n.offSale)} off sale`, n.discounted ? `${whole(n.discounted)} discounted` : "", isPass && signedIn ? `${whole(n.owned)} owned` : ""].filter(Boolean).join(", ")}. Showing ${whole(shown.length)}${matched ? ` (${whole(theirs)} in Roblox's list)` : ""}.${o.tail?.(items.length, complete()) ?? ""}`;
+    count.hidden = !pages && !busy;
+    count.textContent = !pages ? "Loading…" : `${isPass ? "Game passes: " : ""}${[`${whole(n.total)} loaded: ${whole(n.onSale)} on sale`, `${whole(n.offSale)} off sale`, n.discounted ? `${whole(n.discounted)} discounted` : "", isPass && signedIn ? `${whole(n.owned)} owned` : ""].filter(Boolean).join(", ")}. Showing ${whole(shown.length)}${matched ? ` (${whole(theirs)} in Roblox's list)` : ""}.${o.tail?.(items.length, complete()) ?? ""}`;
     const none = !shown.length && pages > 0 && !busy && !error
       ? items.length ? emptyState({ title: `No ${o.what} match`, text: "Change the search or the filter." }) : complete() ? emptyState({ title: `No ${o.what}`, text: "None found for this game." }) : null
       : null;
-    const below = [none, o.wrong?.(), error ? failed(pages ? "Couldn't load the rest." : `Couldn't load ${o.what}.`, error, () => void read()) : busy && !pages ? skeleton("box", { height: ROW }) : capped() ? h("p", { class: "muted" }, `Stopped at ${whole(all.length)}. There are more.`) : next !== null ? moreRow : null].filter((x) => !!x);
+    // no grey card on top of Roblox's own: they would go down, and up again
+    const below = [none, o.wrong?.(), error ? failed(pages ? "Couldn't load the rest." : `Couldn't load ${o.what}.`, error, () => void read()) : busy && !pages && !o.own ? skeleton("box", { height: ROW }) : capped() ? h("p", { class: "muted" }, `Stopped at ${whole(all.length)}. There are more.`) : next !== null ? moreRow : null].filter((x) => !!x);
     if (below.length !== foot.childElementCount || below.some((x, i) => x !== foot.children[i])) foot.replaceChildren(...below); // the pressed button keeps the focus
     more.set({ busy });
   }

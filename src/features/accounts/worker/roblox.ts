@@ -20,7 +20,7 @@ export async function whoAmI(mode: "current" | "protect" | "switch" = "current")
       throw new AcctError("moderated", "Roblox restricted this account. Log in on Roblox to see the moderation notice.");
     return unknown();
   }
-  if (res.status === 429) throw new AcctError("rate", "Roblox says too many requests. Wait a minute and try again.");
+  if (res.status === 429) throw new AcctError("rate", "Roblox is limiting requests. Try again in a minute.");
   if (!res.ok) throw new AcctError("net", `Roblox answered ${res.status}. Try again in a moment.`);
   const j = await res.json() as { id?: unknown; name?: unknown; displayName?: unknown } | null;
   if (typeof j?.id !== "number" || !Number.isSafeInteger(j.id) || j.id <= 0 || typeof j.name !== "string") return unknown();

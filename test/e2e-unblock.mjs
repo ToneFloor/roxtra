@@ -51,7 +51,7 @@ try {
 
   // ── the new window ── (it has to stop moving first: the kit ignores a press on something that is still fading in, hence the 400 ms after it opens)
   const start = page.getByRole("button", { name: "Choose people" }), win = page.getByRole("dialog", { name: "Unblock people" }), rows = win.locator(".ub-row"), row = (id) => win.locator(`.ub-row[data-id="${id}"]`);
-  const tick = (id) => row(id).getByRole("checkbox"), every = win.getByRole("checkbox", { name: "Choose all shown" }), ticked = win.locator('.ub-row [role=checkbox][aria-checked="true"]');
+  const tick = (id) => row(id).getByRole("checkbox"), every = win.getByRole("checkbox", { name: "Select shown" }), ticked = win.locator('.ub-row [role=checkbox][aria-checked="true"]');
   const go = win.locator("footer").getByRole("button", { name: /^Unblock/ }), search = win.getByRole("searchbox"), said = win.locator(".ub-said"), back = win.getByRole("button", { name: "Back to the list" });
   const ask = page.getByRole("alertdialog"), yes = ask.getByRole("button", { name: /^Unblock \d+$/ }), no = ask.getByRole("button", { name: "Cancel" });
   const focused = (l) => l.evaluate((e) => e === e.getRootNode().activeElement), text = async (l) => (await l.innerText()).replace(/\s+/g, " ");

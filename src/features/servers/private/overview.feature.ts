@@ -16,7 +16,7 @@ import { costsRobux, NAME_MAX, normalizePs, psIdFromUrl, psStatus, psUrl, renewa
 export const feature: Feature = { on: "servers.privatePage", pages: ["privateServer"], when: { near: "#content" } };
 const CSS = `
 .ps{display:grid;gap:24px;margin:0 0 24px;padding:24px;border-radius:var(--rx-r3);background:var(--rx-surface-1);box-shadow:inset 0 0 0 1px var(--rx-line)}
-.top{display:flex;align-items:center;gap:16px}.top>div{min-width:0;flex:1}.top h2{overflow-wrap:anywhere}.pic{flex:none;width:64px;height:64px;border-radius:var(--rx-r2);background:var(--rx-surface-3);object-fit:cover}
+.top{display:flex;align-items:center;gap:16px}.top>div{min-width:0;flex:1}.top h2{overflow-wrap:anywhere}.pic{flex:none;width:64px;height:64px;border-radius:var(--rx-rp);background:var(--rx-surface-3);object-fit:cover}
 .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px 24px}.facts b{display:block;margin-top:2px;overflow-wrap:anywhere}
 .part{display:grid;gap:12px}.row{display:flex;flex-wrap:wrap;align-items:end;gap:8px}
 .men{position:relative;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px}.men>li{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 8px 8px 12px;border-radius:var(--rx-r2);box-shadow:inset 0 0 0 1px var(--rx-line)}

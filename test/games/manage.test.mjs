@@ -43,12 +43,12 @@ test("usefulAlt skips empty text and the game's own name", () => {
   assert.equal(G.usefulAlt("x".repeat(2000), "").length, 1000);
 });
 test("compact badge text", () => {
-  assert.deepEqual(b.compactBadgeStat("0.0% (Impossible)", "en-US"), { text: "0.0%", title: "Impossible (0.0%)" });
-  assert.deepEqual(b.compactBadgeStat(" 12.5% (Hard) ", "en-US"), { text: "12.5%", title: "Hard (12.5%)" });
-  assert.deepEqual(b.compactBadgeStat("1569583", "en-US"), { text: "1,569,583", title: "1569583" });
-  assert.equal(b.compactBadgeStat("92", "en-US"), null, "short numbers stay");
-  assert.equal(b.compactBadgeStat("1,569,583", "en-US"), null, "already grouped");
-  assert.equal(b.compactBadgeStat("12.5%", "en-US"), null);
+  assert.deepEqual(b.compactBadgeStat("0.0% (Impossible)"), { text: "0.0%", title: "Impossible (0.0%)" });
+  assert.deepEqual(b.compactBadgeStat(" 12.5% (Hard) "), { text: "12.5%", title: "Hard (12.5%)" });
+  assert.deepEqual(b.compactBadgeStat("1569583"), { text: "1,569,583", title: "1569583" });
+  assert.equal(b.compactBadgeStat("92"), null, "short numbers stay");
+  assert.equal(b.compactBadgeStat("1,569,583"), null, "already grouped");
+  assert.equal(b.compactBadgeStat("12.5%"), null);
 });
 
 /** A page at /games/500 of universe 7. `over` changes one answer; `sent` is what reached Roblox. */

@@ -2,7 +2,7 @@
 import { h } from "../../core";
 import { date, dateTime } from "../../core/format";
 import { button, mask, tip } from "../../ui";
-import { collapse, swap } from "../../ui/flow.shared";
+import { collapse, swap, waitText } from "../../ui/flow.shared";
 import { statusOf, type Ask } from "./ask";
 import type { FriendOwners } from "./friends";
 import { posId, type ItemDetails, type ItemRef } from "./parse.shared";
@@ -54,7 +54,7 @@ export function since(ask: Ask, signal: AbortSignal, owners: FriendOwners["owner
       } catch (e) {
         if (signal.aborted) return;
         const status = statusOf(e);
-        if (status === 429) { note.textContent = "Roblox asked us to slow down. Go on in a minute."; b.set({ busy: false, label: "Go on" }); return; } // with the same friend
+        if (status === 429) { note.textContent = waitText(e).trim(); b.set({ busy: false, label: "Go on" }); return; } // with the same friend
         said = status === 403 ? "private inventory" : "no answer";
       }
       if (signal.aborted) return;
@@ -62,7 +62,7 @@ export function since(ask: Ask, signal: AbortSignal, owners: FriendOwners["owner
       list.append(line);
       void collapse(line, true);
     }
-    void swap(foot, owners.length > some.length ? h("p", { class: "small muted" }, `The first ${some.length} of ${owners.length} friends.`) : null);
+    void swap(foot, owners.length > some.length ? mask(h("p", { class: "small muted" }, `The first ${some.length} of ${owners.length} friends.`), "friends") : null);
   };
   foot.append(note);
   return h("div", null, list, foot);

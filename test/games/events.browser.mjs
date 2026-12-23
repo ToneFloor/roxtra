@@ -21,7 +21,7 @@ await checks(b, {
     await button(p, HEAD).waitFor(); assert.equal(await stats(), top, "nothing below it moved"); assert.equal(past.sent.length, 1);
     await p.locator("#tab-rx-subplaces").waitFor(); assert.equal(await p.locator("#tab-rx-events").count(), 0, "no tab of ours"); await shot(p, "events-dark");
     await press(button(p, HEAD)); await until(() => names(p), "Event 90,Event 89", "over, the latest first, and nothing Roblox shows itself");
-    await until(() => p.getByRole("dialog").getByText("1,234 went").count(), 2, "how many went"); assert.equal(await p.getByText("Event 101", { exact: true }).count(), 1, "an upcoming event is on the page once"); await shot(p, "events-open-dark");
+    await until(() => p.getByRole("dialog").getByText("1,234 went").count(), 2, "how many went"); assert.equal(await p.getByText("Event 101", { exact: true }).count(), 1, "an upcoming event is on the page once"); assert.equal(await p.getByRole("dialog").locator(".in > p").first().evaluate((e) => e.offsetHeight), 36, "both lines of its text fit in the card"); await shot(p, "events-open-dark");
     await p.keyboard.press("Escape"); await p.getByRole("dialog").waitFor({ state: "detached" });
     await p.evaluate(() => { const old = document.querySelector(".virtual-event-game-details-container"), again = old.cloneNode(true); again.querySelector("#rx-pastevents")?.remove(); old.replaceWith(again); });
     await button(p, HEAD).waitFor(); assert.equal(await p.locator("#rx-pastevents").count(), 1, "Roblox drew it again: one button");

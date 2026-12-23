@@ -1,5 +1,5 @@
 // A stand-in Roblox for the full editor in a real browser: /my/avatar, what is worn (with a memory), lists, and item files so the 3D engine draws a body
-// and two hats. The files are made here; meshes are the renderer's own head mesh. Nothing reaches Roblox.
+// and two hats. The files are made here; meshes are the head mesh we ship. Nothing reaches Roblox.
 //   node build.mjs --test && RX_OUT=dist-test node test/avatar-editor/<name>.browser.mjs
 import assert from "node:assert/strict";
 import fs from "node:fs";

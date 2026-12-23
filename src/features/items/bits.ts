@@ -17,12 +17,12 @@ export function fact(label: string, value: Child, note: Child = null, tip?: stri
 }
 export const factWaiting = (label: string): HTMLElement => fact(label, skeleton("text", { width: 96 }), skeleton("text", { width: 130 }));
 
-/** Says "Copied" or "Copy failed" for a moment. */
+/** Says "Copied" or "Couldn't copy" for a moment. */
 export function copyButton(label: string, text: () => string, o: { title: string; failed?: string } ): Handle<ButtonState> {
   let timer = 0;
   const b = button({ label, size: "s", onPress: async () => {
     const ok = await navigator.clipboard.writeText(text()).then(() => true, () => false);
-    b.set({ label: ok ? "Copied" : o.failed ?? "Copy failed" });
+    b.set({ label: ok ? "Copied" : o.failed ?? "Couldn't copy" });
     clearTimeout(timer); timer = window.setTimeout(() => b.set({ label }), 1600);
   } });
   b.el.title = o.title;

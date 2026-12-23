@@ -17,7 +17,7 @@ import { hasWords } from "./parse";
 
 const CSS = `.bar{display:flex;flex-wrap:wrap;align-items:end;gap:var(--rx-s3);margin-bottom:var(--rx-s3)}.bar>:first-child{flex:1 1 180px}
 .game{display:flex;align-items:center;gap:var(--rx-s3);height:100%;padding:0 var(--rx-s3);border-radius:var(--rx-r2);background:var(--rx-surface-2);color:var(--rx-text);text-decoration:none}
-.game .k-av{border-radius:var(--rx-r2)}.game>div{min-width:0}.game b,.game .muted{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}a.game:hover{background:var(--rx-hover)}.say{margin-bottom:var(--rx-s3)!important}`;
+.game .k-av{border-radius:var(--rx-rp)}.game>div{min-width:0}.game b,.game .muted{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}a.game:hover{background:var(--rx-hover)}.say{margin-bottom:var(--rx-s3)!important}`;
 const SORTS = [["updated", "Recently updated"], ["name", "Name"], ["visits", "Visits"], ["ratio", "Like ratio"], ["likes", "Likes"], ["playing", "Players now"]] as const satisfies readonly (readonly [SortKey, string])[];
 type Sort = (typeof SORTS)[number][0];
 const NEEDS_STATS: readonly SortKey[] = ["ratio", "likes", "playing"];
@@ -65,7 +65,7 @@ function view(life: Life, scroller: HTMLElement, { all, hidden, capped }: { all:
   const go = () => { draw().catch((e: unknown) => { if (!isAbort(e)) say.textContent = sorry(e, "likes and players"); }); };
   const order = iconButton({ icon: iDown, label: "Highest first", onPress: () => { dir = dir === 1 ? -1 : 1; order.set({ icon: dir === 1 ? iUp : iDown, label: dir === 1 ? "Lowest first" : "Highest first" }); go(); } });
   const bar = h("div", { class: "bar" }, searchField({ label: "Search these games", placeholder: "Search", onSearch: (v) => { q = v; go(); } }).el,
-    select<Sort>({ label: "Sort by", value: by, choices: SORTS.map(([value, label]) => ({ value, label })), onChange: (v) => { by = v; go(); } }).el, order.el,
+    select<Sort>({ label: "Sort", hideLabel: true, value: by, choices: SORTS.map(([value, label]) => ({ value, label })), onChange: (v) => { by = v; go(); } }).el, order.el,
     toggle({ label: "Show all games", onChange: (on) => { every = on; go(); } }).el);
   go();
   return h("div", null, bar, say, cards.el, none);

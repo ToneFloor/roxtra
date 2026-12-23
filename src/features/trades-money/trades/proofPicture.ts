@@ -6,7 +6,7 @@ import { thumb } from "../../../core/lookups";
 import { download } from "../../../core/net";
 import type { Handle } from "../../../ui";
 import { toast } from "../../../ui/toast.shared";
-import { detail, myId, price, robux, sidesOf, sorry, verdict, worthOf, type Trade, type View } from "./store.shared";
+import { countedBy, detail, myId, price, robux, sidesOf, sorry, verdict, worthOf, type Trade, type View } from "./store.shared";
 
 const W = 960, PAD = 32, COL = 432, ROW_H = 72, BACK = "#191a1f", TILE = "#272930", INK = "#f7f7f8", SOFT = "#bcbec8";
 
@@ -51,7 +51,7 @@ async function make(ctx: View, t: Trade): Promise<void> {
     text(b.sum.unknownRobux ? "Robux amount not readable" : b.sum.robux ? `With ${robux(b.sum.robux)}${b.sum.robuxNet !== b.sum.robux ? `, ${robux(b.sum.robuxNet)} after the fee` : ""}` : "", x, end + 24, 15, false, SOFT);
   });
   // the trade is a fact, its worth is not: values are today's
-  text(`Values: ${s.basis === "value" ? "Rolimons, or RAP" : "RAP"}, on ${date(Date.now())}`, PAD, H - 32, 14, false, SOFT);
+  text(`By ${countedBy(s.basis)}, on ${date(Date.now())}`, PAD, H - 32, 14, false, SOFT, COL + 24); // a long month needs a little of the gap
   text("Made with ROXTRA from Roblox's record", PAD * 2 + COL, H - 32, 14, false, SOFT);
   const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/png"));
   if (ctx.signal.aborted) return;

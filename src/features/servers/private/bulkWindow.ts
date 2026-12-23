@@ -36,10 +36,10 @@ export function bulkWindow(page: Ctx, me: number): Dialog {
   };
   const tell = (text: string) => { said.textContent = text; void enter(said, { from: "fade" }); };
   const table = rowsOf<MyServer>({ label: "Your private servers", items: [], key: (s) => String(s.id), rowHeight: 52, scroller: win.body, signal: ctx.signal, row: (s) => h("div", { class: "one", "data-id": s.id },
-    checkbox({ label: `Choose ${s.name}`, hideLabel: true, checked: picked.has(s.id), disabled: !!halt, onChange: (yes) => { if (yes) picked.add(s.id); else picked.delete(s.id); draw(); } }).el,
+    checkbox({ label: `Select ${s.name}`, hideLabel: true, checked: picked.has(s.id), disabled: !!halt, onChange: (yes) => { if (yes) picked.add(s.id); else picked.delete(s.id); draw(); } }).el,
     h("div", null, mask(h("b", null, s.name), "servers"), h("span", { class: "muted small" }, s.game || "Unknown game")),
     h("span", { class: "muted small", "data-s": says.has(s.id) ? "news" : null }, says.get(s.id) ?? `${s.active === null ? "State unknown" : s.active ? "On" : "Off"} · ${cost(s)}`)) });
-  const every = checkbox({ label: "Choose all", onChange: (yes) => { picked.clear(); if (yes) for (const s of all) picked.add(s.id); draw(); } });
+  const every = checkbox({ label: "Select all", onChange: (yes) => { picked.clear(); if (yes) for (const s of all) picked.add(s.id); draw(); } });
 
   async function load(): Promise<void> {
     let lost: unknown = null;

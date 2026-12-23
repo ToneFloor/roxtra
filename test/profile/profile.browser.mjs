@@ -159,8 +159,18 @@ await run("profile", NEIGHBOURS, async (b, check) => {
   await lose("lost two", { ...lines, [THEM]: "lost one" }); await open();
   check("nothing changed meanwhile: the text is back in the box", await box.inputValue() === "lost two" && await row("note").locator(".rx-kept").count() === 0); await leave();
   await until(page, "and it can be saved", async () => (await stored(b, NOTES))?.[THEM] === "lost two");
+  // another tab stores a newer note while a box is open: that one stays, the text is offered, and a press saves it over the newer one
+  const offers = () => row("note").locator(".rx-kept").allInnerTexts(), told = page.getByText("Your private note is not saved.");
+  const clash = async (what, words, go) => { // `words` are in the box
+    await put(b, { [NOTES]: { ...lines, [THEM]: "newer" } }); await go();
+    await row("note").locator(".rx-note", { hasText: "newer" }).waitFor(); check(`${what}: the newer note stays and shows, the text is offered`, (await stored(b, NOTES))[THEM] === "newer" && (await offers()).join().includes(`“${words}”`), await offers());
+    await row("note").getByRole("button", { name: "Use this text" }).click(); await away(); await until(page, `${what}: a press saves it`, async () => (await stored(b, NOTES))?.[THEM] === words);
+  };
+  await open(); await row("note").locator(".rx-note").click(); await box.fill("one"); await clash("typed", "one", async () => { await away(); await row("note").getByText("Another tab changed this note meanwhile.").waitFor(); });
+  await row("note").locator(".rx-note").click(); await box.fill("two"); await until(page, "older messages go", async () => await told.count() === 0);
+  await clash("typed, then About closed", "two", async () => { await page.locator("#close").hover(); await page.mouse.down(); await told.waitFor(); await page.mouse.up(); await open(); }); // the save answers while the button is still down: what About says is gone at once
+  await lose("three", { ...lines, [THEM]: "two" }); await open(); await box.waitFor(); await clash("back in the box by itself, not touched", "three", async () => { await leave(); await page.waitForTimeout(300); await open(); }); await leave();
   // two that fail, with a newer one stored between them; then one that was to be removed
-  const offers = () => row("note").locator(".rx-kept").allInnerTexts();
   await open(); await lose("A", { ...lines, [THEM]: "B" }); await open(); await lose("C", { ...lines, [THEM]: "B" }); await open();
   const both = await offers(); check("both are offered, oldest first", both.length === 2 && both[0].includes("“A”") && both[1].includes("“C”") && await box.count() === 0, both);
   await row("note").locator(".rx-note").click(); await box.fill("lost two"); await leave(); await until(page, "set back by hand", async () => (await stored(b, NOTES))?.[THEM] === "lost two");

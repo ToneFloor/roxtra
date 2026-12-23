@@ -80,7 +80,7 @@ Comments and notes call this "the plan" or PLAN. How the work was split over peo
 20. **Bulk actions on the account:** one run at a time, the list is fixed when the run starts, and Stop is checked before every single request. Changing a filter never changes a running job.
 21. A full list (such as 50 saved community layouts) refuses with a clear message. It never drops an old entry silently.
 22. "Leave communities" stays where it is today. If Roblox no longer shows members that page, report it as a bug.
-23. **Credits survive.** Lists, labels, weights or logic taken from RoGold or BTRoblox keep their source line in the file and in CREDITS.md, with the same licence note as today.
+23. **Credits survive.** Lists, labels, weights or logic taken from RoGold or BTRoblox keep their source line in the file and in CREDITS.md, with the same licence note as today. Nothing comes from RoValra, RoAvatar or roavatar-renderer any more, and nothing may (`CLEANROOM.md`).
 24. **The payment gate (10) also covers private server purchases and renewals.** Every write to Roblox ends as done, refused or unknown. A lost connection is unknown.
 25. **Queue to join is gone** (owner, 2026-12-22). With it went the one exception for hidden tabs.
 26. Server region stays, with today's default. Server cards may use our own markup; list the one changed test check in your area file.

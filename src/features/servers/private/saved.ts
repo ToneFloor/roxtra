@@ -45,9 +45,9 @@ const ids = (v: unknown): string[] => [...new Set(Array.isArray(v) ? v.filter(is
 export function normalizePrivate(raw: unknown): PrivateState {
   const o = isPlain(raw) ? raw : {}, pinned = ids(o["pinned"]).slice(0, PRIVATE_CAP), links = new Map<string, SavedLink>();
   for (const { placeId, url, name, at } of rows(o["links"])) {
-    if (!isId(placeId) || typeof url !== "string" || links.has(url)) continue;
-    const link = parsePrivateLink(url, placeId);
-    if (link.ok && link.url === url) links.set(url, { placeId, url, name: text(name, 60), at: count(at) });
+    if (!isId(placeId) || typeof url !== "string") continue;
+    const link = parsePrivateLink(url, placeId); // another spelling is kept as today's: what is left out here, the next save deletes
+    if (link.ok && !links.has(link.url)) links.set(link.url, { placeId, url: link.url, name: text(name, 60), at: count(at) });
   }
   return { pinned, hidden: ids(o["hidden"]).filter((id) => !pinned.includes(id)).slice(0, PRIVATE_CAP), links: [...links.values()].slice(0, LINK_CAP) };
 }

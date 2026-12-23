@@ -228,7 +228,7 @@ await section("copy", async () => {
   const copy = page.getByRole("button", { name: "Copy ID 5" }); await copy.waitFor();
   await inExtension(page, 'Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => { throw Error("denied"); } } }); 1');
   await copy.click();
-  check(await soon(() => page.getByText("Copy failed · ID 5").isVisible(), 1400), "clipboard refusal is not reported as success");
+  check(await soon(() => page.getByText("Couldn't copy · ID 5").isVisible(), 1400), "clipboard refusal is not reported as success");
   await capture(page, "copy");
 });
 await section("details", async () => {

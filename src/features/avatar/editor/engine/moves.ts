@@ -9,7 +9,7 @@ const ITEMS = new Set([48, 50, 51, 52, 53, 54, 55, 56, 78]);
 /** The mood Roblox gives a face that has none. */
 const MOOD: Moves = { mood: [[114302219876492, 1]] };
 const OWN: Record<"R6" | "R15", Moves> = {
-  R15: { ...MOOD, idle: [[507766388, 9], [507766666, 1]], walk: [[913402848, 1]], run: [[913376220, 1]], jump: [[507765000, 1]], fall: [[507767968, 1]], climb: [[507765644, 1]], swim: [[913384386, 1]], swimidle: [[913389285, 1]], tool: [[507768375, 1]] },
+  R15: { ...MOOD, pose: [[10921261056, 1]], idle: [[507766388, 9], [507766666, 1]], walk: [[913402848, 1]], run: [[913376220, 1]], jump: [[507765000, 1]], fall: [[507767968, 1]], climb: [[507765644, 1]], swim: [[913384386, 1]], swimidle: [[913389285, 1]], tool: [[507768375, 1]] },
   R6: { ...MOOD, idle: [[180435571, 9], [180435792, 1]], walk: [[180426354, 1]], run: [[180426354, 1]], jump: [[125750702, 1]], fall: [[180436148, 1]], climb: [[180436334, 1]], tool: [[182393478, 1]], dance1: [[182435998, 1], [182491037, 1], [182491065, 1]], dance2: [[182436842, 1], [182491248, 1], [182491277, 1]], dance3: [[182436935, 1], [182491368, 1], [182491423, 1]] },
 };
 
@@ -17,6 +17,7 @@ export async function movesOf(look: Look, model: (id: Ref) => Promise<Inst[]>, l
   const type = look.type === "R6" ? "R6" : "R15", out: Moves = { ...OWN[type] };
   await Promise.all(look.assets.filter((a) => ITEMS.has(a.assetType.id) && (type === "R15" || a.assetType.id === 78)).map(async (a) => {
     const found: Moves = {}; try { for (const i of within(await model(a.id))) if (i.cls === "Animation" && i.up) { const id = fileOf(str(i, "AnimationId")), w = i.kids.find((k) => k.name === "Weight"); if (typeof id === "number") (found[i.up.name.toLowerCase()] ??= []).push([id, w ? num(w, "Value", 1) : num(i, "Weight", 1)]); } } catch { lost(a.id); return; }
+    if (!Object.keys(found).length) lost(a.id);
     for (const [name, list] of Object.entries(found)) out[name] = list.sort((x, y) => y[1] - x[1]);
   }));
   return out;

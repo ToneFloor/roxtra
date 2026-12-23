@@ -588,7 +588,9 @@ Gaps these scripts showed, now built:
 
 **For FEATURES.md at cut-over** (decision 41): section 1.5, all lines.
 
-### Your own pictures, scrollbar, pasted links (RoValra, PR #34; 2026-12-21)
+### Your own pictures, scrollbar, pasted links (features RoValra has too; PR #34, 2026-12-21)
+
+The code was written new in December 2026, from descriptions only: `../CLEANROOM.md`.
 
 Built: all 18 settings. `theme.scrollbar` (+ 4), `theme.favicon`, `theme.font` = Google Font + `theme.googleFont`, `theme.logo`, `theme.background` (+ 2), `theme.noThumbBackground`, `theme.noProfileFrame`, `retro.page2016`, `ui.siteFixes`, `ui.richLinks`, `hide.plusAds`.
 
@@ -628,7 +630,9 @@ Built: all 18 settings. `theme.scrollbar` (+ 4), `theme.favicon`, `theme.font` =
 
 **Not checked on the real site:** the names in `fixes.feature.ts` and `PLUS_ADS` (only shown signed in).
 
-### From RoValra: top bar and left menu (2026-12-21)
+### Top bar and left menu (features RoValra has too; 2026-12-21)
+
+The code was written new in December 2026, from descriptions only: `../CLEANROOM.md`.
 Built: `bar.friendsButton`, `bar.messagesButton`, `bar.privacy`, `bar.betaPrograms`, `bar.ageTheme`, `bar.ageBadge`, `bar.ageBadgeText`, `bar.webClient`, `ui.verifiedBadge`.
 - One group in the top bar, `nav/button.shared.ts`, left of your name: friends, messages, funds, privacy, beta, whichever loads first. Other areas add theirs with `(await topBar()).topBarButton(ctx, {...})` from `public.ts`. Keys `bar:<id>` are in the top bar's saved layout; Roblox's own icons are not. The blue retro bar colours them too.
 - No number while `hide.friendCount` or `hide.messageCount` is on.

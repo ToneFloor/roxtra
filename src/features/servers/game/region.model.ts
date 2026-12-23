@@ -90,7 +90,7 @@ export class RegionBook {
     try { answer = answerFromJoin(parseJoinInfo(await request())); }
     catch (e) {
       const { status: s, retryAfter, body } = obj(e), status = typeof s === "number" ? s : 0;
-      if (status === 429) return { ok: false, reason: "rate-limit", retryAfter: Math.max(1, Number(retryAfter) || 30), text: "Roblox limits these lookups." };
+      if (status === 429) return { ok: false, reason: "rate-limit", retryAfter: Math.max(1, Number(retryAfter) || 30), text: "Roblox is limiting requests." };
       if (status < 400) return no("Couldn't reach Roblox.");
       if (status === 401 || status === 403 || status >= 500) return no(joinErrorText(status, body));
       answer = { status: null, message: joinErrorText(status, body).replace(/^Roblox says: /, ""), dc: null, queue: 0, place: null, hasScript: false };

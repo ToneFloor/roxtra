@@ -41,7 +41,7 @@ type Failure = { state: "refused" | "unknown"; why: string };
 export function failure(r: Exclude<Sent<unknown>, { state: "done" }>): Failure {
   if (r.state === "unknown") return { state: "unknown", why: NO_ANSWER };
   const why = { cancelled: "Stopped before anything was sent.", account: SWITCHED, unchecked: "Roblox couldn't say who is logged in, so nothing was changed. Try again.",
-    rate: r.retryAfter ? `Roblox wants us to wait ${Math.ceil(r.retryAfter)} seconds.` : "Roblox wants us to wait a moment. Try again in a minute.",
+    rate: r.retryAfter ? `Roblox is limiting requests. Try again in ${Math.ceil(r.retryAfter)} seconds.` : "Roblox is limiting requests. Try again in a minute.",
     challenge: "Roblox wants a security check first. Change something in Roblox's own editor, then try again.", answer: "" }[r.why];
   return { state: "refused", why: why || (r.status === 401 ? "Roblox says you are not logged in. Reload the page." : errorText(r.body, "Roblox refused the change.")) };
 }

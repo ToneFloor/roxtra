@@ -1,7 +1,8 @@
-// The saved form of an avatar ("buffer" of a device avatar): bytes in base64. Users have files of this form since version 0.6, and RoAvatar writes the
-// same one, so it never changes. Numbers are rounded to the nearest step: packing what was just unpacked gives the same bytes.
+// The saved form of an avatar ("buffer" of a device avatar): bytes in base64. Roxtra has stored this form since 0.8.0, written by the
+// 3D package it used until 1.0.1. It is kept so that old saves still open. Numbers are rounded to the nearest step: packing what was just unpacked gives the same bytes.
 import { COLOR_KEYS, isObj, type Colors, type Look, type Scales, type WAsset } from "../../look/types";
 import type { Doc } from "../page/state";
+import { CAP } from "./caps";
 
 export type LocalJson = { name: string; id: number; creator?: number; date: number; image?: string; buffer: string; bg?: number };
 /** What Roblox says about an item: the saved form has only its number. */
@@ -38,14 +39,14 @@ export function packLook(look: Look, creator: number): string {
   // head, torso, left arm, right arm, left leg, right leg: the order of COLOR_KEYS
   for (const c of one ? colors.slice(0, 1) : colors) whole(parseInt(c.slice(4, 6) + c.slice(2, 4) + c.slice(0, 2), 16) || 0, 3);
   for (const a of look.assets) {
-    const m = a.meta, order = count(m?.["order"]), p = vec(m, "position"), r = vec(m, "rotation"), s = vec(m, "scale"), far = (v: number[] | null, from: number) => !!v && v.reduce((n, x) => n + Math.abs(x - from), 0) >= 0.01;
+    const m = a.meta, order = count(m?.["order"]), p = vec(m, "position"), r = vec(m, "rotation"), s = vec(m, "scale");
+    /** The three bytes, or nothing when they would say nothing. */
+    const three = (v: number[] | null, lo: number, hi: number, nothing: number[]) => { const b = v?.map((x) => step(x, lo, hi)) ?? []; return b.every((x) => nothing.includes(x)) ? [] : b; }, place = three(p, -1, 1, [127, 128]), turn = three(r, -90, 90, [127, 128]), size = three(s, 0.5, 2, [85]);
     const shape = typeof m?.["headShape"] === "string" && m["headShape"] ? new TextEncoder().encode(m["headShape"]) : null, long = a.id >= 2 ** 32;
-    out.push((order !== null ? ORDER : 0) | (far(p, 0) ? PLACE : 0) | (far(r, 0) ? TURN : 0) | (far(s, 1) ? SCALE : 0) | (long ? LONG : 0) | (m?.["staticFacialAnimation"] === true ? STILL : 0) | (shape ? SHAPE : 0));
+    out.push((order !== null ? ORDER : 0) | (place.length ? PLACE : 0) | (turn.length ? TURN : 0) | (size.length ? SCALE : 0) | (long ? LONG : 0) | (m?.["staticFacialAnimation"] === true ? STILL : 0) | (shape ? SHAPE : 0));
     whole(a.id, long ? 8 : 4);
     if (order !== null) out.push(order);
-    if (far(p, 0)) out.push(...p!.map((v) => step(v, -1, 1)));
-    if (far(r, 0)) out.push(...r!.map((v) => step(v, -90, 90)));
-    if (far(s, 1)) out.push(...s!.map((v) => step(v, 0.5, 2)));
+    out.push(...place, ...turn, ...size);
     if (shape) { whole(shape.length, 4); out.push(...shape); }
   }
   let text = ""; for (const b of out) text += String.fromCharCode(b);
@@ -54,8 +55,9 @@ export function packLook(look: Look, creator: number): string {
 
 const broken = () => new Error("This saved avatar is damaged and can't be opened.");
 type Item = { id: number; meta?: NonNullable<WAsset["meta"]> };
-/** Throws on data that is cut off or broken: never half an avatar. */
+/** Throws on data that is cut off or broken: never half an avatar. shortcut: the form doesn't say how many items it has, so a cut exactly between two items and four letters can't be seen. */
 export function unpackLook(buffer: string): Omit<Look, "assets"> & { items: Item[] } {
+  if (buffer.trim().length % 4) throw broken(); // we always fill up to four letters
   let raw: string; try { raw = atob(buffer.trim().replace(/-/g, "+").replace(/_/g, "/")); } catch { throw broken(); }
   let at = 0;
   const u8 = () => { if (at >= raw.length) throw broken(); return raw.charCodeAt(at++); }, whole = (n: number) => { let v = 0; for (let i = 0; i < n; i++) v += u8() * 256 ** i; return v; };
@@ -73,8 +75,8 @@ export function unpackLook(buffer: string): Omit<Look, "assets"> & { items: Item
     if (f & SCALE) meta["scale"] = three((b) => value(b, 0.5, 2));
     if (f & OLD_SHAPE) whole(8);
     if (f & STILL) meta["staticFacialAnimation"] = true;
-    if (f & SHAPE) { const n = whole(4); if (n > raw.length - at) throw broken(); meta["headShape"] = new TextDecoder().decode(Uint8Array.from({ length: n }, u8)); }
-    if (!Number.isSafeInteger(id) || id <= 0) throw broken();
+    if (f & SHAPE) { const n = whole(4); if (n > raw.length - at || n > CAP.shape) throw broken(); meta["headShape"] = new TextDecoder().decode(Uint8Array.from({ length: n }, u8)); }
+    if (!Number.isSafeInteger(id) || id <= 0 || items.length >= CAP.items) throw broken();
     items.push({ id, ...(Object.keys(meta).length ? { meta: { version: 1, ...meta } } : {}) });
   }
   return { type: flags & R15 ? "R15" : "R6", colors, scales, items };
@@ -92,7 +94,7 @@ export async function openSaved(j: LocalJson, ask: (ids: number[]) => Promise<Ma
   const { items, ...rest } = unpackLook(j.buffer), bg = Number.isSafeInteger(j.bg) && j.bg! > 0 ? j.bg! : 0, seen = new Set<number>(), once = items.filter((a) => !seen.has(a.id) && !!seen.add(a.id));
   const known = await ask([...seen, ...(bg && !seen.has(bg) ? [bg] : [])]);
   const as = (x: Item): WAsset | null => { const k = known.get(x.id); return k ? { id: x.id, name: k.name || `#${x.id}`, assetType: { id: k.type, name: NAMES[k.type] ?? "Item" }, ...(x.meta ? { meta: x.meta } : {}) } : null; };
-  const assets = inOrder(once.map(as).filter((a) => a !== null));
+  const assets = inOrder(once.map(as).filter((a) => a !== null)); if (assets.filter((a) => LAYERED.has(a.assetType.id)).length > CAP.layers) throw broken();
   return { doc: { look: { ...rest, assets }, bg: bg ? as({ id: bg }) : null }, gone: [...seen, ...(bg ? [bg] : [])].filter((id) => !known.has(id)) };
 }
 export const savedForm = (d: Doc, name: string, me: number): LocalJson => ({ name, id: 0, ...(me > 0 ? { creator: me } : {}), date: Date.now(), buffer: packLook(d.look, me), bg: d.bg?.id ?? 0 });

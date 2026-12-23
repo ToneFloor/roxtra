@@ -1,7 +1,9 @@
 // The body of a look: which part comes from which item, how far each one is stretched, and where it stands when nobody moves it.
 import type { Look } from "../../look/types";
+import { sane } from "./caps";
 import { at, clamp, ID, inv, mul, scaled, type V3 } from "./math";
 import { fileOf, kidOf, list, num, str, within, type CF, type Inst } from "./rbxm";
+import { MOLDS } from "./mold";
 import { JOINTS15, JOINTS6, points, R15, R6, SMILE, standard, stretch, type Standard } from "./rig";
 
 export type Ref = number | string;
@@ -19,9 +21,9 @@ const SLOTS: Record<number, string[]> = { 17: ["Head"], 79: ["Head"], 27: ["Uppe
 const SLOTS6: Record<number, string> = { 17: "Head", 79: "Head", 27: "Torso", 28: "Right Arm", 29: "Left Arm", 30: "Left Leg", 31: "Right Leg" };
 /** The part number inside a CharacterMesh is not always right in old items: the item's own type counts. */
 const mesh6: Record<string, string> = { Torso: "avatar/meshes/torso.mesh", "Left Arm": "avatar/meshes/leftarm.mesh", "Right Arm": "avatar/meshes/rightarm.mesh", "Left Leg": "avatar/meshes/leftleg.mesh", "Right Leg": "avatar/meshes/rightleg.mesh" };
-export const HEAD_MESH = "avatar/heads/head.mesh", FACE = "textures/face.png";
+const HEAD_MESH = "avatar/heads/head.mesh", FACE = "textures/face.png";
 /** Ask for the form of a head that has a face that can move. */
-export const HEAD_FORM = "avatar_meshpart_head";
+const HEAD_FORM = "avatar_meshpart_head";
 const own = (i: Inst, name: string, cls = "Vector3Value"): number[] | null => { const v = i.kids.find((k) => k.name === name && k.cls === cls)?.props.get("Value"); return Array.isArray(v) ? v : null; };
 /** A text value beside the part, like the standard it was made for. */
 export const text = (i: Inst, name: string) => { const k = i.kids.find((x) => x.name === name && x.cls === "StringValue"); return k ? str(k, "Value") : ""; };
@@ -36,8 +38,13 @@ function meshPart(i: Inst, name: string, of: number, base: Part): Part & { made:
   const size = own(i, "OriginalSize") ?? list(i, "Size", [1, 1, 1]), init = list(i, "InitialSize", size), wrap = kidOf(i, "WrapTarget"), cage = wrap ? fileOf(str(wrap, "CageMeshId")) : null, pts = new Map<string, CF>();
   for (const k of i.kids) if (k.cls === "Attachment") { const cf = list(k, "CFrame", ID), p = own(k, "OriginalPosition"); pts.set(k.name, p ? [...p, ...cf.slice(3)] : cf); }
   for (const [k, v] of base.points) if (!pts.has(k)) pts.set(k, v);
-  return { ...base, of, mesh: fileOf(str(i, "MeshId")), fit: scaled(size[0]! / near(init[0]!), size[1]! / near(init[1]!), size[2]! / near(init[2]!)), size: size.slice(0, 3) as V3, points: pts, tex: fileOf(str(i, "TextureId")), skin: kidOf(i, "SurfaceAppearance") ?? null,
+  return { ...base, of, mesh: num(i, "Transparency") < 1 ? fileOf(str(i, "MeshId")) : null, fit: scaled(size[0]! / near(init[0]!), size[1]! / near(init[1]!), size[2]! / near(init[2]!)), size: size.slice(0, 3) as V3, points: pts, tex: fileOf(str(i, "TextureId")), skin: kidOf(i, "SurfaceAppearance") ?? null,
     cage: cage && wrap ? { mesh: cage, origin: list(wrap, "CageOrigin", ID) } : null, from: i, name, made: standard(text(i, "AvatarPartScaleType")) };
+}
+/** A head that can move in the shape of a classic one. The new surface is a file like any other: its name says how to make it. */
+function molded(p: Part, to: Part & { made: Standard }): Part & { made: Standard } {
+  const name = (mesh: Ref, at: CF): Ref => `mold:${JSON.stringify([mesh, at, HEAD_MESH, ID, to.mesh, to.fit])}`;
+  return { ...p, mesh: p.mesh && name(p.mesh, p.fit), cage: p.cage && { ...p.cage, mesh: name(p.cage.mesh, p.cage.origin) }, size: to.size, points: to.points, made: to.made };
 }
 /** Heads of the older kind: a SpecialMesh on the plain head part. */
 function oldHead(i: Inst, of: number, base: Part): Part & { made: Standard } {
@@ -48,8 +55,14 @@ function oldHead(i: Inst, of: number, base: Part): Part & { made: Standard } {
   return { ...base, of, points: pts, mesh: file ? id : HEAD_MESH, fit: [...o, f[0]!, 0, 0, 0, f[1]!, 0, 0, 0, f[2]!], tex: file ? fileOf(str(i, "TextureId")) : null, from: i, made: standard(text(i, "AvatarPartScaleType")) };
 }
 
+/** The smallest and largest Roblox allows (avatar-rules; the depth goes half as far as the width). What is no number counts as the normal size. */
+const SIZES = { height: [0.9, 1.05, 1], width: [0.7, 1, 1], depth: [0.85, 1, 1], head: [0.95, 1, 1], bodyType: [0, 1, 0], proportion: [0, 1, 0] } as const;
+const sized = (s: Look["scales"], k: keyof typeof SIZES): number => { const [lo, hi, normal] = SIZES[k], v = Number(s?.[k]); return s && Number.isFinite(v) ? clamp(v, lo, hi) : normal; };
+/** A part that is there to be seen, but has no surface or stands nowhere, is no part. */
+const usable = (p: Part): boolean => (p.mesh !== null || num(p.from!, "Transparency") >= 1) && sane(...p.size) && [...p.points.values()].every((c) => sane(...c)) && p.fit.every(Number.isFinite);
+
 export async function makeBody(look: Look, files: Files): Promise<Body> {
-  const type = look.type === "R6" ? "R6" : "R15", s = look.scales, k = type === "R15" && s ? { h: s.height, w: s.width, d: s.depth, head: s.head, body: clamp(s.bodyType, 0, 1), prop: clamp(s.proportion, 0, 1) } : { h: 1, w: 1, d: 1, head: 1, body: 0, prop: 0 };
+  const type = look.type === "R6" ? "R6" : "R15", s = type === "R15" ? look.scales : null, k = { h: sized(s, "height"), w: sized(s, "width"), d: sized(s, "depth"), head: sized(s, "head"), body: sized(s, "bodyType"), prop: sized(s, "proportion") };
   const parts = new Map<string, Part & { made?: Standard }>(Object.keys(type === "R15" ? R15 : R6).map((n) => [n, plain(n, type)]));
   await Promise.all(look.assets.map(async (a) => {
     const t = a.assetType.id, names = type === "R15" ? SLOTS[t] : SLOTS6[t] ? [SLOTS6[t]] : undefined; if (!names) return;
@@ -57,20 +70,22 @@ export async function makeBody(look: Look, files: Files): Promise<Body> {
     const folder = (n: string) => roots.find((r) => r.name === n)?.kids;
     if (names[0] === "Head") {
       const all = [...within(roots)], part = all.find((i) => i.cls === "MeshPart"), old = all.find((i) => i.cls === "SpecialMesh");
-      if (part) parts.set("Head", meshPart(part, "Head", a.id, parts.get("Head")!)); else if (old) parts.set("Head", oldHead(old, a.id, parts.get("Head")!)); else files.lost(a.id);
+      const own = part ? meshPart(part, "Head", a.id, parts.get("Head")!) : old && !(num(old, "MeshType", 5) === 5 && str(old, "MeshId") && fileOf(str(old, "MeshId")) === null) ? oldHead(old, a.id, parts.get("Head")!) : null; if (!own || !usable(own)) { files.lost(a.id); return; } parts.set("Head", own);
+      const shape = a.meta?.["headShape"], id = part && typeof shape === "string" ? MOLDS[shape] : undefined; if (id === undefined) return;
+      try { const i = [...within(await files.model(id, HEAD_FORM))].find((x) => x.cls === "MeshPart" && x.props.has("MeshId")); if (i) parts.set("Head", molded(parts.get("Head")!, meshPart(i, "Head", id, plain("Head", type)))); } catch { files.lost(a.id); } // its own shape stays
     } else if (type === "R6") {
-      const m = [...within(folder("R6") ?? roots)].find((i) => i.cls === "CharacterMesh"); if (!m) return; // a body only made for R15: Roblox shows the plain part
+      const m = [...within(folder("R6") ?? roots)].find((i) => i.cls === "CharacterMesh"); if (!m) { if (![...within(roots)].some((i) => i.cls === "MeshPart" && SLOTS[t]!.includes(i.name))) files.lost(a.id); return; } // a body only made for R15: Roblox shows the plain part
       const id = num(m, "MeshId"), name = names[0]!, p = parts.get(name)!; parts.set(name, { ...p, of: a.id, ...(id > 0 ? { mesh: id } : {}), under: num(m, "BaseTextureId") || null, over: num(m, "OverlayTextureId") || null });
     } else {
       const kids = folder("R15ArtistIntent") ?? folder("R15Fixed") ?? [...within(roots)];
-      for (const name of names) { const p = kids.find((i) => i.cls === "MeshPart" && i.name === name); if (p) parts.set(name, meshPart(p, name, a.id, parts.get(name)!)); }
+      const found = names.flatMap((name) => { const p = kids.find((i) => i.cls === "MeshPart" && i.name === name); return p ? [meshPart(p, name, a.id, parts.get(name)!)] : []; }), good = found.filter(usable); if (!good.length || good.length < found.length) files.lost(a.id); for (const p of good) parts.set(p.name, p);
     }
   }));
   // a flat face shows on heads of the old kind only: a head that can move has its own
   const worn = look.assets.filter((a) => a.assetType.id === 18).at(-1), head = parts.get("Head")!; let face: Ref | null = null;
   if (worn) try { const d = [...within(await files.model(worn.id))].find((i) => i.cls === "Decal"); face = d ? fileOf(str(d, "Texture")) : null; if (face === null) files.lost(worn.id); } catch { files.lost(worn.id); }
   if (face !== null && !head.of) { head.mesh = HEAD_MESH; head.tex = null; }
-  if (head.from?.cls === "SpecialMesh" || head.mesh === HEAD_MESH) head.face = face ?? FACE;
+  if (head.from?.cls === "SpecialMesh" || head.mesh === HEAD_MESH) head.face = face ?? (head.tex === null || head.mesh === HEAD_MESH ? FACE : null); // a head with its own picture has its face on it
   const scale = (part: string, made: Standard): V3 => { if (type === "R6") return [1, 1, 1]; const m = stretch(part, made, k.body, k.prop); return part === "Head" ? [m[0] * k.head, m[1] * k.head, m[2] * k.head] : [m[0] * k.w, m[1] * k.h, m[2] * k.d]; };
   if (type === "R15") for (const p of parts.values()) if (p.name !== "HumanoidRootPart") {
     const f = scale(p.name, p.made ?? "Classic");

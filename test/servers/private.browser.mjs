@@ -43,7 +43,7 @@ try {
   // private servers
   check("nothing about private servers before the button", !r.calls.some((c) => c.includes("private")) && await page.locator("#rx-private").count() === 0);
   await page.click("#rx-priv-btn"); await page.waitForSelector("#rx-private > li"); await wait(900);
-  check("three servers, your own with a renewal line", await names() === "91,92,93" && /Renews .* for R\$ 100/.test(await page.locator('[data-pid="91"] .rx-renew').textContent()));
+  check("three servers, your own with a renewal line", await names() === "91,92,93" && /R\$ 100 a month · Renews on /.test(await page.locator('[data-pid="91"] .rx-renew').textContent()));
   check("friends' faces: five and a number", await page.locator('[data-pid="91"] .rx-psf .k-av').count() === 5 && headshots.join() === "60,61,62,63,64" && /\+3/.test(await page.locator('[data-pid="91"] .rx-psf').textContent()));
   if (shots) await page.screenshot({ path: `${shots}/private.png`, fullPage: true });
   const more = async (pid, item) => { await page.locator(`[data-pid="${pid}"]`).getByRole("button", { name: "More for this server" }).click(); await press(page.getByRole("menuitem", { name: item })); await wait(500); };

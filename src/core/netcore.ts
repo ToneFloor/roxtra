@@ -179,7 +179,9 @@ export function createNet(env: Env) {
     const key = `${owner} ${s.method} ${url} ${body ?? ""} ${o.headers ? JSON.stringify(o.headers) : ""}`, maxAge = o.maxAge ?? 120_000, now = Date.now();
     const keep = o.keep && !o.private && env.kept;
     const old = cache.get(key) ?? (keep ? keep.get(key) : null);
-    if (old && old.at <= now && now - old.at < maxAge) return o.parse(old.value);
+    /** An answer in the wrong shape is not kept: "Try again" asks Roblox again. */
+    const shaped = (v: unknown): T => { try { return o.parse(v); } catch (e) { cache.delete(key); if (keep) keep.set(key, 0, null); throw e; } };
+    if (old && old.at <= now && now - old.at < maxAge) return shaped(old.value);
     let r = running.get(key);
     if (!r) {
       const stop = new AbortController();
@@ -196,7 +198,7 @@ export function createNet(env: Env) {
     }
     const mine = r;
     mine.users++;
-    try { return o.parse(await until(mine.answer, signal)); } finally {
+    try { return shaped(await until(mine.answer, signal)); } finally {
       if (--mine.users === 0) { mine.stop.abort(); if (running.get(key) === mine) running.delete(key); } // nobody waits any more; harmless when it is done
     }
   }

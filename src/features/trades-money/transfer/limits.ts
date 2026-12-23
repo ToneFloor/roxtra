@@ -9,9 +9,9 @@ export type Sent = { at: number; amount: number; id: string | null };
 
 const whole = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
 export function parseLimits(raw: unknown): Limits {
-  const o = raw as Record<string, unknown> | null, daily = o?.["dailyLimit"], monthly = o?.["monthlyLimit"], once = o?.["perTransferLimit"];
-  if (!whole(daily) || !whole(monthly)) throw new Error("Not the transfer limits");
-  return { daily, monthly, once: whole(once) && once > 0 ? once : null };
+  const o = raw as Record<string, unknown> | null, daily = o?.["dailyLimit"], monthly = o?.["monthlyLimit"], once = o?.["perTransferLimit"] ?? 0; // left out, null or 0: Roblox gave none
+  if (!whole(daily) || !whole(monthly) || !whole(once)) throw new Error("Not the transfer limits");
+  return { daily, monthly, once: once || null };
 }
 
 type Row = { created?: unknown; currency?: { amount?: unknown } | null; details?: { transferRole?: unknown; transferRequestId?: unknown } | null } | null;

@@ -26,10 +26,10 @@ export const presencesNow = (life: Life, ids: readonly number[]): Promise<Map<nu
   read(life, "https://presence.roblox.com/v1/presence/users", { body: { userIds: ids }, parse: (v) => presenceMap([v]), maxAge: 0 });
 
 const places = new PlaceNames();
-/** Names of places inside games. An unknown one is just missing. */
+/** Names of places inside games. An unknown one is just missing. Rejects when an answer is lost: what came is kept for the next time. */
 export async function placeNames(life: Life, ids: readonly number[]): Promise<Map<number, string>> {
   const need = places.missing(ids, Date.now());
-  await Promise.all(chunk(need, 50).map((part) => read(life, `https://games.roblox.com/v1/games/multiget-place-details?${part.map((i) => `placeIds=${i}`).join("&")}`, { parse: parsePlaceNames }).then((got) => places.put(part, got, Date.now()), () => {})));
+  await Promise.all(chunk(need, 50).map((part) => read(life, `https://games.roblox.com/v1/games/multiget-place-details?${part.map((i) => `placeIds=${i}`).join("&")}`, { parse: parsePlaceNames }).then((got) => places.put(part, got, Date.now()))));
   return new Map(ids.flatMap((i) => { const n = places.get(i, Date.now()); return n ? [[i, n]] : []; }));
 }
 

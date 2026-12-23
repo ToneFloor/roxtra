@@ -153,11 +153,12 @@ t("normalizeItems", () => {
     { id: 6, itemType: "Bundle", name: "Cool Bundle", creatorName: "Ann", lowestPrice: 1500 },
     { id: 7, itemType: "Asset", name: "Gone", creatorName: "Z", isOffSale: true },
     { id: 8, itemType: "Mystery", name: "Unknown type" }, { id: 9, name: "no type" },
+    { id: 10, itemType: "Asset", name: "Sold out", creatorName: "Y", price: 0, lowestResalePrice: 0, priceStatus: "No Resellers", itemRestrictions: ["Collectible"] },
   ] };
   const r = P.normalizeItems(raw, "dom");
-  assert.deepEqual(r.map((x) => x.key), ["item:21070012", "item:5", "bundle:6", "item:7"]);
+  assert.deepEqual(r.map((x) => x.key), ["item:21070012", "item:5", "bundle:6", "item:7", "item:10"]);
   assert.equal(r[0].sub, "Roblox · Limited · from R$ 618,033,988");
-  assert.equal(r[1].sub, "Bob · Free"); assert.equal(r[2].sub, "Ann · R$ 1,500"); assert.equal(r[3].sub, "Z · Off sale");
+  assert.equal(r[1].sub, "Bob · Free"); assert.equal(r[2].sub, "Ann · R$ 1,500"); assert.equal(r[3].sub, "Z · Off sale"); assert.equal(r[4].sub, "Y · Limited", "nobody sells one: no price, not R$ 0");
   assert.equal(r[2].href, "/bundles/6/Cool-Bundle"); assert.equal(r[2].thumb.type, "bundle");
   assert.equal(r[0].href, "/catalog/21070012/Dominus-Empyreus");
 });

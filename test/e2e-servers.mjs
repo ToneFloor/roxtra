@@ -157,7 +157,7 @@ try {
     // Join smallest: answered from the loaded Ascending page, so it makes NO new request, and picks a server with the fewest players
     // show every loaded card first (Load More reveals loaded ones without a request), since quick join picks from all of them
     await step("A: smallest server", async () => {
-      for (let i = 0; i < 6; i++) { const m = /(\d+) of (\d+) shown/.exec(await statusText(page)); if (!m || +m[1] >= +m[2]) break; await tap(page, "#rx-more"); await page.waitForTimeout(200); }
+      for (let i = 0; i < 6; i++) { const m = /(\d+) shown of (\d+) loaded/.exec(await statusText(page)); if (!m || +m[1] >= +m[2]) break; await tap(page, "#rx-more"); await page.waitForTimeout(200); }
       const shownIds = await page.$$eval(ROWS, (l) => l.map((e) => e.dataset.id)), joinable = (await counts(page)).map((c, i) => ({ id: shownIds[i], n: c.n, full: c.n >= c.max }));
       const minN = Math.min(...joinable.filter((j) => !j.full && j.n >= 1).map((j) => j.n));
       await page.evaluate(() => scrollTo(0, 0));
@@ -215,7 +215,7 @@ try {
   await b.route(/games\.roblox\.com\/v1\/games\/\d+\/servers\/Friend/, (r) => { friendN++; r.fulfill({ status: 200, headers: cors, body: JSON.stringify({ data: friendRows }) }); });
   // the viewer's own private server (101, owner 777): subscription details, invite link, regenerate
   let regenCalls = 0, regenBody = "", linkCode = 1;
-  const vip = (id) => ({ id, name: "Alpha", joinCode: "x", active: true, link: `https://www.roblox.com/games/920587237?privateServerLinkCode=${id}${linkCode}`, subscription: { active: true, expired: false, expirationDate: "2027-02-01T00:00:00Z", price: 100, hasRecurringProfile: true } });
+  const vip = (id) => ({ id, name: "Alpha", joinCode: "x", active: true, link: `https://www.roblox.com/games/920587237?privateServerLinkCode=${id}${linkCode}`, subscription: { active: true, expired: false, expirationDate: "2027-02-01T00:00:00Z", price: 100, hasRecurringProfile: true }, game: { id: 383310974, name: "Adopt Me!", rootPlace: { id: Number(PLACE) } }, permissions: { friendsAllowed: false, users: [] } });
   const vipAsked = [];
   let owner = 777, failRegen = false;
   await b.route("https://users.roblox.com/v1/users/authenticated", (r) => r.fulfill({ headers: cors, json: { id: owner } }));
@@ -290,7 +290,8 @@ try {
     const made = await b.evaluate(() => window.cardsMade.size);
     check("one list per data update: every card is made once, the friends' answer only changes it", made === 20, `made=${made}`);
     check("server ID prefix even for short IDs", await b.locator("#rx-list .rx-sid").first().textContent() === "ID: a00");
-    check("a friend's server has its players and one Join link too", await b.locator("#rx-friends > li.rx-line").count() === 1 && /^3 of 12 players/.test(await b.textContent("#rx-friends .rx-count")) && /gameInstanceId=f-offpage$/.test(await b.getAttribute("#rx-friends a.rx-join", "href")));
+    const friendRows = await b.$$eval("#rx-friends > li.rx-line", (l) => l.map((r) => [r.dataset.id, r.hasAttribute("data-rx-leaving"), r.querySelector(".rx-count")?.textContent, r.querySelector("a.rx-join")?.getAttribute("href")]));
+    check("a friend's server has its players and one Join link too", friendRows.length === 1 && /^3 of 12 players/.test(friendRows[0][2]) && /gameInstanceId=f-offpage$/.test(friendRows[0][3]), JSON.stringify(friendRows));
     await checkServerRow(b, "a05");
   });
 
@@ -302,7 +303,7 @@ try {
     check("friend line stays above the aligned count and gauge", await b.locator("#rx-list > li:not([data-rx-leaving]) .rx-fr:not([hidden]) + div > .rx-count + [role=progressbar]").count() === 1);
     check("only that row is marked in the main list", (await b.locator("#rx-list .rx-row.rx-friend:not([data-rx-leaving])").count()) === 1);
     await friendsOnly(b);
-    check("Friends only filter keeps just the friend server", (await ids()).join() === "a05");
+    check("Friends only filter keeps just the friends' servers, also the one that is not among the loaded", (await ids()).join() === "f-offpage,a05", (await ids()).join());
     await friendsOnly(b);
   });
 
@@ -368,7 +369,7 @@ try {
   await b.screenshot({ path: path.join(OUT, "servers-b-top.png"), clip: { x: 0, y: 100, width: 1280, height: 520 } });
   await b.evaluate(() => scrollTo(0, 0));
   const before = pub.length;
-  const shownOf = async () => Number(/of (\d+) shown/.exec(await b.textContent("#rx-servers .rx-msg"))?.[1] ?? -1);
+  const shownOf = async () => Number(/shown of (\d+) loaded/.exec(await b.textContent("#rx-servers .rx-msg"))?.[1] ?? -1);
   await step("B: quick join from the loaded list", async () => {
   await openQuick(b);
   await tap(b, "#rx-q-small"); await b.waitForTimeout(500);
@@ -422,7 +423,7 @@ try {
   check("during cooldown Refresh, Load more and every quick button are disabled", (await b.locator("#rx-refresh").isDisabled()) && (await b.locator("#rx-quick button:disabled").count()) === 4);
   await b.waitForTimeout(1500);
   const secs = await b.textContent("#rx-servers .rx-msg");
-  check("the countdown ticks without re-requesting", /Try again in [123]s/.test(secs) && pub.length === beforeRl + 1, secs);
+  check("the countdown ticks without re-requesting", /Try again in [123] seconds?\./.test(secs) && pub.length === beforeRl + 1, secs);
   await b.screenshot({ path: path.join(OUT, "servers-b-cooldown.png"), clip: { x: 0, y: 100, width: 1280, height: 520 } });
   });
   mode429 = false;
@@ -486,7 +487,7 @@ try {
   await b.waitForSelector("#rx-region-bar .rx-rgmsg:has-text('Try again')", { timeout: 6000 });
   const afterRl = gj.length;
   await soon(() => b.locator(`${ROWS} .rx-rg-btn:not(:disabled)`).count(), (n) => n === 0, 2000);
-  check("429: cool-down message, buttons and Show regions disabled", /Roblox limits region lookups/.test(await b.textContent("#rx-region-bar .rx-rgmsg")) && (await b.locator("#rx-rg-all").isDisabled()) && (await b.locator(`${ROWS} .rx-rg-btn:not(:disabled)`).count()) === 0, await b.textContent("#rx-region-bar .rx-rgmsg"));
+  check("429: cool-down message, buttons and Show regions disabled", /Roblox is limiting requests/.test(await b.textContent("#rx-region-bar .rx-rgmsg")) && (await b.locator("#rx-rg-all").isDisabled()) && (await b.locator(`${ROWS} .rx-rg-btn:not(:disabled)`).count()) === 0, await b.textContent("#rx-region-bar .rx-rgmsg"));
   await b.locator("#rx-servers").screenshot({ path: path.join(OUT, "servers-b-region-cooldown.png") });
   await soon(() => b.locator("#rx-rg-all").isEnabled(), Boolean, 8000); await b.waitForTimeout(300);
   check("cool-down ends by itself, with no request sent while it ran", gj.length === afterRl && (await b.locator(`${ROWS} .rx-rg-btn:not(:disabled)`).count()) > 0);
@@ -543,7 +544,7 @@ try {
   await more(103, "Pin to top");
   check("Pin moves Charlie to the top and marks it", await soon(order, (o) => o === "103,101,102") === "103,101,102" && (await b.locator(`${own(103)} .k-bg`, { hasText: "Pinned" }).count()) === 1, await order());
   await more(102, "Hide");
-  check("Hide removes Bravo from the list and offers to show it again", await soon(order, (o) => o === "103,101") === "103,101" && /1 hidden: show/.test(await b.textContent("#rx-show-hidden")), await order());
+  check("Hide removes Bravo from the list and offers to show it again", await soon(order, (o) => o === "103,101") === "103,101" && /Show 1 hidden/.test(await b.textContent("#rx-show-hidden")), await order());
   });
   await step("B: copy a server's link", async () => {
   // Copy link on a public server card: the same address Join opens, copied on click only, nothing launched
@@ -557,7 +558,7 @@ try {
   // one block: my own server shows its renewal date and Copy invite link; Regenerate is off until servers.psRegen is on; the others get none of it
   await soon(() => b.textContent(`${own(101)} .rx-renew`), (t) => /Renews/.test(t), 8000);
   const others = await offers(103), mine = await offers(101);
-  check("own server: renewal line from the subscription, no details asked for the others", /Renews .*2027 for R\$ 100/.test(await b.textContent('#rx-private .rx-line[data-pid="101"] .rx-renew')) && vipAsked.every((id) => id === 101) && !(await b.locator(`${own(103)} .rx-renew`).isVisible()) && others === "Unpin|Hide", `${JSON.stringify(vipAsked)} ${others}`);
+  check("own server: renewal line from the subscription, no details asked for the others", /R\$ 100 a month · Renews on .*2027/.test(await b.textContent('#rx-private .rx-line[data-pid="101"] .rx-renew')) && vipAsked.every((id) => id === 101) && !(await b.locator(`${own(103)} .rx-renew`).isVisible()) && others === "Unpin|Hide", `${JSON.stringify(vipAsked)} ${others}`);
   check("Regenerate is off by default", mine === "Pin to top|Copy invite link|Hide", mine);
   await more(101, "Copy invite link");
   check("Copy puts the roblox.com invite link on the clipboard, with no PATCH", (await clip("https://www.roblox.com/games/920587237?privateServerLinkCode=1011")) === "https://www.roblox.com/games/920587237?privateServerLinkCode=1011" && regenCalls === 0);

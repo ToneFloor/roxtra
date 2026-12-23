@@ -21,7 +21,7 @@ export const ownerNames = (f: Pick<FriendOwners, "owners">): string => (f.owners
 export function friendsNote(f: FriendOwners): string {
   const asked = Math.min(f.total, FRIEND_CAP), closed = f.stopped ? f.hidden ?? 0 : asked - f.checked - (f.failed ?? 0);
   return [f.total === 0 ? "You have no friends to check." : "",
-    f.stopped ? `Checked ${f.checked} of ${f.total} friends. Roblox asked us to slow down, so the rest were not checked.` : f.total > asked ? `Asked ${asked} of your ${f.total} friends.` : "",
+    f.stopped ? `Checked ${f.checked} of ${f.total} friends. Roblox is limiting requests, so the rest were not checked.` : f.total > asked ? `Asked ${asked} of your ${f.total} friends.` : "",
     closed > 0 ? `${closed} ${closed === 1 ? "has a private inventory" : "have a private inventory"}.` : "", f.failed ? `${f.failed} did not answer.` : ""].filter(Boolean).join(" ");
 }
 

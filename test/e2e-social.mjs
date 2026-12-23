@@ -153,7 +153,7 @@ try {
     const delayed = new Promise(resolve => finish = resolve);
     await page.route(games, async r => {
       const ids = new URL(r.request().url()).searchParams.get("universeIds").split(",").map(Number);
-      batches.push(ids);
+      batches.push(Object.assign(ids, { at: Date.now() }));
       if (ids.includes(77)) await delayed;
       if (ids.includes(73)) return r.fulfill({ status: 429, headers, json: {} });
       return r.fulfill({ headers, json: { data: ids.filter(id => id !== 71).map(id => ({ id, playing: id })) } });
@@ -184,7 +184,9 @@ try {
     await until("the pause Roblox asked for is over", () => batches.some(ids => ids.includes(76)));
     await page.waitForTimeout(300);
     console.log("Home batches", JSON.stringify(batches), "offscreen observations", await $('li[id="74"]').getAttribute("data-observed"));
-    check("no retries for omitted or rate-limited IDs", [71, 73].every(id => batches.filter(ids => ids.includes(id)).length === 1));
+    check("no retries for omitted IDs", batches.filter(ids => ids.includes(71)).length === 1);
+    const no = batches.find(ids => ids.includes(73)).at; // the core sends it again itself, after the 2 s it waits when a 429 names no time
+    check("nothing is sent in the pause after a 429", batches.every(ids => ids.at <= no || ids.at > no + 1900));
     check("offscreen card observed once", await $('li[id="74"]').getAttribute("data-observed") === "1");
     check("removed successful count restored", await $('li[id="72"] .rx-pc').count() === 1);
     const inFlight = page.waitForRequest(r => r.url().endsWith("universeIds=77"));

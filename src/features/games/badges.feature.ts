@@ -9,7 +9,10 @@ import { badgeIdFromHref, badgeProgress, isComplete } from "./logic/badges";
 import { MUTED } from "./words";
 
 const ROW = `${BOX} .badge-row`;
-export const feature: Feature = { on: { all: ["games.badges", { any: ["games.badgeDate", "games.badgeOwnership"] }] }, pages: ["game"], when: { near: ROW } };
+export const feature: Feature = {
+  on: { all: ["games.badges", { any: ["games.badgeDate", "games.badgeOwnership"] }] }, pages: ["game"], when: { near: ROW },
+  slot: { at: `html:has(meta[name="user-data"]) ${BOX}:has(.badge-row) > .container-header`, where: "after", height: 32 }, // the line's full height: it never pushes the badges down. Signed out there is no line
+};
 
 type Row = { id: number; /** Takes the date line away. */ undate?: () => void };
 
@@ -20,7 +23,7 @@ export const start: Start = async (ctx) => {
   // half faded: clearly not yours, and still readable
   ctx.style(`.rx-badge-unowned{opacity:.5;transition:opacity .15s}.rx-badge-unowned:is(:hover,:focus-within){opacity:1}
 .rx-badge-earned{margin:4px 0 0;font-size:12px;line-height:16px;color:${MUTED}}
-.rx-badge-progress{display:flex;align-items:center;gap:12px;margin:0 0 12px;font-size:14px;line-height:20px;color:${MUTED}}.rx-badge-progress>div{flex:0 1 200px}`);
+.rx-badge-progress{display:flex;align-items:center;gap:12px;padding:0 0 12px;font-size:14px;line-height:20px;color:${MUTED}}.rx-badge-progress>div{flex:0 1 200px}`);
 
   function paint(el: HTMLElement, row: Row): void {
     const got = mine.known.get(row.id); // undefined: not known
@@ -44,22 +47,22 @@ export const start: Start = async (ctx) => {
     const known = ids.filter((id) => mine.known.has(id));
     say.textContent = text;
     bar.set({ value: known.filter((id) => mine.known.get(id)).length / known.length });
-    if (!out) { out = ctx.place(line, { at: `${BOX} > .container-header`, where: "after" }); void enter(line, { from: "fade" }); }
+    // the core takes the space back when the first answer brought no line
+    if (!out) { out = ctx.place(line, ctx.slot?.isConnected ? { at: ctx.slot, where: "last" } : { at: `${BOX} > .container-header`, where: "after" }); void enter(line, { from: "fade" }); }
   }
 
   let due: Promise<void> | undefined, asks = false;
   /** Once for everything that changed in this moment: one request for all new rows. Only a new row or list asks, so a refused badge is not asked for again
-   *  by an answer or a setting. */
+   *  by an answer or a setting. A lost answer is asked for again by the core; until then its badges stay unmarked. */
   const update = (ask: boolean): Promise<void> => { asks ||= ask; return due ??= Promise.resolve().then(() => {
     const want = asks;
     due = undefined; asks = false;
     if (ctx.signal.aborted) return;
     for (const [el, row] of rows) paint(el, row);
     tell();
-    if (want) return mine.want([...[...rows.values()].map((r) => r.id), ...(sortedList()?.ids ?? [])], (ids) => awarded(ctx, uid, ids));
+    if (want) return ctx.again(() => mine.want([...[...rows.values()].map((r) => r.id), ...(sortedList()?.ids ?? [])], (ids) => awarded(ctx, uid, ids)));
   }); };
-  /** A later request that fails leaves its badges unmarked. */
-  const later = () => void update(true).catch(() => {}), redraw = () => void update(false);
+  const later = () => void update(true), redraw = () => void update(false);
 
   ctx.each<HTMLElement>(ROW, (el) => {
     const id = [...el.querySelectorAll<HTMLAnchorElement>('a[href*="/badges/"]')].map((a) => badgeIdFromHref(a.href)).find(Boolean);
@@ -72,5 +75,5 @@ export const start: Start = async (ctx) => {
   ctx.undo(mine.onChange(redraw));
   onSorted(ctx, later);
   ctx.watch(["games.badgeDate", "games.badgeOwnership"], redraw);
-  await update(true); // no answer to the first one: the core starts all of this again later
+  await update(true); // the space for the line stays until the first answer
 };

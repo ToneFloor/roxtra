@@ -1,6 +1,7 @@
 // Hard things a figure wears or holds: which solid parts an item has, what they are made of, and where they go.
 import type { WAsset } from "../../look/types";
 import { text, near, type Body, type Ref } from "./body";
+import { CAP } from "./caps";
 import type { Mode } from "./kinds";
 import { at, ID, inv, mul, orient, scaled, type V3 } from "./math";
 import { vec } from "./pack";
@@ -12,7 +13,7 @@ import type { Shape } from "./shape";
 export type Stuff = { map: Ref | null; mode: Mode; tone: V3; by: V3; normal: Ref | null; rough: Ref | null; metal: Ref | null; glow: { mask: Ref | null; tint: V3; power: number } | null; alpha: number; shine: number; neon: boolean; double: boolean };
 export type Solid = { part: Inst; mesh: Ref | { shape: Shape }; /** mesh -> part */ fit: CF; stuff: Stuff };
 /** One item in place. `bone` names a body part; `at` is the point it hangs on, on that part; `place` the part it is held by, on the same part. */
-export type Worn = { id: number; bone: string; at: CF; place: CF; solids: Solid[]; root: Inst; item: Inst };
+export type Worn = { id: number; bone: string; at: CF; place: CF; solids: Solid[]; /** all its parts, also those nobody sees */ all: Inst[]; root: Inst; item: Inst; /** no point of the body fits it: only its place on the head is known */ loose: boolean };
 
 const NEON = 288, GLASS = 1568, MODES: Mode[] = ["over", "holes", "tint", "opaque"];
 /** The old numbered colours that old gear uses. */
@@ -52,15 +53,16 @@ function hung(on: CF, a: WAsset, own: CF, f: V3): CF {
 const parts = (roots: Inst[]) => [...within(roots)].filter((i) => /Part$|^Seat$|^SpawnLocation$|Operation$/.test(i.cls));
 export function wear(a: WAsset, roots: Inst[], body: Body): Worn | null {
   const item = roots.find((r) => /^(?:Accessory|Hat|Tool|HopperBin)$/.test(r.cls)) ?? roots.find((r) => r.kids.length) ?? roots[0]; if (!item) return null;
-  const all = parts([item]), root = all.find((p) => p.name === "Handle") ?? all[0]; if (!root) return null;
-  const solids = all.map(solid).filter((s) => s !== null), base = { id: a.id, solids, root, item };
-  if (item.cls === "Tool") { const bone = body.type === "R6" ? "Right Arm" : "RightHand", grip = body.parts.get(bone)!.points.get("RightGripAttachment") ?? ID; return { ...base, bone, at: grip, place: mul(grip, inv(list(item, "Grip", ID))) }; }
+  const all = parts([item]), root = all.find((p) => p.name === "Handle") ?? all[0]; if (!root || all.length > CAP.parts) return null;
+  const solids = all.map(solid).filter((s) => s !== null); if (!solids.length && all.some((p) => num(p, "Transparency") < 1)) return null; // it should be seen, and nothing of it can be drawn
+  const base = { id: a.id, solids, all, root, item };
+  if (item.cls === "Tool") { const bone = body.type === "R6" ? "Right Arm" : "RightHand", grip = body.parts.get(bone)!.points.get("RightGripAttachment") ?? ID; return { ...base, loose: false, bone, at: grip, place: mul(grip, inv(list(item, "Grip", ID))) }; }
   const own = root.kids.filter((k) => k.cls === "Attachment");
   for (const k of own) for (const p of body.parts.values()) {
     const on = p.points.get(k.name); if (!on || p.name === "HumanoidRootPart") continue;
-    return { ...base, bone: p.name, at: on, place: hung(on, a, list(k, "CFrame", ID), body.scale(p.name, standard(text(root, "AvatarPartScaleType")))) };
+    return { ...base, loose: false, bone: p.name, at: on, place: hung(on, a, list(k, "CFrame", ID), body.scale(p.name, standard(text(root, "AvatarPartScaleType")))) };
   }
   // hats from before there were points: they sit on top of the head
   const f = body.scale("Head", "Classic"), top = at(0, 0.5 * f[1], 0);
-  return { ...base, bone: "Head", at: top, place: hung(top, a, list(item, "AttachmentPoint", ID), f) };
+  return { ...base, loose: true, bone: "Head", at: top, place: hung(top, a, list(item, "AttachmentPoint", ID), f) };
 }

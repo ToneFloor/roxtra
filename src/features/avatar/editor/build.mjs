@@ -19,7 +19,7 @@ export const framePlugin = { name: "editor-frame", setup(b) {
 export async function engineFiles({ esbuild, base }) {
   const r = await esbuild.build({ ...base, entryPoints: { "engine-build": path.join(HERE, "engine/worker.ts") }, format: "esm", outdir: path.join(HERE, "out"), write: false, external: ["./draco.js"] });
   const draco = createRequire(import.meta.url).resolve("three/examples/jsm/libs/draco/gltf/draco_decoder.js");
-  return new Map([["engine-build.js", r.outputFiles[0].contents], ["draco.js", Buffer.concat([fs.readFileSync(draco), Buffer.from("\nexport default DracoDecoderModule;\n")])]]);
+  return new Map([["engine-build.js", r.outputFiles[0].contents], ["draco.js", Buffer.concat([fs.readFileSync(draco), Buffer.from("\n// Changed by Roxtra: only this export line was added to Google's file.\nexport default DracoDecoderModule;\n")])]]);
 }
 /** @returns {Promise<Map<string, Uint8Array>>} file name in avatar/page/ -> bytes */
 export async function bundle({ esbuild, base }) {

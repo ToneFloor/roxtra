@@ -8,7 +8,7 @@ One accent and one filled button per view. No gradients, glows, glass, icon tile
 - Font: `--rx-font`, Roblox's own Builder Sans. On roblox.com the page brings it; on our own pages and frames `ownPage` does (installed, else Roblox's server, else Arial). Its licence forbids shipping it. Page title `h1` 28/34 bold, section `h2` 20/26 bold, card title `h3` 16/22 semibold, text 14/20, `.small` 12/16.
 - Names and values are strong (`b`, `--rx-text-strong`), explanations `.muted`. Numbers that change or line up: `.num`.
 - Space: `--rx-s1` 4, `s2` 8, `s3` 12, `s4` 16, `s5` 24, `s6` 32 px. Inside a control 8, between controls 12, in a card 16, between sections 32 or more.
-- Corners: `--rx-r1` 6 (badge), `r2` 8 (controls), `r3` 12 (cards, windows; a theme pack may change it), `--rx-pill`. Controls are 40 px high, small ones 32.
+- Corners: `--rx-r1` 6 (badge), `r2` 8 (controls), `r3` 12 (cards, windows; a theme pack may change it), `--rx-pill`. The Corners setting changes all three (`r1` only gets smaller). A picture under 72 px takes `rp`: `r2`, but a quarter of the picture at most. Controls are 40 px high, small ones 32.
 
 ## Colour
 Only `--rx-*` names. They point at Roblox's variables, so dark, light, the user's accent and theme packs just work. A plain colour in a feature is a bug.

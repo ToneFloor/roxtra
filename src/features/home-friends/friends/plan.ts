@@ -8,7 +8,7 @@ import { id, isObj, list } from "../data/read";
 export type Card = { id: number; name: string; idx: number; banned: boolean };
 const FILTERS = ["all", "pinned", "best", "online", "ingame", "trusted", "banned"] as const;
 export type FilterKey = (typeof FILTERS)[number] | `cat:${string}`;
-export const SORTS = [{ key: "pinned", label: "Pinned first" }, { key: "name", label: "Name" }, { key: "recent", label: "Recently online" }] as const;
+export const SORTS = [{ key: "pinned", label: "Pinned first" }, { key: "name", label: "Name: A to Z" }, { key: "recent", label: "Recently online" }] as const;
 export type SortKey = (typeof SORTS)[number]["key"];
 /** null: not asked yet. Then those filters pass nobody and have no count. */
 export type Data = { pins: readonly number[]; cats: CategoryState; presence: ReadonlyMap<number, Kind> | null; trusted?: ReadonlySet<number> | null };

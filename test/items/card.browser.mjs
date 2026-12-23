@@ -13,7 +13,8 @@ await run("card", {}, async (b, check, part) => {
   const page = await b.page("/catalog/5/Blue-hat", itemPage(), routes(item)), card = page.locator("#rx-item");
   await card.getByText("R$ 30 above the floor").waitFor(); await card.getByText("Hat shop").waitFor(); await card.getByText("Winter").waitFor();
   const text = async () => (await card.locator(".facts").first().innerText()).replace(/\s+/g, " ");
-  for (const words of ["R$ 70", "R$ 30 above the floor", "You receive (price)", "after the 30% fee (R$ 30) on R$ 100", "Leaves sale in", "Price (you own this)"]) check(words, (await text()).includes(words), await text());
+  for (const words of ["R$ 70", "R$ 30 above the floor", "Leaves sale in", "Price (you own this)"]) check(words, (await text()).includes(words), await text());
+  check("an ordinary item can't be sold again: no You receive", await card.getByText("You receive").count() === 0);
   check("a late fact looks like the others", await until(page, "bold", () => card.locator(".fact", { hasText: "above the floor" }).locator(".v").last().evaluate((e) => getComputedStyle(e).fontWeight === "600"), 2000));
   check("friends and inventory wait for a press", !asked.some((u) => /friends\.roblox|inventory/.test(u)), asked);
   check("an ordinary item asks for no sales history", !asked.some((u) => u.includes("resale-data")), asked);
@@ -47,15 +48,15 @@ await run("card", {}, async (b, check, part) => {
   check("the exact time is on Created", await page.locator("#item-details .item-info-row-container span").first().getAttribute("title") !== null);
 
   // settings, live
-  await b.set({ "items.fee": false }); await until(page, "the fee goes", async () => !(await text()).includes("You receive")); check("one fact off, live", true);
+  await b.set({ "items.ownedPrice": false }); await until(page, "the price goes", async () => !(await text()).includes("Price (you own this)")); check("one fact off, live", true);
   await b.set({ "items.recent": false }); await until(page, "the history goes", async () => !(await rows(page)).includes("History")); check("the history off, live", true);
   await b.set({ "items.extras": false, "item.assetTools": false, "item.updatedSales": false });
   await until(page, "the card goes", async () => await page.locator("#rx-item,#rx-item-tools,[data-rx-row]").count() === 0); check("all off, live: nothing is left", true);
-  await b.set({ "items.extras": true, "items.fee": true }); await card.getByText("You receive (price)").waitFor(); check("on again, without a reload", true);
+  await b.set({ "items.extras": true, "items.ownedPrice": true }); await card.getByText("Price (you own this)").waitFor(); check("on again, without a reload", true);
   await page.close();
 
   const out = await b.page("/catalog/5/Blue-hat", itemPage({ me: null }), routes()), c2 = out.locator("#rx-item");
-  await c2.getByText("You receive (price)").waitFor();
+  await c2.getByText("Winter").waitFor();
   check("signed out: no friends, no history, no owned", await c2.getByText(/friends own|Recently viewed|You own this/).count() === 0);
   check("signed out: nothing is written", (await stored(b, KEY))[ME].length === 1);
   await out.setViewportSize({ width: 360, height: 800 });
@@ -73,7 +74,7 @@ await run("card", {}, async (b, check, part) => {
   await part("a clear no, and half an answer", async () => { // breaks when a 404 turns into "Couldn't load this.", or a known date is lost or has no new try
     const no = async () => ({ status: 404, json: { errors: [] } }), half = await b.page("/catalog/5/Blue-hat", itemPage(), routes({ ...hat, owned: true }, { "https://itemconfiguration.roblox.com/v1/items/price-floor*": no,
       "https://avatar.roblox.com/v1/avatar-inventory*": async (q) => (q.url().includes("recentAdded") ? { json: { avatarInventoryItems: [{ itemId: 5, acquisitionTime: "2020-01-05T12:00:00Z" }] } } : no()) })), c = half.locator("#rx-item");
-    await c.getByText("You receive (price)").waitFor(); await until(half, "the floor leaves", async () => await c.getByText("Price floor").count() === 0); check("a clear no: the fact leaves its place", await c.getByText("Couldn't load this.").count() === 0);
+    await c.getByText("Price (you own this)").waitFor(); await until(half, "the floor leaves", async () => await c.getByText("Price floor").count() === 0); check("a clear no: the fact leaves its place", await c.getByText("Couldn't load this.").count() === 0);
     await c.getByRole("button", { name: "When did I get it?" }).click(); await c.getByText(/^Owned since .*2020/).waitFor(); check("the date stays, with a new try for the rest", await c.getByRole("button", { name: "Try again" }).isVisible()); await half.close();
   });
 

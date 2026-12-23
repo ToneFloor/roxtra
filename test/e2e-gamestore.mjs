@@ -81,7 +81,7 @@ try {
   const onSale = Number(/(\d+) on sale/.exec(counts)[1]), total = Number(/(\d+) loaded/.exec(counts)[1]);
   const start = await cards(a);
   check("default filter is On sale: card count == on-sale count", start.length === onSale, `cards=${start.length} onSale=${onSale}`);
-  check("no 'With Plus' price when logged out and setting is 'only when I have Plus'", start.length > 0 && !start.some((c) => /With Plus/.test(c.facts)));
+  check("no 'with Plus' price when logged out and setting is 'only when I have Plus'", start.length > 0 && !start.some((c) => /with Plus/.test(c.facts)));
   const filters = await offers(a, "Sale filter");
   check("no Owned filter option logged out", filters.includes("On sale") && !filters.includes("Owned"), filters.join("|"));
   // sort by price both ways
@@ -92,7 +92,7 @@ try {
   await choose(a, "Sort", "Price: high to low");
   const desc = await prices();
   check("price high to low is descending", desc.length > 1 && desc.every((v, i) => i === 0 || v <= desc[i - 1]) && desc[0] === asc[asc.length - 1], desc.join(","));
-  await choose(a, "Sort", "Name (A-Z)");
+  await choose(a, "Sort", "Name: A to Z");
   const nm = await names(a);
   check("name A to Z", nm.length > 1 && nm.every((v, i) => i === 0 || v.localeCompare(nm[i - 1], undefined, { sensitivity: "base", numeric: true }) >= 0), nm.join("|"));
   // filter: All shows more (or equal), Off sale shows only off-sale passes
@@ -178,9 +178,9 @@ try {
   await part(b, PASSES).getByRole("listitem").first().waitFor({ timeout: 30000 });
   await choose(b, "Sale filter", "All");
   const all = await cards(b), by = Object.fromEntries(all.map((c) => [c.n, c]));
-  const plus = (n) => /With Plus/.test(by[n].facts), own = (c) => /\bOwned\b/.test(c.facts); // one line per card now: "Owned", "Already 20% off for you", "With Plus R$ 270"
+  const plus = (n) => /with Plus/.test(by[n].facts), own = (c) => /\bOwned\b/.test(c.facts); // one line per card now: "Owned", "Already 20% off for you", "R$ 270 with Plus"
   check("Owned chip shows for the owned pass only, and it gets no Plus price", own(by["Owned Pass"]) && all.filter(own).length === 1 && !plus("Owned Pass"), JSON.stringify(by["Owned Pass"]));
-  check("with-Plus price at the 10% tier: 300 -> 270", /With Plus R\$ 270/.test(by["VIP Pass"].facts), by["VIP Pass"].facts);
+  check("with-Plus price at the 10% tier: 300 -> 270", /R\$ 270 with Plus/.test(by["VIP Pass"].facts), by["VIP Pass"].facts);
   check("already-discounted pass is not discounted twice", /Already 20% off/.test(by["Sale Pass"].facts) && /R\$ 100/.test(by["Sale Pass"].pr) && by["Sale Pass"].robux === 80 && !plus("Sale Pass"), JSON.stringify(by["Sale Pass"]));
   check("off-sale / free / over-1,000,000 get no Plus price", !plus("Gone Pass") && !plus("Free Pass") && !plus("Big Pass") && by["Gone Pass"].pr === "Off sale" && /Free/.test(by["Free Pass"].pr));
   check("Owned filter exists logged in and filters", await (async () => { await choose(b, "Sale filter", "Owned"); return (await names(b)).join() === "Owned Pass"; })());
@@ -240,7 +240,7 @@ try {
   check("Roblox's 4 cards matched (3 by link, 1 by name)", /\(4 in Roblox's list\)/.test(sub), sub);
   check("ROXTRA cards only for passes Roblox does not list (On sale: Big Pass)", (await names(b)).join() === "Big Pass", (await names(b)).join());
   const inl = await b.$$eval(".rx-mock li", (l) => l.map((x) => x.querySelector(".rx-gs-inl")?.textContent ?? ""));
-  check("inline line on Roblox's cards: Plus price, owned, discount", /With Plus R\$ 270/.test(inl[0]) && /Owned/.test(inl[1]) && /20% off/.test(inl[2]) && inl[3] === "", inl.join("|"));
+  check("inline line on Roblox's cards: Plus price, owned, discount", /R\$ 270 with Plus/.test(inl[0]) && /Owned/.test(inl[1]) && /20% off/.test(inl[2]) && inl[3] === "", inl.join("|"));
   const vis = () => b.$$eval(".rx-mock li", (l) => l.filter((x) => getComputedStyle(x).display !== "none").map((x) => x.dataset.mock).join());
   await choose(b, "Sale filter", "Owned");
   await settle(vis, "2");

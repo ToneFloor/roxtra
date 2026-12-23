@@ -45,7 +45,7 @@ test("another account, a lost connection and a rate limit are told apart", async
   const say = async (write, reads) => { const w = world({ write, reads }); const r = await changeServer(w.io, live, { kind: "friends", on: true }, 7); assert.equal(w.log.writes.length, 1, "never sent twice"); return r; };
   const other = await say({ state: "refused", why: "account" });
   assert.equal(other.state, "refused"); assert.match(other.text, /account changed. Nothing was changed/);
-  assert.match((await say({ state: "refused", why: "rate" })).text, /wait/);
+  assert.match((await say({ state: "refused", why: "rate" })).text, /limiting requests/);
   const lost = await say({ state: "unknown", status: 0 }, [{ ...live, friendsAllowed: true }]);
   assert.equal(lost.state, "unknown"); assert.equal(lost.server.friendsAllowed, true, "shows what Roblox has now"); assert.doesNotMatch(lost.text, /[Nn]othing was changed/);
   assert.equal((await say({ state: "unknown", status: 0 }, ["gone"])).state, "unknown");

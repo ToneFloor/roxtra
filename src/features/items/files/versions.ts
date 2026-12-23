@@ -1,4 +1,4 @@
-// Every saved version of an asset you may edit, each with a Save button. Asked for on a press only, never changes anything.
+// Every saved version of an asset you may edit, each with a Download button. Asked for on a press only, never changes anything.
 import { h, report, type Ctx } from "../../../core";
 import { button } from "../../../ui";
 import { collapse, enterAll } from "../../../ui/flow.shared";
@@ -17,8 +17,8 @@ export function versions(ctx: Ctx, id: number, name: string, say: (text: string)
     const r = await ask(`https://develop.roblox.com/v1/assets/${id}/saved-versions?limit=25&sortOrder=Desc${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { parse: parseVersions, private: true, maxAge: 60_000, retry: false });
     if (ctx.signal.aborted) return;
     const fresh = r.list.map((v) => {
-      const b = button({ label: "Save", size: "s", kind: "quiet", onPress: () => void act(ctx, b, say, () => saveModel(fromOf(ctx), id, name, v.n)) });
-      b.el.setAttribute("aria-label", `Save version ${v.n}`);
+      const b = button({ label: "Download", size: "s", kind: "quiet", onPress: () => void act(ctx, b, say, () => saveModel(fromOf(ctx), id, name, v.n)) });
+      b.el.setAttribute("aria-label", `Download version ${v.n}`);
       return h("li", null, h("b", { class: "num" }, `v${v.n}`), h("span", { class: "muted", title: v.created ? dateTime(v.created) : null }, v.created ? date(v.created) : ""), b.el);
     });
     if (!fresh.length && !loaded) fresh.push(h("li", null, "No saved versions."));

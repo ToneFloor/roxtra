@@ -54,9 +54,9 @@ export const normaliseInventory = (list: readonly RawInv[], limited = false, sta
   };
 });
 
-/** Off-sale items come back with price 0, so the flag decides. An off-sale Limited can still be resold. */
+/** What nobody sells comes back with price 0, so the flag decides. An off-sale Limited can still be resold. */
 function priceOf(d: Detail, limited: boolean): number | null {
-  const off = d.isOffSale === true || /off\s*sale/i.test(d.priceStatus ?? "");
+  const off = d.isOffSale === true || /off\s*sale|no\s*resellers/i.test(d.priceStatus ?? "");
   const resale = limited ? above0(d.lowestResalePrice) ?? above0(d.lowestPrice) : null;
   return resale ?? (off ? null : num(d.price) ?? (limited ? null : num(d.lowestPrice)));
 }
@@ -112,12 +112,6 @@ export function totals(rows: readonly Row[]): Totals {
 /** Items hidden on this device, per account. */
 export const ARCHIVE_CAP = 5000;
 export const parseArchive = (v: unknown): number[] => [...new Set(Array.isArray(v) ? v.filter((x): x is number => Number.isSafeInteger(x) && x > 0) : [])];
-/** A full list refuses: the same list comes back. Nothing is ever dropped to make room. */
-export function toggleArchive(list: number[], id: number): number[] {
-  if (!Number.isSafeInteger(id) || id <= 0) return list;
-  if (list.includes(id)) return list.filter((x) => x !== id);
-  return list.length < ARCHIVE_CAP ? [...list, id] : list;
-}
 
 export const CSV_HEADER = ["Name", "Asset ID", "User asset ID", "Serial", "Stock", "Date (UTC)", "Price (Robux)", "RAP", "Limited", "On hold", "Creator", "Archived"];
 export const toCsv = (rows: readonly Row[], archived: ReadonlySet<number> = new Set()): string => csv([CSV_HEADER, ...rows.map((r) =>

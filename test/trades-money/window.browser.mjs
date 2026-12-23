@@ -32,11 +32,12 @@ await run("trade window", {}, async (b, check, step) => {
     const r = await b.page("/users/42/trade", page("", false), { ...routes(bob), "https://trades.roblox.com/v2/users/42/tradableitems*": async () => ({ status: 500 }) });
     await r.waitForTimeout(800); await r.locator("#make").click(); await box(r).getByText("Not checked").waitFor(); check("Roblox does not answer: it says so", true); await r.close();
   });
-  await step("a slow box, with a spinner in its button row", async () => { // breaks if a click on nothing forgets the press, the text lands between the buttons, or a press inside a box counts
-    const p = await b.page("/users/42/trade", page("", false).replace('make.onclick = () => box("Send this trade?")', `make.onclick = () => setTimeout(() => { box("Send this trade?"); document.querySelector(".foot").insertAdjacentHTML("beforeend", '<i class="spin"><img width="16" height="16" alt=""></i>'); }, 1000)`), routes(bob)); await p.waitForTimeout(800);
+  await step("a slow box, with a spinner in its button row", async () => { // breaks if a click on nothing forgets the press, a slow connection leaves the box without its text, another button's box gets it, the text lands between the buttons, or a press inside a box counts
+    const p = await b.page("/users/42/trade", page("", false).replace('make.onclick = () => box("Send this trade?")', `make.onclick = () => setTimeout(() => { box("Send this trade?"); document.querySelector(".foot").insertAdjacentHTML("beforeend", '<i class="spin"><img width="16" height="16" alt=""></i>'); }, 5000)`), routes(bob)); await p.waitForTimeout(800);
     await p.locator("#make").click(); await p.locator("h1").click(); await box(p).getByText(/This trade is a loss for you/).waitFor(); check("a click on the page in between changes nothing", true);
     check("above the whole row of buttons", await p.locator(".foot").evaluate((f) => f.children.length === 3 && !!f.previousElementSibling?.shadowRoot)); await shot(p, "confirm-spinner");
-    await p.locator(".modal-window .ok").click(); await p.locator("#other").click(); await p.waitForTimeout(600); check("Send inside a box is no new press", await p.locator(".modal-window").count() === 1 && await box(p).count() === 0); await p.close();
+    await p.locator(".modal-window .ok").click(); await p.locator("#other").click(); await p.waitForTimeout(600); check("Send inside a box is no new press", await p.locator(".modal-window").count() === 1 && await box(p).count() === 0);
+    await p.locator(".modal-window .no").click(); await p.locator("#make").click(); await p.locator("#other").click(); await p.waitForTimeout(600); check("another button's box, while the slow one is on its way, gets nothing", await p.locator(".modal-window").count() === 1 && await box(p).count() === 0); await p.close();
   });
   await step("the trades page", async () => { // breaks if the page's own words are taken where Roblox's record is there
     const me = { id: 10, name: "me", displayName: "me" }, them = { id: 42, name: "bob", displayName: "Bob" }, it = (n, rap) => ({ id: 700 + n, assetId: n, name: `Item ${n}`, serialNumber: null, recentAveragePrice: rap });

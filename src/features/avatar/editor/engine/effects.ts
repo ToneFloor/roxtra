@@ -1,7 +1,7 @@
 // Draws what items give off: particles, trails and beams, and passes on their lights and sounds. All with one picture are one draw call. A particle is
 // not moved step by step: its place follows from its start and its age, so standing still for a picture is a matter of choosing the ages.
 import { BufferAttribute, BufferGeometry, type Camera, CustomBlending, DoubleSide, Group, InterleavedBuffer, InterleavedBufferAttribute, Matrix4, Mesh, type Object3D, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, ZeroFactor, type Texture, Vector3 } from "three";
-import { draw, drawnFor } from "./drawn";
+import { dot, draw, drawnFor } from "./drawn";
 import { matrix } from "./math";
 import { makeSounds } from "./sound";
 import { alive, LIMIT, STEPS, thin, type Beam, type Curve, type Light, type Particles, type Range, type Ref, type Spark, type Trail } from "./sparks";
@@ -26,6 +26,7 @@ const COVER = "uniform sampler2D map; varying vec2 vAt; varying vec4 vTint; void
 export function makeEffects(all: Spark[], bones: Object3D[], o: EffectOptions) {
   const root = new Group(), batches = new Map<string, Batch>(), list = thin(all).filter((s) => bones[s.bone]), sounds = makeSounds(list, o.sound, o.muted);
   let dead = false, fresh = true, bursts = true, seed = 1, live = 0, time = 0, over = false;
+  /** Mulberry32 by Tommy Ettinger, CC0. */
   const random = () => { seed = Math.imul(seed ^ seed >>> 15, seed | 1) + 0x6d2b79f5 | 0; const t = Math.imul(seed ^ seed >>> 7, seed | 61) ^ seed; return ((t ^ t >>> 14) >>> 0) / 2 ** 32; }, pick = (r: Range) => r[0] + (r[1] - r[0]) * random(), either = () => random() * 2 - 1;
   const eye = new Vector3(), right = new Vector3(), up = new Vector3(), look = new Vector3(), v = new Vector3(), w = new Vector3(), x = new Vector3(), y = new Vector3(), p0 = new Vector3(), p1 = new Vector3(), p2 = new Vector3(), p3 = new Vector3(), z0 = new Vector3(), z1 = new Vector3();
   const keys = new Uint32Array(SLOTS), place = new Float32Array(SLOTS * 3), whose = new Uint32Array(SLOTS), which = new Uint32Array(SLOTS);
@@ -110,7 +111,7 @@ export function makeEffects(all: Spark[], bones: Object3D[], o: EffectOptions) {
     const near = size * nearer(q, s.near), W = near / thin, T = near * thin, xx = (x.x * cos - y.x * sin) * W, xy = (x.y * cos - y.y * sin) * W, xz = (x.z * cos - y.z * sin) * W, yx = (x.x * sin + y.x * cos) * T, yy = (x.y * sin + y.y * cos) * T, yz = (x.z * sin + y.z * cos) * T;
     let u0 = 0, v0 = 0, uw = 1, vh = 1;
     if (c.frames > 1) {
-      const [cols, rows] = s.grid, n = c.frames, k = (s.play === "once" ? Math.min(n - 1, Math.floor(t * n)) : Math.floor(age * d[j + 14]!)) + d[j + 13]!, swing = k % (2 * n - 2), f = s.play === "swing" ? (swing < n ? swing : 2 * n - 2 - swing) : s.play === "any" ? Math.floor(Math.abs(Math.sin((k + 1) * 78.233 + d[j + 8]!) * 43758.5) % n) : k % n;
+      const [cols, rows] = s.grid, n = c.frames, k = (s.play === "once" ? Math.min(n - 1, Math.floor(t * n)) : Math.floor(age * d[j + 14]!)) + d[j + 13]!, swing = k % (2 * n - 2), f = s.play === "swing" ? (swing < n ? swing : 2 * n - 2 - swing) : s.play === "any" ? Math.floor(dot(k, Math.round(d[j + 8]! * 9999)) * n) : k % n;
       uw = 1 / cols; vh = 1 / rows; u0 = f % cols * uw; v0 = Math.floor(f / cols) * vh;
     }
     const e = 0.004 * uw, h = 0.004 * vh, u1 = u0 + uw - e, v1 = v0 + vh - h; u0 += e; v0 += h; // the picture next to it must not bleed in

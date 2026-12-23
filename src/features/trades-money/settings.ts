@@ -166,7 +166,7 @@ export default [
     label: "Friends row order",
     desc: "Sorts the Home friends row by what each friend is doing. Pinned friends stay in front. One batched status request when Home opens (shared with the status text).",
     keywords: "friends order sort presence status in game studio online offline",
-    choices: [{ value: "", label: "Roblox's order" }, { value: "studio,game,online,offline", label: "Studio, in game, online, offline" }, { value: "game,studio,online,offline", label: "In game, Studio, online, offline" }, { value: "game,online,studio,offline", label: "In game, online, Studio, offline" }, { value: "online,game,studio,offline", label: "Online, in game, Studio, offline" }] },
+    choices: [{ value: "", label: "Roblox order" }, { value: "studio,game,online,offline", label: "Studio, in game, online, offline" }, { value: "game,studio,online,offline", label: "In game, Studio, online, offline" }, { value: "game,online,studio,offline", label: "In game, online, Studio, offline" }, { value: "online,game,studio,offline", label: "Online, in game, Studio, offline" }] },
   { id: "home.pinnedRow", group: "Home", type: "toggle", default: false, parent: "home.pins", page: "/home",
     label: "Pinned friends in their own row",
     desc: "Your pinned friends get a row of their own above the friends row and leave the row below. Their star unpins them.",

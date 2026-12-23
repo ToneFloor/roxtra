@@ -1,6 +1,7 @@
 // Reads a whole Roblox model file (.rbxm and .rbxmx) with the values the figure needs: numbers, places, colours, curves, links between objects.
 // Format: rbx-dom's docs/binary.md, docs/attributes.md and docs/xml.md. The file comes from whoever made the item: every read is checked, sizes are
 // capped before memory is taken, scripts are data like everything else.
+import { CAP } from "./caps";
 import { zstd } from "./zstd";
 
 /** A place: x y z, then the 3x3 turn row by row, in the order of Roblox's CFrame:GetComponents(). */
@@ -8,7 +9,6 @@ export type CF = number[];
 export type Value = string | number | boolean | number[] | Uint8Array | Inst | null;
 export type Inst = { cls: string; name: string; props: Map<string, Value>; kids: Inst[]; up: Inst | null };
 
-export const MAX = { bytes: 64 << 20, chunk: 64 << 20, total: 192 << 20, instances: 60_000 };
 const bad = (what: string) => new Error(`Broken model file: ${what}`);
 
 /** Older names of the same thing. */
@@ -23,14 +23,16 @@ const put = (i: Inst, name: string, v: Value) => {
   i.props.set(key, v);
 };
 const make = (cls: string): Inst => ({ cls, name: cls, props: new Map(), kids: [], up: null });
-const hang = (kid: Inst, up: Inst | null, roots: Inst[]) => {
-  for (let p = up; p; p = p.up) if (p === kid) throw bad("an object inside itself");
-  kid.up = up; (up ? up.kids : roots).push(kid);
-};
+const hang = (kid: Inst, up: Inst | null, roots: Inst[]) => { kid.up = up; (up ? up.kids : roots).push(kid); };
+/** Every object that hangs somewhere can be reached from the top, in a few steps. One inside itself can't. */
+function whole(roots: Inst[], hung: number): Inst[] {
+  let n = 0, deep = 0; for (let l = roots; l.length; l = l.flatMap((i) => i.kids)) { n += l.length; if (++deep > CAP.depth) throw bad("too deep"); }
+  if (n !== hung) throw bad("an object inside itself"); return roots;
+}
 
 /** One LZ4 block (https://github.com/lz4/lz4/blob/dev/doc/lz4_Block_format.md). */
-export function lz4(src: Uint8Array, size: number): Uint8Array {
-  if (size > MAX.chunk || size > src.length * 255 + 64) throw bad("size");
+function lz4(src: Uint8Array, size: number): Uint8Array {
+  if (size > CAP.bytes || size > src.length * 255 + 64) throw bad("size");
   const out = new Uint8Array(size), end = src.length;
   let i = 0, o = 0;
   const more = (n: number) => { if (n === 15) for (let b = 255; b === 255; n += b) { if (i >= end) throw bad("LZ4"); b = src[i++]!; } return n; };
@@ -77,7 +79,7 @@ export class Bytes {
   take(n: number) { const o = this.at(n); return this.b.subarray(o, o + n); }
   raw() { return this.take(this.u32()); }
   str() { return text.decode(this.raw()); }
-  floats(n: number) { return Array.from({ length: n }, () => this.f32()); }
+  floats(n: number) { if (n * 4 > this.left) throw bad("cut off"); return Array.from({ length: n }, () => this.f32()); }
   // columns: all first bytes, then all second ones ...
   columns(n: number): Uint32Array { const b = this.take(n * 4), out = new Uint32Array(n); for (let i = 0; i < n; i++) out[i] = b[i]! << 24 | b[n + i]! << 16 | b[2 * n + i]! << 8 | b[3 * n + i]!; return out; }
   ints(n: number) { return Array.from(this.columns(n), zig); }
@@ -114,35 +116,35 @@ function values(c: Bytes, kind: number, n: number, name: string, shared: Uint8Ar
     case 0x1b: { const hi = c.take(n * 8); return Array.from({ length: n }, (_, i) => { let v = 0n; for (let k = 0; k < 8; k++) v = v << 8n | BigInt(hi[k * n + i]!); return Number(v >> 1n ^ -(v & 1n)); }); }
     case 0x1c: return Array.from(c.columns(n), (i) => shared[i] ?? null);
     case 0x1e: { c.u8(); const v = c.cframes(n); c.u8(); return v.map((x) => c.u8() ? x : null); }
-    case 0x22: { const src = c.ints(n), uris = Array.from({ length: c.u32() }, () => c.str()); let k = 0; return src.map((s) => s === 1 ? uris[k++] ?? "" : ""); }
+    case 0x22: { const src = c.ints(n), many = c.u32(); if (many * 4 > c.left) throw bad("cut off"); const uris = Array.from({ length: many }, () => c.str()); let k = 0; return src.map((s) => s === 1 ? uris[k++] ?? "" : ""); }
     default: return undefined;
   }
 }
 
 function binary(b: Uint8Array): Inst[] {
-  const r = new Bytes(b), all = new Map<number, Inst>(), groups = new Map<number, Inst[]>(), shared: Uint8Array[] = [], roots: Inst[] = [], later: (() => void)[] = [];
-  let total = 0;
+  const r = new Bytes(b), all = new Map<number, Inst>(), groups = new Map<number, Inst[]>(), shared: Uint8Array[] = [], roots: Inst[] = [], later: (() => void)[] = [], hung = new Set<Inst>();
+  let total = 0, made = 0, set = 0;
   r.o = 32;
-  while (r.left >= 16) {
+  for (;;) { // until the END chunk: a file without it was cut off
     const name = String.fromCharCode(...r.take(4)).replace(/\0/g, ""), packed = r.u32(), size = r.u32(); r.u32();
     if (name === "END") break;
     const raw = r.take(packed || size);
     if (!/^(?:SSTR|INST|PROP|PRNT)$/.test(name)) continue;
-    if ((total += size) > MAX.total) throw bad("too big");
+    if ((total += size) > CAP.bytes) throw bad("too big");
     const c = new Bytes(!packed ? raw : raw[0] === 0x28 && raw[1] === 0xb5 && raw[2] === 0x2f && raw[3] === 0xfd ? zstd(raw, size) : lz4(raw, size));
     if (name === "SSTR") { c.u32(); for (let n = c.u32(); n > 0; n--) { c.take(16); shared.push(c.raw()); } }
     else if (name === "INST") {
       const id = c.u32(), cls = c.str(); c.u8();
-      const n = c.u32(); if (n * 4 > c.left || all.size + n > MAX.instances) throw bad("objects");
+      const n = c.u32(); if ((made += n) > CAP.objects) throw bad("objects");
       groups.set(id, c.refs(n).map((ref) => { const i = make(cls); all.set(ref, i); return i; }));
     } else if (name === "PROP") later.push(() => { // links may point at objects of a later chunk
-      const list = groups.get(c.u32()), prop = c.str(); if (!list || !c.left) return;
+      const list = groups.get(c.u32()), prop = c.str(); if (!list || !c.left) return; if ((set += list.length) > CAP.values) throw bad("values");
       values(c, c.u8(), list.length, prop, shared, (ref) => all.get(ref) ?? null)?.forEach((v, i) => put(list[i]!, prop, v));
     });
-    else { c.u8(); const n = c.u32(), kids = c.refs(n), ups = c.refs(n); kids.forEach((k, i) => { const kid = all.get(k); if (kid) hang(kid, all.get(ups[i]!) ?? null, roots); }); }
+    else { c.u8(); const n = c.u32(), kids = c.refs(n), ups = c.refs(n); kids.forEach((k, i) => { const kid = all.get(k); if (!kid) return; if (hung.has(kid)) throw bad("an object in two places"); hung.add(kid); hang(kid, all.get(ups[i]!) ?? null, roots); }); }
   }
   for (const run of later) run();
-  return roots;
+  return whole(roots, hung.size);
 }
 
 // ── XML ──
@@ -172,7 +174,7 @@ function xmlValue(t: Tag, prop: string, shared: Map<string, Uint8Array>): Value 
 }
 function xml(s: string): Inst[] {
   const roots: Inst[] = [], ids = new Map<string, Inst>(), links: [Inst, string, string][] = [], shared = new Map<string, Uint8Array>(), waiting: [Inst, string, Tag][] = [];
-  const re = /<!\[CDATA\[([\s\S]*?)\]\]>|<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<(\/?)([\w.:-]+)([^>]*?)(\/?)>|([^<]+)/g;
+  const re = /<!\[CDATA\[([\s\S]*?)(?:\]\]>|$)|<!--[\s\S]*?(?:-->|$)|<\?[\s\S]*?(?:\?>|$)|<(\/?)([\w.:-]+)(?![\w.:-])([^<>]*?)(\/?)>|([^<]+)/g;
   let at = null as Inst | null, prop: Tag | null = null, inner: string | null = null, props = false, count = 0;
   const attr = (a: string, k: string) => plain(new RegExp(`\\b${k}\\s*=\\s*"([^"]*)"`).exec(a)?.[1] ?? "");
   for (let m: RegExpExecArray | null; (m = re.exec(s));) {
@@ -181,7 +183,7 @@ function xml(s: string): Inst[] {
     if (!tag) continue;
     if (tag === "Item") {
       if (close) { at = at?.up ?? null; continue; }
-      if (++count > MAX.instances) throw bad("objects");
+      if (++count > CAP.objects) throw bad("objects");
       const i = make(attr(attrs, "class")); hang(i, at, roots); ids.set(attr(attrs, "referent"), i); if (!self) at = i;
     } else if (tag === "Properties") props = !close && !self;
     else if (tag === "SharedString" && !props) { if (close) { if (prop) shared.set(prop.name, base64(prop.text)); prop = null; } else prop = { tag, name: attr(attrs, "md5"), own: new Map(), text: "" }; }
@@ -193,12 +195,12 @@ function xml(s: string): Inst[] {
   if (at) throw bad("cut off");
   for (const [i, name, t] of waiting) { const v = xmlValue(t, name, shared); if (v && typeof v === "object" && "ref" in v) links.push([i, name, v.ref]); else if (v !== undefined) put(i, name, v); }
   for (const [i, name, ref] of links) put(i, name, ids.get(ref) ?? null);
-  return roots;
+  return whole(roots, count);
 }
 
 /** The objects at the top of the file. */
 export function readModel(b: Uint8Array): Inst[] {
-  if (b.length > MAX.bytes) throw bad("too big");
+  if (b.length > CAP.bytes) throw bad("too big");
   const head = text.decode(b.subarray(0, 40)).replace(/^\uFEFF?\s*/, "");
   if (head.startsWith("<roblox!")) return binary(b);
   if (/^<(?:roblox|\?xml)/.test(head)) return xml(text.decode(b));
@@ -212,12 +214,11 @@ export const yes = (i: Inst, k: string, or = false): boolean => { const v = i.pr
 export const list = (i: Inst, k: string, or: number[]): number[] => { const v = i.props.get(k); return Array.isArray(v) ? v : or; };
 export const bytes = (i: Inst, k: string): Uint8Array | null => { const v = i.props.get(k); return v instanceof Uint8Array ? v : null; };
 export const link = (i: Inst, k: string): Inst | null => { const v = i.props.get(k); return v && typeof v === "object" && "kids" in v ? v : null; };
-export const kid = (i: Inst, name: string): Inst | undefined => i.kids.find((k) => k.name === name);
 export const kidOf = (i: Inst, ...cls: string[]): Inst | undefined => i.kids.find((k) => cls.includes(k.cls));
 export function* within(roots: Iterable<Inst>): Generator<Inst> { const todo = [...roots].reverse(); for (let i; (i = todo.pop());) { yield i; for (let k = i.kids.length; k--;) todo.push(i.kids[k]!); } }
 
 /** The number values, texts, vectors and places set on an object as attributes. Reading stops at a kind we don't know, because its length is unknown. */
-export function attributes(i: Inst): Map<string, Value> {
+function attributes(i: Inst): Map<string, Value> {
   const b = bytes(i, "AttributesSerialize"), out = new Map<string, Value>(); if (!b?.length) return out;
   const r = new Bytes(b);
   try {
@@ -232,9 +233,11 @@ export function attributes(i: Inst): Map<string, Value> {
   return out;
 }
 
+/** A file of Roblox's installation: a plain way to it, so a stranger's file can't ask for anything else of ours. */
+const OWN = /^[\w-]+(?:\/[\w-]+)*\.\w+$/;
 /** The number in any of the ways a file names another file; a text for one inside Roblox's installation ("avatar/heads/head.mesh"). */
 export function fileOf(uri: string): number | string | null {
-  const s = uri.trim(), own = /^rbxasset:\/\/(.+)$/i.exec(s); if (own) return own[1]!.replace(/\\/g, "/").toLowerCase();
+  const s = uri.trim(), own = /^rbxasset:\/\/(.+)$/i.exec(s); if (own) { const name = own[1]!.replace(/\\/g, "/").toLowerCase(); return OWN.test(name) ? name : null; }
   const n = /^(?:rbxassetid:\/\/|rbxthumb:.*?\bid=)?(\d+)$/i.exec(s)?.[1] ?? /^rbxassetid:\/\/(\d+)/i.exec(s)?.[1] ?? /^https?:\/\/[^/]*roblox\.com\/.*?\bid=(\d+)/i.exec(s)?.[1] ?? /^https?:\/\/[^/]*roblox\.com\/(?:library|catalog|asset|item)\/(\d+)/i.exec(s)?.[1];
   return n && Number(n) > 0 && Number.isSafeInteger(Number(n)) ? Number(n) : null;
 }

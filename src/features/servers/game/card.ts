@@ -74,7 +74,7 @@ export function serverCard(ctx: Ctx, placeId: number, first: CardData, join: (pr
 /** A small row for a server above the list: friends' servers and recent ones. */
 export const LINE_CSS = `
 .lines{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:8px;position:relative}
-.ln{display:flex;align-items:center;gap:8px;min-width:0;min-height:56px;padding:8px 8px 8px 16px;border-radius:var(--rx-r2);background:var(--rx-surface-1);box-shadow:inset 0 0 0 1px var(--rx-line)}
+.ln{display:flex;align-items:center;gap:8px;min-width:0;min-height:56px;padding:8px 8px 8px 16px;border-radius:var(--rx-r3);background:var(--rx-surface-1);box-shadow:inset 0 0 0 1px var(--rx-line)}
 .ln>div{flex:1;min-width:0}.ln b,.ln .small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}`;
 export function line(o: { id: string; title: string; private?: string; sub: string; end: readonly (HTMLElement | null)[]; class?: string }): HTMLElement {
   const title = h("b", { class: o.class ?? null }, o.title);

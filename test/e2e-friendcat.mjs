@@ -301,7 +301,7 @@ try {
     await pick("Banned"); check("Banned filter", (await visible()).join() === "6,17", (await visible()).join());
     check("filtering hides with CSS only: all 6 Roblox li still in the DOM", (await page.$$eval("ul.avatar-cards > li", (l) => l.length)) === 6);
     await pick("All");
-    await sortBy("Name");
+    await sortBy("Name: A to Z");
     check("Sort by Name (A-Z, case-insensitive)", (await visible()).join() === "102,103,104,6,17,101", (await visible()).join());
     check("still no presence request", presenceCalls.length === 0);
     await pick("Online");

@@ -28,7 +28,7 @@ export const start: Start = (ctx) => {
     if (!mode()) return;
     const todo = await send(presence, { said }).catch(() => null);
     if (!me || !live()) return; // signed out: only the worker looks, and takes its rule away
-    if (said?.yes && todo === said.mode) void import("../../ui/toast.shared").then((m) => m.toast({ text: WORDS[said.mode].done, kind: "good" })).catch(() => {});
+    if (said?.yes) void import("../../ui/toast.shared").then((m) => m.toast(todo === said.mode ? { text: WORDS[said.mode].done, kind: "good" } : { text: "Couldn't turn it on. Others may still see you online.", kind: "bad" })).catch(() => {});
     if (todo === "studio") {
       const pulse = async () => {
         if (document.hidden) return;

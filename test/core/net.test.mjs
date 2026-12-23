@@ -24,6 +24,14 @@ test("ten features asking the same: one request; and it is kept for later", asyn
   assert.equal(asked.length, 3);
 });
 
+test("an answer in the wrong shape is not kept, here or for the next page: the next try asks Roblox again", async () => {
+  const store = new Map(), parse = (v) => { if (!("data" in v)) throw new Error("shape"); return v.data; };
+  net = mod.createNet({ shown: () => shown, token: { get: () => token, set() {} }, awake: async () => {}, kept: { get: (k) => store.get(k) ?? null, set: (k, at, value) => { store.set(k, { at, value }); } } });
+  let answer = { odd: 1 }; const asked = roblox(() => ({ json: answer })), get = () => net.read(life, GAMES, { parse, keep: true });
+  await assert.rejects(get(), /shape/); answer = { data: 7 };
+  assert.equal(await get(), 7); assert.equal(await get(), 7); assert.equal(asked.length, 2);
+});
+
 test("one feature leaving does not cancel the request of another; the last one leaving does", async () => {
   const asked = roblox(() => new Promise(() => {})), a = new AbortController(), b = new AbortController();
   const first = net.read(a, GAMES, { parse: id }), second = net.read(b, GAMES, { parse: id });

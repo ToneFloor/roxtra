@@ -33,7 +33,7 @@ await run("files", { "item.attributes": false }, async (b, check) => {
   await page.keyboard.press("ArrowRight"); await until(page, "Handle opens", async () => (await names()).length === 3); check("right arrow opens it", true);
   await box.getByRole("tab", { name: "Content" }).click(); await box.getByText("TextureId").waitFor(); check("Content lists what it uses", await box.getByText("MeshId").isVisible());
   await page.keyboard.press("Escape"); await until(page, "the window closes", async () => await page.getByRole("dialog").count() === 0);
-  await row.getByRole("button", { name: "Versions" }).click(); await row.getByText("v2").waitFor(); check("versions of your own item", await row.getByRole("button", { name: "Save version 1" }).isVisible());
+  await row.getByRole("button", { name: "Versions" }).click(); await row.getByText("v2").waitFor(); check("versions of your own item", await row.getByRole("button", { name: "Download version 1" }).isVisible());
   await b.set({ "item.versions": false }); await until(page, "Versions goes", async () => await row.getByRole("button", { name: "Versions" }).count() === 0); check("versions off, live", true);
   await b.set({ "item.versions": true }); await page.close();
 

@@ -41,7 +41,7 @@ const svg = (tag: "g" | "path" | "circle", o: Record<string, string | number>): 
 
 export const screen: Screen = (e, ctx, arg) => {
   const { store, stage } = e, root = h("div", { class: "form" }, skeleton("box", { height: 240 }));
-  let id = typeof arg === "number" ? arg : 0, mode: Mode = "position", rules: Rules | null = null, built: string | null = null, draw = () => {}, place = () => {}, letGo = () => {};
+  let id = typeof arg === "number" ? arg : 0, mode: Mode = "position", rules: Rules | null = null, built: string | null = null, strip: string | null = null, pick: (it: WAsset) => void = () => {}, draw = () => {}, place = () => {}, letGo = () => {};
   const handles = svg("g", {});
   stage.over.append(handles);
 
@@ -103,7 +103,8 @@ export const screen: Screen = (e, ctx, arg) => {
   }
 
   // ── the panel ──
-  function build(items: readonly WAsset[], it: WAsset): void {
+  function build(items: readonly WAsset[]): void {
+    let it = items[0]!;
     const fields = h("div", { class: "form" }), kind = segments<Mode>({ label: "What to change", value: mode, choices: (Object.keys(KINDS) as Mode[]).map((k) => ({ value: k, label: KINDS[k].label })), onChange: (m) => { mode = m; stage.engine?.recentre(); fill(); } });
     function fill(): void {
       letGo();
@@ -135,21 +136,21 @@ export const screen: Screen = (e, ctx, arg) => {
       fields.replaceChildren(...rows.map((r) => r.row), h("div", { class: "actions" }, button({ label: k.reset, kind: "quiet", onPress: () => commit(null, REFINE_DEFAULT[mode].X * k.unit) }).el));
       grips(limit);
     }
-    root.replaceChildren(
-      h("div", { class: "cats", role: "group", "aria-label": "Item", style: { padding: "0" } }, items.map((a) => {
-        const b = h("button", { type: "button", class: "mini", title: a.name, "aria-label": a.name, "aria-pressed": String(a.id === id), style: a.id === id ? { boxShadow: "0 0 0 2px var(--rx-brand)" } : {} }, picture(ctx, "assets", a.id));
-        b.addEventListener("click", (ev) => { if (ev.isTrusted && a.id !== id) { id = a.id; refresh(); } });
-        return b;
-      })), h("h3", null, it.name), kind.el, fields);
-    fill();
+    const name = h("h3"), minis = items.map((a) => {
+      const b = h("button", { type: "button", class: "mini", title: a.name, "aria-label": a.name }, picture(ctx, "assets", a.id));
+      b.addEventListener("click", (ev) => { if (ev.isTrusted && a.id !== id) { id = a.id; refresh(); } });
+      return b;
+    });
+    pick = (x) => { it = x; name.textContent = x.name; minis.forEach((b, i) => b.setAttribute("aria-pressed", String(items[i]!.id === x.id))); fill(); };
+    root.replaceChildren(h("div", { class: "cats", role: "group", "aria-label": "Item", style: { padding: "0" } }, minis), name, kind.el, fields);
   }
   function refresh(): void {
     if (!rules) return;
-    const items = store.look.assets.filter((a) => canRefine(rules, a.assetType.id)), it = items.find((a) => a.id === id) ?? items[0], key = [it?.id, ...items.map((a) => a.id)].join();
+    const items = store.look.assets.filter((a) => canRefine(rules, a.assetType.id)), it = items.find((a) => a.id === id) ?? items[0], all = items.map((a) => a.id).join(), key = `${it?.id} ${all}`;
     if (key === built) return draw(); // new fields would end a drag
     built = key; letGo(); draw = () => {};
-    if (it) { id = it.id; return build(items, it); }
-    place = () => {}; handles.replaceChildren();
+    if (it) { id = it.id; if (all !== strip) { strip = all; build(items); } return pick(it); } // another item of the same strip: the pressed one keeps the focus
+    strip = null; place = () => {}; handles.replaceChildren();
     root.replaceChildren(emptyState({ title: "Nothing to adjust", text: "Hats and other accessories can be moved, turned and resized. Put one on first." }));
   }
 

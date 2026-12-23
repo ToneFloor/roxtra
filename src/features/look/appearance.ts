@@ -126,7 +126,8 @@ ${B} :is(.btn-primary-md,.btn-cta-md,.btn-growth-md){background-color:${a}!impor
   }
   const shape = get("theme.roundness"), r = CORNERS[shape];
   if (r) {
-    css.push(`${B}{--rx-radius:${r}}${B} :is(${BUTTONS},.game-card-thumb-container,.thumbnail-2d-container,.card,.rbx-tab,.modal-content,input,textarea){border-radius:${r}!important}`);
+    // Our own corners (ui/tokens.ts) go through --rx-radius: a worn pack's own radius wins for them too
+    css.push(`${B}{--rx-radius:${r};--rx-r1:min(6px,var(--rx-radius));--rx-r2:var(--rx-radius)}${B} :is(${BUTTONS},.game-card-thumb-container,.thumbnail-2d-container,.card,.rbx-tab,.modal-content,input,textarea){border-radius:${r}!important}`);
     if (shape === "square") css.push(`${B} :is(.input-field,.form-control,select,.dropdown-menu,.popover,.navbar-search,.section-content,.game-card-thumb,[class*=radius-]){border-radius:0!important}`);
   }
   const google = googleFont(get), font = google ? `"${google}","Builder Sans",sans-serif` : FONTS[get("theme.font")];

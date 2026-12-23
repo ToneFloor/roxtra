@@ -3,7 +3,7 @@ import type { BulkResult } from "../../core/bulk";
 import { full } from "./format";
 
 export type Tally<T> = { readonly done: T[]; readonly refused: { readonly item: T; readonly why: string }[]; readonly unknown: T[]; /** Never sent. */ readonly left: T[] };
-const WHY: Readonly<Record<string, string>> = { account: "another account is logged in", unchecked: "Roblox did not say who is logged in", rate: "Roblox limits requests", challenge: "Roblox wants a security check first", cancelled: "stopped" };
+const WHY: Readonly<Record<string, string>> = { account: "another account is logged in", unchecked: "Roblox did not say who is logged in", rate: "Roblox is limiting requests", challenge: "Roblox wants a security check first", cancelled: "stopped" };
 
 export function tally<T>(all: readonly T[], results: readonly BulkResult<T>[]): Tally<T> {
   const sent = new Set(results.map((r) => r.item)), t: Tally<T> = { done: [], refused: [], unknown: [], left: all.filter((x) => !sent.has(x)) };

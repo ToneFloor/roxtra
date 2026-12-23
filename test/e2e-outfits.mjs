@@ -200,7 +200,7 @@ try {
   });
   stats.list = 0;
   await page.hover("#t-link");
-  const peek = page.locator("#rx-peek:popover-open"), show = peek.getByRole("button", { name: "Show outfits", exact: true }), tiles = peek.locator('a.tile[href*="#rx-outfit-"]');
+  const peek = page.locator("#rx-peek:popover-open"), show = peek.getByRole("button", { name: "View outfits", exact: true }), tiles = peek.locator('a.tile[href*="#rx-outfit-"]');
   await show.waitFor({ timeout: 20000 });
   await page.waitForTimeout(1500);
   check("peek: outfits row present, no outfit list requested until clicked", stats.list === 0);

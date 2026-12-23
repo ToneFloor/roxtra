@@ -42,8 +42,16 @@ test("a head replaces the old head with its face; a second press takes the set o
 });
 const has = (d, ...n) => assert.deepEqual(ids(d).sort((a, b) => a - b), n), put = (worn, set, kind = null) => m.pressSet(D(worn), look(set), kind);
 test("one head at the end, whatever a set or a press brings, or Save sends two. The face stays unless the set has its own", () => {
-  has(put([A(10, 79), A(11, 78), A(1)], [A(20, 17), A(2)]), 1, 2, 11, 20); has(put([A(20, 17), A(12, 78)], [A(10, 79), A(11, 78)]), 10, 11); has(put([], [A(20, 17), A(10, 79)]), 10); has(put([], [A(10, 79), A(20, 17)]), 20);
-  has(m.press(D([A(10, 79), A(11, 78)]), A(20, 17)), 11, 20); has(m.press(D([A(20, 17)]), A(10, 79)), 10);
+  has(put([A(10, 79), A(11, 78), A(1)], [A(20, 17), A(2)]), 1, 2, 20); has(put([A(20, 17), A(12, 78)], [A(10, 79), A(11, 78)]), 10, 11); has(put([], [A(20, 17), A(10, 79)]), 10); has(put([], [A(10, 79), A(20, 17)]), 20);
+  has(m.press(D([A(10, 79), A(11, 78)]), A(20, 17)), 20); has(m.press(D([A(20, 17)]), A(10, 79)), 10);
+});
+test("a classic head takes brows, lashes and mood off, alone and in a set; a dynamic head leaves them", () => {
+  const face = [A(1), A(10, 79), A(11, 76), A(12, 77), A(13, 78)]; has(m.press(D(face), A(20, 17)), 1, 20); has(put(face, [A(20, 17), A(27, 27)], "character"), 1, 20, 27); has(put(face, [A(21, 79)], "head"), 1, 11, 12, 13, 21);
+});
+test("a set with both kinds of head: worn with the one it puts on, and a second press takes it off", () => { const set = [A(20, 17), A(21, 79), A(2)], d = put([A(1)], set); has(d, 1, 2, 21); assert.equal(m.setOn(d, look(set)), true); has(m.pressSet(d, look(set), null), 1); });
+test("a background in a set goes behind the avatar, never among what is worn; taking the set off takes it away only while it is the current one", () => {
+  const set = look([A(2), A(9, 92)]), d = m.pressSet(D([A(1)]), set, null); has(d, 1, 2); assert.equal(d.bg.id, 9); const off = m.pressSet(d, set, null); has(off, 1); assert.equal(off.bg, null);
+  assert.equal(m.pressSet({ ...d, bg: A(8, 92) }, set, null).bg.id, 9, "another one behind it: the set is not all on, so it goes on again"); const other = m.wearAll(D([A(1)]), look([A(9, 92)])); has(other, 1); assert.equal(other.bg.id, 9); has(m.wearAll(D([A(1)]), set), 2);
 });
 test("a set clears the whole place of what it brings, a single piece only its own type", () => {
   const moves = [A(1, 48), A(2, 51), A(3, 55)], shoes = [A(4, 70), A(5, 71)], makeup = [A(6, 88), A(7, 90)], all = [...moves, ...shoes, ...makeup, A(8)];

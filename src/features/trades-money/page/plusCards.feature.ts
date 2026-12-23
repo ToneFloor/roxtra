@@ -21,7 +21,7 @@ export const start: Start = async (ctx) => {
       const draw = () => {
         const p = tier && parseRobuxAmount(el.textContent), q = tier && p && !p.approx ? plusQuote({ price: p.value, resale: !!card?.querySelector('.restriction-icon[class*="limited"]') || looksResale(card?.textContent ?? ""), tier }) : null;
         if (!q || !tier) return line.remove();
-        const text = `${tier.assumed ? "About " : ""}${robux(q.plus)} with Plus`;
+        const text = `${tier.assumed ? "~" : ""}${robux(q.plus)} with Plus`;
         if (line.textContent !== text) { line.textContent = text; line.title = `${tier.label}: saves ${robux(q.save)}`; }
         if (!line.isConnected) { (el.closest(".item-card-price") ?? el).after(line); void enter(line, { from: "fade" }); }
       };

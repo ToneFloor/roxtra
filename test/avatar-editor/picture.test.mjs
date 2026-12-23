@@ -1,5 +1,5 @@
 // The profile picture is the user's public face. Breaks if: a picture that was changed elsewhere is overwritten without a word, the other picture is sent along, a lost
-// answer is sent again or called a failure when it worked, a covered button sends, two presses send twice, or an unreadable answer leaves a button that sends.
+// answer is sent again or called a failure when it worked, a covered button sends, two presses send twice, an unreadable answer leaves a button that sends, or a choice that was not sent yet is gone after a look at another panel.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fakePage, fakeRoblox, later } from "../kit.mjs";
@@ -35,10 +35,10 @@ async function open(rows = [row(1, 10), row(2, 20)]) {
     if (u.pathname === "/v4/avatar") { r.reads++; return { json: { avatarConfigurations: { thumbnailCustomizations: r.rows } } }; }
     return { json: { avatarInventoryItems: [] } };
   });
-  const store = m.makeStore({ look: look([A(1)]), bg: null }), life = () => ({ signal: new AbortController().signal, undo() {}, on() {} }), said = []; store.reset(store.doc);
-  const root = m.screen({ store, me: ME, ctx: life(), host: (x) => said.push(x), say: (text) => said.push(text), stage: { box: document.createElement("div"), engine: null, started: Promise.resolve(), act() {} } }, life());
+  const store = m.makeStore({ look: look([A(1)]), bg: null }), ends = [], life = () => ({ signal: new AbortController().signal, undo: (run) => { ends.push(run); }, on() {} }), said = []; store.reset(store.doc);
+  const e = { store, me: ME, ctx: life(), host: (x) => said.push(x), say: (text) => said.push(text), stage: { box: document.createElement("div"), engine: null, started: Promise.resolve(), act() {} } }, root = m.screen(e, life());
   await later(20);
-  return Object.assign(r, { said, turn: (v) => ui["Turn"].o.onInput(v), can: () => ui["Use this picture"].last.disabled === false, press: async () => { step.ahead += 60_000; ui["Use this picture"].o.onPress(); await later(80); }, text: () => root.textContent });
+  return Object.assign(r, { said, again: async () => { for (const run of ends.splice(0)) run(); m.screen(e, life()); await later(20); }, turn: (v) => ui["Turn"].o.onInput(v), can: () => ui["Use this picture"].last.disabled === false, press: async () => { step.ahead += 60_000; ui["Use this picture"].o.onPress(); await later(80); }, text: () => root.textContent });
 }
 
 test("only the picture in view is sent, once, and then there is nothing left to send", async () => {
@@ -58,4 +58,9 @@ test("no answer: looked at once, never sent again. When it is there it worked, e
 test("a covered button, or settings nobody can read: nothing is sent", async () => {
   let r = await open(); r.turn(33); ui.seen = false; await r.press(); assert.equal(r.sent.length, 0); assert.match(r.text(), /covered/);
   r = await open([row(1, 10), row(1, 20)]); assert.match(ui.failed, /couldn't be read/); assert.equal(r.can(), false); await r.press(); assert.equal(r.sent.length, 0);
+});
+test("a choice that was not sent waits for the user to come back; the picture they left alone follows Roblox", async () => {
+  const r = await open(); r.turn(33); r.rows = [row(1, 10), row(2, 77)]; await r.again();
+  assert.equal(ui["Turn"].last.value, 33); assert.equal(r.can(), true); ui["Picture"].o.onChange("body"); assert.equal(ui["Turn"].last.value, 77); assert.equal(r.can(), false);
+  ui["Picture"].o.onChange("head"); await r.press(); assert.equal(r.sent.length, 1); await r.again(); assert.equal(ui["Turn"].last.value, 33); assert.equal(r.can(), false, "sent: nothing is left over");
 });

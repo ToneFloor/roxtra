@@ -15,7 +15,7 @@ const source = batch<number, string>({ max: 100, maxAge: 600_000, load: async (l
 } });
 
 const CSS = `
-.rx-origin{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;font-size:12px;line-height:16px;color:var(--rx-text-muted)}
+.rx-origin{height:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;font-size:12px;line-height:16px;color:var(--rx-text-muted)}
 .avatar-card-label a[data-rx-one]{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}`;
 
 export const start: Start = async (ctx) => {
@@ -24,21 +24,21 @@ export const start: Start = async (ctx) => {
   const cards = new Map<Element, () => void>();
   ctx.each<HTMLElement>(CARD, (li) => {
     const uid = cardId(li);
-    let line: HTMLElement | null = null, asked = false, turn = 0;
-    const clear = () => { turn++; asked = false; line?.remove(); line = null; };
+    let line: HTMLElement | null = null, turn = 0;
+    const clear = () => { turn++; line?.remove(); line = null; };
     const look = () => {
       if (!onFriends()) return clear(); // on the other tabs the same cards are people who are no friends yet
-      if (asked || !uid || isBanned(li)) return;
-      asked = true;
-      const mine = ++turn;
+      if (line || !uid || isBanned(li)) return;
+      const mine = ++turn, el = line = mask(h("div", { class: "rx-origin" }), "friends"); // empty until the answer: the cards below stay where they are
+      const words = li.querySelector(".rx-fc-tags"); // the user's own come first
+      if (words) words.after(el); else putLast(li, el);
       void ctx.again(async () => {
         const said = mine === turn && await source(ctx, uid);
-        if (!said || mine !== turn || isBanned(li)) return;
-        line = mask(h("div", { class: "rx-origin" }, said), "friends");
-        tip(line, "friends", said);
-        const words = li.querySelector(".rx-fc-tags"); // the user's own come first
-        if (words) words.after(line); else putLast(li, line);
-        void enter(line, { from: "fade" });
+        if (mine !== turn) return;
+        if (isBanned(li)) return clear();
+        if (!said) return;
+        el.textContent = said; tip(el, "friends", said);
+        void enter(el, { from: "fade" });
       });
     };
     look(); cards.set(li, look);

@@ -4,12 +4,13 @@ import { enter, pageCss } from "../../../ui";
 import { robux } from "../buy/words";
 import { onCards, signedIn } from "./cards.shared";
 
-const PRICE = ".item-card-price", CARDS = ".catalog-item-container,.item-card:not(.catalog-item-container .item-card)";
+const PRICE = ".item-card-price", WAS = `${PRICE}:has(>.rx-was)`, CARDS = ".catalog-item-container,.item-card:not(.catalog-item-container .item-card)";
 export const feature: Feature = { on: "items.previousPrice", pages: ["catalog", "item", "bundle"], when: { near: CARDS } };
 export const start: Start = async (ctx) => {
   if (ctx.page.name === "catalog") await signedIn(); // so one answer also serves the Owned ticks
   if (ctx.signal.aborted) return;
-  pageCss(`${PRICE}:has(>.rx-was){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rx-was{margin-left:6px;font:400 12px/1 var(--rx-font);color:var(--rx-text-muted)}`);
+  // Always the whole number: on a second line where the card is too narrow. 20 and 22 px are Roblox's own heights, so a card whose price fits keeps its size
+  pageCss(`${WAS}{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:6px;height:auto!important;min-height:20px;white-space:normal}.item-cards-stackable ${WAS}{min-height:22px}.rx-was{font:400 12px/16px var(--rx-font);color:var(--rx-text-muted)}`);
   onCards(ctx, () => "was", (list) => {
     for (const { card, facts: { was } } of list) {
       const line = card.querySelector(PRICE), old = card.querySelector(".rx-was"), text = was && line && !line.querySelector('[class*="icon-robux"]') ? `was ${robux(was)}` : null;

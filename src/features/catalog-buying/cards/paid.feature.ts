@@ -1,6 +1,7 @@
 // The price to get in, on the picture of a game card you still have to pay for. Only shown: nothing is bought or decided with it.
 import { h, type Feature, type Start } from "../../../core";
 import { passes } from "../../../core/again";
+import { experience } from "../../../core/lookups";
 import { read, viewer } from "../../../core/net";
 import { grouped } from "../../../core/whole";
 import { enter, pageCss } from "../../../ui";
@@ -23,9 +24,8 @@ const place = (uid: number) => `rx.paid.v2@${uid}`;
 function saved(uid: number | null): Known {
   try { return freshPrices(uid && JSON.parse(sessionStorage.getItem(place(uid)) ?? "null"), Date.now(), TTL); } catch { return new Map(); }
 }
-/** Another shape is no answer: it must not be remembered as "free". */
-const checked = <T>(list: (v: unknown) => unknown, parse: (v: unknown) => T) => (v: unknown): T => { if (!Array.isArray(list(v))) throw new Error("not a list of games"); return parse(v); };
-const PRICES = checked((v) => (v as { data?: unknown } | null)?.data, paidPrices), PLAYABLE = checked((v) => v, playableIds);
+/** Another shape is no answer: it must not be remembered as "not yours". */
+const PLAYABLE = (v: unknown): Set<number> => { if (!Array.isArray(v)) throw new Error("not a list of games"); return playableIds(v); };
 
 export const feature: Feature = { on: "games.paidPrice", pages: ["home", "charts"], when: { near: LINK } };
 export const start: Start = (ctx) => {
@@ -35,7 +35,7 @@ export const start: Start = (ctx) => {
 
   const tag = (link: HTMLElement, price: number) => {
     if (link.querySelector(".rx-paid") || saysPrice(link)) return;
-    const box = link.querySelector<HTMLElement>(PICTURE) ?? link, el = h("span", { class: "rx-paid", title: `You pay ${grouped(price)} Robux once to play this game` }, robux(price));
+    const box = link.querySelector<HTMLElement>(PICTURE) ?? link, el = h("span", { class: "rx-paid", title: `This game costs ${grouped(price)} Robux, paid once` }, robux(price));
     box.setAttribute("data-rx-paid", ""); box.append(el);
     void enter(el, { from: "fade" });
   };
@@ -62,7 +62,7 @@ export const start: Start = (ctx) => {
     for (const id of ids) asking.add(id);
     const lost = (e: unknown, which: Iterable<number>) => { for (const id of which) { unsure.add(id); tries.set(id, passes(e) ? (tries.get(id) ?? 0) + 1 : TRIES); } }; // a clear no is not asked again
     try {
-      const prices = await read(ctx, `https://games.roblox.com/v1/games?universeIds=${ids.join(",")}`, { parse: PRICES, retry: false }), paid = ids.filter((id) => prices.has(id));
+      const prices = paidPrices(await Promise.all(ids.map((id) => experience(ctx, id)))), paid = ids.filter((id) => prices.has(id));
       let playable = new Set<number>();
       if (paid.length) try { playable = await read(ctx, `https://games.roblox.com/v1/games/multiget-playability-status?universeIds=${paid.join(",")}`, { parse: PLAYABLE, private: true, retry: false }); }
       catch (e) { if (uid) { lost(e, paid); for (const id of paid) maybe.set(id, prices.get(id)!); } } // signed out nothing is yours

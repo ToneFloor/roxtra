@@ -10,7 +10,7 @@ function readOld(v: unknown): { games: Old[]; names: Map<unknown, string> } {
   if (!isObj(v) || (v["bookmarks"] !== undefined && !isObj(v["bookmarks"]))) throw new Unreadable("bookmarks");
   const games = Object.values(v["bookmarks"] ?? {}).flatMap((b): Old[] => {
     const universeId = isObj(b) && posId(b["universeId"]), rootPlaceId = isObj(b) && posId(b["rootPlaceId"]);
-    return isObj(b) && universeId && rootPlaceId ? [{ item: { universeId, rootPlaceId, name: text(b["name"], 120), note: "", addedAt: Math.max(0, num(b["addedAt"])) }, categories: Array.isArray(b["categoryIds"]) ? b["categoryIds"] : [] }] : [];
+    return isObj(b) && universeId && rootPlaceId ? [{ item: { universeId, rootPlaceId, name: text(b["name"], 120), note: "", addedAt: Math.max(0, num(posId(b["addedAt"]) ?? b["addedAt"])) /* digits as text are a date too */ }, categories: Array.isArray(b["categoryIds"]) ? b["categoryIds"] : [] }] : [];
   }).sort((a, b) => a.item.addedAt - b.item.addedAt || a.item.universeId - b.item.universeId);
   const names = new Map<unknown, string>();
   for (const c of Array.isArray(v["categories"]) ? v["categories"] : []) {

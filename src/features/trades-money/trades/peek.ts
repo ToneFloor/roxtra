@@ -11,7 +11,7 @@ const CSS = `
 .tp{width:300px;max-width:calc(100vw - 60px);display:grid;gap:12px}.tp-line{display:flex;align-items:center;gap:8px}.tp-line>:first-child{flex:1;min-width:0}
 .tp-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tp-result{font-weight:700;color:var(--rx-text-strong)}.tp-result[data-verdict=win]{color:var(--rx-pos)}.tp-result[data-verdict=loss]{color:var(--rx-neg)}
 .tp-side{display:grid;gap:4px}.tp-rap{text-align:end}.tp-item>.tp-pic{flex:none;width:32px;height:32px;border-radius:var(--rx-r1);background:var(--rx-surface-3);overflow:hidden}.tp-pic img{width:100%;height:100%}.tp-item .tp-name{flex:1;min-width:0}
-.tp-foot{display:flex;flex-wrap:wrap;gap:4px;padding-top:12px;border-top:1px solid var(--rx-line)}`;
+.tp-foot{display:flex;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--rx-line)}.tp-foot>a.k-s{padding:0 8px}.tp-foot>:first-child{margin-inline-start:-8px}.tp-foot>:last-child{margin-inline-end:-8px}`;
 const LINK = 'a[href*="/users/"]';
 
 /** From now on `row` opens the card of the trade that `find` gives at that moment. Call it once per row. */

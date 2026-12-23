@@ -12,14 +12,14 @@ test("sizes", async () => {
   /** A file with everything it can't start without. */
   const whole = (name, seen = new Set()) => { if (!seen.has(name)) { seen.add(name); for (const i of out[name].imports) if (i.kind === "import-statement") whole(i.path.split("/").pop(), seen); } return seen; };
   const size = (names) => [...names].reduce((n, f) => n + out[f].bytes, 0), has = (names, re) => [...names].some((f) => Object.keys(out[f].inputs).some((i) => re.test(i)));
-  const first = whole("main.js"), engineFile = Object.keys(out).find((f) => /page\/engine\.ts$/.test(out[f].entryPoint ?? "")), avatar = new Set([...first, ...whole(engineFile)]), all = [...files.values()].reduce((n, f) => n + f.length, 0);
-  console.log(`first screen ${kb(size(first))}; before the avatar shows ${kb(size(avatar))}; everything with all tools ${kb(all)}`);
+  const first = whole("main.js"), engineFile = Object.keys(out).find((f) => /page\/engine\.ts$/.test(out[f].entryPoint ?? "")), avatar = new Set([...first, ...whole(engineFile)]), all = [...files.values()].reduce((n, f) => n + f.length, 0), before = size(avatar) + files.get("engine-build.js").length; // the engine's helper thread loads too
+  console.log(`first screen ${kb(size(first))}; before the avatar shows ${kb(before)}; everything with all tools ${kb(all)}`);
   for (const f of Object.keys(out).sort((a, b) => out[b].bytes - out[a].bytes).slice(0, 12)) console.log(`  ${f} ${kb(out[f].bytes)}`);
   const parts = new Map(); for (const f of first) for (const [i, { bytesInOutput: n }] of Object.entries(out[f].inputs)) parts.set(i, (parts.get(i) ?? 0) + n);
   console.log(`in the first screen: ${[...parts].sort((a, b) => b[1] - a[1]).slice(0, 25).map(([i, n]) => `${i.replace(/^.*src\//, "")} ${n}`).join(", ")}`);
   assert.ok(!has(first, /node_modules\/three\/|page\/engine\.ts|page\/tools\//), "the first screen has no engine and no tool in it");
   assert.ok(!has(first, /api\/change\.ts|editor\/steps\.ts|look\/steps\.ts|page\/add\.ts/), "nor the code that changes the avatar or puts an item on: that comes after the avatar, or with the press");
   assert.ok(size(first) < 160_000, `first screen: ${size(first)}`);
-  assert.ok(size(avatar) < 1_300_000, `before the avatar: ${size(avatar)}`);
+  assert.ok(before < 1_264_000, `before the avatar: ${before}`);
   assert.ok(!(has(Object.keys(out), /three\/build\/three\.cjs/) && has(Object.keys(out), /three\/build\/three\.module/)), "one copy of three.js");
 });

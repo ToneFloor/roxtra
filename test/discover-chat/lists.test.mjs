@@ -245,6 +245,11 @@ assert.equal(m.parsePercent(""), null);
 }
 });
 
+test("an old bookmark's date saved as text is that date, garbage is none (breaks if it becomes 0: the date goes for good with the old key)", () => {
+  const dates = ["1700000000000", 1600000000000, "soon", "", "0x10", "1e3", "-5", true, [5], null], old = { bookmarks: Object.fromEntries(dates.map((addedAt, i) => [i, { universeId: i + 1, rootPlaceId: 1, name: "G", addedAt }])) };
+  assert.deepEqual(B.mergeBookmarks(undefined, old, 1).lists[0].items.map((i) => [i.universeId, i.addedAt]), [...[3, 4, 5, 6, 7, 8, 9, 10].map((id) => [id, 0]), [2, 1600000000000], [1, 1700000000000]]);
+});
+
 // ── new: what 0.8.0 lost ──
 const items = (from, n) => Array.from({ length: n }, (_, i) => ({ universeId: from + i, rootPlaceId: from + i, name: "G" + (from + i), note: "", addedAt: 1 }));
 test("import past the limits: everything left out is named, nothing already saved is touched", () => {

@@ -82,7 +82,7 @@ try {
   });
   await step("live: sorting", async () => {
   // sort by name
-  await choose(live, panel(live), /^Sort/, "Name");
+  await choose(live, panel(live), /^Sort/, "Name: A to Z");
   const byName = (await everyCard(live)).map((c) => c.name);
   const cmp = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
   check("live: Name A-Z order", JSON.stringify(byName) === JSON.stringify(sortedCopy(byName, cmp)) && byName.length > 3, byName.slice(0, 3).join(" | "));
@@ -124,11 +124,11 @@ try {
   check("live: an off-sale item reads 'Off sale', not 'Free' (Roblox sends price 0 for it)", offCard != null && /Off sale/.test(offCard) && !/Free/.test(offCard), (offCard ?? "card not found").slice(0, 70));
   nLim = headCards.filter((c) => c.limited).length, nAll = headCards.length;
   check("live: catalog marks some items LIMITED", nLim > 0 && nLim < nAll && nAll === (await loaded(live)).all, `${nLim}/${nAll} of ${(await loaded(live)).all}`);
-  await tick(panel(live), "Limited only", true);
+  await tick(panel(live), "Limiteds only", true);
   await live.waitForTimeout(500);
   const limOnly = (await everyCard(live)).map((c) => c.limited);
-  check("live: Limited only keeps just the limiteds", limOnly.length === nLim && limOnly.every(Boolean), `${limOnly.length} vs ${nLim}`);
-  await tick(panel(live), "Limited only", false);
+  check("live: Limiteds only keeps just the limiteds", limOnly.length === nLim && limOnly.every(Boolean), `${limOnly.length} vs ${nLim}`);
+  await tick(panel(live), "Limiteds only", false);
   await soon(() => panel(live).locator(".card .pic[src]").count(), (n) => n > 0, 15000);
   await live.screenshot({ path: path.join(OUT, "inventory-live-head.png") });
   });
@@ -309,13 +309,13 @@ try {
   });
   let before;
   await step("sorting", async () => {
-  await choose(mine, P, /^Sort/, "Most expensive first");
+  await choose(mine, P, /^Sort/, "Price: high to low");
   await mine.waitForTimeout(500); // cards on their way out are still there for a moment
   n = await names(mine);
   check("mock: price high-to-low uses resale for limiteds, off-sale last", JSON.stringify(n) === JSON.stringify(["Gamma Limited", "Epsilon Limited", "Zeta Hat", "Delta", "alpha Cap", '=HYPERLINK("http://x"),evil', "Eta Free", "Beta, Red"]), n.join(" | "));
   const txt104 = await cards(mine).nth(7).textContent();
   check("mock: off-sale shown, free shown", /Off sale/.test(txt104) && /Free/.test(await cards(mine).nth(6).textContent()), txt104.slice(0, 60));
-  await choose(mine, P, /^Sort/, "Name");
+  await choose(mine, P, /^Sort/, "Name: A to Z");
   await mine.waitForTimeout(500); // cards on their way out are still there for a moment
   n = await names(mine);
   check("mock: name sort is case-insensitive (punctuation first, then alpha, Beta, Delta)", n[0].startsWith("=HYPERLINK") && n[1] === "alpha Cap" && n[2] === "Beta, Red" && n[3] === "Delta", n.slice(0, 4).join(" | "));
@@ -330,11 +330,11 @@ try {
   await press(btn(mine, "Load more")); await waitCards(8);
   });
   await step("filters", async () => {
-  await tick(P, "Limited only", true);
+  await tick(P, "Limiteds only", true);
   await mine.waitForTimeout(500); // cards on their way out are still there for a moment
   n = await names(mine);
-  check("mock: Limited only = the two limiteds", n.length === 2 && n.every((x) => /Limited/.test(x)), n.join(" | "));
-  await tick(P, "Limited only", false);
+  check("mock: Limiteds only = the two limiteds", n.length === 2 && n.every((x) => /Limited/.test(x)), n.join(" | "));
+  await tick(P, "Limiteds only", false);
   await search(mine, "RED beta"); await mine.waitForTimeout(600);
   check("mock: multi-word search is case-insensitive", JSON.stringify(await names(mine)) === JSON.stringify(["Beta, Red"]));
   await search(mine, "");
@@ -375,21 +375,19 @@ try {
   await press(cardOf("Delta").getByRole("button", { name: SHOW }));
   await mine.waitForTimeout(300);
   check("mock: Restore clears it from storage", (await getArchive()) === undefined || !(await getArchive())["10"], JSON.stringify(await getArchive()));
-  // Show all again (RoGold #189, "Clear archive" until 0.8.0): two clicks, every account's archive on this device
   await tick(P, "Show hidden items", false);
   await press(cardOf("Delta").getByRole("button", { name: HIDE }));
   });
-  await step("clearing the archive", async () => {
+  await step("unhide all, and undo", async () => {
   await soon(getArchive, (x) => x?.["10"]?.length === 1); // our own save first: the next line writes the whole record
   await sw.evaluate(async () => { const k = "roxtra.inventory.archive"; const g = (await chrome.storage.local.get(k))[k] ?? {}; await chrome.storage.local.set({ [k]: { ...g, 77: [1, 2] } }); });
   await waitCards(7);
-  await press(btn(mine, "Show all again"));
-  await whole(alert_(mine));
-  const armed = await alert_(mine).innerText();
-  check("mock: Show all again asks first (the first click only opens the question)", /every Roblox account on this device/.test(armed) && JSON.stringify((await getArchive())["10"]) === "[106]", armed);
-  await press(alert_(mine).getByRole("button", { name: "Show all again" }));
-  await soon(getArchive, (a) => a === undefined); await waitCards(8);
-  check("mock: the confirm clears every account's archive, Delta is back", (await getArchive()) === undefined && (await names(mine)).includes("Delta"), JSON.stringify(await getArchive()));
+  await press(btn(mine, "Unhide all"));
+  await soon(getArchive, (a) => !a?.["10"]); await waitCards(8);
+  check("mock: Unhide all brings Delta back at once, another account's hidden items stay hidden", JSON.stringify(await getArchive()) === '{"77":[1,2]}' && (await names(mine)).includes("Delta"), JSON.stringify(await getArchive()));
+  await press(mine.getByRole("button", { name: "Undo" }));
+  await soon(getArchive, (a) => !!a?.["10"]); await waitCards(7);
+  check("mock: Undo hides exactly the same again", JSON.stringify(await getArchive()) === '{"10":[106],"77":[1,2]}' && !(await names(mine)).includes("Delta"), JSON.stringify(await getArchive()));
   });
   await step("other people's inventories", async () => {
   // private (mock) + escape
@@ -416,19 +414,19 @@ try {
   await waitCards(3);
   check("mock: favorites load 1 request for Head accessories", favReqs.length === 1 && /favorites\/8\?limit=100$/.test(favReqs[0]), favReqs.join(" "));
   check("mock: unfavorite is OFF by default (no button)", (await P.getByRole("button", { name: BIN }).count()) === 0);
-  await choose(mine, P, /^Sort/, "Most expensive first");
+  await choose(mine, P, /^Sort/, "Price: high to low");
   await mine.waitForTimeout(500); // cards on their way out are still there for a moment
   n = await names(mine);
   check("mock: favorites price sort (limited favorite uses lowest price 700)", JSON.stringify(n) === JSON.stringify(["Fav Limited Two", "Fav Hat One", "Fav Gone Three"]), n.join(" | "));
-  await choose(mine, P, /^Sort/, "Oldest item");
+  await choose(mine, P, /^Sort/, "Oldest first");
   await mine.waitForTimeout(500);
   check("mock: favorites sort by item age", JSON.stringify(await names(mine)) === JSON.stringify(["Fav Limited Two", "Fav Hat One", "Fav Gone Three"]));
   await search(mine, "limited"); await mine.waitForTimeout(600);
   check("mock: favorites search", JSON.stringify(await names(mine)) === JSON.stringify(["Fav Limited Two"]));
   await search(mine, "");
-  await tick(P, "Limited only", true);
+  await tick(P, "Limiteds only", true);
   await waitCards(1);
-  check("mock: favorites Limited only", (await cardsN()) === 1); await tick(P, "Limited only", false);
+  check("mock: favorites Limiteds only", (await cardsN()) === 1); await tick(P, "Limiteds only", false);
   check("mock: no archive control on favorites", (await P.getByRole("checkbox", { name: "Show hidden items" }).count()) === 0);
   });
   await step("a rate limit", async () => {

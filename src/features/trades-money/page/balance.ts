@@ -2,6 +2,7 @@
 // changed. Asked at most once a minute, and only when the text no longer fits what we know. No kit here: top.feature.ts loads this on every page.
 // Idea from RoGold (CREDITS.md).
 import { h, hides, type Ctx } from "../../../core";
+import { grouped } from "../../../core/whole";
 import { isAbort, viewer, whoIs } from "../net";
 import { balance } from "../transactions/api";
 import { fits, formatBalance, isPrecision, needsExact } from "./digits";
@@ -38,7 +39,7 @@ export function barBalance(ctx: Ctx): void {
       if (hides("robux") || (viewer() ?? uid) !== uid || !own.isConnected) return off();
       span.className = own.className; // Roblox's own text style
       span.textContent = formatBalance(n, p, navigator.language || undefined);
-      span.setAttribute("aria-label", `${new Intl.NumberFormat().format(n)} Robux`);
+      span.setAttribute("aria-label", `${grouped(n)} Robux`);
       if (span.previousElementSibling !== own) own.after(span);
       own.setAttribute("data-rx-navbal", "");
     };

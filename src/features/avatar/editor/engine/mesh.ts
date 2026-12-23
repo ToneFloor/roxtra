@@ -1,5 +1,6 @@
 // Reads Roblox's mesh files, versions 1.00 to 7.00 ("Roblox FileMesh format", devforum.roblox.com/t/326114). The format is Roblox's own and may
 // change, so an unknown version is an error of that one mesh.
+import { CAP } from "./caps";
 import { Bytes } from "./rbxm";
 
 export type MeshBone = { name: string; up: number; /** in the mesh's space, like a CFrame: x y z and the turn */ at: number[] };
@@ -16,7 +17,7 @@ export const isPacked = (b: Uint8Array): boolean => Number(version(b)) >= 7;
 
 function old(b: Uint8Array, scale: number): Mesh {
   const s = text.decode(b), from = s.indexOf("["), n = (s.slice(from).match(/-?\d[\d.eE+-]*|-?\.\d[\d.eE+-]*|nan|-?inf/gi) ?? []).map((x) => { const v = Number(x); return Number.isFinite(v) ? v : 0; });
-  const count = Math.floor(n.length / 9); if (from < 0 || !count) throw bad("no corners");
+  const count = Math.floor(n.length / 9); if (from < 0 || !count) throw bad("no corners"); if (count !== 3 * Number(s.slice(0, from).trim().split(/\s+/).at(-1))) throw bad("cut off"); // the file says how many triangles it has
   // the same corner is written again for every triangle that uses it
   const seen = new Map<string, number>(), pos: number[] = [], nor: number[] = [], uv: number[] = [], idx = new Uint32Array(count - count % 3);
   for (let i = 0; i < idx.length; i++) {
@@ -28,8 +29,8 @@ function old(b: Uint8Array, scale: number): Mesh {
 }
 
 function corners(r: Bytes, n: number, size: number) {
-  if (n * size > r.left) throw bad("cut off");
-  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), tan = new Int8Array(n * 4), col = size >= 40 ? new Uint8Array(n * 4) : null, { v, b } = r;
+  if (size !== 36 && size !== 40) throw bad("corner size"); if (n * size > r.left || n > CAP.corners) throw bad("cut off or too much");
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), tan = new Int8Array(n * 4), col = size === 40 ? new Uint8Array(n * 4) : null, { v, b } = r;
   let real = false, tinted = false;
   for (let i = 0, o = r.o; i < n; i++, o += size) {
     for (let k = 0; k < 3; k++) { pos[i * 3 + k] = v.getFloat32(o + 4 * k, true); nor[i * 3 + k] = v.getFloat32(o + 12 + 4 * k, true); }
@@ -39,13 +40,13 @@ function corners(r: Bytes, n: number, size: number) {
   r.take(n * size);
   return { pos, nor, uv, tan: real ? tan : null, col: tinted ? col : null };
 }
-function faces(r: Bytes, n: number) { const b = r.take(n * 12); return new Uint32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); }
+function faces(r: Bytes, n: number) { if (n > CAP.triangles) throw bad("too many triangles"); const b = r.take(n * 12); return new Uint32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); }
 /** Only the finest level of detail. */
 const finest = (idx: Uint32Array, lods: number[]) => lods.length > 1 && lods[1]! > lods[0]! && lods[1]! * 3 <= idx.length ? idx.slice(lods[0]! * 3, lods[1]! * 3) : idx;
 type Skin = { b: Uint8Array | null; bones: Uint8Array; names: Uint8Array; parts: Uint8Array };
 function skin(m: Mesh, s: Skin): void {
-  const n = m.pos.length / 3, r = new Bytes(s.bones), subs = new Bytes(s.parts);
-  const name = (at: number) => { let e = at; while (s.names[e]) e++; return text.decode(s.names.subarray(at, e)); };
+  const n = m.pos.length / 3, r = new Bytes(s.bones), subs = new Bytes(s.parts); if (r.left > CAP.bones * 60 || subs.left > CAP.subsets * 72) throw bad("too many bones");
+  const name = (at: number) => { let e = at; while (s.names[e] && e < at + 100) e++; return text.decode(s.names.subarray(at, e)); };
   while (r.left >= 60) { const at = r.u32(), up = r.u16(); r.u16(); r.f32(); const turn = r.floats(9), p = r.floats(3); m.bones.push({ name: name(at), up: up === 0xffff ? -1 : up, at: [...p, ...turn] }); }
   if (!s.b || !m.bones.length) return;
   m.joint = new Uint16Array(n * 4); m.weight = new Uint8Array(n * 4);
@@ -58,17 +59,18 @@ const names = (b: Uint8Array) => text.decode(b).split("\0").filter(Boolean);
 function facs(b: Uint8Array): Facs | null {
   if (b.length < 24) return null;
   const r = new Bytes(b), nb = r.u32(), nc = r.u32(), nq = r.u64(), n2 = r.u32(), n3 = r.u32(), bones = names(r.take(nb)), controls = names(r.take(nc)), q = new Bytes(r.take(nq));
-  const two = r.take(n2), three = r.take(n3), groups = [...controls.map((_, i) => [i]), ...triples(two, 2), ...triples(three, 3)], poses = groups.map((of) => ({ of, by: new Float32Array(bones.length * 6) }));
+  const two = r.take(n2), three = r.take(n3), groups = [...controls.map((_, i) => [i]), ...triples(two, 2), ...triples(three, 3)]; if (groups.length * bones.length > CAP.face) throw bad("face data"); const poses = groups.map((of) => ({ of, by: new Float32Array(bones.length * 6) }));
   for (let k = 0; k < 6; k++) {
-    const kind = q.u16(), rows = q.u32(), cols = q.u32(); if (rows * cols > 1 << 22) throw bad("face data");
+    const kind = q.u16(), rows = q.u32(), cols = q.u32(); if (Math.max(rows, 1) * Math.max(cols, 1) > CAP.face) throw bad("face data");
     const lo = kind === 2 ? q.f32() : 0, step = kind === 2 ? (q.f32() - lo) / 65535 : 0;
-    for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) { const v = kind === 2 ? lo + q.u16() * step : q.f32(), by = poses[j]?.by; if (by && i < bones.length) by[i * 6 + k] = v; }
+    for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) { const v = kind === 2 ? lo + q.u16() * step : q.f32(), by = poses[j]?.by; if (by && i < bones.length && Math.abs(v) <= 1000) by[i * 6 + k] = v; }
   }
   return { bones, controls, poses };
 }
 function triples(b: Uint8Array, k: number): number[][] { const r = new Bytes(b), out: number[][] = []; while (r.left >= 2 * k) out.push(Array.from({ length: k }, () => r.u16())); return out; }
 
 export function readMesh(b: Uint8Array, unpack?: Unpack): Mesh {
+  if (b.length > CAP.bytes) throw bad("too big");
   const ver = version(b), v = Number(ver), none = { bones: [], joint: null, weight: null, facs: null };
   if (ver === "1.00" || ver === "1.01") return checked(old(b, ver === "1.00" ? 0.5 : 1));
   const r = new Bytes(b); while (r.u8() !== 10) { if (r.o > 40) throw bad("header"); }
@@ -82,7 +84,7 @@ export function readMesh(b: Uint8Array, unpack?: Unpack): Mesh {
     const from = r.o, head = r.u16(); r.u16(); const nv = r.u32(), nf = r.u32(), nl = r.u16(), nb = r.u16(), nn = r.u32(), ns = r.u16(); r.u16(); if (v >= 5) r.u32(); const fs = v >= 5 ? r.u32() : 0; r.o = from + head;
     const c = corners(r, nv, 40), sk = nb ? r.take(nv * 8) : null, idx = faces(r, nf), lods = Array.from({ length: nl }, () => r.u32()), m: Mesh = { ...c, idx: finest(idx, lods), ...none, bones: [] };
     skin(m, { b: sk, bones: r.take(nb * 60), names: r.take(nn), parts: r.take(ns * 72) });
-    if (fs) m.facs = facs(r.take(Math.min(fs, r.left)));
+    if (fs) m.facs = facs(r.take(fs));
     return checked(m);
   }
   if (v >= 6 && v < 8) {

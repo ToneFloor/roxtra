@@ -24,7 +24,7 @@ const CSS = `
 .row>svg{flex:none;width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2.5;transition:rotate var(--rx-dur-1) var(--rx-ease)}.row[aria-expanded=true]>svg{rotate:90deg}.row:not([aria-expanded])>svg{visibility:hidden}
 .row>b{font-weight:400;color:inherit;overflow:hidden;text-overflow:ellipsis}.row[aria-selected=true]>b{font-weight:600}
 dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 12px;margin:0}dt{color:var(--rx-text-muted)}dd{margin:0;overflow-wrap:anywhere;color:var(--rx-text-strong)}
-.asset{display:flex;align-items:center;gap:12px;height:100%}.asset>.pic{flex:none;width:56px;height:56px;border-radius:var(--rx-r2);background:var(--rx-surface-3);object-fit:contain}.asset>div{min-width:0}.asset>div>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.asset{display:flex;align-items:center;gap:12px;height:100%}.asset>.pic{flex:none;width:56px;height:56px;border-radius:var(--rx-rp);background:var(--rx-surface-3);object-fit:contain}.asset>div{min-width:0}.asset>div>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .foot{flex:1;align-self:center}
 @media (max-width:640px){.tree{grid-template-columns:100%;grid-template-rows:minmax(0,3fr) minmax(0,2fr)}}`;
 

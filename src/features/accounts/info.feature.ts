@@ -10,10 +10,9 @@ const TAB = "#settings-container .rbx-tab-content";
 export const feature: Feature = { on: { any: ["account.firstAccount", "account.trustedCreator", "account.themeSwitcher"] }, pages: ["account"], when: { near: TAB } };
 
 const FACT = { private: true, retry: false, maxAge: 600_000 } as const; // neither changes from one visit to the next
-const AGAIN_MS = 30_000;
 const CSS = `
 .all{margin-top:24px}h3{margin:0 0 12px;font-size:20px;line-height:28px;font-weight:700;color:var(--rx-text-strong)}
-.card{border:1px solid var(--rx-line);border-radius:16px;background:var(--rx-surface-1);overflow:hidden}
+.card{border:1px solid var(--rx-line);border-radius:var(--rx-r3);background:var(--rx-surface-1);overflow:hidden}
 .row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding:16px 20px}.row+.row{border-top:1px solid var(--rx-line)}
 .row>:first-child{flex:1 1 260px;min-width:0}.row>:first-child b{display:block}`;
 
@@ -63,27 +62,24 @@ export const start: Start = async (ctx) => {
   if (!me || ctx.signal.aborted) return;
   const host = h("section", { id: "rx-account-info", hidden: true }), card = h("div", { class: "card" });
   mount(host, { signal: ctx.signal, css: CSS, closed: true }).box.append(h("div", { class: "all" }, h("h3", null, "More about this account"), card));
-  const rows = FACTS.map((fact) => ({ fact, el: null as HTMLElement | null, turn: 0, asked: false, again: false, failed: false }));
+  const rows = FACTS.map((fact) => ({ fact, el: null as HTMLElement | null, turn: 0, asked: false }));
   type Row = (typeof rows)[number];
   const show = () => { host.hidden = !onTab() || !rows.some((r) => r.el); };
 
-  const ask = async (r: Row) => {
-    r.asked = true; r.failed = false;
+  const ask = (r: Row) => {
+    r.asked = true;
     const mine = ++r.turn;
-    let got;
-    try { got = await r.fact.load(ctx, me); } catch {
+    return ctx.again(async () => {
+      if (mine !== r.turn) return;
+      const got = await r.fact.load(ctx, me);
       if (mine !== r.turn || ctx.signal.aborted) return;
-      r.failed = true;
-      if (!r.again) ctx.after(AGAIN_MS, () => { if (mine === r.turn) { r.again = true; r.asked = false; look(); } });
-      return;
-    }
-    if (mine !== r.turn || ctx.signal.aborted) return;
-    const note: Child = r.fact.note + (got.more ?? ""), el = h("div", { class: "row" }, h("div", null, h("b", null, r.fact.title), h("div", { class: "small muted" }, note)), got.value);
-    r.el?.remove(); // the old one can still be leaving
-    r.el = el;
-    card.insertBefore(el, rows.slice(rows.indexOf(r) + 1).find((x) => x.el)?.el ?? null);
-    show();
-    void enter(el, { from: "fade" });
+      const note: Child = r.fact.note + (got.more ?? ""), el = h("div", { class: "row" }, h("div", null, h("b", null, r.fact.title), h("div", { class: "small muted" }, note)), got.value);
+      r.el?.remove(); // the old one can still be leaving
+      r.el = el;
+      card.insertBefore(el, rows.slice(rows.indexOf(r) + 1).find((x) => x.el)?.el ?? null);
+      show();
+      void enter(el, { from: "fade" });
+    });
   };
   const look = () => {
     show();
@@ -107,7 +103,7 @@ export const start: Start = async (ctx) => {
   ctx.url(() => {
     const back = !here && onTab();
     here = onTab();
-    if (back) for (const r of rows) if (r.failed) r.asked = false; // coming back asks again for a row that is missing
+    if (back) for (const r of rows) if (!r.el) r.asked = false; // coming back asks again for a row that is missing
     look();
   });
   look();

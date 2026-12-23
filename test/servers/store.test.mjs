@@ -53,6 +53,15 @@ test("the saved view: anything a page script writes there becomes a plain defaul
   assert.equal(V.filterCount(V.filtersOf(p, true, [])), 3);
 });
 
+test("friends only shows every friend's server, also one that is not among the loaded 100 (break: an empty list with two friends in the game)", async () => {
+  const M = await load("features/servers/game/model.shared.ts"), friends = [{ ...srv("f1", 8), friends: [{ id: 1, name: "a" }] }, { ...srv("f2", 5), friends: [{ id: 2, name: "b" }] }];
+  const lists = { Asc: page(Array.from({ length: 100 }, (_, i) => srv(`s${i}`, 1)), "p2") }, known = { lists, all: P.everything(lists, friends, 1000) };
+  const view = (raw) => { const p = V.readPrefs(raw), f = V.filtersOf(p, true, friends); return M.sortServers(M.filterServers(P.listed(p.sort, known, !!f.friendIds), f), p.sort).map((s) => s.id); };
+  for (const sort of ["fewest", "ping"]) assert.deepEqual(view(JSON.stringify({ sort, friendsOnly: true })).sort(), ["f1", "f2"], sort);
+  assert.equal(view("{}").length, 100, "without it: Roblox's own order, no friend's server in between");
+  assert.deepEqual(P.listed("fewest", { lists: {}, all: friends }, true), [], "the friends' servers alone are not a list");
+});
+
 test("only Roblox's Play is taken over by a play mode, never a Buy button", () => {
   const b = (className, textContent = "", innerHTML = textContent, dataset = {}) => B.isPlay({ className, textContent, innerHTML, dataset });
   assert.equal(b("btn-common-play-game-lg game-play-button-lg"), true);

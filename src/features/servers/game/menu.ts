@@ -17,7 +17,7 @@ export function toggle(ctx: Ctx, store: ServerStore, anchor: HTMLElement): void 
   if (open) return open.close();
   const line = h("div", { class: "muted small rx-qmsg", role: "status", style: { minHeight: "16px", padding: "8px 12px 2px" } });
   let words = "";
-  const say = (text: string) => { if (text === words) return; const count = /\d+s\.$/; if (count.test(text) && count.test(words)) line.textContent = text; else void swap(line, text, { from: "fade" }); words = text; };
+  const say = (text: string) => { if (text === words) return; const count = /\d+ seconds?\.$/; if (count.test(text) && count.test(words)) line.textContent = text; else void swap(line, text, { from: "fade" }); words = text; };
   const go = (what: Quick, press: MouseEvent | "kit") => { quickJoin(ctx, store, what, n, press, say).catch((e: unknown) => { say(""); oops(e); }); };
   const row = (id: string, label: string, what: Quick) => {
     const b = button({ label, kind: "quiet", wide: true, onPress: (e) => go(what, e) });
@@ -43,7 +43,7 @@ export function toggle(ctx: Ctx, store: ServerStore, anchor: HTMLElement): void 
   });
   const off = store.watch(ctx, () => {
     for (const b of rows) b.set({ disabled: store.busy || store.wait > 0 });
-    if (store.wait) say(store.waitText); else if (/^Roblox limits/.test(words)) say("");
+    if (store.wait) say(store.waitText); else if (/^Roblox is limiting requests/.test(words)) say("");
   });
   const mine = open = openPopover(anchor, { label: "Quick join", body, side: "down" });
   void mine.closed.then(() => { off(); if (open === mine) open = null; });

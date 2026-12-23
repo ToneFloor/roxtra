@@ -10,12 +10,13 @@ import { select } from "../../../ui/float.shared";
 import { checkbox, searchField } from "../../../ui/forms.shared";
 import { iEye, iEyeOff, iTrash } from "../../../ui/icons";
 import { list } from "../../../ui/list.shared";
+import { toast } from "../../../ui/toast.shared";
 import { confirm, openDialog } from "../../../ui/window.shared";
 import { dayKey, download } from "../money/csv";
 import { robux, whole } from "../money/format";
 import { isAbort, read, sorry, statusOf, viewer, whoIs, write } from "../net";
 import { rolimonsValues, type Values } from "../rolimons/client";
-import { ARCHIVE, clearArchive, Full, readArchive, setArchived } from "./archive";
+import { ARCHIVE, Full, readArchive, setArchived } from "./archive";
 import { canUnfavorite, categoriesFor, DEFAULT_CATEGORY, itemLink, requestUrl, unfavoriteUrl, type Category, type Mode } from "./categories";
 import { canView, limiteds, MOST, type Limiteds } from "./limiteds";
 import { filterRows, mergeDetails, normaliseFavorites, normaliseInventory, serverOrder, sortRows, toCsv, type Detail, type RawFav, type RawInv, type Row, type SortKey } from "./rows";
@@ -25,10 +26,8 @@ import { watchKeys } from "../../../core/store";
 
 export type Env = { uid: number; mode: Mode; title: string };
 const MOST_PAGES = 20, CARD = 268;
-const SORTS: Record<Mode, readonly (readonly [SortKey, string])[]> = {
-  inventory: [["newest", "Newest first"], ["oldest", "Oldest first"], ["name", "Name"], ["priceAsc", "Cheapest first"], ["priceDesc", "Most expensive first"], ["rapDesc", "Highest RAP"], ["valueDesc", "Highest value"]],
-  favorites: [["api", "Roblox's order"], ["newest", "Newest item"], ["oldest", "Oldest item"], ["name", "Name"], ["priceAsc", "Cheapest first"], ["priceDesc", "Most expensive first"]],
-};
+const SORTS: readonly (readonly [SortKey, string])[] = [["api", "Roblox order"], ["newest", "Newest first"], ["oldest", "Oldest first"], ["name", "Name: A to Z"], ["priceAsc", "Price: low to high"], ["priceDesc", "Price: high to low"],
+  ["rapDesc", "Highest RAP"], ["valueDesc", "Highest value"]];
 const CSS = `
 .bar{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;align-items:end}.ticks{display:flex;flex-wrap:wrap;gap:4px 24px;margin:12px 0}
 .head:not(:empty){margin:4px 0 20px}.says{margin:0 0 12px}.foot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:16px}.foot>:last-child{margin-inline-start:auto}
@@ -84,7 +83,7 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
         h("div", { class: "line num" }, [price, r.rap !== null ? `RAP ${robux(r.rap)}` : ""].filter(Boolean).join(" · ") || "\u00a0"),
         h("div", { class: "line small muted" }, [r.serial !== null ? `#${whole(r.serial)}${r.stock ? ` of ${whole(r.stock)}` : ""}` : "", r.held ? "On hold" : "", r.creator ? `By ${r.creator}` : "", r.at !== null ? `${inv ? "Got" : "Made"} ${date(r.at)}` : ""].filter(Boolean).join(" · "))),
       v ? h("div", { class: "marks small" }, v.source === "value" ? worth(v) : null, marks(v)) : null, r.limited && cat.id !== 0 ? h("div", { class: "lim" }, badge("Limited")) : null);
-    const act = hides ? iconButton({ icon: off ? iEye : iEyeOff, label: off ? "Show again" : "Hide on this device", size: "s", kind: "quiet", disabled: !archiveOk, onPress: () => void hide(r, !off) })
+    const act = hides ? iconButton({ icon: off ? iEye : iEyeOff, label: off ? "Show again" : "Hide on this device", size: "s", kind: "quiet", disabled: !archiveOk, onPress: () => void hide([r.assetId], !off) })
       : canUnfavorite(ctx.get("inventory.unfavorite"), me, uid, mode) ? iconButton({ icon: iTrash, label: "Remove from favorites", size: "s", kind: "quiet", onPress: () => void unfavorite(r) }) : null;
     if (act) el.append(h("div", { class: "act" }, act.el));
     return el;
@@ -92,11 +91,12 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
   const grid = list<Row>({ label: env.title, items: [], key: (r) => r.key, row: card, rowHeight: CARD, gap: 16, minWidth: 148, signal: life.signal, ...(scroller ? { scroller } : {}) });
   const more = button({ label: "Load more", onPress: () => void next() }), save = button({ label: "Download CSV", onPress: () => download(`roxtra-${mode}-${cat.label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}-${dayKey(Date.now())}.csv`, toCsv(visible(), archived)) });
   const prices = button({ label: "Try prices again", kind: "quiet", onPress: () => void loadPrices([...rows.values()].filter((r) => r.price === null && !r.offSale), run) });
-  const wipe = button({ label: "Show all again", kind: "quiet", onPress: () => void clear() });
+  const wipe = button({ label: "Unhide all", kind: "quiet", onPress: () => void unhideAll() });
   const kind = select({ label: "Category", value: String(cat.id), choices: cats.map((c) => ({ value: String(c.id), label: c.label, hint: c.group })), onChange: (v) => { cat = cats.find((c) => String(c.id) === v) ?? cat; again(); } });
-  const sorts = () => SORTS[mode].filter(([k]) => (k !== "valueDesc" || (values && cat.id === 0)) && (k !== "rapDesc" || cat.id === 0)).map(([value, label]) => ({ value, label }));
-  const order = select<SortKey>({ label: "Sort", value: sort, choices: sorts(), onChange: (v) => { const flip = inv && serverOrder(v) !== serverOrder(sort); sort = v; if (flip) again(); else draw(); } });
-  const totals = values ? valuesView(view, { best: 12, mine: own, usd: ctx.get("limiteds.usd") }) : null, count = button({ label: "Count all", size: "s", onPress: () => void countAll() }), countBox = h("div", { style: "margin-top:12px" }, count.el);
+  const sorts = () => SORTS.filter(([k]) => (k !== "api" || !inv) && (k !== "valueDesc" || (values && cat.id === 0)) && (k !== "rapDesc" || (inv && cat.id === 0))).map(([value, label]) => ({ value, label }));
+  const order = select<SortKey>({ label: "Sort", hideLabel: true, value: sort, choices: sorts(), onChange: (v) => { const flip = inv && serverOrder(v) !== serverOrder(sort); sort = v; if (flip) again(); else draw(); } });
+  // up to five stand in the first row right below: no second row of the same
+  const totals = values ? valuesView(view, { get best() { return (full?.rows.length ?? rows.size) > 5 ? 12 : 0; }, mine: own, usd: ctx.get("limiteds.usd") }) : null, count = button({ label: "Count all", size: "s", onPress: () => void countAll() }), countBox = h("div", { style: "margin-top:12px" }, count.el);
   if (totals) { head.append(h("div", null, totals.el, countBox)); head.hidden = true; }
 
   let shown: "wait" | "grid" | string = "";
@@ -130,7 +130,7 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
     }
     more.el.hidden = state.startsWith("!"); // the message has its own "Try again"
     more.set({ busy, disabled: blocked || (!error && pages > 0 && (!cursor || capped)), label: error ? "Try again" : "Load more" });
-    save.set({ disabled: !v.length }); prices.el.hidden = !noPrices;
+    save.set({ disabled: !v.length }); prices.el.hidden = !noPrices; wipe.el.hidden = !archived.size;
   }
 
   async function next(): Promise<void> {
@@ -192,14 +192,14 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
 
   // ── hidden items ──
   const readHidden = async () => { try { archived = new Set(await readArchive(uid)); archiveOk = true; } catch { archiveOk = false; } };
-  async function hide(r: Row, off: boolean): Promise<void> {
-    try { archived = new Set(await setArchived(uid, r.assetId, off)); note = ""; } catch (e) { note = e instanceof Full ? `${e.message}. Show some again first.` : "That couldn't be saved, so nothing changed."; }
+  async function hide(ids: readonly number[], off: boolean): Promise<void> {
+    try { archived = new Set(await setArchived(uid, ids, off)); note = ""; } catch (e) { note = e instanceof Full ? `${e.message}. Show some again first.` : "That couldn't be saved, so nothing changed."; }
     draw(true);
   }
-  async function clear(): Promise<void> {
-    if (!await confirm({ title: "Show all hidden items again?", body: "Every item you hid shows again, for every Roblox account on this device. This can't be undone.", confirm: "Show all again", danger: true }) || life.signal.aborted) return;
-    try { await clearArchive(); archived = new Set(); archiveOk = true; note = "Nothing is hidden."; } catch { note = "That couldn't be saved, so nothing changed."; }
-    draw(true);
+  async function unhideAll(): Promise<void> {
+    const before = [...archived];
+    await hide(before, false);
+    if (!note) toast({ text: `${before.length} shown again`, action: { label: "Undo", onPress: () => void hide(before, true) } }); // a note: it wasn't saved
   }
   /** Changes the account: one favorite, my own, after a question that names it. */
   let removing = false;
@@ -218,7 +218,7 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
   }
 
   root.append(h("div", { class: "bar" }, kind.el, order.el, searchField({ label: "Search", placeholder: "Name, creator or ID", onSearch: (q) => { text = q; draw(); } }).el),
-    h("div", { class: "ticks" }, checkbox({ label: "Limited only", onChange: (on) => { limitedOnly = on; draw(); } }).el, hides ? checkbox({ label: "Show hidden items", onChange: (on) => { showHidden = on; draw(); } }).el : null),
+    h("div", { class: "ticks" }, checkbox({ label: "Limiteds only", onChange: (on) => { limitedOnly = on; draw(); } }).el, hides ? checkbox({ label: "Show hidden items", onChange: (on) => { showHidden = on; draw(); } }).el : null),
     head, own ? mask(rapOnly, "robux") : rapOnly, says, body, h("div", { class: "foot" }, more.el, prices.el, save.el, hides ? wipe.el : h("span")));
   if (hides) { const stop = watchKeys([ARCHIVE], () => void readHidden().then(() => draw(true))); life.signal.addEventListener("abort", stop, { once: true }); }
   draw();

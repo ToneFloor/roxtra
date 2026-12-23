@@ -18,8 +18,8 @@ const CSS = `
 .view{position:absolute;inset:0;overflow:hidden;pointer-events:auto;border-radius:inherit;background:var(--rx-surface-1)}
 .view.behind{opacity:0;pointer-events:none}
 .stage{position:absolute;inset:0}.stage.behind{opacity:0;pointer-events:none}
-.bar{position:absolute;inset:8px 8px auto;display:flex;align-items:center;gap:8px;pointer-events:none}.bar>*{pointer-events:auto}.bar>.k-sg{margin-left:auto;background:var(--rx-surface-2)}.bar>.k-sg>button{height:26px;padding:0 10px;font-size:13px}.bar>.k-btn{background:var(--rx-surface-2)}
-.busy{width:56px;transition:opacity var(--rx-dur-1) var(--rx-ease)}.busy.off{opacity:0}
+.bar{position:absolute;inset:8px 8px auto;display:flex;align-items:center;gap:8px;pointer-events:none}.bar>*{pointer-events:auto}.bar>.k-sg{margin-left:auto;background:var(--rx-surface-2)}.bar>.k-sg>button{height:26px;padding:0 10px;font-size:13px}.bar>.k-btn{flex:none;background:var(--rx-surface-2)}
+.busy{width:56px;min-width:0;transition:opacity var(--rx-dur-1) var(--rx-ease)}.busy.off{opacity:0}
 .under{position:absolute;inset:48px 8px auto;display:flex;align-items:start;gap:8px;pointer-events:none}.under>.k-btn{flex:none;pointer-events:auto;background:var(--rx-surface-2)}.say{flex:1;text-align:right}
 .stop{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;padding:56px 24px 24px;text-align:center}.stop .k-fa{justify-items:center}.emote{position:absolute;inset:48px 24px 24px}`;
 

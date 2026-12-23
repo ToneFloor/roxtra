@@ -53,7 +53,7 @@ try {
     mode = "none"; await c.mouse.move(5, 700); await c.waitForTimeout(300); await c.hover("#two"); await c.waitForTimeout(400); await lock("two").click(); await soon(() => c.locator(".rx-pv").textContent(), (t) => /No private servers/.test(t));
     check("none: says so", /No private servers/.test(await c.locator(".rx-pv").textContent())); await c.keyboard.press("Escape"); await c.waitForTimeout(500);
     mode = "limit"; await c.mouse.move(5, 700); await c.waitForTimeout(300); await c.hover("#wide"); await c.waitForTimeout(400); await lock("wide").click(); await soon(() => c.locator(".rx-pv").textContent(), (t) => /Try again/.test(t));
-    check("a limit is a limit, not an empty list", /Roblox asks us to wait/.test(await c.locator(".rx-pv").textContent())); await c.keyboard.press("Escape"); mode = "ok"; await c.waitForTimeout(500);
+    check("a limit is a limit, not an empty list", /Roblox is limiting requests/.test(await c.locator(".rx-pv").textContent())); await c.keyboard.press("Escape"); mode = "ok"; await c.waitForTimeout(500);
   });
   await part("tile neighbours", async () => {
     const all = Object.fromEntries(["Playlist", "Hide", "Random", "Info", "Servers"].map((k) => [`discover.tile${k}`, true]));
@@ -162,7 +162,7 @@ try {
     const late = [await spot(browse), await spot(open)]; check("the neighbour comes later: the same places", JSON.stringify(late) === JSON.stringify(both), [late, both]);
     check("nothing asked before the press", !s.calls.length && !sent.length); await press(open); const w = p.getByRole("dialog"); await w.locator(".one").first().waitFor(); await p.waitForTimeout(500);
     check("only your own servers", (await w.locator(".one b").allTextContents()).join() === "Mine,Also mine,Old one,Last", await w.locator(".one b").allTextContents());
-    await w.getByText("Choose all").click(); await p.waitForTimeout(300); check("each button counts only what it would change", await w.getByRole("button", { name: "Turn off 2" }).count() === 1 && await w.getByRole("button", { name: "Turn on 2" }).count() === 1); await shot(p, "bulk");
+    await w.getByText("Select all").click(); await p.waitForTimeout(300); check("each button counts only what it would change", await w.getByRole("button", { name: "Turn off 2" }).count() === 1 && await w.getByRole("button", { name: "Turn on 2" }).count() === 1); await shot(p, "bulk");
     await press(w.getByRole("button", { name: "Turn on 2" })); const ask = p.getByRole("alertdialog"); await ask.waitFor(); await p.waitForTimeout(900);
     check("the question says it can cost Robux, with names and prices; nothing sent", /can cost Robux/.test(await ask.textContent()) && /Also mine \(Tower Climb\): R\$ 100 a month/.test(await ask.textContent()) && !sent.length, await ask.textContent()); await shot(p, "bulk-confirm");
     await ask.getByRole("button", { name: "Turn on 2" }).click(); await soon(() => w.textContent(), (t) => /Turned on/.test(t), 9000); await p.waitForTimeout(400);

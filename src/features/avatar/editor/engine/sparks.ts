@@ -1,5 +1,6 @@
 // Reads fire, sparks, ribbons, lights and sounds out of an item's file, as plain data. Runs in the worker. Every number is a stranger's: it is
 // cut to a sane range here, so what draws it needs no checks.
+import { CAP } from "./caps";
 import { at as move, clamp, ID, inv, mul, type V3 } from "./math";
 import { fileOf, link, list, num, str, within, yes, type CF, type Inst } from "./rbxm";
 
@@ -60,7 +61,7 @@ function old(i: Inst, b: Base & { pace: number }): Particles[] {
   }
   if (i.cls === "Smoke") {
     const size = safe(i.props.get("size_xml") ?? i.props.get("Size"), 0.1, 100, 1), thick = safe(i.props.get("opacity_xml") ?? i.props.get("Opacity"), 0, 1, 0.5), rise = safe(i.props.get("riseVelocity_xml") ?? i.props.get("RiseVelocity"), -25, 25, 1), most = Math.min(LIMIT.size, size * 2 + 3);
-    return [{ ...BASE, ...b, map: "drawn/smoke", rate: 12, life: [4, 5], speed: [rise * 0.9, rise * 1.1], spread: [12, 12], size: flat(0, most * 0.25, 1, most), clear: flat(0, 1, 0.15, 1 - thick * 0.33, 0.45, 1 - thick * 0.25, 1, 1), colour: plain(tone(i, "Color", [1, 1, 1])), spin: [-20, 20] }];
+    return [{ ...BASE, ...b, map: "drawn/smoke", rate: 12, life: [4, 5], speed: [rise * 0.8, rise * 1.2], spread: [12, 12], size: flat(0, most * 0.25, 1, most), clear: flat(0, 1, 0.15, 1 - thick * 0.33, 0.45, 1 - thick * 0.25, 1, 1), colour: plain(tone(i, "Color", [1, 1, 1])), spin: [-35, 35] }];
   }
   if (i.cls === "Sparkles") return [{ ...BASE, ...b, map: "drawn/sparkle", rate: 24, life: [0.7, 1.4], speed: [2, 5], spread: [180, 180], pull: [0, -2, 0], size: flat(0, 0.25, 0.4, 0.75, 1, 0.1), clear: flat(0, 1, 0.15, 0.1, 0.7, 0.3, 1, 1), colour: plain(tone(i, i.props.has("SparkleColor") ? "SparkleColor" : "Color", [144 / 255, 25 / 255, 1])), spin: [-90, 90], add: 1 }];
   if (i.cls === "ForceField") {
@@ -114,8 +115,9 @@ export function sparks(id: number, root: Inst, item: Inst, bone: number, handleO
 function vecOf(p: { on: CF; part: Inst }): V3 { return vec(p.part, "Size", 100, [1, 1, 1]).map((v, i) => clamp(Math.abs(v) * Math.hypot(p.on[3 + i]!, p.on[6 + i]!, p.on[9 + i]!) / 2, 0, 100) || 0) as V3; }
 
 export const alive = (p: Particles): number => p.rate * p.life[1] + p.burst;
-/** Slows down what would have too many particles in the air: each, and all together. */
-export function thin(all: Spark[]): Spark[] {
+/** Slows down what would have too many particles in the air: each, and all together. What a figure has too many of is left out. */
+export function thin(from: Spark[]): Spark[] {
+  let loud = 0; const all = from.filter((s) => s.kind !== "sound" || ++loud <= CAP.sounds).slice(0, CAP.sparks);
   const cut = all.map((s) => s.kind === "particles" && alive(s) > LIMIT.each ? { ...s, rate: (LIMIT.each - s.burst) / s.life[1] } : s), sum = cut.reduce((a, s) => a + (s.kind === "particles" ? alive(s) : 0), 0), k = LIMIT.all / sum;
   return k < 1 ? cut.map((s) => s.kind === "particles" ? { ...s, rate: s.rate * k, burst: Math.floor(s.burst * k) } : s) : cut;
 }

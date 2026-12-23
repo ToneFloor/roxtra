@@ -13,6 +13,6 @@ export function sheet(ctx: Pick<Ctx, "undo">, id: string): (css: string) => void
     document.getElementById(id)?.remove();
     if (!css) return;
     const next = ORDER.slice(ORDER.indexOf(id) + 1).map((x) => document.getElementById(x)).find(Boolean);
-    if (next) next.before(el); else (document.head ?? document.documentElement).append(el);
+    if (next) next.before(el); else document.documentElement.append(el); // not in the head: the early script's pack can stand behind it
   };
 }

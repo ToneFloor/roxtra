@@ -3,7 +3,8 @@ import { ClampToEdgeWrapping, DataTexture, LinearFilter, LinearMipmapLinearFilte
 import { clamp } from "./math";
 
 const SIZE = 128, soft = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-const dot = (x: number, y: number) => { const h = Math.imul(x * 374761393 + y * 668265263 ^ 0x5bd1e995, 1274126177); return ((h ^ h >>> 15) >>> 0) / 2 ** 32; };
+/** 0 to 1, always the same for two whole numbers. The large ones are odd numbers drawn by chance. */
+export const dot = (x: number, y: number) => { let h = Math.imul(x, 964377995) + Math.imul(y, 683690741) | 0; h = Math.imul(h ^ h >>> 14, 615571161); h = Math.imul(h ^ h >>> 17, 588466689); return ((h ^ h >>> 13) >>> 0) / 2 ** 32; };
 function noise(x: number, y: number): number {
   const i = Math.floor(x), j = Math.floor(y), u = soft(0, 1, x - i), v = soft(0, 1, y - j), a = dot(i, j), b = dot(i, j + 1);
   return a + (dot(i + 1, j) - a) * u + (b + (dot(i + 1, j + 1) - b) * u - a - (dot(i + 1, j) - a) * u) * v;

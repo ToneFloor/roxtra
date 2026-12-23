@@ -14,7 +14,7 @@ import { read, type Life } from "../../../net";
 import { moreEmotes, type Emotes } from "../../../tools/ownedPage";
 import { failed, picture } from "../../../view.shared";
 import { pictureStep, redrawStep } from "../../steps";
-import type { Screen } from "../app";
+import type { Editor, Screen } from "../app";
 import { cardEl, mark } from "../cards";
 import type { Moment } from "../engine";
 import { COVERED, sawIt, watchBar } from "../visible";
@@ -53,6 +53,8 @@ const same = (k: Kind, a: Shot, b: Shot): boolean => a.emote === b.emote && robl
   && (robloxs(a) || near(a.camera.fieldOfViewDeg, b.camera.fieldOfViewDeg) && near(a.camera.yRotDeg, b.camera.yRotDeg) && (k === "body" || near(a.camera.distanceScale, b.camera.distanceScale)));
 const stepFor = (k: Kind, s: Shot) => pictureStep(NUMBER[k], s.emote, { ...s.camera, distanceScale: robloxs(s) ? OFF_DISTANCE : k === "body" ? BODY_DISTANCE : s.camera.distanceScale });
 const within = (v: number, r: { min: number; max: number }): number => Math.min(r.max, Math.max(r.min, v));
+/** What was chosen and not sent yet, for when the user comes back to this panel. */
+const unsent = new WeakMap<Editor, { base: Shots; mine: Shots }>();
 
 export const screen: Screen = (e, ctx) => {
   const { store, stage } = e, root = h("div", { class: "form", style: { maxWidth: "none" } }, skeleton("box", { height: 320 }));
@@ -66,7 +68,7 @@ export const screen: Screen = (e, ctx) => {
   const far = slider({ label: "Distance", min: FAR.min, max: FAR.max, step: 0.01, value: 1, format: (v) => `${v}x`, onInput: (v) => edit(kind, { distanceScale: v }) }); // hundredths, or small moves of a touchpad would be lost
   const lens = slider({ label: "Zoom of the lens", min: LENS.min, max: LENS.max, step: LENS.step, value: LENS.default, format: (v) => `${v}°`, onInput: (v) => edit(kind, { fieldOfViewDeg: v }) });
   const advice = h("p", { class: "small muted" }), note = h("p", { class: "small", role: "status" });
-  const use = button({ label: "Use this picture", kind: "primary", disabled: true, onPress: () => void put() }), over = button({ label: "Start over", kind: "quiet", onPress: () => { if (base) { mine = { ...mine, [kind]: base[kind] }; note.textContent = ""; draw(); } } });
+  const use = button({ label: "Use this picture", disabled: true, onPress: () => void put() }), over = button({ label: "Start over", kind: "quiet", onPress: () => { if (base) { mine = { ...mine, [kind]: base[kind] }; note.textContent = ""; draw(); } } });
   const bar = watchBar(h("div", { class: "actions" }, use.el, over.el), ctx.signal);
   const none = button({ label: "No emote", pressed: true, onPress: () => edit(kind, { emote: 0 }) }), grid = h("div", { class: "items" }), foot = h("div"), cards = new Map<number, HTMLElement>(), owned: Emotes = { rows: [], next: "" };
   const link = textField({ label: "Emote by link or ID", placeholder: "roblox.com/catalog/…", onSubmit: (v) => void byLink(v) });
@@ -79,7 +81,8 @@ export const screen: Screen = (e, ctx) => {
     turn.set({ value: s.camera.yRotDeg, disabled: !own }); lens.set({ value: s.camera.fieldOfViewDeg, disabled: !own });
     far.set({ value: kind === "body" ? BODY_DISTANCE : size(s), disabled: !own || kind === "body" });
     advice.textContent = store.dirty.length ? "Roblox draws the avatar you have saved. Save your changes first if they should be in the picture."
-      : kind === "head" && s.emote && !own ? "Roblox's camera shows the headshot without the emote." : "Drag the avatar to turn it. The mouse wheel moves the camera.";
+      : !own ? kind === "head" && s.emote ? "Roblox's camera shows the headshot without the emote." : 'Pick "Your own camera" to turn the avatar.'
+      : `Drag the avatar to turn it.${kind === "head" ? " The mouse wheel moves the camera." : ""}`;
     const changed = !same(kind, s, base[kind]);
     use.set({ disabled: !store.ready || !changed, busy }); over.set({ disabled: !changed });
     none.set({ pressed: !s.emote });
@@ -160,14 +163,16 @@ export const screen: Screen = (e, ctx) => {
     } catch (x) { if (!ctx.signal.aborted) foot.replaceChildren(failed("Couldn't load your emotes.", x, () => void more())); }
   }
   async function load(): Promise<void> {
-    try { base = mine = await shotsNow(ctx); } catch (x) { if (!ctx.signal.aborted) root.replaceChildren(failed("Your profile picture couldn't be read, so it can't be changed.", x, () => { root.replaceChildren(skeleton("box", { height: 320 })); void load(); })); return; }
+    let now: Shots;
+    try { now = await shotsNow(ctx); } catch (x) { if (!ctx.signal.aborted) root.replaceChildren(failed("Your profile picture couldn't be read, so it can't be changed.", x, () => { root.replaceChildren(skeleton("box", { height: 320 })); void load(); })); return; }
     if (ctx.signal.aborted) return;
+    ({ base, mine } = unsent.get(e) ?? { base: now, mine: now }); follow(now);
     root.replaceChildren(h("div", { class: "form" }, which.el, camera.el, far.el, lens.el, turn.el, advice, bar, note), h("h3", null, "Pose"), h("div", { class: "actions" }, none.el), grid, foot, link.el);
     draw(); void more();
   }
   void load();
   store.on(draw, ctx.signal);
   void stage.started.then(() => { if (!ctx.signal.aborted) draw(); }, () => {}); // without 3D the panel works, only the preview is missing
-  ctx.undo(() => { if (e.ctx.signal.aborted) return; stage.engine?.pose(null); stage.act({ move: "idle" }, store.look.type); });
+  ctx.undo(() => { if (base) unsent.set(e, { base, mine }); if (e.ctx.signal.aborted) return; stage.engine?.pose(null); stage.act({ move: "idle" }, store.look.type); });
   return root;
 };
