@@ -3,7 +3,7 @@
 import { h, type Ctx } from "../../../core";
 import { thumb } from "../../../core/lookups";
 import { ApiError, read } from "../../../core/net";
-import { enter, mask, pageCss } from "../../../ui";
+import { enter, mask, pageCss, tip } from "../../../ui";
 import { people } from "../people.shared";
 import type { Person } from "../parse.shared";
 import { noRealName } from "../person";
@@ -14,9 +14,9 @@ const CSS = `
 [data-rx-rv-was]{display:none!important}
 [data-rx-rv-wait] :is(.avatar-name,.avatar-card-label,img,.text-truncate-end){visibility:hidden}[data-rx-rv-wait] .avatar-card-container.disabled{opacity:1;filter:none}
 .rx-rv-meta{max-width:100%;margin-top:2px;font-size:12px;line-height:16px;color:var(--rx-text-muted)}
-.rx-rv-chip{display:inline-block;padding:0 8px;border-radius:var(--rx-pill);background:var(--rx-neg-soft);color:var(--rx-neg)}
+.rx-rv-chip{display:inline-block;height:20px;padding:0 7px;border-radius:var(--rx-r1);font-weight:600;line-height:20px;background:var(--rx-neg-soft);color:var(--rx-neg)}
 .rx-rv-meta~.rx-home-meta>.rx-hm-user{display:none}
-.rx-rv-user{max-width:92px;margin:0 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rx-rv-meta>.rx-rv-user{max-width:92px;margin:0 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 img.rx-rv-img{object-fit:cover;object-view-box:inset(11.9% 28.3% 44.6% 28.3%)}img.rx-rv-full{object-fit:contain}
 a.rx-rv-link{display:block}.avatar-card-fullbody:has(>a.rx-rv-pic){position:relative}
 a.rx-rv-pic{position:absolute;inset:0;border-radius:50%;pointer-events:auto}a.rx-rv-pic:focus-visible{outline:2px solid var(--rx-focus);outline-offset:-2px}`; // the box cuts the head out of a full-body picture, like Roblox's own headshots
@@ -31,7 +31,7 @@ export function reveal(ctx: Ctx): void {
     const have = asked.get(id);
     if (have) return have;
     const p = turn.then(() => read(ctx, `https://users.roblox.com/v1/users/${id}`, { maxAge: 600_000, parse: (v) => parseUser(v, id) }))
-      .catch((e: unknown) => { if (e instanceof ApiError && [400, 403, 404].includes(e.status)) return null; ctx.after(55_000, () => { asked.delete(id); }); throw e; }); // a refusal is an answer, a failure is not
+      .catch((e: unknown) => { if (e instanceof ApiError && [400, 403, 404].includes(e.status)) return null; ctx.after(9_000, () => { asked.delete(id); }); throw e; }); // a refusal is an answer, a failure is not
     asked.set(id, p); turn = p.catch(() => {});
     return p;
   };
@@ -58,10 +58,10 @@ export function reveal(ctx: Ctx): void {
       hide(hit!.name);
       if (!hit!.bare) {
         const text = add(mask(h(hit!.name.matches("a") ? "a" : "span", { class: `${cls} rx-rv-name`, href: hit!.name.getAttribute("href") }, p.displayName), "friends"), hit!.name); // a name that was a link stays one
-        void enter(add(h("div", { class: "rx-rv-meta", "data-rx-uid": p.id }, chip(), mask(h("div", { class: "rx-rv-user", title: at }, at), "friends")), text.closest("a") ?? text), { from: "fade" });
+        void enter(add(h("div", { class: "rx-rv-meta", "data-rx-uid": p.id }, chip(), mask(tip(h("div", { class: "rx-rv-user" }, at), "friends", at), "friends")), text.closest("a") ?? text), { from: "fade" });
         return;
       }
-      const link = add(mask(h("a", { class: `${cls} rx-rv-link`, href, title: `${p.displayName} (${at})` }, p.displayName), "friends"), hit!.name);
+      const link = add(mask(tip(h("a", { class: `${cls} rx-rv-link`, href }, p.displayName), "friends", `${p.displayName} (${at})`), "friends"), hit!.name);
       if (labels[0]) { hide(labels[0]); add(mask(h("div", { class: `${labels[0].className} rx-rv-user` }, at), "friends"), labels[0]); }
       if (p.banned) { if (labels[1]) hide(labels[1]); void enter(add(h("div", { class: "rx-rv-meta", "data-rx-uid": p.id }, chip()), labels[1] ?? labels[0] ?? link), { from: "fade" }); }
       const box = card.querySelector(".avatar-card-fullbody>.avatar-card-image"); // the whole picture is a link, like on a normal friend's card
@@ -83,10 +83,10 @@ export function reveal(ctx: Ctx): void {
     }
     const go = (again: number): void => {
       card.setAttribute("data-rx-rv-wait", ""); // nobody sees "Account Deleted" flash by
-      void who(hit).then((p) => { if (here && p) { show(p); ctx.near(card, () => { if (here) void picture(p); }); } }, () => { if (here && again) ctx.after(60_000, () => { if (here) go(again - 1); }); })
+      void who(hit).then((p) => { if (here && p) { show(p); ctx.near(card, () => { if (here) void picture(p); }); } }, () => { if (here && again) ctx.after(again > 2 ? 10_000 : 60_000, () => { if (here) go(again - 1); }); })
         .finally(() => { if (here) card.removeAttribute("data-rx-rv-wait"); });
     };
-    go(2);
+    go(3);
     return {
       whole() {
         const seen = inspect(card), mine = [...ours];

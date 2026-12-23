@@ -19,7 +19,7 @@ const row = (d: Decision, out: boolean) => h("li", { style: LINE, "data-trade": 
 
 /** A question nobody can read is no question, and showing it would show what streamer mode hides. */
 const hidden = (): boolean => {
-  if (hides("trades")) { note("Your trades are hidden", "Streamer mode hides your trades, so you could not check what you agree to. Turn it off first. Nothing was changed."); return true; }
+  if (hides("trades")) { note("Your trades are hidden", "Streamer mode hides your trades, so you couldn't check what you agree to. Turn it off first. Nothing was changed."); return true; }
   return false;
 };
 
@@ -51,7 +51,7 @@ export async function declineFlagged(view: View, flagged: Agreed[], direction: D
 }
 /** What happened, and what didn't. */
 export function report(r: Run, past: string): string {
-  const why = { "": "", stopped: "You stopped it", account: "Could not confirm that you are still logged in to the same account", limited: "Roblox is limiting requests", unknown: "Roblox did not answer the last one, so it may have worked: look at your trades before you try again", log: "The log could not be saved" }[r.why];
+  const why = { "": "", stopped: "You stopped it", account: "Couldn't confirm that you are still logged in to the same account", limited: "Roblox is limiting requests", unknown: "Roblox did not answer the last one, so it may have worked: look at your trades before you try again", log: "The log couldn't be saved" }[r.why];
   return [`${past} ${count(r.done)}.`, r.skipped ? `${count(r.skipped)} left alone because ${r.skipped === 1 ? "it" : "they"} changed or closed.` : "", r.failed ? `${count(r.failed)} without a yes from Roblox (see the log).` : "", why ? `${why}.` : "", r.left ? `${count(r.left)} not touched.` : ""].filter(Boolean).join(" ");
 }
 
@@ -75,7 +75,7 @@ export async function blockTrader(view: View, t: Trade, decision: Decision | nul
     const r = await blockNow({ seen, decision: d, alsoDecline: also }, me, roblox(view, auto?.addLog));
     if (r.declined === "done") { gone(t.id); drop(t.id); }
     const name = `@${known}`;
-    if (r.blocked !== "done") return note("Not blocked", r.blocked === "unknown" ? `Roblox did not answer, so ${name} may be blocked. Look at your Roblox privacy settings before you try again.` : r.blocked === "account" ? "Could not confirm that you are still logged in to the same account. Nothing was sent." : r.blocked === "limited" ? "Roblox is limiting requests. Nothing was sent; try again in a minute." : `Roblox refused, so ${name} is not blocked.`);
-    note("Blocked", `Blocked ${name}.${{ "": "", done: " The trade is declined.", skipped: " The trade changed or closed, so it was left alone.", failed: " The trade could not be declined.", account: " Could not confirm your account any more, so the trade was not declined.", unknown: " Roblox did not answer about the trade: it may be declined." }[r.declined]}`);
+    if (r.blocked !== "done") return note("Not blocked", r.blocked === "unknown" ? `Roblox did not answer, so ${name} may be blocked. Look at your Roblox privacy settings before you try again.` : r.blocked === "account" ? "Couldn't confirm that you are still logged in to the same account. Nothing was sent." : r.blocked === "limited" ? "Roblox is limiting requests. Nothing was sent; try again in a minute." : `Roblox refused, so ${name} is not blocked.`);
+    note("Blocked", `Blocked ${name}.${{ "": "", done: " The trade is declined.", skipped: " The trade changed or closed, so it was left alone.", failed: " The trade couldn't be declined.", account: " Couldn't confirm your account any more, so the trade was not declined.", unknown: " Roblox did not answer about the trade: it may be declined." }[r.declined]}`);
   } finally { running = false; }
 }

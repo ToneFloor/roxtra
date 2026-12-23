@@ -1,4 +1,5 @@
 // Reading Roblox's own friend cards: `.friends-content > ul.hlist.avatar-cards > li#<user id>.avatar-card` (seen live 2026-12-16).
+import { whoIs, type Life } from "../../../core/net";
 import { linkId } from "../home/dom";
 import { num } from "../data/read";
 
@@ -6,8 +7,14 @@ export const GRID = "ul.hlist.avatar-cards", CARD = "ul.hlist.avatar-cards>li.av
 /** Roblox's tab is in the hash. No hash is the friends list. */
 export const onFriends = (): boolean => /^(?:#?|#!\/friends(?:[/?].*)?)$/i.test(location.hash);
 export const onRequests = (): boolean => /friend-requests/i.test(location.hash);
-/** Your own list, not somebody else's /users/<id>/friends. */
-export const ownPage = (): boolean => /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?users\/friends(?:\/|$)/i.test(location.pathname);
+/** You, on your own list: /users/friends, or /users/<your id>/friends, where the links on your own profile go. null on somebody else's. Throws when Roblox does not say who is signed in: the core tries again later. */
+export const owner = async (life: Life): Promise<number | null> => {
+  const at = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?users\/(?:(\d+)\/)?friends(?:\/|$)/i.exec(location.pathname);
+  if (!at) return null;
+  const me = await whoIs(life);
+  if (!me) throw new Error("Nobody is signed in, or no answer");
+  return !at[1] || Number(at[1]) === me ? me : null;
+};
 
 export const cardId = (li: Element): number => (/^[1-9]\d{0,14}$/.test(li.id) ? num(li.id) : linkId(li.querySelector("a.avatar-card-link") ?? li));
 /** A banned friend's real name, once the reveal feature has put it there, comes before Roblox's "Account Deleted". */
@@ -23,6 +30,11 @@ export function putUnderName(li: HTMLElement, el: HTMLElement): void {
   const name = li.querySelector(".avatar-name-container") ?? li.querySelector(".avatar-name:not(.rx-rv-link)") ?? nameEl(li);
   const at = name?.nextElementSibling?.matches("a.rx-rv-link") ? name.nextElementSibling : name;
   if (at) at.after(el); else (li.querySelector(".avatar-card-caption") ?? li).append(el);
+}
+/** Under the @name (the reveal feature may have written its own): the same place on every card, whatever Roblox says below it. */
+export function putUnderAt(li: HTMLElement, el: HTMLElement): void {
+  const at = li.querySelector(".avatar-card-label.rx-rv-user") ?? [...li.querySelectorAll(".avatar-card-label")].find((l) => l.textContent?.trim().startsWith("@"));
+  if (at) at.after(el); else putUnderName(li, el);
 }
 /** After Roblox's last grey line and the reveal feature's own lines. */
 export function putLast(li: HTMLElement, el: HTMLElement): void {

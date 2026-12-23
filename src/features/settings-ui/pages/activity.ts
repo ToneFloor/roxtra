@@ -2,7 +2,7 @@
 import { h, setting, settingsReady, watchSettings } from "../../../core";
 import { readFor, readKeys, watchFor, watchKeys } from "../../../core/store";
 import { button, mount } from "../../../ui";
-import { badge, emptyState, tabs } from "../../../ui/flow.shared";
+import { badge, emptyState, failed, skeleton, tabs } from "../../../ui/flow.shared";
 import { select } from "../../../ui/float.shared";
 import { ownPage } from "../../../ui/own-page";
 import { alertsOf, creatorsOf, idsOf, itemsOf, K, logOf, NAMES, namesOf } from "../activity/model";
@@ -28,13 +28,14 @@ document.body.append(host);
 const root = mount(host, { css: CSS }), life = { signal: root.signal };
 const KEYS = Object.values(K);
 
-let who: Awaited<ReturnType<typeof accountsWithData>> = { ids: [], names: {}, signedIn: null }, viewing: number | null = null, picked = false, looked = 0;
+let who: Awaited<ReturnType<typeof accountsWithData>> = { ids: [], names: {}, signedIn: null }, viewing: number | null = null, picked = false, looked = 0, tries = 0;
 let data: Data | null = null, panel: Panel | null = null, turn = new AbortController();
 const bar = h("div"), state = h("p", { id: "ac-state", class: "muted" }), view = h("div");
 const main = h("main", null, pageHead("Activity", "Kept on this device only. Nothing is uploaded.", button({ label: "Notification settings", kind: "quiet", href: "options.html#g-Notifications" }).el), bar, state, view);
 
 function top(): void {
   bar.replaceChildren(accountBar({ select, badge }, { ...who, viewing, what: "activity", onPick: (id) => { picked = true; void show(id); } }));
+  dispatchEvent(new Event("resize")); // a list of names that is still open closes: its button is gone
   const on = (v: unknown) => (v ? "On" : "Off");
   state.textContent = [`Friend activity alerts: ${on(setting("notify.friends"))}`, `Trade alerts: ${on(setting("notify.trades"))}`, `Item price and stock alerts: ${on(setting("notify.items"))}`,
     `Mute alerts on a schedule: ${setting("notify.quiet") ? `${setting("notify.quietFrom")}:00 to ${setting("notify.quietTo")}:00` : "Off"}`].join(" · ");
@@ -45,7 +46,7 @@ async function show(uid: number | null): Promise<void> {
   turn.abort();
   const mine = turn = new AbortController(), { signal } = mine;
   viewing = uid; data = null; panel = null;
-  top();
+  top(); view.replaceChildren(skeleton("text", { count: 8, height: 44 })); // never the lists of the account before under the new name
   if (uid === null) { view.replaceChildren(emptyState({ title: "No activity saved", text: "Log in to Roblox in this browser to start." })); return; }
   let stored: Record<string, unknown> = {}, names: unknown;
   const ready = () => { data = parse(uid, stored, names); panel?.sync(); };
@@ -58,7 +59,7 @@ async function show(uid: number | null): Promise<void> {
     if (signal.aborted) return;
     stored = { ...v, ...newer }; names ??= n[NAMES]; ready();
   } catch {
-    if (!signal.aborted) view.replaceChildren(emptyState({ title: "The saved activity could not be read", text: "Nothing was changed.", action: button({ label: "Try again", kind: "primary", onPress: () => void show(uid) }).el }));
+    if (!signal.aborted) view.replaceChildren(failed("Couldn't read the saved activity. Nothing was changed.", null, () => void show(uid)));
     return;
   }
   let inside = new AbortController();
@@ -74,15 +75,21 @@ async function people(): Promise<void> {
   looked = Date.now();
   const before = who.signedIn;
   who = await accountsWithData(life, "rx.nt.");
+  if (who.signedIn === null) { looked = 0; if (!tries++) setTimeout(() => { if (!document.hidden) void people().catch(() => {}); }, 15_000); } // maybe only a lost answer
+  bar.style.visibility = "";
   if (who.signedIn) await adoptOld(who.signedIn).catch(() => {}); // the old lists stay where they are and are tried again next time
-  const next = picked && viewing !== null && who.ids.includes(viewing) ? viewing : who.signedIn ?? who.ids[0] ?? null;
+  // Roblox did not say who is signed in: what is on screen stays
+  const next = (picked || who.signedIn === null) && viewing !== null && who.ids.includes(viewing) ? viewing : who.signedIn ?? who.ids[0] ?? null;
   if (next !== viewing || before !== who.signedIn || !data) await show(next); else top();
 }
 settingsReady().then(async () => {
   maskOwnPage();
-  watchSettings(() => { top(); panel?.sync(); });
+  // streamer mode: names already written into the lists, the picker or an open question go too. Items and creators hold no names of people, and maybe a price that is being typed
+  watchSettings((changed) => { if (!/^#(items|creators)$/.test(location.hash) && (changed("streamer.preset") || changed("streamer.p.ownName") || changed("streamer.p.friends"))) void show(viewing); else { top(); panel?.sync(); } });
   root.box.append(main);
+  // the page stands before Roblox says who is signed in; the account line only keeps its place, or it would say "not logged in"
+  bar.style.visibility = "hidden"; top(); view.replaceChildren(skeleton("text", { count: 8, height: 44 }));
   await people();
-}).catch(() => { root.box.replaceChildren(emptyState({ title: "Activity could not be loaded", text: "Nothing was changed.", action: button({ label: "Try again", kind: "primary", onPress: () => location.reload() }).el })); });
+}).catch(() => { root.box.replaceChildren(failed("Couldn't load activity. Nothing was changed.", null, () => location.reload())); });
 // the account may have been switched in another tab: look again when this one is shown, at most once a minute
 document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - looked > 60_000) void people().catch(() => {}); });

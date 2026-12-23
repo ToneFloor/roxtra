@@ -68,7 +68,7 @@ try {
   check("only Roblox links are saved", await page.locator("#rx-saved-links li").count() === 0);
   await page.fill("#rx-link-in", "https://www.roblox.com/share?code=bb22cc33&type=Server"); await page.fill("#rx-link-name", "Club"); await page.click("#rx-link-save"); await wait(500);
   check("a link is saved with its name, the form is empty", /Club/.test(await page.locator("#rx-saved-links li").textContent()) && await page.inputValue("#rx-link-in") === "");
-  const unsave = page.getByRole("button", { name: /Remove the saved link/ }), left = () => page.locator("#rx-saved-links li:not([data-rx-leaving])").count();
+  const unsave = page.getByRole("button", { name: /Remove this saved link/ }), left = () => page.locator("#rx-saved-links li:not([data-rx-leaving])").count();
   await unsave.click(); await press(dialog().getByRole("button", { name: "Cancel" })); await wait(600); check("removing a saved link asks first, Cancel keeps it", await left() === 1);
   await unsave.click(); await dialog().getByRole("button", { name: "Remove" }).click(); await wait(900); check("after the yes it is gone", await left() === 0);
   await page.locator('[data-pid="92"] .rx-go').click(); await wait(700);
@@ -91,5 +91,7 @@ try {
   check("and No pays nothing", sent.length === 0);
   await b.set({ "servers.privateManage": false }); await two.waitForTimeout(500);
   check("read-only without a reload", !await two.locator('[data-do="remove"]').first().isVisible().catch(() => false) && !await two.locator('[data-do="renew"]').isVisible());
+  await b.set({ "streamer.preset": "streaming" }); await two.waitForTimeout(500);
+  check("streamer mode hides the whole overview, its text too", await two.locator("#rx-ps .ps").evaluate((e) => getComputedStyle(e).visibility) === "hidden");
   check("no other request of ours, no page errors", !ours(b).length && !b.errors.filter((e) => !foreign(e)).length, { leaks: ours(b), errors: b.errors });
 } finally { await b.close(); end(); }

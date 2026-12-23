@@ -14,7 +14,7 @@ const ROW = `${BOX} .badge-row`;
 export const start: Start = async (ctx) => {
   const uid = viewer();
   if (uid === null) return;
-  const { known, want, retry, onChange } = ownershipOf(uid), rows = new Map<HTMLElement, number>();
+  const { known, want, onChange } = ownershipOf(uid), rows = new Map<HTMLElement, number>();
   ctx.style(`${BOX} .rx-badge-unowned :is(.badge-image,.badge-data-container){opacity:.45}${BOX} .rx-badge-unowned :is(.badge-image,.badge-data-container):hover{opacity:.9}
 .rx-badge-earned{margin-top:4px;font-size:12px;line-height:16px;color:var(--rx-text-muted)}.rx-badge-earned b{font-weight:600;color:var(--rx-text)}.rx-badge-progress{display:block;max-width:320px;margin:0 0 12px}`);
 
@@ -47,11 +47,12 @@ export const start: Start = async (ctx) => {
   };
   const draw = () => { for (const [row, id] of rows) mark(row, id); line(); };
 
+  const look = () => want([...rows.values(), ...(sortedList()?.ids ?? [])], (ids) => awarded(ctx, uid, ids));
   let due = false;
   const ask = () => {
     if (due) return;
     due = true;
-    ctx.after(0, () => { due = false; void want([...rows.values(), ...(sortedList()?.ids ?? [])], (ids) => awarded(ctx, uid, ids)); draw(); }); // one request for all rows of this moment
+    ctx.after(0, () => { due = false; look().catch(() => {}); draw(); }); // one request for all rows of this moment
   };
   ctx.each<HTMLElement>(ROW, (row) => {
     const id = badgeIdFromHref(row.querySelector<HTMLAnchorElement>('a[href*="/badges/"]')?.href ?? "");
@@ -61,5 +62,6 @@ export const start: Start = async (ctx) => {
   });
   ctx.undo(onChange(draw));
   ctx.watch(["games.badgeDate", "games.badgeOwnership"], draw);
-  onSorted(ctx, () => { retry(); ask(); });
+  onSorted(ctx, ask);
+  await look(); // fails: the core starts this feature again
 };

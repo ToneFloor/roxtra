@@ -38,7 +38,7 @@ export function validatePack(input: unknown, o: { svg?: (source: string) => stri
     const text = typeof input === "string" ? input : JSON.stringify(input) ?? "";
     if (text.length > LIMITS.pack) return refuse(`The pack is larger than ${LIMITS.pack / 1000} KB.`);
     if (typeof input === "string") raw = JSON.parse(input);
-  } catch (e) { return refuse(typeof input === "string" ? `That is not valid JSON: ${String((e as Error).message).slice(0, 120)}` : "The pack could not be read."); }
+  } catch (e) { return refuse(typeof input === "string" ? `That is not valid JSON: ${String((e as Error).message).slice(0, 120)}` : "The pack couldn't be read."); }
   const p = obj(raw);
   if (!p) return refuse("A theme pack is a JSON object: { \"roxtraTheme\": 1, ... }.");
 
@@ -95,7 +95,7 @@ export function validatePack(input: unknown, o: { svg?: (source: string) => stri
     const mono = "mono" in from && typeof from.mono === "boolean" ? from.mono : null;
     if ("svg" in from && typeof from.svg === "string") {
       const url = svg(from.svg);
-      return url ? { url, mono: mono ?? /currentcolor/i.test(from.svg) } : drop(`icons.${k}: the SVG could not be used (broken, over ${LIMITS.svg / 1000} KB, or nothing safe left); removed.`);
+      return url ? { url, mono: mono ?? /currentcolor/i.test(from.svg) } : drop(`icons.${k}: the SVG couldn't be used (broken, over ${LIMITS.svg / 1000} KB, or nothing safe left); removed.`);
     }
     const given = "url" in from ? from.url : null, ours = svgText(given); // an icon we cleaned before, from a saved pack
     const url = ours === null ? cleanImageUrl(given) : o.svg ? o.svg(ours) : recleanSvg(given as string);
@@ -140,7 +140,8 @@ export function contrastWarnings(pack: ThemePack): string[] {
 export function wornPalette(pal: Palette, mode: "light" | "dark"): Palette {
   if (!pal.accent && !pal.accentText) return pal;
   const get = (k: string) => pal[k] ?? COLOR_TOKENS[k]![mode], accent = get("accent"), page = get("background");
-  return (contrast(get("accentText"), accent, page) ?? 21) >= 4.5 ? pal : { ...pal, accentText: readableOn(accent, page) };
+  // always written: left out, the page keeps the text colour that fits its own accent
+  return { ...pal, accentText: (contrast(get("accentText"), accent, page) ?? 21) >= 4.5 ? get("accentText") : readableOn(accent, page) };
 }
 
 /** A pack as a file people share. Icons go out as SVG text, which every version of ROXTRA reads. */

@@ -18,7 +18,7 @@ export const start: Start = (ctx) => {
     if (open) return;
     open = true;
     import("./unfriend-ask").then((m) => m.ask(ctx, me, user), () => {
-      window.alert("ROXTRA could not open its question, so nobody was removed. Reload the page and try again."); // never without our own window
+      window.alert("ROXTRA couldn't open its question, so nobody was removed. Try again."); // never without our own window
     }).finally(() => { open = false; });
   }, { capture: true });
 };

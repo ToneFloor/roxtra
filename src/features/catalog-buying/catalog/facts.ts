@@ -1,5 +1,6 @@
 // What a Marketplace card needs to know about its item: do I own it, how many are left, who made it, what it cost. One lookup answers all four.
 // Pure except for `io`: the queue, retries and ages run in a test.
+import { AGAIN, passes } from "../../../core/again";
 import { cardItem, itemKey, parseDetails, wasPrice } from "../../items/public";
 import { posInt, row } from "../buy/offer";
 
@@ -61,7 +62,7 @@ const MAX = 120, TRIES = 3, SINGLE = 60;
 
 /** `changed(keys)` after every answer. */
 export function createFacts(io: FactsIO, changed: (keys: readonly string[]) => void) {
-  const known = new Map<string, Facts>(), queue = new Map<string, number>(), asked = new Set<string>();
+  const known = new Map<string, Facts>(), queue = new Map<string, number>(), asked = new Set<string>(), owning = new Set<string>(); // owning: a tick waits for it, so it may cost a request of its own
   let owned: Owned = new Map(), uid: number | null = null, timer = false, busy = false, singles = SINGLE;
 
   const get = (key: string): Facts => {
@@ -80,17 +81,20 @@ export function createFacts(io: FactsIO, changed: (keys: readonly string[]) => v
       const got = await io.ask(keys.map((k) => ({ itemType: k.split(":")[0]!, id: Number(k.split(":")[1]) })));
       for (const k of keys) {
         const f = got.get(k);
-        if (me) asked.add(k); // logged out: whether it is owned was never answered
+        if (me && owning.has(k)) asked.add(k); // logged out: whether it is owned was never answered
         known.set(k, { left: f?.left ?? null, maker: f?.maker ?? null, was: f?.was ?? null }); // Roblox knows nothing about it: asked once
         if (me && uid === me && f?.owned !== undefined) own(k, f.owned);
       }
       changed(keys);
-      if (me && uid === me && got.size && ![...got.values()].some((f) => f.owned !== undefined)) await oneByOne(keys);
+      if (me && uid === me && got.size && ![...got.values()].some((f) => f.owned !== undefined)) await oneByOne(keys.filter((k) => owning.has(k)));
       save();
     } catch (e) {
       const s = (e as { retryAfter?: number }).retryAfter ?? 0, tries = Math.max(...batch.map(([, n]) => n)) + 1;
-      wait = Math.max(s * 1000, 2000 * 2 ** (tries - 1));
-      if ((e as Error).name !== "AbortError") for (const [k, n] of batch) if (n + 1 < TRIES && !queue.has(k)) queue.set(k, n + 1);
+      wait = Math.max(s * 1000, 2000 * 2 ** Math.min(tries - 1, 2));
+      const put = (k: string, n: number) => { if (!queue.has(k)) queue.set(k, n + 1); };
+      if ((e as Error).name !== "AbortError") for (const [k, n] of batch) if (n + 1 < TRIES) put(k, n);
+      // the quick tries are used up: twice more, later, without holding up the cards that come meanwhile
+      if (passes(e)) for (const [i, ms] of AGAIN.entries()) { const left = batch.filter(([, n]) => n + 1 === TRIES + i); if (left.length) io.after(Math.max(s * 1000, ms), () => { for (const [k, n] of left) put(k, n); wake(50); }); }
     }
     busy = false;
     if (queue.size) wake(wait);
@@ -112,6 +116,7 @@ export function createFacts(io: FactsIO, changed: (keys: readonly string[]) => v
     /** Whose ticks. null: logged out, `owned` stays unknown. */
     user(id: number | null): void { if (id === uid) return; uid = id; owned = id ? readOwned(io.store.get(), id, io.now()) : new Map(); },
     want(key: string, need: Need): void {
+      if (need === "owned") owning.add(key);
       if (queue.has(key) || get(key)[need] !== undefined || (need === "owned" && (!uid || (asked.has(key) && !owned.has(key))))) return;
       queue.set(key, 0);
       wake(50);

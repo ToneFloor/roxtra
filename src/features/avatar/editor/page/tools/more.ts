@@ -19,12 +19,13 @@ import { wearAll } from "../wear";
 
 type Entry = { id: string; name: string; about: string; on: () => boolean; open: (e: Editor, ctx: Ctx) => HTMLElement };
 const any = (...ids: SettingId[]) => () => ids.some((i) => get(i) === true);
+const timed = (id: SettingId) => () => get("avatar.tools") === true && get(id) === true; // without the avatar tools nothing carries these out
 /** The panes of the ROXTRA tab bring these class names. In a root of their own, so they don't meet ours. */
 const PANE_CSS = `${VIEW_CSS}.entry{display:flex;align-items:center;gap:var(--rx-s3);min-height:64px;border-top:1px solid var(--rx-line)}.entry .pic{width:48px;height:48px;flex:none}.entry .what{flex:1;min-width:0}.fields{display:flex;flex-wrap:wrap;gap:var(--rx-s3);align-items:end}.fields>*{flex:1 1 180px;max-width:320px}
 .slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:var(--rx-s3)}.slot{position:relative;display:grid;gap:var(--rx-s1);align-content:start}.warn{color:var(--rx-warn)}.bad{color:var(--rx-neg)}`;
 const pane = (load: () => Promise<{ pane: (ctx: Ctx, d: ReturnType<typeof makeDesk>) => HTMLElement }>) => (e: Editor, ctx: Ctx): HTMLElement => {
   const el = h("div"), { box } = mount(el, { signal: ctx.signal, closed: true, css: PANE_CSS }), desk = makeDesk(ctx, e.me, (t, tone) => e.say(t, tone ?? "info"));
-  const go = () => { box.replaceChildren(skeleton("box", { height: 240 })); Promise.all([load(), desk.load()]).then(([m]) => { if (!ctx.signal.aborted) box.replaceChildren(m.pane(ctx, desk)); }, (x: unknown) => { if (!ctx.signal.aborted) box.replaceChildren(failed("This could not be loaded.", x, go)); }); };
+  const go = () => { box.replaceChildren(skeleton("box", { height: 240 })); Promise.all([load(), desk.load()]).then(([m]) => { if (!ctx.signal.aborted) box.replaceChildren(m.pane(ctx, desk)); }, (x: unknown) => { if (!ctx.signal.aborted) box.replaceChildren(failed("Couldn't load this.", x, go)); }); };
   go();
   return el;
 };
@@ -40,7 +41,7 @@ function code(e: Editor, ctx: Ctx): HTMLElement {
       const assets = l.assets.flatMap((a, i): WAsset[] => { const r = rows[i], t = r?.["assetType"]; return r && typeof t === "number" ? [toItem(a.id, text(r["name"]) ?? a.name, t)] : []; });
       e.store.set(wearAll(e.store.doc, { ...l, assets }));
       e.say(assets.length === l.assets.length ? "The look is on. Save it if you like it." : `The look is on, without ${l.assets.length - assets.length} items Roblox does not have any more.`, "good");
-    } catch (x) { e.oops("The items could not be looked up.", x); } finally { ok.set({ busy: false }); }
+    } catch (x) { e.oops("The items couldn't be looked up.", x); } finally { ok.set({ busy: false }); }
   }
   return h("div", { class: "form" }, h("section", null, h("h3", null, "Share this avatar"), h("p", { class: "muted small" }, "A short text with the items, colors and size. Whoever has ROXTRA can try it on."), h("div", { class: "actions" }, copyButton("Copy the look code", () => encodeLook(e.store.look)))), h("section", null, field.el, h("div", { class: "actions" }, ok.el)));
 }
@@ -49,7 +50,7 @@ function byId(e: Editor): HTMLElement {
     const refs = parseRefs(field.input.value);
     if (!refs.length) return field.set({ error: "No link or ID in there." });
     field.set({ error: null }); ok.set({ busy: true });
-    try { const r = await addRefs(e, refs), n = refs.length - r.failed.length; out.textContent = [n ? `${n} put on.` : "", ...r.failed].filter(Boolean).join(" "); } catch (x) { e.oops("The items could not be looked up.", x); } finally { ok.set({ busy: false }); }
+    try { const r = await addRefs(e, refs), n = refs.length - r.failed.length; out.textContent = [n ? `${n} put on.` : "", ...r.failed].filter(Boolean).join(" "); } catch (x) { e.oops("The items couldn't be looked up.", x); } finally { ok.set({ busy: false }); }
   })() });
   return h("div", { class: "form" }, h("p", { class: "muted small" }, "This tries them on. Save only works for items you own."), field.el, h("div", { class: "actions" }, ok.el), out);
 }
@@ -72,7 +73,7 @@ function roller(e: Editor, ctx: Ctx): HTMLElement {
       e.store.edit({ assets: applyRoll(e.store.look.assets, slots, rollSlots(slots, new Map())) });
       note.textContent = "Lock a kind to keep it on the next roll. Undo brings back the one before.";
       go.set({ label: "Roll again" });
-    } catch (x) { e.oops("Your items could not be loaded.", x); } finally { go.set({ busy: false }); }
+    } catch (x) { e.oops("Couldn't load your items.", x); } finally { go.set({ busy: false }); }
   }
   const drawLocks = () => locks.replaceChildren(...KINDS.filter(([t]) => use.has(t)).map(([t, name]) => chip({ label: locked.has(t) ? `${name}: locked` : `Lock ${name.toLowerCase()}`, pressed: locked.has(t), onPress: () => { if (!locked.delete(t)) locked.add(t); drawLocks(); } }).el));
   const kinds = h("div", { class: "actions" }, KINDS.map(([t, name]) => { const c = chip({ label: name, pressed: use.has(t), onPress: () => { if (!use.delete(t)) use.add(t); locked.delete(t); c.set({ pressed: use.has(t) }); drawLocks(); } }); return c.el; }));
@@ -81,8 +82,8 @@ function roller(e: Editor, ctx: Ctx): HTMLElement {
 }
 
 export const ENTRIES: readonly Entry[] = [
-  { id: "rotator", name: "Outfit rotator", about: "Changes your outfit every few minutes or hours", on: any("avatar.rotator"), open: pane(() => import("../../../tools/pane-rotator")) },
-  { id: "games", name: "Outfits per game", about: "Another outfit for each game", on: any("avatar.outfitPerGame"), open: pane(() => import("../../../tools/pane-games")) },
+  { id: "rotator", name: "Outfit rotator", about: "Changes your outfit every few minutes or hours", on: timed("avatar.rotator"), open: pane(() => import("../../../tools/pane-rotator")) },
+  { id: "games", name: "Outfits per game", about: "Another outfit for each game", on: timed("avatar.outfitPerGame"), open: pane(() => import("../../../tools/pane-games")) },
   { id: "roller", name: "Outfit roller", about: "A random look from what you own", on: any("avatar.multiEquip"), open: roller },
   { id: "code", name: "Look code", about: "Share a look as a short text, or try one on", on: any("avatar.tools"), open: code },
   { id: "tester", name: "UGC Tester", about: "Any items on an avatar in 3D", on: any("avatar.ugcTester"), open: tester },

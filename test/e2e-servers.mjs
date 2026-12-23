@@ -590,7 +590,7 @@ try {
   });
   // Regenerate (acts on the account): off by default, on with servers.psRegen, always behind a confirm
   await step("B: remove a saved link", async () => {
-  await press(b.getByRole("button", { name: /^Remove the saved link/ })); await ask.waitFor();
+  await press(b.getByRole("button", { name: /^Remove this saved link/ })); await ask.waitFor();
   check("Remove asks first, and nothing is gone yet", (await store("roxtra.servers.private@777")).links.length === 1);
   await answer("Remove"); await b.locator("#rx-saved-links li[data-url]").waitFor({ state: "detached", timeout: 5000 });
   check("Remove deletes the saved link", (await b.locator("#rx-saved-links li[data-url]:not([data-rx-leaving])").count()) === 0 && (await store("roxtra.servers.private@777")).links.length === 0);

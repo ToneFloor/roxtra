@@ -4,7 +4,7 @@ import { h, type Ctx } from "../../../core";
 import { thumb } from "../../../core/lookups";
 import { whoIs, type Life } from "../../../core/net";
 import { button, enter, exit, iconButton } from "../../../ui";
-import { reorder, segments } from "../../../ui/flow.shared";
+import { failed, reorder, segments } from "../../../ui/flow.shared";
 import { checkbox, colorField, textField } from "../../../ui/forms.shared";
 import { iClose, iCopy, iTrash } from "../../../ui/icons";
 import { openDialog } from "../../../ui/window.shared";
@@ -14,7 +14,7 @@ import { composeLook, hex6, layeredOnR6, parseRefs, SKIN, whyNot, type Look, typ
 
 const CSS = `.k-wn{width:min(1000px,100%)!important}.t{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px;padding-top:4px}
 .stage{position:relative;min-height:460px;overflow:hidden;border-radius:var(--rx-r3);background:var(--rx-surface-3)}.st{position:absolute;inset:0}.st.wait{opacity:0;pointer-events:none}
-.msg{display:grid;place-content:center;justify-items:center;gap:12px;height:100%;padding:24px;text-align:center;color:var(--rx-text-muted)}
+.msg{display:grid;place-content:center;justify-items:center;gap:12px;height:100%;padding:24px;text-align:center;color:var(--rx-text-muted)}.msg .k-fa{justify-items:center}
 .busy{position:absolute;left:12px;top:12px;z-index:3;padding:5px 12px;border-radius:var(--rx-pill);background:var(--rx-surface-0);color:var(--rx-text);box-shadow:var(--rx-shadow-1);font-size:12px}
 .side{display:flex;flex-direction:column;gap:14px;min-width:0}.add{display:flex;align-items:end;gap:8px}.add>:first-child{flex:1;min-width:0}
 .note{margin:0;color:var(--rx-text-muted);font-size:12px;line-height:1.45}.note:empty{display:none}
@@ -40,9 +40,9 @@ function tester(life: Life): Tester {
   const working = (on: boolean) => { if (on === !busy.hidden) return; if (on) void enter(busy, { from: "fade" }); else void exit(busy, { to: "fade", remove: false }); };
   /** The new one comes in over the old one, which goes when it is covered. */
   const reveal = (s: Model) => { const old = shown; shown = s; next = null; s.box.classList.remove("wait"); void enter(s.box, { from: "fade" }).then(() => drop(old)); };
-  function fail(text: string, again: boolean): void {
+  function fail(text: string, again: Avatar3dError | null): void {
     drop(next);
-    const box = h("div", { class: "st" }, h("div", { class: "msg", role: "alert" }, text, again && button({ label: "Try again", onPress: () => void build() }).el));
+    const box = h("div", { class: "st" }, again ? h("div", { class: "msg" }, failed(text, again, () => void build())) : h("div", { class: "msg", role: "alert" }, text));
     stage.append(box); reveal({ box, view: null });
   }
   async function build(): Promise<void> {
@@ -67,7 +67,7 @@ function tester(life: Life): Tester {
     } catch (e) {
       if (over()) return;
       const status = (e as { status?: unknown } | null)?.status, x = status === 401 || status === 403 ? new Avatar3dError("login") : status === 429 ? new Avatar3dError("rate", "rate", (e as { retryAfter: number | null }).retryAfter ?? 0) : asAvatar3dError(e);
-      fail(plainNote(x.kind, x.retryAfter), x.kind === "error" || x.kind === "rate");
+      fail(plainNote(x.kind, x.retryAfter), x.kind === "error" || x.kind === "rate" ? x : null);
     }
     working(false);
   }
@@ -93,22 +93,25 @@ function tester(life: Life): Tester {
     void reorder(list, () => { const want = items.map(row); for (const c of [...list.children]) if (!want.includes(c as HTMLElement)) c.remove(); want.forEach((w, n) => { if (list.children[n] !== w) list.insertBefore(w, list.children[n] ?? null); }); });
     say();
   }
+  const refText = (r: Ref) => (r.kind === "bundle" ? `https://www.roblox.com/bundles/${r.id}/` : String(r.id));
   async function add(refs: readonly Ref[]): Promise<void> {
     if (!refs.length) return;
     note.textContent = `Looking up ${refs.length} ${refs.length === 1 ? "item" : "items"}…`;
-    const found = await find(life, refs), lost: string[] = [];
+    const found = await find(life, refs), lost: string[] = [], again: Ref[] = [];
     if (life.signal.aborted) return;
     let bad = 0;
     found.forEach((parts, n) => {
-      if (!parts.length) lost.push(`Bundle ${refs[n]?.id} not found.`);
-      for (const p of parts) {
-        if (items.some((i) => i.id === p.id)) continue;
+      if (!parts || parts.some((p) => p.lost)) again.push(refs[n]!);
+      if (parts && !parts.length) lost.push(`Bundle ${refs[n]?.id} not found.`);
+      for (const p of parts ?? []) {
+        if (p.lost || items.some((i) => i.id === p.id)) continue;
         const ok = previewable(p.assetTypeId);
         if (!ok) bad++;
         items.push(ok ? p : { ...p, on: false, bad: whyNot(p.assetTypeId) });
       }
     });
-    note.textContent = [...lost, bad ? `${bad} can't be shown on the model: see the list.` : ""].filter(Boolean).join(" ");
+    if (again.length && !field.input.value.trim()) field.set({ value: again.map(refText).join(" ") });
+    note.textContent = [again.length ? `Couldn't read ${again.length} of ${refs.length}. Press Add to try again.` : "", ...lost, bad ? `${bad} can't be shown on the model: see the list.` : ""].filter(Boolean).join(" ");
     draw(); changed(0);
   }
 
@@ -118,7 +121,7 @@ function tester(life: Life): Tester {
   (field.input as HTMLElement).addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !e.repeat) { e.preventDefault(); take(); } });
   const clear = button({ label: "Clear all", icon: iTrash, kind: "quiet", size: "s", onPress: () => { items.length = 0; draw(); changed(); } });
   const copy = button({ label: "Copy IDs", icon: iCopy, kind: "quiet", size: "s", onPress: () => {
-    const text = [...new Set(items.map((i) => (i.from ? `https://www.roblox.com/bundles/${i.from}/` : String(i.id))))].join(" "); // can be pasted here again
+    const text = [...new Set(items.map((i) => refText(i.from ? { id: i.from, kind: "bundle" } : { id: i.id, kind: "asset" })))].join(" "); // can be pasted here again
     navigator.clipboard.writeText(text).then(() => { note.textContent = "Copied."; }, () => { note.textContent = "Couldn't copy."; });
   } });
   const skins = SKIN.map((c) => { const b = h("button", { type: "button", class: "c", title: `#${c}`, "aria-label": `Body color #${c}`, "aria-pressed": "false", style: { background: `#${c}` } }); b.addEventListener("click", () => pick(c)); return [c, b] as const; });

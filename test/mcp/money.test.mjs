@@ -138,7 +138,7 @@ test("any other write that Roblox calls pending stays open too", async () => {
 test("raw requests that only a tool can pay for safely are refused with its name; a paid address in another spelling is recorded", async () => {
   const none = roblox({});
   for (const [url, tool, method] of [[`https://itemconfiguration.roblox.com/v1/collectibles/${ITEM}/restock`, /roxtra_listing restock/], [`https://itemconfiguration.roblox.com/v1//collectibles/${ITEM}/%72estock/`, /roxtra_listing restock/],
-    ["https://itemconfiguration.roblox.com/v1/collectibles", /roxtra_listing publish/], ["https://itemconfiguration.roblox.com/v1/bundles", /roxtra_creations/], ["https://apis.roblox.com/assets/user-auth/v1/assets", /roxtra_upload/],
+    ["https://itemconfiguration.roblox.com/v1/collectibles", /roxtra_listing publish/], ["https://itemconfiguration.roblox.com/v1/collectibles/%252e", /roxtra_listing publish/], ["https://itemconfiguration.roblox.com/v1/%0a/collectibles/x/%252e%252e", /roxtra_listing publish/], ["https://itemconfiguration.roblox.com/v1/bundles", /roxtra_creations/], ["https://apis.roblox.com/transfer/v1/robux-transfer/process-transfer/abc", /Send Robux/], ["https://apis.roblox.com/transfer/v1/robux%252Dtransfer/process-transfer/100%", /Send Robux/], ["https://apis.roblox.com/%5C%5Ctransfer/V1/Robux-transfer/initiate-transfer/abc", /Send Robux/], ["https://apis.roblox.com/assets/user-auth/v1/assets", /roxtra_upload/],
     ["https://badges.roblox.com/v1/universes/5/badges", /roxtra_badge/], ["https://billing.roblox.com/v1/developer-exchange-request", /roxtra_wallet/], ["https://trades.roblox.com/v1/trades/7/accept", /roxtra_trades/], ["https://trades.roblox.com/v2/trades/send", /roxtra_trades/],
     ["https://apis.roblox.com/ads-management/v1/campaigns/9", /roxtra_ads/, "PATCH"], ["https://adconfiguration.roblox.com/v2/sponsored-campaigns/create", /roxtra_ads/]]) {
     const x = await raw(none, url, { newTotalQuantity: 9 }, method); assert.equal(x.code, "use_tool", url); assert.match(x.error, tool);
@@ -201,9 +201,8 @@ test("a raw request that shares a tool's payment is blocked by it; free writes a
   assert.equal((await R.handleRobloxRpc("roblox.fetch", { url: "https://groups.roblox.com/v1/groups/9/payouts", method: "POST", body: {} }, r.f)).code, "unknown_outcome");
   assert.equal((await R.handleRobloxRpc("roblox.fetch", { url: "https://groups.roblox.com/v1/groups/9/status", method: "PATCH", body: {} }, r.f)).data.status, 200);
   assert.deepEqual(r.writes(), ["PATCH /v1/groups/9/status"]); assert.equal(jobs().length, 1);
-  await R.handleRobloxRpc("roblox.fetch", { url: "https://groups.roblox.com/v1/groups/9/rolesets/create", method: "POST", body: { name: "Editor", rank: 20 } }, r.f);
-  const again = await R.handleRobloxRpc("group.createRole", role, roblox({ [LIST]: json({ roles: [] }) }).f);
-  assert.equal(again.code, "unknown_outcome", "the tool sees the raw try");
+  assert.equal((await R.handleRobloxRpc("roblox.fetch", { url: "https://groups.roblox.com/v1/groups/9/rolesets/create", method: "POST", body: { Name: "Editor", Rank: 20 } }, r.f)).code, "use_tool", "a paid role goes through its own tool");
+  assert.deepEqual(r.writes(), ["PATCH /v1/groups/9/status"]);
 });
 // Break: compare the target only. roxtra_buy and the page know "Asset:1", a raw request only Roblox's sale id.
 test("a raw purchase of an item with an open payment from the page or roxtra_buy is refused", async () => {
@@ -221,10 +220,11 @@ test("a connection that drops, or a timeout, leaves the payment open", async () 
 });
 
 // Break: take the number in a raw address as it is written.
-test("a raw payment with leading zeros in its address is the same payment", async () => {
+test("a raw payment with leading zeros, a plus or a space in its address is the same payment", async () => {
   const open = (kind, target) => { store["mcp.jobs"] = { a: { id: "a", kind, at: Date.now(), state: "unknown", creator: "user:1", ids: { target } } }; };
   const zeros = "0".repeat(24), r = roblox({ GET: json({ id: 1 }), POST: json({ purchased: true }) }), raw = (url) => R.handleRobloxRpc("roblox.fetch", { url, method: "POST", body: {} }, r.f);
-  for (const n of ["0007", zeros + "7"]) { open("buy", "GamePass:7"); assert.equal((await raw(`https://apis.roblox.com/game-passes/v1/game-passes/${n}/purchase`)).code, "unknown_outcome", n); }
-  open("payout", "7"); assert.equal((await raw("https://groups.roblox.com/v1/groups/0007/payouts")).code, "unknown_outcome");
+  for (const n of ["0007", zeros + "7", "+7", "%2B07", " 7", "%207%20"]) { open("buy", "GamePass:7"); assert.equal((await raw(`https://apis.roblox.com/game-passes/v1/game-passes/${n}/purchase`)).code, "unknown_outcome", n); }
+  for (const n of ["0007", "+7", "%2b7"]) { open("payout", "7"); assert.equal((await raw(`https://groups.roblox.com/v1/groups/${n}/payouts`)).code, "unknown_outcome", n); }
+  assert.equal((await raw("https://trades.roblox.com/v1/trades/+7/accept")).code, "use_tool");
   assert.deepEqual(r.writes(), []);
 });

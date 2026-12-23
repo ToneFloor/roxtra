@@ -17,7 +17,7 @@ const HELLO = 3576686446, ANIMATION = 17684049321;
 const PAUSE = "M8 5v14M16 5v14";
 export const screen: Screen = (e, ctx) => {
   const el = h("div", { class: "form" }, skeleton("box", { height: 240 }));
-  void e.stage.started.then((g) => { if (!ctx.signal.aborted) el.replaceChildren(...build(g)); }, () => { if (!ctx.signal.aborted) el.replaceChildren(emptyState({ title: "Screenshots need the 3D view", text: "3D could not start in this browser." })); });
+  void e.stage.started.then((g) => { if (!ctx.signal.aborted) el.replaceChildren(...build(g)); }, () => { if (!ctx.signal.aborted) el.replaceChildren(emptyState({ title: "Screenshots need the 3D view", text: "3D couldn't start in this browser." })); });
   function build(g: Engine): HTMLElement[] {
     const s: Studio = { fov: 70, sun: { color: "#ffffff", power: SUN }, moon: { color: "#ffffff", power: MOON }, ambient: true, shadow: true, clear: false, back: e.hello.theme === "light" ? BACK.light : BACK.dark }, put = () => g.studio({ ...s, sun: { ...s.sun }, moon: { ...s.moon } });
     put();
@@ -44,7 +44,7 @@ export const screen: Screen = (e, ctx) => {
     // file
     let type: "png" | "jpeg" | "webp" = "png", size: "1024" | "2048" | "4096" = "1024";
     const clear = toggle({ label: "See-through background", checked: false, onChange: (v) => { s.clear = v; hint(); put(); } }), note = h("p", { class: "small muted" }), hint = () => { note.textContent = s.clear && type === "jpeg" ? "A jpeg can't be see-through. Use png or webp." : ""; };
-    const go = button({ label: "Save the picture", onPress: () => { go.set({ busy: true }); g.shot(Number(size), type).then((b) => { saveFile(shotName(new Date(), type), b); e.say("The picture is in your downloads.", "good"); }, (x: unknown) => e.oops(size === "4096" ? "Your graphics card could not make a picture this big. Try a smaller one." : "The picture could not be made.", x)).finally(() => go.set({ busy: false })); } });
+    const go = button({ label: "Save the picture", onPress: () => { go.set({ busy: true }); g.shot(Number(size), type).then((b) => { saveFile(shotName(new Date(), type), b); e.say("The picture is in your downloads.", "good"); }, (x: unknown) => e.oops(size === "4096" ? "Your graphics card couldn't make a picture this big. Try a smaller one." : "The picture couldn't be made.", x)).finally(() => go.set({ busy: false })); } });
     return [
       h("section", null, h("h3", null, "Pose"), source.el, from, h("div", { class: "axis", style: { gridTemplateColumns: "auto minmax(0,1fr)" } }, run.el, time.el), h("div", { class: "actions" }, button({ label: "Look at the camera", size: "s", onPress: () => g.stare(true) }).el, button({ label: "Look ahead", size: "s", kind: "quiet", onPress: () => g.stare(false) }).el)),
       h("section", null, h("h3", null, "Camera"), slider({ label: "Field of view", min: 20, max: 120, step: 1, value: 70, format: (v) => `${v}°`, onInput: (v) => { s.fov = v; put(); }, onChange: (v) => { s.fov = v; put(); } }).el, h("p", { class: "small muted" }, "Drag to turn, scroll to zoom, hold the right button to move sideways.")),

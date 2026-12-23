@@ -23,7 +23,7 @@ function fixture(...responses) {
   };
   const host = { isConnected: true, clientWidth: 52, append(el) { el.isConnected = true; } };
   const env = {
-    module: { exports: {} }, URL, TextDecoder, Math, performance: { now: () => 0 },
+    module: { exports: {} }, URL, TextDecoder, AbortSignal, Math, performance: { now: () => 0 },
     document: { createElement() { return ctx.canvas = {
       style: {}, setAttribute() {}, getContext: () => ctx, remove() { this.isConnected = false; },
     }; } },
@@ -38,7 +38,7 @@ function fixture(...responses) {
   };
   runInNewContext(outputFiles[0].text, env);
   return {
-    play: (signal = controller.signal) => env.module.exports.play(host, 42, signal),
+    play: (signal = controller.signal, still = false) => env.module.exports.play(host, 42, signal, still),
     controller, requests, callbacks, ctx, pixels: () => pixels,
     tick(time) { const fn = callbacks.get(id); callbacks.delete(id); fn(time); },
   };
@@ -50,7 +50,7 @@ test("real part rotations drive frames, repeat hover reuses data, abort removes 
   assert.deepEqual(f.requests.map((r) => r.url), ["https://thumbnails.roblox.com/v1/asset-thumbnail-animated?assetId=42", meta.imageUrl]);
   for (const { options } of f.requests) {
     assert.equal(options.credentials, "omit");
-    assert.equal(options.signal, f.controller.signal);
+    assert.equal(options.signal.aborted, false);
   }
   const first = f.pixels();
   assert.ok(first.some((value) => value !== 0));
@@ -59,6 +59,7 @@ test("real part rotations drive frames, repeat hover reuses data, abort removes 
   f.tick(67);
   assert.deepEqual(f.pixels(), first);
   f.controller.abort();
+  assert.ok(f.requests.every(({ options }) => options.signal.aborted), "a stop reaches the requests");
   assert.equal(f.callbacks.size, 0);
   assert.equal(f.ctx.canvas.isConnected, false);
 
@@ -86,8 +87,7 @@ test("the same hand turn is hidden behind the torso and visible in front", async
 
 test("unavailable, mismatched, incomplete or still previews keep the original thumbnail", async () => {
   for (const responses of [
-    [new Response("", { status: 403 })], [{ ...meta, targetId: 7 }], [{ ...meta, state: "Pending" }],
-    [{ ...meta, imageUrl: "https://t1.rbxcdn.com.invalid/preview" }], [meta, new Response("broken")],
+    [new Response("", { status: 403 })], [{ ...meta, targetId: 7 }],
     [meta, { frames: [still, still] }], [meta, { frames: [still, { ...turned, Head: null }] }],
   ]) {
     const f = fixture(...responses);
@@ -96,7 +96,22 @@ test("unavailable, mismatched, incomplete or still previews keep the original th
     assert.equal(f.ctx.canvas, undefined);
     assert.equal(f.callbacks.size, 0);
   }
-  await assert.rejects(fixture(new Response("", { status: 429 })).play(), { status: 429 });
+  // no usable answer is not "no preview": the caller hears it
+  for (const responses of [[new Response("", { status: 429 })], [new Response("", { status: 503 })], [{ ...meta, state: "Pending" }], [{ ...meta, imageUrl: "https://t1.rbxcdn.com.invalid/preview" }], [meta, new Response("broken")]]) {
+    const f = fixture(...responses);
+    await assert.rejects(f.play());
+    assert.equal(f.requests.length, responses.length);
+    assert.equal(f.ctx.canvas, undefined);
+  }
+});
+
+test("with less motion the first pose stands still, and a stop removes it too", async () => {
+  const f = fixture(meta, clip);
+  assert.equal(await f.play(undefined, true), true);
+  assert.equal(f.callbacks.size, 0);
+  assert.equal(f.ctx.canvas.isConnected, true);
+  f.controller.abort();
+  assert.equal(f.ctx.canvas.isConnected, false);
 });
 
 test("a recycled target cannot start playback from a late response", async () => {

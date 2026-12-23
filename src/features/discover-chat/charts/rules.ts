@@ -62,8 +62,8 @@ export function orderCards(cards: readonly Card[], sort: Sort, dir: Dir): number
 export type Filter = { q: string; minPlayers: number; minRating: number };
 export const NO_FILTER: Filter = { q: "", minPlayers: 0, minRating: 0 };
 export const isFiltering = (f: Filter): boolean => !!f.q.trim() || f.minPlayers > 0 || f.minRating > 0;
-/** `unknownRating`: the votes are still on their way, so a missing rating is no reason to hide the card yet. */
+/** `unknownRating`: the votes are still on their way, so a missing or old rating is no reason to hide the card yet: a hidden card never asks for them. */
 export const passes = (c: Card, f: Filter, unknownRating = false): boolean =>
   c.name.toLowerCase().includes(f.q.trim().toLowerCase())
   && !(f.minPlayers > 0 && (c.players === null || c.players < f.minPlayers))
-  && !(f.minRating > 0 && (c.ratio === null ? !unknownRating : c.ratio < f.minRating));
+  && !(f.minRating > 0 && !unknownRating && (c.ratio === null || c.ratio < f.minRating));

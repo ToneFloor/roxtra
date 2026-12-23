@@ -29,7 +29,7 @@ export function makeRecent(ctx: Ctx, s: Stage): HTMLElement {
         if (tab === "equipped") d.items = await read(ctx, RECENT_URL, { parse: parseRecent, private: true, maxAge: 60_000, retry: false });
         else { const p = await read(ctx, addedUrl(d.next), { parse: (raw) => parseAdded(raw, typeName), private: true, maxAge: 60_000, retry: false }); d.items = [...d.items, ...p.items.filter((i) => !d.items.some((x) => x.id === i.id))]; d.next = p.next === d.next ? null : p.next; }
         d.got = true; draw();
-      } catch (e) { if (!ctx.signal.aborted) foot.replaceChildren(failed("This list could not be loaded.", e, () => { void load(); })); }
+      } catch (e) { if (!ctx.signal.aborted) foot.replaceChildren(failed("Couldn't load this list.", e, () => { void load(); })); }
     }
     redraw = draw;
     if (d.got) draw(); else void load();

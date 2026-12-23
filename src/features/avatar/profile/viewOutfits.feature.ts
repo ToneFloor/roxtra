@@ -1,8 +1,8 @@
 // "View outfits" by Currently Wearing and in the profile's "..." menu. A button of our own only: nothing is asked until it is pressed.
 import { h, type Feature, type Start } from "../../../core";
-import { button, enter, mount, real } from "../../../ui";
+import { button, enter, mount, oops, real } from "../../../ui";
 
-export const feature: Feature = { on: "profile.viewOutfits", pages: ["profile"], when: "idle" };
+export const feature: Feature = { on: "profile.viewOutfits", pages: ["profile"], when: { near: "#user-profile-header-contextual-menu-button,.profile-currently-wearing" } };
 
 export const start: Start = async (ctx) => {
   const uid = ctx.page.id;
@@ -14,10 +14,10 @@ export const start: Start = async (ctx) => {
     const box = h("div", { "data-rx": "outfits-dialog", style: { minHeight: "360px" } }), d = openDialog({ title: "Outfits", size: "l", body: box });
     win = d;
     void d.closed.then(() => { win = null; });
-    await outfitsPanel(ctx, box, { userId: uid, prices: () => ctx.get("profile.prices"), ...(ctx.get("profile.copyOutfit") ? { onCopy: (outfit: number) => { d.close(); void openCopy(ctx, { uid, outfit }).catch(() => {}); } } : {}) });
+    await outfitsPanel(ctx, box, { userId: uid, prices: () => ctx.get("profile.prices"), ...(ctx.get("profile.copyOutfit") ? { onCopy: (outfit: number) => { d.close(); void openCopy(ctx, { uid, outfit }).catch(oops); } } : {}) });
   };
   ctx.undo(() => win?.close());
-  const go = () => void open().catch(() => win?.close()), press = (e: Event) => { if (real(e)) go(); };
+  const go = () => void open().catch((e: unknown) => { win?.close(); oops(e); }), press = (e: Event) => { if (real(e)) go(); };
 
   // Roblox's menu exists only while it is open
   ctx.on(document, "click", (e) => {
@@ -30,12 +30,18 @@ export const start: Start = async (ctx) => {
     });
   }, { capture: true });
 
-  const own = ctx.get("profile.wearing"), spot = own ? "#rx-wear .rx-wr-acts" : ".profile-currently-wearing h2";
-  if (!await ctx.find(spot, 3_600_000)) return; // it comes when somebody scrolls there
-  if (!own && ctx.get("profile.copyOutfit")) await ctx.find("[data-rx=copy-outfit]", 2000); // both go right after the heading: the last one put there comes first
-  if (ctx.signal.aborted) return;
   const b = h("span", { "data-rx": "view-outfits", style: "display:inline-block;vertical-align:middle" });
   mount(b, { signal: ctx.signal }).box.append(button({ label: "View outfits", kind: "quiet", size: "s", onPress: go }).el);
-  ctx.place(b, { at: spot, where: own ? "first" : "after" });
-  void enter(b, { from: "fade" });
+  let out: (() => Promise<void>) | undefined, turn = 0;
+  /** In our own Currently Wearing, or right behind Roblox's heading. "Copy outfit" (copyButton.feature.ts) keeps itself behind this one. */
+  const seat = async () => {
+    const my = ++turn, own = ctx.get("profile.wearing"), spot = own ? "#rx-wear .rx-wr-acts" : ".profile-currently-wearing h2";
+    if (!await ctx.find(spot, 3_600_000) || my !== turn) return; // it comes when somebody scrolls there
+    await out?.();
+    if (my !== turn) return;
+    out = ctx.place(b, { at: spot, where: own ? "first" : "after" });
+    void enter(b, { from: "fade" });
+  };
+  ctx.watch(["profile.wearing"], () => void seat());
+  await seat();
 };

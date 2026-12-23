@@ -1,7 +1,7 @@
 // The tabs of the Community tools. Each is its own file and starts working when it is first opened; it stays as it was when the user comes back.
 import { h, type Ctx } from "../../core";
 import { freshViewer } from "../../core/net";
-import { emptyState, skeleton, swap, tabs } from "../../ui/flow.shared";
+import { failed, skeleton, swap, tabs } from "../../ui/flow.shared";
 import { membership, sorry } from "./api";
 import { configSection, type Me } from "./members";
 import { configureId } from "./public";
@@ -28,7 +28,7 @@ const LOAD = {
 type Tab = keyof typeof LOAD;
 
 export async function tools(at: Place): Promise<HTMLElement> {
-  const my = await membership(at.life, at.gid, at.me).catch(() => null), c: Tools = { ...at, my }; // unknown rights: only what every member may see
+  const my = await membership(at.life, at.gid, at.me), c: Tools = { ...at, my }; // null: not allowed, so only what every member may see. No answer is an error, with Try again
   const list = ([["members", "Members", true], ["roles", "Roles", true], ["audit", "Audit log", !!my?.viewAudit], ["revenue", "Revenue analytics", !!my?.money]] as const).filter((t) => t[2]).map(([value, label]) => ({ value, label }));
   const made = new Map<Tab, HTMLElement>(), wanted = (): Tab => list.find((t) => t.value === configSection(location.hash))?.value ?? "members";
   const panel = (v: Tab) => {
@@ -36,11 +36,12 @@ export async function tools(at: Place): Promise<HTMLElement> {
     if (!box) {
       made.set(v, box = h("div", { "data-tab": v }, skeleton("text", { count: 4 })));
       const mine = box;
-      LOAD[v](c).then((el) => { void swap(mine, el); }, (e: unknown) => { made.delete(v); void swap(mine, emptyState({ title: "Could not load this tab", text: sorry(e) })); }); // opening it again tries again
+      const go = () => { LOAD[v](c).then((el) => { void swap(mine, el); }, (e: unknown) => { void swap(mine, failed(sorry(e, "this tab"), e, () => { void swap(mine, skeleton("text", { count: 4 })); go(); })); }); };
+      go();
     }
     return box;
   };
   const bar = tabs<Tab>({ label: "Community tools", value: wanted(), tabs: list, panel });
-  at.page.url(() => { if (here(c) && list.some((t) => t.value === configSection(location.hash))) bar.set({ value: wanted() }); }); // follows Roblox's own menu
+  at.page.on(navigation, "currententrychange", () => { if (here(c) && list.some((t) => t.value === configSection(location.hash))) bar.set({ value: wanted() }); }, { signal: at.life.signal }); // follows Roblox's own menu
   return bar.el;
 }

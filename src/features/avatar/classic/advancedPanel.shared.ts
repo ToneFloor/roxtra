@@ -55,7 +55,7 @@ export function advanced(ctx: Ctx, say: Report): HTMLElement {
       if (!f.items.length) return;
       await act((c) => c, `Wearing ${f.items.map((i) => i.name).join(", ")}`, null, () => askAndWear(ctx, { title: f.items.length === 1 ? `Wear "${f.items[0]!.name}"?` : `Wear ${f.items.length} items?`, confirm: "Wear on top", label: `Wear ${f.items.length} item(s) by ID`,
         edit: (cur) => { const p = addMany(cur.assets, f.items, r, gridCaps(r)); return p.added.length ? { ...cur, assets: p.assets } : { error: p.errors.join(". ") || "Nothing to wear." }; } }));
-    } catch { if (!ctx.signal.aborted) say("The items could not be looked up. Try again.", "bad"); } finally { go.set({ busy: false }); }
+    } catch { if (!ctx.signal.aborted) say("The items couldn't be looked up. Try again.", "bad"); } finally { go.set({ busy: false }); }
   })(); } });
 
   // ── one row ──
@@ -92,7 +92,7 @@ export function advanced(ctx: Ctx, say: Report): HTMLElement {
     others.replaceChildren(...rest.map((a) => row(a, false)));
     layerBox.hidden = !seq.length;
     if (!l.assets.length) worn.replaceChildren(emptyState({ title: "Nothing worn" }));
-    else if (others.parentNode?.parentNode !== worn) void swap(worn, h("div", { class: "adv" }, layerBox, others), { from: "fade" });
+    else if (!worn.contains(others)) void swap(worn, h("div", { class: "adv" }, layerBox, others), { from: "fade" });
   }
   sortable(layers, { grip: "[data-rx-grip]", signal: ctx.signal, label: (li) => li.querySelector(".what>span")?.textContent ?? "", onMove: (from, to) => {
     const seq = now ? layerSequence(now.assets).map((a) => a.id) : [], id = seq[from];
@@ -106,7 +106,7 @@ export function advanced(ctx: Ctx, say: Report): HTMLElement {
   } });
   async function load(): Promise<void> {
     try { rules ??= await getRules(ctx); const l = await wornNow(ctx); if (!busy) draw(l); }
-    catch (e) { if (!ctx.signal.aborted && !now) worn.replaceChildren(failed("Your avatar could not be loaded.", e, () => { worn.replaceChildren(skeleton("text", { count: 4 })); void load(); })); }
+    catch (e) { if (!ctx.signal.aborted && !now) worn.replaceChildren(failed("Couldn't load your avatar.", e, () => { worn.replaceChildren(skeleton("text", { count: 4 })); void load(); })); }
   }
   onWorn(ctx, draw);
   onTouched(ctx, () => { if (!busy) void load(); });

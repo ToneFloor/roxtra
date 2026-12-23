@@ -7,7 +7,7 @@ import { positiveId } from "./logic/read";
 
 export type View = { shown: readonly StoreItem[]; sorted: boolean; line: (i: StoreItem) => string };
 
-export function robloxCards(ctx: Ctx, store: HTMLElement, own: HTMLElement, changed: () => void) {
+export function robloxCards(ctx: Ctx, own: HTMLElement, changed: () => void) {
   ctx.style(".rx-gs-inl{margin-top:4px;font-size:12px;line-height:16px;color:var(--rx-text-muted)}");
   let cards = new Map<number, HTMLElement>(), first = new Map<HTMLElement, HTMLElement[]>(), moved = false;
   const lines = new Map<HTMLElement, HTMLElement>();
@@ -15,14 +15,14 @@ export function robloxCards(ctx: Ctx, store: HTMLElement, own: HTMLElement, chan
   /** From the link or name up to the whole card: a list row, or the last box that holds no other pass. */
   const cardOf = (el: HTMLElement, others: readonly HTMLElement[]): HTMLElement => {
     let c = el;
-    for (let p = c.parentElement; p && p !== store && c.localName !== "li"; c = p, p = p.parentElement) {
+    for (let p = c.parentElement; p && p.id !== "store" && c.localName !== "li"; c = p, p = p.parentElement) {
       const box = p, me = c;
       if (others.some((o) => o !== el && box.contains(o)) || [...box.children].some((x) => x !== me && x.localName === me.localName && x.className === me.className)) break;
     }
     return c;
   };
   const find = (items: readonly StoreItem[]): Map<number, HTMLElement> => {
-    const found = [...store.querySelectorAll<HTMLElement>("a,div,span,p,h2,h3,h4,h5")].filter((el) => !own.contains(el) && !el.closest(".rx-gs-inl"))
+    const found = [...document.querySelectorAll<HTMLElement>("#store :is(a,div,span,p,h2,h3,h4,h5)")].filter((el) => !own.contains(el) && !el.closest(".rx-gs-inl"))
       .map((el) => ({ el, id: el instanceof HTMLAnchorElement ? positiveId(/\/game-pass\/(\d+)/.exec(el.href)?.[1]) : null, text: el.childElementCount ? "" : el.textContent ?? "" })).filter((x) => x.id !== null || x.text.trim());
     const hits = [...matchCards(found, items)].map(([id, at]) => [id, found[at]!.el] as const), els = hits.map(([, el]) => el);
     return new Map(hits.map(([id, el]) => [id, cardOf(el, els)]));
@@ -69,7 +69,9 @@ export function robloxCards(ctx: Ctx, store: HTMLElement, own: HTMLElement, chan
       if (p && first.size === 1) void reorder(p, () => apply(v)); else apply(v);
       for (const i of items) {
         const card = cards.get(i.id), text = v.line(i);
-        if (!card || !text || (lines.get(card)?.isConnected && lines.get(card)?.parentElement === card)) continue;
+        if (!card || !text) continue;
+        const old = lines.get(card);
+        if (old?.isConnected && old.parentElement === card) { if (old.textContent !== text) old.textContent = text; continue; }
         const el = h("div", { class: "rx-gs-inl" }, text);
         lines.set(card, el); card.append(el);
       }

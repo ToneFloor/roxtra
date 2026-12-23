@@ -20,7 +20,7 @@ async function boot(stored = {}, path = "/games/1818/x") {
   const chrome = fakeChrome({ local: { "roxtra.settings": stored } });
   asked = []; gone = new Set(); globalThis.log = [];
   Object.defineProperty(globalThis, "__rx", { value: undefined, configurable: true, writable: true });
-  chrome.runtime.getURL = (p) => { const f = p.slice(2, -3); if (!f.startsWith("pack-")) asked.push(f); return `data:text/javascript,${encodeURIComponent(gone.has(f) || !FILES[f] ? "throw new Error('gone')" : FILES[f].replace(/<(.+?)>/g, (_, id) => code(id)))}//${n++}`; };
+  chrome.runtime.getURL = (p) => { const f = p.slice(2).replace(/\.js(\?\d+)?$/, ""); if (!f.startsWith("pack-")) asked.push(f); return `data:text/javascript,${encodeURIComponent(gone.has(f) || !FILES[f] ? "throw new Error('gone')" : FILES[f].replace(/<(.+?)>/g, (_, id) => code(id)))}//${n++}`; };
   code ??= (await load("core/settings/code.ts")).codeOf;
   await load("core/boot.ts", { extra: { "rx:features": { LISTED: ["all", "game", "home"] } } });
   await page.calm(60);
@@ -54,8 +54,8 @@ test("a list that will not load is said, costs only its own features, and is ask
   const said = t.mock.method(console, "warn", () => {});
   const save = await boot();
   gone.add("later-game");
-  await save({ "games.tabOrder": true });
-  assert.deepEqual([log, seconds(), said.mock.callCount()], [[], ["later-game"], 1]);
+  await save({ "games.tabOrder": true }); await page.calm(700); // asked twice by itself, half a second apart
+  assert.deepEqual([log, seconds(), said.mock.callCount()], [[], ["later-game", "later-game"], 1]);
   gone.clear();
   await save({ "games.smallThumb": true });
   assert.deepEqual([log, seconds()], [["+order"], ["later-game"]]);

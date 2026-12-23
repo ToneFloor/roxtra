@@ -1,14 +1,14 @@
 // "Copy outfit": a button by Currently Wearing and a line in the profile's "..." menu. The window itself is copy/panel.ts.
 import { h, type Feature, type Start } from "../../core";
 import { button, mount } from "../../ui";
-import { enter, real } from "./page.shared";
+import { enter, oops, real } from "./page.shared";
 
-export const feature: Feature = { on: "profile.copyOutfit", pages: ["profile"], when: "idle" };
+export const feature: Feature = { on: "profile.copyOutfit", pages: ["profile"], when: { near: "#user-profile-header-contextual-menu-button,.profile-currently-wearing" } };
 
 export const start: Start = async (ctx) => {
   const uid = ctx.page.id;
   if (!uid) return;
-  const open = () => void import("./copy/panel").then((m) => m.openCopy(ctx, { uid }), () => {}), press = (e: Event) => { if (real(e)) open(); };
+  const open = () => import("./copy/panel").then((m) => m.openCopy(ctx, { uid })), press = (e: Event) => { if (real(e)) void open().catch(oops); };
   // Roblox's menu exists only while it is open
   ctx.on(document, "click", (e) => {
     if (!(e.target as Element | null)?.closest?.("#user-profile-header-contextual-menu-button")) return;
@@ -20,10 +20,19 @@ export const start: Start = async (ctx) => {
     });
   }, { capture: true });
 
-  const spot = ctx.get("profile.wearing") ? "#rx-wear .rx-wr-acts" : ".profile-currently-wearing h2";
-  if (!await ctx.find(spot, 3_600_000)) return; // it comes when somebody scrolls there
   const b = h("span", { "data-rx": "copy-outfit", style: "display:inline-block;vertical-align:middle" });
   mount(b, { signal: ctx.signal }).box.append(button({ label: "Copy outfit", kind: "quiet", size: "s", onPress: open }).el);
-  ctx.place(b, ctx.get("profile.wearing") ? { at: spot, where: "last" } : { at: spot, where: "after" });
-  void enter(b, { from: "fade" });
+  const ROBLOX = ".profile-currently-wearing h2";
+  let out: (() => Promise<void>) | undefined, turn = 0;
+  /** In our own Currently Wearing, or behind Roblox's heading and "View outfits" there. */
+  const seat = async () => {
+    const my = ++turn, own = ctx.get("profile.wearing"), spot = own ? "#rx-wear .rx-wr-acts" : ROBLOX;
+    if (!await ctx.find(spot, 3_600_000) || my !== turn) return; // it comes when somebody scrolls there
+    await out?.();
+    if (my !== turn) return;
+    out = ctx.place(b, own ? { at: spot, where: "last" } : { at: () => document.querySelector(`${ROBLOX}+[data-rx=view-outfits]`) ?? document.querySelector(ROBLOX), where: "after" });
+    void enter(b, { from: "fade" });
+  };
+  ctx.watch(["profile.wearing"], () => void seat());
+  await seat();
 };

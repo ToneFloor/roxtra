@@ -100,7 +100,7 @@ export const screen: Screen = (e, ctx) => {
       await moreEmotes(ctx, owned);
       for (const x of owned.rows.slice(n)) { const c = cardEl(e, { name: x.name, pic: picture(ctx, "assets", x.assetId), on: draft?.[kind].emote === x.assetId, press: () => use(x.assetId) }); cards.set(x.assetId, c); poses.append(c); }
       more.replaceChildren(...(owned.next ? [button({ label: "Load more", onPress: () => void load() }).el] : []));
-    } catch (x) { if (!ctx.signal.aborted) more.replaceChildren(failed("Your emotes could not be loaded.", x, () => void load())); }
+    } catch (x) { if (!ctx.signal.aborted) more.replaceChildren(failed("Couldn't load your emotes.", x, () => void load())); }
   };
   const link = textField({ label: "Emote by link or ID", placeholder: "roblox.com/catalog/…", onSubmit: (v) => void (async () => { const ref = parseRefs(v)[0], row = ref ? await itemRow(ctx, `Asset:${ref.id}`).catch(() => undefined) : undefined; if (!ref || row?.["assetType"] !== EMOTE_ASSET_TYPE) return link.set({ error: "That is not an emote." }); link.set({ error: null, value: "" }); if (cur().emote !== ref.id) use(ref.id); })() });
 
@@ -114,7 +114,7 @@ export const screen: Screen = (e, ctx) => {
     saved = draft = s;
     el.replaceChildren(which.el, camera.el, turn.s.el, away.s.el, lens.s.el, note, bar, h("h3", null, "Pose"), h("div", { class: "actions" }, plain.el), poses, more, link.el);
     pose(); draw(); void load();
-  }, (x: unknown) => { if (!ctx.signal.aborted) el.replaceChildren(failed("Your profile picture could not be read, so it can't be changed.", x, () => { el.replaceChildren(skeleton("box", { height: 240 })); start(); })); });
+  }, (x: unknown) => { if (!ctx.signal.aborted) el.replaceChildren(failed("Your profile picture couldn't be read, so it can't be changed.", x, () => { el.replaceChildren(skeleton("box", { height: 240 })); start(); })); });
   start();
   return el;
 };

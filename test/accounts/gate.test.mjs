@@ -33,7 +33,7 @@ let n = 0;
 async function start({ enabled = true, module = true } = {}) {
   globalThis.window = globalThis; globalThis.chrome = { runtime: { id: "x" } };
   opened = 0; back = null; for (const t in on) on[t] = () => {};
-  if (enabled && module) gate({ on: (_, type, run) => { on[type] = run; }, after: (ms, run) => setTimeout(run, ms), undo() {} }, (trigger) => { opened++; back = trigger; return () => {}; });
+  if (enabled && module) gate({ on: (_, type, run) => { on[type] = run; }, after: (ms, run) => setTimeout(run, ms), undo() {} }, async () => (trigger) => { opened++; back = trigger; return () => {}; });
 }
 const item = new Element("Switch Accounts", { role: "menuitem" });
 const logout = new Element("Logout", { role: "menuitem" });
@@ -83,6 +83,17 @@ await start(); assert.equal(press("click", { isTrusted: false }), false); assert
 await start({ module: false });
 assert.equal(press("click", { target: icon }), false);
 assert.equal(press("click"), false, "dead click: taken although the window cannot open"); await wait(120); assert.equal(opened, 0);
+// The gate is there, but the window's own file does not load. Fails if the press is lost, or if the gear menu is closed and opened instead.
+const broken = await load("features/accounts/window/switcher.feature.ts", { stub: { "features/accounts/window/window": 'throw new Error("gone"); export const open = null;' } });
+await start({ module: false });
+broken.start({ on: (_, type, run) => { on[type] = run; }, after: (ms, run) => setTimeout(run, ms), undo() {}, each() {} });
+let native = [];
+for (const [name, el] of Object.entries({ item, arrow, gear })) el.click = () => native.push(name);
+for (const [name, target] of [["item", item], ["arrow", arrow], ["item", item]]) {
+  native = []; assert.equal(press("pointerup", { target }), true); assert.equal(press("click", { target }), true); await wait(120);
+  assert.deepEqual(native, [name], "Roblox's own switcher opens, once, and the gear menu is left alone");
+}
+for (const el of [item, arrow, gear]) delete el.click;
 
 // 4. the extension was reloaded under this tab (orphaned content script: chrome.runtime.id is gone)
 await start(); delete globalThis.chrome.runtime.id;

@@ -198,6 +198,7 @@ test("ads spend guards: a wrong or missing agreed total refuses and sends nothin
   const sp = { campaignTargetId: 5, campaignTargetType: 1, dailyBidAmountInRobux: 10, startDate: "2027-01-01T00:00:00Z", endDate: "2027-01-04T00:00:00Z" };
   assert.equal((await nothingSent(D, { action: "sponsor_create", body: sp, expectedPrice: 20 }, "price_changed")).details.live, 30);
   await nothingSent(D, { action: "sponsor_create", body: { ...sp, endDate: sp.startDate }, expectedPrice: 0 }, "bad_request");
+  await nothingSent(D, { action: "sponsor_create", body: { ...sp, DailyBidAmountInRobux: 9999 }, expectedPrice: 30 }, "bad_request"); // Roblox may read that one
   await one(D, { action: "sponsor_create", body: sp, expectedPrice: 30 }, "POST", "https://adconfiguration.roblox.com/v2/sponsored-campaigns/create", sp);
 });
 

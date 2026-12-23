@@ -15,9 +15,9 @@ export function tally<T>(all: readonly T[], results: readonly BulkResult<T>[]): 
   }
   return t;
 }
-/** "Exiled 1 of 3. 1 refused (Roblox said no (403)). 1 may or may not have worked, check them on Roblox: @ada. 0 not done." */
-export function afterRun<T>(verb: string, total: number, t: Tally<T>, name: (x: T) => string): string {
+/** "Exiled 1 of 3. 1 refused (Roblox said no (403)). 1 may or may not have worked, check them on Roblox: @ada. 0 not done." `name` null: names that streamer mode may hide are shown elsewhere, masked. */
+export function afterRun<T>(verb: string, total: number, t: Tally<T>, name: ((x: T) => string) | null): string {
   const why = [...new Set(t.refused.map((r) => r.why))].join(", ");
   return [`${verb} ${full(t.done.length)} of ${full(total)}.`, t.refused.length && `${full(t.refused.length)} refused: ${why}.`,
-    t.unknown.length && `${full(t.unknown.length)} may or may not have worked, check them on Roblox: ${t.unknown.map(name).join(", ")}.`, t.left.length && `${full(t.left.length)} not done.`].filter(Boolean).join(" ");
+    t.unknown.length && `${full(t.unknown.length)} may or may not have worked, check them on Roblox${name ? `: ${t.unknown.map(name).join(", ")}` : ""}.`, t.left.length && `${full(t.left.length)} not done.`].filter(Boolean).join(" ");
 }

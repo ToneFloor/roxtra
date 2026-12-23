@@ -51,7 +51,7 @@ export const start: Start = (ctx) => {
     get().then(() => { const now = todo; todo = null; if (drive) now?.(drive); }, () => {
       if (todo !== run || ctx.signal.aborted) return;
       show(active || !!q.value, q.value ? null : active);
-      say("Could not load ROXTRA settings.", () => use(run));
+      say("Couldn't load ROXTRA settings.", () => use(run));
     });
   }
   function open(): void { active = true; use((d) => d.choose(true)); }

@@ -127,9 +127,9 @@ try {
   check("one developer-products request, limit=400", apiCalls.filter((u) => /developer-products/.test(u)).length === 1 && /limit=400/.test(apiCalls.find((u) => /developer-products/.test(u))));
   const prodCount = await line(a, PRODUCTS);
   check("developer products listed (400 per request), without links", /400 loaded/.test(prodCount) && (await part(a, PRODUCTS).locator("a").count()) === 0, prodCount);
-  const more = part(a, PRODUCTS).getByRole("button", { name: "Load more from Roblox" });
+  const more = part(a, PRODUCTS).getByRole("button", { name: "Load more" });
   await more.waitFor({ timeout: 5000 }).catch(() => {});
-  check("a 'Load more from Roblox' button is offered (Adopt Me has more than 400)", (await more.count()) === 1);
+  check("a 'Load more' button is offered (Adopt Me has more than 400)", (await more.count()) === 1);
   await more.click();
   await until(async () => String(Number(/([\d.,]+) loaded/.exec(await line(a, PRODUCTS))?.[1].replace(/\D/g, "") ?? 0) > 400), "true", "more than 400 products", 30000);
   check("Load more adds another page (2 requests, cursor used)", apiCalls.filter((u) => /developer-products/.test(u)).length === 2 && /cursor=/.test(apiCalls.filter((u) => /developer-products/.test(u))[1]));

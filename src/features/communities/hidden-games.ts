@@ -4,7 +4,7 @@ import { thumb } from "../../core/lookups";
 import type { Life } from "../../core/net";
 import { iconButton } from "../../ui";
 import { select } from "../../ui/float.shared";
-import { avatar, emptyState, skeleton, swap } from "../../ui/flow.shared";
+import { avatar, emptyState, failed, skeleton, swap } from "../../ui/flow.shared";
 import { searchField, toggle } from "../../ui/forms.shared";
 import { iDown, iUp } from "../../ui/icons";
 import { list } from "../../ui/list.shared";
@@ -28,14 +28,15 @@ export function show(page: Ctx, gid: number, from: Element): void {
   const win = openDialog({ title: "Hidden games", size: "l", from, body: box, css: CSS, onClose: () => gone.abort() });
   page.undo(win.close);
   let seen = 0;
-  allGames(gone, gid, (n) => { seen = Math.max(seen, n); count.textContent = `Loading games… ${full(seen)}`; }).then((r) => {
+  const go = () => { allGames(gone, gid, (n) => { seen = Math.max(seen, n); count.textContent = `Loading games… ${full(seen)}`; }).then((r) => {
     void swap(box, r.all.length ? view(gone, win.body, r) : emptyState({ title: "No games", text: "This community has no games." }));
-  }).catch((e: unknown) => { if (!isAbort(e)) void swap(box, emptyState({ title: "Could not load the list", text: sorry(e, "this community's games") })); });
+  }).catch((e: unknown) => { if (!isAbort(e)) void swap(box, failed(sorry(e, "this community's games"), e, () => { void swap(box, skeleton("box", { count: 4, height: 64 })); go(); })); }); };
+  go();
 }
 
 function view(life: Life, scroller: HTMLElement, { all, hidden, capped }: { all: Listed[]; hidden: Listed[]; capped: boolean }): HTMLElement {
   const secret = new Set(hidden.map((g) => g.id));
-  let games: Game[] = merge(all, [], []), loaded = false, every = false, q = "", by: Sort = "updated", dir: 1 | -1 = -1, turn = 0;
+  let games: Game[] = merge(all, [], []), loaded = false, every = false, q = "", by: Sort = "updated", was: Sort = by, dir: 1 | -1 = -1, turn = 0;
   const say = h("p", { class: "muted say", role: "status" });
   const row = (g: Game) => {
     const url = gameUrl(g.placeId), ratio = likeRatio(g.up, g.down), pic = h("span"), text = [`${known(g.visits, full)} visits`, by === "playing" && `${known(g.playing, full)} playing`, ratio !== null && `${ratioText(ratio)} liked`].filter(Boolean).join(" · ");
@@ -59,6 +60,7 @@ function view(life: Life, scroller: HTMLElement, { all, hidden, capped }: { all:
     none.hidden = shown.length > 0;
     if (!shown.length) none.replaceChildren(q ? emptyState({ title: "No name matches", text: "Try fewer letters." }) : emptyState({ title: "No hidden games", text: "Every game of this community is publicly visible." }));
     cards.items(shown);
+    if (by !== was) { was = by; cards.refresh(); } // the line of each game says what they are sorted by
   };
   const go = () => { draw().catch((e: unknown) => { if (!isAbort(e)) say.textContent = sorry(e, "likes and players"); }); };
   const order = iconButton({ icon: iDown, label: "Highest first", onPress: () => { dir = dir === 1 ? -1 : 1; order.set({ icon: dir === 1 ? iUp : iDown, label: dir === 1 ? "Lowest first" : "Highest first" }); go(); } });

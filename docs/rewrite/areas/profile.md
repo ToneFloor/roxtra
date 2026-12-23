@@ -231,7 +231,7 @@ All under `src/features/profile/`.
 
 ### 5.2 Section order
 
-I own one table; other areas give their section a slot name. 1 Wearing, 2 Friends, 3 Communities, 4 Favorites, 6 Roblox's other sections, 7 Limiteds, 8 your playtime, 9 Inventory. With tabs (`profile.sectionTabs`, `sections.feature.ts`) their row is 4 and Favorites, Store and Games are 5, of which CSS shows one. Active under the same condition as today.
+I own one table; other areas give their section a slot name. 1 Wearing, 2 Friends, 3 Communities, 4 Favorites, 6 Roblox's other sections, 7 Limiteds, 8 your playtime, 9 Inventory. With tabs (`profile.sectionTabs`, `sections.feature.ts`) their row is 4 and Collections, Favorites, Store, Games and Badges are 5, of which CSS shows one. Active under the same condition as today.
 
 ### 5.3 How it gets twice as light
 

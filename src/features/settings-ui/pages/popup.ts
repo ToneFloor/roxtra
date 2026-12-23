@@ -36,7 +36,7 @@ async function main(): Promise<void> {
   /** Rejects after saying so: the switch goes back by itself. */
   const keep = async (save: Promise<void>) => {
     error.hidden = true;
-    try { await save; } catch (e) { error.textContent = "Could not save. Try again."; void enter(error, { from: "up" }); throw e; }
+    try { await save; } catch (e) { error.textContent = "Couldn't save. Try again."; void enter(error, { from: "up" }); throw e; }
   };
   const draws: (() => void)[] = [];
   const row = (title: string, sub: string | null, right: Node) => h("div", { class: "pr" }, h("div", null, sub ? h("b", null, title) : title, sub && h("p", { class: "muted small" }, sub)), right);
@@ -67,5 +67,5 @@ async function main(): Promise<void> {
     h("h2", { id: "here-h" }, "On this page"), here, error, ...(more ? [h("div", { id: "more" }, more)] : []), h("footer", null, all.el, reload.el));
 }
 main().catch(() => {
-  box.append(emptyState({ title: "The popup could not be loaded", text: "The settings page may still open.", action: button({ label: "All settings", kind: "primary", onPress: () => void chrome.runtime.openOptionsPage() }).el }));
+  box.append(emptyState({ title: "Couldn't load the popup", text: "The settings page may still open.", action: button({ label: "All settings", kind: "primary", onPress: () => void chrome.runtime.openOptionsPage() }).el }));
 });

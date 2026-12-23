@@ -34,7 +34,7 @@ test("a name Roblox left empty is not shown as an empty name", () => {
 });
 test("the note says whose data it is", () => {
   const at = (signedIn, viewing, ids = [1, 2]) => P.accountNote({ signedIn, viewing, ids, what: "playtime" });
-  assert.match(at(null, 1), /Not logged in.*data saved on this computer/);
+  assert.match(at(null, 1), /Not logged in.*data saved on this device/);
   assert.match(at(1, null, []), /No playtime/);
   assert.match(at(1, 2), /another account's playtime/);
   assert.match(at(1, 1), /Each Roblox account/);

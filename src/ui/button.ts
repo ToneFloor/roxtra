@@ -1,3 +1,4 @@
+import { report } from "../core";
 import type { Button, ButtonOptions, ButtonState, Handle, IconButton, Tooltip } from "./api";
 import { attr, h } from "./dom";
 import { real } from "./guard";
@@ -47,7 +48,7 @@ function make(o: ButtonOptions, square: boolean): Handle<ButtonState> {
       if (s.icon) el[s.icon === iDown ? "append" : "prepend"](icon(s.icon, px)); // the arrow of what opens stands after the word, as in `select`
     }
     if (!was || was.label !== s.label) {
-      if (square) attr(el, "aria-label", s.label);
+      if (square) { attr(el, "aria-label", s.label); if (el.title) el.title = s.label; }
       else { text.textContent = s.label; if (was) void run([{ el: text, from: { y: 4, o: 0 }, ease: EASE.enter }]); }
     }
     attr(el, "aria-pressed", s.pressed === null ? null : String(s.pressed));
@@ -65,10 +66,19 @@ function make(o: ButtonOptions, square: boolean): Handle<ButtonState> {
   draw(null);
   el.addEventListener("click", (e) => {
     if (s.disabled || s.busy || !real(e)) { e.preventDefault(); return; }
-    o.onPress?.(e);
+    const work: unknown = o.onPress?.(e);
+    // a file or an answer that did not come: a press never does just nothing
+    if (work instanceof Promise) work.catch(oops);
   });
   return { el, set(p) { const was = { ...s }; Object.assign(s, p); draw(was); } };
 }
+
+/** For a press that waits for a file or an answer, on something that is no button of the kit (those do it themselves): `work.catch(oops)`. */
+export const oops = (x: unknown): void => {
+  if ((x as Error | undefined)?.name === "AbortError") return;
+  report("press", x);
+  void import("./toast.shared").then((m) => m.toast({ text: "That didn't work. Try again.", kind: "bad" }), () => {});
+};
 
 export const button: Button = (o) => make(o, false);
 export const iconButton: IconButton = (o) => {

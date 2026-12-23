@@ -11,11 +11,13 @@ const CSS = `
 type Stand = { el: HTMLElement; host: HTMLElement | null; off: () => void };
 let page: Stand | null = null;
 const tops = new WeakMap<HTMLElement, Stand>();
+/** Without the box around it on Messages and Avatar. */
+const CHAT = "#chat-container,.react-chat-root";
 const COLUMN = { left: 0, middle: 1, right: 2 } as const;
 
 /** Lift the right column over the chat, whatever size it has now. A window may stand on the chat bar instead of the window's edge. */
 function clear(s: Stand): void {
-  const chat = document.querySelector("#chat-container"), col = s.el.lastElementChild;
+  const chat = document.querySelector(CHAT), col = s.el.lastElementChild;
   let up = 0;
   for (const c of chat ? [chat, ...chat.children] : []) { const r = c.getBoundingClientRect(); if (r.width > 40 && r.height > 20 && r.width * r.height < innerWidth * innerHeight * 0.6 && r.bottom >= innerHeight - 72) up = Math.max(up, innerHeight - r.top); }
   if (col instanceof HTMLElement) col.style.marginBottom = up ? `${Math.min(up, innerHeight * 0.7)}px` : "";
@@ -29,12 +31,12 @@ function stand(): Stand {
   if (top) {
     tops.set(top.box, s); top.box.append(el);
     // the window goes, its messages stay
-    top.closing.add(() => { [...el.children].forEach((c, i) => { const left = [...c.children]; if (left.length) stand().el.children[i]?.append(...left); }); });
+    top.closing.add(() => { [...el.children].forEach((c, i) => { const left = [...c.children]; if (left.length) up().el.children[i]?.append(...left); }); });
   } else {
     s.host = h("div"); document.body.append(s.host);
     el.popover = "manual";
     mount(s.host).box.append(el);
-    const chat = document.querySelector("#chat-container");
+    const chat = document.querySelector(CHAT);
     if (chat) {
       // a chat window is added when it opens, and its container has no size of its own
       const size = new ResizeObserver(() => clear(s)), all = () => { for (const c of [chat, ...chat.children]) size.observe(c); }, kids = new MutationObserver(all);
@@ -47,6 +49,9 @@ function stand(): Stand {
   return s;
 }
 
+/** Where messages go now, on top of the page. */
+function up(): Stand { const s = stand(); if (s.el.popover && !s.el.matches(":popover-open")) s.el.showPopover(); return s; }
+
 /** Nothing left on the page: take the whole thing away again. */
 function tidy(): void {
   if (!page || [...page.el.children].some((c) => c.childElementCount)) return;
@@ -54,8 +59,7 @@ function tidy(): void {
 }
 
 export const dock: Dock = (el, side = "middle") => {
-  const s = stand(), col = s.el.children[COLUMN[side]] as HTMLElement;
-  if (s.el.popover && !s.el.matches(":popover-open")) s.el.showPopover();
+  const col = up().el.children[COLUMN[side]] as HTMLElement;
   void reorder(col, () => col.prepend(el));
   let there = true;
   return () => {

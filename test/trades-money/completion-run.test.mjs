@@ -21,7 +21,7 @@ test("everything read: not missed, with totals", async () => { world(); const r 
 test("the second page of badges fails: shown, but missed", async () => { world({ owned: (u) => (/cursor=b/.test(u) ? { status: 400 } : list([badge(1, 11)], "b")) }); const r = await go(); assert.equal(r.data.badges, 1); assert.equal(r.missed, true); });
 test("a repeated page is a missed one", async () => { world({ owned: () => list([badge(1, 11)], "same") }); assert.equal((await go()).missed, true); });
 test("signed out: the public lookups name the games", async () => { world({ places: () => ({ status: 401 }) }); const r = await go(); assert.deepEqual(r.data.games.map((g) => g.name), ["One", "Two"]); assert.equal(r.missed, false); });
-test("a game that could not be found is missed; one that is gone (404) is not", async () => {
+test("a game that couldn't be found is missed; one that is gone (404) is not", async () => {
   const owned = () => list([badge(1, 33), badge(3, 44)]), places = () => ({ status: 401 }); // new places: an answer is kept for ten minutes
   world({ owned, places, place: () => ({ status: 400 }) }); assert.equal((await go()).missed, true);
   world({ owned, places, place: (u) => (/places\/44/.test(u) ? { status: 404 } : undefined) }); const r = await go(); assert.equal(r.missed, false); assert.equal(r.data.games.find((g) => g.placeId === 44).universeId, null);

@@ -1,7 +1,7 @@
 // Every signature of the UI kit in one file: types only, 0 bytes in the build.
 // Where to import from. Each line is one file that loads once, and only on pages that use it:
 //   "../../ui"                mount pageCss h real seen mask  enter exit glide setReduced isStill  icon button iconButton
-//   "../../ui/flow.shared"    reorder collapse swap enterAll rollingNumber  tabs segments disclosure shelf  card badge chip avatar skeleton emptyState progress tileButton
+//   "../../ui/flow.shared"    reorder collapse swap enterAll rollingNumber  tabs segments disclosure shelf  card badge chip avatar skeleton emptyState failed progress tileButton
 //   "../../ui/forms.shared"   toggle checkbox textField searchField slider colorField
 //   "../../ui/float.shared"   openMenu select openPopover tooltip
 //   "../../ui/window.shared"  openDialog confirm
@@ -74,7 +74,7 @@ export type Toggle = (o: CheckOptions) => Handle<CheckState>;
 export type Checkbox = (o: CheckOptions) => Handle<CheckState>;
 export interface Choice<V extends string = string> { value: V; label: string; hint?: string; icon?: IconPath; disabled?: boolean }
 export interface SelectState<V extends string> { value: V; choices: readonly Choice<V>[]; disabled: boolean }
-export interface SelectOptions<V extends string> extends Partial<SelectState<V>> { label: string; hideLabel?: boolean; value: V; choices: readonly Choice<V>[]; onChange(v: V): void }
+export interface SelectOptions<V extends string> extends Partial<SelectState<V>> { label: string; hideLabel?: boolean; /** "s": looks like a small button, to stand beside one. */ size?: "s" | "m"; value: V; choices: readonly Choice<V>[]; onChange(v: V): void }
 export type Select = <V extends string>(o: SelectOptions<V>) => Handle<SelectState<V>>;
 export interface SliderState { value: number; disabled: boolean }
 export interface SliderOptions extends Partial<SliderState> { label: string; hideLabel?: boolean; min: number; max: number; step?: number; value: number; format?(v: number): string; /** While dragging. */ onInput?(v: number): void; /** When let go. */ onChange?(v: number): void }
@@ -86,7 +86,7 @@ export type TextField = (o: TextOptions) => Handle<TextState> & { readonly input
 export type ColorField = (o: { label: string; value: string; onChange(hex: string): void }) => Handle<{ value: string }>;
 /** Two to five choices side by side with a sliding marker. */
 export type Segments = <V extends string>(o: { label: string; value: V; choices: readonly Choice<V>[]; onChange(v: V): void }) => Handle<{ value: V }>;
-export interface SearchOptions { label: string; placeholder?: string; value?: string; /** 120 ms after the last key; at once on clear. */ onSearch(q: string): void }
+export interface SearchOptions { label: string; size?: "s" | "m"; placeholder?: string; value?: string; /** 120 ms after the last key; at once on clear. */ onSearch(q: string): void }
 export type SearchField = (o: SearchOptions) => Handle<{ value: string }> & { readonly input: HTMLInputElement };
 
 // ── navigation and floating things ─────────────────────────────────────────────
@@ -99,13 +99,13 @@ export type OpenMenu = (anchor: HTMLElement, o: { label: string; items: readonly
 export type OpenPopover = (anchor: HTMLElement, o: { label: string; body: Child; side?: Side }) => Floating;
 /** `text`: "" shows nothing; an element is drawn as it is. `card`: a panel with controls in it, beside the anchor. It opens on hover and on keyboard focus. */
 export type Tooltip = (anchor: HTMLElement, text: string | (() => string | HTMLElement), o?: { card?: string }) => void;
-export interface DialogOptions { title: string; body: Child; /** Right side, main one last. */ actions?: readonly HTMLElement[]; size?: "s" | "m" | "l"; /** "top": near the top, without a title bar (the title is read out). "side": a panel on the right that leaves the page usable. */ at?: "middle" | "top" | "side"; /** Grow out of this card and go back into it. */ from?: Element; closed?: boolean; css?: string; onClose?(): void }
+export interface DialogOptions { title: string; body: Child; /** Right side, main one last. */ actions?: readonly HTMLElement[]; size?: "s" | "m" | "l"; /** "top": near the top, without a title bar (the title is read out). "side": a panel on the right that leaves the page usable. */ at?: "middle" | "top" | "side"; /** Grow out of this card and go back into it. */ from?: Element; closed?: boolean; css?: string; /** Closes it: the feature stopped, or what it is about went away. */ signal?: AbortSignal; onClose?(): void }
 export interface Dialog extends Floating { readonly root: UiRoot; readonly body: HTMLElement }
 export type OpenDialog = (o: DialogOptions) => Dialog;
 /** In the browser's top layer, with its own colours and font: no theme or page style gets in. Focus starts on Cancel.
  *  Its button works once the window has been fully visible for a moment, and again after anything covered or moved it. True only for a real press on it. `word`: must be typed by hand first.
  *  In `body` use plain text and kit parts; never `mask` the price or the name. */
-export interface ConfirmOptions { title: string; body: Child; confirm: string; cancel?: string; danger?: boolean; word?: string }
+export interface ConfirmOptions { title: string; body: Child; confirm: string; cancel?: string; danger?: boolean; word?: string; /** Closes it, as a no. */ signal?: AbortSignal }
 export type Confirm = (o: ConfirmOptions) => Promise<boolean>;
 export interface ToastOptions { text: string; /** Under the text: a second line, a picture, a progress bar. */ body?: Child; kind?: "info" | "good" | "bad"; action?: { label: string; onPress(): void }; /** Default 5000. 0 stays until closed. */ ms?: number }
 /** Put anything that floats over the page here (status pill, launch notice): one stack per side, never over Roblox's chat or each other. Returns: take it away. */
@@ -125,13 +125,17 @@ export interface Column<T> { label: string; width?: string; num?: boolean; sort?
 export type Table = <T>(o: { label: string; columns: readonly Column<T>[]; items: readonly T[]; key(item: T): string; rowHeight?: number; scroller?: HTMLElement; signal: AbortSignal }) => { readonly el: HTMLElement; items(next: readonly T[]): void };
 /** One row of cards that scrolls sideways, with arrows that know when there is no more. */
 export type Shelf = (o: { label: string; items: readonly HTMLElement[]; gap?: number }) => HTMLElement;
-/** Our own pages and frames have no Roblox theme: follow the computer, or what the frame was told. Returns a way to change it. */
+/** Our own pages and frames have no Roblox theme: follow the computer, or what the frame was told, with the user's accent and "less motion". Returns a way to change it. */
 export type OwnPage = (mode?: "dark" | "light") => (mode?: "dark" | "light") => void;
 export interface DisclosureOptions { label: string; body: Child | (() => Child); open?: boolean; onToggle?(open: boolean): void }
 export type Disclosure = (o: DisclosureOptions) => Handle<{ open: boolean }>;
 export type RollingNumber = (value: number, format?: (v: number) => string) => Handle<{ value: number }>;
 /** Grey blocks the size of what is coming, so nothing jumps. "text" rows, a "box", or a "circle". */
 export type Skeleton = (shape: "text" | "box" | "circle", o?: { width?: number | string; height?: number; count?: number }) => HTMLElement;
+/** "Couldn't load ..." with a way to try again. `e`, the error: adds how long Roblox asks to wait, and when Roblox just did not answer, `retry` also runs by itself
+ *  after 15 s and after 60 s, while this is still on screen. So `retry` only loads. null: the button alone. */
+export type Failed = (what: string, e: unknown, retry: () => void) => HTMLElement;
+export type WaitText = (e: unknown) => string;
 export type EmptyState = (o: { title: string; text?: string; icon?: IconPath; action?: HTMLElement }) => HTMLElement;
 export type Badge = (text: string, o?: { /** The user's own colour; the text stays readable. */ color?: string; tone?: "neutral" | "good" | "warn" | "bad"; icon?: IconPath; dot?: boolean }) => HTMLElement;
 /** `value` 0 to 1, or null when unknown. */
@@ -141,5 +145,7 @@ export type Avatar = (o: { name: string; src?: string | null; size?: number }) =
 /** Blurs `el` while streamer mode hides that part, also inside closed roots. Whoever answers for privacy sets --rx-mask-<part> on <html>.
  *  In a `confirm` the kit asks the setting itself: a page can set that name too. */
 export type Mask = <E extends HTMLElement>(el: E, part: string) => E;
+/** The browser's own tooltip with something private in it: empty while streamer mode hides that part. */
+export type Tip = <E extends HTMLElement>(el: E, part: string, text: string) => E;
 /** Your rules for things that live in Roblox's own DOM, once per page, with the tokens ready to use. Prefix every selector with rx-. */
 export type PageCss = (css: string) => void;

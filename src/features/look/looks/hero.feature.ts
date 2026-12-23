@@ -6,7 +6,7 @@ import { linkTarget } from "../../../core/links";
 import { rows } from "../../../core/lookups";
 import { read } from "../../../core/net";
 import { button, enter, mount } from "../../../ui";
-import { reorder } from "../../../ui/flow.shared";
+import { reorder, skeleton } from "../../../ui/flow.shared";
 import { iPlay } from "../../../ui/icons";
 import { join } from "../../servers/public";
 import { nameOf } from "../richlink";
@@ -28,14 +28,16 @@ const rank = (a: Element, row: Element): number => { for (let e: HTMLElement | n
 
 export const start: Start = (ctx) => {
   const host = h("div", { id: "rx-hero", style: "margin:4px 0 24px" }), { box } = mount(host, { signal: ctx.signal, css: CSS });
-  let place = 0, row: Element | null = null, waiting = false;
+  let place = 0, tries = 0, row: Element | null = null, waiting = false;
   const seen = new ResizeObserver(() => soon()), sorted = new MutationObserver(() => soon()); // the row is hidden or shown; its tiles change places
   ctx.undo(() => { seen.disconnect(); sorted.disconnect(); });
 
   const draw = async (link: HTMLAnchorElement, title: string) => {
-    const target = linkTarget(link.href), mine = place, got = target?.kind === "game" ? await nameOf(ctx, target).catch(() => null) : null;
+    const target = linkTarget(link.href), mine = place;
+    if (!box.childElementCount) box.replaceChildren(h("section", { class: "hero" }, h("div", { class: "say" }, skeleton("text", { count: 3 })), h("div", { class: "pic" }))); // its full height at once: the name comes later
+    const got = target?.kind === "game" ? await nameOf(ctx, target).catch(() => { if (tries++ < 2) ctx.after(20_000, () => { if (mine === place) { place = 0; soon(); } }); return null; }) : null;
     if (mine !== place || ctx.signal.aborted) return;
-    if (!got) { show(false); return; } // no name: no banner
+    if (!got) { box.replaceChildren(); show(false); return; } // no name: no banner
     const say = h("div", { class: "say" }, h("h2", null, got.name), h("p", { class: "muted" }, title), h("div", { class: "acts" },
       button({ label: "Play", icon: iPlay, kind: "primary", onPress: (press) => void join({ kind: "public", placeId: mine }, { press, notice: { kind: "auto", title: got.name } }) }).el,
       button({ label: "Details", kind: "quiet", href: `/games/${mine}/` }).el)), pic = h("div", { class: "pic" });
@@ -53,11 +55,12 @@ export const start: Start = (ctx) => {
     if (next !== row) { row = next; seen.disconnect(); sorted.disconnect(); seen.observe(next); sorted.observe(next, { subtree: true, attributes: true, attributeFilter: ["style"] }); }
     const link = [...next.querySelectorAll<HTMLAnchorElement>(LINK)].filter((a) => !a.closest("[data-rx-cont-off]")).sort((a, b) => rank(a, next) - rank(b, next))[0], id = linkTarget(link?.href ?? "")?.id ?? 0;
     if (!link || !id || getComputedStyle(next).display === "none") return show(false);
+    if (id !== place) {
+      place = id;
+      void draw(link, next.matches('[data-rx-hs="sort:continue"]') ? "Jump back in" : next.querySelector("h2,h3")?.textContent?.trim().slice(0, 60) || "For you");
+    }
     if (!host.isConnected) void reorder(wrap as HTMLElement, () => { ctx.place(host, { at: WRAP, where: "first" }); });
-    show(true);
-    if (id === place) return;
-    place = id;
-    void draw(link, next.matches('[data-rx-hs="sort:continue"]') ? "Jump back in" : next.querySelector("h2,h3")?.textContent?.trim().slice(0, 60) || "For you");
+    show(box.childElementCount > 0); // empty: this game has no name
   };
   const soon = () => { if (!waiting) { waiting = true; requestAnimationFrame(() => { waiting = false; if (!ctx.signal.aborted) update(); }); } };
   update();

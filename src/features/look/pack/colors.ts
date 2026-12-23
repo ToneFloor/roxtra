@@ -1,5 +1,5 @@
 // Colours of a theme pack. Packs come from strangers: only plain colour syntax passes, because these texts end up inside CSS.
-import { over, ratio, type Rgba } from "../color";
+import { over, ratio, type Rgba } from "../../../ui/color";
 
 const NUM = String.raw`[+-]?(?:\d+\.?\d*|\.\d+)`, PCT = `${NUM}%?`;
 const args = (first: string) => String.raw`\(\s*${first}\s*(?:,\s*${PCT}\s*,\s*${PCT}\s*(?:,\s*${PCT}\s*)?|\s+${PCT}\s+${PCT}\s*(?:/\s*${PCT}\s*)?)\)$`;

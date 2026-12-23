@@ -63,7 +63,7 @@ export const screen: Screen = (e, ctx) => {
       list.append(...p.list.map((m) => { const c: Card = { key: `Look ${m.id}`, kind: "Look", id: m.id, name: m.name, type: 0 }; return cardEl(e, { name: m.name, line: m.total === null ? "" : formatRobux(m.total), pic: cardPicture(ctx, c), press: () => wearCard(e, c),
         menu: () => [{ label: "What is in it", onPress: () => contents(e, c) }, { label: "Open its page", onPress: () => openTab(catalogLink(m.id, "Look")) }, "line", { label: "Take down", danger: true, onPress: () => void down(m) }] }); }));
       foot.replaceChildren(...(cursor ? [button({ label: "Load more", onPress: () => void more() }).el] : list.children.length ? [] : [emptyState({ title: "Nothing published yet" })]));
-    } catch (x) { if (!ctx.signal.aborted) foot.replaceChildren(failed("Your looks could not be loaded.", x, () => void more())); }
+    } catch (x) { if (!ctx.signal.aborted) foot.replaceChildren(failed("Couldn't load your looks.", x, () => void more())); }
   }
   void more();
   return h("div", { class: "form", style: { maxWidth: "none" } }, h("div", { class: "actions" }, publish.el), why, list, foot);

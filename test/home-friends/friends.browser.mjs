@@ -57,10 +57,10 @@ try {
   await step("filters", async () => {
     assert.deepEqual((await offered()).slice(-3), ["Family 1", "Trade 1", "School 0"], "your own categories stay, also an empty one");
     await choose(/^Online/); await shows("110,103,105,101,102,104,108");
-    assert.equal(await filter.innerText(), "Filter: Online (7)");
+    assert.equal(await filter.innerText(), "Filter (1)");
     assert.equal(log.filter((l) => l.startsWith("status")).length, 1, "one request for everybody");
     await choose(/^Trusted/);
-    await bar.getByText("Could not load your Trusted friends from Roblox.").waitFor();
+    await bar.getByText("Couldn't load your Trusted friends from Roblox.").waitFor();
     const clear = bar.getByRole("button", { name: "Clear the filter" });
     await clear.click(); await shows("110,103,105,101,102,104,106,107,108,109,111,112,666");
     assert.deepEqual([await filter.innerText(), await clear.isVisible(), await page.evaluate(() => document.querySelector("#rx-fc-bar").shadowRoot.activeElement?.textContent)], ["Filter", false, "Filter"], "cleared, and the focus stays in the bar");

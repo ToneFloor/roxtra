@@ -3,7 +3,7 @@ import { h, type Ctx } from "../../core";
 import { thumb } from "../../core/lookups";
 import { read } from "../../core/net";
 import { button } from "../../ui";
-import { card, emptyState, skeleton, swap } from "../../ui/flow.shared";
+import { card, emptyState, failed, skeleton, swap } from "../../ui/flow.shared";
 import { list } from "../../ui/list.shared";
 import { openDialog } from "../../ui/window.shared";
 import { keepOutfitFor, offerLook, outfitLook } from "../avatar/public";
@@ -18,7 +18,8 @@ const CSS = `p{margin-bottom:12px!important}.k-cd{height:100%;padding:8px}.k-cd 
 
 export function pickOutfit(ctx: Ctx, uid: number): void {
   const over = new AbortController(), life = { signal: AbortSignal.any([ctx.signal, over.signal]) }, box = h("div", null, skeleton("box", { height: 172 })), said = h("p", { class: "muted", role: "status" }, "Pick one. You see what changes before you wear it.");
-  openDialog({ title: "Quick outfits", body: [said, box], css: CSS, onClose: () => over.abort() });
+  const win = openDialog({ title: "Quick outfits", body: [said, box], css: CSS, onClose: () => over.abort() });
+  ctx.signal.addEventListener("abort", () => win.close(), { once: true, signal: over.signal });
   let all: Outfit[] = [], next = "", busy = false;
   const grid = list<Outfit>({ label: "Your outfits", items: [], key: (o) => String(o.id), rowHeight: 172, gap: 12, minWidth: 128, signal: life.signal,
     row: (o) => card({ label: `Wear ${o.name}`, onPress: () => void wear(o), body: [pic(thumb(life, "users/outfits", o.id)), h("b", { title: o.name }, o.name)] }) });
@@ -34,10 +35,10 @@ export function pickOutfit(ctx: Ctx, uid: number): void {
       foot.hidden = !next;
       if (first) void swap(box, all.length ? h("div", null, grid.el, foot) : emptyState({ title: "You have no saved outfits", text: "Save one in the avatar editor first." }));
       grid.items(all);
-    } catch {
+    } catch (e) {
       if (life.signal.aborted) return;
       if (all.length) said.textContent = "Couldn't load more outfits. Try again.";
-      else void swap(box, emptyState({ title: "Couldn't load your outfits", text: "Roblox didn't answer.", action: button({ label: "Try again", onPress: () => void load() }).el }));
+      else void swap(box, failed("Couldn't load your outfits.", e, () => void load()));
     } finally { more.set({ busy: false }); }
   }
   async function wear(o: Outfit): Promise<void> {

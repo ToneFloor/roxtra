@@ -103,15 +103,15 @@ try {
   check("Stop says so", /Stopped\./.test(halted), halted);
   const nStop = reqs.length; await sleep(800);
   check("Stop halts loading", reqs.length <= nStop + 1, `${nStop} -> ${reqs.length}`);
-  check("Load older offered after Stop", await btn("Load older").isVisible());
+  check("Load more offered after Stop", await btn("Load more").isVisible());
   });
   await step("an error", async () => {
 
   // An error is shown, never an endless "Loading records…"
   mode = "error";
   await choose(page, V, /^Kind/, "Engagement payouts"); // a URL not in the 60 s cache
-  const shown = (await soon(() => V.locator(".rx").first().innerText(), (t) => /could not/i.test(t))) ?? "";
-  check("a failed load shows the error and a Try again button", /Could not load this from Roblox/.test(shown) && await btn("Try again").first().isVisible(), shown.slice(0, 200));
+  const shown = (await soon(() => V.locator(".rx").first().innerText(), (t) => /couldn't/i.test(t))) ?? "";
+  check("a failed load shows the error and a Try again button", /Couldn't load this from Roblox/.test(shown) && await btn("Try again").first().isVisible(), shown.slice(0, 200));
   mode = "normal";
   await press(btn("Try again").first());
   const back = await soon(note, (t) => /back to/.test(t));

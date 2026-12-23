@@ -2,17 +2,18 @@
 // Roblox draws the list and may redraw it at any time, so its rows are never moved: only CSS `order`, `display` and our own parts on them.
 // The sidebar is position:fixed: nothing here may put a transform, filter or contain on it or on what is around it.
 import { h, type Ctx, type Feature, type Start } from "../../core";
-import { viewer } from "../../core/net";
-import { isStill, mount } from "../../ui";
+import { whoIs } from "../../core/net";
+import { button, isStill, mount } from "../../ui";
 import { openMenu, select } from "../../ui/float.shared";
-import { chip, reorder } from "../../ui/flow.shared";
+import { reorder } from "../../ui/flow.shared";
+import { searchField } from "../../ui/forms.shared";
 import { iDown, iEdit, iFolder, iPlus, iTrash, iUp } from "../../ui/icons";
 import { toast } from "../../ui/toast.shared";
 import { funds as readFunds, myCommunities } from "./api";
 import { addFolder, clean as cleanOrg, MAX_FOLDERS, newFolderId, NONE, ORG_KEY, placeItem, removeFolder, renameFolder, restoreFolder, rowsOf, toggleFolder, type Org } from "./folders";
 import { arrange, canDrag, cleanPrefs, keepsOrder, matches, MAX_PINS, ownedFirst, PREFS_KEY, togglePin, type Mine, type Placed, type Prefs, type Sort } from "./list";
 import { addRow, folderRow, FOLDER_CSS, type FolderRow } from "./list-folders";
-import { biggest, BOX, followRows, ITEM, SIDE, theirRows } from "./list-box";
+import { biggest, BOX, followRows, freeRoom, ITEM, keepRoom, SIDE, theirRows } from "./list-box";
 import { dress, ROW_CSS } from "./list-rows";
 import { dropOn, step, type Held, type Move, type Target } from "./moves";
 import { groupIdOf } from "./public";
@@ -21,22 +22,25 @@ import { change, load, onChange, opened, sorrySaved } from "./saved";
 const FUNDS = 8; // owned communities whose funds are read, one request each
 export const feature: Feature = { on: { any: ["groups.listTools", "groups.folders"] }, pages: ["communities"], when: { near: SIDE } };
 
+/** The last facts, so the next community you open starts in the right order. */
+let kept: { me: number; info: ReadonlyMap<number, Mine>; funds: ReadonlyMap<number, number> } | null = null;
 /** Takes the place, folder and drag marks off one of Roblox's rows. */
 const bare = (r: HTMLElement) => { r.style.order = r.style.display = ""; for (const a of ["data-rx-fold", "data-rx-drop", "draggable", "aria-keyshortcuts"]) r.removeAttribute(a); };
 const idOf = (row: Element): number | null => { const a = row.closest("a[href]") ?? row.querySelector("a[href]"); try { return a ? groupIdOf(new URL(a.getAttribute("href")!, location.origin).pathname) : null; } catch { return null; } };
 
 export const start: Start = async (ctx) => {
-  const me = viewer(), side = me && await ctx.find(SIDE);
-  if (!me || !side) return;
-  const tools = ctx.get("groups.listTools"), wantFolders = ctx.get("groups.folders");
-  ctx.watch(["groups.listTools", "groups.folders"], () => { void restart(); });
-  let stop = await run(ctx, side, me, tools, wantFolders), turn = 0;
-  const restart = async () => { // one of the two switches moved, and the other keeps the feature on
+  const me = await whoIs(ctx);
+  if (!me || ctx.signal.aborted) { freeRoom(); return; }
+  let now: HTMLElement | null = null, stop = () => {}, turn = 0;
+  const restart = async () => { // another sidebar, or one of the two switches moved and the other keeps the feature on
     const mine = ++turn;
-    stop();
-    const next = await run(ctx, side, me, ctx.get("groups.listTools"), ctx.get("groups.folders"));
+    stop(); stop = () => {};
+    if (!now) return;
+    const next = await run(ctx, now, me, ctx.get("groups.listTools"), ctx.get("groups.folders"));
     if (mine === turn) stop = next; else next();
   };
+  ctx.watch(["groups.listTools", "groups.folders"], () => { void restart(); });
+  ctx.each<HTMLElement>(SIDE, (side) => { now = side; void restart(); return () => { if (now === side) { now = null; void restart(); } }; });
 };
 
 /** Reads what is saved. null: it is there but can't be read, so it is shown as empty and never written over. */
@@ -51,23 +55,22 @@ async function run(page: Ctx, side: HTMLElement, me: number, tools: boolean, wan
 
   const [org0, prefs0] = await Promise.all([wantFolders ? saved(me, ORG_KEY, cleanOrg) : NONE, tools ? saved(me, PREFS_KEY, cleanPrefs) : cleanPrefs(null)]);
   if (over) return stop;
-  let org: Org = org0 ?? NONE, prefs: Prefs = prefs0 ?? cleanPrefs(null), info: ReadonlyMap<number, Mine> = new Map(), rows: Placed[] = [], live: readonly number[] = [], query = "";
-  const locked = !org0 || !prefs0, funds = new Map<number, number>();
+  let org: Org = org0 ?? NONE, prefs: Prefs = prefs0 ?? cleanPrefs(null), info: ReadonlyMap<number, Mine> = kept?.me === me ? kept.info : new Map(), rows: Placed[] = [], live: readonly number[] = [], query = "";
+  const locked = !org0 || !prefs0, funds = new Map<number, number>(kept?.me === me ? kept.funds : []);
   const fail = (e: unknown) => { toast({ kind: "bad", text: sorrySaved(e) }); };
   const editOrg = (f: (o: Org) => Org) => change(me, ORG_KEY, cleanOrg, f).catch((e: unknown) => { fail(e); return null; }); // drawn when storage says so, in every tab
   const editPrefs = (f: (p: Prefs) => Prefs) => { void change(me, PREFS_KEY, cleanPrefs, f).catch(fail); };
 
-  const style = page.style(`${ROW_CSS}${FOLDER_CSS}#rx-gl-bar{position:sticky;top:0;z-index:2;background:var(--rx-surface-0)}`);
+  const style = page.style(`${ROW_CSS}${FOLDER_CSS}#rx-gl-bar{position:sticky;top:0;z-index:2;background:var(--color-surface-100,var(--rx-surface-1))}`);
   ctx.undo(() => style(""));
 
   // ── the bar above the list ──
-  const bar = h("div", { id: "rx-gl-bar", "data-rx-row": "1" }), search = h("input", { type: "search", placeholder: "Search communities", "aria-label": "Search communities", autocomplete: "off" });
-  const ui = mount(bar, { signal: ctx.signal, css: `.b{display:grid;gap:8px;padding:8px}.r{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.r>.k-se{height:32px}input{width:100%;height:36px;padding:0 12px;border:1px solid var(--rx-line-strong);border-radius:var(--rx-r2);background:var(--rx-hover);color:var(--rx-text-strong);font:inherit}` });
-  const sort = select<Sort>({ label: "Sort", hideLabel: true, value: prefs.sort, choices: [{ value: "default", label: "Your order", hint: wantFolders ? "Drag rows to arrange them" : undefined }, { value: "name", label: "Name" }, { value: "members", label: "Members" }, { value: "role", label: "Your role" }], onChange: (v) => editPrefs((p) => ({ ...p, sort: v })) });
-  const owned = chip({ label: "Owned first", pressed: prefs.ownedFirst, onPress: () => editPrefs((p) => ({ ...p, ownedFirst: !p.ownedFirst })) }), small = chip({ label: "Compact", pressed: prefs.compact, onPress: () => editPrefs((p) => ({ ...p, compact: !p.compact })) });
+  const bar = h("div", { id: "rx-gl-bar", "data-rx-row": "1" }), search = searchField({ label: "Search communities", size: "s", onSearch: (q) => { query = q; soon(); } });
+  const ui = mount(bar, { signal: ctx.signal, css: `.b{display:grid;gap:8px;padding:8px 0}.r{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.r>*{padding-inline:8px}` });
+  const sort = select<Sort>({ label: "Sort", hideLabel: true, size: "s", value: prefs.sort, choices: [{ value: "default", label: "Your order", hint: wantFolders ? "Drag rows to arrange them" : undefined }, { value: "name", label: "Name" }, { value: "members", label: "Members" }, { value: "role", label: "Your role" }], onChange: (v) => editPrefs((p) => ({ ...p, sort: v })) });
+  const owned = button({ label: "Owned first", size: "s", pressed: prefs.ownedFirst, onPress: () => editPrefs((p) => ({ ...p, ownedFirst: !p.ownedFirst })) }), small = button({ label: "Compact", size: "s", pressed: prefs.compact, onPress: () => editPrefs((p) => ({ ...p, compact: !p.compact })) });
   const say = h("p", { class: "small muted", role: "status", hidden: true });
-  ui.box.append(h("div", { class: "b" }, search, tools && h("div", { class: "r" }, sort.el, owned.el, small.el), say));
-  ctx.on(search, "input", () => { query = search.value; soon(); });
+  ui.box.append(h("div", { class: "b" }, search.el, tools && h("div", { class: "r" }, sort.el, owned.el, small.el), say));
   if (tools || locked) ctx.undo(((out) => () => { void out(); })(page.place(bar, { at: () => side.querySelector(BOX) ?? side.firstElementChild, where: "before" })));
 
   // ── our rows and what we put on Roblox's ──
@@ -139,6 +142,7 @@ async function run(page: Ctx, side: HTMLElement, me: number, tools: boolean, wan
         if (wantFolders && canDrag(prefs) && !locked) { el.setAttribute("draggable", "true"); el.setAttribute("aria-keyshortcuts", "Alt+ArrowUp Alt+ArrowDown"); } else { el.removeAttribute("draggable"); el.removeAttribute("aria-keyshortcuts"); }
         if (!tools) return;
         let d = dressed.get(el);
+        if (d && d.id !== r.id) { d.off(); d = undefined; } // Roblox gave this row another community
         if (!d) dressed.set(el, d = dress(ctx, el, r.id, press));
         d.set({ info: info.get(r.id), funds: funds.get(r.id), pinned: !!r.pinned, folders: wantFolders && !locked });
       });
@@ -146,7 +150,7 @@ async function run(page: Ctx, side: HTMLElement, me: number, tools: boolean, wan
     };
     if (first || isStill()) paint(); else void reorder(box, paint);
     first = false;
-    search.hidden = !tools || !!theirs(); // Roblox's own search is there: ours would be the second
+    search.el.hidden = !tools || !!theirs(); // Roblox's own search is there: ours would be the second
     sort.set({ value: prefs.sort, disabled: locked }); owned.set({ pressed: prefs.ownedFirst }); small.set({ pressed: prefs.compact });
     side.toggleAttribute("data-rx-compact", prefs.compact);
     say.textContent = locked ? "Your saved list can't be read, so changes are off. Nothing was deleted." : q ? `${shown} of ${byId.size} match` : "";
@@ -166,11 +170,20 @@ async function run(page: Ctx, side: HTMLElement, me: number, tools: boolean, wan
   if (tools) onChange(ctx, me, PREFS_KEY, (raw) => { prefs = cleanPrefs(raw); soon(); });
   if (wantFolders && !locked) arrangeByHand(ctx, side, () => (canDrag(prefs) ? rows : null), (m) => { void editOrg(m.apply); });
   draw();
+  freeRoom(); // the bar stands now, or there is none
+  page.frame(() => bar.offsetHeight, keepRoom);
 
-  if (tools) void myCommunities(ctx, me).then(async (all) => {
-    info = all; soon();
-    for (const g of ownedFirst(all.values()).filter((x) => x.owned).slice(0, FUNDS)) void readFunds(ctx, g.id).then((n) => { if (n !== null) { funds.set(g.id, n); soon(); } }, () => {});
-  }, () => {}); // no facts: the list stays as Roblox drew it, with sorting by hand
+  /** No facts: the list stays as Roblox drew it, with sorting by hand. */
+  const facts = async (): Promise<void> => {
+    if (over) return;
+    let lost: unknown = null;
+    info = await myCommunities(ctx, me); soon();
+    await Promise.all(ownedFirst(info.values()).filter((g) => g.owned).slice(0, FUNDS).map((g) => readFunds(ctx, g.id).then((n) => { if (n === null) funds.delete(g.id); else funds.set(g.id, n); }, (e: unknown) => { lost = e; })));
+    soon(); // all funds in one go
+    if (!over) kept = { me, info, funds };
+    if (lost) throw lost;
+  };
+  if (tools) void page.again(facts);
   return stop;
 }
 

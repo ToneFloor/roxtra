@@ -29,8 +29,8 @@ export function parseTrade(raw: unknown): TradeDetail {
   return { id: id(t.id), offers, created: text(t.created), status: t.status as string };
 }
 
-export const tradePage = (ctx: Life, list: TradeList, cursor = ""): Promise<TradePage> =>
-  read(ctx, `${TRADES}${list}?limit=25&sortOrder=Desc${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { parse: parseTradePage, maxAge: MINUTE, private: true });
+export const tradePage = (ctx: Life, list: TradeList, cursor = "", fresh = false): Promise<TradePage> =>
+  read(ctx, `${TRADES}${list}?limit=25&sortOrder=Desc${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { parse: parseTradePage, maxAge: MINUTE, private: true, fresh });
 /** `fresh`: right before it is declined. */
 export const trade = (ctx: Life, tradeId: number, fresh = false): Promise<TradeDetail> => read(ctx, `${TRADES}${tradeId}`, { parse: parseTrade, maxAge: 5 * MINUTE, private: true, fresh });
 /** 100 ids at most. */

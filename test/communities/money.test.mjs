@@ -39,8 +39,8 @@ test("a payout is money the community pays", () => {
 test("what the search for more communities says never claims more than it checked", () => {
   assert.equal(m.checked(25, 2, 0, 0), "2 communities added to the list.");
   assert.equal(m.checked(25, 0, 0, 35), "None of the 25 communities checked share money with your role. 35 communities not checked yet.");
-  assert.equal(m.checked(3, 0, 3, 0), "3 communities could not be checked.", "a failed check is not a no");
-  assert.match(m.checked(2, 0, 1, 0), /^None of the 1 community checked.* 1 community could not be checked\.$/);
+  assert.equal(m.checked(3, 0, 3, 0), "3 communities couldn't be checked.", "a failed check is not a no");
+  assert.match(m.checked(2, 0, 1, 0), /^None of the 1 community checked.* 1 community couldn't be checked\.$/);
 });
 
 // ── requests ──
@@ -57,7 +57,7 @@ test("funds: refused is null, everything else that goes wrong is an error, and 0
     const { api, life } = await signedIn(() => answer);
     assert.equal(await api.funds(life, 5), want);
   }
-  for (const [answer, words] of [[{ status: 429, headers: { "retry-after": "0" } }, /limiting requests/], [{ json: {} }, /Could not load/], ["lost", /Could not load/], [{ status: 500 }, /error \(500\)/]]) {
+  for (const [answer, words] of [[{ status: 429, headers: { "retry-after": "0" } }, /limiting requests/], [{ json: {} }, /Couldn't load/], ["lost", /Couldn't load/], [{ status: 500 }, /error \(500\)/]]) {
     const { api, life } = await signedIn(() => answer);
     await assert.rejects(api.funds(life, 5), (e) => { assert.match(api.sorry(e, "funds"), words); return true; });
   }

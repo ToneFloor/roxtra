@@ -3,28 +3,28 @@ import { h, type Ctx } from "../../../core";
 import { read, type ReadOptions } from "../../../core/net";
 import { footerOf, ratingOf, universeOf } from "./gamecard.shared";
 import { likeExact, likePercent, readMakers, readPercent, readVotes } from "./rules";
-import { apply, getView, hasCreatorRules, makers, meet, onView, votes } from "./view.shared";
+import { apply, getView, hasCreatorRules, makers, meet, onView, unrated, votes } from "./view.shared";
 
 const GAMES = "https://games.roblox.com/v1/games", LIKE = "rx-dc-like";
 /** Gives back: `see` a card that came near, `gone` for one that left, `again` after a setting changed. */
 export function rates(ctx: Ctx): { see(card: Element): void; gone(card: Element): void; again(): void } {
   const likes = () => ctx.get("discover.likeRatio"), near = new Map<Element, number>(), changed = new Map<Element, { ours: string; theirs: string }>();
   ctx.style(`.${LIKE}{margin-right:6px}`);
-  /** An id is asked once; a failed one again when its card comes back. */
+  /** An id is asked once. A lost answer is asked again by itself (ctx.again), then left: a card that is drawn again must not ask without end. */
   const lookup = <T>(max: number, known: Map<number, T>, url: string, parse: ReadOptions<Map<number, T>>["parse"], got: () => void) => {
     const asked = new Set<number>();
     let next: number[] = [], timer: (() => void) | null = null;
-    const send = async () => {
+    const send = () => {
       timer = null;
       const all = next; next = [];
       for (let i = 0; i < all.length; i += max) {
         const ids = all.slice(i, i + max);
-        try { for (const [id, v] of await read(ctx, `${url}${ids.join(",")}`, { parse, maxAge: 600_000 })) known.set(id, v); } catch { for (const id of ids) asked.delete(id); }
-        if (ctx.signal.aborted) return;
+        const done = () => { if (ctx.signal.aborted) return; if (known === votes) for (const id of ids) if (known.has(id)) unrated.delete(id); else unrated.add(id); got(); };
+        void ctx.again(async () => { for (const [id, v] of await read(ctx, `${url}${ids.join(",")}`, { parse, maxAge: 600_000 })) known.set(id, v); done(); })
+          .then(() => { if (ids.some((id) => !known.has(id))) done(); }); // after the last try: "unrated" hides a card
       }
-      got();
     };
-    return (id: number) => { if (known.has(id) || asked.has(id)) return; asked.add(id); next.push(id); timer ??= ctx.after(200, () => void send()); };
+    return (id: number) => { if (known.has(id) || asked.has(id)) return; asked.add(id); next.push(id); timer ??= ctx.after(200, send); };
   };
   const rate = (card: Element, id: number) => {
     const v = votes.get(id), pct = v && likePercent(v.up, v.down);
@@ -42,7 +42,7 @@ export function rates(ctx: Ctx): { see(card: Element): void; gone(card: Element)
     own?.removeAttribute("title"); changed.delete(card);
     if (back && own && was && own.textContent === was.ours) own.textContent = was.theirs; // else Roblox has written there since
   };
-  const wantVotes = lookup(100, votes, `${GAMES}/votes?universeIds=`, readVotes, () => { if (likes()) for (const [card, id] of near) rate(card, id); if (getView().sort === "rating") apply(); });
+  const wantVotes = lookup(100, votes, `${GAMES}/votes?universeIds=`, readVotes, () => { if (likes()) for (const [card, id] of near) rate(card, id); if (getView().sort === "rating" || getView().filter.minRating) apply(); });
   const wantMakers = lookup(50, makers, `${GAMES}?universeIds=`, readMakers, () => { for (const card of near.keys()) meet(card); });
   ctx.undo(onView(() => { if (hasCreatorRules()) for (const id of near.values()) wantMakers(id); })); // a creator was blocked just now. Hiding off: no rules
   const see = (card: Element) => {

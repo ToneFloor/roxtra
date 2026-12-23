@@ -5,8 +5,9 @@ import { hashUrl } from "../viewer/model.shared";
 const cache = new Map<number, Clip>();
 type Json = Record<string, unknown> | null;
 async function read(url: string, signal: AbortSignal, limit: number): Promise<Json> {
+  signal = AbortSignal.any([signal, AbortSignal.timeout(15_000)]);
   const res = await fetch(url, { signal, credentials: "omit", redirect: "error" });
-  if (res.status === 429) throw res;
+  if (res.status === 429 || res.status >= 500) throw res;
   if (!res.ok || !res.body) return null;
   const reader = res.body.getReader(), decoder = new TextDecoder();
   let text = "";
@@ -23,6 +24,7 @@ async function load(id: number, signal: AbortSignal): Promise<Clip | null> {
   const cached = cache.get(id);
   if (cached) return cached;
   const meta = await read(`https://thumbnails.roblox.com/v1/asset-thumbnail-animated?assetId=${id}`, signal, 8192);
+  if (!signal.aborted && meta?.["state"] === "Pending") throw new Error("Not drawn yet");
   if (signal.aborted || meta?.["targetId"] !== id || meta["state"] !== "Completed" || typeof meta["imageUrl"] !== "string") return null;
   const data = await read(hashUrl(meta["imageUrl"]), signal, 4 * 1024 * 1024);
   if (signal.aborted) return null;
@@ -34,13 +36,13 @@ async function load(id: number, signal: AbortSignal): Promise<Clip | null> {
   return clip;
 }
 
-export async function play(host: HTMLElement, assetId: number, signal: AbortSignal): Promise<boolean> {
+export async function play(host: HTMLElement, assetId: number, signal: AbortSignal, still = false): Promise<boolean> {
   if (!Number.isSafeInteger(assetId) || assetId <= 0 || signal.aborted || !host.isConnected) return false;
   let clip: Clip | null;
   try { clip = await load(assetId, signal); }
   catch (error) {
-    if (!signal.aborted && (error as Response)?.status === 429) throw error;
-    return false;
+    if (signal.aborted) return false;
+    throw error; // no answer is not "this emote has no preview"
   }
   if (!clip || signal.aborted || !host.isConnected) return false;
   const canvas = document.createElement("canvas");
@@ -66,6 +68,7 @@ export async function play(host: HTMLElement, assetId: number, signal: AbortSign
     handle = requestAnimationFrame(tick);
   };
   signal.addEventListener("abort", stop, { once: true });
+  if (still) return true; // less motion: the first pose
   handle = requestAnimationFrame(tick);
   return true;
 }

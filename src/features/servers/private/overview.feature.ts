@@ -4,8 +4,8 @@
 import { h, type Feature, type Start } from "../../../core";
 import { ApiError, read, viewer } from "../../../core/net";
 import { thumb } from "../../../core/lookups";
-import { button, mask, mount } from "../../../ui";
-import { avatar, badge, emptyState, reorder, skeleton, swap } from "../../../ui/flow.shared";
+import { button, mask, mount, tip } from "../../../ui";
+import { avatar, badge, emptyState, failed, reorder, skeleton, swap } from "../../../ui/flow.shared";
 import { textField } from "../../../ui/forms.shared";
 import { iServer } from "../../../ui/icons";
 import { toast } from "../../../ui/toast.shared";
@@ -30,12 +30,13 @@ export const start: Start = async (ctx) => {
   ui.box.append(box);
   ctx.place(host, { at: "#content", where: "first" });
   let p: Ps;
-  try { const got = await read(ctx, psUrl(id), { parse: normalizePs, fresh: true, private: true, retry: false }); if (!got) throw new Error("part missing"); p = got; }
+  for (;;) try { const got = await read(ctx, psUrl(id), { parse: normalizePs, fresh: true, private: true, retry: false }); if (!got) throw new Error("part missing"); p = got; break; }
   catch (e) {
     if (ctx.signal.aborted) return;
     const s = e instanceof ApiError ? e.status : -1;
+    if (![-1, 400, 403, 404].includes(s)) { await new Promise<void>((again) => { void swap(box, failed("Couldn't load the private server. Roblox's own page below still works.", e, again)); }); if (ctx.signal.aborted) return; continue; }
     void swap(box, emptyState({ icon: iServer, title: s === 403 ? "You are not the owner of this private server." : s === 404 || s === 400 ? "This private server does not exist or has private servers turned off."
-      : s === -1 ? "Roblox's answer for this private server could not be read." : "The private server could not be loaded.", text: "Roblox's own page below still works." }));
+      : "Roblox's answer for this private server couldn't be read.", text: "Roblox's own page below still works." }));
     return;
   }
 
@@ -79,7 +80,7 @@ export const start: Start = async (ctx) => {
       for (const u of p.users) {
         let c = cards.get(u.id);
         if (!c) {
-          const face = h("span"), end = h("span"), el = h("li", { "data-uid": u.id }, face, h("a", { href: `/users/${u.id}/profile`, title: `@${u.name}` }, u.display || u.name), end);
+          const face = h("span"), end = h("span"), el = h("li", { "data-uid": u.id }, face, tip(h("a", { href: `/users/${u.id}/profile` }, u.display || u.name), "friends", `@${u.name}`), end);
           mask(el, "friends"); face.append(avatar({ name: u.display || u.name, size: 32 }));
           void thumb(ctx, "users/avatar-headshot", u.id, "48x48").then((src) => { if (src) face.replaceChildren(avatar({ name: u.display || u.name, src, size: 32 })); }, () => {});
           cards.set(u.id, c = { el, end }); people.append(el);

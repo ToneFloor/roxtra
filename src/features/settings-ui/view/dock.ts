@@ -69,6 +69,6 @@ export function makeDock({ box, root, list, signal, values, map, row, ask }: Env
     // measured here too: the observer speaks after the first rows were painted, and they would jump. Width 0: the panel is hidden, keep what we know
     show(next) { ids = next; if (root.clientWidth) wide = roomy(); settle(); },
     sync(cur) { art?.sync(cur); },
-    inline(id, spot) { load().then((p) => { if (!signal.aborted) p.draw(id, spot, values()); }, () => toast({ text: "The preview could not be loaded.", kind: "bad" })); },
+    inline(id, spot) { load().then((p) => { if (!signal.aborted) p.draw(id, spot, values()); }, () => toast({ text: "Couldn't load the preview.", kind: "bad" })); },
   };
 }

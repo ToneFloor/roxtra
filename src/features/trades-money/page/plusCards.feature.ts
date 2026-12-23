@@ -10,25 +10,32 @@ import { tierFor } from "./tier";
 const CARD = ".item-card-container,ul.item-cards-stackable>li.list-item", PRICE = ".item-card-container .text-robux-tile,ul.item-cards-stackable>li.list-item .text-robux-tile";
 export const feature: Feature = { on: "plus.tier", pages: ["catalog", "avatar"], when: { near: PRICE } };
 export const start: Start = async (ctx) => {
-  const tier = await tierFor(ctx, null, true);
-  if (!tier || ctx.signal.aborted) return;
-  ctx.style(`.rx-plus-card{font:600 12px/16px var(--rx-font);color:var(--rx-pos);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}`);
-  ctx.each<HTMLElement>(PRICE, (el) => {
-    const card = el.closest(CARD), line = h("div", { class: "rx-plus-card" });
-    let gone = false;
-    const draw = () => {
-      const p = parseRobuxAmount(el.textContent), q = p && !p.approx ? plusQuote({ price: p.value, resale: !!card?.querySelector('.restriction-icon[class*="limited"]') || looksResale(card?.textContent ?? ""), tier }) : null;
-      if (!q) return line.remove();
-      const text = `${tier.assumed ? "About " : ""}${robux(q.plus)} with Plus`;
-      if (line.textContent !== text) { line.textContent = text; line.title = `${tier.label}: saves ${robux(q.save)}`; }
-      if (!line.isConnected) { (el.closest(".item-card-price") ?? el).after(line); void enter(line, { from: "fade" }); }
-    };
-    const seen = new MutationObserver(draw); // Roblox puts another item into the same card
-    ctx.near(el, () => { // the catalog holds many more cards than the screen shows
-      if (gone) return;
-      seen.observe(el, { childList: true, characterData: true, subtree: true });
-      draw();
+  let tier = await tierFor(ctx, null, true), turn = 0, going = false;
+  const lines = new Set<() => void>();
+  const go = () => {
+    if (!tier || going || ctx.signal.aborted) return;
+    going = true;
+    ctx.style(`.rx-plus-card{font:600 12px/16px var(--rx-font);color:var(--rx-pos);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}`);
+    ctx.each<HTMLElement>(PRICE, (el) => {
+      const card = el.closest(CARD), line = h("div", { class: "rx-plus-card" });
+      const draw = () => {
+        const p = tier && parseRobuxAmount(el.textContent), q = tier && p && !p.approx ? plusQuote({ price: p.value, resale: !!card?.querySelector('.restriction-icon[class*="limited"]') || looksResale(card?.textContent ?? ""), tier }) : null;
+        if (!q || !tier) return line.remove();
+        const text = `${tier.assumed ? "About " : ""}${robux(q.plus)} with Plus`;
+        if (line.textContent !== text) { line.textContent = text; line.title = `${tier.label}: saves ${robux(q.save)}`; }
+        if (!line.isConnected) { (el.closest(".item-card-price") ?? el).after(line); void enter(line, { from: "fade" }); }
+      };
+      const seen = new MutationObserver(draw); // Roblox puts another item into the same card
+      const off = ctx.near(el, () => { // the catalog holds many more cards than the screen shows
+        seen.observe(el, { childList: true, characterData: true, subtree: true });
+        lines.add(draw); draw();
+      });
+      return () => { off(); lines.delete(draw); seen.disconnect(); line.remove(); };
     });
-    return () => { gone = true; seen.disconnect(); line.remove(); };
+  };
+  go();
+  ctx.watch(["plus.tier", "plus.showFor"], () => {
+    const mine = ++turn;
+    void tierFor(ctx, null, true).catch(() => null).then((t) => { if (mine !== turn || ctx.signal.aborted) return; tier = t; go(); for (const draw of lines) draw(); });
   });
 };

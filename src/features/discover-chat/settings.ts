@@ -38,7 +38,7 @@ export default [
     choices: [{ value: "game", label: "Starts a game" }, { value: "both", label: "Starts a game or comes online" }] },
   { id: "notify.trades", group: "Notifications", type: "toggle", default: false, risk: "background", needs: "login",
     label: "Trade notifications (background)",
-    desc: "A pop-up for a new inbound trade and when a trade you sent is completed or declined. Checks at most every 5 minutes: one small trade-count request, and the trade lists only when a count changed. Clicking opens your trades. Read-only: it never accepts or declines anything.",
+    desc: "A pop-up for a new trade you received and when a trade you sent is completed or declined. Checks at most every 5 minutes: one small trade-count request, and the trade lists only when a count changed. Clicking opens your trades. Read-only: it never accepts or declines anything.",
     keywords: "alert popup trade" },
   { id: "notify.messages", group: "Notifications", type: "toggle", default: false, risk: "background", needs: "login",
     label: "New message notifications (background)",

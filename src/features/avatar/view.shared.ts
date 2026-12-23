@@ -1,9 +1,10 @@
 // How a look is drawn, wherever it is shown: item tiles in groups, cost, colours, pictures that load when they are near the screen.
 import { h, report } from "../../core";
 import { item as itemRow, thumb, type ThumbKind } from "../../core/lookups";
-import { button, mask } from "../../ui";
-import { skeleton, swap } from "../../ui/flow.shared";
-import { iCopy } from "../../ui/icons";
+import { button, icon, mask } from "../../ui";
+import { failed, skeleton, swap } from "../../ui/flow.shared";
+export { failed, waitText } from "../../ui/flow.shared";
+import { iCopy, iEyeOff } from "../../ui/icons";
 import { classify, costBreakdown, costLabel, formatRobux, isBodyPart, summarizeCost, type PriceInfo } from "./look/cost";
 import { colorList, groupAssets } from "./look/groups";
 import { catalogUrl } from "./look/text";
@@ -16,7 +17,7 @@ export const VIEW_CSS = `
 .tile{position:relative;display:block;min-width:0;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:start;text-decoration:none;cursor:pointer}
 .pic{display:block;position:relative;aspect-ratio:1;overflow:hidden;border-radius:var(--rx-r2);background:var(--rx-surface-3)}
 .pic img{display:block;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity var(--rx-dur-2) var(--rx-ease)}
-.pic img.on{opacity:1}
+.pic img.on{opacity:1}.pic>.none{position:absolute;inset:0;display:grid;place-items:center;color:var(--rx-text-muted)}
 .tile:is(:hover,:focus-visible) .pic{box-shadow:inset 0 0 0 2px var(--rx-emph)}
 .tile .name{display:block;margin-top:var(--rx-s1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--rx-text-strong)}
 .group{margin-top:var(--rx-s5)}.group>h3{margin:0 0 var(--rx-s2)}
@@ -29,17 +30,21 @@ export const VIEW_CSS = `
 /** Out of sight and out of reach, but still laid out. Not `visibility`: every root of the kit starts afresh, so a 3D model inside would stay in sight. */
 export function away(el: HTMLElement, on: boolean): void { el.style.opacity = on ? "0" : ""; el.inert = on; }
 // ── pictures ──
+const waiting = new WeakMap<Element, () => void>(); // weak, like the observer: a tile that was scrolled away and dropped goes with its picture
+let io: IntersectionObserver | undefined;
 /** Runs once, when `el` is almost on screen. */
 export function whenNear(life: Life, el: Element, run: () => void): void {
-  const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); run(); } }, { rootMargin: "240px" });
+  io ??= new IntersectionObserver((es) => { for (const { target, isIntersecting } of es) if (isIntersecting) { io!.unobserve(target); const go = waiting.get(target); waiting.delete(target); go?.(); } }, { rootMargin: "240px" });
+  waiting.set(el, () => { if (!life.signal.aborted) run(); });
   io.observe(el);
-  life.signal.addEventListener("abort", () => io.disconnect(), { once: true });
 }
+/** Roblox has no picture (it blocks some outfits), so the tile must not look as if it still loads. */
+export const noPicture = (box: HTMLElement): void => { if (!box.querySelector(".none")) box.append(h("span", { class: "none", title: "Roblox has no picture of this" }, icon(iEyeOff))); };
 /** `now`: for a few in a small scrolling box, where "almost on screen" can't be seen. */
 export function picture(life: Life, kind: ThumbKind, id: number, size = "150x150", alt = "", now = false): HTMLElement {
   const img = h("img", { alt, decoding: "async" }), box = h("span", { class: "pic" }, img);
   img.addEventListener("load", () => img.classList.add("on"), { once: true });
-  const load = () => { thumb(life, kind, id, size).then((src) => { if (src) img.src = src; }, () => {}); };
+  const load = () => { thumb(life, kind, id, size).then((src) => { if (src) img.src = src; else noPicture(box); }, () => {}); };
   if (now) load(); else whenNear(life, box, load);
   return box;
 }
@@ -90,7 +95,7 @@ export function costBox(life: Life, assets: readonly WAsset[], o: { prices: bool
       void swap(box, h("div", null, o.own ? mask(total, "robux") : total, h("div", { class: "small muted" }, costBreakdown(s)),
         s.counts.limited ? h("div", { class: "small muted" }, "Limiteds count at their lowest resale price.") : null), { from: "fade" });
       o.onPrices?.(d);
-    }, (e: unknown) => { if (!life.signal.aborted) box.replaceChildren(failed("Prices could not be loaded.", e, ask)); });
+    }, (e: unknown) => { if (!life.signal.aborted) box.replaceChildren(failed("Couldn't load prices.", e, ask)); });
   };
   ask();
   return box;
@@ -98,13 +103,6 @@ export function costBox(life: Life, assets: readonly WAsset[], o: { prices: bool
 
 // ── small things ──
 export const CUBE = "M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5";
-export const waitText = (e: unknown): string => {
-  const s = (e as { status?: unknown; retryAfter?: unknown } | null) ?? {};
-  return s.status === 429 ? (typeof s.retryAfter === "number" ? ` Roblox asks us to wait ${Math.ceil(s.retryAfter)} seconds.` : " Roblox asks us to wait a moment.") : "";
-};
-export function failed(what: string, e: unknown, retry: () => void): HTMLElement {
-  return h("div", { class: "stack", role: "alert" }, h("p", null, what + waitText(e)), h("div", null, button({ label: "Try again", onPress: retry }).el));
-}
 /** False when the browser said no. */
 export async function copyText(text: string): Promise<boolean> {
   try { await Promise.race([navigator.clipboard.writeText(text), new Promise((_, no) => setTimeout(() => no(new Error("no answer")), 1500))]); return true; } catch { /* the old way */ }

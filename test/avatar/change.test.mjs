@@ -44,7 +44,7 @@ test("an answer we can't read: nothing is ever sent", async () => {
   for (const raw of [null, {}, { errors: [{ code: 0 }] }, { playerAvatarType: "R15", items: [] }, { playerAvatarType: "R15", bodyColor3s: HEX, scales: SC, assets: [{ ...A(1), id: "1" }] }]) {
     const { net, c } = setup(); net.raw = raw;
     const r = await c.change(ctx, ME, add(3));
-    assert.equal(r.state, "refused"); assert.match(r.why, /could not be read/); assert.equal(net.sent.length, 0);
+    assert.equal(r.state, "refused"); assert.match(r.why, /couldn't be read/); assert.equal(net.sent.length, 0);
     assert.ok("error" in await c.preview(ctx, add(3)));
   }
   const { net, c } = setup({ read: async () => { throw status(500); } });
@@ -168,5 +168,5 @@ test("single requests: built fresh, checked, and v4 needs success: true", async 
 test("emotes: one row we can't read stops the plan, because saving would empty that slot", () => {
   const ok = { emotes: [{ assetId: 5, assetName: "Wave", position: 1 }] };
   assert.equal(m.readEmotes(ok)[0].assetId, 5); assert.deepEqual(m.readEmotes({ emotes: [] }), m.emptyEmoteSlots());
-  for (const x of [null, {}, { emotes: null }, { emotes: [...ok.emotes, { assetId: "6", position: 2 }] }, { emotes: [...ok.emotes, { assetId: 6, position: 9 }] }, { emotes: [...ok.emotes, { assetId: 6, position: 1 }] }]) assert.throws(() => m.readEmotes(x), /could not be read/);
+  for (const x of [null, {}, { emotes: null }, { emotes: [...ok.emotes, { assetId: "6", position: 2 }] }, { emotes: [...ok.emotes, { assetId: 6, position: 9 }] }, { emotes: [...ok.emotes, { assetId: 6, position: 1 }] }]) assert.throws(() => m.readEmotes(x), /couldn't be read/);
 });

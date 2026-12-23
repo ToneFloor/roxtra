@@ -2,7 +2,7 @@
 // Adapted from RoValra (GPL-3.0) src/content/features/profile/groupFilters.js, https://github.com/NotValra/RoValra. Modified for Roxtra.
 import { h, type Feature, type Start } from "../../core";
 import { readKeys } from "../../core/store";
-import { button, mount } from "../../ui";
+import { button, mount, oops } from "../../ui";
 import { iDown } from "../../ui/icons";
 
 const BOX = ".profile-communities", TILE = `${BOX} :is(#collection-carousel-item,[class*="-carouselItem"])`, KEY = "rx.profile.groupGrid";
@@ -32,12 +32,12 @@ export const start: Start = async (ctx) => {
   ctx.style(`${BOX}{position:relative}${BOX} h2{anchor-name:--rx-gsort}[data-rx-ggrid]{flex-wrap:wrap!important;overflow:visible!important;transform:none!important;row-gap:16px!important}${BOX}:has([data-rx-ggrid]) .scroll-arrow{display:none!important}`);
   const change = async () => {
     const row = tiles()[0]?.parentElement;
-    if (row) void (await import("../../ui/flow.shared")).reorder(row, () => { if (!ctx.signal.aborted) apply(); });
+    if (row) await (await import("../../ui/flow.shared")).reorder(row, () => { if (!ctx.signal.aborted) apply(); });
   };
   const host = h("div", { "data-rx": "group-sort", style: "position:absolute;top:anchor(--rx-gsort center,14px);translate:0 -50%;inset-inline-end:-10px;z-index:1" }); // on the heading's own line: nothing moves
-  const sorter = button({ label: "Sort", icon: iDown, size: "s", kind: "quiet", onPress: () => void import("../../ui/float.shared").then(({ openMenu }) => openMenu(sorter.el, { label: "Communities", items: [
-    ...SORTS.map(([id, label]) => ({ label, checked: sort === id, onPress: () => { sort = id; void change(); } })), "line",
-    { label: "Show all in a grid", checked: grid, onPress: () => { grid = !grid; void chrome.storage.local.set({ [KEY]: grid }); void change(); } }] })) });
+  const sorter = button({ label: "Sort", icon: iDown, size: "s", kind: "quiet", onPress: () => import("../../ui/float.shared").then(({ openMenu }) => openMenu(sorter.el, { label: "Communities", items: [
+    ...SORTS.map(([id, label]) => ({ label, checked: sort === id, onPress: () => { sort = id; change().catch(oops); } })), "line",
+    { label: "Show all in a grid", checked: grid, onPress: () => { grid = !grid; void chrome.storage.local.set({ [KEY]: grid }); change().catch(oops); } }] })) });
   mount(host, { signal: ctx.signal }).box.append(sorter.el);
   ctx.place(host, { at: BOX, where: "first" });
   let due = false;

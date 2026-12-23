@@ -13,7 +13,7 @@ export async function openAdd(signal: AbortSignal, anchor: HTMLElement, game: Ga
   const state = await playlists();
   if (signal.aborted) return;
   const item = { universeId: game.universeId, rootPlaceId: game.placeId, name: game.name }, rows = h("div"), foot = h("div"), error = h("p", { class: "small", role: "alert", style: { color: "var(--rx-neg)" } });
-  const save = <T>(p: Promise<T>): Promise<T> => { error.textContent = ""; return p.catch((e: unknown) => { error.textContent = e instanceof Error ? e.message : "Could not save."; throw e; }); };
+  const save = <T>(p: Promise<T>): Promise<T> => { error.textContent = ""; return p.catch((e: unknown) => { error.textContent = e instanceof Error ? e.message : "Couldn't save."; throw e; }); };
   const draw = (s: PlaylistState) => rows.replaceChildren(...s.lists.map((l) => {
     const n = h("span", { class: "muted small num" }, l.items.length);
     const box = checkbox({ label: l.name, checked: l.items.some((i) => i.universeId === game.universeId), onChange: (on) => save(changeLists(on ? { type: "add", id: l.id, item } : { type: "remove", id: l.id, universeId: game.universeId }))

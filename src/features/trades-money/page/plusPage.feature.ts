@@ -20,14 +20,14 @@ export const start: Start = async (ctx) => {
   const host = h("div"), box = mount(host, { signal: ctx.signal, css: CSS }).box;
   ctx.place(host, { at: BOX, where: "last" });
   const part = (id: "plus.stats" | "plus.transferLimits", draw: () => Promise<HTMLElement | null>) => {
-    const place = h("div"), show = async () => {
-      if (!ctx.get(id)) return place.replaceChildren();
-      const el = place.firstChild ? null : await draw().catch(() => null); // no answer: no section, rather than one full of zeros
+    const place = h("div"), show = async (): Promise<void> => {
+      if (!ctx.get(id)) return void place.replaceChildren();
+      const el = place.firstChild ? null : await draw(); // no answer: no section, rather than one full of zeros, and asked again
       if (el && ctx.get(id) && !ctx.signal.aborted) { place.replaceChildren(el); void enter(el); }
     };
     box.append(place);
-    ctx.watch([id], () => void show());
-    void show();
+    ctx.watch([id], () => void ctx.again(show));
+    void ctx.again(show);
   };
   part("plus.stats", async () => {
     const b = await read(ctx, "https://apis.roblox.com/roblox-subscriptions/v1/roblox-plus/benefits", { private: true, retry: false, parse: (v) => v as Record<string, unknown> | null });
@@ -41,6 +41,6 @@ export const start: Start = async (ctx) => {
     const span = (name: string, r: Room | null, limit: number) => h("div", null, h("h3", null, name), h("div", { class: "num" }, r ? [h("b", null, robux(r.left)), ` left of ${robux(limit)}`] : `At most ${robux(limit)}`),
       r && [progress({ label: `${name}: sent ${robux(r.used)} of ${robux(limit)}`, value: limit ? Math.min(1, r.used / limit) : 1 }).el, h("p", { class: "small muted num" }, r.next ? `${robux(r.used)} sent. ${robux(r.next.amount)} more from ${dateTime(r.next.at)}` : "Nothing sent")]);
     return h("section", { "aria-label": "Robux you can still send" }, h("h2", null, "Robux you can still send"), mask(h("div", { class: "two" }, span("In 24 hours", sent && room(sent, max.daily, DAY, now), max.daily), span("In 30 days", sent && room(sent, max.monthly, MONTH, now), max.monthly)), "amounts"),
-      h("p", { class: "small muted end" }, sent ? "Worked out from your transfers." : "Your transfers could not be read, so what is left is unknown."));
+      h("p", { class: "small muted end" }, sent ? "Worked out from your transfers." : "Your transfers couldn't be read, so what is left is unknown."));
   });
 };

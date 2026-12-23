@@ -56,7 +56,7 @@ export function openEditor(ctx: Ctx, hello: Hello, host: (s: Say) => void): void
     view(name, arg) {
       view.end(); view = part(ctx);
       const [title, load] = VIEWS[name], life = view.ctx, out = h("div", { class: "scroll" }, skeleton("box", { height: 240 }));
-      const go = () => load().then((m) => { if (!life.signal.aborted) out.replaceChildren(m.screen(e, life, arg)); }, (x: unknown) => { if (!life.signal.aborted) out.replaceChildren(failed("This could not be loaded.", x, () => void go())); });
+      const go = () => load().then((m) => { if (!life.signal.aborted) out.replaceChildren(m.screen(e, life, arg)); }, (x: unknown) => { if (!life.signal.aborted) out.replaceChildren(failed("Couldn't load this.", x, () => void go())); });
       const back = iconButton({ icon: iLeft, label: "Back to your items", kind: "quiet", onPress: () => e.home() });
       void swap(right, h("div", { class: "page", "data-view": name }, h("div", { class: "head" }, back.el, h("h2", null, title)), out), { from: "right" });
       void go();
@@ -68,8 +68,8 @@ export function openEditor(ctx: Ctx, hello: Hello, host: (s: Say) => void): void
   void prefs.then((p) => { e.prefs = p; for (const r of prefRuns) r(); });
 
   // ── on the 3D view ──
-  const tool = (icon: string, label: string, open: () => void) => iconButton({ icon, label, kind: "quiet", onPress: () => { if (store.ready) open(); } });
-  const play = tool(iPlay, "Play an animation", () => void import("./tools/play").then((m) => m.playMenu(e, play.el)));
+  const tool = (icon: string, label: string, open: () => void | Promise<unknown>) => iconButton({ icon, label, kind: "quiet", onPress: () => { if (store.ready) return open(); } });
+  const play = tool(iPlay, "Play an animation", () => import("./tools/play").then((m) => m.playMenu(e, play.el)));
   const pics = tool(iCamera, "Pictures", () => { openMenu(pics.el, { label: "Pictures", items: [{ label: "Screenshot", onPress: () => e.view("shot") }, { label: "Roblox's picture", onPress: () => e.view("render") }] }); });
   stage.top.append(h("div", { class: "tools", role: "toolbar", "aria-label": "Tools" }, tool(iMove, "Move, turn, resize", () => e.view("adjust")).el, tool(iLayers, "Layer order", () => e.view("layers")).el, tool(iPerson, "Profile picture", () => e.view("picture")).el, pics.el, play.el),
     h("div", { class: "tools row" }, tool(iBolt, "Tools", () => e.view("tools")).el, iconButton({ icon: iGear, label: "Settings", kind: "quiet", onPress: () => e.view("settings") }).el));
@@ -109,7 +109,8 @@ export function openEditor(ctx: Ctx, hello: Hello, host: (s: Say) => void): void
 
   // ── the avatar ──
   const begin = async (): Promise<void> => {
-    if (!await reads.first(rulesNow(ctx).then((r) => { e.rules = r; }, () => {}))) return;
+    const rules = () => rulesNow(ctx).then((r) => { e.rules = r; bar(); });
+    if (!await reads.first(rules().catch(() => { void ctx.again(rules); }))) return;
     void import("./recovery").then((m) => m.offerRecovery(e)).catch((x: unknown) => report("avatar editor", x));
     // a tool of the Tools menu changed what is worn. The code that changes anything comes after the avatar, so it is there before Save is pressed
     const { onWorn } = await import("../../api/avatar.shared");

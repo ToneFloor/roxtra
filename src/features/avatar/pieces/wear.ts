@@ -10,8 +10,8 @@ import type { OfferLook, WearEnd, WearItem } from "../public";
 
 export async function item(ctx: Ctx, host: HTMLElement, t: WearItem): Promise<boolean> {
   if (!viewer()) return false;
-  const [rules, now] = await Promise.all([getRules(ctx), wornNow(ctx)]).catch(() => [null, null] as const);
-  // a kind Roblox's avatar can't wear, or an avatar we can't read: no button
+  const [rules, now] = await Promise.all([getRules(ctx), wornNow(ctx)]); // no answer: the core starts the row again later
+  // a kind Roblox's avatar can't wear: no button
   if (!rules || !now || !rules.wearableAssetTypes?.some((x) => x.id === t.assetTypeId)) return false;
   let worn = isWorn(now, t.id);
   const root = mount(host, { signal: ctx.signal, css: `div{display:flex;flex-wrap:wrap;gap:var(--rx-s3);align-items:center}.bad{color:var(--rx-neg)}` });

@@ -8,7 +8,7 @@ const head = (id: number) => `https://thumbnails.roblox.com/v1/users/avatar-head
  *  must stop us from replacing a login, never count as signed out. */
 export async function whoAmI(mode: "current" | "protect" | "switch" = "current"): Promise<Who | null> {
   const unknown = () => {
-    if (mode === "protect") throw new AcctError("unsaved", "ROXTRA could not tell which account is logged in, so nothing was changed.");
+    if (mode === "protect") throw new AcctError("unsaved", "ROXTRA couldn't tell which account is logged in, so nothing was changed.");
     if (mode === "switch") throw new AcctError("unverified", "Roblox couldn't verify this account. Try again later.");
     return null;
   };

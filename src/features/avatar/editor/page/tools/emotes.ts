@@ -48,7 +48,7 @@ export const screen: Screen = (e, ctx) => {
     } catch (err) { note.textContent = err instanceof Error ? err.message : "Nothing was sent. Try again."; } finally { busy = false; }
   }
   const card = (x: Emote) => { const c = cardEl(e, { name: x.name, pic: picture(ctx, "assets", x.assetId), on: !!have?.some((s) => s?.assetId === x.assetId), press: () => { e.stage.act(`emote.${x.assetId}`, e.store.look.type); return put(x); } }); cards.set(x.assetId, c); return c; };
-  const load = (): Promise<void> => slotsNow(ctx).then((s) => { have = s; const free = s.findIndex((x) => !x); at = free < 0 ? 1 : free + 1; draw(); }, (x: unknown) => { if (!ctx.signal.aborted) slots.replaceChildren(failed("Your emote slots could not be loaded.", x, () => void load())); });
+  const load = (): Promise<void> => slotsNow(ctx).then((s) => { have = s; const free = s.findIndex((x) => !x); at = free < 0 ? 1 : free + 1; draw(); }, (x: unknown) => { if (!ctx.signal.aborted) slots.replaceChildren(failed("Couldn't load your emote slots.", x, () => void load())); });
   const more = async (): Promise<void> => {
     foot.replaceChildren(skeleton("box", { height: 120 }));
     try {
@@ -56,7 +56,7 @@ export const screen: Screen = (e, ctx) => {
       await moreEmotes(ctx, owned);
       grid.append(...owned.rows.slice(n).map(card));
       foot.replaceChildren(...(owned.next ? [button({ label: "Load more", onPress: () => void more() }).el] : owned.rows.length ? [] : [emptyState({ title: "No emotes yet", text: "Emotes you own show up here." })]));
-    } catch (x) { if (!ctx.signal.aborted) foot.replaceChildren(failed("Your emotes could not be loaded.", x, () => void more())); }
+    } catch (x) { if (!ctx.signal.aborted) foot.replaceChildren(failed("Couldn't load your emotes.", x, () => void more())); }
   };
   const byLink = async (v: string) => {
     const slot = at; // another one may be picked while Roblox looks the link up

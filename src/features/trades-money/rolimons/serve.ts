@@ -1,5 +1,5 @@
 // The worker's side of Rolimons: one table for the whole extension, one player's value for the profile. Nothing is asked unless a page asks,
-// one try per 10 minutes at most, 30 minutes off after a refusal. A saved table is served at once and refreshed behind it.
+// one try per 10 minutes at most (sooner after an error, see policy.ts), 30 minutes off after a refusal. A saved table is served at once and refreshed behind it.
 // The player lookup can be refused on its own (403, seen on 2026-12-21): that pauses only itself, or the table would grow old with it.
 import { parseRolimonsPlayer, type RolimonsPlayer } from "./table";
 import { checkRolimonsItems, classifyRolStatus, emptyRolMeta, isRolimonsTable, planRolFetch, PLAYER_URL, ROL_TABLE_LIMITS, ROLIMONS_BACKOFF_MS, ROLIMONS_TTL_MS, rolMetaAfter, TABLE_URL, type RolMeta, type RolOutcome } from "./policy";

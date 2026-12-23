@@ -27,6 +27,6 @@ export async function ask(ctx: Pick<Ctx, "signal">, me: number, user: number, ui
   } catch (e) {
     const unclear = e instanceof NotDone && e.unclear;
     if (unclear) await removed(me, user);
-    if (!ctx.signal.aborted) ui.toast({ text: unclear ? "This may have worked, Roblox did not answer. Reload the page to see." : e instanceof NotDone ? `Not unfriended. ${e.message}` : "Could not reach Roblox. Nothing was changed.", kind: "bad", ms: 0, ...(unclear ? { action: reload } : {}) });
+    if (!ctx.signal.aborted) ui.toast({ text: unclear ? "This may have worked, Roblox did not answer. Reload the page to see." : e instanceof NotDone ? `Not unfriended. ${e.message}` : "Couldn't reach Roblox. Nothing was changed.", kind: "bad", ms: 0, ...(unclear ? { action: reload } : {}) });
   }
 }

@@ -27,7 +27,7 @@ await run("transactions", {}, async (b, check, step) => {
   await b.set({ "streamer.preset": "off" });
   await step("a bad answer", async () => {
   const bad = await b.page("/transactions", body, routes({ [`${BASE}transactions?*`]: async () => ({ json: { data: null } }) })); await bad.getByRole("button", { name: "Spending" }).click();
-  await bad.getByText(/Could not load your transactions/).first().waitFor(); check("an answer that makes no sense is an error, not an empty list", await bad.getByRole("button", { name: "Try again" }).count() > 0);
+  await bad.getByText(/Couldn't load your transactions/).first().waitFor(); check("an answer that makes no sense is an error, not an empty list", await bad.getByRole("button", { name: "Try again" }).count() > 0);
   await bad.close();
   });
   await step("no title", async () => {

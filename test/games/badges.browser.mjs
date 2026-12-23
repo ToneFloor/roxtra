@@ -21,6 +21,7 @@ await checks(b, {
   async "a failed read dims nothing"() {
     const p = await show(gamePage(), { ...ROUTES, [DATES]: () => ({ status: 500 }) }); await p.waitForTimeout(1500);
     assert.equal(await p.locator(".rx-badge-unowned, .rx-badge-earned, .rx-badge-progress").count(), 0);
+    b.errors.splice(0, b.errors.length, ...b.errors.filter((e) => !/games\/badges ApiError: 500/.test(e))); // the refusal above
   },
   async "list and grid, with sort, dates and progress"() {
     for (const light of [true, false]) {
@@ -44,7 +45,7 @@ await checks(b, {
     await pick(p, "Default order"); await until(() => p.locator(".game-badges-list > ul.stack-list").isVisible().then(String), "true", "Roblox's list back"); await until(() => names(p).then((x) => x.length), 0, "ours has left");
   },
   async "a failed sort says so"() {
-    const p = await show(gamePage(), { ...ROUTES, [LIST]: record((q, n) => n === 1 ? { status: 500 } : { json: { data: many, nextPageCursor: null } }) });
+    const p = await show(gamePage(), { ...ROUTES, [LIST]: record((q, n) => n === 1 ? { status: 400 } : { json: { data: many, nextPageCursor: null } }) });
     await pick(p, "Name (A-Z)"); await until(() => inside(p, ".rx-bsort"), /Couldn't load all badges/, "message"); assert.equal(await p.locator(".game-badges-list > ul.stack-list").isVisible(), true);
     await press(p.locator(".rx-bsort").getByRole("button", { name: "Try again" })); await until(() => names(p).then((x) => x.length), 15, "after Try again");
   },

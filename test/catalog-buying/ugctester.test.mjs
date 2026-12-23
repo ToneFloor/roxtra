@@ -67,3 +67,9 @@ test("a bundle that is also sold as single parts, unknown ids and at most 10 lon
   assert.equal(asked.filter((q) => q.url.includes("economy")).length, 10);
   assert.ok(got.slice(3).every(([p]) => p.assetTypeId === 13 || p.assetTypeId === 0));
 });
+// Breaks if the window says "not found" about something Roblox gave no answer for.
+test("no answer is not the same as not found", async () => {
+  const { fakePage, fakeRoblox } = await import("../kit.mjs"); fakePage(); fakeRoblox(() => ({ status: 503 }));
+  const F = await load("features/catalog-buying/tester/find.ts"), got = await F.find({ signal: new AbortController().signal }, [{ id: 5, kind: "asset" }, { id: 900, kind: "bundle" }]);
+  assert.equal(got[0][0].lost, true); assert.equal(got[1], null);
+});

@@ -13,7 +13,7 @@ export function openFilters(at: HTMLElement, f: Filter, use: (f: Filter) => void
   const min = price("Lowest price", "min"), max = price("Highest price", "max");
   const sale = segments<Filter["sale"]>({ label: "Availability", value: f.sale, choices: [{ value: "all", label: "All" }, { value: "on", label: "On sale" }, { value: "off", label: "Off sale" }], onChange: (v) => put({ sale: v }) });
   const limited = checkbox({ label: "Limiteds only", checked: f.limited, onChange: (v) => put({ limited: v }) });
-  const clear = button({ label: "Clear", kind: "quiet", size: "s", onPress: () => {
+  const clear = button({ label: "Clear filters", kind: "quiet", size: "s", onPress: () => {
     put(NONE);
     for (const t of [creator, min, max]) t.set({ value: "" });
     sale.set({ value: "all" }); limited.set({ checked: false });

@@ -20,7 +20,7 @@ test("text on the accent always reaches 4.5:1, whatever the pack says", () => {
   assert.ok(T.compilePack(fine).includes("--rx-accent-on:#fffafa"), "a readable choice is left alone");
   assert.ok(!T.compilePack(clean({ colors: { background: "#000" } })).includes("--rx-accent-on"), "no accent, nothing to say");
   const both = T.validatePack({ roxtraTheme: 1, name: "b", mode: "both", colors: { accent: "#ffffff" }, darkColors: { accent: "#000000" } }).pack;
-  assert.deepEqual([...T.compilePack(both).matchAll(/--rx-accent-on:([^;}]+)/g)].map((m) => m[1]), ["#000000"], "light and dark each on their own; Roblox's near-white is fine on black");
+  assert.deepEqual([...T.compilePack(both).matchAll(/--rx-accent-on:([^;}]+)/g)].map((m) => m[1]), ["#000000", "#f7f7f8"], "light and dark each on their own; Roblox's near-white is fine on black");
 });
 
 test("fonts: names with \"url\" in them are fine, code is not", () => {
@@ -63,7 +63,7 @@ test("an update turns the pack into CSS again, once", async () => {
   let wrote = 0; c.storage.onChanged.addListener(() => wrote++);
   await renew(); assert.equal(wrote, 0, "only once");
   assert.equal(T.isCurrent("/* ROXTRA theme pack: a (2) */".replace("(2)", "2")), false);
-  assert.ok(!T.isCurrent(T.compilePack(clean({ name: "x (2) */" })).replace(/ \(3\) \*\/\n/, " */\n")), "a name can't pretend");
+  assert.ok(!T.isCurrent(T.compilePack(clean({ name: "x (2) */" })).replace(/ \(4\) \*\/\n/, " */\n")), "a name can't pretend");
 });
 
 test("a theme is only changed on top of the one the user saw", async () => {

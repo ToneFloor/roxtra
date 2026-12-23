@@ -1,7 +1,7 @@
 // ROXTRA's own settings page. The address says where you are: #topic, or ?q=words. Back and Forward work.
 import { ownPage } from "../../../ui/own-page";
 import { iSliders } from "../view/icons";
-import { button, emptyState, h, mount, searchField } from "../view/kit";
+import { button, failed, h, mount, searchField } from "../view/kit";
 import { themes } from "../../look/public";
 import { logo } from "../logo";
 import * as friends from "../friends";
@@ -45,7 +45,7 @@ async function start(): Promise<void> {
     });
     box.prepend(h("a", { class: "skip", href: "#root", onclick: (e: Event) => { e.preventDefault(); box.querySelector<HTMLElement>("#root")?.focus(); } }, "Skip to settings"));
   } catch {
-    box.replaceChildren(emptyState({ title: "Settings could not be loaded", text: "Nothing was changed.", action: button({ label: "Try again", kind: "primary", onPress: () => { box.replaceChildren(); void start(); } }).el }));
+    box.replaceChildren(failed("Couldn't load settings. Nothing was changed.", null, () => { box.replaceChildren(); void start(); }));
   }
 }
 void start();

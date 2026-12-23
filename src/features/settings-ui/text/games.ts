@@ -39,7 +39,7 @@ export default {
   "games.smallThumb": { title: "Smaller game picture", short: "Shrink the main image or video to give game details more room." },
   "games.tabOrder": { title: "Reorder game tabs", short: "Drag About, Store, Servers and other tabs into your preferred order on this device." },
   "games.badgeTab": { title: "Separate Badges tab", short: "Move the badge list out of About and into its own tab." },
-  "games.badgePaging": { title: "15 badges per page", short: "Use Previous and Next instead of repeatedly clicking Show more on a sorted list." },
+  "games.badgePaging": { title: "15 badges per page", short: "Use Previous and Next instead of repeatedly clicking Load more on a sorted list." },
   "games.hiddenBadges": { title: "Find hidden badges you earned", short: "Add a button to check your own collection for badges missing from this game’s list." },
   "games.badges": { title: "Badge list tools", short: "Enable extra sorting, progress and display options on game badge lists." },
   "games.badgeSort": { title: "Sort badges", short: "Order badges by rarity, number earned, release date or name." },

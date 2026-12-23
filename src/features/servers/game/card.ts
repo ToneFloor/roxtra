@@ -1,6 +1,6 @@
 // One server, drawn once and then only changed where it changed.
 import { h, type Ctx } from "../../../core";
-import { button, iconButton, mask } from "../../../ui";
+import { button, iconButton, mask, tip } from "../../../ui";
 import { avatar, badge, progress, rollingNumber } from "../../../ui/flow.shared";
 import { toast } from "../../../ui/toast.shared";
 import { iLink } from "../../../ui/icons";
@@ -24,12 +24,12 @@ export const plain = (e: MouseEvent): boolean => { if (e.button !== 0 || e.ctrlK
 const HEALTH = { good: ["Good", "good"], ok: ["OK", "warn"], poor: ["Poor", "bad"] } as const;
 function facts(s: Srv, withHealth: boolean): HTMLElement[] {
   const out: HTMLElement[] = [], x = health(s);
-  const tip = (el: HTMLElement, text: string) => { el.title = text; return el; };
+  const hint = (el: HTMLElement, text: string) => { el.title = text; return el; };
   if (withHealth) {
-    if (x.laggy) out.push(tip(badge("Laggy", { tone: "bad", dot: true }), `Server fps under ${FPS_LAGGY}, ping over ${PING_LAGGY} ms, or both weak (fps under ${FPS_OK} and ping over ${PING_OK} ms).`));
-    else if (x.level !== "unknown") out.push(tip(badge(HEALTH[x.level][0], { tone: HEALTH[x.level][1], dot: true }), "The worse of fps (60 is perfect) and ping. A hint only."));
+    if (x.laggy) out.push(hint(badge("Laggy", { tone: "bad", dot: true }), `Server fps under ${FPS_LAGGY}, ping over ${PING_LAGGY} ms, or both weak (fps under ${FPS_OK} and ping over ${PING_OK} ms).`));
+    else if (x.level !== "unknown") out.push(hint(badge(HEALTH[x.level][0], { tone: HEALTH[x.level][1], dot: true }), "The worse of fps (60 is perfect) and ping. A hint only."));
   }
-  const number = (v: number | null, unit: string, what: string) => tip(h("span", { class: `num rx-${what}` }, v === null ? `— ${unit}` : `${Math.round(v)} ${unit}`), v === null ? `Roblox has not reported this server's ${what} yet. Refresh asks again.` : `Server ${what}`);
+  const number = (v: number | null, unit: string, what: string) => hint(h("span", { class: `num rx-${what}` }, v === null ? `— ${unit}` : `${Math.round(v)} ${unit}`), v === null ? `Roblox has not reported this server's ${what} yet. Refresh asks again.` : `Server ${what}`);
   out.push(number(s.ping, "ms", "ping"), number(s.fps, "fps", "fps"));
   return out;
 }
@@ -43,7 +43,7 @@ export function serverCard(ctx: Ctx, placeId: number, first: CardData, join: (pr
   const faces = h("div", { class: "faces", "aria-hidden": "true" }), info = h("div", { class: "inf rx-chips" }), names = mask(h("div", { class: "rx-fr", hidden: true }), "friends");
   const go = button({ label: "Join", href: joinUrl(placeId, id), onPress: (e) => { if (plain(e)) join(e, id); } });
   go.el.classList.add("rx-join");
-  const sid = mask(h("button", { type: "button", class: "sid rx-sid", title: `Copy the server ID ${id}` }, `ID: ${id.slice(0, 8)}`), "servers");
+  const sid = mask(tip(h("button", { type: "button", class: "sid rx-sid" }, `ID: ${id.slice(0, 8)}`), "servers", `Copy the server ID ${id}`), "servers");
   ctx.on(sid, "click", () => copy(id, "Server ID copied"));
   const link = iconButton({ icon: iLink, label: "Copy a link to this server", onPress: () => copy(joinUrl(placeId, id), "Copied. The link opens this exact server.") });
   const more = extra(first.server);

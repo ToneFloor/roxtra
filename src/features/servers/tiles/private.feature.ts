@@ -3,6 +3,7 @@
 // (play.feature.ts). Nothing is asked before the press.
 // Derived from RoValra (GPL-3.0) src/content/features/games/quickplay.js (private servers menu) @4c2206d, https://github.com/NotValra/RoValra. Written new for Roxtra.
 import type { Feature, Start } from "../../../core";
+import { oops } from "../../../ui";
 import { viewer } from "../../../core/net";
 import { tooltip } from "../../../ui/float.shared";
 import { iLock } from "../../../ui/icons";
@@ -18,7 +19,7 @@ export const start: Start = async (ctx) => {
     if (open) return;
     open = true;
     const free = hold();
-    try { await (await import("./privateMenu")).privateMenu(ctx, el, gameOf(card).name, async () => (await placeOf(ctx, card)).placeId, pictureOf(card)); } finally { open = false; free(); }
+    try { await (await import("./privateMenu")).privateMenu(ctx, el, gameOf(card).name, async () => (await placeOf(ctx, card)).placeId, pictureOf(card)); } catch (x) { oops(x); } finally { open = false; free(); }
   });
   el.style.setProperty("margin-left", "auto", "important"); // the free end of the row
   tooltip(el, "Private servers");

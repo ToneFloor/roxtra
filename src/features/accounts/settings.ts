@@ -8,7 +8,7 @@ export default [
     desc: "Adds a shortcut to the gear menu at the top of every Roblox page.",
     keywords: "gear menu shortcut top bar creator" },
   { id: "accounts.enabled", group: "Accounts", type: "toggle", default: true, risk: "acts-on-account",
-    label: "Account switcher (this computer only)",
+    label: "Account switcher (this device only)",
     desc: "Opens ROXTRA from Roblox's Switch Accounts menu. Set a passphrase before saving logins. They are encrypted in this browser. Anyone with access to your unlocked browser can use them. Never share an export.",
     keywords: "switch account sign in login alt sibling cookie session" },
   { id: "settings.inRoblox", group: "Advanced", type: "toggle", default: true, page: "/my/account",

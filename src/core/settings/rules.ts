@@ -1,11 +1,12 @@
 // What a stored value may be, whoever sends it: file import, page script, theme pack.
 import { CHOICES, COLORS, RANGES, SWITCHES } from "rx:limits";
 import { VALUES } from "rx:settings";
-import { defaultOf, type Stored, unpack } from "./store";
+import { defaultOf, type Stored } from "./store";
 
 /** CSS can hide or move buttons, our own confirms too, so it only ever changes on our settings page. */
 export const CSS_ID = "adv.customCss";
-export const switches = unpack(SWITCHES);
+/** "a:x,y b:z" to ["a.x", "a.y", "b.z"]. */
+export const switches = SWITCHES.split(" ").flatMap((g) => { const [p, names = ""] = g.split(":"); return names.split(",").map((n) => `${p}.${n}`); });
 export const isSetting = (id: string): boolean => Object.hasOwn(VALUES, id) || switches.includes(id);
 export function validValue(id: string, v: unknown): v is boolean | string | number {
   if (!isSetting(id) || typeof v !== typeof defaultOf(id)) return false;

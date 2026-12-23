@@ -7,8 +7,8 @@ import { button, mount } from "../../../ui";
 import { done, mayHaveWorked } from "../net";
 import { findUnread, listUrl, markAll, markedText, markUrl, metaUrl, readTotal } from "./model";
 
-// Roblox's chat (2026-12-15): each header is a div.min-height-[48px] whose first child holds the title and the unread badge.
-const TITLE = `#chat-container [class~="min-height-[48px]"]>:first-child>span.text-title-medium`, LABEL = "Mark all as read";
+// Roblox's chat (2026-12-22): on Messages and Avatar its root has no #chat-container around it. Each header is a div.min-height-[48px] whose first child holds the title and the unread badge.
+const TITLE = `:is(#chat-container,.react-chat-root) [class~="min-height-[48px]"]>:first-child>span.text-title-medium`, LABEL = "Mark all as read";
 export const feature: Feature = { on: "chat.readAll", pages: "*", when: { near: TITLE } };
 
 export const start: Start = (ctx) => {
@@ -22,7 +22,7 @@ export const start: Start = (ctx) => {
     const me = viewer(); // the account whose chat is on screen: every request to change something names it
     if (!me) { rest("Log in first"); return; }
     const mine = run = new AbortController(), life = { signal: AbortSignal.any([ctx.signal, mine.signal]) }, STOP = "Press to stop";
-    show("Looking...", STOP);
+    show("Looking…", STOP);
     try {
       const ask = (url: string) => read(life, url, { fresh: true, private: true, parse: (v) => v });
       const total = readTotal(await ask(metaUrl).catch(() => null)), found = total === 0 ? { ids: [], all: true } : await findUnread((cursor) => ask(listUrl(cursor)), total);
@@ -33,7 +33,7 @@ export const start: Start = (ctx) => {
       });
       rest(markedText(end, found.all));
       if (end.done) { window.dispatchEvent(new Event("focus")); document.dispatchEvent(new Event("visibilitychange")); } // Roblox's chat counts again when the tab gets the focus
-    } catch { if (!ctx.signal.aborted) rest(mine.signal.aborted ? "Stopped" : "Could not read your chats"); } finally { run = null; }
+    } catch { if (!ctx.signal.aborted) rest(mine.signal.aborted ? "Stopped" : "Couldn't read your chats"); } finally { run = null; }
   }
 
   ctx.each(TITLE, (title) => {

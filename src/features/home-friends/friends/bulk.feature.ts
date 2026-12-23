@@ -2,16 +2,15 @@
 // A press on a card only marks somebody. Who is removed comes from Roblox's own friends list, asked again at that moment, and the confirm
 // window shows exactly those people with their names from Roblox. Then one at a time, 600 ms apart, with Stop always there.
 import { h, type Feature, type Start } from "../../../core";
-import { whoIs } from "../../../core/net";
 import { button, icon, mask, mount, pageCss, seen } from "../../../ui";
 import { avatar } from "../../../ui/flow.shared";
 import { iCheck } from "../../../ui/icons";
 import { dock, toast } from "../../../ui/toast.shared";
 import { confirm } from "../../../ui/window.shared";
-import { friendsOf, fullName, headshot, people } from "../data/api.shared";
+import { friendsOf, fullName, headshot, people, type Person } from "../data/api.shared";
 import { forget, whyNot } from "../data/store.shared";
 import { bulkSummary, resolveSelection } from "./bulk-run";
-import { avatarBox, CARD, cardId, ownPage } from "./cards";
+import { avatarBox, CARD, cardId, owner } from "./cards";
 import { onGrid, type Grid } from "./tab.shared";
 import { removeFriends } from "./unfriend";
 
@@ -25,7 +24,7 @@ const CSS = `ul[data-rx-pick]>li.avatar-card{cursor:pointer}ul[data-rx-pick] a{c
 const PEOPLE = ".who{display:grid;gap:8px;max-height:280px;margin-top:12px;overflow:auto;scrollbar-width:thin}.who>div{display:flex;align-items:center;gap:10px;min-width:0}.who>div>:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}";
 
 export const start: Start = async (ctx) => {
-  const me = ownPage() ? await whoIs(ctx) : null;
+  const me = await owner(ctx);
   if (!me || ctx.signal.aborted) return;
   pageCss(CSS);
   const picked = new Set<number>(), marks = new Map<HTMLElement, { id: number; el: HTMLElement }>();
@@ -77,13 +76,13 @@ export const start: Start = async (ctx) => {
     asking = true; draw();
     try {
       const all = await friendsOf(ctx, me, true).catch(() => null);
-      if (!all || ctx.signal.aborted) return void (ctx.signal.aborted || toast({ text: "Could not load your friends list. Nothing was changed.", kind: "bad" }));
+      if (!all || ctx.signal.aborted) return void (ctx.signal.aborted || toast({ text: "Couldn't load your friends list. Nothing was changed.", kind: "bad" }));
       const who = resolveSelection(all, picked), ids = who.map((f) => f.id), n = ids.length;
       if (!n) return void toast({ text: "Nobody you selected is on your friends list any more.", kind: "bad" });
-      const names = await people(ctx, ids);
+      const names = await people(ctx, ids).catch(() => new Map<number, Person>()); // the question names them by id then
       if (ctx.signal.aborted || !grid) return;
       const rows = ids.map((id) => { const p = names.get(id), pic = h("span"), at = (src: string | null) => pic.replaceChildren(avatar({ name: p?.displayName ?? "?", src, size: 32 })); at(null); void headshot(ctx, id).then((src) => { if (src) at(src); }); return h("div", null, pic, mask(h("span", null, p ? fullName(p, id) : `User ${id} (Roblox gave no name)`), "friends")); });
-      const yes = await confirm({ title: `Remove ${n} friend${n === 1 ? "" : "s"}?`, confirm: `Unfriend ${n}`, danger: true, body: [h("style", null, PEOPLE), h("p", null, "This can't be undone from here. You would have to send each of them a new friend request."), h("div", { class: "who", tabindex: 0 }, rows)] });
+      const yes = await confirm({ title: `Unfriend ${n} ${n === 1 ? "person" : "people"}?`, confirm: `Unfriend ${n}`, danger: true, body: [h("style", null, PEOPLE), h("p", null, "This can't be undone from here. You would have to send each of them a new friend request."), h("div", { class: "who", tabindex: 0 }, rows)] });
       if (!yes || ctx.signal.aborted || !grid) return;
       asking = false;
       await remove(ids);

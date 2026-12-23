@@ -63,7 +63,7 @@ try {
 
   // edit, move with the keyboard, remove
   await press(page.getByRole("button", { name: "Edit Carol (@carol_c)" })); await $('[data-user="103"] .ax-label').fill("Trading"); await enter($('[data-user="103"] .ax-label'));
-  await until("the label is stored", async () => (await b.vault()).accounts.some((a) => a.label === "Trading")); await shot("7-edit");
+  await until("the label is stored", async () => (await b.vault()).accounts.some((a) => a.label === "Trading")); await $('[data-user="103"] b').getByText("Trading").waitFor(); await shot("7-edit"); // drawn too: that puts the rows in the saved order
   await $('[data-user="103"] .grip').focus(); await page.keyboard.press("Space"); await page.keyboard.press("ArrowUp"); await page.keyboard.press("Space");
   await until("the order is stored", async () => (await b.vault()).accounts.map((a) => a.userId).join() === "101,103,102");
   await press($('[data-user="103"] .ax-remove')); await agree(page, "Cancel"); assert.equal((await rows()).length, 3);
@@ -88,6 +88,7 @@ try {
   await press($("#ax-locknow")); await $("#ax-unlock-pass").waitFor(); await shot("10-locked"); await until("the names are gone", async () => (await $(".ax-row").count()) === 0);
   await $("#ax-unlock-pass").fill("not this one"); await enter($("#ax-unlock-pass")); await until("the field says it is wrong", async () => (await $("#ax-unlock-pass").getAttribute("aria-invalid")) === "true"); await shot("11-wrong");
   await $("#ax-unlock-pass").fill(PASS); await enter($("#ax-unlock-pass")); await $("#ax-current").waitFor();
+  await until("the check after unlocking is over, or it is counted as the next one", () => $("#ax-refresh").isEnabled());
   // a saved login that has died: said, and the browser's login stays
   await b.ctx.clearCookies(); await b.signIn("alice"); const before = b.roblox.asked; await press($("#ax-refresh"));
   await until("Roblox was asked and has answered, or that question would be the one without an answer", async () => b.roblox.asked > before && await $("#ax-refresh").isEnabled());

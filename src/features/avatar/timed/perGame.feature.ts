@@ -5,18 +5,19 @@ import { h, type Feature, type Start } from "../../../core";
 import { button } from "../../../ui";
 import { skeleton } from "../../../ui/flow.shared";
 import { openDialog } from "../../../ui/window.shared";
+import { gameMeta } from "../../games/public";
 import { gameStartInfoUrl } from "../look/steps";
 import { placeIdFromPath, parseGameStartType, resolveGameOutfit, type GameAvatarType, type GameEntry } from "../look/games";
 import { posInt } from "../look/types";
-import { read, viewer, type Life } from "../net";
+import { read, whoIs, type Life } from "../net";
 import { picked } from "./picked.shared";
 import { readGames, watchGames } from "./store.shared";
 
-export const feature: Feature = { on: { all: ["avatar.tools", "avatar.outfitPerGame"] }, pages: ["game"], when: "now" };
+export const feature: Feature = { on: { all: ["avatar.tools", "avatar.outfitPerGame"] }, pages: ["game"], when: "dom" }; // the page says who is signed in by then, and Play is not there yet
 const PLAY = "#game-details-play-button-container button";
 
 export const start: Start = async (ctx) => {
-  const uid = viewer(), place = placeIdFromPath(location.pathname);
+  const uid = await whoIs(ctx), place = placeIdFromPath(location.pathname);
   if (!uid || !place) return;
   let entry: GameEntry | undefined, through = false, open: { close(): void } | null = null;
   watchGames(ctx, uid, (g) => { const next = g[String(place)]; if (JSON.stringify(next) !== JSON.stringify(entry)) picked.place = null; entry = next; }); // chosen after a pick by hand: that one counts
@@ -32,7 +33,7 @@ export const start: Start = async (ctx) => {
 
   /** The type only matters when there is an outfit for one of them. */
   async function bodyType(life: Life): Promise<GameAvatarType | null> {
-    const u = posInt(Number(document.querySelector<HTMLElement>("#game-detail-meta-data")?.dataset["universeId"]));
+    const u = posInt(Number(document.querySelector<HTMLElement>(gameMeta(place))?.dataset["universeId"]));
     if (!u || !(entry?.R6 || entry?.R15)) return null;
     return read(life, gameStartInfoUrl(u), { parse: parseGameStartType, maxAge: 600_000, retry: false }).catch(() => null);
   }
@@ -42,6 +43,8 @@ export const start: Start = async (ctx) => {
     const skip = button({ label: "Play without changing", onPress: play });
     let go = () => {};
     const wearNow = button({ label: "Wear it and play", kind: "primary", disabled: true, onPress: () => go() });
+    /** Closed while the outfit was on its way: nothing starts any more, but it says what happened to the avatar. */
+    const after = (text: string) => { if (!ctx.signal.aborted) void import("../../../ui/toast.shared").then((m) => m.toast({ text })); };
     const d = openDialog({ title: "Outfit for this game", size: "s", closed: true, body: h("div", null, body, status), actions: [skip.el, wearNow.el], onClose: () => { over.abort(); open = null; } });
     open = d;
     try {
@@ -58,15 +61,16 @@ export const start: Start = async (ctx) => {
       draw(`Wear "${o.name}" for this game? This changes your Roblox avatar:`);
       go = () => {
         wearNow.set({ busy: true }); skip.set({ disabled: true });
-        void change(ctx, uid!, () => o.look, { shown }).then((r) => {
+        void change(ctx, uid!, () => o.look, { shown, still: async () => !over.signal.aborted }).then((r) => {
+          if (over.signal.aborted) return after(r.state === "done" ? `You're wearing "${o.name}" now. The game was not started.` : r.state === "partly" ? `Only part of the outfit is on. ${r.why}` : r.state === "changed" ? "Your avatar was not changed." : r.why);
           if (r.state === "done") { status.textContent = "Done. Starting the game."; play(); return; }
           if (r.state === "changed") { shown = r.preview; draw("Your avatar changed somewhere else in the meantime. Look again:"); }
           else { status.textContent = r.state === "partly" ? `Only part of the outfit is on. ${r.why}` : r.why; if (r.state !== "refused") wearNow.set({ disabled: true }); skip.set({ label: "Play anyway" }); }
-        }, () => { status.textContent = "Nothing was changed. Try again."; }).finally(() => { wearNow.set({ busy: false }); skip.set({ disabled: false }); });
+        }, () => { if (over.signal.aborted) return after("Nothing was changed."); status.textContent = "Nothing was changed. Try again."; }).finally(() => { wearNow.set({ busy: false }); skip.set({ disabled: false }); });
       };
       wearNow.set({ disabled: false });
     } catch {
-      if (!life.signal.aborted) { body.replaceChildren(h("p", null, "Your outfit could not be checked, so nothing was changed.")); skip.set({ label: "Play anyway" }); }
+      if (!life.signal.aborted) { body.replaceChildren(h("p", null, "Your outfit couldn't be checked, so nothing was changed.")); skip.set({ label: "Play anyway" }); }
     }
   }
   entry = (await readGames(uid).catch(() => ({} as Record<string, GameEntry>)))[String(place)] ?? entry;

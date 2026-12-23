@@ -2,5 +2,5 @@
 export { collapse, enterAll, fill, ghost, reorder, swap } from "./motion/layout";
 export { ROLL, rollingNumber } from "./motion/number";
 export { segments, tabs } from "./tabs";
-export { avatar, badge, card, chip, disclosure, emptyState, shelf, skeleton, tileButton } from "./content";
+export { avatar, badge, card, chip, disclosure, emptyState, failed, shelf, skeleton, tileButton, waitText } from "./content";
 export { progress } from "./progress";

@@ -5,7 +5,7 @@ import { CREATOR_EVENT } from "./event";
 
 export const feature: Feature = { on: "creator.enabled", pages: ["account"], when: "dom" };
 export const start: Start = (ctx) => {
-  const open = () => { void import("./dashboard").then((m) => { if (!ctx.signal.aborted) m.show(ctx); }, () => {}); };
+  const open = () => { void import("./dashboard").then((m) => { if (!ctx.signal.aborted) m.show(ctx); }).catch(async () => { (await import("../../ui/toast.shared")).toast({ text: "Couldn't open this. Try again.", kind: "bad" }); }).catch(() => {}); }; // the kit comes only then: this page starts without it
   ctx.undo(onGear("creator", open));
   for (const at of [window, document]) ctx.on(at, CREATOR_EVENT, (e) => { e.preventDefault(); open(); }); // read-only, so a page script may ask for it too
   const url = new URL(location.href);

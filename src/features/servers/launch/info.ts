@@ -4,7 +4,7 @@
 // Derived from RoValra (GPL-3.0) src/content/features/games/gameLaunch/whatAmIJoining.js, core/games/joinDialog/joinInfo.js @4c2206d, https://github.com/NotValra/RoValra. Written new for Roxtra.
 import { h, setting } from "../../../core";
 import { read, viewer } from "../../../core/net";
-import { button, mask } from "../../../ui";
+import { button, mask, tip } from "../../../ui";
 import { collapse } from "../../../ui/flow.shared";
 import { isServerId, rows } from "../game/model.shared";
 import { describeAnswer, readAnswer, REGION_KEY } from "../game/region.model";
@@ -37,7 +37,7 @@ export async function details(notice: HTMLElement, line: HTMLElement, plain: boo
     const near = city ? "" : cityOf(id), copy = button({ label: "Copy ID", size: "s", onPress: () => void navigator.clipboard.writeText(id).then(() => copy.set({ label: "Copied" }), () => copy.set({ label: "Not copied" })) });
     if (near) line.textContent += ` · ${near}`;
     const row = h("div", { id: "rx-join-info", class: "muted small", style: { display: "flex", alignItems: "center", gap: "8px", marginBottom: "10px" } },
-      mask(h("span", { class: "num", title: id, style: { flex: "1", minWidth: "0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, id), "servers"), copy.el);
+      mask(tip(h("span", { class: "num", style: { flex: "1", minWidth: "0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, id), "servers", id), "servers"), copy.el);
     notice.firstElementChild!.after(row);
     void collapse(row, true);
   };

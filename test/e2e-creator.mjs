@@ -215,7 +215,7 @@ try {
     await pane("money").getByRole("heading", { name: "Hidden for your role" }).waitFor({ timeout: 8000 });
     await sleep(600);
     const g8 = await pane("money").textContent();
-    check("401/403 on funds and revenue: hidden, not an error, no amount and no transactions asked", !/money|Could not load|Roblox did not allow|hidden for your role/i.test(g8games) && !/Could not load|Roblox did not allow|R\$|\d/.test(g8) && (await pane("money").locator(".tile,.rows").count()) === 0 && count(/groups\/800\/transactions/) === 0, g8.slice(0, 300));
+    check("401/403 on funds and revenue: hidden, not an error, no amount and no transactions asked", !/money|Couldn't load|Roblox did not allow|hidden for your role/i.test(g8games) && !/Couldn't load|Roblox did not allow|R\$|\d/.test(g8) && (await pane("money").locator(".tile,.rows").count()) === 0 && count(/groups\/800\/transactions/) === 0, g8.slice(0, 300));
   });
 
   // 5. other communities: membership check on demand
@@ -223,7 +223,7 @@ try {
     await ready();
     const memb0 = count(/membership/);
     await press(more);
-    await dash.getByText(/added to the list|share money|could not be checked/i).first().waitFor({ timeout: 8000 }).catch(() => {});
+    await dash.getByText(/added to the list|share money|couldn't be checked/i).first().waitFor({ timeout: 8000 }).catch(() => {});
     await settle("Shared Money is offered", async () => count(/membership/) >= 2, 8000); await sleep(300);
     const owners2 = await choices(page, dash, "Owner");
     check("other communities: only the one sharing money is added", memb0 === 0 && count(/membership/) === 2 && owners2.includes("Shared Money") && !owners2.includes("Just A Member"), owners2.join("|"));

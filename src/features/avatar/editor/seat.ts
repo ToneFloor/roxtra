@@ -16,31 +16,42 @@ export const stay = (ctx: Ctx, mark: Mark): Promise<void> => note(ctx, "Showing 
 
 export async function open(ctx: Ctx, mark: Mark): Promise<void> {
   mark("");
-  const box = await ctx.find(`#${ROBLOX}`, 5_000) ?? document.getElementById("content"), me = viewer(); // the account this page was drawn for. The worker asks Roblox again before every change
+  const box = await ctx.find(`#${ROBLOX}`, 15_000) ?? document.getElementById("content"), me = viewer(); // the account this page was drawn for. The worker asks Roblox again before every change
   if (ctx.signal.aborted) return;
   if (!box || !me) return mark(null); // signed out, or a page we don't know: Roblox's own stays
   const own = new URL(chrome.runtime.getURL("/")), origin = `${own.protocol}//${own.host}`, token = newToken(), off = new AbortController(), o = { signal: AbortSignal.any([ctx.signal, off.signal]) };
   const theme = document.body.classList.contains("light-theme") ? "light" : "dark", frame = h("iframe", { title: "ROXTRA avatar editor", allow: "clipboard-write" }), el = h("section", { id: "rx-avapp", "data-state": "loading", "aria-label": "ROXTRA avatar editor" });
-  const inner = h("div", null, h("p", { role: "status" }, "Loading the ROXTRA editor…"), frame); // the page can move `el`, but not what is in it
+  const inner = h("div", null, h("p", { role: "status" }, "Loading your avatar…"), frame); // the page can move `el`, but not what is in it
   el.attachShadow({ mode: "closed" }).append(h("style", null, INNER), inner);
   let saved = false, loads = 0;
   // Can the user see the place where the frame has a button that sends? A see-through box lies exactly there, and Chrome says when something covers, fades
   // or shrinks it. The frame can't ask that itself (page/visible.ts). Firefox has no such check: there the browser's own click rules are all there is
-  const places = new Map<number, () => void>(), clear = (id: number) => { places.get(id)?.(); places.delete(id); }, clearAll = () => { for (const id of [...places.keys()]) clear(id); };
+  let x = 0, y = 0, beat = 0;
+  const places = new Map<number, { tell(moved: boolean): void; end(): void }>(), clear = (id: number) => { places.get(id)?.end(); places.delete(id); if (!places.size) { clearInterval(beat); beat = 0; } }, clearAll = () => { for (const id of [...places.keys()]) clear(id); };
   const watch = (id: number, at: [number, number, number, number] | null) => {
     clear(id);
     if (!at || places.size >= 8) return;
     const [left, top, width, height] = at.map((n) => `${n}px`), box = h("i", { style: { left: left!, top: top!, width: width!, height: height! } });
+    let ok = false;
+    const say = (yes: boolean) => frame.contentWindow?.postMessage({ rxEditor: "seen", token, id, ok: yes } satisfies Seen, origin);
     const io = new IntersectionObserver((es) => {
-      const x = es[es.length - 1] as IntersectionObserverEntry & { isVisible?: boolean }, ok = x.isVisible === undefined || x.isIntersecting && x.isVisible && x.intersectionRatio > 0.99;
-      frame.contentWindow?.postMessage({ rxEditor: "seen", token, id, ok } satisfies Seen, origin);
+      const x = es[es.length - 1] as IntersectionObserverEntry & { isVisible?: boolean };
+      say(ok = x.isIntersecting && x.intersectionRatio > 0.99 && (x.isVisible ?? true));
       // Chrome sometimes says "covered" once without a cover, and then looks again only when the page changes: Save would stay dead. So ask again
       if (!ok && x.isIntersecting) ctx.after(300, () => { if (box.isConnected) { io.unobserve(box); io.observe(box); } });
     }, { threshold: [0, 0.5, 1], trackVisibility: true, delay: 100 } as IntersectionObserverInit);
     inner.append(box); io.observe(box);
-    places.set(id, () => { io.disconnect(); box.remove(); });
+    beat ||= window.setInterval(look, 100);
+    places.set(id, { tell(moved) { if (moved) say(false); say(ok); }, end() { io.disconnect(); box.remove(); } });
   };
-  const take = ctx.place(el, { at: () => anchor() ?? document.getElementById("content"), where: box.id === ROBLOX ? "before" : "first" });
+  // The page can also push the whole frame, so that a button lands under the pointer: then every place starts anew. The repeated answer says that the page isn't standing still
+  const look = () => {
+    if (document.hidden) return;
+    const r = frame.getBoundingClientRect(), moved = Math.abs(r.x - x) >= 2 || Math.abs(r.y - y) >= 2;
+    if (moved) { x = r.x; y = r.y; }
+    for (const p of places.values()) p.tell(moved);
+  };
+  const take = ctx.place(el, { at: () => anchor() ?? document.getElementById("content")?.firstElementChild ?? null, where: "before" });
   if (box.id !== ROBLOX) mark("all");
   const end = (why: "switch" | "fail", text: string) => {
     if (off.signal.aborted) return;
@@ -49,7 +60,7 @@ export async function open(ctx: Ctx, mark: Mark): Promise<void> {
     if (why === "switch" && saved) { sessionStorage.setItem(BACK, "1"); location.reload(); return; }
     void take().then(() => { mark(null); return note(ctx, text, mark); }); // after ours left: beside it, Roblox's would start a screen lower and jump up
   };
-  const failed = "The ROXTRA editor could not load, so this is Roblox's editor.", late = ctx.after(WAIT, () => { if (el.dataset["state"] !== "ready") end("fail", "The ROXTRA editor took too long to load, so this is Roblox's editor."); });
+  const failed = "Couldn't load the ROXTRA editor, so this is Roblox's editor.", late = ctx.after(WAIT, () => { if (el.dataset["state"] !== "ready") end("fail", "The ROXTRA editor took too long to load, so this is Roblox's editor."); });
   frame.addEventListener("load", () => { // also when Roblox redraws the page and the frame starts again
     if (!frame.getAttribute("src")) return;
     clearAll();
@@ -63,8 +74,8 @@ export async function open(ctx: Ctx, mark: Mark): Promise<void> {
     else if (m?.rxEditor === "saved") saved = true;
     else if (m?.rxEditor === "roblox") end("switch", "Showing Roblox's editor.");
     else if (m?.rxEditor === "fail") end("fail", failed);
-    else if (m?.rxEditor === "unread") end("fail", `The ROXTRA editor could not load your avatar, so this is Roblox's editor. ${m.why}`); // decision 46: an editor without an avatar is a dead end
-    else if (m?.rxEditor === "tester") void import("./tester").then((t) => t.open(ctx, m.items)).catch(() => {});
+    else if (m?.rxEditor === "unread") end("fail", `The ROXTRA editor couldn't load your avatar, so this is Roblox's editor. ${m.why}`); // decision 46: an editor without an avatar is a dead end
+    else if (m?.rxEditor === "tester") void import("./tester").then((t) => t.open(ctx, m.items)).catch(() => import("../../../ui/toast.shared").then((t) => t.toast({ text: "Couldn't open this. Try again.", kind: "bad" })));
   });
   // the worker answers the frame only once it knows the code
   const ok = await send(opened, { token }).catch(() => false);

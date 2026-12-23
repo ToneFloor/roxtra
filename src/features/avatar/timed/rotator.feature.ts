@@ -20,7 +20,7 @@ export const start: Start = async (ctx) => {
   if (!uid) return;
   let leave: (() => void) | null = null, timer: (() => void) | null = null, turn = 0;
   const words = h("span", { role: "status", "data-rx": "rot-badge-text" }), host = h("div", { id: "rx-rot" }), root = mount(host, { signal: ctx.signal, closed: true, css: CSS });
-  const stop = button({ label: "Stop", size: "s", kind: "danger", onPress: () => { void changeRotator(uid, () => ({ enabled: false, claim: null })).catch(() => { words.textContent = "Could not stop. Press again."; }); } });
+  const stop = button({ label: "Stop", size: "s", kind: "danger", onPress: () => { void changeRotator(uid, () => ({ enabled: false, claim: null })).catch(() => { words.textContent = "Couldn't stop. Press again."; }); } });
   root.box.append(h("div", { class: "rot" }, words, stop.el));
 
   function badge(s: RotatorState): void {

@@ -47,18 +47,21 @@ export type Ctx = {
   on<K extends keyof HTMLElementEventMap>(target: Element, type: K, run: (e: HTMLElementEventMap[K]) => void, o?: AddEventListenerOptions): void;
   on(target: EventTarget, type: string, run: (e: Event) => void, o?: AddEventListenerOptions): void;
   after(ms: number, run: () => void): () => void;
+  /** Runs `go`, and again after 15 s and after 60 s when it throws because Roblox gave no answer (not after a clear no, a 4xx). For a part
+   *  whose first read may get lost: it comes a moment later instead of being gone until a reload. */
+  again(go: () => Promise<unknown>): Promise<void>;
   /** Sleeps while the tab is hidden and catches up once when it comes back. */
   every(ms: number, run: () => void): () => void;
   /** Read layout in `read`, write in `write`: every feature's reads run before any write of that frame. */
   frame<T>(read: () => T, write: (value: T) => void): void;
 
-  /** The first match, now or later. null after `ms` (default 15 s) or when the feature stops. */
+  /** The first match, now or later. null when the feature stops, or after `ms`. */
   find<E extends Element = HTMLElement>(selector: string, ms?: number): Promise<E | null>;
   /** `run` once for every match, now and later. Return a function to clean up when that element leaves (or, with `attrs`, when one of
    *  those attributes changes on or in it: then `run` is called again). */
   each<E extends Element = HTMLElement>(selector: string, run: (el: E) => void | (() => void), o?: { attrs?: readonly string[] }): void;
   /** `run` once, when `el` is less than 300 px from the screen. */
-  near(el: Element, run: () => void): void;
+  near(el: Element, run: () => void): () => void;
 
   /** Answer a message from the worker (`from: "worker"`). With `when: { message: name }` the feature is loaded when the first one comes. */
   receive<I, O>(m: Message<I, O>, run: (data: I) => O | Promise<O>): void;

@@ -3,7 +3,7 @@
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-210.js (region line and queue place ~9819-9860, the lookup ~8190).
 import { h, type Ctx } from "../../../core";
 import { read, sleep } from "../../../core/net";
-import { button } from "../../../ui";
+import { button, oops } from "../../../ui";
 import { badge, swap } from "../../../ui/flow.shared";
 import { isFull, pickClosest, type Srv } from "./model.shared";
 import { AutoRegion, describeAnswer, joinProbeBody, pickRegionBatch, REGION_BATCH_CAP, REGION_BATCH_PAUSE_MS, REGION_KEY, RegionBook, type AskResult } from "./region.model";
@@ -110,7 +110,7 @@ export function regionPart(ctx: Ctx, store: ServerStore): RegionPart {
   const all = button({ label: "Show regions", size: "s", onPress: () => void batch() }), stop = button({ label: "Stop", size: "s", onPress: () => run?.abort() });
   const closest = button({ label: "Join closest", size: "s", onPress(e) {
     const s = pickClosest(store.all);
-    if (s) void goTo(ctx, store, s.id, e); else { note = "No loaded server has a ping yet. Load more servers first."; bars(); }
+    if (s) goTo(ctx, store, s.id, e).catch(oops); else { note = "No loaded server has a ping yet. Load more servers first."; bars(); }
   } });
   all.el.id = "rx-rg-all"; stop.el.id = "rx-rg-stop"; closest.el.id = "rx-closest";
   all.el.title = `Asks about up to ${REGION_BATCH_CAP} shown servers, one at a time, with a pause. ${TIP}`;

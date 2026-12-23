@@ -17,10 +17,10 @@ const set = (a: Automation) => { automation.now = a; automation.error = ""; for 
 export async function loadAutomation(view: View, me: number | null, run: () => void): Promise<void> {
   const undo = (stop: () => void) => view.signal.addEventListener("abort", stop, { once: true });
   heard.add(run); undo(() => heard.delete(run));
-  uid = me;
-  try { if (!me) throw new Error("Nobody is logged in"); set(parseAutomation(await saved(me, KEY, "tr"))); onSaved({ undo }, me, KEY, (raw) => { set(parseAutomation(raw)); }); } catch { automation.error = "Your trade rules could not be read. Nothing is judged and nothing is saved."; run(); }
+  uid = me; automation.now = null; automation.error = ""; // rules of an earlier visit may have changed: none until these are read
+  try { if (!me) throw new Error("Nobody is logged in"); const now = parseAutomation(await saved(me, KEY, "tr")); if (view.signal.aborted) return; set(now); onSaved({ undo }, me, KEY, (raw) => { set(parseAutomation(raw)); }); } catch { if (view.signal.aborted) return; automation.error = "Your trade rules couldn't be read. Nothing is judged and nothing is saved."; run(); }
 }
-const edit = (f: (a: Automation) => Automation | null) => change<Automation>(uid, KEY, parseAutomation, f, "tr").then((a) => { set(a); return a; });
+const edit = (f: (a: Automation) => Automation | null) => { const me = uid; return change<Automation>(me, KEY, parseAutomation, f, "tr").then((a) => { if (me === uid) set(a); return a; }); };
 
 /** Saves what differs between the form and what it showed (`was`). Every trade is judged again. */
 export const saveRules = (form: unknown, was: unknown): Promise<unknown> => edit((a) => ({ ...a, rules: mergeRules(a.rules, normalizeRules(was), normalizeRules(form)), evaluated: [] }));

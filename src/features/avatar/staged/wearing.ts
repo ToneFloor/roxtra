@@ -56,7 +56,7 @@ export function makeWearing(ctx: Ctx, s: Stage): HTMLElement {
     const p = addMany(s.draft, f.items, s.rules, gridCaps(s.rules)), wrong = [...f.errors, ...p.errors];
     if (p.added.length) s.commit(p.assets);
     ids.set({ error: wrong.length ? wrong.join(". ") : null, ...(p.added.length && !wrong.length ? { value: "" } : {}) });
-  }, () => ids.set({ error: "The items could not be looked up. Try again." })).finally(() => add.set({ busy: false })); } });
+  }, () => ids.set({ error: "The items couldn't be looked up. Try again." })).finally(() => add.set({ busy: false })); } });
 
   const box = disclosure({ label: "Currently wearing", open: remembered(), onToggle: (on) => { try { localStorage.setItem(OPEN, on ? "1" : "0"); } catch { /* storage is blocked */ } },
     body: () => h("div", { class: "stack" }, count, face.el, groups, disclosure({ label: "Advanced", body: () => h("div", { class: "stack" }, ids.el, h("div", null, add.el), layerBox) }).el) });

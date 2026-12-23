@@ -46,10 +46,10 @@ test("a link with ?avatarHistory is passed on, and nothing else of the address i
 });
 test("30 seconds without an answer: Roblox's editor and a line", async () => { const w = await world(), t = w.timers.find((x) => x.ms === 30_000); t.run(); await later(5); assert.equal(w.hidden(), false); assert.equal(w.box(), null); assert.match(w.notes[0].text, /too long/); assert.equal(w.sent.at(-1).type, "rx-editor-close"); });
 test("once it is ready the 30 seconds don't matter", async () => { const w = await world(); w.say({ rxEditor: "ready" }); const t = w.timers.find((x) => x.ms === 30_000); assert.equal(t.on, false); t.run(); await later(5); assert.equal(w.hidden(), true); });
-test("it fails: Roblox's editor", async () => { const w = await world(); w.say({ rxEditor: "fail", why: "x" }); await later(5); assert.equal(w.hidden(), false); assert.match(w.notes[0].text, /could not load/); });
+test("it fails: Roblox's editor", async () => { const w = await world(); w.say({ rxEditor: "fail", why: "x" }); await later(5); assert.equal(w.hidden(), false); assert.match(w.notes[0].text, /couldn't load/i); });
 test("the avatar can't be read: Roblox's editor, one line with the reason, and a way to try again", async () => {
   const w = await world(); w.say({ rxEditor: "ready" }); w.say({ rxEditor: "unread", why: "Roblox did not answer." }); await later(5);
-  assert.equal(w.hidden(), false); assert.equal(w.box(), null); assert.equal(w.notes.length, 1); assert.match(w.notes[0].text, /could not load your avatar.*Roblox did not answer\.$/); assert.equal(typeof w.notes[0].again, "function"); assert.equal(w.reloads, 0);
+  assert.equal(w.hidden(), false); assert.equal(w.box(), null); assert.equal(w.notes.length, 1); assert.match(w.notes[0].text, /couldn't load your avatar.*Roblox did not answer\.$/); assert.equal(typeof w.notes[0].again, "function"); assert.equal(w.reloads, 0);
 });
 test("the worker says no: Roblox's editor, and no frame is started", async () => { const w = await world({ answer: async () => false }); assert.equal(w.hidden(), false); assert.equal(w.notes.length, 1); assert.equal(w.posts.length, 0); });
 test("the part that opens it can't load: Roblox's editor", async () => { const w = await world({ stubs: { "./seat": "export const open = async () => { throw new Error('no'); }, stay = open;" } }); assert.equal(w.hidden(), false); assert.match(String(w.threw), /no/); });
@@ -63,7 +63,7 @@ test("where a button is: only from a real message, answered with the code; \"cov
     all[0].cb([{ isIntersecting: true, isVisible: false, intersectionRatio: 1 }]); const { data, to } = w.posts.at(-1); assert.deepEqual(data, { rxEditor: "seen", token: w.sent[0].data.token, id: 1, ok: false }); assert.equal(to, OWN);
     const again = w.timers.at(-1); assert.equal(again.ms, 300); again.run(); assert.equal(all[0].n, 2);
     all[0].cb([{ isIntersecting: true, isVisible: true, intersectionRatio: 1 }]); assert.equal(w.posts.at(-1).data.ok, true); assert.equal(w.timers.at(-1), again, "visible: no more asking");
-  } finally { globalThis.IntersectionObserver = io; }
+  } finally { w.stop(); globalThis.IntersectionObserver = io; } // a watched place keeps a clock running
 });
 test("back to Roblox's editor: at once, or with one reload after a Save", async () => {
   let w = await world(); w.say({ rxEditor: "roblox" }); await later(5); assert.equal(w.hidden(), false); assert.equal(w.reloads, 0); assert.equal(typeof w.notes[0].again, "function");

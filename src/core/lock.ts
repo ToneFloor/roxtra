@@ -72,5 +72,5 @@ export async function update(keys: readonly string[], change: (have: Items) => I
     if (!next) return null;
     if (await send(swap, { keys: [...keys], seen, next })) return next;
   }
-  throw new Error("Could not save: another tab keeps changing the same data");
+  throw new Error("Couldn't save: another tab keeps changing the same data");
 }

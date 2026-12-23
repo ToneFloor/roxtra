@@ -25,7 +25,7 @@ export type IO = {
 export type Result = { state: "cancelled" | "done" | "refused" | "unknown" | "blocked"; text: string; lost?: Payment; about?: string };
 
 const NOTHING = "Nothing was sent.", CHALLENGE = `Roblox wants a security check for this. ${NOTHING} Send it in the Roblox app instead.`, SWITCHED = `Your Roblox account changed. ${NOTHING}`;
-const WHY: Record<Extract<Outcome<unknown>, { state: "refused" }>["why"], string> = { cancelled: NOTHING, account: SWITCHED, unchecked: `Could not check who is logged in. ${NOTHING}`, rate: `Roblox asks you to wait a few minutes. ${NOTHING}`, challenge: CHALLENGE, answer: `Roblox did not allow it. ${NOTHING}` };
+const WHY: Record<Extract<Outcome<unknown>, { state: "refused" }>["why"], string> = { cancelled: NOTHING, account: SWITCHED, unchecked: `Couldn't check who is logged in. ${NOTHING}`, rate: `Roblox asks you to wait a few minutes. ${NOTHING}`, challenge: CHALLENGE, answer: `Roblox did not allow it. ${NOTHING}` };
 const obj = (v: unknown): Record<string, unknown> | null => (v !== null && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null);
 
 /** Roblox's answer to the second step. Only a clear yes is "sent" and only a clear no is "not sent". */
@@ -51,8 +51,8 @@ export async function settle(io: IO, me: number): Promise<Result | null> {
   if (!p) return null;
   const old = Date.now() - p.at > LAG, list = await io.sent(me, p.at - BACK).catch(() => null); // its age before the read: a slow answer is no older history
   if (p.transfer && list?.some((s) => s.id === p.transfer)) { await gate.proven(me, p); return { state: "done", text: `Roblox's history shows it: ${what(p)} was sent.`, about: what(p) }; }
-  const why = !list ? "Roblox's history could not be read, so nothing more can be sent now. Look again." : old ? "Roblox's history does not show it. Look at your Robux transactions. If it is not there either, press \"It was not sent\"."
-    : "Roblox's history does not show it yet, so nothing more can be sent now. Look again in a few minutes.";
+  const why = !list ? "Roblox's history couldn't be read, so nothing more can be sent now. Check again." : old ? "Roblox's history does not show it. Look at your Robux transactions. If it is not there either, press \"It was not sent\"."
+    : "Roblox's history does not show it yet, so nothing more can be sent now. Check again in a few minutes.";
   return { state: "blocked", text: `No clear answer about ${what(p)}: it may have been sent. ${why}`, about: what(p), ...(list && old ? { lost: p } : {}) };
 }
 /** The user says that the unclear transfer never went. Looked at before and after the question; sends nothing. null: free to send again. */
@@ -69,13 +69,14 @@ export async function unsent(io: IO, me: number): Promise<Result | null> {
 export async function transfer(io: IO, me: number, to: Receiver, typed: () => string): Promise<Result> {
   const end = (state: Result["state"], text: string): Result => ({ state, text }), text = typed(), amount = amountOf(text), who = `@${to.name}`;
   if (amount === null) return end("refused", "Type a whole number of Robux, without dots or commas.");
+  const about = `${robux(amount)} to ${who}`, sent = (): Result => ({ ...end("done", `Sent ${about}.`), about });
   if (me === to.id) return end("refused", "This is you.");
   const since = Date.now(); // before the first look: what another tab sends after this stops this one
   /** null: fine. */
   const wrong = async (): Promise<Result | null> => {
     const [now, cash, max] = await Promise.all([io.viewer().catch(() => null), io.balance(me).catch(() => null), io.limits().catch(() => null)]);
     if (now !== me) return end("refused", now ? SWITCHED : WHY.unchecked);
-    if (cash === null) return end("refused", `Could not read your Robux. ${NOTHING}`);
+    if (cash === null) return end("refused", `Couldn't read your Robux. ${NOTHING}`);
     if (cash < amount) return end("refused", `You don't have ${robux(amount)}. ${NOTHING}`);
     for (const [most, per] of max ? [[max.once, "at a time"], [max.daily, "in 24 hours"], [max.monthly, "in 30 days"]] as const : []) if (most !== null && amount > most) return end("refused", `Roblox allows ${robux(most)} ${per}. ${NOTHING}`);
     return null;
@@ -93,12 +94,12 @@ export async function transfer(io: IO, me: number, to: Receiver, typed: () => st
     const gate = await io.gate();
     tried = first.value;
     const r = await gate.pay({ viewer: me, kind: "transfer", target: "robux", name: who, price: amount, since, ids: { name: who, transfer: first.value }, answer: readAnswer, request: () => ({ url: io.url(first.value), body: { robuxAmount: amount }, collectible: false }) });
-    if (r.kind === "bought") return end("done", `Sent ${robux(amount)} to ${who}.`);
+    if (r.kind === "bought") return sent();
     if (r.kind === "refused") return end("refused", r.code === "Account" ? SWITCHED : r.code === "Paid" ? `Another tab sent Robux a moment ago. ${NOTHING} Look at your balance first.` : ["Stopped", "NotSent", "Unreadable", "Ids"].includes(r.code) ? NOTHING : r.message);
     if (r.kind === "open") return await settle(io, me) ?? end("refused", `An earlier transfer was unclear until now. ${NOTHING} Try again.`);
-  } catch { if (!tried) return end("refused", `Could not check your earlier transfers. ${NOTHING}`); }
+  } catch { if (!tried) return end("refused", `Couldn't check your earlier transfers. ${NOTHING}`); }
   const unclear = end("unknown", "No clear answer from Roblox. Look at your transactions before you send again."), left = await settle(io, me).catch(() => unclear);
   if (left) return left.state === "blocked" ? { ...left, state: "unknown" } : left;
   // closed meanwhile, by another tab: that can mean paid, so only the history may say how it ended
-  return (await io.sent(me, since - BACK).catch(() => null))?.some((s) => s.id === tried) ? end("done", `Sent ${robux(amount)} to ${who}.`) : unclear;
+  return (await io.sent(me, since - BACK).catch(() => null))?.some((s) => s.id === tried) ? sent() : unclear;
 }

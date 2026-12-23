@@ -65,7 +65,7 @@ export const pane: Pane = (ctx, d) => {
       fix = () => box.set({ value: String(kept.draft[kept.kind][key]) }); // an exact number; past the end it becomes the end
       box.input.addEventListener("blur", fix);
       return h("div", { class: "exact" }, s.el, box.el); };
-    const more = button({ label: owned.rows.length ? "Load more emotes" : "Load my emotes", size: "s", disabled: off, onPress: () => { more.set({ busy: true }); void moreEmotes(ctx, owned).then(build, () => { more.set({ busy: false }); d.say("Your emotes could not be loaded. Try again in a moment.", "bad"); }); } });
+    const more = button({ label: owned.rows.length ? "Load more emotes" : "Load my emotes", size: "s", disabled: off, onPress: () => { more.set({ busy: true }); void moreEmotes(ctx, owned).then(build, () => { more.set({ busy: false }); d.say("Couldn't load your emotes. Try again in a moment.", "bad"); }); } });
     form.replaceChildren(
       toggle({ label: "Own camera and pose", checked: c.custom, onChange: (on) => { change({ custom: on }); build(); } }).el,
       bar("fieldOfView", "Field of view", "°"), bar("yaw", "Rotation", "°"),
@@ -92,7 +92,7 @@ export const pane: Pane = (ctx, d) => {
   }
   async function load(): Promise<void> {
     try { const s = await stateNow(ctx); kept.saved = s; kept.draft = structuredClone(s); build(); void showNow(); }
-    catch (e) { if (!ctx.signal.aborted) form.replaceChildren(failed("Your thumbnail settings could not be loaded.", e, () => { void load(); })); }
+    catch (e) { if (!ctx.signal.aborted) form.replaceChildren(failed("Couldn't load your thumbnail settings.", e, () => { void load(); })); }
   }
   // the emotes on your bar can be picked without another list
   void read(ctx, AVATAR_URL, { parse: emotesFromAvatar, private: true, maxAge: 60_000, retry: false }).then((s) => { for (const e of s) if (e) worn.set(e.assetId, e.name); if (kept.saved) build(); }, () => {});

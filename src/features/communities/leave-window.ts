@@ -1,8 +1,8 @@
 // Leaves several communities: tick them, confirm the exact list, then one at a time. The window is in a closed root and the confirm is the kit's own.
 // Every one ends as left, refused or "may have worked", and what may have worked is never sent again.
 import { h, type Ctx } from "../../core";
-import { button } from "../../ui";
-import { emptyState, progress, skeleton, swap } from "../../ui/flow.shared";
+import { button, mask } from "../../ui";
+import { emptyState, failed, progress, skeleton, swap } from "../../ui/flow.shared";
 import { checkbox, searchField } from "../../ui/forms.shared";
 import { list } from "../../ui/list.shared";
 import { toast } from "../../ui/toast.shared";
@@ -25,8 +25,9 @@ export function show(page: Ctx, me: number): void {
   const gone = new AbortController(), box = h("div", null, skeleton("text", { count: 5 }));
   const win = openDialog({ title: "Leave communities", body: box, css: CSS, closed: true, onClose: () => { open = false; gone.abort(); } }); // closing stops a run before its next request
   page.undo(win.close);
-  myCommunities(gone, me, true).then((all) => { const from = leaveCandidates(all.values()); void swap(box, from.length ? choose(from) : emptyState({ title: "Nothing to leave", text: "You are not in a community that you don't own." })); },
-    (e: unknown) => { if (!isAbort(e)) void swap(box, emptyState({ title: "Could not load your communities", text: sorry(e, "them") })); });
+  const go = () => { myCommunities(gone, me, true).then((all) => { const from = leaveCandidates(all.values()); void swap(box, from.length ? choose(from) : emptyState({ title: "Nothing to leave", text: "You are not in a community that you don't own." })); },
+    (e: unknown) => { if (!isAbort(e)) void swap(box, failed(sorry(e, "your communities"), e, () => { void swap(box, skeleton("text", { count: 5 })); go(); })); }); };
+  go();
 
   function choose(from: readonly Leaving[]): HTMLElement {
     const picked = new Set<number>();
@@ -34,7 +35,7 @@ export function show(page: Ctx, me: number): void {
     const count = h("span", { class: "small muted", role: "status" }), none = h("p", { class: "muted", hidden: true }, "No community matches.");
     const go = button({ label: "Leave selected…", kind: "danger", disabled: true, onPress: () => { void ask(); } });
     const rows = list<Leaving>({ label: "Your communities", items: from, key: (c) => String(c.id), rowHeight: 44, scroller: win.body, signal: gone.signal,
-      row: (c) => h("div", { class: "one" }, checkbox({ label: c.name, checked: picked.has(c.id), onChange: (on) => { if (on) picked.add(c.id); else picked.delete(c.id); draw(); } }).el, h("span", { class: "small muted" }, c.role)) });
+      row: (c) => h("div", { class: "one" }, mask(checkbox({ label: c.name, checked: picked.has(c.id), onChange: (on) => { if (on) picked.add(c.id); else picked.delete(c.id); draw(); } }).el, "groups"), h("span", { class: "small muted" }, c.role)) });
     const draw = () => { count.textContent = `${full(picked.size)} of ${full(from.length)} selected`; go.set({ disabled: !picked.size }); };
     const find = searchField({ label: "Search your communities", placeholder: "Search", onSearch: (v) => { q = v.trim(); const now = q ? from.filter((c) => hasWords(c.name, q)) : from; rows.items(now); none.hidden = now.length > 0; } });
     async function ask(): Promise<void> {
@@ -42,7 +43,7 @@ export function show(page: Ctx, me: number): void {
       if (!who.length) return;
       go.set({ busy: true });
       const yes = await confirm({ title: `Leave ${many(who.length)}?`, confirm: `Leave ${many(who.length)}`, danger: true, body: h("div", null,
-        h("ul", { style: { maxHeight: "240px", overflow: "auto", margin: "0 0 12px" }, tabindex: 0, "aria-label": "Communities" }, ...who.map((c) => h("li", null, `${c.name} (ID ${c.id})`))),
+        h("ul", { style: { maxHeight: "240px", overflow: "auto", margin: "0 0 12px" }, tabindex: 0, "aria-label": "Communities" }, ...who.map((c) => h("li", null, mask(h("span", null, `${c.name} (ID ${c.id})`), "groups")))),
         h("p", null, "One at a time, with a short pause. To come back you have to join each one again.")) });
       go.set({ busy: false });
       if (yes && !gone.signal.aborted) void run(who);
@@ -55,12 +56,12 @@ export function show(page: Ctx, me: number): void {
     const halt = new AbortController(), life = { signal: AbortSignal.any([gone.signal, halt.signal]) };
     const marks = new Map(who.map((c) => [c.id, h("span", { class: "small muted" }, "Waiting")])), bar = progress({ label: "Leaving", value: 0 }), say = h("p", { role: "status" }, `Leaving 0 of ${full(who.length)}…`);
     const stop = button({ label: "Stop", onPress: () => { stop.set({ busy: true }); halt.abort(); } }), foot = h("div", null, stop.el);
-    void swap(box, h("div", null, say, bar.el, h("ul", { class: "res" }, ...who.map((c) => h("li", null, c.name, marks.get(c.id)))), foot));
+    void swap(box, h("div", null, say, bar.el, h("ul", { class: "res" }, ...who.map((c) => h("li", null, mask(h("span", null, c.name), "groups"), marks.get(c.id)))), foot));
     const ran = await leaveAll(life, me, who, { gap: LEAVE_GAP,
       onResult: (r, n, all) => { const m = marks.get(r.item.id), s = r.outcome.state; if (m) { m.textContent = s === "done" ? "Left" : s === "unknown" ? "May have worked" : "Not left"; m.className = s === "done" ? "small good" : "small bad"; } bar.set({ value: n / all }); say.textContent = `Leaving ${full(n)} of ${full(all)}…`; },
       onWait: (s) => { say.textContent = `Roblox is limiting requests. Going on in ${Math.ceil(s)} s…`; } });
-    const text = ran ? afterRun("Left", who.length, tally(who, ran), (c) => c.name) : "Another list of changes is still running. Nothing was left.";
-    if (gone.signal.aborted) { toast({ text, ms: 0 }); return; } // the window is gone, what was done must still be said
+    const t = ran && tally(who, ran), text = t ? afterRun("Left", who.length, t, null) : "Another list of changes is still running. Nothing was left."; // the list below names them
+    if (gone.signal.aborted) { toast({ text, body: t?.unknown.length ? mask(h("div", null, t.unknown.map((c) => c.name).join(", ")), "groups") : null, ms: 0 }); return; } // the window is gone, what was done must still be said
     say.textContent = text;
     void swap(foot, button({ label: "Reload the page", onPress: () => location.reload() }).el);
   }

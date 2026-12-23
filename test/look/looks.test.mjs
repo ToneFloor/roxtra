@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fakeChrome, fakePage, load } from "../kit.mjs";
 
-const { ACCENTS, LOOKS, lookColours, lookPage, lookShape } = await load("features/look/looks/looks.ts"), { hex, ratio } = await load("features/look/color.ts");
+const { ACCENTS, LOOKS, lookColours, lookPage, lookShape } = await load("features/look/looks/looks.ts"), { hex, ratio } = await load("ui/color.ts");
 const on = (a, b) => ratio(hex(a), hex(b));
 
 test("text, accents and marks read on every surface of every look", () => {

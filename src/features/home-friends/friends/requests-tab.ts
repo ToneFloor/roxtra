@@ -1,43 +1,40 @@
 // The Requests tab once it is open: "Sent 3d ago" under Roblox's cards and the button beside the title.
 import { h, type Ctx } from "../../../core";
 import { dateTime } from "../../../core/format";
-import { whoIs } from "../../../core/net";
 import { button, enter, mount, pageCss } from "../../../ui";
 import { iFilter } from "../../../ui/icons";
-import { CARD, cardId, onRequests, putLast } from "./cards";
-import { inbox, moreRequests } from "./inbox.shared";
+import { CARD, cardId, onRequests, putUnderAt } from "./cards";
+import { again, inbox, moreRequests } from "./inbox.shared";
 import { requestSentText } from "./requests-model";
 
-export async function showRequests(ctx: Ctx): Promise<void> {
-  const me = await whoIs(ctx);
-  if (!me || ctx.signal.aborted) return;
+export function showRequests(ctx: Ctx, me: number): void {
   pageCss(".rx-rq-sent{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:16px;color:var(--rx-text-muted)}");
 
   // ── dates ──
-  const cards = new Map<HTMLElement, { id: number; line: HTMLElement | null }>();
-  let failed = false, busy = false;
+  const cards = new Map<HTMLElement, { id: number; line: HTMLElement | null }>(), sent = new Map<number, number>(); // a date stays right, whatever happens to the list
+  let busy = false;
   const draw = () => {
-    const sent = new Map(inbox().all.map((r) => [r.id, r.sentAt])), on = onRequests();
+    for (const r of inbox().all) sent.set(r.id, r.sentAt);
+    const on = onRequests();
     for (const [li, c] of cards) {
       const at = on ? sent.get(c.id) ?? 0 : 0, text = requestSentText(at, Date.now());
       if (!text) { c.line?.remove(); c.line = null; continue; }
-      if (c.line) continue;
+      if (c.line?.isConnected) { if (c.line.textContent !== text) { c.line.textContent = text; c.line.title = dateTime(at); } continue; } // asked again since
       c.line = h("div", { class: "rx-rq-sent", title: dateTime(at) }, text);
-      putLast(li, c.line); void enter(c.line, { from: "fade" });
+      putUnderAt(li, c.line); void enter(c.line, { from: "fade" });
     }
   };
-  /** The next page, only while a card on the page has no date yet. */
+  /** The first page at every visit, the next one only while a card on the page has no date yet. */
   const fill = async () => {
-    if (busy || failed) return;
+    if (busy) return;
     busy = true;
-    try {
+    await ctx.again(async () => {
       while (onRequests() && !ctx.signal.aborted && !inbox().complete && !inbox().full) {
-        const known = new Set(inbox().all.map((r) => r.id));
-        if (![...cards.values()].some((c) => !known.has(c.id))) break;
+        if (inbox().all.length && [...cards.values()].every((c) => sent.has(c.id))) break;
         await moreRequests(ctx);
         draw();
       }
-    } catch { failed = true; } // Roblox's cards stay as they are
+    });
     busy = false; draw();
   };
   let due = false;
@@ -56,16 +53,18 @@ export async function showRequests(ctx: Ctx): Promise<void> {
     if (on === !!away) return;
     if (!on) { void away?.(); away = null; close?.(); close = null; return; }
     const host = h("span", { id: "rx-friends", style: "display:inline-block;vertical-align:middle;margin-left:16px" }), root = mount(host, { signal: ctx.signal });
-    const b = button({ label: "Sort and filter", icon: iFilter, size: "s", onPress: () => {
-      if (close) return;
+    const b = button({ label: "All requests", icon: iFilter, size: "s", pressed: false, onPress: () => {
+      if (close) return close(); // a second press closes it
       b.set({ busy: true });
-      import("./requests-panel").then((m) => { if (!onRequests() || ctx.signal.aborted) return; const d = m.openRequests(ctx, me); close = () => d.close(); void d.closed.then(() => { close = null; }); }, () => { b.set({ label: "Could not open. Reload the page." }); }).finally(() => b.set({ busy: false }));
+      return import("./requests-panel").then((m) => { if (!onRequests() || ctx.signal.aborted) return; const d = m.openRequests(ctx, me); close = d.close; b.set({ pressed: true }); void d.closed.then(() => { close = null; b.set({ pressed: false }); }); }).finally(() => b.set({ busy: false }));
     } });
     root.box.append(b.el);
     away = ctx.place(host, { at: "#content h1", where: "last" });
     void enter(host, { from: "fade" });
   };
-  ctx.url(() => { place(); soon(); });
+  again(); // the list may be from an earlier visit
+  let was = onRequests();
+  ctx.url(() => { const on = onRequests(); if (on && !was) again(); was = on; place(); soon(); }); // still here: an open window keeps its list
   ctx.undo(() => close?.());
   place();
 }

@@ -13,33 +13,35 @@ const NEIGHBOURS = { "profile.limiteds": false, "completion.enabled": false, "ta
 /** Until nothing in it fades or slides any more: a press on something still half visible does not count (the kit's rule). */
 const still = (page, sel) => until(page, `${sel} stands still`, () => page.locator(sel).evaluate((e) => e.getAnimations({ subtree: true }).length === 0));
 
-// Favorites, Store and Games in tabs. Breaks if: two show at once, a hidden carousel measures nothing, a late one takes what someone picked or moves the page, a link is lost, or off leaves something behind.
+// Collections, Favorites, Store, Games and Badges in tabs. Breaks if: two show at once, a hidden carousel measures nothing, a late one takes what someone picked or moves the page, a link is lost, or off leaves something behind.
 async function tabs(b, check) {
-  const KINDS = ".profile-content>:is(.profile-favorite-experiences,.profile-store,.profile-experiences)";
+  const KINDS = ".profile-content>:is(.profile-collections,.profile-favorite-experiences,.profile-store,.profile-experiences,.profile-carousel)";
   const open = async (made) => { const p = await b.page(PROFILE, profilePage({ made }), profileRoutes()); return { p, tab: p.locator("#rx-ptabs [role=tab]"), link: p.locator("#rx-ptabs a") }; };
   const shown = (p) => p.$$eval(KINDS, (es) => es.filter((e) => e.offsetHeight && getComputedStyle(e).visibility === "visible").map((e) => e.querySelector("h2").textContent).join());
   const top = (p, title) => p.locator(".row", { hasText: title }).evaluate((e) => Math.round(e.getBoundingClientRect().top - document.querySelector(".profile-communities").getBoundingClientRect().bottom));
   const late = (p, title) => p.evaluate((html) => document.querySelector(".profile-communities").insertAdjacentHTML("beforebegin", html), carousel(title));
   const focused = (tab) => tab.evaluate((e) => e.getRootNode().activeElement === e);
-  /** Where Roblox's sections stand, counted from the first of the three (above it, others were switched too), and every attribute of the three. */
+  /** Where Roblox's sections stand, counted from the first of the tabs (above it, others were switched too), and every attribute of them. */
   const all = (p) => p.evaluate((k) => JSON.stringify([[...document.querySelectorAll(".profile-content>*")].filter((e) => !e.id && !e.matches(".profile-currently-wearing")).map((e) => [e.className, Math.round(e.getBoundingClientRect().top - document.querySelector(k).getBoundingClientRect().top), e.offsetHeight]), [...document.querySelectorAll(k)].map((e) => [...e.attributes].map((a) => a.name + a.value))]), KINDS);
 
-  const { p, tab, link } = await open(["Store", "Games", "Favorites"]);
-  await tab.nth(2).waitFor();
-  check("three tabs in our order, the first one chosen", (await tab.allTextContents()).join() === "Favorites,Store,Games" && await shown(p) === "Favorites", await shown(p));
-  check("its heading gave way to the tab, its link stands at the right", !await p.getByRole("heading", { name: "Favorites" }).count() && /\/users\/42\/favorites#!\/places$/.test(await link.evaluate((a) => a.href)));
-  await p.waitForTimeout(900); const fit = await p.$$eval(`${KINDS} .row`, (es) => es.map((e) => e.dataset.fit)); check("hidden carousels measured the full width", fit.length === 3 && fit.every((n) => n === "5"), fit);
-  await tab.nth(1).click();
+  const { p, tab, link } = await open(["Store", "Games", "Favorites", "Collections", "Badges"]);
+  await tab.nth(4).waitFor();
+  check("five tabs in our order, Collections chosen", (await tab.allTextContents()).join() === "Collections,Favorites,Store,Games,Badges" && await shown(p) === "Collections", await shown(p));
+  check("its heading gave way to the tab, its link stands at the right", !await p.getByRole("heading", { name: "Collections" }).count() && /\/users\/42\/inventory\/$/.test(await link.evaluate((a) => a.href)));
+  await p.waitForTimeout(900); const fit = await p.$$eval(`${KINDS} .row`, (es) => es.map((e) => e.dataset.fit)); check("hidden carousels measured the full width", fit.length === 5 && fit.every((n) => n === "5"), fit);
+  await tab.nth(2).click();
   check("Store alone, with its own link", await shown(p) === "Store" && /\/catalog\?CreatorName=target/.test(await link.evaluate((a) => a.href)), await shown(p));
   await p.keyboard.press("ArrowRight");
-  check("the arrow key goes to Games, which has no link", await shown(p) === "Games" && await link.count() === 0 && await focused(tab.nth(2)), await shown(p));
+  check("the arrow key goes to Games, which has no link", await shown(p) === "Games" && await link.count() === 0 && await focused(tab.nth(3)), await shown(p));
   const row = (after, before) => p.evaluate(([a, z]) => { const y = (s) => document.querySelector(s).getBoundingClientRect().top; return y(a) < y("#rx-ptabs") && y("#rx-ptabs") <= y(".profile-experiences") && y(".profile-experiences") < y(z); }, [after, before]);
-  await p.waitForTimeout(400); check("the block stands between communities and badges", await row(".profile-communities", ".profile-content>.profile-carousel"));
+  await b.set({ "completion.enabled": true }); await tab.nth(4).click(); const done = p.getByRole("button", { name: "Game completion" }); await done.waitFor();
+  check("Badges: Game completion can be pressed through the row, and stands left of See all", await done.click({ trial: true, timeout: 3000 }).then(() => true, () => false) && await done.evaluate((e) => e.getBoundingClientRect().right) <= await link.evaluate((a) => a.getBoundingClientRect().left)); const size = p.viewportSize(); await p.setViewportSize({ width: 480, height: 900 }); check("in a narrow window the tabs end before Game completion", await done.click({ trial: true, timeout: 3000 }).then(() => true, () => false)); if (size) await p.setViewportSize(size); await tab.nth(0).click(); await p.waitForTimeout(400); check("another tab: Game completion is gone with its part", !await done.isVisible()); await b.set({ "completion.enabled": false }); await tab.nth(3).click();
+  await p.waitForTimeout(400); check("the block stands under the communities", await row(".profile-communities", "#rx-pinv"));
   await b.set({ "profile.wearing": false, "profile.friendsRow": false }); await p.waitForTimeout(600);
-  check("without our order of the page the block stays together, where Roblox has it", await row(".profile-currently-wearing", ".profile-content>.profile-carousel") && await row(".profile-currently-wearing", ".profile-communities"));
+  check("without our order of the page the block stays together, where Roblox has it", await row(".profile-currently-wearing", ".profile-communities"));
   await b.set({ "profile.sectionTabs": false }); await p.locator("#rx-ptabs").waitFor({ state: "detached" });
   const off = await all(p); await p.reload(); await p.locator(KINDS).first().waitFor(); await p.waitForTimeout(800); const never = await all(p);
-  check("switched off: the page as it is without the tabs", off === never && await shown(p) === "Store,Games,Favorites" && await p.locator("#rx-ptabs").count() === 0, [off, never]);
+  check("switched off: the page as it is without the tabs", off === never && await shown(p) === "Store,Games,Favorites,Collections,Badges" && await p.locator("#rx-ptabs").count() === 0, [off, never]);
   await b.set({ "profile.sectionTabs": true, "profile.wearing": true, "profile.friendsRow": true }); await p.close();
 
   const two = await open(["Games"]); await two.p.waitForTimeout(700);
@@ -150,7 +152,7 @@ await run("profile", NEIGHBOURS, async (b, check) => {
   await shut.getByText("This inventory is private.").waitFor(); await shut.close();
   let tries = 0; const down = await b.page(PROFILE, profilePage(), profileRoutes([], { [`https://inventory.roblox.com/v2/users/${THEM}/inventory*`]: () => { tries++; return { status: 500 }; } }));
   await down.locator("#rx-pinv").scrollIntoViewIfNeeded();
-  await down.getByText("Roblox did not answer").waitFor(); const before = tries; await still(down, "#rx-pinv-body"); await down.getByRole("button", { name: "Try again" }).click(); await until(down, "Try again asks again", async () => tries > before); await down.close();
+  await down.getByText("Couldn't load this list.").waitFor(); const before = tries; await still(down, "#rx-pinv-body"); await down.getByRole("button", { name: "Try again" }).click(); await until(down, "Try again asks again", async () => tries > before); await down.close();
   check("private and unreadable are told apart", true);
 
   await tabs(b, check);

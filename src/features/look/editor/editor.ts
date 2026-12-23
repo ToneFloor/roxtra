@@ -36,13 +36,13 @@ let opened: Promise<Editor> | null = null;
 export async function open(tab: LayoutTab): Promise<void> {
   if (opened) return (await opened).show(tab);
   opened = editor(tab);
-  try { await opened; } catch { opened = null; toast({ kind: "bad", text: "Could not read your saved layout. Reload the page and try again." }); }
+  try { await opened; } catch { opened = null; toast({ kind: "bad", text: "Couldn't read your saved layout. Try again." }); }
 }
 
 async function editor(tab: LayoutTab): Promise<Editor> {
   const life = new AbortController(), undo = (run: () => void) => life.signal.addEventListener("abort", run, { once: true });
   let cfg = emptyLayout(), redraw = () => {};
-  const failed = (e: unknown) => { toast({ kind: "bad", text: e instanceof Error && e.message ? e.message : "Could not save this change." }); throw e; };
+  const failed = (e: unknown) => { toast({ kind: "bad", text: e instanceof Error && e.message ? e.message : "Couldn't save this change." }); throw e; };
   /** Save an edit. With `said`: tell it, with a way back. */
   const edit = async (change: (now: LayoutCfg) => Partial<LayoutCfg> | null, said?: string): Promise<void> => {
     const before = await editLayout(change).catch(failed);
@@ -119,12 +119,9 @@ async function editor(tab: LayoutTab): Promise<Editor> {
   await watchLayout({ undo, signal: life.signal }, (raw) => { cfg = normalizeLayout(raw); redraw(); });
   const pages = tabs<LayoutTab>({ label: "Layout", value: tab, tabs: [{ value: "sidebar", label: "Sidebar" }, { value: "topbar", label: "Top bar" }, { value: "home", label: "Home" }, { value: "more", label: "More" }],
     panel: (v) => { if (v === "sidebar") beside(true); return h("div", null, ...[v === "more" ? moreTab() : listTab(v)].flat() as Child[] as Node[]); } });
-  box = openDialog({ title: "Layout", at: "side", css: CSS, body: pages.el, onClose: () => { opened = null; life.abort(); } });
+  box = openDialog({ title: tab === "home" ? "Customize Home" : "Layout", at: "side", css: CSS, body: pages.el, onClose: () => { opened = null; life.abort(); } });
   box.root.host.id = "rx-lay";
   if (tab === "sidebar") beside(false);
-  // "Customize Home" stands beside the page's title, where this panel opens: it starts below, so the button (it reads the sections again) stays in reach
-  const near = document.getElementById("rx-hl-btn")?.getBoundingClientRect();
-  if (tab === "home" && near && near.top > 0 && near.bottom < innerHeight / 3) Object.assign(box.el.style, { top: `${near.bottom}px`, height: `calc(100% - ${near.bottom}px)` });
   undo(watchSettings((moved) => { if (!setting("layout.editor")) box?.close(); else if (["home.order", "home.hideEvent", ...RETRO.map(([id]) => id)].some(moved)) redraw(); }));
   return { show: (to) => { pages.set({ value: to }); redraw(); } }; // also on the same tab: Roblox may have added a section
 }

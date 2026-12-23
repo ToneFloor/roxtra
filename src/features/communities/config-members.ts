@@ -3,7 +3,7 @@ import { h } from "../../core";
 import { dateTime } from "../../core/format";
 import { button } from "../../ui";
 import { select } from "../../ui/float.shared";
-import { emptyState, swap } from "../../ui/flow.shared";
+import { failed, skeleton, swap } from "../../ui/flow.shared";
 import { checkbox, searchField } from "../../ui/forms.shared";
 import { table } from "../../ui/list.shared";
 import { lastOnline, readPage, roles as readRoles, sorry, usersUrl } from "./api";
@@ -21,11 +21,12 @@ export async function members(c: Tools): Promise<HTMLElement> {
   let life = new AbortController();
   const make = () => { life.abort(); const mine = life = new AbortController(); c.life.signal.addEventListener("abort", () => mine.abort(), { signal: mine.signal }); return view({ ...c, life: mine }); };
   const box = h("div", null, await make());
-  if (c.my?.changeRank || c.my?.remove) c.page.watch(["groups.configBulk"], () => {
+  const redo = () => {
     if (c.life.signal.aborted) return;
     const next = make(), mine = life;
-    next.catch(() => emptyState({ title: "Could not load the members", text: "Reload the page and try again." })).then((el) => { if (!mine.signal.aborted) void swap(box, el); });
-  });
+    next.catch((e: unknown) => failed(sorry(e, "the members"), e, () => { void swap(box, skeleton("text", { count: 4 })); redo(); })).then((el) => { if (!mine.signal.aborted) void swap(box, el); });
+  };
+  if (c.my?.changeRank || c.my?.remove) c.page.watch(["groups.configBulk"], redo);
   return box;
 }
 

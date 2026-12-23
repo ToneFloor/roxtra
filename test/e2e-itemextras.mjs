@@ -103,7 +103,7 @@ await part("recently viewed", async (pr) => {
   check("recently viewed lists both items, newest first (not account 77's or the old anon entry)", recs.length === 2 && /Korblox/.test(recs[0]) && /Baseball/.test(recs[1]), JSON.stringify(recs));
   await pr.waitForTimeout(2500); await strip(pr).screenshot({ path: path.join(OUT, "itemextras-bundles-recent.png") });
   await step("Remove and Clear", async () => {
-  await press(pr, button(pr, /^Remove .* from the list$/).first());
+  await press(pr, button(pr, /^Remove from the list$/).first());
   check("remove button drops an entry from the list and from storage", await soon(async () => (await seen.count()) === 1 && ((await getRecent())["10"] ?? []).length === 1, 3000));
   await press(pr, button(pr, "Clear history"));
   await soon(async () => ((await getRecent())["10"] ?? []).length === 0, 3000);

@@ -3,7 +3,7 @@
 // this type each. RoValra uses an API key it makes on your account for this; Roxtra reads the ordinary inventory list.
 import { h } from "../../core";
 import { date, dateTime } from "../../core/format";
-import { button, mask } from "../../ui";
+import { button, mask, tip } from "../../ui";
 import { collapse, swap } from "../../ui/flow.shared";
 import { statusOf, type Ask } from "./ask";
 import type { FriendOwners } from "./friends";
@@ -53,7 +53,7 @@ export function since(ask: Ask, signal: AbortSignal, owners: FriendOwners["owner
       }
       const name = (await names)[at] ?? o.name;
       if (signal.aborted) return;
-      const line = h("li", { hidden: true }, h("div", { title }, h("b", { title: name }, name), h("span", null, when)));
+      const line = h("li", { hidden: true }, h("div", { title }, tip(h("b", null, name), "friends", name), h("span", null, when)));
       list.append(line); void collapse(line, true);
     }
     void swap(bar, owners.length > MOST ? h("div", { class: "small" }, `The first ${MOST} of ${owners.length} friends.`) : null);

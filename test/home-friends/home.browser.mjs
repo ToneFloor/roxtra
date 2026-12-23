@@ -27,7 +27,7 @@ try {
     // far below: only what is on screen may ask
     const far = await b.page("/home", homePage({ gap: 3000 }), routes);
     await far.waitForTimeout(1500);
-    assert.deepEqual(log, [], "nothing is asked while the friends row is far below");
+    assert.deepEqual(log.filter((x) => x !== "recent"), [], "nothing is asked while the friends row is far below, but the order of the Continue row");
     await far.close();
   });
 

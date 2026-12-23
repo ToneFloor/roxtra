@@ -73,7 +73,7 @@ hid = m.applyHiddenOp(hid, { type: "unhide", universeId: 5 });
 assert.deepEqual([...m.hiddenIds(hid)], [6]);
 assert.throws(() => m.applyHiddenOp(hid, { type: "hide", universeId: -3 }));
 assert.deepEqual([...m.hiddenIds(m.applyHiddenOp(hid, { type: "clear" }))], []);
-assert.throws(() => m.hiddenIds("garbage"), /could not be read/);
+assert.throws(() => m.hiddenIds("garbage"), /couldn't be read/);
 
 // ── playlists ──
 let pl = m.applyPlaylistOp(undefined, { type: "create", name: "  Chill  ", id: "a" }, 1);
@@ -103,7 +103,7 @@ const dirty = m.normalizePlaylists({ lists: [{ id: "x", name: "ok", items: [{ un
 assert.equal(dirty.lists.length, 2);
 assert.equal(dirty.lists[0].items.length, 1);
 assert.notEqual(dirty.lists[1].id, "x", "a repeated list id is replaced");
-assert.throws(() => m.normalizePlaylists("nope"), /could not be read/);
+assert.throws(() => m.normalizePlaylists("nope"), /couldn't be read/);
 // export / import round trip + merge rules
 const exported = m.exportPlaylists(pl, Date.UTC(2026, 11, 15));
 const parsed = JSON.parse(exported);
@@ -187,8 +187,8 @@ assert.equal(m.parsePercent(""), null);
   // nothing saved at all: nothing to move, so nothing to write
   assert.equal(m.migrateBookmarks(undefined, undefined, 1).changed, false);
   // garbage stays where it is: no move is ever planned from it
-  assert.throws(() => m.migrateBookmarks("junk", 42), /could not be read/);
-  assert.throws(() => m.migrateBookmarks(undefined, 42), /could not be read/);
+  assert.throws(() => m.migrateBookmarks("junk", 42), /couldn't be read/);
+  assert.throws(() => m.migrateBookmarks(undefined, 42), /couldn't be read/);
   // a user list already named "Bookmarks" is adopted (its games stay), not duplicated
   const adopted = m.migrateBookmarks({ lists: [{ id: "u1", name: "bookmarks", items: [{ universeId: 5, rootPlaceId: 50 }] }] }, { bookmarks: { 6: legacyGame(6) } });
   assert.deepEqual([adopted.state.lists.length, adopted.state.lists[0].id, adopted.state.lists[0].items.map((i) => i.universeId).sort()], [1, "bookmarks", [5, 6]]);
@@ -284,9 +284,9 @@ test("undo", () => {
   assert.deepEqual(P.changePlaylists(less, { type: "putBack", id: "a", item, to: 1 }), p);
   assert.deepEqual(P.changePlaylists(P.changePlaylists(p, { type: "delete", id: "a" }), { type: "putListBack", list, to: 0 }), p);
 });
-test("a rating that is still on its way does not hide the card", () => {
+test("a rating that is still on its way does not hide the card, also when Roblox's own number is too low (break: a hidden card never asks for its votes)", () => {
   const card = { key: 1, name: "a", players: 5, ratio: null, index: 0 }, f = { q: "", minPlayers: 0, minRating: 80 };
-  assert.deepEqual([C.passes(card, f, true), C.passes(card, f), C.passes({ ...card, ratio: 79 }, f, true)], [true, false, false]);
+  assert.deepEqual([C.passes(card, f, true), C.passes(card, f), C.passes({ ...card, ratio: 79 }, f, true), C.passes({ ...card, ratio: 79 }, f)], [true, false, true, false]);
 });
 test("data written by 0.8.0 reads back the same", () => {
   const pl = { version: 1, lists: [{ id: "bookmarks", name: "Bookmarks", createdAt: 0, items: items(1, 3) }, { id: "p1", name: "Chill", createdAt: 5, items: [{ ...items(7, 1)[0], note: "hi" }] }], bookmarksMigrated: true };

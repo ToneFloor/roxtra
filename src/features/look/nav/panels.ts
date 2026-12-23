@@ -3,7 +3,7 @@ import { h, type Ctx } from "../../../core";
 import { read, write } from "../../../core/net";
 import { readFor, updateFor } from "../../../core/store";
 import { button } from "../../../ui";
-import { emptyState, skeleton, swap } from "../../../ui/flow.shared";
+import { emptyState, failed, skeleton, swap } from "../../../ui/flow.shared";
 import { openPopover } from "../../../ui/float.shared";
 import { toast } from "../../../ui/toast.shared";
 import { confirm } from "../../../ui/window.shared";
@@ -31,8 +31,8 @@ export async function beta(ctx: Ctx, me: number, at: HTMLElement): Promise<void>
       const rows = betaRows(offered, joined, kept);
       void swap(box, rows.length ? [h("div", { class: "muted small" }, "You can be in one program at a time."), rows.map((r) => line(r, rows.find((x) => x.state === "joined")))]
         : emptyState({ title: "No beta programs", text: "Roblox offers you none right now." }), { from: "fade" });
-    } catch {
-      if (!ctx.signal.aborted) void swap(box, emptyState({ title: "Roblox did not answer", action: button({ label: "Try again", size: "s", onPress: () => void load() }).el }), { from: "fade" });
+    } catch (e) {
+      if (!ctx.signal.aborted) void swap(box, failed("Couldn't load the beta programs.", e, () => { void swap(box, skeleton("text", { count: 3 })); void load(); }), { from: "fade" });
     }
   };
   const line = (r: Row, current: Row | undefined) => {
@@ -41,9 +41,11 @@ export async function beta(ctx: Ctx, me: number, at: HTMLElement): Promise<void>
       const yes = await confirm({ title: `${leave ? "Leave" : "Join"} ${r.name}?`, confirm: leave ? "Leave program" : "Join program",
         body: leave ? "This changes your Roblox account. You stop getting this program's test versions." : `This changes your Roblox account. Your Roblox app gets this program's test versions, which can be less stable.${current ? ` You leave ${current.name}.` : ""}` });
       if (!yes || ctx.signal.aborted) return;
+      b?.set({ busy: true });
       const now = await joinedNow().catch(() => null);
       if (now !== (current?.id ?? "")) {
         toast({ kind: "bad", ms: 0, text: now === null ? "Your programs can't be read right now. Nothing was changed." : "Your programs changed meanwhile. Nothing was changed." });
+        b?.set({ busy: false });
         if (pop.el.isConnected) void load();
         return;
       }
@@ -51,6 +53,7 @@ export async function beta(ctx: Ctx, me: number, at: HTMLElement): Promise<void>
       toast(o.state === "done" ? { text: leave ? `You left ${r.name}.` : `You joined ${r.name}.`, kind: "good" } : { kind: "bad", ms: 0, text:
         o.state === "unknown" ? "This may have worked, Roblox did not answer. Open Beta programs again to see." : o.why === "account" ? "Another account is logged in now. Nothing was changed. Reload the page."
           : o.why === "challenge" ? "Roblox wants a security check first. Nothing was changed." : "Roblox did not accept this. Nothing was changed." });
+      b?.set({ busy: false });
       if (pop.el.isConnected) void load();
     };
     return h("div", { class: "row", "data-program": r.id }, h("div", null, h("b", null, r.name), h("div", { class: "small muted" }, r.state === "gone" ? "No longer offered" : r.desc)), b?.el);

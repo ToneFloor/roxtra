@@ -4,5 +4,5 @@ import { report, type Feature, type Start } from "../../../core";
 export const feature: Feature = { on: "avatar.aved", pages: ["avatar"], when: { near: ".left-wrapper .avatar-thumbnail" } };
 export const start: Start = async (ctx) => {
   const { open } = await import("./editor");
-  if (!await open(ctx) && !ctx.signal.aborted) report("staged editor", new Error("Roblox's editor looks different, or the avatar could not be read"));
+  if (!await open(ctx) && !ctx.signal.aborted) report("staged editor", new Error("Roblox's editor looks different, or the avatar couldn't be read"));
 };

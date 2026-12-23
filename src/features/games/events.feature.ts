@@ -19,7 +19,7 @@ export const start: Start = async (ctx) => {
   if (!events().length) return;
   const host = h("div", { id: "rx-pastevents" }), head = () => document.querySelector<HTMLElement>(HEAD);
   mount(host, { signal: ctx.signal, css: ":host{display:block;float:right;margin:0}:host([data-end]){float:none;margin:12px -12px}" }).box.append(
-    button({ label: "Past events", kind: "quiet", size: "s", onPress: () => void import("./eventlist.shared").then((m) => m.showEvents(ctx, events())) }).el);
+    button({ label: "Past events", kind: "quiet", size: "s", onPress: () => import("./eventlist.shared").then((m) => m.showEvents(ctx, events())) }).el);
   host.toggleAttribute("data-end", !head());
   ctx.place(host, { at: () => head() ?? ctx.slot, where: "last" });
   // Roblox drew its block after us, or again

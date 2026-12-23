@@ -18,7 +18,7 @@ export const start: Start = (ctx) => {
   const theirs = (id: "discover.tilePlaylist" | "discover.tileHide") => ctx.get("discover.tileButtons") && ctx.get(id);
   // .rx-tile unsets everything with !important, so without ours the buttons inherit "none" and a press opens the game
   ctx.style(`${HOST}{position:relative}.rx-dc-tb{position:absolute;inset:6px 6px auto;z-index:3;display:flex;justify-content:space-between;pointer-events:none}.rx-dc-tb>.rx-tile{pointer-events:auto!important}`);
-  const bad = (e: unknown) => toast({ text: e instanceof Error ? e.message : "Could not save.", kind: "bad" });
+  const bad = (e: unknown) => toast({ text: e instanceof Error ? e.message : "Couldn't save.", kind: "bad" });
   let card: Element | null = null;
   const add = tileButton({ icon: iPlus, label: "Add to playlist", onPress: () => {
     const game = card && gameOf(card);

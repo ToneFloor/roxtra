@@ -62,6 +62,40 @@ test("switching live starts and stops it, with everything undone, and a quick do
   assert.equal(started.length, 2);
 });
 
+test("a start that got no answer runs again later, one that got a clear no does not", async (t) => {
+  const real = globalThis.setTimeout; t.after(() => { globalThis.setTimeout = real; });
+  globalThis.setTimeout = (f, ms, ...a) => real(f, ms === 15_000 ? 5 : ms, ...a);
+  let left = 1;
+  await boot({ a: ["peek.enabled", "*", "now", () => { if (left--) throw Object.assign(new Error("no answer"), { status: 0 }); }], b: ["peek.enabled", "*", "now", () => { throw Object.assign(new Error("not found"), { status: 404 }); }] });
+  await page.calm(60);
+  assert.deepEqual([started.filter((s) => s[0] === "a").length, started.filter((s) => s[0] === "b").length, stopped.join()], [2, 1, "a"]);
+});
+
+test("a part that got no answer is asked again while its feature runs, a clear no is not", async (t) => {
+  const real = globalThis.setTimeout; t.after(() => { globalThis.setTimeout = real; });
+  globalThis.setTimeout = (f, ms, ...a) => real(f, ms === 15_000 || ms === 60_000 ? 5 : ms, ...a);
+  const n = { lost: 0, no: 0, gone: 0 }, fail = (key, status) => async () => { n[key]++; throw Object.assign(new Error(key), { name: "ApiError", status }); };
+  await boot({ a: ["peek.enabled", "*", "now", (ctx) => { void ctx.again(fail("lost", 0)); void ctx.again(fail("no", 403)); }], b: ["games.badges", "*", "now", (ctx) => void ctx.again(async () => { await save({ "games.badges": false }); return fail("gone", 500)(); })] });
+  await page.calm(60);
+  assert.deepEqual(n, { lost: 3, no: 1, gone: 1 }, "a feature that stopped asks nothing");
+});
+
+// Fails if a part that Roblox did not answer for stays away until a reload.
+test("what was given up comes back when the user returns to the tab", async (t) => {
+  const real = globalThis.setTimeout, now = Date.now; t.after(() => { globalThis.setTimeout = real; Date.now = now; });
+  globalThis.setTimeout = (f, ms, ...a) => real(f, ms === 15_000 || ms === 60_000 ? 5 : ms, ...a);
+  let up = false, parts = 0;
+  const lost = () => { if (!up) throw Object.assign(new Error("no answer"), { status: 0 }); };
+  await boot({ a: ["peek.enabled", "*", "now", lost], b: ["peek.enabled", "*", "now", (ctx) => void ctx.again(async () => { parts++; lost(); })] });
+  await page.calm(80);
+  assert.deepEqual([started.filter((s) => s[0] === "a").length, parts], [3, 3]);
+  const come = async () => { document.dispatchEvent(new Event("visibilitychange")); await page.calm(80); };
+  await come(); assert.equal(parts, 3, "not at once");
+  up = true; Date.now = () => now() + 61_000;
+  await come(); assert.deepEqual([started.filter((s) => s[0] === "a").length, parts], [4, 4]);
+  Date.now = () => now() + 200_000; await come(); assert.equal(parts, 4, "it worked: over");
+});
+
 test("another setting of a running feature reaches it without a restart", async () => {
   const got = [];
   await boot({ a: ["peek.enabled", "*", "now", (ctx) => ctx.watch(["peek.delay"], () => got.push(ctx.get("peek.delay")))] });
@@ -74,8 +108,10 @@ test("in-page navigation: page features restart after Roblox drew, features for 
   await boot({ a: ["games.badges", ["game"], "now", (ctx) => { ctx.url((u) => urls.push(u.hash)); void ctx.find(".never").then((x) => urls.push(x)); }], all: ["games.badges", "*", "now"], h: ["games.badges", ["home"], "now"] });
   page.go("/games/1818/Crossroads#!/store"); await page.calm();
   assert.deepEqual([urls, started.length], [["#!/store"], 2]);
-  page.go("/games/99/Other");
+  const old = page.el("i"); page.body.append(old); await page.calm();
+  page.go("/games/99/Other"); old.remove();
   assert.deepEqual([stopped, started.length], [["a"], 2], "stopped at once, and not started on the old page's elements");
+  await new Promise((r) => setTimeout(r, 60)); assert.equal(started.length, 2, "something that goes away is not the new page");
   page.body.append(page.el("main")); await page.calm();
   assert.deepEqual(started.slice(2), ["a game:99"]);
   page.go("/home"); page.body.append(page.el("main")); await page.calm();
@@ -95,15 +131,13 @@ test("moments: near, hover and appears load nothing before; a hidden tab loads n
   page.show(true); await page.calm(); assert.deepEqual(loads, ["n", "h", "p"]);
 });
 
-test("near: a first card that is hidden or gone does not keep the feature away; one further down is simply waited for", async () => {
+test("near: any card will do, also after Roblox replaced the first one before anybody scrolled to it", async () => {
   await boot({ n: ["games.badges", ["game"], { near: ".card" }, (ctx) => assert.equal(ctx.hit.id, "later")] });
-  const [hidden, below, later] = ["hidden", "below", "later"].map((id) => page.el("div", { id, class: "card" }));
-  page.body.append(hidden, below); await page.calm();
-  page.scrollTo(below); await page.calm(); assert.deepEqual(loads, [], "only the first card is watched");
-  page.notSeen(hidden, 90); page.scrollTo(below); await page.calm(); assert.deepEqual(loads, [], "it has a place on the page: nothing changes");
-  page.notSeen(hidden); page.body.append(later); await page.calm();
-  page.scrollTo(later); await page.calm(); assert.deepEqual(loads, ["n"], "also a card that came after");
-  page.scrollTo(below); page.scrollTo(hidden); await page.calm(); assert.deepEqual(loads, ["n"], "once");
+  const [first, later] = ["first", "later"].map((id) => page.el("div", { id, class: "card" }));
+  page.body.append(first); await page.calm(); assert.deepEqual(loads, []);
+  first.remove(); page.body.append(later); await page.calm(); assert.deepEqual(loads, [], "not near the screen yet");
+  page.scrollTo(later); await page.calm(); assert.deepEqual(loads, ["n"]);
+  page.scrollTo(later); await page.calm(); assert.deepEqual(loads, ["n"], "once");
 });
 
 test("reserved space is there before the feature, is filled by it, survives a redraw, and goes when there is nothing to show", async () => {

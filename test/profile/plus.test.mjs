@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { load } from "../kit.mjs";
 
-const X = await load("features/profile/extraParse.ts"), P = await load("features/profile/parse.shared.ts"), { placesOf } = await load("features/profile/groupSort.feature.ts"), { pieces } = await load("features/profile/pieces.ts");
+const X = await load("features/profile/extraParse.ts"), P = await load("features/profile/insights.shared.ts"), { placesOf } = await load("features/profile/groupSort.feature.ts"), { pieces } = await load("features/profile/pieces.ts");
 
 test("hidden experiences: only what the profile does not list, each once", () => {
   const made = X.parsePlaces({ data: [{ universeId: 1, placeId: 10, name: "A" }, { universeId: 2, placeId: 20, name: "B" }, { universeId: 2, placeId: 21 }, { placeId: 3 }], nextPageCursor: null });

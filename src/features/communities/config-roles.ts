@@ -29,10 +29,10 @@ export async function roles(c: Tools): Promise<HTMLElement> {
   async function loadAll(): Promise<void> {
     get.set({ busy: true }); said.textContent = "";
     if (!await same(c)) { get.set({ busy: false }); said.textContent = STALE; return; }
-    await Promise.all(asked.map((r) => permissions(c.life, c.gid, r.id).catch(() => null).then((p) => { perms.set(r.id, p); }))); // null: hidden, never "none on"
+    await Promise.all(asked.filter((r) => !perms.has(r.id)).map((r) => permissions(c.life, c.gid, r.id).then((p) => { perms.set(r.id, p); }, () => {}))); // null: hidden, never "none on"
     const ok = await same(c); // what was read belongs to whoever was signed in meanwhile
     get.set({ busy: false });
-    if (!ok) { perms.clear(); said.textContent = STALE; } else { get.set({ label: "Permissions loaded", disabled: true }); void swap(box, compare(c, all, perms)); }
+    if (!ok) { perms.clear(); said.textContent = STALE; } else { const left = asked.filter((r) => !perms.has(r.id)).length; get.set(left ? { label: `Load the last ${left} again` } : { label: "Permissions loaded", disabled: true }); void swap(box, compare(c, all, perms)); }
     grid.items(all.map((r) => ({ ...r })));
   }
   const save = button({ label: "Download CSV", onPress: () => download(`roxtra-roles-${c.gid}-${today()}.csv`, csv(["Rank", "Role", "Members", "Role ID"], all.map((r) => [r.rank, r.name, r.members, r.id]))) });
@@ -78,7 +78,7 @@ function report(c: Tools, two: [Role, Role], perms: ReadonlyMap<number, Perms | 
   const share = button({ label: "Share with MCP", size: "s", onPress: async () => {
     const snap = make();
     share.set({ busy: true }); said.textContent = "Sharing…";
-    if (await still()) { const r = await import("../mcp/public").then((m) => m.shareSnapshot(snap)).catch(() => null); said.textContent = r?.ok ? `Shared ${from.name} → ${to.name} with MCP.` : r?.error ?? "Could not reach ROXTRA. Reload the page."; }
+    if (await still()) { const r = await import("../mcp/public").then((m) => m.shareSnapshot(snap)).catch(() => null); said.textContent = r?.ok ? `Shared ${from.name} → ${to.name} with MCP.` : r?.error ?? "Couldn't reach ROXTRA. Reload the page."; }
     else if (here(c) && said.textContent === "Sharing…") said.textContent = "";
     share.set({ busy: false });
   } });

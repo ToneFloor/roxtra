@@ -112,6 +112,11 @@ const inside = (days: DayMap, today: string, n: number) => { const from = window
 
 export const dayTotals = (days: DayMap): Record<string, number> => Object.fromEntries(Object.entries(days).map(([d, row]) => [d, sum(row)] as const).filter(([, t]) => t > 0));
 export const totalInWindow = (days: DayMap, today: string, n: number, universe?: string): number => inside(days, today, n).reduce((t, [, row]) => t + (universe === undefined ? sum(row) : Math.max(0, row[universe] ?? 0)), 0);
+/** Of all known game names only those of this account's own games: the cache of names is shared by every account. */
+export function namesIn<T>(k: Pick<Store, "recent" | "games"> & { days: DayMap }, names: Readonly<Record<string, T>>): Record<string, T> {
+  const own = new Set([...Object.values(k.days).flatMap((row) => Object.keys(row)), ...k.recent.map((s) => s.u), ...Object.keys(k.games)]);
+  return Object.fromEntries(Object.entries(names).filter(([u]) => own.has(u)));
+}
 export const playedDays = (days: DayMap, today: string, n: number): number => inside(days, today, n).filter(([, row]) => sum(row) > 0).length;
 export function topGames(days: DayMap, today: string, n: number, limit = 10): { u: string; minutes: number }[] {
   const all = new Map<string, number>();

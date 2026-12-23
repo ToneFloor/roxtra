@@ -3,7 +3,7 @@
 import { h, type Ctx } from "../../../core";
 import { date } from "../../../core/format";
 import { button, mask, type Dialog } from "../../../ui";
-import { emptyState, rollingNumber, segments, skeleton, swap, tabs } from "../../../ui/flow.shared";
+import { emptyState, failed, rollingNumber, segments, skeleton, swap, tabs } from "../../../ui/flow.shared";
 import { select } from "../../../ui/float.shared";
 import { searchField, textField } from "../../../ui/forms.shared";
 import { table } from "../../../ui/list.shared";
@@ -35,8 +35,8 @@ const CSS = `
 
 export function openSpending(ctx: Ctx): Dialog {
   const life = new AbortController(), view = { signal: life.signal }, host = h("div");
-  const uid = whoIs(view).then((id) => { if (!id) throw Object.assign(new Error("Logged out"), { signedOut: true }); return id; });
-  uid.catch(() => undefined);
+  let asked: Promise<number> | null = null;
+  const me = () => asked ??= whoIs(view).then((id) => { if (!id) throw Object.assign(new Error("Logged out"), { signedOut: true }); return id; }).catch((e: unknown) => { asked = null; throw e; });
   const why = (e: unknown, what: string) => ((e as { signedOut?: boolean }).signedOut ? "Log in to Roblox to see your transactions." : sorry(e, what));
   const d = openDialog({ title: "Spending", size: "l", body: host, css: CSS, onClose: () => life.abort() });
 
@@ -44,8 +44,8 @@ export function openSpending(ctx: Ctx): Dialog {
   const loaded = (what: string, make: (uid: number) => Promise<Node>): HTMLElement => {
     const box = h("div", null, skeleton("text", { count: 5 }));
     const go = async () => {
-      try { const el = await make(await uid); if (!life.signal.aborted) void swap(box, el); } catch (e) {
-        if (!isAbort(e)) void swap(box, h("div", { class: "stack" }, h("p", { role: "alert" }, why(e, what)), button({ label: "Try again", size: "s", onPress: () => { void swap(box, skeleton("text", { count: 5 })); void go(); } }).el));
+      try { const el = await make(await me()); if (!life.signal.aborted) void swap(box, el); } catch (e) {
+        if (!isAbort(e)) void swap(box, failed(why(e, what), e, () => { void swap(box, skeleton("text", { count: 5 })); void go(); }));
       }
     };
     void go();
@@ -53,18 +53,18 @@ export function openSpending(ctx: Ctx): Dialog {
   };
 
   // ── the records ──
-  let raw: RawTx[] = [], all: Tx[] = [], cursor: string | null = null, pages = 0, looped = false, busy = false, error = "", run = 0, seen = new Set<string>();
+  let raw: RawTx[] = [], all: Tx[] = [], cursor: string | null = null, pages = 0, looped = false, busy = false, error = "", run = 0, seen = new Set<string>(), draw = () => {};
   let type = "Purchase", grain: "day" | "month" = "day", shown: "list" | "items" = "list", filter = { from: "", to: "", text: "" };
   function recordsTab(): HTMLElement {
     const spent = rollingNumber(0, robux), earned = rollingNumber(0, robux), net = h("p", { class: "muted" }), says = h("p", { class: "small muted", role: "status" }), plot = chart({ label: "Spent and earned", height: 160 });
     const list = table<Tx>({ label: "Transactions", items: [], key: (t) => t.key, rowHeight: 40, scroller: d.body, signal: life.signal, columns: [
-      { label: "Date", width: "136px", sort: (a, b) => a.at - b.at, cell: (t) => date(t.at) }, { label: "Item", width: "2fr", sort: (a, b) => b.name.localeCompare(a.name), cell: (t) => `${t.name || t.type}${t.pending ? " (pending)" : ""}` },
-      { label: "With", width: "1fr", cell: (t) => t.counterparty }, { label: "Robux", width: "120px", num: true, sort: (a, b) => a.amount - b.amount, cell: (t) => mask(h("span", { class: t.amount < 0 ? "neg" : "pos" }, isRobux(t) ? signed(t.amount, null) : `${t.amount.toLocaleString("en-US")} ${t.currency}`), "robux") }] });
+      { label: "Date", width: "136px", sort: (a, b) => a.at - b.at, cell: (t) => date(t.at) }, { label: "Item", width: "2fr", sort: (a, b) => b.name.localeCompare(a.name), cell: (t) => mask(h("span", null, `${t.name || t.type}${t.pending ? " (pending)" : ""}`), "amounts") },
+      { label: "With", width: "1fr", cell: (t) => mask(h("span", null, t.counterparty), "amounts") }, { label: "Robux", width: "120px", num: true, sort: (a, b) => a.amount - b.amount, cell: (t) => mask(h("span", { class: t.amount < 0 ? "neg" : "pos" }, isRobux(t) ? signed(t.amount, null) : `${t.amount.toLocaleString("en-US")} ${t.currency}`), "robux") }] });
     const items = table<Bucket & { name: string }>({ label: "Top items", items: [], key: (i) => i.key, rowHeight: 40, scroller: d.body, signal: life.signal, columns: [
-      { label: "Item", width: "2fr", cell: (i) => i.name }, { label: "Count", num: true, sort: (a, b) => a.count - b.count, cell: (i) => i.count }, { label: "Spent", num: true, sort: (a, b) => a.spent - b.spent, cell: (i) => mask(h("span", null, i.spent ? robux(i.spent) : "-"), "robux") }, { label: "Earned", num: true, sort: (a, b) => a.earned - b.earned, cell: (i) => mask(h("span", null, i.earned ? robux(i.earned) : "-"), "robux") }] });
+      { label: "Item", width: "2fr", cell: (i) => mask(h("span", null, i.name), "amounts") }, { label: "Count", num: true, sort: (a, b) => a.count - b.count, cell: (i) => i.count }, { label: "Spent", num: true, sort: (a, b) => a.spent - b.spent, cell: (i) => mask(h("span", null, i.spent ? robux(i.spent) : "-"), "robux") }, { label: "Earned", num: true, sort: (a, b) => a.earned - b.earned, cell: (i) => mask(h("span", null, i.earned ? robux(i.earned) : "-"), "robux") }] });
     const lists = h("div", null, shown === "list" ? list.el : items.el), more = button({ label: "Load more", onPress: () => void next() }), save = button({ label: "Download CSV", onPress: () => download(`roxtra-transactions-${type}-${dayKey(Date.now())}.csv`, toCsv(visible())) });
     const visible = () => filterTx(all, { ...filter, type });
-    const draw = () => {
+    draw = () => { // the tab as it is drawn now: a page that was asked for before it was left and opened again lands here
       const v = visible(), g = grandTotals(v), rob = v.filter(isRobux), by = grain === "day" ? totalsByDay(rob) : totalsByMonth(rob), s = by.slice(-BARS), oldest = all.at(-1), full = pages >= MOST_PAGES;
       spent.set({ value: g.spent }); earned.set({ value: g.earned });
       net.textContent = !pages ? "" : `Net ${signed(g.net, null)} over ${g.count.toLocaleString("en-US")} transactions${g.other ? `. ${g.other} in another currency are not counted` : ""}.`;
@@ -80,7 +80,7 @@ export function openSpending(ctx: Ctx): Dialog {
       const mine = run;
       busy = true; error = ""; draw();
       try {
-        const p = await records(view, await uid, type, cursor ?? "");
+        const p = await records(view, await me(), type, cursor ?? "");
         if (mine !== run) return;
         raw = raw.concat(p.data); all = normaliseAll(raw); pages++;
         if (cursor) seen.add(cursor);
@@ -113,9 +113,9 @@ export function openSpending(ctx: Ctx): Dialog {
   const serversTab = () => loaded("your private servers", async (id) => {
     const { list, complete } = await myServers(view, id), month = list.reduce((n, s) => n + (s.renews ? s.price ?? 0 : 0), 0), dark = list.filter((s) => s.price === null && s.renews !== false).length;
     return h("div", null, complete ? null : h("p", { role: "status", class: "muted" }, "Roblox did not give the whole list, so some may be missing."), month ? mask(h("p", null, h("b", { class: "num" }, robux(month)), " a month for the ones that renew."), "robux") : null, dark ? h("p", { class: "small muted" }, `${dark} without a price from Roblox, not counted.`) : null,
-      list.length ? list.map((s) => h("div", { class: "line" }, h("div", null, h("b", null, s.name), s.game ? h("div", { class: "small muted" }, s.game) : null), h("div", { style: "text-align:end" }, mask(h("div", { class: "num" }, s.price ? `${robux(s.price)} a month` : s.price === null ? "Price unknown" : "Free"), "robux"), h("div", { class: "small muted" }, until(s))))) : complete ? emptyState({ title: "No paid private servers", text: "Ones you pay for show up here with their next date." }) : null);
+      list.length ? list.map((s) => h("div", { class: "line" }, mask(h("div", null, h("b", null, s.name), s.game ? h("div", { class: "small muted" }, s.game) : null), "servers"), h("div", { style: "text-align:end" }, mask(h("div", { class: "num" }, s.price ? `${robux(s.price)} a month` : s.price === null ? "Price unknown" : "Free"), "robux"), h("div", { class: "small muted" }, until(s))))) : complete ? emptyState({ title: "No paid private servers", text: "Ones you pay for show up here with their next date." }) : null);
   });
-  const pendingTab = () => { const box = h("div", null, skeleton("text", { count: 4 })); void Promise.all([import("./pendingView"), uid]).then(([m, id]) => { if (!life.signal.aborted) box.replaceChildren(m.pendingView(view, id)); }).catch((e: unknown) => { box.textContent = why(e, "the estimate"); }); return box; };
+  const pendingTab = () => loaded("the estimate", async (id) => (await import("./pendingView")).pendingView(view, id));
   host.append(tabs({ label: "Spending", value: "records", tabs: [{ value: "records", label: "Transactions" }, { value: "totals", label: "Roblox totals" }, { value: "servers", label: "Private servers" }, { value: "pending", label: "Pending" }],
     panel: (t) => (t === "records" ? recordsTab() : t === "totals" ? totalsTab() : t === "servers" ? serversTab() : pendingTab()) }).el);
   return d;

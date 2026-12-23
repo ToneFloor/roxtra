@@ -13,14 +13,19 @@ const panel = () => import("./fundsPanel");
 export const start: Start = async (ctx) => {
   const [me, { topBarButton }] = await Promise.all([whoIs(ctx), topBar()]);
   if (!me || ctx.signal.aborted) return;
-  let list: Fund[] | null = null, turn = 0;
+  let list: Fund[] | null = null, bad: unknown, turn = 0, late: (() => void) | null = null, reading = Promise.resolve();
   // the panel goes on reading what is pending: the button is not busy for that long
-  const b = topBarButton(ctx, { id: "funds", label: "Community funds", icon: COINS, load: panel, open: async (at) => { void (await panel()).openFunds(ctx, at, me, list); } });
-  const load = async () => {
-    const mine = ++turn, ids = ctx.get("bar.groupFundsIds"), now = kept(me, ids) ?? await fundsOf(ctx, me, ids).catch(() => null);
+  const b = topBarButton(ctx, { id: "funds", label: "Community funds", icon: COINS, load: panel, open: async (at) => {
+    const [{ openFunds }] = await Promise.all([panel(), reading]);
+    if (!ctx.signal.aborted) openFunds(ctx, at, me, list, () => bad, async () => { await load(); return list; });
+  } });
+  const load = () => (reading = read());
+  const read = async () => {
+    const mine = ++turn, ids = ctx.get("bar.groupFundsIds"), lost = (e: unknown) => { bad = e; return null; }, now = kept(me, ids) ?? await fundsOf(ctx, me, ids, lost).catch(lost);
     if (mine !== turn || ctx.signal.aborted) return;
     list = now;
     const { total, unread } = sumOf(now ?? []);
+    if (!now || now.some((g) => g.robux === undefined)) late ??= ctx.after(30_000, () => void load()); // once more by itself
     if (!now?.length || unread === now.length) b.value(null, "robux");
     else b.value(`R$ ${short(total)}${unread ? "+" : ""}`, "robux", `${unread ? "at least " : ""}${robux(total)}`, true);
   };

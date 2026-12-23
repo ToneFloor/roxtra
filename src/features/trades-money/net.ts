@@ -6,5 +6,5 @@ export const isAbort = (e: unknown): boolean => (e as Error | null)?.name === "A
 export const statusOf = (e: unknown): number => (e instanceof ApiError ? e.status : 0);
 export const sorry = (e: unknown, what: string): string => {
   const s = statusOf(e), wait = Math.ceil((e instanceof ApiError && e.retryAfter) || 0);
-  return s === 401 ? "Log in to Roblox to see this." : s === 403 ? "Roblox does not let you see this." : s === 429 ? `Roblox is limiting requests. Try again in ${wait > 1 && wait < 600 ? `about ${wait} seconds` : "a minute"}.` : `Could not load ${what}.`;
+  return s === 401 ? "Log in to Roblox to see this." : s === 403 ? "Roblox does not let you see this." : s === 429 ? `Roblox is limiting requests. Try again in ${wait > 1 && wait < 600 ? `about ${wait} seconds` : "a minute"}.` : `Couldn't load ${what}.`;
 };

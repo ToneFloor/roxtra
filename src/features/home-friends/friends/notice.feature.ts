@@ -1,16 +1,15 @@
 // "2 people are no longer your friends": compares your friends list with the one from your last visit. One request per visit to the page.
 // The list itself (gone.ts) is only fetched when there is somebody on it.
 import type { Feature, Start } from "../../../core";
-import { whoIs } from "../../../core/net";
 import { onSaved } from "../data/saved.shared";
 import type { GoneEntry } from "../data/track";
-import { CARD, ownPage } from "./cards";
+import { CARD, owner } from "./cards";
 import { onGrid, type Grid } from "./tab.shared";
 
 export const feature: Feature = { on: { all: ["friends.categorize", "friends.unfriendNotice"] }, pages: ["friends"], when: { near: CARD } };
 
 export const start: Start = async (ctx) => {
-  const me = ownPage() ? await whoIs(ctx) : null;
+  const me = await owner(ctx);
   if (!me || ctx.signal.aborted) return;
   let grid: Grid | null = null, gone: readonly GoneEntry[] = [], asked = false, notice: Promise<typeof import("./gone")> | null = null;
   const draw = () => {

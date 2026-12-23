@@ -53,7 +53,7 @@ export async function setOf(life: Life, c: Pick<Card, "kind" | "id">): Promise<L
   if (c.kind === "Look") return lookDoc(life, c.id);
   if (c.kind === "Outfit") return (await outfitDoc(life, Number(c.id))).look;
   const b = await bundleLook(life, Number(c.id));
-  if (!b) throw new Error("This bundle could not be read.");
+  if (!b) throw new Error("This bundle couldn't be read.");
   return b.look;
 }
 
@@ -67,7 +67,7 @@ export async function wearCard(e: Editor, c: Card): Promise<void> {
     return;
   }
   if (c.kind === "Look") { const l = await lookDoc(e.ctx, c.id); e.store.set(wearAll(e.store.doc, l)); return; }
-  if (c.kind === "Bundle") { const b = await bundleLook(e.ctx, n); if (!b) throw new Error("This bundle could not be read."); return wearSet(e, b.look, b.kind); }
+  if (c.kind === "Bundle") { const b = await bundleLook(e.ctx, n); if (!b) throw new Error("This bundle couldn't be read."); return wearSet(e, b.look, b.kind); }
   const kind = OUTFIT_KIND[c.type] ?? "Outfit", o = await outfitDoc(e.ctx, n);
   if (kind === "Outfit") return void e.store.set(wearAll(e.store.doc, o.look, o.bg));
   wearSet(e, o.look, kind);

@@ -18,7 +18,7 @@ export type ActivityOp =
 
 const KEYS = [K.items, K.creators, K.extra, K.log, K.alerts];
 /** What is no list at all is not "empty": it stays as it is, and the user hears about it. */
-const listOf = (v: unknown): unknown[] => { if (v !== undefined && v !== null && !Array.isArray(v)) throw new Error("The saved list could not be read. Nothing was changed."); return v as unknown[] ?? []; };
+const listOf = (v: unknown): unknown[] => { if (v !== undefined && v !== null && !Array.isArray(v)) throw new Error("The saved list couldn't be read. Nothing was changed."); return v as unknown[] ?? []; };
 const read = (now: Record<string, unknown>): Activity => ({ watches: cleanWatches(listOf(now[K.items])), creators: cleanCreators(listOf(now[K.creators])), friends: watchList(listOf(now[K.extra]), null, false), log: listOf(now[K.log]) as LogRow[], alerts: itemAlerts(listOf(now[K.alerts]), Date.now()) });
 
 export const readActivity = async (uid: number): Promise<Activity> => read(await load(uid, ...KEYS));

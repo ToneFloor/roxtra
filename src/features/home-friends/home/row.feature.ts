@@ -4,7 +4,7 @@
 // Subplaces and the order by status are derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant.
 import { h, type Feature, type Start } from "../../../core";
 import { whoIs } from "../../../core/net";
-import { enter, icon, mask, pageCss, real } from "../../../ui";
+import { enter, icon, mask, pageCss, real, tip } from "../../../ui";
 import { reorder, tileButton } from "../../../ui/flow.shared";
 import { iPin } from "../../../ui/icons";
 import { toast } from "../../../ui/toast.shared";
@@ -13,7 +13,6 @@ import { EMPTY_CATS, HEART, isBest, titleOf } from "../data/cats";
 import { pinOrder } from "../data/pins";
 import { presenceHref, statusLine, subplaceId, type Presence } from "../data/presence";
 import { onSaved, readCats, readPins, setPin, whyNot } from "../data/store.shared";
-import { tip } from "../data/tip";
 import { LABELS, LINK, linkId, metaHeight, ROW, TILE, wrapOf } from "./dom";
 import { friendRank } from "./row-model";
 import { useMotion } from "./row-motion.shared";
@@ -53,7 +52,7 @@ export const start: Start = async (ctx) => {
   ctx.undo(useMotion(reorder));
 
   const tiles = new Map<Element, Tile>(), names = new Map<number, Person>(), doing = new Map<number, Presence>(), subs = new Map<number, string>();
-  const asked = new Set<number>(); // once per visit, also when it failed: a row of 190 friends must not hammer Roblox
+  const asked = new Set<number>(); // once per visit, and twice more when it failed: a row of 190 friends must not hammer Roblox
   let pins: number[] = [], cats = EMPTY_CATS, at = Date.now();
 
   // ── one tile ──
@@ -134,16 +133,19 @@ export const start: Start = async (ctx) => {
     if (inside.length) for (const [i, n] of await placeNames(ctx, inside)) subs.set(i, n);
   };
   const wantStatus = () => ctx.get("home.status") || !!ctx.get("home.friendsOrder");
-  const load = async (ids: readonly number[]) => {
+  /** `later`: when to ask again for whom Roblox gave no answer about, ms. */
+  const load = async (ids: readonly number[], later: readonly number[] = [20_000, 60_000]) => {
     const need = ids.filter((i) => !asked.has(i));
     if (!need.length) return;
     for (const i of need) asked.add(i);
+    const drawn = () => { if (!ctx.signal.aborted) { redraw(); arrange(!!ctx.get("home.friendsOrder")); } }; // each as it comes: a slow one holds nothing back
     await Promise.all([
-      ctx.get("home.usernames") ? people(ctx, need).then((got) => { for (const [i, p] of got) names.set(i, p); }).catch(() => {}) : null,
-      wantStatus() ? presences(ctx, need).then(heard).catch(() => {}) : null,
+      ctx.get("home.usernames") ? people(ctx, need).then((got) => { for (const [i, p] of got) names.set(i, p); }).catch(() => {}).then(drawn) : null,
+      wantStatus() ? presences(ctx, need).then(heard).catch(() => {}).then(drawn) : null,
     ]);
     if (ctx.signal.aborted) return;
-    redraw(); arrange(!!ctx.get("home.friendsOrder"));
+    const lost = need.filter((i) => (ctx.get("home.usernames") && !names.has(i)) || (wantStatus() && !doing.has(i)));
+    if (lost.length && later.length) ctx.after(later[0]!, () => { for (const i of lost) asked.delete(i); void load(lost, later.slice(1)); });
   };
   /** Roblox keeps its own badge live. Ours was asked once: a friend whose badge now says something else is asked for again. */
   const outdated = (t: Tile): boolean => {

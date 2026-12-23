@@ -11,6 +11,8 @@ export const start: Start = async (ctx) => {
   if (!/\/request-error\/?$/i.test(location.pathname)) return;
   const uid = await send(takeVisit).catch(() => 0);
   if (!uid || ctx.signal.aborted) return;
-  const who = await import("./banned-api").then((m) => m.account(ctx, uid)).catch(() => null); // no answer is no ban
-  if (who?.banned && !ctx.signal.aborted) location.replace(bannedProfilePath(uid));
+  await ctx.again(async () => { // no answer is no ban. The visit is taken: a new start would not find it again
+    const who = await (await import("./banned-api")).account(ctx, uid);
+    if (who.banned && !ctx.signal.aborted) location.replace(bannedProfilePath(uid));
+  });
 };

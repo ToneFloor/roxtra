@@ -210,10 +210,10 @@ export function* parse(bytes: Uint8Array): Steps<RModel> {
 }
 /** All at once, for tests and small files. Throws RbxmError. */
 export const parseModel = (bytes: Uint8Array): RModel => finish(parse(bytes));
-/** In slices of about 8 ms. Rejects with RbxmError, or when `signal` stops it. */
-export async function readModel(bytes: Uint8Array, signal: AbortSignal): Promise<RModel> {
+/** In slices of about 8 ms, with `rest` between them. Rejects with RbxmError, or when `signal` stops it. */
+export async function readModel(bytes: Uint8Array, signal: AbortSignal, rest = () => new Promise<void>((r) => setTimeout(r))): Promise<RModel> {
   const steps = parse(bytes);
-  for (let worked = 0; ; await new Promise((r) => setTimeout(r))) {
+  for (let worked = 0; ; await rest()) {
     signal.throwIfAborted();
     const start = performance.now();
     do { const s = steps.next(); if (s.done) return s.value; } while (performance.now() - start < 8);

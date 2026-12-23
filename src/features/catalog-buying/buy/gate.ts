@@ -32,7 +32,7 @@ export async function through<A extends { kind: string }>(ledger: Ledger, s: Spe
   const id = crypto.randomUUID();
   let r;
   try { r = await ledger.reserve(s, { id, ...(again === undefined ? {} : { again }) }); }
-  catch (e) { void ledger.settle(s.uid, id, "failed", id).catch(() => {}); throw new NotSent(e instanceof Error ? e.message : "The payment could not be saved"); }
+  catch (e) { void ledger.settle(s.uid, id, "failed", id).catch(() => {}); throw new NotSent(e instanceof Error ? e.message : "The payment couldn't be saved"); }
   if (!r.ok) return { open: r.open };
   const job = r.job, second = r.again;
   const close = async (how: "done" | "failed" | "unknown") => { const to = how === "failed" && second ? "unknown" : how; await ledger.settle(s.uid, job.id, to, id).catch(() => ledger.settle(s.uid, job.id, to, id)).catch(() => {}); }; // not saved: it stays open, the safe side
@@ -51,8 +51,8 @@ export function createGate(io: GateIO): Gate {
     const since = Date.now();
     const viewer = await io.viewer().catch(() => null);
     const no = (reason: Exclude<Checked, { ok: true }>["reason"], message: string, name: string | null = null, payment?: Payment): Checked => ({ ok: false, reason, name, message, ...(payment && viewer ? { payment, viewer } : {}) });
-    const unread = (what: string, name: string | null = null) => no("unreadable", `Could not read ${what}. ${NOTHING}`, name);
-    if (!viewer) return no("loggedOut", `Could not read who is logged in. ${NOTHING}`);
+    const unread = (what: string, name: string | null = null) => no("unreadable", `Couldn't read ${what}. ${NOTHING}`, name);
+    if (!viewer) return no("loggedOut", `Couldn't read who is logged in. ${NOTHING}`);
     if (o.viewer !== undefined && o.viewer !== viewer) return no("account", SWITCHED);
     const [details, has, cash] = await Promise.all([ask(detailsUrl(ref.kind, ref.id)), ask(ownedUrl(viewer, ref.kind, ref.id)), ask(balanceUrl(viewer))]);
     if (!details) return unread("this item");
@@ -102,7 +102,7 @@ export function createGate(io: GateIO): Gate {
     if (m && Date.now() - order.since > 5000) { // the confirm may have been open for an hour
       const has = await ask(ownedUrl(order.viewer, m[1] as Ref["kind"], Number(m[2])));
       if (has?.v === true) { if (o.again) await io.ledger.settle(order.viewer, o.again.id, "done").catch(() => {}); return { ...refuse("Owned", `You already own ${order.name}. ${NOTHING}`), owned: true } as Outcome; }
-      if (has?.v !== false) return refuse("Unreadable", `Could not read whether you own this. ${NOTHING}`);
+      if (has?.v !== false) return refuse("Unreadable", `Couldn't read whether you own this. ${NOTHING}`);
     }
     const read = order.answer === "status" ? plainAnswer : order.answer ?? readOutcome;
     try {
@@ -116,7 +116,7 @@ export function createGate(io: GateIO): Gate {
       return "open" in r ? { kind: "open", payment: io.payment(r.open), message: o.again ? LATE : OPEN } : r.sent;
     } catch (e) {
       if (e instanceof NotSent && gone()) return refuse("Stopped", STOPPED);
-      return e instanceof NotSent ? refuse("NotSent", e.message.startsWith("Your Roblox account") ? SWITCHED : `The payment could not be started. ${NOTHING}`) : read(0, null);
+      return e instanceof NotSent ? refuse("NotSent", e.message.startsWith("Your Roblox account") ? SWITCHED : `The payment couldn't be started. ${NOTHING}`) : read(0, null);
     }
   };
 

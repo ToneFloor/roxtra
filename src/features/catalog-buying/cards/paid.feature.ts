@@ -65,11 +65,11 @@ export const start: Start = async (ctx) => {
     const id = universe(link);
     if (!id) return;
     cards.set(link, id);
-    ctx.near(link, () => {
+    const off = ctx.near(link, () => {
       if (cards.get(link) !== id) return;
       const hit = known.get(id);
       if (hit && Date.now() - hit.at < TTL) tag(link, hit.price); else if (!priced(link)) ask(link);
     });
-    return () => { cards.delete(link); waiting.delete(link); link.querySelector(".rx-paid")?.remove(); };
+    return () => { off(); cards.delete(link); waiting.delete(link); link.querySelector(".rx-paid")?.remove(); };
   }, { attrs: ["href", "id"] });
 };

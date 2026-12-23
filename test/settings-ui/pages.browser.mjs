@@ -84,7 +84,10 @@ try {
   await p.locator("#ac-pq").fill("dan"); for (let i = 0; i < 50 && await p.locator("#ac-picker .ac-fr").count() !== 1; i++) await p.waitForTimeout(100); assert.equal(await p.locator("#ac-picker .ac-fr").count(), 1);
   await p.locator("#ac-picker").getByRole("button", { name: "Watch" }).click(); await p.waitForTimeout(400);
   assert.deepEqual(await get("rx.nt.friends@1"), [8]); assert.equal((await get("rx.nt.names"))[8].n, "Dan the Man");
-  await p.locator("#vu-select").click(); await p.waitForTimeout(300); await p.getByRole("option", { name: /Zed/ }).or(p.getByRole("menuitemradio", { name: /Zed/ })).click(); await p.waitForTimeout(500);
+  await p.getByRole("tab", { name: "Friend activity" }).click(); await p.locator("#ac-delete").waitFor(); await p.evaluate(() => { const a = chrome.storage.local, get = a.get.bind(a); a.get = async (k) => { await new Promise((r) => setTimeout(r, 1200)); a.get = get; return get(k); }; });
+  await p.locator("#vu-select").click(); await p.waitForTimeout(300); await p.getByRole("option", { name: /Zed/ }).or(p.getByRole("menuitemradio", { name: /Zed/ })).click(); await p.waitForTimeout(100);
+  assert.deepEqual([await p.locator("#ac-delete").count(), await p.locator(".ac-row").count()], [0, 0], "while the other account is read, nothing of the one before can be seen or deleted");
+  await p.locator("#ac-delete").waitFor(); await p.getByRole("tab", { name: "Friends" }).click(); await p.waitForTimeout(500);
   assert.match(await p.locator("#vu-bar").textContent(), /Not the logged-in account/); assert.ok(await p.locator("#ac-choose").isDisabled(), "another account's friends can't be chosen");
   await p.getByRole("tab", { name: "Friend activity" }).click(); await p.waitForTimeout(500); const was = await get("roxtra.settings"); await put({ "roxtra.settings": { ...was, "streamer.preset": "streaming" } }); await p.waitForTimeout(500);
   await p.locator("#ac-delete").click(); await p.locator("dialog").waitFor(); assert.match(await p.locator("dialog").textContent(), /log of this account on/, "streamer mode switched on later: the question says no name");

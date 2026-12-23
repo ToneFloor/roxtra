@@ -38,7 +38,7 @@ export async function importFile(text: string, e: Pick<ManageEnv, "opts" | "inRo
       const { accounts: n, left } = await e.friends.merge(file);
       friends.push(n ? `Friend pins, Best friends, titles and categories merged for ${n} account${n === 1 ? "" : "s"}.` : "Friend data: nothing new to add.");
       if (left.length) friends.push("These did not fit and were left out:", [...left]);
-    } catch { friends.push("The friend data in this file could not be saved."); }
+    } catch { friends.push("The friend data in this file couldn't be saved."); }
   }
   return { ...importReport(plan, saved, friends, e.title, e.inRoblox), css: e.inRoblox ? null : plan.css, saved };
 }
@@ -77,7 +77,7 @@ export function mountManage(kit: typeof Kit, e: ManageEnv): { sync(): void; abou
     try {
       const { "streamer.last": _, ...settings } = e.values(), friends = await e.friends.collect();
       download("roxtra-settings.json", JSON.stringify(friends ? { ...settings, [FRIEND_DATA_KEY]: friends } : settings, null, 2), "application/json");
-    } catch { toast({ text: "Could not read friend data. Settings were not exported.", kind: "bad" }); }
+    } catch { toast({ text: "Couldn't read friend data. Settings were not exported.", kind: "bad" }); }
     save.set({ busy: false });
   } }));
   const load = id("import", button({ label: "Import", onPress: () => file.click() }));
@@ -104,7 +104,7 @@ export function mountManage(kit: typeof Kit, e: ManageEnv): { sync(): void; abou
         if (!real(ev, 0.95)) return;
         use.set({ busy: true });
         const ok = await e.commit({ [CSS_ID]: css });
-        use.set({ busy: false, label: ok ? "Applied" : "Could not save CSS. Try again", disabled: ok });
+        use.set({ busy: false, label: ok ? "Applied" : "Couldn't save CSS. Try again", disabled: ok });
         if (ok) void collapse(shown, false);
       } }));
       actions.push(use.el);
@@ -118,7 +118,7 @@ export function mountManage(kit: typeof Kit, e: ManageEnv): { sync(): void; abou
   const reset = id("reset", button({ label: inRoblox ? "Reset settings" : "Reset all settings", kind: "danger", onPress: async () => {
     if (!await confirm({ title: inRoblox ? "Reset the settings shown here?" : "Reset all settings?", body: `Every setting${inRoblox ? " shown here" : ", custom CSS included,"} goes back to its default. You can undo it right after.`, confirm: "Reset", danger: true })) return;
     const cur = e.values(), plan = resetPlan(e.opts.map((o) => o.id), cur, e.defaults), last = cur["streamer.last"];
-    try { await e.store.reset(); } catch { toast({ text: "Could not reset", kind: "bad" }); return; }
+    try { await e.store.reset(); } catch { toast({ text: "Couldn't reset", kind: "bad" }); return; }
     const text = inRoblox ? "All settings shown here reset" : "All settings reset";
     if (plan) e.offer(text, last === undefined || (inRoblox && plan.undo["streamer.preset"] !== "off") ? plan : { ...plan, undo: { ...plan.undo, "streamer.last": last } }); else toast({ text });
   } }));

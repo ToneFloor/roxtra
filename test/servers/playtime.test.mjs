@@ -20,6 +20,9 @@ assert.equal(m.monthKeysBack("2026-12-15").length, 14, "400 days back from mid-D
 assert.equal(m.monthKeysBack("2026-12-15")[13], "rx.pt.m.2025-11");
 assert.throws(() => m.addDays("nope", 1));
 
+// ── export: the cache of names is shared by all accounts (break: B's file lists games only A played) ──
+assert.deepEqual(m.namesIn({ days: { "2026-12-15": { 1: 5 } }, recent: [{ u: "2" }], games: { 3: {} } }, { 1: "day", 2: "recent", 3: "game", 4: "other account" }), { 1: "day", 2: "recent", 3: "game" });
+
 // ── presence parsing ──
 const pres = (o) => ({ userPresences: [{ userId: 7, userPresenceType: 2, placeId: 11, rootPlaceId: 10, universeId: 99, ...o }] });
 assert.deepEqual(m.parsePresence(pres({}), 7), { inGame: true, u: "99", p: 11, rp: 10 });

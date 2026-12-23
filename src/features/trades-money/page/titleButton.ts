@@ -2,12 +2,14 @@
 // title, the button floats at the bottom right, clear of the chat, as in 0.8.0. A title that comes later still gets it.
 import { h, type Ctx } from "../../../core";
 import { button, mount, type Dialog } from "../../../ui";
+import { iChart, iHistory, iSearch, iServer, iTrash } from "../../../ui/icons";
 
 type Window = Pick<Dialog, "close" | "closed">;
-const TITLE = "#content h1", GRACE = 1200;
-// Several of them share the line, side by side at its end. Whichever loads first, the page's own button is the last one and those of a single tab come
-// before it. A hidden one leaves no gap.
-const SIDE = "[data-rx-title]{margin-inline-start:8px}[data-rx-title=row]{margin-inline-start:auto}[data-rx-title]:not([hidden])~[data-rx-title]{margin-inline-start:8px}";
+const ICONS: Record<string, string> = { "rx-trades": iChart, "rx-spend": iHistory, "rx-inv-open": iSearch, "rx-badges-remove": iTrash, "rx-ps-bulk": iServer };
+const TITLE = "#content h1", GRACE = 8000; // Roblox often writes it seconds late, and a button that jumps is worse than one that waits
+// Right beside the title's words, inside it, like "Customize Home". Whichever loads first, the page's own button stands first and those of a single tab
+// follow it. A hidden one leaves no gap.
+const SIDE = "[data-rx-title]:not([hidden]){display:inline-block;vertical-align:middle;margin-inline-start:16px}[data-rx-title]:not([hidden])~[data-rx-title]:not([hidden]){margin-inline-start:8px}";
 /** `open` hears if the page has a title. `atOnce`: also open it now, without a press, when there is one. `here`: for one tab of the page only, asked again
  *  when the address changes; elsewhere the button is hidden and its window closes. */
 export async function titleButton(ctx: Ctx, id: string, label: string, open: (titled: boolean) => Promise<Window>, atOnce = false, here?: () => boolean): Promise<void> {
@@ -22,7 +24,7 @@ export async function titleButton(ctx: Ctx, id: string, label: string, open: (ti
       now = d;
       b.set({ busy: false, pressed: true, label });
       void d.closed.then(() => { now = null; b.set({ pressed: false }); });
-    } catch { b.set({ busy: false, label: "Could not load, try again" }); }
+    } catch { b.set({ busy: false, label: "Couldn't load, try again" }); }
     finally { busy = false; }
   };
   // a new one for each place: the old one is still fading out when the title comes
@@ -31,7 +33,7 @@ export async function titleButton(ctx: Ctx, id: string, label: string, open: (ti
   const make = (style: string, at?: "row" | "line") => {
     host = h("div", { id, style, "data-rx-title": at });
     sync();
-    b = button({ label, size: "s", pressed: !!now, busy, onPress: () => void press() });
+    b = button({ label, icon: ICONS[id], size: "s", pressed: !!now, busy, onPress: () => void press() });
     mount(host, { signal: ctx.signal }).box.append(b.el);
     return host;
   };
@@ -49,11 +51,12 @@ export async function titleButton(ctx: Ctx, id: string, label: string, open: (ti
   }
   if (!title || ctx.signal.aborted) return;
   titled = true;
-  // in Roblox's title row: at its end. Else floated on the title's own line. Either way nothing below it moves
+  // "row": the title stands in a flex row of Roblox's, and what opens in the page goes below all of it (inventory/panel.ts)
   // a button that is there already knows which: its window may have made the row tall by now
   const other = () => document.querySelector<HTMLElement>(`[data-rx-title]:not(#${id})`), first = other()?.dataset["rxTitle"], row = title.parentElement;
   const inRow = first ? first === "row" : !!row && row.id !== "content" && getComputedStyle(row).display.endsWith("flex") && row.getBoundingClientRect().height <= 120;
-  if (inRow) ctx.place(make("", "row"), { at: () => (here ? other()?.previousElementSibling : null) ?? document.querySelector(TITLE)?.parentElement?.lastElementChild ?? null, where: "after" });
-  else ctx.place(make("float:inline-end", "line"), { at: () => (here ? null : other()) ?? document.querySelector<HTMLElement>(TITLE), where: "before" });
+  const el = make("", inRow ? "row" : "line");
+  ctx.place(el, { at: TITLE, where: "last" });
+  if (!here) other()?.before(el);
   if (atOnce && !now) void press();
 }

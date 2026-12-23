@@ -3,7 +3,7 @@
 // the friends line asks for names before it is opened, or a signed-out page asks for the viewer's data.
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
-import { checks, game, gamePage, record, ROUTES, until } from "./page.mjs";
+import { checks, game, gamePage, isBehind, record, ROUTES, until } from "./page.mjs";
 
 const b = await openBrowser();
 const NUMBERS = "https://games.roblox.com/v1/games?universeIds=7", PLAYED = "https://friends.roblox.com/v1/users/1/friendsWhoPlayed";
@@ -38,6 +38,7 @@ await checks(b, {
     const p = await b.page("/games/500/x", gamePage(), { ...ROUTES, "https://users.roblox.com/v1/users": names,
       [PLAYED]: { data: [{ friendUserId: 21, lastPlayedTimestamp: "2026-01-01T00:00:00Z" }, { friendUserId: 22, lastPlayedTimestamp: "2026-05-01T00:00:00Z" }] } });
     const line = p.locator("#rx-gx-friends"); await line.waitFor(); assert.equal(await line.innerText(), "2 friends played"); assert.equal(names.sent.length, 0, "no names before the click");
+    assert.ok(await isBehind(p, "#game-age-recommendation-container a", "#rx-gx-friends"), "behind the rating, not over it");
     await line.hover(); await line.click();
     await until(() => p.getByRole("dialog").locator("a b").allInnerTexts().then((x) => x.join()), "Bob,Ann", "newest first");
     await p.keyboard.press("Escape"); await until(() => line.getAttribute("aria-expanded"), "false", "closed");
@@ -50,6 +51,7 @@ await checks(b, {
   async "avatar note, subplace line, picture description"() {
     const p = await b.page("/games/500/x", gamePage({ root: 501 }), { ...ROUTES, "https://avatar.roblox.com/v1/game-start-info*": { gameAvatarType: "MorphToR6" } });
     await until(() => p.locator("#rx-gx-avnote").innerText(), /R6/, "note above Play");
+    assert.ok(await isBehind(p, ".game-creator a", "#rx-gx-avnote"), "behind the creator, not over them");
     assert.equal(await p.locator("#rx-gx-subplace").getAttribute("href"), "https://www.roblox.com/games/501");
     await p.locator(".rx-alt-btn").hover(); await p.locator(".rx-alt-btn").click();
     await until(() => p.locator(".rx-alt-text").innerText(), "A castle on a hill at night", "description");

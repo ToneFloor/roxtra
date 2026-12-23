@@ -1,13 +1,12 @@
 // "Hello, <name>!" at the top of Home, with a line that changes on every visit.
 import { h, type Feature, type Start } from "../../../core";
 import { whoIs } from "../../../core/net";
-import { enter, mask, mount } from "../../../ui";
+import { enter, mask, mount, tip } from "../../../ui";
 import { swap } from "../../../ui/flow.shared";
 import { greetings } from "../../look/public";
 import { headshot, people } from "../data/api.shared";
 import { FRIENDS } from "./dom";
 import { keepHead, keptHead } from "./head";
-import { tip } from "../data/tip";
 
 export const feature: Feature = { on: "home.greeting", pages: ["home"], when: { appears: FRIENDS }, slot: { at: FRIENDS, where: "before", height: 112 } };
 

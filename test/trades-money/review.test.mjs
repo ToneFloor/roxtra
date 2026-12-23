@@ -27,6 +27,17 @@ test("the move of 0.7's rules fails: nothing is written over them, and later the
   area.get = get; await m.addLog([entry]);
   assert.equal(area.data["roxtra.tradeRules@10"].rules.maxLossPct, 3, "defaults were saved in their place"); assert.equal(area.data["roxtra.tradeRules@10"].audit.length, 1);
 });
+// Breaks if the rules of the last visit still flag trades (and a decline can be confirmed) when reading them fails, or when an old panel's answer comes late.
+test("no rules until they are read, and none from a closed panel", async () => {
+  locks();
+  const c = fakeChrome({ local: { "roxtra.tradeRules": { rules: { maxLossPct: 3 }, evaluated: [], audit: [] } } }), area = c.storage.local, get = area.get;
+  const m = await load("features/trades-money/trades/automation.shared.ts"), panel = () => { const a = new AbortController(); return { a, view: { signal: a.signal, get: () => true } }; };
+  await m.loadAutomation(panel().view, 10, () => {}); assert.equal(m.automation.now.rules.maxLossPct, 3);
+  area.get = async () => { throw new Error("read failed"); };
+  await m.loadAutomation(panel().view, 10, () => {}); assert.equal(m.automation.now, null); assert.ok(m.automation.error);
+  area.get = get; const old = panel(), late = m.loadAutomation(old.view, 10, () => {}); old.a.abort(); await late;
+  assert.equal(m.automation.now, null);
+});
 test("items without any price: a calm rest never makes the trade 'No Risk'", () => {
   const a = (assetId, rap) => ({ id: assetId, assetId, name: `i${assetId}`, recentAveragePrice: rap }), side = (id, userAssets) => ({ user: { id, name: "u" }, robux: 0, userAssets });
   const calm = { level: "No Risk", score: 0, reasons: [], insufficient: false, metrics: {} }, go = (...got) => assessTrade({ id: 1, offers: [side(10, [a(9, 100)]), side(20, got)] }, 10, new Map([[1, calm]])).level;
@@ -66,10 +77,60 @@ test("an inbox answer without its page count is an error, not the last page", as
   const { inboxPage } = await load("features/trades-money/trades/api.ts"); fakeRoblox(() => ({ json: { collection: [] } })); await assert.rejects(inboxPage(life(), 0));
 });
 
+// Breaks if Roblox's rows of partners nobody read yet are not counted: the results then stop after the first page of 25.
+test("rows of unknown partners count, so the next page is read", async () => {
+  const page = fakePage(), { rowCount, rowsIn } = await load("features/trades-money/trades/page.shared.ts"), row = (n) => page.el("li", {}, page.el("img"), page.el("span", {}, n), page.el("b", {}, "Pending"));
+  const app = page.el("div", { id: "content" }, page.el("ul", {}, ...["ann", "ben", "new one", "new two"].map(row))); page.body.append(app);
+  for (const e of app.querySelectorAll("span")) e.kids[0].textContent = e.kids[0].data;
+  const rows = rowsIn(app, new Set(["ann", "ben"]), { els: [], open: null }, null);
+  assert.deepEqual([rows.length, rowCount(rows)], [2, 4]);
+});
+// Breaks if the trade lists outlive a visit to the page: a trade that came in the meantime is then missing.
+test("the trade lists are read again on the next visit, and only then", async () => {
+  fakeChrome(); fakePage();
+  const S = await load("features/trades-money/trades/store.shared.ts"), visit = () => { const c = new AbortController(); return { c, view: { signal: c.signal, get: () => false } }; }, a = visit(), b = visit();
+  S.visit(a.view); S.visit(b.view); S.listing("Inbound").started = true;
+  b.c.abort(); assert.equal(S.listing("Inbound").started, true, "one of two features stopped");
+  a.c.abort(); assert.equal(S.listing("Inbound").started, false);
+});
+// Breaks if the next visit is given the answer of the last one, kept for a minute: a trade replaced by one with the same partner then gets the old result.
+test("each visit asks for the first page itself, once", async () => {
+  fakeChrome(); const page = fakePage("https://www.roblox.com/trades"), user = page.el("meta", { name: "user-data" }); user.dataset = { userid: "10" }; page.head.append(user); // signed in: only then an answer is kept
+  const S = await load("features/trades-money/trades/store.shared.ts"), asked = fakeRoblox((q) => ({ json: q.url.endsWith("/authenticated") ? { id: 10, name: "me", displayName: "me" } : { data: [], nextPageCursor: null } })), pages = () => asked.filter((q) => /Inbound/.test(q.url)).length;
+  for (const n of [1, 2]) {
+    const c = new AbortController(), view = { signal: c.signal, get: () => false };
+    await Promise.all([S.more(view, "Inbound"), S.more(view, "Inbound")]); await S.more(view, "Inbound");
+    assert.equal(pages(), n); c.abort();
+  }
+});
+// Breaks if a list is read once per visit: a new trade gets no result, or the result of an older one with the same partner.
+test("a list read again shows what Roblox has now, and keeps what is known of a trade", async () => {
+  fakeChrome(); fakePage();
+  const S = await load("features/trades-money/trades/store.shared.ts"), view = { signal: new AbortController().signal, get: () => false };
+  let ids = [2, 1];
+  const row = (id) => ({ id, user: { id: 20, name: "bob", displayName: "Bob" }, created: "2026-12-20T00:00:00Z", expiration: "2026-12-25T00:00:00Z", isActive: true, status: "Open" });
+  const asked = fakeRoblox((q) => q.url.endsWith("/authenticated") ? { json: { id: 10, name: "me", displayName: "me" } } : { json: { data: ids.map(row), nextPageCursor: null } });
+  await S.more(view, "Inbound"); assert.equal(S.listing("Inbound").error, ""); const two = S.listing("Inbound").rows[0];
+  ids = [3, 2]; await S.more(view, "Inbound"); assert.deepEqual(S.listing("Inbound").rows.map((r) => r.id), [2, 1]);
+  await S.more(view, "Inbound", true); assert.deepEqual(S.listing("Inbound").rows.map((r) => r.id), [3, 2]);
+  assert.equal(S.listing("Inbound").rows[1], two, "the same trade, not a second copy"); assert.equal(asked.filter((q) => /Inbound/.test(q.url)).length, 2);
+});
+
 // Breaks if a row's words are glued together: "LoserPending" matches no partner, and no row of Roblox's trade list gets its result.
 test("rows whose spans touch still find their partner", async () => {
   const { rowText } = await load("features/trades-money/trades/page.shared.ts"), { matchRows } = await load("features/trades-money/trades/reading.ts");
   const word = (textContent) => ({ nodeType: 3, textContent, childNodes: [] }), box = (...childNodes) => ({ nodeType: 1, childNodes });
   const row = (name) => box(box(), box(box(word(name)), box(word("Pending"))), box(word("Dec 1, 2026")));
   assert.deepEqual([...matchRows([row("Loser"), row("Fair Pal")].map(rowText), [{ id: 1, user: { name: "loser" } }, { id: 2, user: { name: "fp", displayName: "Fair Pal" } }])], [[0, 1], [1, 2]]);
+});
+// Breaks if prices of two tables stand in one trade: a result, and a rule, would compare yesterday's price with today's.
+test("a newer Rolimons table replaces every price at once", async () => {
+  const c = fakeChrome(); fakePage();
+  const S = await load("features/trades-money/trades/store.shared.ts"), view = { signal: new AbortController().signal, get: () => true };
+  let at = 1000, value = 100; const asked = [];
+  c.runtime.sendMessage = async ({ data }) => { asked.push([...data.ids].sort()); return { ok: true, value: { ok: true, fetchedAt: at, stale: false, rows: Object.fromEntries(data.ids.map((id) => [id, ["n", "", value, value, value, 1, 1, -1, -1, -1, 1]])) } }; };
+  await S.price(view, [1]); assert.equal(S.values.items.get(1).value, 100);
+  at = 2000; value = 300; await S.price(view, [2]);
+  assert.deepEqual([S.values.at, S.values.items.get(2).value, S.values.items.get(1).value], [2000, 300, 300]);
+  await S.price(view, [3]); assert.deepEqual(asked, [[1], [2], [1, 2], [3]], "the same table: only what is new");
 });

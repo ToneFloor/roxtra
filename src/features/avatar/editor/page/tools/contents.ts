@@ -24,6 +24,6 @@ export function showLook(e: Editor, title: string, get: () => Promise<Look>): vo
     const cards = l.assets.map((a) => ({ a, el: cardEl(e, { name: a.name, line: a.assetType.name, pic: picture(e.ctx, "assets", a.id), on: isOn(e.store.look, a.id), press: () => { const d = press(e.store.doc, a); if (d) e.store.set(d); } }) }));
     e.store.on(() => { for (const x of cards) mark(x.el, isOn(e.store.look, x.a.id)); }, stop.signal);
     box.replaceChildren(l.assets.length ? h("div", { class: "items" }, cards.map((x) => x.el)) : h("p", { class: "muted" }, "Nothing is left in it."));
-  }, (x: unknown) => { if (!stop.signal.aborted) box.replaceChildren(failed("This could not be loaded.", x, () => { box.replaceChildren(skeleton("box", { height: 200 })); void load(); })); });
+  }, (x: unknown) => { if (!stop.signal.aborted) box.replaceChildren(failed("Couldn't load this.", x, () => { box.replaceChildren(skeleton("box", { height: 200 })); void load(); })); });
   void load();
 }

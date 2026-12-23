@@ -1,13 +1,12 @@
 // The Organize box: pin, Best friend, title and categories of one person. Used on the Friends page, on profiles and for requests. Loaded at the first press.
-import { h, type Ctx } from "../../../core";
-import { attr, button, enter, iconButton, mask, real, uid } from "../../../ui";
+import { h, hides, type Ctx } from "../../../core";
+import { attr, button, enter, iconButton, mask, real, tip, uid } from "../../../ui";
 import { openPopover } from "../../../ui/float.shared";
 import { collapse, reorder, swap } from "../../../ui/flow.shared";
 import { checkbox, textField } from "../../../ui/forms.shared";
 import { iTrash } from "../../../ui/icons";
 import { CAT_PALETTE, cleanTitle, EMPTY_CATS, isBest, MAX_CATS, TITLE_MAX, titleOf, type Category, type CategoryState } from "../data/cats";
 import { changeCategory, newCategory, onSaved, readCats, readPins, removeCategory, saveTitle, setBest, setInCategory, setPin, whyNot } from "../data/store.shared";
-import { tip } from "../data/tip";
 
 const COLOURS = ["Gray", "Blue", "Teal", "Green", "Olive", "Orange", "Rust", "Rose", "Purple", "Indigo"]; // CAT_PALETTE, same order
 const BACK = "M15 6l-6 6 6 6";
@@ -62,7 +61,7 @@ export function openOrganize(ctx: Pick<Ctx, "undo" | "get">, anchor: HTMLElement
       list.replaceChildren(...cats.defs.length ? cats.defs.map((d) => {
         const c = checkbox({ label: d.name, checked: has(d), onChange: (on) => ask(() => setInCategory(me, id, d.id, on)) });
         boxes.set(d.id, c);
-        return h("div", { class: "cat" }, h("span", { class: "dot", style: `--c:${d.color}` }), c.el);
+        return mask(h("div", { class: "cat" }, h("span", { class: "dot", style: `--c:${d.color}` }), c.el), "friends");
       }) : [h("p", { class: "muted small" }, "No categories yet.")]);
     };
     follow();
@@ -93,10 +92,11 @@ export function openOrganize(ctx: Pick<Ctx, "undo" | "get">, anchor: HTMLElement
     commit = () => {};
     const rows = h("div", { class: "col" }), err = h("p", { class: "err small", role: "status" }), say = (e: unknown) => { err.textContent = whyNot(e); }, drawn = new Map<string, HTMLElement>();
     const row = (d: Category): HTMLElement => {
+      const called = hides("friends") ? "this category" : d.name; // the bin shows its label
       const colour = h("div", { hidden: true, id: uid() });
-      const sw = h("button", { type: "button", class: "sw", "aria-label": `Color of ${d.name}`, "aria-expanded": "false", "aria-controls": colour.id, style: `--c:${d.color}` });
+      const sw = h("button", { type: "button", class: "sw", "aria-label": `Color of ${called}`, "aria-expanded": "false", "aria-controls": colour.id, style: `--c:${d.color}` });
       const fold = (on: boolean) => { attr(sw, "aria-expanded", String(on)); void collapse(colour, on); };
-      colour.append(palette(`Color of ${d.name}`, d.color, (c) => { changeCategory(me, d.id, { color: c }).then(() => { sw.style.setProperty("--c", c); fold(false); sw.focus(); }, say); }));
+      colour.append(palette(`Color of ${called}`, d.color, (c) => { changeCategory(me, d.id, { color: c }).then(() => { sw.style.setProperty("--c", c); fold(false); sw.focus(); }, say); }));
       sw.addEventListener("click", (e) => { if (real(e)) fold(sw.getAttribute("aria-expanded") !== "true"); });
       let saved = d.name;
       const rename = () => {
@@ -105,18 +105,18 @@ export function openOrganize(ctx: Pick<Ctx, "undo" | "get">, anchor: HTMLElement
         saved = v; err.textContent = "";
         changeCategory(me, d.id, { name: v }).catch((e: unknown) => { saved = was; f.set({ value: was }); say(e); });
       };
-      const f = textField({ label: `Name of ${d.name}`, hideLabel: true, value: d.name, maxLength: 24, onSubmit: rename });
+      const f = textField({ label: `Name of ${called}`, hideLabel: true, value: d.name, maxLength: 24, onSubmit: rename });
       f.input.addEventListener("blur", rename);
       // deleting takes the category off everybody: the second press, on a button that says so, does it
       const used = Object.values(cats.assign).filter((l) => l.includes(d.id)).length, end = h("span");
-      const bin = iconButton({ icon: iTrash, label: `Delete ${d.name}`, size: "s", onPress: () => {
+      const bin = iconButton({ icon: iTrash, label: `Delete ${called}`, size: "s", onPress: () => {
         const sure = button({ label: used ? `Delete (${used})` : "Delete", kind: "danger", size: "s", onPress: () => { removeCategory(me, d.id).catch(say); } });
-        sure.el.setAttribute("aria-label", `Confirm: delete ${d.name}${used ? `, used by ${used} ${used === 1 ? "person" : "people"}` : ""}`);
+        sure.el.setAttribute("aria-label", `Confirm: delete ${called}${used ? `, used by ${used} ${used === 1 ? "person" : "people"}` : ""}`);
         sure.el.addEventListener("blur", () => { end.replaceChildren(bin.el); });
         end.replaceChildren(sure.el); void enter(sure.el, { from: "right" }); sure.el.focus();
       } });
       end.append(bin.el);
-      return h("div", null, h("div", { class: "row" }, sw, f.el, end), colour);
+      return h("div", null, h("div", { class: "row" }, sw, mask(f.el, "friends"), end), colour);
     };
     const add = button({ label: "Add", onPress: () => make() });
     let colour: string = CAT_PALETTE[0];
@@ -139,7 +139,7 @@ export function openOrganize(ctx: Pick<Ctx, "undo" | "get">, anchor: HTMLElement
     };
     follow(); offer();
     return h("div", null, h("div", { class: "head" }, iconButton({ icon: BACK, label: "Back", size: "s", onPress: () => { show(main(), "left"); more?.focus({ preventScroll: true }); } }).el, h("h3", null, "Categories")),
-      h("div", { class: "cats" }, rows), h("div", { class: "new" }, h("div", { class: "row" }, text.el, add.el), pick, err));
+      h("div", { class: "cats" }, rows), h("div", { class: "new" }, h("div", { class: "row" }, mask(text.el, "friends"), add.el), pick, err));
   };
 
   const show = (next: HTMLElement, from: "left" | "right") => { void swap(box, next, { from }); next.querySelector<HTMLElement>("button")?.focus({ preventScroll: true }); };

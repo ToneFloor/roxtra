@@ -78,17 +78,17 @@ export function evaluateTrade(t: TradeDetail, myId: number | null, rules: Rules,
   const direction = ctx.direction ?? "inbound", sides = sidesOf(t, myId);
   const d: Decision = { tradeId: t.id, userId: null, userName: "", decline: false, reasons: [], notes: [], direction, giveValue: null, receiveValue: null, delta: null, percent: null, skippedProjected: false, whitelisted: false, waiting: false };
   const stop = (why: string) => { d.notes.push(`${why}; no rule was applied.`); return d; };
-  if (!sides) return stop("Could not tell which side of the trade is yours");
+  if (!sides) return stop("Couldn't tell which side of the trade is yours");
   const { mine, theirs } = sides, names = (list: { name: string; assetId: number }[]) => list.map((a) => a.name || a.assetId).join(", ");
   d.userId = theirs.user.id; d.userName = theirs.user.displayName || theirs.user.name;
-  if (direction === "inbound" ? !rules.autoDeclineInbound : !rules.autoCancelOutbound) return stop(`Rules for ${direction === "inbound" ? "incoming" : "outgoing"} trades are switched off`);
+  if (direction === "inbound" ? !rules.autoDeclineInbound : !rules.autoCancelOutbound) return stop(`Rules for ${direction === "inbound" ? "received" : "sent"} trades are switched off`);
   if (isWhitelisted(theirs.user, rules)) { d.whitelisted = true; return stop(`${d.userName} is on your whitelist`); }
 
   if (rules.blockedUserIds.includes(theirs.user.id)) d.reasons.push(`${d.userName} is on your blocked list`);
   const asked = (mine.userAssets ?? []).filter((a) => rules.protectedAssetIds.includes(a.assetId));
   if (asked.length) d.reasons.push(`Asks for protected item${asked.length > 1 ? "s" : ""}: ${names(asked)}`);
   if (rules.maxRobuxDemanded !== null) {
-    if (mine.robux === null) d.notes.push("The Robux you would give could not be read.");
+    if (mine.robux === null) d.notes.push("The Robux you would give couldn't be read.");
     else if (mine.robux > rules.maxRobuxDemanded) d.reasons.push(`Wants ${robux(mine.robux)} from you (limit ${robux(rules.maxRobuxDemanded)})`);
   }
   if (usesValue(rules) && ctx.waiting) { d.waiting = true; d.notes.push("Rules about value wait for Rolimons values."); }
@@ -102,7 +102,7 @@ export function evaluateTrade(t: TradeDetail, myId: number | null, rules: Rules,
     Object.assign(d, { giveValue: s.giveTotal, receiveValue: s.getTotal, delta: s.diff, percent: s.diffPct });
     if (s.verdict === "unknown") {
       const gaps = s.basis === "value" ? s.give.unknownValue + s.get.unknownValue : s.give.unknownRap + s.get.unknownRap;
-      d.notes.push(gaps ? `Value rules skipped: ${gaps} item(s) have no ${s.basis === "value" ? "Value or RAP" : "RAP"}.` : "Value rules skipped: the Robux in this trade could not be read.");
+      d.notes.push(gaps ? `Value rules skipped: ${gaps} item(s) have no ${s.basis === "value" ? "Value or RAP" : "RAP"}.` : "Value rules skipped: the Robux in this trade couldn't be read.");
       return;
     }
     if (rules.minRap !== null && s.get.unknownRap) d.notes.push("Minimum RAP skipped because an item has no RAP.");
@@ -116,7 +116,7 @@ export function evaluateTrade(t: TradeDetail, myId: number | null, rules: Rules,
     if (loss.length < (rules.lossMode === "both" ? Math.max(1, set) : 1)) return;
     const fake = rules.skipProjected && ctx.projected ? (theirs.userAssets ?? []).filter((a) => ctx.projected?.(a.assetId)) : [];
     if (fake.length) { d.skippedProjected = true; d.notes.push(`Loss rule not applied: you would receive projected item${fake.length > 1 ? "s" : ""} (${names(fake)}).`); return; }
-    if (rules.skipProjected && !ctx.projected) d.notes.push("Projected items could not be checked (Rolimons data is not loaded).");
+    if (rules.skipProjected && !ctx.projected) d.notes.push("Projected items couldn't be checked (Rolimons data is not loaded).");
     d.reasons.push(...loss);
   }
 }

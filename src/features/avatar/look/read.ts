@@ -3,7 +3,7 @@
 import { COLOR_KEYS, isObj, posInt, SCALE_KEYS, type AvatarType, type Colors, type Look, type Rules, type Scales, type WAsset } from "./types";
 
 export class UnreadableError extends Error {
-  constructor(what: string) { super(`Roblox's answer could not be read (${what}). Nothing was changed.`); this.name = "UnreadableError"; }
+  constructor(what: string) { super(`Roblox's answer couldn't be read (${what}). Nothing was changed.`); this.name = "UnreadableError"; }
 }
 const bad = (what: string): never => { throw new UnreadableError(what); };
 

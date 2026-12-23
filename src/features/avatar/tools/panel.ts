@@ -44,7 +44,7 @@ export function openPanel(ctx: Ctx, host: HTMLElement, close: () => void): void 
   const root = mount(host, { signal: ctx.signal, closed: true, css: CSS }), box = h("div", { style: { containerType: "inline-size" } }), uid = viewer();
   root.box.append(box);
   // try any item in 3D: catalog-buying's window, also at /my/avatar#rx-ugc
-  const tester = () => { const b = button({ label: "UGC Tester", kind: "quiet", onPress: () => { void import("../../catalog-buying/public").then((m) => m.openTester(ctx, [], b.el)).catch(() => desk?.say("The UGC Tester could not be opened. Reload the page and try again.", "bad")); } }); return b.el; };
+  const tester = () => { const b = button({ label: "UGC Tester", kind: "quiet", onPress: () => { void import("../../catalog-buying/public").then((m) => m.openTester(ctx, [], b.el)).catch(() => desk?.say("Couldn't open this. Try again.", "bad")); } }); return b.el; };
   let desk: Desk | null = null;
   const head = h("div", { class: "top" }, h("h2", null, "ROXTRA avatar tools"), ctx.get("avatar.ugcTester") ? tester() : null, iconButton({ icon: iClose, label: "Close", kind: "quiet", onPress: close }).el);
   if (!uid) { box.append(head, emptyState({ title: "Log in to Roblox first" })); return; }
@@ -58,7 +58,7 @@ export function openPanel(ctx: Ctx, host: HTMLElement, close: () => void): void 
     const p = mine.find((x) => x.id === id)!, stop = pane = new AbortController(), out = h("div", null, skeleton("box", { height: 240 }));
     const life = Object.create(ctx, { signal: { value: AbortSignal.any([ctx.signal, stop.signal]) }, after: { value: (ms: number, run: () => void) => ctx.after(ms, () => { if (!stop.signal.aborted) run(); }) } }) as Ctx;
     const go = (first: Promise<void>) => { Promise.all([p.load(), first]).then(([m]) => { if (!stop.signal.aborted) out.replaceChildren(m.pane(life, d)); }, (e: unknown) => {
-      if (!life.signal.aborted) out.replaceChildren(failed("Your avatar could not be loaded.", e, () => { out.replaceChildren(skeleton("box", { height: 240 })); go(d.load()); }));
+      if (!life.signal.aborted) out.replaceChildren(failed("Couldn't load your avatar.", e, () => { out.replaceChildren(skeleton("box", { height: 240 })); go(d.load()); }));
     }); };
     go(d.look ? Promise.resolve() : ready);
     return out;

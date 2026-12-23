@@ -1,9 +1,11 @@
 // What the features of a game page share: which game this is, its numbers, and Roblox's stats row. Loaded once per page.
 import { h, type Ctx } from "../../core";
+import { passes } from "../../core/again";
 import { read, viewer } from "../../core/net";
 import { feed, type Feed } from "./logic/feed";
 import { canManage } from "./logic/manage";
 import { placeIdFromPath } from "./logic/places";
+import { gameMeta } from "./public";
 import { positiveId, rec } from "./logic/read";
 import { likeRatio, matchStats, parseGame, type GameStats, type Likes, type StatKey } from "./logic/stats";
 import { MUTED, STRONG, WARN } from "./words";
@@ -11,7 +13,7 @@ import { MUTED, STRONG, WARN } from "./words";
 export type Game = { placeId: number; universeId: number; rootPlaceId: number; name: string };
 /** Which game this is, from Roblox's own page data. Good for reading. Never use it as the target of an account action. */
 export async function gameOf(ctx: Ctx): Promise<Game | null> {
-  const meta = await ctx.find("#game-detail-meta-data", 20_000), placeId = placeIdFromPath(ctx.page.path), universeId = positiveId(meta?.dataset.universeId);
+  const placeId = placeIdFromPath(ctx.page.path), meta = placeId && await ctx.find(gameMeta(placeId)), universeId = meta ? positiveId(meta.dataset.universeId) : null;
   if (!meta || !placeId || !universeId) return null;
   return { placeId, universeId, rootPlaceId: positiveId(meta.dataset.rootPlaceId) ?? placeId, name: meta.dataset.placeName ?? "" };
 }
@@ -42,10 +44,12 @@ export function feedsOf(universeId: number): Feeds {
   return f;
 }
 
-/** May the signed-in viewer manage it? Signed out or unclear: no. For what to show only; an action asks again. */
+/** For `.catch`: a clear no is `v`. A lost answer goes on, so the part is asked for again. */
+export const noIs = <T>(v: T) => (e: unknown): T => { if (passes(e)) throw e; return v; };
+/** May the signed-in viewer manage it? Signed out: no. Rejects when Roblox did not answer. For what to show only; an action asks again. */
 export async function managed(ctx: Ctx, universeId: number): Promise<boolean> {
   if (viewer() === null) return false;
-  return read(ctx, `https://develop.roblox.com/v1/universes/multiget/permissions?ids=${universeId}`, { private: true, maxAge: 10 * MINUTE, retry: false, parse: (r) => canManage(r, universeId) }).catch(() => false);
+  return read(ctx, `https://develop.roblox.com/v1/universes/multiget/permissions?ids=${universeId}`, { private: true, maxAge: 10 * MINUTE, retry: false, parse: (r) => canManage(r, universeId) }).catch(noIs(false));
 }
 
 // ── your avatar changed on this page ──
@@ -85,7 +89,7 @@ export function ownValue(ctx: Ctx, name: string): (s: Stat, text: string) => HTM
 
 // ── the lines under "By <creator>" ──
 const BY = ".game-title-container .game-creator", LINE = "rx-gx-line";
-export const creatorLine = (ctx: Ctx): Promise<HTMLElement | null> => ctx.find(BY, 20_000);
+export const creatorLine = (ctx: Ctx): Promise<HTMLElement | null> => ctx.find(BY);
 
 let lines: HTMLElement | null = null;
 /** The box for our lines, right under Roblox's. null while Roblox has not drawn its line. */
@@ -99,11 +103,26 @@ export function lineBox(): HTMLElement | null {
 export const noLines = (): void => { if (!lines?.childElementCount) lines?.remove(); };
 /** Lower numbers come first, whatever arrives first. */
 export function addLine(ctx: Ctx, order: number, el: HTMLElement): void {
+  dress(ctx, order, el);
+  ctx.undo(() => { el.remove(); noLines(); });
+  ctx.place(el, { at: lineBox, where: "last" });
+}
+/** Where "3 friends played" goes: Roblox's "Maturity" row has more room than the creator's. */
+export const RATING = "#game-age-recommendation-container";
+/** Behind Roblox's own words on one row of the title. It gets only what they leave free, then "…", so one that comes late moves nothing. */
+export function addBeside(ctx: Ctx, order: number, el: HTMLElement, row = BY): () => Promise<void> {
+  dress(ctx, order, el);
+  el.classList.add("rx-gx-by");
+  ctx.style(`${RATING}:has(>.rx-gx-by){display:flex}.${LINE}.rx-gx-by{flex:0 9999 auto;min-width:0;margin:0;margin-inline-start:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:inherit}`);
+  ctx.undo(() => el.remove());
+  const out = ctx.place(el, { at: () => document.querySelector<HTMLElement>(row) ?? document.querySelector<HTMLElement>(BY), where: "last" });
+  if (row !== BY) ctx.each(row, (r) => { if (el.isConnected && el.parentElement !== r) r.append(el); }); // Roblox drew its row after the creator's
+  return out;
+}
+function dress(ctx: Ctx, order: number, el: HTMLElement): void {
   ctx.style(`#rx-gx{display:flex;flex-direction:column;align-items:flex-start}
 .${LINE}{max-width:100%;margin:2px 0 0;padding:0;border:0;background:none;font:inherit;font-weight:400;font-size:14px;line-height:20px;color:${MUTED};text-align:start;text-decoration:none}
 :is(a,button).${LINE}{cursor:pointer}:is(a,button).${LINE}:hover{text-decoration:underline}.${LINE}:focus-visible{outline:2px solid ${STRONG};outline-offset:2px;border-radius:2px}
 .${LINE}.rx-warn{color:${WARN}}.${LINE}.rx-bad{color:var(--rx-neg,#d64541)}`);
   el.classList.add(LINE); el.style.order = String(order);
-  ctx.undo(() => { el.remove(); noLines(); });
-  ctx.place(el, { at: lineBox, where: "last" });
 }

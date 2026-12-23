@@ -1,7 +1,7 @@
 // A titled section with cards that loads when it is almost on screen. "Nothing", "not shared" and "did not work" each say so in their own words.
 import { h, type Ctx } from "../../core";
 import { button } from "../../ui";
-import { emptyState, skeleton, swap } from "../../ui/flow.shared";
+import { failed, skeleton, swap } from "../../ui/flow.shared";
 import { list } from "../../ui/list.shared";
 import { isAbort, statusOf } from "./api";
 import { blockedKind, blockedText, mayRetry } from "./banned";
@@ -44,9 +44,9 @@ export function section<T>(ctx: Ctx, o: Cards<T>): HTMLElement {
       void swap(body, r.list.length ? grid(ctx, o, r.list).el : h("p", { class: "muted" }, o.empty));
     } catch (e) {
       if (isAbort(e)) return;
-      const kind = blockedKind(statusOf(e)), again = button({ label: "Try again", size: "s", onPress: () => { again.set({ busy: true }); void load(); } });
+      const kind = blockedKind(statusOf(e));
       const text = blockedText(kind, o.what, mayRetry(kind) ? null : await o.total?.() ?? null);
-      void swap(body, mayRetry(kind) ? emptyState({ title: text, action: again.el }) : h("p", { class: "muted" }, text));
+      void swap(body, mayRetry(kind) ? failed(text, e, () => { void swap(body, skeleton("box", { height: o.height })); void load(); }) : h("p", { class: "muted" }, text));
     }
   };
   ctx.near(el, () => { void load(); });

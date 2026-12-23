@@ -2,6 +2,7 @@
 import { h, type Ctx } from "../../core";
 import { thumb } from "../../core/lookups";
 import { read } from "../../core/net";
+import { tip } from "../../ui";
 import { id, rows, text } from "./parse.shared";
 import { CONTENT, enter, FRIENDS, HEADING } from "./page.shared";
 import { people } from "./people.shared";
@@ -29,7 +30,7 @@ export async function friends(ctx: Ctx, uid: number): Promise<void> {
 
   const row = h("div"), left = list.map((f) => ({ id: f.id, name: f.name || names?.get(f.id)?.displayName || `User ${f.id}` }));
   const more = (n: number) => {
-    const add = left.splice(0, n).map((f) => h("a", { class: "rx-fr-tile", href: `https://www.roblox.com/users/${f.id}/profile`, title: f.name }, picture(thumb(ctx, "users/avatar-headshot", f.id)), h("span", null, f.name)));
+    const add = left.splice(0, n).map((f) => tip(h("a", { class: "rx-fr-tile", href: `https://www.roblox.com/users/${f.id}/profile` }, picture(thumb(ctx, "users/avatar-headshot", f.id)), h("span", null, f.name)), "friends", f.name));
     row.append(...add);
     return add;
   };

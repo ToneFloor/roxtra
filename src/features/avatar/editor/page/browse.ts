@@ -1,6 +1,6 @@
 // The right side: your things, the Marketplace and your favorites. A press puts something on; nothing is sent until Save.
 import { h, type Ctx } from "../../../../core";
-import { button, iconButton } from "../../../../ui";
+import { button } from "../../../../ui";
 import { chip, emptyState, segments, skeleton, swap } from "../../../../ui/flow.shared";
 import { openPopover, select } from "../../../../ui/float.shared";
 import { searchField, textField, toggle } from "../../../../ui/forms.shared";
@@ -31,7 +31,7 @@ export function browse(e: Editor, ctx: Ctx, at: Spot): HTMLElement {
   const menu = (): readonly Category[] | null => at.src === "Inventory" ? INVENTORY : at.src === "Favorites" ? FAVORITES : shop;
   const source = segments<Source>({ label: "Where from", value: at.src, choices: (["Inventory", "Marketplace", "Favorites"] as const).map((value) => ({ value, label: value })), onChange: (v) => { at.src = v; at.cat = at.sub = 0; at.filter = { ...baseFilter(v), q: "" }; find.set({ value: "" }); draw(); } });
   const find = searchField({ label: "Search", placeholder: "Search", value: at.filter.q, onSearch: (q) => { if (q === at.filter.q) return; at.filter = { ...at.filter, q }; show(); } });
-  const filter = iconButton({ icon: iFilter, label: "Filters", kind: "quiet", onPress: () => openFilters() });
+  const filter = button({ label: "Filter", icon: iFilter, onPress: () => openFilters() });
 
   function openFilters(): void {
     let f = { ...at.filter };
@@ -42,13 +42,15 @@ export function browse(e: Editor, ctx: Ctx, at: Spot): HTMLElement {
       at.src === "Marketplace" ? select({ label: "Sort by", value: String(f.sort), choices: SORTS.map((s) => ({ value: String(s.v), label: s.label })), onChange: (v) => set({ sort: Number(v) }) }).el : null,
       textField({ label: "Creator", placeholder: "Name of a player or community", value: f.creator, onInput: (v) => set({ creator: v.trim() }), onSubmit: use }).el,
       h("div", { class: "fields" }, textField({ label: "Lowest price", type: "number", value: f.min === null ? "" : String(f.min), onInput: (v) => set({ min: num(v) }), onSubmit: use }).el, textField({ label: "Highest price", type: "number", value: f.max === null ? "" : String(f.max), onInput: (v) => set({ max: num(v) }), onSubmit: use }).el),
-      h("div", { class: "actions" }, button({ label: "Clear", kind: "quiet", onPress: () => { f = { ...baseFilter(at.src), q: at.filter.q }; use(); } }).el, button({ label: "Show", onPress: use }).el)) });
+      h("div", { class: "actions" }, button({ label: "Clear filters", kind: "quiet", onPress: () => { f = { ...baseFilter(at.src), q: at.filter.q }; use(); } }).el, button({ label: "Show", onPress: use }).el)) });
   }
   function draw(): void {
     const m = menu();
     if (!m) {
       cats.replaceChildren(); subs.replaceChildren(); void swap(box, skeleton("box", { height: 240 }), { from: "fade" });
-      shopMenu(ctx).then((c) => { shop = c; if (at.src === "Marketplace") draw(); }, (x: unknown) => { if (!ctx.signal.aborted) box.replaceChildren(failed("The Marketplace could not be loaded.", x, draw)); });
+      shown.end(); shown = part(ctx); // another source ends this lookup, so its late answer changes nothing there
+      const life = shown.ctx;
+      shopMenu(life).then((c) => { shop = c; if (!life.signal.aborted) draw(); }, (x: unknown) => { if (!life.signal.aborted) box.replaceChildren(failed("Couldn't load the Marketplace.", x, draw)); });
       return;
     }
     at.cat = Math.min(at.cat, m.length - 1);
@@ -62,15 +64,17 @@ export function browse(e: Editor, ctx: Ctx, at: Spot): HTMLElement {
     show();
   }
   function show(): void {
+    const m = menu();
+    if (!m) return; // the search is kept: it counts as soon as the Marketplace's menu is there
     shown.end(); shown = part(ctx);
-    const c = menu()![at.cat]!, sub = c.subs[at.sub]!, life = shown.ctx;
+    const c = m[at.cat]!, sub = c.subs[at.sub]!, life = shown.ctx;
     filter.set({ pressed: isFiltered(at.filter, at.src) });
     find.el.hidden = filter.el.hidden = !!sub.tool;
     scroll.scrollTop = 0;
     if (sub.tool) {
       const out = h("div", null, skeleton("box", { height: 240 }));
       void swap(box, out, { from: "fade" });
-      const go = () => TOOLS[sub.tool!]().then((m) => { if (!life.signal.aborted) out.replaceChildren(m.screen(e, life)); }, (x: unknown) => { if (!life.signal.aborted) out.replaceChildren(failed("This could not be loaded.", x, () => void go())); });
+      const go = () => TOOLS[sub.tool!]().then((m) => { if (!life.signal.aborted) out.replaceChildren(m.screen(e, life)); }, (x: unknown) => { if (!life.signal.aborted) out.replaceChildren(failed("Couldn't load this.", x, () => void go())); });
       void go();
       return;
     }
@@ -83,17 +87,18 @@ export function browse(e: Editor, ctx: Ctx, at: Spot): HTMLElement {
 }
 
 function items(e: Editor, ctx: Ctx, scroller: HTMLElement, next: ReturnType<typeof listOf>, sub: Sub, again: () => void, src: Source): HTMLElement {
+  const lazy = (p: Promise<unknown>) => void p.catch((x: unknown) => e.oops("Couldn't open this.", x));
   const own = src === "Inventory" && sub.name === "Creations", foot = h("div", { role: "status" }), all: Card[] = [];
   const grid = list<Card>({ label: sub.name, items: [], key: (c) => c.key, rowHeight: 162, minWidth: 116, gap: 12, scroller, signal: ctx.signal, row: (c) => cardEl(e, {
     name: c.name, line: priceLine(c) || (c.limited ? "Limited" : ""), on: worn(e, c), pic: cardPicture(ctx, c), key: c.key,
     press: () => import("./add").then((m) => m.wearCard(e, c)).then(() => { if (c.offSale && c.price === null && src !== "Inventory") e.say(`${c.name} is off sale. Save only works for things you own.`); }),
     menu: () => [
-      ...(c.kind === "Asset" ? [] : [{ label: "What is in it", onPress: () => void import("./tools/contents").then((m) => m.contents(e, c)) }]),
+      ...(c.kind === "Asset" ? [] : [{ label: "What is in it", onPress: () => lazy(import("./tools/contents").then((m) => m.contents(e, c))) }]),
       ...(c.kind !== "Outfit" ? [{ label: "Item page", onPress: () => openTab(catalogLink(c.id, c.kind)) }] : []),
       ...(own ? [
-        { label: "Rename", onPress: () => void import("./tools/outfits").then((m) => m.rename(e, Number(c.id), c.name, again)) },
-        { label: "Replace with this avatar", onPress: () => void import("./tools/outfits").then((m) => m.replace(e, Number(c.id), again)) },
-        "line" as const, { label: "Delete", danger: true, onPress: () => void import("./tools/outfits").then((m) => m.remove(e, Number(c.id), again)) }] : []),
+        { label: "Rename", onPress: () => lazy(import("./tools/outfits").then((m) => m.rename(e, Number(c.id), c.name, again))) },
+        { label: "Replace with this avatar", onPress: () => lazy(import("./tools/outfits").then((m) => m.replace(e, Number(c.id), again))) },
+        "line" as const, { label: "Delete", danger: true, onPress: () => lazy(import("./tools/outfits").then((m) => m.remove(e, Number(c.id), again))) }] : []),
     ],
   }) });
   let token: string | null = "", busy = false;
@@ -111,12 +116,12 @@ function items(e: Editor, ctx: Ctx, scroller: HTMLElement, next: ReturnType<type
       foot.replaceChildren(...(all.length ? [] : [emptyState({ title: "Nothing here", text: token ? "Nothing on these pages. There is more to look through." : "Try another category or search." })]), ...(token !== null && !p.cards.length ? [button({ label: "Look further", onPress: () => void more() }).el] : []));
       busy = false;
       if (token !== null && p.cards.length) check();
-    } catch (x) { busy = false; if (!ctx.signal.aborted) foot.replaceChildren(failed("This list could not be loaded.", x, () => void more())); }
+    } catch (x) { busy = false; if (!ctx.signal.aborted) foot.replaceChildren(failed("Couldn't load this list.", x, () => void more())); }
   };
   const end = h("div", { style: { height: "1px" } }), io = new IntersectionObserver((es) => { if (es.some((x) => x.isIntersecting)) void more(); }, { root: scroller, rootMargin: "600px" });
   const check = () => { io.unobserve(end); io.observe(end); };
   ctx.undo(() => io.disconnect());
   check();
   e.store.on(() => { for (const el of grid.el.querySelectorAll<HTMLElement>("[data-key]")) { const c = all.find((x) => x.key === el.dataset["key"]); if (c) mark(el, worn(e, c)); } }, ctx.signal);
-  return h("div", { class: "form", style: { maxWidth: "none" } }, own ? h("div", { class: "actions" }, button({ label: "Save this avatar as an outfit", onPress: () => void import("./tools/outfits").then((m) => m.create(e, again)) }).el) : null, grid.el, foot, end);
+  return h("div", { class: "form", style: { maxWidth: "none" } }, own ? h("div", { class: "actions" }, button({ label: "Save this avatar as an outfit", onPress: () => import("./tools/outfits").then((m) => m.create(e, again)) }).el) : null, grid.el, foot, end);
 }

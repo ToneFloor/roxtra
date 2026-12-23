@@ -18,7 +18,7 @@ const CSS = `
 export const start: Start = async (ctx) => {
   const link = outfitIn(location.hash), uid = ctx.page.id;
   box.link = link;
-  const [host, stored] = await Promise.all([ctx.find(CONTENT, 25_000), chrome.storage.local.get(KEY).catch(() => ({} as Record<string, unknown>))]);
+  const [host, stored] = await Promise.all([ctx.find(CONTENT), chrome.storage.local.get(KEY).catch(() => ({} as Record<string, unknown>))]);
   if (!host || !uid) return;
   pageCss(CSS);
   const chevron = h("button", { type: "button", class: "rx-pi-tg", "aria-controls": "rx-pinv-body", "aria-label": "Show inventory" }, icon(CHEVRON, 20));
@@ -32,7 +32,7 @@ export const start: Start = async (ctx) => {
     if (!real(e)) return;
     open = !open; mark();
     void chrome.storage.local.set({ [KEY]: open });
-    if (box.fold) return box.fold(open);
+    if (box.fold) { if (open && !body.isConnected) all.append(body); return box.fold(open); } // it may have been closed while its content loaded
     if (open) { all.append(body); void enter(body, { from: "up" }); } else body.remove();
   });
   ctx.undo(() => { box.link = null; });

@@ -13,7 +13,12 @@ type Move = (parent: HTMLElement, change: () => void) => unknown;
 let view = START, hidden: HiddenState | null = null, stuck = 0, frame = 0;
 /** The kit's `reorder`, once a tool that carries it is there. */
 let move: Move = (_parent, change) => change();
+/** Exact ratings are on: a card without votes gets them once it is near the screen, so it must not be hidden before that. */
+let rated = false;
+export const setRated = (on: boolean): void => { rated = on; };
 export const votes = new Map<number, Votes>(), makers = new Map<number, Maker>();
+/** Asked, and no votes came (yet): Roblox's own number on the card has to do. Without one it stays hidden behind a minimum rating. */
+export const unrated = new Set<number>();
 const told = new Set<() => void>();
 
 export const getView = (): View => view;
@@ -49,14 +54,14 @@ export function apply(glide = false): void {
   cancelAnimationFrame(frame); frame = stuck = 0;
   const on = active(), sorted = view.sort !== "default";
   put([...groups(cards())].map(([parent, list]) => {
-    const rows = on ? list.map((c, key) => { const v = votes.get(universeOf(c) ?? 0); return { key, index: key, name: nameOf(c), players: playersOf(c), ratio: (v && likePercent(v.up, v.down)) ?? percentOf(c) }; }) : [];
+    const rows = on ? list.map((c, key) => { const id = universeOf(c), v = votes.get(id ?? 0), own = percentOf(c); return { waits: rated && !!id && !v && !unrated.has(id), key, index: key, name: nameOf(c), players: playersOf(c), ratio: (v && likePercent(v.up, v.down)) ?? own }; }) : [];
     const canOrder = !sorted || /^(inline-)?(flex|grid)$/.test(getComputedStyle(parent).display);
     if (!canOrder) stuck++;
     const at = sorted && canOrder ? new Map(orderCards(rows, view.sort, view.dir).map((key, i) => [key, String(i)])) : null;
     return { parent, on: glide && visible(parent), run: () => list.forEach((c, i) => {
       const order = at?.get(i) ?? "";
       if (c.style.order !== order) c.style.order = order;
-      mark(c, OFF, on && !passes(rows[i]!, view.filter));
+      mark(c, OFF, on && !passes(rows[i]!, view.filter, rows[i]!.waits));
     }) };
   }), glide);
   tell();

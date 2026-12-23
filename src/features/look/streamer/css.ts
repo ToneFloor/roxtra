@@ -19,12 +19,12 @@ const ROBLOX: Readonly<Record<Part, Masks>> = {
   ownName: { blur: "#left-navigation-container a[href*='/users/'][href*='/profile'],#navigation-account-switcher-container,.age-bracket-label-username,.age-bracket-label,h1.user-name-container," +
     "#rx-motd :is(.rx-motd-av,.rx-motd-hi,.rx-motd-user,.rx-motd-named)" },
   friends: { hide: "#rx-peek[data-kind='player']", blur: ".friends-carousel-tile,.friend-tile,#friends-container .friend-card,.avatar-card,.avatar-card-container,#rx-gx-friends,.rx-fr-tile,.rx-fr,.rx-psf" },
-  chat: { blur: "#chat-container,.chat-container,#chat-main,#chat-friends" },
+  chat: { blur: ".private-message-page,#chat-container,.chat-container,#chat-main,#chat-friends,.react-chat-root:not(.chat-container *)" },
   groups: { hide: "#rx-peek[data-kind='community']", blur: ".profile-header-details-community-name,.profile-header-details-avatar,groups-showcase-card,.slide-switcher:not(.games) .slide-item-container-left,.groups-list-items-container" },
   amounts: { blur: "#transactions-web-app .summary,#transactions-web-app table" },
   trades: { blur: ".trade-row,.trade-list-detail-offer,.trade-request-window-offers,.trade-request-window-offer,.robux-line,[data-rx-tn]" },
   servers: { hide: "#rx-priv-box,#rx-ps", blur: ".server-id-text,.rbx-private-game-server-item,input[value*='privateServerLinkCode'],a[href*='privateServerLinkCode']" },
-  personal: { hide: "#settings-container .settings-text-span-visible,#account-field-phone,#settings-container :is(input[type='email'],input[type='tel']),#MonthDropdown,#DayDropdown,#YearDropdown,#settings-container [id*='birth' i]" },
+  personal: { hide: "#settings-container :is(.settings-text-span-visible,.text-body-medium.text-truncate-end,:has(>.text-truncate-end)+.text-body-small),#account-field-phone,#settings-container :is(input[type='email'],input[type='tel']),#MonthDropdown,#DayDropdown,#YearDropdown,#settings-container [id*='birth' i]" },
   roxtra: { blur: "#rx-spend > :not(.rx-pill),#rx-trades > :not(.rx-pill),#rx-friends > :not(.rx-pill),.rx-stat:is([data-rx=friends],[data-rx=rolimons]),#rx-about,.rx-playtime-chip,.rx-gx-funds" },
 };
 

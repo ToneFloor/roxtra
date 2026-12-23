@@ -163,7 +163,7 @@ try {
   const rowsInfo = async () => (await rows()).map((r) => `${r.name}|${r.tags[0]}|${r.sum}`);
   const settled = async (n) => { const got = await soon(rows, (l) => l.length === n && l.every((r) => r.tags[0] && !/Loading/.test(r.tags[0]))); if (got?.length !== n) throw new Error(`expected ${n} settled rows in ${tab}, got ${JSON.stringify(got)}`); };
   const show = async (n) => { await press(pill); await settled(n); };
-  const goTab = async (name, n) => { await press(P.getByRole("tab", { name, exact: true })); tab = name; if (n !== undefined) await settled(n); };
+  const goTab = async (name, n) => { await press(P.getByRole("tab", { name: { Inbound: "Received", Outbound: "Sent" }[name] ?? name, exact: true })); tab = name; if (n !== undefined) await settled(n); };
   const vis = async () => (await rows()).map((r) => r.id).join();
   const seen = async (want) => (await soon(vis, (v) => v === want, 4000)) === want;
   const openRow = async (id) => { const top = R(id).locator(".top"); if (await top.getAttribute("aria-expanded") !== "true") await press(top); await R(id).locator(".in [data-side]").first().waitFor({ timeout: 8000 }); };
@@ -176,7 +176,7 @@ try {
   const would = () => L().locator(".row[data-trade]").evaluateAll((els) => els.filter((e) => !e.closest("[data-rx-leaving]") && e.querySelector(".would")).map((e) => `${e.dataset.trade}:${e.querySelector(".would").textContent}`));
   const said = () => P.locator(".note").last().textContent();
   const q = P.getByRole("searchbox"), pop = page.locator(`.k-pp[aria-label="Filters"]${live}`);
-  const filters = async (run) => { await press(P.getByRole("button", { name: "Filters", exact: true })); await pop.waitFor(); await run(); await page.keyboard.press("Escape"); await goneNow(pop); };
+  const filters = async (run) => { await press(P.getByRole("button", { name: /^Filter( \(\d\))?$/ })); await pop.waitFor(); await run(); await page.keyboard.press("Escape"); await goneNow(pop); };
   const RESULT = /^Result/, RISK = /^Risk of what you receive/, filter = (label, option) => filters(() => choose(page, pop, label, option));
   const clear = async () => { await press(btn("Clear filters")); await goneNow(btn("Clear filters")); };
   const saveRules = async () => { await press(btn("Save rules")); await P.getByText(/^Saved\./).waitFor({ timeout: 8000 }); };
@@ -195,7 +195,7 @@ try {
   check("button shows, nothing fetched yet", listCalls.length === 0);
   await show(3);
   const info = await rowsInfo(); console.log("   ", JSON.stringify(info));
-  check("tabs Inbound/Outbound/Completed, no Rules tab by default", JSON.stringify(await texts(P.getByRole("tab"))) === '["Inbound","Outbound","Completed"]');
+  check("tabs Received/Sent/Completed, no Rules tab by default", JSON.stringify(await texts(P.getByRole("tab"))) === '["Received","Sent","Completed"]');
   check("fair trade (items+taxed robux)", /Fair Pal\|Fair\|\+R\$ 10 /.test(info[0]), info[0]);
   check("trade 2: I get 100 for 1000 -> loss", /sneaky\|Loss\|-R\$ 900/.test(info[1]), info[1]);
   check("trade 3: gain", /gifter\|Win\|\+R\$ 400/.test(info[2]), info[2]);
@@ -271,10 +271,10 @@ try {
   check("Outbound fetched lazily on first open", listCalls.length === 2 && listCalls[1].type === "Outbound");
   await goTab("Inbound", 3); await goTab("Outbound", 1);
   check("re-opening a tab does not refetch", listCalls.length === 2);
-  // risk filter on a tab that is not scored yet scores it by itself (user action = choosing the filter)
+  // the risk filter never asks by itself: Score does
   before = resaleCalls.length;
   check("Outbound not scored yet", await riskCount() === 0 && before === 3);
-  await filter(RISK, "Medium or higher");
+  await filters(async () => { await choose(page, pop, RISK, "Medium or higher"); await press(pop.getByRole("button", { name: /^Score the risk/ })); });
   const shown5 = await seen("5"), ob = await riskBox(5, "Medium Risk");
   check("risk filter scored Outbound on demand: trade 5 (price drop +0.30, RAP above the lowered stable price -0.15 = 0.15) is Medium and shown", resaleCalls.slice(before).join() === "8" && shown5 && /Medium Risk \(score 0\.15\)/.test(ob) && /Recent price drop detected \(-47% vs 30-day stable\)/.test(ob), `${resaleCalls.slice(before)} | ${await vis()} | ${ob}`);
   await clear();
@@ -419,7 +419,7 @@ try {
   await setRules({ minGainPct: 0, maxLossPct: null, minRap: null, blockedUserIds: [23], protectedAssetIds: [], maxRobuxDemanded: null });
   listCalls.length = 0;
   await open(); await show(3);
-  check("Rules tab appears", JSON.stringify(await texts(P.getByRole("tab"))) === '["Inbound","Outbound","Completed","Rules"]');
+  check("Rules tab appears", JSON.stringify(await texts(P.getByRole("tab"))) === '["Received","Sent","Completed","Rules"]');
   const w1 = await soon(would, (l) => l.length === 2);
   check("dry run flags exactly trades 2 and 3 with reasons", w1.length === 2 && /^2:.*below your minimum/.test(w1[0]) && /^3:.*blocked/.test(w1[1]), JSON.stringify(w1));
   check("fair trade 1 not flagged", !w1.some((x) => x.startsWith("1:")));
@@ -461,8 +461,8 @@ try {
   viewer = { id: 77 };
   await press(agree("Decline 2"));
   result = (re) => soon(() => win.innerText({ timeout: 500 }), (t) => re.test(t), 15000);
-  no = await result(/Could not confirm that you are still logged in/);
-  check("viewer changed between review and confirmation: no decline, and it says why", /Could not confirm that you are still logged in to the same account/.test(no) && /2 trades not touched/.test(no) && declines.length === 0 && declineAttempts.length === 0, no);
+  no = await result(/Couldn't confirm that you are still logged in/);
+  check("viewer changed between review and confirmation: no decline, and it says why", /Couldn't confirm that you are still logged in to the same account/.test(no) && /2 trades not touched/.test(no) && declines.length === 0 && declineAttempts.length === 0, no);
   viewer = me; await closeWin("Close");
   await press(flagged); await agree("Decline 2").waitFor();
   // Low (security report 2026-12-19): a script in the page clicking the confirm sends nothing. Waits until the button is awake, so it is the click that is refused.
@@ -522,7 +522,7 @@ try {
   // whitelist + judged once
   await goTab("Rules");
   const limit = field("Loss of this many Robux or more"), whitelist = field(/^Never judge these people/); await limit.waitFor();
-  const four = await count(limit) + await count(P.getByRole("radiogroup", { name: "Loss limits" })) + await count(whitelist) + await count(P.getByRole("switch", { name: /^Outgoing trades/ }));
+  const four = await count(limit) + await count(P.getByRole("radiogroup", { name: "Loss limits" })) + await count(whitelist) + await count(P.getByRole("switch", { name: /^Sent trades/ }));
   check("F: Rules tab shows the Robux threshold, mode, whitelist and direction switches", four === 4 && (await limit.inputValue()) === "500", String(four));
   const logTxt = await texts(audit());
   check("F: audit rows read 'Would decline from sneaky #2 -R$ 900 (-90%)' with an age", logTxt.some((x) => /Would decline from sneaky #2 -R\$ 900 \(-90%\).*just now/.test(x)) && logTxt.some((x) => /Canceled to Snipe Pal #6/.test(x)), JSON.stringify(logTxt));
@@ -639,7 +639,7 @@ try {
   await setSettings({ "trades.rules": false, "trades.live": false, "trades.filter": false, "trades.risk": false, "trades.pills": false, "trades.completedDate": false, "trades.recentItems": false });
   const resaleBefore = resaleCalls.length, thumbsBefore = thumbCalls; msgCalls = 0;
   await open(); await show(3);
-  check("extras off: no search/filter bar", await count(q) === 0 && await count(P.getByRole("button", { name: "Filters", exact: true })) === 0);
+  check("extras off: no search/filter bar", await count(q) === 0 && await count(P.getByRole("button", { name: /^Filter( \(\d\))?$/ })) === 0);
   await openRow(1);
   check("extras off: no risk box or risk badge", await count(P.locator("[data-risk]")) === 0 && await riskCount() === 0);
   check("extras off: the difference has no colour", (await rows()).every((r) => r.cls && !/\b(win|loss)\b/.test(r.cls)));

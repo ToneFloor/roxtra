@@ -57,7 +57,7 @@ export async function declineAll(list: readonly Agreed[], direction: Direction, 
     for (let n = 0; ; n++) {
       if (await io.viewer().catch(() => null) !== me) return end("account");
       const now = await io.trade(d.tradeId).catch(() => null);
-      if (!now) skip = "Could not read the trade again, so it was left alone";
+      if (!now) skip = "Couldn't read the trade again, so it was left alone";
       else if (!isOpenTrade(now.status)) skip = "It is not open any more";
       else if (!sameTrade(seen, now, me)) skip = "It is not the trade you looked at, so it was left alone";
       if (io.stopped()) return end("stopped");

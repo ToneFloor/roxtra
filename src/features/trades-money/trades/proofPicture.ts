@@ -21,7 +21,7 @@ class Said extends Error {}
 async function make(ctx: View, t: Trade): Promise<void> {
   await detail(ctx, t); // Roblox's own answer, not the short copy of this tab
   const d = t.detail, sides = d && sidesOf(d, myId());
-  if (!d || !sides) throw new Said("Could not read this trade.");
+  if (!d || !sides) throw new Said("Couldn't read this trade.");
   if (t.list !== "Completed") throw new Said("Only a completed trade can be saved.");
   await price(ctx, d.offers.flatMap((o) => o.userAssets.map((a) => a.assetId)));
   const s = verdict(ctx, d);
@@ -55,7 +55,7 @@ async function make(ctx: View, t: Trade): Promise<void> {
   text("Made with ROXTRA from Roblox's record", PAD * 2 + COL, H - 32, 14, false, SOFT);
   const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/png"));
   if (ctx.signal.aborted) return;
-  if (!blob) throw new Said("Could not draw the picture.");
+  if (!blob) throw new Said("Couldn't draw the picture.");
   const url = URL.createObjectURL(blob);
   h("a", { href: url, download: `roxtra-trade-${t.id}.png` }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);

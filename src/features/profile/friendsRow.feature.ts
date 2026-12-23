@@ -14,7 +14,7 @@ const settled = (ctx: Ctx) => new Promise<void>((done) => {
 
 export const start: Start = async (ctx) => {
   const uid = ctx.page.id;
-  if (!uid || !await ctx.find(CONTENT, 25_000)) return;
+  if (!uid || !await ctx.find(CONTENT)) return;
   await settled(ctx);
   if (!ctx.signal.aborted && !document.querySelector(FRIENDS)) await (await import("./friends")).friends(ctx, uid);
 };

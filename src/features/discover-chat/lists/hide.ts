@@ -10,7 +10,7 @@ import { openDialog } from "../../../ui/window.shared";
 import { creatorKey, type HiddenGame, type HiddenOp, type HiddenState } from "./hidden";
 import { changeHidden, hiddenList, onHiddenList } from "./store.shared";
 
-const say = (e: unknown): string => e instanceof Error ? e.message : "Could not save.";
+const say = (e: unknown): string => e instanceof Error ? e.message : "Couldn't save.";
 const bad = (e: unknown) => void toast({ text: say(e), kind: "bad" });
 const label = (g: HiddenGame) => g.name || `Game ${g.universeId}`;
 

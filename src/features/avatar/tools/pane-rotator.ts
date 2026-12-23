@@ -14,7 +14,7 @@ const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "numer
 export const pane: Pane = (ctx, d) => {
   const own = d.outfits, state = h("p", { role: "status", "data-rx": "rot-status" }), count = h("span", { class: "small muted" }), tiles = h("div", { class: "slots", role: "group", "aria-label": "Outfits to rotate" }, skeleton("box", { height: 160 })), foot = h("div");
   let s: RotatorState | null = null;
-  const bad = (e: unknown) => d.say(e instanceof Error ? e.message : "This could not be saved. Try again.", "bad");
+  const bad = (e: unknown) => d.say(e instanceof Error ? e.message : "This couldn't be saved. Try again.", "bad");
   const save = (change: (now: RotatorState) => Partial<RotatorState> | null) => changeRotator(d.uid, change).then((n) => { s = n; draw(); });
   const every = select({ label: "Change outfit", value: "60", choices: ROTATION_INTERVALS.map((m) => ({ value: String(m), label: intervalLabel(m) })), onChange: (v) => { save((now) => (isRotationActive(now) ? null : { intervalMinutes: Number(v) })).catch(bad); } });
   const go = button({ label: "Start rotating", kind: "primary", disabled: true, onPress: () => { void begin().catch(bad); } }), stop = button({ label: "Stop", kind: "danger", onPress: () => { save(() => ({ enabled: false, claim: null })).catch(bad); } });
@@ -22,7 +22,7 @@ export const pane: Pane = (ctx, d) => {
   function draw(): void {
     if (!s) return;
     const now = s, on = isRotationActive(now), next = nextRotationAt(now), n = now.outfitIds.length;
-    state.replaceChildren(h("b", null, on ? "On" : "Off"), " · ", on ? [`${intervalLabel(now.intervalMinutes)}, next change ${next && next > Date.now() ? clock(next) : "soon"}`, now.lastResult === "failed" ? "the last outfit could not be worn and was skipped" : now.lastOutfitName ? `last: ${now.lastOutfitName}` : ""].filter(Boolean).join(" · ") : "Nothing changes your avatar.");
+    state.replaceChildren(h("b", null, on ? "On" : "Off"), " · ", on ? [`${intervalLabel(now.intervalMinutes)}, next change ${next && next > Date.now() ? clock(next) : "soon"}`, now.lastResult === "failed" ? "the last outfit couldn't be worn and was skipped" : now.lastOutfitName ? `last: ${now.lastOutfitName}` : ""].filter(Boolean).join(" · ") : "Nothing changes your avatar.");
     count.textContent = n < MIN_ROTATION_OUTFITS ? `Pick ${MIN_ROTATION_OUTFITS} to ${MAX_ROTATION_OUTFITS} outfits to start.` : `${n} outfits picked`;
     every.set({ value: String(now.intervalMinutes), disabled: on });
     go.el.hidden = on; stop.el.hidden = !on; go.set({ disabled: n < MIN_ROTATION_OUTFITS });
@@ -45,10 +45,10 @@ export const pane: Pane = (ctx, d) => {
     } finally { go.set({ busy: false }); }
   }
   async function load(more: boolean): Promise<void> {
-    try { await own.load(more); draw(); } catch (e) { if (!ctx.signal.aborted) foot.replaceChildren(failed("Your outfits could not be loaded.", e, () => { void load(more); })); }
+    try { await own.load(more); draw(); } catch (e) { if (!ctx.signal.aborted) foot.replaceChildren(failed("Couldn't load your outfits.", e, () => { void load(more); })); }
   }
   watchRotator(ctx, d.uid, (n) => { s = n; draw(); });
-  const open = () => { readRotator(d.uid).then((n) => { s ??= n; draw(); }, () => { state.replaceChildren(failed("What you saved could not be read.", null, open)); }); };
+  const open = () => { readRotator(d.uid).then((n) => { s ??= n; draw(); }, () => { state.replaceChildren(failed("What you saved couldn't be read.", null, open)); }); };
   open();
   if (own.next === "") void load(false);
   return h("div", { class: "stack" }, state, h("p", { class: "small muted" }, "It wears your outfits one after another, only while a Roblox tab is open. Stop it here or on the badge on any page."), h("div", { class: "fields" }, every.el, count, h("div", null, go.el, stop.el)), tiles, foot);

@@ -53,7 +53,7 @@ await checks(() => browser.close(), {
   },
   async "nonsense and a broken storage are said, nothing is written"() {
     const p = await page(); await press(btn(p, "Paste a pack")); await p.locator("textarea").fill("hello"); await press(btn(p, "Look at this pack")); await p.getByText(/not valid JSON/).waitFor(); await press(btn(p, "Close"));
-    await press(btn(p, "Look at Paper")); await p.evaluate(() => { window.broken = true; }); await press(btn(p, "Apply")); await p.getByText("Could not save the theme pack.").waitFor(); assert.equal(await worn(p), null); await p.close();
+    await press(btn(p, "Look at Paper")); await p.evaluate(() => { window.broken = true; }); await press(btn(p, "Apply")); await p.getByText("Couldn't save the theme pack.").waitFor(); assert.equal(await worn(p), null); await p.close();
   },
   async "another tab changed the theme meanwhile"() {
     const p = await page(); await press(btn(p, "Look at Paper")); await btn(p, "Apply").waitFor();

@@ -53,6 +53,7 @@ assert.deepEqual([...pm.keys()], [1, 2, 3], "a malformed row or reply never hide
 assert.deepEqual(m.statusLine(m.normalizePresence(raw()), NOW), { kind: "ingame", text: "Playing Adopt Me!" });
 assert.deepEqual(m.statusLine(m.normalizePresence(raw({ lastLocation: "" })), NOW), { kind: "ingame", text: "In a game" });
 assert.deepEqual(m.statusLine(m.normalizePresence(raw({ userPresenceType: 3, lastLocation: "My Place" })), NOW), { kind: "studio", text: "In Studio: My Place" });
+assert.equal(m.statusLine(m.normalizePresence(raw({ userPresenceType: 3, lastLocation: "Studio" })), NOW).text, "In Studio");
 assert.deepEqual(m.statusLine(m.normalizePresence(raw({ userPresenceType: 1 })), NOW), { kind: "online", text: "Online" });
 assert.deepEqual(m.statusLine(m.normalizePresence(raw({ userPresenceType: 0, lastOnline: ago(3 * HOUR) })), NOW), { kind: "offline", text: "Last online 3h ago" });
 assert.deepEqual(m.statusLine(m.normalizePresence(raw({ userPresenceType: 0, lastOnline: "0001-01-01T00:00:00Z" })), NOW), { kind: "offline", text: "Offline" }, "unknown last-online falls back to plain Offline");

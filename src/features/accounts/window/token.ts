@@ -1,4 +1,4 @@
-// The window's frame gets a secret from our script on the page (switcher.feature.ts). Only the first good one counts, only from the window
+// The window's frame gets a secret from our script on the page (window.ts). Only the first good one counts, only from the window
 // right above, and only when that window is www.roblox.com itself. Anywhere else this frame asks the worker nothing.
 export const WWW = "https://www.roblox.com";
 type Place = { parent: unknown; top: unknown; self: unknown; ancestors?: ArrayLike<string>; listen(run: (e: { source: unknown; origin: string; data: unknown }) => void): void };

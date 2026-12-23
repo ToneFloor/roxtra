@@ -6,7 +6,6 @@ import { type Answer, type Fetch, request } from "../../worker/roblox";
 import { byStatus, marketVerdict, priorSpend, shared, type Spend, spend, type Verdict } from "../../worker/spend";
 import { fail, type Failure, isFail, isObj, type Obj, qs, type Result } from "../../worker/value";
 import { me } from "../../worker/who";
-import { roleSpend, settleRole } from "./role";
 
 type Paid = { kind: string; target: string; ids?: Obj };
 /** What the payment gate does not know: community money and odd marketplace addresses. */
@@ -23,9 +22,11 @@ const REFUSED: readonly [method: RegExp, address: RegExp, tool: string][] = [
   [/^POST$/, /^itemconfiguration\.roblox\.com\/v\d+\/collectibles$/, "roxtra_listing publish"],
   [/^POST$/, /^itemconfiguration\.roblox\.com\/v\d+\/bundles$/, "roxtra_creations bundle_create"],
   [/^POST$/, /^apis\.roblox\.com\/assets\/(?:user-auth\/)?v\d+\/assets$/, "roxtra_upload upload"],
+  [/^POST$/, /^groups\.roblox\.com\/v\d+\/groups\/\d+\/rolesets\/create$/, "roxtra_group_create_role"],
   [/^POST$/, /^badges\.roblox\.com\/v\d+\/universes\/\d+\/badges$/, "roxtra_badge create"],
   [/^POST$/, /^billing\.roblox\.com\/v\d+\/developer-exchange-request$/, "roxtra_wallet devex_request"],
   [/^POST$/, /^trades\.roblox\.com\/v\d+\/trades\/(?:send|\d+\/(?:counter|accept))$/, "roxtra_trades send, counter or accept"],
+  [/^POST$/, /^apis\.roblox\.com\/transfer\/v\d+\/robux-transfer\//, "the Send Robux window on a profile, pressed by a person"],
   [/^(?:POST|PATCH|PUT)$/, /^apis\.roblox\.com\/ads-management\/v\d+\/campaigns(?:\/|$)/, "roxtra_ads"],
   [/^POST$/, /^adconfiguration\.roblox\.com\/v\d+\/sponsored-campaigns\/create$/, "roxtra_ads sponsor_create"],
 ];
@@ -35,8 +36,9 @@ const TOOL: Readonly<Record<string, string>> = { buy: "roxtra_buy", buy_resale: 
 /** One spelling per address: Roblox may read %70urchase, a double slash or capitals like the plain one. */
 function plainUrl(url: URL): URL {
   const u = new URL(url); let path = url.pathname;
-  try { path = decodeURIComponent(path); } catch { /* as it is */ }
-  u.pathname = host().pay.noZeros(path.replace(/\/{2,}/g, "/")).replace(/(.)\/$/, "$1").toLowerCase();
+  for (let was = ""; was !== path;) { was = path; path = path.replace(/%[0-7][0-9a-f]/gi, decodeURIComponent); } // one by one, also what was encoded twice: a broken % elsewhere must not hide the rest
+  u.pathname = path; // the browser's own reading first: it takes out dots, tabs and backslashes, which can leave a double or last slash
+  u.pathname = host().pay.noZeros(u.pathname.replace(/\/{2,}/g, "/").replace(/(.)\/$/, "$1")).toLowerCase();
   return u;
 }
 /** What a raw request pays for, or null. */
@@ -67,21 +69,16 @@ const settleBuy = (uid: number, listed: boolean, f: Fetch) => async (job: Job): 
 export async function rawSpend(given: URL, method: string, body: unknown, send: () => Promise<Answer>, f: Fetch): Promise<Answer | Failure | Extract<Result, { ok: true }>> {
   const url = plainUrl(given), at = url.hostname + url.pathname, own = REFUSED.find(([verb, re]) => verb.test(method) && re.test(at));
   if (own) return fail("use_tool", `This request can cost Robux or money, so ROXTRA sends it only through ${own[2]}, which checks the price and keeps a record. Nothing was sent.`);
-  const role = method === "POST" ? /^groups\.roblox\.com\/v1\/groups\/(\d+)\/rolesets\/create$/.exec(at) : null, b = isObj(body) ? body : {}, rank = Number(b.rank);
-  let s: Spend, settle, verdict: (r: Answer) => Verdict = byStatus;
-  if (role) {
-    s = roleSpend(Number(role[1]), String(b.name ?? ""), rank); settle = settleRole(Number(role[1]), String(b.name ?? ""), rank, f);
-  } else {
-    const paid = paidBy(url, method, body); if (!paid) return send();
-    const uid = await me(f); if (isFail(uid)) return uid;
-    const { kind, target } = paid, buys = kind === "buy" || kind === "buy_resale";
-    const what = { since: Date.now(), kind, target, ids: { ...paid.ids, raw: 1 }, noForce: true, check: "Look at roxtra_wallet transactions (transactionType Purchase)." + (TOOL[kind] ? ` If it did not go through, ${TOOL[kind]} takes force:true.`
-      : " It is sent again only when your purchase history shows no purchase at all in the three minutes after the first try. Otherwise finish it on Roblox.") };
-    s = kind === "payout" || kind === "group.rename" ? await shared(what) : { ...what, uid }; // a community's money: one record for all its managers
-    if (buys || kind === "raw") settle = settleBuy(uid, buys || !/fiat|username|ads-management/.test(target), f);
-    if (buys) verdict = marketVerdict;
-    else if (kind === "raw") verdict = (r) => isObj(r.data) && "purchased" in r.data ? marketVerdict(r) : byStatus(r);
-  }
+  let settle, verdict: (r: Answer) => Verdict = byStatus;
+  const paid = paidBy(url, method, body); if (!paid) return send();
+  const uid = await me(f); if (isFail(uid)) return uid;
+  const { kind, target } = paid, buys = kind === "buy" || kind === "buy_resale";
+  const what = { since: Date.now(), kind, target, ids: { ...paid.ids, raw: 1 }, noForce: true, check: "Look at roxtra_wallet transactions (transactionType Purchase)." + (TOOL[kind] ? ` If it did not go through, ${TOOL[kind]} takes force:true.`
+    : " It is sent again only when your purchase history shows no purchase at all in the three minutes after the first try. Otherwise finish it on Roblox.") };
+  const s: Spend = kind === "payout" || kind === "group.rename" ? await shared(what) : { ...what, uid }; // a community's money: one record for all its managers
+  if (buys || kind === "raw") settle = settleBuy(uid, buys || !/fiat|username|ads-management/.test(target), f);
+  if (buys) verdict = marketVerdict;
+  else if (kind === "raw") verdict = (r) => isObj(r.data) && "purchased" in r.data ? marketVerdict(r) : byStatus(r);
   const prior = await priorSpend(s, {}, settle); if (prior) return prior as Failure;
   const got: { r?: Answer } = {}, x = await spend(s, {}, async () => got.r = await send(), verdict);
   if (x.ok) return x.r;

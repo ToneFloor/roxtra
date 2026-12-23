@@ -3,7 +3,7 @@ import { h, type Ctx } from "../../core";
 import { whoIs } from "../../core/net";
 import { button, mask } from "../../ui";
 import { select } from "../../ui/float.shared";
-import { emptyState, skeleton, swap, tabs } from "../../ui/flow.shared";
+import { emptyState, failed, skeleton, swap, tabs } from "../../ui/flow.shared";
 import type { Choice } from "../../ui/api";
 import { openDialog } from "../../ui/window.shared";
 import { isAbort, membership, myCommunities, sorry, type Owner } from "./api";
@@ -54,7 +54,8 @@ function desk(page: Ctx, gone: AbortController, me: number): HTMLElement {
       if (!el) {
         const mine = el = h("div", { "data-tab": v }, skeleton("box", { height: 72 }), skeleton("text", { count: 4 }));
         made.set(v, mine);
-        load[v]().then((x) => { void swap(mine, x); }, (e: unknown) => { if (isAbort(e)) return; made.delete(v); void swap(mine, emptyState({ title: v === "games" ? "Could not load the games" : "Could not load the money", text: sorry(e) })); }); // opening the tab again tries again
+        const go = () => { load[v]().then((x) => { void swap(mine, x); }, (e: unknown) => { if (!isAbort(e)) void swap(mine, failed(sorry(e, `the ${v}`), e, () => { void swap(mine, skeleton("text", { count: 4 })); go(); })); }); };
+        go();
       }
       return el;
     } }).el);

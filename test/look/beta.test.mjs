@@ -6,7 +6,7 @@ import { fakeChrome, fakePage, fakeRoblox, later, load } from "../kit.mjs";
 
 const { beta, buttons, said } = await load(null, { code: `export { beta } from "./features/look/nav/panels"; export { buttons } from "./ui"; export { said } from "./ui/toast.shared";`, stub: {
   "ui": `export const buttons = []; export const button = (o) => { buttons.push(o); return { el: document.createElement("button"), set() {} }; };`,
-  "ui/flow.shared": `export const skeleton = () => null, emptyState = () => null, swap = async () => {};`,
+  "ui/flow.shared": `export const skeleton = () => null, emptyState = () => null, failed = () => null, swap = async () => {};`,
   "ui/float.shared": `export const openPopover = () => ({ el: { isConnected: true } }), openMenu = null;`,
   "ui/toast.shared": `export const said = []; export const toast = (o) => { said.push(o.text); };`,
   "ui/window.shared": `export const confirm = async (o) => globalThis.answer(o);`,
@@ -35,6 +35,6 @@ for (const label of ["Leave", "Join"]) test(`${label}: another program was joine
   assert.deepEqual([posts(), mine, said, lists], [[], "C", ["Your programs changed meanwhile. Nothing was changed."], 3]);
 });
 test("the current program can't be read after the yes: nothing is sent", async () => {
-  await press("Leave", () => { mine = null; });
+  await press("Leave", () => { mine = null; }); await later(800); // the core asks once more first
   assert.deepEqual([posts(), said], [[], ["Your programs can't be read right now. Nothing was changed."]]);
 });

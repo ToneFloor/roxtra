@@ -64,7 +64,7 @@ test("\"It was not sent\": only the user's yes frees it, and it sends nothing", 
 test("\"It was not sent\" is not offered too early or on a history that can't be read", async () => {
   await send(); const yes = { confirmLost: async () => true };
   assert.equal((await M.unsent(tab(yes), me)).state, "blocked"); now += M.LAG + 1000;
-  const r = await M.unsent(tab({ ...yes, sent: async () => { throw new Error("500"); } }), me); assert.match(r.text, /could not be read/); assert.deepEqual(states(), ["unknown"]);
+  const r = await M.unsent(tab({ ...yes, sent: async () => { throw new Error("500"); } }), me); assert.match(r.text, /couldn't be read/); assert.deepEqual(states(), ["unknown"]);
 });
 test("it shows up while the question is open: sent, whatever the user says", async () => {
   await send(); const t = now; now += M.LAG + 1000;

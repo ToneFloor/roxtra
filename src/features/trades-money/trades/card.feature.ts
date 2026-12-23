@@ -1,6 +1,6 @@
 // The result under Roblox's opened trade. One card for the page: when another trade is picked the number moves up or down and the bar slides.
 import { h, type Feature, type Start } from "../../../core";
-import { enter, mount } from "../../../ui";
+import { enter, mount, tip } from "../../../ui";
 import { usdText, usdTitle } from "../money/usd";
 import { checkTrade, type Tone } from "./check";
 import { arrow, barSplit, brief, creditParts, itemLink, isAbort, itemTitle, known, myId, result, robux, signed, SITE, values, VERDICT, type Result, type ResultItem, type TradeDetail } from "./store.shared";
@@ -27,7 +27,7 @@ export const start: Start = (ctx) => {
   let root: ReturnType<typeof mount> | null = null, last = "", before = 0;
   const word = h("h3"), big = h("span", { class: "big num" }), give = h("i"), get = h("i"), bar = h("div", { class: "bar", role: "img" }, give, get);
   const two = h("div", { class: "two" }), rest = h("div"), foot = h("p", { class: "foot small muted" }), box = h("div", { class: "res" }, h("div", { class: "top" }, word, big), bar, two, rest, foot, h("slot")); // the slot: the proof button (proof.feature.ts)
-  const link = (i: ResultItem) => h("a", { href: itemLink(i.id), target: "_blank", rel: "noopener noreferrer", title: itemTitle(i.info) }, i.name);
+  const link = (i: ResultItem) => tip(h("a", { href: itemLink(i.id), target: "_blank", rel: "noopener noreferrer" }, i.name), "trades", itemTitle(i.info));
 
   /** A second opinion under the numbers: its name, the answer, and always why. */
   const say = (el: HTMLElement, what: string, answer: string, tone: Tone, why: readonly { text: string; tone: Tone }[]) => { el.replaceChildren(`${what}: `, h("b", { "data-tone": tone }, answer), h("ul", { class: "small" }, why.map((w) => h("li", { "data-tone": w.tone }, w.text)))); return el; };
@@ -37,19 +37,19 @@ export const start: Start = (ctx) => {
     return c && say(h("div", { class: "more", "data-check": c.label }), "With demand and trend", c.label, c.tone, c.notes);
   }
   // the same score as in Trade insights. A trade's box stays while the card is drawn again, so its sales are asked once
-  let risk: { key: string; el: HTMLElement } | null = null;
+  let risk: { key: string; el: HTMLElement; off(): void } | null = null;
   function riskOfGet({ out, items }: Result): HTMLElement {
     const side = (s: "give" | "get", id: number) => ({ user: { id, name: "" }, robux: 0, userAssets: items.filter((i) => i.side === s).map((i) => ({ id: 0, assetId: i.id, name: i.name, serialNumber: i.serial, recentAveragePrice: i.info.rap })) });
     const trade: TradeDetail = { id: 0, offers: [side("give", myId() ?? 0), side("get", -1)] }, key = JSON.stringify([trade, out.verdict]);
     if (risk?.key === key) return risk.el;
     const what = "Price risk of the items you get", el = h("div", { class: "more", "data-risk": "busy" }, `${what}: `, h("span", { class: "muted" }, "checking their sales…"));
     const done = (level: string, tone: Tone, why: string[]) => { el.dataset.risk = level; void enter(say(el, what, level, tone, why.map((text) => ({ text, tone: "info" }))), { from: "fade" }); };
-    risk = { key, el };
-    ctx.near(el, () => void import("./sales").then((m) => m.riskOf(ctx, trade)).then((r) => {
+    risk?.off();
+    risk = { key, el, off: ctx.near(el, () => void import("./sales").then((m) => m.riskOf(ctx, trade)).then((r) => {
       if (!r?.scored || r.level === "Not enough sales data") return done("Not enough sales data", "info", r?.reasons ?? []);
       const calm = r.rank < 2, loss = out.verdict === "loss";
       done(r.level, r.rank > 2 ? "bad" : calm && !loss ? "good" : "info", [...(calm && loss ? ["This is only about their prices. The trade itself is still a loss."] : []), ...r.reasons]);
-    }).catch((e: unknown) => { if (!isAbort(e)) done("Unknown", "info", ["Their sales could not be read. Open the trade again to ask once more."]); if (risk?.el === el) risk = null; }));
+    }).catch((e: unknown) => { if (!isAbort(e)) done("Unknown", "info", ["Their sales couldn't be read. Open the trade again to ask once more."]); if (risk?.el === el) risk = null; })) };
     return el;
   }
 
@@ -74,8 +74,8 @@ export const start: Start = (ctx) => {
     two.replaceChildren(...(["give", "get"] as const).map((side) => {
       const s = r.sums[side], gaps = out.basis === "value" ? s.unknownValue : s.unknownRap, value = s.value + s.robuxNet, rap = s.rap + s.robuxNet;
       const notes = [gaps > 0 && `${gaps} without a price`, s.unknownRobux ? "Robux amount not readable" : s.robuxNet !== s.robux ? `with ${robux(s.robuxNet)} after the 30% fee` : s.robux > 0 && `with ${robux(s.robux)}`].filter(Boolean).join(", ");
-      return h("div", { class: "num" }, h("div", { class: "muted small" }, `${side === "give" ? "You give" : "You get"}${part(side)}`), h("div", { title: known(value, gapsOf(side, "value")) }, "Value ", h("b", null, known(value, gapsOf(side, "value"), brief)), value || !gapsOf(side, "value") ? usd(value) : null),
-        h("div", { class: "muted", title: known(rap, gapsOf(side, "rap")) }, `RAP ${known(rap, gapsOf(side, "rap"), brief)}`), notes && h("div", { class: "small muted" }, notes));
+      return h("div", { class: "num" }, h("div", { class: "muted small" }, `${side === "give" ? "You give" : "You get"}${part(side)}`), tip(h("div", null, "Value ", h("b", null, known(value, gapsOf(side, "value"), brief)), value || !gapsOf(side, "value") ? usd(value) : null), "trades", known(value, gapsOf(side, "value"))),
+        tip(h("div", { class: "muted" }, `RAP ${known(rap, gapsOf(side, "rap"), brief)}`), "trades", known(rap, gapsOf(side, "rap"))), notes && h("div", { class: "small muted" }, notes));
     }));
     const bad = [...new Set(items.filter((i) => i.info.flags.includes("Projected")).map((i) => i.name))], no = (i: ResultItem) => (serials && i.serial ? `#${i.serial.toLocaleString("en-US")}` : "");
     rest.replaceChildren();

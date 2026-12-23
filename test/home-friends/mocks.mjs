@@ -64,10 +64,12 @@ export const friendRoutes = (log = [], status = {}) => ({
   "https://groups.roblox.com/v1/users/*/groups/roles*": (q) => { const id = q.url().match(/users\/(\d+)/)[1]; log.push(`roles ${id}`); return { json: { data: id === "202" ? [{ group: { id: 1200769 }, role: { name: "Admin", rank: 10 } }] : [] } }; },
   "https://apis.roblox.com/profile-insights-api/v1/multiProfileInsights": (q) => { log.push("created"); return { json: { userInsights: JSON.parse(q.postData()).userIds.map((id) => ({ targetUser: id, profileInsights: [{ insightCase: 4, accountCreationDateInsight: { accountCreatedDateTime: { seconds: id === "201" ? Math.floor(Date.now() / 1000) - 5 * 86400 : 1200000000 } } }] })) } }; },
   "https://friends.roblox.com/v1/users/*/unfriend": (q) => { const id = q.url().match(/users\/(\d+)/)[1]; log.push(`${q.method()} unfriend ${id}`); return { status: status[id] ?? 200, json: {} }; },
+  // Roblox's list does not say who is banned, the person's own row does
+  ...Object.fromEntries(REQUESTS.map((r) => [`https://users.roblox.com/v1/users/${r.id}`, () => { log.push(`user ${r.id}`); return { json: { id: r.id, name: r.person, created: "2015-01-01T00:00:00Z", isBanned: r.person === "banhammer" } }; }])),
 });
-const request = (id, name, daysAgo, mutual = [], extra = {}) => ({ id, name: "", displayName: "", friendRequest: { sentAt: ago(daysAgo * 24 * HOUR) }, mutualFriendsList: mutual, ...extra, person: name });
-export const REQUESTS = [request(201, "newbie", 1), request(202, "popular", 9, ["amy", "bo", "cy"]), request(203, "banhammer", 12, ["amy"], { isBanned: true }), request(204, "oldie", 40)];
-const requestCard = (r) => card([r.id, r.person, r.person, 1]);
+export const request = (id, name, daysAgo, mutual = []) => ({ id, name: "", displayName: "", friendRequest: { sentAt: ago(daysAgo * 24 * HOUR) }, mutualFriendsList: mutual, person: name });
+export const REQUESTS = [request(201, "newbie", 1), request(202, "popular", 9, ["amy", "bo", "cy"]), request(203, "banhammer", 12, ["amy"]), request(204, "oldie", 40)];
+export const requestCard = (r) => card([r.id, r.person, r.person, 1]);
 /** The Friends page as one app: the hash decides which cards are there, as on Roblox. */
 export const tabbedPage = () => friendsPage().replace("</body>", `<script>const F=document.querySelector("ul.avatar-cards").innerHTML,R=${JSON.stringify(REQUESTS.map(requestCard).join(""))};const draw=()=>{document.querySelector("ul.avatar-cards").innerHTML=location.hash.includes("friend-requests")?R:F};draw();addEventListener("hashchange",draw)</script></body>`);
 

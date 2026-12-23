@@ -1,6 +1,7 @@
 // The dice and the arrow beside Play. They sit in Roblox's own box, flush with its button; everything behind them loads on the first press.
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-1.js:112756-112800 + 145127 (Random Server Button).
 import { h, type Feature, type Start } from "../../../core";
+import { oops } from "../../../ui";
 import { chevron, dice, PLAY_BOX } from "./buttons";
 
 export const feature: Feature = { on: "servers.quick", pages: ["game"], when: { appears: `${PLAY_BOX} > button` } };
@@ -29,10 +30,10 @@ export const start: Start = (ctx) => {
   let loaded: ReturnType<typeof load> | null = null;
   const need = () => loaded ??= load().catch((e) => { loaded = null; throw e; }), early = () => { need().catch(() => {}); };
   for (const b of [arrow, roll]) { ctx.on(b, "pointerenter", early); ctx.on(b, "focus", early); }
-  ctx.on(arrow, "click", (e) => { if (e.isTrusted) void Promise.all([import("./menu"), need()]).then(([m, { store }]) => { if (!ctx.signal.aborted) m.toggle(ctx, store, arrow); }, () => {}); });
+  ctx.on(arrow, "click", (e) => { if (e.isTrusted) void Promise.all([import("./menu"), need()]).then(([m, { store }]) => { if (!ctx.signal.aborted) m.toggle(ctx, store, arrow); }).catch(oops); });
   ctx.on(roll, "click", (e) => {
     if (!e.isTrusted) return;
-    void need().then(({ store, quickJoin }) => quickJoin(ctx, store, "random", 0, e, (text, failed) => { if (failed) void import("../launch/join").then((j) => j.say(text)); }), () => {});
+    void need().then(({ store, quickJoin }) => quickJoin(ctx, store, "random", 0, e, (text, failed) => { if (failed) void import("../launch/join").then((j) => j.say(text), () => {}); })).catch(oops); // without that file the join fails too, and says so
   });
 
   let gone: (() => Promise<void>) | null = null;

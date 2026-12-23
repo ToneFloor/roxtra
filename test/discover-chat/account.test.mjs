@@ -35,8 +35,8 @@ t("watch lists: two tabs at once keep both changes, a full list refuses, the tar
 });
 t("a list that can't be read stays as it is; the other account is never touched", async () => {
   const data = start({ [ITEMS]: "junk", "rx.nt.creators@8": [{ id: 1, type: "User", name: "a", added: 1 }] }), a = await loadFaked("notify/activity.ts");
-  await assert.rejects(a.changeActivity(7, { type: "watch", id: 1, item: "Asset", name: "x" }), /could not be read/);
-  await assert.rejects(a.readActivity(7), /could not be read/);
+  await assert.rejects(a.changeActivity(7, { type: "watch", id: 1, item: "Asset", name: "x" }), /couldn't be read/);
+  await assert.rejects(a.readActivity(7), /couldn't be read/);
   assert.equal(data[ITEMS], "junk");
   await assert.rejects(a.changeActivity(0, { type: "clearLog" }));
   assert.equal(data["rx.nt.creators@8"].length, 1);

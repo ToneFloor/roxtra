@@ -19,7 +19,7 @@ export const start: Start = async (ctx) => {
   if (!(await whoIs(ctx)) || ctx.signal.aborted) return;
   pageCss(CSS);
   const tiles = new Map<Element, Tile>(), counts = new Map<number, number>(), want = new Set<Element>(), asked = new Set<number>();
-  let flushing: (() => void) | null = null, hold = 0;
+  let flushing: (() => void) | null = null, hold = 0, lost = 0;
 
   /** Roblox shows a count of its own. */
   const native = (el: Element): boolean => {
@@ -46,9 +46,18 @@ export const start: Start = async (ctx) => {
     const now = [...want].filter((el) => tiles.has(el) && !native(el)), ids = [...new Set(now.map((el) => tiles.get(el)!.universe))].filter((u) => !asked.has(u));
     want.clear();
     for (const u of ids) asked.add(u);
-    // A count is only decoration: each game is asked for once, and never again when Roblox refused or left it out
+    // A count is only decoration: a game that Roblox left out is not asked for again. After a lost answer it is, three times on a page at most
     Promise.all(chunk(ids, 50).map((part) => read(ctx, `https://games.roblox.com/v1/games?universeIds=${part.join(",")}`, { retry: false, maxAge: 60_000, parse })
-      .then((got) => { for (const [u, n] of got) counts.set(u, n); }, (e: unknown) => { if (e instanceof ApiError && e.status === 429) hold = Date.now() + (e.retryAfter ?? 2) * 1000 + 100; }))).then(() => {
+      .then((got) => { for (const [u, n] of got) counts.set(u, n); }, (e: unknown) => {
+        const no = e instanceof ApiError ? e : null, status = no?.status ?? 0;
+        if (status === 429) hold = Date.now() + (no?.retryAfter ?? 2) * 1000 + 100;
+        else if (status > 399 && status < 500) return;
+        if (++lost <= 3) ctx.after(20_000, () => {
+          for (const u of part) asked.delete(u);
+          for (const [el, t] of tiles) if (part.includes(t.universe)) want.add(el);
+          flushing ??= ctx.after(0, flush);
+        });
+      }))).then(() => {
       if (ctx.signal.aborted) return;
       for (const [el, t] of tiles) { paint(el); if (t.chip) late.observe(el, { childList: true, subtree: true, characterData: true }); }
     }).catch(() => {}); // no count is better than a wrong one

@@ -30,7 +30,7 @@ export function makeStage(ctx: Ctx, me: number, prefs: Promise<Prefs>, dark: boo
   async function boot(): Promise<Engine> {
     const [{ startEngine }, p] = await Promise.all([import("./engine"), prefs]);
     const e = await startEngine(box, { effects: p.effects, exact: p.exact, muted: p.muted, dark }, (s) => {
-      if (s.state === "loading") return tell("Loading…", 500);
+      if (s.state === "loading") return tell("Loading 3D…", 500);
       if (s.state === "error") return tell(s.text ?? "");
       tell(s.text ?? "");
       if (!seen) { seen = true; still.classList.remove("on"); box.classList.add("on"); performance.mark("rx-avatar-shown"); }
@@ -41,7 +41,7 @@ export function makeStage(ctx: Ctx, me: number, prefs: Promise<Prefs>, dark: boo
     return e;
   }
   const started = new Promise((ok) => requestAnimationFrame(() => setTimeout(ok))).then(boot); // the page is drawn first
-  started.catch((e: unknown) => { if (ctx.signal.aborted) return; report("avatar 3d", e); still.classList.add("on"); tell("3D could not start in this browser. You can still change your avatar and save it."); });
+  started.catch((e: unknown) => { if (ctx.signal.aborted) return; report("avatar 3d", e); still.classList.add("on"); tell("3D couldn't start in this browser. You can still change your avatar and save it."); });
   ctx.on(box, "keydown", (e) => { if (e.code === "Space" && e.isTrusted) { e.preventDefault(); engine?.jump(); } });
   return {
     el, top, over, box, started,

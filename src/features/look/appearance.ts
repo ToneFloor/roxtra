@@ -1,7 +1,7 @@
 // Every look setting as CSS. Pure: settings in, one string out. BODY makes a rule stronger than Roblox's own.
 import type { SettingId, SettingValue } from "../../core";
 import { BODY, CORNERS, FONTS, time, VERIFIED } from "./shapes";
-import { onColor } from "./color";
+import { onColor } from "../../ui/color";
 import { cleanImageUrl } from "./pack/css";
 
 type Get = <K extends SettingId>(id: K) => SettingValue<K>;
@@ -26,7 +26,7 @@ const COUNT = ":is(.foundation-web-badge,.foundation-web-status-indicator,.notif
 const count = (href: string, old: string) => `${MENU} :is(a[href*="${href}"],li:has(a[href*="${href}"])) ${COUNT},${old} ${COUNT}`;
 const GONE: readonly (readonly [SettingId, string])[] = [
   ["ui.hideUpsells", UPSELLS],
-  ["ui.hideChat", "#chat-container,.chat-container"],
+  ["ui.hideChat", "#chat-container,.chat-container,.react-chat-root"],
   ["ui.hideSidebarPromo", PROMO],
   ["bar.hidePlus", PLUS],
   ["hide.plusAds", PLUS_ADS],

@@ -3,9 +3,9 @@ import { h, type Feature, type Start } from "../../core";
 import { read } from "../../core/net";
 import { thumb } from "../../core/lookups";
 import { box } from "./inventoryBox.shared";
-import { button, mount } from "../../ui";
-import { emptyState, skeleton } from "../../ui/flow.shared";
-import { denied, enter, pageCss, real } from "./page.shared";
+import { mount } from "../../ui";
+import { failed, skeleton } from "../../ui/flow.shared";
+import { denied, enter, oops, pageCss, real } from "./page.shared";
 import { openCopy } from "./public";
 import { categories, enterAll, picture } from "./row.shared";
 import { id, obj, rows, text } from "./parse.shared";
@@ -53,7 +53,8 @@ export const start: Start = (ctx) => {
   const say = (t: string) => { const el = h("div", { class: "rx-pi-msg", role: "status" }, t); grid.replaceChildren(el); void enter(el, { from: "fade" }); };
 
   const kit = (el: HTMLElement) => { const at = h("div", { class: "rx-pi-kit" }); mount(at, { signal: ctx.signal, css: ".k-sk{grid-template-columns:repeat(auto-fill,152px);gap:12px}" }).box.append(el); return at; };
-  const failed = (again: () => void) => kit(emptyState({ title: "Roblox did not answer", action: button({ label: "Try again", onPress: again }).el }));
+  const grey = () => kit(skeleton("box", { count: 10, height: 178 }));
+  const lost = (e: unknown, again: () => void) => kit(failed("Couldn't load this list.", e, again));
 
   const show = async (): Promise<void> => {
     const my = ++turn, at = cursors[page] ?? "";
@@ -61,7 +62,7 @@ export const start: Start = (ctx) => {
     if (closed) return say("This inventory is private.");
     prev.disabled = next.disabled = true;
     grid.setAttribute("aria-busy", "true"); // the old page stays, dimmed, until the new one is here: nothing jumps
-    if (!grid.childNodes.length) grid.append(kit(skeleton("box", { count: 10, height: 178 })));
+    if (!grid.childNodes.length) grid.append(grey());
     try {
       const r = await read(ctx, `https://inventory.roblox.com/v2/users/${uid}/inventory?assetTypes=${TYPES[tab]}&limit=25&sortOrder=Desc${at && `&cursor=${encodeURIComponent(at)}`}`, { retry: false, parse: parsePage });
       if (my !== turn) return;
@@ -76,7 +77,7 @@ export const start: Start = (ctx) => {
       if (my !== turn || ctx.signal.aborted) return;
       if (denied(e)) { closed = true; grid.removeAttribute("aria-busy"); return void show(); }
       prev.disabled = !page; next.disabled = !cursors[page + 1];
-      grid.replaceChildren(failed(() => void show()));
+      grid.replaceChildren(lost(e, () => void show()));
     }
     grid.removeAttribute("aria-busy");
   };
@@ -86,8 +87,8 @@ export const start: Start = (ctx) => {
   const openOutfits = async (one: number | null = null): Promise<void> => {
     turn++; grid.hidden = foot.hidden = true; outfits.hidden = false;
     panel ??= import("../avatar/public").then((m) => m.outfitsPanel(ctx, outfits, { userId: uid, prices: () => ctx.get("profile.prices"), onLabel: (t) => bar.rename(OUTFITS, t),
-      ...(ctx.get("profile.copyOutfit") ? { onCopy: (outfit: number) => void openCopy(ctx, { uid, outfit }).catch(() => {}) } : {}) }));
-    try { const p = await panel; if (one) p.open(one); } catch { panel = null; if (!ctx.signal.aborted) outfits.replaceChildren(failed(() => { outfits.replaceChildren(); void openOutfits(one); })); }
+      ...(ctx.get("profile.copyOutfit") ? { onCopy: (outfit: number) => void openCopy(ctx, { uid, outfit }).catch(oops) } : {}) }));
+    try { const p = await panel; if (one) p.open(one); } catch (e) { panel = null; if (!ctx.signal.aborted) outfits.replaceChildren(lost(e, () => { outfits.replaceChildren(); void openOutfits(one); })); }
   };
   const first = box.link;
   const bar = categories<Name | typeof OUTFITS>("Inventory category", [...names, OUTFITS], first ? OUTFITS : tab, (n) => {
@@ -100,6 +101,7 @@ export const start: Start = (ctx) => {
   void enter(all, { from: "fade" });
   box.fold = (open) => { host.hidden = !open; if (open) void enter(host, { from: "up" }); };
   ctx.undo(() => { box.fold = null; });
+  grid.append(grey()); // until the check has answered
   // a failed or refused check is not "private": the list itself says so
-  void read(ctx, `https://inventory.roblox.com/v1/users/${uid}/can-view-inventory`, { maxAge: 300_000, retry: false, parse: (r) => obj(r)?.["canView"] === false }).catch(() => false).then((no) => { if (ctx.signal.aborted) return; closed = no; void (first ? openOutfits(first.outfit) : show()); });
+  void read(ctx, `https://inventory.roblox.com/v1/users/${uid}/can-view-inventory`, { maxAge: 300_000, retry: false, parse: (r) => obj(r)?.["canView"] === false }).catch(() => false).then((no) => { if (ctx.signal.aborted) return; closed = no; if (turn && (grid.hidden || !no)) return; /* somebody chose a tab before this answer */ void (first ? openOutfits(first.outfit) : show()); });
 };

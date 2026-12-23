@@ -89,13 +89,20 @@ function openedParts(app: Element, o: Record<SideName, PageSide> | null): Elemen
   return out;
 }
 export type ListRow = { el: HTMLElement; name: HTMLElement };
+/** How many rows Roblox shows, also those of partners we don't know yet. */
+export function rowCount(rows: readonly ListRow[]): number {
+  let row = rows[0]?.el;
+  if (!row || rows.length < 2) return rows.length;
+  while (row.parentElement && !row.parentElement.contains(rows[1]!.el)) row = row.parentElement;
+  return [...row.parentElement!.children].filter(rowish).length;
+}
+const rowish = (el: Element) => !!el.querySelector("img") || [...el.querySelectorAll("*")].filter((e) => !e.children.length && e.textContent?.trim()).length >= 2;
 /** The rows, found from the partners' names: the box that has the most children with a name and a picture (or two texts). */
 export function rowsIn(app: Element, names: ReadonlySet<string>, tabs: Tabs, o: Record<SideName, PageSide> | null): ListRow[] {
   if (!names.size) return [];
   const parts = openedParts(app, o);
   const hits = [...app.querySelectorAll<HTMLElement>("span,div,p,a,strong,b,h3,h4,h5,h6")].filter((el) => el.children.length <= 2 && names.has(normName(words(el))) && !el.closest(OURS) && !tabs.els.some((t) => t.contains(el)) && !parts.some((p) => p.contains(el)));
   const other = (el: Element) => tabs.els.some((t) => el.contains(t)) || parts.some((p) => el.contains(p) || p.contains(el));
-  const rowish = (el: Element) => !!el.querySelector("img") || [...el.querySelectorAll("*")].filter((e) => !e.children.length && e.textContent?.trim()).length >= 2;
   let best: HTMLElement[] = [], high = Infinity;
   const seen = new Set<Element>();
   for (const hit of hits) {

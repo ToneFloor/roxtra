@@ -99,7 +99,7 @@ try {
 
   await step("a refused disconnect says so and stays connected", ["connect"], async () => {
     p = await popup(); await says(p, /^Connected\./); await b.worker.evaluate(() => { globalThis.fakePort.refuse = "disconnect"; });
-    try { await toggle(p); await says(p, /Could not disconnect/); assert.equal(await get("mcp.connected"), true); } finally { await b.worker.evaluate(() => { globalThis.fakePort.refuse = ""; }); }
+    try { await toggle(p); await says(p, /Couldn't disconnect/); assert.equal(await get("mcp.connected"), true); } finally { await b.worker.evaluate(() => { globalThis.fakePort.refuse = ""; }); }
   });
   await step("disconnect", ["connect"], async () => {
     await p.bringToFront(); await toggle(p); await says(p, /^Disconnected\./); assert.equal(await get("mcp.connected"), false);

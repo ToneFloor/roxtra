@@ -5,7 +5,7 @@ import { h, type Ctx } from "../../../core";
 import { date } from "../../../core/format";
 import { item } from "../../../core/lookups";
 import { button, iconButton, mask, mount, type Dialog } from "../../../ui";
-import { badge, collapse, emptyState, skeleton, swap } from "../../../ui/flow.shared";
+import { badge, collapse, emptyState, failed, skeleton, swap } from "../../../ui/flow.shared";
 import { select } from "../../../ui/float.shared";
 import { checkbox, searchField } from "../../../ui/forms.shared";
 import { iEye, iEyeOff, iTrash } from "../../../ui/icons";
@@ -57,13 +57,13 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
   let cats = categoriesFor(mode), cat: Category = cats.find((c) => c.id === DEFAULT_CATEGORY[mode]) ?? cats[0]!, sort: SortKey = inv ? "newest" : "api";
   let rows = new Map<string, Row>(), cursor: string | null = null, seen = new Set<string>(), looped = false, pages = 0, run = 0, busy = false, blocked = false, onlyLimiteds = false, error = "", noPrices = false, note = "";
   let text = "", limitedOnly = false, showHidden = false, archived: ReadonlySet<number> = new Set(), archiveOk = false, me: number | null = null;
-  let rol: Values | null = null, worthOf = new Map<string, Valued>(), full: Limiteds | null = null, counting = -1, asked = 0;
+  let bad: unknown, rol: Values | null = null, worthOf = new Map<string, Valued>(), full: Limiteds | null = null, counting = -1, asked = 0;
 
   const root = h("div"), head = h("div", { class: "head" }), says = h("p", { class: "small muted says", role: "status" }), rapOnly = h("p", { class: "small muted says num", hidden: true }), body = h("div");
   let scroller: HTMLElement | undefined, close: () => void, closed: Promise<void>;
   if (inline) {
     // below the title, or below its whole row when it stands in one with our buttons (titleButton.ts)
-    const row = ":has(>h1~[data-rx-title=row])", host = h("div", { id: "rx-inv" }), show = ctx.style(`#content :is(h1,${row})~:not(#rx-inv,[data-rx-title]){display:none!important}`);
+    const row = ":has(>h1>[data-rx-title=row])", host = h("div", { id: "rx-inv" }), show = ctx.style(`#content :is(h1,${row})~:not(#rx-inv,[data-rx-title]){display:none!important}`);
     const take = ctx.place(host, { at: () => document.querySelector(`#content ${row}`) ?? document.querySelector("#content h1"), where: "after" });
     const box = mount(host, { signal: life.signal, css: CSS }).box;
     box.append(h("section", { class: "inline", "aria-label": env.title }, root));
@@ -110,10 +110,10 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
       shown = state;
       void swap(body, state === "grid" ? grid.el : state === "wait" ? skeleton("box", { height: CARD }) : state === "private" ? emptyState({ title: "This inventory is private", text: "Roblox only shows it to its owner." })
         : state === "none" ? emptyState({ title: "Nothing matches", text: cursor ? "Only loaded items are searched. Load more, or loosen the filters." : "Loosen the filters." })
-        : state === "empty" ? emptyState({ title: "No items here", text: "Pick another category." }) : h("p", { role: "alert" }, error));
+        : state === "empty" ? emptyState({ title: "No items here", text: "Pick another category." }) : failed(error, bad, () => void next()));
     }
-    says.textContent = blocked ? "" : [note, state === "grid" && error, onlyLimiteds ? "This inventory is private, but Roblox still lists its Limiteds." : "", all.length ? `${whole(v.length)} of ${whole(all.length)} loaded items.` : "", gone ? `${gone} hidden by you.` : "", hides && !archiveOk && pages ? "Your hidden items could not be read, so hiding is off." : "",
-      noPrices ? "Some prices could not be loaded." : "", !all.length ? "" : capped && cursor ? `That is the limit of ${whole(MOST_PAGES * 100)}.` : cursor ? "Search, sort and filters only look at what is loaded." : looped ? "Roblox repeated a page, so some may be missing." : "That is everything Roblox gave."].filter(Boolean).join(" ");
+    says.textContent = blocked ? "" : [note, state === "grid" && error, onlyLimiteds ? "This inventory is private, but Roblox still lists its Limiteds." : "", all.length ? `${whole(v.length)} of ${whole(all.length)} loaded items.` : "", gone ? `${gone} hidden by you.` : "", hides && !archiveOk && pages ? "Your hidden items couldn't be read, so hiding is off." : "",
+      noPrices ? "Couldn't load some prices." : "", !all.length ? "" : capped && cursor ? `That is the limit of ${whole(MOST_PAGES * 100)}.` : cursor ? "Search, sort and filters only look at what is loaded." : looped ? "Roblox repeated a page, so some may be missing." : "That is everything Roblox gave."].filter(Boolean).join(" ");
     if (!values) { // without the value totals, RAP is still added up
       const known = cat.id === 0 && !blocked ? all.filter((r) => r.rap !== null) : [];
       rapOnly.hidden = !known.length;
@@ -128,6 +128,7 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
         countBox.hidden = full ? full.complete || full.rows.length >= MOST * 100 : !cursor;
       }
     }
+    more.el.hidden = state.startsWith("!"); // the message has its own "Try again"
     more.set({ busy, disabled: blocked || (!error && pages > 0 && (!cursor || capped)), label: error ? "Try again" : "Load more" });
     save.set({ disabled: !v.length }); prices.el.hidden = !noPrices;
   }
@@ -147,6 +148,7 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
       void loadPrices(fresh, mine); void loadValues(mine);
     } catch (e) {
       if (mine !== run || isAbort(e)) return;
+      bad = e;
       if (inv && statusOf(e) === 403) blocked = true; else error = statusOf(e) === 400 ? "Roblox has no such category for this person." : sorry(e, what);
     } finally { if (mine === run) { busy = false; draw(); } }
   }
@@ -191,12 +193,12 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
   // ── hidden items ──
   const readHidden = async () => { try { archived = new Set(await readArchive(uid)); archiveOk = true; } catch { archiveOk = false; } };
   async function hide(r: Row, off: boolean): Promise<void> {
-    try { archived = new Set(await setArchived(uid, r.assetId, off)); note = ""; } catch (e) { note = e instanceof Full ? `${e.message}. Show some again first.` : "That could not be saved, so nothing changed."; }
+    try { archived = new Set(await setArchived(uid, r.assetId, off)); note = ""; } catch (e) { note = e instanceof Full ? `${e.message}. Show some again first.` : "That couldn't be saved, so nothing changed."; }
     draw(true);
   }
   async function clear(): Promise<void> {
     if (!await confirm({ title: "Show all hidden items again?", body: "Every item you hid shows again, for every Roblox account on this device. This can't be undone.", confirm: "Show all again", danger: true }) || life.signal.aborted) return;
-    try { await clearArchive(); archived = new Set(); archiveOk = true; note = "Nothing is hidden."; } catch { note = "That could not be saved, so nothing changed."; }
+    try { await clearArchive(); archived = new Set(); archiveOk = true; note = "Nothing is hidden."; } catch { note = "That couldn't be saved, so nothing changed."; }
     draw(true);
   }
   /** Changes the account: one favorite, my own, after a question that names it. */
@@ -210,7 +212,7 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
       const o = await write(view, unfavoriteUrl(uid, r.assetId), { as, method: "DELETE" });
       removedAt = Date.now();
       if (o.state === "done" || (o.state === "refused" && o.status === 409)) { rows.delete(r.key); note = `Removed ${r.name}.`; } // 409: it was no favorite any more
-      else note = o.state === "unknown" ? `Roblox did not answer, so ${r.name} may be removed. Reload before you try again.` : o.why === "account" || o.why === "unchecked" ? "Could not confirm that you are still logged in to the same account. Nothing was changed." : o.why === "rate" ? "Roblox is limiting requests. Nothing was changed. Try again in a minute." : "Roblox refused. Nothing was changed.";
+      else note = o.state === "unknown" ? `Roblox did not answer, so ${r.name} may be removed. Reload before you try again.` : o.why === "account" || o.why === "unchecked" ? "Couldn't confirm that you are still logged in to the same account. Nothing was changed." : o.why === "rate" ? "Roblox is limiting requests. Nothing was changed. Try again in a minute." : "Roblox refused. Nothing was changed.";
     } finally { removing = false; }
     draw();
   }

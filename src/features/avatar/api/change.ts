@@ -40,7 +40,7 @@ type Failure = { state: "refused" | "unknown"; why: string };
 /** Why a write did not go through, in words. */
 export function failure(r: Exclude<Sent<unknown>, { state: "done" }>): Failure {
   if (r.state === "unknown") return { state: "unknown", why: NO_ANSWER };
-  const why = { cancelled: "Stopped before anything was sent.", account: SWITCHED, unchecked: "Roblox could not say who is logged in, so nothing was changed. Try again.",
+  const why = { cancelled: "Stopped before anything was sent.", account: SWITCHED, unchecked: "Roblox couldn't say who is logged in, so nothing was changed. Try again.",
     rate: r.retryAfter ? `Roblox wants us to wait ${Math.ceil(r.retryAfter)} seconds.` : "Roblox wants us to wait a moment. Try again in a minute.",
     challenge: "Roblox wants a security check first. Change something in Roblox's own editor, then try again.", answer: "" }[r.why];
   return { state: "refused", why: why || (r.status === 401 ? "Roblox says you are not logged in. Reload the page." : errorText(r.body, "Roblox refused the change.")) };
@@ -108,7 +108,7 @@ export function makeChanger(net: Net, turn: <T>(uid: number, run: () => Promise<
 
   async function make(ctx: Life, edit: Edit): Promise<Preview | { error: string }> {
     let cur: Look;
-    try { cur = await wornNow(ctx); } catch (e) { return { error: e instanceof UnreadableError ? e.message : "Your avatar could not be read, so nothing was changed. Try again." }; }
+    try { cur = await wornNow(ctx); } catch (e) { return { error: e instanceof UnreadableError ? e.message : "Your avatar couldn't be read, so nothing was changed. Try again." }; }
     const out = edit(cur);
     if ("error" in out) return out;
     const diff = diffLooks(cur, out);
@@ -157,7 +157,7 @@ export function makeChanger(net: Net, turn: <T>(uid: number, run: () => Promise<
     send: (ctx: Life, as: number, build: () => Promise<Step | { error: string }>, nameOf: (id: number) => string = (id) => `#${id}`): Promise<{ state: "done" } | Failure> => turn(as, async () => {
       if (!await isSame(ctx, as)) return { state: "refused", why: SWITCHED } as const;
       let step: Step | { error: string };
-      try { step = await build(); } catch (e) { return { state: "refused", why: e instanceof UnreadableError ? e.message : "Roblox could not be asked what is saved now, so nothing was changed. Try again." } as const; }
+      try { step = await build(); } catch (e) { return { state: "refused", why: e instanceof UnreadableError ? e.message : "Roblox couldn't be asked what is saved now, so nothing was changed. Try again." } as const; }
       if ("error" in step) return { state: "refused", why: step.error } as const;
       return (await sendAll(ctx, as, [step], nameOf)).failed ?? { state: "done" } as const;
     }),

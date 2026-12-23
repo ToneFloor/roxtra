@@ -55,7 +55,7 @@ export const FLAG_TONE: Readonly<Record<string, "warn" | "bad">> = { Projected: 
 export const flagsOf = (it: RolimonsItem | null | undefined): string[] => (it ? [it.projected && "Projected", it.rare && "Rare", it.hyped && "Hyped"].filter((x) => x !== false) : []);
 /** The credit, in three parts so that the middle one can be a link. */
 export const creditParts = (now: number, at: number, stale: boolean): [string, string, string] =>
-  ["Values from ", "Rolimons", `, updated ${ago(at, now)}${stale ? " (Rolimons could not be reached, showing older values)" : ""}`];
+  ["Values from ", "Rolimons", `, updated ${ago(at, now)}${stale ? " (Rolimons couldn't be reached, showing older values)" : ""}`];
 
 export type RolimonsPlayer = { value: number; rap: number };
 /** null: nothing to show (private, terminated, no limiteds, or a failed answer). */

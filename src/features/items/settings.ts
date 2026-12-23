@@ -101,7 +101,7 @@ export default [
     keywords: "attributes particles scripts sounds lights fire smoke trail beam" },
   { id: "item.assetTools", group: "Items", type: "toggle", default: true, page: "/catalog",
     label: "File row on item pages: Download, Content, Explorer",
-    desc: "Download saves the item's file to open in Roblox Studio. Content lists the images and meshes the item uses, with links. Explorer shows what is inside the file as a tree. The file is fetched when you click (or was already, for \"More item attributes\"), read on this computer, and never changed or uploaded. Newer items need you to be logged in.",
+    desc: "Download saves the item's file to open in Roblox Studio. Content lists the images and meshes the item uses, with links. Explorer shows what is inside the file as a tree. The file is fetched when you click (or was already, for \"More item attributes\"), read on this device, and never changed or uploaded. Newer items need you to be logged in.",
     keywords: "download rbxm file explorer content texture mesh template studio model" },
   { id: "item.versions", group: "Items", type: "toggle", default: true, parent: "item.assetTools", needs: "login", page: "/catalog",
     label: "Version list on your own items",

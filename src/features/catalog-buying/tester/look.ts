@@ -4,7 +4,7 @@
 import { buildItemAvatar, mannequinAvatar, previewable, type V2Avatar } from "../../avatar/public";
 export { MAX_REFS, parseRefs, type Ref } from "./refs";
 
-export type TestItem = { id: number; name: string; assetTypeId: number; on: boolean; /** The bundle it came with. */ from?: number };
+export type TestItem = { id: number; name: string; assetTypeId: number; on: boolean; /** The bundle it came with. */ from?: number; /** Roblox did not answer: not the same as "not found". */ lost?: true };
 export type Rig = "R15" | "R6";
 /** `base` null: the grey mannequin. */
 export type Look = { base: V2Avatar | null; items: readonly TestItem[]; rig: Rig | null; color: string | null };

@@ -2,6 +2,7 @@
 import type { Ctx, SettingId, SettingValue } from "../../../../core";
 import { defaultOf, readStored, type Stored } from "../../../../core";
 import { valueIn } from "../../../../core/settings/store";
+import { again } from "../../../../core/again";
 
 let stored: Stored = {};
 const changed = new Set<(keys: (id: string) => boolean) => void>();
@@ -23,13 +24,13 @@ export function life(signal: AbortSignal, name = "avatar/editor"): Ctx {
   const no = (what: string) => (): never => { throw new Error(`${what} is for features on roblox.com`); };
   const after = (ms: number, run: () => void) => { const t = setTimeout(() => { if (!signal.aborted) run(); }, ms), stop = () => clearTimeout(t); undo(stop); return stop; };
   return {
-    name, page: pageNow as never, signal, hit: null, slot: null, get, undo, after,
+    name, page: pageNow as never, signal, hit: null, slot: null, get, undo, after, again: (go) => again({ signal }, name, go),
     watch(ids, run) { const f = (is: (id: string) => boolean) => { if (ids.some(is)) run(); }; changed.add(f); undo(() => changed.delete(f)); },
     url() {},
     on: ((t: EventTarget, type: string, run: (e: Event) => void, o?: AddEventListenerOptions) => { t.addEventListener(type, run, { ...o, signal }); }) as Ctx["on"],
     every(ms, run) { const t = setInterval(() => { if (!document.hidden) run(); }, ms), stop = () => clearInterval(t); undo(stop); return stop; },
     frame(read, write) { requestAnimationFrame(() => { if (!signal.aborted) write(read()); }); },
-    near(el, run) { const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); run(); } }, { rootMargin: "300px" }); io.observe(el); undo(() => io.disconnect()); },
+    near(el, run) { const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); run(); } }, { rootMargin: "300px" }); io.observe(el); const stop = () => io.disconnect(); undo(stop); return stop; },
     find: no("find"), each: no("each"), receive: no("receive"), style: no("style"), place: no("place"),
   };
 }

@@ -57,7 +57,7 @@ export function wornList(e: Editor): HTMLElement {
       const refs = parseRefs(text);
       if (!refs.length) { field.set({ error: "Paste an item link, a bundle link or an ID." }); return; }
       field.set({ error: null }); ok.set({ busy: true }); out.replaceChildren();
-      try { const n = await (await import("./add")).addRefs(e, refs); if (n.failed.length) out.textContent = n.failed.join(" "); else pop.close(); } catch (x) { out.replaceChildren(failed("That could not be loaded.", x, () => void go(text))); } finally { ok.set({ busy: false }); }
+      try { const n = await (await import("./add")).addRefs(e, refs); if (n.failed.length) out.textContent = n.failed.join(" "); else pop.close(); } catch (x) { out.replaceChildren(failed("Couldn't load that.", x, () => void go(text))); } finally { ok.set({ busy: false }); }
     };
     const field = textField({ label: "Item or bundle link, or an ID", placeholder: "roblox.com/catalog/…", onSubmit: (v) => void go(v) }), ok = button({ label: "Put on", kind: "normal", onPress: () => void go(field.input.value) });
     const pop = openPopover(plus, { label: "Add an item", side: "up", body: h("div", { class: "form", style: { width: "300px" } }, field.el, out, h("div", { class: "actions" }, ok.el)) });

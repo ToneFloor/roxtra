@@ -19,7 +19,7 @@ export function switchAll(life: Life, me: number, list: readonly MyServer[], on:
       let now: Ps | null;
       try { now = await read(life, psUrl(s.id), { private: true, fresh: true, retry: false, parse: normalizePs }); }
       catch (e) { if ((e as Error).name === "AbortError") throw e; if (e instanceof ApiError && e.status === 429) return no("rate", 429, e.retryAfter); now = null; }
-      const stop = !now || now.id !== s.id ? "Could not be read" : blocked(now, { kind: "active", on }) ? "Expired: renew it first" : now.sub.priceChanged ? "Its price changed: renew it first" : now.active ? "Already on" : now.sub.price !== (s.price ?? 0) ? "Its price changed: look at it first" : "";
+      const stop = !now || now.id !== s.id ? "Couldn't be read" : blocked(now, { kind: "active", on }) ? "Expired: renew it first" : now.sub.priceChanged ? "Its price changed: renew it first" : now.active ? "Already on" : now.sub.price !== (s.price ?? 0) ? "Its price changed: look at it first" : "";
       if (stop) { skipped.set(s.id, stop); return no("answer"); }
     }
     return write(life, psUrl(s.id), { as: me, method: "PATCH", body: { active: on } });

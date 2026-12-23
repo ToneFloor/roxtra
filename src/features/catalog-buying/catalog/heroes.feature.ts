@@ -1,7 +1,7 @@
 // Adapted from RoValra (GPL-3.0) src/content/features/catalog/heroUnits.js @4c2206d, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Roblox's featured collections above the Marketplace's front page, one at a time. Its height is there before Roblox draws the results, so nothing jumps;
 // it folds away while something is searched or filtered. Off by default.
-import { h, report, type Feature, type Start } from "../../../core";
+import { h, type Feature, type Start } from "../../../core";
 import { item, thumb } from "../../../core/lookups";
 import { read, viewer } from "../../../core/net";
 import { iconButton, mount, type Child } from "../../../ui";
@@ -34,9 +34,15 @@ export const start: Start = async (ctx) => {
   const host = h("div", { id: "rx-hero" }), root = mount(host, { signal: ctx.signal, css: CSS }), stage = h("div", { class: "stage" }, skeleton("box", { height: 228 })), all = h("div", { class: "all" }, stage);
   root.box.append(all);
   host.hidden = !front();
-  const out = ctx.place(host, { at: RESULTS, where: "before" });
+  const out = ctx.place(host, { at: () => document.querySelector('[data-rx-slot="items/landing"]') ?? document.querySelector(RESULTS), where: "before" }); // above Recently viewed
   let asked = false, none = false;
-  const look = () => { const on = front() && !none; void collapse(host, on); if (on && !asked) { asked = true; void fill().catch((e: unknown) => { report(ctx.name, e); return []; }).then((list) => { if (ctx.signal.aborted || list.length) return; none = true; void collapse(host, false).then(out); }); } };
+  const look = () => { const on = front() && !none; void collapse(host, on); if (on && !asked) { asked = true; void ctx.again(load).then(() => { if (none) out(); }); } }; // still nothing after the last try: the place goes too
+  /** No answer: folded away until it is asked again. */
+  const load = async () => {
+    try { none = !(await fill()).length; } catch (e) { none = true; if (!ctx.signal.aborted) await collapse(host, false); throw e; }
+    if (ctx.signal.aborted) return;
+    await collapse(host, !none && front());
+  };
 
   type Ready = Omit<Hero, "items"> & { cards: readonly Tile[] };
   type Tile = { ref: ItemRef; name: string; price: string };

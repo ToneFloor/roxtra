@@ -382,7 +382,7 @@ try {
   name = page.getByLabel("Save this look as a new outfit");
   await shown(name); await name.fill("Test look");
   await press(page.getByRole("button", { name: "Save outfit", exact: true }));
-  await ok("outfit saved", async () => /Saved the outfit|refused|did not|could not/i.test(await status()), 10000);
+  await ok("outfit saved", async () => /Saved the outfit|refused|did not|couldn't/i.test(await status()), 10000);
   const of = st.outfits.filter((o) => o.csrf);
   check("I Save as new outfit: one v3/outfits/create with the preview's items; the avatar itself not written", of.length === 1 && of[0].body.name === "Test look" && of[0].body.assets.map((a) => a.id).sort().join() === "101,104,106,203" && st.writes.length === n1, `${JSON.stringify(of[0]?.body?.assets?.map((a) => a.id))} ${await status()}`);
   check("I it says the avatar itself is not saved yet", /Saved the outfit "Test look"\. Your avatar itself is not saved yet\./.test(await status()), await status());

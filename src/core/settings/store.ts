@@ -9,10 +9,7 @@ export type Stored = Record<string, unknown>;
 export type Patch = { [K in SettingId]?: SettingValue<K> };
 export interface Snapshot { get<K extends SettingId>(id: K): SettingValue<K> }
 
-/** "a:x,y b:z" to ["a.x", "a.y", "b.z"]. */
-export const unpack = (list: string): string[] => list.split(" ").flatMap((g) => { const [p, names = ""] = g.split(":"); return names.split(",").map((n) => `${p}.${n}`); });
-const on = new Set(unpack(ON));
-export const defaultOf = (id: string): boolean | string | number => Object.hasOwn(VALUES, id) ? VALUES[id]! : on.has(id);
+export const defaultOf = (id: string): boolean | string | number => Object.hasOwn(VALUES, id) ? VALUES[id]! : ON.includes(codeOf(id));
 /** The stored value when it has the right type, else the default. */
 export function valueIn(stored: Stored, id: string): boolean | string | number {
   const d = defaultOf(id), v = Object.hasOwn(stored, id) ? stored[id] : d;
@@ -35,13 +32,13 @@ const watchers = new Set<(changed: (id: string) => boolean) => void>();
 export function settingsReady(): Promise<void> {
   return first ??= (() => {
     let newer = false;
-    watchKeys([KEY], (c) => {
+    const off = watchKeys([KEY], (c) => {
       newer = true;
       const old = now ?? {};
       const next = now = asStored(c[KEY]);
       for (const w of [...watchers]) w((id) => valueIn(old, id) !== valueIn(next, id));
     });
-    return readStored().then((s) => { if (!newer) now = s; });
+    return readStored().then((s) => { if (!newer) now = s; }, (e) => { off(); first = undefined; throw e; }); // the next call asks again
   })();
 }
 /** Throws before settingsReady(), and in the worker: guessing the default here could show something the user hides. */

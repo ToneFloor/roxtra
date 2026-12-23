@@ -11,7 +11,7 @@ import { saveFile, shotName } from "../file";
 import { same, type Doc } from "../state";
 import { fetch } from "../wire";
 
-const WHY = { login: "Log in to Roblox first.", rate: "Roblox wants a break before it draws the next one.", bad: "Roblox could not draw this avatar. An item in it may be gone.", state: "Roblox could not draw this avatar.", timeout: "Roblox took too long to draw it.", cancelled: "", error: "Roblox could not be reached." } as const;
+const WHY = { login: "Log in to Roblox first.", rate: "Roblox wants a break before it draws the next one.", bad: "Roblox couldn't draw this avatar. An item in it may be gone.", state: "Roblox couldn't draw this avatar.", timeout: "Roblox took too long to draw it.", cancelled: "", error: "Roblox couldn't be reached." } as const;
 export const screen: Screen = (e, ctx) => {
   const box = h("div"), again = button({ label: "Draw again", onPress: () => void draw() }), get = button({ label: "Download", icon: iDownload, disabled: true, onPress: () => void keep() });
   let of: Doc | null = null, src = "";
@@ -27,7 +27,7 @@ export const screen: Screen = (e, ctx) => {
     src = r.url.replace(/webp/i, (w) => w === "Webp" ? "Png" : "png");
     box.replaceChildren(h("img", { class: "view", alt: "This avatar, drawn by Roblox", src })); get.set({ disabled: false });
   }
-  async function keep(): Promise<void> { get.set({ busy: true }); try { const r = await fetch(src); if (!r.ok) throw new Error(String(r.status)); saveFile(shotName(new Date(), "png").replace("Screenshot", "Roblox picture"), await r.blob()); } catch (x) { e.oops("The picture could not be downloaded.", x); } finally { get.set({ busy: false }); } }
+  async function keep(): Promise<void> { get.set({ busy: true }); try { const r = await fetch(src); if (!r.ok) throw new Error(String(r.status)); saveFile(shotName(new Date(), "png").replace("Screenshot", "Roblox picture"), await r.blob()); } catch (x) { e.oops("The picture couldn't be downloaded.", x); } finally { get.set({ busy: false }); } }
   const stale = h("p", { class: "small muted", role: "status" });
   e.store.on((d) => { stale.textContent = of && !same(of, d) ? "You changed the avatar since this picture." : ""; }, ctx.signal);
   void draw();

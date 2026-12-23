@@ -28,7 +28,7 @@ export const start: Start = (ctx) => {
   };
   const close = () => ctx.after(0, () => { if (isOpen()) gear()?.click(); }); // the menu stays open otherwise
 
-  function fill(menu: HTMLElement): HTMLElement[] {
+  function fill(menu: HTMLElement, signal: AbortSignal): HTMLElement[] {
     const box = document.getElementById(gear()?.getAttribute("aria-controls") || "-");
     if (!isOpen() || !box?.contains(menu)) return [];
     const settings = [...menu.querySelectorAll<HTMLAnchorElement>("a[role=menuitem]")].find((a) => ACCOUNT.test(a.pathname) && !a.hash);
@@ -45,7 +45,7 @@ export const start: Start = (ctx) => {
         const plain = e.isTrusted && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey;
         if ((plain && inPlace(item)) || !href) e.preventDefault(); // else the link loads
         close();
-      });
+      }, { signal });
       (ours.at(-1) ?? settings).after(el);
       ours.push(el); names.push(item);
     }
@@ -57,12 +57,13 @@ export const start: Start = (ctx) => {
       if (next !== null) items[next]!.focus();
       else if (e.isTrusted && inPlace(names[mine]!)) close();
       else items[cur]!.click();
-    }, { capture: true });
+    }, { capture: true, signal });
     return ours;
   }
   ctx.each("[role=menu]", (menu) => {
-    let ours = fill(menu);
-    const stop = ours.length ? () => {} : ctx.after(60, () => { ours = fill(menu); }); // Roblox may mark its button as open a moment later
-    return () => { stop(); for (const el of ours) el.remove(); };
+    const open = new AbortController(); // Roblox makes a new menu each time: nothing may hold on to the old one
+    let ours = fill(menu, open.signal);
+    const stop = ours.length ? () => {} : ctx.after(60, () => { ours = fill(menu, open.signal); }); // Roblox may mark its button as open a moment later
+    return () => { stop(); open.abort(); for (const el of ours) el.remove(); };
   });
 };

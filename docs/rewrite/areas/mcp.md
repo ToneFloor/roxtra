@@ -162,7 +162,7 @@ Total: 84 tools. The 40 area tools hold 460 actions, 266 of them writes. Appendi
 | Disconnect stops the port, aborts running calls and deletes the report. If that fails, the button stays "Disconnect". | `mcp-bg`; the popup part is **untested** |
 | The worker does not auto-update during a call. | `mcp-dispatch` |
 | A bad or foreign share message is refused. | `mcp-bg`, `e2e-groupconfig` |
-| The port reopens at browser start, after an update, or when the popup or a share asks. Only while the permission and `mcp.connected` are both there. A bridge the user disconnected stays off. | `mcp-bg` |
+| The port reopens at browser start, after an update, when the popup or a share asks, and a minute after the helper went away by itself (then every five). Only while the permission and `mcp.connected` are both there. A bridge the user disconnected stays off. | `mcp-bg` |
 | Two browser profiles connected at once: the last one owns the bridge. | **untested** |
 | Installer refuses a foreign host entry. | **untested** |
 

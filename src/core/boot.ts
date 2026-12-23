@@ -1,13 +1,14 @@
 // content/core.js: the one script on every Roblox page. Reads the settings once, then runs the features this page needs.
 import { LISTED } from "rx:features";
 import * as core from "./index";
-import { createLoader } from "./loader";
+import { createLoader, wait } from "./loader";
 import { readPage, type PageName } from "./pages";
-import { createRuntime } from "./runtime";
+import { createRuntime, doc } from "./runtime";
 import { isChanged, settingsReady } from "./settings/store";
 import type { Row } from "./types";
 
-const loader = createLoader(core, (file) => import(chrome.runtime.getURL(`f/${file.replace("/", "-")}.js`)));
+// `again`: a browser may remember an address that failed
+const loader = createLoader(core, (file, again) => import(chrome.runtime.getURL(`f/${file.replace("/", "-")}.js${again ? "?" + again : ""}`)));
 // Early scripts run right after this one in the same private world and use the same core. Page scripts can't see it.
 Object.defineProperty(globalThis, "__rx", { value: loader.use });
 
@@ -26,8 +27,26 @@ const rowsFor = async (page: PageName, later = false): Promise<readonly Row[]> =
   }))).flat();
 const runtime = createRuntime({ rowsFor, load: loader.load, page });
 // The packs of this page run right after this script, long before the settings are read.
-const started = settingsReady().then(async () => runtime.start(await rowsFor(page().name)));
+// Settings that can't be read are asked for again until they can: without them nothing of ours would be on the page until a reload.
+const begin = (ms = 3000): Promise<void> => settingsReady().then(async () => runtime.start(await rowsFor(page().name)), async (e) => {
+  core.report("settings", e);
+  await wait(ms);
+  if (chrome.runtime?.id) await begin(30_000);
+});
+const started = begin();
 chrome.runtime.onMessage.addListener((msg, sender, respond) => {
   void started.then(() => runtime.deliver(String(msg?.type), msg?.data, sender)).then(respond, () => respond(null));
   return true;
 });
+
+// ROXTRA was updated or restarted under this page: this copy can load and ask nothing any more. The next look at the page loads it again,
+// unless that would throw away something typed, or end a bulk run (alone.ts).
+const typed = new Set<Partial<HTMLInputElement>>();
+doc("input", (e) => { typed.add(e.composedPath()[0] as HTMLInputElement); });
+const writing = () => [...typed].some((e) => e.isConnected && !/^(check|ra|col|sel)/.test(e.type ?? "") && (e.value ?? e.textContent)); // not a tick, a slider or a choice
+const renew = async () => {
+  if (chrome.runtime?.id || document.hidden || page().name === "create" || writing()) return;
+  const { held } = await navigator.locks.query();
+  if (!writing() && !held?.some((l) => l.name?.startsWith("roxtra-"))) location.reload();
+};
+doc("visibilitychange", renew); addEventListener("focus", renew);

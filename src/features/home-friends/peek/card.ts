@@ -4,7 +4,7 @@ import { h, type Ctx } from "../../../core";
 import { date, short } from "../../../core/format";
 import { person, thumb } from "../../../core/lookups";
 import { whoIs, type Life } from "../../../core/net";
-import { button, enter, exit, mask, mount } from "../../../ui";
+import { button, enter, exit, mask, mount, tip } from "../../../ui";
 import { badge, skeleton, swap } from "../../../ui/flow.shared";
 import { colorList, isShowcaseAsset, outfitsPanel, wornLook } from "../../avatar/public";
 import { groupIcon, loadGroup } from "../../communities/public";
@@ -14,7 +14,6 @@ import { EMPTY_CATS } from "../data/cats";
 import { factsOf, loadCache, lookUp } from "../data/facts.shared";
 import { statusLine } from "../data/presence";
 import { readCats } from "../data/saved.shared";
-import { tip } from "../data/tip";
 import { computeTags } from "../data/tagrules.shared";
 import { placeFor, type Box, type Who } from "./rules";
 
@@ -96,8 +95,8 @@ export function makeCard(ctx: Ctx, NATIVE: string, ours: (el: Element) => boolea
         mask(h("div", { class: "who" }, tip(h("div", { class: "name" }, who?.displayName ?? `User ${user}`), "friends", who?.displayName ?? ""), who && h("div", { class: "at muted" }, `@${who.name}`),
           line.text && tip(h("div", { class: "st muted", style: `--dot:var(${DOT[line.kind]})` }, line.text), "friends", line.text)), "friends")),
       says && mask(h("p", { class: "say" }, says), "friends"),
-      tags.length > 0 && h("div", { class: "tags" }, tags.map((t) => { const chip = badge(t.label, { color: t.color }); if (t.kind === "custom") return mask(tip(chip, "friends", t.tooltip), "friends"); chip.title = t.tooltip; return chip; })),
-      !look ? words("Could not load what they wear.") : !items.length ? words("Only the default look: no accessories or clothing.") : h("div", { class: "items" }, items.slice(0, SHOWN).map((a) => {
+      tags.length > 0 && h("div", { class: "tags" }, tags.map((t) => { const chip = badge(t.label, t.kind === "banned" ? { tone: "bad" } : { color: t.color }); if (t.kind === "custom") return mask(tip(chip, "friends", t.tooltip), "friends"); chip.title = t.tooltip; return chip; })),
+      !look ? words("Couldn't load what they wear.") : !items.length ? words("Only the default look: no accessories or clothing.") : h("div", { class: "items" }, items.slice(0, SHOWN).map((a) => {
         const tile = h("a", { href: `https://www.roblox.com/catalog/${a.id}`, title: a.name, "aria-label": a.name });
         thumb(life, "assets", a.id).then((src) => { if (src && !life.signal.aborted) { const img = h("img", { alt: "", src }); img.onload = () => { tile.append(img); void enter(img, { from: "fade" }); }; } }, () => {});
         return tile;
@@ -107,7 +106,7 @@ export function makeCard(ctx: Ctx, NATIVE: string, ours: (el: Element) => boolea
       const row = h("div"), open = button({ label: "Show outfits", kind: "normal", size: "s", wide: true, onPress: () => {
         const place = h("div"), title = h("div", { class: "muted" }, "Outfits");
         void swap(row, h("div", { class: "in" }, title, place));
-        outfitsPanel({ ...ctx, signal: life.signal }, place, { userId: user, prices: () => false, compact: true, onLabel: (t) => { title.textContent = t; } }).catch(() => { title.textContent = "Could not load the outfits."; });
+        outfitsPanel({ ...ctx, signal: life.signal }, place, { userId: user, prices: () => false, compact: true, onLabel: (t) => { title.textContent = t; } }).catch(() => { title.textContent = "Couldn't load the outfits."; });
       } });
       row.append(open.el); el.append(row);
     }
@@ -151,7 +150,7 @@ export function makeCard(ctx: Ctx, NATIVE: string, ours: (el: Element) => boolea
       void enter(panel, { from: "scale" });
       size.observe(panel); page.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class", "hidden"] });
       const now = shut, show = (el: HTMLElement) => { if (now === shut && link === a) void swap(box, el, { from: "fade" }); };
-      (who.kind === "player" ? player(life, who.id) : community(life, who.id)).then(show, () => { if (!life.signal.aborted) show(words(who.kind === "player" ? "Could not load this player." : "Could not load this community.")); });
+      (who.kind === "player" ? player(life, who.id) : community(life, who.id)).then(show, () => { if (!life.signal.aborted) show(words(who.kind === "player" ? "Couldn't load this player." : "Couldn't load this community.")); });
     },
     close() {
       if (!link) return;

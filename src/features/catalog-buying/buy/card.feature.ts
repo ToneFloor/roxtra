@@ -3,11 +3,12 @@
 import { h, type Feature, type Start } from "../../../core";
 import { enter, icon, pageCss, real } from "../../../ui";
 import { iCheck } from "../../../ui/icons";
+import { toast } from "../../../ui/toast.shared";
 import { bought, CARD, linkOf, PICTURE, signedIn } from "../catalog/cards.shared";
 import { cardItem, itemKey } from "../catalog/facts";
 import { payments } from "../public";
 import { itemPath } from "./offer";
-import { purchase, type Said } from "./flow";
+import { purchase, type Said, spent } from "./flow";
 import type { Ref } from "./types";
 import { cardLabel } from "./words";
 
@@ -27,7 +28,14 @@ ${CART}>.rx-qb-buy.rx-qb-buy[data-said]{background:var(--rx-surface-0)!important
 .rx-qb-buy .k-ic{fill:none;stroke:var(--rx-pos);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
 ${CART}>.rx-qb-buy.rx-qb-buy[data-said="Not confirmed"]{color:var(--rx-warn)!important}`;
 
-type Mine = { el: HTMLButtonElement; key: string; rest: string };
+type Now = { ref: Ref; key: string; rest: string };
+type Mine = Now & { el: HTMLButtonElement };
+/** The item the card shows at this moment. */
+function itemAt(inside: Element): Now | null {
+  const card = inside.closest<HTMLElement>(CARD), at = cardItem(card && linkOf(card)?.getAttribute("href"));
+  const rest = card && at && cardLabel((card.querySelector(".item-card-price .text-robux-tile") ?? card.querySelector(".item-card-price"))?.textContent, !!card.querySelector(`${PICTURE} .restriction-icon`));
+  return at && rest ? { ref: { kind: at.type, id: at.id }, key: itemKey(at), rest } : null;
+}
 
 export const start: Start = async (ctx) => {
   const me = await signedIn();
@@ -38,6 +46,7 @@ export const start: Start = async (ctx) => {
 
   const paint = (b: Mine, first = false) => {
     const s = said.get(b.key), text = (busy === b.key ? word : null) ?? s ?? b.rest;
+    b.el.title = b.rest === "View" ? "Limited: open the item page to buy" : `${b.rest} without opening the item page (asks first)`;
     b.el.setAttribute("aria-busy", String(busy === b.key));
     b.el.disabled = s === "Owned" || s === "Off sale";
     if (s) b.el.dataset["said"] = s; else delete b.el.dataset["said"];
@@ -48,20 +57,28 @@ export const start: Start = async (ctx) => {
   };
   const all = (key: string) => { for (const b of buttons) if (b.key === key) paint(b); };
 
+  /** Roblox puts another item into a card it already drew. False: this button was for the item before, and now names the new one. */
+  const current = (b: Mine): boolean => {
+    const now = itemAt(b.el), same = now?.key === b.key;
+    b.el.style.display = now ? "" : "none";
+    if (now) { Object.assign(b, now); paint(b); }
+    return same;
+  };
+
   /** After an unclear answer: only reads, three times at most. */
   const lookAgain = async (ref: Ref) => {
     const key = `${ref.kind}:${ref.id}`, n = looks.get(key) ?? 0;
     if (said.get(key) !== "Not confirmed" || busy === key || n >= 3) return;
     looks.set(key, n + 1);
     const gate = await payments(ctx), p = await gate.open(me, "buy", key);
-    if (p && await gate.recheck(me, p) === "bought") { said.set(key, "Owned"); bought(key); all(key); }
+    if (p && await gate.recheck(me, p) === "bought") { spent(); said.set(key, "Owned"); bought(key); all(key); }
   };
   ctx.on(document, "visibilitychange", () => {
     if (!document.hidden) for (const key of said.keys()) { const [kind, id] = key.split(":"); void lookAgain({ kind: kind as Ref["kind"], id: Number(id) }).catch(() => {}); }
   });
 
   const press = async (ref: Ref, key: string) => {
-    if (busy) return;
+    if (busy) { if (busy !== key) toast({ text: "Finish the other purchase first. Nothing was bought here.", kind: "info" }); return; }
     busy = key;
     try {
       const s = await purchase(ctx, ref, (t) => { word = t; all(key); });
@@ -73,18 +90,18 @@ export const start: Start = async (ctx) => {
 
   /** Buy goes first in Roblox's cart box, or in a box of our own of the same size. */
   const fill = (box: HTMLElement): (() => void) | undefined => {
-    const card = box.closest<HTMLElement>(CARD), at = cardItem(card && linkOf(card)?.getAttribute("href"));
-    if (!card || !at) return;
-    const rest = cardLabel((card.querySelector(".item-card-price .text-robux-tile") ?? card.querySelector(".item-card-price"))?.textContent, !!card.querySelector(`${PICTURE} .restriction-icon`));
-    if (!rest) return;
-    const ref: Ref = { kind: at.type, id: at.id }, key = itemKey(at);
-    const el = h("button", { type: "button", class: "rx-qb-buy", title: rest === "View" ? "Limited: open the item page to buy" : `${rest} without opening the item page (asks first)` }), b: Mine = { el, key, rest };
+    const now = itemAt(box);
+    if (!now) return;
+    const el = h("button", { type: "button", class: "rx-qb-buy" }), b: Mine = { el, ...now };
     // the box is inside the card's link: a press must not open it, drag it or reach Roblox's handlers
-    for (const t of ["pointerdown", "mousedown", "keydown"]) el.addEventListener(t, (e) => e.stopPropagation());
+    let held: string | null = null; // the item the card showed when the press began: another one at the click buys nothing
+    for (const t of ["pointerdown", "mousedown", "keydown"]) el.addEventListener(t, (e) => { e.stopPropagation(); if (t !== "mousedown" && !(e as KeyboardEvent).repeat) held = itemAt(el)?.key ?? ""; });
     el.addEventListener("click", (e) => {
       e.preventDefault(); e.stopPropagation();
-      if (!real(e)) return;
-      if (rest === "View") location.assign(itemPath(ref.kind, ref.id)); else void press(ref, key);
+      const from = held;
+      held = null;
+      if (!real(e) || !current(b) || (from !== null && from !== b.key)) return; // null: a screen reader's click has no press before it
+      if (b.rest === "View") location.assign(itemPath(b.ref.kind, b.ref.id)); else void press(b.ref, b.key);
     });
     paint(b, true);
     buttons.add(b);
@@ -117,6 +134,13 @@ export const start: Start = async (ctx) => {
   ctx.on(document, "focusin", (e) => over(e.target));
   ctx.on(document, "focusout", (e) => { if (on && !(e.relatedTarget instanceof Node && on.card.contains(e.relatedTarget)) && !on.card.matches(":hover")) leave(); });
   ctx.undo(leave);
-  ctx.each<HTMLElement>(`${CARD} ${PICTURE} > ${CART}:not(.rx-qb-own)`, (box) => { box.parentElement?.querySelector(".rx-qb-own")?.remove(); return fill(box); });
+  const late = new Map<HTMLElement, () => void>(); // buttons that came with a later item: they too stay as long as their box, or two would show while one fades out
+  ctx.each<HTMLElement>(`${CARD} ${PICTURE} > ${CART}:not(.rx-qb-own)`, (box) => { box.parentElement?.querySelector(".rx-qb-own")?.remove(); const drop = fill(box); return () => { drop?.(); late.get(box)?.(); late.delete(box); }; });
+  ctx.each<HTMLElement>(CARD, (card) => {
+    for (const b of buttons) if (card.contains(b.el)) current(b);
+    const box = card.querySelector<HTMLElement>(`${PICTURE} ${CART}`); // off sale when it came, so without a button; now it can be bought
+    const drop = box && box.getAttribute("data-rx-qb") === null ? fill(box) : undefined;
+    if (drop) late.set(box!, drop);
+  }, { attrs: ["href"] });
   over(ctx.hit);
 };

@@ -122,7 +122,7 @@ test("ownership unknown: never bought, not even a ticked Limited, and not counte
   assert.deepEqual(C.buyPlan(lines, none, new Set(["Asset:2"])), []);
   assert.equal(C.totals(lines, 100).missing.length, 0); assert.equal(C.totals(lines, 100).owned, 0);
 });
-test("prices that could not be read are unknown, not 'not available' and not free", () => {
+test("prices that couldn't be read are unknown, not 'not available' and not free", () => {
   const [a, b] = C.buildLines([item(1), item(2)], null, new Map([[1, false], [2, true]]));
   assert.deepEqual([a.status, a.price, b.status], ["unknown", null, "owned"]);
   assert.deepEqual(C.buyPlan([a, b], none, none), []);

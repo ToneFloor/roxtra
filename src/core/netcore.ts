@@ -32,7 +32,7 @@ export type ReadOptions<T> = {
   private?: boolean | string;
   /** Public answer, also kept for the next page of this tab. Roblox's scripts can edit that copy: never decide money on it. */
   keep?: boolean;
-  /** false: fail at once on 429 instead of waiting. */
+  /** false: fail at once on 429 instead of waiting, and ask only one more time when Roblox gives no answer. */
   retry?: boolean;
   /** Leave at least this many ms between two requests to this endpoint, whoever asks. */
   gap?: number;
@@ -60,7 +60,7 @@ export type Outcome<T> =
   | { readonly state: "refused"; readonly why: "cancelled" | "account" | "unchecked" | "rate" | "challenge" | "answer"; readonly status: number; readonly retryAfter: number | null; readonly body?: unknown }
   | { readonly state: "unknown"; readonly status: number; readonly body?: unknown };
 
-const MAX_AT_ONCE = 4, TIMEOUT = 15_000, CACHE = 500, LONGEST_WAIT = 120_000;
+const MAX_AT_ONCE = 4, TIMEOUT = 15_000, CACHE = 500, LONGEST_WAIT = 120_000, AGAIN = [600, 2500]; // ms before a read without a usable answer is sent again
 const aborted = () => new DOMException("Stopped", "AbortError");
 export const isRoblox = (url: string): boolean => { try { const u = new URL(url); return u.protocol === "https:" && !u.username && !u.password && (u.hostname === "roblox.com" || u.hostname.endsWith(".roblox.com")); } catch { return false; } };
 /** Same limits, same wait: the path with its ids taken out. */
@@ -117,7 +117,7 @@ export function createNet(env: Env) {
     try {
       res = await fetch(url, { method: s.method, headers, credentials: ours ? "include" : "omit", ...(s.fresh ? { cache: "no-store" } : {}), signal: AbortSignal.any([signal, AbortSignal.timeout(s.timeout ?? TIMEOUT)]), ...(s.body !== undefined ? { body: s.body } : {}) });
       text = await res.text();
-    } catch { throw signal.aborted ? aborted() : new ApiError(0, `No answer from ${endpoint(url)}`); }
+    } catch (e) { throw signal.aborted ? aborted() : new ApiError(0, `No answer from ${endpoint(url)}`, null, (e as Error).name); }
     const given = ours ? res.headers.get("x-csrf-token") : null, challenge = res.headers.has("rblx-challenge-id"), wait = Number(res.headers.get("retry-after") ?? res.headers.get("x-ratelimit-reset") ?? NaN);
     if (given) env.token.set(given);
     // Roblox refused the old token before it looked at the request, and gave a new one. A security check (challenge) is not that.
@@ -156,9 +156,12 @@ export function createNet(env: Env) {
   }
 
   async function ask(url: string, s: Sent, o: ReadOptions<unknown>, signal: AbortSignal): Promise<unknown> {
-    for (let i = 0, renewed = false; ; i++) {
+    for (let i = 0, lost = 0, renewed = false; ; i++) {
       if (!o.hidden) await env.awake(signal);
-      const a = await turn(url, s, signal, o.retry !== false);
+      const a = await turn(url, s, signal, o.retry !== false).catch((e) => { if (e instanceof ApiError && !e.status && e.body !== "TimeoutError") return e; throw e; }); // 15 s of silence: long enough for the person who waits
+      // No answer, or a fault on Roblox's side: mostly gone a moment later. Features ask once, so without this their part is missing until a reload.
+      if (!a.status || a.status >= 500) { const ms = AGAIN[lost++]; if (ms && (o.retry !== false || lost === 1)) { await sleep(ms, signal); continue; } }
+      if (a instanceof ApiError) throw a;
       if (a.ok) return json(a);
       if (!renewed && a.newToken) { renewed = true; continue; }
       if (a.status === 429 && o.retry !== false && i < 3) { if (a.retryAfter === null) await sleep(1000 * 2 ** i, signal); continue; }
@@ -201,7 +204,7 @@ export function createNet(env: Env) {
   const WHO = "https://users.roblox.com/v1/users/authenticated";
   const id = (v: unknown): number => { const n = (v as { id?: unknown } | null)?.id; if (typeof n !== "number" || !Number.isSafeInteger(n) || n <= 0) throw new ApiError(0, "No user id"); return n; };
   /** Who Roblox says is signed in right now. null: nobody, or it could not be checked. */
-  const freshViewer = (life: Life): Promise<number | null> => read(life, WHO, { parse: id, fresh: true, retry: false, hidden: true }).catch((e) => { if ((e as Error).name === "AbortError") throw e; return null; });
+  const freshViewer = (life: Life, retry = false): Promise<number | null> => read(life, WHO, { parse: id, fresh: true, retry, hidden: true }).catch((e) => { if ((e as Error).name === "AbortError") throw e; return null; });
 
   async function write<T = unknown>(life: Life, url: string, o: WriteOptions<T>): Promise<Outcome<T>> {
     const a = await guarded(life, url, { method: o.method ?? "POST", headers: o.headers ?? {}, ...(o.body !== undefined ? { body: isRaw(o.body) ? o.body : JSON.stringify(o.body) } : {}), ...(o.gap ? { gap: o.gap } : {}), ...(o.timeout ? { timeout: o.timeout } : {}) }, o.as);

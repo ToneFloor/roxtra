@@ -6,6 +6,7 @@ import { AllHeadShapes, API, Asset, AttachmentWrapper, Authentication, CFrame, F
   getThumbnailCameraCFrame, HumanoidDescriptionWrapper, lerpCFrame, lerpVec3, LocalOutfit, multiply, normalize, dot, Outfit, OutfitModel, OutfitRenderer, RBXRenderer, RegularBodyColors, specialClamp, Vector3 as Vec, type AnimatorWrapper, type BasePartWrapper, type Instance } from "roavatar-renderer";
 import { Color, Matrix4, Quaternion, Vector3 } from "three";
 import { isStill } from "../../../../ui";
+import { asking } from "../../../../ui/window.shared";
 import { readOutfitLook } from "../../look/read";
 import type { Look, WAsset } from "../../look/types";
 import type { Doc } from "./state";
@@ -73,7 +74,7 @@ export async function startEngine(box: HTMLElement, o: Options, say: (s: Said) =
   if (o.effects) (await import("rx:effects")).install();
   signal.throwIfAborted();
   RBXRenderer.createLoadingIcon = false;
-  if (!await RBXRenderer.fullSetup(true, true, false) || !RBXRenderer.renderer) throw new Error("This browser could not start 3D");
+  if (!await RBXRenderer.fullSetup(true, true, false) || !RBXRenderer.renderer) throw new Error("This browser couldn't start 3D");
   const scene = RBXRenderer.firstScene, auth = new Authentication();
   RBXRenderer.wellLitDirectionalLightIntensity *= 2.25;
   if (!o.effects) { if (scene.directionalLight2) scene.directionalLight2.visible = false; scene.msaa = 0; }
@@ -96,8 +97,8 @@ export async function startEngine(box: HTMLElement, o: Options, say: (s: Said) =
     tried = d;
     const rest = await served(d).catch(() => null);
     if (doc !== d || signal.aborted) return;
-    if (!rest) return say({ state: "error", text: "An item could not be loaded. It may be deleted, or the connection is bad." });
-    missing = `Not shown, because the file could not be loaded: ${rest.gone.map((a) => a.name).join(", ")}.`;
+    if (!rest) return say({ state: "error", text: "Couldn't load an item. It may be deleted, or the connection is bad." });
+    missing = `Not shown, because we couldn't load the file: ${rest.gone.map((a) => a.name).join(", ")}.`;
     outfit?.setOutfitModel(toModel(rest.doc)); wake();
   }
   const apply = () => {
@@ -113,7 +114,7 @@ export async function startEngine(box: HTMLElement, o: Options, say: (s: Said) =
     outfit.onRenderSuccess.Connect(() => { say({ state: "ready", ...(missing ? { text: missing } : {}) }); wake(); });
     outfit.onError.Connect((kind: unknown) => {
       if (kind === "humanoidDescription" && doc && tried !== doc) return void without(doc);
-      say({ state: "error", text: kind === "rig" ? "The body could not be loaded." : "An item could not be loaded. It may be deleted, or the connection is bad." });
+      say({ state: "error", text: kind === "rig" ? "Couldn't load the body." : "Couldn't load an item. It may be deleted, or the connection is bad." });
     });
     outfit.setOutfitModel(m);
   };
@@ -197,6 +198,7 @@ export async function startEngine(box: HTMLElement, o: Options, say: (s: Said) =
   function frame(now: number): void {
     asked = 0;
     if (stopped || document.hidden) return;
+    if (asking()) { last = now; asked = requestAnimationFrame(frame); return; } // the picture stands still behind the question
     const busy = draw(now, Math.min(0.1, Math.max(0, now - last) / 1000)) || API.Misc.getCurrentlyLoading() || !!outfit?.currentlyUpdating || !scene.isFullyCompiled();
     last = now;
     if (busy || now < until) asked = requestAnimationFrame(frame);
@@ -303,7 +305,7 @@ export async function startEngine(box: HTMLElement, o: Options, say: (s: Said) =
       try {
         RBXRenderer.renderer!.setPixelRatio(1); RBXRenderer.setRendererSize(n, n);
         moveCamera(performance.now()); RBXRenderer.animateAll(false);
-        return await new Promise<Blob>((ok, no) => canvas().toBlob((b) => b ? ok(b) : no(new Error("The picture could not be made")), `image/${type}`, 0.95));
+        return await new Promise<Blob>((ok, no) => canvas().toBlob((b) => b ? ok(b) : no(new Error("The picture couldn't be made")), `image/${type}`, 0.95));
       } finally { RBXRenderer.renderer!.setPixelRatio(ratio); fit(); stopped = false; wake(); }
     },
     /** A small picture of a look, one at a time. Items Roblox no longer serves are left out. Kept while the editor is open. */

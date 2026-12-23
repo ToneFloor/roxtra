@@ -33,6 +33,16 @@ test("asks first; a yes for this account adds one rule for the one address", asy
   assert.equal(await ask(), "offline");
   assert.equal(asked.length, before, "the next page needs no request");
 });
+test("a page that wakes the worker, and a browser start: the block stays", async () => {
+  assert.equal(await yes(), "offline");
+  const real = navigator.locks.request; // the browser answers for its lock a moment later, not at once
+  Object.defineProperty(navigator.locks, "request", { configurable: true, value: async (...a) => { await later(5); return real.apply(navigator.locks, a); } });
+  try {
+    Object.assign(chrome.runtime, { onMessage: event(), onInstalled: event(), onStartup: event() });
+    w = await startWorker('export { worker } from "./features/accounts/worker"; export { block } from "./features/accounts/worker/presence";');
+    assert.equal(await ask(), "offline"); assert.equal(rules.size, 1, "still blocked");
+  } finally { delete navigator.locks.request; }
+});
 test("not now: no more questions until the switch was off", async () => {
   assert.equal(await ask({ mode: "offline", as: uid, yes: false }), null);
   assert.equal(await ask(), null);

@@ -9,7 +9,7 @@ import { A, CODE, loadPage, look, ME, roblox, worker } from "./frame.mjs";
 fakePage("chrome-extension://roxtra-test/avatar/page/index.html");
 const clock = Date.now, step = { ahead: 0 }; Date.now = () => clock() + step.ahead; // the worker lets only a few changes a second through: each test starts a minute later
 const shell = await worker(), VISIBLE = `export const COVERED = "covered", sawIt = async () => true, watchBar = (x) => x;`;
-const p = await loadPage(["page/save", "page/recovery", "page/state", "page/now", "page/reads", "link", "page/net", "page/wire"].map((f) => `export * from "./features/avatar/editor/${f}";`).join("\n"), { "./visible": VISIBLE, "../../../../ui/window.shared": `export const confirm = async (o) => globalThis.answer(o);` });
+const p = await loadPage(["page/save", "page/recovery", "page/state", "page/now", "page/reads", "link", "page/net", "page/wire"].map((f) => `export * from "./features/avatar/editor/${f}";`).join("\n"), { "./visible": VISIBLE, "../../../../ui/window.shared": `export const confirm = async (o) => globalThis.answer(o), asking = () => false;` });
 p.setCode(CODE); p.setMe(ME);
 const D = (...n) => ({ look: look(n.map((x) => A(x))), bg: null }), ids = (d) => (d.look ?? d).assets.map((a) => a.id).sort((a, b) => a - b).join();
 /** The editor with `d` read, and Roblox wearing the same. */
@@ -73,7 +73,7 @@ test("Roblox suddenly says nothing is worn: nothing is sent, and the draft stays
   store.set({ ...store.doc, look: look([]) }); await press(); assert.equal(store.dirty.length, 0, "taking everything off yourself is fine");
 });
 const badReads = [["an error", (w, real) => { globalThis.fetch = (u, o) => String(u).endsWith("/v2/avatar/avatar") ? Promise.resolve(new Response("{}", { status: 500 })) : real(u, o); }, /error \(500\)/],
-  ["an answer that makes no sense", (w) => { w.worn = {}; }, /could not be read/], ["another account", (w) => { w.me = 11; }, /^You switched accounts/]];
+  ["an answer that makes no sense", (w) => { w.worn = {}; }, /couldn't be read/], ["another account", (w) => { w.me = 11; }, /^You switched accounts/]];
 const start = () => { const told = [], x = editor(); return { ...x, told, bare: p.makeStore(D()), reads: (store) => p.reader({ signal: new AbortController().signal }, ME, store, (s) => told.push(s)) }; };
 test("the first read fails: the page is told to bring back Roblox's editor, with the reason", async () => { // breaks if the editor stays open without an avatar
   for (const [name, bend, why] of badReads) {

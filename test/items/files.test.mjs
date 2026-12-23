@@ -39,6 +39,7 @@ test("every failure has its own words", async () => {
   await assert.rejects(get((server(17 << 20), CDN)), (e) => !!words.add(m.fileMessage(e)));
   assert.equal(words.size, 5);
   assert.equal(m.fileMessage(new m.NoImage()), "This item has no image inside it.");
+  assert.equal(m.fileMessage(new Error("bad chunk")), "ROXTRA couldn't read this file.", "it came: Roblox was reached");
 });
 test("the same file is fetched once; a failed one again; leaving the page stops it", async () => {
   const seen = server(10), f = from(CDN), o = { ask: () => f.ask.bind(f), signal: never };

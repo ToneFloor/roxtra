@@ -5,7 +5,7 @@ import { thumb, type ThumbKind } from "../../../core/lookups";
 import { send } from "../../../core/messages";
 import { viewer } from "../../../core/net";
 import { enter, glide, icon, mask, type Dialog } from "../../../ui";
-import { emptyState, reorder } from "../../../ui/flow.shared";
+import { emptyState, failed, reorder } from "../../../ui/flow.shared";
 import { iBolt, iCheck, iCopy, iExternal, iHistory, iSearch } from "../../../ui/icons";
 import { openDialog } from "../../../ui/window.shared";
 import { bookmarkedGames } from "../../discover-chat/public";
@@ -52,7 +52,7 @@ export function open(ctx: Ctx, text?: string): void {
   const on = () => Object.fromEntries(SWITCHES.map((s) => [s, ctx.get(`search.${s}`)])) as Record<SourceSwitch, boolean>;
   const mine = { bookmarks: [] as Awaited<ReturnType<typeof bookmarkedGames>>, viewed: [] as Awaited<ReturnType<typeof readRecent>>, history: [] as HistoryEntry[] };
   let parsed = parseQuery(""), net = new AbortController(), pause = () => {}, moved = false, active = "", order: GroupId[] = [], groups: Group[] = [], flat: Result[] = [], saving: Promise<unknown> = Promise.resolve();
-  let pool = new Map<Source, Result[]>(), busy = new Set<Source>(), limited = false, login = false, failed = false;
+  let pool = new Map<Source, Result[]>(), busy = new Set<Source>(), limited = false, login = false, broken = false, bad: unknown;
 
   // ── what is on screen ──
   const input = h("input", { class: "rx-ps-in", type: "text", role: "combobox", autocomplete: "off", spellcheck: "false", autocapitalize: "off", maxlength: "100", placeholder: "Search Roblox", autofocus: "",
@@ -110,6 +110,7 @@ export function open(ctx: Ctx, text?: string): void {
     const hint = parsed.prefix && MODE[parsed.prefix][2];
     if (!parsed.text) return h("div", {}, !flat.length && hint && h("div", { class: "rx-ps-msg" }, hint), chips);
     if (flat.length) return null;
+    if (!busy.size && !pool.size && (broken || limited)) return h("div", { class: "rx-ps-msg" }, failed("Couldn't search Roblox.", bad, () => type(input.value)));
     const text = busy.size ? "Searching…" : login ? "Log in to Roblox to search your own games." : parsed.text.length < MIN ? "Keep typing…" : "";
     return text ? h("div", { class: "rx-ps-msg" }, text) : emptyState({ title: "Nothing found", text: seeAllHref(MODE[parsed.prefix ?? "#"][0], parsed.text) ? "Press Enter to try Roblox's own search." : "Try other words." });
   }
@@ -131,7 +132,7 @@ export function open(ctx: Ctx, text?: string): void {
     if (motion && had.size) for (const el of box.querySelectorAll<HTMLElement>(".rx-ps-row")) if (!had.has(el)) void enter(el, { from: "fade" });
     mode.textContent = parsed.prefix ? MODE[parsed.prefix][1] : "";
     status.className = `rx-ps-status${limited ? " warn" : ""}`;
-    status.textContent = limited ? "Roblox is rate-limiting searches. Wait a few seconds and keep typing." : busy.size ? "Searching…" : failed ? "Some results did not load." : "";
+    status.textContent = limited ? "Roblox is rate-limiting searches. Wait a few seconds and keep typing." : busy.size ? "Searching…" : broken && (pool.size || flat.length) ? "Couldn't load some results." : "";
     aloud.textContent = flat.length ? `${flat.length} result${flat.length === 1 ? "" : "s"}. ${flat[at()]?.title ?? ""}` : "";
   }
   /** The highlight slides to the chosen row. */
@@ -153,7 +154,7 @@ export function open(ctx: Ctx, text?: string): void {
     if (viewer() !== me) { me = viewer(); Object.assign(mine, { bookmarks: [], viewed: [], history: [] }); lists(); } // signed out, or somebody else: nothing private stays
     const life = net = new AbortController(), p = parsed = parseQuery(input.value), sources = enabledSources(p, on()), key = (s: Source) => `${me} ${s} ${p.text}`;
     drawn.get(active)?.el.setAttribute("aria-selected", "false");
-    pool = new Map(); busy = new Set(sources); limited = login = failed = moved = false; active = ""; order = [];
+    pool = new Map(); busy = new Set(sources); limited = login = broken = moved = false; active = ""; order = [];
     for (const s of sources) { const hit = known.get(key(s)); if (hit) { pool.set(s, hit); busy.delete(s); } }
     list.scrollTop = 0;
     render();
@@ -161,7 +162,7 @@ export function open(ctx: Ctx, text?: string): void {
       if (life.signal.aborted) return;
       known.set(key(s), found); if (known.size > 200) known.delete(known.keys().next().value!);
       pool.set(s, found);
-    }, (e) => { if (e instanceof Limited) limited = true; else if (e instanceof NeedLogin) login = true; else failed = true; }).then(() => { if (!life.signal.aborted) { busy.delete(s); render(true); } }); });
+    }, (e) => { if (life.signal.aborted) return; bad = e; if (e instanceof Limited) limited = true; else if (e instanceof NeedLogin) login = true; else broken = true; }).then(() => { if (!life.signal.aborted) { busy.delete(s); render(true); } }); });
   }
   input.addEventListener("input", typed);
 
@@ -201,6 +202,7 @@ export function open(ctx: Ctx, text?: string): void {
     const r = flat[at()];
     if (e.shiftKey && e.key === "Delete") { if (r?.kind === "history") { e.preventDefault(); void forget(r.title); } return; }
     const i = keyIntent(e);
+    if (e.key === "Tab" && !flat.length) return; // to Try again
     if (i && !(e.target instanceof HTMLButtonElement && i === "open")) { e.preventDefault(); key(i); }
   });
   list.addEventListener("mousedown", (e) => e.preventDefault()); // the box keeps the focus

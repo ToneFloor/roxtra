@@ -46,7 +46,7 @@ function attach(ctx: Ctx, input: HTMLInputElement, session: string): () => void 
   wrap.append(host); // next to Roblox's own list, so its dimming of the page never covers ours
   const root = mount(host, { signal, css: CSS, closed: true }), box = h("div", { class: "box", role: "listbox", "aria-label": "Suggestions", hidden: true }), say = h("div", { class: "say", role: "status" });
   root.box.append(box, say);
-  let pools = NONE, rows: Sug[] = [], at = -1, open = false, typed: (() => void) | null = null, asked: AbortController | null = null;
+  let pools = NONE, rows: Sug[] = [], at = -1, open = false, shut = false, typed: (() => void) | null = null, asked: AbortController | null = null, held: (() => void) | null = null;
   const drawn = new Map<string, HTMLAnchorElement>(), heads = new Map<string, HTMLElement>(), pictures = new Map<string, string>();
   const active = () => document.activeElement === input;
 
@@ -78,13 +78,17 @@ function attach(ctx: Ctx, input: HTMLInputElement, session: string): () => void 
   function power(): void {
     const text = input.value.trim();
     hide(); input.blur();
-    void import("../../catalog-buying/public").then((m) => m.openSearchWith(ctx, text)).catch(async () => { (await import("../../../ui/toast.shared")).toast({ text: "Power Search could not be opened.", kind: "bad" }); });
+    void import("../../catalog-buying/public").then((m) => m.openSearchWith(ctx, text)).catch(async () => { (await import("../../../ui/toast.shared")).toast({ text: "Power Search couldn't be opened.", kind: "bad" }); });
   }
+  /** While a newer text is looked up the box keeps its height, 1 s at most: Roblox's rows below stand still. */
+  const hold = () => { if (!open) return; box.style.minHeight = `${box.offsetHeight}px`; held?.(); held = ctx.after(1000, free); };
+  function free(): void { held?.(); held = null; box.style.minHeight = ""; if (!open) return; if (rows.length) place(); else hide(); }
   function paint(): void {
+    if (shut) return;
     const on = active() && input.value.trim().length >= 2, sections = on ? buildSections(pools) : [], end = on ? last() : [], was = rows[at]?.key, keep = new Set<string>();
     rows = [...sections.flatMap((s) => s.items), ...end];
     at = was ? rows.findIndex((r) => r.key === was) : -1;
-    if (!rows.length) { hide(); return; }
+    if (!rows.length && !(held && on)) { hide(); return; }
     let next = box.firstChild;
     const put = (el: HTMLElement) => { if (el === next) next = next.nextSibling; else box.insertBefore(el, next); };
     const line = (item: Sug) => {
@@ -104,7 +108,7 @@ function attach(ctx: Ctx, input: HTMLInputElement, session: string): () => void 
     while (next) { const gone = next; next = next.nextSibling; gone.remove(); }
     if (drawn.size > 200) for (const k of drawn.keys()) if (!keep.has(k)) drawn.delete(k);
     mark();
-    if (!open) { open = true; void enter(box, { from: "up" }); }
+    if (!open) { free(); open = true; void enter(box, { from: "up" }); }
     place(); requestAnimationFrame(place); // Roblox opens its own list in the same frame: measure again once it is there
   }
   function mark(): void { rows.forEach((s, i) => drawn.get(look(s))?.setAttribute("aria-selected", String(i === at))); }
@@ -136,22 +140,25 @@ function attach(ctx: Ctx, input: HTMLInputElement, session: string): () => void 
     asked?.abort(); // a newer text ends the older requests
     const q = readQuery(value), life = asked = new AbortController(), now = { signal: AbortSignal.any([signal, life.signal]) };
     pools = { ...NONE, friends: friendMatches(friends, q.text) };
-    if (!q.ask) { paint(); return; } // too short, or a pasted id or link: Roblox's own search handles that
+    if (!q.ask) { paint(); free(); return; } // too short, or a pasted id or link: Roblox's own search handles that
     const got = (part: Partial<Pools>) => { if (!now.signal.aborted) { pools = { ...pools, ...part }; paint(); } };
-    if (q.username) void findAccount(now, q.username).then((a) => got({ exact: a && exactSug(a, a.banned === true) }), () => {});
+    const all: Promise<void>[] = [];
+    if (q.username) all.push(findAccount(now, q.username).then((a) => got({ exact: a && exactSug(a, a.banned === true) }), () => {}));
     for (const { id, gap, min } of SOURCES) if (q.text.length >= min)
-      void read(now, searchUrl(id, q.text, session), { maxAge: 300_000, gap, retry: false, parse: (v) => must(readSearch(id, v, q.text), "search") })
-        .then((list) => got({ [id]: list }), (e: unknown) => { if (!(e instanceof ApiError) && !now.signal.aborted) console.warn("ROXTRA suggestions:", e); }); // one source that is down leaves the others
+      all.push(read(now, searchUrl(id, q.text, session), { maxAge: 300_000, gap, retry: false, parse: (v) => must(readSearch(id, v, q.text), "search") })
+        .then((list) => got({ [id]: list }), (e: unknown) => { if (!(e instanceof ApiError) && !now.signal.aborted) console.warn("ROXTRA suggestions:", e); })); // one source that is down leaves the others
     paint();
+    void Promise.all(all).then(() => { if (!now.signal.aborted) free(); });
   }
   const begin = () => {
+    shut = false;
     asking ??= loadFriends(ctx).then((f) => { friends = f; }, () => { asking = null; }); // failed: the next focus asks again
     void asking.then(() => { if (!signal.aborted && active() && input.value.trim()) mine(input.value); });
     if (input.value.trim().length >= 2) run(input.value);
   };
   ctx.on(input, "focus", begin, { signal });
-  ctx.on(input, "input", () => { typed?.(); mine(input.value); const v = input.value; typed = ctx.after(WAIT, () => run(v)); }, { signal });
-  ctx.on(input, "blur", () => void ctx.after(120, () => { if (!active()) { asked?.abort(); hide(); } }), { signal });
+  ctx.on(input, "input", () => { shut = false; typed?.(); asked?.abort(); hold(); at = -1; pools = NONE; /* what was found for the old text can't be picked */ mine(input.value); const v = input.value; typed = ctx.after(WAIT, () => run(v)); }, { signal });
+  ctx.on(input, "blur", () => void ctx.after(120, () => { if (!active()) { typed?.(); asked?.abort(); hide(); } }), { signal });
   ctx.on(window, "resize", place, { signal, passive: true });
   // before Roblox's own handler: it only gets the keys we leave alone
   ctx.on(window, "keydown", (e) => {
@@ -161,7 +168,7 @@ function attach(ctx: Ctx, input: HTMLInputElement, session: string): () => void 
     else if (e.key === "ArrowUp" && at >= 0) { stop(); select(at - 1); }
     else if (e.key === "Enter" && rows[at]?.kind === "power") { stop(); power(); }
     else if (e.key === "Enter" && rows[at]) { stop(); const { href } = new URL(rows[at]!.href, "https://www.roblox.com"); if (e.ctrlKey || e.metaKey) window.open(href, "_blank", "noopener"); else location.assign(href); }
-    else if (e.key === "Escape") hide();
+    else if (e.key === "Escape") { shut = true; typed?.(); hide(); }
   }, { signal, capture: true });
   if (active()) begin();
   return () => { end.abort(); typed?.(); asked?.abort(); wrap.classList.remove(ON); wrap.style.removeProperty("--rx-nsd-h"); };

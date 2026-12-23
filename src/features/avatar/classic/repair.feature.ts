@@ -18,7 +18,7 @@ const CSS = `
 .rx-ob-fixed :is(.thumbnail-2d-container,[class*=icon-blocked]){background-image:none!important}
 .rx-ob-badge{position:absolute;left:6px;bottom:6px;z-index:2;box-sizing:border-box;max-width:calc(100% - 12px);overflow:hidden;padding:1px 6px;border-radius:var(--rx-r1);background:var(--rx-surface-0);box-shadow:inset 0 0 0 1px var(--rx-line-strong);color:var(--rx-text-strong);font:600 11px/16px var(--rx-font);white-space:nowrap;text-overflow:ellipsis}
 .rx-ob-badge[data-tone=ok]{color:var(--rx-pos)}.rx-ob-badge[data-tone=err]{color:var(--rx-neg)}`;
-const TRIES = 5, PICTURE_AGAIN = 95_000;
+const TRIES = 5, PICTURE_AGAIN = 95_000, PASSES = ["rate", "timeout", "error"]; // these can go well later, the other failures can't
 
 /** A real picture is showing: nothing to do, and nothing to ask. */
 function looksFine(thumb: Element): boolean {
@@ -33,8 +33,8 @@ export const start: Start = (ctx) => {
     const card = thumb.closest<HTMLElement>(CARD) ?? thumb, id = Number(thumb.dataset["thumbnailTargetId"]), life = new AbortController();
     if (!Number.isSafeInteger(id) || id <= 0) return;
     const mine: Ctx = Object.create(ctx, { signal: { value: AbortSignal.any([ctx.signal, life.signal]) } }) as Ctx, gone = () => mine.signal.aborted;
-    let tries = 0;
-    const look = () => { if (!gone()) ctx.near(card, () => { if (!gone()) void check(); }); };
+    let tries = 0, drawn = 0, off = () => {};
+    const look = () => { if (!gone()) off = ctx.near(card, () => { if (!gone()) void check(); }); };
     /** 4 s, 12 s, 36 s... Roblox is still drawing, or did not answer. */
     const later = (ms = 4000 * 3 ** tries++) => { if (tries <= TRIES) ctx.after(ms, look); };
     async function check(): Promise<void> {
@@ -60,7 +60,7 @@ export const start: Start = (ctx) => {
     async function picture(found: Inspection): Promise<void> {
       const r = await repairedPicture(mine, found, gone);
       if (gone()) return;
-      if ("why" in r) { card.dataset["rxObErr"] = r.why; ctx.after(PICTURE_AGAIN, () => { if (!gone()) ctx.near(card, () => void picture(found)); }); return; }
+      if ("why" in r) { card.dataset["rxObErr"] = r.why; if (PASSES.includes(r.why) && drawn++ < 2) ctx.after(PICTURE_AGAIN, () => { if (!gone()) off = ctx.near(card, () => void picture(found)); }); return; }
       delete card.dataset["rxObErr"];
       if (thumb.querySelector(".rx-ob-pic")) return;
       const img = h("img", { class: "rx-ob-pic", alt: `${found.outfit.name} without its missing items`, "data-rx": "outfit-repaired" });
@@ -69,7 +69,7 @@ export const start: Start = (ctx) => {
     }
     look();
     return () => {
-      life.abort(); broken.delete(card);
+      life.abort(); off(); broken.delete(card);
       thumb.classList.remove("rx-ob-host", "rx-ob-fixed");
       thumb.querySelectorAll(".rx-ob-badge,.rx-ob-pic").forEach((x) => x.remove());
       for (const k of ["rxBroken", "rxObId", "rxObErr"]) delete card.dataset[k];

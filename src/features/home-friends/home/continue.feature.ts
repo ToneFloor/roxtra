@@ -10,27 +10,28 @@ import { dayKey } from "../../servers/public";
 import { gameIcon } from "../data/api.shared";
 import { lastPlayedDays } from "./playtime-model";
 import { myDays } from "./playtime-store";
+import { recentUrl } from "./recent.shared";
 import { mergeContinue, parsePrivateUniverses, parseRecentlyVisited, privateCandidates, sameContinue, tileIds, type Game } from "./continue-model";
 
 // `sections` names Home's sections. The link /charts/v2/Continue is the same in every language; the title is only for pages without that link.
 const SECTION = '[data-rx-hs="sort:continue"],[data-rx-hs="text:continue"]';
-export const feature: Feature = { on: { any: ["home.continueAccurate", "home.continuePrivate"] }, pages: ["home"], when: { near: SECTION } };
+export const feature: Feature = { on: { any: ["home.continueAccurate", "home.continuePrivate"] }, pages: ["home"], when: { near: SECTION } }; // home/ask.feature.ts has asked already
 
 const TILE = ".sdui-game-tile", ITEM = '[id="collection-carousel-item"]', LINK = "a.sdui-game-tile-primary", NAME = '[data-sdui-text="true"].text-title-medium';
 const CSS = `[data-rx-cont-off]{display:none!important}.rx-cont-foot{display:flex;align-items:center;gap:4px;min-height:18px;font-size:12px;line-height:18px;color:var(--rx-text-muted)}.rx-cont-foot>.k-ic{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}`;
 type Mine = Game & { wrap: HTMLElement };
-const session = crypto.randomUUID(); // Roblox's own page sends one per visit. Kept when the switches go off and on: the last answer still counts
 
 export const start: Start = async (ctx) => {
   pageCss(CSS);
-  const me = await whoIs(ctx), box = ctx.hit;
-  if (!me || !box) return;
+  const me = await whoIs(ctx);
+  let box: Element | null = null;
+  if (!me) return;
   const added = new Map<number, HTMLElement>();
   let recent: Game[] | null = null, priv: Game[] | null = null, days: ReadonlyMap<number, string> = new Map(), ready = false, waiting = false;
 
   /** Roblox's tiles, each with the child of the row that carries it. null: a layout we can't order. */
   const row = (): Mine[] | null => {
-    const tiles = [...box.querySelectorAll<HTMLElement>(TILE)].filter((t) => !t.closest("[data-rx-cont]"));
+    const tiles = [...box!.querySelectorAll<HTMLElement>(TILE)].filter((t) => !t.closest("[data-rx-cont]"));
     const out = tiles.flatMap((t) => {
       const href = t.querySelector(LINK)?.getAttribute("href");
       if (!href) return [];
@@ -73,32 +74,42 @@ export const start: Start = async (ctx) => {
       for (const g of now) g.wrap.toggleAttribute("data-rx-cont-off", !shown.has(g.wrap)); // the row keeps its length
     });
   };
-  const soon = () => { if (waiting) return; waiting = true; queueMicrotask(() => { waiting = false; if (!ctx.signal.aborted) apply(); }); };
+  const soon = () => { if (waiting) return; waiting = true; queueMicrotask(() => { waiting = false; if (ctx.signal.aborted) return; if (asked) apply(); else void load(); }); }; // Roblox may draw the heading long before the games
 
-  let turn = 0, asked = 0;
+  let turn = 0, asked = 0, lost = 0;
   /** `again`: ask Roblox anew. Without an answer the order stays as it is. */
+  const ask = async (again: boolean) => {
+    const accurate = ctx.get("home.continueAccurate"), mine = ctx.get("home.continuePrivate");
+    const [visited, played] = await Promise.all([
+      accurate ? read(ctx, recentUrl(ctx.page), { private: true, maxAge: again ? 0 : 300_000, retry: false, parse: parseRecentlyVisited }).catch(() => again ? recent : null) : null,
+      mine ? myDays(me).then((d) => lastPlayedDays(d, dayKey(Date.now()))).catch(() => null) : null,
+    ]);
+    const maybe = played ? privateCandidates(played, new Set((visited ?? []).map((g) => g.universeId))) : [];
+    const hidden = maybe.length ? await read(ctx, `https://develop.roblox.com/v1/universes/multiget?${maybe.map((u) => `ids=${u}`).join("&")}`, { private: true, maxAge: 300_000, retry: false, parse: (raw) => parsePrivateUniverses(raw, maybe) }).catch(() => null) : null;
+    return { visited, played, hidden, whole: !(accurate && !visited || maybe.length && !hidden) };
+  };
+  let early: ReturnType<typeof ask> | null = ask(false); // before Roblox draws the row, so its order does not change under the pointer
   const load = async (again = false) => {
     const my = ++turn, now = row();
     if (!now) return;
     asked = Date.now();
-    const accurate = ctx.get("home.continueAccurate"), mine = ctx.get("home.continuePrivate");
-    const [visited, played] = await Promise.all([
-      accurate ? read(ctx, `https://apis.roblox.com/search-landing-page-api/v1?sessionId=${session}`, { private: true, maxAge: again ? 0 : 300_000, retry: false, parse: parseRecentlyVisited }).catch(() => again ? recent : null) : null,
-      mine ? myDays(me).then((d) => lastPlayedDays(d, dayKey(Date.now()))).catch(() => null) : null,
-    ]);
-    const ask = played ? privateCandidates(played, new Set([...now, ...(visited ?? [])].map((g) => g.universeId))) : [];
-    const hidden = ask.length ? await read(ctx, `https://develop.roblox.com/v1/universes/multiget?${ask.map((u) => `ids=${u}`).join("&")}`, { private: true, maxAge: 300_000, retry: false, parse: (raw) => parsePrivateUniverses(raw, ask) }).catch(() => null) : null;
+    const first = early;
+    early = null; // only for the first look: a second one that starts meanwhile asks anew
+    const got = await (first ?? ask(again)), here = new Set(now.map((g) => g.universeId));
     if (my !== turn || ctx.signal.aborted) return;
-    recent = visited; days = played ?? new Map(); priv = hidden; ready = true;
+    recent = got.visited; days = got.played ?? new Map(); priv = got.hidden?.filter((g) => !here.has(g.universeId)) ?? null; ready = true;
     apply();
+    if (!got.whole && lost++ < 3) ctx.after(20_000, () => { if (my === turn) void load(true); }); // a lost answer would leave the private games out until a reload
   };
   ctx.undo(() => {
     for (const el of added.values()) el.remove();
     for (const g of row() ?? []) { g.wrap.style.order = ""; g.wrap.removeAttribute("data-rx-cont-off"); }
   });
+  box = await ctx.find(SECTION);
+  if (!box) return;
   await load();
   // Roblox redraws the row or gives a tile another game: order it again, in the same frame
-  ctx.each(`${SECTION.split(",").map((s) => `${s} ${LINK}`).join(",")}`, (a) => { if (!a.closest("[data-rx-cont]")) { soon(); return soon; } return undefined; }, { attrs: ["href"] });
+  ctx.each(`${SECTION.split(",").map((s) => `${s} ${LINK}`).join(",")}`, (a) => { if (a.closest("[data-rx-cont]")) return undefined; box = a.closest(SECTION); soon(); return soon; }, { attrs: ["href"] });
   ctx.watch(["home.continueAccurate", "home.continuePrivate"], () => void load());
   const WAIT = __RX_TEST__ ? 1_500 : 60_000; // between two refreshes
   // Back from a game. A game in a window leaves this tab visible, so the focus counts too

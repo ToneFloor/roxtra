@@ -5,7 +5,7 @@ import { robux } from "../../../core/format";
 import { person, thumb } from "../../../core/lookups";
 import { download, pages, read, sleep, type Life } from "../../../core/net";
 import { button, enter, type Dialog } from "../../../ui";
-import { emptyState, segments, skeleton, swap } from "../../../ui/flow.shared";
+import { emptyState, failed, segments, skeleton, swap } from "../../../ui/flow.shared";
 import { iDownload } from "../../../ui/icons";
 import { list } from "../../../ui/list.shared";
 import { openDialog } from "../../../ui/window.shared";
@@ -29,8 +29,8 @@ function show(ctx: Ctx, title: string, load: (v: View) => Promise<Child>, o: { h
   ctx.undo(() => win.close());
   const go = () => {
     box.replaceChildren(skeleton("text", { count: 4, height: 48 }));
-    load(view).then((kid) => { if (!view.life.signal.aborted) void swap(box, kid, { from: "fade" }); }, () => {
-      if (!view.life.signal.aborted) void swap(box, emptyState({ title: "Roblox did not answer", action: button({ label: "Try again", onPress: go }).el }));
+    load(view).then((kid) => { if (!view.life.signal.aborted) void swap(box, kid, { from: "fade" }); }, (e: unknown) => {
+      if (!view.life.signal.aborted) void swap(box, failed("Couldn't load this.", e, go));
     });
   };
   go();
@@ -81,7 +81,7 @@ export function savePicture(ctx: Ctx, uid: number): void {
         h("a", { href: blob, download: `${who?.name ?? uid}_${kind}.png` }).click();
         setTimeout(() => window.URL.revokeObjectURL(blob), 10_000);
         note.textContent = "Saved to your downloads.";
-      } catch { note.textContent = "The picture could not be saved."; }
+      } catch { note.textContent = "The picture couldn't be saved."; }
       save.set({ busy: false });
     };
     void pick(shot);

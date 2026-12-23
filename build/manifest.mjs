@@ -38,7 +38,7 @@ export function manifest(target, { version, early, pages, has, shared, packs, wo
       ...early.map((e) => ({ ...at(e.pages === "*" ? "*" : e.pages.flatMap((p) => pages[p])), js: [e.out], run_at: "document_start", ...(e.world ? { world: e.world } : {}) })),
     ],
     ...(target === "firefox"
-      ? { background: { scripts: ["background.js", ...workerParts] }, browser_specific_settings: { gecko: { id: "roxtra@localhost", strict_min_version: "128.0" } } }
+      ? { background: { scripts: ["background.js", ...workerParts] }, browser_specific_settings: { gecko: { id: "roxtra@localhost", strict_min_version: "147.0" } } }
       : { background: { service_worker: "background.js" }, optional_permissions: ["nativeMessaging"] }), // asked for on the popup's Connect MCP click
   };
 }

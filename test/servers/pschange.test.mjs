@@ -67,10 +67,10 @@ test("a renewal: the confirm names Roblox's price of now, and one more read befo
 
 test("a renewal stops, with nothing paid, when anything is unsure", async () => {
   const stops = async (o, text) => { const w = world(o), r = await changeServer(w.io, ps(), renew, 7); assert.equal(w.log.orders.length, 0, text); assert.match(r.text, text); assert.notEqual(r.state, "done"); };
-  await stops({ reads: ["gone"] }, /Could not read the price/);
+  await stops({ reads: ["gone"] }, /Couldn't read the price/);
   await stops({ reads: [ps(), ps({ price: 101 })] }, /changed while you were looking/);
   await stops({ reads: [ps(), live] }, /changed while you were looking/); // renewed in another tab
-  await stops({ reads: [ps(), "gone"] }, /Could not read the price again/);
+  await stops({ reads: [ps(), "gone"] }, /Couldn't read the price again/);
   await stops({ reads: [ps({ insufficient: true })] }, /enough Robux/);
   await stops({ gate: false }, /Nothing was paid/);
   await stops({ says: [false] }, /^$/);

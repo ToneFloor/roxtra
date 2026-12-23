@@ -25,7 +25,7 @@ export function report() {
       try { await go(); } catch (e) {
         const at = String(e?.stack ?? "").split("\n").find((l) => /e2e-[\w-]+\.mjs:\d+/.test(l));
         fail(`${name} stopped: ${line(e?.message ?? e)} ${at ? at.trim() : ""}`);
-        try { await tidy?.(); } catch (err) { console.log(`      could not tidy up after "${name}": ${line(err?.message ?? err)}`); }
+        try { await tidy?.(); } catch (err) { console.log(`      couldn't tidy up after "${name}": ${line(err?.message ?? err)}`); }
       }
     },
     /** The last lines, and the exit code. */

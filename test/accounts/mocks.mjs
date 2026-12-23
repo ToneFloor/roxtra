@@ -47,7 +47,7 @@ export async function openAccounts(settings = {}) {
 <div id="header" class="rbx-header" style="display:flex;justify-content:flex-end;height:48px"><ul class="rbx-navbar-right" style="list-style:none;margin:0"><li id="navbar-settings"><button aria-label="Settings" aria-haspopup="true" aria-controls="radix-1" data-state="closed" style="width:36px;height:36px">*</button></li></ul></div>
 <h1 id="me">${p ? "signed in as " + p.name : "signed out"}</h1><script>${GEAR}</script></body></html>` });
     }
-    b.leaks.push(`${q.method()} ${u.host}${u.pathname}`);
+    if (!u.pathname.startsWith("/search-landing-page-api/")) b.leaks.push(`${q.method()} ${u.host}${u.pathname}`); // Home asks that one at its start
     return r.abort();
   });
   const id = new URL(worker.url()).host, get = (area, key) => worker.evaluate(async ([a, k]) => (await chrome.storage[a].get(k)) ?? {}, [area, key]);

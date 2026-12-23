@@ -11,7 +11,7 @@ export type TabOptions = { /** The pane's id; the tab's is `tab-<id>` unless `ta
 export type Tab = { /** Take the tab away for now, or bring it back. */ show(on: boolean): void };
 /** null when the page has no tabs. The pane is empty; fill it in `open`. */
 export async function addTab(ctx: Ctx, o: TabOptions): Promise<Tab | null> {
-  const [tabs, panes] = await Promise.all([ctx.find(TABS, 20_000), ctx.find(PANES, 20_000)]);
+  const [tabs, panes] = await Promise.all([ctx.find(TABS), ctx.find(PANES)]);
   const name = tabName(o.hash), here = () => tabName(location.hash) === name;
   const tabId = o.tab ?? `tab-${o.id}`;
   if (!tabs || !panes || document.getElementById(tabId)) return null;

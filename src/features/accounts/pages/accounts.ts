@@ -41,9 +41,11 @@ function problem(e: Refusal | null): void {
 }
 /** `check`: also ask Roblox who is signed in. The stored list shows at once either way. Asked anyway when the list wasn't on screen yet, or
  *  when the login in the browser looks like another account than the one shown. */
+let masked = false;
 async function refresh(check: boolean): Promise<void> {
   try {
     await settingsReady();
+    if (!masked) { masked = true; maskOwnPage(); watchSettings((changed) => { if (changed("streamer.preset") || changed("streamer.p.ownName")) draw(); }); } // no name is drawn before we know whether to mask it
     const was = st, s = await ask<State>("state", { check: false });
     broken = "";
     const open = s.enabled && s.unlocked && s.locked && !s.recovery;
@@ -81,7 +83,7 @@ const secret = (label: string, id: string, onSubmit: () => void) => { const f = 
 const gate = (o: { id: string; icon: string; title: string; text: (string | null)[]; body: HTMLElement[]; more?: HTMLElement | null }) =>
   h("section", { class: "gate", id: o.id }, h("span", { class: "sign" }, icon(o.icon, 28)), h("h2", null, o.title), o.text.map((t) => t && h("p", { class: "muted" }, t)), h("div", { class: "do" }, o.body), o.more);
 
-const offView = () => gate({ id: "ax-off", icon: iPeople, title: "The account switcher is off", text: ["Turn it on to save the logins of Roblox accounts you own on this computer, and to switch between them when you click.", "Turning it off later does not erase saved accounts."],
+const offView = () => gate({ id: "ax-off", icon: iPeople, title: "The account switcher is off", text: ["Turn it on to save the logins of Roblox accounts you own on this device, and to switch between them when you click.", "Turning it off later does not erase saved accounts."],
   body: [press("Turn it on", "ax-enable", (b) => void act(b, () => saveSettings({ "accounts.enabled": true }), { check: true }), { kind: "primary" }).el] });
 
 function firstView(): HTMLElement {
@@ -91,7 +93,7 @@ function firstView(): HTMLElement {
   };
   const one = secret("New passphrase", "ax-pass1", () => two.input.focus()), two = secret("Repeat it", "ax-pass2", go), ok = press("Set passphrase", "ax-setlock", go, { kind: "primary" });
   return gate({ id: "ax-lock", icon: iLock, title: "Set a passphrase first", text: [
-    st?.accounts.length ? "Your saved logins are not encrypted yet. Setting a passphrase encrypts them all. None are deleted." : "ROXTRA never saves a login without one. It encrypts your saved accounts on this computer.",
+    st?.accounts.length ? "Your saved logins are not encrypted yet. Setting a passphrase encrypts them all. None are deleted." : "ROXTRA never saves a login without one. It encrypts your saved accounts on this device.",
     "At least 8 characters. Nobody can recover it: if you forget it, the only way out is to erase all saved accounts."], body: [one.el, two.el, ok.el] });
 }
 function lockedView(): HTMLElement {
@@ -137,7 +139,7 @@ function askSave(cur: Who | null): Promise<"save" | "force" | null> {
     let answer: "save" | "force" | null = null;
     const pick = (a: typeof answer) => () => { answer = a; d.close(); };
     const d = openDialog({ title: "Save your current account first?", size: "s", closed: true, onClose: () => resolve(answer),
-      body: cur ? h("p", null, "You are logged in as ", own(h("span", null, who(cur))), ", and that account is not saved here. If you switch now, you may need its password to get back.") : "ROXTRA could not tell which account is logged in. If you switch now, you may need its password to get back.",
+      body: cur ? h("p", null, "You are logged in as ", own(h("span", null, who(cur))), ", and that account is not saved here. If you switch now, you may need its password to get back.") : "ROXTRA couldn't tell which account is logged in. If you switch now, you may need its password to get back.",
       actions: [button({ label: "Switch without saving", onPress: pick("force") }).el, ...(cur ? [button({ label: "Save it, then switch", kind: "primary", onPress: pick("save") }).el] : [])] });
   });
 }
@@ -170,7 +172,7 @@ function line(first: PublicAccount): Line {
   let wait = 0;
   const color = colorField({ label: "Color", value: first.color, onChange: (hex) => { clearTimeout(wait); wait = window.setTimeout(() => save({ color: hex }), 300); } });
   const remove = button({ label: "Remove", icon: iTrash, kind: "danger", onPress: async () => {
-    if (!await confirm({ title: `Remove ${named(l.a)}?`, danger: true, confirm: "Remove it", body: "This erases the saved login of this account from this computer. It does not sign you out of Roblox and does not change the account. You can save it again later." })) return;
+    if (!await confirm({ title: `Remove ${named(l.a)}?`, danger: true, confirm: "Remove it", body: "This erases the saved login of this account from this device. It does not sign you out of Roblox and does not change the account. You can save it again later." })) return;
     void act(remove, async () => { await ask("remove", { id: l.a.id }); return `Removed ${named(l.a)}.`; });
   } });
   remove.el.classList.add("ax-remove");
@@ -262,7 +264,7 @@ const addPart = () => part("ax-add", "Add by cookie", () => {
     const p = await ask<Preview>("preview", { cookie: field.input.value });
     field.set({ value: "" });
     const yes = press(p.full ? "The list is full" : "Save this account", "ax-confirm-add", async (b) => {
-      if (!await confirm({ title: `Save ${named(p.info)}?`, confirm: "It is my account. Save it", body: "This stores a login for this account on this computer. Only save an account that is yours. You can remove it again at any time." })) return;
+      if (!await confirm({ title: `Save ${named(p.info)}?`, confirm: "It is my account. Save it", body: "This stores a login for this account on this device. Only save an account that is yours. You can remove it again at any time." })) return;
       await act(b, async () => { const r = await ask<Saved>("confirmAdd", { ticket: p.ticket }); return `${r.action === "added" ? "Saved" : "Updated"} ${named(r.account)}.`; });
       clear();
     }, { kind: "primary", disabled: p.full });
@@ -326,15 +328,15 @@ function draw(): void {
   if (name !== "wait") next.querySelector<HTMLElement>(".gate input")?.focus({ preventScroll: true });
 }
 
-box.append(h("div", { class: "page" }, pageHead("Accounts", "Your own Roblox accounts, saved on this computer only.", button({ label: "All settings", kind: "quiet", href: "options.html#accounts" }).el),
+box.append(h("div", { class: "page" }, pageHead("Accounts", "Your own Roblox accounts, saved on this device only.", button({ label: "All settings", kind: "quiet", href: "options.html#accounts" }).el),
   alert, view, h("p", { class: "muted small", id: "ax-safety", role: "note" }, "A saved login works like a password. Anyone who can use this browser while your accounts are unlocked can use them. Only save accounts that are yours, and never share an export.")));
 alert.hidden = true;
 draw();
-// no name is drawn before we know whether to mask it
-void settingsReady().then(() => { maskOwnPage(); watchSettings((changed) => { if (changed("streamer.preset") || changed("streamer.p.ownName")) draw(); }); return refresh(true); }, () => { broken = "ROXTRA could not read its settings. Reload this page."; draw(); });
+void settingsReady().then(() => refresh(true), () => { broken = "ROXTRA couldn't read its settings. Reload this page."; draw(); });
 
 // Something changed elsewhere: another tab, the window on Roblox, MCP, a lock. Several at once count as one.
 const later = () => { clearTimeout(again); again = window.setTimeout(() => { if (busy) later(); else void refresh(false); }, 200); };
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !busy && st) void refresh(!st.current); }); // "log in on roblox.com and come back"
 chrome.storage.onChanged.addListener((c, area) => {
   if (area === "session" ? "rx.accounts.key" in c : "rx.accounts" in c || "rx.accounts.restore" in c) later();
   const s = area === "local" ? (c["roxtra.settings"]?.newValue as Record<string, unknown> | undefined) : undefined;

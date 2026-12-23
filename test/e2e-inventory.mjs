@@ -109,7 +109,7 @@ try {
   // Roblox limits how often one computer may ask for prices. Then the panel has to say so and offer another try; that is pressed after a minute, at most twice
   const priced = () => soon(async () => (await everyCard(live)).some((c) => c.limited), (v) => v, 25000), retry = btn(live, "Try prices again");
   for (let left = 2; !await priced() && left; left--) {
-    const says = await retry.isVisible() && /Some prices could not be loaded\./.test(await panel(live).innerText());
+    const says = await retry.isVisible() && /Couldn't load some prices\./.test(await panel(live).innerText());
     check("live: prices that did not come are named, with a way to try again", says); if (!says) break;
     await live.waitForTimeout(60_000); await press(retry);
   }
@@ -484,11 +484,11 @@ try {
   const again = btn(mine, "Try prices again");
   await whole(again, 15000).catch(() => {});
   const bare = await cards(mine).first().textContent();
-  check("mock: failed price lookup says so, cards still listed with RAP, Retry button shown", /Some prices could not be loaded/.test(await info(mine)) && await again.isVisible() && /RAP R\$ 1,000/.test(bare) && !/R\$ [\d,]+ · RAP/.test(bare), `${await info(mine)} | ${bare}`);
+  check("mock: failed price lookup says so, cards still listed with RAP, Retry button shown", /Couldn't load some prices/.test(await info(mine)) && await again.isVisible() && /RAP R\$ 1,000/.test(bare) && !/R\$ [\d,]+ · RAP/.test(bare), `${await info(mine)} | ${bare}`);
   failDetails = false;
   await press(again);
   const filled = await soon(() => cards(mine).first().textContent(), (t) => /R\$ 950 · RAP R\$ 1,000/.test(t));
-  check("mock: Try prices again fills the prices in and hides the warning", /R\$ 950 · RAP R\$ 1,000/.test(filled) && !(await again.isVisible()) && !/prices could not be loaded/.test(await info(mine)), filled);
+  check("mock: Try prices again fills the prices in and hides the warning", /R\$ 950 · RAP R\$ 1,000/.test(filled) && !(await again.isVisible()) && !/Couldn't load some prices/.test(await info(mine)), filled);
   });
   await step("Count all", async () => {
   // Count all: the full limiteds list once (10 pages at most), totals over everything

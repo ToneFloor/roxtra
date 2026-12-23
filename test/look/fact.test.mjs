@@ -30,8 +30,19 @@ test("a page that does not say who is signed in leaves nothing behind", async ()
   assert.equal(count(), 2);
   assert.equal(data.size, 0);
 });
-test("no answer: null, and not kept", async () => {
-  roblox({ status: 500 }); const { data, page } = await tab();
+const real = globalThis.setTimeout;
+const quick = (t) => { globalThis.setTimeout = (f, ms, ...a) => real(f, ms >= 15_000 ? 30 : ms, ...a); t.after(() => { globalThis.setTimeout = real; }); };
+test("no answer three times: null, and not kept", async (t) => {
+  quick(t); const count = roblox({ status: 500 }), { data, page } = await tab();
   assert.equal(await page(7), null);
-  assert.equal(data.size, 0);
+  assert.equal(count(), 6, "three rounds; the core itself asks twice on a 500"); assert.equal(data.size, 0);
+});
+test("a failed read does not leave the fact out: it is asked again", async (t) => {
+  quick(t); let n = 0;
+  fakeRoblox(() => n++ > 1 ? { /* the core's own second try fails too */ json: { ageBracket: 1 } } : { status: 500 }); const { page } = await tab();
+  assert.equal(await page(7), 1);
+});
+test("Roblox says no: not asked again", async (t) => {
+  quick(t); const count = roblox({ status: 403 }), { page } = await tab();
+  assert.equal(await page(7), null); assert.equal(count(), 1);
 });

@@ -2,7 +2,7 @@
 // (profile.links). One button for five settings; with one of the four tools on alone it is that one. Nothing is loaded or asked before a press.
 import { h, type Feature, type Start } from "../../../core";
 import { iDown } from "../../../ui/icons";
-import { CONTENT, COUNTS, icon, pill, real } from "../page.shared";
+import { CONTENT, COUNTS, icon, oops, pill, real } from "../page.shared";
 
 const TOOLS = [["profile.avatar3d", "3D avatar", "avatar3d"], ["profile.avatarDownload", "Save avatar picture", "savePicture"], ["profile.passes", "Passes for sale", "passes"], ["profile.hiddenGames", "Hidden games", "hidden"]] as const;
 // profile.links. The pages have "page" in their name: the profile may show our own Inventory and Roblox's Favorites too
@@ -14,7 +14,7 @@ export const start: Start = async (ctx) => {
   const uid = ctx.page.id;
   if (!uid) return;
   // Roblox turns the avatar around in the header itself. In 2D, and where it has no model, ours is the only way
-  const canvases = new Set<Element>(), on = () => TOOLS.filter(([id]) => ctx.get(id) && !(canvases.size && id === "profile.avatar3d")), open = (what: (typeof TOOLS)[number][2]) => void import("./windows").then((m) => m[what](ctx, uid), () => {});
+  const canvases = new Set<Element>(), on = () => TOOLS.filter(([id]) => ctx.get(id) && !(canvases.size && id === "profile.avatar3d")), open = (what: (typeof TOOLS)[number][2]) => void import("./windows").then((m) => m[what](ctx, uid)).catch(oops);
   const el = h("button", { type: "button", "data-rx": "explore" });
   const draw = () => {
     const only = on().length === 1 && !ctx.get("profile.links");
@@ -28,7 +28,7 @@ export const start: Start = async (ctx) => {
     if (now.length === 1 && !links) open(now[0]![2]);
     else void import("../../../ui/float.shared").then((f) => f.openMenu(el, { label: "Explore", items: [...now.map(([, label, what]) => ({ label, onPress: () => open(what) })), ...now.length && links ? ["line" as const] : [],
       // the line with their value is a link to Rolimons already
-      ...links ? LINKS.filter(([, what]) => what !== "rolimons" || !document.querySelector("[data-rx=rolimons]")).map(([label, what]) => ({ label, onPress: () => void import("./links").then((m) => m[what](ctx, uid), () => {}) })) : []] }), () => {});
+      ...links ? LINKS.filter(([, what]) => what !== "rolimons" || !document.querySelector("[data-rx=rolimons]")).map(([label, what]) => ({ label, onPress: () => void import("./links").then((m) => m[what](ctx, uid)).catch(oops) })) : []] })).catch(oops);
   });
   ctx.each(`.profile-platform-container canvas:not(${CONTENT} *)`, (c) => { canvases.add(c); draw(); return () => { canvases.delete(c); draw(); }; });
   draw(); ctx.watch(IDS, draw);

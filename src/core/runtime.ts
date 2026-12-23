@@ -1,5 +1,7 @@
 // Which features run on this page, and their whole life: start at the right moment, stop when the setting goes off or the page changes.
+import { again, AGAIN, back, passes } from "./again";
 import { loading, each, find, h, layout, near, place, report, settled } from "./dom";
+import { wait } from "./loader";
 import type { Page, PageName } from "./pages";
 import { isOn } from "./on";
 export { isOn };
@@ -20,11 +22,12 @@ type Run = {
   undo: (() => void)[]; // the trigger's listeners
   slot: { box: HTMLElement; out: () => void } | null;
   busy: Promise<void>; // the last stop, while things animate away
+  lost: number; // failed starts on this page
 };
 type Host = { rowsFor(page: PageName, later?: boolean): Promise<readonly Row[]>; load(file: string, needs: readonly string[]): Promise<Record<string, unknown>>; page(): Page };
 
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const doc = <K extends keyof DocumentEventMap>(type: K, run: (e: DocumentEventMap[K]) => void) => {
+/** A listener on the document that comes before Roblox's. */
+export const doc = <K extends keyof DocumentEventMap>(type: K, run: (e: DocumentEventMap[K]) => void) => {
   document.addEventListener(type, run, { capture: true, passive: true });
   return () => document.removeEventListener(type, run, { capture: true });
 };
@@ -39,7 +42,7 @@ export function createRuntime(host: Host) {
       if (had && (had[2] === "*" || had[2].includes(r[2][0] as PageName))) continue;
       fresh = true;
       rows.set(r[0], had ? [r[0], r[1], [...had[2], ...r[2]] as PageName[], r[3], r[4], r[5]] : r);
-      if (!had) runs.set(r[0], { key: null, turn: 0, ctx: null, go: null, undo: [], slot: null, busy: Promise.resolve() });
+      if (!had) runs.set(r[0], { key: null, turn: 0, ctx: null, go: null, undo: [], slot: null, busy: Promise.resolve(), lost: 0 });
     }
     return fresh;
   };
@@ -71,9 +74,8 @@ export function createRuntime(host: Host) {
     if (when === "dom") { undo.push(parsed(() => go(null))); return; }
     if (when === "idle") {
       undo.push(parsed(() => undo.push(shown(() => {
-        const idle = window.requestIdleCallback;
-        if (idle) { const id = idle(() => go(null), { timeout: 1500 }); undo.push(() => cancelIdleCallback(id)); }
-        else { const id = setTimeout(() => go(null), 200); undo.push(() => clearTimeout(id)); } // Firefox and Chrome have it; tests may not
+        const id = requestIdleCallback(() => go(null), { timeout: 1500 });
+        undo.push(() => cancelIdleCallback(id));
       }))));
       return;
     }
@@ -83,19 +85,23 @@ export function createRuntime(host: Host) {
       undo.push(doc("pointerover", over), doc("focusin", over));
       return;
     }
-    const stop = new AbortController();
-    undo.push(() => stop.abort());
-    const sel = "near" in when ? when.near : when.appears;
-    undo.push(shown(() => void find(sel, 2 ** 31 - 1, stop.signal).then((hit) => {
-      if (!hit || stop.signal.aborted) return;
-      if (!("near" in when)) return go(hit);
-      const wait = (el: Element, lost?: () => void) => near(el, () => go(el), lost);
-      undo.push(wait(hit, () => undo.push(each(sel, (el) => wait(el))))); // the first card can be one the user hid: then any of them will do
+    const sel = "near" in when ? when.near : when.appears, stop = new AbortController();
+    // find: also a match that comes by an attribute set later. each: any match will do, the first can be hidden, or replaced before anybody scrolls to it
+    undo.push(() => stop.abort(), shown(() => void find(sel, 2 ** 31 - 1, stop.signal).then((hit) => {
+      if (hit && !stop.signal.aborted) undo.push(each(sel, (el) => "near" in when ? near(el, () => go(el)) : void go(el)));
     })));
   }
 
-  function begin([name, , , when, needs, slot]: Row, r: Run, turn: number): void {
-    const alive = () => r.turn === turn;
+  function begin(row: Row, r: Run, turn: number): void {
+    const [name, , , when, needs, slot] = row, alive = () => r.turn === turn;
+    /** Start from the top again: twice by itself, then whenever the user comes back to the tab. */
+    const failed = (e: unknown) => {
+      const ms = AGAIN[r.lost], was = r.ctx, more = alive() && passes(e);
+      if (!more || !ms || (e as Error).name !== "ApiError") report(name, e); // Roblox not answering is news only once we stop asking
+      if (!more) return;
+      const go = () => shown(() => { if (!alive() || r.ctx !== was) return; const { key } = r; end(r, false); r.key = key; begin(row, r, ++r.turn); }); // another hover may have started it meanwhile
+      if (ms) { r.lost++; void wait(ms).then(go); } else back(go);
+    };
     if (slot) {
       const box = h("div", { "data-rx-slot": name, style: { minHeight: slot.height + "px" } });
       r.slot = { box, out: place(box, slot) };
@@ -105,14 +111,16 @@ export function createRuntime(host: Host) {
       const m = await host.load(name, needs);
       if (!alive()) return false;
       for (const off of r.undo.splice(0)) off();
-      await new Promise<void>(soon);
-      if (!alive()) return false;
-      const ctx = r.ctx = makeCtx(name, page, hit, r.slot?.box ?? null, urls);
-      try { await (m["start"] as Start)(ctx); } catch (e) { report(name, e); }
-      if (r.ctx === ctx && r.slot && !r.slot.box.childNodes.length && !r.slot.box.shadowRoot) { r.slot.out(); r.slot = null; } // nothing to show after all
-      return true;
+      // the start itself is the slice's work. After an awaited promise all of them would run in one go, behind the slice
+      return new Promise((done) => soon(async () => {
+        if (!alive()) return done(false);
+        const ctx = r.ctx = makeCtx(name, page, hit, r.slot?.box ?? null, urls);
+        try { await (m["start"] as Start)(ctx); } catch (e) { failed(e); }
+        if (r.ctx === ctx && r.slot && !r.slot.box.childNodes.length && !r.slot.box.shadowRoot) { r.slot.out(); r.slot = null; } // nothing to show after all
+        done(true);
+      }));
     };
-    r.go = (hit) => started ??= launch(hit).catch((e) => { started = null; report(name, e); return false; }); // a failed load may be tried again
+    r.go = (hit) => started ??= launch(hit).catch((e) => { started = null; failed(e); return false; });
     arm(when, r.undo, r.go);
   }
 
@@ -134,7 +142,7 @@ export function createRuntime(host: Host) {
       if (key === r.key) continue;
       if (r.key !== null) end(r, gentle);
       if (key === null) continue;
-      r.key = key;
+      r.key = key; r.lost = 0;
       const turn = ++r.turn;
       void r.busy.then(() => { if (r.turn === turn) begin(row, r, turn); });
     }
@@ -166,13 +174,7 @@ export function createRuntime(host: Host) {
       if (p.name === page.name && p.id === page.id) { href = location.href; sync(false); } else moved();
       const late = more();
       watchSettings(() => { if (!stale) sync(true); void more(); });
-      const nav = (window as { navigation?: EventTarget }).navigation;
-      if (nav) nav.addEventListener("currententrychange", moved);
-      else { // Firefox before 147: no event for pushState. Every route change redraws something, so the page's observer notices it.
-        addEventListener("popstate", moved); addEventListener("hashchange", moved);
-        const look = () => { moved(); settled(2 ** 31 - 1, look); };
-        settled(0, look);
-      }
+      navigation.addEventListener("currententrychange", moved); // Firefox has it since 147, see build/manifest.mjs
       await late;
     },
     /** A message from the worker. Nobody listens to it yet: first start the feature that waits for it. */
@@ -211,8 +213,9 @@ function makeCtx(name: string, page: Page, hit: Element | null, slot: HTMLElemen
       urls.set(name, set); set.add(go);
       undo(() => { set.delete(go); });
     },
-    on(target: EventTarget, type: string, run: (e: never) => void, o?: AddEventListenerOptions) { if (alive()) target.addEventListener(type, safe(run) as (e: Event) => void, { ...o, signal }); },
+    on(target: EventTarget, type: string, run: (e: never) => void, o?: AddEventListenerOptions) { if (alive()) target.addEventListener(type, safe(run) as (e: Event) => void, { ...o, signal: o?.signal ? AbortSignal.any([signal, o.signal]) : signal }); },
     after(ms, run) { const id = setTimeout(safe(run), ms), off = () => clearTimeout(id); undo(off); return off; },
+    again: (go) => again(stop, name, go),
     every(ms, run) {
       let id = 0, late = false, over = false;
       const next = () => { if (!over) id = window.setTimeout(tick, ms); };
@@ -223,9 +226,13 @@ function makeCtx(name: string, page: Page, hit: Element | null, slot: HTMLElemen
       return off;
     },
     frame(read, write) { layout(read, write, alive); },
-    find: (sel: string, ms = 15_000) => find(sel, ms, signal) as Promise<never>,
+    find: (sel: string, ms = 2 ** 31 - 1) => find(sel, ms, signal) as Promise<never>,
     each(sel: string, run: (el: never) => void | (() => void), o?: { attrs?: readonly string[] }) { if (alive()) undo(each(sel, run as never, o?.attrs)); },
-    near(el, run) { if (alive()) undo(near(el, safe(run))); },
+    near(el, run) {
+      const off = near(el, safe(run)), stop = () => { off(); const i = undos.indexOf(stop); if (i >= 0) undos.splice(i, 1); };
+      if (alive()) undos.push(stop); else off();
+      return stop;
+    },
     receive(m, run) {
       if (!alive()) return;
       const h = { m: m as Message<never, never>, run: run as (data: unknown) => unknown };
@@ -252,7 +259,7 @@ function makeCtx(name: string, page: Page, hit: Element | null, slot: HTMLElemen
       stop.abort();
       for (const p of mine) p.out();
       mine.clear();
-      for (const run of undos.reverse()) try { run(); } catch (e) { report(name, e); }
+      for (const run of undos.splice(0).reverse()) try { run(); } catch (e) { report(name, e); }
     },
   } as Live;
 }

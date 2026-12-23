@@ -11,6 +11,7 @@ export async function rolimonsValues(ids: Iterable<number>): Promise<Values | nu
   for (let i = 0; i < want.length; i += 400) {
     const r = await send(askItems, { ids: want.slice(i, i + 400) }).catch(() => null);
     if (!r?.ok) return null;
+    if (i && r.fetchedAt !== out.at) return rolimonsValues(want); // the table was renewed between two parts: one answer, one table
     for (const [id, it] of parseRolimonsRows(r.rows)) out.items.set(id, it);
     out.at = r.fetchedAt; out.stale = r.stale;
   }

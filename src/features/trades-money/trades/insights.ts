@@ -4,8 +4,8 @@
 import { h } from "../../../core";
 import { ago, dateTime } from "../../../core/format";
 import { sleep } from "../../../core/net";
-import { button, enter, icon, iconButton, mask, real, type Child, type Dialog } from "../../../ui";
-import { badge, collapse, emptyState, reorder, skeleton, tabs } from "../../../ui/flow.shared";
+import { button, enter, icon, mask, real, type Child, type Dialog } from "../../../ui";
+import { badge, collapse, emptyState, failed, reorder, skeleton, tabs } from "../../../ui/flow.shared";
 import { openPopover, select } from "../../../ui/float.shared";
 import { searchField } from "../../../ui/forms.shared";
 import { iDown, iExternal, iFilter } from "../../../ui/icons";
@@ -17,7 +17,7 @@ import type { Decision, Direction } from "./automation.shared";
 import { emptyFilter, isFiltering, rowMatches } from "./filter";
 import type { TradeRisk, UNKNOWN_RISK } from "./risk";
 import {
-  changed, detail, isAbort, isKnown, isProjected, judging, known, listing, more, myId, onTrades, price, prices, robux, sidesOf, signed, sorry, statusOf, values, verdict, VERDICT, waitAfter, who,
+  changed, detail, isAbort, isKnown, isProjected, judging, known, listing, more, myId, onTrades, price, prices, robux, sidesOf, signed, sorry, statusOf, values, verdict, VERDICT, visit, waitAfter, who,
   type Side, type Trade, type TradeAsset, type View,
 } from "./store.shared";
 
@@ -45,18 +45,22 @@ const day = (iso: string) => dateTime(iso) || "?";
 const titled = (title: string, el: HTMLElement) => { el.title = title; return el; };
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
+/** Roblox's own words for the lists. */
+const named = (t: Tab) => (t === "Inbound" ? "Received" : t === "Outbound" ? "Sent" : t);
+
 export function openInsights(ctx: View): Dialog {
+  visit(ctx); // closed and opened again on one visit: the lists stay
   const life = new AbortController(), view: View = { get: ctx.get, signal: life.signal };
   const on = { risk: ctx.get("trades.risk"), pills: ctx.get("trades.pills"), rules: ctx.get("trades.rules"), live: ctx.get("trades.rules") && ctx.get("trades.live"), rolimons: ctx.get("trades.rolimons"), dates: ctx.get("trades.completedDate") };
-  let spec = emptyFilter(), draw = () => {}, tab: Tab = "Inbound", auto: typeof Auto | null = null, near: typeof Peek | null = null, done: typeof import("./completed") | null = null, note = "", scoreAfter = 0;
+  let spec = emptyFilter(), draw = () => {}, tab: Tab = "Inbound", auto: typeof Auto | null = null, near: typeof Peek | null = null, done: typeof import("./completed") | null = null, note = "";
   const risks = new Map<number, TradeRisk | "busy">(), open = new Set<number>(), asked = new Set<number>(), broken = new Set<number>(), filling = new Set<ListTab>();
 
   // ── reading ──
-  /** Every trade of this list, three at a time. Rules judge only what was read on this page; to look at, the copy this tab kept is enough. */
+  /** Every trade of this list, three at a time, while its tab is open. Rules judge only what was read on this page; to look at, the copy this tab kept is enough. */
   async function fill(type: ListTab): Promise<void> {
     if (filling.has(type)) return;
     filling.add(type);
-    const next = () => listing(type).rows.find((t) => !asked.has(t.id) && !(on.rules && type !== "Completed" ? t.detail : t.shown));
+    const next = () => tab !== type ? undefined : listing(type).rows.find((t) => !asked.has(t.id) && !(on.rules && type !== "Completed" ? t.detail : t.shown));
     const work = async () => { for (let t; !life.signal.aborted && (t = next());) {
       asked.add(t.id);
       try { await detail(view, t); } catch (e) { asked.delete(t.id); await sleep(view, Math.max(waitAfter(e), 5000)); }
@@ -69,13 +73,11 @@ export function openInsights(ctx: View): Dialog {
     if (!todo.length) return;
     for (const t of todo) risks.set(t.id, "busy");
     changed();
-    const { riskOf } = await import("./sales");
-    let bad: unknown, left = false;
+    let bad: unknown;
     await Promise.all(todo.map(async (t) => {
-      try { await detail(view, t); const r = t.detail && await riskOf(view, t.detail); if (r) risks.set(t.id, r); else { risks.delete(t.id); left = true; } } catch (e) { risks.delete(t.id); left = true; if (!isAbort(e)) bad = e; }
+      try { const { riskOf } = await import("./sales"); await detail(view, t); const r = t.detail && await riskOf(view, t.detail); if (r) risks.set(t.id, r); else risks.delete(t.id); } catch (e) { risks.delete(t.id); if (!isAbort(e)) bad = e; }
     }));
-    if (left) scoreAfter = Date.now() + 60_000; // the risk filter asks by itself: not again at once
-    note = bad ? statusOf(bad) === 429 ? "Roblox is limiting requests, so some trades have no risk score yet. Try again in a minute." : "Some sales could not be read, so some trades have no risk score." : "";
+    note = bad ? statusOf(bad) === 429 ? "Roblox is limiting requests, so some trades have no risk score yet. Try again in a minute." : "Some sales couldn't be read, so some trades have no risk score." : "";
     changed();
   }
   const riskFor = (t: Trade): TradeRisk | null => { const r = risks.get(t.id); return r && r !== "busy" ? r : null; };
@@ -90,7 +92,7 @@ export function openInsights(ctx: View): Dialog {
     const a = auto?.automation.now;
     if (!auto || !a || logging || logBroken) return;
     logging = true;
-    auto.logJudged(list.filter((d) => d !== null), a.rules).catch(() => { logBroken = true; note = "The rules log could not be saved."; changed(); }).finally(() => { logging = false; });
+    auto.logJudged(list.filter((d) => d !== null), a.rules).catch(() => { logBroken = true; note = "The rules log couldn't be saved."; changed(); }).finally(() => { logging = false; });
   }
 
   // ── one trade ──
@@ -104,7 +106,7 @@ export function openInsights(ctx: View): Dialog {
   }
   function inside(t: Trade, d: Decision | null): Child {
     const s = verdict(view, t.shown), sides = t.detail && sidesOf(t.detail, myId()), r = risks.get(t.id);
-    if (!sides || !s) return t.failed || broken.has(t.id) ? h("p", null, "Could not load this trade. ", button({ label: "Try again", size: "s", kind: "quiet", onPress: () => { t.failed = false; asked.add(t.id); void readOne(t); changed(); } }).el) : skeleton("text", { count: 4 });
+    if (!sides || !s) return t.failed || broken.has(t.id) ? failed("Couldn't load this trade.", t.why, () => { t.failed = false; asked.add(t.id); void readOne(t); changed(); }) : skeleton("text", { count: 4 });
     const gaps = (x: Side) => (s.basis === "value" ? x.unknownValue : x.unknownRap), missing = gaps(s.give) + gaps(s.get);
     const side = (name: string, x: Side, rap: number, value: number | null, items: TradeAsset[]) => h("section", { class: "side", "data-side": name === "You give" ? "give" : "get" }, h("header", null, h("b", null, name), h("span", { class: "small muted" }, plural(x.items, "item"))), h("div", { class: "small num" }, total(x, rap, value)), items.map(item));
     const basis = s.giveValueTotal === null ? null : h("p", { class: "small muted", "data-basis": s.basis }, s.basis === "value" ? "Results use Value, or RAP where an item has none." : "Results use RAP (your setting). Value is only shown.");
@@ -154,11 +156,13 @@ export function openInsights(ctx: View): Dialog {
     return { el, paint };
   }
   const gone = (id: number) => { risks.delete(id); open.delete(id); };
-  async function block(t: Trade, d: Decision | null): Promise<void> { try { await (await import("./decline")).blockTrader(view, t, d, auto, gone); } catch { note = "Could not open that. Try again."; changed(); } }
+  async function block(t: Trade, d: Decision | null): Promise<void> { try { await (await import("./decline")).blockTrader(view, t, d, auto, gone); } catch { note = "Couldn't open this. Try again."; changed(); } }
+  /** The numbers and dates over the completed trades. */
+  const loadDone = (extra: HTMLElement) => void import("./completed").then(async (m) => { await m.load(view); done = m; changed(); }).catch((e: unknown) => { if (!life.signal.aborted) extra.replaceChildren(failed("Couldn't load the overview.", e, () => { extra.replaceChildren(); loadDone(extra); })); });
 
   // ── one list ──
   function list(type: ListTab): Child {
-    const rows = new Map<number, Row>(), box = h("div", { "data-list": type }), head = h("div", { class: "head" }), hint = h("div", { class: "note small muted", role: "status" }), clear = button({ label: "Clear filters", size: "s", kind: "quiet", onPress: () => { spec = emptyFilter(); search?.set({ value: "" }); filters.set({ pressed: false }); draw(); } }), foot = h("div", { class: "foot" }), extra = h("div");
+    const rows = new Map<number, Row>(), box = h("div", { "data-list": type }), head = h("div", { class: "head" }), hint = h("div", { class: "note small muted", role: "status" }), clear = button({ label: "Clear filters", size: "s", kind: "quiet", onPress: () => { spec = emptyFilter(); search?.set({ value: "" }); filters.set({ label: "Filter", pressed: null }); draw(); } }), foot = h("div", { class: "foot" }), extra = h("div");
     let order = "", headWas = "", footWas = "", hintWas = "";
     const l = listing(type);
     clear.el.hidden = true;
@@ -175,8 +179,7 @@ export function openInsights(ctx: View): Dialog {
         void reorder(box, () => box.replaceChildren(...show.map((t) => { let r = rows.get(t.id); if (!r) rows.set(t.id, r = row(t)); return r.el; })));
       }
       const decisions = all.map(decide), waiting = all.filter((t) => !t.shown && !t.failed).length, unscored = spec.minRisk ? all.filter((t) => !riskFor(t)).length : 0;
-      if (spec.minRisk && Date.now() > scoreAfter) void score(all);
-      const words = [isFiltering(spec) ? `Showing ${show.length} of ${plural(all.length, "loaded trade")}.` : "", isFiltering(spec) && waiting ? `${waiting} still loading.` : "", unscored ? `${unscored} without a risk score.` : "", isFiltering(spec) && l.cursor ? "Only loaded trades are searched." : "", note].filter(Boolean).join(" ");
+      const words = [isFiltering(spec) ? `Showing ${show.length} of ${plural(all.length, "loaded trade")}.` : "", isFiltering(spec) && waiting ? `${waiting} still loading.` : "", unscored ? `${unscored} without a risk score: score them under Filter.` : "", isFiltering(spec) && l.cursor ? "Only loaded trades are searched." : "", note].filter(Boolean).join(" ");
       if (words !== hintWas) hint.textContent = hintWas = words;
       if (clear.el.hidden === isFiltering(spec)) { clear.el.hidden = !isFiltering(spec); if (!clear.el.hidden) void enter(clear.el, { from: "fade" }); }
       if (type === "Completed") done?.paint(extra, all, view, (q) => { search?.set({ value: q }); spec = { ...spec, query: q }; draw(); });
@@ -188,19 +191,19 @@ export function openInsights(ctx: View): Dialog {
       const state = l.busy ? "busy" : l.error || (!l.started ? "busy" : !all.length ? "empty" : !show.length && !waiting ? "none" : "") + (l.cursor ? "more" : l.looped ? "looped" : "");
       if (state === footWas) return;
       footWas = state;
-      const again = (label: string) => button({ label, size: "s", busy: false, onPress: () => void more(view, type) }).el;
+      const again = (label: string) => button({ label, size: "s", busy: false, onPress: () => void more(view, type, l.started && !l.cursor) }).el; // no next page: what failed was reading the list again
       foot.replaceChildren(...[
         state === "busy" && !all.length ? h("div", { style: "width:100%" }, skeleton("box", { count: 4, height: 56 })) : null,
         state === "busy" && all.length ? h("span", { class: "muted" }, "Loading more…") : null,
-        l.error && !l.busy ? [h("p", { role: "alert" }, l.error), again("Try again")] : null,
-        state.startsWith("empty") ? emptyState({ title: `No ${type.toLowerCase()} trades right now`, text: type === "Completed" ? "Trades you finish show up here." : "Your history is under Completed.",
-          action: h("div", { style: "display:flex;gap:8px;margin-top:12px" }, (["Inbound", "Outbound", "Completed"] as const).filter((n) => n !== type).map((n) => button({ label: `See ${n.toLowerCase()}`, size: "s", onPress: () => bar.set({ value: n }) }).el)) }) : null,
+        l.error && !l.busy ? failed(l.error, l.why, () => void more(view, type, l.started && !l.cursor)) : null,
+        state.startsWith("empty") ? emptyState({ title: `No ${named(type).toLowerCase()} trades right now`, text: type === "Completed" ? "Trades you finish show up here." : "Your history is under Completed.",
+          action: h("div", { style: "display:flex;gap:8px;margin-top:12px" }, (["Inbound", "Outbound", "Completed"] as const).filter((n) => n !== type).map((n) => button({ label: `See ${named(n).toLowerCase()}`, size: "s", onPress: () => bar.set({ value: n }) }).el)) }) : null,
         state.startsWith("none") ? h("p", { class: "muted" }, "No trades match.") : null,
         state.endsWith("more") ? again("Load more") : null, state.endsWith("looped") ? h("p", { class: "small muted" }, "Roblox repeated a page, so only the trades above are shown.") : null,
       ].flat().filter((x): x is HTMLElement => !!x));
     };
     if (!l.started && !l.busy) void more(view, type);
-    if (type === "Completed") { if (!done) void import("./completed").then(async (m) => { await m.load(view); done = m; changed(); }).catch(() => undefined); head.append(extra); }
+    if (type === "Completed") { if (!done) loadDone(extra); head.append(extra); }
     draw();
     return [h("div", { class: "said" }, hint, clear.el), head, box, foot];
   }
@@ -210,22 +213,26 @@ export function openInsights(ctx: View): Dialog {
     const out = type === "Outbound", a = auto.automation.now, line = (t: string) => h("p", { class: "small muted" }, t);
     if (!a) return [`x${auto.automation.error}`, () => [line(auto!.automation.error || "Reading your rules…")]];
     if (!auto.hasAnyRule(a.rules)) return ["none", () => []];
-    if (out ? !a.rules.autoCancelOutbound : !a.rules.autoDeclineInbound) return ["off", () => [line(`Rules for ${out ? "outgoing" : "incoming"} trades are switched off (Rules tab).`)]];
+    if (out ? !a.rules.autoCancelOutbound : !a.rules.autoDeclineInbound) return ["off", () => [line(`Rules for ${out ? "sent" : "received"} trades are switched off (Rules tab).`)]];
     const flagged = all.flatMap((t, i) => { const d = decisions[i]; return d?.decline && t.detail ? [{ decision: d, seen: t.detail }] : []; }), left = decisions.filter((d) => d?.skippedProjected && !d.decline).length, paused = on.rolimons && values.state === "failed";
     const verb = out ? "Cancel" : "Decline";
     return [JSON.stringify([on.live, flagged.map((f) => f.decision), left, paused]), () => [
-      line([on.live ? "Rules are live: nothing happens without your confirmation." : "Rules: dry run. Nothing is declined or canceled.", flagged.length ? `${plural(flagged.length, "trade")} would be ${out ? "cancelled" : "declined"}.` : "",
+      line([on.live ? "Rules are live: nothing happens without your confirmation." : "Rules: dry run. Nothing is declined or canceled.", flagged.length ? `${plural(flagged.length, "trade")} would be ${out ? "canceled" : "declined"}.` : "",
         left ? `${plural(left, "trade")} left alone because you would receive a projected item.` : "", paused ? "Rules about value wait: Rolimons values are not available right now." : ""].filter(Boolean).join(" ")),
       ...(on.live && flagged.length && !paused ? [h("div", null, button({ label: `${verb} ${plural(flagged.length, "flagged trade")}…`, kind: "danger", size: "s",
-        onPress: () => void import("./decline").then((m) => m.declineFlagged(view, flagged, (out ? "outbound" : "inbound") satisfies Direction, auto!, gone)).catch(() => { note = "Could not open that. Try again."; changed(); }) }).el)] : []),
+        onPress: () => void import("./decline").then((m) => m.declineFlagged(view, flagged, (out ? "outbound" : "inbound") satisfies Direction, auto!, gone)).catch(() => { note = "Couldn't open this. Try again."; changed(); }) }).el)] : []),
     ]];
   }
 
   // ── search and filters ──
-  const search = ctx.get("trades.filter") ? searchField({ label: "Search your trades", placeholder: "Player, item or trade number", onSearch: (q) => { spec = { ...spec, query: q }; draw(); } }) : null;
-  const scoreAll = (rows: Trade[]) => { const n = rows.filter((t) => !risks.has(t.id)).length, b = button({ label: n ? `Score the risk of ${plural(n, "trade")}` : "Every loaded trade has a risk score", size: "s", disabled: !n, onPress: () => { b.set({ disabled: true }); void score(rows); } }); return b.el; };
-  const filters = iconButton({ icon: iFilter, label: "Filters", pressed: false, onPress: () => {
-    const set = (p: Partial<typeof spec>) => { spec = { ...spec, ...p }; filters.set({ pressed: spec.verdict !== "all" || spec.minRisk > 0 }); draw(); };
+  const search = ctx.get("trades.filter") ? searchField({ label: "Search your trades", placeholder: "Player, item or ID", onSearch: (q) => { spec = { ...spec, query: q }; draw(); } }) : null;
+  const scoreAll = (rows: Trade[]) => {
+    const now = () => { const n = rows.filter((t) => !risks.has(t.id)).length; return { label: n ? `Score the risk of ${plural(n, "trade")}` : "Every loaded trade has a risk score", disabled: !n }; };
+    const b = button({ ...now(), size: "s", onPress: async () => { b.set({ busy: true }); await score(rows); b.set({ busy: false, ...now() }); } });
+    return b.el;
+  };
+  const filters = button({ icon: iFilter, label: "Filter", onPress: () => {
+    const set = (p: Partial<typeof spec>) => { spec = { ...spec, ...p }; const n = Number(spec.verdict !== "all") + Number(spec.minRisk > 0); filters.set({ label: n ? `Filter (${n})` : "Filter", pressed: n ? true : null }); draw(); };
     openPopover(filters.el, { label: "Filters", body: h("div", { class: "pop" },
       select({ label: "Result", value: spec.verdict, choices: [{ value: "all", label: "Any result" }, ...(["win", "fair", "loss", "unknown"] as const).map((v) => ({ value: v, label: VERDICT[v] }))], onChange: (verdict) => set({ verdict }) }).el,
       on.risk ? select({ label: "Risk of what you receive", value: String(spec.minRisk), choices: ["Any risk", "Low or higher", "Medium or higher", "High or higher", "Insane"].map((label, i) => ({ value: String(i), label })), onChange: (v) => set({ minRisk: Number(v) }) }).el : null, on.risk && tab !== "Rules" ? scoreAll(listing(tab).rows) : null) });
@@ -234,16 +241,17 @@ export function openInsights(ctx: View): Dialog {
   const painter = () => {
     draw();
     credit.replaceChildren(...!on.rolimons || values.state === "waiting" ? [] : values.state !== "ok" ? ["Rolimons values are not available right now: this shows RAP only."]
-      : ["Values from ", h("a", { href: SITE, target: "_blank", rel: "noopener noreferrer" }, "Rolimons"), `, updated ${ago(values.at)}${values.stale ? ". It could not be reached, so these are older" : ""}.`]);
+      : ["Values from ", h("a", { href: SITE, target: "_blank", rel: "noopener noreferrer" }, "Rolimons"), `, updated ${ago(values.at)}${values.stale ? ". It couldn't be reached, so these are older" : ""}.`]);
   };
   const rulesTab = (): Child => {
     const box = h("div", null, skeleton("text", { count: 6 }));
     draw = () => {};
-    void import("./rulesView").then((m) => { if (!life.signal.aborted) { box.replaceChildren(m.rulesView(view, on.live)); void enter(box, { from: "fade" }); } }).catch(() => { box.textContent = "Could not load the rules. Close this panel and try again."; });
+    const load = () => void import("./rulesView").then((m) => { if (!life.signal.aborted) { box.replaceChildren(m.rulesView(view, on.live)); void enter(box, { from: "fade" }); } }).catch((e: unknown) => { if (!life.signal.aborted) box.replaceChildren(failed("Couldn't load the rules.", e, () => { box.replaceChildren(skeleton("text", { count: 6 })); load(); })); });
+    load();
     return box;
   };
   const names: Tab[] = on.rules ? ["Inbound", "Outbound", "Completed", "Rules"] : ["Inbound", "Outbound", "Completed"];
-  const bar = tabs<Tab>({ label: "Your trades", value: "Inbound", tabs: names.map((value) => ({ value, label: value })), panel: (t) => { note = ""; tab = t; if (toolbar) toolbar.hidden = t === "Rules"; return t === "Rules" ? rulesTab() : list(t); } });
+  const bar = tabs<Tab>({ label: "Your trades", value: "Inbound", tabs: names.map((value) => ({ value, label: named(value) })), panel: (t) => { note = ""; tab = t; if (toolbar) toolbar.hidden = t === "Rules"; return t === "Rules" ? rulesTab() : list(t); } });
   if (toolbar) bar.el.insertBefore(toolbar, bar.el.lastChild);
 
   onTrades(view, painter);

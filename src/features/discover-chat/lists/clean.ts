@@ -9,5 +9,5 @@ export function posId(v: unknown): number | null {
 }
 /** Saved data is there but is not what it should be. It is kept as it is: never read as empty, never written over. */
 export class Unreadable extends Error {
-  constructor(what: string) { super(`Your ${what} could not be read. Nothing was changed.`); this.name = "Unreadable"; }
+  constructor(what: string) { super(`Your ${what} couldn't be read. Nothing was changed.`); this.name = "Unreadable"; }
 }

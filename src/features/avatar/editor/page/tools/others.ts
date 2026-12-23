@@ -28,7 +28,8 @@ export const screen: Screen = (e, ctx) => {
   const tips = h("div", { class: "actions", "aria-label": "Suggestions" }), out = h("div");
   let turn = 0;
   const find = searchField({ label: "User name or ID", placeholder: "User name or ID", onSearch: (q) => void look(q.trim()) });
-  find.input.addEventListener("keydown", (k) => { if (k.isTrusted && k.key === "Enter" && find.input.value.trim()) { const mine = ++turn; tips.replaceChildren(); byName(ctx, find.input.value.trim().replace(/^@/, "")).then((u) => { if (mine !== turn) return; if (u) open(u); else out.replaceChildren(emptyState({ title: "Nobody has that name" })); }, (x: unknown) => { if (mine === turn && !ctx.signal.aborted) out.replaceChildren(failed("The user could not be looked up.", x, () => out.replaceChildren())); }); } });
+  const go = (name: string): void => { const mine = ++turn; tips.replaceChildren(); byName(ctx, name).then((u) => { if (mine !== turn) return; if (u) open(u); else out.replaceChildren(emptyState({ title: "Nobody has that name" })); }, (x: unknown) => { if (mine === turn && !ctx.signal.aborted) out.replaceChildren(failed("Couldn't look up that user.", x, () => { out.replaceChildren(skeleton("text", { count: 2 })); go(name); })); }); };
+  find.input.addEventListener("keydown", (k) => { if (k.isTrusted && k.key === "Enter" && find.input.value.trim()) go(find.input.value.trim().replace(/^@/, "")); });
   async function look(q: string): Promise<void> {
     const mine = ++turn;
     if (q.length < 3) { tips.replaceChildren(); return; }
@@ -49,7 +50,7 @@ export const screen: Screen = (e, ctx) => {
         next = p.next && p.next !== next ? p.next : null;
         grid.append(...p.data.map((o) => cardEl(e, { name: o.name, pic: picture(ctx, "users/outfits", o.id), press: () => wearCard(e, { key: `Outfit ${o.id}`, kind: "Outfit", id: o.id, name: o.name, type: 3 }), menu: () => [{ label: "What is in it", onPress: () => showLook(e, o.name, async () => (await outfitDoc(ctx, o.id)).look) }] })));
         foot.replaceChildren(...(next ? [button({ label: "Load more", onPress: () => void more() }).el] : []));
-      } catch (x) { if (!ctx.signal.aborted) foot.replaceChildren(failed("The outfits could not be loaded.", x, () => void more())); }
+      } catch (x) { if (!ctx.signal.aborted) foot.replaceChildren(failed("Couldn't load the outfits.", x, () => void more())); }
     };
     void more();
   }

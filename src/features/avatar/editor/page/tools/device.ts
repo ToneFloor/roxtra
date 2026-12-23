@@ -1,4 +1,4 @@
-// Avatars kept on this computer: no limit from Roblox, nobody else sees them. Same list and shape as in 0.8.0. Every change reads the stored list first and
+// Avatars kept on this device: no limit from Roblox, nobody else sees them. Same list and shape as in 0.8.0. Every change reads the stored list first and
 // writes it under the storage lock, so two open editors never erase each other's.
 import { h } from "../../../../../core";
 import { readKeys } from "../../../../../core";
@@ -49,7 +49,7 @@ export function merge(have: readonly unknown[], file: unknown): { list: unknown[
 /** Throws when it could not be written: the reason is shown. */
 async function change(run: (list: unknown[]) => unknown[] | null): Promise<void> {
   let why = "";
-  await update([KEY], (have) => { const l = readList(have[KEY]); if (!l) { why = "The stored avatars could not be read, so nothing was changed."; return null; } const next = run([...l]); if (!next) { why ||= "This avatar was changed in another tab. Look again."; return null; } return { [KEY]: numbered(next) ?? next }; });
+  await update([KEY], (have) => { const l = readList(have[KEY]); if (!l) { why = "The stored avatars couldn't be read, so nothing was changed."; return null; } const next = run([...l]); if (!next) { why ||= "This avatar was changed in another tab. Look again."; return null; } return { [KEY]: numbered(next) ?? next }; });
   if (why) throw new Error(why);
 }
 /** -1 also when two fit: then nobody can say which one is meant. */
@@ -60,12 +60,12 @@ async function shoot(e: Editor, name: string): Promise<LocalJson> {
   if (image) j.image = image; else delete j.image;
   return j;
 }
-const words = (x: unknown) => /quota|space/i.test(String(x)) ? "This computer has no room left for it. Nothing was saved." : x instanceof Error ? x.message : "It could not be saved.";
+const words = (x: unknown) => /quota|space/i.test(String(x)) ? "This computer has no room left for it. Nothing was saved." : x instanceof Error ? x.message : "It couldn't be saved.";
 
 export const screen: Screen = (e, ctx) => {
   const box = h("div", null, skeleton("box", { height: 240 }));
   const attempt = async (run: () => Promise<void>, good: string): Promise<boolean> => { try { await run(); e.say(good, "good"); await draw(); return true; } catch (x) { e.say(words(x), "bad"); return false; } };
-  const add = button({ label: "Keep this avatar", onPress: () => { if (e.store.ready) askName("Keep this avatar on this computer", "Keep", "Untitled Avatar", NAME, "It stays on this computer and is not sent to Roblox.", (name) => attempt(async () => { const j = await shoot(e, name); await change((l) => { if (l.length >= MAX) throw new Error(`There is room for ${MAX} avatars. Delete one first.`); return [j, ...l]; }); }, `"${name}" is kept on this computer.`)); } });
+  const add = button({ label: "Keep this avatar", onPress: () => { if (e.store.ready) askName("Keep this avatar on this device", "Keep", "Untitled Avatar", NAME, "It stays on this device and is not sent to Roblox.", (name) => attempt(async () => { const j = await shoot(e, name); await change((l) => { if (l.length >= MAX) throw new Error(`There is room for ${MAX} avatars. Delete one first.`); return [j, ...l]; }); }, `"${name}" is kept on this device.`)); } });
   const out = button({ label: "Export", kind: "quiet", onPress: () => void readKeys([KEY]).then((v) => { const l = readList(v[KEY]) ?? []; if (!l.length) return e.say("There is nothing to export yet."); saveFile("localOutfits.json", new Blob([JSON.stringify(l)], { type: "application/json" })); }) });
   const pick = h("input", { type: "file", accept: ".json,application/json", hidden: true }), into = button({ label: "Import", kind: "quiet", onPress: () => pick.click() });
   pick.addEventListener("change", () => { const f = pick.files?.[0]; pick.value = ""; if (f) void (async () => {
@@ -73,29 +73,29 @@ export const screen: Screen = (e, ctx) => {
       let r = { added: 0, known: 0, bad: 0, full: 0 };
       const data = JSON.parse(await f.text()) as unknown;
       await change((l) => { const m = merge(l, data); r = m; return m.list; });
-      e.say([`${r.added} added`, r.known ? `${r.known} were already here` : "", r.bad ? `${r.bad} could not be read` : "", r.full ? `${r.full} did not fit` : ""].filter(Boolean).join(", ") + ".", r.added ? "good" : "info");
+      e.say([`${r.added} added`, r.known ? `${r.known} were already here` : "", r.bad ? `${r.bad} couldn't be read` : "", r.full ? `${r.full} did not fit` : ""].filter(Boolean).join(", ") + ".", r.added ? "good" : "info");
       await draw();
-    } catch (x) { e.say(x instanceof SyntaxError ? "This file could not be read." : words(x), "bad"); }
+    } catch (x) { e.say(x instanceof SyntaxError ? "This file couldn't be read." : words(x), "bad"); }
   })(); });
   async function draw(): Promise<void> {
     try {
       let stored = readList((await readKeys([KEY]))[KEY]);
       if (stored && numbered(stored)) { await change((l) => l).catch(() => {}); stored = readList((await readKeys([KEY]))[KEY]); }
       if (ctx.signal.aborted) return;
-      if (!stored) { box.replaceChildren(h("p", { class: "muted" }, "The stored avatars could not be read. They are left as they are.")); return; }
+      if (!stored) { box.replaceChildren(h("p", { class: "muted" }, "The stored avatars couldn't be read. They are left as they are.")); return; }
       const all = stored.filter(ok);
-      if (!all.length) { box.replaceChildren(emptyState({ title: "Nothing kept yet", text: "Avatars you keep here stay on this computer. Roblox and other people don't see them." })); return; }
+      if (!all.length) { box.replaceChildren(emptyState({ title: "Nothing kept yet", text: "Avatars you keep here stay on this device. Roblox and other people don't see them." })); return; }
       box.replaceChildren(h("div", { class: "items" }, all.map((j) => {
         const doc = async () => (await e.stage.started).unpack(j), image = j.image && /^data:image\//.test(j.image) ? j.image : null;
         const img = image ? h("span", { class: "pic" }, h("img", { alt: "", class: "on", src: image })) : drawnPicture(ctx, async () => (await e.stage.started).picture(`kept ${j.id} ${j.date} ${j.name}`, doc));
         return cardEl(e, { name: j.name, line: date(j.date, ctx.get("ui.dateFormat")), pic: img, press: async () => { const d = await doc(), now = e.store.doc; e.store.set({ bg: d.bg, look: { ...d.look, type: d.look.type ?? now.look.type, colors: d.look.colors ?? now.look.colors, scales: d.look.scales ?? now.look.scales } }); }, menu: () => [
           { label: "What is in it", onPress: () => showLook(e, j.name, async () => (await doc()).look) },
           { label: "Rename", onPress: () => askName("Rename this avatar", "Rename", j.name, NAME, null, (name) => attempt(() => change((l) => { const i = at(l, j); if (i < 0) return null; l[i] = { ...(l[i] as LocalJson), name }; return l; }), `It is called "${name}" now.`)) },
-          { label: "Replace with this avatar", onPress: () => void (async () => { if (await confirm({ title: `Replace "${j.name}"?`, confirm: "Replace", danger: true, body: h("p", null, "The avatar in the editor takes its place on this computer.") })) await attempt(async () => { const n = await shoot(e, j.name); n.date = j.date; n.id = j.id; await change((l) => { const i = at(l, j); if (i < 0) return null; l[i] = n; return l; }); }, `"${j.name}" is replaced.`); })() },
-          "line", { label: "Delete", danger: true, onPress: () => void (async () => { if (await confirm({ title: `Delete "${j.name}"?`, confirm: "Delete", danger: true, body: h("p", null, "It is only on this computer, so it can't be brought back.") })) await attempt(() => change((l) => { const i = at(l, j); if (i < 0) return null; l.splice(i, 1); return l; }), `"${j.name}" is deleted.`); })() },
+          { label: "Replace with this avatar", onPress: () => void (async () => { if (await confirm({ title: `Replace "${j.name}"?`, confirm: "Replace", danger: true, body: h("p", null, "The avatar in the editor takes its place on this device.") })) await attempt(async () => { const n = await shoot(e, j.name); n.date = j.date; n.id = j.id; await change((l) => { const i = at(l, j); if (i < 0) return null; l[i] = n; return l; }); }, `"${j.name}" is replaced.`); })() },
+          "line", { label: "Delete", danger: true, onPress: () => void (async () => { if (await confirm({ title: `Delete "${j.name}"?`, confirm: "Delete", danger: true, body: h("p", null, "It is only on this device, so it can't be brought back.") })) await attempt(() => change((l) => { const i = at(l, j); if (i < 0) return null; l.splice(i, 1); return l; }), `"${j.name}" is deleted.`); })() },
         ] });
       })));
-    } catch (x) { if (!ctx.signal.aborted) box.replaceChildren(failed("The stored avatars could not be loaded.", x, () => void draw())); }
+    } catch (x) { if (!ctx.signal.aborted) box.replaceChildren(failed("Couldn't load the stored avatars.", x, () => void draw())); }
   }
   const heard = (c: Record<string, unknown>, area: string) => { if (area === "local" && KEY in c) void draw(); };
   chrome.storage.onChanged.addListener(heard); ctx.undo(() => chrome.storage.onChanged.removeListener(heard));

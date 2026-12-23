@@ -29,7 +29,7 @@ export const screen: Screen = (e, ctx) => {
     dots.replaceChildren(...lists[which].map((x) => { const hex = `#${x.toUpperCase()}`, b = h("button", { type: "button", "aria-label": hex, title: hex, "data-hex": hex, style: { background: hex } }); b.addEventListener("click", (ev) => { if (ev.isTrusted) paint(hex); }); return b; }));
     draw();
   };
-  void import("../engine").then((m) => { lists = { skin: m.SKIN, all: m.ALL_COLORS }; fill(); }, (x: unknown) => e.oops("The colors could not be loaded.", x));
+  void import("../engine").then((m) => { lists = { skin: m.SKIN, all: m.ALL_COLORS }; fill(); }, (x: unknown) => e.oops("Couldn't load the colors.", x));
   store.on(draw, ctx.signal);
   ctx.undo(() => store.drop());
   return h("div", { class: "form" }, parts, segments({ label: "Colors", value: which, choices: [{ value: "skin", label: "Skin tones" }, { value: "all", label: "All colors" }], onChange: (v) => { which = v; fill(); } }).el, dots, own.el);
