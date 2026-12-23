@@ -4,7 +4,7 @@ For the "Privacy practices" tab. Checked against the code on December 22, 2026. 
 
 ## Single purpose
 
-ROXTRA improves the Roblox website (roblox.com): it adds information, tools and themes to Roblox pages for the person who is signed in.
+RoExtra improves the Roblox website (roblox.com): it adds information, tools and themes to Roblox pages for the person who is signed in.
 
 ## Why each permission is needed
 
@@ -17,7 +17,7 @@ ROXTRA improves the Roblox website (roblox.com): it adds information, tools and 
 | `notifications` | Shows those optional alerts. |
 | `contextMenus` | Adds right-click items on Roblox links, such as copying an ID. |
 | `clipboardWrite` | Copies an ID, link or text when the user presses a Copy button. |
-| `declarativeNetRequestWithHostAccess` | Three narrow rules on Roblox addresses: show avatar pictures without background or frame (optional), stop the "I am online" signal when the user chooses Appear offline (optional), and set the User-Agent header on ROXTRA's own server-region lookup, which Roblox answers only for its game client. |
+| `declarativeNetRequestWithHostAccess` | Three narrow rules on Roblox addresses: show avatar pictures without background or frame (optional), stop the "I am online" signal when the user chooses Appear offline (optional), and set the User-Agent header on RoExtra's own server-region lookup, which Roblox answers only for its game client. |
 | `nativeMessaging` (optional) | Asked for only when the user presses Connect MCP. Connects to a helper program the user installed on their own computer. |
 | Host access: `*.roblox.com`, `*.rbxcdn.com` | The website this extension improves, its public services and its picture and 3D model files. |
 | Host access: `api.rolimons.com` | Loads public value data for limited items. No login or cookies are sent. |
@@ -28,7 +28,7 @@ No. All scripts are inside the package. Answers from Roblox and Rolimon's are re
 
 ## Data types to tick
 
-Our server receives nothing, because there is none. ROXTRA does handle these on the device or sends them to Roblox, so tick them to be on the safe side (the names in the form may differ a little):
+Our server receives nothing, because there is none. RoExtra does handle these on the device or sends them to Roblox, so tick them to be on the safe side (the names in the form may differ a little):
 - Personally identifiable information: Roblox user names and IDs
 - Authentication information: the login cookie, for the account switcher
 - Financial and payment information: Robux transactions shown to the user
@@ -40,16 +40,16 @@ Then confirm the three statements: not sold, not used for anything unrelated, no
 
 ## Test instructions
 
-1. Sign in to roblox.com with any account. No ROXTRA account or payment is needed.
+1. Sign in to roblox.com with any account. No RoExtra account or payment is needed.
 2. Open the home page, a game page and My Avatar. The extras appear on the page.
-3. Press Ctrl+K for search. Click the ROXTRA icon for the switches.
+3. Press Ctrl+K for search. Click the RoExtra icon for the switches.
 4. The account switcher is optional: Manage accounts in the popup, choose a passphrase, save the current account.
 
 ## To do before the first upload
 
 - [ ] Public address for the privacy policy, and a contact e-mail in it (not a private one)
-- [ ] The source is available to users: ROXTRA is GPL-3.0
-- [ ] Store build: name "ROXTRA for Roblox" and the new short description. `scripts/update.py` and `src/core/worker/updates.ts` look for the name "Roxtra", so change the name only in the store build. The description "Everything stays on this device" in `build/manifest.mjs` is not exact (Roblox and Rolimon's get requests) and should go everywhere
+- [ ] The source is available to users: RoExtra is GPL-3.0
+- [ ] Rename the extension from ROXTRA to RoExtra, after `fix/consistency` is in. Manifest name "RoExtra for Roblox" and the new short description. `scripts/update.py` and `src/core/worker/updates.ts` look for the name "Roxtra": an installed copy must still accept the renamed version. Keep the stored keys (`rx.*`, `roxtra.*`) and the helper name `com.roxtra.roles`, so nobody loses settings or saved accounts. The description "Everything stays on this device" in `build/manifest.mjs` is not exact (Roblox and Rolimon's get requests) and should go everywhere
 - [ ] Decide if Connect MCP is in the store build. Recommended: leave it out of the first version. It lets a program outside the browser change the account without asking, and that is the hardest part to explain to a reviewer
 - [ ] `webNavigation` makes Chrome warn "Read your browsing history" at install. Three small uses: see if they can do without it
 - [ ] Hosts listed one by one in `build/manifest.mjs` are already covered by `*.roblox.com`: shorten the list

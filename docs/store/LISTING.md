@@ -4,7 +4,7 @@ Copy each part into the Developer Dashboard. Everything here is a feature that e
 
 ## Name
 
-ROXTRA for Roblox
+RoExtra for Roblox
 
 ## Short description (from the manifest, at most 132 characters)
 
@@ -16,7 +16,7 @@ Category: the closest to entertainment or games. Language: English.
 
 ## Description
 
-ROXTRA adds the tools the Roblox website is missing. It is free and open source, and every feature has its own switch.
+RoExtra adds the tools the Roblox website is missing. It is free and open source, and every feature has its own switch.
 
 FRIENDS AND PROFILES
 • Pin friends, put them in categories and give them your own titles
@@ -48,13 +48,13 @@ FAST SEARCH
 • Press Ctrl+K to find players, games, items and communities
 
 PRIVACY
-• No ads, no tracking and no ROXTRA server
+• No ads, no tracking and no RoExtra server
 • Notes, settings and saved accounts stay in your browser
 • Saved accounts are encrypted with your own passphrase
 
-ROXTRA is made by fans. It is not made, endorsed or approved by Roblox Corporation, and it has no connection to Roxtra GmbH. Roblox is a trademark of Roblox Corporation. Item values come from Rolimon's, which is a separate project.
+RoExtra is made by fans. It is not made, endorsed or approved by Roblox Corporation, and it has no connection to Roxtra GmbH. Roblox is a trademark of Roblox Corporation. Item values come from Rolimon's, which is a separate project.
 
-Parts of ROXTRA build on the open source projects RoValra and RoAvatar (GPL-3.0). Thank you!
+Parts of RoExtra build on the open source projects RoValra and RoAvatar (GPL-3.0). Thank you!
 
 ## Pictures
 
