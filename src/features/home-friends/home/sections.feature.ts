@@ -2,7 +2,7 @@
 // All of it is CSS on tags we put on Roblox's sections in the frame it adds them. No element is moved, and no :has(): that froze a tab once.
 import type { Feature, Start } from "../../../core";
 import { homeCss, homeFrom, homePlan, sectionWrap, tagSections, watchLayout } from "../../look/public";
-import { FRIENDS, LIST, metaHeight, ROW } from "./dom";
+import { FRIENDS, LABELS, LIST, metaHeight, ROW, TILE } from "./dom";
 import { homeWidth } from "./row-model";
 import { move } from "./row-motion.shared";
 
@@ -26,8 +26,10 @@ export const start: Start = (ctx) => {
   };
   // Roblox gives the row a fixed height: our lines or a second row would lie over the next section
   const rowText = () => {
-    const shape = ROWS[ctx.get("home.rows")], tall = metaHeight(ctx.get("home.usernames"), ctx.get("home.status"));
-    return (shape ? `${ROW} ${LIST}{${shape};height:auto!important;max-height:none!important}` : "") + (shape || tall ? `${ROW}{height:auto}` : "") + (tall ? `${ROW} #friend-tile-button>div:not([data-rx-in]){padding-bottom:${tall}px}` : "");
+    const shape = ROWS[ctx.get("home.rows")], names = ctx.get("home.usernames"), status = ctx.get("home.status"), tall = metaHeight(names, status);
+    // 4: Roblox's gap above our lines. Its own line of status (12 px and a gap of 2) stands where ours will, and pushes nothing
+    return (shape ? `${ROW} ${LIST}{${shape};height:auto!important;max-height:none!important}` : "") + (shape || tall ? `${ROW}{height:auto}` : "") + (tall ? `${ROW} #friend-tile-button>div:not([data-rx-in]){padding-bottom:${tall + 4}px}` : "")
+      + (status ? `${ROW} ${TILE}:not([data-rx-status]) ${LABELS}>div.content-muted{position:relative;top:${names ? 18 : 2}px;margin-bottom:-14px}` : "");
   };
   const tag = () => {
     if (!wrap?.isConnected) wrap = sectionWrap(document.querySelector(FRIENDS));
