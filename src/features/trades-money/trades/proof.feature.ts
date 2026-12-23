@@ -16,7 +16,7 @@ const TAB = 500; // Roblox has changed the tab by then
 const MOST = 12; // reads for one press: more would run into Roblox's limit for trades
 
 export const start: Start = (ctx) => {
-  const host = h("div"), b = button({ label: "Save proof picture", icon: iDownload, size: "s", onPress: () => void save() });
+  const host = h("div"), b = button({ label: "Save proof picture", icon: iDownload, size: "s", onPress: () => save() });
   Object.assign(host.style, { marginTop: "12px", clear: "both" });
   mount(host, { signal: ctx.signal }).box.append(b.el);
   ctx.undo(() => host.remove());

@@ -27,6 +27,10 @@ await run("timed outfits", { "avatar.outfitPerGame": true, "avatar.rotator": tru
       const was = await plays(); await played(); await answer("Play without changing");
       await until(page, "played", async () => await plays() === was + 1); check("play without changing sends nothing", w.sent.length === 0, w.sent);
     });
+    await step("Roblox draws Play anew meanwhile", async () => {
+      const was = await plays(); await played(); await page.evaluate(() => { const b = document.querySelector("#game-details-play-button-container button"); b.replaceWith(b.cloneNode(true)); }); await answer("Play without changing");
+      await until(page, "played", async () => await plays() === was + 1); check("the new Play is pressed", true);
+    });
     await step("wear and play", async () => {
       const was = await plays(); await played(); await answer("Wear it and play");
       await until(page, "played", async () => await plays() === was + 1); check("wears it once, then plays", w.sent.length === 1 && ids(w.worn.assets) === "15,51", w.sent);

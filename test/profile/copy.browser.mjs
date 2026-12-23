@@ -5,11 +5,11 @@
 import { ME, nameOf, press, profilePage, profileRoutes, run, THEM, until } from "./mocks.mjs";
 
 const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`, idOf = (u) => Number(u.slice(-12));
-const PROFILE = `/users/${THEM}/profile`, SHOP = { 1001: 100, 1002: 5, 1003: 8 };
+const PROFILE = `/users/${THEM}/profile`, SHOP = { 1001: 100, 1002: 5, 1003: 8 }, CATALOG = "https://catalog.roblox.com/v1/catalog/items/details", catalog = profileRoutes()[CATALOG];
 
 /** A shop with its own till. */
 function shop(over = {}) {
-  const s = { owned: new Set([1001]), robux: 1000, price: { ...SHOP }, fail: 0, slow: 0, blind: 0, bought: [], ...over };
+  const s = { owned: new Set([1001]), robux: 1000, price: { ...SHOP }, fail: 0, slow: 0, blind: 0, late: 0, bought: [], ...over };
   const has = (id) => s.owned.has(id);
   const buy = async (q) => {
     const b = JSON.parse(q.postData()), id = idOf(b.collectibleItemId);
@@ -22,7 +22,8 @@ function shop(over = {}) {
   };
   s.routes = {
     [`https://inventory.roblox.com/v1/users/${ME}/items/*`]: (q) => { const id = Number(/(\d+)\/is-owned/.exec(q.url())[1]); return s.blind === id ? { status: 500 } : { json: has(id) }; },
-    [`https://economy.roblox.com/v1/users/${ME}/currency`]: () => ({ json: { robux: s.robux } }),
+    [`https://economy.roblox.com/v1/users/${ME}/currency`]: async () => { if (s.late && s.bought.length === s.late) await new Promise((r) => setTimeout(r, 3000)); return { json: { robux: s.robux } }; },
+    [CATALOG]: (q) => ({ json: { data: catalog(q).json.data.map((i) => i.itemType === "Asset" && i.id in s.price ? { ...i, price: s.price[i.id] } : i) } }),
     "https://economy.roblox.com/v2/assets/*/details": (q) => { const id = Number(/assets\/(\d+)/.exec(q.url())[1]), sale = id in s.price; return { json: { AssetId: id, TargetId: id, ProductId: 9000 + id, Name: nameOf(id), AssetTypeId: 8, Creator: { Id: 1, Name: "Roblox", CreatorType: "User", CreatorTargetId: 1 },
       PriceInRobux: s.price[id] ?? 0, IsForSale: sale, IsPublicDomain: false, IsLimited: id === 1004, IsLimitedUnique: false, SaleLocation: { SaleLocationType: 5 }, CollectibleItemId: uuid(id), CollectibleProductId: uuid(5000 + id), CollectiblesItemDetails: { IsLimited: id === 1004 } } }; },
     "https://catalog.roblox.com/v1/assets/*/bundles*": (q) => ({ json: { data: /assets\/1006\//.test(q.url()) ? [{ id: 192, name: "Korblox Deathspeaker", bundleType: "BodyParts", items: [{ id: 1006, type: "Asset" }, { id: 555, type: "UserOutfit" }] }] : [] } }),
@@ -89,6 +90,7 @@ await run("copy outfit", {}, async (b, check, part) => {
   await buy(dear); await press(yes(dear));
   await said(dear, "The price changed from R$ 5 to R$ 500");
   check("a changed price is never paid, and nothing after it is sent", up.bought.length === 0);
+  await until(dear, "the next yes is about the new price (break: the old one stays, and every yes fails)", async () => (await dear.locator('[data-rx="co-buy"]').innerText()) === "Buy 3 for R$ 678");
   });
 
   // no clear answer: this item is locked, here and in a new window
@@ -139,6 +141,16 @@ await run("copy outfit", {}, async (b, check, part) => {
   await shut.getByText("Stopping after this item").waitFor();
   await shut.waitForTimeout(3000);
   check("closing stops the run before the next item", slow.bought.length === 1, slow.bought);
+  });
+  // closed after the last purchase, before the new balance came. Breaks if nobody says how it ended
+  await scene("closing while the balance is read", async () => {
+  const till = shop({ late: 3 }), done = await open(till);
+  await ready(done); await buy(done); await press(yes(done));
+  await until(done, "all three are sent", () => till.bought.length === 3);
+  await done.locator('[data-rx="co-stop"]').waitFor({ state: "hidden" });
+  await done.keyboard.press("Escape");
+  await done.getByText("Bought 3 of 3.").waitFor();
+  check("closed before the balance came: it is still said how it ended", till.bought.length === 3);
   });
 
   // can't tell what is owned

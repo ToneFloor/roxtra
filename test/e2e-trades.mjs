@@ -182,7 +182,7 @@ try {
   const q = P.getByRole("searchbox"), pop = page.locator(`.k-pp[aria-label="Filters"]${live}`);
   const filters = async (run) => { await press(P.getByRole("button", { name: /^Filter( \(\d\))?$/ })); await pop.waitFor(); await run(); await page.keyboard.press("Escape"); await goneNow(pop); };
   const RESULT = /^Result/, RISK = /^Risk of what you receive/, filter = (label, option) => filters(() => choose(page, pop, label, option)), riskFrom = (n) => filters(() => chooseNth(page, pop, RISK, n));
-  const clear = async () => { await press(btn("Clear filters")); await goneNow(btn("Clear filters")); };
+  const all = P.getByRole("tabpanel").getByRole("button", { name: "Clear filters" }), clear = async () => { await press(all); await goneNow(all); }; // the one of the list: the box has its own
   const saveRules = async () => { await press(btn("Save rules")); await P.getByText(/^Saved\./).waitFor({ timeout: 8000 }); };
   const field = (name) => P.getByRole("textbox", { name }), closeWin = async (name) => { await press(win.getByRole("button", { name, exact: true }).last()); await goneNow(win); };
   const flagged = btn(/^(Decline|Cancel) \d+ flagged trade/), agree = (name) => ask.getByRole("button", { name, exact: true });
@@ -251,7 +251,7 @@ try {
   await q.fill("fair pal"); check("search by display name (several words)", await seen("1"));
   await q.fill("item 6"); check("search by item name (item I would get)", await seen("3"));
   await q.fill("item 4"); check("search by item name (item I give)", await seen("2"));
-  await q.fill("item 6 sneaky"); check("every word must match: no results shows a message", await seen("") && await count(P.getByText("No trades match.")) === 1);
+  await q.fill("item 6 sneaky"); check("every word must match: no results shows a message", await seen("") && await count(P.getByText("Nothing matches", { exact: true })) === 1);
   check("count line says how many of the loaded trades match", /Showing 0 of 3 loaded trades/.test(await said()), await said());
   await q.fill("item 6"); check("count line: 1 of 3", /Showing 1 of 3/.test(await soon(said, (t) => /Showing 1/.test(t))));
   await q.fill("");
@@ -526,8 +526,8 @@ try {
   // whitelist + judged once
   await goTab("Rules");
   const limit = field("Loss of this many Robux or more"), whitelist = field(/^Never judge these people/); await limit.waitFor();
-  const four = await count(limit) + await count(P.getByRole("radiogroup", { name: "Loss limits" })) + await count(whitelist) + await count(P.getByRole("switch", { name: /^Sent trades/ }));
-  check("F: Rules tab shows the Robux threshold, mode, whitelist and direction switches", four === 4 && (await limit.inputValue()) === "500", String(four));
+  const four = await count(limit) + await count(P.getByRole("radiogroup", { name: "Loss limits" })) + await count(whitelist) + await count(P.getByRole("checkbox", { name: /^Sent trades/ }));
+  check("F: Rules tab shows the Robux threshold, mode, whitelist and direction boxes", four === 4 && (await limit.inputValue()) === "500", String(four));
   const logTxt = await texts(audit());
   check("F: audit rows read 'Would decline from sneaky #2 -R$ 900 (-90%)' with an age", logTxt.some((x) => /Would decline from sneaky #2 -R\$ 900 \(-90%\).*just now/.test(x)) && logTxt.some((x) => /Canceled to Snipe Pal #6/.test(x)), JSON.stringify(logTxt));
   await whitelist.fill("Sneaky, 999");
@@ -614,7 +614,7 @@ try {
   check("G: audit has one 'skipped-projected' row for trade 7 and would-decline rows for 1 and 2", autoG.audit.filter((e) => e.outcome === "skipped-projected").map((e) => e.tradeId).join() === "7" && autoG.audit.filter((e) => e.outcome === "would-decline").map((e) => e.tradeId).sort().join() === "1,2", JSON.stringify(autoG.audit.map((e) => e.outcome + ":" + e.tradeId)));
   await page.screenshot({ path: path.join(OUT, "trades-rules-rolimons.png") });
   await goTab("Rules");
-  const leave = P.getByRole("switch", { name: /projected item/ }); await press(leave); await soon(() => leave.isChecked(), (v) => v === false);
+  const leave = P.getByRole("checkbox", { name: /projected item/ }); await press(leave); await soon(() => leave.isChecked(), (v) => v === false);
   await saveRules();
   await goTab("Inbound", 4);
   const all3 = (await soon(would, (l) => l.length === 3)).map((x) => x[0]).join();

@@ -22,8 +22,8 @@ export type Options = { effects: boolean; muted: boolean; exact: boolean; dark: 
 export type Place = { x: number; y: number };
 export type Handles = { origin: Place; X: Place; Y: Place; Z: Place; ring(axis: "X" | "Y" | "Z"): Place[]; long: number };
 export type Studio = { fov: number; sun: { color: string; power: number }; moon: { color: string; power: number }; ambient: boolean; shadow: boolean; clear: boolean; back: string };
-/** `again`: a file got no answer, so another try can help. "lost": the graphics card took the picture away and didn't give it back. */
-export type Said = { state: "loading" | "ready" | "error" | "lost"; text?: string; again?: boolean };
+/** `again`: a file got no answer, so another try can help. "lost": the graphics card took the picture away and didn't give it back. "unmoved": the chosen movement couldn't be loaded. */
+export type Said = { state: "loading" | "ready" | "error" | "lost" | "unmoved"; text?: string; again?: boolean };
 /** What was begun before the 3D code was here: the helper thread, and the first avatar. */
 export type Ahead = { link: Link; d: Doc | null; made: Promise<Made> | null };
 export const SUN = LIGHT.sun, MOON = LIGHT.moon, BACK = { dark: "#1b1c1f", light: "#f2f2f3" };
@@ -50,7 +50,7 @@ export async function startEngine(box: HTMLElement, o: Options, say: (s: Said) =
   const draw = () => { dirty = true; if (!frame && !nap && !dead.aborted && !document.hidden) frame = requestAnimationFrame(tick); };
   const wake = (ms = isStill() ? AWAKE_STILL : AWAKE) => { awake = Math.max(awake, performance.now() + ms); draw(); };
   const link = ahead?.link ?? makeLink(dead);
-  const motion = makeMotion(link.clip, draw), view = makeView(gl.domElement, camera, { moved: draw, free: (on) => { for (const f of freeWatchers) f(on); }, still: isStill }, dead);
+  const motion = makeMotion(link.clip, draw, () => say({ state: "unmoved" })), view = makeView(gl.domElement, camera, { moved: draw, free: (on) => { for (const f of freeWatchers) f(on); }, still: isStill }, dead);
 
   // ── what items give off, and the background ──
   const wall = makeBackdrop(), glow = makeGlow(gl), aim = new Vector3(), first = new Group(); let fx: Effects | null = null, lamps: readonly Lamp[] = [];
@@ -102,7 +102,7 @@ export async function startEngine(box: HTMLElement, o: Options, say: (s: Said) =
     const next = await arrive(f, have, false); if (!next) return; if (n > took) { took = n; await Promise.race([motion.take(next), pause(PATIENCE)]); } if (n !== took || dead.aborted) { next.free(); return; }
     const old = now; now = next; scene.add(next.root); old?.free(); fx?.free(); fx = makeEffects(f.sparks, next.bones, giving(opts.muted, (l) => { lamps = l; })); scene.add(fx.root); wall.hang(f.back && store.image(f.back.image), f.back?.tint); motion.step(0); stand(); wake(); if (n !== newest) return;
     const names = [...(gone.get(d.look.assets) ?? []).map((id) => `#${id}`), ...f.lost.map((id) => (d.bg?.id === id ? d.bg : d.look.assets.find((a) => a.id === id))?.name || `#${id}`)];
-    short = !bare && !!names.length && !!link.lost.size; say({ state: "ready", ...(bare ? { text: BARE } : names.length ? { text: `Not shown, because we couldn't load the file: ${names.slice(0, 3).join(", ")}${names.length > 3 ? ` and ${names.length - 3} more` : ""}.`, again: short } : {}) });
+    short = !bare && !!names.length && f.short; say({ state: "ready", ...(bare ? { text: BARE } : names.length ? { text: `Not shown, because we couldn't load the file: ${names.slice(0, 3).join(", ")}${names.length > 3 ? ` and ${names.length - 3} more` : ""}.`, again: short } : {}) });
   }
   const show = (d: Doc) => void store.during((have) => present(d, have));
 

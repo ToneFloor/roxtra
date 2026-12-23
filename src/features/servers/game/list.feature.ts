@@ -2,7 +2,7 @@
 // most: sorting and filtering use what is loaded.
 import { h, type Feature, type Start } from "../../../core";
 import { button, enter, type Floating, iconButton, mount, oops } from "../../../ui";
-import { chip, collapse, emptyState, failed as failure, reorder, skeleton } from "../../../ui/flow.shared";
+import { chip, collapse, emptyState, failed as failure, noMatch, reorder, skeleton } from "../../../ui/flow.shared";
 import { checkbox, textField } from "../../../ui/forms.shared";
 import { openPopover, select } from "../../../ui/float.shared";
 import { iFilter, iRefresh, iServer } from "../../../ui/icons";
@@ -24,11 +24,15 @@ const PAGE = 24;
 const FRIENDS = 8;
 /** The height of a card, kept for one that is not drawn yet. The region is a line more. */
 const tall = (region: unknown) => region ? 264 : 220;
+const LOST = "Couldn't load the servers";
+/** A list this old is asked for again when the user comes back. */
+const OLD = 300_000;
 const CSS = `${CARD_CSS}${LINE_CSS}
 .all{display:grid;gap:16px;margin:0 0 16px}
 .tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.tools>h2{flex:1}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px;position:relative}
 .grid>.sv{content-visibility:auto}
+.foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 12px}
 .part{display:grid;gap:8px}.head{display:flex;align-items:center;gap:8px}.head>h3{flex:1}`;
 
 export const start: Start = async (ctx) => {
@@ -52,7 +56,7 @@ export const start: Start = async (ctx) => {
 
   // ── tools ──
   const kindOf = (): Kind => p.sort === "most" ? "Desc" : p.sort === "fewest" ? "Asc" : store.lists.Desc && !store.lists.Asc ? "Desc" : "Asc";
-  const stale = () => Date.now() - (store.lists[kindOf()]?.at ?? 0) >= STALE_MS;
+  const age = () => Date.now() - (store.lists[kindOf()]?.at ?? 0), stale = () => age() >= STALE_MS;
   const changed = () => { save(); shown = PAGE; draw(); };
   const sort = select({ label: "Sort", hideLabel: true, size: "s", value: p.sort, choices: SORTS.map(([value, label]) => ({ value, label })), onChange(v) {
     p.sort = v;
@@ -63,21 +67,24 @@ export const start: Start = async (ctx) => {
   const only = chip({ label: "Friends only", pressed: p.friendsOnly, onPress() { p.friendsOnly = !p.friendsOnly; only.set({ pressed: p.friendsOnly }); changed(); } });
   only.el.id = "rx-friends-only"; only.el.hidden = true;
   let filterBox: Floating | null = null;
+  const clear = () => { Object.assign(p, { hideFull: false, hideNearEmpty: false, hideLaggy: false, min: "", max: "" }); changed(); };
+  const clearAll = () => { filterBox?.close(); p.friendsOnly = false; only.set({ pressed: false }); clear(); filters.el.focus({ preventScroll: true }); };
   const filters = button({ label: "Filter", icon: iFilter, size: "s", onPress() {
     const tick = (id: string, label: string, key: "hideFull" | "hideNearEmpty" | "hideLaggy") => { const c = checkbox({ label, checked: p[key], onChange(on) { p[key] = on; changed(); } }); c.el.id = id; return c; };
     const num = (id: string, label: string, key: "min" | "max") => { const t = textField({ label, type: "number", value: p[key], maxLength: 4, onInput(v) { p[key] = v.trim(); changed(); } }); t.input.id = id; t.el.style.width = "96px"; return t; };
     const healthy = ctx.get("servers.health"), ticks = [tick("rx-hide-full", "Hide full", "hideFull"), ...(healthy ? [tick("rx-hide-empty", "Hide near-empty", "hideNearEmpty"), tick("rx-hide-laggy", "Hide laggy", "hideLaggy")] : [])], nums = [num("rx-min", "Min players", "min"), num("rx-max", "Max players", "max")];
-    const clear = button({ label: "Clear filters", kind: "quiet", size: "s", onPress() { Object.assign(p, { hideFull: false, hideNearEmpty: false, hideLaggy: false, min: "", max: "" }); for (const t of ticks) t.set({ checked: false }); for (const n of nums) n.set({ value: "" }); changed(); } });
-    filterBox = openPopover(filters.el, { label: "Filters", body: h("div", { style: { display: "grid", gap: "8px" } }, ticks.map((t) => t.el), h("div", { style: { display: "flex", gap: "8px" } }, nums.map((n) => n.el)), clear.el) });
+    const reset = button({ label: "Clear filters", kind: "quiet", size: "s", onPress() { clear(); for (const t of ticks) t.set({ checked: false }); for (const n of nums) n.set({ value: "" }); } });
+    filterBox = openPopover(filters.el, { label: "Filters", body: h("div", { style: { display: "grid", gap: "8px" } }, ticks.map((t) => t.el), h("div", { style: { display: "flex", gap: "8px" } }, nums.map((n) => n.el)), reset.el) });
   } });
   filters.el.id = "rx-filters";
-  const refresh = iconButton({ icon: iRefresh, label: "Refresh", kind: "normal", size: "s", onPress() { void load(true); if (privateOpen) block?.refresh(); else late = true; } });
+  const refresh = iconButton({ icon: iRefresh, label: "Refresh", kind: "normal", size: "s", onPress: () => reload() });
   refresh.el.id = "rx-refresh";
-  const privates = button({ label: "Private servers", size: "s", pressed: false, onPress: () => void togglePrivate() });
+  const privates = button({ label: "Private servers", size: "s", pressed: false, onPress: () => togglePrivate() });
   privates.el.id = "rx-priv-btn";
   const more = button({ label: "Load more", size: "s", onPress: () => { if (view().length > shown) { shown += PAGE; draw(); } else void load(false); } });
-  more.el.id = "rx-more"; more.el.hidden = true; more.el.style.justifySelf = "center";
-  ui.box.append(h("section", { class: "all", "aria-label": "Server browser" }, h("div", { class: "tools" }, h("h2", null, "Servers"), only.el, filters.el, sort.el, privates.el, refresh.el), status, regionBox, privateBox, friendBox, recentBox, wait, list, none, more.el));
+  const why = h("span", { class: "muted small" }), foot = h("div", { class: "foot", hidden: true }, more.el, why); // the line that says it to everyone is 1,500 px further up
+  more.el.id = "rx-more";
+  ui.box.append(h("section", { class: "all", "aria-label": "Server browser" }, h("div", { class: "tools" }, h("h2", null, "Servers"), only.el, filters.el, sort.el, privates.el, refresh.el), status, regionBox, privateBox, friendBox, recentBox, wait, list, none, foot));
   ctx.undo(() => filterBox?.close());
 
   // ── what is shown ──
@@ -150,18 +157,29 @@ export const start: Start = async (ctx) => {
     drawRecent();
     region?.shown(rows);
     const empty = all.length || store.busy ? "" : !loaded ? (!failed && store.lists[kindOf()] ? "Roblox lists no public servers of this game right now." : "") : f.min !== null && f.max !== null && f.min > f.max ? "Min is above max, so nothing can match."
-      : p.hideFull && source().every(isFull) ? "Every loaded server is full. Try Fullest server in the menu on Play: it asks Roblox for servers with room." : "Loosen a filter.";
+      : p.hideFull && source().every(isFull) ? "Every loaded server is full. Try Fullest server in the menu on Play: it asks Roblox for servers with room." : "Your filters hide everything here.";
     const missing = failed && !loaded && !store.busy && !store.wait && !owed, key = missing ? "failed" : empty;
     if (key !== emptyKey) {
       emptyKey = key; none.hidden = !key;
-      if (key) { none.replaceChildren(missing ? failure("Couldn't load the servers.", failed, () => void load(true)) : emptyState({ icon: iServer, title: loaded ? "No servers match" : "No servers", text: empty })); void enter(none); }
+      if (key) {
+        const el = missing ? failure("Couldn't load the servers.", failed, () => void load(true)) : loaded ? noMatch(clearAll) : emptyState({ icon: iServer, title: "No servers", text: empty });
+        if (!missing && loaded) el.querySelector("p")!.textContent = empty; // a better reason than the kit's
+        none.replaceChildren(el); void enter(none);
+      }
     }
-    say(note || (missing ? "" : failed ? "Couldn't load the servers." : loaded ? (all.length ? `${rows.length} shown of ` : "") + `${loaded} loaded` : store.busy ? "Loading servers…" : ""));
-    more.el.hidden = !(all.length > shown || (!f.friendIds && store.lists[kindOf()]?.cursor)); // every friend's server is known already
+    say(note || (missing ? "" : failed ? LOST : loaded ? (all.length ? `${rows.length} shown of ` : "") + `${loaded} loaded` : store.busy ? "Loading servers…" : ""));
+    foot.hidden = !(all.length > shown || (!f.friendIds && store.lists[kindOf()]?.cursor)); // every friend's server is known already
+    lock(all.length > shown);
   }
   let words = "", emptyKey = "", failed: unknown = null, due = false, tried = false, owed = false; // owed: Roblox made us wait, one try by itself follows
   const say = (text: string) => { const t = store.wait ? store.waitText : text; if (t !== words) { words = t; status.textContent = t; } };
-  const lock = () => { const off = store.wait > 0; refresh.set({ disabled: off, busy: store.busy }); more.set({ disabled: off, busy: store.busy }); if (off) say(""); };
+  /** `here`: there are more to show without asking. */
+  const lock = (here = view().length > shown) => {
+    const off = store.wait > 0, reason = here || store.busy ? "" : off ? store.waitText : failed ? LOST : "";
+    refresh.set({ disabled: off, busy: store.busy }); more.set({ disabled: off && !here, busy: store.busy && !here });
+    if (why.textContent !== reason) why.textContent = reason;
+    if (off) say("");
+  };
 
   let asking: Promise<void> | null = null, asked = false; // asked: also when Roblox said no, which is not asked again by itself
   /** Draws when they are there; while a list is on its way, the end of that draws both. `again`: also when they are known, or a lost answer is still being waited for. */
@@ -176,16 +194,20 @@ export const start: Start = async (ctx) => {
     const ran = await store.alone(async () => {
       const again = tried && !source().length;
       note = ""; failed = null; owed = false; if (again) { list.before(wait); draw(); }
-      shown = fresh ? PAGE : shown + PAGE; say("Loading servers…");
+      if (!auto) shown = fresh ? PAGE : shown + PAGE; // by itself: the user stays where they were
+      say("Loading servers…");
       const kind = kindOf(), friends = fresh ? askFriends(true) : null;
-      try { await store.load(ctx, kind, fresh || !store.lists[kind]); }
-      catch (e) { failed = e; owed = fresh && !auto && store.wait > 0; } // while Roblox makes us wait, the line above the list says so
+      try {
+        await store.load(ctx, kind, fresh || !store.lists[kind]);
+        if (fresh) store.lists = Object.fromEntries(Object.entries(store.lists).filter(([, l]) => Date.now() - l.at < OLD)); // "Best ping" shows the other orders too: not their servers from an hour ago
+      } catch (e) { failed = e; owed = fresh && !auto && store.wait > 0; } // while Roblox makes us wait, the line above the list says so
       tried = true;
       // the friends' servers stand above the cards: a short wait draws both at once, so they push nothing down
       if (friends) { await Promise.race([friends, new Promise<void>((go) => { ctx.after(400, go); })]); if (!ctx.signal.aborted) draw(); } // a slow answer of theirs keeps no button busy
     });
-    if (!ran) due ||= fresh; // asked for while another lookup ran: next in line
+    if (!ran && !auto) due ||= fresh; // asked for while another lookup ran: next in line
   }
+  const reload = (auto = false) => { if (privateOpen) block?.refresh(); else late = true; return load(true, auto); };
 
   // ── private servers and regions have their own files ──
   let privateOpen = false, late = false /* Refresh was pressed while it was closed */, block: { el: HTMLElement; refresh(): void } | null = null;
@@ -195,7 +217,7 @@ export const start: Start = async (ctx) => {
     late = false;
     if (privateOpen && !block) {
       privates.set({ busy: true });
-      try { block = (await import("../private/block")).block(ctx, store); if (!ctx.signal.aborted) privateBox.append(block.el); }
+      try { block = (await import("../private/block")).block(ctx, store); if (!ctx.signal.aborted) privateBox.append(block.el); if (note) { note = ""; draw(); } }
       catch { privateOpen = false; privates.set({ pressed: false }); note = "Couldn't open private servers. Try again."; draw(); }
       privates.set({ busy: false });
     }
@@ -225,6 +247,13 @@ export const start: Start = async (ctx) => {
   ctx.each(THEIRS, draw);
   void ctx.find("#rbx-public-running-games", 3000).then(() => { drawn = true; if (!ctx.signal.aborted) draw(); });
   store.watch(ctx, () => { if ((due || owed) && !store.busy && !store.wait) { const auto = owed; due = owed = false; if (auto || stale()) void load(true, auto); } lock(); if (!store.busy || store.lists[kindOf()]) draw(); }, lock);
+  let off = () => {}; // near: behind another tab of the page, the list waits until it is opened
+  ctx.back(0, () => { off(); off = ctx.near(root, () => void ctx.again(async () => {
+    if (age() < OLD) return;
+    if (store.wait) throw new Error(store.waitText);
+    await reload(true);
+    if (failed) throw failed;
+  })); });
   await options().catch(() => { void ctx.again(options); }); // the servers don't wait for the regions
   await load(true);
   void askFriends(false); // another lookup was running: the list came from there, the friends did not

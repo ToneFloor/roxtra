@@ -12,13 +12,14 @@ import { attachBundles, buildLines, bundleCandidates, emotesOf, lineKey, parseBu
 export type Wanted = { title: string; look: Look; items: TargetItem[]; picture: Promise<string | null> };
 const itemsOf = (look: Look): TargetItem[] => look.assets.map((a) => ({ id: a.id, name: a.name, typeId: a.assetType.id }));
 /** The look to copy. Rejects when any part of it can't be read. */
-export async function wanted(ctx: Ctx, t: CopyTarget): Promise<Wanted> {
-  if (t.outfit) return read(ctx, `https://avatar.roblox.com/v3/outfits/${t.outfit}/details`, { maxAge: 60_000, parse: (raw) => {
+export async function wanted(ctx: Ctx, t: CopyTarget, me: number | null): Promise<Wanted> {
+  const maxAge = t.uid === me ? 0 : 60_000; // your own may be another one since
+  if (t.outfit) return read(ctx, `https://avatar.roblox.com/v3/outfits/${t.outfit}/details`, { maxAge, parse: (raw) => {
     const look = readOutfitLook(raw);
     return { title: text(obj(raw)?.["name"], 60) || "Saved outfit", look, items: itemsOf(look), picture: thumb(ctx, "users/outfits", t.outfit as number, "420x420") };
   } });
   const [worn, who] = await Promise.all([
-    read(ctx, `https://avatar.roblox.com/v2/avatar/users/${t.uid}/avatar`, { maxAge: 60_000, parse: (raw) => { const look = readAvatar(raw); return { look, items: [...itemsOf(look), ...emotesOf(raw)] }; } }),
+    read(ctx, `https://avatar.roblox.com/v2/avatar/users/${t.uid}/avatar`, { maxAge, parse: (raw) => { const look = readAvatar(raw); return { look, items: [...itemsOf(look), ...emotesOf(raw)] }; } }),
     people(ctx, [t.uid]).then((m) => m.get(t.uid)?.displayName, () => undefined),
   ]);
   return { ...worn, title: who ? `What ${who} wears now` : "What they wear now", picture: thumb(ctx, "users/avatar", t.uid, "420x420") };
@@ -26,7 +27,7 @@ export async function wanted(ctx: Ctx, t: CopyTarget): Promise<Wanted> {
 
 const prices = async (ctx: Ctx, kind: Line["kind"], ids: readonly number[]) => {
   const parts = Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) => ids.slice(i * 100, i * 100 + 100));
-  const maps = await Promise.all(parts.map((p) => read(ctx, "https://catalog.roblox.com/v1/catalog/items/details", { body: { items: p.map((id) => ({ itemType: kind, id })) }, maxAge: 60_000, parse: (r) => parsePrices(r, kind) })));
+  const maps = await Promise.all(parts.map((p) => read(ctx, "https://catalog.roblox.com/v1/catalog/items/details", { body: { items: p.map((id) => ({ itemType: kind, id })) }, fresh: true, parse: (r) => parsePrices(r, kind) })));
   return new Map(maps.flatMap((m) => [...m]));
 };
 
@@ -45,16 +46,18 @@ export async function lines(ctx: Ctx, items: readonly TargetItem[], viewer: numb
   show(buildLines(items, cost, new Map()), !!viewer);
   const all = buildLines(items, cost, await own);
   if (!viewer) return lost;
-  const found: Omit<BundleInfo, "row" | "owned">[] = [], seen = new Set<number>();
-  for (const id of bundleCandidates(all)) {
-    if (seen.has(id)) continue; // one bundle often brings several of them
-    const b = await once(`bundle with ${id}`, () => read(ctx, `https://catalog.roblox.com/v1/assets/${id}/bundles?limit=10`, { maxAge: 600_000, parse: parseBundle }));
+  const parts = bundleCandidates(all), asks = (id: number) => `bundle with ${id}`, found: Omit<BundleInfo, "row" | "owned">[] = [], seen = new Set<number>();
+  let n = 0;
+  for (const id of parts) {
+    if (seen.has(id) || n++ >= 8) continue; // one bundle often brings several of them
+    const b = await once(asks(id), () => read(ctx, `https://catalog.roblox.com/v1/assets/${id}/bundles?limit=10`, { maxAge: 600_000, parse: parseBundle }));
     for (const a of b?.assetIds ?? []) seen.add(a);
     if (b && !found.some((f) => f.id === b.id)) found.push(b);
   }
-  if (!found.length) { show(all, false); return lost; }
   const nums = found.map((f) => f.id), [rows, mine] = await Promise.all([once(`prices of ${nums}`, () => prices(ctx, "Bundle", nums)), owns("Bundle", nums)]);
-  show(attachBundles(all, found.map((f) => ({ ...f, row: rows?.get(f.id) ?? null, owned: mine.get(f.id) ?? null }))), false);
+  // no answer, or one question too many: such a part may well be for sale, only not by itself
+  const dark = new Set(parts.filter((id) => seen.has(id) ? !rows : !had.has(asks(id))));
+  show(attachBundles(all.map((l) => dark.has(l.id) ? { ...l, status: "unknown", price: null } : l), found.map((f) => ({ ...f, row: rows?.get(f.id) ?? null, owned: mine.get(f.id) ?? null }))), false);
   return lost;
 }
 /** null: can't be read, so nothing is bought. */

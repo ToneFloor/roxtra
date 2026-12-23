@@ -23,6 +23,22 @@ export type Found = { failed: boolean };
 
 const parsed = <T>(parse: (v: unknown) => T | null) => (v: unknown): T => { const got = parse(v); if (got === null) throw new Error("not an answer"); return got; };
 
+/** People no write has yet. Each write goes to every open tab: the first goes at once, the next ones five seconds apart. */
+const unsaved = new Map<number, Entry>();
+let saving = false;
+async function save(): Promise<void> {
+  if (saving) return;
+  saving = true;
+  while (unsaved.size) {
+    const mine = Object.fromEntries(unsaved);
+    unsaved.clear();
+    // only our own rows: another tab may have found others meanwhile
+    await update([CACHE], (have) => ({ [CACHE]: pruneCache({ ...asCache(have[CACHE]), ...mine }, Date.now()) })).catch(() => {}); // a cache: next time it is asked again
+    await sleep({ signal: new AbortController().signal }, 5000);
+  }
+  saving = false;
+}
+
 /** Fills the cache for `users`, except what is still fresh. `step` after each part that landed. */
 export async function lookUp(life: Life, users: readonly number[], want: Want, step: () => void): Promise<Found> {
   const c = await loadCache(), now = Date.now(), found: Found = { failed: false }, touched = new Set<number>();
@@ -51,8 +67,8 @@ export async function lookUp(life: Life, users: readonly number[], want: Want, s
     step();
   };
   await Promise.all([want.groups ? groups() : null, account()]);
-  // only our own rows: another tab may have found others meanwhile
-  if (touched.size) update([CACHE], (have) => ({ [CACHE]: pruneCache({ ...asCache(have[CACHE]), ...Object.fromEntries([...touched].map((u) => [u, c[u]!])) }, now) })).catch(() => {}); // a cache: next time it is asked again
+  for (const user of touched) unsaved.set(user, c[user]!);
+  void save();
   return found;
 }
 

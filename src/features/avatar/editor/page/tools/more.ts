@@ -13,10 +13,9 @@ import type { WAsset } from "../../../look/types";
 import { makeDesk } from "../../../tools/desk";
 import { ownedPage } from "../../../tools/ownedPage";
 import { copyButton, failed, VIEW_CSS } from "../../../view.shared";
-import { addRefs, toItem } from "../add";
+import { addRefs, toItem, wearLater } from "../add";
 import type { Editor, Screen } from "../app";
 import { get, part } from "../life";
-import { wearAll } from "../wear";
 
 type Entry = { id: string; name: string; about: string; on: () => boolean; open: (e: Editor, ctx: Ctx) => HTMLElement };
 const any = (...ids: SettingId[]) => () => ids.some((i) => get(i) === true);
@@ -31,28 +30,31 @@ const pane = (load: () => Promise<{ pane: (ctx: Ctx, d: ReturnType<typeof makeDe
   return el;
 };
 
-function code(e: Editor, ctx: Ctx): HTMLElement {
-  const field = textField({ label: "Paste a look code", placeholder: "RXA1~…", rows: 3 }), ok = button({ label: "Try it on", onPress: () => void use() });
+function code(e: Editor): HTMLElement {
+  const field = textField({ label: "Paste a look code", placeholder: "RXA1~…", rows: 3 }), ok = button({ label: "Try it on", onPress: () => use() });
   async function use(): Promise<void> {
     const l = decodeLook(field.input.value);
-    if (!l) return field.set({ error: "This is not a whole look code." });
+    if (!l) return field.set({ error: "This is not a whole look code" });
     field.set({ error: null }); ok.set({ busy: true });
     try {
-      const rows = await Promise.all(l.assets.map((a) => itemRow(ctx, `Asset:${a.id}`))); // a code has no names, and says itself what kind an item is: Roblox knows better
-      const assets = l.assets.flatMap((a, i): WAsset[] => { const r = rows[i], t = r?.["assetType"]; return r && typeof t === "number" ? [toItem(a.id, text(r["name"]) ?? a.name, t)] : []; });
-      e.store.set(wearAll(e.store.doc, { ...l, assets }));
-      e.say(assets.length === l.assets.length ? "The look is on. Save it if you like it." : `The look is on, without ${many(l.assets.length - assets.length, "item")} Roblox does not have any more.`, "good");
+      let gone = 0;
+      const on = await wearLater(e, true, async () => {
+        const rows = await Promise.all(l.assets.map((a) => itemRow(e.ctx, `Asset:${a.id}`))); // a code has no names, and says itself what kind an item is: Roblox knows better
+        const assets = l.assets.flatMap((a, i): WAsset[] => { const r = rows[i], t = r?.["assetType"]; return r && typeof t === "number" ? [toItem(a.id, text(r["name"]) ?? a.name, t)] : []; });
+        gone = l.assets.length - assets.length; return { look: { ...l, assets }, kind: "own" };
+      });
+      if (on) e.say(gone ? `The look is on, without ${many(gone, "item")} Roblox does not have any more` : "The look is on. Save it if you like it.", "good");
     } catch (x) { e.oops("The items couldn't be looked up.", x); } finally { ok.set({ busy: false }); }
   }
   return h("div", { class: "form" }, h("section", null, h("h3", null, "Share this avatar"), h("p", { class: "muted small" }, "A short text with the items, colors and size. Whoever has ROXTRA can try it on."), h("div", { class: "actions" }, copyButton("Copy the look code", () => encodeLook(e.store.look)))), h("section", null, field.el, h("div", { class: "actions" }, ok.el)));
 }
 function byId(e: Editor): HTMLElement {
-  const out = h("p", { class: "small", role: "status" }), field = textField({ label: "Item links or IDs", placeholder: "One or more, with spaces or on lines of their own", rows: 4 }), ok = button({ label: "Put on", onPress: () => void (async () => {
+  const out = h("p", { class: "small", role: "status" }), field = textField({ label: "Item links or IDs", placeholder: "One or more, with spaces or on lines of their own", rows: 4 }), ok = button({ label: "Put on", onPress: async () => {
     const refs = parseRefs(field.input.value);
-    if (!refs.length) return field.set({ error: "No link or ID in there." });
+    if (!refs.length) return field.set({ error: "No link or ID in there" });
     field.set({ error: null }); ok.set({ busy: true });
-    try { const r = await addRefs(e, refs), n = refs.length - r.failed.length; out.textContent = [n ? `${n} put on.` : "", ...r.failed].filter(Boolean).join(" "); } catch (x) { e.oops("The items couldn't be looked up.", x); } finally { ok.set({ busy: false }); }
-  })() });
+    try { const r = await addRefs(e, refs); out.textContent = [r.on ? `${r.on} put on.` : "", ...r.failed].filter(Boolean).join(" "); } catch (x) { e.oops("The items couldn't be looked up.", x); } finally { ok.set({ busy: false }); }
+  } });
   return h("div", { class: "form" }, h("p", { class: "muted small" }, "This tries them on. Save only works for items you own."), field.el, h("div", { class: "actions" }, ok.el), out);
 }
 function tester(e: Editor): HTMLElement {
@@ -61,17 +63,21 @@ function tester(e: Editor): HTMLElement {
 }
 const KINDS: readonly [number, string][] = [[41, "Hair"], [8, "Hats"], [42, "Face"], [43, "Neck"], [44, "Shoulder"], [45, "Front"], [46, "Back"], [47, "Waist"], [11, "Shirts"], [12, "Pants"], [2, "T-Shirts"], [67, "Jackets"], [66, "3D pants"], [65, "3D shirts"]];
 /** A random look from what you own, tried on here. Save keeps it, Undo brings back the last one. */
-function roller(e: Editor, ctx: Ctx): HTMLElement {
+function roller(e: Editor): HTMLElement {
   const use = new Set([41, 8, 11, 12]), pools = new Map<number, WAsset[]>(), locked = new Set<number>(), note = h("p", { class: "small muted", role: "status" }), locks = h("div", { class: "actions" });
-  const go = button({ label: "Roll", icon: iDice, onPress: () => void roll() });
+  const go = button({ label: "Roll", icon: iDice, onPress: () => roll() });
   async function roll(): Promise<void> {
-    if (!e.store.ready || !use.size) return;
+    const want = [...use]; // the kinds at the press: more of them can be chosen while these load
+    if (!want.length) { note.textContent = "Choose what to roll first"; return; }
     go.set({ busy: true });
     try {
-      await Promise.all([...use].filter((t) => !pools.has(t)).map(async (t) => { pools.set(t, (await ownedPage(ctx, t, null)).rows.map((r) => toItem(r.id, r.name || `#${r.id}`, t))); }));
-      const slots: RollSlot[] = [...use].filter((t) => !locked.has(t) && pools.get(t)!.length).map((t) => ({ typeId: t, typeName: KINDS.find(([k]) => k === t)![1], pool: pools.get(t)! }));
-      if (!slots.length) { note.textContent = "You own nothing of these kinds, or everything is locked."; return; }
-      e.store.edit({ assets: applyRoll(e.store.look.assets, slots, rollSlots(slots, new Map())) });
+      const on = await wearLater(e, true, async () => {
+        await Promise.all(want.filter((t) => !pools.has(t)).map(async (t) => { pools.set(t, (await ownedPage(e.ctx, t, null)).rows.map((r) => toItem(r.id, r.name || `#${r.id}`, t))); }));
+        const slots: RollSlot[] = want.filter((t) => !locked.has(t) && pools.get(t)!.length).map((t) => ({ typeId: t, typeName: KINDS.find(([k]) => k === t)![1], pool: pools.get(t)! })), won = rollSlots(slots, new Map());
+        if (!slots.length) { note.textContent = "You own nothing of these kinds, or everything is locked"; return null; }
+        return (d) => ({ ...d, look: { ...d.look, assets: applyRoll(d.look.assets, slots, won) } });
+      });
+      if (!on) return;
       note.textContent = "Lock a kind to keep it on the next roll. Undo brings back the one before.";
       go.set({ label: "Roll again" });
     } catch (x) { e.oops("Couldn't load your items.", x); } finally { go.set({ busy: false }); }

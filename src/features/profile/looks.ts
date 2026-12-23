@@ -2,6 +2,8 @@
 import { id, obj, rows, text } from "./parse.shared";
 
 export type Worn = { id: number; name: string; type: number; typeName: string };
+/** Run when a look was put on from this page and Roblox was asked again what is worn. */
+export const wornRuns = new Set<() => void>();
 /** Throws when Roblox sent something else than an avatar: that is not an empty look. */
 export const parseWorn = (v: unknown): Worn[] => rows(v, "assets").flatMap((a) => {
   const n = id(a["id"]), t = obj(a["assetType"]);

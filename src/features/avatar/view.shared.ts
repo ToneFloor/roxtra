@@ -1,11 +1,11 @@
 // How a look is drawn, wherever it is shown: item tiles in groups, cost, colours, pictures that load when they are near the screen.
-import { h, report } from "../../core";
-import { back, passes } from "../../core/again";
+import { h } from "../../core";
 import { robux } from "../../core/format";
 import { item as itemRow, thumb, type ThumbKind } from "../../core/lookups";
 import { button, icon } from "../../ui";
 import { failed, skeleton, swap } from "../../ui/flow.shared";
 export { failed, waitText } from "../../ui/flow.shared";
+import { copy } from "../../ui/toast.shared";
 import { iCopy, iEyeOff } from "../../ui/icons";
 import { classify, costBreakdown, costLabel, isBodyPart, summarizeCost, type PriceInfo } from "./look/cost";
 import { colorList, groupAssets } from "./look/groups";
@@ -40,13 +40,15 @@ export function whenNear(life: Life, el: Element, run: () => void): void {
   waiting.set(el, () => { if (!life.signal.aborted) run(); });
   io.observe(el);
 }
-/** Roblox has no picture (it blocks some outfits), so the tile must not look as if it still loads. */
-export const noPicture = (box: HTMLElement): void => { if (!box.querySelector(".none")) box.append(h("span", { class: "none", title: "Roblox has no picture of this" }, icon(iEyeOff))); };
+/** Roblox has no picture (it blocks some outfits), or its file did not come: the tile must not look as if it still loads. */
+export const noPicture = (box: HTMLElement, title = "Roblox has no picture of this"): void => { if (!box.querySelector(".none")) box.append(h("span", { class: "none", title }, icon(iEyeOff))); };
 /** `now`: for a few in a small scrolling box, where "almost on screen" can't be seen. */
 export function picture(life: Life, kind: ThumbKind, id: number | string, size = "150x150", alt = "", now = false): HTMLElement {
-  const img = h("img", { alt, decoding: "async" }), box = h("span", { class: "pic" }, img);
+  const img = h("img", { alt, decoding: "async" }), box = h("span", { class: "pic" }, img), none = () => { if (!life.signal.aborted) noPicture(box, "This picture couldn't be loaded"); };
+  let lost = false;
   img.addEventListener("load", () => img.classList.add("on"), { once: true });
-  const load = () => { thumb(life, kind, id, size).then((src) => { if (src) img.src = src; else noPicture(box); }, (e: unknown) => { if (passes(e)) back(load, life.signal); }); };
+  img.addEventListener("error", () => { if (lost) none(); else { lost = true; setTimeout(load, 5000); } });
+  const load = () => { thumb(life, kind, id, size).then((src) => { if (src) img.src = src; else noPicture(box); }, none); };
   if (now) load(); else whenNear(life, box, load);
   return box;
 }
@@ -105,19 +107,7 @@ export function costBox(life: Life, assets: readonly WAsset[], o: { prices: bool
 
 // ── small things ──
 export const CUBE = "M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5";
-/** False when the browser said no. */
-export async function copyText(text: string): Promise<boolean> {
-  try { await Promise.race([navigator.clipboard.writeText(text), new Promise((_, no) => setTimeout(() => no(new Error("no answer")), 1500))]); return true; } catch { /* the old way */ }
-  const ta = h("textarea", { style: { position: "fixed", opacity: "0" } });
-  ta.value = text; document.body.append(ta); ta.select();
-  try { return document.execCommand("copy"); } catch (e) { report("avatar copy", e); return false; } finally { ta.remove(); }
-}
-/** A button that says for a moment that it worked. */
-export function copyButton(label: string, text: () => string | Promise<string>): HTMLElement {
-  const b = button({ label, icon: iCopy, kind: "quiet", size: "s", onPress: () => { void (async () => {
-    const ok = await Promise.resolve(text()).then(copyText, () => false);
-    b.set({ label: ok ? "Copied" : "Copy failed" });
-    setTimeout(() => b.set({ label }), 1500);
-  })(); } });
+export function copyButton(label: string, text: () => string): HTMLElement {
+  const b = button({ label, icon: iCopy, kind: "quiet", size: "s", onPress: () => copy(text(), b) });
   return b.el;
 }

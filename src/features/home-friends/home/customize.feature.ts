@@ -9,7 +9,7 @@ const CSS = `
 [data-rx-hh]{display:flex;align-items:center;gap:16px}[data-rx-hh]>h1{min-width:0}[data-rx-hh]::before,[data-rx-hh]::after{content:none}
 #rx-hl-bar{margin:0 0 8px}
 #rx-hl-btn{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:var(--rx-r2,8px);cursor:pointer;white-space:nowrap;
-font:600 13px/1 var(--rx-font,inherit);color:var(--rx-text-strong,inherit);background-color:var(--color-action-standard-background,var(--rx-press,rgba(128,128,128,.16)));transition:scale .12s}
+font:600 13px/1 var(--rx-font,inherit);color:var(--rx-text-strong,inherit);background-color:var(--color-action-standard-background,var(--rx-press,rgba(128,128,128,.16)));transition:scale var(--rx-dur-1,.12s) var(--rx-ease,ease)}
 #rx-hl-btn:hover{background-image:linear-gradient(var(--rx-hover,rgba(128,128,128,.12)) 0 0)}#rx-hl-btn:active{scale:.97}
 #rx-hl-btn:focus-visible{outline:2px solid var(--rx-focus,currentColor);outline-offset:2px}
 #rx-hl-btn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}

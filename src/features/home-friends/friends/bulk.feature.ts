@@ -36,7 +36,7 @@ export const start: Start = async (ctx) => {
   const line = h("p", { role: "status" });
   const go = button({ label: "Unfriend", kind: "danger", size: "s", onPress: () => void ask() });
   const clear = button({ label: "Clear", kind: "quiet", size: "s", onPress: () => { picked.clear(); draw(); } });
-  const stop = button({ label: "Stop", size: "s", onPress: () => run?.abort() });
+  const stop = button({ label: "Stop", size: "s", onPress: () => { stop.set({ label: "Stopping…", busy: true }); run?.abort(); } });
   root.box.append(h("div", { class: "acts", role: "group", "aria-label": "Selected friends" }, line, clear.el, go.el, stop.el));
   let undock: (() => void) | null = null;
   const pick = button({ label: "Select friends", kind: "quiet", size: "s", pressed: false, onPress: () => select(!on) });
@@ -75,14 +75,15 @@ export const start: Start = async (ctx) => {
   const ask = async () => {
     if (!listen || run || asking || !picked.size) return;
     const { signal } = listen; // the grid's: on another tab of the page nobody is asked about it any more
+    const left = () => signal.aborted || !on || !picked.size; // Clear and Done work meanwhile
     asking = true; draw();
     try {
       const all = await friendsOf({ signal }, me, true).catch(() => null);
-      if (!all || signal.aborted) return void (signal.aborted || toast({ text: "Couldn't load your friends list. Nothing was changed.", kind: "bad" }));
+      if (!all || left()) return void (left() || toast({ text: "Couldn't load your friends list. Nothing was changed.", kind: "bad" }));
       const who = resolveSelection(all, picked), ids = who.map((f) => f.id), n = ids.length;
       if (!n) return void toast({ text: "Nobody you selected is on your friends list any more.", kind: "bad" });
       const names = await people({ signal }, ids).catch(() => new Map<number, Person>()); // the question names them by id then
-      if (signal.aborted) return;
+      if (left()) return;
       const rows = ids.map((id) => { const p = names.get(id), pic = h("span"), at = (src: string | null) => pic.replaceChildren(avatar({ name: p?.displayName ?? "?", src, size: 32 })); at(null); void headshot(ctx, id).then((src) => { if (src) at(src); }); return h("div", null, pic, h("span", null, p ? fullName(p, id) : `User ${id} (Roblox gave no name)`)); });
       const yes = await confirm({ title: `Unfriend ${many(n, "person", "people")}?`, confirm: `Unfriend ${n}`, danger: true, signal, body: [h("style", null, PEOPLE), h("p", null, "This can't be undone from here. You would have to send each of them a new friend request."), h("div", { class: "who", tabindex: 0 }, rows)] });
       if (!yes || signal.aborted) return;
@@ -108,7 +109,7 @@ export const start: Start = async (ctx) => {
       // nobody knows about these: if they are gone, it was you. If they are still friends, the next visit puts them back on the list
       if (said.unclear.length) forget(me, said.unclear).catch(() => {});
       toast({ text: said.text, kind: said.good ? "good" : "bad", ms: said.good ? 5000 : 0, ...(said.unclear.length ? { body: h("p", null, said.unclear.map((id, i) => [i ? ", " : "", h("a", { href: `https://www.roblox.com/users/${id}/profile`, target: "_blank", rel: "noopener" }, `User ${id}`)])) } : {}) });
-    } finally { run = null; draw(); }
+    } finally { run = null; stop.set({ label: "Stop", busy: false }); draw(); }
   };
 
   // ── start ──

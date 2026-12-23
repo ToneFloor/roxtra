@@ -1,6 +1,8 @@
 // Ported from test/unit/plus.test.mjs: same assertions, new code. Extra ones are in the other files of this folder.
 import { old } from "./old.mjs";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+import { fakeChrome, fakePage, fakeRoblox, load } from "../kit.mjs";
 const m = await old("plus");
 
 // ── rounding (UNVERIFIED rule: floor). These break if floor becomes round/ceil. ──
@@ -104,3 +106,14 @@ for (const setting of ["10", "20"]) {
 }
 assert.equal(m.needsPlusLookup("auto", "always"), true); assert.equal(m.needsPlusLookup("auto", "member"), true);
 console.log("plus unit tests: PASS");
+// ── the line under a price ── Fails if a lost answer is not asked for again, if the line of the last price stands under a new one, or if an older price's later tries go on or take the new line away.
+test("a price that changes while Roblox is away", async (t) => {
+  fakeChrome(); const page = fakePage("https://www.roblox.com/catalog/5/x"), price = page.el("span", { class: "text-robux-lg" }, "100"), life = new AbortController(); Element.prototype.after = function (x) { this.insertAdjacentElement("afterend", x); };
+  page.body.append(page.el("div", { class: "price-row-container" }, page.el("div", { class: "item-price-value" }, price)));
+  const { start, again } = await load(null, { code: `export { start } from "./features/trades-money/page/plusItem.feature"; export { again } from "./core/again";`, stub: { ui: "export const enter = () => {};", "features/trades-money/page/tier": `export const tierFor = async () => ({ pct: 10, label: "Plus" });` } });
+  t.mock.timers.enable({ apis: ["setTimeout"] }); const pass = async (ms) => { for (let i = 0; i < ms; i += 500) { t.mock.timers.tick(500); await new Promise(setImmediate); } };
+  let up = false; const asked = fakeRoblox(() => up ? { json: { itemRestrictions: [] } } : { status: 503 }); const line = () => document.querySelector("#rx-plus")?.textContent ?? "", to = async (n, on) => { up = on; price.textContent = n; price.append(page.el("i")); await pass(500); const at = line(); await pass(2000); return [at, line()]; };
+  start({ signal: life.signal, page: { id: 5, name: "item" }, style() {}, watch() {}, each: (_, on) => on(price), again: (go) => again(life, "plus", go) });
+  await pass(5000); assert.equal(line(), ""); up = true; await pass(15_000); assert.match(line(), /90 with Plus/);
+  assert.deepEqual(await to("200", false), ["", ""], "never the old price's"); assert.match((await to("300", true))[1], /270 with Plus/); up = false; const n = asked.length; await pass(80_000); assert.match(line(), /270 with Plus/); assert.equal(asked.length, n);
+});

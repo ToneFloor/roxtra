@@ -1,13 +1,13 @@
 // Our 3D engine without a screen: mesh files, the body's stretch, movements, the saved form, the camera, and that stopping leaves nothing behind.
 // Breaks if: a mesh version is read wrongly, a body gets other sizes than Roblox gives it, an animation or a face stands wrong at a moment, a saved avatar
-// changes when it is opened and saved again, a stranger's file fills the memory or never ends, a dead helper thread leaves the editor loading for ever, a figure loses its pieces while another one is made, a higher `turn` moves the camera the wrong way, or the helper thread goes on after the editor closed.
+// changes when it is opened and saved again, a stranger's file fills the memory or never ends, a dead helper thread or a file server that says nothing leaves the editor loading for ever, a figure loses its pieces while another one is made, a higher `turn` moves the camera the wrong way, or the helper thread goes on after the editor closed.
 // The files in here are made up. The numbers of the stretch were measured on bodies Roblox built.
 import assert from "node:assert/strict";
 import test, { mock } from "node:test";
 import { load } from "../kit.mjs";
 import { loadPage } from "./frame.mjs";
 
-const DIR = "./features/avatar/editor/engine", E = await loadPage([...["view", "mesh", "rbxm", "clip", "pack", "body", "link", "zstd"].map((f) => `export * from "${DIR}/${f}";`), `export { stretch } from "${DIR}/rig";`].join("\n"));
+const DIR = "./features/avatar/editor/engine", E = await loadPage([...["view", "mesh", "rbxm", "clip", "pack", "body", "link", "zstd"].map((f) => `export * from "${DIR}/${f}";`), `export { stretch } from "${DIR}/rig"; export { patient } from "./features/avatar/editor/page/wire";`].join("\n"));
 const close = (a, b, by, what = "") => { assert.equal(a.length, b.length, `${what} length`); [...a].forEach((v, i) => assert.ok(Math.abs(v - b[i]) <= by, `${what} [${i}] is ${v}, not ${b[i]}`)); };
 
 // ── the camera ──
@@ -98,6 +98,13 @@ test("Roblox's picture keeps the mood's smile, and an emote moves the face", asy
   const m = M.makeMotion(async (id) => clips[id], () => {}); await m.freeze(null); await m.take({ figure, bones }); const lip = () => bones[1].matrix.x.slice(12, 14).map((v) => Math.round(v * 100) / 100);
   assert.deepEqual(lip().map(Math.abs), [0.8, 0.1], "the smile stays, what the mood says nothing about follows the pose"); m.play({ emote: 3 }); await m.freeze({ seconds: 0 }); assert.deepEqual(lip().map(Math.abs), [0.3, 0.3]); m.stop();
 });
+test("a movement that can't be loaded: said once, and the figure idles; an emote idles on an R6 body too, and dances again on R15", async () => { // breaks if the figure goes on idling without a word, or stands stiff
+  const M = await load("features/avatar/editor/engine/motion.ts"), clip = (id) => ({ clip: { id, rate: 60, steps: 1, long: 0, names: [], table: new Float32Array(), controls: [], face: new Float32Array(), marks: [0], hip: 2, strong: false } }), asked = [], obj = () => ({ matrix: { fromArray() {} }, matrixWorldNeedsUpdate: false });
+  const body = (type) => ({ figure: { type, bones: [{ name: "HumanoidRootPart", up: -1, c0: O, c1: O, at: O }], hip: 2, moves: { idle: [[2, 1]] }, calm: false, armed: false, face: null }, bones: [obj()] }); let said = 0;
+  const m = M.makeMotion(async (id) => { asked.push(id); return id === 9 ? { clip: null } : clip(id); }, () => {}, () => { said++; }); await m.take(body("R15"));
+  m.play({ emote: 9 }); await soon(); assert.deepEqual([said, m.what, asked.at(-1)], [1, { move: "idle" }, 2]); await m.take(body("R15")); assert.equal(said, 1, "a new figure says it no second time");
+  m.play({ emote: 3 }); await soon(); await m.take(body("R6")); assert.equal(asked.at(-1), 2); await m.take(body("R15")); assert.deepEqual([asked.at(-1), said], [3, 1]); m.stop();
+});
 test("the figure looks at the viewer for a while, turns back, and then all is still, also with reduced motion", async () => {
   const M = await load("features/avatar/editor/engine/motion.ts"), obj = () => ({ matrix: { x: null, fromArray(a) { this.x = [...a]; } }, matrixWorldNeedsUpdate: false }), bones = [obj(), obj(), obj()], figure = { type: "R15", bones: ["HumanoidRootPart", "UpperTorso", "Head"].map((name, i) => ({ name, up: i - 1, c0: O, c1: O, at: O })), hip: 2, moves: {}, calm: false, armed: false, face: null };
   const m = M.makeMotion(async () => ({ clip: null }), () => {}), stands = () => bones.flatMap((b) => b.matrix.x); await m.take({ figure, bones }); const rest = stands(); let n = 0, there; m.look(() => [-9, 1, 0]);
@@ -160,12 +167,22 @@ test("a thread that breaks again and again ends with an error the user can answe
   await threads(async ({ made: [w], got, order }) => { order("other", hatted(9)); order("it", hatted(7, 8)); let n = 0; for (; n < 40 && !got.length; n++) { w.hear({ is: "at", id: 9 }); w.hear({ is: "failed", seq: 2 }); await soon(); } assert.deepEqual([got, n < 10], [[["it", "error"]], true], `${n} times`); });
 });
 test("a file that got no answer is asked for again at once when somebody wants it, one that is gone never", () => threads(async ({ made: [w], link }) => {
-  let there = false; globalThis.fetch = async (url) => { if (/gone/.test(url)) return { ok: false }; if (!there) throw new TypeError("no answer"); return { ok: true, arrayBuffer: async () => new ArrayBuffer(1) }; };
-  const need = async (ref) => { w.hear({ is: "need", n: 1, ref, format: "" }); await soon(); return [...link.lost]; };
-  assert.deepEqual([await need("gone.mesh"), await need("hat.mesh")], [[], ["hat.mesh "]]); there = true; assert.deepEqual(await need("hat.mesh"), [], "it came"); there = false; await need("hat.mesh"); link.retry(); assert.deepEqual([link.lost.size, w.sent.at(-1).do], [0, "retry"]);
+  globalThis.fetch = async (url) => { if (/gone/.test(url)) return { ok: false }; throw new TypeError("no answer"); };
+  for (const [ref, gone] of [["gone.mesh", true], ["hat.mesh", false]]) { w.hear({ is: "need", n: 1, ref, format: "" }); await soon(); assert.deepEqual(w.sent.at(-1), { do: "file", n: 1, bytes: null, gone }); } link.retry(); assert.equal(w.sent.at(-1).do, "retry");
   const F = await load("features/avatar/editor/engine/files.ts"), asked = [], files = F.makeFiles(async (ref) => { asked.push(ref); throw ref === "gone" ? new F.Gone() : new Error("no answer"); }), both = () => Promise.allSettled(["gone", "lost"].map((r) => files.bytes(r)));
   await both(); await both(); assert.deepEqual(asked, ["gone", "lost"], "a dragged slider doesn't wait for it every time"); files.retry(); await both(); assert.deepEqual(asked, ["gone", "lost", "lost"]);
 }));
+test("a file server that says nothing is asked again after 8 seconds; a file that has begun is never cut, and what nobody wants any more ends at once", async () => {
+  const at = "https://c0.rbxcdn.com/1", was = { fetch: globalThis.fetch, chrome: globalThis.chrome }, asked = [], pass = async (ms) => { mock.timers.tick(ms); for (let i = 0; i < 3; i++) await soon(); }; let told = 0;
+  globalThis.fetch = (_, { signal }) => new Promise((answer, no) => { asked.push({ signal, answer }); signal.addEventListener("abort", () => no(signal.reason), { once: true }); }); globalThis.chrome = { runtime: { getURL: () => "chrome-extension://x/", sendMessage: () => { told++; return new Promise(() => {}); } } };
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    const file = E.patient(at); await pass(7_900); assert.equal(asked.length, 1); await pass(200); await pass(1_500); assert.equal(asked.length, 2);
+    asked[1].answer(new Response("x")); await file; await pass(60_000); assert.equal(asked[1].signal.aborted, false);
+    void E.patient("https://assetdelivery.roblox.com/v2/asset?id=1"); await pass(60_000); await pass(60_000); assert.equal(told, 1, "the worker asks again by itself, and a request may wait for its turn there");
+    for (const ms of [100, 8_100]) { asked.length = 0; const stop = new AbortController(), p = E.patient(at, { signal: stop.signal }); await pass(ms); stop.abort(); assert.ok(await Promise.race([p, soon().then(soon)]), `stopped after ${ms} ms`); assert.equal(asked.length, 1); }
+  } finally { mock.timers.reset(); Object.assign(globalThis, was); }
+});
 test("a figure keeps its pieces while others come and go", async () => {
   const store = (await load("features/avatar/editor/engine/figure.ts")).makeStore({}, 1), box = (key) => ({ key, pos: new Float32Array(9), nor: new Float32Array(9), uv: new Float32Array(6), idx: Uint32Array.of(0, 1, 2) }), made = (key, more) => figure({ type: "R15", bones: [], geos: [box(key)], pieces: [], hangs: [], tones: [], frames: [], ...more });
   let shut = 0; const late = Promise.withResolvers(), picture = { images: [{ key: "p", bitmap: { close() { shut++; } }, w: 1, h: 1 }] }, wear = (key) => store.during(async (have) => { store.take(made(key), have); store.build(made(key, { pieces: [{ id: 1, geo: key, bone: -1, place: O, skin: { map: null, mode: "over", tone: "body", by: [1, 1, 1], normal: null, rough: null, metal: null, glow: null, alpha: 1, shine: 0, neon: false, double: false } }] })); });

@@ -14,7 +14,8 @@ export const start: Start = async (ctx) => {
   const uid = ctx.page.id;
   if (!uid) return;
   // Roblox turns the avatar around in the header itself. In 2D, and where it has no model, ours is the only way
-  const canvases = new Set<Element>(), on = () => TOOLS.filter(([id]) => ctx.get(id) && !(canvases.size && id === "profile.avatar3d")), open = (what: (typeof TOOLS)[number][2]) => void import("./windows").then((m) => m[what](ctx, uid)).catch(oops);
+  const canvases = new Set<Element>(), on = () => TOOLS.filter(([id]) => ctx.get(id) && !(canvases.size && id === "profile.avatar3d")), open = (what: (typeof TOOLS)[number][2]) => { if (opening) return; opening = true; void import("./windows").then((m) => m[what](ctx, uid)).catch(oops).finally(() => { opening = false; }); };
+  let opening = false;
   const el = h("button", { type: "button", "data-rx": "explore" });
   const draw = () => {
     const only = on().length === 1 && !ctx.get("profile.links");

@@ -8,7 +8,7 @@ import { judge, readOffer, recorded, sameTrades, type Both } from "./opened.shar
 import { appOf, chipPlace, MARK, openedTrade, ROW, rowCount, rowsIn, rowText, tabsIn, under, type ListRow, type Opened, type PageSide } from "./page.shared";
 import {
   arrow, brief, chipLabel, detail, gapWords, isAbort, isKnown, itemInfo, itemLink, itemTitle, judging, listing, matchRows, mayAsk, more, myId, noValues, onTrades, partnerNames, price, result, sidesOf, signed, tabOfStatus, tabType, values, verdict, waitAfter, who,
-  type ItemInfo, type Outcome, type ResultItem, type Trade, type TradeDetail, type TradeList,
+  type ItemInfo, type Only, type Outcome, type ResultItem, type Trade, type TradeDetail, type TradeList,
 } from "./store.shared";
 
 export const feature: Feature = { on: { all: ["trades.native", "trades.rolimons", "trades.insights"] }, pages: ["trades"], when: { near: "#content [role=tab],#content a[href*='/catalog/'],#content a[href*='/users/']" } };
@@ -31,13 +31,14 @@ export const start: Start = async (ctx) => {
   const queue = reader(ctx), host = h("div", { [MARK]: "res", style: "clear:both;margin:12px 0;min-height:120px" }), shown = new Map<Element, { trade: Trade; row: ListRow }>();
   const none = h("div", { class: "rx-tn-none", [MARK]: "none", role: "status" }, "Rolimons values are not available right now.");
   const again = new Set<TradeList>(), retried = new Set<TradeList>(), counts = new Map<TradeList, number>();
-  let planned = false, listed: TradeList | null = null, askedAt = 0;
+  let planned = false, listed: TradeList | null = null, askedAt = 0, opened: number | null | undefined; // the trade that is opened. null: we don't know which one it is, undefined: none is
   const plan = () => { if (planned) return; planned = true; ctx.after(60, () => { planned = false; draw(); }); };
 
   function draw(): void {
-    const bar = tabsIn(document.querySelector("#content") ?? document), app = bar && appOf(bar), opened = app && openedTrade(app);
+    const bar = tabsIn(document.querySelector("#content") ?? document), app = bar && appOf(bar), o = app && openedTrade(app);
+    opened = o ? null : undefined;
     // Roblox takes no trade with a side without items: there it is still drawing, or shows something we can't read. No verdict on half a trade
-    if (opened && SIDES.every((s) => opened[s].cards.length + opened[s].bundles.length)) paintOpened(opened, bar!.open ?? listed);
+    if (o && SIDES.every((s) => o[s].cards.length + o[s].bundles.length)) paintOpened(o, bar!.open ?? listed);
     else { host.remove(); none.remove(); result.now = null; queue.first([]); }
     if (app) void paintList(app, bar!.open);
   }
@@ -52,17 +53,19 @@ export const start: Start = async (ctx) => {
     // never the last trade's result, and never RAP in the place of a value that didn't come. Bundles alone wait for none: Rolimons lists no bundles
     if (ids.length && (values.state !== "ok" || !ids.every(isKnown))) {
       host.remove();
+      for (const c of [...o.give.cards, ...o.get.cards]) { const line = c.el.querySelector<HTMLElement>(`[${MARK}=item]`); if (line && !line.dataset.k?.startsWith(`${c.id}:`)) line.remove(); } // Roblox put the next trade's item into this card
       if (values.state === "off" || !noValues()) return none.remove();
       return put(none, o);
     }
     none.remove();
     const same = sameTrades(o, tab), match = same.length === 1 ? same[0]! : null, known = match?.shown ? sidesOf(match.shown, myId()) : null, level = ctx.get("trades.level");
+    if (known) opened = match!.id;
     // no record of ours is this trade: then the page has to do, and what has no id there leaves the sum unknown, as in the confirm box
     const j = judge(known ? recorded(known) : { give: readOffer(o.give), get: readOffer(o.get) }, values.items, ctx.get("trades.valueBasis") === "rap" ? "rap" : "value", ctx.get("trades.fairBand"), ctx.get("trades.robuxAfterTax")), infos = {} as Both<ItemInfo[]>;
     for (const side of SIDES) {
       const { cards } = o[side], assets = known?.[side === "give" ? "mine" : "theirs"].userAssets ?? [];
       infos[side] = cards.map((c) => itemInfo(values.items.get(c.id), assets.find((a) => a.assetId === c.id)?.recentAveragePrice ?? null));
-      if (level !== "beginner") cards.forEach((c, i) => itemLine(c.el, c.id, infos[side][i]!));
+      if (level !== "beginner") for (const fit of cards.map((c, i) => itemLine(c.el, c.id, infos[side][i]!))) fit?.(); // all lines first: a look at the size after each would lay the page out each time
       else for (const c of cards) c.el.querySelector(`[${MARK}=item]`)?.remove();
     }
     queue.first(o.who ? same : []);
@@ -122,13 +125,14 @@ export const start: Start = async (ctx) => {
         if (shown.get(row.el)?.trade !== trade) { shown.set(row.el, { trade, row }); row.el.setAttribute(ROW, String(trade.id)); queue.want(row.el, trade); }
       });
       paintChips();
-      // Roblox shows more rows than we read: get the next page, at most 4 for a page nobody scrolls
-      if (l.cursor && count > l.rows.length && l.rows.length < 100) { if (l.error) later(type); else void more(ctx, type); }
+      // Roblox shows more rows than we read, because somebody scrolls: get the next page. It ends at 500: finding out which row is which trade takes four times as long for twice as many
+      if (l.cursor && count > l.rows.length && l.rows.length < 500) { if (l.error) later(type); else void more(ctx, type); }
       return;
     }
   }
-  function paintChips(): void {
+  function paintChips(only: Only = null): void {
     for (const { trade, row } of shown.values()) {
+      if (only && !only.has(trade.id)) continue;
       const s = verdict(ctx, trade.shown), old = row.el.querySelector<HTMLElement>(`[${MARK}=chip]`);
       if (!s || !row.el.isConnected) { if (old?.dataset.trade !== String(trade.id)) old?.remove(); continue; }
       const label = chipLabel({ verdict: s.verdict, pct: s.diffPct, diff: s.diff });
@@ -142,17 +146,18 @@ export const start: Start = async (ctx) => {
   ctx.each("#content a[href*='/catalog/'],#content a[href*='/bundles/'],#content a[href*='/users/'],#content img", () => { plan(); return plan; }, { attrs: ["href", "src"] });
   ctx.on(document, "click", (e) => {
     const to = e.target, tab = to instanceof Element && tabsIn(document.querySelector("#content") ?? document)?.els.find((t) => t.contains(to)), type = tab && tabType(tab.textContent ?? "");
-    if (type) reread(type);
+    if (type) { listed = type; reread(type); }
     plan(); ctx.after(500, plan);
   }, { capture: true, passive: true });
   ctx.watch(["trades.level", "trades.fairBand", "trades.valueBasis", "trades.showSerials", "trades.robuxAfterTax", "trades.check", "trades.risk", "limiteds.usd"], plan);
-  onTrades(ctx, () => { plan(); queue.prices(); });
+  // finding the opened trade and every row on the page again is most of the work here, and an answer about another trade moves neither
+  onTrades(ctx, (only) => { if (!only || opened === null || opened !== undefined && only.has(opened)) plan(); else paintChips(only); queue.prices(); });
   ctx.undo(() => { for (const el of document.querySelectorAll(`[${MARK}]`)) el.remove(); for (const el of shown.keys()) el.removeAttribute(ROW); });
   wake(); plan();
 };
 
 /** Under Roblox's item card, whose height is fixed: one line, the rest in its tooltip. */
-function itemLine(card: HTMLElement, id: number, i: ItemInfo): void {
+function itemLine(card: HTMLElement, id: number, i: ItemInfo): (() => void) | void {
   const old = card.querySelector<HTMLElement>(`[${MARK}=item]`), key = `${id}:${i.value}:${i.rap}`;
   if (old?.dataset.k === key) return;
   const url = itemLink(id), nested = !!card.closest("a"), flag = i.flags[0], acronym = values.items.get(id)?.acronym, title = `${acronym ? `Short name: ${acronym}\n` : ""}${itemTitle(i)}`;
@@ -165,10 +170,12 @@ function itemLine(card: HTMLElement, id: number, i: ItemInfo): void {
   tip(line, "trades", title);
   if (old) old.replaceWith(line); else { card.append(line); void enter(line, { from: "fade" }); }
   // what doesn't fit goes, last first. Never "Projected": it warns that the price is not real, so it gets shorter, then "Val" goes
-  const over = () => line.scrollWidth > line.clientWidth + 1, warns = line.querySelector("[data-flag=Projected]");
-  for (const c of [...line.querySelectorAll(".rx-tn-flag")].reverse()) if (c !== warns && over()) c.remove();
-  if (warns && over()) warns.textContent = "Proj.";
-  if (warns && i.value && over()) line.firstElementChild!.firstChild!.remove();
+  return () => {
+    const over = () => line.scrollWidth > line.clientWidth + 1, warns = line.querySelector("[data-flag=Projected]");
+    for (const c of [...line.querySelectorAll(".rx-tn-flag")].reverse()) if (c !== warns && over()) c.remove();
+    if (warns && over()) warns.textContent = "Proj.";
+    if (warns && i.value && over()) line.firstElementChild!.firstChild!.remove();
+  };
 }
 
 /** Reads the trades of rows on screen, one after another. A row that left before its turn waits until it is back. */

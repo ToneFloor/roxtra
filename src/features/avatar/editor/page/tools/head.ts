@@ -8,7 +8,7 @@ import type { Meta } from "../../../look/types";
 import { failed, noPicture } from "../../../view.shared";
 import type { Screen } from "../app";
 import { cardEl } from "../cards";
-import { DYNAMIC_HEAD } from "../wear";
+import { DYNAMIC_HEAD } from "../state";
 
 const shapes = (life: Life): Promise<string[]> => read(life, "https://avatar.roblox.com/v1/avatar-inventory?sortOption=1&itemCategories[0].ItemSubType=1&itemCategories[0].ItemType=headshape", { private: true, maxAge: 300_000, parse: (raw) => rows(raw, "avatarInventoryItems").flatMap((r) => { const s = text(r["headShape"], 60); return s ? [s] : []; }) });
 /** The classic shapes a dynamic head can take. Roblox saves these very words. */
@@ -47,6 +47,7 @@ export const screen: Screen = (e, ctx) => {
       for (const ms of [0, 900, 900, 900, 5000, 15_000]) {
         if (!left.length) return;
         if (ms) await sleep(ctx, ms);
+        if (head()?.id !== n) return; // another head is on, with pictures of its own
         const got = new Map((await read(ctx, "https://thumbnails.roblox.com/v1/batch", { body: left.map((x) => ({ requestId: `s${x}`, type: "Asset", targetId: n, size: "150x150", format: "webp", ...(all[x] ? { headShape: all[x] } : {}) })), maxAge: ms ? 0 : 600_000, parse: rows })).map((r) => [r["requestId"], r]));
         left = left.filter((x) => { const r = got.get(`s${x}`), u = r?.["imageUrl"], s = r?.["state"]; if (typeof u === "string" && u) { imgs[x]!.src = u; return false; } if (!r || s === "Pending" || s === "TemporarilyUnavailable") return true; noPicture(boxes[x]!); return false; });
       }

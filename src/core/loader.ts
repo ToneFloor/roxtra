@@ -2,10 +2,11 @@
 // everything a feature needs side by side, then links it here. So shared code runs once per page, and files can hide behind a per-session address.
 // What a page starts with comes in packs: one script with many factories, put on the page by the browser itself (build/packs.mjs). A pack only
 // saves the asking. Whatever it did not bring, or a pack that never came, is fetched file by file.
+import { wait } from "./again";
+
 type Exports = Record<string, unknown>;
 export type Lookup = (file: string, name: string) => unknown;
 type Factory = (use: Lookup) => Exports;
-export const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 export function createLoader(core: Exports, fetchFile: (file: string, again?: number) => Promise<{ default?: Factory }>) {
   const files = new Map<string, Promise<void>>(), packs = new Map<string, Promise<unknown>>(), soon = new Map<string, string>(), ready = new Map<string, Exports>([["core", core]]), made = new Map<string, Factory>();

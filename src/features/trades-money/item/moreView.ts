@@ -50,7 +50,7 @@ export function moreView(ctx: Ctx, o: ValueCard, v: Values | null | undefined): 
   return h("div", null,
     h("div", { class: "line small muted" }, copy, v ? h("span", null, lead, h("a", { href: itemLink(o.assetId), target: "_blank", rel: "noopener noreferrer" }, name), tail) : null),
     h("div", { class: "data" },
-      h("div", null, h("div", { class: "range" }, segments({ label: "Period", value: String(span), choices: ranges(days).map((r) => ({ value: String(r.days), label: r.days ? `${r.days} days` : "All" })), onChange: (x) => { span = Number(x); draw(); } }).el), c.el),
+      h("div", null, h("div", { class: "range" }, segments({ label: "Period", size: "s", value: String(span), choices: ranges(days).map((r) => ({ value: String(r.days), label: r.days ? `${r.days} days` : "All" })), onChange: (x) => { span = Number(x); draw(); } }).el), c.el),
       h("div", null, h("table", { "aria-label": "Sales and prices in Robux" }, h("thead", null, h("tr", null, ["Range", "Low", "High", "Average", "Sold"].map((t) => h("th", { scope: "col" }, t)))),
         h("tbody", null, stats.map((w) => h("tr", null, [`${w.days} days`, w.low, w.high, w.avg, w.volume].map((x) => h("td", { class: "num" }, typeof x === "number" ? number(x) : x)))))))));
 }

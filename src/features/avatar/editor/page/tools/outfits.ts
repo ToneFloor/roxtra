@@ -22,7 +22,7 @@ function tell(e: Editor, r: Sent, good: string, after: () => void): boolean {
 }
 const go = async (e: Editor, build: () => Promise<Step | { error: string }>, good: string, after: () => void): Promise<boolean> => tell(e, await send(e.ctx, e.me, build), good, after);
 /** Asks for a name. The window stays open until it worked. */
-export function askName(title: string, label: string, first: string, max: number, note: string | null, run: (name: string) => Promise<boolean>, check: (name: string) => string | null = (n) => n.trim() ? null : "Type a name."): void {
+export function askName(title: string, label: string, first: string, max: number, note: string | null, run: (name: string) => Promise<boolean>, check: (name: string) => string | null = (n) => n.trim() ? null : "Type a name"): void {
   let busy = false;
   const stop = new AbortController(), opened = performance.now(), submit = async () => {
     const name = field.input.value.trim(), wrong = check(name);
@@ -43,13 +43,13 @@ export function askName(title: string, label: string, first: string, max: number
   field.input.focus(); field.input.select();
 }
 export function create(e: Editor, after: () => void): void {
-  const wrong = e.issues()[0], d = e.store.doc;
+  const wrong = e.issues()[0];
   if (!e.loaded()) return;
   if (wrong) return e.say(wrong.text, "bad");
-  askName("Save as outfit", "Save", "Untitled Avatar", NAME_MAX, d.bg === undefined ? "Roblox did not say which background you use, so the outfit has none." : null, (name) => go(e, () => Promise.resolve(newOutfitStep(name, d.look, d.bg?.id ?? 0)), `"${name}" is saved.`, after), checkOutfitName);
+  askName("Save as outfit", "Save", "Untitled Avatar", NAME_MAX, e.store.doc.bg === undefined ? "Roblox did not say which background you use, so the outfit has none." : null, (name) => go(e, async () => { const { look, bg } = e.store.doc, [no] = e.issues(); return no ? { error: no.text } : newOutfitStep(name, look, bg?.id ?? 0); }, `"${name}" is saved`, after), checkOutfitName); // what is on now: a set may have come while the name was typed
 }
 export function rename(e: Editor, id: number, now: string, after: () => void): void {
-  askName("Rename this outfit", "Rename", now, NAME_MAX, null, (name) => go(e, async () => { const o = await outfitDoc(e.ctx, id, true); return renameOutfitStep(id, name, o.look, bgId(o.bg)); }, `It is called "${name}" now.`, after), checkOutfitName);
+  askName("Rename this outfit", "Rename", now, NAME_MAX, null, (name) => go(e, async () => { const o = await outfitDoc(e.ctx, id, true); return renameOutfitStep(id, name, o.look, bgId(o.bg)); }, `It is called "${name}" now`, after), checkOutfitName);
 }
 /** null: not known. 0: none. */
 const bgId = (bg: { id: number } | null | undefined): number | null => bg === undefined ? null : bg?.id ?? 0;
@@ -67,21 +67,22 @@ async function agreed(e: Editor, id: number, ask: (o: Outfit, again: boolean) =>
   }
 }
 export async function replace(e: Editor, id: number, after: () => void): Promise<void> {
-  const wrong = e.issues()[0], d = e.store.doc;
+  let d = e.store.doc;
   if (!e.loaded()) return;
-  if (wrong) return e.say(wrong.text, "bad");
   try {
     await agreed(e, id, async (o, again) => {
+      const wrong = e.issues()[0]; d = e.store.doc; // of now: what the question shows is what is sent
+      if (wrong) { e.say(wrong.text, "bad"); return false; }
       const parts = changedParts(o, d), diff = diffLooks(o.look, whole(d.look));
-      if (!parts.length) { e.say(`"${o.name}" already is this avatar.`, "good"); return false; }
+      if (!parts.length) { e.say(`"${o.name}" already is this avatar`, "good"); return false; }
       return confirm({ title: `Replace "${o.name}"?`, confirm: "Replace", danger: true, body: h("div", null, again ? h("p", null, CHANGED) : null, h("p", null, "The avatar in the editor takes its place. What was in this outfit is gone."),
         lines([...(diff.noop ? [] : describeDiff(diff, { add: "New in it", remove: "Gone from it" })), ...(parts.includes("UpdateBackground") ? [`Background: ${d.bg?.name ?? "none"}${o.bg === undefined ? " (Roblox did not say which one it has now)" : ` instead of ${o.bg?.name ?? "none"}`}`] : [])])) });
-    }, (o) => updateOutfitStep(id, o.name, d.look, bgId(d.bg)), (o) => `"${o.name}" is replaced.`, after);
+    }, (o) => updateOutfitStep(id, o.name, d.look, bgId(d.bg)), (o) => `"${o.name}" is replaced`, after);
   } catch (x) { e.oops("The outfit couldn't be read, so nothing was changed.", x); }
 }
 export async function remove(e: Editor, id: number, after: () => void): Promise<void> {
   try {
     await agreed(e, id, (o, again) => confirm({ title: `Delete "${o.name}"?`, confirm: "Delete", danger: true, body: h("div", null, again ? h("p", null, CHANGED) : null, again ? lines(o.look.assets.map((a) => a.name)) : null,
-      h("p", null, `This outfit with ${many(o.look.assets.length, "item")} is gone for good. You keep the items.${o.bg === undefined ? " Roblox did not say which background it has." : ""}`)) }), () => deleteOutfitStep(id), (o) => `"${o.name}" is deleted.`, after);
+      h("p", null, `This outfit with ${many(o.look.assets.length, "item")} is gone for good. You keep the items.${o.bg === undefined ? " Roblox did not say which background it has." : ""}`)) }), () => deleteOutfitStep(id), (o) => `"${o.name}" is deleted`, after);
   } catch (x) { e.oops("The outfit couldn't be read, so nothing was deleted.", x); }
 }

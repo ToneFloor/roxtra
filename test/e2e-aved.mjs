@@ -278,7 +278,7 @@ try {
   for (let i = 1; i <= 6; i++) await page.mouse.move(hit.x + hit.ux * 6 * i, hit.y + hit.uy * 6 * i);
   await page.mouse.up(); await sleep(200);
   const x1 = Number(await val("Left and right")), yaw1 = await yaw();
-  check("D dragging the red arrow moves the hat along X (within bounds), the camera does not turn", x1 > x0 && x1 <= 0.25 && yaw1 === yaw0, `${x0} -> ${x1}, yaw ${yaw0} -> ${yaw1}`);
+  check("D dragging the red arrow moves the hat along X (within bounds) and the number goes the way the hat goes on the screen, the camera does not turn", x1 !== x0 && x1 > x0 === hit.ux > 0 && Math.abs(x1) <= 0.25 && yaw1 === yaw0, `${x0} -> ${x1}, arrow ${hit.ux}, yaw ${yaw0} -> ${yaw1}`);
   await press(undo); await sleep(150);
   check("D one Undo takes back the whole drag", Number(await val("Left and right")) === x0, await val("Left and right"));
   await press(redo);

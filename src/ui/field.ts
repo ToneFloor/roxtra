@@ -7,7 +7,7 @@ const CSS = `
 .k-fd>.k-lb{display:flex;justify-content:space-between;gap:12px;margin-bottom:6px;color:var(--rx-text-strong);font-weight:600}
 .k-fd>.k-lb>output{font-weight:400;color:var(--rx-text-muted);font-variant-numeric:tabular-nums}
 .k-in{position:relative;display:flex;align-items:center;height:40px;border-radius:var(--rx-r2);background:var(--rx-hover);color:var(--rx-text-strong);cursor:text;box-shadow:inset 0 0 0 1px var(--rx-line)}
-.k-in.k-s{height:32px;font-size:13px}
+.k-in:where(.k-s){height:32px;font-size:13px}
 .k-in:focus-within{outline:2px solid var(--rx-focus);outline-offset:-1px}
 .k-in>input{flex:1;min-width:0;height:100%;padding:0 12px;border:0;outline:0!important;background:none;appearance:none}
 .k-in:has(>textarea){height:auto}.k-in>textarea{flex:1;min-width:0;padding:10px 12px;border:0;outline:0!important;background:none;color:inherit;font:inherit;resize:vertical}
@@ -42,10 +42,12 @@ export const textField: TextField = (o) => {
   const input = o.rows ? h("textarea", { ...same, rows: o.rows }) : h("input", { ...same, type: o.type === "number" ? "text" : o.type ?? "text", inputmode: o.type === "number" ? "decimal" : null });
   const box = h("label", { class: `k-in k-${o.size ?? "m"}` }, input);
   const el = h("div", { class: "k-fd" }, o.hideLabel ? null : h("label", { class: "k-lb", for: id }, o.label), box, err);
+  if (o.onSave) input.dataset.was = ""; // what is saved. float.ts looks at it too: Escape brings that back before it closes anything
   input.addEventListener("input", (e) => typed(e, box, () => o.onInput?.(input.value)));
   (input as HTMLElement).addEventListener("keydown", (e) => { if (e.key === "Enter" && !o.rows && !e.isComposing && !e.repeat && own(e, box)) { e.preventDefault(); o.onSubmit?.(input.value); } });
   const set = (p: Partial<{ value: string; disabled: boolean; error: string | null }>) => {
     if (p.value !== undefined && p.value !== input.value) input.value = p.value;
+    if (p.value !== undefined && o.onSave) input.dataset.was = p.value;
     if (p.disabled !== undefined) { input.disabled = p.disabled; attr(box, "aria-disabled", p.disabled ? "true" : null); }
     if (p.error !== undefined) {
       if (p.error) msg.textContent = p.error;
@@ -55,6 +57,15 @@ export const textField: TextField = (o) => {
     }
   };
   set(o);
+  if (o.onSave) {
+    const save = () => { const v = input.value.trim(), was = input.dataset.was; if (v === was) return; input.dataset.was = v; if (o.onSave!(v) === false) input.dataset.was = was; };
+    input.addEventListener("blur", save);
+    (input as HTMLElement).addEventListener("keydown", (e) => {
+      if (!own(e, box) || e.isComposing) return;
+      if (e.key === "Enter" && !o.rows) save();
+      else if (e.key === "Escape" && input.value !== input.dataset.was) { e.preventDefault(); e.stopPropagation(); input.value = input.dataset.was!; }
+    });
+  }
   return { el, input, set };
 };
 

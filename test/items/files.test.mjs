@@ -52,6 +52,16 @@ test("the same file is fetched once; a failed one again; leaving the page stops 
   await assert.rejects(waiting, { name: "AbortError" });
 });
 
+test("more textures than are saved at once: it says how many there are", async () => { // breaks when the rest is left out without a word
+  server(4); const saved = [], make = globalThis.document, from2 = (n) => { const f = from(CDN); return { ask: () => f.ask.bind(f), signal: never, refs: async () => Array.from({ length: n }, (_, i) => ({ prop: "TextureId", id: 7000 + i, path: "Cap.Handle" })) }; };
+  const wait = globalThis.setTimeout; globalThis.setTimeout = (...a) => wait(...a).unref(); // a saved file is let go of after a minute
+  globalThis.document = { createElement: () => ({ click() { saved.push(this.download); } }) };
+  try {
+    assert.equal(await m.saveParts(from2(14), 960, "Cap", "textures"), "Saved 6 of 14 textures"); assert.equal(saved.length, 6);
+    assert.equal(await m.saveParts(from2(6), 961, "Cap", "textures"), "Saved 6 textures"); assert.equal(await m.saveParts(from2(1), 962, "Cap", "textures"), "Saved 1 texture");
+  } finally { globalThis.document = make; globalThis.setTimeout = wait; }
+});
+
 test("closing the window ends its download, unless someone else waits for the same file", async () => { // breaks when the download belongs to the page
   let wire; const open = []; globalThis.fetch = (_u, i) => new Promise((ok, no) => { wire = i.signal; open.push(ok); i.signal.addEventListener("abort", () => no(i.signal.reason)); });
   const f = from(CDN), use = (c) => m.fileBytes({ ask: () => f.ask.bind(f), signal: c.signal }, 950), tick = () => new Promise((r) => setTimeout(r, 5));

@@ -4,7 +4,7 @@ import { h, watchKeys } from "../../../core";
 import { button, use } from "../../../ui";
 import { badge, card, collapse, disclosure, failed, swap } from "../../../ui/flow.shared";
 import { checkbox, textField } from "../../../ui/forms.shared";
-import { toast } from "../../../ui/toast.shared";
+import { toast, undoable } from "../../../ui/toast.shared";
 import { exportLook } from "./current";
 import { BUILTIN_PACKS, isLow, PACK_KEY, validatePack, type ThemePack } from "./pack.shared";
 import { picture } from "./picture";
@@ -45,15 +45,15 @@ export function themePacks(o: ThemePacksOptions): HTMLElement {
   async function save(seen: Worn | null, next: Worn | null, said: string): Promise<boolean> {
     try { await wear(seen, next); } catch (e) {
       if (e instanceof Changed) show(e.now);
-      bad(e instanceof Changed ? e.message : next ? "Couldn't save the theme pack." : "Couldn't remove the theme pack.");
+      bad(e instanceof Changed ? e.message : next ? "Couldn't save the theme pack" : "Couldn't remove the theme pack");
       return false;
     }
     show(next);
-    toast({ text: said, action: { label: "Undo", onPress: () => void save(next, seen, seen ? `${seen.pack.name} is back` : "Back to Roblox's own look") } });
+    undoable(said, () => void save(next, seen, seen ? `${seen.pack.name} is back` : "Back to Roblox's own look"));
     return true;
   }
   const put = (seen: Worn | null, pack: ThemePack, source: string, allowCss: boolean) =>
-    save(seen, { pack, source, allowCss, revision: crypto.randomUUID() }, `${pack.name} is on.`);
+    save(seen, { pack, source, allowCss, revision: crypto.randomUUID() }, `${pack.name} is on`);
 
   // ── what is on, and the four that come with ROXTRA ──
   const cards = BUILTIN_PACKS.map((b) => {
@@ -67,19 +67,21 @@ export function themePacks(o: ThemePacksOptions): HTMLElement {
     for (const c of cards) c.show();
     status.replaceChildren(now ? h("p", null, h("b", null, now.pack.name), ` by ${now.pack.author} is on${now.allowCss && now.pack.css && !now.source.startsWith("builtin:") ? ", with its own CSS" : ""}.`) : h("p", { class: "muted" }, "No theme pack: Roblox's own look."),
       ...(now ? [button({ label: "Edit", size: "s", onPress: () => void create(now) }).el,
-        button({ label: "Take off", size: "s", kind: "quiet", onPress: () => void save(now, null, now.pack.mode === "both" ? "Theme pack taken off" : "Theme pack taken off. Reload Roblox tabs if they keep the wrong light or dark mode.") }).el] : []));
+        button({ label: "Take off", size: "s", kind: "quiet", onPress: () => save(now, null, now.pack.mode === "both" ? "Theme pack taken off" : "Theme pack taken off. Reload Roblox tabs if they keep the wrong light or dark mode.") }).el] : []));
   }
 
   // ── a pack before it is on ──
+  let turn = 0;
   function check(input: unknown, source: string): void {
-    const seen = worn, r = validatePack(input), close = () => void swap(look, []), p = r.pack;
+    const mine = ++turn, r = validatePack(input), close = () => void swap(look, []), p = r.pack;
+    let seen = worn;
     if (!p) {
       void swap(look, [h("h3", null, "This pack can't be used"), h("ul", { class: "small" }, ...r.errors.map((e) => h("li", null, e))), h("div", { class: "pp-row" }, button({ label: "Close", onPress: close }).el)], { from: "up" });
     } else {
       const ours = source.startsWith("builtin:"), low = r.warnings.filter(isLow), parts = [count(Object.keys(p.colors).length + Object.keys(p.darkColors ?? {}).length, "color"), count(Object.keys(p.images).length, "picture"), count(Object.keys(p.icons).length, "icon"), p.fonts.body || p.fonts.heading ? "fonts" : "", p.css ? "its own CSS" : ""];
       let css = ours;
       const ask = p.css && !ours && !o.embedded ? checkbox({ label: "Also use this pack's own CSS", onChange: (on) => { css = on; } }) : null;
-      const go = button({ label: "Apply", kind: "primary", onPress: () => { go.set({ busy: true }); void put(seen, p, source, css && !(o.embedded && !ours)).then((ok) => { if (ok) { close(); void collapse(paste, false); } }).finally(() => go.set({ busy: false })); } });
+      const go = button({ label: "Apply", kind: "primary", onPress: () => { go.set({ busy: true }); void put(seen, p, source, css && !(o.embedded && !ours)).then((ok) => { if (!ok) seen = worn; /* on the page now: the next press is about that one */ else if (mine === turn) { close(); void collapse(paste, false); } }).finally(() => go.set({ busy: false })); } });
       void swap(look, [
         h("div", null, h("h3", null, p.name), h("p", { class: "small muted" }, `Version ${p.version} by ${p.author}. ${p.mode === "both" ? "Light and dark" : p.mode === "light" ? "Light only: Roblox goes light while it is on" : "Dark only: Roblox goes dark while it is on"}. ${parts.filter(Boolean).join(", ")}.`), p.description ? h("p", null, p.description) : null),
         h("div", { class: "pp-pics" }, ...(p.mode === "both" ? ["light", "dark"] as const : [p.mode]).map((m) => h("div", { "aria-hidden": "true" }, picture(p, m).el))),
@@ -95,8 +97,8 @@ export function themePacks(o: ThemePacksOptions): HTMLElement {
   file.addEventListener("change", (e) => {
     const f = file.files?.[0];
     if (!e.isTrusted || !f) return;
-    if (f.size > MAX_FILE) bad("That file is too big for a theme pack.");
-    else f.text().then((t) => check(t, "import"), () => bad("Couldn't read that file."));
+    if (f.size > MAX_FILE) bad("That file is too big for a theme pack");
+    else f.text().then((t) => check(t, "import"), () => bad("Couldn't read that file"));
     file.value = "";
   });
   const json = textField({ label: "Theme pack", placeholder: "{ \"roxtraTheme\": 1, \"name\": \"...\", ... }", rows: 6 });
@@ -105,7 +107,7 @@ export function themePacks(o: ThemePacksOptions): HTMLElement {
   // ── making one ──
   async function create(from: Worn | null): Promise<void> {
     const seen = worn, trusted = from?.allowCss === true ? from.pack.css : undefined;
-    if (o.embedded && trusted && !from?.source.startsWith("builtin:")) { bad("Edit this theme in All settings to keep its own CSS."); return; }
+    if (o.embedded && trusted && !from?.source.startsWith("builtin:")) { bad("Edit this theme in All settings to keep its own CSS"); return; }
     let mine = seen, make: typeof import("./creator");
     try { make = await import("./creator"); } catch { bad("Couldn't open the theme creator. Try again."); return; }
     void swap(el, make.openCreator({ start: from?.pack ?? null, mode: o.get("theme.creatorMode") === "classic" ? "classic" : "visual", save: (f) => { download(f); toast({ text: "Theme pack saved" }); }, close: () => void swap(el, home, { from: "left" }),

@@ -1,6 +1,5 @@
 // On a game's badge list: when you earned each badge, the ones you don't have dimmed, and "You have 12 of 40 badges". Unknown is never shown as "no".
 import { h, type Feature, type Start } from "../../core";
-import { back } from "../../core/again";
 import { date, dateTime } from "../../core/format";
 import { viewer } from "../../core/net";
 import { enter, mount } from "../../ui";
@@ -22,9 +21,9 @@ export const start: Start = async (ctx) => {
   if (uid === null) return;
   const mine = ownershipOf(uid), rows = new Map<HTMLElement, Row>();
   // half faded: clearly not yours, and still readable
-  ctx.style(`.rx-badge-unowned{opacity:.5;transition:opacity .15s}.rx-badge-unowned:is(:hover,:focus-within){opacity:1}
-.rx-badge-earned{margin:4px 0 0;font-size:12px;line-height:16px;color:${MUTED}}
-.rx-badge-progress{display:flex;align-items:center;gap:12px;padding:0 0 12px;font-size:14px;line-height:20px;color:${MUTED}}.rx-badge-progress>div{flex:0 1 200px}`);
+  ctx.style(`.rx-badge-unowned{opacity:.5;transition:opacity var(--rx-dur-1) var(--rx-ease)}.rx-badge-unowned:is(:hover,:focus-within){opacity:1}
+.rx-badge-earned{margin:var(--rx-s1) 0 0;font-size:12px;line-height:16px;color:${MUTED}}
+.rx-badge-progress{display:flex;align-items:center;gap:var(--rx-s3);padding:0 0 var(--rx-s3);font-size:14px;line-height:20px;color:${MUTED}}.rx-badge-progress>div{flex:0 1 200px}`);
 
   function paint(el: HTMLElement, row: Row): void {
     const got = mine.known.get(row.id); // undefined: not known
@@ -52,7 +51,7 @@ export const start: Start = async (ctx) => {
     if (!out) { out = ctx.place(line, ctx.slot?.isConnected ? { at: ctx.slot, where: "last" } : { at: `${BOX} > .container-header`, where: "after" }); void enter(line, { from: "fade" }); }
   }
 
-  const load = (again = false) => ctx.again(() => mine.want([...[...rows.values()].map((r) => r.id), ...(sortedList()?.ids ?? [])], (ids) => awarded(ctx, uid, ids, again), again));
+  const load = (again = false) => mine.want([...[...rows.values()].map((r) => r.id), ...(sortedList()?.ids ?? [])], (ids) => awarded(ctx, uid, ids, again), ctx.again, again);
   let due: Promise<void> | undefined, asks = false;
   /** Once for everything that changed in this moment: one request for all new rows. Only a new row or list asks, so a refused badge is not asked for again
    *  by an answer or a setting. A lost answer is asked for again by the core; until then its badges stay unmarked. */
@@ -77,7 +76,6 @@ export const start: Start = async (ctx) => {
   ctx.undo(mine.onChange(redraw));
   onSorted(ctx, later);
   ctx.watch(["games.badgeDate", "games.badgeOwnership"], redraw);
-  const played = () => back(() => { played(); void load(true); }, ctx.signal); // back from the game, maybe with a new badge
-  played();
+  ctx.back(60_000, () => void load(true)); // from the game, maybe with a new badge
   await update(true); // the space for the line stays until the first answer
 };

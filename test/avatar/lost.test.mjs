@@ -45,10 +45,32 @@ test("staged editor: in an outage only the newest press goes on asking", async (
   assert.deepEqual(await outage(), [[3, 0], [1, 0], [1, 0], [1, 0], [0, 0]]); assert.deepEqual(taken, [all.reads]);
 });
 
+test("avatar tools: what is changed while a plan or a body is saved is not sent, and stays for the next time", async () => {
+  const hat = (id) => ({ id, name: `Hat ${id}`, assetType: { id: 8, name: "Hat" } }), look = globalThis.look = { type: "R15", assets: [hat(1)], colors: null, scales: { height: 1, width: 1, head: 1, depth: 1, proportion: 0, bodyType: 0 } }, press = globalThis.press = {}, life = { signal: new AbortController().signal, get: () => 20, again };
+  const { makeDesk, plan, body } = await load(null, { code: `export { makeDesk } from "./${AV}/tools/desk"; export { pane as plan } from "./${AV}/tools/pane-plan"; export { pane as body } from "./${AV}/tools/pane-body";`, stub: {
+    [`${AV}/api/avatar.shared`]: `export * from "./${AV}/look/plan"; export const COLOR_LABEL = {}, onWorn = () => {}, getOutfit = 0, outfitPage = 0, wornNow = async () => look, getRules = async () => ({});`, [`${AV}/classic/page.shared`]: "export const onTouched = () => {}, redraw = () => {};", [`${AV}/view.shared`]: "export const failed = 0;", [`${AV}/tools/preview`]: "export const preview = () => null;",
+    [`${AV}/ask.shared`]: `export const toneOf = () => "good", askAndWear = (_, o) => new Promise((ok) => { all.edit = o.edit; all.done = () => ok({ state: "done", text: "Done" }); });`, "ui/toast.shared": "export const undoable = 0;", "ui/list.shared": "export const sortable = () => {};",
+    "ui": `${EL} const button = (o) => { press[o.label] = o.onPress; return { el: el(), set() {} }; }, iconButton = button, icon = el;`, "ui/flow.shared": `${EL} const emptyState = el, skeleton = el, segments = () => ({ el: el() });`, "ui/forms.shared": `${EL} const checkbox = () => ({ el: el(), set() {} }), slider = checkbox, textField = checkbox;` } });
+  const desk = makeDesk(life, 5, () => {}), put = (id) => desk.addToDraft({ id, name: `Hat ${id}`, typeId: 8, typeName: "Hat" }); await desk.load(); plan(life, desk); body(life, desk);
+  put(2); press["Review and wear"](); put(3); assert.deepEqual(all.edit(look).assets.map((a) => a.id).sort(), [1, 2]); all.done(); await later(); assert.deepEqual([...desk.draft.add.keys()], [3]);
+  const draft = desk.keep("body"); draft.scales = { height: "1.02", head: "0.97" }; press["Review and change"](); draft.scales.height = "1.04"; draft.colors.head = "#FF0000";
+  const sent = all.edit(look); assert.deepEqual([sent.scales.height, sent.scales.head, sent.colors], [1.02, 0.97, null]); all.done(); await later(); assert.deepEqual([draft.scales, draft.colors], [{ height: "1.04" }, { head: "#FF0000" }]);
+});
+
+test("Advanced: a press while another one is saved waits its turn, and a layer moved twice ends where it was put", async () => {
+  const item = (id, type = 8, order) => ({ id, name: `n${id}`, assetType: { id: type, name: "x" }, ...(order ? { meta: { version: 1, order } } : {}) }), adv = globalThis.adv = { now: { type: "R15", assets: [item(1), item(2), item(3, 65, 10), item(4, 65, 11), item(5, 65, 12)], colors: null, scales: null }, press: {}, running: 0, most: 0 };
+  const { advanced } = await load(`${AV}/classic/advancedPanel.shared.ts`, { stub: { [`${AV}/api/avatar.shared`]: `export * from "./${AV}/look/plan"; export * from "./${AV}/look/diff"; export const onWorn = () => {}, wornNow = async () => adv.now, getRules = async () => ({});`, [`${AV}/api/items.shared`]: "export const findPasted = 0;", [`${AV}/classic/page.shared`]: "export const onTouched = () => {}, redraw = () => {};", [`${AV}/view.shared`]: "export const failed = 0;",
+    [`${AV}/ask.shared`]: `export const askAndWear = 0, toneOf = () => "bad", wearNow = async (_, edit) => { adv.most = Math.max(adv.most, ++adv.running); await new Promise((go) => setTimeout(go, 5)); const look = edit(adv.now); adv.running--; if (look.error) return { state: "refused", text: look.error, look: null }; adv.now = look; return { state: "done", text: "Done", look }; };`,
+    "ui": `${EL} const button = (o) => { adv.press[o.label] = o.onPress; return { el: el(), set() {} }; }, iconButton = button;`, "ui/flow.shared": `${EL} const collapse = 0, emptyState = el, segments = 0, skeleton = el, swap = async (box, next) => { box.replaceChildren(next); };`, "ui/forms.shared": `${EL} const slider = 0, textField = () => ({ el: el() });`, "ui/list.shared": "export const sortable = (_, o) => { adv.move = o.onMove; };", "ui/toast.shared": "export const toast = 0;" } });
+  advanced({ signal: new AbortController().signal }, () => {}); await later(5);
+  adv.press["Take off n1"](); adv.press["Take off n2"](); adv.move(0, 1); adv.move(1, 2); await later(80); // the outermost one stands first: two places further in
+  assert.deepEqual(adv.now.assets.sort((a, b) => a.meta.order - b.meta.order).map((a) => a.id), [5, 3, 4]); assert.equal(adv.most, 1);
+});
+
 test("the press that closes the profile's menu does not wait for the next menu", async (t) => {
   const m = await load(null, { code: `export { start } from "./${AV}/profile/viewOutfits.feature"; export { find } from "./core/dom";`, stub: { "ui": `${EL} const button = () => ({ el: el() }), mount = () => ({ box: el() }), enter = async () => {}, oops = () => {}, real = () => true;`, "ui/window.shared": "export const openDialog = 0;", [`${AV}/public`]: "export const outfitsPanel = 0;", "features/profile/public": "export const openCopy = 0;" } });
   const dots = el("button", { id: "user-profile-header-contextual-menu-button" }), life = new AbortController(), on = {}; page.body.append(dots); t.after(() => life.abort());
-  void m.start({ page: { id: 42 }, signal: life.signal, get: () => false, on: (_, type, run) => { on[type] = run; }, undo() {}, watch() {}, find: (sel, ms) => m.find(sel, ms / 50, life.signal) }); // fifty times as fast
+  void m.start({ page: { id: 42 }, signal: life.signal, get: () => false, on: (_, type, run) => { on[type] = run; }, undo() {}, watch() {}, find: (sel, ms = 1e5) => m.find(sel, ms / 50, life.signal) }); // fifty times as fast
   const press = (target) => { on.pointerdown?.({ target }); on.click({ target }); }, lines = async () => { const menu = el("div", { role: "menu" }, el("div", {}, el("a", { role: "menuitem" }))); page.body.append(menu); await later(60); menu.remove(); return menu.querySelectorAll("[data-rx=vo-item]").length; };
   press(dots); await later(100); assert.equal(await lines(), 1, "five seconds late");
   press(dots); press(page.body); assert.equal(await lines(), 0, "another menu");

@@ -53,11 +53,11 @@ export type ItemEvent = { kind: "drop" | "onsale" | "resale"; id: number; type: 
 /** One request for all watched items. */
 export const itemsBody = (list: readonly Watch[]) => ({ items: list.slice(0, MAX_ITEMS).map((w) => ({ itemType: w.type, id: w.id })) });
 export const indexDetails = (v: unknown): Map<string, Record<string, unknown>> => new Map((rowsOf(v) ?? []).filter((d) => posInt(d["id"])).map((d) => [itemKey({ id: d["id"] as number, type: typeOf(d["itemType"]) }), d]));
-/** A sold-out collectible and an off-sale item are not on sale. */
+/** A sold-out collectible and an off-sale item are not on sale. Roblox can give them the price 0, and 0 as the lowest resale price when nobody sells one. */
 export function snapOf(d: Record<string, unknown> | undefined): ItemSnap | null {
   if (!d || !["price", "lowestPrice", "isOffSale", "priceStatus"].some((k) => k in d)) return null; // nothing about its sale: not known, never "off sale"
   const now = price(d["price"]) ?? price(d["lowestPrice"]), soldOut = !!d["collectibleItemId"] && (price(d["totalQuantity"]) ?? 0) > 0 && price(d["unitsAvailableForConsumption"]) === 0;
-  return { price: now, resale: price(d["lowestResalePrice"]), onSale: d["isOffSale"] !== true && !soldOut && now !== null };
+  return { price: now, resale: price(d["lowestResalePrice"]) || null, onSale: d["isOffSale"] !== true && d["priceStatus"] !== "Off Sale" && d["priceStatus"] !== "No Resellers" && !soldOut && now !== null };
 }
 /** No snapshot yet: a silent baseline. The target counts for both kinds of drop, not for "back on sale". */
 export function diffItem(w: Watch, prev: ItemSnap | undefined, cur: ItemSnap): ItemEvent[] {

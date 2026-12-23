@@ -7,7 +7,7 @@ import { openPins, PINS, togglePinned } from "./pins";
 import { Unreadable } from "./read";
 import { own, readMine, type Key } from "./saved.shared";
 export { onSaved, readCats, readPins } from "./saved.shared";
-import { checkFriends, dismissGone, forgetFriends, openTracking, TRACK, type FriendRef, type Tracking } from "./track";
+import { checkFriends, dismissGone, forgetFriends, openTracking, restoreGone, TRACK, type FriendRef, type GoneEntry, type Tracking } from "./track";
 
 /** An edit that was refused, with a sentence for the user. */
 export class Refused extends Error { override name = "Refused"; }
@@ -65,4 +65,8 @@ export const readTracking = async (me: number): Promise<Tracking> => openTrackin
 export const trackVisit = (me: number, friends: readonly FriendRef[], now = Date.now()) => change(me, TRACK, openTracking, (t) => checkFriends(t, friends, now));
 /** You removed these people yourself. Always saved, also while the notice is off: turned on later, it must not list them. */
 export const forget = (me: number, users: readonly number[]) => change(me, TRACK, openTracking, (t) => forgetFriends(t, users));
-export const dismiss = (me: number, user: number) => change(me, TRACK, openTracking, (t) => dismissGone(t, user));
+/** Gives back the way to undo it. */
+export async function dismiss(me: number, entry: GoneEntry): Promise<() => Promise<Tracking>> {
+  await change(me, TRACK, openTracking, (t) => dismissGone(t, entry.id));
+  return () => change(me, TRACK, openTracking, (t) => restoreGone(t, entry));
+}

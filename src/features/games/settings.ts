@@ -17,7 +17,7 @@ export default [
     keywords: "visits favorites likes dislikes exact numbers hover" },
   { id: "games.updatedAgo", group: "Games", type: "toggle", default: true, page: "/games",
     label: "Live \"Updated\" time on game pages",
-    desc: "Roblox's Updated stat shows how long ago the game was updated (12 minutes ago, 3 hours ago, yesterday, then the date) and keeps counting while the page is open; hover it for the exact time. One request when the page opens, then one every 5 minutes while the tab is visible, to catch a new update. Paused while the tab is in the background.",
+    desc: "Roblox's Updated stat shows how long ago the game was updated (12m ago, 3h ago, yesterday, then the date) and keeps counting while the page is open; hover it for the exact time. One request when the page opens, then one every 5 minutes while the tab is visible, to catch a new update. Paused while the tab is in the background.",
     keywords: "last updated update time ago minutes hours live new version upload" },
   { id: "games.overview", group: "Games", type: "toggle", default: true, page: "/games",
     label: "Game details under the title",

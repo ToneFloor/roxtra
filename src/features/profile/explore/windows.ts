@@ -9,6 +9,7 @@ import { select } from "../../../ui/float.shared";
 import { emptyState, failed, segments, skeleton, swap } from "../../../ui/flow.shared";
 import { iDownload } from "../../../ui/icons";
 import { list as rowsOf } from "../../../ui/list.shared";
+import { toast } from "../../../ui/toast.shared";
 import { openDialog } from "../../../ui/window.shared";
 import { asAvatar3dError, loadViewer, plainNote } from "../../avatar/public";
 import { hiddenPlaces, parseGames, parsePasses, parsePlaces, type Pass } from "../extraParse";
@@ -113,7 +114,7 @@ export function savePicture(ctx: Ctx, uid: number): void {
       setTimeout(() => URL.revokeObjectURL(url), 60_000); // the browser may still be reading it
     } catch { words = "The picture couldn't be saved."; }
     save.set({ busy: false });
-    if (mine === turn) said.textContent = words; // another picture is shown by now: the line belongs to that one
+    if (mine === turn) said.textContent = words; else toast({ text: words }); // another picture is shown by now: the line belongs to that one
   }
 }
 
@@ -129,8 +130,8 @@ export function passes(ctx: Ctx, uid: number): void {
     const games = await publicGames(life, uid, 1);
     if (games.error) throw games.error;
     if (!games.items.length) return swap(box, emptyState({ title: "No public games" }));
-    const found = new Map<number, Pass>(), left = [...games.items], said = h("p", { role: "status" }, `Looking in ${many(left.length, "game")}…`);
-    let dearest = false, more = !games.complete, lost = 0, why: unknown;
+    const found = new Map<number, Pass>(), left = [...games.items], n = left.length, said = h("p", { role: "status" }, `Looked in 0 of ${many(n, "game")}`);
+    let dearest = false, more = !games.complete, looked = 0, lost = 0, why: unknown;
     const table = rowsOf<Pass>({ label: "Passes for sale", items: [], key: (p) => String(p.id), rowHeight: 56, scroller: win.body, signal: life.signal, row: (p) => row(`https://www.roblox.com/game-pass/${p.id}/-`, p.name, p.icon ? thumb(life, "assets", p.icon) : Promise.resolve(null), p.game, p.price) });
     const draw = () => table.items([...found.values()].sort((a, b) => (dearest ? b.price - a.price : a.price - b.price) || byName(a.name, b.name)));
     const order = select({ label: "Sort", hideLabel: true, size: "s", value: "cheap", choices: [{ value: "cheap", label: "Price: low to high" }, { value: "dear", label: "Price: high to low" }], onChange: (v) => { dearest = v === "dear"; draw(); } });
@@ -144,11 +145,14 @@ export function passes(ctx: Ctx, uid: number): void {
           more ||= got.more;
           if (got.items.length) draw();
         } catch (e) { if (life.signal.aborted) throw e; lost++; why = e; }
+        said.textContent = `Looked in ${++looked} of ${many(n, "game")}`;
       }
     };
     await Promise.all(Array.from({ length: AT_ONCE }, look));
-    if (lost === games.items.length) throw why; // no answer at all is not "0 passes"
-    said.textContent = [`${many(found.size, "pass", "passes")} on sale.`, more && "There may be more.", lost && `Roblox did not answer for ${many(lost, "game")}.`].filter(Boolean).join(" ");
+    if (lost === n) throw why; // no answer at all is not "0 passes"
+    const say = (first: string) => [first, more && "There may be more.", lost && `Roblox did not answer for ${many(lost, "game")}.`].filter(Boolean).join(" ");
+    if (!found.size) return swap(box, emptyState({ title: "No passes for sale", text: say(`Looked in ${games.complete ? "" : "the first "}${many(n, "public game")}.`) }));
+    said.textContent = say(`${many(found.size, "pass", "passes")} on sale.`);
   });
 }
 

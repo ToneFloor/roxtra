@@ -20,7 +20,7 @@ export function playtimeLine(ctx: Ctx, sum: PlaytimeSummary): (sum: PlaytimeSumm
   const spans = (["today", "week", "month"] as const).map((k) => ({ k, n: rollingNumber(sum[k], formatDuration) })), top = h("span", { class: "top" });
   root.box.append(mask(h("div", { class: "line" }, h("b", null, "Your playtime"),
     spans.map(({ k, n }) => h("span", null, { today: "Today ", week: "7 days ", month: "30 days " }[k], h("b", { class: "num" }, n.el))), top,
-    h("span", { class: "end" }, button({ label: "Open Playtime", kind: "quiet", size: "s", onPress: () => { send(openPage, { page: "playtime" }).catch((e: Error) => { toast({ text: e.message, kind: "bad" }); }); } }).el)), "roxtra"));
+    h("span", { class: "end" }, button({ label: "Open Playtime", kind: "quiet", size: "s", onPress: () => send(openPage, { page: "playtime" }).catch((e: Error) => { toast({ text: e.message, kind: "bad" }); }) }).el)), "roxtra"));
   const names = () => {
     const s = sum;
     if (!s.top.length) { top.textContent = ""; return; }

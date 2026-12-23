@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fakeChrome, fakePage, later, load } from "../kit.mjs";
 
-/** Just enough of a ctx: `each` gives the cards, also those that `add` brings later, `again` is the core's own with the waits cut short. */
+/** Just enough of a ctx: `each` gives the cards, also those that `add` brings later, and hears when `drop` takes one away. `again` is the core's own with the waits cut short. */
 function world({ hash = "", ids = [1, 2, 3] } = {}) {
   const page = fakePage(`https://www.roblox.com/users/friends${hash}`), P = Object.getPrototypeOf(page.body), urls = [], life = new AbortController();
   P.hasAttribute = function (k) { return this.getAttribute(k) !== null; };
@@ -13,14 +13,14 @@ function world({ hash = "", ids = [1, 2, 3] } = {}) {
   globalThis.sessionStorage = { getItem: () => null, setItem() {} };
   Object.defineProperty(P, "childElementCount", { get() { return this.children.length; }, configurable: true });
   P.replaceChildren = function (...list) { for (const k of this.children) k.remove(); this.kids = []; this.append(...list); };
-  const card = (id) => page.el("li", { id, class: "avatar-card" }), cards = ids.map(card), ul = page.el("ul", {}, ...cards), tries = [], meet = [];
+  const card = (id) => page.el("li", { id, class: "avatar-card" }), cards = ids.map(card), ul = page.el("ul", {}, ...cards), tries = [], meet = [], left = new Map(), see = (run, c) => left.set(c, run(c));
   page.body.append(ul);
   const ctx = {
-    signal: life.signal, get: () => false, watch() {}, undo() {}, url: (run) => urls.push(run), on: (t, type, run) => t.addEventListener(type, run), after() {}, place: () => async () => {},
-    each: (sel, run) => { if (/li\.avatar-card$/.test(sel)) { meet.push(run); for (const c of cards) run(c); } },
+    signal: life.signal, get: () => false, watch() {}, undo() {}, url: (run) => urls.push(run), on: (t, type, run) => t.addEventListener(type, run), back: (_, run) => document.addEventListener("visibilitychange", () => { if (!document.hidden) run(); }), after() {}, place: () => async () => {},
+    each: (sel, run) => { if (/li\.avatar-card$/.test(sel)) { meet.push(run); for (const c of cards) see(run, c); } },
     async again(go) { for (let i = 0; i < 3; i++) { tries.push(i); try { return await go(); } catch (e) { if (e.status > 399 && e.status < 500) return; } await later(5); } },
   };
-  return { page, ctx, tries, add(id) { const c = card(id); cards.push(c); ul.append(c); for (const run of meet) run(c); }, go(h) { location.hash = h; for (const run of urls) run(location); } };
+  return { page, ctx, tries, add(id) { const c = card(id); cards.push(c); ul.append(c); for (const run of meet) see(run, c); }, drop(id) { const c = cards.find((e) => e.id === String(id)); c.remove(); left.get(c)?.(); }, go(h) { location.hash = h; for (const run of urls) run(location); } };
 }
 const UI = `const el = () => document.createElement("div"), part = (o) => { (globalThis.__parts ??= {})[o.label] = o; return { el: el(), set() {}, ...o }; };
   export const button = part, iconButton = part, enter = async () => {}, exit = enter, icon = el, mask = (e) => e, tip = (e) => e, mount = () => ({ box: globalThis.__box = el() }), oops = () => {}, pageCss = () => {}, real = () => true;`;
@@ -101,8 +101,27 @@ test("filters: a remembered Online whose first answer is lost shows everybody, a
   const m = await load("features/home-friends/friends/grid.feature.ts", { stub: GRID }), now = () => [globalThis.__box.querySelector("p").textContent, document.querySelectorAll(".avatar-card").map((c) => c.hasAttribute("data-rx-out"))];
   globalThis.__hold = Promise.reject(new Error("lost")); globalThis.__hold.catch(() => {});
   try {
-    await m.start(w.ctx); await soon(now, ["Couldn't check who is online.", [false, false]]); assert.deepEqual(waits, [15_000]);
+    await m.start(w.ctx); await soon(now, ["Couldn't check who is online. Trying again soon.", [false, false]]); assert.deepEqual(waits, [15_000]);
     delete globalThis.__hold; globalThis.__out = 2; w.later(); await soon(now, ["", [false, true]], "asked again by itself");
+  } finally { delete globalThis.__hold; delete globalThis.__out; }
+});
+
+test("filters: Online pressed and the answer lost: it stays chosen and is asked for again, until something else is chosen", async () => {
+  // breaks when one lost answer drops the choice or hides every friend, when "Trying again" stands there and nobody does, when an order drops the filter that still waits, or when the order by who is online is looked up without a word
+  const w = world({ ids: [1, 2] }), asked = globalThis.__asked = [], waits = []; let view = {}; w.ctx.after = (ms, run) => { waits.push(ms); w.later = run; }; sessionStorage.setItem = (k, v) => { view = JSON.parse(v); };
+  const m = await load("features/home-friends/friends/grid.feature.ts", { stub: GRID }), said = () => globalThis.__box.querySelector("p").textContent, menu = () => { globalThis.__parts["Filter"].onPress(); return globalThis.__menu; };
+  const now = () => [said(), view.key, document.querySelectorAll(".avatar-card").map((c) => c.hasAttribute("data-rx-out"))], choose = (name) => menu().find((i) => i.label === name).onPress(), lose = () => { globalThis.__hold = Promise.reject(new Error("lost")); globalThis.__hold.catch(() => {}); };
+  try {
+    await m.start(w.ctx); assert.equal(menu().some((i) => i.label === "Clear filters"), false, "no filter is on");
+    lose(); choose("Online"); await soon(now, ["Couldn't check who is online. Trying again soon.", "online", [false, false]]); assert.deepEqual([asked.length, waits], [1, [15_000]]);
+    w.later(); await soon(() => [asked.length, ...now()], [4, "Couldn't check who is online.", "online", [false, false]], "three tries, and then it says no more than it does");
+    assert.equal(menu().at(-1).label, "Clear filters"); choose("Clear filters"); await soon(now, ["", "all", [false, false]]);
+    choose("Online"); await soon(() => [asked.length, said()], [5, "Couldn't check who is online. Trying again soon."]);
+    choose("Clear filters"); w.later(); await soon(() => [asked.length, ...now()], [5, "", "all", [false, false]], "nobody wants to know any more");
+    choose("Online"); await soon(() => asked.length, 6); delete globalThis.__hold; globalThis.__out = 2; w.later(); await soon(now, ["", "online", [false, true]], "asked again by itself");
+    let answer; const wait = () => { globalThis.__hold = new Promise((ok) => { answer = ok; }); };
+    choose("Clear filters"); wait(); globalThis.__sort.onChange("recent"); await soon(said, "Checking who is online…"); answer(); await soon(said, "");
+    wait(); choose("Online"); globalThis.__sort.onChange("name"); answer(); await soon(() => [view.key, view.sort], ["online", "name"], "an order chosen while the filter still waits");
   } finally { delete globalThis.__hold; delete globalThis.__out; }
 });
 
@@ -113,8 +132,11 @@ test("by name: a name that Roblox writes after its card moves the card", async (
   name(0, "Zoe"); name(1, "Amy"); await soon(order, ["1", "0"]);
 });
 
-const dates = (answer) => { globalThis.__answer = answer; return load("features/home-friends/friends/requests-tab.ts", { stub: { "ui": UI, "core/format": FORMAT, "features/home-friends/friends/requests-panel": "export const openRequests = 0;", "core/net": "export const whoIs = async () => 9, read = async (l, url, o) => { globalThis.__asked.push(url); return o.parse(await globalThis.__answer()); };" } }); };
+const dates = (answer) => { globalThis.__answer = answer; return load("features/home-friends/friends/requests-tab.ts", { stub: { "ui": UI, "core/format": FORMAT, "features/home-friends/friends/requests-panel": "export const openRequests = 0;", "core/net": "export const whoIs = async () => 9, read = async (l, url, o) => { globalThis.__asked.push(url); return o.parse(await globalThis.__answer(url)); };" } }); };
 const asks = (ids, sentAt = new Date(Date.now() - 86_400_000).toISOString()) => ids.map((id) => ({ id, friendRequest: { sentAt } })); // one time for all, or their order hangs on the clock
+/** The people of `waiting`, the newest first, as Roblox gives them: a cursor names the request before its page. */
+const pages = (waiting, SENT = new Date(Date.now() - 86_400_000).toISOString()) => (url) => { const at = waiting.indexOf(Number(new URL(url).searchParams.get("cursor"))) + 1, part = waiting.slice(at, at + 100); return { data: asks(part, SENT), nextPageCursor: waiting.length > at + 100 ? String(part.at(-1)) : null }; };
+const many = () => Array.from({ length: 350 }, (_, i) => 1001 + i), dated = () => document.querySelectorAll(".rx-rq-sent").length;
 test("request dates: a new visit asks at once, also while an older try still sleeps after a lost answer", async () => {
   const w = world({ hash: "#!/friend-requests" }), asked = globalThis.__asked = [];
   w.ctx.again = async (go) => { try { await go(); } catch { await new Promise(() => {}); } }; // asleep for good
@@ -124,25 +146,34 @@ test("request dates: a new visit asks at once, also while an older try still sle
   await soon(() => [asked.length, document.querySelectorAll(".rx-rq-sent").length], [2, 3]);
 });
 test("request dates: friends' cards that are still on the page ask for no more pages", async () => {
-  const w = world(), asked = globalThis.__asked = [];
-  const m = await dates(() => ({ data: asks(Array.from({ length: 100 }, (_, i) => asked.length * 1000 + i)), nextPageCursor: "more" }));
+  const w = world(), asked = globalThis.__asked = [], m = await dates(pages(many()));
   w.go("#!/friend-requests"); m.showRequests(w.ctx, 9, new Set([1, 2, 3])); await soon(() => asked.length, 1, "the first visit: not up to ten");
   w.go("#!/friends"); w.add(7); w.go("#!/friend-requests"); await soon(() => asked.length, 2, "and the next one, after more friends were on the page");
-  w.add(4); await soon(() => asked.length, 11, "a request without a date does ask on");
+  w.add(1250); await soon(() => [asked.length, dated()], [5, 1], "a request further down does: the first page again, then on to the third");
+});
+test("request dates: a request that came in since gets its date from the first page, and no later page is read", async () => {
+  // breaks when its card stays without a date, when over 100 requests are read to the end for it, or when a card that is in no list is asked about without end
+  const w = world({ hash: "#!/friend-requests", ids: [1001, 1002] }), waiting = many(); let asked = globalThis.__asked = [];
+  (await dates(pages(waiting))).showRequests(w.ctx, 9, new Set()); await soon(() => [asked.length, dated()], [1, 2]);
+  waiting.unshift(5); w.add(5); await soon(() => [asked.length, dated()], [2, 3]);
+  const e = world({ hash: "#!/friend-requests", ids: [] }), few = []; asked = globalThis.__asked = [];
+  (await dates(pages(few))).showRequests(e.ctx, 9, new Set()); e.go("#!/friend-requests"); await soon(() => asked.length, 1);
+  few.push(8); e.add(8); await soon(() => [asked.length, dated()], [2, 1], "nobody was waiting before");
+  e.add(77); await soon(() => asked.length, 3); e.go("#!/friend-requests"); await soon(() => [asked.length, dated()], [3, 1], "Roblox does not list this one");
 });
 
 /** The All requests window with a list that fits five rows. __answer(url) is Roblox. */
 const PANEL = {
   "ui": UI, "core/format": FORMAT, "core/net": "export const whoIs = async () => 9, read = async (l, url, o) => o.parse(await globalThis.__answer(url)), sleep = async () => {};", "features/home-friends/friends/organize": "export const openOrganize = 0;",
-  "ui/flow.shared": `const el = (t = "") => { const e = document.createElement("div"); e.textContent = t; return e; }; export const badge = el, chip = (o) => { globalThis.__chips[o.label] = o; return { el: el(), set() {} }; }, emptyState = (o) => { const e = el(o.title); e.setAttribute("class", "none"); return e; }, failed = el, skeleton = () => el();`,
-  "ui/float.shared": `export const select = (o) => { globalThis.__sort = o; return { el: document.createElement("div"), set() {} }; };`, "ui/forms.shared": `export const checkbox = () => ({ el: document.createElement("div") }), searchField = checkbox;`,
+  "ui/flow.shared": `const el = (t = "") => { const e = document.createElement("div"); e.textContent = t; return e; }; export const badge = el, chip = (o) => { globalThis.__chips[o.label] = o; return { el: el(), set() {} }; }, emptyState = (o) => { const e = el(o.title); e.setAttribute("class", "none"); return e; }, noMatch = () => emptyState({ title: "Nothing matches" }), failed = el, skeleton = () => el();`,
+  "ui/float.shared": `export const select = (o) => { globalThis.__sort = o; return { el: document.createElement("div"), set() {} }; };`, "ui/forms.shared": `export const checkbox = () => ({ el: document.createElement("div") }), searchField = (o) => { globalThis.__search = o.onSearch; return checkbox(); };`,
   "ui/list.shared": `export const list = (o) => { const el = document.createElement("ul"), made = new Map(); return { el, items(all) { // five rows fit on this screen
     const now = all.slice(0, 5); for (const [k, e] of made) if (!now.some((r) => o.key(r) === k)) { e.remove(); made.delete(k); } for (const r of now) if (!made.has(o.key(r))) { const e = o.row(r); made.set(o.key(r), e); el.append(e); } } }; };`,
   "ui/window.shared": `export const openDialog = (o) => { const body = document.createElement("div"); body.append(...o.body); document.body.append(body); return { body, close: o.onClose, closed: new Promise(() => {}) }; };`,
   "features/home-friends/data/saved.shared": "export const onSaved = () => {}, readCats = async () => ({ defs: [], assign: {}, titles: {} });",
   "features/home-friends/data/api.shared": "export const people = async (l, ids) => new Map(ids.map((id) => [id, { id, name: `n${id}`, displayName: `N${id}`, verified: false }]));",
 };
-test("all requests: roles only for the rows on screen, and no \"Nobody matches\" before it is known", async () => {
+test("all requests: roles only for the rows on screen, and no \"Nothing matches\" before it is known", async () => {
   // breaks when opening the window asks about everybody, or an empty list claims something while people are still looked up, or after that failed
   const w = world({ hash: "#!/friend-requests", ids: [] }), asked = [], chips = globalThis.__chips = {}, all = Array.from({ length: 26 }, (_, i) => i + 1); let hold = null, lost = 0;
   fakeChrome(); w.ctx.get = () => true;
@@ -159,25 +190,65 @@ test("all requests: roles only for the rows on screen, and no \"Nobody matches\"
   let go; hold = new Promise((ok) => { go = ok; }); lost = 26;
   chips["Roblox Staff"].onPress(); await soon(() => [asked.length, none()], [26, "Checking…"], "now everybody, each once");
   go(); await soon(none, "Nobody found yet", "one answer got lost");
-  lost = 0; globalThis.__parts["Check everyone"].onPress(); await soon(() => [asked.length, none()], [27, "Nobody matches"], "only the lost one again");
+  lost = 0; globalThis.__parts["Check everyone"].onPress(); await soon(() => [asked.length, none()], [27, "Nothing matches"], "only the lost one again");
   d.close();
 });
 
 test("all requests: Staff, or Notable first, chosen while the list still loads: who comes later is looked up too", async () => {
-  // breaks when only those who are there at the press are asked about, or more than 40 unknown people are skipped without a word
+  // breaks when only those who are there at the press are asked about, more than 40 unknown people are skipped without a word, or somebody's tags stay as they were when the next fact about them comes (150: first the date, then the role)
   for (const choose of [() => globalThis.__chips["Roblox Staff"].onPress(), () => globalThis.__sort.onChange("priority")]) {
     const w = world({ hash: "#!/friend-requests", ids: [] }), chips = globalThis.__chips = {}; let go; const second = new Promise((ok) => { go = ok; });
     fakeChrome(); w.ctx.get = () => true;
     globalThis.__answer = async (url) => {
       if (/friends\/requests/.test(url)) { if (!/cursor/.test(url)) return { data: asks([1, 2, 3]), nextPageCursor: "p2" }; await second; return { data: asks(Array.from({ length: 60 }, (_, i) => 101 + i)), nextPageCursor: null }; }
+      if (/groups\/1200769\/users/.test(url)) await later(30);
       if (/groups\/1200769\/users/.test(url)) return { data: [{ user: { userId: 150 }, role: { rank: 9, name: "Admin" } }], nextPageCursor: null };
-      return /multiProfileInsights/.test(url) ? { userInsights: [] } : /users\/\d+$/.test(url) ? { id: Number(url.split("/").at(-1)), isBanned: false } : { data: [], nextPageCursor: null };
+      return /multiProfileInsights/.test(url) ? { userInsights: [{ targetUser: "150", profileInsights: [{ accountCreationDateInsight: { accountCreatedDateTime: { seconds: 1200000000 } } }] }] } : /users\/\d+$/.test(url) ? { id: Number(url.split("/").at(-1)), isBanned: false } : { data: [], nextPageCursor: null };
     };
     const d = (await load("features/home-friends/friends/requests-panel.ts", { stub: PANEL })).openRequests(w.ctx, 9), rows = () => document.querySelectorAll(".who a").map((e) => e.textContent);
     await soon(() => [rows().length, "Roblox Staff" in chips], [3, true]);
     choose(); await later(20); go(); await soon(() => rows().includes("N150"), true, "among the five on screen");
     d.close();
   }
+});
+
+test("all requests: who was answered leaves the open window, and nobody else", async () => {
+  // breaks when an answered person stays, a card that only went with Roblox's turned page takes its row along, one answer costs the whole list again, or a lost answer or the look itself empties the list or the search
+  const w = world({ hash: "#!/friend-requests", ids: [1, 2, 250] }), timers = [], asked = [], clock = Date.now, SENT = new Date(clock() - 86_400_000).toISOString(), waiting = Array.from({ length: 260 }, (_, i) => i + 1), answer = (id) => waiting.splice(waiting.indexOf(id), 1);
+  let skip = 0, lost = false, hold = null, go; Date.now = () => clock() + skip; w.ctx.after = (ms, run) => { timers.push([ms, run]); };
+  fakeChrome(); globalThis.__chips = {};
+  globalThis.__answer = async (url) => {
+    const from = Number(new URL(url).searchParams.get("cursor")); asked.push(from); await hold; if (lost) throw new Error("lost");
+    const rest = waiting.filter((i) => i > from); return { data: asks(rest.slice(0, 100), SENT), nextPageCursor: rest.length > 100 ? String(rest[99]) : null };
+  };
+  const said = () => document.querySelector(".small").textContent, look = () => { const [ms, run] = timers.shift(); skip += ms; asked.length = 0; run(); return ms; }, press = () => globalThis.__parts["All requests"].onPress();
+  try {
+    (await load("features/home-friends/friends/requests-tab.ts", { stub: PANEL })).showRequests(w.ctx, 9, new Set()); await soon(() => asked, [0, 100, 200]);
+    hold = new Promise((ok) => { go = ok; }); await press(); w.drop(2); await later(30); assert.equal(timers.length, 0, "not while the list still loads");
+    go(); await soon(() => [said(), timers.length], ["260 of 260", 1]);
+    look(); await soon(() => [asked, said(), timers.length], [[0], "260 of 260", 0], "a turned page: person 2 is still waiting");
+    globalThis.__search("n25"); answer(250); w.drop(250);
+    assert.ok(look() > 1500, "not twice in five seconds"); await soon(() => [asked, said(), document.querySelectorAll(".who a").map((a) => a.textContent)], [[200], "10 of 259", ["N25", "N251", "N252", "N253", "N254"]], "only their page is read, and the search stands");
+    // their profile, opened from here in another tab, and back
+    const back = () => { w.page.show(false); w.page.show(true); };
+    document.querySelectorAll(".who a")[1].dispatchEvent(new Event("click")); answer(251); lost = true; back();
+    look(); await soon(() => [asked, said(), timers.length], [[200, 200, 200], "10 of 259", 0], "no answer takes nobody away");
+    lost = false; back(); look(); await soon(() => [asked, said(), timers.length], [[200], "9 of 258", 1]);
+    answer(1); look(); await soon(() => [asked, said(), timers.length], [[0], "9 of 257", 0], "and then the newest hundred");
+    await press();
+  } finally { Date.now = clock; }
+});
+
+test("all requests: whom Roblox gives no date for is not checked, and only the button asks about them again", async () => {
+  // breaks when a hole in Roblox's answer counts as checked, so New account and Veteran miss that person without a word, or when they are asked about without end
+  const w = world({ hash: "#!/friend-requests", ids: [] }), all = Array.from({ length: 26 }, (_, i) => i + 1), chips = globalThis.__chips = {}; let dated = 24, asked = 0;
+  fakeChrome(); w.ctx.get = (id) => id === "tags.new" || id === "tags.veteran";
+  globalThis.__answer = async (url) => { if (/friends\/requests/.test(url)) return { data: asks(all), nextPageCursor: null }; asked++; return { userInsights: all.slice(0, dated).map((i) => ({ targetUser: String(i), profileInsights: [{ accountCreationDateInsight: { accountCreatedDateTime: { seconds: 1200000000 } } }] })) }; };
+  const d = (await load("features/home-friends/friends/requests-panel.ts", { stub: PANEL })).openRequests(w.ctx, 9), now = () => [asked, document.querySelector(".small").textContent];
+  await soon(now, [1, "26 of 26. Checked 24 of 26 for tags. Couldn't load some tags"]);
+  chips["Veteran"].onPress(); await soon(now, [1, "24 of 26. Checked 24 of 26 for tags. Couldn't load some tags"]);
+  dated = 26; globalThis.__parts["Check everyone"].onPress(); await soon(now, [2, "26 of 26"]);
+  d.close();
 });
 
 test("who unfriended you: a lost friends list is asked for again, and compared once", async () => {

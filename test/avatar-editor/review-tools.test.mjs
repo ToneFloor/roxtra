@@ -14,16 +14,17 @@ await worker();
 const ui = globalThis.ui = { cards: [], fields: {}, buttons: {}, confirm: () => true, name: () => "" };
 const UI = "../../../../../ui", EL = `const el = () => document.createElement("div");`, code = (js) => `${EL} export ${js}`;
 const stubs = {
-  [UI]: code(`const button = (o) => { ui.buttons[o.label] = o.onPress; return { el: el(), set() {} }; }, iconButton = button, icon = el;`),
-  [`${UI}/forms.shared`]: code(`const textField = (o) => { ui.fields[o.label] = o; return { el: el(), input: el(), set() {} }; }, colorField = textField;`),
-  [`${UI}/flow.shared`]: code(`const emptyState = el, skeleton = el, chip = () => ({ el: el(), set() {} }), segments = chip;`), [`${UI}/window.shared`]: code(`const confirm = async (o) => ui.confirm(o), openDialog = () => ({ close() {} });`), [`${UI}/icons`]: `export const iClose = "";`,
-  "../../../view.shared": code(`const failed = (t, x, again) => { ui.failed = x; ui.again = again; return el(); }, picture = el, pricesOf = async () => ui.prices(), VIEW_CSS = "";`), "../cards": code(`const cardEl = (e, o) => { ui.cards.push(o); return el(); }, drawnPicture = el, mark = () => {};`),
+  [UI]: code(`const button = (o) => { ui.buttons[o.label] = o.onPress; return { el: el(), set() {} }; }, iconButton = button, icon = el, mount = () => ({ box: el() });`), [`${UI}/list`]: code(`const list = (o) => { let was = [], all = []; const row = (x) => { o.row(x); }; return { el: el(), items(l) { all = l; for (const x of l) if (!was.includes(x)) row(x); was = l; }, refresh() { all.forEach(row); } }; };`),
+  [`${UI}/toast.shared`]: `export const undoable = (text, undo) => { ui.undo = { text, undo }; }, toast = () => ({ close() {} });`,
+  [`${UI}/forms.shared`]: code(`const textField = (o) => { const input = o.input = Object.assign(el(), { focus() {}, select() {} }); ui.fields[o.label] = o; return { el: el(), input, set(p) { Object.assign(o, p); } }; }, colorField = textField;`),
+  [`${UI}/flow.shared`]: code(`const emptyState = el, skeleton = el, chip = () => ({ el: el(), set() {} }), segments = chip;`), [`${UI}/window.shared`]: code(`const confirm = async (o) => ui.confirm(o), openDialog = () => ({ el: el(), close() {} });`), [`${UI}/icons`]: `export const iClose = "", iDice = "";`,
+  "../../../view.shared": code(`const failed = (t, x, again) => { ui.failed = x; ui.again = again; return el(); }, picture = el, pricesOf = async () => ui.prices(), copyButton = el, VIEW_CSS = "";`), "../cards": code(`const cardEl = (e, o) => { ui.cards.push(o); return el(); }, drawnPicture = el, mark = () => {};`),
   "../visible": `export const COVERED = "", sawIt = async () => true, watchBar = (x) => x;`, "../file": `export const saveFile = () => {};`, "./contents": `export const showLook = () => {};`, "./stage": `export const readPrefs = async () => ({});`,
 };
-const DIR = "./features/avatar/editor/page", m = await loadPage(["outfits", "emotes", "contents", "colors", "cart"].map((f) => `export * as ${f} from "${DIR}/tools/${f}";`).join("\n") + `export * as add from "${DIR}/add"; export { makeStore } from "${DIR}/state"; export { setMe } from "${DIR}/net"; export { setCode } from "${DIR}/wire";`, stubs);
+const DIR = "./features/avatar/editor/page", m = await loadPage(["outfits", "emotes", "contents", "colors", "cart", "more"].map((f) => `export * as ${f} from "${DIR}/tools/${f}";`).join("\n") + `export * as add from "${DIR}/add"; export { makeStore } from "${DIR}/state"; export { encodeLook } from "./features/avatar/look/code"; export { setMe } from "${DIR}/net"; export { setCode } from "${DIR}/wire";`, stubs);
 const dev = await loadPage(`export * from "${DIR}/tools/device"; export { savedForm, gone } from "./features/avatar/editor/engine/pack"; export { setCode } from "${DIR}/wire";`, { ...stubs, "./outfits": `export const askName = (title, label, first, max, note, run) => { ui.renamed = run(ui.name()); };` });
 m.setCode(CODE); dev.setCode(CODE); m.setMe(ME);
-const D = (...n) => ({ look: look(n.map((x) => A(x))), bg: null }), ctx = () => ({ signal: new AbortController().signal, undo() {}, get: () => "language" });
+const D = (...n) => ({ look: look(n.map((x) => A(x))), bg: null }), ctx = () => ({ signal: new AbortController().signal, undo() {}, back(ms, run) { ui.back = run; }, again: (run) => run().catch(() => {}), get: () => "language" });
 function editor(d = D(1, 2), here = true) {
   step.ahead += 60_000; const store = m.makeStore(d), said = [], say = (text, kind) => said.push({ text, kind }); if (here) store.reset(d);
   return { store, said, me: ME, ctx: ctx(), loaded: () => store.ready || void say("still loading"), issues: () => [], say, oops: (text, x) => said.push({ text, kind: "bad", x }), host() {}, stage: { act() {}, on3D(run) { ui.on3D = run; }, started: Promise.resolve({}) } };
@@ -57,6 +58,15 @@ for (const tool of ["remove", "replace"]) {
   });
 }
 
+test("an outfit gets what is on the avatar when it is asked about or named, also what came after the press", async () => { // breaks if a set that was still loading is on the avatar and not in the outfit, or is sent although it is too much for one avatar
+  const o = outfits(), e = editor(), put = (id) => e.store.edit({ assets: [A(id)] }), sent = () => o.sent.map((s) => s.body.outfitDefinition.updateOutfitModel.assets.map((a) => a.id).join()); answers(() => true);
+  const asked = m.outfits.replace(e, 5, () => {}); put(7); await asked; assert.deepEqual(sent(), ["7"]);
+  m.outfits.create(e, () => {}); put(9); ui.fields.Name.input.value = "Mine"; ui.fields.Name.onSubmit(); await until(() => o.sent.length > 1); assert.deepEqual(sent(), ["7", "9"]);
+  let full = []; e.issues = () => full; const over = [{ text: "11 accessories", ids: [] }], told = () => e.said.filter((s) => s.text === "11 accessories").length;
+  const late = m.outfits.replace(e, 5, () => {}); full = over; await late; assert.equal(told(), 1); full = [];
+  m.outfits.create(e, () => {}); full = over; ui.fields.Name.input.value = "More"; ui.fields.Name.onSubmit(); await until(() => told() > 1); assert.equal(o.sent.length, 2);
+});
+
 const KEY = "localOutfits", local = chrome.storage.local.data, J = (name, bg, over = {}) => ({ name, id: 1, date: 5, buffer: "PHJvYmxveA==", bg, ...over });
 test("two device avatars alike but for their background, renamed to one name: Delete takes the one that was pressed", async () => {
   const odd = { old: true }; local[KEY] = [J("Day", 1), odd, J("Night", 2)]; ui.confirm = () => true; ui.name = () => "Same";
@@ -65,6 +75,7 @@ test("two device avatars alike but for their background, renamed to one name: De
   const list = () => local[KEY].filter((j) => j !== null && j.buffer);
   await press((await show())[0], "Rename"); await press((await show())[1], "Rename"); assert.deepEqual(list().map((j) => j.name), ["Same", "Same"]); assert.equal(new Set(list().map((j) => j.id)).size, 2);
   await press((await show())[1], "Delete"); assert.deepEqual(list().map((j) => j.bg), [1], "the second one, with background 2, is gone"); assert.deepEqual(local[KEY][1], odd, "what we can't read stays");
+  assert.equal(ui.undo.text, "\"Same\" deleted"); ui.undo.undo(); await later(20); assert.deepEqual(local[KEY].map((j) => j.bg), [1, undefined, 2], "Undo: back in its place");
 });
 test("the avatar is not here yet: Keep and Replace store no empty one, and say why", async () => {
   local[KEY] = [J("Day", 1)]; ui.cards = []; ui.renamed = null; ui.name = () => "New"; ui.confirm = () => true;
@@ -105,6 +116,23 @@ test("an emote by link goes into the slot that was picked when it was sent", asy
 
 /** On a busy computer a fixed wait is too short. */
 const until = async (ok) => { for (let i = 0; i < 150 && !ok(); i++) await later(20); };
+test("emotes pressed quickly: each is saved, one after the other, into a slot of its own", async () => { // breaks if the second press is lost, takes the first one's slot, is sent although the first was refused, or is sent before the slots are known
+  let open, emotes = [], refuse = false; const gate = new Promise((ok) => { open = ok; }), sent = [];
+  fakeRoblox(async (q) => {
+    const u = new URL(q.url);
+    if (u.pathname.endsWith("/users/authenticated")) return { json: { id: ME } };
+    if (q.method === "PATCH") { const l = q.body.avatarDefinition.updateAvatarConfig.emoteRequestModels; sent.push(l.map((x) => [x.assetId, x.position])); if (refuse) return { status: 400, json: {} }; emotes = l.map((x) => ({ ...x, assetName: `E${x.assetId}` })); return { json: { success: true } }; }
+    if (u.pathname === "/v2/avatar/avatar") { await gate; return { json: { playerAvatarType: "R15", assets: [], emotes } }; }
+    return { json: { avatarInventoryItems: [801, 802, 803, 804].map((id) => ({ itemId: id, itemName: `E${id}`, itemCategory: { itemType: 1, itemSubType: 61 } })) } };
+  });
+  ui.cards = []; const box = m.emotes.screen(editor(), ctx()), press = (id) => ui.cards.find((c) => c.name === `E${id}`).press(), note = () => box.querySelector("[role=status]").textContent;
+  await until(() => ui.cards.length > 3); await press(801); assert.match(note(), /not here yet/); open(); await until(() => box.querySelectorAll("button").length > 7); assert.equal(sent.length, 0);
+  await Promise.all([press(801), press(802)]); assert.deepEqual(sent, [[[801, 1]], [[801, 1], [802, 2]]]); assert.equal(note(), "E802 is in slot 2");
+  refuse = true; await Promise.all([press(803), press(804)]); assert.equal(sent.length, 3); assert.match(note(), /E804 was not saved either/);
+  // "Empty slot N": the next slot can be emptied while the first is still being saved, and a second press on the same one sends nothing more
+  refuse = false; sent.length = 0; const pick = (n) => box.querySelectorAll("button").find((b) => b.getAttribute("aria-label").startsWith(`Slot ${n}:`)).heard.click({ isTrusted: true }), empty = ui.buttons["Empty slot 1"];
+  pick(1); assert.equal(empty(), undefined, "with a promise in hand the kit's button takes no other press"); empty(); pick(2); empty(); await until(() => note() === "Slot 2 is empty"); assert.deepEqual(sent, [[[802, 2]], []]);
+});
 test("an emote is saved also when the panel is left meanwhile, and the editor says so", async () => {
   let answer, reads = 0; const wait = new Promise((ok) => { answer = ok; }), sent = [], stop = new AbortController(), e = editor();
   fakeRoblox(async (q) => {
@@ -115,7 +143,7 @@ test("an emote is saved also when the panel is left meanwhile, and the editor sa
     return { json: { avatarInventoryItems: [], data: /items\/details/.test(u.pathname) ? [{ id: 778, itemType: "Asset", assetType: 61, name: "Bow" }] : [] } };
   });
   m.emotes.screen(e, { ...ctx(), signal: stop.signal }); await later(20); ui.fields["Emote by link or ID"].onSubmit("778"); await until(() => reads > 1); assert.equal(sent.length, 0); stop.abort(); answer(); await until(() => e.said.length);
-  assert.equal(sent.length, 1); assert.deepEqual(e.said, [{ text: "Bow is in slot 1.", kind: "good" }]);
+  assert.equal(sent.length, 1); assert.deepEqual(e.said, [{ text: "Bow is in slot 1", kind: "good" }]);
   const left = new AbortController(), e2 = editor(); m.emotes.screen(e2, { ...ctx(), signal: left.signal }); await later(20); ui.fields["Emote by link or ID"].onSubmit("779"); left.abort(); await until(() => e2.said.length);
   assert.equal(sent.length, 1); assert.match(e2.said[0]?.text ?? "", /not saved/, "left while the link was still looked up");
 });
@@ -156,6 +184,18 @@ test("a set that can't be read any more after a newer whole avatar says nothing;
   const e = editor(), lost = () => new Promise((_, no) => { setTimeout(() => no(new Error("lost")), 5); }), old = m.add.wearLater(e, true, lost); await m.add.wearLater(e, true, async () => ({ kind: "own", bg: null, look: look([A(5)]) })); await old; assert.deepEqual(ids(e), [5]);
   await assert.rejects(m.add.wearLater(e, true, lost), /lost/); assert.deepEqual(ids(e), [5]);
 });
+const NEWER = { Discard: (e) => e.store.set(e.store.saved, "undo"), Undo: (e) => e.store.undo(), Redo: (e) => { e.store.undo(); e.store.redo(); }, "another avatar": (e) => m.add.wearSet(e, { kind: "own", look: look([A(50)]) }) };
+test("what was pressed before Discard, Undo, Redo or another avatar never comes on after it, and can be pressed again at once", async () => {
+  const slow = (e) => ({ outfit: () => m.add.wearCard(e, outfit(5)), shoes: () => m.add.wearCard(e, { key: "Bundle 319", kind: "Bundle", id: 319, name: "Shoes", type: 9 }), link: async () => (await m.add.addRefs(e, [{ id: 31, kind: "asset" }])).on,
+    code: () => { m.more.ENTRIES.find((x) => x.id === "code").open(e, ctx()); ui.fields["Paste a look code"].input.value = m.encodeLook(look([A(32)])); return ui.buttons["Try it on"](); }, roll: () => { m.more.ENTRIES.find((x) => x.id === "roller").open(e, ctx()); return ui.buttons.Roll(); } });
+  for (const what of Object.keys(slow())) for (const [name, choose] of [...Object.entries(NEWER), ["nothing newer", () => {}]]) {
+    let come; const wait = new Promise((ok) => { come = ok; }), e = editor(D(1)); step.ahead += 3_600_000; e.store.edit({ assets: [A(1), A(2)] }); // an hour later: no answer of before counts
+    fakeRoblox(async (q) => { await wait; const u = new URL(q.url); return { json: u.pathname.includes("/outfits/") ? { id: 5, name: "O", outfitType: "Avatar", playerAvatarType: "R15", assets: [A(20)], bodyColor3s: look([]).colors, scale: look([]).scales } : { avatarInventoryItems: [{ itemId: 40, itemName: "Mine", itemCategory: { itemType: 1, itemSubType: 8 } }], data: (q.body?.items ?? []).map((i) => i.itemType === "Bundle" ? { id: i.id, itemType: "Bundle", bundleType: 9, name: "Shoes", bundledItems: [{ id: 320, type: "Asset" }] } : { id: i.id, itemType: "Asset", assetType: i.id === 320 ? 70 : 8, name: `N${i.id}` }) } }; });
+    const pressed = slow(e)[what](); await later(5); choose(e); const was = e.store.doc;
+    if (name === "nothing newer") { come(); await until(() => e.store.doc !== was); continue; }
+    assert.ok(await Promise.race([Promise.resolve(pressed).then(() => true), later(50)]), `${what}, then ${name}: it still waits`); come(); await later(40); assert.equal(e.store.doc, was, `${what}, then ${name}`); assert.deepEqual(e.said, []);
+  }
+});
 test("two avatars of this device pressed at once: the newer one stays, with what was put on since, and an item that is gone is still named", async () => {
   let come; const wait = new Promise((ok) => { come = ok; }), e = editor(); local[KEY] = [dev.savedForm(D(51), "Slow", ME), dev.savedForm(D(52, 53), "Quick", ME)];
   fakeRoblox(async (q) => { const all = (q.body?.items ?? []).map((i) => i.id); if (all.includes(51)) await wait; return q.method === "GET" ? { status: 404, json: {} } : { json: { data: all.filter((id) => id !== 53).map((id) => ({ id, itemType: "Asset", assetType: 8, name: `N${id}` })) } }; });
@@ -187,6 +227,12 @@ test("the prices don't come: what you don't own is listed all the same, and only
   const box = m.cart.screen(editor(D(1, 2)), ctx()), text = () => box.textContent.replaceAll("\u00a0", " "); await until(() => ui.failed); await later(20);
   assert.match(text(), /1 item you don't own/); assert.match(text(), /Price unknown/); assert.doesNotMatch(text(), /Marketplace|not found/); assert.match(ui.failed.message, /No answer/);
   down = false; ui.again(); await until(() => /R\$ 75/.test(text())); assert.match(text(), /1 item you don't ownR\$ 75/); ui.failed = undefined;
+});
+test("back from an item's page: what you didn't own is asked again, and only that", async () => { // breaks if something you just bought stays on the list, also when it was off in between
+  let bought = false; const asked = []; ui.prices = () => new Map([[12, { price: 75 }]]); fakeRoblox((q) => { const id = Number(/(\d+)\/is-owned/.exec(q.url)?.[1]); if (id) asked.push(id); return { json: id === 11 || bought }; });
+  const e = editor(D(11, 12)), box = m.cart.screen(e, ctx()), listed = () => /don't own/.test(box.textContent), wear = (...n) => e.store.edit({ assets: n.map((x) => A(x)) }); await until(listed); assert.deepEqual(asked.splice(0), [11, 12]);
+  wear(11); await until(() => !listed()); bought = true; step.ahead += 120_000; ui.back(); await later(20); assert.deepEqual(asked, [], "what you own is not asked again");
+  wear(11, 12); await until(() => asked.length); await later(20); assert.deepEqual([asked.splice(0), listed()], [[12], false]);
 });
 test("your own color: shown while it moves, one undo step when it rests, and kept when the panel closes", () => {
   fakeRoblox(() => ({ status: 404, json: {} }));

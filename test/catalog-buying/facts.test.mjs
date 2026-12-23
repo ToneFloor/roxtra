@@ -17,9 +17,9 @@ test("reading Roblox's list", () => {
   assert.equal(m.leftOf({ ...LIM, totalQuantity: null }), null);
   assert.deepEqual([m.leftText({ left: 0, total: 5 }), m.leftText({ left: 1200, total: 5000 })], ["Sold out", "1,200 left"]);
 });
-test("the tab's memory: 0.8.0's shape, per account, ten minutes from the oldest entry", () => {
-  const raw = m.writeOwned(new Map([["Asset:1", { owned: true, at: 1000 }], ["Bundle:2", { owned: false, at: 400_000 }]]), 10, 500_000);
-  assert.deepEqual(JSON.parse(raw), { uid: 10, at: 1000, v: { "Bundle:2": false, "Asset:1": true } });
+test("the tab's memory: 0.8.0's shape, per account, only what is owned, ten minutes from the oldest entry", () => {
+  const raw = m.writeOwned(new Map([["Asset:1", { owned: true, at: 1000 }], ["Asset:9", { owned: false, at: 400 }], ["Bundle:2", { owned: true, at: 400_000 }]]), 10, 500_000);
+  assert.deepEqual(JSON.parse(raw), { uid: 10, at: 1000, v: { "Bundle:2": true, "Asset:1": true } });
   assert.deepEqual([...m.readOwned(raw, 10, 2000).keys()].sort(), ["Asset:1", "Bundle:2"]);
   assert.equal(m.readOwned(raw, 11, 2000).size, 0, "another account never sees it");
   assert.equal(m.readOwned(raw, 10, 1000 + 11 * 60_000).size, 0, "expired after 10 minutes");
@@ -28,10 +28,10 @@ test("the tab's memory: 0.8.0's shape, per account, ten minutes from the oldest 
   assert.equal(Object.keys(JSON.parse(m.writeOwned(new Map(Array.from({ length: 3000 }, (_, i) => [`Asset:${i + 1}`, { owned: true, at: 5 }])), 1, 5)).v).length, 2000, "capped");
 });
 
-let t, timers, asks, answer, changed, f, singles, store;
+let t, timers, asks, answer, changed, f, singles, store, past;
 const tick = async () => { for (let i = 0; i < 12; i++) await null; };
 const run = async (ms) => { t += ms; for (const x of [...timers]) if (x.at <= t) { timers.splice(timers.indexOf(x), 1); x.run(); } await tick(); };
-const make = (uid = 10) => { const x = m.createFacts({ ask: async (items) => { asks.push(items); return answer(items); }, owns: async (_, k) => { singles.push(k); return true; }, now: () => t, after: (ms, r) => timers.push({ at: t + ms, run: r }), store: { get: () => store, set: (v) => { store = v; } } }, (k) => changed.push(...k)); x.user(uid); return x; };
+const make = (uid = 10) => { const x = m.createFacts({ ask: async (items, again) => { asks.push(items); past = again; return answer(items); }, owns: async (_, k) => { singles.push(k); return true; }, now: () => t, after: (ms, r) => timers.push({ at: t + ms, run: r }), store: { get: () => store, set: (v) => { store = v; } } }, (k) => changed.push(...k)); x.user(uid); return x; };
 const rows = (more = {}) => (items) => new Map(items.map((i) => [`${i.itemType}:${i.id}`, { left: null, maker: { id: 7, type: "User", name: "M" }, owned: i.id % 2 === 0, ...more }]));
 beforeEach(() => { t = 1_000_000; timers = []; asks = []; changed = []; singles = []; store = null; answer = rows(); f = make(); });
 
@@ -58,6 +58,12 @@ test("a failed list is asked again after the wait: three quick tries, then after
   for (let i = 0; i < 20; i++) await run(61_000);
   assert.equal(asks.length, 15, "a clear no is not asked for minutes");
 });
+test("\"12 left\" is asked again after ten minutes, and stays on the card until the new answer is there", async () => {
+  answer = rows({ left: { left: 12, total: 500 } }); f.want("Asset:1", "left"); await run(100);
+  await run(9 * 60_000); f.want("Asset:1", "left"); await run(100); assert.equal(asks.length, 1);
+  answer = rows({ left: { left: 3, total: 500 } }); await run(2 * 60_000); f.want("Asset:1", "left");
+  assert.equal(f.get("Asset:1").left.left, 12); await run(100); assert.deepEqual([asks.length, f.get("Asset:1").left.left], [2, 3]);
+});
 test("an item without a maker is asked once", async () => {
   answer = () => new Map(); f = make(null);
   f.want("Asset:9", "maker"); await run(100); f.want("Asset:9", "maker"); await run(100);
@@ -76,6 +82,20 @@ test("a purchase shows at once and is remembered; a reload asks nothing", async 
   assert.equal(f.get("Asset:1").owned, true); assert.equal(changed.at(-1), "Asset:1");
   const again = make(); again.want("Asset:1", "owned"); await run(100);
   assert.deepEqual([again.get("Asset:1").owned, asks.length], [true, 1]);
+});
+test("a \"no\" can be bought with Roblox's own button: asked again on the next page, and after a minute when you come back to the card; a yes is not", async () => { // breaks if a no counts for its ten minutes
+  f.want("Asset:1", "owned"); f.want("Asset:2", "owned"); await run(100); assert.equal(past, false);
+  const next = make(); next.want("Asset:1", "owned"); next.want("Asset:2", "owned"); await run(100);
+  assert.deepEqual(asks.slice(1).map((l) => l.map((i) => i.id)), [[1]], "the next page"); answer = rows({ owned: true });
+  await run(59_000); f.want("Asset:1", "owned", true); await run(100); assert.equal(asks.length, 2, "not a minute old");
+  await run(1000); f.want("Asset:1", "owned"); f.want("Asset:2", "owned", true); await run(100); assert.equal(asks.length, 2, "nobody looks at 1, and 2 is owned");
+  f.want("Asset:1", "owned", true); await run(100);
+  assert.deepEqual([asks.length, past, f.get("Asset:1").owned], [3, true, true], "past the shared answer, which is kept for two minutes");
+});
+test("an answer from before a purchase doesn't take its tick away", async () => {
+  let late; answer = () => new Promise((ok) => { late = ok; });
+  f.want("Asset:1", "owned"); await run(100); t += 10; f.bought("Asset:1"); late(rows()([{ itemType: "Asset", id: 1 }])); await tick();
+  assert.equal(f.get("Asset:1").owned, true);
 });
 test("an answer that comes after another account signed in is not that account's", async () => {
   let answer; const x = m.createFacts({ ask: async (items) => rows({ owned: undefined })(items), owns: () => new Promise((ok) => { answer = ok; }), now: () => t, after: (ms, r) => timers.push({ at: t + ms, run: r }), store: { get: () => store, set: (v) => { store = v; } } }, () => {});

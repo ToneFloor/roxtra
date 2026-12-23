@@ -170,8 +170,11 @@ export function openCreator(o: CreatorOptions): HTMLElement {
   const file = button({ label: "Export file", kind: "quiet", onPress: () => { const p = checked(); if (p) o.save(packFile(p)); } });
 
   bars(); drawSide(); show();
-  return h("section", { class: "pc", id: "rx-theme-creator", "aria-label": "Theme creator" },
+  const all = h("section", { class: "pc", id: "rx-theme-creator", "aria-label": "Theme creator" },
     h("div", { class: "pc-bar" }, name.el, modes.el, shades.el),
     h("div", { class: "pc-work" }, view, h("div", { class: "pc-side" }, visual ? which.el : null, side)),
     notes, h("div", { class: "pc-end" }, said, leave.el, file.el, back.el, go.el));
+  const stay = (e: Event) => { if (!all.isConnected) removeEventListener("beforeunload", stay); else if (changes(first, pack).length) e.preventDefault(); }; // the browser asks before a theme is lost
+  addEventListener("beforeunload", stay);
+  return all;
 }

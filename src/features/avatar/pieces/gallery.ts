@@ -3,7 +3,7 @@ import { h, type Ctx } from "../../../core";
 import { many } from "../../../core/format";
 import { send } from "../../../core/messages";
 import { button, mount } from "../../../ui";
-import { emptyState, skeleton, swap } from "../../../ui/flow.shared";
+import { emptyState, noMatch, skeleton, swap } from "../../../ui/flow.shared";
 import { searchField } from "../../../ui/forms.shared";
 import { iLeft } from "../../../ui/icons";
 import { confirm } from "../../../ui/window.shared";
@@ -32,7 +32,7 @@ const real = (l: readonly WAsset[]) => l.filter((a) => !isBodyPart(a));
 function header(ctx: Ctx, l: Look, o: { pic: HTMLElement; title: string | null; prices: boolean; groups: ReturnType<typeof itemGroups>; tools?: (HTMLElement | null)[] }): HTMLElement {
   const shot = h("div", { class: "shot" }, o.pic);
   const turn = button({ label: "Show in 3D", icon: CUBE, size: "s", onPress: () => {
-    turn.set({ busy: true });
+    turn.set({ busy: true }); note.textContent = "";
     const box = h("div", { style: { position: "absolute", inset: "0" } });
     shot.append(box);
     // the one viewer of the page, loaded now: importing it here would pack a second copy into this file
@@ -72,7 +72,7 @@ export function panel(ctx: Ctx, host: HTMLElement, o: OutfitsOpts): { open(outfi
     if (!c) {
       const body = [picture(ctx, "users/outfits", x.id, "150x150", "", o.compact), h("span", { class: "name" }, x.name), o.compact ? null : h("span", { class: "small muted meta" })];
       if (o.compact) c = h("a", { class: "tile", title: x.name, href: `/users/${o.userId}/profile#rx-outfit-${x.id}` }, body);
-      else { c = h("button", { type: "button", class: "tile", title: x.name, "data-id": x.id }, body); c.addEventListener("click", () => show(x.id, x.name, c)); }
+      else { c = h("button", { type: "button", class: "tile", title: x.name, "data-id": x.id }, body); c.addEventListener("click", () => show(x.id, x.name)); }
       cards.set(x.id, c);
     }
     return c;
@@ -82,18 +82,20 @@ export function panel(ctx: Ctx, host: HTMLElement, o: OutfitsOpts): { open(outfi
     grid.replaceChildren(...shown.map(cardOf));
     for (const [id, x] of known) { const m = cards.get(id)?.querySelector(".meta"); if (m) m.textContent = many(real(x.look.assets).length, "item"); } // once it was opened
     if (o.compact) { more.replaceChildren(...(list.length > COMPACT || next ? [h("a", { href: `/users/${o.userId}/profile#rx-outfits` }, "All outfits")] : [])); return; }
-    if (query.trim() && !shown.length) grid.replaceChildren(h("p", { class: "muted", style: { gridColumn: "1 / -1" } }, "No outfit matches. \"Search inside outfits\" also looks at the items."));
-    if (!inside) hint.textContent = query.trim() ? `${shown.length} of ${list.length}` : next ? `${list.length} loaded` : many(list.length, "outfit");
+    if (query.trim() && !shown.length) grid.replaceChildren(h("div", { style: { gridColumn: "1 / -1" } }, noMatch()));
+    if (!inside) hint.textContent = query.trim() ? `${shown.length} of ${next ? `the ${list.length} loaded` : list.length}` : next ? `${list.length} loaded` : many(list.length, "outfit");
     more.replaceChildren(...(next ? [moreButton.el] : []));
   }
-  const moreButton = button({ label: "Load more", onPress: () => { moreButton.set({ busy: true }); void page().finally(() => moreButton.set({ busy: false })); } });
+  const loadMore = (): Promise<void> => { moreButton.set({ busy: true }); return page().finally(() => moreButton.set({ busy: false })); };
+  const moreButton = button({ label: "Load more", onPress: loadMore });
   async function page(): Promise<void> {
+    const at = next;
     try {
-      const p = await outfitPage(ctx, o.userId, next);
-      list = [...list, ...p.data.filter((x) => !list.some((y) => y.id === x.id))]; next = p.next === next ? "" : p.next;
+      const p = await outfitPage(ctx, o.userId, at);
+      list = [...list, ...p.data.filter((x) => !list.some((y) => y.id === x.id))]; next = p.next === at ? "" : p.next;
     } catch (e) {
       if (ctx.signal.aborted) return;
-      if (loaded) more.replaceChildren(failed("Couldn't load the next outfits.", e, () => { draw(); void page(); }));
+      if (loaded) more.replaceChildren(failed("Couldn't load the next outfits.", e, () => { draw(); void loadMore(); }));
       else if (!one) view.replaceChildren(failed("Couldn't load outfits.", e, start));
       return;
     }
@@ -128,8 +130,8 @@ export function panel(ctx: Ctx, host: HTMLElement, o: OutfitsOpts): { open(outfi
     draw();
     void swap(view, whole(), { from: "left" }); view.ownerDocument.scrollingElement?.scrollTo({ top: place });
   } }).el;
-  function show(id: number, name = "", _from?: HTMLElement): void {
-    open.abort(); inside?.abort(); one = true;
+  function show(id: number, name = ""): void {
+    open.abort(); one = true;
     const mine = open = new AbortController(), life: Ctx = Object.create(ctx, { signal: { value: AbortSignal.any([ctx.signal, mine.signal]) } }) as Ctx;
     place = view.ownerDocument.scrollingElement?.scrollTop ?? 0;
     const box = h("div", null, skeleton("box", { height: 224 }));
@@ -140,13 +142,14 @@ export function panel(ctx: Ctx, host: HTMLElement, o: OutfitsOpts): { open(outfi
   }
   function opened(life: Ctx, x: Outfit): HTMLElement {
     const l = x.look, groups = itemGroups(life, l.assets), urls = openAllUrls(l.assets), compared = h("div");
-    const openAll = button({ label: `Open ${many(urls.length, "item")}`, kind: "quiet", size: "s", disabled: !urls.length, onPress: () => { void (async () => {
+    const openAll = button({ label: `Open ${many(urls.length, "item")}`, kind: "quiet", size: "s", disabled: !urls.length, onPress: async () => {
       if (urls.length > 8 && !await confirm({ title: `Open ${urls.length} item pages?`, body: "Each one opens in a new tab.", confirm: "Open them" })) return;
-      try { await send(openItems, urls); } catch (e) { compared.replaceChildren(h("p", { class: "err", role: "alert" }, (e as Error).message)); }
-    })(); } });
+      openAll.set({ busy: true });
+      try { await send(openItems, urls); } catch (e) { compared.replaceChildren(h("p", { class: "err", role: "alert" }, (e as Error).message)); } finally { openAll.set({ busy: false }); }
+    } });
     const compare = button({ label: "Compare with now", kind: "quiet", size: "s", onPress: () => {
       compare.set({ busy: true });
-      worn(life, o.userId).then((now) => {
+      worn(life, o.userId, true).then((now) => {
         const d = diffAssets(real(l.assets), real(now.assets)), part = (title: string, a: WAsset[]) => a.length ? h("section", { class: "group" }, h("h3", null, `${title} (${a.length})`), h("div", { class: "grid" }, a.map((y) => itemTile(life, y)))) : null;
         void swap(compared, h("div", null, h("p", null, d.onlyOutfit.length + d.onlyWorn.length ? `${many(d.shared, "item")} in common` : "The same as what they wear now."), part("Only in this outfit", d.onlyOutfit), part("Only worn now", d.onlyWorn)));
       }, (e: unknown) => { if (!life.signal.aborted) compared.replaceChildren(h("p", { class: "err", role: "alert" }, "Couldn't load what they wear now.")); void e; }).finally(() => compare.set({ busy: false }));

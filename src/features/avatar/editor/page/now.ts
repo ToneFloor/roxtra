@@ -30,7 +30,7 @@ const no = (text: string, status = 401): UnreadableError => Object.assign(new Un
  *  `hidden`: for a Save, which must not wait for a tab out of sight: nobody else can change the avatar meanwhile. */
 export async function docNow(life: Life, me: number, had?: Doc, hidden = false): Promise<Doc> {
   const [look, bg] = await Promise.all([wornNow(life, hidden), v4Now(life, hidden).then(readBackground, () => undefined)]), who = await freshViewer(life);
-  if (who === undefined) throw no("Roblox couldn't say who is logged in, so nothing was changed. Try again.", 0);
+  if (who === undefined) throw no("Couldn't check who is logged in. Try again.", 0);
   if (who !== me) throw no("You switched accounts. Reload the page to go on.");
   if (!look.assets.length && had?.look.assets.length) throw no("Roblox says you wear nothing. That is not what the editor loaded, so nothing was changed. Try again, or reload the page.");
   return { look, bg };

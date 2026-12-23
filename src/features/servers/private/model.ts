@@ -57,7 +57,7 @@ export function describe(p: Ps, c: Change, format?: string): { title: string; li
     case "friends": return c.on ? ask("Let your friends join?", "Allow friends", false, "All your friends can join this server without an invite.")
       : ask("Stop friends joining?", "Stop friends", false, "Only the players you allowed and people with the invite link can still get in.");
     case "remove": return ask(`Remove ${c.user.display || c.user.name}?`, "Remove", true, `@${c.user.name} can no longer join through the list.`);
-    case "link": return ask("Create a new invite link?", "Create new link", true, "Anyone using the old link can no longer join with it, and you will have to share the new one.");
+    case "link": return ask("New invite link?", "New invite link", true, "Anyone using the old link can no longer join with it, and you will have to share the new one.");
     case "renew": return c.on ? ask("Turn renewal back on?", "Renew", false, p.sub.expired ? `Roblox charges ${price} now to renew it.` : `Roblox charges ${price} every month${day ? `, next on ${day}` : ""}.`)
       : ask("Stop renewing this server?", "Stop renewal", true, day ? `It stays usable until ${day}, then stops.` : "It stops at the end of the paid period.", "No Robux are refunded.");
   }

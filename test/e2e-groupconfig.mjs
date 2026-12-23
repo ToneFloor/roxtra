@@ -145,9 +145,9 @@ try {
     await holds(5); await people.rows();
     check("section remembers it was open", await isOpen());
     const boxes = people.at.getByRole("checkbox");
-    check("bulk controls disabled until 'Enable bulk actions' is ticked", (await boxes.count()) === 5 && (await boxes.evaluateAll(e => e.every(x => x.disabled)))
-      && await bulk.locator("button").evaluateAll(e => { const on = e.filter(x => x.getAttribute("role") !== "checkbox" && !x.hidden); return on.length >= 5 && on.every(x => x.disabled); })); // Stop is hidden while nothing runs
-    await flip(bulk, "Enable bulk actions", true, "checkbox");
+    check("bulk controls disabled until 'Enable bulk actions' is on", (await boxes.count()) === 5 && (await boxes.evaluateAll(e => e.every(x => x.disabled)))
+      && await bulk.locator("button").evaluateAll(e => { const on = e.filter(x => x.getAttribute("role") !== "switch" && !x.hidden); return on.length >= 5 && on.every(x => x.disabled); })); // Stop is hidden while nothing runs
+    await flip(bulk, "Enable bulk actions", true);
     await until("the rows wake up", async () => people.at.getByRole("checkbox", { name: "Select ada" }).isEnabled());
     check("own row and higher ranks cannot be ticked", (await people.at.getByRole("checkbox", { name: "Select me" }).isDisabled()) && (await people.at.getByRole("checkbox", { name: "Select ada" }).isEnabled()));
     const roleOpts = await choices(page, bulk, "New role");
@@ -291,7 +291,7 @@ try {
     await drawn.first().hover();
     const tipped = await until("the tip", async () => { const t = await tip(); return t !== noTip && /R\$/.test(t) && t; }, 4000).catch(() => "");
     check("hovering a bar shows its tooltip", !!tipped, noTip);
-    const rcsv = await readDownload(page, () => press(rev.getByRole("button", { name: "Chart CSV" })));
+    const rcsv = await readDownload(page, () => press(rev.getByRole("button", { name: "Download CSV" }).first()));
     check("chart CSV: header + 30 days", rcsv.startsWith("Day,Robux,Pending Robux,Transactions") && rcsv.trim().split("\r\n").length >= 31);
     await page.screenshot({ path: path.join(OUT, "groupconfig-revenue.png"), fullPage: true });
     const weekly = rev.getByRole("radio", { name: /week/i });

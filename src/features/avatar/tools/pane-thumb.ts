@@ -2,6 +2,7 @@
 // How the camera frames your headshot and your full-body picture. Looking is always free; saving needs "Change profile thumbnail camera and pose".
 import { h } from "../../../core";
 import { forgetPictures } from "../../../core/lookups";
+import { sleep } from "../../../core/net";
 import { button } from "../../../ui";
 import { segments, skeleton } from "../../../ui/flow.shared";
 import { select } from "../../../ui/float.shared";
@@ -22,19 +23,24 @@ const stateNow = (life: Life): Promise<ThumbState> => read(life, THUMB_READ_URL,
 
 export const pane: Pane = (ctx, d) => {
   const kept = d.keep("thumb", () => ({ saved: null as ThumbState | null, draft: defaultState(), kind: "headshot" as ThumbKind })), owned = d.keep<Emotes>("owned-emotes", () => ({ rows: [], next: "" }));
-  const mayWrite = ctx.get("avatar.thumbnailCamera"), view = preview(ctx, { height: 280, opts: { preview: true, autoRotate: false, camera: previewCamera(kept.kind, kept.draft[kept.kind]) } });
+  const view = preview(ctx, { height: 280, opts: { preview: true, autoRotate: false, camera: previewCamera(kept.kind, kept.draft[kept.kind]) } });
   const now = h("div", { class: "pic shot" }), form = h("div", { class: "stack" }), changes = h("ul", { class: "lines small" }), worn = new Map<number, string>();
   const poseName = (id: number) => worn.get(id) ?? owned.rows.find((e) => e.assetId === id)?.name ?? `emote #${id}`;
   const go = button({ label: "Review and save", kind: "primary", disabled: true, onPress: () => { void save(false); } });
   const undo = button({ label: "Undo changes", kind: "quiet", disabled: true, onPress: () => { if (kept.saved) kept.draft = structuredClone(kept.saved); build(); } });
   const reset = button({ label: "Back to Roblox's default", disabled: true, onPress: () => { void save(true); } });
-  let turn = 0;
+  let turn = 0, named = () => {};
+  const poses = () => {
+    const now = kept.draft[kept.kind].poseAssetId, all = new Map([...worn, ...owned.rows.map((e) => [e.assetId, e.name] as const)]);
+    if (now && !all.has(now)) all.set(now, poseName(now));
+    return [{ value: "", label: "Standing" }, ...[...all].map(([k, label]) => ({ value: String(k), label }))];
+  };
 
   async function showNow(): Promise<void> {
     const mine = ++turn, kind = kept.kind, from = kind === "headshot" ? "users/avatar-headshot" : "users/avatar";
     now.replaceChildren(skeleton("box", { height: 280 }));
     forgetPictures(from); // after a save it is drawn again
-    const el = await thumb(ctx, from, d.uid, "420x420").then((src) => { if (!src) throw new Error("not drawn yet"); return h("img", { class: "on", src, alt: `Your ${THUMB_LABEL[kind].toLowerCase()} on Roblox` }); })
+    const el = await Promise.race([thumb(ctx, from, d.uid, "420x420"), sleep(ctx, 30_000).then(() => null)]).then((src) => { if (!src) throw new Error("not drawn yet"); return h("img", { class: "on", src, alt: `Your ${THUMB_LABEL[kind].toLowerCase()} on Roblox` }); })
       .catch((e: unknown) => failed("Couldn't load the picture Roblox has now.", e, () => void showNow()));
     if (mine === turn && !ctx.signal.aborted) now.replaceChildren(el);
   }
@@ -47,8 +53,8 @@ export const pane: Pane = (ctx, d) => {
     go.set({ disabled: !l.length }); undo.set({ disabled: !l.length }); reset.set({ disabled: !kept.saved || !THUMB_KINDS.some((k) => kept.saved![k].custom) });
   }
   function build(): void {
-    const c = kept.draft[kept.kind], off = !c.custom, id = (v: number | null) => (v ? String(v) : ""), poses = new Map([...worn, ...owned.rows.map((e) => [e.assetId, e.name] as const)]);
-    if (c.poseAssetId && !poses.has(c.poseAssetId)) poses.set(c.poseAssetId, poseName(c.poseAssetId));
+    const c = kept.draft[kept.kind], off = !c.custom, pose = select({ label: "Pose", value: c.poseAssetId ? String(c.poseAssetId) : "", disabled: off, choices: poses(), onChange: (v) => { change({ poseAssetId: Number(v) || null }); build(); } });
+    named = () => { pose.set({ choices: poses() }); after(); };
     const bar = (key: "fieldOfView" | "yaw" | "distanceScale", label: string, unit: string) => { const r = CAM_RANGE[key], s = slider({ label, min: r.min, max: r.max, step: r.step, value: c[key], disabled: off, format: (v) => `${v}${unit}`, onInput: (v) => { change({ [key]: v }); fix(); } }),
       box = textField({ label: `${label} value`, hideLabel: true, maxLength: 6, value: String(c[key]), disabled: off, onInput: (t) => { const n = Number(t.replace(",", ".")); if (t.trim() && Number.isFinite(n)) { change({ [key]: n }); s.set({ value: kept.draft[kept.kind][key] }); } }, onSubmit: () => fix() }),
       fix = () => box.set({ value: String(kept.draft[kept.kind][key]) }); // an exact number; past the end it becomes the end
@@ -59,7 +65,7 @@ export const pane: Pane = (ctx, d) => {
       toggle({ label: "Own camera and pose", checked: c.custom, onChange: (on) => { change({ custom: on }); build(); } }).el,
       bar("fieldOfView", "Field of view", "°"), bar("yaw", "Rotation", "°"),
       kept.kind === "headshot" ? bar("distanceScale", "Distance", "×") : h("p", { class: "small muted" }, "Roblox always fits the whole body in, so the distance is fixed."),
-      select({ label: "Pose", value: id(c.poseAssetId), disabled: off, choices: [{ value: "", label: "Standing" }, ...[...poses].map(([k, label]) => ({ value: String(k), label }))], onChange: (v) => { change({ poseAssetId: Number(v) || null }); build(); } }).el,
+      pose.el,
       ...(owned.next === null ? [] : [h("div", null, more.el)]), ...(!off && c.poseAssetId ? [h("p", { class: "small muted" }, "The preview shows the camera only. The pose shows on Roblox after you save.")] : []));
     after();
   }
@@ -73,22 +79,28 @@ export const pane: Pane = (ctx, d) => {
     b.set({ busy: true });
     const r = await send(ctx, d.uid, async () => {
       const cur = await stateNow(ctx);
-      if (kinds.some((k) => changedKinds(saved, cur).includes(k))) return { error: "These settings changed somewhere else, so nothing was saved. Open this tab again to see them." };
+      if (kinds.some((k) => changedKinds(saved, cur).includes(k))) return { error: "These settings changed somewhere else, so nothing was saved. Press Undo changes to see them." };
       return back ? resetStep(kinds) : thumbStep(Object.fromEntries(kinds.map((k) => [k, draft[k]])));
     }, poseName).finally(() => b.set({ busy: false }));
     d.say(r.state === "done" ? "Your profile pictures are changed." : r.why, r.state === "done" ? "good" : "bad");
-    if (r.state !== "refused") await load();
+    await load(r.state === "done" ? draft : saved);
   }
-  async function load(): Promise<void> {
-    try { const s = await stateNow(ctx); kept.saved = s; kept.draft = structuredClone(s); build(); void showNow(); }
-    catch (e) { if (!ctx.signal.aborted) form.replaceChildren(failed("Couldn't load your thumbnail settings.", e, () => { void load(); })); }
+  /** `was`: the draft before the user's own changes. Those stay on top of what Roblox has. */
+  async function load(was = kept.draft): Promise<void> {
+    if (!kept.saved) form.replaceChildren(skeleton("text", { count: 5 }));
+    try {
+      const s = await stateNow(ctx), own = changedKinds(was, kept.draft).map((k) => [k, kept.draft[k]]);
+      kept.saved = s; kept.draft = { ...structuredClone(s), ...Object.fromEntries(own) as Partial<ThumbState> };
+      build(); void showNow();
+    } catch (e) { if (!ctx.signal.aborted) form.replaceChildren(failed("Couldn't load your thumbnail settings.", e, () => { void load(was); })); }
   }
   // the emotes on your bar can be picked without another list
-  void read(ctx, AVATAR_URL, { parse: emotesFromAvatar, private: true, maxAge: 60_000, retry: false }).then((s) => { for (const e of s) if (e) worn.set(e.assetId, e.name); if (kept.saved) build(); }, () => {});
-  if (kept.saved) { build(); void showNow(); } else { form.replaceChildren(skeleton("text", { count: 5 })); void load(); }
+  void read(ctx, AVATAR_URL, { parse: emotesFromAvatar, private: true, maxAge: 60_000, retry: false }).then((s) => { for (const e of s) if (e) worn.set(e.assetId, e.name); named(); }, () => {});
+  if (kept.saved) { build(); void showNow(); } else void load();
+  const foot = h("div"), drawFoot = () => { if (!ctx.signal.aborted) foot.replaceChildren(ctx.get("avatar.thumbnailCamera") ? h("div", { class: "row" }, reset.el, undo.el, go.el) : h("p", { class: "small muted" }, "This is only a preview. To save it, turn on \"Profile picture pose and camera\" in the ROXTRA settings.")); };
+  drawFoot(); ctx.watch(["avatar.thumbnailCamera"], drawFoot);
   d.watch(ctx, () => { if (d.look) view?.show(d.look); });
   return h("div", { class: "stack" },
-    h("div", null, segments<ThumbKind>({ label: "Which picture", value: kept.kind, choices: THUMB_KINDS.map((k) => ({ value: k, label: THUMB_LABEL[k] })), onChange: (k) => { kept.kind = k; build(); void showNow(); } }).el),
-    h("div", { class: "cols two" }, view ? h("div", null, h("h3", null, "Preview, roughly"), view.el) : null, h("div", null, h("h3", null, "On Roblox now"), now)), form, changes,
-    mayWrite ? h("div", { class: "row" }, reset.el, undo.el, go.el) : h("p", { class: "small muted" }, "This is only a preview. To save it, turn on \"Profile picture pose and camera\" in the ROXTRA settings."));
+    h("div", null, segments<ThumbKind>({ label: "Which picture", value: kept.kind, choices: THUMB_KINDS.map((k) => ({ value: k, label: THUMB_LABEL[k] })), onChange: (k) => { kept.kind = k; if (kept.saved) build(); void showNow(); } }).el),
+    h("div", { class: "cols two" }, view ? h("div", null, h("h3", null, "Preview, roughly"), view.el) : null, h("div", null, h("h3", null, "On Roblox now"), now)), form, changes, foot);
 };

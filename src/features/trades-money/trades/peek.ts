@@ -80,19 +80,15 @@ function card(ctx: View, t: Trade, d: TradeDetail): HTMLElement | null {
       b.el.setAttribute("target", "_blank"); b.el.setAttribute("rel", "noopener noreferrer");
       foot.push(b.el);
     }
-    foot.push(iconButton({ label: "Copy trade ID", icon: iCopy, size: "s", onPress: () => void copy(String(t.id)) }).el);
+    const b = iconButton({ label: "Copy trade ID", icon: iCopy, size: "s", onPress: () => import("../../../ui/toast.shared").then((m) => m.copy(String(t.id), b)) });
+    foot.push(b.el);
   }
   if (t.list === "Completed" && ctx.get("trades.proof")) {
-    const b = iconButton({ label: "Save proof picture", icon: iDownload, size: "s", onPress: () => void import("./proofPicture").then((m) => m.saveProof(ctx, t, b)).catch(() => {}) });
+    const b = iconButton({ label: "Save proof picture", icon: iDownload, size: "s", onPress: () => import("./proofPicture").then((m) => m.saveProof(ctx, t, b)) });
     foot.push(b.el);
   }
   return mask(h("div", { class: "tp" },
     h("div", { class: "tp-line" }, h("b", { class: "tp-name" }, t.user.displayName || t.user.name), h("span", { class: "tp-result num", "data-verdict": s.verdict }, s.verdict === "unknown" ? VERDICT.unknown : signed(s.diff, s.diffPct))),
     side("You give", s.give, s.giveTotal, sides.mine), side("You get", s.get, s.getTotal, sides.theirs),
     foot.length > 0 && h("div", { class: "tp-foot" }, foot)), "trades");
-}
-
-async function copy(id: string): Promise<void> {
-  const ok = await navigator.clipboard.writeText(id).then(() => true, () => false), { toast } = await import("../../../ui/toast.shared");
-  toast(ok ? { text: "Trade ID copied", kind: "good" } : { text: "Couldn't copy", kind: "bad" });
 }

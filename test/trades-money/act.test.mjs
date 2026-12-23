@@ -27,15 +27,15 @@ test("each trade is read again, declined once and logged before the next one", a
   const w = world(), r = await w.go(1, 2);
   assert.deepEqual(w.order, ["read 1", "decline 1", "log 1", "read 2", "decline 2", "log 2"]);
   assert.deepEqual(w.sent, [[1, ME], [2, ME]]);
-  assert.deepEqual(r, { done: 2, skipped: 0, failed: 0, left: 0, why: "" });
+  assert.deepEqual(r, { done: 2, skipped: 0, unread: 0, failed: 0, left: 0, why: "" });
   assert.deepEqual(w.waits, [300]); assert.ok(w.log.every((e) => e.outcome === "declined" && e.mode === "live"));
 });
 test("an outgoing trade is logged as cancelled", async () => { const w = world({ direction: "outbound" }); await w.go(1); assert.equal(w.log[0].outcome, "cancelled"); });
-test("closed or changed since the question: left alone", async () => {
+test("closed, changed or unread since the question: left alone, each under its own name", async () => {
   const w = world({ trade: (id) => id === 1 ? trade(1, { status: "Declined" }) : id === 2 ? trade(2, { robux: 500 }) : id === 3 ? null : undefined });
   const io = w.io.trade; w.io.trade = async (id) => { const t = await io(id); if (id === 3) throw new Error("offline"); return t; };
   const r = await w.go(1, 2, 3, 4);
-  assert.deepEqual(w.sent, [[4, ME]]); assert.equal(r.skipped, 3); assert.equal(r.done, 1);
+  assert.deepEqual(w.sent, [[4, ME]]); assert.deepEqual(w.steps.map((s) => s.what), ["closed", "changed", "unread", "done"]); assert.deepEqual([r.done, r.skipped, r.unread], [1, 2, 1]);
   assert.match(w.log[1].error, /not the trade you looked at/);
 });
 test("another account signed in: nothing more is sent", async () => {

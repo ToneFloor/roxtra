@@ -1,10 +1,11 @@
 // The trades of this page: one list, one set of details, names, values and verdicts, for Roblox's own view and for Trade insights. They
 // can't disagree because both ask here. Nothing in here changes anything on Roblox.
 import type { Ctx } from "../../../core";
-import { AGAIN, again as askAgain } from "../../../core/again";
+import { AGAIN, again as askAgain, back } from "../../../core/again";
 import { robux } from "../../../core/format";
-import { itemWorth, type Basis, type RolimonsItem } from "../rolimons/table";
+import { creditParts, itemWorth, type Basis, type RolimonsItem } from "../rolimons/table";
 import { rolimonsValues } from "../rolimons/client";
+import { ROLIMONS_TTL_MS } from "../rolimons/policy";
 import { sidesOf, summarize, type ItemInfo, type Outcome, type PriceOpts, type Side, type Summary, type TradeAsset, type TradeBundle, type TradeDetail, type TradeOffer, type TradeUser } from "../money/sum";
 import { ApiError, isAbort, sorry, statusOf, whoIs } from "../net";
 import type { Life } from "../net";
@@ -21,6 +22,10 @@ export { matchRows, partnerNames, tabOfStatus, tabType, type TradeList } from ".
 export { isAbort, sorry };
 /** What a result is counted by: the same words everywhere. */
 export const countedBy = (basis: Basis): string => (basis === "value" ? "Rolimons Value, or RAP where there is none" : "RAP");
+/** Under a result somebody is about to act on. `fee`: Robux come in, and count without the fee. */
+export const judgedOn = (basis: Basis, fee: boolean): string => `Judged on ${countedBy(basis)}${fee ? ", Robux after Roblox's 30% fee" : ""}.`;
+/** Whose the values are, and how old. */
+export const valuesFrom = (): string => `${creditParts(Date.now(), values.at, values.stale).join("")}.`;
 /** How long to wait before the next try, in ms; 0 when Roblox doesn't say. */
 export const waitAfter = (e: unknown): number => (e instanceof ApiError ? (e.retryAfter ?? 0) * 1000 : 0);
 
@@ -36,7 +41,7 @@ export type Listing = { rows: Trade[]; cursor: string | null; started: boolean; 
 /** off: the setting. failed: Rolimons can't be reached and nothing is saved. */
 export type ValueState = "off" | "waiting" | "ok" | "failed";
 
-const lists = new Map<TradeList, Listing>(), byId = new Map<number, Trade>(), names = new Map<number, TradeUser>(), heard = new Set<() => void>();
+const lists = new Map<TradeList, Listing>(), byId = new Map<number, Trade>(), names = new Map<number, TradeUser>(), heard = new Set<(only: Only) => void>();
 const loading = new Map<number, Promise<void>>();
 export const values = { items: new Map<number, RolimonsItem>(), at: 0, stale: false, state: "waiting" as ValueState };
 const known = new Set<number>(), wanted = new Set<number>();
@@ -44,12 +49,17 @@ let me: number | null = null, asked: Promise<number | null> | null = null, askAt
 
 /** A feature, or a window of ours that can close before the page does. */
 export type View = Pick<Ctx, "get" | "signal">;
+/** The trades that changed. null: any of them can have. */
+export type Only = ReadonlySet<number> | null;
+let which: Set<number> | null = new Set();
 /** `run` when anything here changed, at most once per frame. */
-export function onTrades(ctx: View, run: () => void): void { heard.add(run); ctx.signal.addEventListener("abort", () => heard.delete(run), { once: true }); }
-export function changed(): void {
+export function onTrades(ctx: View, run: (only: Only) => void): void { heard.add(run); ctx.signal.addEventListener("abort", () => heard.delete(run), { once: true }); }
+/** `ids`: it changed nothing in any other trade, so a long list need not be drawn anew for one answer. */
+export function changed(ids?: Iterable<number>): void {
+  if (!ids) which = null; else for (const id of ids) which?.add(id);
   if (told) return;
   told = true;
-  requestAnimationFrame(() => { told = false; for (const run of [...heard]) run(); });
+  requestAnimationFrame(() => { const only = which; told = false; which = new Set(); for (const run of [...heard]) run(only); });
 }
 export const myId = (): number | null => me;
 export const who = (ctx: Life): Promise<number | null> => asked ??= whoIs(ctx).then((id) => { me = id; if (id) recall(id); else asked = null; return id; }, (e: unknown) => { asked = null; throw e; });
@@ -69,40 +79,50 @@ export function listing(list: TradeList): Listing {
   return l;
 }
 export const tradeOf = (id: number): Trade | null => byId.get(id) ?? null;
-const cursors = new Map<TradeList, Set<string>>();
-/** The next page of a list, names included. Never two at a time. `again`: its first page as it is now; the old rows stay until that is here. */
+const cursors = new Map<TradeList, Set<string>>(), dropped = new Set<number>();
+/** The next page of a list, names included. Never two at a time. `again`: its first page as it is now; the old rows stay until that is here, those behind it for good. */
 export async function more(ctx: View, list: TradeList, again = false): Promise<void> {
-  const l = listing(list), seen = (!again && cursors.get(list)) || new Set<string>(), cursor = again ? null : l.cursor;
+  const l = listing(list), cursor = again ? null : l.cursor;
   if (l.busy || (l.started && !cursor && !again)) return;
   visit(ctx);
-  l.busy = true; l.error = ""; cursors.set(list, seen); changed();
+  l.busy = true; l.error = ""; changed();
   try {
     await who(ctx);
     const p = await tradePage(ctx, list, cursor ?? "", !cursor); // the first page is asked once a visit: an answer kept from the last one may lack a trade
     await nameAll(ctx, p.rows);
-    if (cursor) seen.add(cursor);
-    l.looped = !!p.next && seen.has(p.next);
-    l.cursor = l.looped ? null : p.next;
+    const was = again ? l.rows.splice(0) : [], both = was.map((x) => p.rows.some((r) => r.id === x.id)).lastIndexOf(true);
+    // An old row above the last one that both have, and not in the new page, has gone; those below it stay. None in both: nobody read what is in between, so the list starts anew
+    const rest = p.next && both >= 0 ? was.slice(both + 1) : [];
+    if (!rest.length) { // else it goes on where the old list ended
+      const seen = (cursor && cursors.get(list)) || new Set<string>();
+      if (cursor) seen.add(cursor);
+      cursors.set(list, seen);
+      l.looped = !!p.next && seen.has(p.next);
+      l.cursor = l.looped ? null : p.next;
+    }
     l.started = true;
-    const was = again ? l.rows.splice(0) : [];
     for (const r of p.rows) {
-      if (l.rows.some((x) => x.id === r.id)) continue;
+      if (l.rows.some((x) => x.id === r.id) || (dropped.has(r.id) && (list === "Inbound" || list === "Outbound"))) continue; // a page asked for before it was dropped still has it
       const same = was.find((x) => x.id === r.id);
       if (same) { l.rows.push(Object.assign(same, r)); continue; }
       const old = byId.get(r.id), t: Trade = { ...r, list, detail: old?.detail ?? null, shown: old?.shown ?? short.get(r.id) ?? null, failed: false };
       byId.set(r.id, t); l.rows.push(t);
     }
+    l.rows.push(...rest);
   } catch (e) { if (!isAbort(e)) { l.error = sorry(e, "trades"); l.why = e; } } finally { l.busy = false; changed(); }
 }
 const unnamed = new Set<number>();
 let naming: AbortController | null = null; // the visit whose names are being asked for
+/** The rules know people by name too, and Roblox's answer about a trade can lack it. */
+const nameOffers = (d: TradeDetail) => { for (const o of d.offers) { const u = names.get(o.user.id); if (u) o.user = { ...o.user, name: o.user.name || u.name, displayName: o.user.displayName || u.displayName || u.name }; } };
 const nameIt = (r: TradeRow) => { const u = names.get(r.user.id), name = u?.name || r.user.name || `User ${r.user.id}`; r.user = { ...r.user, name, displayName: u ? u.displayName || name : r.user.displayName || name }; };
 async function askNames(): Promise<void> {
   const need = [...unnamed];
-  for (let i = 0; i < need.length; i += 100) for (const u of await users(stay, need.slice(i, i + 100))) names.set(u.id, u);
-  for (const id of need) unnamed.delete(id);
+  for (let i = 0; i < need.length; i += 100) for (const u of await users(stay, need.slice(i, i + 100))) { names.set(u.id, u); unnamed.delete(u.id); }
   for (const l of lists.values()) l.rows.forEach(nameIt);
+  for (const t of byId.values()) if (t.detail) nameOffers(t.detail);
   changed();
+  if (need.some((i) => unnamed.has(i))) throw new Error("Roblox left out some names"); // asked for again like a lost answer
 }
 /** The list waits for one try. A lost answer is asked for again behind it: without the names nobody can say which row of the page is which trade. */
 async function nameAll(ctx: View, rows: TradeRow[]): Promise<void> {
@@ -114,6 +134,7 @@ async function nameAll(ctx: View, rows: TradeRow[]): Promise<void> {
 }
 /** It is gone: declined, cancelled or closed. */
 export function drop(tradeId: number): void {
+  dropped.add(tradeId);
   for (const l of lists.values()) l.rows = l.rows.filter((r) => r.id !== tradeId);
   byId.delete(tradeId); changed();
 }
@@ -126,11 +147,11 @@ export function detail(ctx: View, t: Trade): Promise<void> {
     try {
       const d = await trade({ signal: stay.signal }, t.id); // the visit's: the chips and Trade insights share this read, and closing one must not end it for the other
       if (!sidesOf(d, me)) throw new Error("Not my trade");
-      for (const o of d.offers) { const u = names.get(o.user.id); if (u) o.user = { ...o.user, name: o.user.name || u.name, displayName: o.user.displayName || u.displayName || u.name }; }
+      nameOffers(d);
       t.detail = t.shown = d; t.failed = false;
       remember(d);
       await price(ctx, d.offers.flatMap((o) => o.userAssets.map((a) => a.assetId)));
-    } catch (e) { if (!isAbort(e)) { t.failed = !t.shown; t.why = e; } if (statusOf(e) === 429) throw e; } finally { loading.delete(t.id); changed(); }
+    } catch (e) { if (!isAbort(e)) { t.failed = !t.shown; t.why = e; } if (statusOf(e) === 429) throw e; } finally { loading.delete(t.id); changed([t.id]); }
   })());
   return p;
 }
@@ -138,31 +159,45 @@ export function detail(ctx: View, t: Trade): Promise<void> {
 /** Gets Rolimons' values for these items. Everything asked in the same moment goes out as one message. Ids are done only once an answer
  *  came; after a failure everybody is told (onTrades) when they can be asked for again: after 15 s, a minute, then every ten, never for a hidden page. */
 export function price(ctx: View, ids: Iterable<number>): Promise<void> {
-  if (!ctx.get("trades.rolimons")) { values.state = "off"; return Promise.resolve(); }
-  if (values.state === "off") values.state = values.at ? "ok" : "waiting"; // switched on again: what we have still counts
+  const state = !ctx.get("trades.rolimons") ? "off" : values.state !== "off" ? values.state : values.at ? "ok" : Date.now() < askAt ? "failed" : "waiting"; // switched on again: what we have still counts
+  if (state !== values.state) { values.state = state; changed(); } // what is drawn already says it too
+  if (state === "off") return Promise.resolve();
+  renew(ctx);
   if (!pricing && Date.now() < askAt) return Promise.resolve();
-  for (const id of ids) if (Number.isSafeInteger(id) && id > 0 && !known.has(id)) wanted.add(id); // no answer to a question without an id would pass for an outage
+  return ask([...ids].filter((id) => Number.isSafeInteger(id) && id > 0 && !known.has(id))); // no answer to a question without an id would pass for an outage
+}
+let armed: AbortSignal | null = null; // the life of who waits for the user to come back
+/** Values grow old on an open page: when the user is back, all are asked for again in one message. A question about one of them goes first and waits for the worker's newer
+ *  table: without it the old one is the answer. What we have stands until then. */
+function renew(ctx: View): void {
+  if (armed && !armed.aborted) return;
+  armed = ctx.signal;
+  back(() => { armed = null; void price(ctx, []); }, armed);
+  if (Date.now() - values.at > ROLIMONS_TTL_MS) void rolimonsValues([...known].slice(0, 1), true).then((r) => { if (r) void ask(known); });
+}
+function ask(ids: Iterable<number>): Promise<void> {
+  for (const id of ids) wanted.add(id);
   if (!wanted.size) return Promise.resolve();
   return pricing ??= (async () => {
     await new Promise((r) => setTimeout(r, 40));
-    for (let all = false; wanted.size;) {
-      const need = [...wanted], r = await rolimonsValues(need);
+    while (wanted.size) {
+      const need = new Set(wanted), r = await rolimonsValues(need);
       if (!r) {
         const ms = AGAIN[fails++] ?? 600_000;
         askAt = Date.now() + ms; wanted.clear(); if (values.state === "waiting") values.state = "failed";
-        setTimeout(() => { if (document.hidden) document.addEventListener("visibilitychange", changed, { once: true }); else changed(); }, ms + 50);
-        return;
+        setTimeout(() => { if (document.hidden) document.addEventListener("visibilitychange", () => changed(), { once: true }); else changed(); }, ms + 50);
+        return changed();
       }
       fails = 0;
       // a newer table: prices of two moments must not stand in one trade, so those we have are asked for again with these
-      if (known.size && r.at !== values.at && !all) { for (const id of known) wanted.add(id); all = true; continue; }
-      all = false;
+      if (r.at !== values.at && [...known].some((id) => !need.has(id))) { for (const id of known) wanted.add(id); continue; }
+      const first = values.state !== "ok"; // until now nothing could be judged by them
       for (const id of need) { known.add(id); wanted.delete(id); values.items.delete(id); }
       for (const [id, it] of r.items) values.items.set(id, it);
       Object.assign(values, { at: r.at, stale: r.stale, state: "ok" });
-      changed();
+      changed(first ? undefined : [...byId.values()].filter((t) => t.shown?.offers.some((o) => o.userAssets.some((a) => need.has(a.assetId)))).map((t) => t.id));
     }
-  })().finally(() => { pricing = null; changed(); });
+  })().finally(() => { pricing = null; });
 }
 /** Rolimons did not answer just now, and nobody is asking it. */
 export const noValues = (): boolean => values.state === "failed" || (!pricing && Date.now() < askAt);
@@ -182,7 +217,7 @@ export function linesOf(o: TradeOffer, basis: Basis): Line[] {
   return [...o.userAssets.map((a): Line => ({ kind: "assets", id: a.assetId, name: a.name || `Item ${a.assetId}`, serial: a.serialNumber || null, price: price(basis === "value" ? worthOf(a) : a.recentAveragePrice) })),
     ...o.bundles.map((b): Line => ({ kind: "bundles/thumbnails", id: b.id, name: b.name || `Bundle ${b.id}`, serial: b.serialNumber || null, price: price(b.recentAveragePrice, basis === "value" ? "RAP " : "") }))];
 }
-export const isProjected = (assetId: number): boolean => values.items.get(assetId)?.projected === true;
+export const isProjected = (assetId: number): boolean => values.state === "ok" && values.items.get(assetId)?.projected === true;
 export const prices = (ctx: View): PriceOpts => ({ afterTax: ctx.get("trades.robuxAfterTax"), ...(ctx.get("trades.rolimons") && (values.state === "ok" || values.state === "waiting") ? { worthOf, basis: ctx.get("trades.valueBasis") === "rap" ? "rap" : "value" } : {}) });
 /** null while its details or its values are on the way. A trade of nothing but bundles waits for no values. */
 export function verdict(ctx: View, d: TradeDetail | null): Summary | null {

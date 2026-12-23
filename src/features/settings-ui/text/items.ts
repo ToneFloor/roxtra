@@ -13,7 +13,7 @@ export default {
   "items.friendsOwnSince": { title: "When friends got the item", short: "Add a button that looks up when up to 10 of those friends got it." },
   "items.soldIn": { title: "Games selling this item", short: "List game links where you can buy the item." },
   "items.wear": { title: "Wear or remove from the item page", short: "Add an avatar control on items you own so you can change your look without opening the editor.", does: "Changes worn items" },
-  "items.priceFloor": { title: "Minimum listing price", short: "Compare the current price with Roblox’s minimum for this type of item." },
+  "items.priceFloor": { title: "Price floor", short: "Compare the current price with Roblox’s minimum for this type of item." },
   "items.fee": { title: "Seller proceeds", short: "See what you keep when you resell a Limited: 70%, or 50% for one made by the community." },
   "items.owned": { title: "Ownership and wear dates", short: "Look up when you got an item and when you last wore it." },
   "items.bundles": { title: "Bundles containing this item", short: "List bundle prices and links so you can compare ways to get the item." },

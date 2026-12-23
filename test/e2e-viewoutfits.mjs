@@ -82,7 +82,7 @@ try {
   await page.click("[data-rx=vo-item]");
   await cards.first().waitFor({ timeout: 8000 }).catch(() => {});
   check("menu item opens the dialog and Roblox's menu closes", await win.count() === 1 && await cards.count() === 2 && !(await page.$("#menu")));
-  await page.mouse.click(5, 5);
+  await page.waitForTimeout(500); await page.mouse.click(5, 5); // in its first 0.4 s a window stays: that press was meant for what opened it
   await win.waitFor({ state: "detached", timeout: 3000 }).catch(() => {});
   check("clicking the backdrop closes it", await win.count() === 0);
   });

@@ -1,6 +1,6 @@
 import type { List, ListOptions } from "./api";
 import { ghost } from "./flow.shared";
-import { attr, EASE, focused, h, moving, MS, pose, run, use, type Job } from "./index";
+import { around, attr, EASE, focused, h, moving, MS, pose, run, use, type Job } from "./index";
 
 const CSS = `
 .k-vl{position:relative;contain:layout style}
@@ -51,15 +51,15 @@ export const rows = <T>(o: ListOptions<T>, role: { all: string | null; one: stri
   const soon = () => { due ||= requestAnimationFrame(draw); };
 
   const items = (next: readonly T[]) => {
-    const old = new Map([...cells].map(([k, c]) => { const p = pos(c.at), m = moving(c.el) ? pose(c.el) : null; return [k, { ...p, m }]; }));
-    const at = new Map(next.map((it, i) => [o.key(it), i])), known = new Set(all.map(o.key));
+    const at = new Map(next.map((it, i) => [o.key(it), i])), known = new Set(all.map(o.key)), box = el.getBoundingClientRect(), jobs: Job[] = [];
+    // where all of them are, before the first change: a look after each change would lay the page out each time
+    const old = new Map([...cells].map(([k, c]) => [k, { ...pos(c.at), m: moving(c.el) ? pose(c.el) : null, r: at.has(k) ? null : c.el.getBoundingClientRect() }]));
     all = next; size();
-    const box = el.getBoundingClientRect(), jobs: Job[] = [];
     for (const [k, c] of cells) {
-      const i = at.get(k);
+      const i = at.get(k), was = old.get(k)!;
       if (i === undefined) {
         cells.delete(k);
-        ghost(c.el, el, c.el.getBoundingClientRect(), box); c.el.style.transform = "";
+        ghost(c.el, el, was.r!, box); c.el.style.transform = "";
         el.append(c.el);
         void run([{ el: c.el, to: { o: 0, sx: 0.96, sy: 0.96 }, ms: MS.fast, ease: EASE.exit }], () => c.el.remove());
         continue;
@@ -67,10 +67,9 @@ export const rows = <T>(o: ListOptions<T>, role: { all: string | null; one: stri
       const item = next[i] as T, changed = item !== c.item;
       c.item = item; c.at = i; lay(c);
       if (changed) { const inner = c.el.firstElementChild; if (o.update && inner instanceof HTMLElement) o.update(inner, item); else fill(c); }
-      const was = old.get(k), now = pos(i);
-      const x = was ? was.x - now.x + (was.m?.x ?? 0) : 0, y = was ? was.y - now.y + (was.m?.y ?? 0) : 0;
+      const now = pos(i), x = was.x - now.x + (was.m?.x ?? 0), y = was.y - now.y + (was.m?.y ?? 0);
       // a long jump glides the last screen only
-      if (x || y) jobs.push({ el: c.el, from: { ...was?.m, x, y: Math.max(-innerHeight, Math.min(innerHeight, y)) }, exact: true, ms: MS.slow });
+      if (x || y) jobs.push({ el: c.el, from: { ...was.m, x, y: Math.max(-innerHeight, Math.min(innerHeight, y)) }, exact: true, ms: MS.slow });
     }
     let n = 0;
     for (const k of draw()) { const c = cells.get(k); if (c) jobs.push({ el: c.el, from: known.has(k) ? { o: 0 } : { o: 0, sx: 0.96, sy: 0.96 }, ease: EASE.enter, delay: Math.min(n++, 8) * 15 }); }
@@ -78,11 +77,14 @@ export const rows = <T>(o: ListOptions<T>, role: { all: string | null; one: stri
   };
 
   size();
-  const ro = new ResizeObserver((e) => { const w = e[0]?.contentRect.width ?? 0; if (w === width) return; width = w; size(); for (const c of cells.values()) lay(c); draw(); });
   const opt = { passive: true, capture: true, signal: o.signal };
+  const ro = new ResizeObserver((e) => {
+    const w = e[0]?.contentRect.width ?? 0;
+    if (w === width) return;
+    width = w; size(); for (const c of cells.values()) lay(c); draw();
+    for (const at of around(el)) at.addEventListener("scroll", soon, opt); // now it is in its place. The same one twice counts once
+  });
   ro.observe(el);
-  document.addEventListener("scroll", soon, opt);
-  o.scroller?.addEventListener("scroll", soon, opt);
   addEventListener("resize", soon, opt);
   o.signal.addEventListener("abort", () => { ro.disconnect(); cancelAnimationFrame(due); cells.clear(); }, { once: true });
   return { el, items, refresh() { for (const c of cells.values()) if (o.update && c.el.firstElementChild instanceof HTMLElement) o.update(c.el.firstElementChild, c.item); else fill(c); } };

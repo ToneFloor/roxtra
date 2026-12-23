@@ -13,6 +13,7 @@ export default `
 .sample img.round{border-radius:50%}
 .s-pic{display:block;background:var(--rx-surface-3)}
 .s-ic{flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.s-sw{width:26px;height:16px;border-radius:8px;background:radial-gradient(circle at 18px 50%,var(--rx-on-primary) 5.5px,transparent 6px) var(--rx-primary)}
 .s-act{padding:2px 6px;border-radius:var(--rx-r1);box-shadow:inset 0 0 0 1px var(--rx-line-strong);font-size:11px;font-weight:600}
 .s-foot{padding-top:10px;border-top:1px solid var(--rx-line);font-size:12px;font-weight:600}
 .outfit>.s-line:first-child>:is(img,.s-pic){width:64px;height:64px;object-fit:contain}

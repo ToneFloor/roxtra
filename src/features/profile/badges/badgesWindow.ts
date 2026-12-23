@@ -5,7 +5,7 @@ import { many, number } from "../../../core/format";
 import { thumb } from "../../../core/lookups";
 import { pages, write, type Life } from "../../../core/net";
 import { button, type Dialog } from "../../../ui";
-import { emptyState, failed, skeleton } from "../../../ui/flow.shared";
+import { emptyState, failed, noMatch, skeleton } from "../../../ui/flow.shared";
 import { checkbox, searchField } from "../../../ui/forms.shared";
 import { list as rowsOf } from "../../../ui/list.shared";
 import { toast } from "../../../ui/toast.shared";
@@ -34,7 +34,7 @@ export function summary(all: readonly BulkResult<Badge>[], total: number): strin
   const refused = sent.filter((r) => r.outcome.state === "refused").length, left = total - sent.length, why = all.map(kept);
   return [
     `Removed ${number(done)} of ${badges(total)}.`,
-    why.includes("account") ? "Another account is logged in now." : why.includes("unchecked") && "Roblox couldn't say who is logged in.",
+    why.includes("account") ? "Another account is logged in now." : why.includes("unchecked") && "Couldn't check who is logged in.",
     refused && `Roblox refused ${badges(refused)}.`,
     lost && `Roblox did not answer for “${lost.item.name}”, so it may be gone.`,
     left && `${badges(left)} not touched.`,
@@ -56,13 +56,13 @@ export function badgesWindow(ctx: Ctx, me: number): Dialog {
 
   const said = h("p", { class: "b-said", role: "status" }), holder = h("div"), total = h("span");
   const go = button({ label: "Remove", kind: "danger", disabled: true, onPress: () => void remove() });
-  const stop = button({ label: "Stop", onPress: () => { halt.abort(); stop.set({ label: "Stopping", disabled: true }); } });
+  const stop = button({ label: "Stop", onPress: () => { halt.abort(); stop.set({ label: "Stopping…", busy: true }); } });
   stop.el.hidden = true;
   const find = searchField({ label: "Search your badges", placeholder: "Search by badge or game", onSearch: (q) => { words = q.trim().toLowerCase(); draw(); } });
   const every = checkbox({ label: "Select shown", onChange: (on) => { for (const b of shown) choose(b, on); draw(); table.refresh(); } });
   const top = h("div", { class: "b-top", hidden: true }, find.el, h("div", null, every.el, total));
   const win = openDialog({ title: "Remove badges", closed: true, css: CSS, body: [top, said, holder], actions: [stop.el, go.el], signal: ctx.signal, onClose: () => view.abort() });
-  const none = h("p", { hidden: true }, "No badge by that name.");
+  const none = noMatch();
   const table = rowsOf<Badge>({ label: "Your badges", items: [], key: (b) => String(b.id), rowHeight: 56, scroller: win.body, signal: view.signal, row: (b) => h("div", { class: "b-row", "data-id": b.id },
     checkbox({ label: `Choose ${b.name}`, hideLabel: true, checked: chosen.has(b.id), disabled: running, onChange: (on) => { choose(b, on); count(); } }).el,
     h("span", null, picture(thumb(life, "badges/icons", b.id))), h("div", null, h("b", null, b.name), h("small", null, b.game))) });
@@ -105,7 +105,7 @@ export function badgesWindow(ctx: Ctx, me: number): Dialog {
     ] });
     if (!yes || running || life.signal.aborted) return;
     running = true; halt = new AbortController();
-    find.input.disabled = true; stop.set({ label: "Stop", disabled: false }); stop.el.hidden = false; go.el.hidden = true; count(); table.refresh();
+    find.input.disabled = true; stop.set({ label: "Stop", busy: false }); stop.el.hidden = false; go.el.hidden = true; count(); table.refresh();
     said.textContent = `0 of ${list.length} done`;
     let end: BulkResult<Badge>[] | null = null, broke = "";
     try {

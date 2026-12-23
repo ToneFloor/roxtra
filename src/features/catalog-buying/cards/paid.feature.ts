@@ -4,7 +4,7 @@ import { passes } from "../../../core/again";
 import { number, robux } from "../../../core/format";
 import { experience } from "../../../core/lookups";
 import { read, viewer } from "../../../core/net";
-import { enter, pageCss } from "../../../ui";
+import { enter, onScreen, pageCss } from "../../../ui";
 import { texts } from "../buy/texts";
 import { chunk, freshPrices, GAMES_BATCH, paidPrices, playableIds, saysRobux, universeIdOfCard, type Known } from "./prices";
 
@@ -40,8 +40,8 @@ export const start: Start = (ctx) => {
   };
   const untag = (link: HTMLElement) => { const t = link.querySelector(".rx-paid"); t?.parentElement?.removeAttribute("data-rx-paid"); t?.remove(); };
   const look = (link: HTMLElement, id: number) => {
-    const k = known.get(id);
-    if (k && Date.now() - k.at <= TTL) { if (k.price) tag(link, k.price); else untag(link); return; }
+    const k = known.get(id), age = Date.now() - (k?.at ?? 0);
+    if (k && age <= TTL) { if (k.price) tag(link, k.price); else untag(link); if (!k.price || age < 60_000) return; } // a price is asked about again after a minute: bought by now?
     const price = maybe.get(id);
     if (price) tag(link, price);
     if (queue.has(id) || asking.has(id) || (tries.get(id) ?? 0) >= TRIES || saysPrice(link)) return;
@@ -64,7 +64,7 @@ export const start: Start = (ctx) => {
       const rows = await Promise.all(ids.map((id) => experience(ctx, id))), prices = paidPrices(rows), paid = ids.filter((id) => prices.has(id));
       lost({}, ids.filter((_, i) => !rows[i])); // Roblox left it out: that is not "free"
       let playable = new Set<number>();
-      if (paid.length) try { playable = await read(ctx, `https://games.roblox.com/v1/games/multiget-playability-status?universeIds=${paid.join(",")}`, { parse: PLAYABLE, private: true, retry: false }); }
+      if (paid.length) try { playable = await read(ctx, `https://games.roblox.com/v1/games/multiget-playability-status?universeIds=${paid.join(",")}`, { parse: PLAYABLE, private: true, retry: false, maxAge: 0 }); }
       catch (e) { if (uid) { lost(e, paid); for (const id of paid) maybe.set(id, prices.get(id)!); } } // signed out nothing is yours
       if (viewer() === uid && me === uid && !ctx.signal.aborted) {
         for (const id of ids) if (!unsure.has(id)) known.set(id, { price: playable.has(id) ? 0 : prices.get(id) ?? 0, at: Date.now() });
@@ -78,6 +78,7 @@ export const start: Start = (ctx) => {
     if (unsure.size) ctx.after(LATER, () => { rest(); lookAll(unsure); });
   }
 
+  ctx.back(60_000, () => { for (const [link, id] of cards) if (link.querySelector(".rx-paid") && onScreen(link.getBoundingClientRect())) { tries.delete(id); look(link, id); } }); // the tag stays until the answer
   ctx.each<HTMLElement>(LINK, (link) => {
     const id = universeIdOfCard(link.id, link.getAttribute("href"));
     if (!id) return;

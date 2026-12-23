@@ -24,8 +24,8 @@ export const start: Start = (ctx) => {
   // the servers' store comes when the pointer or the focus does, so it is there for the press
   const load = async () => {
     const m = await import("./store.shared"), store = m.serverStore(ctx)!;
-    store.watch(ctx, () => { roll.disabled = store.busy || store.wait > 0; roll.title = store.wait ? store.waitText : "Join a random server"; });
-    return { store, quickJoin: m.quickJoin };
+    store.watch(ctx, () => { roll.disabled = store.locked; roll.title = store.wait ? store.waitText : "Join a random server"; });
+    return { store, quickJoin: m.quickJoin, shout: m.shout };
   };
   let loaded: ReturnType<typeof load> | null = null;
   const need = () => loaded ??= load().catch((e) => { loaded = null; throw e; }), early = () => { need().catch(() => {}); };
@@ -33,7 +33,7 @@ export const start: Start = (ctx) => {
   ctx.on(arrow, "click", (e) => { if (e.isTrusted) void Promise.all([import("./menu"), need()]).then(([m, { store }]) => { if (!ctx.signal.aborted) m.toggle(ctx, store, arrow); }).catch(oops); });
   ctx.on(roll, "click", (e) => {
     if (!e.isTrusted) return;
-    void need().then(({ store, quickJoin }) => quickJoin(ctx, store, "random", 0, e, (text, failed) => { if (failed) void import("../launch/join").then((j) => j.say(text), () => {}); })).catch(oops); // without that file the join fails too, and says so
+    void need().then(({ store, quickJoin, shout }) => quickJoin(ctx, store, "random", 0, e, (text, now) => { if (now === "fails") shout(text); })).catch(oops);
   });
 
   let gone: (() => Promise<void>) | null = null;

@@ -4,21 +4,28 @@ import { ago } from "../../../core/format";
 import { button, iconButton } from "../../../ui";
 import { collapse, disclosure } from "../../../ui/flow.shared";
 import { iClose } from "../../../ui/icons";
+import { undoable } from "../../../ui/toast.shared";
 import { arrange, line } from "./card";
-import { normalizeRecent, openRecent, recentRows, removeRecent, type RecentState } from "./recent.model";
+import { addRecent, normalizeRecent, openRecent, recentRows, removeRecent, type RecentState } from "./recent.model";
 import { changeSaved, readSaved, SAVED, watchSaved, type ServerStore } from "./store.shared";
 
 /** Draws into `box`; returns the redraw. `tell`: a line for the user in the status text. `rejoin`: the button for a loaded server. */
 export function recentPart(ctx: Ctx, store: ServerStore, uid: number, box: HTMLElement, rejoin: (id: string) => HTMLElement, tell: (text: string) => void): () => void {
   const { placeId } = store;
   let saved: RecentState = {}, told = false; // told: a change came in before the first read did
-  const forget = (id?: string) => changeSaved(uid, SAVED.recent, openRecent, (now) => removeRecent(now, placeId, id)).catch(() => { if (!ctx.signal.aborted) tell("Couldn't change your recent servers."); });
+  const change = (edit: (now: RecentState) => RecentState) => changeSaved(uid, SAVED.recent, openRecent, edit).then(() => true, () => false).then((ok) => { if (!ctx.signal.aborted) tell(ok ? "" : "Couldn't change your recent servers"); return ok; });
+  async function forget(id: string): Promise<void> {
+    const at = (now: RecentState) => now[placeId]?.find((e) => e.id === id)?.t;
+    let t = undefined as number | undefined; // as stored: another tab may have joined it since this row was drawn
+    if (!await change((now) => { t = at(now); return removeRecent(now, placeId, id); }) || t === undefined) return;
+    undoable("Server forgotten", () => void change((now) => at(now) ? now : addRecent(now, placeId, id, t!)));
+  }
 
   const list = h("ul", { id: "rx-recent", class: "lines", "aria-label": "Recent servers" });
   const clear = button({ label: "Clear", kind: "quiet", size: "s", async onPress() {
     let sure: boolean;
     try { sure = await (await import("./ask")).sureClear(ctx.signal); } catch { if (!ctx.signal.aborted) tell("Couldn't ask. Nothing was cleared."); return; }
-    if (sure && !ctx.signal.aborted) void forget();
+    if (sure && !ctx.signal.aborted) void change((now) => removeRecent(now, placeId));
   } });
   clear.el.id = "rx-recent-clear"; clear.el.style.justifySelf = "start";
   const fold = disclosure({ label: "Recent servers", body: h("div", { class: "part" }, list, clear.el) }), title = fold.el.querySelector("button > span")!;

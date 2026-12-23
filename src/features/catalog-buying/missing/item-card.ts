@@ -24,10 +24,13 @@ export async function show(ctx: Ctx): Promise<void> {
   shown = location.pathname;
   ctx.undo(() => { shown = ""; });
   const o = { maxAge: TTL, retry: false };
-  let it = null as HiddenItem | null;
-  await ctx.again(async () => { it = await (bundle ? read(ctx, `https://catalog.roblox.com/v1/bundles/${id}/details`, { ...o, parse: normalizeBundle }) : read(ctx, `https://economy.roblox.com/v2/assets/${id}/details`, { ...o, parse: normalizeAsset })); });
-  if (!it || ctx.signal.aborted) return; // nothing public is left: Roblox's page stays as it is
-  const [thumb, rap] = await Promise.all([picture(ctx, bundle, id), it.limited ? read(ctx, `https://economy.roblox.com/v1/assets/${id}/resale-data`, { ...o, parse: parseRap }).catch(() => null) : null]);
+  await ctx.again(async () => {
+    const it: HiddenItem | null = await (bundle ? read(ctx, `https://catalog.roblox.com/v1/bundles/${id}/details`, { ...o, parse: normalizeBundle }) : read(ctx, `https://economy.roblox.com/v2/assets/${id}/details`, { ...o, parse: normalizeAsset }));
+    if (it && !ctx.signal.aborted) await draw(ctx, it, bundle, id); // nothing public is left: Roblox's page stays as it is
+  });
+}
+async function draw(ctx: Ctx, it: HiddenItem, bundle: boolean, id: number): Promise<void> {
+  const [thumb, rap] = await Promise.all([picture(ctx, bundle, id), it.limited ? read(ctx, `https://economy.roblox.com/v1/assets/${id}/resale-data`, { maxAge: TTL, retry: false, parse: parseRap }).catch(() => null) : null]);
   if (ctx.signal.aborted) return;
   const price = priceInfo(it, rap), el = factsCard({
     id: "rx-hidden", name: it.name, note: "Roblox no longer shows this item in the marketplace. This is what its public records still say.", picture: thumb.url,

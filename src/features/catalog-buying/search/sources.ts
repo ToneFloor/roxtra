@@ -7,7 +7,9 @@ import { docsBody, myGamesUrl, normalizeDevforum, normalizeDocs, normalizeExact,
 
 export class Limited extends Error {}
 export class NeedLogin extends Error {}
-const session = crypto.randomUUID(), cool = new Map<Source, number>(), KEEP = 300_000;
+/** How long an answer counts, ms. */
+export const KEEP = 300_000;
+const session = crypto.randomUUID(), cool = new Map<Source, number>();
 const same = (v: unknown) => v;
 
 async function myGames(life: Life, text: string): Promise<unknown> {

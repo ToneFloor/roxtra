@@ -163,13 +163,13 @@ try {
   await sleep(800);
   const setSettings = (patch) => ctx.serviceWorkers()[0].evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);
   await setSettings({ "item3d.on": "click" }); // sections A-D: the 3D view opens on the pill only (section E covers opening by itself)
-  const built = (f) => fs.readFileSync(path.join(EXT, f), "utf8"), scripts = ["content", "f"].flatMap((d) => fs.readdirSync(path.join(EXT, d)).filter((f) => f.endsWith(".js")).map((f) => `${d}/${f}`));
-  check("viewer bundle is built as a web-accessible ES module", scripts.includes("f/avatar-viewer.js") && JSON.parse(built("manifest.json")).web_accessible_resources.some((w) => w.resources.includes("f/avatar-viewer.js")));
+  const built = (f) => fs.readFileSync(path.join(EXT, f), "utf8"), F = fs.readdirSync(EXT).find((d) => /^f\d/.test(d)), scripts = ["content", F].flatMap((d) => fs.readdirSync(path.join(EXT, d)).filter((f) => f.endsWith(".js")).map((f) => `${d}/${f}`));
+  check("viewer bundle is built as a web-accessible ES module", scripts.includes(`${F}/avatar-viewer.js`) && JSON.parse(built("manifest.json")).web_accessible_resources.some((w) => w.resources.includes(`${F}/avatar-viewer.js`)));
   const carry = scripts.filter((f) => /WEBGL_lose_context|createShader/.test(built(f)));
-  check("the content bundles do not contain the viewer (lazy)", carry.join() === "f/avatar-viewer.js", `WebGL code is in: ${carry.join(", ") || "no file"}`);
+  check("the content bundles do not contain the viewer (lazy)", carry.join() === `${F}/avatar-viewer.js`, `WebGL code is in: ${carry.join(", ") || "no file"}`);
   // A pack-<page>-near script holds what waits for the screen, in one file, and is fetched when the first of it is due (build/packs.mjs).
-  const ui = scripts.filter((f) => built(f).includes("rx-item-3d")), extra = ui.filter((f) => f !== "f/items-view.js" && !/^f\/pack-[a-z]+-near\.js$/.test(f));
-  check("the item 3D UI is a lazy module: in no script a page starts with, only in its own and the ones fetched near the screen", ui.includes("f/items-view.js") && !extra.length, `in: ${ui.join(", ")}`);
+  const ui = scripts.filter((f) => built(f).includes("rx-item-3d")), extra = ui.filter((f) => f !== `${F}/items-view.js` && !/\/pack-[a-z]+-near\.js$/.test(f));
+  check("the item 3D UI is a lazy module: in no script a page starts with, only in its own and the ones fetched near the screen", ui.includes(`${F}/items-view.js`) && !extra.length, `in: ${ui.join(", ")}`);
   const start = JSON.parse(built("manifest.json")).content_scripts.flatMap((c) => c.js);
   check("no script with the item 3D UI is in the manifest's page start", !start.some((f) => ui.includes(f)), start.filter((f) => ui.includes(f)).join());
 

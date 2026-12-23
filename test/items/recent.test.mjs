@@ -34,6 +34,10 @@ test("clear also takes an item saved while the clock was ahead", () => { // brea
   const shown = [item(2, 9000), item(1, 100)], after = m.applyChange([item(3, 9500), ...shown], { do: "clear", until: m.clearUntil(shown, 500) });
   assert.deepEqual(after.map((e) => e.id), [3]); assert.equal(m.clearUntil([], 500), 500);
 });
+test("Undo of a removal: back at its old place, and never twice", () => { // breaks when it lands on top, or beside a newer visit of the same item
+  const list = [item(3, 30), item(1, 10)], back = (id, at) => m.applyChange(list, { do: "back", entry: item(id, at) }).map((e) => `${e.id} ${e.at}`);
+  assert.deepEqual([back(2, 20), back(3, 5)], [["3 30", "2 20", "1 10"], ["3 30", "1 10"]]);
+});
 test("a damaged list is never written over", async () => { // breaks when "can't read" becomes an empty list
   for (const bad of ["text", [1], { 10: "text", 77: [item(1)] }]) {
     fakeChrome({ local: { [KEY]: bad } });
@@ -67,16 +71,17 @@ test("on roblox.com the worker does the writing", async () => { // breaks when t
 async function opened(local) {
   fakeChrome({ local: { [KEY]: { 10: local } } });
   await startWorker();
-  const page = fakePage("https://www.roblox.com/catalog"), T = globalThis.T = { yes: false, asked: [], buttons: {}, open: null, answer: null }, tries = [];
+  const page = fakePage("https://www.roblox.com/catalog"), T = globalThis.T = { yes: false, asked: [], buttons: {}, open: null, answer: null, back: null, undo: null, said: [] }, tries = [];
   globalThis.HTMLElement.prototype.insertBefore = function (el, at) { this.put(at ? this.kids.indexOf(at) : this.kids.length, el); };
   const list = await load("", { code: `export * from "./features/items/recentList"; export { changeRecent } from "./features/items/recent";`, stub: {
     "ui": `import { h } from "./core/dom"; export const button = (o) => (T.buttons[o.label] = o.onPress, { el: h("i") }), iconButton = button, mask = (el) => el, tip = mask;`,
-    "ui/flow.shared": `import { h } from "./core/dom"; export const disclosure = (o) => (T.open = () => o.onToggle(true), { el: h("div", null, o.body) }), emptyState = (o) => h("p", null, o.title), failed = emptyState, skeleton = () => h("i"), reorder = async (_, run) => run(), swap = async (box, next) => { box.textContent = ""; box.append(...[next].flat()); };`,
+    "ui/flow.shared": `import { h } from "./core/dom"; export const disclosure = (o) => (T.open = (on = true) => o.onToggle(on), { el: h("div", null, o.body) }), emptyState = (o) => h("p", null, o.title), failed = emptyState, skeleton = () => h("i"), reorder = async (_, run) => run(), swap = async (box, next) => { box.textContent = ""; box.append(...[next].flat()); };`,
     "ui/window.shared": "export const confirm = () => new Promise((yes) => { T.answer = yes; });",
+    "ui/toast.shared": "export const toast = (o) => { T.said.push(o.text); }, undoable = (text, undo) => { T.said.push(text); T.undo = undo; };",
     "core/lookups": "export const thumb = async () => null;",
     "core/net": `export const viewer = () => 10, read = async (_, __, o) => { T.asked.push(o.body.items.map((i) => i.id).join()); if (T.lost) throw new Error("no answer"); return o.parse({ data: o.body.items.map((i) => ({ ...i, price: 60 })) }); };` } });
   let later = () => {};
-  const el = list.recentList({ signal: new AbortController().signal, name: "t", get: () => true, watch() {}, again: (go) => { tries.push(go); return go().catch(() => {}); } }, 10, Promise.resolve(), (again) => { later = again; });
+  const el = list.recentList({ signal: new AbortController().signal, name: "t", get: () => true, watch() {}, back(_ms, run) { T.back = run; }, again: (go) => { tries.push(go); return go().catch(() => {}); } }, 10, Promise.resolve(), (again) => { later = again; });
   page.body.append(el); T.open(); await page.calm();
   return { T, page, tries, saved: () => later(), change: list.changeRecent, lines: () => el.querySelectorAll(".small").map((x) => x.textContent.replace(/ · [^·]*$/, "")) };
 }
@@ -97,5 +102,13 @@ test("today's prices are lost: the old ones say so, and Roblox is asked again, o
     await change(10, view(3, 3)); visit(); await page.calm(); T.lost = false; T.asked.length = 0;
     await tries[1](); assert.deepEqual(T.asked, [], "a newer question took over"); await tries[2]();
     assert.deepEqual(T.asked, ["3,2,1"]); assert.deepEqual(lines().slice(1), ["R$ 60", "R$ 60 · down R$ 10"]);
+  } finally { delete globalThis.document; }
+});
+test("items opened in other tabs are there when the list is opened again, and when you come back to it", async () => { // breaks when the list is read once
+  try {
+    const { T, page, change, lines } = await opened([item(1)]);
+    T.open(false); await change(10, view(2, 2)); T.back(); await page.calm(); assert.equal(lines().length, 1, "closed: nothing is read");
+    T.open(); await page.calm(); assert.equal(lines().length, 2);
+    await change(10, view(3, 3)); T.back(); await page.calm(); assert.equal(lines().length, 3);
   } finally { delete globalThis.document; }
 });

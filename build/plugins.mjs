@@ -33,7 +33,7 @@ const pure = { name: "pure", setup(b) {
   });
 } };
 
-/** `tables`: { "rx:settings": { ON: [...], ... }, ... } or raw source text. */
+/** `tables`: { "rx:settings": { OFF: [...], ... }, ... } or raw source text. */
 export const tablesPlugin = (tables) => ({ name: "rx-tables", setup(b) {
   b.onResolve({ filter: /^rx:/ }, (a) => ({ path: a.path, namespace: "rx" }));
   b.onLoad({ filter: /.*/, namespace: "rx" }, (a) => {

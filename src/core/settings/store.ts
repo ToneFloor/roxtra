@@ -1,5 +1,5 @@
 // Reading settings, everywhere. Stored under one key as {id: value} with only what the user changed: a missing id means its default.
-import { ON, VALUES } from "rx:settings";
+import { OFF, VALUES } from "rx:settings";
 import { codeOf } from "./code";
 import { readKeys, watchKeys } from "./keys";
 import type { SettingId, SettingValue } from "./registry";
@@ -9,7 +9,7 @@ export type Stored = Record<string, unknown>;
 export type Patch = { [K in SettingId]?: SettingValue<K> };
 export interface Snapshot { get<K extends SettingId>(id: K): SettingValue<K> }
 
-export const defaultOf = (id: string): boolean | string | number => Object.hasOwn(VALUES, id) ? VALUES[id]! : ON.has(codeOf(id));
+export const defaultOf = (id: string): boolean | string | number => Object.hasOwn(VALUES, id) ? VALUES[id]! : !OFF.has(codeOf(id));
 /** The stored value when it has the right type, else the default. */
 export function valueIn(stored: Stored, id: string): boolean | string | number {
   const d = defaultOf(id), v = Object.hasOwn(stored, id) ? stored[id] : d;

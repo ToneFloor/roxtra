@@ -23,13 +23,19 @@ export function ghost(el: HTMLElement, parent: HTMLElement, r: DOMRect, p: DOMRe
   Object.assign(el.style, { position: "absolute", margin: "0", left: `${r.left - p.left - parent.clientLeft + parent.scrollLeft}px`, top: `${r.top - p.top - parent.clientTop + parent.scrollTop}px`, width: `${r.width}px`, height: `${r.height}px` });
 }
 
+const wore = new WeakMap<Element, string>(); // the style of an element before it left
+/** Whoever kept a removed element may put it back, also while it still leaves. */
+const wake = (el: HTMLElement) => { el.inert = false; attr(el, "data-rx-leaving", null); attr(el, "aria-hidden", null); el.style.cssText = wore.get(el)!; };
 export const reorder: Reorder = (parent, change) => {
   if (still() || !parent.isConnected) { change(); return Promise.resolve(true); } // off the page every row looks removed
   const kids = () => [...parent.children].filter(isEl).filter(own);
   const before = new Map(kids().map((el) => [el, { r: el.getBoundingClientRect(), p: moving(el) ? pose(el) : null }]));
+  const leaving = [...parent.children].filter(isEl).filter((c) => !own(c));
+  for (const el of leaving) el.remove();
   change();
+  for (const el of leaving) if (el.isConnected) wake(el); else parent.append(el);
   const box = parent.getBoundingClientRect(), jobs: Job[] = [], gone: HTMLElement[] = [];
-  for (const [el, b] of before) if (!el.isConnected) { gone.push(el); parent.append(el); ghost(el, parent, b.r, box); }
+  for (const [el, b] of before) if (!el.isConnected) { gone.push(el); wore.set(el, el.style.cssText); parent.append(el); ghost(el, parent, b.r, box); }
   let fresh = 0;
   const after = kids().map((el) => { const r = el.getBoundingClientRect(), p = moving(el) ? pose(el) : null; return { el, r, p }; });
   for (const { el, r, p } of after) {
@@ -42,7 +48,7 @@ export const reorder: Reorder = (parent, change) => {
     if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
     jobs.push({ el, from: b.p ? { ...b.p, x: dx, y: dy } : { x: dx, y: dy }, exact: true, ms: MS.slow });
   }
-  for (const el of gone) void run([{ el, to: { o: 0, sx: 0.96, sy: 0.96 }, ms: MS.fast, ease: EASE.exit }], () => el.remove());
+  for (const el of gone) void run([{ el, to: { o: 0, sx: 0.96, sy: 0.96 }, ms: MS.fast, ease: EASE.exit }], () => { if (!own(el)) { el.remove(); wake(el); } });
   return jobs.length ? run(jobs) : Promise.resolve(true);
 };
 

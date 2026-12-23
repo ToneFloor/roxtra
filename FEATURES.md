@@ -81,7 +81,7 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Server details in that notice (on by default): public or private, and the server's ID with Copy. After a normal Play the ID comes from your own online status, a few seconds later; joining sends no extra request to Roblox's join service. Streamer Mode covers the ID
 - ✅ One game launcher for every ROXTRA Play/Join (Quick Play, tile Play and random server, server Join/quick join/dice/Join closest/default join mode, private server Join, private link confirm): Roblox's own launch (fresh auth ticket + `roblox-player:` URI, `src/features/servers/launch/`), started inside the click; the `roblox://` deep link only if no ticket comes back.
 - ✅ Hidden or private games show their public details
-- ✅ Private servers block: pin, hide, save links people gave you; your own servers show renewal date, price and Copy invite link; removing a saved link asks first
+- ✅ Private servers block: pin, hide, save links people gave you; your own servers show renewal date, price and Copy invite link; hiding a server and removing a saved link can be undone
 - ✅ Private server overview on the Configure Private Server page (on by default, read-only): game, status, renewal, price, friends access, link and allowed players; rename, on/off, friends, remove a player and renewal only with "Edit from the server summary" (off by default) and a confirm
 - ✅ Regenerate private-server invite link: new link, old one stops working; asks first (off by default)
 - ✅ Ask to let friends into a new private server (off by default): right after you create one, asks whether your friends may join it. Not yet checked on a real purchase
@@ -91,13 +91,13 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Automatic lookups start as cards appear when Server region is enabled. Turn them off for manual checks. Limit of 12 automatic lookups per page.
 - ✅ Avatar type note above Play: says your avatar will change when a game forces R6 or R15
 - ✅ Exact numbers on game stats: hover Active, Favorites, Visits or the like bar
-- ✅ Live "Updated" time on game pages (on by default, setting "Live \"Updated\" time on game pages"): Roblox's Updated stat reads "12 minutes ago" / "3 hours ago" / "Yesterday" / the date and keeps counting while the page is open, exact time in the tooltip. One games API read at load, then one timer (30 s under an hour, 5 min after, paused while the tab is hidden) and a re-read every 5 min while visible to catch a new upload. Not on game cards (the tile hover card already shows the Updated date). Tested on a stand-in game page with the live stat markup
+- ✅ Live "Updated" time on game pages (on by default, setting "Live \"Updated\" time on game pages"): Roblox's Updated stat reads "12m ago" / "3h ago" / "Yesterday" / the date and keeps counting while the page is open, exact time in the tooltip. One games API read at load, then one timer (30 s under an hour, 5 min after, paused while the tab is hidden) and a re-read every 5 min while visible to catch a new upload. Not on game cards (the tile hover card already shows the Updated date). Tested on a stand-in game page with the live stat markup
 - ✅ Game details under the title (on by default): one line with your playtime chip and Details, which opens the exact created / updated times, how the players changed while the page is open, Copy place ID / universe ID, and Creator Hub + Analytics links when you can manage the game. It repeats nothing that Roblox's like bar and stats table show (2026-12-22). One games read a minute, only while the tab is visible
 - ✅ Live game stats (on by default): Roblox's Active / Favorites / Visits follow the same once-a-minute read
 - ✅ More from this creator (on by default) and Top songs (on by default): rows at the end of About, loaded only when scrolled to
 - ✅ Random server button next to Play (on by default) and "What Play does" (default Roblox's pick; random, fewest players, fullest with room, lowest ping)
 - ✅ Copy the full server ID from a server card; RoGold-style badge paging (Previous / Next, 15 a page) and Roblox's rarity words on sorted badges
-- ✅ Off by default: Badges in their own tab, Organizable game tabs (drag), Smaller game thumbnail, Private server quick options (Active / Friends can join, changes your server; each tick asks first)
+- ✅ Off by default: Badges in their own tab, Organizable game tabs (drag), Smaller game thumbnail, Private server quick options (Active / Friends can join, changes your server; each switch asks first)
 - ✅ Find hidden badges you earned (button, logged in), show friends who can join your private server, All-ages review notice (managers only)
 - ✅ Confirm before joining private server links (on by default): a ?privateServerLinkCode= link waits for Join before Roblox starts
 - ✅ ALT button on game pictures that carry a description (on by default, no request); the free badges left today in the stats row (off by default); restart outdated servers and shut down all servers in the game's ... menu on games you manage (off by default, asks first, Creator Hub's own request; stand-in tested only, never run against a real game)
@@ -159,7 +159,7 @@ Choose **ROXTRA settings** from the gear menu. The toolbar popup has switches fo
 - ✅ Featured collections at the top of the Marketplace's front page, one at a time, with when they end (off by default; stand-in test, needs a logged-in check)
 - ✅ Price on items you own, which Roblox hides
 - ✅ RAP after you buy: an estimate of RAP if you bought at the lowest resale price
-- ✅ Hidden sale timer: "Leaves sale in 3d 4h" on limited-time items
+- ✅ Hidden sale timer: "Leaves sale in 3 days" on limited-time items
 - ✅ Also sold in these games: the games where an item can be bought
 - ✅ Wear / Take off from the item page: opens a confirm card first (off by default)
 - ✅ Item pages: Updated date and sales under Roblox's Created row; a File row with Download (.rbxm), Content (the images and meshes an item uses) and Explorer (what is inside the file, as a tree); downloads for a clothing template, image, sound, texture or mesh, also as two icons next to the cart and on Creator Store pages
@@ -207,7 +207,7 @@ The read-only dashboard loads data on demand. Cache times range from 1 to 10 min
 - ✅ Better Communities list: search as you type, sort by name, members or your role, owned first, pins, compact mode, your role / Owner badge and member count on each row, funds of the first 8 communities you own, and quick links (Configure, Revenue, Members, Audit log) on owned rows: they fade in over the lines under the name on hover or keyboard focus, and the row keeps its height. Row markup checked live 2026-12-20; the bar sits right above Roblox's scrolling list (it had been drawn below it, off screen) and hides its own search box next to Roblox's
 - ✅ Pending join requests list at the end of the Communities list (off by default since 2026-12-17; a saved "on" from before is reset once)
 - ✅ Community tools on the Configure page (closed until opened): Members (role filter, search, last online where Roblox shares it, CSV), Roles (member counts, role IDs, permission comparisons, CSV and [Agent JSON](README.md#compare-roles-with-a-local-agent)), Audit log (action and date filters, search, CSV), Revenue analytics (as on Transactions, plus funds available and the community revenue summary). Tabs follow Roblox's sections and show only what your role may see. Stand-in tested; the Configure page markup needs a logged-in check
-- ✅ Bulk role change and bulk exile in the Configure Members tab: off by default, then an on-page tick, then a confirm with the exact count; one member about every 1.1 s, Stop button; never you, the owner or anyone at or above your rank. Stand-in tested only, never run against the real site
+- ✅ Bulk role change and bulk exile in the Configure Members tab: off by default, then a switch on the page, then a confirm with the exact count; one member about every 1.1 s, Stop button; never you, the owner or anyone at or above your rank. Stand-in tested only, never run against the real site
 
 ## Search and shortcuts
 - ✅ Power Search (Ctrl+K; a button beside Roblox's search box is off by default): users, games, items, communities, Creator Docs, DevForum and your own games. Paste an id or a link and choose what it is; See all; copy id or link; Inventory and Trade actions on people; `> clear` empties the history

@@ -40,7 +40,7 @@ export default [
     keywords: "regenerate replace new link reset invite" },
   { id: "servers.psQuick", group: "Games", type: "toggle", default: false, parent: "servers.private", risk: "acts-on-account", needs: "login", page: "/games",
     label: "Private server quick options",
-    desc: "Active and Friends can join tick boxes on your own private servers in the server browser. Each tick asks you to confirm, then changes your Roblox private server.",
+    desc: "Active and Friends can join switches on your own private servers in the server browser. Each one asks you to confirm, then changes your Roblox private server.",
     keywords: "private server active friends can join toggle quick options" },
   { id: "servers.psFriends", group: "Games", type: "toggle", default: true, parent: "servers.private", needs: "login", page: "/games",
     label: "Show friends who can join",

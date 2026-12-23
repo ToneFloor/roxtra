@@ -53,6 +53,6 @@ export const start: Start = async (ctx) => {
     a.setAttribute("data-rx-one", "");
     const full = () => { tip(a, "friends", a.textContent?.trim() ?? ""); }; // pointerover comes before the pointerenter that `tip` waits for
     a.addEventListener("pointerover", full);
-    return () => { a.removeEventListener("pointerover", full); a.onpointerenter = null; a.removeAttribute("title"); a.removeAttribute("data-rx-one"); };
+    return () => { a.removeEventListener("pointerover", full); tip(a, "friends", ""); a.removeAttribute("title"); a.removeAttribute("data-rx-one"); };
   });
 };

@@ -254,7 +254,7 @@ try {
   AV.assets = START(); await open(page); n3 = real().length;
   await adv.click(); await page.waitForSelector("#rx-adv [data-rx=adv-item]", { timeout: 8000 }); await page.waitForTimeout(400);
   check("Advanced: worn list shows 4 items, opening sent nothing", (await page.$$("#rx-adv [data-rx=adv-item]")).length === 4 && real().length === n3);
-  await panel.getByLabel("Wear by id").fill("202, https://www.roblox.com/catalog/203/Round-Glasses 999999 https://www.roblox.com/bundles/77/x");
+  await panel.getByLabel("Item links or IDs").fill("202, https://www.roblox.com/catalog/203/Round-Glasses 999999 https://www.roblox.com/bundles/77/x");
   await press("Wear on top"); await ask.waitFor();
   check("Wear by ID: asks first and names both items, nothing sent yet", /Top Hat/.test(await ask.innerText()) && /Round Glasses/.test(await ask.innerText()) && real().length === n3, await ask.innerText());
   await answer(ask, "Wear on top"); await waitWrites(page, n3 + 1);
@@ -273,7 +273,7 @@ try {
   // layered order: tee (inner) moves outward
   await step("layered order: tee (inner) moves outward", async () => {
   await page.waitForTimeout(300);
-  await panel.getByRole("button", { name: "Move Layered Tee", exact: true }).focus(); for (const k of ["Space", "ArrowDown", "Space"]) { await page.keyboard.press(k); await page.waitForTimeout(250); } // the grip, with the keyboard
+  await panel.getByRole("button", { name: "Move Layered Tee", exact: true }).focus(); for (const k of ["Space", "ArrowUp", "Space"]) { await page.keyboard.press(k); await page.waitForTimeout(250); } // the grip, with the keyboard. The outermost stands on top
    await waitWrites(page, n3 + 3);
   const lw2 = real().at(-1).body.assets; const ord2 = (id) => lw2.find((a) => a.id === id)?.meta?.order;
   check("Layer order: tee now drawn over the jacket, full layered meta", ord2(106) > ord2(107) && lw2.find((a) => a.id === 106).meta.puffiness === 1, JSON.stringify(lw2));

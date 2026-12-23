@@ -9,13 +9,14 @@ import { A, CODE, loadPage, look, ME, roblox, worker } from "./frame.mjs";
 fakePage("chrome-extension://roxtra-test/avatar/page/index.html");
 const clock = Date.now, step = { ahead: 0 }; Date.now = () => clock() + step.ahead; // the worker lets only a few changes a second through: each test starts a minute later
 const shell = await worker(), VISIBLE = `export const COVERED = "covered", sawIt = async () => true, watchBar = (x) => x;`;
-const p = await loadPage(["page/save", "page/recovery", "page/state", "page/now", "page/reads", "link", "page/net", "page/wire", "engine/pack"].map((f) => `export * from "./features/avatar/editor/${f}";`).join("\n") + `export { leave } from "./features/avatar/editor/page/tools/settings";`, { "./visible": VISIBLE, "./names": `export const askNames = (ids) => globalThis.names(ids);`, ...Object.fromEntries(["../../../../ui/window.shared", "../../../../../ui/window.shared"].map((f) => [f, `export const confirm = async (o) => globalThis.answer(o), asking = () => false;`])) });
+const newPage = () => loadPage(["page/save", "page/recovery", "page/state", "page/now", "page/reads", "link", "page/net", "page/wire", "engine/pack"].map((f) => `export * from "./features/avatar/editor/${f}";`).join("\n") + `export { leave } from "./features/avatar/editor/page/tools/settings";`, { "./visible": VISIBLE, "../../../../ui/toast.shared": `export const toast = (o) => globalThis.toast(o);`, "./names": `export const askNames = (ids) => globalThis.names(ids);`, ...Object.fromEntries(["../../../../ui/window.shared", "../../../../../ui/window.shared"].map((f) => [f, `export const confirm = async (o) => globalThis.answer(o), asking = () => false;`])) }), p = await newPage();
 p.setCode(CODE); p.setMe(ME);
 const D = (...n) => ({ look: look(n.map((x) => A(x))), bg: null }), ids = (d) => (d.look ?? d).assets.map((a) => a.id).sort((a, b) => a - b).join();
 /** The editor with `d` read, and Roblox wearing the same. */
 function editor(d = D(1, 2), over = {}) {
   step.ahead += 60_000; const w = roblox(); w.worn.assets = d.look.assets; const store = p.makeStore(d); store.reset(d);
   const said = [], e = { store, me: ME, ctx: { signal: new AbortController().signal }, prefs: { recovery: true }, say: (text, kind, action) => said.push({ text, kind, action }), host() {}, ...over }; // no 3D view: what isn't saved is kept without it
+  globalThis.toast = (o) => { said.push(o); return { close() { o.closed = true; } }; };
   return { e, w, store, said, press: () => p.pressSave(e, null), add: (n) => store.edit({ assets: [...store.look.assets, A(n)] }), sent: (i) => ids(w.sent.at(i).body.avatarDefinition.updateAvatarModel) };
 }
 /** `run` right when a change leaves the page. */
@@ -132,15 +133,20 @@ const clean = (o = {}) => { for (const k of Object.keys(local)) if (k.startsWith
 test("another account's recovery copy is neither shown, written over nor deleted", async () => {
   const theirs = { [KEY]: other, [`${KEY}@20`]: other }; clean(theirs);
   const { e, said, press, add } = editor(); await p.offerRecovery(e); assert.deepEqual(said, []);
-  add(3); await later(900); assert.ok(local[`${KEY}@${ME}`], "mine is kept"); for (const k of Object.keys(theirs)) assert.deepEqual(local[k], theirs[k]);
+  add(3); await later(400); assert.ok(local[`${KEY}@${ME}`], "mine is kept, before anybody can press a change and leave the page"); for (const k of Object.keys(theirs)) assert.deepEqual(local[k], theirs[k]);
   await press(); await later(20); assert.equal(local[`${KEY}@${ME}`], undefined, "saved: mine is gone"); for (const k of Object.keys(theirs)) assert.deepEqual(local[k], theirs[k]);
   clean(theirs); const b = editor(); await p.offerRecovery(b.e); b.add(3); await b.press(); await later(20); for (const k of Object.keys(theirs)) assert.deepEqual(local[k], theirs[k], "Save before the copy was made");
 });
 test("0.8.0's copy goes to its owner; what comes back is my changes, on top of what is worn now", async () => {
   clean({ [KEY]: p.savedForm(D(1, 2, 3), "Recovery", ME) }); const a = editor(); await p.offerRecovery(a.e);
   assert.equal(local[KEY], undefined); assert.match(a.said.at(-1).text, /1 unsaved change/); a.said.at(-1).action.onPress(); assert.equal(ids(a.store.doc), "1,2,3");
+  assert.equal(a.said[0].ms, 0, "the offer waits for the user"); a.store.undo(); await later(900); assert.ok(!a.said[0].closed, "nothing to save is not an answer"); await a.press(); assert.ok(a.said[0].closed, "a Save ends it");
   clean(); const b = editor(); await p.offerRecovery(b.e); b.add(3); await later(900); // closed here, and 7 put on with the phone
   const c = editor(D(1, 2, 7)); await p.offerRecovery(c.e); c.said.at(-1).action.onPress(); assert.equal(ids(c.store.doc), "1,2,3,7");
+});
+test("something is put on and taken off again: what was left the last time is still there to bring back", async () => { // breaks if "nothing to save" deletes a copy that this page didn't write
+  const mine = `${KEY}@${ME}`, now = await newPage(), { e, store, said, add } = editor(); clean({ [mine]: p.savedForm(D(1, 2, 3), "Recovery", ME) }); now.setCode(CODE); now.setMe(ME);
+  await now.offerRecovery(e); add(4); store.undo(); await later(900); assert.ok(local[mine]); said.at(-1).action.onPress(); assert.equal(ids(store.doc), "1,2,3");
 });
 test("a change that still waits is kept before the user goes to Roblox's editor; when that fails the user stays", async () => {
   clean(); globalThis.answer = async () => true; const went = [], mine = () => local[`${KEY}@${ME}`], a = editor(undefined, { host: (m) => went.push([m.rxEditor, !!mine()]) }); await p.offerRecovery(a.e); a.add(3); assert.equal(mine(), undefined); await p.leave(a.e); assert.deepEqual(went.at(-1), ["roblox", true]);

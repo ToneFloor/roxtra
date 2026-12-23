@@ -51,9 +51,9 @@ export const start: Start = async (ctx) => {
   const order = () => SORTS.find(([v]) => v === sort)![1];
   const show = () => { sorter.set({ label: order() }); sorter.el.setAttribute("aria-label", `Sort: ${order()}`); };
   const change = (choice: Record<string, unknown>) => {
-    void chrome.storage.local.set(choice).catch(oops);
     show();
     if (row) void import("../../ui/flow.shared").then((m) => row && m.reorder(row, lay)).catch(oops);
+    void chrome.storage.local.set(choice).catch(oops); // last: it throws in a tab from before an update
   };
 
   const sorter = button({ label: order(), icon: iDown, kind: "quiet", size: "s", onPress: () => void import("../../ui/float.shared").then((m) => m.openMenu(sorter.el, { label: "Communities", items: [

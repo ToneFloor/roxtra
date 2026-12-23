@@ -65,8 +65,7 @@ export function show(page: Ctx, gid: number, from: Element): void {
     finally { go.set({ busy: false, label: "Scan again" }); bar.el.hidden = true; }
   };
   const go = button({ label: "Scan", kind: "primary", onPress: () => void run() });
-  const win = openDialog({ title: "Check members", from, css: CSS, onClose: () => gone.abort(), body: h("div", null,
+  const win = openDialog({ title: "Check members", from, css: CSS, signal: page.signal, onClose: () => gone.abort(), body: h("div", null,
     h("p", { class: "muted" }, "Looks at members with the entry-level role for repeated display names and near-identical avatars. A flag is a hint, not proof. Nobody is banned, kicked or changed."),
     h("div", { class: "set" }, segments({ label: "How many of the newest members", value: size, choices: SIZES.map((value) => ({ value, label: `Newest ${value}` })), onChange: (v) => { size = v; } }).el, go.el), bar.el, status, out) });
-  page.undo(win.close);
 }

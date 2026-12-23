@@ -11,6 +11,8 @@ let open: { close(): void } | null = null;
 /** Escape closes it, unless something on top of the page took that press. */
 const onKey = (e: KeyboardEvent) => { if (!e.isTrusted || e.key !== "Escape" || e.defaultPrevented) return; document.removeEventListener("keydown", onKey); open?.close(); open = null; };
 const only = (t: { close(): void }) => { open?.close(); open = t; document.addEventListener("keydown", onKey); };
+/** One short message. Like the notice of the next press, it takes the place of what stands there. */
+export const say = (text: string): void => only(toast({ text }));
 
 export function showLaunch(l: LaunchNotice, t: JoinTarget): void {
   const title = (l.title ?? "").trim(), line = h("div", { class: "muted small" }, launchLine(l, hideNames()));

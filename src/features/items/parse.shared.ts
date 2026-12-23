@@ -1,5 +1,6 @@
 // What the item pages work out from Roblox's answers: which item a link is, what it costs, what a seller keeps, dates, bundles, versions.
 // No page, no request. An answer that can't be read is never a price, and never "nothing".
+import { many } from "../../core/format";
 
 type Row = Record<string, unknown>;
 const row = (v: unknown): Row | null => (v !== null && typeof v === "object" && !Array.isArray(v) ? v as Row : null);
@@ -112,9 +113,10 @@ export const RAP_STEP = 0.1;
 export const rapAfter = (rap: number, price: number): number | null => (rap > 0 && price > 0 ? Math.round(rap + (price - rap) * RAP_STEP) : null);
 
 // ── time ──
+/** The same words as an item's "3 days left" in the avatar editor: hours below two days. */
 export function remainingText(ms: number): string {
-  const m = Math.floor(ms / 60_000), hours = Math.floor(m / 60), days = Math.floor(hours / 24);
-  return m < 1 ? "under a minute" : days ? `${days}d ${hours % 24}h` : hours ? `${hours}h ${m % 60}m` : `${m}m`;
+  const m = Math.floor(ms / 60_000), hours = Math.floor(m / 60);
+  return m < 1 ? "under a minute" : hours >= 48 ? many(Math.floor(hours / 24), "day") : hours ? many(hours, "hour") : many(m, "minute");
 }
 export function saleTimer(d: Pick<ItemDetails, "offSaleDeadline">, now = Date.now()): { at: string; ms: number; text: string } | null {
   const at = d.offSaleDeadline ?? "", ms = Date.parse(at) - now;

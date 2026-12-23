@@ -1,7 +1,7 @@
 // What the Switch Accounts window shows and what each button does. No drawing here (pages/switcher.ts), so Node can test it.
 // The list comes first, from what is stored; who is really signed in is asked right after and corrects it. Nothing here decides whether a
 // switch is safe: the worker checks that itself when it is asked.
-import { LEAVE } from "../link";
+import { LEAVE, unlock } from "../link";
 import type { Ask, PublicAccount, Refusal, State, Who } from "../link";
 
 export type Action = { id?: "add" | "manage" | "save"; label: string; /** The one filled button. */ main?: boolean; /** Changes a saved login or who is signed in: needs a press on a window that is plainly visible. */ signs?: true; run(): Promise<void> };
@@ -54,7 +54,8 @@ export function switcher(o: { ask: Ask; manage(): void; /** The kit's confirm. *
   function askSave(cur: Who | null, a: PublicAccount): void {
     const save: Action = { label: "Save and switch", main: true, signs: true, run: () => switchTo(save, a, "save") }, force: Action = { label: "Switch without saving", run: async () => { if (await o.sure(LEAVE)) await switchTo(force, a, "force"); } };
     const names = [...(cur ? [`${nameOf(cur)} (@${cur.name})`] : []), "@" + a.name];
-    turn++; o.show({ kind: "say", bad: false, names, text: cur ? `${nameOf(cur)} (@${cur.name}) is not saved. Save it before switching to @${a.name} or you may need to log in again.`
+    turn++; checking = false; // the answer to a check still under way is not used any more
+    o.show({ kind: "say", bad: false, names, text: cur ? `${nameOf(cur)} (@${cur.name}) is not saved. Save it before switching to @${a.name} or you may need to log in again.`
       : `ROXTRA couldn't tell which account is logged in. If you switch to @${a.name}, you may need to log in again to return.`,
     actions: [...(cur ? [save] : []), force, { label: "Back", run: async () => draw() }] });
   }
@@ -63,7 +64,10 @@ export function switcher(o: { ask: Ask; manage(): void; /** The kit's confirm. *
     const s = st!;
     if (!s.enabled) return say(error || "The account switcher is turned off in ROXTRA settings.", !!error);
     if (!s.locked) return say("Choose a passphrase first. ROXTRA uses it to encrypt the accounts you save on this device.", false, manage("Set a passphrase", true));
-    if (!s.unlocked) return o.show({ kind: "lock", error, unlock: (pass) => go(null, async () => { await o.ask("unlock", { pass }); await load(); }), actions: [manage()] });
+    if (!s.unlocked) {
+      let typed = "";
+      return o.show({ kind: "lock", error, unlock: (pass) => { typed = pass; return go(null, async () => { await unlock(o.ask, () => typed); await load(); }); }, actions: [manage()] });
+    }
     const guess = checking && !s.current ? s.accounts.find((a) => a.userId === s.likely) : undefined;
     const cur = s.current ?? guess ?? null, saved = cur && s.accounts.find((a) => a.userId === cur.userId);
     const row = (w: Who, a?: PublicAccount): Row => ({ who: { userId: w.userId, name: w.name, displayName: w.displayName }, avatar: a?.avatar ?? "", label: a?.label ?? "", color: a?.color ?? "" });

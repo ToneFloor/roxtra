@@ -72,7 +72,7 @@ try {
   check("only the one GET (plus login check and thumbnails)", calls.every(c => /^GET /.test(c) && /vip-servers\/777$|users\/authenticated|thumbnails/.test(c)), calls.join(" "));
   check("in the page flow: nothing fixed or sticky", await page.$$eval("#rx-ps, #rx-ps *", e => e.every(x => !["fixed", "sticky"].includes(getComputedStyle(x).position))));
   check("overview does not sit under the chat bar", await page.evaluate(() => { const a = document.querySelector("#rx-ps").getBoundingClientRect(), b = document.querySelector("#chat-container").getBoundingClientRect(); return a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom; }));
-  check("read-only by default: no change buttons, only Copy link", (await actions()).join() === "copy" && !(await nameField.isVisible()));
+  check("read-only by default: no change buttons, only Copy invite link", (await actions()).join() === "copy" && !(await nameField.isVisible()));
 
   await setSettings({ "servers.privateManage": true });
   await page.locator("#rx-ps [data-do=rename]").waitFor({ timeout: 5000 });

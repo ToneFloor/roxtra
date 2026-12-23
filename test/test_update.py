@@ -52,6 +52,18 @@ class Updates(unittest.TestCase):
         self.assertEqual(self.install(), 1)
         self.assertEqual(self.install(tag="0.9.9"), 1)
 
+    def test_open_pages_find_the_parts_of_the_running_version(self):
+        def parts():
+            return {p.relative_to(self.live).as_posix(): p.read_text() for p in self.live.glob("f*/*")}
+
+        (self.live / "f").mkdir()
+        (self.live / "f/a.js").write_text("0.9.5")
+        self.install(extra="f0.10.0/a.js")
+        self.assertEqual(parts(), {"f/a.js": "0.9.5", "f0.10.0/a.js": "unsafe"})
+        for n in range(11, 14):  # releases that came before ROXTRA restarted: three versions back, or the folder would grow with every release
+            self.install(tag=f"0.{n}.0", extra=f"f0.{n}.0/a.js")
+        self.assertEqual(sorted(parts()), [f"f0.{n}.0/a.js" for n in range(10, 14)])
+
     def test_reject_before_replacing_any_files(self):
         for case in [dict(corrupt=True), dict(version="0.9.9"), dict(name="Other"), dict(key="other"),
                      dict(extra="../escape"), dict(extra="C:/escape"), dict(extra="a\\..\\b"),
@@ -67,6 +79,20 @@ class Updates(unittest.TestCase):
         self.assertEqual(self.install(permissions=["tabs"]), 1)
         self.assertEqual(self.install(), 2)
 
+    def test_scanner_holds_the_folder_for_a_moment(self):
+        rename, busy = Path.rename, [2]
+
+        def held(source, dest):
+            if source == self.live and busy[0]:
+                busy[0] -= 1
+                raise PermissionError("folder busy")
+            return rename(source, dest)
+
+        with patch.object(Path, "rename", held), patch.object(update.time, "sleep"):
+            self.install()
+        self.assertEqual(update.manifest(self.live)["version"], "0.10.0")
+
+    @patch.object(update.time, "sleep", lambda seconds: None)
     def test_failed_swap_restores_previous_folder(self):
         rename = Path.rename
 

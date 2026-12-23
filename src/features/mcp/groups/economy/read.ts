@@ -1,5 +1,6 @@
 // Transactions, private servers and Rolimons as the economy tools show them. trades-money and servers have readers for the same answers, but
 // their public files need a page (area file, Needs).
+import { savedTable } from "../../../trades-money/public";
 import type { Fetch } from "../../worker/roblox";
 import { isObj, type Obj, posInt, robux } from "../../worker/value";
 import { str } from "../kit";
@@ -59,8 +60,8 @@ function worth(r: unknown): Worth | null {
 }
 /** The pages' saved table while it is fresh. Else one request in ten minutes, never while Rolimons told us to wait. Their table is never written from here. */
 async function table(f: Fetch): Promise<Table | null> {
-  const got = await chrome.storage.local.get(["rx.rol.meta", "rx.rol.items"]).catch(() => ({})) as Obj, meta = o(got["rx.rol.meta"]), now = Date.now();
-  const saved: Table | null = isObj(got["rx.rol.items"]) ? { at: Number(meta.fetchedAt) || 0, items: got["rx.rol.items"] } : null;
+  const got = await chrome.storage.local.get("rx.rol.meta").catch(() => ({})) as Obj, meta = o(got["rx.rol.meta"]), items = await savedTable().catch(() => null), now = Date.now();
+  const saved: Table | null = items && { at: Number(meta.fetchedAt) || 0, items };
   const best = saved && (!mine || saved.at >= mine.at) ? saved : mine;
   if (best && now - best.at < OLD) return best;
   const tried = Math.max(Number((await chrome.storage.session.get(TRIED))[TRIED]) || 0, Number(meta.lastAttempt) || 0);

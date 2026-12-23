@@ -62,21 +62,23 @@ export function openSpending(ctx: Ctx): Dialog {
       { label: "With", width: "1fr", cell: (t) => mask(h("span", null, t.counterparty), "amounts") }, { label: "Robux", width: "120px", num: true, sort: (a, b) => a.amount - b.amount, cell: (t) => mask(h("span", { class: t.amount < 0 ? "neg" : "pos" }, isRobux(t) ? signed(t.amount, null) : `${number(t.amount)} ${t.currency}`), "amounts") }] });
     const items = table<Bucket & { name: string }>({ label: "Top items", items: [], key: (i) => i.key, rowHeight: 40, scroller: d.body, signal: life.signal, columns: [
       { label: "Item", width: "2fr", cell: (i) => mask(h("span", null, i.name), "amounts") }, { label: "Count", num: true, sort: (a, b) => a.count - b.count, cell: (i) => mask(h("span", null, i.count), "amounts") }, { label: "Spent", num: true, sort: (a, b) => a.spent - b.spent, cell: (i) => mask(h("span", null, i.spent ? robux(i.spent) : "-"), "amounts") }, { label: "Earned", num: true, sort: (a, b) => a.earned - b.earned, cell: (i) => mask(h("span", null, i.earned ? robux(i.earned) : "-"), "amounts") }] });
-    const lists = h("div", null, shown === "list" ? list.el : items.el), more = button({ label: "Load more", onPress: () => void next() }), save = button({ label: "Download CSV", onPress: () => download(`roxtra-transactions-${type}-${dayKey(Date.now())}.csv`, toCsv(visible())) });
+    const lists = h("div", null, shown === "list" ? list.el : items.el), more = button({ label: "Load more", onPress: () => next() }), save = button({ label: "Download CSV", onPress: () => download(`roxtra-transactions-${type}-${dayKey(Date.now())}.csv`, toCsv(visible())) });
     const visible = () => filterTx(all, { ...filter, type });
+    let stands = ""; // what is there in place of the list
     draw = () => { // the tab as it is drawn now: a page that was asked for before it was left and opened again lands here
       const v = visible(), g = grandTotals(v), rob = v.filter(isRobux), by = grain === "day" ? totalsByDay(rob) : totalsByMonth(rob), s = by.slice(-BARS), oldest = all.at(-1), full = pages >= MOST_PAGES;
       spent.set({ value: g.spent }); earned.set({ value: g.earned });
-      spent.el.hidden = earned.el.hidden = !pages; for (const x of dashes) { x.hidden = !!pages; x.textContent = error ? "-" : "…"; } // no "R$ 0" before Roblox said so
-      const none = !!error && !pages;
-      if (none !== !!lost.firstChild) lost.replaceChildren(...none ? [failed(error, bad, () => void next())] : []);
+      spent.el.hidden = earned.el.hidden = !pages; for (const x of dashes) { x.hidden = !!pages; x.textContent = error ? "?" : "…"; } // no "R$ 0" before Roblox said so
+      const none = !!error && !pages, state = none ? "none" : pages ? "" : "first";
+      if (state !== stands) { stands = state; lost.replaceChildren(...none ? [failed(error, bad, () => void next())] : pages ? [] : [skeleton("text", { count: 5 })]); }
+      lists.hidden = !pages;
       net.textContent = !pages ? "" : `Net ${signed(g.net, null)} over ${many(g.count, "transaction")}${g.other ? `. ${number(g.other)} in another currency ${g.other === 1 ? "is" : "are"} not counted` : ""}.`;
       plot.el.hidden = !s.length;
       if (s.length) plot.set({ keys: s.map((b) => b.key), title: (i) => (grain === "day" ? date(`${s[i]!.key}T00:00`) : s[i]!.key), format: robux, note: (i) => many(s[i]!.count, "transaction"),
         bars: [{ label: "Spent", color: "var(--rx-neg)", values: s.map((b) => b.spent) }, { label: "Earned", color: "var(--rx-pos)", values: s.map((b) => b.earned) }] });
       list.items(v); items.items(totalsByItem(rob));
-      says.replaceChildren(...none ? [] : error ? [error] : busy && !pages ? ["Loading…"] : [mask(h("span", null, `${number(v.length)} of ${many(all.length, "loaded transaction")}${oldest ? `, back to ${date(oldest.at)}` : ""}.`), "amounts"), `${by.length > BARS ? ` The chart shows the last ${BARS} ${grain}s with transactions.` : ""} ${looped ? "Roblox repeated a page, so older ones are missing." : full && cursor ? `That is the limit of ${number(MOST_PAGES * 100)}.` : cursor ? "Filters only look at what is loaded." : "That is everything Roblox gave."}`]);
-      more.set({ busy, disabled: !error && (!cursor || full) && pages > 0, label: error ? "Try again" : "Load more" }); more.el.hidden = none; save.set({ disabled: !v.length });
+      says.replaceChildren(...!pages ? [] : error ? [error] : [mask(h("span", null, `${number(v.length)} of ${many(all.length, "loaded transaction")}${oldest ? `, back to ${date(oldest.at)}` : ""}.`), "amounts"), `${by.length > BARS ? ` The chart shows the last ${BARS} ${grain}s with transactions.` : ""} ${looped ? "Roblox repeated a page, so older ones are missing." : full && cursor ? `That is the limit of ${number(MOST_PAGES * 100)}.` : cursor ? "Filters only look at what is loaded." : "That is everything Roblox gave."}`]);
+      more.set({ busy, label: error ? "Try again" : "Load more" }); more.el.hidden = none || (!error && (!cursor || full)); save.set({ disabled: !v.length });
     };
     async function next(): Promise<void> {
       if (busy) return;

@@ -2,18 +2,22 @@
 // on top of what is worn now.
 import { many } from "../../../../core/format";
 import { readFor, scoped, update, updateFor } from "../../../../core/store";
+import { toast } from "../../../../ui/toast.shared";
 import { openSaved, savedForm, type LocalJson } from "../engine/pack";
 import type { Editor } from "./app";
 import { ApiError } from "./net";
 import { changeCount, onto, type Doc } from "./state";
 
-const KEY = "rxav.recovery-outfit", BASE = "rxav.recovery-base", WAIT = 800;
+const KEY = "rxav.recovery-outfit", BASE = "rxav.recovery-base", WAIT = 150; // no longer: a tab that closes or goes to another page gives no time to write
 const asRecord = (v: unknown): LocalJson | null => { try { const j = (typeof v === "string" ? JSON.parse(v) : v) as LocalJson | null; return j && typeof j === "object" && typeof j.buffer === "string" ? j : null; } catch { return null; } };
 let mine = 0, write = (): Promise<void> => Promise.resolve();
 /** Writes changes that still wait, before the user goes to Roblox's editor. Rejects when they couldn't be kept. */
 export const keepNow = (): Promise<void> => write();
-/** After a Save: gone, unless the user went on changing things meanwhile. */
-export async function cleared(e: Editor): Promise<void> {
+let offered = { close() {} };
+/** After a Save the offer goes, and the copy with it. */
+export const cleared = (e: Editor): Promise<void> => { offered.close(); return forget(e); };
+/** Unless the user went on changing things meanwhile. */
+async function forget(e: Editor): Promise<void> {
   if (e.store.dirty.length) return;
   await updateFor(e.me, [KEY, BASE], (have) => { const r = asRecord(have[KEY]); return r && (r.date === mine || !mine) ? { [KEY]: null, [BASE]: null } : null; }).catch(() => {});
 }
@@ -29,7 +33,7 @@ export async function offerRecovery(e: Editor): Promise<void> {
   let t = 0, last = Promise.resolve();
   const keep = async () => {
     if (!e.prefs?.recovery || !store.ready) return;
-    if (!store.dirty.length) return cleared(e);
+    if (!store.dirty.length) return mine ? forget(e) : undefined; // not the copy of last time: that is still being offered
     const j = savedForm(store.doc, "Recovery", e.me), b = savedForm(store.saved, "Before", e.me);
     j.date = b.date = mine = Date.now();
     await updateFor(e.me, [KEY, BASE], () => ({ [KEY]: j, [BASE]: b }));
@@ -44,9 +48,9 @@ export async function offerRecovery(e: Editor): Promise<void> {
       const whole = async (j: LocalJson): Promise<Doc> => { const { look, bg } = await openSaved(j); return { bg, look: { ...look, colors: look.colors ?? now.look.colors, scales: look.scales ?? now.look.scales, type: look.type ?? now.look.type } }; };
       const d = await whole(have), from = then && then.date === have.date ? await whole(then) : now, back = () => onto(from, d, store.doc), n = changeCount(store.doc, back()); // the user may have gone on already: the new copy has this one's place by now, so it is offered all the same
       if (!n || ctx.signal.aborted) return;
-      e.say(`Last time you left ${many(n, "unsaved change")}.`, "info", { label: "Bring back", onPress: () => store.set(back()) });
+      offered = toast({ text: `Last time you left ${many(n, "unsaved change")}`, ms: 0, action: { label: "Bring back", onPress: () => store.set(back(), "undo") } }); // it stays until the user answers, or saves
     } catch (x) { // an old record nobody can read any more: the next change writes over it
-      if (x instanceof ApiError && !ctx.signal.aborted) e.say("Last time you left unsaved changes, but Roblox didn't say what the items are.", "bad", { label: "Try again", onPress: () => void offer() });
+      if (x instanceof ApiError && !ctx.signal.aborted) offered = toast({ text: "Last time you left unsaved changes, but Roblox didn't say what the items are.", kind: "bad", ms: 0, action: { label: "Try again", onPress: () => void offer() } });
     }
   };
   await offer();

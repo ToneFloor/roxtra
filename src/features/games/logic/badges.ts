@@ -1,6 +1,7 @@
 // Badge lists: reading, sorting, who has what, and the hidden ones. Pure.
 // hiddenBadges derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant.
 import { byName, many, number } from "../../../core/format";
+import { rarityLabel } from "./rarity";
 import { count, dataRows, positiveId, rec, str, time } from "./read";
 
 export type BadgeInfo = { id: number; name: string; description: string; created: string; updated: string; awarded: number | null; pastDay: number | null; winRate: number | null };
@@ -73,9 +74,7 @@ export function badgeProgress(known: Known, ids: readonly number[], complete: bo
 /** Only then may we claim a total. */
 export const isComplete = (known: Known, ids: readonly number[], whole: boolean): boolean => whole && ids.every((id) => known.has(id));
 
-/** Roblox's words, each from this percentage up. */
-const RARITY: readonly (readonly [number, string])[] = [[90, "Freebie"], [80, "Cake Walk"], [50, "Easy"], [30, "Moderate"], [20, "Challenging"], [10, "Hard"], [5, "Extreme"], [1, "Insane"]];
-export const rarityLabel = (pct: number): string => RARITY.find(([from]) => pct >= from)?.[1] ?? "Impossible";
+export { rarityLabel };
 /** 0.13 -> "13.0% (Hard)", as Roblox writes it. `winRate` is the fraction Roblox sends. */
 export const rarityText = (winRate: number): string => `${(winRate * 100).toFixed(1)}% (${rarityLabel(winRate * 100)})`;
 /** "0.3% (Insane)" -> "0.3%" with the word as a tooltip; "1569583" -> "1,569,583". null: leave it. */

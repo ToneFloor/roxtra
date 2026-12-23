@@ -3,7 +3,7 @@ import type * as Kit from "./kit";
 import type { FriendData } from "../friends";
 import { FRIEND_DATA_KEY, planImport } from "../../../core/settings/import";
 import { CSS_ID } from "../../../core/settings/rules";
-import { download } from "../../../core/format";
+import { download, many } from "../../../core/format";
 import { importReport, MAX_FILE } from "../import";
 import type { Opt, Values } from "../model";
 import { presetPatch, type PresetName } from "../presets";
@@ -21,7 +21,7 @@ export type ManageEnv = {
   title(id: string): string;
 };
 const isFile = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
-const some = (n: number) => `${n} setting${n === 1 ? "" : "s"}`;
+const some = (n: number) => many(n, "setting");
 
 /** A file merged into this browser. Split from the drawing, so a test can run it. */
 export async function importFile(text: string, e: Pick<ManageEnv, "opts" | "inRoblox" | "values" | "commit" | "friends" | "title">): Promise<{ title: string; lines: (string | string[])[]; css: string | null; saved: boolean } | null> {
@@ -36,7 +36,7 @@ export async function importFile(text: string, e: Pick<ManageEnv, "opts" | "inRo
     if (!isFile(file) || file["v"] !== 1 || !isFile(file["accounts"])) friends.push("The friend data in this file was not valid and was skipped.");
     else try {
       const { accounts: n, left } = await e.friends.merge(file);
-      friends.push(n ? `Friend pins, Best friends, titles and categories merged for ${n} account${n === 1 ? "" : "s"}.` : "Friend data: nothing new to add.");
+      friends.push(n ? `Friend pins, Best friends, titles and categories merged for ${many(n, "account")}.` : "Friend data: nothing new to add.");
       if (left.length) friends.push("These did not fit and were left out:", [...left]);
     } catch { friends.push("The friend data in this file couldn't be saved."); }
   }

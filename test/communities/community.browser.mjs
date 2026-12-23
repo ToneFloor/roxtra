@@ -20,7 +20,7 @@ await run("community", {}, async (b, check, step) => {
     await press(page.locator(".rx-gx-hidden"));
     const win = page.locator("dialog[open]").first();
     await win.getByText("Secret B").waitFor(); check("only the hidden game", await win.getByText("Zulu Obby").count() === 0);
-    await press(win.getByRole("switch", { name: "Show all games" })); await win.getByText("Zulu Obby").waitFor();
+    await press(win.getByRole("checkbox", { name: "Show all games" })); await win.getByText("Zulu Obby").waitFor();
     await page.keyboard.press("Escape"); await noWindow(page);
   });
 

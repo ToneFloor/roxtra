@@ -3,14 +3,14 @@
 // The sidebar is position:fixed: nothing here may put a transform, filter or contain on it or on what is around it.
 import { h, type Ctx, type Feature, type Start } from "../../core";
 import { whoIs } from "../../core/net";
-import { button, mount } from "../../ui";
+import { button, mount, seen } from "../../ui";
 import { openMenu, select } from "../../ui/float.shared";
 import { reorder } from "../../ui/flow.shared";
 import { searchField } from "../../ui/forms.shared";
 import { iDown, iEdit, iFolder, iPlus, iTrash, iUp } from "../../ui/icons";
-import { toast } from "../../ui/toast.shared";
+import { toast, undoable } from "../../ui/toast.shared";
 import { funds as readFunds, myCommunities } from "./api";
-import { addFolder, clean as cleanOrg, MAX_FOLDERS, newFolderId, NONE, ORG_KEY, placeItem, removeFolder, renameFolder, restoreFolder, rowsOf, toggleFolder, type Org } from "./folders";
+import { addFolder, clean as cleanOrg, MAX_FOLDERS, newFolderId, NONE, openFolder, ORG_KEY, placeItem, removeFolder, renameFolder, restoreFolder, rowsOf, type Org } from "./folders";
 import { arrange, canDrag, cleanPrefs, keepsOrder, matches, MAX_PINS, ownedFirst, PREFS_KEY, togglePin, type Mine, type Placed, type Prefs, type Sort } from "./list";
 import { addRow, folderRow, FOLDER_CSS, type FolderRow } from "./list-folders";
 import { biggest, BOX, followRows, freeRoom, ITEM, keepRoom, SIDE, theirRows } from "./list-box";
@@ -43,6 +43,7 @@ export const start: Start = async (ctx) => {
   ctx.style(`${ROW_CSS}${FOLDER_CSS}#rx-gl-bar{position:sticky;top:0;z-index:2;background:var(--color-surface-100,var(--rx-surface-1))}`);
   ctx.undo(() => { turn++; shown?.stop(); });
   followRows(ctx, () => shown?.soon());
+  ctx.back(60_000, () => shown?.money());
   ctx.watch(["groups.listTools", "groups.folders"], () => { void restart(); });
   ctx.each<HTMLElement>(SIDE, (side) => { now = side; void restart(); return () => { if (now === side) { now = null; void restart(); } }; });
 };
@@ -50,7 +51,7 @@ export const start: Start = async (ctx) => {
 /** Reads what is saved. null: it is there but can't be read, so it is shown as empty and never written over. */
 const saved = async <T>(me: number, key: string, clean: (raw: unknown) => T): Promise<T | null> => { try { return opened(await load(me, key), clean); } catch { return null; } };
 
-type Run = { /** Takes everything off the list. */ stop(): void; /** Draws again. */ soon(): void };
+type Run = { /** Takes everything off the list. */ stop(): void; /** Draws again. */ soon(): void; /** Asks once more for the funds on the screen: a tab can be open for hours. */ money(): void };
 /** null: while the saved list was read, another run began or the page was left. */
 async function run(page: Ctx, side: HTMLElement, me: number, tools: boolean, wantFolders: boolean, wanted: () => boolean): Promise<Run | null> {
   const undo: (() => void)[] = [], gone = new AbortController();
@@ -62,34 +63,36 @@ async function run(page: Ctx, side: HTMLElement, me: number, tools: boolean, wan
   if (!wanted()) return null;
   let org: Org = org0 ?? NONE, prefs: Prefs = prefs0 ?? cleanPrefs(null), info: ReadonlyMap<number, Mine> = kept?.me === me ? kept.info : new Map(), rows: Placed[] = [], live: readonly number[] = [], query = "";
   const locked = !org0 || !prefs0, funds = new Map<number, number>(kept?.me === me ? kept.funds : []);
-  const fail = (e: unknown) => { toast({ kind: "bad", text: sorrySaved(e) }); };
+  const fail = (e: unknown) => { toast({ kind: "bad", text: sorrySaved(e) }); soon(); }; // drawn again, or Sort would show what was not saved
   const editOrg = (f: (o: Org) => Org) => change(me, ORG_KEY, cleanOrg, f).catch((e: unknown) => { fail(e); return null; }); // drawn when storage says so, in every tab
   const editPrefs = (f: (p: Prefs) => Prefs) => { void change(me, PREFS_KEY, cleanPrefs, f).catch(fail); };
+  // the opposite of what is on the screen, not of what is stored: a second press before the first one is saved means the same
+  const flip = (key: "ownedFirst" | "compact") => () => { const on = !prefs[key]; editPrefs((p) => ({ ...p, [key]: on })); };
 
   // ── the bar above the list ──
   const bar = h("div", { id: "rx-gl-bar", "data-rx-row": "1" }), search = searchField({ label: "Search communities", size: "s", onSearch: (q) => { query = q; soon(); } });
   const ui = mount(bar, { signal: ctx.signal, css: `.b{display:grid;gap:8px;padding:8px 0}.r{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.r>*{padding-inline:8px}` });
-  const sort = select<Sort>({ label: "Sort", hideLabel: true, size: "s", value: prefs.sort, choices: [{ value: "default", label: "Your order", hint: wantFolders ? "Drag rows to arrange them" : undefined }, { value: "name", label: "Name: A to Z" }, { value: "members", label: "Members" }, { value: "role", label: "Your role" }], onChange: (v) => editPrefs((p) => ({ ...p, sort: v })) });
-  const owned = button({ label: "Owned first", size: "s", pressed: prefs.ownedFirst, onPress: () => editPrefs((p) => ({ ...p, ownedFirst: !p.ownedFirst })) }), small = button({ label: "Compact", size: "s", pressed: prefs.compact, onPress: () => editPrefs((p) => ({ ...p, compact: !p.compact })) });
+  const sort = select<Sort>({ label: "Sort", hideLabel: true, size: "s", value: prefs.sort, choices: [{ value: "default", label: "Your order", hint: wantFolders ? "Drag rows to arrange them" : undefined }, { value: "name", label: "Name: A to Z" }, { value: "members", label: "Most members" }, { value: "role", label: "Highest role" }], onChange: (v) => editPrefs((p) => ({ ...p, sort: v })) });
+  const owned = button({ label: "Owned first", size: "s", pressed: prefs.ownedFirst, onPress: flip("ownedFirst") }), small = button({ label: "Compact", size: "s", pressed: prefs.compact, onPress: flip("compact") });
   const say = h("p", { class: "small muted", role: "status", hidden: true });
   ui.box.append(h("div", { class: "b" }, search.el, tools && h("div", { class: "r" }, sort.el, owned.el, small.el), say));
   if (tools || locked) ctx.undo(((out) => () => { void out(); })(page.place(bar, { at: () => side.querySelector(BOX) ?? side.firstElementChild, where: "before" })));
 
   // ── our rows and what we put on Roblox's ──
   const folderRows = new Map<string, FolderRow>(), dressed = new Map<HTMLElement, ReturnType<typeof dress>>(), waiting = new Map<HTMLElement, () => void>();
-  const add = addRow(ctx, (name) => { if (org.folders.length >= MAX_FOLDERS) toast({ kind: "bad", text: `${MAX_FOLDERS} folders is the most.` }); else void editOrg((o) => addFolder(o, name, newFolderId(o))); });
+  const add = addRow(ctx, (name) => { if (org.folders.length >= MAX_FOLDERS) toast({ kind: "bad", text: `${MAX_FOLDERS} folders is the most` }); else void editOrg((o) => addFolder(o, name, newFolderId(o))); });
   const press = {
-    pin: (id: number) => { if (prefs.pins.length >= MAX_PINS && !prefs.pins.includes(id)) toast({ kind: "bad", text: `${MAX_PINS} pins is the most. Unpin one first.` }); else editPrefs((p) => togglePin(p, id)); },
+    pin: (id: number) => { const on = !prefs.pins.includes(id); if (on && prefs.pins.length >= MAX_PINS) toast({ kind: "bad", text: `${MAX_PINS} pins is the most. Unpin one first.` }); else editPrefs((p) => (p.pins.includes(id) === on ? p : togglePin(p, id))); },
     folder(id: number, from: HTMLElement) {
       const now = rows.find((r) => r.kind === "item" && r.id === id), at = now?.kind === "item" ? now.folder : null;
       const to = (folder: string | null) => () => { void editOrg((o) => placeItem(o, id, { folder }, live)); };
       openMenu(from, { label: "Move to", items: [...org.folders.map((f) => ({ label: f.name, icon: iFolder, checked: f.id === at, onPress: to(f.id) })), ...(at ? [{ label: "Out of the folder", onPress: to(null) }] : []),
-        ...(org.folders.length ? ["line" as const] : []), { label: "New folder", icon: iPlus, onPress: () => add.start() }] });
+        ...(org.folders.length ? ["line" as const] : []), { label: "New folder", icon: iPlus, onPress: () => { add.el.style.display = ""; add.start(); } }] });
     },
   };
   const folder = (id: string): FolderRow => {
     const row = folderRow(ctx, id, {
-      toggle: () => { void editOrg((o) => toggleFolder(o, id)); },
+      toggle: () => { const on = !org.folders.find((f) => f.id === id)?.open; if (!searching) void editOrg((o) => openFolder(o, id, on)); }, // a search shows every folder open
       rename: (name) => { void editOrg((o) => renameFolder(o, id, name)); },
       menu: (from) => {
         const moves = ([["Move up", iUp, true], ["Move down", iDown, false]] as const).map(([label, icon, up]) => { const m = canDrag(prefs) ? step(rows, { kind: "folder", id }, up) : null; return { label, icon, disabled: !m, onPress: () => { if (m) void editOrg(m.apply); } }; });
@@ -101,11 +104,11 @@ async function run(page: Ctx, side: HTMLElement, me: number, tools: boolean, wan
   };
   const remove = async (id: string) => {
     const f = org.folders.find((x) => x.id === id);
-    if (f && await editOrg((o) => removeFolder(o, id))) toast({ text: `Folder "${f.name}" deleted. Its communities are still in your list.`, action: { label: "Undo", onPress: () => { void editOrg((o) => restoreFolder(o, f)); } } });
+    if (f && await editOrg((o) => removeFolder(o, id))) undoable(`Folder "${f.name}" deleted`, () => { void editOrg((o) => restoreFolder(o, f)); });
   };
 
   // ── drawing ──
-  let last = "", due = false, list: HTMLElement | null = null;
+  let last = "", due = false, searching = false, list: HTMLElement | null = null;
   const facts = (id: number): Dress => ({ info: info.get(id), funds: funds.get(id), pinned: prefs.pins.includes(id), folders: wantFolders && !locked });
   /** Our parts on a row are 15 nodes, and there can be 100 rows: each gets them when it comes on screen. Until then only their height is kept. */
   const wait = (el: HTMLElement) => {
@@ -134,7 +137,9 @@ async function run(page: Ctx, side: HTMLElement, me: number, tools: boolean, wan
     for (const [r, off] of waiting) if (!r.isConnected || r.parentElement !== list) { off(); waiting.delete(r); }
     live = [...byId.keys()]; // as Roblox lists them: what "Your order" starts from, whatever the sort on screen
     rows = arrange(rowsOf(org, live), info, prefs);
-    const roblox = !!theirs()?.value.trim(), q = query.trim(), hit = (id: number) => !q || matches(info.get(id)?.name ?? byId.get(id)?.textContent ?? "", q), searching = roblox || !!q;
+    if (query && theirs()) { query = ""; search.set({ value: "" }); } // Roblox's own search came late: ours goes, with what was typed in it
+    const roblox = !!theirs()?.value.trim(), q = query.trim(), hit = (id: number) => !q || matches(info.get(id)?.name ?? byId.get(id)?.textContent ?? "", q);
+    searching = roblox || !!q;
     const own = wantFolders || !keepsOrder(prefs), closed = new Set(org.folders.filter((f) => !f.open).map((f) => f.id)), box = list;
     const show = rows.map((r) => r.kind === "folder" ? !searching || r.folder.ids.some((id) => byId.has(id) && hit(id)) : searching ? hit(r.id) : !(r.folder && closed.has(r.folder)));
     const shown = rows.filter((r, i) => r.kind === "item" && show[i]).length;
@@ -160,7 +165,7 @@ async function run(page: Ctx, side: HTMLElement, me: number, tools: boolean, wan
         const d = dressed.get(el);
         if (d?.id === r.id) d.set(facts(r.id)); else { d?.off(); dressed.delete(el); wait(el); } // new here, or Roblox gave this row another community
       });
-      if (wantFolders && !locked) { if (add.el.parentElement !== box) box.append(add.el); add.el.style.display = searching ? "none" : ""; }
+      if (wantFolders && !locked) { if (add.el.parentElement !== box) box.append(add.el); add.el.style.display = searching && !add.el.querySelector("input") ? "none" : ""; }
     };
     // gliding measures every row twice: only for a change that moves some
     const now = JSON.stringify([own, searching, rows.map((r, i) => [r.kind === "folder" ? r.folder.id : r.id, r.kind === "item" && r.folder, show[i]])]);
@@ -189,18 +194,22 @@ async function run(page: Ctx, side: HTMLElement, me: number, tools: boolean, wan
   freeRoom(); // the bar stands now, or there is none
   page.frame(() => bar.offsetHeight, keepRoom);
 
-  /** No facts: the list stays as Roblox drew it, with sorting by hand. */
-  const ask = async (): Promise<void> => {
-    if (over) return;
+  /** A lost answer leaves the number that is there. */
+  const money = async (ids: readonly number[]): Promise<void> => {
     let lost: unknown = null;
-    info = await myCommunities(ctx, me); soon();
-    await Promise.all(ownedFirst(info.values()).filter((g) => g.owned).slice(0, FUNDS).map((g) => readFunds(ctx, g.id).then((n) => { if (n === null) funds.delete(g.id); else funds.set(g.id, n); }, (e: unknown) => { lost = e; })));
-    soon(); // all funds in one go
+    await Promise.all(ids.map((id) => readFunds(ctx, id).then((n) => { if (n === null) funds.delete(id); else funds.set(id, n); }, (e: unknown) => { lost = e; })));
+    soon(); // all of them in one go
     if (!over) kept = { me, info, funds };
     if (lost) throw lost;
   };
+  /** No facts: the list stays as Roblox drew it, with sorting by hand. */
+  const ask = async (): Promise<void> => {
+    if (over) return;
+    info = await myCommunities(ctx, me); soon();
+    await money(ownedFirst(info.values()).filter((g) => g.owned).slice(0, FUNDS).map((g) => g.id));
+  };
   if (tools) void page.again(ask);
-  return { stop, soon };
+  return { stop, soon, money: () => { const ids = [...dressed].flatMap(([r, d]) => (funds.has(d.id) && seen(r) ? [d.id] : [])); if (ids.length) void money(ids).catch(() => {}); } };
 }
 
 /** Dragging with the mouse, and Alt+Up / Alt+Down on a focused row. `rows` is null while another sort is on. */

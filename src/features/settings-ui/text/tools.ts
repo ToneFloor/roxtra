@@ -3,16 +3,16 @@ import type { Text } from "./index";
 
 export default {
   // Search
-  "search.enabled": { title: "Power Search", short: "Find games, players, items and communities in one search window." },
+  "search.enabled": { title: "Power Search", short: "Find games, people, items and communities in one search window." },
   "search.shortcut": { title: "Keyboard shortcut", short: "Choose the keys that open Power Search anywhere on Roblox." },
   "search.button": { title: "Search button", short: "Add a magnifying glass beside Roblox’s search box. Without it, press Ctrl+K or choose “Open in Power Search” under Roblox’s suggestions." },
-  "search.users": { title: "Players", short: "Include players in results. Start with @ to search only for people." },
+  "search.users": { title: "People", short: "Include people in results. Start with @ to search only for them." },
   "search.games": { title: "Games", short: "Add game results. Start with # to search only for games." },
   "search.items": { title: "Marketplace items", short: "Find items and bundles with creator names and prices. Start with $ to limit results to items." },
   "search.groups": { title: "Communities", short: "Find communities by name and see their member counts. Start with & to search only communities." },
-  "search.mygames": { title: "Your creations", short: "Start with ~ to find games created by you or your communities." },
-  "search.docs": { title: "Creator documentation", short: "Start with / to search Roblox’s developer guides and reference pages." },
-  "search.devforum": { title: "Developer Forum", short: "Start with ? to look for discussions on the Roblox Developer Forum." },
+  "search.mygames": { title: "My games", short: "Start with ~ to find games created by you or your communities." },
+  "search.docs": { title: "Creator Docs", short: "Start with / to search Roblox’s developer guides and reference pages." },
+  "search.devforum": { title: "DevForum", short: "Start with ? to look for discussions on the Roblox Developer Forum." },
   "search.local": { title: "Pages, bookmarks and recent items", short: "Include shortcuts and recently viewed items stored on this device." },
   "search.history": { title: "Recent searches", short: "Keep your last 50 searches on this device. Type “> clear” in Power Search to remove them." },
   "search.navSuggest": { title: "Suggestions in Roblox search", short: "Show matching results with pictures while you type in Roblox’s usual search box." },

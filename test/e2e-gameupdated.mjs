@@ -1,7 +1,7 @@
 // MOCK ONLY: live "Updated" time on game pages (games.updatedAgo). The game page and every Roblox API are stubbed (nothing reaches Roblox).
 // Stat markup copied from the live page (2026-12-18): ul.game-stat-container > li.game-stat > p.text-label + p.text-lead.
-// The games API says the experience was updated 59 min 35 s ago: the stat reads "59 minutes ago", and the ONE timer (30 s cadence under an
-// hour) turns it into "1 hour ago" without a reload. Content scripts live in their own JS world, so Playwright's page.clock (main world only)
+// The games API says the experience was updated 59 min 35 s ago: the stat reads "59m ago", and the ONE timer (30 s cadence under an
+// hour) turns it into "1h ago" without a reload. Content scripts live in their own JS world, so Playwright's page.clock (main world only)
 // cannot move their clock: the test waits for the real 30 s tick instead. Setting off: Roblox's value untouched, no request.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
@@ -61,14 +61,14 @@ try {
   await page.goto(GAME, { waitUntil: "domcontentloaded" });
   await page.waitForSelector(".game-stat .rx-upd", { timeout: 15000 });
   R = await read(page);
-  check("on: the Updated stat reads '59 minutes ago' (Roblox's date hidden, same classes, one element)", R.n === 1 && R.text === "59 minutes ago" && !R.robloxShown && R.sameClass, JSON.stringify(R));
+  check("on: the Updated stat reads '59m ago' (Roblox's date hidden, same classes, one element)", R.n === 1 && R.text === "59m ago" && !R.robloxShown && R.sameClass, JSON.stringify(R));
   check("on: exact time in the tooltip", /^Updated .*2026/.test(R.tip) && R.time === updatedIso, JSON.stringify(R));
   check("on: one games API read at load", gamesCalls === 1, String(gamesCalls));
   await page.screenshot({ path: path.join(OUT, "gameupdated-before.png"), clip: { x: 0, y: 0, width: 1000, height: 200 } });
   const t0 = Date.now();
-  await page.waitForFunction(() => document.querySelector(".game-stat .rx-upd")?.textContent === "1 hour ago", null, { timeout: 45000 }).catch(() => {});
+  await page.waitForFunction(() => document.querySelector(".game-stat .rx-upd")?.textContent === "1h ago", null, { timeout: 45000 }).catch(() => {});
   R = await read(page);
-  check("live: turns into '1 hour ago' on the next tick, no reload", R.text === "1 hour ago" && R.n === 1, `${R.text} after ${Date.now() - t0} ms`);
+  check("live: turns into '1h ago' on the next tick, no reload", R.text === "1h ago" && R.n === 1, `${R.text} after ${Date.now() - t0} ms`);
   check("live: still one games API read (the re-check is every 5 minutes)", gamesCalls === 1, String(gamesCalls));
   await page.screenshot({ path: path.join(OUT, "gameupdated-after.png"), clip: { x: 0, y: 0, width: 1000, height: 200 } });
   await page.close();

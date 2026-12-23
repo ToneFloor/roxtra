@@ -160,6 +160,15 @@ assert.equal(await ntick(at(0)), "ok"); tradeWorld.inbound = [trade(7, "Gus"), t
 await settings({}); await ensureNotifyAlarm(); assert.ok(!("rx.nt.trades@42" in local.d) && !alarms.has("rx-notify"));
 tradeWorld.inbound = [trade(8, "Hal"), trade(7, "Gus")]; await settings({ "notify.trades": true }); await ntick(at(30)); assert.equal(shown.length, 1, "re-enabled: baseline again");
 });
+test("a trade whose name Roblox left out is told with the name asked for by id, also when it is over", async () => {
+reset(); behave = roblox(tradesApi); const bare = (id) => ({ id, status: "Open", user: { id: id * 10, name: "", displayName: "" } });
+Object.assign(tradeWorld, { inbound: [], outbound: [bare(2)], status: {}, fail: null }); await settings({ "notify.trades": true });
+assert.equal(await ntick(at(0)), "ok"); assert.ok(!calls.some((c) => c.url.includes("users.roblox.com")), "nothing to tell: no name is asked for");
+Object.assign(tradeWorld, { inbound: [bare(3)], outbound: [], status: { 2: "Completed" } });
+assert.equal(await ntick(at(5)), "ok"); assert.deepEqual(shown.map((s) => s.message), ["Friend 30 sent you a trade", "Your trade with Friend 20 went through"]);
+tradeWorld.inbound = [bare(4), bare(3)]; behave = roblox((url) => url.includes("users.roblox.com/v1/users") && !url.includes("authenticated") ? json({}, 500) : tradesApi(url));
+assert.equal(await ntick(at(10)), "ok"); assert.equal(shown[2].message, "Someone sent you a trade", "no answer for the name: told all the same");
+});
 
 test("watched items", async () => {
 reset(); behave = roblox(catalogApi);

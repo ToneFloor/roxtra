@@ -100,7 +100,7 @@ export function addAsset(assets: readonly WAsset[], item: WAsset, rules?: Rules 
   return { assets: place === undefined ? list : noTies(list), replaced };
 }
 const reason = (item: WAsset, e: AddError, caps: Caps): string => `${item.name}: ${{
-  worn: "already worn", type: "this type cannot be worn through the avatar API",
+  worn: "already worn", type: "this kind can't be worn",
   accessories: `accessory limit reached (${caps.accessories})`, layers: `layered clothing limit reached (${caps.layered})` }[e]}`;
 
 // ── a plan ──

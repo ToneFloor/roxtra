@@ -20,7 +20,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   let sum = 0, zip = 0;
   for (const p of list) {
     const z = zlib.gzipSync(p.code).length; sum += p.code.length; zip += z;
-    for (const [f] of p.inputs) if (!["icons.ts", "pages.ts"].includes(f)) { if (seen.has(f)) twice.push(`${f} is in ${seen.get(f)} and in ${p.name}`); seen.set(f, p.name); } // plain strings and questions, nothing they remember: a copy is fine
+    for (const [f] of p.inputs) if (!["icons.ts", "pages.ts", "framed.ts"].includes(f)) { if (seen.has(f)) twice.push(`${f} is in ${seen.get(f)} and in ${p.name}`); seen.set(f, p.name); } // plain strings and questions, nothing they remember: a copy is fine. framed.ts is set only in the editor's own page, whose parts share one copy
     console.log(`${p.name.padEnd(10)} ${kb(p.code.length)} KB ${kb(z)} zipped   needs ${p.needs.filter((k) => k !== "core").join(", ") || "nothing"}   (${p.inputs.sort((a, b) => b[1] - a[1]).slice(0, 5).map(([f, n]) => `${f} ${kb(n).trim()}`).join(", ")})`);
   }
   console.log(`${"all".padEnd(10)} ${kb(sum)} KB ${kb(zip)} zipped`);

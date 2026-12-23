@@ -7,7 +7,7 @@ import { readSay, type Hello, type Seen } from "./link";
 import { BACK, closed, newToken, opened, PAGE, ROBLOX, type Mark } from "./open";
 
 const WAIT = 30_000, MAX_LOADS = 6;
-const INNER = `div{position:relative}i{position:absolute;pointer-events:none}iframe{position:relative;display:block;width:100%;height:calc(100vh - var(--top,72px));min-height:500px;border:0;background:none;color-scheme:normal}
+const INNER = `div{position:relative}i{position:absolute;pointer-events:none}iframe{position:relative;display:block;width:100%;height:calc(100vh - var(--top,72px));min-height:440px;border:0;background:none;color-scheme:normal}
 p{position:absolute;inset:0;height:120px;margin:0;padding-top:80px;text-align:center;font:14px/20px var(--rx-font,sans-serif);color:var(--rx-text-muted,#888)}:host([data-state=ready]) p{display:none}`;
 const anchor = () => document.getElementById(ROBLOX);
 const note = (ctx: Ctx, text: string, mark: Mark, first = () => {}) => import("./note").finally(first).then((m) => m.note(ctx, () => anchor() ?? document.getElementById("content"), text, () => void open(ctx, mark)));

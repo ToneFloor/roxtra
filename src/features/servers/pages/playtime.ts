@@ -2,8 +2,8 @@
 // Asked at Roblox: who is signed in, names of accounts with data, names and icons of the games on screen.
 // While it is open only numbers and rows change. Menus, tabs and the focus stay.
 import { h, hides, setting, settingsReady, watchSettings } from "../../../core";
-import { again } from "../../../core/again";
-import { date, dateTime, download } from "../../../core/format";
+import { again, back } from "../../../core/again";
+import { date, dateTime, download, many } from "../../../core/format";
 import { experience, person, thumb } from "../../../core/lookups";
 import { freshViewer } from "../../../core/net";
 import { readKeys, update, unscoped, watchKeys } from "../../../core/store";
@@ -68,7 +68,7 @@ const top = h("ul", { class: "rows", id: "pt-top" }), topNone = h("div"), topWai
 const more = iconButton({ icon: iMore, label: "Export or delete", onPress() { openMenu(more.el, { label: "Playtime data", items: [
   { label: "Export as a file", icon: iDownload, disabled: viewing === null || !readable, onPress: exportAll }, "line", { label: "Delete this account's playtime", icon: iTrash, danger: true, disabled: viewing === null, onPress: () => void remove() }] }); } });
 more.el.id = "pt-more";
-const rangePick = segments({ label: "Time", value: range, choices: [{ value: "7", label: "7 days" }, { value: "30", label: "30 days" }, { value: "365", label: "1 year" }], onChange(v) { range = v; drawTop(); } });
+const rangePick = segments({ label: "Time", value: range, choices: [{ value: "7", label: "7 days" }, { value: "30", label: "30 days" }, { value: "365", label: "1 year" }], onChange(v) { range = v; if (!topWait.isConnected) drawTop(); } }); // before the first read there is nothing to say
 const topPanel = h("div", { class: "part" }, h("div", null, rangePick.el), mask(h("div", null, topWait, top, topNone), "roxtra")), recentPanel = mask(h("div", null, recent, recentNone), "roxtra");
 const lists = tabs({ label: "Games", value: "top", tabs: [{ value: "top", label: "Top games" }, { value: "recent", label: "Recent sessions" }], panel(v) { if (v === "recent") void lookup(sessions().map((s) => s.u)); return v === "top" ? topPanel : recentPanel; } });
 
@@ -119,7 +119,7 @@ function drawYear(): void {
   }
   flat.forEach((c, i) => { if (c) { cells[i]!.className = `pt-c l${c.level}`; cells[i]!.dataset["min"] = String(c.minutes); } });
   const n = playedDays(kept.days, today, 365);
-  yearLine = n ? `Played on ${n} day${n === 1 ? "" : "s"}` : "No play recorded yet";
+  yearLine = n ? `Played on ${many(n, "day")}` : "No play recorded yet";
   point(at);
 }
 /** The day under the pointer or the arrow keys, in words. */
@@ -156,7 +156,7 @@ async function drawState(): Promise<void> {
     : `${STATE[m.status ?? ""] ?? "Waiting for the first check, once a minute."}${m.statusAt ? ` Last check: ${dateTime(m.statusAt)}.` : ""}`;
 }
 function drawWho(): void {
-  const bar = accountBar({ select, badge }, { signedIn: me, viewing, ids: users, names: people, what: "playtime", onPick(id) { viewing = id; picked = true; drawWho(); void load(); } });
+  const bar = accountBar({ select, badge }, { signedIn: looked ? me : undefined, viewing, ids: users, names: people, what: "playtime", onPick(id) { viewing = id; picked = true; drawWho(); void load(); } });
   who.replaceChildren(bar);
 }
 
@@ -198,7 +198,7 @@ let looked = 0, tries = 0; // 0: Roblox has not said who is signed in
 async function loadPeople(): Promise<void> {
   looked = Date.now();
   const now = await freshViewer(life, true).catch(() => undefined);
-  if (now !== undefined) me = now; else { looked = 0; if (!tries++) setTimeout(() => { if (!document.hidden) void loadPeople().then(load); }, 15_000); } // no answer: once more, then whenever the user comes back
+  if (now !== undefined) { me = now; tries = 0; } else { looked = 0; if (!tries++) setTimeout(() => { if (!document.hidden) void loadPeople().then(load); }, 15_000); } // no answer: once more, then whenever the user comes back
   if (now) await adoptPlaytime(now, Date.now()).catch(() => {});
   const all = (await allKeys().catch(() => [])).flatMap((k) => { const s = unscoped(k); return s && s.key.startsWith(K_PREFIX) ? [s.uid] : []; });
   // no answer: the account on screen stays
@@ -248,6 +248,6 @@ async function start(): Promise<void> {
   topWait.remove(); shell.removeAttribute("aria-busy");
   watchKeys([K_META], () => void drawState());
   // another account may have been switched to in another tab
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Date.now() - looked > 60_000) void loadPeople().then(load); });
+  back(() => { if (Date.now() - looked > 60_000) void loadPeople().then(load); return true; }, undefined, 1_000);
 }
 void start().catch(() => { root.box.append(emptyState({ icon: iClock, title: "The Playtime page couldn't start", text: "Reload the page to try again." })); });

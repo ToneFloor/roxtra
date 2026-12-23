@@ -18,7 +18,7 @@ export const start: Start = (ctx) => {
   const rest = (text: string) => { show(text); back?.(); back = ctx.after(4000, () => { if (!run) show(LABEL); }); };
 
   async function press(): Promise<void> {
-    if (run) { run.abort(); return; }
+    if (run) { run.abort(); show("Stopping…"); return; } // the request on its way is still waited for
     const me = viewer(); // the account whose chat is on screen: every request to change something names it
     if (!me) { rest("Log in first"); return; }
     const mine = run = new AbortController(), life = { signal: AbortSignal.any([ctx.signal, mine.signal]) }, STOP = "Press to stop";

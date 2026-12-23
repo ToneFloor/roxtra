@@ -13,15 +13,13 @@ export const start: Start = async (ctx) => {
   if (!viewer()) return;
   const t = await tileButtons();
   if (ctx.signal.aborted) return;
-  let open = false;
+  /** Another press on the lock comes here too, and closes the list. */
   const list = async (card: HTMLElement) => {
-    if (open) return;
-    open = true;
     const release = t.hold(); // the pointer leaves the tile to reach the list
     try {
-      const { name } = t.gameOf(card), picture = t.pictureOf(card), place = async () => (await t.placeOf(ctx, card)).placeId;
-      await (await import("./privateMenu")).privateMenu(ctx, el, name, place, picture);
-    } finally { open = false; release(); }
+      const g = t.gameOf(card), picture = t.pictureOf(card), place = async () => g.placeId || (await t.complete(ctx, g)).placeId; // the game of the press: the tile may get another one
+      await (await import("./privateMenu")).privateMenu(ctx, el, g.name, place, picture);
+    } finally { release(); }
   };
   const el = t.tileBtn("private", "Private servers", iLock, (_, card) => { list(card).catch(oops); });
   el.style.setProperty("margin-inline-start", "auto", "important"); // the free end of the row; the set gives its buttons no margin

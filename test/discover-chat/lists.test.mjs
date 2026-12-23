@@ -196,8 +196,8 @@ assert.equal(m.parsePercent(""), null);
   // the built-in list: first use creates it, it cannot be renamed or deleted, and it does not use up the 50-list limit
   const first = m.applyPlaylistOp(undefined, { type: "add", id: "bookmarks", item: { universeId: 9, rootPlaceId: 90, name: "Nine" } }, 3);
   assert.deepEqual([first.lists[0].id, first.lists[0].items.length], ["bookmarks", 1]);
-  assert.throws(() => m.applyPlaylistOp(first, { type: "delete", id: "bookmarks" }), /cannot be deleted/);
-  assert.throws(() => m.applyPlaylistOp(first, { type: "rename", id: "bookmarks", name: "Mine" }), /cannot be renamed/);
+  assert.throws(() => m.applyPlaylistOp(first, { type: "delete", id: "bookmarks" }), /can't be deleted/);
+  assert.throws(() => m.applyPlaylistOp(first, { type: "rename", id: "bookmarks", name: "Mine" }), /can't be renamed/);
   let full = first;
   for (let i = 0; i < 50; i++) full = m.applyPlaylistOp(full, { type: "create", name: `L${i}` });
   assert.equal(full.lists.length, 51, "50 own lists plus the built-in one");

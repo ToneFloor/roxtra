@@ -27,7 +27,8 @@ const RETRY = 5_000, CLICK = 4_000, OLD = 10_000;
 export type Seen = { ids: number[]; /** Roblox's editor believes something else: its check marks are wrong. */ stale: boolean; /** We corrected its last save. */ fixed: boolean };
 export function makeStacker(o: { /** What is worn, from Roblox. null: could not be read. */ reread(): Promise<Item[] | null>; seen(s: Seen): void; now?(): number }) {
   const now = o.now ?? Date.now, types = new Map<number, number>(), sent = new Map<number, { body: string; out: string; fixed: boolean }>();
-  let truth: Item[] | null = null, truthAt = 0, rv: number[] | null = null, rules: unknown = null, click: [number, number] | null = null;
+  let truth: Item[] | null = null, planned: Item[] | null = null /* the truth after the newest save, if Roblox takes it */, save = -1, turn = 0, truthAt = 0, rv: number[] | null = null, rules: unknown = null, click: [number, number] | null = null;
+  const late = new Set<number>(); // saves that wait for a read
   let last: { body: string; out: string; fixed: boolean; at: number } | null = null, reading: Promise<void> | null = null;
 
   const learnTypes = (l: readonly Item[]) => { for (const a of l) { const t = typeIn(a); if (t !== undefined) types.set(a.id, t); } };
@@ -39,14 +40,20 @@ export function makeStacker(o: { /** What is worn, from Roblox. null: could not 
     o.seen({ ids, stale: ids.length !== r.size || ids.some((id) => !r.has(id)), fixed });
   };
   /** Until the answer is here nothing is known, so nothing is corrected. */
-  const reread = (): Promise<void> => { last = null; truth = null; return look(); };
+  const reread = (): Promise<void> => { turn++; last = null; truth = null; return look(); };
   const old = () => now() - truthAt > OLD;
   /** The same without forgetting: if Roblox does not answer, what we knew still beats what its editor believes. */
   const look = (): Promise<void> => {
-    return reading ??= o.reread().catch(() => null).then((l) => { reading = null; if (l) { learn(l); tell(false); } });
+    const at = turn;
+    return reading ??= o.reread().catch(() => null).then((l) => {
+      reading = null;
+      if (l && at === turn) { learn(l); tell(false); }
+      else if (l && !truth) return look(); // asked before the newest save or change: without an item just put on, the next press would take it off
+    });
   };
 
   function plan(n: number, body: string): string | null {
+    turn++; save = n;
     // the same save again right after a 403 is Roblox's retry with a new token: exactly what was planned the first time
     if (last && last.body === body && now() - last.at < RETRY) { const l = last; last = null; sent.set(n, l); return l.fixed ? l.out : null; }
     last = null;
@@ -64,7 +71,7 @@ export function makeStacker(o: { /** What is worn, from Roblox. null: could not 
     click = null;
     const m = merge(truth, rv ?? truth.map((a) => a.id), req, (id) => types.get(id), caps(rules as Parameters<typeof caps>[0]), pressed);
     // taken as worn at once, so a quick second press is planned on top of this one
-    truth = m ?? req; truthAt = now(); rv = req.map((a) => a.id);
+    truth = planned = m ?? req; truthAt = now(); rv = req.map((a) => a.id);
     const out = !m ? body : JSON.stringify(v4 ? { ...data, avatarDefinition: { ...(def as object), updateAvatarModel: { ...(model as object), assets: m } } } : v2 ? { ...data, assets: m } : { ...data, assetIds: m.map((a) => a.id) });
     sent.set(n, { body, out, fixed: !!m });
     if (sent.size > 50) sent.delete(sent.keys().next().value!);
@@ -79,9 +86,13 @@ export function makeStacker(o: { /** What is worn, from Roblox. null: could not 
     /** Someone else may have changed the avatar. */
     reread,
     /** ROXTRA changed it: this is worn now, and the editor does not know. */
-    own(l: Item[]) { learn(l); tell(false); },
+    own(l: Item[]) { turn++; learn(l); tell(false); },
     /** Corrected body, or null: send Roblox's own. At once when we know what is worn. */
-    ask: (n: number, body: string): string | null | Promise<string | null> => truth && !old() ? plan(n, body) : look().then(() => plan(n, body)),
+    ask(n: number, body: string): string | null | Promise<string | null> {
+      if (truth && !old()) return plan(n, body);
+      late.add(n);
+      return look().then(() => late.delete(n) ? plan(n, body) : null); // answered by now: it went out without us, and planning it on top of itself would take the item off
+    },
     heard(m: Heard): void {
       if (m.k === 1) {
         if (/(wear|remove)$/.test(m.u.replace(/\?.*/, ""))) { if (good(m.s)) { rv = null; void reread(); } return; }
@@ -93,14 +104,14 @@ export function makeStacker(o: { /** What is worn, from Roblox. null: could not 
             const c: unknown = isObj(it) ? it["itemCategory"] : null; // itemType 1: an asset, itemSubType: which kind
             if (isObj(it) && isObj(c) && c["itemType"] === 1 && Number.isSafeInteger(it["itemId"]) && typeof c["itemSubType"] === "number") types.set(it["itemId"] as number, c["itemSubType"]);
           }
-        } else { const l = wornIn(j); if (l) { learn(l); tell(false); } }
+        } else { const l = wornIn(j); if (l && m.n > save) { learn(l); tell(false); } }
         return;
       }
       const p = sent.get(m.n), j = parse(m.t);
-      sent.delete(m.n);
+      sent.delete(m.n); late.delete(m.n);
       if (m.s === 403 && p && p.fixed === m.x) { last = { ...p, at: now() }; return; } // the token was old: the editor sends it again
-      if (p && p.fixed === m.x && good(m.s) && !(isObj(j) && j["success"] === false)) tell(p.fixed);
-      else void reread(); // refused, lost, or our list came too late
+      if (p && p.fixed === m.x && good(m.s) && !(isObj(j) && j["success"] === false) && truth === planned) tell(p.fixed);
+      else void reread(); // refused, lost, our list came too late, or a list was read while it was on its way
     },
   };
 }

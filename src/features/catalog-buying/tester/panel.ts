@@ -8,6 +8,7 @@ import { button, enter, exit, iconButton } from "../../../ui";
 import { failed, reorder, segments } from "../../../ui/flow.shared";
 import { checkbox, colorField, textField } from "../../../ui/forms.shared";
 import { iClose, iCopy, iTrash } from "../../../ui/icons";
+import { copy, undoable } from "../../../ui/toast.shared";
 import { confirm, openDialog } from "../../../ui/window.shared";
 import { ASSET_NAME, Avatar3dError, asAvatar3dError, loadViewer, lookToV2, plainNote, previewable, renderBody, wornLook, type Orbit, type V2Avatar, type ViewerHandle } from "../../avatar/public";
 import { find } from "./find";
@@ -76,7 +77,7 @@ function tester(life: Life): Tester {
 
   // ── the list ──
   const list = h("ul", { "aria-label": "Items on the test avatar" }), note = h("p", { class: "note", role: "status" }), tip = h("p", { class: "note" }), none = h("p", { class: "note" }, "Paste IDs or links above: shirts, pants, T-shirts, accessories, layered clothing, heads, faces, body parts or whole bundles.");
-  const say = () => { tip.textContent = layeredOnR6(look()) ? "Layered clothing does not show on R6 bodies: switch Rig to R15." : "Drag to turn, Shift + drag to move, scroll to zoom."; none.hidden = items.length > 0; clear.set({ disabled: !items.length }); copy.set({ disabled: !items.length }); };
+  const say = () => { tip.textContent = layeredOnR6(look()) ? "Layered clothing does not show on R6 bodies: switch Rig to R15." : "Drag to turn, Shift + drag to move, scroll to zoom."; none.hidden = items.length > 0; clear.set({ disabled: !items.length }); ids.set({ disabled: !items.length }); };
   function row(i: Row): HTMLElement {
     const old = drawn.get(i.id);
     if (old) return old;
@@ -85,7 +86,12 @@ function tester(life: Life): Tester {
     const kind = i.bad ?? (ASSET_NAME[i.assetTypeId] ?? `Type ${i.assetTypeId}`).replace(/([a-z])([A-Z])/g, "$1 $2") + (i.from ? ` · bundle ${i.from}` : "");
     const el = h("li", { "data-id": String(i.id), class: i.on ? "" : "off" }, pic, h("div", { class: "nm" }, h("a", { href: `https://www.roblox.com/catalog/${i.id}/`, target: "_blank", rel: "noopener noreferrer", title: i.name }, i.name), kind),
       checkbox({ label: `Wear ${i.name}`, hideLabel: true, checked: i.on, disabled: !!i.bad, onChange: (on) => { i.on = on; el.classList.toggle("off", !on); changed(); } }).el,
-      iconButton({ icon: iClose, label: `Remove ${i.name}`, onPress: () => { items.splice(items.indexOf(i), 1); draw(); changed(); } }).el);
+      iconButton({ icon: iClose, label: `Remove ${i.name}`, onPress: () => {
+        const n = items.indexOf(i);
+        items.splice(n, 1); draw(); changed();
+        const { close } = undoable(`${i.name} removed`, () => { if (items.some((x) => x.id === i.id)) return; items.splice(n, 0, i); draw(); changed(); });
+        life.signal.addEventListener("abort", close); // the list goes with the window
+      } }).el);
     drawn.set(i.id, el);
     return el;
   }
@@ -111,23 +117,20 @@ function tester(life: Life): Tester {
         items.push(ok ? p : { ...p, on: false, bad: whyNot(p.assetTypeId) });
       }
     });
-    if (again.length && !field.input.value.trim()) field.set({ value: again.map(refText).join(" ") });
+    if (again.length) field.set({ value: [...again.map(refText), ...(field.input.value ? [field.input.value] : [])].join(" ") }); // before what was typed meanwhile
     note.textContent = [again.length ? `Couldn't read ${again.length} of ${refs.length}. Press Add to try again.` : "", ...lost, bad ? `${bad} can't be shown on the model: see the list.` : ""].filter(Boolean).join(" ");
     draw(); changed(0);
   }
 
   // ── the controls ──
   const take = () => { const refs = parseRefs(field.input.value); if (!refs.length) { note.textContent = "No IDs found: paste numbers or roblox.com item or bundle links."; return; } field.set({ value: "" }); void add(refs); };
-  const field = textField({ label: "Asset IDs, item or bundle links", hideLabel: true, placeholder: "Asset IDs, item or bundle links", rows: 1 }); // a box of lines, so a pasted list keeps its line ends; the kit leaves Enter to a new line there
+  const field = textField({ label: "Item links or IDs", hideLabel: true, placeholder: "Item links or IDs", rows: 1 }); // a box of lines, so a pasted list keeps its line ends; the kit leaves Enter to a new line there
   (field.input as HTMLElement).addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !e.repeat) { e.preventDefault(); take(); } });
   const clear = button({ label: "Clear all", icon: iTrash, kind: "quiet", size: "s", onPress: async () => {
     if (!await confirm({ signal: life.signal, title: "Clear all items?", confirm: "Clear", danger: true, body: "This list is not saved anywhere. Press Copy IDs first to keep it." })) return;
     items.length = 0; draw(); changed();
   } });
-  const copy = button({ label: "Copy IDs", icon: iCopy, kind: "quiet", size: "s", onPress: () => {
-    const text = [...new Set(items.map((i) => refText(i.from ? { id: i.from, kind: "bundle" } : { id: i.id, kind: "asset" })))].join(" "); // can be pasted here again
-    navigator.clipboard.writeText(text).then(() => { note.textContent = "Copied."; }, () => { note.textContent = "Couldn't copy."; });
-  } });
+  const ids = button({ label: "Copy IDs", icon: iCopy, kind: "quiet", size: "s", onPress: () => copy([...new Set(items.map((i) => refText(i.from ? { id: i.from, kind: "bundle" } : { id: i.id, kind: "asset" })))].join(" "), ids) }); // can be pasted here again
   const skins = SKIN.map((c) => { const b = h("button", { type: "button", class: "c", title: `#${c}`, "aria-label": `Body color #${c}`, "aria-pressed": "false", style: { background: `#${c}` } }); b.addEventListener("click", () => pick(c)); return [c, b] as const; });
   const keep = button({ label: "Keep", size: "s", pressed: true, onPress: () => pick(null) });
   const pick = (c: string | null) => { color = c; keep.set({ pressed: c === null }); for (const [k, b] of skins) b.setAttribute("aria-pressed", String(k === c)); changed(); };
@@ -136,7 +139,7 @@ function tester(life: Life): Tester {
     line("Body", segments({ label: "Body", value: "me", choices: [{ value: "me", label: "My avatar" }, { value: "plain", label: "Mannequin" }], onChange: (v) => { body = v as typeof body; changed(); } }).el),
     line("Rig", segments({ label: "Rig", value: "keep", choices: [{ value: "keep", label: "Keep" }, { value: "R15", label: "R15" }, { value: "R6", label: "R6" }], onChange: (v) => { rig = v === "keep" ? null : v as Rig; changed(); } }).el),
     line("Skin", h("div", { class: "skin", role: "group", "aria-label": "Body color" }, keep.el, skins.map(([, b]) => b), colorField({ label: "Any body color", value: "#ffcc99", onChange: (c) => pick(hex6(c)) }).el)),
-    tip, h("div", { class: "row" }, clear.el, copy.el)));
+    tip, h("div", { class: "row" }, clear.el, ids.el)));
   field.input.setAttribute("autofocus", "");
   say();
   return { el, add, ready: () => changed(0) };

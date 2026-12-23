@@ -18,7 +18,7 @@ export const here = (c: Place): boolean => !c.life.signal.aborted && configureId
 /** "" while it is still that community and, says Roblox, still that account; else what to tell the user. Asked before anything is trusted, saved or shared under their name. */
 export const stale = async (c: Place): Promise<string> => {
   const who = here(c) ? await freshViewer(c.life) : null;
-  return who === undefined ? "Roblox couldn't say who is logged in. Try again." : who === c.me && here(c) ? "" : "The logged-in account or page changed. Reload the page, then try again.";
+  return who === undefined ? "Couldn't check who is logged in. Try again." : who === c.me && here(c) ? "" : "The logged-in account or page changed. Reload the page, then try again.";
 };
 
 const LOAD = {

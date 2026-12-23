@@ -62,9 +62,11 @@ export function makeCard(ctx: Ctx, NATIVE: string, ours: (el: Element) => boolea
     host.style.left = `${Math.round(spot.left)}px`; host.style.top = `${Math.round(spot.top)}px`;
     panel.style.transformOrigin = `${Math.round(Math.max(0, Math.min((a.left + a.right) / 2 - spot.left, size.w)))}px ${spot.top < a.top ? "bottom" : "top"}`;
   };
-  let due = 0;
-  const soon = () => { due ||= requestAnimationFrame(() => { due = 0; settle(); }); };
-  const size = new ResizeObserver(soon), page = new MutationObserver((seen) => { if (seen.some((r) => r.target !== host)) soon(); }); // Roblox may open or move its card after ours
+  let due = 0, later = 0, last = 0;
+  const soon = () => { due ||= requestAnimationFrame(() => { due = 0; last = performance.now(); settle(); }); };
+  /** Roblox may open or move its card after ours. Seen at once, then ten times a second while the page keeps changing. */
+  const moved = () => { const ms = last + 100 - performance.now(); if (ms <= 0) soon(); else later ||= window.setTimeout(() => { later = 0; soon(); }, ms); };
+  const size = new ResizeObserver(soon), page = new MutationObserver((seen) => { if (seen.some((r) => r.target !== host)) moved(); });
 
   const words = (t: string) => h("p", { class: "muted" }, t);
   const picture = (life: Life, src: Promise<string | null>, part: string, square = false) => {
@@ -108,7 +110,7 @@ export function makeCard(ctx: Ctx, NATIVE: string, ours: (el: Element) => boolea
       const open = button({ label: "View outfits", size: "s", onPress: () => {
         const place = h("div"), title = h("span", null, "Outfits");
         void swap(row, h("div", { class: "in" }, h("div", { class: "foot muted" }, title, more("View profile", url)), place));
-        outfitsPanel({ ...ctx, signal: life.signal }, place, { userId: user, prices: () => false, compact: true, onLabel: (t) => { title.textContent = t; } }).catch(() => { title.textContent = "Couldn't load the outfits."; });
+        outfitsPanel(ctx, place, { life: life.signal, userId: user, prices: () => false, compact: true, onLabel: (t) => { title.textContent = t; } }).catch(() => { title.textContent = "Couldn't load the outfits."; });
       } });
       acts.append(open.el);
     }
@@ -156,7 +158,7 @@ export function makeCard(ctx: Ctx, NATIVE: string, ours: (el: Element) => boolea
     },
     close() {
       if (!link) return;
-      link = null; stop.abort(); size.disconnect(); page.disconnect(); cancelAnimationFrame(due); due = 0;
+      link = null; stop.abort(); size.disconnect(); page.disconnect(); cancelAnimationFrame(due); clearTimeout(later); due = later = 0;
       const now = ++shut;
       void exit(panel, { to: "scale", remove: false }).then(() => { if (now === shut && host.matches(":popover-open")) { host.hidePopover(); box.replaceChildren(); } });
     },

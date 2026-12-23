@@ -106,6 +106,9 @@ n = m.normalizeRules(JSON.parse(JSON.stringify(n))); assert.deepEqual(n.whitelis
 // a whitelisted partner is never judged, even with a rule that would fire; a different id/name still is
 d = ev(lose10, R({ minGainPct: 0, whitelistIds: [20] })); assert.equal(d.decline, false); assert.equal(d.whitelisted, true); assert.match(d.notes[0], /whitelist/);
 d = ev(lose10, R({ minGainPct: 0, whitelistNames: ["them"] })); assert.equal(d.decline, false); assert.equal(d.whitelisted, true);
+// a partner whose name didn't come may be on it: not flagged, and not logged as judged. Without names on it the trade is judged
+const noName = { ...lose10, offers: [lose10.offers[0], { ...lose10.offers[1], user: { id: 20, name: "" } }] };
+d = ev(noName, R({ minGainPct: 0, whitelistNames: ["them"] })); assert.deepEqual([d.decline, d.waiting], [false, true]); assert.equal(ev(noName, R({ minGainPct: 0 })).decline, true);
 assert.equal(ev(lose10, R({ minGainPct: 0, whitelistIds: [21], whitelistNames: ["someone"] })).decline, true);
 
 // Robux loss threshold (RoGold: loss of that much or more; 0 = off)

@@ -4,7 +4,7 @@ import { toast } from "../../../ui/toast.shared";
 import { join, shownThumb, type JoinTarget } from "../../servers/public";
 import { gameOf, pictureOf } from "./overlay.shared";
 
-export const NO_PLACE = "Couldn't find this game's place.";
+export const NO_PLACE = "Couldn't find this game's place";
 export const say = (text: string): void => { toast({ text, kind: "bad" }); };
 export function launch(ctx: Ctx, e: MouseEvent, card: HTMLElement, kind: "auto" | "server", target: JoinTarget | Promise<JoinTarget | null>): Promise<unknown> {
   const img = pictureOf(card), thumb = img && shownThumb(img);

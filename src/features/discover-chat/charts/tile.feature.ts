@@ -4,7 +4,7 @@ import { h, type Feature, type On, type Start } from "../../../core";
 import { enter } from "../../../ui";
 import { reorder, tileButton } from "../../../ui/flow.shared";
 import { iClose, iPlus } from "../../../ui/icons";
-import { toast } from "../../../ui/toast.shared";
+import { toast, undoable } from "../../../ui/toast.shared";
 import { lists, LISTS } from "../lists/doors.shared";
 import { changeHidden } from "../lists/store.shared";
 import { gameOf, HOST, nameOf, UNIT } from "./gamecard.shared";
@@ -18,18 +18,20 @@ export const start: Start = (ctx) => {
   const theirs = (id: "discover.tilePlaylist" | "discover.tileHide") => ctx.get("discover.tileButtons") && ctx.get(id);
   // .rx-tile unsets everything with !important, so without ours the buttons inherit "none" and a press opens the game
   ctx.style(`${HOST}{position:relative}.rx-dc-tb{position:absolute;inset:6px 6px auto;z-index:3;display:flex;justify-content:space-between;pointer-events:none}.rx-dc-tb>.rx-tile{pointer-events:auto!important}`);
-  const bad = (e: unknown) => toast({ text: e instanceof Error ? e.message : "Couldn't save.", kind: "bad" });
-  let card: Element | null = null;
+  const bad = (e: unknown) => toast({ text: e instanceof Error ? e.message : "Couldn't save", kind: "bad" });
+  let card: Element | null = null, coming = 0;
   const add = tileButton({ icon: iPlus, label: "Add to playlist", onPress: () => {
     const game = card && gameOf(card);
-    if (game) lists.get().then((l) => l.add(add.el, game), bad);
+    if (!game) return;
+    coming++;
+    lists.get().then((l) => l.add(add.el, game)).catch(bad).finally(() => { coming--; });
   } });
   const hide = tileButton({ icon: iClose, label: "Hide this game", onPress: () => {
-    const game = card && gameOf(card); // which game it is now, not when the button was drawn
+    const on = card, game = card && gameOf(card); // which game it is now, not when the button was drawn
     if (!game) return;
     changeHidden({ type: "hide", universeId: game.universeId, name: game.name }).then(() => {
-      leave();
-      toast({ text: `${game.name || "Game"} is hidden`, action: { label: "Undo", onPress: () => void changeHidden({ type: "unhide", universeId: game.universeId }).catch(bad) } });
+      if (card === on) leave();
+      undoable(`${game.name || "Game"} hidden`, () => void changeHidden({ type: "unhide", universeId: game.universeId }).catch(bad));
     }, bad);
   } });
   const box = h("div", { class: "rx-dc-tb", [LISTS]: "" });
@@ -40,9 +42,9 @@ export const start: Start = (ctx) => {
   };
   which();
   ctx.watch(["discover.playlists", "discover.hide", "discover.tileButtons", "discover.tilePlaylist", "discover.tileHide"], which);
-  /** An open popover keeps the buttons where they are, also when it takes the focus: closing it gives the focus back to the plus. The focus only keeps
-   *  them while the pointer is on no card: pointing at another card must still bring the buttons there. */
-  const stays = (next: Element | null) => add.el.getAttribute("aria-expanded") === "true" || (!next && box.contains(document.activeElement));
+  /** A popover that is open or on its way keeps the buttons where they are, also when it takes the focus: closing it gives the focus back to the plus.
+   *  The focus only keeps them while the pointer is on no card: pointing at another card must still bring the buttons there. */
+  const stays = (next: Element | null) => coming > 0 || add.el.getAttribute("aria-expanded") === "true" || (!next && box.contains(document.activeElement));
   function leave(): void { card = null; box.remove(); }
   const go = (e: { target: EventTarget | null }) => {
     const next = e.target instanceof Element ? e.target.closest(UNIT) : null;

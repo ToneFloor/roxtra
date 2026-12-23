@@ -26,7 +26,7 @@ export type IO = {
 export type Result = { state: "cancelled" | "done" | "refused" | "unknown" | "blocked"; text: string; lost?: Payment; about?: string; amount?: true };
 
 const NOTHING = "Nothing was sent.", CHALLENGE = `Roblox wants a security check for this. ${NOTHING} Send it in the Roblox app instead.`, SWITCHED = `Your Roblox account changed. ${NOTHING}`;
-const WHY: Record<Extract<Outcome<unknown>, { state: "refused" }>["why"], string> = { cancelled: NOTHING, account: SWITCHED, unchecked: `Roblox couldn't say who is logged in. ${NOTHING}`, rate: `Roblox is limiting requests. Try again in a minute. ${NOTHING}`, challenge: CHALLENGE, answer: `Roblox did not allow it. ${NOTHING}` };
+const WHY: Record<Extract<Outcome<unknown>, { state: "refused" }>["why"], string> = { cancelled: NOTHING, account: SWITCHED, unchecked: `Couldn't check who is logged in. ${NOTHING}`, rate: `Roblox is limiting requests. Try again in a minute. ${NOTHING}`, challenge: CHALLENGE, answer: `Roblox did not allow it. ${NOTHING}` };
 const obj = (v: unknown): Record<string, unknown> | null => (v !== null && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null);
 
 /** Roblox's answer to the second step. Only a clear yes is "sent" and only a clear no is "not sent". */

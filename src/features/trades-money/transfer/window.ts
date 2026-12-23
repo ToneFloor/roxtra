@@ -33,7 +33,7 @@ export async function openTransfer(ctx: Ctx, uid: number, from: HTMLElement): Pr
   try {
     const [me, to] = await Promise.all([freshViewer(ctx).catch(() => undefined), person(ctx, uid).catch(() => null)]);
     if (ctx.signal.aborted) return;
-    if (!me || !to) { toast({ text: `${me ? "Couldn't read who this is." : me === null ? "You are logged out of Roblox." : "Roblox couldn't say who is logged in."} Nothing was sent.`, kind: "bad" }); return; }
+    if (!me || !to) { toast({ text: `${me ? "Couldn't read who this is." : me === null ? "You are logged out of Roblox." : "Couldn't check who is logged in."} Nothing was sent.`, kind: "bad" }); return; }
     from.ariaBusy = null;
     await show(ctx, me, to);
   } finally { busy = false; from.ariaBusy = null; }

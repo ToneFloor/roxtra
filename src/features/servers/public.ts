@@ -5,7 +5,7 @@ import type { JoinOptions, JoinResult } from "./launch/guard";
 import type { JoinTarget } from "./launch/uri";
 export type { JoinOptions, JoinResult };
 /** Start Roblox: `join({ kind: "public", placeId }, { press: event, notice: { kind: "auto", title, thumb } })`. Inside the press, never after
- *  an await: a server that still has to be looked up goes in as a promise. The same target twice within 2 seconds starts once. */
+ *  an await: a server that still has to be looked up goes in as a promise. The same target twice within 2 seconds starts once, and only the newest press opens. */
 export async function join(target: JoinTarget | null | PromiseLike<JoinTarget | null>, o: JoinOptions): Promise<JoinResult> {
   const started = Date.now(), file = await import("./launch/join").catch((e: unknown) => { void import("../../ui").then((m) => m.oops(e), () => {}); return null; }); // said here, once, for every caller
   return file ? file.join(target, { started, ...o }) : "none";

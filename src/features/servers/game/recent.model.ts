@@ -24,9 +24,9 @@ export function openRecent(raw: unknown): RecentState {
   return normalizeRecent(raw);
 }
 
-export function addRecent(state: RecentState, placeId: number, serverId: string, now: number): RecentState {
+export function addRecent(state: RecentState, placeId: number, serverId: string, t: number): RecentState {
   if (!Number.isSafeInteger(placeId) || placeId <= 0 || !isServerId(serverId)) return state;
-  const list = [{ id: serverId, t: now }, ...(state[placeId] ?? []).filter((e) => e.id !== serverId)].slice(0, RECENT_PER_PLACE);
+  const list = [{ id: serverId, t }, ...(state[placeId] ?? []).filter((e) => e.id !== serverId)].sort((a, b) => b.t - a.t).slice(0, RECENT_PER_PLACE);
   return newest(Object.entries({ ...state, [placeId]: list }));
 }
 export function removeRecent(state: RecentState, placeId: number, serverId?: string): RecentState {

@@ -20,6 +20,6 @@ export const start: Start = async (ctx) => {
     shown = text; void out?.(); out = null;
     if (text) out = addBeside(ctx, 40, h("span", { id: "rx-gx-avnote", class: "rx-warn", role: "note", title: text, "aria-label": text }, `Plays as ${forced}`));
   };
-  onWore(ctx, () => void show(true).catch(() => {}));
+  onWore(ctx, () => void ctx.again(() => show(true)));
   await show(false);
 };

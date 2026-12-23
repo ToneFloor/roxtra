@@ -32,7 +32,7 @@ export const start: Start = async (ctx) => {
 
   const build = (id: number): HTMLElement => {
     const face = h("span"), name = mask(h("b", null, "\u00a0"), "friends"), line = mask(h("span", { class: "small muted" }, "\u00a0"), "friends"), link = h("a", { href: `/users/${id}/profile` }, mask(face, "friends"), name, line);
-    const off = iconButton({ icon: iPin, label: "Unpin", size: "s", pressed: true, onPress: () => { setPin(me, id, false).catch((e) => { toast({ text: whyNot(e), kind: "bad" }); }); } });
+    const off = iconButton({ icon: iPin, label: "Unpin", size: "s", pressed: true, onPress: () => { off.set({ pressed: false }); setPin(me, id, false).catch((e) => { off.set({ pressed: true }); toast({ text: whyNot(e), kind: "bad" }); }); } });
     off.el.classList.add("pin");
     face.append(avatar({ name: "", size: 72 }));
     const pic = headshot(ctx, id);
@@ -50,12 +50,12 @@ export const start: Start = async (ctx) => {
     for (const [id, p] of doing) { const line = made.get(id)?.querySelector<HTMLElement>("a>.small"), { text } = statusLine(p, Date.now()); if (line && line.textContent !== text) { line.textContent = text; tip(line, "friends", text); } }
   };
   let turn = 0;
-  const status = (my = ++turn) => ctx.again(async () => { if (my !== turn) return; for (const [id, p] of await presences(ctx, [...made.keys()])) doing.set(id, p); say(); if ([...made.keys()].some((id) => !doing.has(id))) throw new Error("Not everybody got an answer"); }); // of everybody: only the last one goes on asking
+  /** Of those we know nothing about: the shared answer can be older than what a badge told us since. `all`: the others too. */
+  const status = (all = false, my = ++turn) => ctx.again(async () => { if (my !== turn) return; for (const [id, p] of await presences(ctx, [...made.keys()].filter((id) => all || !doing.has(id)))) doing.set(id, p); say(); if ([...made.keys()].some((id) => !doing.has(id))) throw new Error("Not everybody got an answer"); }); // of everybody: only the last one goes on asking
   onPresence(ctx, (now) => { for (const [id, p] of now) if (made.has(id)) doing.set(id, p); say(); }); // the row below asks again when a badge of Roblox changes
-  ctx.on(document, "visibilitychange", () => {
-    if (document.hidden) return;
+  ctx.back(5_000, () => {
     say(); // "Last online 5m ago" has moved on
-    if (!ctx.get("home.status") && made.size) void status(); // then the row below asks nothing
+    if (!ctx.get("home.status") && made.size) void status(true); // then the row below asks nothing
   });
   const draw = () => {
     waiting = false;
@@ -65,7 +65,7 @@ export const start: Start = async (ctx) => {
     if (host.hidden && show.length) { host.hidden = false; void enter(host, { from: "fade" }); }
     const fresh = show.filter((id) => !made.has(id));
     void reorder(row, () => {
-      for (const [id, el] of made) if (!show.includes(id)) { el.remove(); made.delete(id); naming.delete(id); }
+      for (const [id, el] of made) if (!show.includes(id)) { el.remove(); made.delete(id); naming.delete(id); doing.delete(id); }
       for (const id of fresh) made.set(id, build(id));
       show.forEach((id, i) => { const el = made.get(id)!; if (row.children[i] !== el) row.insertBefore(el, row.children[i] ?? null); });
     });

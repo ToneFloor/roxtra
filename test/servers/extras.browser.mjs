@@ -44,6 +44,8 @@ try {
     await c.hover("#two", { force: true }).catch(() => {}); await c.waitForTimeout(200);
     check("the lock stays while its list is open", await lock("one").count() === 1);
     await shot(c, "tile-list", { x: 140, y: 20, width: 700, height: 420 });
+    await lock("one").click(); const left = await soon(() => deepCount(c, ".rx-pv"), (n) => !n); check("another press on the lock closes its list", left === 0 && await lock("one").count() === 1, left);
+    await lock("one").click(); await c.waitForSelector(".rx-pv li"); await c.waitForTimeout(400);
     await press(c.locator(".rx-pv li").nth(1).getByRole("button", { name: "Join" })); await soon(() => launched.length, (n) => n > 0);
     check("Join starts that server, once, with no gamejoin request", launched.length === 1 && target(launched[0]) === "private code-zoe-12345" && !r.calls.includes("gamejoin"), launched.map(target));
     check("the notice says it is private, and asks nothing", /Private server/.test(await c.locator("#rx-launch").textContent()) && await deepCount(c, "#rx-join-info") === 0 && !r.calls.includes("POST presence"));
@@ -164,7 +166,7 @@ try {
     const late = [await spot(browse), await spot(open)]; check("the neighbour comes later: the same places", JSON.stringify(late) === JSON.stringify(both), [late, both]);
     check("nothing asked before the press", !s.calls.length && !sent.length); await press(open); const w = p.getByRole("dialog"); await w.locator(".one").first().waitFor(); await p.waitForTimeout(500);
     check("only your own servers", (await w.locator(".one b").allTextContents()).join() === "Mine,Also mine,Old one,Last", await w.locator(".one b").allTextContents());
-    await w.getByText("Select all").click(); await p.waitForTimeout(300); check("each button counts only what it would change", await w.getByRole("button", { name: "Turn off 2" }).count() === 1 && await w.getByRole("button", { name: "Turn on 2" }).count() === 1); await shot(p, "bulk");
+    await w.getByText("Select shown").click(); await p.waitForTimeout(300); check("each button counts only what it would change", await w.getByRole("button", { name: "Turn off 2" }).count() === 1 && await w.getByRole("button", { name: "Turn on 2" }).count() === 1); await shot(p, "bulk");
     await press(w.getByRole("button", { name: "Turn on 2" })); const ask = p.getByRole("alertdialog"); await ask.waitFor(); await p.waitForTimeout(900);
     check("the question says it can cost Robux, with names and prices; nothing sent", /can cost Robux/.test(await ask.textContent()) && /Also mine \(Tower Climb\): R\$ 100 a month/.test(await ask.textContent()) && !sent.length, await ask.textContent()); await shot(p, "bulk-confirm");
     await ask.getByRole("button", { name: "Turn on 2" }).click(); await soon(() => w.textContent(), (t) => /Turned on/.test(t), 9000); await p.waitForTimeout(400);

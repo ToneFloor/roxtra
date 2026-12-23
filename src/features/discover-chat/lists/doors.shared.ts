@@ -15,7 +15,7 @@ function door<T>(late: string): Door<T> {
   };
 }
 /** windows.feature.ts, on [data-rx-lists] */
-export type Lists = { add(anchor: HTMLElement, game: Game): void; block(): void; playlists(): void; hidden(anchor: HTMLElement): void };
+export type Lists = { /** Settles once the popover stands, or rejects. */ add(anchor: HTMLElement, game: Game): Promise<void>; block(): void; playlists(): void; hidden(anchor: HTMLElement): void };
 export const lists = door<Lists>("Couldn't load your lists. Try again.");
 /** charts/tools.feature.ts, on [data-rx-tools] */
 export type Tools = { filter(anchor: HTMLElement): void };

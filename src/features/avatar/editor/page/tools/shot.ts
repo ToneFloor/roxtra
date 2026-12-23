@@ -50,7 +50,7 @@ function studio(e: Editor, ctx: Parameters<Screen>[1], engine: Engine, { SUN, MO
       from.replaceChildren(list.el);
       return play({ move: "idle" });
     }
-    const kind = source, show = (n: number) => play(kind === "emote" ? { emote: n } : { file: n }), start = (v: string) => { was = v; const ref = parseRefs(v)[0]; if (ref?.kind !== "asset") return box.set({ error: "Paste a link or an ID." }); box.set({ error: null }); show(ref.id); };
+    const kind = source, show = (n: number) => play(kind === "emote" ? { emote: n } : { file: n }), start = (v: string) => { was = v; const ref = parseRefs(v)[0]; if (ref?.kind !== "asset") return box.set({ error: "Paste a link or an ID" }); box.set({ error: null }); show(ref.id); };
     let was = String(EXAMPLE[kind]);
     const box = textField({ label: "Link or ID", value: was, onSubmit: start });
     box.input.addEventListener("change", (ev) => { if (ev.isTrusted && box.input.value !== was) start(box.input.value); }); // Enter has already started it
@@ -70,11 +70,11 @@ function studio(e: Editor, ctx: Parameters<Screen>[1], engine: Engine, { SUN, MO
   // ── file ──
   let type: FileType = "png", size = 1024;
   const warn = h("p", { class: "small muted", role: "status" }), check = () => { warn.textContent = type === "jpeg" && scene.clear ? "A jpeg can't be see-through. Use png or webp." : ""; };
-  const save = button({ label: "Save the picture", onPress: () => void take() });
+  const save = button({ label: "Save the picture", onPress: () => take() });
   async function take(): Promise<void> {
     const px = size, as = type;
     save.set({ busy: true });
-    try { saveFile(shotName(new Date(), as), await engine.shot(px, as)); e.say("The picture is in your downloads.", "good"); }
+    try { saveFile(shotName(new Date(), as), await engine.shot(px, as)); e.say("The picture is in your downloads", "good"); }
     catch (x) { e.oops(px === 4096 ? "Your graphics card couldn't make a picture this big. Try a smaller one." : "The picture couldn't be made.", x); } finally { save.set({ busy: false }); }
   }
 
@@ -94,6 +94,7 @@ function studio(e: Editor, ctx: Parameters<Screen>[1], engine: Engine, { SUN, MO
     section("Background", colorField({ label: "Background", value: scene.back, onChange: (back) => put({ back }) }).el, toggle({ label: "See-through background", checked: false, onChange: (clear) => { put({ clear }); check(); } }).el, toggle({ label: "Shadow on the floor", checked: true, onChange: (shadow) => put({ shadow }) }).el),
     disclosure({ label: "Light", body: h("div", { class: "form" }, toggle({ label: "Light from everywhere", checked: true, onChange: (ambient) => put({ ambient }) }).el, light("sun", "Main light", SUN), light("moon", "Second light", MOON)) }).el,
     section("File", segments<FileType>({ label: "Type", value: type, choices: (["png", "jpeg", "webp"] as const).map((v) => ({ value: v, label: v })), onChange: (v) => { type = v; check(); } }).el,
-      segments({ label: "Size", value: "1024", choices: [{ value: "1024", label: "1K" }, { value: "2048", label: "2K" }, { value: "4096", label: "4K" }], onChange: (v) => { size = Number(v); } }).el, warn, h("div", { class: "actions" }, save.el)),
+      segments({ label: "Size", value: "1024", choices: [{ value: "1024", label: "1K" }, { value: "2048", label: "2K" }, { value: "4096", label: "4K" }], onChange: (v) => { size = Number(v); } }).el),
+    h("div", { class: "actions keep" }, warn, save.el),
   ];
 }

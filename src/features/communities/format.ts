@@ -1,10 +1,8 @@
 // Numbers, dates and files, the same everywhere in this area.
 import { date, short } from "../../core/format";
 
-/** A value Roblox did not give is a dash, never a 0. */
-export const known = (n: number | null | undefined, format: (n: number) => string = short): string => (n == null ? "–" : format(n));
-/** "1 visit", "1.2K visits": the core's many(), but short, and a dash where Roblox did not say. */
-export const counted = (n: number | null | undefined, one: string, format?: (n: number) => string): string => `${known(n, format)} ${n === 1 ? one : `${one}s`}`;
+/** "1 visit", "1.2K visits", "? visits" where Roblox did not say: the core's many(), but short. */
+export const counted = (n: number | null | undefined, one: string, format: (n: number | null | undefined) => string = short): string => `${format(n)} ${n === 1 ? one : `${one}s`}`;
 
 const two = (n: number) => String(n).padStart(2, "0");
 /** YYYY-MM-DD, local time. For file names; pages show core date(). */

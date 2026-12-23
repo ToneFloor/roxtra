@@ -51,5 +51,5 @@ export function plan(what: Quick, n: number, lists: Lists, friends: readonly Fri
   return stale ? { pick: p.pick, need: { kind, fresh: true } } : p;
 }
 /** `more`: Roblox has a next page of this list, which the next press asks for. */
-export const noServer = (what: Quick, n: number, more: boolean): string => what === "emptiest" ? `No loaded server has ${n}+ players with room.${more ? " Press again to look further." : ""}`
-  : what === "closest" ? "No server with a ping yet. Try again." : what === "smallest" ? `No server with room found.${more ? " Press again to look further." : ""}` : "Roblox lists no server with room right now.";
+export const noServer = (what: Quick, n: number, more: boolean): string => what === "emptiest" ? `No loaded server has ${n}+ players with room${more ? ". Press again to look further." : ""}`
+  : what === "closest" ? "No server with a ping yet. Try again." : what === "smallest" ? `No server with room found${more ? ". Press again to look further." : ""}` : "Roblox lists no server with room right now";

@@ -3,7 +3,7 @@ import { h, type Ctx } from "../../../core";
 import { date } from "../../../core/format";
 import { button, enter, mask, mount } from "../../../ui";
 import { disclosure, reorder } from "../../../ui/flow.shared";
-import { toast } from "../../../ui/toast.shared";
+import { toast, undoable } from "../../../ui/toast.shared";
 import { fullName, people } from "../data/api.shared";
 import { dismiss, whyNot } from "../data/store.shared";
 import type { GoneEntry } from "../data/track";
@@ -40,8 +40,9 @@ export function showGone(ctx: Ctx, grid: Grid | null, me: number, gone: readonly
   if (fresh.length) void ctx.again(() => people(ctx, fresh.map((g) => g.id)).then((all) => { for (const [id, p] of all) { const a = v.drawn.get(id)?.querySelector("a"); if (a) a.textContent = fullName(p, id); } }));
   if (!v.host.isConnected && around) { void reorder(around, () => grid.put(v.host, 1)); void enter(v.host, { from: "fade" }); }
 }
+const bad = (e: unknown) => { toast({ text: whyNot(e), kind: "bad" }); };
 function row(me: number, g: GoneEntry): HTMLElement {
-  const b = button({ label: "Dismiss", kind: "quiet", size: "s", onPress: () => { b.set({ busy: true }); dismiss(me, g.id).catch((e: unknown) => { b.set({ busy: false }); toast({ text: whyNot(e), kind: "bad" }); }); } });
+  const b = button({ label: "Dismiss", kind: "quiet", size: "s", onPress: () => { b.set({ busy: true }); void dismiss(me, g).then((undo) => { undoable("Dismissed", () => void undo().catch(bad)); }, bad).finally(() => b.set({ busy: false })); } }); // Undo can bring this very row back
   const name = g.name || `User ${g.id}`;
   b.el.setAttribute("aria-label", `Dismiss ${name}`);
   return h("div", { class: "row" }, mask(h("a", { href: `https://www.roblox.com/users/${g.id}/profile`, target: "_blank", rel: "noopener" }, name), "friends"), h("span", { class: "muted small" }, g.at ? date(g.at) : ""), b.el);

@@ -22,7 +22,7 @@ export const start: Start = async (ctx) => {
   const game = await gameOf(ctx);
   if (!game) return;
   ctx.style(`${BOX}[${MARK}]>:not(.container-header,[data-rx-slot],.rx-badge-progress,.rx-sorted-list,.rx-bmore){display:none!important}${BOX}:not([${MARK}])>:is(.rx-sorted-list,.rx-bmore){display:none!important}
-.rx-sorted-list{position:relative;scroll-margin-top:72px}.rx-pic{display:block;width:150px;height:150px;max-width:100%}.rx-pic>img{display:block;width:100%;height:100%;object-fit:cover}.rx-badge-when{margin:4px 0 0;font-size:12px;line-height:16px;color:${MUTED}}`);
+.rx-sorted-list{position:relative;scroll-margin-top:calc(var(--rx-top,40px) + 32px)}.rx-pic{display:block;width:150px;height:150px;max-width:100%}.rx-pic>img{display:block;width:100%;height:100%;object-fit:cover}.rx-badge-when{margin:4px 0 0;font-size:12px;line-height:16px;color:${MUTED}}`);
 
   let sort: BadgeSort = "default", list: BadgeList | null = null, sorted: BadgeInfo[] = [], page = 0, turn = 0;
   const rows = h("div", { class: "rx-sorted-list" }), more = h("div", { class: "rx-bmore" }), head = h("div", { class: "rx-bsort" });
@@ -36,7 +36,7 @@ export const start: Start = async (ctx) => {
 
   // ── the buttons below ──
   const pages = h("span", { class: "muted", role: "status" });
-  const turnTo = (to: number) => { go(to); if (rows.getBoundingClientRect().top < 0) rows.scrollIntoView(); };
+  const turnTo = (to: number) => { go(to); if (rows.getBoundingClientRect().top < parseFloat(getComputedStyle(rows).scrollMarginTop)) rows.scrollIntoView(); }; // its top is under Roblox's bar
   const prev = button({ label: "Previous", size: "s", onPress: () => turnTo(page - 1) }), next = button({ label: "Next", size: "s", onPress: () => turnTo(page + 1) });
   const load = button({ label: "Load more", size: "s", onPress: () => {
     const ul = [...rows.querySelectorAll<HTMLElement>("ul.stack-list")].at(-1);
@@ -88,11 +88,11 @@ function row(ctx: Ctx, b: BadgeInfo, sort: BadgeSort): HTMLElement {
   const href = `https://www.roblox.com/badges/${b.id}`, image = pic(thumb(ctx, "badges/icons", b.id));
   image.className = "thumbnail-2d-container badge-image-container rx-pic";
   const when = sort === "updated" ? ["Updated", b.updated] as const : sort === "newest" || sort === "oldest" ? ["Created", b.created] as const : null;
-  const stat = (label: string, value: string) => h("li", null, h("div", { class: "text-label" }, label), h("div", { class: "font-header-2 badge-stats-info" }, value)), n = (v: number | null) => (v === null ? "–" : number(v));
+  const stat = (label: string, value: string) => h("li", null, h("div", { class: "text-label" }, label), h("div", { class: "font-header-2 badge-stats-info" }, value));
   return h("li", { class: "stack-row badge-row" },
     h("div", { class: "badge-image" }, h("a", { href, "aria-label": b.name }, image)),
     h("div", { class: "badge-content" },
       h("div", { class: "badge-data-container" }, h("div", { class: "font-header-2 badge-name" }, b.name), h("p", { class: "para-overflow" }, b.description),
         when && Number.isFinite(Date.parse(when[1])) ? h("div", { class: "rx-badge-when" }, `${when[0]}: ${date(when[1])}`) : null),
-      h("ul", { class: "badge-stats-container" }, stat("Rarity", b.winRate === null ? "–" : rarityText(b.winRate)), stat("Won Yesterday", n(b.pastDay)), stat("Won Ever", n(b.awarded)))));
+      h("ul", { class: "badge-stats-container" }, stat("Rarity", b.winRate === null ? "?" : rarityText(b.winRate)), stat("Won Yesterday", number(b.pastDay)), stat("Won Ever", number(b.awarded)))));
 }

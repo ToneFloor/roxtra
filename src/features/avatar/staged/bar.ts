@@ -16,7 +16,7 @@ export function makeBar(ctx: Ctx, s: Stage, m: Model, say: Report): HTMLElement 
     { label: "Saved 2D picture", checked: m.isFlat(), onPress: () => m.flatten(!m.isFlat()) },
     { label: "Framed like the thumbnail", checked: m.isFramed(), onPress: () => m.frame(!m.isFramed()) },
     { label: "Backdrop and floor", checked: m.el.classList.contains("scene"), onPress: () => { m.el.classList.toggle("scene"); } }, "line",
-    { label: "Reset the camera", onPress: () => m.reset() }] }); } });
+    { label: "Reset view", onPress: () => m.reset() }] }); } });
   const full = iconButton({ icon: iFull, label: "Full screen", kind: "quiet", onPress: () => { if (document.fullscreenElement) void document.exitFullscreen(); else void m.el.requestFullscreen().catch(() => {}); } });
   const more = iconButton({ icon: iDown, label: "More ways to save", onPress: () => {
     const name = textField({ label: "Name of the new outfit", placeholder: "Outfit name", maxLength: 100, onInput: () => name.set({ error: null }), onSubmit: () => { void make(); } });
@@ -28,6 +28,7 @@ export function makeBar(ctx: Ctx, s: Stage, m: Model, say: Report): HTMLElement 
       if (busy) return; // Enter in the field does not ask the button
       busy = true; go.set({ busy });
       const r = await send(ctx, me, async () => { const p = await preview(ctx, s.edit); return "error" in p ? p : createOutfitStep(text, p.out); });
+      if (r.state === "refused" && name.el.isConnected) { busy = false; go.set({ busy }); name.set({ error: r.why }); return; } // the name stays, to try again
       pop.close();
       if (r.state === "done") say(`Saved the outfit "${text}".${s.dirty() ? " Your avatar itself is not saved yet." : ""}`, "good");
       else say(r.state === "unknown" ? "Roblox did not answer, so the outfit may be saved. Look in Avatars before you try again." : r.why, "bad");

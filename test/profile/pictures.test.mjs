@@ -32,6 +32,16 @@ test("a picture 0.8.0 kept is used without asking; one from another server never
   assert.equal(await w.picture(6), U("old")); assert.equal(w.asked.length, 0);
   assert.equal(await w.picture(7), U(7)); assert.equal(w.renders(), 1);
 });
+test("older than a day: used while its file is there, and then not asked about again before tomorrow; once the file is gone it is built anew (break: a grey card for good, or three questions at every load)", async () => {
+  const kept = async (w) => { await new Promise((r) => setTimeout(r, 20)); return w.data[KEY][6]; }, first = await world(), t = Date.now() - 5 * 86_400_000;
+  await first.picture(6); const { k } = await kept(first);
+  for (const there of [true, false]) {
+    const w = await world({ local: { [KEY]: { 6: { k, u: U("old"), t } } } });
+    globalThis.Image = class { set src(_) { setTimeout(() => { if (there) this.onload(); else this.onerror(); }); } };
+    assert.equal(await w.picture(6), there ? U("old") : U(6)); assert.equal(w.renders(), there ? 0 : 1);
+    assert.ok((await kept(w)).t > t);
+  }
+});
 test("'slow down' holds every next picture back", async () => {
   const w = await world({ render: () => ({ status: 429, headers: { "retry-after": "2" } }) });
   assert.deepEqual([await w.picture(6), await w.picture(17), await w.picture(18)], [null, null, null]);

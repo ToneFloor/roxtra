@@ -1,5 +1,5 @@
 import { AGAIN, passes } from "../core/again";
-import type { Avatar, Badge, Card, Child, Chip, Disclosure, EmptyState, Failed, Shelf, Skeleton, TileButton, WaitText } from "./api";
+import type { Avatar, Badge, Card, Child, Chip, Disclosure, EmptyState, Failed, NoMatch, Shelf, Skeleton, TileButton, WaitText } from "./api";
 import { iClose, iDown } from "./icons";
 import { add, attr, button, enter, exit, h, icon, iconButton, isStill, pageCss, real, uid, use } from "./index";
 import { collapse } from "./motion/layout";
@@ -56,6 +56,8 @@ export const emptyState: EmptyState = (o) => {
   use(`.k-em{display:grid;justify-items:center;gap:4px;padding:40px 16px;text-align:center}.k-em>.k-ic{margin-bottom:8px;color:var(--rx-text-muted)}.k-em>p{max-width:44ch;color:var(--rx-text-muted)}.k-em>.k-btn{margin-top:12px}`);
   return h("div", { class: "k-em" }, o.icon ? icon(o.icon, 32) : null, h("h3", null, o.title), o.text ? h("p", null, o.text) : null, o.action);
 };
+
+export const noMatch: NoMatch = (clear) => emptyState({ title: "Nothing matches", text: clear ? "Your filters hide everything here." : "Try another word.", ...(clear ? { action: button({ label: "Clear filters", size: "s", onPress: clear }).el } : {}) });
 
 /** Roblox asks to wait: how long. Else nothing. */
 export const waitText: WaitText = (e) => {

@@ -4,7 +4,7 @@ import { enter, mask, mount } from "../../../ui";
 import { tradeSoon } from "./api";
 import { judge, nameCopies, onPage, readOffer, recorded, sameTrades, type Both, type Judged, type Offer } from "./opened.shared";
 import { openedTrade, tabsIn, type Opened } from "./page.shared";
-import { countedBy, creditParts, gapsOf, gapWords, isAbort, isKnown, known, price, prices, signed, values, VERDICT, who, type Trade } from "./store.shared";
+import { gapsOf, gapWords, isAbort, isKnown, judgedOn, known, price, prices, signed, values, valuesFrom, VERDICT, who, type Trade } from "./store.shared";
 
 export const feature: Feature = { on: "trades.confirm", pages: ["trades", "tradeWith"], when: { near: '.trade-request-window-offer,[data-collectibleiteminstanceid],#content a[href*="/catalog/"],#content a[href*="/bundles/"]' } };
 
@@ -92,7 +92,6 @@ export const start: Start = (ctx) => {
     say.replaceChildren(
       h("h3", { class: "num" }, unsure ? VERDICT.unknown : `This trade ${what}: ${signed(out.diff, out.pct)}`),
       h("div", { class: "two" }, side("You give", give, out.gave), side("You get", get, out.got)),
-      h("p", { class: "small muted" }, unsure ? `Not judged: ${gapWords([give, get], out.basis)}. ${CHECK}`
-        : `Judged on ${countedBy(out.basis)}${get.robux !== get.robuxNet ? ", Robux after Roblox's 30% fee" : ""}.`, credit && ` ${creditParts(Date.now(), values.at, values.stale).join("")}.`));
+      h("p", { class: "small muted" }, unsure ? `Not judged: ${gapWords([give, get], out.basis)}. ${CHECK}` : judgedOn(out.basis, get.robux !== get.robuxNet), credit && ` ${valuesFrom()}`));
   }
 };

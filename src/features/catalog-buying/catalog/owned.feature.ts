@@ -1,5 +1,6 @@
 // "Owned" on the Marketplace items you have, and a switch that hides them.
 import { h, type Feature, type Start } from "../../../core";
+import { oops } from "../../../ui";
 import { cellOf, onCards, signedIn } from "./cards.shared";
 import { filterButton, pill, rearrange, styles } from "./marks.shared";
 
@@ -37,11 +38,11 @@ export const start: Start = async (ctx) => {
     on = await saved().catch(() => false);
     if (ctx.signal.aborted || !ctx.get("catalog.hideOwned") || sw?.isConnected) return;
     const b = sw = h("button", { type: "button", id: "rx-hide-owned", class: "rx-filter", "aria-pressed": String(on) }, "Hide owned", count);
-    ctx.on(b, "click", () => {
+    ctx.on(b, "click", async () => {
       on = !on;
       b.setAttribute("aria-pressed", String(on));
       show(on);
-      void chrome.storage.local.set({ [KEY]: on });
+      try { await chrome.storage.local.set({ [KEY]: on }); } catch (e) { oops(e); } // an old tab after an update: it holds here, but not on the next page
     });
     undo = filterButton(ctx, b, "first");
     show(on); tally();

@@ -20,7 +20,7 @@ export interface GateIO {
 
 const NOTHING = "Nothing was bought.";
 const WHY: Record<NoOffer["reason"], string> = { limited: `It is a Limited. ${NOTHING}`, offsale: `It is off sale. ${NOTHING}`, experiences: `It is only sold inside games. ${NOTHING}`, unknown: `Roblox did not return its price. ${NOTHING}` };
-const SWITCHED = `Your Roblox account changed. ${NOTHING}`, UNSAID = `Roblox couldn't say who is logged in. ${NOTHING}`;
+const SWITCHED = `Your Roblox account changed. ${NOTHING}`, UNSAID = `Couldn't check who is logged in. ${NOTHING}`;
 const STOPPED = `Stopped. ${NOTHING}`;
 const PAID = "You paid for this a moment ago. Nothing was bought now.", BUSY = `Another tab is buying right now. ${NOTHING}`;
 const OPEN = "An earlier payment for this has no clear answer yet. Check it first.", LATE = "The first payment can still go through. Nothing was sent now; try again in about 10 minutes.";

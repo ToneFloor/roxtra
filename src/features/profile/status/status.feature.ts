@@ -13,10 +13,12 @@ const CSS = `
 button.rx-bubble{cursor:pointer;transition:background-color var(--rx-dur-1) var(--rx-ease)}button.rx-bubble:hover{background:var(--rx-press)}button.rx-bubble:focus-visible{outline:2px solid var(--rx-focus);outline-offset:2px}
 .rx-bubble.rx-empty{color:var(--rx-text-muted)}`;
 
+/** Your own, as you saved it: the answer read before that is kept for five minutes, and Roblox's public copy can be older too. */
+let saved = { uid: 0, status: "", at: 0 };
 export const start: Start = async (ctx) => {
   const uid = ctx.page.id;
   if (!uid) return;
-  let status = await readStatus(ctx, uid), placed = false;
+  let status = saved.uid === uid && Date.now() - saved.at < 300_000 ? saved.status : await readStatus(ctx, uid), placed = false;
   if (!await ctx.find(MORE)) return;
   const me = viewer(); // at the start the page did not say yet
   pageCss(CSS);
@@ -27,7 +29,7 @@ export const start: Start = async (ctx) => {
     if (host.hidden) return;
     const el = edit ? h("button", { type: "button", class: `rx-bubble${status ? "" : " rx-empty"}`, title: "Edit your status" }, status || "Add a status") : h("p", { class: "rx-bubble" }, status);
     if (edit) el.addEventListener("click", (e) => {
-      if (real(e)) void import("./statusEdit").then((m) => m.editStatus(ctx, uid, (now) => { status = now; draw(); })).catch(oops);
+      if (real(e)) void import("./statusEdit").then((m) => m.editStatus(ctx, uid, (now) => { status = now; saved = { uid, status, at: Date.now() }; draw(); })).catch(oops);
     });
     host.replaceChildren(el);
     if (placed) return;

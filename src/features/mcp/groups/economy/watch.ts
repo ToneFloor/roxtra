@@ -34,8 +34,10 @@ async function look(list: readonly Target[], f: Fetch): Promise<(Obj | Failure)[
   };
   return list.map((w) => {
     if (w.kind === "item") return item(w);
-    if (w.kind === "trades") return count.ok ? { count: objectOf(count).count ?? null, newest: rows(objectOf(newest).data).map((t) => t.id) } : count;
+    // half an answer is none: stored as what was there, the next check would tell changes that never happened
+    if (w.kind === "trades") return !count.ok ? count : !newest.ok ? newest : { count: objectOf(count).count ?? null, newest: rows(objectOf(newest).data).map((t) => t.id) };
     if (!details.ok) return details;
+    if (!items.ok) return items;
     const all = rows(details.data), row = all.find((r) => posInt(r.assetId ?? r.AssetId ?? r.id) === w.targetId) ?? (assets.length === 1 ? all[0] : undefined), sold = item(w);
     return row ? { status: row.status ?? null, name: row.name ?? null, ...(sold.ok === false ? {} : { price: (sold as Obj).price ?? null, priceStatus: (sold as Obj).priceStatus ?? null }) } : gone("asset");
   });

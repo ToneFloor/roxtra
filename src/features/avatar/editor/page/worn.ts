@@ -6,13 +6,11 @@ import { openMenu, openPopover, tooltip } from "../../../../ui/float.shared";
 import { textField } from "../../../../ui/forms.shared";
 import { iPlus } from "../../../../ui/icons";
 import { canRefine } from "../../look/refine";
-import { isLayered } from "../../look/plan";
 import { parseRefs } from "../../look/refs";
 import type { WAsset } from "../../look/types";
 import { failed, picture } from "../../view.shared";
 import type { Editor } from "./app";
-import { counts, LIMITS } from "./state";
-import { takeOff } from "./wear";
+import { counts, isLayered, LIMITS, takeOff } from "./state";
 
 export const catalogLink = (id: number | string, kind = "Asset"): string => `https://www.roblox.com/${kind === "Bundle" ? "bundles" : kind === "Look" ? "looks" : "catalog"}/${id}`;
 export const openTab = (url: string): void => { window.open(url, "_blank", "noopener"); };
@@ -61,12 +59,14 @@ export function wornList(e: Editor): HTMLElement {
     const out = h("div", { role: "status", class: "small" });
     const go = async (text: string) => {
       const refs = parseRefs(text);
-      if (!refs.length) { field.set({ error: "Paste an item link, a bundle link or an ID." }); return; }
+      if (!refs.length) { field.set({ error: "Paste an item link, a bundle link or an ID" }); return; }
       field.set({ error: null }); ok.set({ busy: true }); out.replaceChildren();
-      try { const n = await (await import("./add")).addRefs(e, refs); if (n.failed.length) out.textContent = n.failed.join(" "); else pop.close(); } catch (x) { out.replaceChildren(failed("Couldn't load that.", x, () => void go(text))); } finally { ok.set({ busy: false }); }
+      try { const bad = (await (await import("./add")).addRefs(e, refs)).failed.join(" "); if (!bad) pop.close(); else if (open) out.textContent = bad; else e.say(bad, "bad"); }
+      catch (x) { if (open) out.replaceChildren(failed("Couldn't load that.", x, () => void go(text))); else e.oops("Couldn't load that.", x); } finally { ok.set({ busy: false }); }
     };
-    const field = textField({ label: "Item or bundle link, or an ID", placeholder: "roblox.com/catalog/…", onSubmit: (v) => void go(v) }), ok = button({ label: "Put on", kind: "normal", onPress: () => void go(field.input.value) });
+    const field = textField({ label: "Item links or IDs", placeholder: "roblox.com/catalog/…", onSubmit: (v) => void go(v) }), ok = button({ label: "Put on", kind: "normal", onPress: () => void go(field.input.value) });
     const pop = openPopover(plus, { label: "Add an item", side: "up", body: h("div", { class: "form", style: { width: "300px" } }, field.el, out, h("div", { class: "actions" }, ok.el)) });
+    let open = true; void pop.closed.then(() => { open = false; }); // what goes wrong after that is a message
     field.input.focus();
   });
   draw();

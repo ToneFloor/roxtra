@@ -19,7 +19,7 @@ const CSS = `p{margin-bottom:12px!important}.k-cd{height:100%;padding:8px}.k-cd 
 export function pickOutfit(ctx: Ctx, uid: number): void {
   const over = new AbortController(), life = { signal: AbortSignal.any([ctx.signal, over.signal]) }, box = h("div", null, skeleton("box", { height: 172 })), said = h("p", { class: "muted", role: "status" }, "Pick one. You see what changes before you wear it.");
   openDialog({ title: "Quick outfits", body: [said, box], css: CSS, signal: ctx.signal, onClose: () => over.abort() });
-  let all: Outfit[] = [], next = "", busy = false;
+  let all: Outfit[] = [], next = "", busy = ""; // the outfit that is being put on
   const grid = list<Outfit>({ label: "Your outfits", items: [], key: (o) => String(o.id), rowHeight: 172, gap: 12, minWidth: 128, signal: life.signal,
     row: (o) => card({ label: `Wear ${o.name}`, onPress: () => void wear(o), body: [pic(thumb(life, "users/outfits", o.id)), h("b", { title: o.name }, o.name)] }) });
   const more = button({ label: "Load more", onPress: () => void load() }), foot = h("div", { class: "more" }, more.el);
@@ -41,17 +41,17 @@ export function pickOutfit(ctx: Ctx, uid: number): void {
     } finally { more.set({ busy: false }); }
   }
   async function wear(o: Outfit): Promise<void> {
-    if (busy) return;
-    busy = true; said.textContent = `Looking at "${o.name}"…`;
+    if (busy) { said.textContent = `Still busy with "${busy}"`; return; }
+    busy = o.name; said.textContent = `Looking at "${o.name}"…`;
     try {
-      const { look, name } = await outfitLook(life, o.id);
+      const { look, name } = await outfitLook(life, o.id, true); // it may have been changed a minute ago
       const end = await offerLook(life, look, { title: `Wear "${name}"?` }), place = placeIdFromPath(ctx.page.path);
       const done = end.state === "done", text = done ? `You wear "${name}" now.` : end.text;
       said.textContent = text;
       if (life.signal.aborted && text) void import("../../ui/toast.shared").then((m) => m.toast({ text, kind: done || end.state === "cancelled" ? "info" : "bad" })); // the window was closed meanwhile
       if (done && place) { keepOutfitFor(place); wore(); }
     } catch { said.textContent = "This outfit couldn't be read, so nothing was changed. Try again."; }
-    finally { busy = false; }
+    finally { busy = ""; }
   }
   void load();
 }

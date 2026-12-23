@@ -74,8 +74,8 @@ export const start: Start = async (ctx) => {
     const gate = await payments(ctx), p = await gate.open(me, "buy", key);
     if (p && await gate.recheck(me, p) === "bought") { spent(); said.set(key, "Owned"); bought(key); all(key); }
   };
-  ctx.on(document, "visibilitychange", () => {
-    if (!document.hidden) for (const key of said.keys()) { const [kind, id] = key.split(":"); void lookAgain({ kind: kind as Ref["kind"], id: Number(id) }).catch(() => {}); }
+  ctx.back(5_000, () => {
+    for (const key of said.keys()) { const [kind, id] = key.split(":"); void lookAgain({ kind: kind as Ref["kind"], id: Number(id) }).catch(() => {}); }
   });
 
   const press = async (ref: Ref, key: string) => {

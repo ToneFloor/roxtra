@@ -7,7 +7,7 @@ import { many, number } from "../../../core/format";
 import { person, type Person } from "../../../core/lookups";
 import { freshViewer, read, write } from "../../../core/net";
 import { button, enter, mask, mount } from "../../../ui";
-import { emptyState, failed, skeleton } from "../../../ui/flow.shared";
+import { emptyState, failed, noMatch, skeleton } from "../../../ui/flow.shared";
 import { checkbox, searchField } from "../../../ui/forms.shared";
 import { list as rowsOf } from "../../../ui/list.shared";
 import { toast } from "../../../ui/toast.shared";
@@ -51,7 +51,7 @@ function panel(page: Ctx): { close(): void } {
 
   const box = h("div", { style: { minHeight: "360px" } }, skeleton("text", { count: 8, height: 32 })), said = h("p", { class: "ub-said", role: "status" });
   const go = button({ label: "Unblock", kind: "danger", disabled: true, onPress: () => void unblock() });
-  const stop = button({ label: "Stop", onPress: () => { halt.abort(); stop.set({ label: "Stopping", disabled: true }); } });
+  const stop = button({ label: "Stop", onPress: () => { halt.abort(); stop.set({ label: "Stopping…", busy: true }); } });
   const back = button({ label: "Back to the list", onPress: () => { states.clear(); pick(); } });
   const only = (...on: (typeof go)[]) => { for (const b of [go, stop, back]) b.el.hidden = !on.includes(b); };
   const win = openDialog({ title: "Unblock people", closed: true, css: CSS, body: box, actions: [stop.el, back.el, go.el], onClose: () => view.abort() });
@@ -68,7 +68,7 @@ function panel(page: Ctx): { close(): void } {
   } });
   const every = checkbox({ label: "Select shown", onChange: (on) => { for (const p of shown) if (on) chosen.add(p.id); else chosen.delete(p.id); table.refresh(); count(); } });
   const find = searchField({ label: "Search blocked people", placeholder: "Search", onSearch: (q) => { words = q.trim().toLowerCase(); filter(); } });
-  const none = h("p", { hidden: true }, "Nobody by that name."), total = h("span");
+  const none = noMatch(), total = h("span");
   const filter = () => {
     shown = words ? all.filter((p) => p.label.toLowerCase().includes(words) || String(p.id) === words) : all;
     table.items(shown); none.hidden = shown.length > 0;
@@ -100,14 +100,14 @@ function panel(page: Ctx): { close(): void } {
     box.replaceChildren(skeleton("text", { count: 8, height: 32 }));
     const now = await freshViewer(ctx);
     me = now ?? null;
-    if (!me) return problem(now === null ? "You are logged out. Log in to Roblox to see who you have blocked." : "Roblox couldn't say who is logged in. Try again.");
+    if (!me) return problem(now === null ? "You are logged out. Log in to Roblox to see who you have blocked." : "Couldn't check who is logged in. Try again.");
     const got = await reading();
     if (view.signal.aborted) return;
     if (!got) return problem("Couldn't load your blocked list.", lost);
     await name(got.ids); // without names the ids still work
     if (view.signal.aborted) return;
     const still = await freshViewer(ctx);
-    if (still !== me) return problem(still === undefined ? "Roblox couldn't say who is logged in. Try again." : "Your Roblox account changed. Load the list again for this account.");
+    if (still !== me) return problem(still === undefined ? "Couldn't check who is logged in. Try again." : "Your Roblox account changed. Load the list again for this account.");
     all = got.ids.map((id) => ({ id, label: label(id) }));
     whole = got.complete;
     pick();
@@ -122,7 +122,7 @@ function panel(page: Ctx): { close(): void } {
     running = true; halt = new AbortController();
     let why = null as "you" | "account" | null, ended = 0, sent = 0;
     const set = (id: number, s: State, text = WORDS[s]) => { states.set(id, { s, text }); table.refresh(); };
-    stop.set({ label: "Stop", disabled: false }); only(stop);
+    stop.set({ label: "Stop", busy: false, disabled: false }); only(stop);
     for (const p of who) states.set(p.id, { s: "waiting", text: WORDS.waiting });
     table.items(who); table.refresh();
     box.replaceChildren(h("div", { class: "ub-top" }, said), table.el);
@@ -138,7 +138,7 @@ function panel(page: Ctx): { close(): void } {
     if (halt.signal.aborted) why ??= "you";
     const reason = stopReason(end, why);
     // what was sent is not what happened: only the list itself says who is unblocked
-    tell("Checking your blocked list");
+    tell("Checking your blocked list"); stop.set({ disabled: true });
     const now = why === "account" ? null : diffAfter(ids, await reading());
     // the window is gone, during the run (then nothing was read just now) or since: what was sent must still be said
     if (view.signal.aborted) { if (sent) toast({ text: `Sent ${number(sent)} of ${many(who.length, "unblock")} before the window closed. Your blocked list shows who is unblocked.`, ms: 0 }); return; }
@@ -147,7 +147,7 @@ function panel(page: Ctx): { close(): void } {
       for (const id of now.unblocked) { chosen.delete(id); states.set(id, { s: "done", text: "Unblocked" }); }
       for (const id of now.stillBlocked) if (tried.has(id)) states.set(id, { s: "failed", text: "Still blocked" });
       all = all.filter((p) => !gone.has(p.id));
-    }
+    } else for (const id of end.done) chosen.delete(id); // may be unblocked by now: nobody is sent twice without a new choice
     table.refresh(); only(back);
     tell([now ? `Unblocked ${now.unblocked.length} of ${who.length}.` : `Sent ${end.done.length} of ${who.length}. The list can't be read right now, so ROXTRA can't tell who is unblocked.`, reason].filter(Boolean).join(" "));
   }

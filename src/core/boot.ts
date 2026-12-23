@@ -1,15 +1,16 @@
 // content/core.js: the one script on every Roblox page. Reads the settings once, then runs the features this page needs.
 import { BARE } from "rx:features";
-import { again } from "./again";
+import { again, doc, wait } from "./again";
+import { writing, wrote } from "./dom";
 import * as core from "./index";
-import { createLoader, wait } from "./loader";
+import { createLoader } from "./loader";
 import { readPage, type PageName } from "./pages";
-import { createRuntime, doc } from "./runtime";
+import { createRuntime } from "./runtime";
 import { isChanged, settingsReady } from "./settings/store";
 import type { Row } from "./types";
 
 // `nth`: a browser may remember an address that failed
-const loader = createLoader(core, (file, nth) => import(chrome.runtime.getURL(`f/${file.replace("/", "-")}.js${nth ? "?" + nth : ""}`)));
+const loader = createLoader(core, (file, nth) => import(chrome.runtime.getURL(`${__RX_F__}/${file.replace("/", "-")}.js${nth ? "?" + nth : ""}`)));
 // Early scripts run right after this one in the same private world and use the same core. Page scripts can't see it.
 Object.defineProperty(globalThis, "__rx", { value: loader.use });
 
@@ -46,13 +47,11 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
 });
 
 // ROXTRA was updated or restarted under this page: this copy can load and ask nothing any more. The next look at the page loads it again,
-// unless that would throw away something typed, or end a bulk run (alone.ts).
-const typed = new Set<Partial<HTMLInputElement>>();
-doc("input", (e) => { typed.add(e.composedPath()[0] as HTMLInputElement); });
-const writing = () => [...typed].some((e) => e.isConnected && !/^(check|ra|col|sel)/.test(e.type ?? "") && (e.value ?? e.textContent)); // not a tick, a slider or a choice
+// unless that would throw away something typed, end a bulk run (alone.ts), or a part of the page says that it is not saved: else the browser asked "Leave site?" at every return.
+doc("input", wrote);
 const renew = async () => {
-  if (chrome.runtime?.id || document.hidden || page().name === "create" || writing()) return;
+  if (chrome.runtime?.id || document.hidden || /^(create|tradeWith)$/.test(page().name) || writing()) return;
   const { held } = await navigator.locks.query();
-  if (!writing() && !held?.some((l) => l.name?.startsWith("roxtra-"))) location.reload();
+  if (!writing() && !held?.some((l) => l.name?.startsWith("roxtra-")) && dispatchEvent(new Event("beforeunload", { cancelable: true }))) location.reload();
 };
-doc("visibilitychange", renew); addEventListener("focus", renew);
+doc("visibilitychange", renew); addEventListener("focus", renew); navigation.addEventListener("currententrychange", renew);

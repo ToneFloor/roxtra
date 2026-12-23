@@ -249,7 +249,7 @@ await part("a price at the floor, and a full history", async (page) => {
 });
 
 // ── Phase C (WP2): sale timer, owned price, RAP tip, friends who own it, sold-in games, Wear / Take off ──
-// the countdown floors (unit-tested: 3d 4h 59 s -> "3d 4h"), so 30 minutes of margin: exactly 2d 1h read "2d 0h" a moment later
+// the countdown floors, so some margin: exactly 2 days read "47 hours" a moment later
 const inTwoDays = new Date(Date.now() + 2 * 86400_000 + 3600_000 + 30 * 60_000).toISOString();
 const limited = (details) => ({ ...details, offSaleDeadline: inTwoDays, itemRestrictions: ["Collectible"], lowestResalePrice: 100, saleLocation: { saleLocationType: "ExperiencesDevApiOnly", universeIds: [55] } });
 await part("facts that wait for a press", async (page) => {
@@ -263,7 +263,7 @@ await part("facts that wait for a press", async (page) => {
   await strip(page).getByText("2 friends own this").first().waitFor({ timeout: 25000 });
   await strip(page).getByText("Estimated RAP if you buy").first().waitFor({ timeout: 15000 });
   const txt = await facts(page);
-  check("sale timer: 'Leaves sale in 2d 1h' with the exact date underneath", txt.some((c) => /^Leaves sale in 2d 1h/.test(c)), JSON.stringify(txt));
+  check("sale timer: 'Leaves sale in 2 days' with the exact date underneath", txt.some((c) => /^Leaves sale in 2 days/.test(c)), JSON.stringify(txt));
   check("owned price: R$ 100 shown on an item you own", txt.some((c) => /^Price \(you own this\) R\$ 100/.test(c)));
   const tip = txt.find((c) => /RAP/.test(c)) ?? "";
   check("RAP 200 and lowest resale 100 -> estimated RAP 190", /R\$ 190/.test(tip) && /estimate/i.test(tip), tip);

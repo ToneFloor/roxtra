@@ -8,6 +8,8 @@ import { clean, fresh, GAP, outcome, PICTURE, put, same, TRIES } from "./picture
 const KEY = "roxtra.reveal.img", known = new Map<number, { p: Promise<string | null>; failed: number }>();
 const life: Life = { signal: new AbortController().signal }; // several features wait for the same picture: it does not end with one of them
 let tail: Promise<unknown> = Promise.resolve(), pause = 0;
+/** Roblox drops the file after a month, some earlier. */
+const there = (src: string): Promise<boolean> => new Promise((r) => { const i = new Image(); i.onload = () => r(true); i.onerror = () => r(false); i.src = src; });
 
 async function build(id: number): Promise<string | null> {
   const me = await whoIs(life);
@@ -15,9 +17,9 @@ async function build(id: number): Promise<string | null> {
   const mine = clean(await readMine(me, KEY).catch(() => null), Date.now()), kept = fresh(mine, id, Date.now());
   if (kept || Date.now() < pause) return kept;
   const body = { ...renderBody(lookToV2(await read(life, `https://avatar.roblox.com/v2/avatar/users/${id}/avatar`, { maxAge: 300_000, parse: readAvatar }))), thumbnailConfig: PICTURE };
-  const key = definitionKey(body), keep = (url: string) => { void changeMine(me, KEY, (now) => put(clean(now, Date.now()), id, key, url, Date.now())).catch(() => {}); return url; };
-  const old = same(mine, id, key);
-  if (old) return keep(old);
+  const key = definitionKey(body), old = same(mine, id, key);
+  const keep = (src: string) => { void changeMine(me, KEY, (now) => put(clean(now, Date.now()), id, key, src, Date.now())).catch(() => {}); return src; };
+  if (old && await there(old)) return keep(old); // looked at: not again before tomorrow
   for (let i = 0; i < TRIES; i++) {
     if (i) await sleep(life, GAP);
     const o = await read(life, "https://avatar.roblox.com/v1/avatar/render", { body, fresh: true, retry: false, parse: outcome });

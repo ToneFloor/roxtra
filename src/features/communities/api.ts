@@ -18,7 +18,7 @@ export const statusOf = (e: unknown): number => (e instanceof ApiError ? e.statu
 /** Not for this viewer: logged out, or their role may not see it. */
 export const isRefused = (e: unknown): boolean => [401, 403].includes(statusOf(e));
 export const isAbort = (e: unknown): boolean => (e as Error | null)?.name === "AbortError";
-export const sorry = (e: unknown, what = "this"): string => isRefused(e) ? "Your role cannot see this." : statusOf(e) === 429 ? "Roblox is limiting requests. Try again in a minute."
+export const sorry = (e: unknown, what = "this"): string => isRefused(e) ? "Your role can't see this." : statusOf(e) === 429 ? "Roblox is limiting requests. Try again in a minute."
   : statusOf(e) ? `Roblox returned an error (${statusOf(e)}).` : `Couldn't load ${what} from Roblox.`;
 /** null when Roblox refuses; every other problem stays an error. */
 export const orHidden = async <T>(p: Promise<T>): Promise<T | null> => { try { return await p; } catch (e) { if (isRefused(e)) return null; throw e; } };
@@ -69,15 +69,15 @@ export const fundsPublic = (life: Life, gid: number): Promise<boolean | null> =>
 export const myCommunities = (life: Life, me: number, fresh = false): Promise<Map<number, Mine>> => read(life, `${GROUPS}/users/${me}/groups/roles?includeLocked=true`, { private: true, fresh, parse: (r) => parseMine(listed(r), me) });
 
 /** Join requests the viewer is still waiting on. */
-export const pendingRequests = (life: Life): Promise<Pending[]> => read(life, `${GROUPS}/user/groups/pending`, { private: true, parse: parsePending });
+export const pendingRequests = (life: Life): Promise<Pending[]> => read(life, `${GROUPS}/user/groups/pending`, { private: true, maxAge: 0, parse: parsePending }); // one may just have been sent
 
 // ── experiences ──
-const groupGames = (life: Life, gid: number, access: 1 | 2, pages: number, seen?: (n: number) => void) => readAll(life, `${GAMES}/v2/groups/${gid}/gamesV2?accessFilter=${access}&limit=50&sortOrder=Desc`, parseList, pages, { maxAge: 2 * MINUTE, seen });
+const groupGames = (life: Life, gid: number, access: 1 | 2, pages: number, seen?: (n: number) => void) => readAll(life, `${GAMES}/v2/groups/${gid}/gamesV2?accessFilter=${access}&limit=100&sortOrder=Desc`, parseList, pages, { maxAge: 2 * MINUTE, seen });
 /** Up to 500. */
-export const publicGames = (life: Life, gid: number) => groupGames(life, gid, 2, 10);
+export const publicGames = (life: Life, gid: number) => groupGames(life, gid, 2, 5);
 /** Up to 1,000 of each list. `seen` counts while it loads. */
 export async function allGames(life: Life, gid: number, seen: (n: number) => void): Promise<{ all: Listed[]; hidden: Listed[]; capped: boolean }> {
-  const [all, pub] = await Promise.all([groupGames(life, gid, 1, 20, seen), groupGames(life, gid, 2, 20)]);
+  const [all, pub] = await Promise.all([groupGames(life, gid, 1, 10, seen), groupGames(life, gid, 2, 10)]);
   return { all: all.list, hidden: hiddenOnly(all.list, pub.list), capped: all.capped || pub.capped };
 }
 export type Owner = { readonly type: "user" | "group"; readonly id: number };

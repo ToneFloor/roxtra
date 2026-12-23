@@ -71,7 +71,7 @@ await run("send Robux", { settings: { "plus.sendRobux": true, "profile.sendTrade
     await b.worker.evaluate(() => chrome.storage.local.remove("mcp.jobs"));
     let known = true, mine = true; const v = world(); v.routes["https://users.roblox.com/v1/users"] = async () => (known ? { json: bob } : { status: 500 }); v.routes["https://users.roblox.com/v1/users/authenticated"] = async () => (mine ? { json: { id: 10, name: "me", displayName: "me" } } : { status: 500 }); const r = await b.page("/users/42/profile", profile(false), v.routes); await r.getByRole("button", { name: "Send Robux" }).waitFor(); known = false;
     const none = async (why, name) => { await r.getByRole("button", { name: "Send Robux" }).click(); await r.getByText(`${why} Nothing was sent.`).waitFor(); check(name, await r.getByRole("dialog", { name: "Send Robux" }).count() === 0); };
-    await none("Couldn't read who this is.", "no window for somebody we can't name"); mine = false; await none("Roblox couldn't say who is logged in.", "no window when Roblox doesn't say who I am"); await r.close();
+    await none("Couldn't read who this is.", "no window for somebody we can't name"); mine = false; await none("Couldn't check who is logged in.", "no window when Roblox doesn't say who I am"); await r.close();
   });
   await step("my own profile", async () => { const p = await b.page("/users/10/profile", profile(false), world().routes); await p.waitForTimeout(1200); check("no button on my own profile", await p.getByRole("button", { name: "Send Robux" }).count() === 0); await p.close(); });
 });

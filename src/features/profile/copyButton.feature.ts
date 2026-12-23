@@ -30,7 +30,7 @@ export const start: Start = async (ctx) => {
   /** In our own Currently Wearing, or behind Roblox's heading and "View outfits" there. */
   const seat = async () => {
     const my = ++turn, own = ctx.get("profile.wearing"), spot = own ? "#rx-wear .rx-wr-acts" : ROBLOX;
-    if (!await ctx.find(spot, 3_600_000) || my !== turn) return; // it comes when somebody scrolls there
+    if (!await ctx.find(spot) || my !== turn) return; // it comes when somebody scrolls there
     await out?.();
     if (my !== turn) return;
     out = ctx.place(b, own ? { at: spot, where: "last" } : { at: () => document.querySelector(`${ROBLOX}+[data-rx=view-outfits]`) ?? document.querySelector(ROBLOX), where: "after" });

@@ -33,7 +33,7 @@ try {
   await sw.evaluate(async () => { const k = "roxtra.settings", g = await chrome.storage.local.get(k); await chrome.storage.local.set({ [k]: { ...g[k], "search.button": true } }); }); // the button is off by default
   await ctx.addInitScript(deepQuery);
   const page = await ctx.newPage(); const errs = [];
-  const box = searchBox(page), shut = async () => { await page.keyboard.press("Escape"); await box.gone().catch(() => {}); };
+  const box = searchBox(page), shut = async () => { await page.keyboard.press("Escape"); await page.keyboard.press("Escape"); await box.gone().catch(() => {}); };
   page.on("pageerror", (e) => { if (!/^Response from https:\/\/apis\.roblox\.com\/rotating-client-service\//.test(e.message)) errs.push(e.message); }); // that one is Roblox's own page being told "too many" by Roblox
   const reqs = [];
   page.on("request", (r) => {

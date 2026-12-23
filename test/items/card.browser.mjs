@@ -81,6 +81,13 @@ await run("card", {}, async (b, check, part) => {
     await c.getByRole("button", { name: "When did I get it?" }).click(); await c.getByText(/^Owned since .*2020/).waitFor(); check("the date stays, with a new try for the rest", await c.getByRole("button", { name: "Try again" }).isVisible()); await half.close();
   });
 
+  await part("bought with Roblox's own button", async () => { // breaks when the card keeps saying what it read before
+    let owned = false; const shop = await b.page("/catalog/5/Blue-hat", itemPage(), routes(undefined, { "https://catalog.roblox.com/v1/catalog/items/5/details*": async () => ({ json: { ...hat, owned } }) })), c = shop.locator("#rx-item"), mine = c.getByText("You own this", { exact: true });
+    await c.getByText("R$ 30 above the floor").waitFor(); check("not yours yet", await mine.count() === 0);
+    owned = true; await shop.evaluate(() => dispatchEvent(new CustomEvent("navigation-update-user-currency"))); await mine.waitFor({ timeout: 8000 }); check("Roblox announces the new balance: it is yours, without a reload", true);
+    await shop.close();
+  });
+
   await part("a name that Roblox draws late", async () => {
     await b.set({ "items.recent": true }); // switched off further up
     const late = await b.page("/catalog/8/Late-hat", itemPage().replace("<h1>Blue hat</h1>", ""), routes({ ...hat, id: 8, name: "Late hat" }, { "https://catalog.roblox.com/v1/assets/8/bundles*": { data: [] } })), c4 = late.locator("#rx-item"), names = () => c4.locator(".rec > li a").allTextContents();

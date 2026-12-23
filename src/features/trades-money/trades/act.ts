@@ -18,7 +18,7 @@ export type ActIO = {
   /** Must be saved before the next request goes out. */
   log(e: AuditEntry): Promise<unknown>;
   sleep(ms: number): Promise<unknown>;
-  /** Stop was pressed, or the window is gone. Asked before every request that changes something. */
+  /** Stop was pressed, the window is gone, or declining was switched off. Asked before every request that changes something. */
   stopped(): boolean;
 };
 const answer = (o: Outcome<unknown>): Answer => o.state !== "refused" ? { kind: o.state, ...(o.state === "unknown" ? { status: o.status } : {}) }
@@ -35,8 +35,10 @@ export const roblox = (life: Life, log?: (list: AuditEntry[]) => Promise<unknown
 });
 /** What the user saw and agreed to. */
 export type Agreed = { decision: Decision; seen: TradeDetail };
-export type Step = { tradeId: number; what: "done" | "skipped" | "failed" | "unknown" };
-export type Run = { done: number; skipped: number; failed: number; /** Not touched, because the run ended early. */ left: number; why: "" | "stopped" | "account" | "limited" | "unknown" | "log" };
+/** Why nothing was sent about a trade, as the log says it. */
+const LEFT = { unread: "Couldn't read the trade again, so it was left alone", closed: "It is not open any more", changed: "It is not the trade you looked at, so it was left alone" } as const;
+export type Step = { tradeId: number; what: "done" | "failed" | "unknown" | keyof typeof LEFT };
+export type Run = { done: number; /** Changed or closed since. */ skipped: number; /** Nobody knows whether it did. */ unread: number; failed: number; /** Not touched, because the run ended early. */ left: number; why: "" | "stopped" | "account" | "limited" | "unknown" | "log" };
 
 /** The same people, items and Robux? A trade can't be edited, but an id that now shows something else must not be declined. */
 export function sameTrade(a: TradeDetail, b: TradeDetail, me: number): boolean {
@@ -47,19 +49,17 @@ export function sameTrade(a: TradeDetail, b: TradeDetail, me: number): boolean {
 
 /** One after another, exactly the trades that were agreed to. `me`: the account that saw the question. */
 export async function declineAll(list: readonly Agreed[], direction: Direction, me: number, io: ActIO, on: (s: Step) => void): Promise<Run> {
-  const run: Run = { done: 0, skipped: 0, failed: 0, left: list.length, why: "" };
+  const run: Run = { done: 0, skipped: 0, unread: 0, failed: 0, left: list.length, why: "" };
   const end = (why: Run["why"]): Run => ({ ...run, why });
   let hits = 0;
   for (const { decision: d, seen } of list) {
     if (run.left < list.length) await io.sleep(DECLINE_PACE_MS);
     if (io.stopped()) return end("stopped");
-    let answer: Answer | null = null, skip = "";
+    let answer: Answer | null = null, skip: keyof typeof LEFT | null = null;
     for (let n = 0; ; n++) {
       if (await io.viewer().catch(() => null) !== me) return end("account");
       const now = await io.trade(d.tradeId).catch(() => null);
-      if (!now) skip = "Couldn't read the trade again, so it was left alone";
-      else if (!isOpenTrade(now.status)) skip = "It is not open any more";
-      else if (!sameTrade(seen, now, me)) skip = "It is not the trade you looked at, so it was left alone";
+      skip = !now ? "unread" : !isOpenTrade(now.status) ? "closed" : !sameTrade(seen, now, me) ? "changed" : null;
       if (io.stopped()) return end("stopped");
       if (skip) break;
       answer = await io.decline(d.tradeId, me).catch((): Answer => ({ kind: "unknown" }));
@@ -69,9 +69,9 @@ export async function declineAll(list: readonly Agreed[], direction: Direction, 
     }
     if (answer?.kind === "account" || answer?.kind === "stopped") return end(answer.kind);
     run.left--;
-    const what: Step["what"] = skip ? "skipped" : answer?.kind === "done" ? "done" : answer?.kind === "unknown" ? "unknown" : "failed";
-    const why = skip || (what === "unknown" ? "No answer from Roblox: it may have worked. Check it before you try again" : answer?.kind === "limited" ? "Roblox is limiting requests" : `Roblox refused (${answer?.status ?? "?"})`);
-    run[what === "done" ? "done" : what === "skipped" ? "skipped" : "failed"]++;
+    const what: Step["what"] = skip ?? (answer?.kind === "done" || answer?.kind === "unknown" ? answer.kind : "failed");
+    const why = skip ? LEFT[skip] : what === "unknown" ? "No answer from Roblox: it may have worked. Check it before you try again" : answer?.kind === "limited" ? "Roblox is limiting requests" : `Roblox refused (${answer?.status ?? "?"})`;
+    run[what === "done" || what === "unread" ? what : skip ? "skipped" : "failed"]++;
     on({ tradeId: d.tradeId, what });
     try { await io.log(what === "done" ? auditFor(d, "live", doneOutcome(direction)) : auditFor(d, "live", "failed", undefined, why)); } catch { return end("log"); } // never act without a record
     if (what === "unknown") return end("unknown");
@@ -80,7 +80,7 @@ export async function declineAll(list: readonly Agreed[], direction: Direction, 
   return run;
 }
 
-export type Blocked = { blocked: Answer["kind"]; declined: "" | "done" | "skipped" | "failed" | "unknown" | "account" | "stopped" };
+export type Blocked = { blocked: Answer["kind"]; declined: "" | Step["what"] | "account" | "stopped" };
 /** Block one person and, when asked, decline the trade it was about. */
 export async function blockTrader(o: { seen: TradeDetail; decision: Decision; alsoDecline: boolean }, me: number, io: ActIO): Promise<Blocked> {
   const them = sidesOf(o.seen, me)?.theirs.user;

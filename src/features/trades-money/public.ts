@@ -17,6 +17,8 @@ export { premiumPct, trendPct, windowStats, type Point, type Window } from "./mo
 export { detectPlusDiscount, needsPlusLookup, parsePlusFlag, plusEligibility, plusPrice, plusQuote, resolveTier, type Detected, type Quote, type ShowFor, type Tier, type TierSetting } from "./money/plus";
 export { robuxAfterTax, sideSum, sidesOf, summarize, type Summary, type TradeDetail, type TradeOffer } from "./money/sum";
 export { itemLink as rolimonsItemLink, playerLink as rolimonsPlayerLink, type RolimonsItem, type RolimonsPlayer } from "./rolimons/table";
+/** For the worker only: the Rolimons table as it was saved last. */
+export { savedTable } from "./rolimons/saved";
 export { acquiredAt } from "./inventory/rows";
 export { firstTransaction, normalise, normaliseAll, type RawTx, type Tx } from "./transactions/parse";
 

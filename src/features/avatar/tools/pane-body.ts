@@ -21,13 +21,13 @@ export const pane: Pane = (ctx, d) => {
   let shown: Look | null = null;
 
   /** The draft on top of `cur`, and what is wrong with it. */
-  function on(cur: Look): { look: Look; wrong: string[] } {
-    const wrong: string[] = [], look: Look = { ...cur, type: draft.type ?? cur.type };
-    if (Object.keys(draft.scales).length) {
+  function on(cur: Look, of = draft): { look: Look; wrong: string[] } {
+    const wrong: string[] = [], look: Look = { ...cur, type: of.type ?? cur.type };
+    if (Object.keys(of.scales).length) {
       if (!cur.scales) wrong.push("Your body scales couldn't be read.");
-      else { const v = validateScales(draft.scales, cur.scales, d.rules); look.scales = v.scales as Scales; wrong.push(...v.errors); }
+      else { const v = validateScales(of.scales, cur.scales, d.rules); look.scales = v.scales as Scales; wrong.push(...v.errors); }
     }
-    const colors = Object.entries(draft.colors) as [ColorKey, string][];
+    const colors = Object.entries(of.colors) as [ColorKey, string][];
     if (colors.length && !cur.colors) wrong.push("Your body colors couldn't be read.");
     else if (colors.length && cur.colors) {
       const next: Colors = { ...cur.colors };
@@ -74,13 +74,19 @@ export const pane: Pane = (ctx, d) => {
     show();
   }
   async function apply(): Promise<void> {
-    const edit: Edit = (cur) => { const r = on(cur); return r.wrong.length ? { error: r.wrong.join(" ") } : r.look; };
+    const sent = structuredClone(draft), edit: Edit = (cur) => { const r = on(cur, sent); return r.wrong.length ? { error: r.wrong.join(" ") } : r.look; };
     go.set({ busy: true });
     const r = await askAndWear(ctx, { title: "Change your body?", confirm: "Change it", edit }).finally(() => go.set({ busy: false }));
     if (!r.text) return;
-    if (r.state === "done") { draft.type = null; draft.scales = {}; draft.colors = {}; build(); redraw(); }
+    if (r.state === "done") {
+      // what was moved while it was saved stays, to be saved next
+      if (draft.type === sent.type) draft.type = null;
+      for (const part of ["scales", "colors"] as const) { const now: Record<string, string> = draft[part]; for (const [k, v] of Object.entries(sent[part])) if (now[k] === v) delete now[k]; }
+      build(); redraw();
+    }
     d.say(r.text, toneOf(r));
   }
-  d.watch(ctx, () => { if (d.look !== shown) build(); else show(); }); // the palette can come later
+  const body = (l: Look | null) => l && JSON.stringify([l.type, l.scales, l.colors]);
+  d.watch(ctx, () => { if (body(d.look) !== body(shown)) build(); else show(); }); // the same body: the field in use stays. The palette can come later
   return h("div", { class: "cols" }, view?.el ?? null, h("div", { class: "stack" }, form, errors, h("div", { class: "row" }, reset.el, go.el)));
 };

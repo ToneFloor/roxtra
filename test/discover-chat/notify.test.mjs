@@ -161,6 +161,8 @@ assert.deepEqual(m.snapOf({ price: 50, lowestResalePrice: 70 }), { price: 50, re
 assert.deepEqual(m.snapOf({ price: null, lowestPrice: 30, collectibleItemId: "c", totalQuantity: 10, unitsAvailableForConsumption: 4 }), { price: 30, resale: null, onSale: true }, "collectible in stock");
 assert.equal(m.snapOf({ price: 30, collectibleItemId: "c", totalQuantity: 10, unitsAvailableForConsumption: 0 }).onSale, false, "sold-out collectible is not on sale");
 assert.equal(m.snapOf({ price: 30, isOffSale: true }).onSale, false, "off sale"); assert.equal(m.snapOf({ isOffSale: false }).onSale, false, "no price");
+assert.deepEqual(m.snapOf({ price: 0, priceStatus: "Off Sale", lowestResalePrice: 0 }), { price: 0, resale: null, onSale: false }, "0 is what Roblox says of an item nobody sells: no \"Back on sale for R$ 0\"");
+assert.equal(m.snapOf({ price: 0, priceStatus: "No Resellers" }).onSale, false);
 assert.equal(m.snapOf({ price: 0 }).onSale, true, "free items count as on sale"); assert.equal(m.snapOf(undefined), null);
 // watch list management
 let wl = []; for (let i = 1; i <= 20; i++) wl = m.addWatch(wl, { id: i, type: "Asset", name: "I" + i, target: null }, 1).list;

@@ -175,19 +175,23 @@ async function swapTo(a: Account, live: Live | null, key: string): Promise<Who> 
   refreshPictures([who.userId]);
   return who;
 }
-async function switchTo(m: Input) {
+/** X or Escape while Roblox was asked: that is a no. */
+async function stillOpen(m: Input, sender: Sender): Promise<void> { if (sender.frameId && !await isOurWindow(sender, m.token)) throw new AcctError("sender", "Not allowed."); }
+async function switchTo(m: Input, sender: Sender) {
   const v = await readVault(), key = await keyFor(v), a = v.accounts.find((x) => x.id === m.id);
   if (!a) throw new AcctError("missing", "That account is not saved any more.");
   const { live } = await nothingToLose(v, key, m.force === true ? m.from : undefined);
+  await stillOpen(m, sender);
   const { userId, name, displayName } = await swapTo(a, live, key);
   const { reloaded } = await reloadTabs().catch(() => ({ reloaded: 0 })); // the switch itself is done
   return { reloaded, userId, name, displayName };
 }
 /** "Add an account" in the window: save who is signed in, sign out in this browser only (Roblox is not told, so the saved login stays
  *  good) and open the sign-in page in that tab. When saving fails nothing is signed out. */
-async function addAnother(_: Input, sender: Sender) {
+async function addAnother(m: Input, sender: Sender) {
   const { v, key } = await opened(), live = await getLive(), who = live && await whoAmI("protect");
   if (live && who) await saveLogin(v, key, live, who);
+  await stillOpen(m, sender);
   await mustBe(live?.value);
   await removeLive(live?.value);
   await forget();

@@ -82,16 +82,16 @@ export const privateJoinUrl = (placeId: number, accessCode: string): string => `
 
 // ── friends ──
 export type FriendServer = Srv & { friends: { id: number | null; name: string }[] };
-/** Roblox can send empty names; a server without one readable friend is left out. */
+/** Roblox can send empty names: such a friend is known by id, the name comes later. A server without one readable friend is left out. */
 export function normalizeFriendServers(raw: unknown): FriendServer[] {
   const byServer = new Map(rows(raw).map((o) => [o["id"], o]));
   return normalizeServers(raw).map((s) => ({ ...s, friends: rows(byServer.get(s.id)?.["players"]).map((p) => {
     const id = p["id"], name = [p["displayName"], p["name"]].find((n) => typeof n === "string" && n);
     return { id: typeof id === "number" && id > 0 ? id : null, name: (name as string | undefined) ?? "" };
-  }).filter((p) => p.name) })).filter((s) => s.friends.length);
+  }).filter((p) => p.name || p.id) })).filter((s) => s.friends.length);
 }
 export const friendIdSet = (list: readonly FriendServer[]): Set<string> => new Set(list.map((f) => f.id));
 export function friendLabel(names: readonly string[], show = 3): string {
-  const n = names.filter(Boolean);
-  return n.slice(0, show).join(", ") + (n.length > show ? ` +${n.length - show}` : "");
+  const n = names.filter(Boolean).slice(0, show), more = names.length - n.length;
+  return n.length ? n.join(", ") + (more ? ` +${more}` : "") : more > 1 ? `${more} friends` : more ? "A friend" : "";
 }

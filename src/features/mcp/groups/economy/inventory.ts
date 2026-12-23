@@ -8,10 +8,12 @@ const INV = "https://inventory.roblox.com", SALES = "https://apis.roblox.com/mar
 
 /** Your copy of a Limited, or stops. */
 export async function myCopy(item: string, instance: string, uid: number, f: Fetch): Promise<Obj> {
-  const { rows } = await pages(`${SALES}/${item}/resellable-instances${qs({ ownerType: "User", ownerId: uid, limit: 100 })}`, f, 5, "", "itemInstances");
+  const { rows, nextCursor } = await pages(`${SALES}/${item}/resellable-instances${qs({ ownerType: "User", ownerId: uid, limit: 100 })}`, f, 5, "", "itemInstances");
   // Roblox's item page reads collectibleInstanceId here (ItemDetailsLimitedInventory.js); the older name is accepted too
   const id = uuid(instance);
-  return (id && rows.find((x) => uuid(x.collectibleInstanceId ?? x.collectibleItemInstanceId) === id)) || stop("not_owned", "You do not own that copy (or it cannot be resold). Nothing was changed.");
+  return (id && rows.find((x) => uuid(x.collectibleInstanceId ?? x.collectibleItemInstanceId) === id)) || (nextCursor
+    ? stop("lookup_failed", `That copy is not among the ${rows.length} of yours that could be read, and you have more. Nothing was changed. Try again in a minute, or do it on roblox.com.`)
+    : stop("not_owned", "You do not own that copy (or it cannot be resold). Nothing was changed."));
 }
 const page = (p: Obj): string => qs({ limit: pageSize(p.limit, [10, 25, 50, 100], 25), sortOrder: "Desc", cursor: p.cursor });
 

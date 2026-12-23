@@ -14,7 +14,7 @@ function leftAlone(now: Ps | null, shown: MyServer): string {
   if (!now || now.id !== shown.id) return "Couldn't be read";
   if (blocked(now, { kind: "active", on: true })) return "Expired: renew it first";
   if (now.sub.priceChanged) return "Its price changed: renew it first";
-  if (now.active) return "Already on";
+  if (now.active) return "Already active";
   return now.sub.price === (shown.price ?? 0) ? "" : `Its price ${Number.isNaN(now.sub.price) ? "is unknown" : "changed"}: look at it first`; // unknown in the confirm: no price was agreed to
 }
 

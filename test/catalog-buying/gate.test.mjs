@@ -101,7 +101,7 @@ test("the account changed, or Roblox doesn't say, after the confirm: nothing is 
   for (const [v, code, reason, alone] of [[11, "Account", "account"], [null, "Account", "account", "loggedOut"], [undefined, "Unchecked", "unreadable", "unreadable"], [lost, "Unchecked", "unreadable", "unreadable"]]) {
     R.viewer = v; const said = await gate.pay(c.order), now = await gate.check(HAT, { viewer: 10 });
     assert.deepEqual([said.code, now.reason, alone && (await gate.check(HAT)).reason], [code, reason, alone]);
-    for (const { message } of [said, now]) assert.match(message, code === "Account" ? /^Your Roblox account changed. Nothing/ : /^Roblox couldn't say who is logged in. Nothing/);
+    for (const { message } of [said, now]) assert.match(message, code === "Account" ? /^Your Roblox account changed. Nothing/ : /^Couldn't check who is logged in. Nothing/);
   }
   assert.deepEqual([R.sent.length, (await jobs()).length], [0, 0]);
   // the other account may buy it: the open payment of the first one is not its business

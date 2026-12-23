@@ -21,7 +21,7 @@ export function bulkWindow(page: Ctx, me: number): Dialog {
   const picked = new Set<number>(), says = new Map<number, string>();
   const said = h("p", { class: "muted", role: "status" }), box = h("div", { style: { minHeight: "240px" } }, skeleton("text", { count: 5, height: 44 }));
   const act = (on: boolean) => button({ label: "", disabled: true, onPress: () => void run(on) }), off = act(false), on = act(true);
-  const stop = button({ label: "Stop", onPress: () => { halt?.abort(); stop.set({ label: "Stopping", disabled: true }); } });
+  const stop = button({ label: "Stop", onPress: () => { halt?.abort(); stop.set({ label: "Stopping…", busy: true }); } });
   stop.el.hidden = true;
   const win = openDialog({ title: "Bulk private servers", body: box, css: CSS, actions: [stop.el, off.el, on.el], onClose: () => view.abort() });
   page.undo(() => win.close());
@@ -38,8 +38,8 @@ export function bulkWindow(page: Ctx, me: number): Dialog {
   const table = rowsOf<MyServer>({ label: "Your private servers", items: [], key: (s) => String(s.id), rowHeight: 52, scroller: win.body, signal: ctx.signal, row: (s) => h("div", { class: "one", "data-id": s.id },
     checkbox({ label: `Select ${s.name}`, hideLabel: true, checked: picked.has(s.id), disabled: !!halt, onChange: (yes) => { if (yes) picked.add(s.id); else picked.delete(s.id); draw(); } }).el,
     h("div", null, mask(h("b", null, s.name), "servers"), h("span", { class: "muted small" }, s.game || "Unknown game")),
-    h("span", { class: "muted small", "data-s": says.has(s.id) ? "news" : null }, says.get(s.id) ?? [`${s.active === null ? "State unknown" : s.active ? "On" : "Off"} · `, mask(h("span", null, cost(s)), "robux")])) });
-  const every = checkbox({ label: "Select all", onChange: (yes) => { picked.clear(); if (yes) for (const s of all) picked.add(s.id); draw(); } });
+    h("span", { class: "muted small", "data-s": says.has(s.id) ? "news" : null }, says.get(s.id) ?? [`${s.active === null ? "State unknown" : s.active ? "Active" : "Inactive"} · `, mask(h("span", null, cost(s)), "robux")])) });
+  const every = checkbox({ label: "Select shown", onChange: (yes) => { picked.clear(); if (yes) for (const s of all) picked.add(s.id); draw(); } });
 
   async function load(): Promise<void> {
     let lost: unknown = null;
@@ -62,7 +62,7 @@ export function bulkWindow(page: Ctx, me: number): Dialog {
     if (!yes || ctx.signal.aborted || halt) return;
     halt = new AbortController();
     const ends: Switched[] = [];
-    stop.set({ label: "Stop", disabled: false }); says.clear();
+    stop.set({ label: "Stop", busy: false }); says.clear();
     for (const s of list) says.set(s.id, "Waiting");
     draw(); tell(`0 of ${list.length} done`);
     const went = await switchAll({ signal: AbortSignal.any([ctx.signal, halt.signal]) }, me, list, to, {

@@ -86,11 +86,11 @@ export function changePlaylists(stored: unknown, op: PlaylistOp, now = Date.now(
   const at = "universeId" in op ? list.items.findIndex((i) => i.universeId === op.universeId) : -1;
   switch (op.type) {
     case "rename":
-      if (list.id === BOOKMARKS_ID) throw new Error("The Bookmarks playlist cannot be renamed");
+      if (list.id === BOOKMARKS_ID) throw new Error("The Bookmarks playlist can't be renamed");
       list.name = freeName(op.name, list);
       return s;
     case "delete":
-      if (list.id === BOOKMARKS_ID) throw new Error("The Bookmarks playlist cannot be deleted");
+      if (list.id === BOOKMARKS_ID) throw new Error("The Bookmarks playlist can't be deleted");
       s.lists.splice(s.lists.indexOf(list), 1);
       return s;
     case "add": {

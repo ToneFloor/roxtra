@@ -6,6 +6,7 @@ import { many } from "../../../core/format";
 import { read, sleep } from "../../../core/net";
 import { button, oops } from "../../../ui";
 import { badge, fill, swap } from "../../../ui/flow.shared";
+import { toast } from "../../../ui/toast.shared";
 import { isFull, pickClosest, type Srv } from "./model.shared";
 import { AutoRegion, describeAnswer, joinProbeBody, lasts, pickRegionBatch, REGION_BATCH_CAP, REGION_BATCH_PAUSE_MS, REGION_KEY, REGION_MOMENT, RegionBook, type AskResult } from "./region.model";
 import { REGION_JOIN_URL } from "./regionRule";
@@ -22,6 +23,7 @@ export function regionPart(page: Ctx, store: ServerStore): RegionPart {
   });
   const cells = new Map<string, { el: HTMLElement; was: string }>(), asking = new Set<string>(), auto = new AutoRegion();
   let until = 0, note = "", rows: readonly Srv[] = [], run: AbortController | null = null, queue: string[] = [], pumping = false;
+  const onScreen = new Set<string>();
   const wait = () => Math.max(0, Math.ceil((until - Date.now()) / 1000));
   store.region = (id) => { const a = book.get(id), d = a && describeAnswer(a); return d?.kind === "region" && d.view?.known ? d.text : ""; };
   ctx.signal.addEventListener("abort", () => { store.region = null; eyes.disconnect(); unwatch(); });
@@ -39,7 +41,7 @@ export function regionPart(page: Ctx, store: ServerStore): RegionPart {
       next = h("span", { class: "rx-rg-val", title: d.kind === "region" ? "Roughly: the nearest big city of the server's address" : d.text, style: { display: "inline-flex", gap: "8px", alignItems: "center", maxWidth: "100%" } },
         h("span", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, d.view?.place ? `${d.view.place.cc.toUpperCase()} · ${d.text}` : d.text), d.kind === "region" && d.queue > 0 ? badge(`Queue ${d.queue}`) : null);
     } else {
-      const b = button({ label: key === "asking" ? "Asking Roblox…" : "Show region", kind: "quiet", size: "s", disabled: key !== "ask", onPress() { note = ""; void ask(id); } });
+      const b = button({ label: key === "asking" ? "Asking Roblox…" : "Show region", kind: "quiet", size: "s", disabled: key !== "ask", onPress() { note = ""; void ask(id).then((r) => { if (r && !r.ok && !ctx.signal.aborted) toast({ text: line.textContent, kind: "bad" }); }); } }); // that line may be far above this card
       b.el.classList.add("rx-rg-btn"); b.el.title = TIP; b.el.style.marginLeft = "-12px";
       next = b.el;
     }
@@ -75,7 +77,7 @@ export function regionPart(page: Ctx, store: ServerStore): RegionPart {
         if (!cells.get(id)?.el.isConnected || !s || isFull(s) || book.has(id) || asking.has(id)) continue; // gone, full or known: no request
         auto.take();
         const r = await ask(id);
-        if (!r?.ok) { queue.unshift(id); break; }
+        if (!r?.ok) { if (onScreen.has(id)) queue.unshift(id); break; }
         auto.record(r.answer);
         if (auto.stopped) { note = "Roblox is not sharing server regions right now, so automatic lookups stopped. Show region still works on each card."; bars(); break; }
         await sleep(ctx, REGION_BATCH_PAUSE_MS);
@@ -85,7 +87,7 @@ export function regionPart(page: Ctx, store: ServerStore): RegionPart {
 
   // really on screen: ctx.near also counts the row below it, and every lookup is a request about the account. Scrolled past before its turn: not asked
   const eyes = new IntersectionObserver((list) => {
-    for (const { isIntersecting, target } of list) { const id = (target as HTMLElement).dataset["rid"]!; queue = queue.filter((x) => x !== id); if (book.has(id)) eyes.unobserve(target); else if (isIntersecting) queue.push(id); }
+    for (const { isIntersecting, target } of list) { const id = (target as HTMLElement).dataset["rid"]!; queue = queue.filter((x) => x !== id); if (isIntersecting) onScreen.add(id); else onScreen.delete(id); if (book.has(id)) eyes.unobserve(target); else if (isIntersecting) queue.push(id); }
     void pump();
   });
 
@@ -93,23 +95,24 @@ export function regionPart(page: Ctx, store: ServerStore): RegionPart {
   async function batch(): Promise<void> {
     if (run) return;
     const ids = pickRegionBatch(rows, book);
-    if (!ids.length) { note = "Nothing to ask: every shown server is full or already answered."; return bars(); }
+    if (!ids.length) { note = "Nothing to ask: every shown server is full or already answered"; return bars(); }
     const me = run = new AbortController(), stopped = AbortSignal.any([me.signal, ctx.signal]);
-    let done = 0;
-    for (const id of ids) {
-      note = `Asking Roblox, ${done + 1} of ${ids.length}…`; bars();
+    let done = 0, failed = false;
+    for (const [i, id] of ids.entries()) {
+      note = `Asking Roblox, ${i + 1} of ${ids.length}…`; bars();
       const said = note, r = await ask(id);
-      if (r && !r.ok) break;
-      note = said; done++;
-      if (done < ids.length) await sleep({ signal: stopped }, REGION_BATCH_PAUSE_MS).catch(() => {});
+      failed = !!r && !r.ok;
+      if (failed) break;
+      note = said; if (r) done++; // null: answered by now, or Roblox wants a pause
+      if (i + 1 < ids.length) await sleep({ signal: stopped }, REGION_BATCH_PAUSE_MS).catch(() => {});
       if (stopped.aborted) break;
     }
-    run = null;
+    run = null; stop.set({ label: "Stop", busy: false });
     if (ctx.signal.aborted) return;
-    note = me.signal.aborted ? `Stopped after ${done} of ${ids.length}.` : wait() ? "" : done === ids.length ? `Done: ${many(done, "server")} asked.` : note;
+    note = me.signal.aborted ? `Stopped after ${done} of ${ids.length}` : wait() ? "" : failed ? note : `Done: ${many(done, "server")} asked`;
     bars(); void pump();
   }
-  const all = button({ label: "Show regions", size: "s", onPress: () => void batch() }), stop = button({ label: "Stop", size: "s", onPress: () => run?.abort() });
+  const all = button({ label: "Show regions", size: "s", onPress: () => void batch() }), stop = button({ label: "Stop", size: "s", onPress() { run?.abort(); stop.set({ label: "Stopping…", busy: true }); } });
   const closest = button({ label: "Join closest", size: "s", onPress(e) {
     const s = pickClosest(store.all);
     if (s) goTo(ctx, store, s.id, e).catch(oops); else { note = "No loaded server has a ping yet. Load more servers first."; bars(); }

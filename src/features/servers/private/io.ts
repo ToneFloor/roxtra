@@ -3,10 +3,12 @@ import { h, hides, type Ctx } from "../../../core";
 import { alone as only } from "../../../core/alone";
 import { read, write } from "../../../core/net";
 import { mask } from "../../../ui";
-import { toast } from "../../../ui/toast.shared";
+import type { ButtonState, Handle } from "../../../ui/api";
+import { copy, toast } from "../../../ui/toast.shared";
 import { confirm } from "../../../ui/window.shared";
 import { payments } from "../../catalog-buying/public";
 import { changeServer, WHY, type IO, type Result } from "./change";
+import { safeInviteLink } from "./details";
 import { normalizePs, psUrl, type Change, type Ps } from "./model";
 
 /** One renewal of a server at a time, over all tabs. With the lock taken away the payment record still refuses a second one. */
@@ -29,4 +31,12 @@ export async function change(ctx: Ctx, setting: "servers.privateManage" | "serve
   const r = await changeServer(io, seen, c, as), { name, id } = r.server ?? seen;
   if (yes && ctx.signal.aborted) toast({ text: r.text || WHY.cancelled, body: ["Private server ", mask(h("b", null, name.trim() || id), "servers")], kind: r.state === "done" ? "good" : "bad", ms: 0 });
   return r;
+}
+
+let newest = 0;
+/** Copies the invite link of a server that was read after the press: one from before may be dead. Of two presses the later one counts. `now` null: it can't be read. */
+export async function copyInvite(ctx: Ctx, now: Promise<{ link: string } | null>, from?: Handle<ButtonState>): Promise<void> {
+  const mine = ++newest, server = await now.catch(() => null), link = server && safeInviteLink(server.link);
+  if (ctx.signal.aborted || mine !== newest) return;
+  if (link) await copy(link, from); else toast({ text: server ? "No invite link yet" : "Couldn't read the invite link", kind: "bad" });
 }

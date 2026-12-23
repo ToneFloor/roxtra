@@ -40,7 +40,7 @@ export async function gotAt(ask: Ask, user: number, item: Dated): Promise<number
 
 export function since(ask: Ask, signal: AbortSignal, owners: FriendOwners["owners"], item: Dated, nameOf: (id: number) => Promise<string | null>): HTMLElement {
   const some = owners.slice(0, FRIENDS), list = mask(h("ul", { class: "since" }), "friends"), note = h("p", { class: "small muted", role: "status" });
-  const b = button({ label: "When did they get it?", size: "s", onPress: () => void go() }), foot = h("div", { class: "since-foot" }, b.el);
+  const b = button({ label: "When did they get it?", size: "s", onPress: () => go() }), foot = h("div", { class: "since-foot" }, b.el);
   b.el.title = `Reads the inventories of up to ${FRIENDS} of them`;
   let next = 0, names: Promise<(string | null)[]> | undefined;
   const go = async () => {

@@ -113,6 +113,19 @@ await run("plus", { "profile.usernameColor": true }, async (b, check, part) => {
     await b.set({ "profile.avatarDownload": true, "profile.passes": true, "profile.hiddenGames": true, "profile.links": true }); await page.close();
   });
 
+  await part("nobody sells a pass", async () => {
+    let go; const held = new Promise((ok) => { go = ok; }), games = Array.from({ length: 50 }, (_, i) => ({ id: 9100 + i, name: `Game ${i}` }));
+    const page = await b.page(`/users/${THEM}/profile`, page_(false), routes([], { [`https://games.roblox.com/v2/users/${THEM}/games*`]: { data: games, nextPageCursor: "p2" },
+      "https://apis.roblox.com/game-passes/v1/universes/*": async (q) => { const n = Number(/universes\/(\d+)/.exec(q.url())[1]) - 9100; if (n >= 12) await held; return n === 49 ? { status: 400, json: {} } : { json: { gamePasses: [] } }; } }));
+    await press(page.locator("[data-rx=explore]")); await press(page.locator("[role=menuitem]").filter({ hasText: "Passes" }));
+    const win = page.getByRole("dialog"), sort = win.getByRole("button", { name: /Price/ });
+    await until(page, "the count of the games it looked in", async () => await win.locator("[role=status]").innerText().catch(() => "") === "Looked in 12 of 50 games");
+    check("while it looks: a count, and the order can be picked", await sort.count() === 1); await shot(page, "passes-looking"); go();
+    await win.getByText("No passes for sale", { exact: true }).waitFor(); await page.waitForTimeout(500);
+    const words = await win.innerText(); check("no pass anywhere: it says where it looked, and there is nothing to sort", words.includes("Looked in the first 50 public games. There may be more. Roblox did not answer for 1 game.") && await sort.count() === 0, words);
+    await shot(page, "passes-none"); await page.close();
+  });
+
   await part("some off", async () => {
     await b.set({ "profile.avatar3d": false, "profile.passes": false, "profile.hiddenGames": false, "profile.links": false, "profile.status": false, "profile.sendTrade": false });
     const log = [], page = await b.page(`/users/${THEM}/profile`, page_(false), routes(log));
@@ -122,7 +135,7 @@ await run("plus", { "profile.usernameColor": true }, async (b, check, part) => {
     await b.set({ "profile.avatarDownload": false }); await until(page, "all off: gone", async () => await page.locator("[data-rx=explore]").count() === 0);
     await b.set({ "profile.links": true }); const pill = page.locator("[data-rx=explore]"), menu = page.locator("[role=menuitem]"); await pill.waitFor(); check("links alone: the button is Explore", await pill.innerText() === "Explore");
     await b.ctx.grantPermissions(["clipboard-read", "clipboard-write"]); const pick = async (label) => { await press(pill); await press(menu.filter({ hasText: label })); };
-    await pick("Copy ID"); await page.getByText(`ID copied: ${THEM}`).waitFor(); check("the ID is on the clipboard", await page.evaluate(() => navigator.clipboard.readText()) === String(THEM));
+    await pick("Copy ID"); await page.getByText("Copied").waitFor(); check("the ID is on the clipboard", await page.evaluate(() => navigator.clipboard.readText()) === String(THEM));
     await b.ctx.route("https://www.rolimons.com/**", (r) => r.fulfill({ body: "ok" })); const tab = b.ctx.waitForEvent("page"); await pick("Rolimons"); check("Rolimons opens in a new tab", (await tab).url() === `https://www.rolimons.com/player/${THEM}`, (await tab).url()); await (await tab).close();
     // our value line is a link to Rolimons too: never both
     await page.evaluate(() => { const a = document.createElement("a"); a.dataset.rx = "rolimons"; document.body.append(a); }); await press(pill); await menu.first().waitFor(); check("no second way to Rolimons", (await menu.allInnerTexts()).map((t) => t.trim()).join() === "Inventory page,Favorites page,Copy ID", await menu.allInnerTexts()); await page.keyboard.press("Escape");

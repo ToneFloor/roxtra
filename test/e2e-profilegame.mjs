@@ -112,8 +112,8 @@ try {
     }));
     check("profile: social links under the bio, YouTube before Twitch, javascript: dropped, new tab + noopener", R.afterMore && JSON.stringify(R.links) === JSON.stringify([
       ["YouTube", "https://www.youtube.com/@target", "_blank", "noopener noreferrer nofollow"], ["target", "https://twitch.tv/target", "_blank", "noopener noreferrer nofollow"]]), JSON.stringify(R));
-    check("profile: profile-platform asked once for the About component of user 42", posts.filter((p) => p[0] === "profile").length === 1 &&
-      JSON.stringify(posts.find((p) => p[0] === "profile")[1]) === JSON.stringify({ profileId: "42", profileType: "User", components: [{ component: "About" }], includeComponentOrdering: false }), JSON.stringify(posts));
+    check("profile: profile-platform asked once, for the About component and the header of user 42 together", posts.filter((p) => p[0] === "profile").length === 1 &&
+      JSON.stringify(posts.find((p) => p[0] === "profile")[1]) === JSON.stringify({ profileId: "42", profileType: "User", components: [{ component: "About" }, { component: "UserProfileHeader" }], includeComponentOrdering: false }), JSON.stringify(posts));
     await page.waitForSelector(FOLLOWS, { timeout: 10000 }).catch(() => {});
     R = { t: await words(page.locator(FOLLOWS).first()), after: await page.evaluate((s) => document.querySelector(".stylistic-alts-username")?.nextElementSibling?.matches(s), FOLLOWS) };
     check("profile: 'Follows you' right after the @username", R.t === "Follows you" && R.after === true, JSON.stringify(R));
@@ -145,7 +145,7 @@ try {
 
   await part("profile, all off", async () => {
     // ── profile: all four off -> nothing drawn, nothing asked ──
-    await setSettings({ "profile.socialLinks": false, "profile.followsYou": false, "profile.idVerified": false, "profile.communityRoles": false });
+    await setSettings({ "profile.socialLinks": false, "profile.followsYou": false, "profile.idVerified": false, "profile.communityRoles": false, "friends.categorize": false });
     calls.length = 0; posts.length = 0;
     page = await ctx.newPage(); await setup(page);
     await page.goto("https://www.roblox.com/users/42/profile", { waitUntil: "domcontentloaded" });
@@ -153,12 +153,12 @@ try {
     R = await page.locator('.rx-social,.rx-follows,[data-rx="follows"],.rx-crole,#rx-idv').count();
     const asked = calls.filter((c) => /profile-platform|following-exists|talent|groups\/roles/.test(c));
     check("profile off: no element", R === 0, String(R));
-    // profiles/batch/get (usertags) and groups/roles (creator stats) belong to older features; ours is profiles/get
+    // groups/roles (creator stats) belongs to another feature; profiles/get is shared with friends.categorize, which is off here too
     check("profile off: no social / follows / talent request", !asked.some((c) => /profiles\/get$|following-exists|talent/.test(c)), asked.join("\n"));
     await page.close();
   }, shut);
 
-  await setSettings({ "profile.socialLinks": true, "profile.followsYou": true, "profile.idVerified": true, "profile.communityRoles": true });
+  await setSettings({ "profile.socialLinks": true, "profile.followsYou": true, "profile.idVerified": true, "profile.communityRoles": true, "friends.categorize": true });
 
   await part("game, as installed", async () => {
     // ── game: defaults (ALT on, quota off, server controls off) ──

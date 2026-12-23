@@ -83,6 +83,7 @@ export function evaluateTrade(t: TradeDetail, myId: number | null, rules: Rules,
   d.userId = theirs.user.id; d.userName = theirs.user.displayName || theirs.user.name;
   if (direction === "inbound" ? !rules.autoDeclineInbound : !rules.autoCancelOutbound) return stop(`Rules for ${direction === "inbound" ? "received" : "sent"} trades are switched off`);
   if (isWhitelisted(theirs.user, rules)) { d.whitelisted = true; return stop(`${d.userName} is on your whitelist`); }
+  if (!theirs.user.name && rules.whitelistNames.length) { d.waiting = true; return stop("Their name isn't known yet, so your whitelist couldn't be checked"); }
 
   if (rules.blockedUserIds.includes(theirs.user.id)) d.reasons.push(`${d.userName} is on your blocked list`);
   const asked = (mine.userAssets ?? []).filter((a) => rules.protectedAssetIds.includes(a.assetId));
@@ -111,7 +112,7 @@ export function evaluateTrade(t: TradeDetail, myId: number | null, rules: Rules,
     if (loss.length < (rules.lossMode === "both" ? Math.max(1, set) : 1)) return;
     const fake = rules.skipProjected && ctx.projected ? (theirs.userAssets ?? []).filter((a) => ctx.projected?.(a.assetId)) : [];
     if (fake.length) { d.skippedProjected = true; d.notes.push(`Loss rule not applied: you would receive projected item${fake.length > 1 ? "s" : ""} (${names(fake)}).`); return; }
-    if (rules.skipProjected && !ctx.projected) d.notes.push("Projected items couldn't be checked (Rolimons data is not loaded).");
+    if (rules.skipProjected && !ctx.projected) d.notes.push("Projected items couldn't be checked.");
     d.reasons.push(...loss);
   }
 }

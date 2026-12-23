@@ -1,5 +1,7 @@
 import type { Mount, PageCss } from "./api";
+import { wrote } from "../core";
 import { h } from "./dom";
+import { later } from "./guard";
 import { still } from "./motion/engine";
 import { BASE, TOKENS } from "./tokens";
 
@@ -56,6 +58,8 @@ export const mount: Mount = (host, o = {}) => {
   if (o.css) adopt(root, o.css);
   roots.add(ref);
   root.append(box);
+  box.addEventListener("pointerover", (e) => { const el = later.hint && (e.target as Element).closest<HTMLElement>("[title]"), t = el?.title ?? ""; if (el) later.hint!(el, () => t); }); // an emptied one too: its old words go
+  if (root.mode === "closed") root.addEventListener("input", wrote); // the page's own event names only the host
   const destroy = () => { if (off.signal.aborted) return; off.abort(); roots.delete(ref); host.remove(); };
   if (o.signal?.aborted) destroy();
   o.signal?.addEventListener("abort", destroy, { once: true, signal: off.signal });

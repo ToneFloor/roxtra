@@ -13,8 +13,8 @@ const panel = (label: string, at: HTMLElement, body: HTMLElement) => openPopover
 
 /** The two buttons Home has, on any page. */
 export async function privacy(ctx: Ctx, me: number, at: HTMLElement): Promise<void> {
-  const { privacyButtons } = await import("../../home-friends/public");
-  panel("Quick privacy", at, h("div", { class: "stack" }, await privacyButtons(ctx, me)));
+  const { privacyButtons } = await import("../../home-friends/public"), open = new AbortController();
+  void panel("Quick privacy", at, h("div", { class: "stack" }, await privacyButtons(ctx, me, open.signal))).closed.then(() => open.abort());
 }
 
 const API = "https://apis.roblox.com/test-pilot-api/v1";

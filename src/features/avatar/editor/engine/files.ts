@@ -12,6 +12,8 @@ const ROOM = 96 << 20, MODEL = 40, /** So long a file that didn't come counts as
 export type Fetch = (ref: Ref, format: string) => Promise<Uint8Array>;
 /** Roblox's servers refused the file or don't have it: asking again changes nothing while the editor is open. */
 export class Gone extends Error {}
+/** They gave no answer: the file may still come. */
+export class Silent extends Error {}
 
 export function makeFiles(fetch: Fetch, draco: () => Promise<Draco>, decode: (b: Uint8Array) => Promise<Pixels>, /** hears which item the next work belongs to, 0: none */ now: (id: number) => void = () => {}) {
   const kept = new Map<string, { value: Promise<unknown>; size: number; until: number }>(); let room = ROOM, D: Promise<Draco> | null = null;
@@ -39,8 +41,8 @@ export function makeFiles(fetch: Fetch, draco: () => Promise<Draco>, decode: (b:
   return self;
 }
 export type AllFiles = ReturnType<typeof makeFiles>;
-/** The files of one figure: each is asked for once, whatever became of it, and stays at hand until the figure is done. A figure that is `over` hears nothing any more, so all its work ends there. */
-export function forOne<K extends AllFiles>(files: K, over: () => boolean): K {
-  const all = new Map<string, Promise<unknown>>(), one = <T>(key: string, get: () => Promise<T>): Promise<T> => { let p = all.get(key) as Promise<T> | undefined; if (!p) { all.set(key, p = get().finally(() => over() ? new Promise(() => {}) : undefined)); p.catch(() => { /* whoever uses it hears it */ }); } return p; };
+/** The files of one figure: each is asked for once, whatever became of it, and stays at hand until the figure is done. A figure that is `over` hears nothing any more, so all its work ends there. `missed` hears why one didn't come. */
+export function forOne<K extends AllFiles>(files: K, over: () => boolean, missed: (why: unknown) => void): K {
+  const all = new Map<string, Promise<unknown>>(), one = <T>(key: string, get: () => Promise<T>): Promise<T> => { let p = all.get(key) as Promise<T> | undefined; if (!p) { all.set(key, p = get().finally(() => over() ? new Promise(() => {}) : undefined)); p.catch(missed); } return p; };
   return { ...files, model: (r, form = "", of) => one(`m ${r} ${form}`, () => files.model(r, form, of)), mesh: (r, of) => one(`g ${r}`, () => files.mesh(r, of)), pixels: (r) => one(`p ${r}`, () => files.pixels(r)) };
 }

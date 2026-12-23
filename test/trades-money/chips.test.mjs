@@ -24,7 +24,7 @@ async function open(t, { pages, lost, status = 503 }) {
   const pass = async (ms) => { for (let i = 0; i < ms; i += 500) { t.mock.timers.tick(500); await new Promise(setImmediate); for (const r of globalThis.view.rows) page.scrollTo(r); await new Promise(setImmediate); } };
   const ctx = { signal: life.signal, page: { name: "trades" }, hit: null, get: (id) => id === "trades.fairBand" ? 5 : id === "trades.level" ? "advanced" : false, after: (ms, run) => { const id = setTimeout(run, ms); return () => clearTimeout(id); }, each() {}, on() {}, watch() {}, undo() {} };
   const started = start(ctx); await pass(1000); await started;
-  return { page, pass, asked: (what) => asked.filter((q) => what.test(q.url)).length, chips: () => globalThis.view.rows.filter((r) => r.querySelector("[data-rx-tn=chip]")).length };
+  return { page, pass, asked: (what) => asked.filter((q) => what.test(q.url)).length, chips: () => globalThis.view.rows.filter((r) => r.querySelector("[data-rx-tn=chip]")).length, known: () => globalThis.view.rows.filter((r) => r.getAttribute("data-rx-trade")).length };
 }
 
 test("a list that failed twice is asked for again when the user comes back to the tab", async (t) => {
@@ -39,6 +39,11 @@ test("so is one that fails again after that", async (t) => {
 test("a next page that failed is asked for once more by itself", async (t) => {
   let up = false; const { pass, chips } = await open(t, { pages: [[1], [2]], lost: (url) => !up && /cursor=1/.test(url) });
   await pass(10_000); assert.equal(chips(), 1); up = true; await pass(40_000); assert.equal(chips(), 2);
+});
+// Breaks if a long list has results on its first 100 rows only, or if the reading never ends.
+test("the list is read on while the page shows more rows than we have, up to 500 trades", async (t) => {
+  const { pass, asked, known } = await open(t, { pages: Array.from({ length: 22 }, (_, p) => Array.from({ length: 25 }, (_, i) => p * 25 + i + 1)), lost: () => false });
+  await pass(20_000); assert.deepEqual([asked(/Inbound/), known()], [20, 500]);
 });
 test("a trade that couldn't be read for a moment gets its result by itself", async (t) => {
   let up = false; const { pass, chips } = await open(t, { pages: [[1]], lost: (url) => !up && /trades\/1$/.test(url) });

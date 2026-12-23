@@ -98,6 +98,8 @@ try {
   await whole(game.locator(".bd").first());
   const tiles = await soon(() => game.locator(".bd").evaluateAll((l) => l.map((x) => x.querySelector("b").textContent + "|" + x.querySelector("div > span:last-child").textContent)), (t) => t.length === 5);
   check("open a game: earned first (newest), then rarest; unobtainable marked", tiles[0].startsWith("Badge 3|Earned") && tiles[1].startsWith("Badge 1|Earned") && tiles[2].startsWith("Badge 2|Earned") && tiles[3] === "Badge 5|Not earned, not counted" && tiles[4] === "Badge 4|Not earned", JSON.stringify(tiles));
+  const share = await game.locator(".bd div > span:nth-of-type(1)").allTextContents();
+  check("each with its share and Roblox's word for it", JSON.stringify(share) === JSON.stringify([...Array(3).fill("30.0% win it · Moderate"), "0.10% win it · Impossible", "4.0% win it · Insane"]), JSON.stringify(share));
   check("opening it reuses the lists read during the scan (no new universe request), one awarded-dates call", counts.uni === uniBefore && counts.dates === 1);
   check("the window is named after the game and says how far it is", await game.getByText("3 of 4 obtainable badges").isVisible());
   await page.screenshot({ path: path.join(OUT, "completion-light.png"), fullPage: true });

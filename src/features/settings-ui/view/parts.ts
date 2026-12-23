@@ -2,7 +2,7 @@
 import type { More, Opt, Values } from "../model";
 
 /** On our own page a plain path: getURL answers with a changing address there (use_dynamic_url), which the page's own script rules refuse. */
-export const url = (file: string) => location.protocol.endsWith("extension:") ? `/f/${file}` : chrome.runtime.getURL(`f/${file}`);
+export const url = (file: string) => location.protocol.endsWith("extension:") ? `/${__RX_F__}/${file}` : chrome.runtime.getURL(`${__RX_F__}/${file}`);
 async function json<T>(file: string): Promise<T> {
   const r = await fetch(url(file));
   if (!r.ok) throw new Error(`${file}: ${r.status}`);

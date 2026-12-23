@@ -1,7 +1,7 @@
 // The ROXTRA tab in Roblox's own tab row on /my/avatar. The tab is a copy of Roblox's, so it looks like one; the panel behind it loads when the
 // pointer or the focus comes near, and opens in the page under the row. No tab row after 20 seconds: a plain button above the items.
 import { h, report, type Ctx, type Feature, type Start } from "../../../core";
-import { button, mount, real } from "../../../ui";
+import { button, mount, oops, real } from "../../../ui";
 import { collapse } from "../../../ui/flow.shared";
 import { studio } from "../classic/page.shared";
 
@@ -39,7 +39,7 @@ export const start: Start = async (ctx) => {
   const open = async () => {
     if (host) { close(); return; }
     const at = under();
-    if (!at) return;
+    if (!at) { oops(new Error("no tab row")); return; }
     const mine = life = new AbortController(), box = host = h("div", { id: "rx-av", role: "region", "aria-label": "ROXTRA avatar tools", hidden: true });
     mark(true);
     at.insertAdjacentElement("afterend", box);

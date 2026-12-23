@@ -17,7 +17,7 @@ import type { Stage } from "./state";
 const OPEN = "rx.aved.wear";
 const remembered = (): boolean => { try { return localStorage.getItem(OPEN) !== "0"; } catch { return true; } };
 export function makeWearing(ctx: Ctx, s: Stage): HTMLElement {
-  const count = h("p", { class: "small muted", "data-rx": "aved-count" }), groups = h("div"), layers = h("div", { role: "list" }), layerBox = h("div", null, h("h4", null, "Layers"), h("p", { class: "small muted" }, "The first lies closest to your body."), layers), off = new Set<number>(), asked = new Set<number>();
+  const count = h("p", { class: "small muted", "data-rx": "aved-count" }), groups = h("div"), layers = h("div", { role: "list" }), layerBox = h("div", null, h("h4", null, "Layers"), h("p", { class: "small muted" }, "The top one is drawn over the others."), layers), off = new Set<number>(), asked = new Set<number>();
   const face = toggle({ label: "Facial animation", checked: false, onChange: (on) => s.commit(withFacial(s.draft, on)) });
   let was = "", seq: number[] = [], asking: Promise<void> | null = null;
 
@@ -34,7 +34,7 @@ export function makeWearing(ctx: Ctx, s: Stage): HTMLElement {
     face.set({ checked: f === true, disabled: f === null || s.busy });
     face.el.title = f === null ? "Wear a head that can move its face to use this" : "";
     groups.replaceChildren(...(d.length ? groupWorn(d).map((g) => h("section", null, h("h4", null, g.label), h("div", { class: "tiles" }, g.items.map(tile)))) : [emptyState({ title: "Nothing worn" })]));
-    const order = layerSequence(d);
+    const order = layerSequence(d).reverse();
     seq = order.map((a) => a.id); layerBox.hidden = seq.length < 2;
     layers.replaceChildren(...order.map((a) => h("div", { class: "row line", role: "listitem", "data-id": a.id }, h("button", { type: "button", class: "grip", "data-rx-grip": "", "aria-label": `Move ${a.name}` }, icon(iGrip)), h("span", { class: "what" }, a.name))));
     sale();
@@ -51,14 +51,14 @@ export function makeWearing(ctx: Ctx, s: Stage): HTMLElement {
     }).finally(() => { asking = null; });
   }
   sortable(layers, { grip: "[data-rx-grip]", signal: ctx.signal, label: (el) => el.querySelector(".what")?.textContent ?? "", onMove: (from, to) => {
-    const id = seq[from], next = id ? placeLayer(s.draft, seq, id, to) : null;
+    const id = seq[from], inner = [...seq].reverse(), next = id ? placeLayer(s.draft, inner, id, inner.length - 1 - to) : null;
     if (next) s.commit(applyLayerMeta(next)); else { was = ""; draw(); }
   } });
-  const ids = textField({ label: "Wear by ID", placeholder: "Item IDs or links", rows: 2, onInput: () => ids.set({ error: null }) });
-  const add = button({ label: "Add to preview", size: "s", onPress: () => { add.set({ busy: true }); void findPasted(ctx, ids.input.value, s.rules).then((f) => {
-    const p = addMany(s.draft, f.items, s.rules, gridCaps(s.rules)), wrong = [...f.errors, ...p.errors];
+  const ids = textField({ label: "Item links or IDs", placeholder: "One or more, with spaces or on lines of their own", rows: 2, onInput: () => ids.set({ error: null }) });
+  const add = button({ label: "Add to preview", size: "s", onPress: () => { const typed = ids.input.value; add.set({ busy: true }); void findPasted(ctx, typed, s.rules).then((f) => {
+    const p = addMany(s.draft, f.items, s.rules, gridCaps(s.rules)), wrong = [...f.errors, ...p.errors], done = p.added.length > 0 && !wrong.length && !s.busy && ids.input.value === typed; // busy: nothing is taken, and says so
     if (p.added.length) s.commit(p.assets);
-    ids.set({ error: wrong.length ? wrong.join(". ") : null, ...(p.added.length && !wrong.length ? { value: "" } : {}) });
+    ids.set({ error: wrong.length ? wrong.join(". ") : null, ...(done ? { value: "" } : {}) });
   }, () => ids.set({ error: "The items couldn't be looked up. Try again." })).finally(() => add.set({ busy: false })); } });
 
   const box = disclosure({ label: "Currently wearing", open: remembered(), onToggle: (on) => { try { localStorage.setItem(OPEN, on ? "1" : "0"); } catch { /* storage is blocked */ } },

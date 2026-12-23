@@ -32,7 +32,7 @@ export async function titleButton(ctx: Ctx, id: string, label: string, open: (ti
   const make = (style: string, at?: "row" | "line") => {
     host = h("div", { id, style, "data-rx-title": at });
     sync();
-    b = button({ label, icon: ICONS[id], size: "s", pressed: !!now, busy, onPress: () => void press() });
+    b = button({ label, icon: ICONS[id], size: "s", pressed: !!now, busy, onPress: () => press() });
     mount(host, { signal: ctx.signal }).box.append(b.el);
     return host;
   };

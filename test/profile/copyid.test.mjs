@@ -2,8 +2,9 @@
 // (0.8.0: test/unit/copyhelper.test.mjs).
 import assert from "node:assert/strict";
 import test from "node:test";
-import { load } from "../kit.mjs";
-const m = await load("", { code: `export * from "./features/profile/copyid/copy"; export { copy as asked } from "./features/foundation/public";` });
+import { fakeChrome, fakeRoblox, load } from "../kit.mjs";
+fakeChrome(); globalThis.location = { protocol: "chrome-extension:" }; globalThis.document = { hidden: false, addEventListener() {}, querySelector: () => null };
+const m = await load("", { code: `export { copy as asked } from "./features/foundation/public";` });
 
 test("only our kind of message, and real place ids", () => {
   assert.deepEqual(m.asked.input({ text: "123", what: "ID" }), { text: "123", what: "ID" });
@@ -12,21 +13,11 @@ test("only our kind of message, and real place ids", () => {
   for (const bad of [null, "x", {}, { text: 5 }, { text: "x" }, { universeOf: -1 }, { universeOf: 1.5 }, { universeOf: "7" }]) assert.equal(m.asked.input(bad), null, JSON.stringify(bad));
 });
 
-const page = ({ focus = true, old = true } = {}) => {
-  const got = [], box = { style: {}, setAttribute() {}, select() {}, remove() { got.push("removed"); }, value: "" };
-  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { clipboard: { writeText: async (t) => { if (!focus) throw new Error("not focused"); got.push(t); } } } });
-  globalThis.document = { createElement: () => box, body: { append() {} }, execCommand: () => { if (old) got.push(`old:${box.value}`); return old; } };
-  return got;
-};
-test("no focus: the old way still copies, and leaves nothing behind", async () => {
-  let got = page(); assert.equal(await m.toClipboard("1"), true); assert.deepEqual(got, ["1"]);
-  got = page({ focus: false }); assert.equal(await m.toClipboard("2"), true); assert.deepEqual(got, ["old:2", "removed"]);
-  got = page({ focus: false, old: false }); assert.equal(await m.toClipboard("3"), false); assert.deepEqual(got, ["removed"]);
-});
-test("it never says copied when it is not", async () => {
-  const said = [], ctx = { signal: new AbortController().signal };
-  page({ focus: false, old: false }); await m.copy(ctx, { text: "9", what: "ID" }, (t, bad) => said.push([t, !!bad]));
-  page(); await m.copy(ctx, { text: "9", what: "ID" }, (t, bad) => said.push([t, !!bad]));
-  await m.copy(ctx, { text: "x".repeat(301), what: "ID" }, (t) => said.push(t)); // longer than any id or link of ours: nothing happens
-  assert.deepEqual(said, [["Couldn't copy. Click the page and try again.", true], ["ID copied: 9", false]]);
+test("an id or a link is copied, the universe ID only once Roblox gave it", async () => {
+  const c = await load("features/profile/copyid/copy.ts", { stub: { "ui/toast.shared": `const log = (...a) => { globalThis.__done.push(a.join(" ")); }; export const copy = async (t) => { log("copy", t); return true; }, toast = (o) => { log("say", o.text); return { close: () => log("over") }; };` } });
+  const done = async (what, answer) => { globalThis.__done = []; fakeRoblox(() => answer); await c.copyIt({ signal: new AbortController().signal }, what); return globalThis.__done; }, wait = "say Looking up the universe ID…";
+  assert.deepEqual(await done({ text: "9", what: "ID" }), ["copy 9"]);
+  assert.deepEqual(await done({ text: "x".repeat(301), what: "ID" }), [], "longer than any id or link of ours");
+  assert.deepEqual(await done({ universeOf: 1818 }, { json: { universeId: 9001 } }), [wait, "over", "copy 9001"]);
+  assert.deepEqual(await done({ universeOf: 1819 }, { status: 400 }), [wait, "over", "say Couldn't find the universe ID of this game"]);
 });

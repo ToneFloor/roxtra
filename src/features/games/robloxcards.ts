@@ -68,9 +68,9 @@ export function robloxCards(ctx: Ctx, own: HTMLElement, changed: () => void) {
       const [p] = [...first.keys()];
       if (p && first.size === 1) void reorder(p, () => apply(v)); else apply(v);
       for (const i of items) {
-        const card = cards.get(i.id), text = v.line(i);
+        const card = cards.get(i.id), text = v.line(i), old = card && lines.get(card);
+        if (!text) old?.remove(); // it went off sale
         if (!card || !text) continue;
-        const old = lines.get(card);
         if (old?.isConnected && old.parentElement === card) { if (old.textContent !== text) old.textContent = text; continue; }
         const el = h("div", { class: "rx-gs-inl" }, text);
         lines.set(card, el); card.append(el);

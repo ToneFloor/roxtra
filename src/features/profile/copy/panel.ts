@@ -4,7 +4,7 @@
 import { h, type Ctx } from "../../../core";
 import { again } from "../../../core/again";
 import { many, robux } from "../../../core/format";
-import { freshViewer, whoIs } from "../../../core/net";
+import { freshViewer, read, whoIs } from "../../../core/net";
 import { thumb } from "../../../core/lookups";
 import { button, enter, icon, mask } from "../../../ui";
 import { failed, rollingNumber, skeleton } from "../../../ui/flow.shared";
@@ -15,7 +15,9 @@ import { confirm, openDialog } from "../../../ui/window.shared";
 import { colorList, offerLook } from "../../avatar/public";
 import { payments } from "../../catalog-buying/public";
 import { plusQuote, plusTier, type Tier } from "../../trades-money/public";
+import { parseWorn, wornRuns } from "../looks";
 import type { CopyTarget } from "../public";
+import { wornUrl } from "../urls";
 import { BUNDLE_TYPES, buyPlan, GROUPS, overCap, ownedLook, planRobux, totals, type Line } from "./lines";
 import { balance as readBalance, lines as loadLines, wanted, wearing, type Wanted } from "./load";
 import { buyRun, type Ended } from "./run";
@@ -27,11 +29,11 @@ const names = (list: readonly { name: string }[]) => list.map((x) => x.name).joi
 let now: Panel | null = null;
 export function openCopy(ctx: Ctx, t: CopyTarget): void {
   if (now?.busy()) toast({ text: now.open ? "One purchase at a time. Wait for this one to end." : "The last purchase is still ending. Try again in a moment." });
-  else if (!now?.open) { const p = now = panel(ctx, t); ctx.undo(p.close); }
+  else if (!now?.open) now = panel(ctx, t);
 }
 
-type Panel = { readonly open: boolean; busy(): boolean; close(): void };
-type Row = { el: HTMLElement; chip: HTMLElement; tick: HTMLElement; said: string };
+type Panel = { readonly open: boolean; busy(): boolean };
+type Row = { el: HTMLElement; chip: HTMLElement; tick: HTMLElement; said: string; buys: "" | "shop" | "resale" };
 
 function panel(page: Ctx, t: CopyTarget): Panel {
   const view = new AbortController(), ctx: Ctx = { ...page, signal: AbortSignal.any([page.signal, view.signal]) }; // closing cancels every read, never a payment
@@ -44,7 +46,7 @@ function panel(page: Ctx, t: CopyTarget): Panel {
   // ── the window ──
   const list = h("div", { class: "cp-list" }, skeleton("text", { count: 8, height: 40 })), pic = h("img", { class: "cp-pic", alt: "" }), look = h("p", { class: "cp-look" }), sizes = h("p", { class: "cp-hint", "data-rx": "co-sizes" });
   const what = h("p", { class: "cp-what" }, "Loading the outfit…"), sums = h("dl", { class: "cp-sum", "data-rx": "co-totals", hidden: true });
-  const cant = h("p", { class: "cp-hint", "data-rx": "co-cant" }), hint = h("p", { class: "cp-hint" }), said = h("p", { class: "cp-said", role: "status" });
+  const cant = h("p", { class: "cp-hint", "data-rx": "co-cant" }), hint = h("p", { class: "cp-hint" }), said = h("span", { class: "cp-said", role: "status" });
   const wear = button({ label: "Wear what I own", disabled: true, onPress: () => void act("wear", tryOn) });
   const both = button({ label: "Buy, then wear", disabled: true, onPress: () => void act("buy", () => buy(true)) });
   const pay = button({ label: "Buy missing", kind: "primary", disabled: true, onPress: () => void act("buy", () => buy(false)) });
@@ -55,8 +57,8 @@ function panel(page: Ctx, t: CopyTarget): Panel {
   save.el.setAttribute("data-rx", "co-save"); name.el.setAttribute("data-rx", "co-save-name"); name.el.hidden = true;
   const keep = h("div", { class: "cp-save", hidden: true }, save.el, name.el);
   const win = openDialog({
-    title: "Copy outfit", size: "l", closed: true, css: CSS, actions: [halt.el, wear.el, both.el, pay.el],
-    body: h("div", { class: "cp" }, h("div", { class: "cp-side" }, pic, what, look, sizes, sums, cant, hint, keep, said), list),
+    title: "Copy outfit", size: "l", closed: true, css: CSS, signal: page.signal, actions: [said, halt.el, wear.el, both.el, pay.el],
+    body: h("div", { class: "cp" }, h("div", { class: "cp-side" }, pic, what, look, sizes, sums, cant, hint, keep), list),
     onClose() {
       open = false; view.abort();
       if (!stop) return;
@@ -81,7 +83,7 @@ function panel(page: Ctx, t: CopyTarget): Panel {
   function row(l: Line): Row {
     const img = h("img", { alt: "", loading: "lazy" }), tick = h("span", { class: "cp-tick" }), chip = h("span", { class: "rx-co-st" });
     void thumb(ctx, l.kind === "Asset" ? "assets" : "bundles/thumbnails", l.id).then((u) => { if (u) img.src = u; }, () => {});
-    return { tick, chip, said: "", el: h("li", { class: "rx-co-row", "data-key": l.key }, tick, img,
+    return { tick, chip, said: "", buys: "", el: h("li", { class: "rx-co-row", "data-key": l.key }, tick, img,
       h("a", { href: `https://www.roblox.com/${l.kind === "Bundle" ? "bundles" : "catalog"}/${l.id}`, target: "_blank", rel: "noopener", title: l.name }, l.name, l.covers ? h("small", null, `Bundle with ${many(l.covers, "part")} of this look`) : null), chip) };
   }
   function say(key: string, state: string, text: string): void {
@@ -92,12 +94,15 @@ function panel(page: Ctx, t: CopyTarget): Panel {
     r.chip.replaceChildren(...(state === "owned" || state === "bought" ? [icon(iCheck, 16)] : []), text);
     if (!first) void enter(r.chip, { from: "scale" });
   }
-  /** A box where there is something to choose: shop items start ticked, a Limited never does. */
+  /** A box where there is something to choose: shop items start ticked, a Limited never does. Prices read again can change which of the two it is: what was not ticked stays so. */
   function choice(l: Line): void {
-    const r = rows.get(l.key), shop = buyPlan([l], new Set(), new Set()).length > 0, can = shop || buyPlan([l], new Set(), new Set([l.key])).length > 0;
-    if (!r || can === r.tick.hasChildNodes()) return;
-    if (!can) { r.tick.replaceChildren(); left.delete(l.key); resale.delete(l.key); return; }
-    const box = checkbox({ label: shop ? `Buy ${l.name}` : `Buy ${l.name} from the cheapest reseller`, hideLabel: true, checked: shop, onChange: (on) => {
+    const r = rows.get(l.key), shop = buyPlan([l], new Set(), new Set()).length > 0, buys = shop ? "shop" : buyPlan([l], new Set(), new Set([l.key])).length ? "resale" : "";
+    if (!r || buys === r.buys) return;
+    if (r.buys === "resale" && !resale.has(l.key)) left.add(l.key);
+    if (buys === "resale") left.delete(l.key);
+    resale.delete(l.key); r.buys = buys; r.tick.replaceChildren();
+    if (!buys) return;
+    const box = checkbox({ label: shop ? `Buy ${l.name}` : `Buy ${l.name} from the cheapest reseller`, hideLabel: true, checked: shop && !left.has(l.key), onChange: (on) => {
       if (doing) return Promise.reject(new Error("busy")); // the list is fixed while it is being bought
       if (shop) { if (on) left.delete(l.key); else left.add(l.key); } else if (on) resale.add(l.key); else resale.delete(l.key);
       count();
@@ -155,12 +160,13 @@ function panel(page: Ctx, t: CopyTarget): Panel {
   async function tryOn(): Promise<void> {
     if (!want) return;
     const viewer = await freshViewer(ctx);
-    if (viewer !== me) throw new Error(viewer === undefined ? "Roblox couldn't say who is logged in. Nothing was changed. Try again." : "Your Roblox account changed. Nothing was changed. Close this and open it again.");
+    if (viewer !== me) throw new Error(viewer === undefined ? "Couldn't check who is logged in. Nothing was changed. Try again." : "Your Roblox account changed. Nothing was changed. Close this and open it again.");
     const own = new Set(all.filter((l) => l.kind === "Asset" && l.status === "owned").map((l) => l.id)), { look: next, left: out, kept } = ownedLook(want.look, own, await wearing(ctx));
     const note = [out.length && `Left out, you don't own them (${out.length}): ${names(out)}.`, kept.length && `Kept from your avatar for those slots: ${names(kept)}.`].filter(Boolean).join(" ");
     let saved: { ok: boolean; text: string } | null = null as { ok: boolean; text: string } | null;
     const end = await offerLook(ctx, next, { title: "Wear what you own of this look?", ...(note ? { note } : {}), ...(name.el.hidden ? {} : { saveAs: name.input.value, onSaved: (ok: boolean, text: string) => { saved = { ok, text }; } }) });
     if (end.state === "cancelled" && !end.text) return;
+    void read(page, wornUrl(viewer!), { parse: parseWorn, maxAge: 0 }).then(() => { for (const run of wornRuns) run(); }, () => {});
     if (end.state !== "done") return tell(end.text, end.state !== "cancelled");
     tell(["Done. Your avatar now wears what you own of this look.", saved?.text].filter(Boolean).join(" "), saved?.ok === false);
   }
@@ -191,10 +197,10 @@ function panel(page: Ctx, t: CopyTarget): Panel {
     all = owned(all, got).map((l) => l.key === end.unknown ? { ...l, locked: true } : l);
     for (const l of all) if (l.status === "owned") had.set(l.key, true); // Roblox may still say no for a moment
     if (end.bought.length || end.unknown) window.dispatchEvent(new Event("navigation-update-user-currency")); // Roblox's top bar reads the balance again
-    if (!open) { last?.close(); return tell(end.text, end.bad); }
-    cash = await readBalance(ctx, who);
-    if (!open) return;
+    if (open) cash = await readBalance(ctx, who);
+    if (!open) { last?.close(); return tell(`${end.text}${thenWear ? " Nothing was put on." : ""}`, end.bad); }
     if (cash === null) void again(ctx, "profile.copyOutfit", async () => { if ((cash ??= await readBalance(ctx, who)) === null) throw new Error("The balance got no answer"); if (open) count(); });
+    if (want && end.failed) { for (const k of had.keys()) if (k.startsWith("prices")) had.delete(k); void ask(want.items); } // it may cost something else by now
     paint(); tell(end.text, end.bad);
     if (thenWear && !end.failed && !end.unknown && !end.stoppedByUser && !end.notSent.length) await tryOn();
   }
@@ -208,16 +214,19 @@ function panel(page: Ctx, t: CopyTarget): Panel {
   // ── loading ──
   async function load(): Promise<void> {
     me = await whoIs(ctx);
-    want = await wanted(ctx, t);
+    want = await wanted(ctx, t, me);
     what.textContent = want.title; name.set({ value: want.title.replace(/^What (.+) wears now$/, "$1's look").replace(/^What they wear now$/, "Copied look").slice(0, 60) });
     void want.picture.then((u) => { if (u) { pic.src = u; void enter(pic, { from: "fade" }); } }, () => {});
     look.replaceChildren(want.look.type ?? "", ...(want.look.colors ? colorList(want.look.colors) : []).map((c) => h("i", { role: "img", "aria-label": `${c.label} ${c.hex}`, title: `${c.label} ${c.hex}`, style: { background: c.hex } })));
     const s = want.look.scales, pct = (v: number) => `${Math.round(v * 100)}%`;
     sizes.textContent = s ? `Height ${pct(s.height)} · Width ${pct(s.width)} · Head ${pct(s.head)} · Proportions ${pct(s.proportion)} · Body type ${pct(s.bodyType)}` : "";
     if (!want.items.length) { list.replaceChildren(h("p", null, "This look has no items.")); checking = false; return count(); }
-    const { items } = want;
     sums.hidden = false;
-    await again(ctx, "profile.copyOutfit", async () => { // what got no answer is asked for again
+    await ask(want.items);
+  }
+  /** Prices, what you own and your balance. What got no answer is asked for again. */
+  function ask(items: Wanted["items"]): Promise<void> {
+    return again(ctx, "profile.copyOutfit", async () => {
       const money = Promise.all([cash ?? (me ? readBalance(ctx, me) : null), tier ?? (page.get("buy.plusPrice") ? plusTier(ctx).catch(() => null) : null)]);
       const lost = await loadLines(ctx, items, me, (l, more) => {
         if (doing) throw new Error("Later: the list is fixed while it is being bought");
@@ -248,5 +257,5 @@ function panel(page: Ctx, t: CopyTarget): Panel {
     list.replaceChildren(failed("Couldn't load this outfit.", e, () => { list.replaceChildren(skeleton("text", { count: 8, height: 40 })); begin(); }));
   });
   begin();
-  return { get open() { return open; }, busy: () => doing === "buy", close: win.close };
+  return { get open() { return open; }, busy: () => doing === "buy" };
 }

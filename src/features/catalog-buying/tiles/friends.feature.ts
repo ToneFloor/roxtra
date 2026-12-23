@@ -21,6 +21,7 @@ export const start: Start = (ctx) => {
   let at: number | undefined, seen: readonly Presence[] = [], asking: Promise<void> | null = null, drawn = "", now: Game | null = null;
   let card: PlayerCard | null = null, wait = () => {};
   const load = () => asking ??= (async () => {
+    seen = []; // they may have moved on: an old answer is not shown, nor kept when the new one gets lost
     const me = viewer();
     if (!me) return;
     const row = inRow(), list = row.length ? row : await read(ctx, `https://friends.roblox.com/v1/users/${me}/friends`, { private: true, retry: false, parse: (v) => rows(v).flatMap((r) => id(r["id"]) ?? []) });
@@ -52,9 +53,9 @@ export const start: Start = (ctx) => {
     void enterAll(els);
   };
   tilePart(ctx, { row: "middle", order: 1, el: box, show: async (tile, g) => {
-    const mine = now = g;
+    const mine = now = g, wait = isStale(at, Date.now()) ? load() : null;
     draw(g);
-    if (isStale(at, Date.now())) await load();
+    await wait;
     const full = await complete(ctx, g), still = gameOf(tile);
     if (!ctx.signal.aborted && now === mine && still.placeId === mine.placeId && still.universeId === mine.universeId) draw(full);
   } });

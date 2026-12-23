@@ -26,6 +26,6 @@ export function bundleIds(items: ItemDetails["bundledItems"]): HTMLElement | nul
   if (!parts.length) return null;
   const list = disclosure({ label: `Items in this bundle (${parts.length})`, body: () => h("ul", { class: "ids" }, parts.map((p) => h("li", null,
     p.type === "Asset" ? h("a", { href: `/catalog/${p.id}`, title: p.name }, p.name) : h("span", { title: `${p.name} (${p.type})` }, p.name),
-    h("span", { class: "num muted" }, String(p.id)), copyButton("Copy", () => String(p.id), { title: `Copy ID ${p.id}` }).el))) });
-  return h("div", { class: "split" }, list.el, assets ? copyButton("Copy all IDs", () => allIdsText(parts), { title: `Copy the ${assets} asset IDs` }).el : null);
+    h("span", { class: "num muted" }, String(p.id)), copyButton("Copy", () => String(p.id), `Copy ID ${p.id}`).el))) });
+  return h("div", { class: "split" }, list.el, assets ? copyButton("Copy all IDs", () => allIdsText(parts), `Copy the ${assets} asset IDs`).el : null);
 }

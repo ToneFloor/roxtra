@@ -25,6 +25,6 @@ export function inspect(card: Element): Hit | null | undefined {
   }
   const own = /^[1-9]\d{0,14}$/.test(card.id) ? Number(card.id) : null, name = card.querySelector<HTMLElement>(".avatar-name:not([class*=rx-rv])");
   if (!own || !name) return undefined;
-  const sure = isDeletedLabel(name.textContent), blank = /^unavailable$/i.test(name.textContent?.trim() ?? "") && /^@unavailable$/i.test(card.querySelector(".avatar-card-label")?.textContent?.trim() ?? "") && !!card.querySelector(".avatar-card-container.disabled");
+  const sure = isDeletedLabel(name.textContent), blank = /^unavailable$/i.test(name.textContent?.trim() ?? "") && /^@unavailable$/i.test(card.querySelector(".avatar-card-label")?.textContent?.trim() ?? "") && !!card.querySelector(".avatar-card-container:is(.disabled,.rx-was-disabled)"); // the second one: reveal.ts took the grey off
   return sure || blank || grey.length ? { id: own, name, pictures: grey.length ? grey : pictures.slice(0, 1), why: sure ? "sure" : "ask", bare: true } : fine(name);
 }

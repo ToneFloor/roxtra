@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { fakeChrome, fakePage, later, load } from "../kit.mjs";
 
 const CODE = `export * as page from "./features/look/page.feature"; export * as mode from "./features/look/streamer/mode.feature"; export * as first from "./features/look/first.early";
-export { createRuntime } from "./core/runtime"; export { settingsReady } from "./core/settings/store"; export { readPage } from "./core/pages"; export { swapIn } from "./core/lock"; export * from "./features/look/public"; export { editLayout } from "./features/look/editor/store";`;
+export { createRuntime } from "./core/runtime"; export { settingsReady } from "./core/settings/store"; export { readPage } from "./core/pages"; export { swapIn } from "./core/lock"; export * from "./features/look/public"; export { editLayout, undoLayout } from "./features/look/editor/store";`;
 let m, page, chrome, css;
 async function boot(features, local = {}, { path = "/home", body } = {}) {
   page = fakePage("https://www.roblox.com" + path);
@@ -54,14 +54,16 @@ test("a theme pack saved by 0.8.0 is worn, switches Roblox's mode, and taking it
   assert.deepEqual([css("roxtra-pack"), document.body.classList.text()], ["", "rbx-body dark-theme"]);
 });
 
-test("nothing flashes: the page file itself does the first switch of the mode, before the file for a worn pack is there, and also when that one never comes", async () => {
-  const log = console.error, warn = console.warn; console.error = console.warn = () => {};
-  await boot(["page"], { "roxtra.themeCss": { css: "x", mode: "dark", name: "Midnight" } }, { body: () => {
+test("nothing flashes: the page file itself does the first switch of the mode, before the file for a worn pack is there. That one, or the one of a saved menu, doesn't load: asked for again a moment later", async (t) => {
+  const real = globalThis.setTimeout, waits = []; let broken = true;
+  globalThis.setTimeout = (f, ms, ...a) => ms >= 15_000 ? waits.push(f) : real(f, ms, ...a); t.after(() => { globalThis.setTimeout = real; }); // "a moment" is 15 seconds
+  await boot(["page"], { "roxtra.themeCss": { css: "x", mode: "dark", name: "Midnight" }, "roxtra.layout": layout({ sidebar: list(["/home"], ["/trades"]) }) }, { body: () => {
     document.body.classList = classes("rbx-body light-theme");
-    const all = document.querySelectorAll; document.querySelectorAll = function (sel) { if (sel === "#roxtra-pack,#roxtra-custom") throw new Error("not loaded"); return all.call(this, sel); };
+    const all = document.querySelectorAll; document.querySelectorAll = function (sel) { if (broken && /^#(roxtra-pack,|left-nav)/.test(sel)) throw new Error("not loaded"); return all.call(this, sel); };
   } });
-  console.error = log; console.warn = warn;
-  assert.equal(document.body.classList.text(), "rbx-body dark-theme");
+  assert.deepEqual([document.body.classList.text(), css("roxtra-pack"), css("roxtra-layout-sidebar"), waits.length], ["rbx-body dark-theme", "", "", 2]);
+  broken = false; for (const go of waits) go(); await page.calm(40);
+  assert.equal(css("roxtra-pack"), "x"); assert.match(css("roxtra-layout-sidebar"), /trades/);
 });
 
 test("a page that writes its own mode class later is switched again; its newest choice comes back when the pack goes; no endless fight", async () => {
@@ -137,6 +139,16 @@ test("editing: two edits at once both stay, a failed read writes nothing, a fail
   await assert.rejects(m.editLayout(() => ({ sidebar: list(Array.from({ length: 201 }, (_, i) => "/" + i)) })), /more rows/, "refused, not cut short");
 });
 
+test("undo of a layout edit: only its own lists, and only while nobody changed them since (break: newer edits are gone without a word)", async () => {
+  await boot(["page"], { "roxtra.layout": layout({ sidebar: list(["/a", "/b"]), home: list(["friends"]) }) });
+  document.querySelector = () => null; document.querySelectorAll = () => [];
+  const kept = () => { const { sidebar, home } = chrome.storage.local.data["roxtra.layout"]; return [sidebar.order, sidebar.hidden, home.order].map(String); }, turned = () => m.editLayout((c) => ({ sidebar: { ...c.sidebar, order: ["/b", "/a"] } }));
+  const one = await turned(); await m.editLayout(() => ({ home: list(["sort:continue"]) }));
+  assert.equal(await m.undoLayout(one), true); assert.deepEqual(kept(), ["/a,/b", "", "sort:continue"], "Home was changed since, and stays");
+  const two = await turned(); await m.editLayout((c) => ({ sidebar: { ...c.sidebar, hidden: ["/a"] } }));
+  assert.equal(await m.undoLayout(two), false); assert.deepEqual(kept(), ["/b,/a", "/a", "sort:continue"], "the newer edit stays");
+});
+
 test("streamer mode: masks first, a copy for the next page, gone when off; a read that fails keeps the masks", async () => {
   await boot(["mode"], { "roxtra.settings": { "streamer.preset": "streaming" } });
   assert.match(css("roxtra-streamer"), /--rx-mask-robux/);
@@ -148,4 +160,7 @@ test("streamer mode: masks first, a copy for the next page, gone when off; a rea
   assert.equal(await early({ "roxtra.settings": { "streamer.preset": "recording" } }), true);
   assert.equal(await early({ "roxtra.settings": {} }), false, "switched off in the popup meanwhile");
   assert.equal(await early({}, true), true, "can't read: stay masked");
+  // switched on from the toolbar while no Roblox page was open: the extension's own copy
+  const first = async (preset, before) => { await boot([], { "roxtra.settings": { "streamer.preset": preset }, "rx.streamer.css": "kept" }); if (before) localStorage.setItem("rx.streamer.css", before); m.first.run(); await later(5); return css("roxtra-streamer"); };
+  assert.deepEqual([await first("streaming"), await first("streaming", "fewer masks"), await first("off")], ["kept", "kept", ""]);
 });

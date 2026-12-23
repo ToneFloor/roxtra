@@ -212,13 +212,13 @@ try {
   // watched from before the press: the whole fade is over in a tenth of a second
   await t2.evaluate((li) => { const o = window.__mid = { anim: 0, op: 1 }; const f = () => { o.anim = Math.max(o.anim, li.getAnimations().length); if (getComputedStyle(li).display === "none") return; o.op = Math.min(o.op, Number(getComputedStyle(li).opacity)); requestAnimationFrame(f); }; f(); });
   await (await on(t2, "hide")).click();
-  const toast = page.locator(".k-ts").filter({ hasText: "is hidden" }), undo = toast.getByRole("button", { name: "Undo" });
+  const toast = page.locator(".k-ts").filter({ hasText: "Gamma hidden" }), undo = toast.getByRole("button", { name: "Undo" });
   await toast.waitFor({ timeout: 3000 });
   await page.waitForFunction(() => getComputedStyle(document.querySelectorAll("#row li.game-card")[2]).display === "none", null, { timeout: 4000 });
   await page.waitForTimeout(300);
   const mid = await page.evaluate(() => window.__mid);
   check("Hide: the tile animates out (fade + fold), then is gone; toast with Undo", mid.anim > 0 || mid.op < 1, JSON.stringify(mid));
-  check("toast text", /Gamma is hidden/.test(await toast.textContent()) && (await undo.innerText()).trim() === "Undo");
+  check("toast text", /Gamma hidden/.test(await toast.textContent()) && (await undo.innerText()).trim() === "Undo");
   check("Hide: stored on the local hidden list (account 10)", !!(await getKey("roxtra.hiddenGames"))?.items?.[300]);
   await (await settled(undo)).click();
   await page.waitForFunction(() => getComputedStyle(document.querySelectorAll("#row li.game-card")[2]).display !== "none", null, { timeout: 4000 });

@@ -42,12 +42,12 @@ export function describeAnswer(a: RegionAnswer): RegionLine {
   const line = (kind: RegionLine["kind"], words: string): RegionLine => ({ kind, text: words, flag: "", queue: 0, view: null });
   if (a.hasScript) { const view = viewPlace(a.place, a.dc); return { kind: "region", text: view.label, flag: view.flag, queue: a.queue, view }; }
   if (a.queue > 0) return { ...line("queue", `In the join queue: place ${a.queue}`), queue: a.queue };
-  if (a.status === STATUS_PRIVATE) return line("private", `No region: Roblox would not share it${a.message ? ` ("${a.message}")` : ""}.`);
-  return line("message", a.message ? `Roblox says: ${a.message}` : a.status === null ? "No region: Roblox sent none." : `No region: Roblox answered with status ${a.status}.`);
+  if (a.status === STATUS_PRIVATE) return line("private", `No region: Roblox would not share it${a.message ? ` ("${a.message}")` : ""}`);
+  return line("message", a.message ? `Roblox says: ${a.message}` : a.status === null ? "No region: Roblox sent none" : `No region: Roblox answered with status ${a.status}`);
 }
 export function joinErrorText(status: number, body: unknown): string {
   const errors = obj(body)["errors"], said = text(obj(Array.isArray(errors) ? errors[0] : null)["message"]) || text(obj(body)["message"]);
-  return said ? `Roblox says: ${said}` : status === 401 || status === 403 ? "Roblox did not accept the lookup (are you logged in? it may also ask for a check)." : `Roblox answered with an error (${status}).`;
+  return said ? `Roblox says: ${said}` : status === 401 || status === 403 ? "Roblox did not accept the lookup (are you logged in? it may also ask for a check)" : `Roblox answered with an error (${status})`;
 }
 
 /** The servers one "Show regions" press asks about, in list order, those never asked before first. Not full ones: Roblox may put the account in their queue. */
@@ -83,7 +83,7 @@ export class RegionBook {
   asked(id: string): boolean { return this.#known.has(id); }
   ask(id: string, request: () => Promise<unknown>): Promise<AskResult> {
     const known = this.get(id), running = this.#busy.get(id);
-    if (!isServerId(id)) return Promise.resolve({ ok: false, reason: "failed", retryAfter: 0, text: "Not a server ID." });
+    if (!isServerId(id)) return Promise.resolve({ ok: false, reason: "failed", retryAfter: 0, text: "Not a server ID" });
     if (known) return Promise.resolve({ ok: true, answer: known, cached: true });
     if (running) return running;
     const p = this.#send(id, request).finally(() => this.#busy.delete(id));
@@ -97,7 +97,7 @@ export class RegionBook {
     catch (e) {
       const { status: s, retryAfter, body } = obj(e), status = typeof s === "number" ? s : 0;
       if (status === 429) return { ok: false, reason: "rate-limit", retryAfter: Math.max(1, Number(retryAfter) || 30), text: "Roblox is limiting requests." };
-      if (status < 400) return no("Couldn't reach Roblox.");
+      if (status < 400) return no("Couldn't reach Roblox");
       if (status === 401 || status === 403 || status >= 500) return no(joinErrorText(status, body));
       answer = { status: null, message: joinErrorText(status, body).replace(/^Roblox says: /, ""), dc: null, queue: 0, place: null, hasScript: false };
     }

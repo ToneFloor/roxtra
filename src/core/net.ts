@@ -56,7 +56,7 @@ export function whoIs(life: Life): Promise<number | null> {
   if (id || life.signal.aborted || meta("user-data") || document.querySelector("#wrap.logged-out, body.logged-out")) return Promise.resolve(id);
   asked ??= freshViewer({ signal: new AbortController().signal }, true).then((v) => {
     if (!v) setTimeout(() => { asked = undefined; }, v === null ? 10_000 : 0);
-    if (v === undefined) throw new ApiError(0, "Roblox didn't say who is logged in");
+    if (v === undefined) throw new ApiError(0, "Couldn't check who is logged in");
     return v;
   });
   return asked.then((v) => viewer() ?? v, (e) => viewer() ?? Promise.reject(e));

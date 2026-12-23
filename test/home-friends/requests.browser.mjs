@@ -1,6 +1,6 @@
 // The Requests tab in the built extension, everything mocked: node build.mjs --test && RX_OUT=dist-test node test/home-friends/requests.browser.mjs
 // Breaks if: Roblox is asked before the tab is open, a date lands on another person or stays away after Roblox wrote the card anew, a filter hides the wrong request,
-// opening the window asks about people who are not on screen, or the panel stays when the tab closes.
+// opening the window asks about people who are not on screen, who was answered stays in the panel, or the panel stays when the tab closes.
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
 import { closeWelcome, shown as whole } from "../discover-chat/world.mjs";
@@ -13,6 +13,7 @@ try {
   const log = [], routes = friendRoutes(log), LIST = "https://friends.roblox.com/v1/my/friends/requests*", first = routes[LIST];
   routes[LIST] = (q) => list ? { json: { data: list, nextPageCursor: null } } : first(q);
   routes["https://users.roblox.com/v1/users/3*"] = (q) => ({ json: { id: Number(q.url().split("/").at(-1)), created: "2015-01-01T00:00:00Z", isBanned: false } });
+  routes["https://users.roblox.com/v1/users"] = (q) => { const { userIds } = JSON.parse(q.postData()); return { json: { data: (list ?? REQUESTS).filter((r) => userIds.includes(r.id)).map((r) => ({ id: r.id, name: r.person, displayName: r.person })) } }; };
   const page = await b.page("/users/friends", tabbedPage(), homeRoutes(log, routes));
   const { step, done } = steps("requests", b);
   let names, has, all = [];
@@ -41,7 +42,7 @@ try {
     for (let i = 0; i < 100 && !asked().length; i++) await slow.waitForTimeout(100);
     await slow.waitForTimeout(1000); assert.deepEqual(asked(), ["requests first"]);
     await slow.evaluate(() => window.draw()); await slow.waitForFunction(() => document.querySelectorAll(".rx-rq-sent").length === 4, null, { timeout: 8000 });
-    assert.deepEqual(asked(), ["requests first", "requests p2"]); await slow.close(); await page.bringToFront();
+    assert.deepEqual(asked(), ["requests first", "requests first", "requests p2"], "it may be newer than the first page we have, so that one again before the next"); await slow.close(); await page.bringToFront();
   });
 
   await step("names in the panel", async () => {
@@ -101,6 +102,16 @@ try {
     await page.getByRole("button", { name: "All requests" }).click(); await page.getByText(/^60 of 60\. Checked \d+ of 60 for tags/).waitFor();
     while (n !== roles().length) { n = roles().length; await page.waitForTimeout(1000); }
     const there = await page.locator(".who").count(); assert.ok(there > 0 && n >= there && n < 40, `${n} asked, ${there} rows`); assert.equal(new Set(roles()).size, n);
+  });
+
+  await step("answered on Roblox's card while the panel is open: the person leaves it, the search and the place in the list stay", async () => {
+    const box = page.getByRole("dialog", { name: "All requests" }), search = box.getByLabel("Search requests"), who = list[12], at = (y) => box.locator(".k-bd").evaluate((e, to) => { if (to) e.scrollTop = to; return e.scrollTop; }, y);
+    await page.evaluate((card) => document.querySelector("ul.avatar-cards").insertAdjacentHTML("afterbegin", card), requestCard(who)); await page.waitForFunction((id) => document.getElementById(id)?.querySelector(".rx-rq-sent"), String(who.id));
+    await search.fill("p1"); await box.getByText(/^11 of 60\b/).waitFor(); assert.equal(await box.getByRole("link", { name: "p12", exact: true }).count(), 1);
+    const place = await at(60); assert.ok(place > 0, "the list scrolls");
+    list = list.filter((r) => r !== who); await page.evaluate((id) => document.getElementById(id).remove(), String(who.id)); // Accept or Ignore
+    await box.getByText(/^10 of 59\b/).waitFor();
+    assert.deepEqual([await box.getByRole("link", { name: "p12", exact: true }).count(), await box.getByRole("link", { name: "p13", exact: true }).count(), await search.inputValue(), await at()], [0, 1, "p1", place]);
   });
   done();
 } finally { await b.close(); }

@@ -26,7 +26,7 @@ export const start: Start = async (ctx) => {
     asked = true;
     void ctx.again(async () => { // no answer, or a list we can't read: nothing is compared and nothing is written
       await known(); // what we already knew, at once
-      const now = await (await import("../data/api.shared")).friendsOf(ctx, me);
+      const now = await (await import("../data/api.shared")).friendsOf(ctx, me, true); // an answer from before an unfriend would list that person as gone next time
       if (!ctx.signal.aborted) await (await import("../data/store.shared")).trackVisit(me, now); // the store tells us what changed
     });
   });

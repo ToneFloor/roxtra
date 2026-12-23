@@ -2,10 +2,10 @@
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-1.js:112756-112800 + 145127 (Default Server Join Mode).
 import type { Feature, Start } from "../../../core";
 import { oops } from "../../../ui";
-import { join, playMode, type JoinOptions, type JoinResult } from "../public";
+import { playMode, type JoinOptions, type JoinResult } from "../public";
 import { isPlay, PLAY_BOX } from "./buttons";
 import type { Quick } from "./plan";
-import { quickJoin, serverStore } from "./store.shared";
+import { quickJoin, serverStore, shout } from "./store.shared";
 
 export const feature: Feature = { on: { all: ["servers.quick", { id: "servers.joinMode", not: "roblox" }] }, pages: ["game"], when: { appears: `${PLAY_BOX} > button` } };
 
@@ -13,11 +13,8 @@ export const start: Start = (ctx) => {
   const store = serverStore(ctx);
   if (!store || !document.querySelector('meta[name="user-data"]')) return;
   const play = async (press: JoinOptions["press"]): Promise<JoinResult> => {
-    const mode = ctx.get("servers.joinMode");
-    try { if (mode !== "roblox" && await quickJoin(ctx, store, mode as Quick, 0, press, () => {})) return "player"; }
+    try { return await quickJoin(ctx, store, ctx.get("servers.joinMode") as Quick, 0, press, (text, now) => { if (now === "asks") shout(text); }, true) ? "player" : "none"; }
     catch (e) { oops(e); return "none"; } // the launcher did not load: a plain join needs the same file
-    if (ctx.signal.aborted) return "none";
-    return join({ kind: "public", placeId: store.placeId }, { press, notice: { kind: "auto", title: document.querySelector(".game-title-container h1")?.textContent ?? "" } });
   };
   playMode.play = play;
   ctx.undo(() => { if (playMode.play === play) playMode.play = null; });

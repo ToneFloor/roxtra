@@ -1,7 +1,7 @@
 // Everything here can change the account. Each test names the break it catches.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fakeChrome, fakePage, fakeRoblox, load, startWorker } from "../kit.mjs";
+import { fakeChrome, fakePage, fakeRoblox, later, load, startWorker } from "../kit.mjs";
 
 const bulk = await load("features/home-friends/friends/bulk-run.ts"), privacy = await load("features/home-friends/home/privacy-model.ts");
 const refuse = (status) => { throw Object.assign(new Error("x"), { status }); };
@@ -71,6 +71,18 @@ test("privacy: the message says what changed, what did not, and what nobody know
   assert.equal(all.good, true); assert.doesNotMatch(all.text, /Not changed|may have/);
 });
 
+// Breaks if: closing the panel stops a change that got its yes, or keeps its answer back, or a closed panel's buttons are drawn for ever.
+test("privacy: the panel closes right after the yes: the change is still sent and said, and nobody draws its buttons any more", async () => {
+  fakePage(); const life = new AbortController(), shown = new AbortController(), made = [], drawn = [], sent = [], said = []; let items, yes;
+  globalThis.__ui = { button: (o) => { const el = { isConnected: true }; made.push(o); return { el, set: () => drawn.push(el) }; }, menu: (o) => { items = o.items; }, confirm: () => new Promise((go) => { yes = go; }), toast: (o) => said.push(o.text), write: (l, body) => { l.signal.throwIfAborted(); sent.push(body); } };
+  const { privacyButtons } = await load("features/home-friends/home/privacybuttons.shared.ts", { stub: {
+    "core": "export const h = () => ({});", "core/net": `export const read = async () => ${JSON.stringify(all)}, write = async (life, url, o) => { globalThis.__ui.write(life, o.body); return { state: "done" }; };`, "ui": "export const button = (o) => globalThis.__ui.button(o);", "ui/icons": "export const iDown = '';",
+    "ui/float.shared": "export const openMenu = (at, o) => globalThis.__ui.menu(o);", "ui/toast.shared": "export const toast = (o) => globalThis.__ui.toast(o);", "ui/window.shared": "export const confirm = () => globalThis.__ui.confirm();" } });
+  const old = privacyButtons(life, 10, false, shown.signal); made[0].onPress(); await later(5); items.find((i) => i.label === "Friends").onPress(); await later(5);
+  shown.abort(); drawn.length = 0; const [join] = privacyButtons(life, 10); yes(true); await later(5);
+  assert.deepEqual(sent, [{ whoCanJoinMeInExperiences: "Friends" }]); assert.match(said.join(), /Friends/); assert.ok(drawn.includes(join) && !drawn.some((el) => old.includes(el)));
+});
+
 // Breaks if: core's "refused" or "unknown" answer counts as done, or an unknown one is called a refusal.
 test("only a certain answer counts as done", async () => {
   const { must, NotDone } = await load("features/home-friends/data/outcome.ts");
@@ -127,7 +139,7 @@ async function unfriendOnProfile({ yes = true, who = 10, answer = () => ({ json:
   await startWorker(); // it does the saving
   const { ask, settingsReady } = await load(null, { code: 'export { ask } from "./features/home-friends/profile/unfriend-ask"; export { settingsReady } from "./core";' });
   await settingsReady();
-  await ask(life, 10, 42, { confirm: async (o) => { asked.push(o.body.textContent); during?.(page); return yes; }, toast: (o) => said.push(o.text) });
+  await ask(life, 10, 42, { confirm: async (o) => { asked.push(o.body.textContent); during?.(page); return yes; }, toast: (o) => { said.push(o.text); return { close() { said.splice(said.indexOf(o.text), 1); } }; } });
   return { sent, asked: asked.join(), said: said.join(), left: globalThis.chrome.storage.local.data["roxtra.friends.track@10"].snapshot.map((f) => f.id) };
 }
 test("Unfriend on a profile: the id in the question is sent, whoever the page's button belongs to (break: pressing Roblox's button after Yes)", async () => {

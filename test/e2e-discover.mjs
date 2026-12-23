@@ -7,7 +7,7 @@
 // The pages are public logged-out pages, but every page gets a stand-in <meta name="user-data" data-userid="10"> so the extension sees "account 10":
 // hidden games, playlists, bookmarks, reminders and playtime are per account (key@<id>). Account 77 shares the browser; its data must never apply.
 import { launchTempContext, makeTempProfile, removeTempProfile } from "./temp-profile.mjs";
-import { answer as confirmWith, closeWelcome, shown as whole, steps, until } from "./discover-chat/world.mjs";
+import { answer, closeWelcome, shown as whole, steps, until } from "./discover-chat/world.mjs";
 import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -267,12 +267,15 @@ try {
     });
     await step("delete a playlist", async () => {
       await openLists();
-      const ask = a.getByRole("alertdialog"), del1 = () => K.choose(win.getByRole("button", { name: "More for Weekend", exact: true }), "Delete");
-      await del1(); await confirmWith(ask, "Cancel");
-      check("delete playlist asks first: Cancel keeps it", (await named("Weekend"))?.items.length === 2);
-      await del1(); await confirmWith(ask, "Delete");
-      await until("deleted", async () => !(await named("Weekend"))).catch(() => {});
-      check("delete playlist (after confirm) removes it from the store", !(await get("roxtra.playlists")).lists.some((l) => l.name === "Weekend"));
+      const ask = a.getByRole("alertdialog"), del1 = async (say) => { await K.choose(win.getByRole("button", { name: "More for Weekend", exact: true }), "Delete"); await ask.waitFor(); const said = await ask.innerText(); await answer(ask, say); return said; }, gone = () => until("deleted", async () => !(await named("Weekend"))).catch(() => {});
+      check("delete a playlist with games in it: asks first, and says how many go", /with 2 games in it/.test(await del1("Cancel")) && (await named("Weekend"))?.items.length === 2);
+      await del1("Delete"); await gone();
+      const back = a.getByRole("status").filter({ hasText: "Weekend deleted" }).getByRole("button", { name: "Undo" }); await whole(back); await back.click();
+      await until("back", async () => (await named("Weekend"))?.items.length === 2).catch(() => {});
+      check("Undo brings the playlist back with its games", (await named("Weekend"))?.items.length === 2);
+      await whole(tab); await tab.click();
+      await del1("Delete"); await gone();
+      check("delete playlist removes it from the store", !(await get("roxtra.playlists")).lists.some((l) => l.name === "Weekend"));
     });
     await step("import", async () => {
       await openLists();

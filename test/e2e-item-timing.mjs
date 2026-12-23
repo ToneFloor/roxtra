@@ -107,7 +107,7 @@ await section("inventory", async () => {
   check((await cards.first().locator(".nm").innerText()).trim() === "Oldest hat" && await cards.count() === 1, "reversing the sort before page one arrives uses a new cursor", await cards.allInnerTexts());
   await box.getByRole("button", { name: "Hide on this device" }).click();
   check(await soon(async () => await cards.count() === 0), "archiving hides that item");
-  await box.getByRole("checkbox", { name: "Show hidden items" }).click(); await box.getByRole("button", { name: "Show again" }).click();
+  await box.getByRole("checkbox", { name: "Show hidden items" }).click(); await box.getByRole("button", { name: "Unhide", exact: true }).click();
   const left = () => cards.evaluateAll((all) => all.map((c) => `${c.className}${c.closest("[data-rx-leaving]") ? " (leaving)" : ""}: ${c.innerText.replace(/\s+/g, " ")}`));
   check(await soon(() => box.locator(".card:not(.off)").filter({ has: page.getByRole("button", { name: "Hide on this device" }) }).first().isVisible()), "restore returns the card", await left());
   check(await soon(async () => await cards.count() === 1), "and it is there once, with nothing left of the old one", await left());
@@ -226,9 +226,9 @@ await section("copy", async () => {
   const page = await b.page("/catalog/5/Test", doc('<div id="content"><div id="item-details-container"><h1>Item</h1></div><div id="asset-resale-data-container"></div></div>'),
     roblox((p) => p.endsWith("/items/5/details") ? { ...hat, itemRestrictions: ["Limited"], lowestResalePrice: 200 } : p.endsWith("/resale-data") ? { recentAveragePrice: 200, priceDataPoints: [{ date: "2026-12-15", value: 200 }], volumeDataPoints: [] } : { data: [] }));
   const copy = page.getByRole("button", { name: "Copy ID 5" }); await copy.waitFor();
-  await inExtension(page, 'Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => { throw Error("denied"); } } }); 1');
+  await inExtension(page, 'Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => { throw Error("denied"); } } }); document.execCommand = () => false; 1'); // both ways refused
   await copy.click();
-  check(await soon(() => page.getByText("Couldn't copy · ID 5").isVisible(), 1400), "clipboard refusal is not reported as success");
+  check(await soon(() => page.getByRole("button", { name: "Couldn't copy" }).isVisible(), 1400), "clipboard refusal is not reported as success");
   await capture(page, "copy");
 });
 await section("details", async () => {

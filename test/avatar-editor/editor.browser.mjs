@@ -1,9 +1,10 @@
 // The full editor from opening to Save. Prints the size and time of the first screen and of the first 3D picture.
 //   node build.mjs --test && RX_OUT=dist-test node test/avatar-editor/editor.browser.mjs
 // Breaks if: the 3D engine loads before the first screen, trying on sends something, a hat does not move in 3D, Save sends more than one request or more
-// than what changed, or Roblox's chat bar covers Save.
+// than what changed, a late outfit undoes Discard, a small window hides a part of the editor for good, or Roblox's chat bar covers Save or another button that sends something.
 import fs from "node:fs";
 import path from "node:path";
+import { answer } from "../discover-chat/world.mjs";
 import { ABOVE, chat, checks, frameOf, openEditorPage, ready, robloxShown, TWO_LINES, until } from "./mocks.mjs";
 
 const SHOTS = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(SHOTS, { recursive: true });
@@ -19,9 +20,10 @@ try { await checks("full editor", b, async (check) => {
   check("the engine is among the scripts before the avatar, and they stay small", before.some((x) => x.name.startsWith("engine-")) && kb > 500 && kb < 1430, String(kb));
   await page.screenshot({ path: path.join(SHOTS, "editor-dark.png") });
 
-  // ── back in this tab again and again: asked once, and the avatar that is there is not built anew ──
+  // ── back in this tab again and again: asked once, ten seconds after the last time at the earliest, and the avatar that is there is not built anew ──
   await f.evaluate(() => { const real = Worker.prototype.postMessage; globalThis.makes = 0; Worker.prototype.postMessage = function (m, ...a) { if (m?.do === "make") globalThis.makes++; return real.call(this, m, ...a); }; });
   const reads = w.reads; for (let i = 0; i < 3; i++) { await f.evaluate(() => { document.dispatchEvent(new Event("visibilitychange")); }); await page.waitForTimeout(800); }
+  await until("asked for what changed elsewhere", () => w.reads > reads, 15_000);
   check("back in this tab three times: one question to Roblox, and no new figure for the same avatar", w.reads === reads + 1 && await f.evaluate(() => globalThis.makes) === 0, { reads: w.reads - reads, makes: await f.evaluate(() => globalThis.makes) });
 
   const card = (name) => f.getByRole("button", { name: new RegExp(`^${name}`) }).and(f.locator(".main")), pressed = (name) => card(name).getAttribute("aria-pressed");
@@ -54,7 +56,7 @@ try { await checks("full editor", b, async (check) => {
     const off = getComputedStyle(e).opacity; e.removeAttribute("aria-disabled"); return { off, on: getComputedStyle(e).opacity };
   });
   check("a button is not faded any more the moment it can be pressed: clicks on faded buttons do not count", Number(fade.off) < 0.5 && fade.on === "1", JSON.stringify(fade));
-  check("trying on sends nothing", w.sent.length === 0, w.sent);
+  check("trying on sends nothing", w.sent.length === 0, w.sent); check("and the three returns to the tab were never three questions", w.reads <= reads + 2, w.reads - reads); // two when the page was older than ten seconds at the first
 
   // ── move a hat ──
   await f.getByRole("button", { name: "Move, turn, resize" }).click();
@@ -71,7 +73,7 @@ try { await checks("full editor", b, async (check) => {
   check("the chat bar lies over the frame, not over Save", under0 > 0 && (at.x + at.width < over.x || at.y + at.height < over.y), { under0, at, over });
   await save.evaluate((e) => e.click()); await page.waitForTimeout(800);
   check("a script's click on Save does nothing", w.sent.length === 0);
-  await save.click(); await f.getByText("Your avatar is saved.").waitFor();
+  await save.click(); await f.getByText("Your avatar is saved", { exact: true }).waitFor();
   const [p] = patches(), hats = p.body.avatarDefinition.updateAvatarModel.assets;
   check("one request, only the items", patches().length === 1 && w.sent.length === 1 && p.body.updateTypes.join() === "UpdateAssets", w.sent);
   check("both hats, the moved one with its place", hats.length === 2 && hats.find((a) => a.id === 101).meta.position.Y === 0.2, hats);
@@ -96,16 +98,24 @@ try { await checks("full editor", b, async (check) => {
 
   // ── "are you sure?" inside the frame, with Roblox's chat bar over a corner of it: the browser calls all of the frame covered, so our script on the page says whether the window can be seen ──
   await f.getByRole("button", { name: "Avatars", exact: true }).first().click(); await f.getByRole("button", { name: "On this device", exact: true }).click(); await f.getByRole("button", { name: /Keep this avatar/ }).waitFor(); await slidIn(); await f.getByRole("button", { name: /Keep this avatar/ }).click();
-  await f.getByRole("dialog").getByRole("textbox").fill("Kept one"); await slidIn(); await f.getByRole("dialog").getByRole("textbox").press("Enter"); const kept = f.locator(".items").getByText("Kept one"); await kept.waitFor();
-  const ask = async () => { await f.getByRole("button", { name: "More for Kept one" }).click(); await f.getByRole("menuitem", { name: "Delete" }).click(); return f.getByRole("alertdialog").getByRole("button", { name: "Delete" }); };
+  await f.getByRole("dialog").getByRole("textbox").fill("Kept one"); await slidIn(); await f.getByRole("dialog").getByRole("textbox").press("Enter"); const kept = f.locator(".it").getByText("Kept one"); await kept.waitFor();
+  const ask = async () => { await f.getByRole("button", { name: "More for Kept one" }).click(); await f.getByRole("menuitem", { name: "Replace with this avatar" }).click(); return f.getByRole("alertdialog").getByRole("button", { name: "Replace" }); };
   const lies = await chat(page, false); await page.evaluate(() => { const d = document.createElement("div"); d.id = "cover"; d.style.cssText = "position:fixed;inset:0;z-index:99999;background:#fff;opacity:.9;pointer-events:none"; document.body.append(d); });
   const yes = await ask(); await page.waitForTimeout(3000); check("something over the window that asks: its button stays asleep, and it says why", await yes.isDisabled() && await f.getByText(/covered this window/).isVisible());
   await page.evaluate(() => document.getElementById("cover").remove()); const gaps = yes.evaluate(() => new Promise((done) => { const all = [], from = performance.now(); let last = from; const tick = () => { const now = performance.now(); all.push(Math.round(now - last)); last = now; if (now - from < 4000) requestAnimationFrame(tick); else done(all.filter((n) => n > 100)); }; requestAnimationFrame(tick); })).then((all) => console.log("     frames over 100 ms after the cover left:", all.join()), () => {});
   if (process.env.CI) await gaps; await until("the button wakes up beside the chat bar", () => yes.isEnabled(), 5000); await yes.click();
-  await kept.waitFor({ state: "detached" }); check("and with only the chat bar over the frame it works", lies > 0, lies);
+  await f.getByText('"Kept one" is replaced').waitFor(); check("and with only the chat bar over the frame it works", lies > 0, lies);
+  await f.getByRole("button", { name: "More for Kept one" }).click(); await f.getByRole("menuitem", { name: "Delete" }).click(); await answer(f.getByRole("alertdialog", { name: 'Delete "Kept one"?' }), "Delete"); await kept.waitFor({ state: "detached" }); await f.getByRole("button", { name: "Undo", exact: true }).click(); await kept.waitFor(); check("a kept avatar is deleted after a yes, and Undo brings it back", true);
+
+  // ── an outfit that is slow to come: its card shows that, and Discard means it too ──
+  await f.getByRole("button", { name: "Everything", exact: true }).click(); await card("Red Fedora").click(); await f.getByText("1 change not saved").waitFor();
+  await f.getByRole("button", { name: "Avatars", exact: true }).first().click(); await f.getByRole("button", { name: "Creations", exact: true }).click(); await f.getByText("Beach look").first().waitFor(); await slidIn();
+  let come; w.slow = new Promise((ok) => { come = ok; }); const beach = f.locator(".it").filter({ hasText: "Beach look" }), drop = f.getByRole("button", { name: "Discard", exact: true });
+  await beach.locator(".main").click(); await until("the card waits, and its picture is dimmed", () => beach.locator(".pic").evaluate((e) => getComputedStyle(e).opacity === "0.5"));
+  await drop.click(); await f.getByText("Everything is saved").waitFor(); come(); await page.waitForTimeout(1500); check("an outfit that comes after Discard stays off", await f.getByText("Everything is saved").isVisible());
+  await beach.locator(".main").click(); await f.getByText(/changes? not saved/).waitFor(); check("and pressed again it comes on", true); await drop.click(); await f.getByText("Everything is saved").waitFor();
 
   // ── an outfit: asks for a name, one request ──
-  await f.getByRole("button", { name: "Avatars", exact: true }).first().click(); await f.getByRole("button", { name: "Creations", exact: true }).click(); await f.getByText("Beach look").first().waitFor(); await slidIn();
   await f.getByRole("button", { name: "Save as outfit" }).click(); const name = f.getByRole("dialog").getByRole("textbox"); await name.fill("My test"); await slidIn(); await name.press("Enter");
   await until("the outfit is made", () => w.outfits.some((o) => o.name === "My test")); check("the outfit is one request", w.sent.filter((x) => x.path === "avatar/v4/outfits/create").length === 1);
 
@@ -134,8 +144,8 @@ try { await checks("full editor", b, async (check) => {
     const box = el.querySelector(".tray").getBoundingClientRect(), all = [...el.querySelector(".tray").children].map((x) => x.getBoundingClientRect()), inside = all.filter((r) => r.top > box.top - 1 && r.bottom < box.bottom + 1).length, [plus, more] = [...el.querySelector(".side").children].map((x) => x.getBoundingClientRect());
     return { worn: all.length, inside, cut: all.filter((r) => r.bottom > box.top + 1 && r.top < box.bottom - 1).length - inside, more: el.querySelector(".side").lastElementChild.textContent, seen: [plus, more].every((r) => r.height > 0 && r.bottom <= innerHeight) };
   });
-  for (const [width, height] of [[1600, 900], [882, 593]]) {
-    await p3.setViewportSize({ width, height }); await p3.waitForTimeout(600); const a = await rows(); await p3.screenshot({ path: path.join(SHOTS, `editor-worn-${width}.png`) });
+  for (const [width, height] of [[1600, 900], [882, 593], [882, 540], [700, 560]]) {
+    await p3.setViewportSize({ width, height }); await p3.waitForTimeout(600); const a = await rows(); await p3.screenshot({ path: path.join(SHOTS, `editor-worn-${width}x${height}.png`) });
     check(`26 things worn at ${width}x${height}: whole rows only, and the button counts the rest`, a.worn === 26 && a.cut === 0 && a.inside > 0 && a.more === `${26 - a.inside} more` && a.seen, a);
     const l = await h.locator(".app").evaluate((el, room) => {
       const at = (x) => x.getBoundingClientRect(), [stage, wear, bar] = [...el.querySelector(".left").children].map(at), all = [...el.querySelectorAll(".bar button")].map(at), tools = at(el.querySelector(".tools")), top = at(el.querySelector(".scroll")).top, cards = [...el.querySelectorAll(".scroll .it")].map(at), end = Math.min(room, at(el.querySelector(".scroll")).bottom);
@@ -144,5 +154,29 @@ try { await checks("full editor", b, async (check) => {
     check(`at ${width}x${height} nothing on the left overlaps, and Save, Discard, undo, redo and the cost are on one line on the screen`, l.apart && l.tools && l.buttons === 5 && l.lines === 1 && l.seen, l); check("and a whole row of items and a part of the next are seen", l.whole > 1 && l.next, l); console.log("    ", JSON.stringify(l));
     await h.locator(".wear .rest").click(); await p3.waitForTimeout(900); const z = await rows(); check("a press on it shows the next whole rows", z.cut === 0 && z.inside > 0 && z.more === `${26 - z.inside} more`, z);
   }
+  // ── a low window: what sends something can be seen and pressed where it stands, beside Roblox's chat bar ──
+  {
+  b.w.many = 0; await p3.setViewportSize({ width: 882, height: 593 }); await p3.waitForTimeout(600); const bar = await p3.locator("#chat-container").boundingBox(), free = (r) => r.y >= ABOVE && r.y + r.height <= 593 - 12 /* where our frame ends */ && (r.y + r.height <= bar.y || r.x + r.width <= bar.x);
+  const at = async (l) => { if (await p3.evaluate(() => { const was = scrollY; scrollTo(0, 0); return was; })) await p3.waitForTimeout(900); /* a button that just moved takes no press */ return l.first().boundingBox(); }, tap = async (l) => { const r = await at(l); await p3.mouse.click(r.x + r.width / 2, r.y + r.height / 2); return r; }, named = (name, l = h) => l.getByRole("button", { name, exact: true }).first(), low = (name) => p3.screenshot({ path: path.join(SHOTS, `editor-low-${name}.png`) });
+  await tap(named("Profile picture")); const use = named("Use this picture"); await use.waitFor(); await h.getByRole("radio", { name: "Your own camera" }).or(named("Your own camera")).first().click(); await h.getByRole("slider", { name: /^Turn/ }).focus(); for (let i = 0; i < 9; i++) await p3.keyboard.press("ArrowRight"); await p3.waitForTimeout(900);
+  let had = b.w.sent.length; const useAt = await tap(use), said = h.locator(".keep p[role=status]"); await until("the picture is sent", () => b.w.sent.length > had); await until("the answer is there", async () => /\S/.test(await said.textContent()) && !/…$/.test(await said.textContent())); const saidAt = await at(said); await low("picture");
+  check("a low window: 'Use this picture' stands on the screen, with its answer right above it", free(useAt) && free(saidAt) && useAt.y - saidAt.y < 60, { useAt, saidAt, said: await said.textContent() }); await named("Back to your items").click();
+  await named("Avatars").click(); await named("Creations").click(); await h.getByRole("button", { name: "More for Beach look" }).click(); await h.getByRole("menuitem", { name: "Replace with this avatar" }).click();
+  const asks = h.getByRole("alertdialog"), sure = named("Replace", asks); await asks.waitFor(); await until("the question can be answered", () => sure.isEnabled()); await p3.waitForTimeout(600); const askAt = await at(asks.locator(".k-wn")); await low("question"); had = b.w.sent.length; await p3.waitForTimeout(700); await tap(sure);
+  await until("the outfit is replaced", () => b.w.sent.length > had); check("a low window: a question with a long list is all on the screen, and its button can be pressed", askAt.y >= ABOVE && askAt.y + askAt.height <= bar.y, askAt); await asks.waitFor({ state: "detached" }); await named("Close message").click(); // "… is replaced" lies on the first emote for 5 s, and would take the press
+  await named("Animations").click(); await named("Emotes").click(); const emote = (i) => h.locator(".items .main").nth(i); await emote(1).waitFor(); await p3.waitForTimeout(900); had = b.w.sent.length; const firstAt = await tap(emote(0)); await tap(emote(1));
+  await until("both emotes are sent", () => b.w.sent.length > had + 1); await h.getByText(/ is in slot 2$/).waitFor(); await low("emotes");
+  check("a low window: the emotes begin on the screen, and two quick presses fill two slots", firstAt.y + firstAt.height / 2 < bar.y && b.w.emotes.map((x) => x.position).join() === "1,2" && new Set(b.w.emotes.map((x) => x.assetId)).size === 2, { firstAt, emotes: b.w.emotes });
+  await named("Everything").click();
+  }
+
+  // ── one above the other ──
+  await p3.setViewportSize({ width: 660, height: 560 }); await p3.waitForTimeout(600); await p3.screenshot({ path: path.join(SHOTS, "editor-stacked.png") });
+  const stacked = () => h.locator(".app").evaluate((el) => {
+    const at = (x) => x.getBoundingClientRect(), all = [...el.querySelector(".left").children, el.querySelector(".right")].map(at);
+    return { apart: all.every((r, i) => !i || all[i - 1].bottom <= r.top), inside: all.every((r) => r.left >= 0 && r.right <= innerWidth), tools: at(el.querySelector(".tools")).bottom <= all[0].bottom, lists: Math.round(all[3].height), seen: at(el.querySelector(".savebox")).top >= 0 && all[3].bottom <= innerHeight + 1 };
+  });
+  const s = await stacked(); check("660x560: nothing overlaps or is wider than the window, and there are 320 px for the lists", s.apart && s.inside && s.tools && s.lists >= 320, s);
+  await h.getByRole("button", { name: "Settings", exact: true }).click(); await until("a tool that opens further down is brought to the screen, with Save", async () => (await stacked()).seen, 5000); await p3.screenshot({ path: path.join(SHOTS, "editor-stacked-tool.png") });
   await p3.close();
 }); } finally { await b.close(); }

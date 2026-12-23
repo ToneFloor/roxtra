@@ -189,7 +189,7 @@ test("the lock taken away by the page: the answer of the payment still arrives",
 
 // Breaks if: the end of a change goes to a page that is gone, or a change that never went out is told as one.
 test("the page was left before Roblox answered: what became of the change is said until it is closed, with the server's name", async () => {
-  const { change, settingsReady } = await load(null, { code: `export { change } from "./features/servers/private/io"; export { settingsReady } from "./core/settings/store";`, stub: { "ui/toast.shared": "export const toast = (t) => { globalThis.__said.push(t); };", "ui/window.shared": "export const confirm = async () => globalThis.__at('question');",
+  const { change, settingsReady } = await load(null, { code: `export { change } from "./features/servers/private/io"; export { settingsReady } from "./core/settings/store";`, stub: { "ui/toast.shared": "export const toast = (t) => { globalThis.__said.push(t); }, copy = async () => true;", "ui/window.shared": "export const confirm = async () => globalThis.__at('question');",
     "features/catalog-buying/public": "export const payments = async () => ({ open: async () => null, pay: async () => { globalThis.__at('sent'); return globalThis.__paid; } });" } });
   await settingsReady();
   const raw = { id: 9, name: "Hangout", active: true, game: { id: 1, name: "Obby", rootPlace: { id: 2 } }, subscription: { active: false, expired: true, price: 100, canRenew: true }, permissions: { friendsAllowed: false } };

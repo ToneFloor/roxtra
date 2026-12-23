@@ -20,9 +20,9 @@ const WORLD = {
 };
 const KINDS = { [HAT]: 8, [IDLE]: 51, [SHIRT]: 11, [HEAD]: 17 }, LOOK = (...ids) => ({ type: "R15", assets: ids.map((id) => ({ id, name: `${id}`, assetType: { id: KINDS[id], name: "" } })), colors: { headColor3: "#FFCC99", torsoColor3: "#112233", rightArmColor3: "#FFCC99", leftArmColor3: "#FFCC99", rightLegColor3: "#445566", leftLegColor3: "#445566" }, scales: { height: 1, width: 1, head: 1, depth: 1, proportion: 0, bodyType: 0 } });
 /** Makes a look. Files come in rounds: all that are asked for at one time arrive together. */
-async function make(look, { bg = null, world = WORLD, have = [] } = {}) {
+async function make(look, { bg = null, world = WORLD, have = [], silent = null } = {}) {
   const rounds = [], shipped = path.join(SRC, "features/avatar/public/avatar/assets/rbxasset"); let asked = [], figure = null;
-  const get = (ref) => typeof ref === "string" ? Promise.resolve(new Uint8Array(fs.readFileSync(path.join(shipped, ref)))) : new Promise((ok, no) => { const b = world[ref] ?? (/^74300710|^74300709/.test(ref) ? MESH : null); asked.push({ ref, go: () => b ? ok(b) : no(new E.Gone("no such file")) }); }); // 7430070991 and so on: the parts of a body
+  const get = (ref) => typeof ref === "string" ? Promise.resolve(new Uint8Array(fs.readFileSync(path.join(shipped, ref)))) : new Promise((ok, no) => { const b = world[ref] ?? (/^74300710|^74300709/.test(ref) ? MESH : null); asked.push({ ref, go: () => ref === silent ? no(new E.Silent("no answer")) : b ? ok(b) : no(new E.Gone("no such file")) }); }); // 7430070991 and so on: the parts of a body
   const files = E.makeFiles(get, () => Promise.reject(new Error("no decoder")), async () => ({ w: 8, h: 8, data: new Uint8ClampedArray(256).fill(255) })), picture = async (ref) => { await files.bytes(ref); return { w: 1, h: 1 }; };
   const kit = { ...files, picture, soon: (ref) => void picture(ref).catch(() => {}), clip: async (id) => E.readClip(id, await files.model(id).catch(() => [])) };
   const run = E.makeFigure(look, bg, kit, new Set(have), false, 0, { over: () => false, begin: async () => {} }, "idle").then((f) => { figure = f; });
@@ -42,6 +42,10 @@ test("a painting that lacks a picture never passes for the whole one", async () 
   const whole = await make(LOOK(SHIRT), { have: half.keys }); assert.deepEqual(whole.lost, []); assert.notEqual(whole.body, half.body); assert.ok(whole.images.some((i) => i.key === whole.body && i.data), "the shirt is painted as soon as it can be had");
 });
 test("a background that can't be had is named, and no other one stands in for it", async () => { for (const id of [SKY, 201]) { const f = await make(LOOK(), { bg: SKY, world: { ...WORLD, [id]: undefined } }); assert.deepEqual([f.back, f.lost], [null, [SKY]], `without ${id}`); } });
+
+test("a figure says whether more of it can still come: when one of its own files got no answer, not when it is gone", async () => { // breaks if "Try again" stands beside a deleted item for ever, or is missing where it helps
+  for (const id of [HAT, 101, 102, SKY, 201, SHIRT, 401]) for (const silent of [id, null]) { const f = await make(LOOK(HAT, SHIRT), { bg: SKY, silent, world: { ...WORLD, [id]: undefined } }); assert.deepEqual([f.lost.length, f.short], [1, !!silent], `file ${id}`); }
+});
 
 // ── one look at a time ──
 const until = async (yes) => { for (let i = 0; i < 400 && !yes(); i++) await later(5); };

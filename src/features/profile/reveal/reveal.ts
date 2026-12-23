@@ -70,8 +70,9 @@ export function reveal(ctx: Ctx): void {
     }
     async function picture(p: Who, again = 2): Promise<void> {
       const src = await (p.banned ? import("./pictures").then((m) => m.picture(p.id)) : thumb(ctx, "users/avatar", p.id)).catch(() => null), box = card.querySelector(".avatar-card-image");
+      const good = !!src && await Object.assign(new Image(), { src }).decode().then(() => true, () => false);
       if (!here) return;
-      if (!src) { if (again) ctx.after(95_000, () => { if (here) void picture(p, again - 1); }); return; } // pictures.ts starts a lost one anew after 90 s
+      if (!good) { if (again) ctx.after(95_000, () => { if (here) void picture(p, again - 1); }); return; } // pictures.ts starts a lost one anew after 90 s
       const look = hit!.bare ? "rx-rv-full" : "rx-rv-img", olds = hit!.pictures.filter((i) => i.isConnected), mine: HTMLImageElement[] = [];
       for (const old of olds.length ? olds : [null]) {
         const img = h("img", { src, alt: "", class: `${old?.className ?? ""} ${look}`.trim() });
@@ -84,6 +85,7 @@ export function reveal(ctx: Ctx): void {
     }
     const go = (again: number): void => {
       card.setAttribute("data-rx-rv-wait", ""); // nobody sees "Account Deleted" flash by
+      ctx.after(4_000, () => { if (here) card.removeAttribute("data-rx-rv-wait"); }); // but a slow answer leaves no blank card
       void who(hit).then((p) => { if (here && p) { show(p); undo.push(ctx.near(card, () => { if (here) void picture(p); })); } }, () => { if (here && again) ctx.after(again > 2 ? 10_000 : 60_000, () => { if (here) go(again - 1); }); })
         .finally(() => { if (here) card.removeAttribute("data-rx-rv-wait"); });
     };

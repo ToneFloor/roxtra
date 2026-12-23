@@ -12,7 +12,8 @@ const PLACE = { visits: 1, hidden: 2, check: 3, layout: 4, funds: 5 } as const;
 export function pill(ctx: Ctx, kind: keyof typeof PLACE, text: string | HTMLElement, tip: string, act: { href?: string; press?(el: HTMLElement): Promise<void> } = {}): { el: HTMLElement; out(): Promise<void> } {
   pageCss(CSS);
   const el = h(act.href ? "a" : act.press ? "button" : "span", { class: `${LOOK}${act.href || act.press ? " cursor-pointer profile-insight-pill-button" : ""}`, title: tip, href: act.href, type: act.press && "button", style: { order: String(PLACE[kind]) } }, text) as HTMLElement;
-  if (act.press) ctx.on(el, "click", (e) => { if (real(e)) act.press!(el).catch(oops); });
+  let on = false; // its window is on the way: a second press opens no second one
+  if (act.press) ctx.on(el, "click", (e) => { if (on || !real(e)) return; on = true; void act.press!(el).catch(oops).finally(() => { on = false; }); });
   const out = ctx.place(el, { at: ROW, where: "last" });
   void enter(el, { from: "fade" });
   return { el, out };

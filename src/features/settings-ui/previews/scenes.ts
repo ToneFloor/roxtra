@@ -1,8 +1,7 @@
 // One small picture per kind of setting. Each reads the settings it is about, so it changes as you change them.
 import type { Part } from "../../look/public";
 import type { Values } from "../model";
-import { date as day, number, players, short } from "../../../core/format";
-import { agoText } from "../../games/public";
+import { ago, date as day, number, players, short } from "../../../core/format";
 import { blank, foot, h, icon, line, note, OTHERS, pair, plate, robux, svg, type Cast, type Thing } from "./draw";
 
 export type Scene = (s: Values, id: string, c: Cast, hidden: readonly Part[]) => HTMLElement;
@@ -46,13 +45,13 @@ const servers: Scene = (s, _id, c) => {
 const privateServer: Scene = (s, _id, c) => {
   const g = c.game();
   return plate(pair("Private servers (1)", "My server"), line(c.pic(g.icon, g.name), `${c.you().display}’s server`, note(`1 of ${g.maxPlayers} players`)),
-    !!s["servers.psQuick"] && line(icon("check", 15), "Active", icon("check", 15), "Friends can join"), !!s["servers.psFriends"] && line("Friends", blank(OTHERS[0].display), blank(OTHERS[1].display)), line("Copy invite link", !!s["servers.psRegen"] && note("Regenerate link…")));
+    !!s["servers.psQuick"] && line("Active", h("i", { class: "s-sw" }), "Friends can join", h("i", { class: "s-sw" })), !!s["servers.psFriends"] && line("Friends", blank(OTHERS[0].display), blank(OTHERS[1].display)), line("Copy invite link", !!s["servers.psRegen"] && note("New invite link")));
 };
 const gameStats: Scene = (s, id, c) => {
   const stat = (name: string, n: string) => h("div", null, note(name), h("b", null, n)), over = !!s["games.overview"], g = c.game();
   return plate(h("b", null, g.name), line(stat("Active", number(g.playing)), stat("Visits", `${short(g.visits)}+`), stat("Favorites", `${short(g.favorites)}+`)),
     id === "games.statTips" && pair("Visits on hover", number(g.visits)),
-    !!s["games.updatedAgo"] && note(Number.isFinite(g.updated) ? `Updated ${agoText(g.updated, Date.now(), "en-US")}` : "Update time unknown"), (over || !!s["playtime.chip"]) && line(over && h("b", null, "Details"), !!s["playtime.chip"] && h("span", { class: "s-chip" }, "Played 2h 30m this week")));
+    !!s["games.updatedAgo"] && note(Number.isFinite(g.updated) ? `Updated ${ago(g.updated)}` : "Update time unknown"), (over || !!s["playtime.chip"]) && line(over && h("b", null, "Details"), !!s["playtime.chip"] && h("span", { class: "s-chip" }, "Played 2h 30m this week")));
 };
 const badges: Scene = (s, _id, c) => {
   const list = [...c.badges() ?? [{ name: "Summit", icon: null, rarity: 2.1, owned: null }, { name: "First steps", icon: null, rarity: 78.2, owned: "2026-12-05T12:00:00Z" }]].sort((a, b) => a.rarity - b.rarity);
@@ -72,7 +71,7 @@ const PART_ORDER: readonly Part[] = ["robux", "ownName", "friends", "chat", "gro
 const privacy: Scene = (_, id, c, hidden) => {
   const p = c.you(), text: Record<Part, readonly [string, string]> = {
     robux: ["Robux", "1,250"], ownName: ["Your name", `@${p.name}`], friends: ["Friends", `${OTHERS[0].display} and ${OTHERS[1].display}`], chat: ["Chat", "Join my game?"], groups: ["Community", c.group()?.name ?? "Trail Club"],
-    amounts: ["Transactions", "−150 Robux"], trades: ["Trade offer", p.items[0]?.name || "Trail pack"], servers: ["Private server", `${p.display}’s server`], personal: ["Email", "john.doe@example.com"], roxtra: ["Playtime", "2 h 15 min"],
+    amounts: ["Transactions", "−150 Robux"], trades: ["Trade offer", p.items[0]?.name || "Trail pack"], servers: ["Private server", `${p.display}’s server`], personal: ["Email", "john.doe@example.com"], roxtra: ["Playtime", "2h 15m"],
   };
   const one = PART_ORDER.find((k) => id === `streamer.p.${k}`);
   return one ? plate(pair(...text[one] as [string, string]), pair("When hidden", "••••••")) : plate(...PART_ORDER.map((k) => pair(text[k][0], hidden.includes(k) ? "••••••" : text[k][1])));
@@ -89,7 +88,7 @@ const search: Scene = (s, id, c) => {
   const all = ([["users", p.head, p.display, "Player"], ["games", g.icon, g.name, "Game"], ["items", item?.img ?? c.sample(1), item?.name || "Red beanie", "Item"], ["groups", group ? group.icon : c.sample(3), group?.name ?? "Trail Club", "Community"]] as const).filter(([k]) => own || s[`search.${k}`]);
   const keys = KEYS[String(s["search.shortcut"])];
   return plate(line(icon("search", 17), p.display, note(own ? "Roblox search" : "Power Search")), ...all.map(([, src, name, kind]) => line(c.pic(src, name), name, note(kind))),
-    own && !!s["search.navPower"] && !!s["search.enabled"] && foot(line(icon("search", 14), "Open in Power Search", !!keys && note(keys))), !all.length && note("No players, games, items or communities selected."));
+    own && !!s["search.navPower"] && !!s["search.enabled"] && foot(line(icon("search", 14), "Open in Power Search", !!keys && note(keys))), !all.length && note("No people, games, items or communities selected."));
 };
 const PRICES = [85, 88, 86, 92, 86, 89, 80, 82, 88, 92, 93, 95, 91, 93, 99, 107, 102, 99, 101, 95, 93, 94, 102, 108, 105, 112, 106, 108, 114, 115];
 const market: Scene = () => { const g = svg("0 0 288 98", "polyline", { points: PRICES.map((p, i) => `${i * 9.8 + 2},${92 - (p - 80) * 2.4}`).join(" ") }); g.classList.add("s-graph"); return plate(pair("Average sale price", "30 days"), g, pair("80 R$", "115 R$")); };
@@ -102,7 +101,7 @@ const trade: Scene = (s, _id, c) => {
     line(c.pic(give.img, give.name), "You give", note(robux(give.price))), line(c.pic(get.img, get.name), "You receive", note(robux(get.price))), pair("Difference", `+${robux(diff)}`));
 };
 const appearance: Scene = (s, _id, c) => {
-  const p = c.you(), box = h("div", { class: "sample appearance" }, c.pic(p.head, p.display), h("div", null, who(p.display, p.name), note("Dark mode")), h("span", { class: "s-accent" }, "Accent")), accent = String(s["theme.accent"]);
+  const p = c.you(), box = h("div", { class: "sample appearance" }, c.pic(p.head, p.display), h("div", null, who(p.display, p.name), note("Dark mode")), h("span", { class: "s-accent" }, "Highlight")), accent = String(s["theme.accent"]);
   box.classList.toggle("black", !!s["theme.amoled"]);
   box.dataset["font"] = String(s["theme.font"]); box.dataset["corners"] = String(s["theme.roundness"]);
   if (s["theme.accentOn"] && /^#[0-9a-f]{6}$/i.test(accent)) box.style.setProperty("--example-color", accent);

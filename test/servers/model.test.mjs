@@ -121,6 +121,8 @@ for (let i = 1; i <= m.RECENT_PLACES + 5; i++) places = m.addRecent(places, i, "
 assert.equal(Object.keys(places).length, m.RECENT_PLACES); assert.ok(!places["1"] && places[String(m.RECENT_PLACES + 5)], "oldest place evicted");
 const dirty = m.normalizeRecent({ "100": [{ id: "ok", t: 5 }, { id: "ok", t: 9 }, { id: "bad id", t: 1 }, { id: "nan", t: NaN }, null], "abc": [{ id: "x", t: 1 }], "200": "x" });
 assert.deepEqual(dirty, { "100": [{ id: "ok", t: 5 }] });
+assert.deepEqual(m.addRecent(m.removeRecent(r, 100, "s2"), 100, "s2", 2000), r, "Undo after Forget: back at its old place");
+assert.deepEqual(m.addRecent(m.addRecent(m.removeRecent(many, 7, "x12"), 7, "new", 99), 7, "x12", 12)["7"].map((e) => e.id), ["new", ...many["7"].map((e) => e.id).slice(0, -1)], "never more than 15: the oldest goes");
 assert.deepEqual(m.removeRecent(r, 100, "s1")["100"], [{ id: "s2", t: 2000 }]);
 assert.equal(m.removeRecent(m.removeRecent(r, 100, "s1"), 100, "s2")["100"], undefined, "empty place is removed");
 assert.deepEqual(m.removeRecent(r, 100), {}); assert.equal(m.removeRecent(r, 999), r);
@@ -131,14 +133,17 @@ assert.equal(rows[1].live.playing, 12);
 // ── friends ──
 const fr = m.normalizeFriendServers([
   { id: "s1", playing: 4, maxPlayers: 12, fps: 60, ping: 50, players: [{ id: 11, name: "ann", displayName: "Ann" }, { id: 12, name: "ben" }, { name: "" }, null] },
-  { id: "s2", playing: 3, maxPlayers: 12, players: [] },        // no friend readable: dropped
+  { id: "s2", playing: 3, maxPlayers: 12, players: [{ name: "" }] }, // no friend readable: dropped
+  { id: "s5", playing: 2, maxPlayers: 12, players: [{ id: 13, name: "", displayName: "" }] }, // Roblox sends empty names: known by id
   { id: "s3", playing: 3, maxPlayers: 12 },                      // no players field at all
   { id: "s4", playing: 3, maxPlayers: 0, players: [{ name: "x" }] }, // invalid server row
 ]);
-assert.deepEqual(ids(fr), ["s1"]);
+assert.deepEqual(ids(fr), ["s1", "s5"]);
+assert.deepEqual(fr[1].friends, [{ id: 13, name: "" }], "breaks if a friend's server is gone because Roblox left the name out");
 assert.deepEqual(fr[0].friends, [{ id: 11, name: "Ann" }, { id: 12, name: "ben" }], "display name preferred, username as fallback, unreadable players skipped");
-assert.deepEqual([...m.friendIdSet(fr)], ["s1"]);
+assert.deepEqual([...m.friendIdSet(fr)], ["s1", "s5"]);
 assert.equal(m.friendLabel(["A", "B", "C"]), "A, B, C"); assert.equal(m.friendLabel(["A", "B", "C", "D", "E"]), "A, B, C +2"); assert.equal(m.friendLabel([]), "");
+assert.deepEqual([["A", ""], ["", ""], [""]].map((n) => m.friendLabel(n)), ["A +1", "2 friends", "A friend"], "a name that is not there yet");
 assert.deepEqual(m.normalizeFriendServers("x"), []);
 
 // ── private servers: pin and hide ──

@@ -119,12 +119,13 @@ test("versions of an asset", () => {
 });
 test("sale timer", () => {
   const NOW = Date.parse("2026-12-16T12:00:00Z");
-  assert.equal(m.remainingText(3 * 86400_000 + 4 * 3600_000 + 59_000), "3d 4h");
-  assert.equal(m.remainingText(5 * 3600_000 + 12 * 60_000), "5h 12m");
-  assert.equal(m.remainingText(9 * 60_000), "9m");
+  assert.equal(m.remainingText(3 * 86400_000 + 4 * 3600_000 + 59_000), "3 days");
+  assert.equal(m.remainingText(47 * 3600_000), "47 hours");
+  assert.equal(m.remainingText(3600_000 + 12 * 60_000), "1 hour");
+  assert.equal(m.remainingText(9 * 60_000), "9 minutes");
   assert.equal(m.remainingText(30_000), "under a minute");
   assert.equal(m.remainingText(-5), "under a minute");
-  assert.equal(m.saleTimer({ offSaleDeadline: "2026-12-19T16:00:00Z" }, NOW).text, "3d 4h");
+  assert.equal(m.saleTimer({ offSaleDeadline: "2026-12-19T16:00:00Z" }, NOW).text, "3 days");
   assert.equal(m.saleTimer({ offSaleDeadline: "2026-12-01T00:00:00Z" }, NOW), null, "a deadline in the past is not a timer");
   assert.equal(m.saleTimer({ offSaleDeadline: null }, NOW), null);
   assert.equal(m.saleTimer({}, NOW), null);

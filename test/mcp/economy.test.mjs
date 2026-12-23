@@ -286,6 +286,9 @@ test("trades send: ownership re-read on both sides, then the v2 body", async () 
 test("trades send refuses an item its owner cannot trade and sends nothing", async () => {
   const { r, writes } = await run("eco.trades", { action: "send", userId: 9, give: [I1], get: [I2] }, [["/users/1/tradableItems", tradable(I2)], ["/users/9/tradableItems", tradable(I2)]]);
   assert.equal(r.code, "not_owned"); assert.deepEqual(r.details.missing, [I1]); assert.equal(writes.length, 0);
+  // more items than are read: nobody knows, so it is not said that they don't have it
+  let page = 0; const cut = await run("eco.trades", { action: "send", userId: 9, give: [I1], get: [I2] }, [["/users/1/tradableItems", tradable(I1)], ["/users/9/tradableItems", () => json({ ...tradable(P), nextPageCursor: `c${++page}` })]]);
+  assert.equal(cut.r.code, "lookup_failed"); assert.deepEqual(cut.r.details.missing, [I2]); assert.equal(cut.writes.length, 0);
 });
 test("trades counter: the other user comes from the live trade", async () => {
   const { r, writes } = await run("eco.trades", { action: "counter", tradeId: 77, give: [I1], get: [I2] }, [["/v2/trades/77", TRADE], ["/users/1/tradableItems", tradable(I1)], ["/users/9/tradableItems", tradable(I2)]]);
@@ -466,6 +469,8 @@ test("inventory sell: your copy, Roblox's floor and minPrice checked, then the r
     const x = await run("eco.inventory", { action: "sell", collectibleItemId: C, instanceId: I1, price: 500, minPrice: 300, ...p }, SELL);
     assert.equal(x.r.code, code, JSON.stringify(p)); assert.equal(x.writes.length, 0);
   }
+  let page = 0; const more = () => json({ ...COPIES, nextPageCursor: `c${++page}` }), cut = await run("eco.inventory", { action: "sell", collectibleItemId: C, instanceId: I2, price: 500, minPrice: 300 }, [["resellable-instances", more], ...SELL]);
+  assert.equal(cut.r.code, "lookup_failed", "more copies than are read: nobody knows"); assert.equal(cut.writes.length, 0);
 });
 test("inventory sell refuses when Roblox's floor cannot be read", async () => {
   const x = await run("eco.inventory", { action: "sell", collectibleItemId: C, instanceId: I1, price: 500, minPrice: 300 }, [["get-resale-parameters", {}], ...SELL]);
@@ -684,6 +689,14 @@ test("watch: ten items are checked with one request; damaged watches are never o
   const c = await run("eco.watch", { action: "check" }, [["/catalog/items/details", { data: Array.from({ length: 9 }, (_, i) => ({ id: i + 1, itemType: "Asset", price: i === 3 ? 6 : 5 })) }]]);
   assert.equal(c.calls.length, 1); assert.deepEqual(okData(c.r).changed.map((x) => x.watchId), ["w3"]); assert.deepEqual(c.r.data.errors.map((x) => x.watchId), ["w9"]);
   store["eco.watches"] = "damaged"; assert.equal((await run("eco.watch", { action: "add", kind: "trades" }, [["Inbound", { count: 1 }]])).r.ok, false); assert.equal(store["eco.watches"], "damaged"); store["eco.watches"] = [];
+});
+
+// Break: half an answer stored as what was there, so later checks tell changes that never happened.
+test("watch: only half of it could be read: it says why, and what was there stays", async () => {
+  const was = [{ id: "t", kind: "trades", at: 1, last: { count: 2, newest: [1] } }, { id: "a", kind: "asset", targetId: 5, at: 1, last: { status: "Ok", name: "Hat", price: 50, priceStatus: null } }];
+  store["eco.watches"] = structuredClone(was);
+  const { r } = await run("eco.watch", { action: "check" }, [["Inbound/count", { count: 2 }], ["Inbound?", () => json({}, 500)], ["get-asset-details", [{ assetId: 5, status: "Ok", name: "Hat" }]], ["/catalog/items/details", () => json({}, 500)]]);
+  assert.deepEqual([okData(r).changed, r.data.errors.map((x) => x.watchId)], [[], ["t", "a"]]); assert.deepEqual(store["eco.watches"], was); store["eco.watches"] = [];
 });
 
 // ── Node side (scripts/tools/economy.mjs) ──

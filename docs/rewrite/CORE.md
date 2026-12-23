@@ -81,6 +81,8 @@ Pick the latest one that works. Only the first four count against the page budge
 | `url(run)` | Same page, new query or hash (tabs). |
 | `on(target, type, run, options?)` | Listener. |
 | `after(ms, run)`, `every(ms, run)` | Timers. Each returns a way to stop it. |
+| `again(go)` | Runs `go`; after a lost answer again in 15 s, in 60 s, and when the user comes back. A clear no from Roblox stays a no. |
+| `back(ms, run)` | Each time the user comes back to the page, from another tab, window or game, at most once per `ms`. For what may have changed meanwhile: bought, played, added in another tab. |
 | `find(selector, ms?)` | First match, now or later, else `null`. |
 | `each(selector, run, { attrs? })` | Every match, now and later. Return a cleanup. `attrs: ["href"]` runs it again for recycled cards. |
 | `near(el, run)` | Once, when it is almost on screen. |
@@ -115,7 +117,7 @@ For the design lead: `src/ui/index.ts` is the kit's one entry. Set `motion.leave
 - `viewer()`: the account this page shows, or `null`. `whoIs(ctx)`: the same, but asks Roblox when the page does not say. `freshViewer(ctx)`: always asks.
 - `batch({ max, wait?, load(life, ids) })`: single lookups, few requests. `wait`: ms the first id waits for others (20), or a function that says. `pages(ctx, url, { max, parse })`: follows a cursor; `complete` is true only when Roblox said so. `download(ctx, url, maxBytes)`: files from Roblox's file servers, without cookies; status 413: too large.
 
-**Shared lookups** (`"../../core/lookups"`), one by one, sent in groups: `person` (names, by user id), `presence`, `thumb(ctx, kind, id, size?)`, `item(ctx, "Asset:12")`, `experience`, `votes`, `hasPlus(ctx)`, `group` (a community's name and date: Roblox answers one such question a second, so the worker asks for all tabs). `null` means Roblox did not say, never "gone" or "none". A failed request rejects.
+**Shared lookups** (`"../../core/lookups"`), one by one, sent in groups: `person` (names, by user id), `presence`, `thumb(ctx, kind, id, size?)`, `item(ctx, "Asset:12")`, `experience`, `votes`, `hasPlus(ctx)`, `group` (a community's name and date: Roblox answers one such question a second, so the worker asks for all tabs). `null` means Roblox did not say, never "gone" or "none". A failed request rejects. Only `thumb` keeps waiting: a picture still being drawn after 23 s, or lost too often, is asked for again when the user comes back. What must go on without it races it against `sleep(ctx, ms)`.
 
 **Many account changes** (`"../../core/bulk"`): `bulk(ctx, list, (x) => write(...), { as, gap, onResult, onWait })`. One run per account over all tabs (`null`: another one is going), list fixed at the start, Stop (`ctx.signal`) checked before each send, only a 429 is tried again.
 
@@ -163,6 +165,8 @@ The build fails when a page starts with more than half of 0.8.0's bytes, and pri
 
 **Packs** (`build/packs.mjs`): the build puts what a page starts with into two scripts that the manifest places right after the core: `pack-all` (every page) and `pack-<page>`. Features with `near` are in `pack-<page>-near`, fetched whole when the first of them is due. There is no list to edit: a new feature that is on by default is in its page's pack by its `when`. Everything else stays a file of its own, and so does every file in a pack, for a pack that will not load.
 
+**Where files that load later are**: in `f` and the version (`__RX_F__`, "f1.0.1"). After an update the running copy still finds its own parts there (`scripts/update.py` keeps that folder until the next update), instead of getting new ones that don't fit it.
+
 **Two feature lists**: a page's list (`page-<page>`) holds the features that can run with default settings, and the ids of the settings the others wait for. Those others are in `later-<page>`, fetched only when one of these settings is not at its default: at page start, or the moment it changes in an open tab. The build decides it from `on` (all, any, not), so there is no list to edit. The second list comes in `pack-later-<page>` with the code of its `when: "now"` features, so a theme is there as early as before. If it will not load, the core reports it and tries again at the next settings change.
 
 **What the core costs at page start** (profile, December 2026: 10 to 13 ms on item, game and Home): the page watcher and its searches take about 4.5 ms on item and game and under 1 ms on Home; settings, lists and packs 1 to 2 ms; the rest is 20 to 30 small starts of 0.1 to 0.6 ms each. Tried: one full look instead of reading every record when Roblox adds more than 60 pieces at once. Eight visits showed no clear gain, so it is not in. What would help: asking a waiting selector only about what was added instead of the whole page (then every wait on a class that Roblox sets later must say so, or it is missed), and fewer features that start by themselves.
@@ -203,5 +207,5 @@ Not named here: it is in the core as you asked, see above. **No** means: use wha
 - **mcp:** `loadWorkerPart(name)` is `await import("./name")`; a failed load rejects. "Not after this time": `AbortSignal.timeout(ms)` in the life you pass. Login changed: abort in `onForget`. Status and headers: `raw`. Files: `write` with `FormData` and `timeout`. Size per part: `"worker mcp/runtime"` in `budgets.json`. `scripts/` and the tools: your `build.mjs`. Jobs and payments: `catalog-buying/public`.
 - **profile:** the families live in `adopt(uid, "fr")`, so `userStore.ts` needs no list and no lock of its own. Copy ID: `copy` from `foundation/public` with `ctx.receive`. Record of open payments: yes, and it is `catalog-buying`'s.
 - **servers:** pictures by player token: your own `batch`. Values that survive a sleeping worker: `chrome.storage.session`. Page: `pages/playtime.html`. Sizes: `--sizes`.
-- **settings-ui:** `saveSettings`, `resetSettings(ids?)` and `planImport` are in the core. The import no longer stores a value that is set already. JSON for the panel: write it to `f/` in your `build.mjs`. `openPage`: `foundation/public`. `enabledParts`, `togglePreset`: `look/public`. `mcpCall`: `mcp/public`.
+- **settings-ui:** `saveSettings`, `resetSettings(ids?)` and `planImport` are in the core. The import no longer stores a value that is set already. JSON for the panel: write it to the folder `f` that your `build.mjs` is given. `openPage`: `foundation/public`. `enabledParts`, `togglePreset`: `look/public`. `mcpCall`: `mcp/public`.
 - **trades-money:** `retryAfter` is `null` when Roblox did not say. `item` is the shared details call. "A purchase happened": an export of `catalog-buying/public`, not there yet; ask that owner. Rules, log and judged ids in one object: one `updateFor`.

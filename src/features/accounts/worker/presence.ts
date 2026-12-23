@@ -46,7 +46,8 @@ async function work(said: PresenceSaid | null, before: typeof ended, late: Abort
   if (yes && yes.uid !== who) { yes = undefined; await chrome.storage.local.remove(YES); }
 
   const key = `${who} ${mode}`;
-  if (said?.as === who && said.mode === mode) {
+  // a "Not now" on a question that is still open here, after a yes in another tab: the yes stays
+  if (said?.as === who && said.mode === mode && (said.yes || yes?.mode !== mode)) {
     if (!said.yes) { await chrome.storage.session.set({ [NO]: key }); await chrome.storage.local.remove(YES); return null; }
     await chrome.storage.session.remove(NO);
   } else if (yes?.mode !== mode) return no === key ? null : "ask";

@@ -16,12 +16,12 @@ export const TILE = `.k-cd{height:100%;padding:12px}.in{display:flex;align-items
 .price{font-variant-numeric:tabular-nums}.price s{color:var(--rx-text-muted);font-size:12px}.good{color:var(--rx-pos)}`;
 
 type Kind = StoreItem["kind"];
-/** One page. The first ones are shared by everybody who asks for them. */
-export function storePage(ctx: Ctx, universeId: number, kind: Kind, cursor: string | null): Promise<{ items: StoreItem[]; next: string | null }> {
+/** One page. The first ones are shared by everybody who asks for them within `maxAge`. */
+export function storePage(ctx: Ctx, universeId: number, kind: Kind, cursor: string | null, maxAge = 120_000): Promise<{ items: StoreItem[]; next: string | null }> {
   const isPass = kind === "pass", url = isPass
-    ? `https://apis.roblox.com/game-passes/v1/universes/${universeId}/game-passes?pageSize=50&passView=Full` // Full: price, owned and base price
+    ? `https://apis.roblox.com/game-passes/v1/universes/${universeId}/game-passes?pageSize=100&passView=Full` // Full: price, owned and base price
     : `https://apis.roblox.com/developer-products/v2/universes/${universeId}/developerproducts?limit=400`;
-  return read(ctx, cursor ? `${url}&${isPass ? "pageToken" : "cursor"}=${encodeURIComponent(cursor)}` : url, { private: true, maxAge: 120_000, retry: false, parse: (r) => {
+  return read(ctx, cursor ? `${url}&${isPass ? "pageToken" : "cursor"}=${encodeURIComponent(cursor)}` : url, { private: true, maxAge, retry: false, parse: (r) => {
     const p = isPass ? page(r, "gamePasses", "nextPageToken") : page(r, "developerProducts");
     return { items: isPass ? normalizePasses(p.rows) : normalizeProducts(p.rows), next: p.next };
   } });

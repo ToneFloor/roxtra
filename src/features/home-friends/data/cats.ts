@@ -11,6 +11,7 @@ export const EMPTY_CATS: CategoryState = { defs: [], assign: {} };
 export const HEART = "M12 20.5s-7.5-4.6-9.3-9A5.2 5.2 0 0 1 12 6.6a5.2 5.2 0 0 1 9.3 4.9c-1.8 4.4-9.3 9-9.3 9Z";
 export const BEST_ID = "best", BEST_LABEL = "Best friend";
 export const MAX_CATS = 30, MAX_CAT_NAME = 24, TITLE_MAX = 24, MAX_TITLES = 3000;
+export const catsFull = () => `You have ${MAX_CATS} categories, the most ROXTRA keeps. Delete one first.`;
 export const DEFAULT_CATEGORY_COLOR = "#59606b";
 /** Mid tones that read on both Roblox themes. */
 export const CAT_PALETTE = [DEFAULT_CATEGORY_COLOR, "#3d7fd9", "#14908f", "#2e9e4f", "#8a6d1d", "#c46a1b", "#c2410c", "#be3455", "#9b4dca", "#6366f1"] as const;
@@ -73,7 +74,7 @@ export function nameProblem(s: CategoryState, name: string, except?: string): st
   if (!n) return "Type a name first.";
   if (isBestName(n)) return "Best friend is built in, so that name is reserved. Pick another one.";
   if (s.defs.some((d) => d.id !== except && same(d.name, n))) return "You already have a category with that name.";
-  return except === undefined && s.defs.length >= MAX_CATS ? `You have ${MAX_CATS} categories, the most ROXTRA keeps. Delete one first.` : null;
+  return except === undefined && s.defs.length >= MAX_CATS ? catsFull() : null;
 }
 
 // ── edits: each returns a new state and changes one thing ──

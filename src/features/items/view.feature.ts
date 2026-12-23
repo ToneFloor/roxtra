@@ -18,7 +18,7 @@ const CSS = `
 .view{position:absolute;inset:0;overflow:hidden;pointer-events:auto;border-radius:inherit;background:var(--rx-surface-1)}
 .view.behind{opacity:0;pointer-events:none}
 .stage{position:absolute;inset:0}.stage.behind{opacity:0;pointer-events:none}
-.bar{position:absolute;inset:8px 8px auto;display:flex;align-items:center;gap:8px;pointer-events:none}.bar>*{pointer-events:auto}.bar>.k-sg{margin-left:auto;background:var(--rx-surface-2)}.bar>.k-sg>button{height:26px;padding:0 10px;font-size:13px}.bar>.k-btn{flex:none;background:var(--rx-surface-2)}
+.bar{position:absolute;inset:8px 8px auto;display:flex;align-items:center;gap:8px;pointer-events:none}.bar>*{pointer-events:auto}.bar>.k-sg{margin-left:auto;background:var(--rx-surface-2)}.bar>.k-btn{flex:none;background:var(--rx-surface-2)}
 .busy{width:56px;min-width:0;transition:opacity var(--rx-dur-1) var(--rx-ease)}.busy.off{opacity:0}
 .under{position:absolute;inset:48px 8px auto;display:flex;align-items:start;gap:8px;pointer-events:none}.under>.k-btn{flex:none;pointer-events:auto;background:var(--rx-surface-2)}.say{flex:1;text-align:right}
 .stop{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;padding:56px 24px 24px;text-align:center}.stop .k-fa{justify-items:center}.emote{position:absolute;inset:48px 24px 24px}`;
@@ -32,7 +32,7 @@ export const start: Start = async (ctx) => {
   const host = h("div", { id: "rx-item-3d" }), root = mount(host, { signal: ctx.signal, css: CSS });
   const pill = button({ label: "3D", size: "s", onPress: () => show(false) }); pill.el.classList.add("open3d"); pill.el.title = "See this item in 3D, on your avatar";
   const back = button({ label: "2D", size: "s", onPress: () => close() }); back.el.title = "Back to the picture";
-  const which = segments<Mode>({ label: "Show this item", value: mode, choices: [{ value: "me", label: "On my avatar" }, { value: "item", label: "Item only" }], onChange: (m) => { mode = m; void draw(false); } });
+  const which = segments<Mode>({ label: "Show this item", size: "s", value: mode, choices: [{ value: "me", label: "On my avatar" }, { value: "item", label: "Item only" }], onChange: (m) => { mode = m; void draw(false); } });
   const test = button({ label: "Test on avatar", size: "s", onPress: () => { line.textContent = ""; openTester(ctx, [{ id: item.id, kind: item.type === "Bundle" ? "bundle" : "asset" }], test.el).catch(() => { line.textContent = "Couldn't open this. Try again."; }); } });
   test.el.title = "Try this item together with others in the UGC Tester. Nothing is worn or bought"; test.el.hidden = true;
   const paintTest = () => { test.el.hidden = !ctx.get("avatar.ugcTester") || (kind?.is !== "asset" && kind?.is !== "bundle"); };
@@ -51,7 +51,6 @@ export const start: Start = async (ctx) => {
     const b = (e.target as Element | null)?.closest?.<HTMLElement>(NATIVE);
     if (!b?.closest(PICTURE) || !e.isTrusted) return;
     pressed = true;
-    if (open) return;
     e.preventDefault(); e.stopImmediatePropagation();
     show(false);
   }, { capture: true });
@@ -73,13 +72,13 @@ export const start: Start = async (ctx) => {
     const live = () => { // the first frame, or a message: now it may be seen
       if (!s.ready(stage)) return false;
       box.classList.remove("behind"); busy.classList.add("off"); void enter(box, { from: "fade" });
-      if (view.classList.contains("behind")) { view.classList.remove("behind"); void enter(view, { from: "fade" }); }
+      if (view.classList.contains("behind")) { view.classList.remove("behind"); view.inert = false; void enter(view, { from: "fade" }); }
       wait.hidden = true;
       return true;
     };
     const fail = (text: string, again: unknown = null) => { // again: the error, when trying again can help
       if (signal.aborted) return;
-      if (auto) {
+      if (auto && !pressed) {
         close(false);
         if (again && !twice) { twice = true; ctx.after(((again as { retryAfter?: number }).retryAfter || 15) * 1000, byItself); }
         return;
@@ -101,7 +100,7 @@ export const start: Start = async (ctx) => {
       const { src, note } = await sourceOf({ signal }, item!, k, mode, viewer()), api = await loadViewer();
       signal.throwIfAborted();
       // the viewer's own countdown needs a stage people can see: only the first one of an opened view has that
-      const first = !auto && !s.shown();
+      const first = (!auto || pressed) && !s.shown();
       v = api.mountViewer({ signal }, box, src, { rateLimitUi: first });
       if (first) live();
       await v.ready;
@@ -116,12 +115,14 @@ export const start: Start = async (ctx) => {
       fail(plainNote(why, retryAfter), why === "rate" ? { retryAfter } : why === "error" ? e : null); // the note already says how long to wait
     }
   }
+  /** A press while it still loads by itself behind the picture shows it now: from then on it is the user's. */
   function show(auto: boolean): void {
-    if (open) return;
+    const builds = open;
+    if (builds && (auto || !view.classList.contains("behind"))) return;
     open = true; pressed ||= !auto; paintPill();
-    view.hidden = false; view.classList.toggle("behind", auto); wait.hidden = !auto;
+    view.hidden = false; view.inert = auto; view.classList.toggle("behind", auto); wait.hidden = !auto;
     if (!auto) { void enter(view, { from: "fade" }); back.el.focus({ preventScroll: true }); }
-    void draw(auto);
+    if (!builds) void draw(auto);
   }
   function close(focus = true): void {
     if (!open) return;

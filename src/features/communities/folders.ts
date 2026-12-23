@@ -67,9 +67,9 @@ export function addFolder(org: Org, name: string, id: string): Org {
   const n = cleanName(name);
   return n && org.folders.length < MAX_FOLDERS && !org.folders.some((f) => f.id === id) ? clean({ v: 1, top: [...org.top, id], folders: [...org.folders, { id, name: n, ids: [], open: true }] }) : org;
 }
-const edit = (org: Org, id: string, patch: (f: Folder) => Partial<Folder>): Org => clean({ ...org, folders: org.folders.map((f) => (f.id === id ? { ...f, ...patch(f) } : f)) });
-export const renameFolder = (org: Org, id: string, name: string): Org => { const n = cleanName(name); return n ? edit(org, id, () => ({ name: n })) : org; };
-export const toggleFolder = (org: Org, id: string): Org => edit(org, id, (f) => ({ open: !f.open }));
+const edit = (org: Org, id: string, patch: Partial<Folder>): Org => clean({ ...org, folders: org.folders.map((f) => (f.id === id ? { ...f, ...patch } : f)) });
+export const renameFolder = (org: Org, id: string, name: string): Org => { const n = cleanName(name); return n ? edit(org, id, { name: n }) : org; };
+export const openFolder = (org: Org, id: string, open: boolean): Org => edit(org, id, { open });
 /** Its communities stay, where the folder was. */
 export function removeFolder(org: Org, id: string): Org {
   const f = org.folders.find((x) => x.id === id);

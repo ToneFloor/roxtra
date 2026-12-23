@@ -106,7 +106,8 @@ test("whose data: every account with keys of that kind plus the signed-in one; n
   const asked = fakeRoblox((q) => /authenticated/.test(q.url) ? { json: { id: 42, name: "milo", displayName: "Milo" } } : { json: { data: q.body.userIds.map((id) => ({ id, name: "milo", displayName: "Milo" })) } });
   const { accountsWithData } = await load("features/settings-ui/people.ts"), got = await accountsWithData({ signal: new AbortController().signal }, "rx.nt.");
   assert.deepEqual(got.ids, [42, 43]); assert.equal(got.signedIn, 42);
-  assert.deepEqual(got.names[42], { n: "Milo", u: "milo" }); assert.equal(got.names[43].n, "Old");
+  assert.deepEqual([got.names[42], got.names[43].n], [undefined, "Old"], "nothing waits for a name");
+  assert.deepEqual((await got.later)[42], { n: "Milo", u: "milo" });
   assert.deepEqual(asked.filter((q) => q.body).map((q) => q.body.userIds), [[42]]);
   assert.deepEqual(Object.keys(c.storage.local.data["rx.us.names"]), ["42", "43"]);
   delete globalThis.document;

@@ -658,6 +658,12 @@ await say({ ...CS, tab: { ...RBX, id: 4 } }, true); assert.equal((await ask(FRAM
   assert.equal(await say(CS, true, "short"), "ignored", "opening needs a well-formed token"); await opened("a bad open leaves the window as it was");
 }
 await opened("closing it in tab 4 leaves tab 3 alone"); await shut("closed in tab 4", FRAME4);
+// Closed (X, Escape) while Roblox is still asked who is signed in: that is a no. Fails if the window is looked for only when the press comes in.
+live = as("A1b2"); auth = async () => { auth = byJar; await say(CS, false); return byJar(); };
+r = await ask(FRAME, "switch", { id: bob }); assert.equal(r.code, "sender", r.error); assert.equal(live.value, val("A1b2"));
+await say(CS, true); auth = async () => { auth = byJar; await say(CS, false); return byJar(); };
+r = await ask(FRAME, "addAnother"); assert.equal(r.code, "sender", r.error); assert.equal(live?.value, val("A1b2"), "still signed in");
+await say(CS, true); r = await ask(FRAME, "switch", { id: bob }); assert.equal(r.ok, true, r.error); assert.equal(live.value, val("B0b2"), "control: open, it switches"); live = as("A1b2");
 await startWorker(2); await opened("the worker slept and started again");
 docs[3] = "P3b"; await shut("the tab went to another page"); docs[3] = "P3"; await shut("and coming back does not bring the window back");
 await say(CS, true); delete docs[3]; await shut("the tab was closed"); docs[3] = "P3";

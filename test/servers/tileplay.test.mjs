@@ -38,7 +38,7 @@ test("pressed before the answer: it goes when the answer is there", async () => 
 });
 test("a failed lookup: the press asks again; still nothing: it says so", async () => {
   let ok = false; T.answer = async () => { if (!ok) throw new Error("lost"); return { rootPlaceId: 9000 }; };
-  point(); await tick(); press(btn); await tick(); assert.deepEqual(T.joined, [null]); assert.deepEqual(T.toasts, ["Couldn't find this game's place."]);
+  point(); await tick(); press(btn); await tick(); assert.deepEqual(T.joined, [null]); assert.deepEqual(T.toasts, ["Couldn't find this game's place"]);
   ok = true; press(btn); await tick(); assert.deepEqual(T.joined.at(-1), { kind: "public", placeId: 9000 }); assert.equal(T.toasts.length, 1);
 });
 test("the lock's list waits for the lookup too", async () => {

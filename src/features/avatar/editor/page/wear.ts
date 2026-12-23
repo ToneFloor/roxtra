@@ -1,22 +1,13 @@
 // What a press on an item does to the avatar. No page, no requests: a state goes in, a new one comes out. Going over Roblox's limits is fine here, only Save minds.
-import { addAsset, hasLayerOrder, isStackType, noTies } from "../../look/plan";
+import { addAsset, hasLayerOrder, noTies } from "../../look/plan";
 import type { Look, WAsset } from "../../look/types";
 import type { Move } from "./engine";
-import { BACKGROUND_TYPE, type Doc } from "./state";
+import { allOn, BACKGROUND_TYPE, EMOTE, HEADS, isOn, placeOf, putsOn, takeOff, type Doc } from "./state";
 
-export const EMOTE = 61, DYNAMIC_HEAD = 79;
 /** What moves the body, and the movement that shows it. 49 is the fall apart at the end: nothing to show. */
 const MOVES: Readonly<Record<number, Move>> = { 48: "climb", 50: "fall", 51: "idle", 52: "jump", 53: "run", 54: "swim", 55: "walk", 56: "pose" };
-/** Types that share one place on the avatar. Every other type is a place of its own. */
-const HEAD = 17, HEADS = [HEAD, DYNAMIC_HEAD], SHARED: readonly (readonly number[])[] = [HEADS, [70, 71], [48, 49, 50, 51, 52, 53, 54, 55, 56], [88, 89, 90]];
-const placeOf = (t: number): readonly number[] => SHARED.find((p) => p.includes(t)) ?? [];
 /** A classic head has no face that moves: brows, lashes and mood go with the head before it. */
-const roomFor = (t: number): readonly number[] => t === HEAD ? [...HEADS, 76, 77, 78] : placeOf(t);
-/** What a set puts on: no emotes, and of two for the same spot the later one. A type of 0 is not known, and never in the way. */
-export const putsOn = <T>(items: readonly T[], typeOf: (x: T) => number): T[] => items.filter((x, i) => {
-  const t = typeOf(x), alone = t > 0 && (!isStackType(t) || placeOf(t).length > 0);
-  return t !== EMOTE && !(alone && items.slice(i + 1).some((y) => typeOf(y) === t || HEADS.includes(t) && HEADS.includes(typeOf(y))));
-});
+const roomFor = (t: number): readonly number[] => t === 17 ? [...HEADS, 76, 77, 78] : placeOf(t);
 const partsOf = (set: Look) => { const all = putsOn(set.assets, (a) => a.assetType.id); return { ids: all.map((a) => a.id), items: all.filter((a) => a.assetType.id !== BACKGROUND_TYPE), back: all.find((a) => a.assetType.id === BACKGROUND_TYPE) }; };
 export type SetKind = "character" | "head" | "shoes" | "moves" | "makeup";
 const MANY = { accessories: 1000, layered: 1000 };
@@ -35,10 +26,6 @@ export function keepOn(l: Look, mine: readonly WAsset[]): Look {
   const room = mine.flatMap((a) => roomAlone(a.assetType.id)), assets = l.assets.filter((a) => mine.some((x) => x.id === a.id) || !room.includes(a.assetType.id));
   return { ...l, assets: mine.some((a) => hasLayerOrder(a.assetType.id)) ? noTies(assets) : assets };
 }
-export const takeOff = (l: Look, ids: readonly number[]): Look => ({ ...l, assets: l.assets.filter((a) => !ids.includes(a.id)) });
-export const isOn = (d: Doc, id: number): boolean => d.bg?.id === id || d.look.assets.some((a) => a.id === id);
-/** An empty list is never on, or its card would look pressed. */
-export const allOn = (d: Doc, ids: readonly number[]): boolean => ids.length > 0 && ids.every((id) => isOn(d, id));
 export const setOn = (d: Doc, set: Look): boolean => allOn(d, partsOf(set).ids);
 
 /** null: play it, nothing changes. */

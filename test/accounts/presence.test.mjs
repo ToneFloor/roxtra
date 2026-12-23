@@ -49,6 +49,11 @@ test("not now: no more questions until the switch was off", async () => {
   await set({ "presence.offline": false }); await set({ "presence.offline": true });
   assert.equal(await ask(), "ask");
 });
+test("a Not now on a question still open in another tab, after the yes here: the yes stays", async () => {
+  await yes();
+  assert.equal(await ask({ mode: "offline", as: uid, yes: false }), "offline");
+  assert.equal(rules.size, 1); assert.equal(await ask(), "offline");
+});
 test("switched off: the rule goes at once, and so does the yes", async () => {
   await yes();
   await set({ "presence.offline": false });

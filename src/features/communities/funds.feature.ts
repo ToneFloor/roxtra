@@ -13,11 +13,17 @@ export const start: Start = async (ctx) => {
   void fundsPublic(ctx, gid).catch(() => {}); // sent together with the balance; the one below shares this request
   const balance = await funds(ctx, gid);
   if (balance === null || ctx.signal.aborted) return;
-  const { el } = pill(ctx, "funds", robux(balance), "Community balance", { href: `/communities/configure?id=${gid}#!/revenue/summary` });
+  const { el, out } = pill(ctx, "funds", robux(balance), "Community balance", { href: `/communities/configure?id=${gid}#!/revenue/summary` });
   el.classList.add("rx-gx-funds");
   mask(el, "robux");
+  let gone = false; // Roblox said no: nobody asks any more
+  ctx.back(60_000, () => void ctx.again(async () => {
+    if (gone) return;
+    const now = await funds(ctx, gid);
+    if (now === null) { gone = true; void out(); } else (el.childNodes[0] as Text).data = robux(now); // the next text says who can see it
+  }));
   await ctx.again(async () => { // the balance doesn't wait for this answer
-    const open = await fundsPublic(ctx, gid);
+    const open = gone ? null : await fundsPublic(ctx, gid);
     if (open === null) return;
     el.title += open ? ". Everybody can see it" : ". Only members who may spend or pay out can see it";
     if (!open) el.append(" (private)"); // text, not an element: in this flex box an element would lose its space

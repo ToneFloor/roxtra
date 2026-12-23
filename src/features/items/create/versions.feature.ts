@@ -16,16 +16,13 @@ export const start: Start = (ctx) => {
     const cell = row.lastElementChild;
     if (!cell || !historyPlace(location.pathname)) return;
     const host = h("span", { "data-rx": "place-version" });
-    let good = false;
     const b = button({ label: "Download", icon: iSave, size: "s", kind: "quiet", onPress: () => {
       // read now: Roblox puts other versions into the same row, and other places under the same page
       const place = historyPlace(location.pathname), version = versionOf(row.firstElementChild?.textContent ?? "");
-      if (!place || !version) return;
-      good = false;
-      void act(ctx, b, (words) => { if (words) toast({ text: words, kind: good ? "good" : "bad" }); }, async () => {
+      if (!place || !version) return void toast({ text: "Couldn't read which version this is", kind: "bad" });
+      return act(ctx, b, (words, bad) => { if (words) toast({ text: words, kind: bad ? "bad" : "good" }); }, async () => {
         const name = await economyOf(asker(ctx), place).then((x) => text((x as { Name?: unknown }).Name), () => null);
         await savePlace(fromOf(ctx), place, name ?? `place-${place}`, version);
-        good = true;
         return `Saved version ${version}`;
       });
     } });

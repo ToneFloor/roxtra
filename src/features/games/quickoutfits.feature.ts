@@ -9,11 +9,8 @@ export const feature: Feature = { on: "games.quickOutfits", pages: ["game"], whe
 export const start: Start = (ctx) => {
   const uid = viewer();
   if (uid === null || !ctx.slot) return;
-  const open = button({ label: "Quick outfits", icon: iHanger, size: "s", wide: true, onPress: async () => {
-    open.set({ busy: true });
-    try { (await import("./outfits")).pickOutfit(ctx, uid); } finally { open.set({ busy: false }); }
-  } });
   const host = h("div");
-  mount(host, { signal: ctx.signal, css: ":host{display:block;padding-top:12px}" }).box.append(open.el);
+  mount(host, { signal: ctx.signal, css: ":host{display:block;padding-top:12px}" }).box.append(
+    button({ label: "Quick outfits", icon: iHanger, size: "s", wide: true, onPress: async () => (await import("./outfits")).pickOutfit(ctx, uid) }).el);
   ctx.slot.append(host);
 };

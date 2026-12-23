@@ -62,7 +62,7 @@ try {
     check("hidden-games count = all minus public", hiddenInfo.startsWith("3 hidden games"), hiddenInfo);
     const gameNames = () => games.locator("a.game b").allTextContents();
     check("cards shown", (await gameNames()).length === 3);
-    await pick(page, games, "Sort", "Name"); await games.getByRole("button", { name: "A to Z", exact: true }).waitFor(); // names start at A without another press, and the arrow says so
+    await pick(page, games, "Sort", "Name: A to Z");
     await settle("sorted by name", async () => (await gameNames())[0] === "Hidden C");
     const names = await gameNames();
     check("sort by name ascending is alphabetical, case-insensitive", JSON.stringify(names) === JSON.stringify(["Hidden C", "secret a", "Secret B"]), names.join("|"));
@@ -275,7 +275,7 @@ try {
     await settle("every row is back", async () => (await vis()).length === 6);
     check("clearing the search shows every row again", (await vis()).length === 6);
     const ordered = (want) => settle(`order ${want}`, async () => JSON.stringify(await rowsInOrder()) === want);
-    await pick(page, tools, "Sort", "Members");
+    await pick(page, tools, "Sort", "Most members");
     await ordered("[105,102,106,104,103,101]");
     check("sort by members: biggest first", JSON.stringify(await rowsInOrder()) === "[105,102,106,104,103,101]", JSON.stringify(await rowsInOrder()));
     await press(tools.getByRole("button", { name: "Owned first", exact: true }));
@@ -295,7 +295,7 @@ try {
     check("Communities list still beside the header with the tools on", !(await listOverlapsHeader(page)));
     await page.screenshot({ path: path.join(OUT, "groups-list-tools.png") });
     await openList(); await page.waitForSelector("#rx-gl-bar", { timeout: 8000 }); await page.waitForTimeout(600);
-    check("reload keeps the pin, sort, owned-first and compact choices", (await rowsInOrder())[0] === 106 && (await picked(tools, "Sort")) === "Members" && (await tools.getByRole("button", { name: "Owned first", exact: true }).getAttribute("aria-pressed")) === "true" && await page.$eval(".groups-list-sidebar", e => e.hasAttribute("data-rx-compact")));
+    check("reload keeps the pin, sort, owned-first and compact choices", (await rowsInOrder())[0] === 106 && (await picked(tools, "Sort")) === "Most members" && (await tools.getByRole("button", { name: "Owned first", exact: true }).getAttribute("aria-pressed")) === "true" && await page.$eval(".groups-list-sidebar", e => e.hasAttribute("data-rx-compact")));
     page.off("request", onReq3);
     check("list tools send no write request", writes3.length === 0, writes3.join(","));
     await setSettings({ "groups.listTools": false });

@@ -28,7 +28,7 @@ export type Frame = { bone: number; at: CF; size: V3 };
 export type Face = { bones: number[]; controls: string[]; poses: { of: number[]; by: Float32Array }[] };
 export type Figure = {
   type: "R6" | "R15"; bones: Bone[]; geos: Geo[]; images: Img[]; pieces: Piece[]; hangs: [number, Hang][]; /** sRGB, six of them */ tones: V3[]; hip: number; moves: Moves; face: Face | null; /** the face keeps its mood and doesn't move */ calm: boolean; /** holds something in the right hand */ armed: boolean;
-  frames: Frame[]; /** items that could not be shown, in the order they are worn */ lost: number[];
+  frames: Frame[]; /** items that could not be shown, in the order they are worn */ lost: number[]; /** some of its files got no answer, so more of it can still come */ short: boolean;
   /** the movements it starts with, unless the page has them */ clips: Clip[]; /** what the items give off */ sparks: Spark[]; /** the background item: its picture, and the colour around it unless that is the picture's own */ back: { image: string; tint: V3 | null } | null;
 };
 

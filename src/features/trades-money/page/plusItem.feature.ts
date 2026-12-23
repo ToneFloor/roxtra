@@ -19,26 +19,28 @@ export const start: Start = (ctx) => {
   const lines = new Set<() => void>();
   ctx.watch(["plus.tier", "plus.showFor"], () => { for (const go of lines) go(); });
   ctx.each<HTMLElement>(PRICE, (el) => {
-    let turn = 0, line: HTMLElement | null = null, said = "", late: (() => void) | null = null, lost = 0;
-    const draw = async (): Promise<void> => {
-      const mine = ++turn, shown = parseRobuxAmount(el.textContent), row = el.closest(".price-row-container");
-      const gone = () => { line?.remove(); line = null; said = ""; };
+    let turn = 0, line: HTMLElement | null = null, said = "";
+    const gone = () => { line?.remove(); line = null; said = ""; };
+    const draw = async (mine: number): Promise<void> => {
+      if (mine !== turn) return; // a newer price is asked about
+      const shown = parseRobuxAmount(el.textContent), row = el.closest(".price-row-container");
+      if (!said.startsWith(`${shown?.value}|`)) gone(); // it was about another price
       if (!shown || shown.approx || !row || looksResale(row.textContent ?? "") || !await tierFor(ctx, null, true)) { if (mine === turn) gone(); return; }
       const d = await details(), found = detectPlusDiscount(d, shown.value), tier = await tierFor(ctx, found, true);
       if (mine !== turn || !el.isConnected) return;
       const q = tier && plusQuote({ price: shown.value, resale: isResale(d, found?.alreadyApplied ? found.original ?? 0 : shown.value), tier, detected: found });
       if (!q || !tier) return gone();
-      const text = `${q.plus}|${q.save}|${tier.label}`;
+      const text = `${shown.value}|${q.plus}|${q.save}|${tier.label}`;
       if (text === said) return;
       gone(); said = text;
       line = h("div", { id: "rx-plus", title: `Saves ${robux(q.save)}. ${tier.label}` }, h("b", null, `${tier.assumed ? "~" : ""}${robux(q.plus)} with Plus`), ` (${q.pct}% off)${q.applied ? ", the price shown" : ""}`);
       (el.closest(".item-price-value") ?? el).after(line);
       void enter(line, { from: "up" });
     };
-    const go = () => void draw().catch(() => { line?.remove(); line = null; said = ""; const ms = [15_000, 60_000][lost++]; late?.(); late = ms ? ctx.after(ms, go) : null; });
+    const go = () => { const mine = ++turn; void ctx.again(() => draw(mine).catch((e: unknown) => { if (mine === turn) { gone(); throw e; } })); };
     const seen = new MutationObserver(go);
     seen.observe(el, { childList: true, characterData: true, subtree: true });
     lines.add(go); go();
-    return () => { lines.delete(go); turn++; late?.(); seen.disconnect(); line?.remove(); };
+    return () => { lines.delete(go); turn++; seen.disconnect(); line?.remove(); };
   });
 };

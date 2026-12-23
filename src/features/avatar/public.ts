@@ -19,9 +19,9 @@ export type { AvatarType, Colors, Look, Scales, WAsset } from "./look/types";
 export { classify, costBreakdown, costLabel, summarizeCost } from "./look/cost";
 export type { CostSummary, PriceInfo, Priced } from "./look/cost";
 
-/** Someone's worn avatar, or an outfit. Kept for a few minutes; same request at the same time is sent once. */
+/** Someone's worn avatar, or an outfit. Kept for a few minutes; same request at the same time is sent once. `fresh`: of now, for what is worn next. */
 export const wornLook = async (ctx: Life, userId: number): Promise<Look> => (await import("./pieces/reads")).worn(ctx, userId);
-export const outfitLook = async (ctx: Life, outfitId: number): Promise<Outfit> => (await import("./pieces/reads")).outfit(ctx, outfitId);
+export const outfitLook = async (ctx: Life, outfitId: number, fresh = false): Promise<Outfit> => (await import("./pieces/reads")).outfit(ctx, outfitId, fresh);
 
 // ── 3D ──
 //   const v = (await loadViewer()).mountViewer(ctx, box, renderBody(avatar));   await v.ready;
@@ -46,9 +46,14 @@ export type OutfitsOpts = {
   compact?: boolean;
   /** Adds "Copy outfit" to an opened outfit. */
   onCopy?(outfitId: number): void;
+  /** The window it stands in: closing that ends its requests and the 3D view. */
+  life?: AbortSignal;
 };
 /** The outfit gallery of a user. */
-export const outfitsPanel = async (ctx: Ctx, host: HTMLElement, o: OutfitsOpts): Promise<{ open(outfitId: number): void }> => (await import("./pieces/gallery")).panel(ctx, host, o);
+export const outfitsPanel = async (ctx: Ctx, host: HTMLElement, o: OutfitsOpts): Promise<{ open(outfitId: number): void }> => {
+  const { panel } = await import("./pieces/gallery"), signal = o.life && AbortSignal.any([ctx.signal, o.life]);
+  return panel(signal ? { ...ctx, signal, undo: (run) => signal.addEventListener("abort", run, { once: true }) } : ctx, host, o);
+};
 /** Everything in a look, in groups, with its colours and a 3D button. */
 export const lookPanel = async (ctx: Ctx, host: HTMLElement, look: Look, o: { prices(): boolean }): Promise<void> => (await import("./pieces/gallery")).look(ctx, host, look, o);
 

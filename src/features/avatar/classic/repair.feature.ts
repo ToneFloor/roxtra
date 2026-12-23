@@ -90,15 +90,17 @@ export const start: Start = (ctx) => {
 };
 
 async function wearRest(ctx: Ctx, card: HTMLElement, { outfit, bad: gone }: Inspection): Promise<void> {
-  const rest = withoutAssets(outfit.look, gone);
-  const r = await askAndWear(ctx, { title: `"${outfit.name}" has ${badgeText(gone.length)}`, confirm: "Wear the rest", edit: () => rest,
+  const rest = withoutAssets(outfit.look, gone), usual = badgeText(gone.length), first = card.querySelector(".rx-ob-badge");
+  if (first) first.textContent = "One moment…";
+  const r = await askAndWear(ctx, { title: `"${outfit.name}" has ${usual}`, confirm: "Wear the rest", edit: () => rest,
     note: h("div", null, h("p", null, "Roblox does not have these items any more, so it can't show or wear them:"), h("ul", null, gone.map((a) => h("li", null, itemLine(a))))) });
   const badge = card.querySelector<HTMLElement>(".rx-ob-badge"), done = r.state === "done", text = done ? "Worn without them" : r.text, bad = toneOf(r) === "bad";
+  if (first) first.textContent = usual;
   if (done) redraw();
   if (!text) return;
   if (!badge?.isConnected) return void import("../../../ui/toast.shared").then((m) => m.toast({ text: `${outfit.name}: ${text}`, kind: bad ? "bad" : "info" })); // Roblox drew the card anew, or the page was left
   badge.dataset["tone"] = bad ? "err" : "ok";
   badge.textContent = text;
   badge.title = badge.textContent;
-  ctx.after(6000, () => { delete badge.dataset["tone"]; badge.textContent = badgeText(gone.length); });
+  ctx.after(6000, () => { delete badge.dataset["tone"]; badge.textContent = usual; });
 }

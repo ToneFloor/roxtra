@@ -35,7 +35,7 @@ export const noFavorites = (details: readonly unknown[], ids: readonly number[])
 
 /** 0 to 1. null: no votes, or unknown. */
 export const likeRatio = (up: number | null, down: number | null): number | null => { const u = Math.max(0, up ?? 0), d = Math.max(0, down ?? 0); return u + d > 0 ? u / (u + d) : null; };
-export const ratioText = (r: number | null): string => (r == null ? "-" : `${Math.round(r * 1000) / 10}%`);
+export const ratioText = (r: number | null): string => (r == null ? "?" : `${Math.round(r * 1000) / 10}%`);
 
 type Counts = Pick<Game, "playing" | "visits" | "favorites" | "up" | "down">;
 export type Totals = Counts & { readonly count: number; readonly ratio: number | null };
@@ -46,9 +46,9 @@ export function totals(games: readonly Counts[]): Totals {
 }
 export const unread = (games: readonly Counts[]): number => games.filter((g) => g.playing == null || g.visits == null).length;
 
-export type SortKey = "name" | "playing" | "visits" | "favorites" | "likes" | "ratio" | "created" | "updated";
+export type SortKey = "name" | "playing" | "visits" | "favorites" | "likes" | "ratio" | "updated";
 /** A copy, sorted. Unknown values come last in both directions. */
-export function sortGames<G extends Counts & Pick<Game, "universeId" | "name" | "created" | "updated">>(games: readonly G[], key: SortKey, dir: 1 | -1 = -1): G[] {
+export function sortGames<G extends Counts & Pick<Game, "universeId" | "name" | "updated">>(games: readonly G[], key: SortKey, dir: 1 | -1 = -1): G[] {
   const value = (g: G) => (key === "name" ? null : key === "ratio" ? likeRatio(g.up, g.down) : key === "likes" ? g.up : g[key]);
   return [...games].sort((a, b) => {
     if (key === "name") return byName(a.name, b.name) * dir || a.universeId - b.universeId;

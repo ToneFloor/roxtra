@@ -1,6 +1,6 @@
 // Private servers and regions on a game page, and the overview on Roblox's configure page:  node build.mjs --test && RX_OUT=dist-test node test/servers/private.browser.mjs
-// Breaks if: a tick acts without a yes, what became of a change is lost with the page, a script-made click acts, a hidden server stays, a lookup runs for a full server, a renewal is sent, a price
-// Roblox did not send reads as free, or the height kept for a card leaves out its region line.
+// Breaks if: a tick acts without a yes, what became of a change is lost with the page, a script-made click acts, a hidden server stays, Undo loses a pin or a link's place, name or date, a lookup runs for a full server, a renewal is sent, a price
+// Roblox did not send reads as free, the summary or its link stays as it was before a change in Roblox's own form, or the height kept for a card leaves out its region line.
 import { openBrowser } from "../browser.mjs";
 import { cardHeights, catchLaunches, checker, foreign, gamePage, ME, ours, PLACE, press, roblox, soon, target } from "./mock.mjs";
 
@@ -54,19 +54,24 @@ try {
   if (shots) await page.screenshot({ path: `${shots}/private.png`, fullPage: true });
   const more = async (pid, item) => { await page.locator(`[data-pid="${pid}"]`).getByRole("button", { name: "More for this server" }).click(); await press(page.getByRole("menuitem", { name: item })); await wait(500); };
   await more(92, "Pin to top"); check("pinned goes first", await names() === "92,91,93", await names());
-  await more(93, "Hide"); check("hidden goes away", await names() === "92,91" && /1 hidden/.test(await page.locator("#rx-show-hidden").textContent()));
+  const said = (text) => page.locator(".k-ts", { has: page.getByText(text, { exact: true }) }), undo = async (text) => { await press(said(text).getByRole("button", { name: "Undo" })); await wait(700); };
+  await more(93, "Hide"); check("hidden goes away, and the message doesn't name it", await names() === "92,91" && /1 hidden/.test(await page.locator("#rx-show-hidden").textContent()) && await said("Server hidden").count() === 1);
+  if (shots) await page.screenshot({ path: `${shots}/private-hidden.png`, fullPage: true });
+  await undo("Server hidden"); check("Undo: back in its place", await names() === "92,91,93" && await page.locator("#rx-show-hidden").isHidden(), await names());
+  await more(92, "Hide"); await undo("Server hidden"); check("Undo after hiding a pinned one: pinned as before", await names() === "92,91,93" && /Pinned/.test(await page.locator('[data-pid="92"]').textContent()), await names());
+  await more(93, "Hide");
   const kept = await b.worker.evaluate(async () => Object.entries(await chrome.storage.local.get(null)).filter(([k]) => /private/.test(k)));
   check("saved for this account only", kept.length === 1 && kept[0][0].endsWith(`@${ME}`), kept);
 
-  const tick = page.locator('[data-pid="91"] .rx-psq').getByRole("checkbox").first();
+  const tick = page.locator('[data-pid="91"] .rx-psq').getByRole("switch").first();
   await tick.evaluate((e) => e.click()); await wait(400);
-  check("a script-made click on a tick asks nothing", await dialog().count() === 0 && sent.length === 0);
+  check("a script-made click on a switch asks nothing", await dialog().count() === 0 && sent.length === 0);
   await tick.click(); await wait(700);
   if (shots && !await dialog().count()) await page.screenshot({ path: `${shots}/private-confirm.png` });
   await dialog().waitFor({ timeout: 3000 });
   if (shots) { await wait(300); await page.screenshot({ path: `${shots}/private-confirm.png` }); }
   await page.keyboard.press("Escape"); await wait(500);
-  check("No: nothing is sent and the tick is back", sent.length === 0 && await tick.isChecked());
+  check("No: nothing is sent and the switch is back", sent.length === 0 && await tick.isChecked());
   await tick.click(); await dialog().getByRole("button", { name: "Turn off" }).click(); await wait(900);
   check("Yes: one request, and the row says Inactive", sent.length === 1 && sent[0][2].active === false && /Inactive/.test(await page.locator('[data-pid="91"]').textContent()) && !await tick.isChecked(), sent);
 
@@ -74,22 +79,33 @@ try {
   check("only Roblox links are saved", await page.locator("#rx-saved-links li").count() === 0);
   await page.fill("#rx-link-in", "https://www.roblox.com/share?code=bb22cc33&type=Server"); await page.fill("#rx-link-name", "Club"); await page.click("#rx-link-save"); await wait(500);
   check("a link is saved with its name, the form is empty", /Club/.test(await page.locator("#rx-saved-links li").textContent()) && await page.inputValue("#rx-link-in") === "");
-  const unsave = page.getByRole("button", { name: /Remove this saved link/ }), left = () => page.locator("#rx-saved-links li:not([data-rx-leaving])").count();
-  await unsave.click(); await press(dialog().getByRole("button", { name: "Cancel" })); await wait(600); check("removing a saved link asks first, Cancel keeps it", await left() === 1);
-  await unsave.click(); await dialog().getByRole("button", { name: "Remove" }).click(); await wait(900); check("after the yes it is gone", await left() === 0);
+  await page.fill("#rx-link-in", "https://www.roblox.com/share?code=dd44ee55&type=Server"); await page.click("#rx-link-save"); await wait(500);
+  const links = page.locator("#rx-saved-links li:not([data-rx-leaving])"), stored = () => b.worker.evaluate(async (k) => JSON.stringify((await chrome.storage.local.get(k))[k].links), `roxtra.servers.private@${ME}`), both = await stored();
+  await links.last().getByRole("button", { name: "Remove this saved link" }).click(); await wait(700);
+  check("a saved link goes at once, and the message doesn't name it", await links.count() === 1 && !/bb22cc33/.test(await stored()) && await said("Link removed").count() === 1 && await dialog().count() === 0);
+  if (shots) await page.screenshot({ path: `${shots}/private-link-removed.png`, fullPage: true });
+  await undo("Link removed"); check("Undo brings it back with its place, name and date", await stored() === both && /Club/.test(await links.last().textContent()) && await links.count() === 2, [both, await stored()]);
   await page.locator('[data-pid="92"] .rx-go').click(); await wait(700);
   check("Join opens that private server", launched.length === 1 && target(launched[0]) === "private code-zoe-12345", launched.map(target));
   await page.close();
 
   // the overview
   sent.length = 0; mine.active = true;
-  const two = await b.page("/private-server/configure/91", `<!doctype html><html><head><meta name="user-data" data-userid="${ME}" data-name="me"><title>m</title></head><body class="rbx-body dark-theme" style="background:#121215;color:#fff;font-family:sans-serif"><div id="content" style="width:970px;margin:40px auto"><p>Roblox's own form</p></div></body></html>`, r.routes);
+  const two = await b.page("/private-server/configure/91", `<!doctype html><html><head><meta name="user-data" data-userid="${ME}" data-name="me"><title>m</title></head><body class="rbx-body dark-theme" style="background:#121215;color:#fff;font-family:sans-serif"><div id="content" style="width:970px;margin:40px auto"><p>Roblox's own form</p><button id="theirs">Save</button></div></body></html>`, r.routes);
   await two.waitForSelector("#rx-ps [data-do]"); await two.waitForTimeout(700);
   if (shots) await two.screenshot({ path: `${shots}/private-overview.png`, fullPage: true });
   await two.evaluate(() => document.querySelector("#rx-ps").shadowRoot.querySelector('[data-uid="31"] [data-do]').click()); await two.waitForTimeout(300);
   check("a script-made Remove does nothing", await dialog(two).count() === 0 && sent.length === 0);
   await two.click('[data-uid="31"] [data-do="remove"]'); await dialog(two).getByRole("button", { name: "Remove" }).click(); await two.waitForTimeout(800);
   check("Remove: asked, sent once, and Kim is gone", sent.length === 1 && sent[0][2].usersToRemove?.[0] === 31 && await two.locator('[data-uid="31"]').count() === 0, sent);
+  // Roblox's own form below saves without a reload, and tells us nothing
+  await b.ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: "https://www.roblox.com" });
+  const old = { name: mine.name, link: mine.link }, head = () => two.locator("#rx-ps .top").innerText(), clip = () => two.evaluate(() => navigator.clipboard.readText());
+  Object.assign(mine, { name: "My castle", link: old.link.replace("aa11", "cc33") }); await press(two.locator('[data-do="copy"]'));
+  const copied = await soon(clip, (t) => /share/.test(t)); check("a new link made in Roblox's form: Copy gives that one, and the summary follows", /code=cc33/.test(copied) && /My castle/.test(await soon(head, (t) => /castle/.test(t))), [copied, await head()]);
+  Object.assign(mine, old, { active: false }); await two.click("#theirs");
+  check("a press in Roblox's form: a moment later the summary shows what is true now", /My base/.test(await soon(head, (t) => /Inactive/.test(t))) && /Inactive/.test(await head()), await head());
+  mine.active = true; await two.click("#theirs"); await soon(head, (t) => !/Inactive/.test(t));
   let answer; hold = new Promise((go) => { answer = go; });
   await two.click('[data-do="friends"]'); await dialog(two).getByRole("button", { name: "Stop friends" }).click(); await soon(() => sent.length, (n) => n === 2);
   await two.evaluate(() => history.pushState(null, "", "/upgrades/robux")); await two.waitForSelector("#rx-ps", { state: "detached" }); answer();

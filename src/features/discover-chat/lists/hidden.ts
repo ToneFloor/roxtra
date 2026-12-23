@@ -14,7 +14,9 @@ export type HiddenOp =
   | { type: "hide"; universeId: number; name?: string } | { type: "unhide"; universeId: number }
   | { type: "clear" } | { type: "restore"; items: readonly HiddenGame[] }
   | { type: "blockKeyword"; keyword: string } | { type: "unblockKeyword"; keyword: string }
-  | { type: "blockCreator"; text: string } | { type: "unblockCreator"; key: string };
+  | { type: "blockCreator"; text: string } | { type: "unblockCreator"; key: string }
+  /** Undo of "unblockCreator": with the name and id it had. */
+  | { type: "blockAgain"; creator: Creator };
 
 export const cleanKeyword = (v: unknown): string => text(v, MAX_KEYWORD).toLowerCase().replace(/\s+/g, " ");
 export const creatorKey = (c: Creator): string => c.id ? `${c.type ?? "User"}:${c.id}` : `n:${c.name.toLowerCase()}`;
@@ -78,8 +80,8 @@ export function changeHidden(stored: unknown, op: HiddenOp, now = Date.now()): H
       return s;
     }
     case "unblockKeyword": s.keywords = s.keywords.filter((k) => k !== cleanKeyword(op.keyword)); return s;
-    case "blockCreator": {
-      const c = readCreator(op.text);
+    case "blockCreator": case "blockAgain": {
+      const c = op.type === "blockAgain" ? op.creator : readCreator(op.text);
       if (!c) throw new Error("Paste a profile or community link, or type the exact name (3 letters or more)");
       if (s.creators.some((x) => creatorKey(x) === creatorKey(c))) return s;
       if (s.creators.length >= MAX_CREATORS) throw full("The creator list", MAX_CREATORS);

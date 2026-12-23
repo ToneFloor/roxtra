@@ -10,6 +10,8 @@ export function add(el: Node, kid: Child): void {
   if (Array.isArray(kid)) for (const k of kid as readonly Child[]) add(el, k);
   else el.appendChild(kid instanceof Node ? kid : document.createTextNode(String(kid)));
 }
+/** Where a scroll around `el` can be heard: the page doesn't hear what scrolls inside a window of ours. */
+export const around = (el: Node): Node[] => { const at = el.getRootNode(); return at instanceof ShadowRoot ? [at, ...around(at.host)] : [at]; };
 let n = 0;
 export const uid = (): string => `rx-${++n}`;
 /** The focused element, through open and closed roots alike as long as `el` is inside the same one. */

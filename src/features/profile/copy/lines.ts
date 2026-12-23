@@ -69,9 +69,9 @@ export function attachBundles(lines: readonly Line[], bundles: readonly BundleIn
   }
   return out;
 }
-/** Missing parts worth asking "which bundle is this from?", at most `max`. */
-export const bundleCandidates = (lines: readonly Line[], max = 8): number[] =>
-  lines.filter((l) => l.kind === "Asset" && l.owned !== true && BUNDLE_TYPES.has(l.typeId) && (l.status === "offsale" || l.status === "unavailable")).slice(0, max).map((l) => l.id);
+/** Missing parts worth asking "which bundle is this from?". */
+export const bundleCandidates = (lines: readonly Line[]): number[] =>
+  lines.filter((l) => l.kind === "Asset" && l.owned !== true && BUNDLE_TYPES.has(l.typeId) && (l.status === "offsale" || l.status === "unavailable")).map((l) => l.id);
 /** GET catalog.roblox.com/v1/assets/{id}/bundles: the first real bundle. Someone's saved outfit is not one. */
 export function parseBundle(v: unknown): Omit<BundleInfo, "row" | "owned"> | null {
   const b = rows(v).find((x) => x["bundleType"] !== "UserOutfit" && id(x["id"])), n = id(b?.["id"]);

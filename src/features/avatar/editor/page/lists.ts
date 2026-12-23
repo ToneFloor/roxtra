@@ -2,7 +2,8 @@
 import { count, id, item as itemRow, rows, text } from "../../../../core/lookups";
 import { isObj } from "../../look/types";
 import { read, sleep, type Life } from "../../net";
-import { putsOn, type SetKind } from "./wear";
+import { putsOn } from "./state";
+import type { SetKind } from "./wear";
 
 export type Card = {
   /** Kind, space, id. */
@@ -76,8 +77,11 @@ export const FAVORITES: readonly Category[] = [{ name: "Everything", subs: [{ na
 // ── the shop's menu ──
 /** Stands where a category of Roblox's has its code: the looks people published. Roblox's menu does not have them. */
 export const PUBLISHED = "roxtra:looks";
-/** Filters that do nothing in a list of only looks: the answer has no name of the maker, and the Marketplace's come in one order, off sale or not. */
-export const idle = (sub?: Sub): readonly (keyof Filter)[] => sub?.taxonomy === PUBLISHED ? ["creator", "offSale", "sort"] : sub?.want?.length && sub.want.every(([kind]) => kind === "Look") ? ["creator"] : [];
+/** Filters that can say nothing about a list of one kind. Looks: the answer has no name of the maker, and the Marketplace's come in one order, off sale or not. Outfits have no price and no maker. */
+export const idle = (sub?: Sub): readonly (keyof Filter)[] => {
+  const only = (kind: Card["kind"]) => !!sub?.want?.length && sub.want.every(([k]) => k === kind);
+  return sub?.taxonomy === PUBLISHED ? ["creator", "offSale", "sort"] : only("Look") ? ["creator"] : only("Outfit") ? ["creator", "offSale", "limited", "min", "max"] : [];
+};
 /** Roblox's own menu, names and order as they send it, so what they add shows up by itself. "All" is the whole category, which they have no entry for. */
 export function readMenu(raw: unknown): Category[] {
   const named = (list: unknown) => (Array.isArray(list) ? list as unknown[] : []).flatMap((r) => { const name = isObj(r) ? text(r["name"]) : null; return isObj(r) && name ? [{ r, name, taxonomy: text(r["taxonomy"]) }] : []; });
@@ -160,19 +164,20 @@ function ownCard(r: Row): Card | null {
   const n = id(r["itemId"]), name = text(r["itemName"]), what = obj(r["itemCategory"]), kind = what["itemType"] === 1 ? "Asset" : "Outfit", expires = text(r["expirationTime"]), inside = obj(r["outfitDetail"])["assets"];
   return n && name ? { key: `${kind} ${n}`, kind, id: n, name, type: id(what["itemSubType"]) ?? 0, ...(expires ? { expires } : {}), ...(Array.isArray(inside) ? { holds: holdsOf(inside) } : {}) } : null;
 }
-/** Names are here already. Price and maker are in the shop: what the shop does not know can't pass a filter on them. */
+/** Names are here already. Price and maker are in the shop: what the shop does not know, like an outfit between items, can't pass a filter on them. */
 async function sift(life: Life, p: Page, f: Filter): Promise<Page> {
   if (!filtersOn(f, "Inventory")) return { ...p, cards: p.cards.filter((c) => passes(c, "", f)) };
   const cards = await Promise.all(p.cards.map(async (c) => {
-    const r = c.kind === "Asset" && low(c.name).includes(low(f.q)) ? await itemRow(life, `Asset:${Number(c.id)}`) : null, shop = r && shopCard(r);
+    if (c.kind !== "Asset") return passes(c, "", f) ? c : null;
+    const r = low(c.name).includes(low(f.q)) ? await itemRow(life, `Asset:${Number(c.id)}`) : null, shop = r && shopCard(r);
     return shop && passes({ ...shop, ...c }, makerOf(r), f) ? { ...shop, ...c } : null;
   }));
   return page(cards, p.next);
 }
 function inventory(me: number, sub: Sub, f: Filter): Next {
   const ask: Next = sub.by !== "inventory"
-    ? (life, token) => read(life, inventoryUrl(sub, token), { private: true, ...(token ? { maxAge: 300_000 } : { fresh: true }), parse: (raw) => page(rows(raw, "avatarInventoryItems").map(ownCard), whole(raw)["nextPageToken"]) }) // fresh: the user may have bought or made something just now
-    : chain(sub.want ?? [], (life, [, type], cursor) => read(life, url(`https://inventory.roblox.com/v2/users/${me}/inventory/${type}`, { sortOrder: "Desc", limit: 100, cursor }), { private: true, maxAge: 60_000,
+    ? (life, token) => read(life, inventoryUrl(sub, token), { private: true, fresh: true, parse: (raw) => page(rows(raw, "avatarInventoryItems").map(ownCard), whole(raw)["nextPageToken"]) }) // fresh, every page: the user may have bought, renamed or deleted something just now
+    : chain(sub.want ?? [], (life, [, type], cursor) => read(life, url(`https://inventory.roblox.com/v2/users/${me}/inventory/${type}`, { sortOrder: "Desc", limit: 100, cursor }), { private: true, fresh: true,
       parse: (raw) => page(rows(raw).map((r) => ownCard({ itemId: r["assetId"], itemName: r["assetName"], itemCategory: { itemType: 1, itemSubType: type } })), whole(raw)["nextPageCursor"]) }));
   return async (life, token) => sift(life, await ask(life, token), f);
 }

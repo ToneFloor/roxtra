@@ -1,6 +1,6 @@
 // Every signature of the UI kit in one file: types only, 0 bytes in the build.
 // Where to import from. Each line is one file that loads once, and only on pages that use it:
-//   "../../ui"                mount pageCss h real seen mask  enter exit glide setReduced isStill  icon button iconButton
+//   "../../ui"                mount pageCss h real seen mask  enter exit glide isStill  icon button iconButton
 //   "../../ui/flow.shared"    reorder collapse swap enterAll rollingNumber  tabs segments disclosure shelf  card badge chip avatar skeleton emptyState failed progress tileButton
 //   "../../ui/forms.shared"   toggle checkbox textField searchField slider colorField
 //   "../../ui/float.shared"   openMenu select openPopover tooltip
@@ -80,7 +80,7 @@ export interface SliderState { value: number; disabled: boolean }
 export interface SliderOptions extends Partial<SliderState> { label: string; hideLabel?: boolean; min: number; max: number; step?: number; value: number; format?(v: number): string; /** While dragging. */ onInput?(v: number): void; /** When let go. */ onChange?(v: number): void }
 export type Slider = (o: SliderOptions) => Handle<SliderState>;
 export interface TextState { value: string; disabled: boolean; /** Shown under the field and read out. */ error: string | null }
-export interface TextOptions extends Partial<TextState> { label: string; hideLabel?: boolean; /** "s": 32 px, beside small buttons. */ size?: "s" | "m"; placeholder?: string; /** "date": the value is yyyy-mm-dd, the computer's own calendar opens. */ type?: "text" | "password" | "number" | "date"; maxLength?: number; /** More than one line. */ rows?: number; onInput?(v: string): void; /** Enter. */ onSubmit?(v: string): void }
+export interface TextOptions extends Partial<TextState> { label: string; hideLabel?: boolean; /** "s": 32 px, beside small buttons. */ size?: "s" | "m"; placeholder?: string; /** "date": the value is yyyy-mm-dd, the computer's own calendar opens. */ type?: "text" | "password" | "number" | "date"; maxLength?: number; /** More than one line. */ rows?: number; onInput?(v: string): void; /** Enter. */ onSubmit?(v: string): void; /** For a name that is changed in place: Enter or leaving the field saves what is new, Escape puts the old words back and closes nothing. It didn't work: `set({ value: old })`. false: refused, so it is not what Escape brings back. */ onSave?(v: string): unknown }
 export type TextField = (o: TextOptions) => Handle<TextState> & { readonly input: HTMLInputElement | HTMLTextAreaElement };
 /** The computer's own colour picker plus the code as text. `value` is always #rrggbb. */
 export type ColorField = (o: { label: string; value: string; onChange(hex: string): void }) => Handle<{ value: string }>;
@@ -97,7 +97,7 @@ export interface MenuItem { label: string; icon?: IconPath; hint?: string; dange
 export interface Floating { readonly el: HTMLElement; readonly closed: Promise<void>; close(): void }
 export type OpenMenu = (anchor: HTMLElement, o: { label: string; items: readonly (MenuItem | "line")[] }) => Floating;
 /** Focus goes in, Tab stays inside, and closing gives it back to the anchor. */
-export type OpenPopover = (anchor: HTMLElement, o: { label: string; body: Child; side?: Side }) => Floating;
+export type OpenPopover = (anchor: HTMLElement, o: { label: string; body: Child; side?: Side; /** Closes it. */ signal?: AbortSignal }) => Floating;
 /** `text`: "" shows nothing; an element is drawn as it is. `card`: a panel with controls in it, beside the anchor. It opens on hover and on keyboard focus. */
 export type Tooltip = (anchor: HTMLElement, text: string | (() => string | HTMLElement), o?: { card?: string }) => void;
 export interface DialogOptions { title: string; body: Child; /** Right side, main one last. */ actions?: readonly HTMLElement[]; size?: "s" | "m" | "l"; /** "top": near the top, without a title bar (the title is read out). "side": a panel on the right that leaves the page usable. */ at?: "middle" | "top" | "side"; /** Grow out of this card and go back into it. */ from?: Element; closed?: boolean; css?: string; /** Closes it: the feature stopped, or what it is about went away. */ signal?: AbortSignal; onClose?(): void }
@@ -112,6 +112,10 @@ export interface ToastOptions { text: string; /** Under the text: a second line,
 /** Put anything that floats over the page here (status pill, launch notice): one stack per side, never over Roblox's chat or each other. Returns: take it away. */
 export type Dock = (el: HTMLElement, side?: "left" | "middle" | "right") => () => void;
 export type Toast = (o: ToastOptions) => { set(p: { text: string }): void; close(): void };
+/** Something was taken away, hidden or reset at once: the message with the way back, for 8 s. `text`: "Folder deleted", no full stop. */
+export type Undoable = (text: string, undo: () => void) => ReturnType<Toast>;
+/** Copies and says "Copied" or "Couldn't copy": on the button that was pressed, for a moment, or in a message. */
+export type Copy = (text: string, from?: Handle<ButtonState>) => Promise<boolean>;
 
 // ── content ────────────────────────────────────────────────────────────────────
 export interface CardOptions { body: Child; /** Makes the whole card one button (or link) with this name. Controls inside still work. */ label?: string; href?: string; onPress?(e: MouseEvent): void }
@@ -138,6 +142,8 @@ export type Skeleton = (shape: "text" | "box" | "circle", o?: { width?: number |
 export type Failed = (what: string, e: unknown, retry: () => void) => HTMLElement;
 export type WaitText = (e: unknown) => string;
 export type EmptyState = (o: { title: string; text?: string; icon?: IconPath; action?: HTMLElement }) => HTMLElement;
+/** A search or filter of ours finds nothing. `clear`: a filter is on, so there is a "Clear filters" button. */
+export type NoMatch = (clear?: () => void) => HTMLElement;
 export type Badge = (text: string, o?: { /** The user's own colour; the text stays readable. */ color?: string; tone?: "neutral" | "good" | "warn" | "bad"; icon?: IconPath; dot?: boolean }) => HTMLElement;
 /** `value` 0 to 1, or null when unknown. */
 export type Progress = (o: { label: string; value: number | null }) => Handle<{ value: number | null }>;

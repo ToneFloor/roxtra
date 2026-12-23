@@ -51,11 +51,11 @@ assert.match(m.planBulk(all, owner, { kind: "role", role: r5 }).error, /below yo
 p = m.planBulk(all, { ...mod, userId: 11 }, { kind: "role", role: { id: 2, name: "Member", rank: 1, members: 0 } });
 assert.deepEqual(p.ok.map((x) => x.userId), [], "a mod only reaches lower ranks, and they are already Members");
 assert.match(m.planBulk(all, mod, { kind: "role", role: r4 }).error, /below your own rank/);
-assert.match(m.planBulk(all, mod, { kind: "exile" }).error, /cannot remove/);
+assert.match(m.planBulk(all, mod, { kind: "exile" }).error, /can't remove/);
 p = m.planBulk(all, owner, { kind: "exile" });
 assert.deepEqual(p.ok.map((x) => x.userId), [11, 12, 13]);
 assert.ok(!p.ok.some((x) => x.rank >= 255), "the owner can never be reached");
-assert.match(m.planBulk(all, { ...owner, changeRank: false }, { kind: "role", role: r3 }).error, /cannot change ranks/);
+assert.match(m.planBulk(all, { ...owner, changeRank: false }, { kind: "role", role: r3 }).error, /can't change ranks/);
 
 // ── permissions ──
 const pa = m.flattenPerms({ groupId: 1, role: { id: 3 }, permissions: { groupMembershipPermissions: { changeRank: true, removeMembers: false }, groupEconomyPermissions: { spendGroupFunds: false }, junk: 5 } });
@@ -112,4 +112,4 @@ const says = (answer, gid = 5) => { fakeRoblox(() => answer); return stale({ lif
 assert.equal(await says({ json: { id: 10 } }), "");
 for (const x of [{ json: { id: 11 } }, { status: 401 }]) assert.match(await says(x), /account or page changed/);
 assert.match(await says({ json: { id: 10 } }, 6), /account or page changed/, "another community on screen");
-for (const x of ["lost", { status: 500 }, { json: {} }]) assert.match(await says(x), /^Roblox couldn't say who is logged in/);
+for (const x of ["lost", { status: 500 }, { json: {} }]) assert.match(await says(x), /^Couldn't check who is logged in/);

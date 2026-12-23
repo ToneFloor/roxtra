@@ -15,7 +15,7 @@ import { picked } from "./picked.shared";
 import { readGames, watchGames } from "./store.shared";
 
 export const feature: Feature = { on: { all: ["avatar.tools", "avatar.outfitPerGame"] }, pages: ["game"], when: "dom" }; // the page says who is signed in by then, and Play is not there yet
-const PLAY = "#game-details-play-button-container button";
+const PLAY = "#game-details-play-button-container button", OURS = "[id^='rx-'],[class*='rx-']";
 
 export const start: Start = async (ctx) => {
   const uid = await whoIs(ctx), place = placeIdFromPath(location.pathname);
@@ -26,7 +26,7 @@ export const start: Start = async (ctx) => {
   ctx.on(document, "click", (e) => {
     if (through || !entry || picked.place === place) return;
     const b = (e.target as Element | null)?.closest?.<HTMLElement>(PLAY);
-    if (!b || b.closest("[id^='rx-'],[class*='rx-']")) return;
+    if (!b || b.closest(OURS)) return;
     e.preventDefault(); e.stopImmediatePropagation();
     if (!open) void ask(b);
   }, { capture: true });
@@ -40,7 +40,8 @@ export const start: Start = async (ctx) => {
   }
   async function ask(target: HTMLElement): Promise<void> {
     const over = new AbortController(), life: Life = { signal: AbortSignal.any([ctx.signal, over.signal]) }, body = h("div", null, skeleton("text", { count: 3 })), status = h("p", { role: "status" });
-    const play = () => { d.close(); if (!target.isConnected || ctx.signal.aborted) return; through = true; try { target.click(); } finally { through = false; } };
+    const buttons = () => [...document.querySelectorAll<HTMLElement>(PLAY)].filter((b) => !b.closest(OURS)), nth = buttons().indexOf(target); // Roblox may draw it anew meanwhile
+    const play = () => { d.close(); if (ctx.signal.aborted) return; through = true; try { (target.isConnected ? target : buttons()[nth])?.click(); } finally { through = false; } };
     const skip = button({ label: "Play without changing", onPress: play });
     let go = () => {};
     const wearNow = button({ label: "Wear it and play", kind: "primary", disabled: true, onPress: () => go() });

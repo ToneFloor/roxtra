@@ -3,6 +3,7 @@ import { h, setting } from "../../../core";
 import { read, viewer } from "../../../core/net";
 import { button, mask, tip } from "../../../ui";
 import { collapse } from "../../../ui/flow.shared";
+import { copy } from "../../../ui/toast.shared";
 import { isServerId, rows } from "../game/model.shared";
 import { describeAnswer, readAnswer, REGION_KEY } from "../game/region.model";
 import type { JoinTarget } from "./uri";
@@ -50,11 +51,11 @@ function cityOf(id: string): string {
 }
 
 function showId(notice: HTMLElement, id: string, again: boolean): void {
-  const copy = button({ label: "Copy ID", size: "s", onPress: () => void navigator.clipboard.writeText(id).then(() => copy.set({ label: "Copied" }), () => copy.set({ label: "Not copied" })) });
-  copy.el.style.flex = "none";
+  const b = button({ label: "Copy ID", size: "s", onPress: () => copy(id, b) });
+  b.el.style.flex = "none";
   const text = mask(tip(h("span", { style: { flex: "1", minWidth: "0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, id), "servers", id), "servers");
   const row = h("div", { id: "rx-join-info", hidden: true }, again ? h("div", { class: "muted small" }, "Roblox still names the server you were in before:") : null,
-    h("div", { class: "small", style: { display: "flex", alignItems: "center", gap: "8px", minWidth: "0", marginBottom: "10px" } }, text, copy.el));
+    h("div", { class: "small", style: { display: "flex", alignItems: "center", gap: "8px", minWidth: "0", marginBottom: "10px" } }, text, b.el));
   notice.firstElementChild!.after(row);
   void collapse(row, true);
 }

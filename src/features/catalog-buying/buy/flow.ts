@@ -63,20 +63,18 @@ function unclear(ctx: Ctx, viewer: number, p: Payment): Promise<"bought" | "agai
 export async function purchase(ctx: Ctx, ref: Ref, label: (text: string | null) => void): Promise<Said> {
   const bad = (text: string) => { toast({ text, kind: "bad", ms: 8000 }); return null; };
   let gate;
+  label("Checking…"); // until our question stands. Whoever called takes the word off again
   try { gate = await payments(ctx); } catch (e) { return bad(e instanceof Error ? e.message : "Couldn't load buying. Nothing was bought."); }
   let again: Payment | undefined, c: Checked;
   for (;;) {
-    label("Checking…");
     c = await gate.check(ref, again ? { again } : {});
     if (ctx.signal.aborted) return null;
     if (c.ok || c.reason !== "open" || !c.payment) break;
-    label(null);
     const viewer = c.viewer, p = c.payment, said = viewer ? await unclear(ctx, viewer, p) : null;
     if (said === "bought") { spent(); toast({ text: `It went through: you own ${p.name ?? "it"}.`, kind: "good" }); return "Owned"; }
     if (said !== "again" || again) return "Not confirmed";
     again = p;
   }
-  label(null);
   if (!c.ok) {
     if (c.reason === "owned") { toast({ text: c.message }); return "Owned"; }
     if (c.reason === "limited") { location.assign(itemPath(ref.kind, ref.id)); return null; }
@@ -85,6 +83,7 @@ export async function purchase(ctx: Ctx, ref: Ref, label: (text: string | null) 
   }
   const { offer, order, balance } = c, q = await plus(ctx, offer.price), s = summary({ price: offer.price, balance, plus: q }), thing = offer.kind === "Bundle" ? "bundle" : "item";
   if (ctx.signal.aborted) return null;
+  label(null);
   if (s.after === null) {
     const enough = !!q && balance >= q.plus; // Roblox may take the Plus price there; we can't promise it here
     if (await confirm({ signal: ctx.signal, title: "Not enough Robux", body: details(ctx, offer, balance, s), confirm: enough ? "Open item page" : "Get Robux", cancel: "Close" })) location.assign(enough ? itemPath(ref.kind, ref.id) : "/upgrades/robux");

@@ -1,5 +1,5 @@
 import { hides, type Part } from "../core";
-import type { Mask, Real, Seen, Tip } from "./api";
+import type { Mask, Real, Seen, Tip, Tooltip } from "./api";
 
 const up = (el: Element): Element | null => el.assignedSlot ?? el.parentElement ?? ((el.getRootNode() as Partial<ShadowRoot>).host ?? null);
 
@@ -33,5 +33,7 @@ export const real: Real = (e, min) => {
 };
 
 /** Blurring an element does not blur its tooltip. The words are set when the pointer arrives, so a switch made after this was drawn counts too. */
-export const tip: Tip = (el, part, text) => { el.onpointerenter = () => { el.title = hides(part as Part) ? "" : text; }; return el; };
+export const tip: Tip = (el, part, text) => { el.onpointerenter = (e) => { const words = () => hides(part as Part) ? "" : text; if (later.hint) later.hint(el, words, e); else el.title = words(); }; return el; };
+/** Filled in by the float part, which may load later or never. `hint`: what the browser would show as its own. */
+export const later: { tooltip?: (anchor: HTMLElement, text: Parameters<Tooltip>[1], e?: Event) => void; hint?: (el: HTMLElement, text: () => string, e?: Event) => void } = {};
 export const mask: Mask = (el, part) => { el.setAttribute("data-rx-private", part); el.style.filter = `var(--rx-mask-${part.replace(/[^a-z-]/gi, "")},none)`; return el; };

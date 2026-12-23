@@ -37,13 +37,13 @@ test("a copy that Roblox's scripts edited is thrown away; five people are kept",
   for (let u = 21; u < 28; u++) await L.limiteds(life(), u); assert.equal(box.size, 5); assert.ok(box.has("rx.lim.27"));
 });
 
-const T = globalThis.T = { answers: [], tries: [] }, El = globalThis.Node = document.body.constructor;
+const T = globalThis.T = { answers: [], tries: [], asked: 0 }, El = globalThis.Node = document.body.constructor;
 El.prototype.replaceChildren = function (...kids) { this.textContent = ""; this.append(...kids); };
 const EL = `const el = (t = "") => { const e = document.createElement("div"); e.textContent = t; return e; };`, stub = {
   "ui": `${EL} export const icon = () => el(), mask = (e) => e, button = (o) => ({ el: el(o.label) }), mount = (host) => { const box = el(); host.append(box); return { box }; };`,
   "ui/flow.shared": `${EL} export const badge = el, collapse = () => {}, shelf = () => ({ el: el() }), rollingNumber = (v, f = String) => { const e = el(f(v)); return { el: e, set(o) { if (o.value !== v) e.textContent = f(v = o.value); } }; };`,
   "ui/float.shared": "export const tooltip = () => {};", "features/catalog-buying/public": "export const previewIn = async () => {};",
-  "features/trades-money/rolimons/client": "export const rolimonsValues = async () => T.answers.shift() ?? null;" };
+  "features/trades-money/rolimons/client": "export const rolimonsValues = async () => { T.asked++; return T.answers.shift() ?? null; };" };
 const ROL = { items: new Map([[1, { assetId: 1, value: 1500, defaultValue: 1500, rap: 900, flags: [] }]]), at: Date.now(), stale: false };
 test("a price nobody knows is ?, and a RAP total that misses a copy says so (breaks if it counts as R$ 0)", async () => {
   const { valuesView } = await load("features/trades-money/inventory/valuesView.ts", { stub });
@@ -57,6 +57,20 @@ test("the card on a profile asks Rolimons again by itself (breaks if \"can't be 
   const again = (go) => go().catch(() => { T.tries.push(() => again(go)); }), next = async () => { T.tries.shift()(); await later(5); }; // the core's, without the waiting
   fakeRoblox((q) => ({ json: /can-view/.test(q.url) ? { canView: true } : { data: [row(1)], nextPageCursor: null } }));
   assert.equal(await limitedsCard({ ...life(), get: () => "off", again }, host, 30), true); await later(5);
-  assert.match(says(), /Value \(RAP only\)R\$ 100.*can't be reached/); await next(); assert.match(says(), /can't be reached/);
+  assert.equal(T.asked, 1, "not twice at once"); assert.match(says(), /Value \(RAP only\)R\$ 100.*can't be reached/); await next(); assert.match(says(), /can't be reached/);
   T.answers = [ROL]; await next(); assert.match(says(), /ValueR\$ 1,500RAPR\$ 100.*Values from Rolimons/); assert.doesNotMatch(says(), /can't be reached/); assert.equal(T.tries.length, 0);
+});
+// Breaks if the same is asked twice at once, if only the first outage is waited out, or if it goes on for a window that is closed.
+test("the inventory window asks Rolimons once, and again after every outage", async (t) => {
+  const set = "set() {}", window_ = { ...stub, "ui": `${EL} const it = (o) => { T[o.label] = o.onPress; return { el: el(o.label), ${set} }; }; export const button = it, iconButton = it, mask = (e) => e, icon = () => el(), mount = (host) => ({ box: host });`,
+    "ui/flow.shared": `${stub["ui/flow.shared"]} const o = () => el(); export const emptyState = o, failed = o, noMatch = o, skeleton = o, swap = () => {};`, "ui/float.shared": `${EL} export const tooltip = () => {}, select = () => ({ el: el(), ${set} });`,
+    "ui/forms.shared": `${EL} const o = () => ({ el: el(), ${set} }); export const checkbox = o, searchField = o;`, "ui/list.shared": `${EL} export const list = () => ({ el: el(), items() {}, refresh() {} });`, "ui/toast.shared": "export const undoable = () => {};",
+    "ui/window.shared": `${EL} export const confirm = 0, openDialog = (o) => { T.body = o.body; return { body: el(), close: () => o.onClose() }; };` };
+  const { openInventory } = await load("features/trades-money/inventory/panel.ts", { stub: window_ }), says = () => T.body.textContent; t.mock.timers.enable({ apis: ["setTimeout"] });
+  const pass = async (ms) => { for (let i = 0; i < ms; i += 500) { t.mock.timers.tick(500); await new Promise(setImmediate); } }, asks = async (ms) => { T.asked = 0; await pass(ms); return [T.asked, /can't be reached/.test(says())]; };
+  fakeRoblox((q) => { const n = Number(/cursor=(\d)/.exec(q.url)?.[1] ?? 1); return { json: /can-view/.test(q.url) ? { canView: true } : { data: [row(n)], nextPageCursor: n < 3 ? String(n + 1) : null } }; });
+  T.answers = []; const w = openInventory({ ...life(), get: (id) => id === "inventory.values", undo() {}, again() {} }, { uid: 30, mode: "inventory", title: "x" });
+  assert.deepEqual(await asks(5000), [1, true]); T.answers = [ROL]; assert.deepEqual(await asks(15_000), [1, false]);
+  T["Load more"](); assert.deepEqual(await asks(5000), [1, false]); T.answers = [ROL]; assert.deepEqual(await asks(15_000), [1, false], "the second outage");
+  T["Load more"](); await pass(5000); w.close(); assert.equal((await asks(80_000))[0], 0);
 });

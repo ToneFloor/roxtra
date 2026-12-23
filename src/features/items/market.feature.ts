@@ -25,7 +25,7 @@ export const start: Start = async (ctx) => {
   // the row's box stays in the page itself: the trades area finds and fills it there
   host.append(valueCard({ assetId: item.id, prices: r.prices, volumes: r.volumes, rap: r.rap ?? 0, details: Promise.resolve(d) }));
   const box = h("div", null,
-    h("header", null, h("h2", null, "Market insights"), copyButton(`Copy ID ${item.id}`, () => String(item.id), { title: "Copy this item's number", failed: `Couldn't copy · ID ${item.id}` }).el),
+    h("header", null, h("h2", null, "Market insights"), copyButton(`Copy ID ${item.id}`, () => String(item.id), "Copy this item's number").el),
     h("slot"), r.old ? h("p", { class: "small muted" }, "Roblox stopped updating the sales of this item on January 31, 2025.") : null);
   root.box.append(box);
   void enter(box, { from: "up" });

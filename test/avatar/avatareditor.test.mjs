@@ -76,8 +76,8 @@ assert.deepEqual(plan.beyondEditor, [{ typeId: 42, name: "Face Accessory", count
 plan = m.buildPlan([A(11, 11, "s1")], [A(12, 11, "s2")], new Set(), RULES);
 assert.deepEqual(plan.assets.map((a) => a.id), [12]); assert.deepEqual(plan.replaced.map((a) => a.id), [11]);
 assert.equal(m.buildPlan([A(1, 8)], [A(1, 8)], new Set(), RULES).errors[0], "n1: already worn");
-assert.match(m.buildPlan([], [A(9, 9999)], new Set(), RULES).errors[0], /cannot be worn/);
-assert.match(m.buildPlan([], [A(9, 61)], new Set(), RULES).errors[0], /cannot be worn/, "emotes (maxNumber 0) are not wearable through set-wearing-assets");
+assert.match(m.buildPlan([], [A(9, 9999)], new Set(), RULES).errors[0], /can't be worn/);
+assert.match(m.buildPlan([], [A(9, 61)], new Set(), RULES).errors[0], /can't be worn/, "emotes (maxNumber 0) are not wearable through set-wearing-assets");
 assert.equal(m.buildPlan([], [A(9, 9999)], new Set(), null).errors.length, 0, "without rules nothing is rejected on type");
 // layered clothing: meta.order required, defaults, shifting
 plan = m.buildPlan([A(65, 65, "shirt", { meta: { order: 10, version: 1 } })], [A(66, 65, "shirt2")], new Set(), RULES);

@@ -1,13 +1,13 @@
 import { elsewhere } from "../core/pages";
 import type { Floating, Side } from "./api";
-import { attr, EASE, focused, h, mount, MS, pose, run, uid, use, windows, type Pose } from "./index";
+import { around, attr, EASE, focused, h, mount, MS, pose, run, uid, use, windows, type Pose } from "./index";
 
 // Everything that floats next to a control: menu, select, popover, tooltip. The browser's top layer keeps it above Roblox's own z-indexes and out of reach of clipping parents.
 const CSS = `
 .k-fl{position:fixed;inset:auto;margin:0;padding:6px;border:0;border-radius:var(--rx-r3);background:var(--rx-surface-2);color:var(--rx-text);box-shadow:var(--rx-shadow-2);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;max-width:min(360px,calc(100vw - 16px))}`;
 
 /** `under`: how many windows were open before it. Any more lie over it, mostly its own question: presses and keys are for that one. */
-interface Open { el: HTMLElement; anchor: HTMLElement; under: number; close(): void }
+interface Open { el: HTMLElement; anchor: HTMLElement; at: number; under: number; close(): void }
 const stack: Open[] = [];
 const leaving = new WeakMap<HTMLElement, HTMLElement>(); // anchor -> its float that is still fading out
 let ears: AbortController | null = null;
@@ -21,10 +21,13 @@ function listen(): void {
   if (ears) return;
   ears = new AbortController();
   const opt = { signal: ears.signal, capture: true };
-  addEventListener("pointerdown", (e) => { for (const f of [...stack].reverse()) { if (windows.length > f.under || inside(e, f.el) || inside(e, f.anchor)) return; f.close(); } }, opt);
+  addEventListener("pointerdown", (e) => {
+    if (e.composedPath().some((n) => n instanceof Element && n.classList.contains("k-ts"))) return; // "Undo" in a message is not a press beside it
+    for (const f of [...stack].reverse()) { if (windows.length > f.under || inside(e, f.el) || inside(e, f.anchor)) return; f.close(); }
+  }, opt);
   addEventListener("keydown", (e) => {
-    const top = stack.at(-1), at = top ? focused(top.el) : null;
-    if (e.key !== "Escape" || !top || windows.length > top.under || at instanceof HTMLInputElement && at.type === "search" && at.value && top.el.contains(at)) return; // a filled search field is emptied first
+    const top = stack.at(-1), at = top && focused(top.el) as HTMLInputElement | null;
+    if (e.key !== "Escape" || !top || windows.length > top.under || at && top.el.contains(at) && at.value !== (at.type === "search" ? "" : at.dataset.was ?? at.value)) return; // a filled search field is emptied first, and a changed name goes back
     e.preventDefault(); e.stopImmediatePropagation(); top.close();
   }, opt);
   navigation.addEventListener("currententrychange", (e) => { if (elsewhere(e)) stack[0]?.close(); }, opt); // the others opened from it and go with it
@@ -91,12 +94,12 @@ export function hide(el: HTMLElement, anchor: HTMLElement): void {
 /** An open float with focus inside. Opening it again from the same control closes it. */
 export function float(anchor: HTMLElement, el: HTMLElement, o: { side?: Side; wide?: boolean; popup: string; focus(): void }): Floating {
   const same = stack.find((f) => f.anchor === anchor);
-  if (same) { same.close(); return { el, closed: Promise.resolve(), close() {} }; }
+  if (same) { if (performance.now() - same.at > 300) same.close(); return { el, closed: Promise.resolve(), close() {} }; } // both presses while its file was loading: it stays open
   let done = () => {};
   const closed = new Promise<void>((r) => { done = r; });
   // a redraw took it away or moved it: the browser hides it then, and tells nobody. Or what it shows came late and made it larger
   const sized = new ResizeObserver(() => { if (!el.matches(":popover-open")) me.close(); else if (anchor.getBoundingClientRect().width) place(el, anchor); });
-  const me: Open = { el, anchor, under: windows.length, close() {
+  const me: Open = { el, anchor, at: performance.now(), under: windows.length, close() {
     const i = stack.indexOf(me);
     if (i < 0) return;
     for (const child of stack.slice(i + 1).reverse()) child.close();
@@ -112,7 +115,7 @@ export function float(anchor: HTMLElement, el: HTMLElement, o: { side?: Side; wi
   show(el, anchor, o);
   stack.push(me); sized.observe(el);
   listen();
-  anchor.getRootNode().addEventListener("scroll", follow, { signal: ears!.signal, capture: true, passive: true }); // the page doesn't hear what scrolls inside a window of ours
+  for (const at of around(anchor)) at.addEventListener("scroll", follow, { signal: ears!.signal, capture: true, passive: true });
   attr(anchor, "aria-haspopup", o.popup); attr(anchor, "aria-expanded", "true"); attr(anchor, "aria-controls", el.id);
   o.focus();
   return { el, closed, close: me.close };

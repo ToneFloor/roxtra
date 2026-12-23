@@ -4,7 +4,7 @@ import { askItems, askPlayer } from "./messages";
 
 export const worker: WorkerModule = {
   on: [
-    answer(askItems, async ({ ids }) => (await import("./rolimons/serve")).rolimonsRows(ids)),
+    answer(askItems, async ({ ids, wait }) => (await import("./rolimons/serve")).rolimonsRows(ids, { wait })),
     answer(askPlayer, async ({ userId }) => (await import("./rolimons/serve")).rolimonsPlayer(userId)),
   ],
 };

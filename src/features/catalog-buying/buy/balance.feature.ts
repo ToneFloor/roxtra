@@ -37,25 +37,26 @@ export function readDialog(dlg: HTMLElement): { price: number; balance: number |
   const host = inside(dlg.querySelector(".unified-modal-thumbnail-container")?.nextElementSibling) ?? inside(from.closest(".min-w-0,.modal-body,.modal-message")) ?? inside(from.parentElement?.parentElement) ?? dlg;
   return { price, balance, host };
 }
-const balanceNow = async (ctx: Ctx): Promise<number | null> => {
+const balanceNow = async (ctx: Ctx, maxAge: number): Promise<number | null> => {
   const uid = await viewer();
-  return uid ? read(ctx, `https://economy.roblox.com/v1/users/${uid}/currency`, { parse: parseCurrency, maxAge: 5000, private: true, retry: false }).catch(() => null) : null;
+  return uid ? read(ctx, `https://economy.roblox.com/v1/users/${uid}/currency`, { parse: parseCurrency, maxAge, private: true, retry: false }).catch(() => null) : null;
 };
 
-/** Keeps the line right for as long as the dialog is there. */
-function follow(ctx: Ctx, dlg: HTMLElement, resale: () => boolean): () => void {
+/** Keeps the line right for as long as the dialog is there. `asked`: when Buy was pressed. A balance from before that may be from before another purchase. */
+function follow(ctx: Ctx, dlg: HTMLElement, resale: () => boolean, asked: () => number): () => void {
   let turn = 0, frame = 0, lost = 0, late = () => {};
   const line = () => dlg.querySelector<HTMLElement>(".rx-after");
   const draw = async () => {
     const now = ++turn, r = readDialog(dlg);
     late();
-    if (!r) { line()?.remove(); return; }
+    if (!r || r.balance === null && line()?.dataset["price"] !== String(r.price)) line()?.remove(); // never an old number next to a new price
+    if (!r) return;
     const text = (dlg.textContent ?? "").replace(line()?.textContent || "\0", ""), done = !!dlg.querySelector(PLUS) || /\bplus\b/i.test(text);
-    const balance = r.balance ?? await balanceNow(ctx); // the heading is exact and free, unless it says "1.2K"
+    const balance = r.balance ?? await balanceNow(ctx, Math.min(5000, Date.now() - asked())); // the heading is exact and free, unless it says "1.2K"
     const tier = balance !== null && ctx.get("buy.plusPrice") && !done ? await plusTier(ctx).catch(() => null) : null;
     if (now !== turn || ctx.signal.aborted || !dlg.isConnected) return;
     if (balance === null) {
-      line()?.remove(); // never an old number next to a new price
+      line()?.remove();
       if (!viewer()) return;
       if (++lost < 4) { late = ctx.after(5000, () => void draw()); return; }
       const off = new AbortController(); late = () => off.abort();
@@ -66,7 +67,7 @@ function follow(ctx: Ctx, dlg: HTMLElement, resale: () => boolean): () => void {
     const key = `${d.text}|${d.plusText ?? ""}`, old = line();
     if (old?.dataset["key"] === key) return;
     const box = old ?? h("div", { class: "rx-after", role: "status" });
-    box.dataset["key"] = key;
+    Object.assign(box.dataset, { key, price: r.price });
     box.classList.toggle("rx-warn", d.warn);
     const main = mask(h("div", { class: "rx-after-main" }, d.text), "robux");
     box.replaceChildren(main, ...(d.plusText ? [mask(h("div", { class: "rx-after-plus" }, d.plusText), "robux")] : []));
@@ -83,7 +84,7 @@ export const start: Start = (ctx) => {
   pageCss(CSS);
   const here = new Map<HTMLElement, (() => void) | null>(); // every dialog in the page, and the way to stop following it
   let asked = 0, resale = false;
-  const open = (dlg: HTMLElement) => { if (!here.get(dlg)) here.set(dlg, follow(ctx, dlg, () => resale)); };
+  const open = (dlg: HTMLElement) => { if (!here.get(dlg)) here.set(dlg, follow(ctx, dlg, () => resale, () => asked)); };
   /** Only after a press on a buy button: other windows show prices too. */
   const press = (el: Element | null) => {
     const btn = el?.closest<HTMLElement>(BUTTON) ?? el?.closest<HTMLElement>(BUY);

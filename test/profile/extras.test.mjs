@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fakeChrome, load } from "../kit.mjs";
-const n = await load("", { code: `export * from "./features/profile/parse.shared"; export * from "./features/profile/flag"; export * from "./features/profile/span"; export * from "./features/profile/insights.shared"; export * from "./features/profile/aboutParse"; export { readNote, saveNote } from "./features/profile/note"; export { outfitIn } from "./features/profile/inventoryBox.shared";` });
+const n = await load("", { code: `export * from "./features/profile/parse.shared"; export { parseSocial } from "./features/profile/socialLinks"; export * from "./features/profile/flag"; export * from "./features/profile/span"; export * from "./features/profile/insights.shared"; export * from "./features/profile/aboutParse"; export { readNote, saveNote } from "./features/profile/note"; export { outfitIn } from "./features/profile/inventoryBox.shared";` });
 const m = { ...n, normalizeNote: n.cleanNote, normalizeNotes: n.parseNotes, aggregateGames: (data) => n.parseGameStats({ data }), ownedCommunities: (data, uid) => n.parseOwned({ data }, uid), spanLabel: n.span };
 const P = { parseSocialLinks: n.parseSocial, parseFollowsYou: n.parseFollows, parseVerification: n.parseVerified, roleNames: n.parseRoles, communityIdFromHref: n.communityId };
 
@@ -65,7 +65,7 @@ assert.equal(m.spanLabel(now + D, now), "", "future date -> blank, never negativ
 });
 
 test("parseSocialLinks: known platforms first, http(s) only, each URL once, label from target", () => {
-  const links = P.parseSocialLinks({ components: { About: { socialLinks: {
+  const links = P.parseSocialLinks({
     discord: { url: "https://discord.gg/abc", target: "My server" },
     youtube: { url: "https://www.youtube.com/@me", target: "" },
     evil: { url: "javascript:alert(1)", target: "x" },
@@ -74,7 +74,7 @@ test("parseSocialLinks: known platforms first, http(s) only, each URL once, labe
     creds: { url: "https://user:pw@example.com/", target: "c" },
     other: { url: "https://example.com/page", target: "" },
     bad: { url: "not a url" },
-  } } } });
+  });
   assert.deepEqual(links.map((l) => new URL(l.url).hostname), ["www.youtube.com", "twitch.tv", "discord.gg", "example.com"]); // was: l.type, a field nobody showed
   assert.equal(links[0].label, "YouTube"); // empty target -> platform name
   assert.equal(links[1].label, "me");
@@ -84,9 +84,9 @@ test("parseSocialLinks: known platforms first, http(s) only, each URL once, labe
 });
 
 test("parseSocialLinks: missing or odd shapes give no links", () => {
-  for (const v of [null, {}, { components: {} }, { components: { About: {} } }, { components: { About: { socialLinks: [] } } }, "x"]) assert.deepEqual(P.parseSocialLinks(v), []);
+  for (const v of [{}, { x: null }, { x: [] }, { x: "x" }, { x: { url: 5 } }]) assert.deepEqual(P.parseSocialLinks(v), []);
   const many = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`k${i}`, { url: `https://example.com/${i}` }]));
-  assert.equal(P.parseSocialLinks({ components: { About: { socialLinks: many } } }).length, 10);
+  assert.equal(P.parseSocialLinks(many).length, 10);
 });
 
 test("parseFollowsYou reads isFollowed for that user only", () => {

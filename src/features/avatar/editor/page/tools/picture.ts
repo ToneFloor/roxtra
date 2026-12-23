@@ -68,8 +68,8 @@ export const screen: Screen = (e, ctx) => {
   const far = slider({ label: "Distance", min: FAR.min, max: FAR.max, step: 0.01, value: 1, format: (v) => `${v}x`, onInput: (v) => edit(kind, { distanceScale: v }) }); // hundredths, or small moves of a touchpad would be lost
   const lens = slider({ label: "Zoom of the lens", min: LENS.min, max: LENS.max, step: LENS.step, value: LENS.default, format: (v) => `${v}°`, onInput: (v) => edit(kind, { fieldOfViewDeg: v }) });
   const advice = h("p", { class: "small muted" }), note = h("p", { class: "small", role: "status" });
-  const use = button({ label: "Use this picture", disabled: true, onPress: () => void put() }), over = button({ label: "Start over", kind: "quiet", onPress: () => { if (base) { mine = { ...mine, [kind]: base[kind] }; note.textContent = ""; draw(); } } });
-  const bar = watchBar(h("div", { class: "actions" }, use.el, over.el), ctx.signal);
+  const use = button({ label: "Use this picture", disabled: true, onPress: () => put() }), over = button({ label: "Start over", kind: "quiet", onPress: () => { if (base) { mine = { ...mine, [kind]: base[kind] }; note.textContent = ""; draw(); } } });
+  const bar = watchBar(h("div", { class: "savebox" }, use.el), ctx.signal); // not the whole row: its other end can lie under Roblox's chat bar
   const none = button({ label: "No emote", pressed: true, onPress: () => edit(kind, { emote: 0 }) }), grid = h("div", { class: "items" }), foot = h("div"), cards = new Map<number, HTMLElement>(), owned: Emotes = { rows: [], next: "" };
   const link = textField({ label: "Emote by link or ID", placeholder: "roblox.com/catalog/…", onSubmit: (v) => void byLink(v) });
   const card = (x: Emote) => { const c = cardEl(e, { name: x.name, pic: picture(ctx, "assets", x.assetId), on: mine[kind].emote === x.assetId, press: () => edit(kind, { emote: mine[kind].emote === x.assetId ? 0 : x.assetId }) }); cards.set(x.assetId, c); return c; };
@@ -135,7 +135,7 @@ export const screen: Screen = (e, ctx) => {
         const now = await shotsNow(life), moved = !same(k, now[k], base![k]);
         there = same(k, now[k], want);
         if (there || moved) follow(now);
-        return there ? { error: "Roblox already has this picture." } : moved ? { error: "This picture was changed somewhere else, so nothing was sent. Press again to use yours." } : stepFor(k, want);
+        return there ? { error: "Roblox already has this picture" } : moved ? { error: "This picture was changed somewhere else, so nothing was sent. Press again to use yours." } : stepFor(k, want);
       });
       if (r.state !== "refused") e.host({ rxEditor: "saved" });
       if (r.state === "unknown") { const now = await shotsNow(life).catch(() => null); if (now) { there = same(k, now[k], want); follow(now); } } // looked at once, never sent again
@@ -150,8 +150,8 @@ export const screen: Screen = (e, ctx) => {
   async function byLink(v: string): Promise<void> {
     const k = kind, ref = parseRefs(v)[0]; let row: Awaited<ReturnType<typeof itemRow>> = null; // the other picture may be in view when Roblox answers
     try { if (ref?.kind === "asset") row = await itemRow(ctx, `Asset:${ref.id}`); } catch { return link.set({ error: "That couldn't be looked up. Try again." }); }
-    if (!ref || row?.["assetType"] !== EMOTE_ASSET_TYPE) return link.set({ error: "That is not an emote." });
-    link.set({ error: null, value: "" });
+    if (!ref || row?.["assetType"] !== EMOTE_ASSET_TYPE) return link.set({ error: "That is not an emote" });
+    link.set({ error: null, ...(link.input.value === v ? { value: "" } : {}) });
     edit(k, { emote: ref.id });
   }
   async function more(): Promise<void> {
@@ -168,7 +168,7 @@ export const screen: Screen = (e, ctx) => {
     try { now = await shotsNow(ctx); } catch (x) { if (!ctx.signal.aborted) root.replaceChildren(failed("Couldn't load your profile picture, so it can't be changed.", x, () => { root.replaceChildren(skeleton("box", { height: 320 })); void load(); })); return; }
     if (ctx.signal.aborted) return;
     ({ base, mine } = unsent.get(e) ?? { base: now, mine: now }); follow(now);
-    root.replaceChildren(h("div", { class: "form" }, which.el, camera.el, far.el, lens.el, turn.el, advice, bar, note), h("h3", null, "Pose"), h("div", { class: "actions" }, none.el), grid, foot, link.el);
+    root.replaceChildren(h("div", { class: "form" }, which.el, camera.el, far.el, lens.el, turn.el, advice), h("h3", null, "Pose"), h("div", { class: "actions" }, none.el), grid, foot, link.el, h("div", { class: "actions keep" }, note, bar, over.el));
     draw(); void more();
   }
   void load();

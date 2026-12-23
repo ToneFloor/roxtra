@@ -1,5 +1,5 @@
 // Transactions: the spending window and revenue analytics. See world.mjs for how to run it.
-// Breaks if: money in another currency is added up as Robux, a failed answer reads as "nothing", anything loads before its press, or what the records add
+// Breaks if: money in another currency is added up as Robux, a failed answer reads as "nothing", anything loads before its press, "Load more" stands at the end, or what the records add
 // up to (sums, prices, counts) stays readable while the transactions are hidden, or the balance goes with them.
 import { html, run, until, usual } from "./world.mjs";
 
@@ -11,7 +11,7 @@ const BASE = "https://apis.roblox.com/transaction-records/v1/users/10/", routes 
 const readable = (page) => page.evaluate(() => {
   const out = [], up = (n) => n.assignedSlot ?? n.parentElement ?? n.getRootNode().host;
   const go = (n) => {
-    if (n.nodeType === 3 && /\d/.test(n.data.replace(/[A-Z][a-z]{2} \d{1,2}, \d{4}|^Last \d+ days$/g, ""))) {
+    if (n.nodeType === 3 && /\d/.test(n.data.replace(/[A-Z][a-z]{2} \d{1,2}, \d{4}|^\d+ days$/g, ""))) {
       let ours = false, masked = false;
       for (let e = up(n); e; e = up(e)) { const s = getComputedStyle(e); masked ||= s.filter !== "none" || s.display === "none"; ours ||= e.matches("dialog,#rx-revenue"); }
       if (ours && !masked) out.push(n.data.trim());
@@ -27,7 +27,7 @@ await run("transactions", {}, async (b, check, step) => {
   await step("spending", async () => {
   page = await b.page("/transactions", body, routes()); await page.waitForTimeout(1500); check("nothing is asked before a press", asked.length === 0, asked);
   await page.getByRole("button", { name: "Spending" }).click(); d = page.getByRole("dialog", { name: "Spending" }); await d.getByText("Thing 1").waitFor();
-  await until(page, "spent", async () => /R\$ 150/.test(await d.innerText())); check("dollars are not added to the Robux", /1 in another currency (is|are) not counted/.test(await d.innerText()), (await d.innerText()).slice(0, 400));
+  await until(page, "spent", async () => /R\$ 150/.test(await d.innerText())); check("dollars are not added to the Robux", /1 in another currency (is|are) not counted/.test(await d.innerText()), (await d.innerText()).slice(0, 400)); check("no \"Load more\" at the end", !await d.getByRole("button", { name: "Load more" }).isVisible());
   await d.getByRole("tab", { name: "Roblox totals" }).click(); const spentLine = d.locator(".line", { hasText: "Purchases" }); await spentLine.waitFor(); check("Roblox's own totals", /-R\$ 150/.test(await spentLine.innerText())); await d.getByRole("button", { name: "Close", exact: true }).click(); await d.waitFor({ state: "detached" });
   });
   await step("revenue", async () => {

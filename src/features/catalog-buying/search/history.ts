@@ -31,13 +31,13 @@ export const historyResults = (list: readonly HistoryEntry[], query: string): Re
 const checked = (v: unknown): HistoryEntry[] => { if (v !== undefined && !Array.isArray(v)) throw new Error("the search history can't be read"); return sanitizeHistory(v); };
 /** The list 0.7 kept without an account moves to this one first. */
 export const readHistory = async (uid: number): Promise<HistoryEntry[]> => (await adopt(uid, "ps"), checked((await readFor(uid, [HISTORY_KEY]))[HISTORY_KEY]));
-/** Resolves to the new list. `at` in clear: what was searched later in another tab stays. */
-export async function changeHistory(uid: number, change: { add: string } | { remove: string } | { clear: number }): Promise<HistoryEntry[]> {
+/** Resolves to the new list. `back`: a removed one, in its old place. `at` in clear: what was searched later in another tab stays. */
+export async function changeHistory(uid: number, change: { add: string } | { remove: string } | { back: HistoryEntry } | { clear: number }): Promise<HistoryEntry[]> {
   let next: HistoryEntry[] = [];
   await adopt(uid, "ps");
   await updateFor(uid, [HISTORY_KEY], (have) => {
     const list = checked(have[HISTORY_KEY]);
-    next = "add" in change ? pushHistory(list, change.add) : "remove" in change ? removeHistory(list, change.remove) : list.filter((e) => e.at > change.clear);
+    next = "add" in change ? pushHistory(list, change.add) : "remove" in change ? removeHistory(list, change.remove) : "back" in change ? sanitizeHistory([...list, change.back].sort((a, b) => b.at - a.at)) : list.filter((e) => e.at > change.clear);
     return { [HISTORY_KEY]: next };
   });
   return next;

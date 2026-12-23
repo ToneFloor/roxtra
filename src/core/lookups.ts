@@ -1,7 +1,7 @@
 // Things many features ask Roblox for, one by one, sent in groups and shared: pictures, names, presence, items, experiences, Plus.
 // null always means "Roblox did not say", never "there is none". (PURE: the worker takes only the ones it uses.)
-import { isDrawing, passes } from "./again";
-import { message, send } from "./messages";
+import { back, isDrawing, passes } from "./again";
+import { isReply, message, open } from "./messages";
 import { batch, read, sleep, whoIs, type Life } from "./net";
 
 type Row = Readonly<Record<string, unknown>>;
@@ -15,7 +15,8 @@ const KINDS = { "assets": "assetIds", "bundles/thumbnails": "bundleIds", "users/
 export type ThumbKind = keyof typeof KINDS;
 const pictures = new Map<string, ReturnType<typeof batch<number | string, string>>>(), drawing = new Set<string>(); // drawing: Roblox has not finished these
 const LATER = [900, 900, 900, 5000, 15_000]; // ms before a picture that is still being drawn is asked for again; the last two also after a lost answer
-/** The address of a picture, or null when Roblox has none (blocked, deleted, still being drawn after 23 s). Never let words wait for it.
+/** The address of a picture, or null when Roblox has none (blocked, deleted). Never let words wait for it, or give it a time limit: one that is still being
+ *  drawn after 23 s, or whose answer keeps getting lost, is asked for once more each time the user comes back to the page.
  *  "looks", the published ones: only the batch address has them, and their ids are text, too long for a number. */
 export async function thumb(life: Life, kind: ThumbKind, target: number | string, size = "150x150"): Promise<string | null> {
   const key = `${kind} ${size}`, looks = kind === "looks";
@@ -32,12 +33,11 @@ export async function thumb(life: Life, kind: ThumbKind, target: number | string
       }
       return found;
     } }));
-    let url: string | null = null, lost: unknown;
-    try { url = await ask(life, target); } catch (e) { if (!passes(e)) throw e; lost = e; i = Math.max(i, 3); }
+    let url: string | null = null, lost = false;
+    try { url = await ask(life, target); } catch (e) { if (!passes(e)) throw e; lost = true; i = Math.max(i, 3); }
     const ms = LATER[i];
-    if (lost && !ms) throw lost;
-    if (url || !ms || (!lost && !drawing.has(`${key} ${target}`))) return url;
-    await sleep(life, ms);
+    if (url || (!lost && !drawing.has(`${key} ${target}`))) return url;
+    await (ms ? sleep(life, ms) : new Promise<void>((next) => { back(next, life.signal); }));
   }
 }
 /** The pictures of this kind may have changed: the next one who needs one asks Roblox. */
@@ -76,7 +76,8 @@ let free = 0; // when Roblox takes the next one; who comes earlier waits and goe
 /** A community's name and date. Members, owner and the like: v1/groups/<id>. */
 export const group = /* @__PURE__ */ batch<number, Row>({ max: 100, maxAge: 600_000, wait: () => Math.max(20, free - Date.now()), async load(l, ids) {
   const direct = () => { free = Date.now() + A_SECOND; return read(l, `https://groups.roblox.com/v2/groups?groupIds=${ids.join(",")}`, { parse: rows, maxAge: 0, gap: A_SECOND }); };
-  const list = await (typeof document === "undefined" ? direct() : send(askGroups, ids).catch(direct));
+  const reply: unknown = typeof document === "undefined" ? null : await Promise.resolve().then(() => chrome.runtime.sendMessage({ type: askGroups.name, data: ids })).catch(() => null);
+  const list = isReply(reply) ? open<Row[]>(reply) : await direct(); // a no of the worker is Roblox's no. No reply at all: a page from before an update
   return new Map(list.flatMap((r) => id(r["id"]) ? [[id(r["id"])!, r] as const] : []));
 } });
 

@@ -89,8 +89,8 @@ export function makeStore(start: Doc) {
     get dirty() { const d = changedParts(saved, doc); return d.length || !unsure ? d : changedParts(unsure, doc); },
     get canUndo() { return past.length > 0; }, get canRedo() { return future.length > 0; },
     on(run: (d: Doc, why: Why) => void, signal?: AbortSignal) { seers.add(run); signal?.addEventListener("abort", () => seers.delete(run), { once: true }); return () => { seers.delete(run); }; },
-    /** One step the user can undo. */
-    set(next: Doc) { if (!ready) return; const from = held ?? doc; held = null; if (same(from, next) && from.look.assets === next.look.assets) { doc = next; return tell("live"); } past = [...past, from].slice(-MAX_STEPS); future = []; doc = next; tell("edit"); },
+    /** One step the user can undo. `why` "undo": back to an earlier avatar, so what is still on its way must not come on any more (add.ts). */
+    set(next: Doc, why: Why = "edit") { if (!ready) return; const from = held ?? doc; held = null; if (same(from, next) && from.look.assets === next.look.assets) { doc = next; return tell("live"); } past = [...past, from].slice(-MAX_STEPS); future = []; doc = next; tell(why); },
     /** While a slider moves: shown, not yet a step. The first set() after it makes one step from before the drag. */
     live(next: Doc) { if (!ready) return; held ??= doc; doc = next; tell("live"); },
     /** The drag was given up. */
@@ -123,9 +123,24 @@ export function issues(l: Look, wearable?: readonly number[]): Issue[] {
   const out: Issue[] = [], over = (what: string, types: readonly number[], max: number) => { const all = of(l, types); if (all.length > max) out.push({ text: `${all.length} ${what}, and Roblox allows ${max}. Take ${all.length - max} off.`, ids: all.slice(0, all.length - max).map((a) => a.id) }); };
   over("accessories", ACC, LIMITS.accessories); over("pieces of layered clothing", LAY, LIMITS.layered); over("makeup items", MAKEUP, LIMITS.makeup);
   for (const t of ONE) { const all = l.assets.filter((a) => spot(a) === t); if (all.length > 1) out.push({ text: `Two of the same kind: ${all.map((a) => a.name).join(", ")}. Keep one.`, ids: all.slice(1).map((a) => a.id) }); }
-  if (wearable?.length) { const no = l.assets.filter((a) => !wearable.includes(a.assetType.id)); if (no.length) out.push({ text: `${no.map((a) => a.name).join(", ")} can't be worn.`, ids: no.map((a) => a.id) }); }
+  if (wearable?.length) { const no = l.assets.filter((a) => !wearable.includes(a.assetType.id)); if (no.length) out.push({ text: `${no.map((a) => a.name).join(", ")} can't be worn`, ids: no.map((a) => a.id) }); }
   return out;
 }
+
+// ── what is on. Apart from wear.ts: the first screen needs this, and the rules for putting on come with the press ──
+export const EMOTE = 61, DYNAMIC_HEAD = 79, HEADS: readonly number[] = [17, DYNAMIC_HEAD];
+/** Types that share one place on the avatar. Every other type is a place of its own. */
+const SHARED: readonly (readonly number[])[] = [HEADS, [70, 71], [48, 49, 50, 51, 52, 53, 54, 55, 56], MAKEUP];
+export const placeOf = (t: number): readonly number[] => SHARED.find((p) => p.includes(t)) ?? [], isLayered = (t: number): boolean => LAY.includes(t);
+/** What a set puts on: no emotes, and of two for the same spot the later one. A type of 0 is not known, and never in the way. */
+export const putsOn = <T>(items: readonly T[], typeOf: (x: T) => number): T[] => items.filter((x, i) => {
+  const t = typeOf(x), alone = t > 0 && (!ACC.includes(t) && !isLayered(t) || placeOf(t).length > 0);
+  return t !== EMOTE && !(alone && items.slice(i + 1).some((y) => typeOf(y) === t || HEADS.includes(t) && HEADS.includes(typeOf(y))));
+});
+export const takeOff = (l: Look, ids: readonly number[]): Look => ({ ...l, assets: l.assets.filter((a) => !ids.includes(a.id)) });
+export const isOn = (d: Doc, id: number): boolean => d.bg?.id === id || d.look.assets.some((a) => a.id === id);
+/** An empty list is never on, or its card would look pressed. */
+export const allOn = (d: Doc, ids: readonly number[]): boolean => ids.length > 0 && ids.every((id) => isOn(d, id));
 
 /** How many things differ, for "You had 3 unsaved changes". */
 export const changeCount = (a: Doc, b: Doc): number => { const x = byId(a), y = byId(b); return [...new Set([...x.keys(), ...y.keys()])].filter((id) => !sameItem(x.get(id), y.get(id))).length + changedParts(a, b).filter((p) => p !== "UpdateAssets").length; };

@@ -23,10 +23,10 @@ async function wear({ reads = Infinity, back = false, refuseFrom = 2, leave = fa
   globalThis.answer = (o) => { asked.push(o.title); if (shut === "yes") close(); return o.title === "Only part of it worked" ? back : true; };
   const { pickOutfit, cards, windows } = await load(null, { code: `export { pickOutfit } from "./features/games/outfits"; export { cards } from "./ui/flow.shared"; export { windows } from "./ui/window.shared";`, stub: {
     "ui": `export const button = () => ({ el: document.createElement("button"), set() {} }); export const icon = () => document.createElement("i"); export const mount = null, mask = null, enter = null, isStill = null;`,
-    "ui/flow.shared": `export const cards = []; export const card = (o) => { cards.push(o); return document.createElement("i"); }; export const skeleton = () => null, emptyState = () => null, failed = () => null, reorder = null, waitText = () => "", swap = async () => {};`,
+    "ui/flow.shared": `export const cards = []; export const card = (o) => { cards.push(o); return document.createElement("i"); }; export const skeleton = () => null, emptyState = () => null, noMatch = () => null, failed = () => null, reorder = null, waitText = () => "", swap = async () => {};`,
     "ui/list.shared": `export const list = (o) => ({ el: document.createElement("i"), items: (l) => l.forEach(o.row) });`,
     "ui/window.shared": `export const windows = []; export const openDialog = (o) => { windows.push(o); return { close() {} }; }; export const confirm = async (o) => globalThis.answer(o);`,
-    "ui/toast.shared": "export const toast = (o) => { told.push(o.text); };",
+    "ui/toast.shared": "export const copy = null, toast = (o) => { told.push(o.text); };",
     "features/avatar/pieces/reads": `import { readAvatar } from "./features/avatar/look/read"; export const worn = null; export const outfit = async () => ({ name: "Old me", look: { ...readAvatar(${JSON.stringify(RAW)}), type: "R6" } });`,
   } });
   const ctx = { signal: end.signal, page: { path: "/games/5/x" }, undo() {} };
@@ -56,7 +56,7 @@ test("left while the first request is on its way: the other three still go out, 
 });
 test("the panel is closed by then: how it ended comes as a message of its own", async () => { // breaks if it is only written into the closed panel
   const page = fakePage(), told = globalThis.told = [], end = new AbortController(); page.body.constructor.prototype.replaceChildren = function (...k) { for (const x of [...this.kids]) x.remove?.(); this.append(...k); };
-  const { reporter } = await load("features/avatar/classic/advancedPanel.shared.ts", { stub: { "ui/toast.shared": "export const toast = (o) => { told.push(o); };" } }), { say } = reporter({ signal: end.signal, after: () => () => {} });
+  const { reporter } = await load("features/avatar/classic/advancedPanel.shared.ts", { stub: { "ui/toast.shared": "export const copy = null, toast = (o) => { told.push(o); };" } }), { say } = reporter({ signal: end.signal, after: () => () => {} });
   say("You wear \"Red\".", "good"); await later(20); assert.deepEqual(told, []);
   end.abort(); say(""); say("Only part of it worked.", "bad"); await later(20); assert.deepEqual(told, [{ text: "Only part of it worked.", kind: "bad" }]);
 });

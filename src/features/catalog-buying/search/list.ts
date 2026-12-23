@@ -5,11 +5,11 @@ import type { GroupId, Result } from "./results";
 export type Group = { id: GroupId; label: string; items: Result[] };
 /** Label and most rows. The order decides between equally good groups. */
 const GROUPS: Record<GroupId, readonly [string, number]> = {
-  id: ["Open by ID", 5], users: ["Users", 6], games: ["Games", 6], items: ["Marketplace", 6], groups: ["Communities", 4], pages: ["Pages", 5], bookmarks: ["Bookmarked games", 3],
+  id: ["Open by ID", 5], users: ["People", 6], games: ["Games", 6], items: ["Marketplace", 6], groups: ["Communities", 4], pages: ["Pages", 5], bookmarks: ["Bookmarked games", 3],
   viewed: ["Recently viewed", 3], history: ["Recent searches", 8], mygames: ["My games", 6], docs: ["Creator Docs", 6], devforum: ["DevForum", 6],
 };
 const ORDER = Object.keys(GROUPS) as GroupId[], LOCAL: ReadonlySet<GroupId> = new Set<GroupId>(["pages", "bookmarks", "viewed", "history"]);
-/** A small lead for what plain words usually mean, so equal matches don't put users first. */
+/** A small lead for what plain words usually mean, so equal matches don't put people first. */
 const LEAD: Partial<Record<GroupId, number>> = { bookmarks: 6, games: 4, pages: 3, items: 2, groups: 1 };
 const tier = (s: number) => (s >= 1000 ? 2 : s >= 100 ? 1 : 0);
 

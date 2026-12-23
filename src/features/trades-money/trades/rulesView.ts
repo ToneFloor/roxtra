@@ -3,7 +3,7 @@ import { h } from "../../../core";
 import { ago, dateTime } from "../../../core/format";
 import { button, enter, exit, type Child } from "../../../ui";
 import { badge, segments } from "../../../ui/flow.shared";
-import { textField, toggle } from "../../../ui/forms.shared";
+import { checkbox, textField } from "../../../ui/forms.shared";
 import { confirm } from "../../../ui/window.shared";
 import { automation, clearLog, saveRules, type AuditEntry, type Rules } from "./automation.shared";
 import { onTrades, signed, type View } from "./store.shared";
@@ -24,7 +24,10 @@ type Form = Record<string, string | boolean>;
 const asForm = (r: Rules): Form => ({ ...Object.fromEntries(NUMBERS.map(([n]) => [n, r[n] === null ? "" : String(r[n])])), blockedUserIds: r.blockedUserIds.join(", "), protectedAssetIds: r.protectedAssetIds.join(", "), whitelist: [...r.whitelistIds, ...r.whitelistNames].join(", "),
   lossMode: r.lossMode, autoDeclineInbound: r.autoDeclineInbound, autoCancelOutbound: r.autoCancelOutbound, skipProjected: r.skipProjected });
 
-export function rulesView(view: View, live: boolean): HTMLElement {
+/** What is wrong with the words in a field. An ID that isn't one would be dropped without a word, and the item behind it would not be protected. */
+const wrong = (name: string, v: string): string | null => NUMBERS.some(([n]) => n === name) ? (v.trim() && !Number.isFinite(Number(v)) ? "Numbers only" : null) : name !== "whitelist" && /[^\d\s,;]/.test(v) ? "IDs only" : null;
+
+export function rulesView(view: View, live: () => boolean): HTMLElement {
   if (!automation.now) return h("p", { role: "alert" }, automation.error || "Your rules are not loaded yet. Open this tab again in a moment.");
   // `shown`: what is saved, as far as this form showed it. What differs in `form` was changed here.
   let last: Rules | null = automation.now.rules;
@@ -33,14 +36,14 @@ export function rulesView(view: View, live: boolean): HTMLElement {
   const read = () => { for (const [name, value] of typed) form[name] = value(); };
   const says = h("span", { class: "small", role: "status" });
   const field = (name: string, label: string, placeholder: string, number = false) => {
-    const f = textField({ label, value: String(form[name]), placeholder, onInput: (v) => { f.set({ error: number && v.trim() && !Number.isFinite(Number(v)) ? "Numbers only" : null }); if (v.trim() === form[name]) return; form[name] = v.trim(); says.textContent = "Not saved yet"; } });
+    const f = textField({ label, value: String(form[name]), placeholder, onInput: (v) => { f.set({ error: wrong(name, v) }); if (v.trim() === form[name]) return; form[name] = v.trim(); says.textContent = "Not saved yet"; } });
     typed.set(name, () => f.input.value.trim());
     if (number) f.input.inputMode = "decimal";
     put.set(name, (v) => f.set({ value: String(v), error: null }));
     return f.el;
   };
   const flip = (name: keyof Rules, label: string) => {
-    const t = toggle({ label, checked: form[name] === true, onChange: (on) => { form[name] = on; says.textContent = "Not saved yet"; } });
+    const t = checkbox({ label, checked: form[name] === true, onChange: (on) => { form[name] = on; says.textContent = "Not saved yet"; } });
     put.set(name, (v) => t.set({ checked: v === true }));
     return t.el;
   };
@@ -55,7 +58,7 @@ export function rulesView(view: View, live: boolean): HTMLElement {
   };
   const save = button({ label: "Save rules", kind: "primary", onPress: async () => {
     read();
-    if (NUMBERS.some(([n]) => form[n] && !Number.isFinite(Number(form[n])))) { says.textContent = "Fix the numbers first."; return; }
+    if ([...typed.keys()].some((k) => wrong(k, String(form[k])))) { says.textContent = "Fix the marked fields first."; return; }
     save.set({ busy: true });
     const sent = { ...form }, mine = Object.keys(sent).filter((k) => sent[k] !== shown[k]);
     try { await saveRules(sent, { ...shown }); for (const k of mine) shown[k] = sent[k]!; last = null; sync(); says.textContent = Object.keys(form).some((k) => form[k] !== shown[k]) ? "Not saved yet" : "Saved. Loaded trades are checked again."; } catch { says.textContent = "Couldn't save. Your old rules are still there."; }
@@ -76,10 +79,19 @@ export function rulesView(view: View, live: boolean): HTMLElement {
     log.replaceChildren(...all.length ? all.slice(0, SHOWN).map(entry) : [h("li", { class: "muted" }, "Nothing yet. A trade that breaks a rule shows up here.")], ...all.length > SHOWN ? [h("li", { class: "small muted" }, `The newest ${SHOWN} are shown.`)] : []);
     if (!first && all.length > before && log.firstElementChild) void enter(log.firstElementChild as HTMLElement, { from: "up" });
   };
-  onTrades(view, () => { sync(); drawLog(); }); drawLog();
+  const mode = h("div", { style: "display:flex;gap:8px;align-items:center" });
+  let wasLive: boolean | null = null;
+  const drawMode = () => {
+    const on = live();
+    if (on === wasLive) return;
+    wasLive = on;
+    mode.replaceChildren(badge(on ? "Live" : "Dry run", { tone: on ? "warn" : "neutral" }), h("span", { class: "small muted" }, on ? "Nothing happens until you confirm a list." : "Trades are flagged and logged, never declined."));
+  };
+  const draw = () => { drawMode(); sync(); drawLog(); };
+  onTrades(view, draw); draw();
   const group = (name: string, ...kids: Child[]) => h("section", { style: "display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:24px" }, h("h3", null, name), kids);
   return h("div", null,
-    h("div", { style: "display:flex;gap:8px;align-items:center" }, badge(live ? "Live" : "Dry run", { tone: live ? "warn" : "neutral" }), h("span", { class: "small muted" }, live ? "Nothing happens until you confirm a list." : "Trades are flagged and logged, never declined.")),
+    mode,
     group("Flag a trade when", h("div", { style: "display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end" }, NUMBERS.map(([n, l]) => field(n, l, "Off", true))),
       h("div", null, h("p", { class: "small muted", style: "margin-bottom:4px" }, "With both loss limits set, flag when"), loss.el),
       field("blockedUserIds", "Always flag these user IDs", "None"), field("protectedAssetIds", "Never give away these item IDs (not for bundles)", "None"), field("whitelist", "Never judge these people (names or IDs)", "None")),

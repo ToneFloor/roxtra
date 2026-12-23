@@ -1,7 +1,8 @@
 // What the outside review of 2026-12-21 found in the parts that touch money and saved data. The review reproduced each of these on the old code.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fakeChrome, fakePage, fakeRoblox, later, load } from "../kit.mjs";
+import { fakeChrome, fakePage, fakeRoblox, later, load, startWorker } from "../kit.mjs";
+import { v2 } from "./v2.mjs";
 const F = "./features/trades-money/", life = () => ({ signal: new AbortController().signal });
 const { mergeRules, normalizeRules } = await load("features/trades-money/trades/rules.ts");
 const { assessTrade, RISK_LEVELS } = await load("features/trades-money/trades/risk.ts");
@@ -122,9 +123,50 @@ test("a list read again shows what Roblox has now, and keeps what is known of a 
   await S.more(view, "Inbound", true); assert.deepEqual(S.listing("Inbound").rows.map((r) => r.id), [3, 2]);
   assert.equal(S.listing("Inbound").rows[1], two, "the same trade, not a second copy"); assert.equal(asked.filter((q) => /Inbound/.test(q.url)).length, 2);
 });
+// Breaks if the pages behind the first one are thrown away with it, if a trade that has gone comes back with them, or if the next page is not the one behind the last.
+test("the first page read again: 100 trades stay 100, a declined one is gone, and none is listed twice", async () => {
+  fakeChrome(); fakePage();
+  const S = await load("features/trades-money/trades/store.shared.ts"), view = { signal: new AbortController().signal, get: () => false }, run = (from, to) => Array.from({ length: from - to + 1 }, (_, i) => from - i), shown = () => S.listing("Inbound").rows.map((r) => r.id);
+  let ids = run(1000, 876); // Roblox's list, and a cursor that says after which trade the page starts
+  const asked = fakeRoblox((q) => { if (q.url.endsWith("/authenticated")) return { json: { id: 10, name: "me", displayName: "me" } };
+    const left = ids.filter((id) => id < Number(/cursor=(\d+)/.exec(q.url)?.[1] ?? Infinity)), data = left.slice(0, 25).map((id) => ({ id, user: { id: 20, name: "bob", displayName: "Bob" }, created: "2026-12-20T00:00:00Z", status: "Open" })); return { json: { data, nextPageCursor: left[25] ? String(data.at(-1).id) : null } }; });
+  for (let i = 0; i < 4; i++) await S.more(view, "Inbound");
+  assert.deepEqual(shown(), run(1000, 901));
+  ids = [1001, ...ids.filter((id) => id !== 990)]; await S.more(view, "Inbound", true); assert.deepEqual(shown(), [1001, ...run(1000, 991), ...run(989, 901)]);
+  await S.more(view, "Inbound"); assert.match(asked.at(-1).url, /cursor=901$/); assert.deepEqual(shown(), ids); assert.equal(S.listing("Inbound").cursor, null);
+  // more new ones than a page holds: those in between were never read, so the list starts anew
+  ids = [...run(1040, 1002), ...ids]; await S.more(view, "Inbound", true); assert.deepEqual(shown(), run(1040, 1016)); await S.more(view, "Inbound"); assert.deepEqual(shown(), run(1040, 991));
+});
 
-// Breaks if a lost answer about names is taken for one: the partner stays "User 21", no row of the page fits that name, and the row never gets its result. Also if
-// the later tries end with the window that asked first, or go on when the page is left.
+/** The trades 1 and 2 of one list. `list`: something to wait for before the list is given. */
+async function two(list = () => {}) {
+  const c = fakeChrome(); fakePage();
+  const S = await load("features/trades-money/trades/store.shared.ts"), view = { signal: new AbortController().signal, get: (id) => id !== "trades.fairBand" || 5 };
+  const offer = (user, assetId) => ({ user: { id: user, name: `u${user}`, displayName: "" }, robux: 0, userAssets: [{ id: assetId, assetId, name: "x", recentAveragePrice: 100 }], bundles: [] });
+  fakeRoblox(async (q) => {
+    const id = Number(/v2\/trades\/(\d)$/.exec(q.url)?.[1]);
+    if (q.url.endsWith("/authenticated")) return { json: { id: 10, name: "me", displayName: "me" } };
+    if (id) return { json: v2({ id, offers: [offer(10, id), offer(20, 10 + id)] }) };
+    await list(); return { json: { data: [1, 2].map((n) => ({ id: n, user: { id: 20, name: "u20", displayName: "U" }, created: "2026-12-20T00:00:00Z", status: "Open" })), nextPageCursor: null } };
+  });
+  c.runtime.sendMessage = async ({ data }) => ({ ok: true, value: { ok: true, fetchedAt: 1000, stale: false, rows: Object.fromEntries(data.ids.map((id) => [id, ["n", "", 100, 100, 100, 1, 1, -1, -1, -1, 1]])) } });
+  await S.more(view, "Inbound"); await later(20);
+  return { S, view, rows: S.listing("Inbound").rows, ids: () => S.listing("Inbound").rows.map((r) => r.id) };
+}
+// Breaks if every answer has every trade drawn anew (100 loaded trades: 30,000 rows), or if one whose values just came is left out.
+test("an answer about one trade tells only that one, the first values tell all", async () => {
+  const { S, view, rows } = await two(), heard = []; S.onTrades(view, (only) => heard.push(only && [...only]));
+  for (const t of rows) { await S.detail(view, t); await later(20); assert.equal(S.verdict(view, t.shown).verdict, "fair"); }
+  assert.deepEqual(heard, [null, [2]]);
+});
+// Breaks if a page that was asked for before a decline brings the declined trade back: it stands there as "Loading…", and nobody reads it any more.
+test("a declined trade doesn't come back with a page that was under way", async () => {
+  let go = () => {}, held; const { S, view, ids } = await two(() => held); assert.deepEqual(ids(), [1, 2]);
+  held = new Promise((ok) => { go = ok; }); const page = S.more(view, "Inbound", true); await later(20); S.drop(2); go(); await page; assert.deepEqual(ids(), [1]);
+});
+
+// Breaks if a lost answer about names is taken for one: the partner stays "User 21", no row of the page fits that name, and the row never gets its result, or a rule
+// about names takes them for somebody else. Also if the later tries end with the window that asked first, or go on when the page is left.
 test("a partner's name that didn't come is asked for again, for the rows that are listed already", async (t) => {
   fakeChrome(); fakePage();
   const S = await load("features/trades-money/trades/store.shared.ts"), life = () => { const c = new AbortController(); return { c, view: { signal: c.signal, get: () => false } }; }, page = life(), panel = life(), row = () => S.listing("Inbound").rows[0];
@@ -133,10 +175,23 @@ test("a partner's name that didn't come is asked for again, for the rows that ar
   const asked = fakeRoblox((q) => q.url.endsWith("/authenticated") ? { json: { id: 10, name: "me", displayName: "me" } } : q.url.endsWith("/v1/users") ? up ? { json: { data: [{ id: 21, name: "bob", displayName: "Bob" }] } } : { status: 503 }
     : { json: { data: [{ id: /Inbound/.test(q.url) ? 1 : 2, user: { id: /Inbound/.test(q.url) ? 21 : 22, name: "", displayName: "" }, created: "2026-12-20T00:00:00Z", expiration: "2026-12-25T00:00:00Z", isActive: true, status: "Open" }], nextPageCursor: null } }), names = () => asked.filter((q) => q.url.endsWith("/v1/users")).length;
   S.visit(page.view); const more = S.more(panel.view, "Inbound"); await pass(5000); await more; assert.equal(row().user.name, "User 21", "the list doesn't wait for it"); const first = names();
+  row().detail = { id: 1, offers: [{ user: { id: 10, name: "me" } }, { user: { id: 21, name: "" } }] }; // read before the name came
   panel.c.abort(); await pass(10_000); assert.equal(names(), first, "not in a circle");
-  up = true; await pass(10_000); assert.deepEqual([row().user.name, row().user.displayName], ["bob", "Bob"]);
+  up = true; await pass(10_000); assert.deepEqual([row().user.name, row().user.displayName, row().detail.offers[1].user.name], ["bob", "Bob", "bob"]);
   const then = names(); await pass(200_000); assert.equal(names(), then, "it is known now");
   up = false; const other = S.more(page.view, "Outbound"); await pass(5000); await other; const last = names(); assert.ok(last > then); page.c.abort(); await pass(200_000); assert.equal(names(), last, "nobody is on the page any more");
+});
+// Breaks if a name that Roblox left out is taken for answered, is read from the copy of that answer, or is asked for in a circle.
+for (const never of [false, true]) test(`a name that Roblox left out is asked for again by itself${never ? ", but not for ever" : ""}`, async (t) => {
+  fakeChrome(); const page = fakePage("https://www.roblox.com/trades"), user = page.el("meta", { name: "user-data" }); user.dataset = { userid: "10" }; page.head.append(user); // signed in: only then an answer is kept
+  const S = await load("features/trades-money/trades/store.shared.ts"), view = { signal: new AbortController().signal, get: () => false }, names = [];
+  t.mock.timers.enable({ apis: ["setTimeout"] }); const pass = async (ms) => { for (let i = 0; i < ms; i += 500) { t.mock.timers.tick(500); await new Promise(setImmediate); } };
+  fakeRoblox((q) => { if (q.url.endsWith("/authenticated")) return { json: { id: 10, name: "me", displayName: "me" } }; if (q.url.endsWith("/v1/users")) { names.push(q.body.userIds); return { json: { data: names.length > 1 && !never ? [{ id: 21, name: "bob", displayName: "Bob" }] : [] } }; }
+    const n = Number(/cursor=(\d)/.exec(q.url)?.[1] ?? 1); return { json: { data: [{ id: 9 - n, user: { id: 20 + n, ...(n > 1 ? { name: "ann", displayName: "Ann" } : { name: "", displayName: "" }) }, created: "2026-12-20T00:00:00Z", status: "Open" }], nextPageCursor: n < 3 ? String(n + 1) : null } }; });
+  const next = async () => { const p = S.more(view, "Inbound"); await pass(5000); await p; }, name = () => S.listing("Inbound").rows[0].user.name;
+  await next(); assert.deepEqual([name(), names], ["User 21", [[21]]]);
+  await pass(100_000); const n = names.length; assert.deepEqual([name(), n], never ? ["User 21", 3] : ["bob", 2]);
+  await pass(200_000); assert.equal(names.length, n); if (!never) { await next(); assert.equal(names.length, n, "it is known now"); }
 });
 
 // Breaks if a row's words are glued together: "LoserPending" matches no partner, and no row of Roblox's trade list gets its result.
@@ -157,10 +212,23 @@ test("a newer Rolimons table replaces every price at once", async () => {
   assert.deepEqual([S.values.at, S.values.items.get(2).value, S.values.items.get(1).value], [2000, 300, 300]);
   await S.price(view, [3]); assert.deepEqual(asked, [[1], [2], [1, 2], [3]], "the same table: only what is new");
 });
-// Breaks if the state stays "waiting" when nothing has to be asked: no trade gets a result until an unknown item comes along.
+// Breaks if the state stays "waiting" when nothing has to be asked: no trade gets a result until an unknown item comes along. Also if no view hears of the switch, or if they hear of it in a circle.
 test("Rolimons switched off and on again: the values we have count at once", async () => {
   const c = fakeChrome(); fakePage(); let on = true;
   const S = await load("features/trades-money/trades/store.shared.ts"), view = { signal: new AbortController().signal, get: () => on };
   c.runtime.sendMessage = async ({ data }) => ({ ok: true, value: { ok: true, fetchedAt: 1000, stale: false, rows: Object.fromEntries(data.ids.map((id) => [id, ["n", "", 100, 100, 100, 1, 1, -1, -1, -1, 1]])) } });
-  const states = []; for (on of [true, false, true]) { await S.price(view, [1]); states.push(S.values.state); } assert.deepEqual(states, ["ok", "off", "ok"]);
+  let told = 0; const draw = () => { told++; return S.price(view, [1]); }, states = []; await draw(); await later(60); S.onTrades(view, () => void draw());
+  for (on of [true, false, true]) { told = 0; await draw(); await later(60); states.push([S.values.state, told]); } assert.deepEqual(states, [["ok", 1], ["off", 2], ["ok", 2]]);
+});
+// Breaks if the prices grow old with an open tab, if the old table is all the user gets on the way back (the worker answers at once and looks behind that), or if anybody asks while the tab is hidden.
+test("prices older than ten minutes are asked for again when the user is back, all at once", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() }); fakeChrome(); const page = fakePage(), MIN = 60_000, asks = []; let value = 100;
+  const asked = fakeRoblox(async () => { await later(150); return { json: { success: true, items: Object.fromEntries([1, 2, 3].map((id) => [id, ["n", "", value, value, value, 1, 1, -1, -1, -1, 1]])) } }; });
+  await startWorker(`export { worker } from "./features/trades-money/worker";`); const send = chrome.runtime.sendMessage; chrome.runtime.sendMessage = (m) => { asks.push(m.data.ids); return send(m); };
+  const S = await load("features/trades-money/trades/store.shared.ts"), view = { signal: new AbortController().signal, get: () => true }, seen = () => [1, 2, 3].map((id) => S.values.items.get(id)?.value);
+  const back = async (ms) => { page.show(false); t.mock.timers.tick(ms); await later(100); const n = asked.length; page.show(true); await later(10); const at = seen(); await later(400); return [asked.length - n, at, seen()]; };
+  await S.price(view, [1, 2, 3]); assert.deepEqual([seen(), asked.length], [[100, 100, 100], 1]); value = 300;
+  assert.deepEqual(await back(5 * MIN), [0, [100, 100, 100], [100, 100, 100]]);
+  assert.deepEqual(await back(6 * MIN), [1, [100, 100, 100], [300, 300, 300]]); assert.deepEqual(asks, [[1, 2, 3], [1], [1, 2, 3]]);
+  value = 500; assert.deepEqual(await back(11 * MIN), [1, [300, 300, 300], [500, 500, 500]], "and the next time");
 });

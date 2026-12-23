@@ -3,7 +3,7 @@
 import { h, type Ctx } from "../../core";
 import { many, number } from "../../core/format";
 import { button, mask } from "../../ui";
-import { emptyState, failed, progress, skeleton, swap } from "../../ui/flow.shared";
+import { emptyState, failed, noMatch, progress, skeleton, swap } from "../../ui/flow.shared";
 import { checkbox, searchField } from "../../ui/forms.shared";
 import { list } from "../../ui/list.shared";
 import { toast } from "../../ui/toast.shared";
@@ -31,7 +31,8 @@ export function show(page: Ctx, me: number): void {
   function choose(from: readonly Leaving[]): HTMLElement {
     const picked = new Set<number>();
     let q = "";
-    const count = h("span", { class: "small muted", role: "status" }), none = h("p", { class: "muted", hidden: true }, "No community matches.");
+    const count = h("span", { class: "small muted", role: "status" }), none = noMatch();
+    none.hidden = true;
     const go = button({ label: "Leave selected", kind: "danger", disabled: true, onPress: () => { void ask(); } });
     const rows = list<Leaving>({ label: "Your communities", items: from, key: (c) => String(c.id), rowHeight: 44, scroller: win.body, signal: gone.signal,
       row: (c) => h("div", { class: "one" }, mask(checkbox({ label: c.name, checked: picked.has(c.id), onChange: (on) => { if (on) picked.add(c.id); else picked.delete(c.id); draw(); } }).el, "groups"), h("span", { class: "small muted" }, c.role)) });
@@ -54,7 +55,7 @@ export function show(page: Ctx, me: number): void {
   async function run(who: readonly Leaving[]): Promise<void> {
     const halt = new AbortController(), life = { signal: AbortSignal.any([gone.signal, halt.signal]) };
     const marks = new Map(who.map((c) => [c.id, h("span", { class: "small muted" }, "Waiting")])), bar = progress({ label: "Leaving", value: 0 }), say = h("p", { role: "status" }, `Leaving 0 of ${number(who.length)}…`);
-    const stop = button({ label: "Stop", onPress: () => { stop.set({ busy: true }); halt.abort(); } }), foot = h("div", null, stop.el);
+    const stop = button({ label: "Stop", onPress: () => { stop.set({ label: "Stopping…", busy: true }); halt.abort(); } }), foot = h("div", null, stop.el);
     void swap(box, h("div", null, say, bar.el, h("ul", { class: "res" }, ...who.map((c) => h("li", null, mask(h("span", null, c.name), "groups"), marks.get(c.id)))), foot));
     const ran = await leaveAll(life, me, who, { gap: LEAVE_GAP,
       onResult: (r, n, all) => { const m = marks.get(r.item.id), s = r.outcome.state; if (m) { m.textContent = s === "done" ? "Left" : s === "unknown" ? "May have worked" : "Not left"; m.className = s === "done" ? "small good" : "small bad"; } bar.set({ value: n / all }); say.textContent = `Leaving ${number(n)} of ${number(all)}…`; },

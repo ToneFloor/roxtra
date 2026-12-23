@@ -21,11 +21,10 @@ const raw = (id, place, o = {}) => ({ id, name: "b" + id, displayName: "Badge " 
   assert.equal(m.parsePlaceDetails({}).size, 0);
 }
 
-// obtainable (RoGold: enabled and awarded > 2) and rarity words
+// obtainable (RoGold: enabled and awarded > 2)
 assert.equal(m.isObtainable({ enabled: true, awarded: 3 }), true);
 assert.equal(m.isObtainable({ enabled: true, awarded: 2 }), false);
 assert.equal(m.isObtainable({ enabled: false, awarded: 999 }), false);
-assert.deepEqual([0.005, 0.03, 0.07, 0.2, 0.4, 0.9].map(m.rarity), ["Impossible", "Extreme", "Hard", "Challenging", "Moderate", "Easy"]);
 
 // grouping + totals + figures
 const owned = m.parseOwnedPage({ data: [raw(1, 10), raw(2, 20), raw(3, 10), raw(3, 10)] }, 0).rows;

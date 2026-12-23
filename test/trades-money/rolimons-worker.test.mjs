@@ -12,7 +12,8 @@ const fake = async (url, init = {}) => { calls.push({ url: String(url), headers:
 const res = (status, body, h = {}) => ({ status, headers: { get: (k) => h[k.toLowerCase()] ?? null }, text: async () => JSON.stringify(body) });
 // changed: a saved table is answered at once and refreshed behind it, so `run` asks once more after the refresh
 const run = async (ids, now) => { let work; const ask = () => rolimonsRows(ids, { fetch: fake, now, behind: (p) => { work = p; } }), first = await ask(); if (!work) return first; await work; return ask(); };
-const wipe = () => { for (const k of Object.keys(d)) delete d[k]; calls = []; forget(); };
+const wipe = () => { for (const k of Object.keys(d)) delete d[k]; caches.files.clear(); calls = []; forget(); };
+const saved = async () => { const [file] = caches.files.values(); return file?.clone().json(); };
 
 // 1. nothing asked (no ids) -> no network, ever
 wipe(); behave = () => res(200, table, { etag: 'W/"1"' });
@@ -73,12 +74,17 @@ for (const code of [429, 403]) {
 wipe(); behave = () => res(200, table, { etag: "e" }); await run([1], T); forget();
 r = await run([1, 2], T + M); assert.equal(calls.length, 1); assert.deepEqual(Object.keys(r.rows).sort(), ["1", "2"]);
 
+// 8b. The table is never a storage key: each write of one goes to every open Roblox tab (11 ms each). The one 1.0.1 left there is used until the next download, then gone.
+assert.deepEqual([Object.keys(d), await saved()], [["rx.rol.meta"], table.items]);
+caches.files.clear(); forget(); d["rx.rol.items"] = { 7: ["Old", "", 1, 1, 1] };
+assert.deepEqual(Object.keys((await run([7], T + 2 * M)).rows), ["7"]); await run([1], T + 10 * M); assert.deepEqual([d["rx.rol.items"], await saved()], [undefined, table.items]);
+
 // 9. first fetch fails and nothing is stored -> ok:false (the panel shows RAP only)
 wipe(); behave = () => res(500, null);
 assert.deepEqual(await run([1], T), { ok: false });
 // a garbage 200 is not stored
 wipe(); behave = () => res(200, { success: false });
-assert.deepEqual(await run([1], T), { ok: false }); assert.equal(d["rx.rol.items"], undefined);
+assert.deepEqual(await run([1], T), { ok: false }); assert.equal(await saved(), undefined);
 // 304 with nothing stored (should not happen) is treated as a failure, not as success
 wipe(); behave = () => res(304, null); assert.deepEqual(await run([1], T), { ok: false });
 
@@ -103,13 +109,13 @@ wipe(); behave = () => res(304, null); assert.deepEqual(await run([1], T), { ok:
     r = await run([1, 2], T + 10 * M);
     assert.equal(calls.length, 2, "the bad answer was fetched");
     assert.deepEqual([r.ok, r.stale, Object.keys(r.rows).sort()], [true, true, ["1", "2"]], `bad table ${k}: last good copy served, marked stale`);
-    assert.deepEqual(d["rx.rol.items"], table.items, `bad table ${k++}: storage keeps the good table`);
+    assert.deepEqual(await saved(), table.items, `bad table ${k++}: the good table stays saved`);
     assert.equal(d["rx.rol.meta"].etag, "e", "the bad answer's ETag is not kept");
   }
   // a declared body far past the cap is not even parsed
   wipe(); let parsed = false;
   behave = () => ({ status: 200, headers: { get: (h) => (h.toLowerCase() === "content-length" ? String(64 * 1024 * 1024) : null) }, text: async () => { parsed = true; return JSON.stringify(table); } });
-  assert.deepEqual(await run([1], T), { ok: false }); assert.equal(parsed, false); assert.equal(d["rx.rol.items"], undefined);
+  assert.deepEqual(await run([1], T), { ok: false }); assert.equal(parsed, false); assert.equal(await saved(), undefined);
 }
 
 // 11. one player (profile pill): cached 10 min incl. misses but no failures, no cookies, a 429 pauses everything, bad ids never reach the network

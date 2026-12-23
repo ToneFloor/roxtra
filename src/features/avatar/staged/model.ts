@@ -15,6 +15,7 @@ import type { PartInfo, ViewerHandle } from "../viewer/types";
 import type { Stage } from "./state";
 
 type P2 = [number, number];
+const SAVED = "This is what is saved. Changes show in 3D.", LOADING = "Loading the 3D preview…";
 const COLOR: Record<Axis, string> = { X: "#e5484d", Y: "#30a46c", Z: "#3e7bfa" }, WAIT = 700;
 export const MODEL_CSS = `.stage{position:relative;width:100%;aspect-ratio:1/1.08;min-height:240px;max-height:560px;border-radius:var(--rx-r3);overflow:hidden;background:var(--rx-surface-3)}
 .stage:fullscreen{aspect-ratio:auto;max-height:none;border-radius:0}
@@ -27,8 +28,8 @@ const svgEl = (tag: string, attrs: Record<string, string | number>): SVGElement 
 export type Tool = { mode: Mode; snap: boolean };
 export function makeModel(ctx: Ctx, s: Stage, tool: Tool, gizmo: boolean) {
   const svg = svgEl("svg", { "aria-hidden": "true" }), note = h("p", { class: "note", role: "status" }), el = h("div", { class: "stage", "data-rx": "aved-stage" }, svg, note);
-  let v: ViewerHandle | null = null, box: HTMLElement | null = null, key = "", want = "", timer: (() => void) | null = null, flat: HTMLElement | null = null, framed = false, lost = 0;
-  let partOf = new Map<number, string>(), parts = new Map<string, PartInfo>(), shown = new Map<number, Refine>(), basis: Basis = basisFrom([0, 0, 0]), built = () => {};
+  let v: ViewerHandle | null = null, box: HTMLElement | null = null, key = "", want = "", timer: (() => void) | null = null, flat: HTMLElement | null = null, chosen = false /* the flat one, by the user */, framed = false, lost = 0;
+  let partOf = new Map<number, string>(), parts = new Map<string, PartInfo>(), shown = new Map<number, Refine>(), basis: Basis = basisFrom([0, 0, 0]), built = () => {}, cancel = () => {};
   const find = (id: number) => s.draft.find((a) => a.id === id), partFor = (id: number) => parts.get(partOf.get(id) ?? "");
 
   // ── the model ──
@@ -48,10 +49,11 @@ export function makeModel(ctx: Ctx, s: Stage, tool: Tool, gizmo: boolean) {
   async function build(): Promise<void> {
     const b = body(), mine = definitionKey(b.body);
     if (mine === key) return;
-    key = mine;
+    key = mine; cancel(); // nobody waits for that one any more, and Roblox builds one after the other
     const next = h("div", { class: "v" }), first = !v;
     let made: ViewerHandle | null = null;
-    note.textContent = first ? "Loading the 3D preview…" : "Updating the 3D preview…";
+    cancel = () => { made?.destroy(); next.remove(); };
+    note.textContent = first ? LOADING : "Updating the 3D preview…";
     try {
       const api = await loadViewer();
       if (mine !== key || ctx.signal.aborted) return;
@@ -60,19 +62,19 @@ export function makeModel(ctx: Ctx, s: Stage, tool: Tool, gizmo: boolean) {
       made = api.mountViewer(ctx, next, b.body, { parts: true, bare: true, autoRotate: false, rateLimitUi: false, orbit: v?.orbit() ?? null, camera: framed ? previewCamera("fullBody", defaultCam()) : null });
       await made.ready;
     } catch (e) {
-      made?.destroy(); next.remove();
       if (mine !== key || ctx.signal.aborted) return;
-      key = "";
+      cancel(); key = "";
       const err = asAvatar3dError(e), again = err.kind === "rate" ? (err.retryAfter || 30) * 1000 : err.kind === "error" ? AGAIN[lost++] : 0;
       note.textContent = plainNote(err.kind, err.retryAfter);
       if (again) { timer?.(); timer = ctx.after(again, () => { void build(); }); }
-      if (first) flatten(true, note.textContent);
+      if (first && !chosen) flatten(true, note.textContent);
       return;
     }
-    if (mine !== key) { made.destroy(); next.remove(); return; }
+    if (mine !== key) return;
+    cancel = () => {};
     v?.destroy(); box?.remove();
-    v = made; box = next; note.textContent = "";
-    if (first && flat) flatten(false);
+    v = made; box = next;
+    if (first && !chosen) flatten(false); else note.textContent = flat ? SAVED : "";
     away(next, !!flat);
     if (framed) v.setCamera(previewCamera("fullBody", defaultCam()));
     const all = v.parts();
@@ -85,13 +87,15 @@ export function makeModel(ctx: Ctx, s: Stage, tool: Tool, gizmo: boolean) {
   }
   /** The saved picture instead of the model. */
   function flatten(on: boolean, why = ""): void {
-    flat?.remove(); flat = null;
+    flat?.remove(); flat = null; chosen = on && !why;
     const uid = me();
-    if (on && uid) el.insertBefore(flat = picture(ctx, "users/avatar", uid, "420x420", "Your saved avatar"), svg);
+    if (on && uid) el.insertBefore(flat = saved(uid), svg);
     if (box) away(box, on);
-    note.textContent = on ? why || "This is what is saved. Changes show in 3D." : "";
+    note.textContent = on ? why || SAVED : v ? "" : LOADING;
     handles();
+    if (!on && !v) void build(); // it could not be built before
   }
+  const saved = (uid: number) => picture(ctx, "users/avatar", uid, "420x420", "Your saved avatar");
   /** The accessory under the pointer: the smallest box on screen that holds the point. */
   function pick(x: number, y: number): void {
     let best = 0, area = Infinity;
@@ -157,6 +161,8 @@ export function makeModel(ctx: Ctx, s: Stage, tool: Tool, gizmo: boolean) {
   s.watch(draw);
   return {
     el, handles, flatten, isFlat: () => !!flat, isFramed: () => framed,
+    /** Roblox has a new picture of the avatar. */
+    renew(): void { const uid = me(); if (flat && uid) { const old = flat; old.replaceWith(flat = saved(uid)); } },
     /** Framed like the profile picture. */
     frame(on: boolean): void { framed = on; v?.setCamera(on ? previewCamera("fullBody", defaultCam()) : null); },
     reset(): void { v?.resetView(); },

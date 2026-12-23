@@ -9,7 +9,7 @@ import type { MenuItem } from "../../../../ui";
 import { noPicture, picture, whenNear } from "../../view.shared";
 import type { Editor } from "./app";
 import type { Card } from "./lists";
-import { allOn, isOn } from "./wear";
+import { allOn, isOn } from "./state";
 
 const PICTURE = { Asset: "assets", Bundle: "bundles/thumbnails", Outfit: "users/outfits", Look: "looks" } as const;
 export const cardPicture = (ctx: Ctx, c: Pick<Card, "kind" | "id">): HTMLElement => picture(ctx, PICTURE[c.kind], c.kind === "Look" ? String(c.id) : Number(c.id));
@@ -34,14 +34,14 @@ export type CardOptions = { name: string; line?: string; on?: boolean; pic: HTML
 export function cardEl(e: Editor, o: CardOptions): HTMLElement {
   const main = h("button", { type: "button", class: "main", title: o.hint ?? o.name, "aria-pressed": o.on === undefined ? null : String(o.on) }, o.pic, h("span", { class: "tick" }, icon(iCheck)), h("span", { class: "name" }, o.name), h("span", { class: "sub small muted num" }, o.line || "\u00a0"));
   const el = h("div", { class: o.on ? "it on" : "it", "data-key": o.key ?? null }, main);
-  main.addEventListener("click", (ev) => {
-    if (!ev.isTrusted || el.getAttribute("aria-busy") || !e.loaded()) return;
-    const r = o.press();
+  /** What takes a moment, from the press or from the menu, shows on the card. Until it is over nothing else starts there. */
+  const busy = () => el.hasAttribute("aria-busy"), hold = (r: void | Promise<unknown>): void => {
     if (!r) return;
     el.setAttribute("aria-busy", "true");
     r.catch((x: unknown) => e.oops("Couldn't load that.", x)).finally(() => el.removeAttribute("aria-busy"));
-  });
-  if (o.menu) { const m = o.menu, b = iconButton({ icon: iMore, label: `More for ${o.name}`, kind: "quiet", size: "s", onPress: () => { openMenu(b.el, { label: o.name, items: m() }); } }); b.el.classList.add("more"); el.append(b.el); }
+  };
+  main.addEventListener("click", (ev) => { if (ev.isTrusted && !busy() && e.loaded()) hold(o.press()); });
+  if (o.menu) { const m = o.menu, b = iconButton({ icon: iMore, label: `More for ${o.name}`, kind: "quiet", size: "s", onPress: () => { openMenu(b.el, { label: o.name, items: m().map((i) => i === "line" ? i : { ...i, disabled: busy(), onPress: (ev) => hold(i.onPress(ev)) }) }); } }); b.el.classList.add("more"); el.append(b.el); }
   return el;
 }
 export function mark(el: HTMLElement, on: boolean): void { el.classList.toggle("on", on); el.querySelector(".main")?.setAttribute("aria-pressed", String(on)); }

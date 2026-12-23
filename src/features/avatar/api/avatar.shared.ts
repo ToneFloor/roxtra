@@ -13,7 +13,7 @@ export function onWorn(ctx: Ctx, run: (look: Look) => void): void { seenBy.add(r
 
 const tell = (look: Look) => { for (const run of [...seenBy]) run(look); };
 const changer = makeChanger({ read, write, viewer: freshViewer }, turn, tell);
-export const { wornNow, preview, change } = changer;
+export const { wornNow, readBack, preview, change } = changer;
 let sentAt = 0;
 /** What was kept of the outfits before our own last request is old. */
 export const sinceSent = (ms: number) => Math.min(ms, Date.now() - sentAt);
@@ -22,7 +22,7 @@ export const send: typeof changer.send = async (...a) => { const r = await chang
 /** Only R6 or R15, nothing else. */
 export async function setType(ctx: Life, as: number, t: AvatarType): ReturnType<typeof send> {
   const r = await send(ctx, as, () => Promise.resolve(typeStep(t)));
-  if (r.state === "done") void wornNow(ctx).then(tell, () => {});
+  if (r.state !== "refused") void readBack(ctx, (l) => l.type === t);
   return r;
 }
 export { viewer };

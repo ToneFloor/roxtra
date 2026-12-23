@@ -67,4 +67,4 @@ export function openLayout(tab: LayoutTab = "sidebar"): void { if (setting("layo
 /** The theme pack block for the settings. It carries the pack format, so ask for it when it is opened. */
 export const themes = (): Promise<typeof import("./pack/panel")> => import("./pack/panel");
 /** The retro greeting's messages. Loaded on the first call, so the 30 KB list costs nothing while the greeting is off. */
-export const greetings = (): Promise<typeof import("./home/messages")> => import(chrome.runtime.getURL("f/look-messages.js"));
+export const greetings = (): Promise<typeof import("./home/messages")> => import(chrome.runtime.getURL(__RX_F__ + "/look-messages.js"));

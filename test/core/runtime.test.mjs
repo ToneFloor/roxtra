@@ -61,6 +61,7 @@ test("switching live starts and stops it, with everything undone, and a quick do
   assert.equal(page.stats.observers, 0, "nobody waits: the page is not watched");
   await save({ "games.badges": true }); await save({ "games.badges": false }); await save({ "games.badges": true }); await page.calm();
   assert.equal(started.length, 2);
+  await save({ "games.badges": false }); // its timer would keep this file running for ever
 });
 
 test("waiting for an element: what comes is found at once, a class set later soon after, and a growing page is not searched in every frame", async () => {
@@ -111,6 +112,18 @@ test("what was given up comes back when the user returns to the tab", async (t) 
   up = true; Date.now = () => now() + 61_000;
   await come(); assert.deepEqual([started.filter((s) => s[0] === "a").length, parts], [4, 4]);
   Date.now = () => now() + 200_000; await come(); assert.equal(parts, 4, "it worked: over");
+});
+
+// Fails if what changed elsewhere in the first seconds stays unseen until the next return.
+test("a return a few seconds too early counts when the pause is over, once", async () => {
+  let n = 0;
+  await boot({ a: ["peek.enabled", "*", "now", (ctx) => ctx.back(400, () => { n++; })] });
+  for (const e of [document, window]) e.dispatchEvent(new Event(e === window ? "focus" : "visibilitychange"));
+  assert.equal(n, 0, "not at once"); await page.calm(600); assert.equal(n, 1);
+  // one return is two events. Breaks if the second one plans another look a moment later: every return would ask Roblox twice
+  const now = Date.now; Date.now = () => now() + 5000;
+  for (const e of [document, window]) e.dispatchEvent(new Event(e === window ? "focus" : "visibilitychange"));
+  await page.calm(600); assert.equal(n, 2); Date.now = now;
 });
 
 test("a list of features that did not come is asked again, and its features then start", async () => { // breaks if: one lost file costs a page all its features until a reload

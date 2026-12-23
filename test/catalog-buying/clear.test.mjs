@@ -8,8 +8,9 @@ El.insertBefore = function (el, at) { this.put(at ? this.kids.indexOf(at) : this
 El.focus = El.select = () => {};
 Object.defineProperty(El, "firstElementChild", { configurable: true, get() { return this.children[0] ?? null; } });
 const KIT = {
-  "ui": `import { h } from "./core/dom"; export { h }; export const button = (o) => (T.buttons[o.label] = o.onPress, { el: h("button"), set() {} }), iconButton = button, enter = async () => {}, exit = enter, glide = enter, icon = () => h("i"), mask = (el) => el;`,
-  "ui/flow.shared": `import { h } from "./core/dom"; export const emptyState = () => h("i"), failed = emptyState, segments = () => ({ el: h("i") }), reorder = async (_, run) => (run(), true);`,
+  "ui": `import { h } from "./core/dom"; export { h }; export const button = (o) => (T.buttons[o.label] = o.onPress, { el: h("button"), set() {} }), iconButton = button, enter = async () => {}, exit = enter, glide = enter, icon = () => h("i"), mask = (el) => el, oops = () => {};`,
+  "ui/toast.shared": "export const copy = async () => true, undoable = (_, undo) => (T.undo = undo, { close() {} });",
+  "ui/flow.shared": `import { h } from "./core/dom"; export const emptyState = () => h("i"), failed = emptyState, noMatch = emptyState, segments = () => ({ el: h("i") }), reorder = async (_, run) => (run(), true);`,
   "ui/forms.shared": `import { h } from "./core/dom"; export const checkbox = () => ({ el: h("i") }), colorField = checkbox, textField = () => ({ el: h("i"), input: h("textarea"), set() {} });`,
   "ui/window.shared": `export const confirm = async (o) => { T.question = o.title; return T.yes(); }, openDialog = (o) => { const el = globalThis.document.createElement("dialog"); el.append(...[o.body].flat()); globalThis.document.body.append(el); T.title = o.title; return { el, root: { signal: o.signal }, close() {} }; };`,
   "core/lookups": "export const thumb = async () => null;",
@@ -21,7 +22,7 @@ test("Clear recent searches: Cancel keeps them, Clear takes what was saved at th
   const { open } = await load("features/catalog-buying/search/window.ts", { stub: { ...KIT,
     "core/net": "export const viewer = () => 10;", "features/discover-chat/public": "export const bookmarkedGames = async () => [];", "features/foundation/public": "export const openPage = null;", "features/items/public": "export const readRecent = async () => [];",
     "features/catalog-buying/search/history": "export const readHistory = async () => [], historyResults = () => [], changeHistory = (_, c) => T.change(c);",
-    "features/catalog-buying/search/sources": "export class Limited extends Error {} export class NeedLogin extends Error {} export const ask = async () => [];" } });
+    "features/catalog-buying/search/sources": "export class Limited extends Error {} export class NeedLogin extends Error {} export const ask = async () => [], KEEP = 300_000;" } });
   open(ctx, "clear recent"); await page.calm();
   const press = async () => { page.body.querySelectorAll(".rx-ps-row").find((r) => r.textContent.startsWith("Clear recent searches")).dispatchEvent(new Event("click")); await page.calm(); }, said = () => page.body.querySelector(".rx-ps-status").textContent;
   T.yes = () => false; await press(); assert.equal(T.question, "Clear your recent searches?"); assert.deepEqual(saved, []);

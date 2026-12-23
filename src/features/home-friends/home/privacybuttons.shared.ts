@@ -14,14 +14,14 @@ const NAMES: Readonly<Record<PrivacyKey, string>> = { [JOIN]: "Who can join me",
 /** A press that moved on ends on the button itself: longer than the rest of a click, shorter than a wait anyone notices. */
 const CLICK_END = 300;
 
-type Face = { life: Life; draw(): void };
+type Face = { shown: AbortSignal; draw(): void };
 const faces = new Set<Face>();
 /** `edition` goes up with everything learned or changed: an answer asked for before that is old. */
 let owner = 0, known: readonly PrivacySetting[] = [], edition = 0, changing = false, saving = false;
 
 function draw(): void {
   for (const f of faces) {
-    if (f.life.signal.aborted) faces.delete(f);
+    if (f.shown.aborted) faces.delete(f);
     else f.draw(); // also while Roblox has it out of the page: it comes back
   }
 }
@@ -48,10 +48,10 @@ async function change(life: Life, me: number, key: PrivacyKey, to: string): Prom
   } finally { changing = saving = false; draw(); }
 }
 
-function one(life: Life, me: number, key: PrivacyKey): HTMLElement {
+function one(life: Life, me: number, key: PrivacyKey, shown: AbortSignal): HTMLElement {
   let waiting = false;
   const b = button({ label: NAMES[key], icon: iDown, kind: "quiet", size: "s", onPress: () => void press() });
-  const face: Face = { life, draw() {
+  const face: Face = { shown, draw() {
     const now = owner === me ? known.find((s) => s.key === key) : undefined;
     b.set({ label: NAMES[key] + (now ? `: ${privacyLabel(now.current)}` : ""), busy: waiting || saving });
   } };
@@ -75,15 +75,16 @@ function one(life: Life, me: number, key: PrivacyKey): HTMLElement {
     openMenu(b.el, { label: settingTitle(key), items: selectable(mine, got.find((s) => s.key !== key)).map((o) => ({ label: o.label, checked: o.value === mine.current, onPress: () => void change(life, me, key, o.value) })) });
   };
   faces.add(face);
-  life.signal.addEventListener("abort", () => faces.delete(face), { once: true });
+  shown.addEventListener("abort", () => faces.delete(face), { once: true });
   face.draw();
   return b.el;
 }
 
-/** Join first. Nothing is asked before a press, except with `now`: then the labels show today's values as soon as they are known. */
-export function privacyButtons(life: Life, me: number, now = false): HTMLElement[] {
+/** Join first. Nothing is asked before a press, except with `now`: then the labels show today's values as soon as they are known.
+ *  `shown` ends with the panel they stand in. A change goes on after that: it was confirmed, and its answer must be said. */
+export function privacyButtons(life: Life, me: number, now = false, shown = life.signal): HTMLElement[] {
   own(me);
-  const both = [one(life, me, JOIN), one(life, me, ONLINE)];
+  const both = [one(life, me, JOIN, shown), one(life, me, ONLINE, shown)];
   if (now) { const asked = edition; ask(life, true).then((got) => { if (edition === asked && !changing) learn(me, got); }, () => {}); }
   return both;
 }

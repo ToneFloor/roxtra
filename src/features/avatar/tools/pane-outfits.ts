@@ -2,7 +2,7 @@
 import { h } from "../../../core";
 import { many } from "../../../core/format";
 import { button } from "../../../ui";
-import { disclosure, emptyState, skeleton } from "../../../ui/flow.shared";
+import { disclosure, emptyState, noMatch, skeleton } from "../../../ui/flow.shared";
 import { searchField, textField } from "../../../ui/forms.shared";
 import { list } from "../../../ui/list.shared";
 import { confirm, openDialog } from "../../../ui/window.shared";
@@ -14,18 +14,19 @@ import { redraw } from "../classic/page.shared";
 import { costLabel, isBodyPart, summarizeCost } from "../look/cost";
 import type { Diff } from "../look/diff";
 import { costBox, failed, picture, pricesOf, waitText } from "../view.shared";
+import { outfitsFoot } from "./desk";
 import type { Pane } from "./panel";
 
 const AT_ONCE = 10;
 const short = (d: Diff): string => (d.noop ? "same as your avatar now" : [d.added.length && `${d.added.length} to put on`, d.removed.length && `${d.removed.length} to take off`, d.type && `${d.type.from} to ${d.type.to}`, (d.colors.length || d.scales.length) && "body differs"].filter(Boolean).join(", ") || "other adjustments");
 
 export const pane: Pane = (ctx, d) => {
-  const own = d.outfits, wear = ctx.get("avatar.wearOutfit"), save = ctx.get("avatar.saveOutfit"), note = h("span", { class: "small muted", role: "status" }), foot = h("div");
+  const own = d.outfits, wear = ctx.get("avatar.wearOutfit"), save = ctx.get("avatar.saveOutfit"), note = h("span", { class: "small muted", role: "status" }), none = h("div");
   const facts = d.keep("outfit-facts", () => new Map<number, { look: Look; cost: string }>());
-  let query = "", loading = false;
+  let query = "";
   const shown = () => { const q = query.trim().toLowerCase(); return q ? own.rows.filter((o) => o.name.toLowerCase().includes(q)) : own.rows; };
   const rows = list<OutfitRef>({ label: "Your outfits", items: [], key: (o) => String(o.id), rowHeight: 64, signal: ctx.signal, row });
-  const more = button({ label: "Load more", onPress: () => { void load(true); } });
+  const foot = outfitsFoot(ctx, own, draw);
 
   const all = button({ label: "Load items and costs", onPress: () => { void loadFacts(); } });
   /** What is in it, what it costs and how far it is from what you wear, for the next ten. */
@@ -51,14 +52,14 @@ export const pane: Pane = (ctx, d) => {
       button({ label: "What would change", kind: "quiet", size: "s", onPress: () => details(o) }).el, wear ? wearButton(o) : null, save ? replaceButton(o) : null);
   }
   function details(o: OutfitRef): void {
-    const body = h("div", { class: "stack" }, skeleton("text", { count: 4 })), stop = new AbortController(), life = { signal: AbortSignal.any([ctx.signal, stop.signal]) };
+    const body = h("div", { class: "stack" }), stop = new AbortController(), life = { signal: AbortSignal.any([ctx.signal, stop.signal]) };
     const win = openDialog({ title: o.name, body });
     void win.closed.then(() => stop.abort());
-    const load = () => d.getOutfit(life, o.id).then(({ look }) => {
+    const load = () => { body.replaceChildren(skeleton("text", { count: 4 })); return d.getOutfit(life, o.id).then(({ look }) => {
       body.replaceChildren(costBox(life, look.assets, { prices: true }), h("h3", null, "Wearing it would change"),
         h("ul", { class: "lines" }, (d.look ? describeDiff(diffLooks(d.look, look)) : ["Your avatar is not loaded."]).map((l) => h("li", null, l))),
         disclosure({ label: many(look.assets.length, "item"), body: () => h("ul", { class: "lines" }, look.assets.map((a) => h("li", null, `${a.name} (${a.assetType.name})`))) }).el);
-    }, (e: unknown) => { if (!life.signal.aborted) body.replaceChildren(failed("Couldn't load this outfit.", e, () => { void load(); })); });
+    }, (e: unknown) => { if (!life.signal.aborted) body.replaceChildren(failed("Couldn't load this outfit.", e, () => { void load(); })); }); };
     void load();
   }
   /** Items Roblox deleted are named and left out, so the rest can be worn. */
@@ -78,19 +79,11 @@ export const pane: Pane = (ctx, d) => {
     return b.el;
   }
   function draw(): void {
-    const l = shown();
+    const l = shown(), n = own.rows.length;
     rows.items(l);
-    note.textContent = query.trim() ? `${l.length} of ${own.rows.length}` : many(own.rows.length, "outfit") + (own.next === null ? "" : " so far");
+    note.textContent = own.next === "" ? "" /* not loaded yet */ : query.trim() ? `${l.length} of ${own.next ? `the ${n} loaded` : n}` : many(n, "outfit") + (own.next ? " so far" : "");
     all.el.hidden = !own.rows.some((o) => !facts.has(o.id));
-    foot.replaceChildren(...(own.rows.length || loading ? [] : [emptyState({ title: "No outfits yet" })]), ...(own.next && !loading ? [more.el] : []));
-  }
-  async function load(next = false): Promise<void> {
-    if (loading) return;
-    loading = true; more.set({ busy: true });
-    if (!next) foot.replaceChildren(skeleton("text", { count: 4 }));
-    try { await own.load(next); loading = false; draw(); }
-    catch (e) { loading = false; if (!ctx.signal.aborted) foot.replaceChildren(failed("Couldn't load your outfits.", e, () => { void load(next); })); }
-    finally { more.set({ busy: false }); }
+    none.replaceChildren(...(l.length || own.next === "" ? [] : [n ? noMatch() : emptyState({ title: "No outfits yet" })]));
   }
   const name = textField({ label: "Save what you wear as", placeholder: "Outfit name", maxLength: 100, onInput: () => name.set({ error: null }), onSubmit: () => submit() });
   const go = button({ label: "Save as outfit", kind: "primary", onPress: () => submit() });
@@ -102,9 +95,9 @@ export const pane: Pane = (ctx, d) => {
     if (!look) { d.say("Your avatar is not loaded. Try again in a moment.", "bad"); return; }
     if (saving) return; // Enter in the field does not ask the button
     saving = true; go.set({ busy: true });
-    void confirm({ title: `Save "${text}" as a new outfit?`, confirm: "Save as outfit", body: h("p", null, `${many(look.assets.length, "item")}: ${look.assets.map((a) => a.name).join(", ")}`) }).then((yes) => yes ? saveOutfit(ctx, text, look) : { ok: false, text: "" }).then((r) => { d.say(r.text, r.ok ? "good" : "bad"); if (r.ok) { name.set({ value: "" }); void load(); } }, (e: Error) => d.say(e.message, "bad")).finally(() => { saving = false; go.set({ busy: false }); });
+    void confirm({ title: `Save "${text}" as a new outfit?`, confirm: "Save as outfit", body: h("p", null, `${many(look.assets.length, "item")}: ${look.assets.map((a) => a.name).join(", ")}`) }).then((yes) => yes ? saveOutfit(ctx, text, look) : { ok: false, text: "" }).then((r) => { d.say(r.text, r.ok ? "good" : "bad"); if (r.ok) { if (name.input.value.trim() === text) name.set({ value: "" }); void foot.load(); } }, (e: Error) => d.say(e.message, "bad")).finally(() => { saving = false; go.set({ busy: false }); });
   }
   d.watch(ctx, () => rows.refresh()); // how far each one is from what you wear
-  if (own.rows.length) draw(); else void load();
-  return h("div", { class: "stack" }, h("div", { class: "fields" }, searchField({ label: "Search outfits", onSearch: (q) => { query = q; draw(); } }).el, ...(save ? [name.el, h("div", null, go.el)] : []), h("div", null, all.el), note), rows.el, foot);
+  if (own.rows.length) draw();
+  return h("div", { class: "stack" }, h("div", { class: "fields" }, searchField({ label: "Search outfits", onSearch: (q) => { query = q; draw(); } }).el, ...(save ? [name.el, h("div", null, go.el)] : []), h("div", null, all.el), note), rows.el, none, foot.el);
 };

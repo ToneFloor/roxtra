@@ -34,39 +34,47 @@ const count = (t: string) => mask(h("span", null, t), "amounts");
 
 export function drawRevenue(ctx: Ctx, host: HTMLElement, src: RevenueSource, signal: AbortSignal): void {
   const root = mount(host, { signal, css: CSS }), life = { signal };
-  let days = 30, grain: Grain = "day", type = src.types[0]?.[0] ?? "Sale", rows: Tx[] = [], other = 0, seen = new Set<string | number>(), cursor: string | null = null, pages = 0, end = false, hidden = false, capped = false, stopped = false, error = "", bad: unknown, wait = "";
+  let days = 30, grain: Grain = "day", type = src.types[0]?.[0] ?? "Sale", rows: Tx[] = [], other = 0, seen = new Set<string | number>(), cursor: string | null = null, pages = 0, end = false, hidden = false, capped = false, stopped = false, error = "", bad: unknown, wait = "", since = 0;
   let run: AbortController | null = null, funds: number | null = null, rate: number | null | undefined;
   const inRange = () => { const from = Date.now() - days * DAY; return rows.filter((t) => t.at > from); };
   const points = () => { const to = Date.now(); return buckets(rows, { from: to - days * DAY + 1, to, grain }); };
   const money = (n: number) => { const c = rate === undefined ? null : convert(Math.max(0, n), "devex", src.currency, rate); return c && formatMoney(c.value, c.code); };
 
   const kindName = h("div", { class: "muted" }), total = rollingNumber(0, robux), dash = h("span", null, "…"), change = h("span"), facts = h("div", { class: "facts muted num" }), says = h("span", { class: "small muted", role: "status" }), plot = chart({ label: "Revenue", height: 180 }), plotBox = h("div", null, skeleton("box", { height: 180 }));
-  const stop = button({ label: "Stop", size: "s", onPress: () => { stopped = true; run?.abort(); } }), older = button({ label: "Load more", size: "s", onPress: () => void load(end ? "new" : error ? "resume" : "more") });
+  const stop = button({ label: "Stop", size: "s", onPress: () => { stopped = true; run?.abort(); } }), older = button({ label: "Load more", size: "s", onPress: () => load(end ? "new" : error ? "resume" : "more") });
   const best = h("div"), cats = h("div");
-  let drew = false;
+  let drew = false, waits = false;
 
+  const reading = () => !!run && !run.signal.aborted;
+  /** The line below the chart. */
+  function tell(): void {
+    const last = rows.at(-1);
+    says.replaceChildren(...wait ? [wait] : [pages ? count(`${many(rows.length, "record")} loaded${last ? `, back to ${date(last.at)}` : ""}.`) : "", reading() ? "Reading more…" : error && pages ? error : end ? "That is everything Roblox has." : stopped ? "Stopped." : capped ? `Paused after ${number(PAGE_CAP * 100)}, so older days may be missing.` : "", other ? count(`${number(other)} in another currency ${other === 1 ? "is" : "are"} not counted.`) : ""].flatMap((x) => (x ? [x, " "] : [])));
+  }
   function paint(): void {
-    const busy = !!run && !run.signal.aborted, now = Date.now(), c = compare(rows, now, days, rows.at(-1)?.at ?? null, end), known = pages > 0 && !(busy && !c.cur.count);
+    const busy = reading(), now = Date.now(), c = compare(rows, now, days, rows.at(-1)?.at ?? null, end), known = pages > 0 && !(busy && !c.cur.count);
     kindName.textContent = src.types.find(([v]) => v === type)?.[1] ?? type;
     dash.hidden = known; total.el.hidden = !known; total.set({ value: c.cur.total });
-    dash.textContent = hidden ? "Hidden" : error && !pages ? "-" : "…";
+    dash.textContent = hidden ? "Hidden" : error && !pages ? "?" : "…";
     const ch = c.complete && !busy && known ? c.change : null;
     change.className = ch === null ? "muted" : ch >= 0 ? "up" : "down";
     change.textContent = !known ? "" : ch !== null ? `${percent(ch * 100)} against ${robux(c.prev.total)} in the ${days} days before` : c.complete || busy ? "" : "Older records are needed to compare";
     const at = money(c.cur.total), bank = funds === null ? null : money(funds);
     facts.replaceChildren(...[known && many(c.cur.count, "transaction"), known && c.cur.count > 0 && `${robux(c.cur.avg)} each`, known && c.cur.pending > 0 && `${robux(c.cur.pending)} still pending`, known && at && `${at} at the DevEx rate`].filter(Boolean).map((t) => count(t as string)), ...(funds === null ? [] : [mask(h("span", null, `${src.availableShort ?? src.availableLabel}: ${robux(funds)}${bank ? ` (${bank})` : ""}`), "robux")]));
-    if (hidden) { plotBox.replaceChildren(emptyState({ title: "Hidden for your role", text: "Roblox does not show these transactions to you." })); best.replaceChildren(); says.textContent = ""; stop.el.hidden = older.el.hidden = true; return; }
+    if (hidden) { plotBox.replaceChildren(emptyState({ title: "Hidden for your role", text: "Roblox does not show these transactions to you." })); best.replaceChildren(); waits = false; says.textContent = ""; stop.el.hidden = older.el.hidden = true; return; }
     if (pages) {
       const p = points(), settled = p.map((x) => Math.max(0, Math.abs(x.total) - Math.abs(x.pending))), pending = p.map((x) => Math.abs(x.pending));
       plot.set({ keys: p.map((x) => x.key), title: (i) => `${grain === "day" ? "" : "Week of "}${date(`${p[i]!.key}T00:00`)}`, format: robux, stacked: true, note: (i) => many(p[i]!.count, "transaction"),
         bars: [{ label: pending.some((v) => v) ? "Arrived" : "Revenue", color: "var(--rx-emph)", values: settled }, ...(pending.some((v) => v) ? [{ label: "Pending", color: "var(--rx-text-muted)", values: pending }] : [])] });
       if (!drew) { drew = true; void swap(plotBox, mask(plot.el, "amounts")); }
     } else if (error && !busy) { drew = false; plotBox.replaceChildren(failed(error, bad, () => void load("resume"))); } else if (drew) { drew = false; plotBox.replaceChildren(skeleton("box", { height: 180 })); }
-    const last = rows.at(-1);
-    says.replaceChildren(...wait ? [wait] : [pages ? count(`${many(rows.length, "record")} loaded${last ? `, back to ${date(last.at)}` : ""}.`) : "", busy ? "Reading more…" : error && pages ? error : end ? "That is everything Roblox has." : stopped ? "Stopped." : capped ? `Paused after ${number(PAGE_CAP * 100)}, so older days may be missing.` : "", other ? count(`${number(other)} in another currency ${other === 1 ? "is" : "are"} not counted.`) : ""].flatMap((x) => (x ? [x, " "] : [])));
+    tell();
     stop.el.hidden = !busy; older.el.hidden = busy || (end && !error) || (!pages && !!error); older.set({ label: error ? "Try again" : "Load more" });
     const top = topItems(inRange(), 10), most = top[0] ? Math.abs(top[0].total) : 0;
-    best.replaceChildren(...top.length ? top.map((i) => h("div", { class: "line" }, h("div", { class: "nm" }, tip(h("b", null, i.name), "amounts", i.name), h("span", { class: "small muted" }, `  ${i.type || "Item"}, ${number(i.count)} sold`)), h("b", { class: "num" }, robux(i.total)), h("div", { class: "mt" }, h("i", { style: `width:${most ? (Math.abs(i.total) / most) * 100 : 0}%` })))) : [h("p", { class: "muted" }, busy || !pages ? "Loading…" : "No sales in this range.")]);
+    const first = busy && !top.length;
+    if (first && waits) return;
+    waits = first;
+    best.replaceChildren(...first ? [skeleton("text", { count: 3 })] : top.length ? top.map((i) => h("div", { class: "line" }, h("div", { class: "nm" }, tip(h("b", null, i.name), "amounts", i.name), h("span", { class: "small muted" }, `  ${i.type || "Item"}, ${number(i.count)} sold`)), h("b", { class: "num" }, robux(i.total)), h("div", { class: "mt" }, h("i", { style: `width:${most ? (Math.abs(i.total) / most) * 100 : 0}%` })))) : [h("p", { class: "muted" }, pages ? "No sales in this range." : "")]);
   }
 
   /** One page. A 429 is waited out with a countdown. */
@@ -75,25 +83,25 @@ export function drawRevenue(ctx: Ctx, host: HTMLElement, src: RevenueSource, sig
       if (!host.checkVisibility()) await new Promise<void>((go) => { const off = ctx.near(host, go); life.addEventListener("abort", () => { off(); go(); }, { once: true }); }); // hidden: nobody waits for the rest. It goes on when it is shown again
       try { return await orHidden(src.page(type, cursor ?? "", life)); } catch (e) {
         if (life.aborted || !(e instanceof ApiError) || e.status !== 429 || n >= RETRIES) throw e;
-        for (let s = Math.ceil(Math.min(60, Math.max(1, e.retryAfter ?? 2 * 2 ** n))); s > 0; s--) { wait = `Roblox is limiting requests. Going on in ${s} s…`; paint(); await sleep({ signal: life }, 1000); }
+        for (let s = Math.ceil(Math.min(60, Math.max(1, e.retryAfter ?? 2 * 2 ** n))); s > 0; s--) { wait = `Roblox is limiting requests. Going on in ${s} s…`; tell(); await sleep({ signal: life }, 1000); }
         wait = "";
       }
     }
   }
-  /** new: another range or kind. more: one older page. resume: go on after a failure. */
-  async function load(how: "new" | "more" | "resume"): Promise<void> {
+  /** new: from the newest on. range: as far back as this range needs. more: one older page. resume: go on after a failure. */
+  async function load(how: "new" | "range" | "more" | "resume"): Promise<void> {
     run?.abort();
     const mine = run = new AbortController(), off = () => mine.abort();
     signal.addEventListener("abort", off, { once: true });
     error = wait = ""; capped = hidden = stopped = false;
-    if (how === "new") { rows = []; seen = new Set(); cursor = null; pages = other = 0; end = false; }
+    if (how === "new") { rows = []; seen = new Set(); cursor = null; pages = other = 0; end = false; since = Date.now(); }
     paint();
     try {
-      const want = loadFrom(Date.now(), days);
+      const want = loadFrom(Date.now(), days), most = how === "more" ? 1 : how === "range" ? PAGE_CAP - pages : PAGE_CAP;
       for (let n = 0; ; n++) {
         const last = rows.at(-1);
-        if (n && how !== "more" && last && last.at <= want) break;
-        if (n >= (how === "more" ? 1 : PAGE_CAP)) { capped = how !== "more"; break; }
+        if ((n || how === "range") && how !== "more" && (end || last && last.at <= want)) break;
+        if (n >= most) { capped = how !== "more"; break; }
         if (n) await sleep({ signal: mine.signal }, PAGE_GAP);
         const p = await page(mine.signal);
         if (mine !== run || mine.signal.aborted) return;
@@ -140,12 +148,12 @@ export function drawRevenue(ctx: Ctx, host: HTMLElement, src: RevenueSource, sig
   } });
 
   root.box.append(
-    h("div", { class: "bar" }, select({ label: "Range", hideLabel: true, size: "s", value: String(days), choices: [7, 30, 90, 365].map((n) => ({ value: String(n), label: `Last ${n} days` })), onChange: (v) => { days = Number(v); if (days > 90) grain = "week"; else if (days < 30) grain = "day"; bars.set({ value: grain }); void load("new"); } }).el,
+    h("div", { class: "bar" }, segments({ label: "Range", size: "s", value: String(days), choices: [7, 30, 90, 365].map((n) => ({ value: String(n), label: `${n} days` })), onChange: (v) => { days = Number(v); if (days > 90) grain = "week"; else if (days < 30) grain = "day"; bars.set({ value: grain }); void load(Date.now() - since < 300_000 ? "range" : "new"); } }).el,
       src.types.length > 1 ? select({ label: "Kind", hideLabel: true, size: "s", value: type, choices: src.types.map(([value, label]) => ({ value, label })), onChange: (v) => { type = v; void load("new"); } }).el : null),
     mask(h("div", null, kindName, h("div", { class: "big num" }, dash, total.el), change), "amounts"), facts);
   const bars = segments<Grain>({ label: "Bars", size: "s", value: grain, choices: [{ value: "day", label: "Per day" }, { value: "week", label: "Per week" }], onChange: (v) => { grain = v; paint(); } });
   root.box.querySelector(".bar")!.append(bars.el);
-  root.box.append(plotBox, h("div", { class: "says" }, says, stop.el, older.el, button({ label: "Chart CSV", kind: "quiet", size: "s", onPress: () => download(`roxtra-revenue-${slug(src.label)}-${grain}-${dayKey(Date.now())}.csv`, bucketsCsv(points(), grain)) }).el), mask(bottom.el, "amounts"));
+  root.box.append(plotBox, h("div", { class: "says" }, says, stop.el, older.el, button({ label: "Download CSV", kind: "quiet", size: "s", onPress: () => download(`roxtra-revenue-${slug(src.label)}-${grain}-${dayKey(Date.now())}.csv`, bucketsCsv(points(), grain)) }).el), mask(bottom.el, "amounts"));
   void enter(root.box, { from: "up" });
 
   void src.available(signal).then((v) => { funds = v; paint(); }).catch(() => undefined); // hidden or unknown: no line about it

@@ -17,7 +17,7 @@ export type StageTools = {
 export type Stage = ReturnType<typeof makeStage>;
 
 export function makeStage(first: Look, rules: Rules, t: StageTools) {
-  let base = first, draft: WAsset[] = first.assets, sel = 0, busy = false, before: WAsset[] | null = null;
+  let base = first, draft: WAsset[] = first.assets, sel = 0, busy = false, era = 0, before: WAsset[] | null = null;
   const hist = new History<WAsset[]>(), runs = new Set<() => void>();
   const changed = () => { if (sel && !draft.some((a) => a.id === sel)) sel = 0; for (const r of [...runs]) r(); };
   const wait = (): boolean => { if (busy) t.say("Your avatar is being saved. One moment."); return busy; };
@@ -66,7 +66,9 @@ export function makeStage(first: Look, rules: Rules, t: StageTools) {
     end(): void { const was = before; before = null; if (was && JSON.stringify(was) !== JSON.stringify(draft)) hist.record(was); changed(); },
     undo(): void { const p = busy ? undefined : hist.undo(draft); if (p) { draft = p; changed(); } },
     redo(): void { const n = busy ? undefined : hist.redo(draft); if (n) { draft = n; changed(); } },
-    discard(): void { if (busy || !dirty()) return; draft = base.assets; hist.clear(); changed(); t.say("Your changes are gone. This is what you wear."); },
+    /** Counts up: what was asked for before it is not put on any more. */
+    get era() { return era; },
+    discard(): void { if (busy || !dirty()) return; era++; commit(base.assets); t.say("Your changes are gone. Undo brings them back."); },
     async save(): Promise<void> {
       if (busy || !dirty()) return;
       busy = true; changed(); t.say("Saving…");

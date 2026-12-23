@@ -5,12 +5,11 @@ import { segments } from "../../../ui/flow.shared";
 import { slider, textField, toggle } from "../../../ui/forms.shared";
 import { iClose } from "../../../ui/icons";
 import { isDefault, SNAP, snapTo, withScale, type Mode } from "../look/gizmo";
-import { AXES, canRefine, refineBounds, refineOf, REFINE_DEFAULT, type Axis, type Refine } from "../look/refine";
+import { AXES, AXIS_NAMES, canRefine, ends, flip, refineBounds, refineOf, REFINE_DEFAULT, type Axis, type Refine } from "../look/refine";
 import { picture } from "../view.shared";
 import type { Model, Tool } from "./model";
 import type { Stage } from "./state";
 
-const NAMES: Record<"position" | "rotation", Record<Axis, string>> = { position: { X: "Left and right", Y: "Up and down", Z: "Forward and back" }, rotation: { X: "Tilt", Y: "Turn", Z: "Roll" } };
 const KIND: Record<Mode, keyof Refine> = { move: "position", rotate: "rotation", scale: "scale" };
 export function makeAdjust(ctx: Ctx, s: Stage, m: Model, tool: Tool): HTMLElement {
   const el = h("section", { class: "adjust stack", "aria-label": "Adjust accessory", hidden: true });
@@ -42,8 +41,8 @@ export function makeAdjust(ctx: Ctx, s: Stage, m: Model, tool: Tool): HTMLElemen
         rows.replaceChildren(p.el); fill = (r) => p.put(r.scale.X);
       } else {
         const k = tool.mode === "move" ? "position" : "rotation", turn = k === "rotation";
-        const ps = AXES.map((x) => [x, pair({ label: NAMES[k][x], min: b[k][x][0], max: b[k][x][1], step: turn ? 0.5 : 0.005, show: (v) => (turn ? `${Math.round(v * 10) / 10}°` : String(Math.round(v * 1000) / 1000)), read: num, set: (v) => set(k, x, v) })] as const);
-        rows.replaceChildren(...ps.map(([, p]) => p.el)); fill = (r) => { for (const [x, p] of ps) p.put(r[k][x]); };
+        const ps = AXES.map((x) => [x, pair({ label: AXIS_NAMES[k][x], min: ends(b, k, x)[0], max: ends(b, k, x)[1], step: turn ? 0.5 : 0.005, show: (v) => (turn ? `${Math.round(v * 10) / 10}°` : String(Math.round(v * 1000) / 1000)), read: num, set: (v) => set(k, x, v * flip(k, x)) })] as const);
+        rows.replaceChildren(...ps.map(([, p]) => p.el)); fill = (r) => { for (const [x, p] of ps) p.put(r[k][x] * flip(k, x)); };
       }
       const base = fill;
       fill = (r) => { base(r); const same = isDefault(r, KIND[tool.mode]); changed.textContent = same ? "" : "Changed"; reset.set({ disabled: same }); };
@@ -59,7 +58,7 @@ export function makeAdjust(ctx: Ctx, s: Stage, m: Model, tool: Tool): HTMLElemen
   }
   s.watch(() => {
     const a = s.draft.find((x) => x.id === s.sel), ok = !!a && canRefine(s.rules, a.assetType.id);
-    el.hidden = !ok;
+    el.hidden = !ok; el.inert = s.busy;
     if (!a || !ok) { shown = 0; return; }
     if (shown !== a.id) build(a.id); else fill(refineOf(a));
   });

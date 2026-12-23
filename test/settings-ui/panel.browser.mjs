@@ -12,7 +12,7 @@ const b = await openBrowser();
 for (let i = 0, t; i < 80 && !t; i++) { t = b.ctx.pages().find((x) => /options\.html/.test(x.url())); await (t ? t.close() : new Promise((r) => setTimeout(r, 100))); }
 const stored = () => b.worker.evaluate(async () => (await chrome.storage.local.get("roxtra.settings"))["roxtra.settings"] ?? {});
 try {
-  const files = []; b.ctx.on("request", (r) => { const f = r.url().split("/f/")[1]; if (f && r.url().startsWith("chrome-extension:")) files.push(f); });
+  const files = []; b.ctx.on("request", (r) => { const f = r.url().split(/\/f[\d.]+\//)[1]; if (f && r.url().startsWith("chrome-extension:")) files.push(f); });
   const p = await b.page("/my/account", ACCOUNT), row = (id) => p.locator(`#roxtra-panel [data-id="${id}"]`), sw = (id) => row(id).locator("[role=switch]");
   await p.locator("#roxtra-panel #bar").waitFor();
   assert.deepEqual([...new Set(files.filter((f) => /settings/.test(f)))], [], "the header comes with the page, the rest waits");
@@ -50,9 +50,7 @@ try {
   assert.equal(await p.locator("#roxtra-panel").count(), 1); assert.equal(await p.locator("#root h1").textContent(), "Your changes");
   assert.equal(await p.locator(".rx-section-icon").count(), TABS.length);
   await row("peek.enabled").getByRole("button", { name: /^Reset/ }).click(); await p.waitForTimeout(400);
-  assert.equal((await stored())["peek.enabled"], false, "the first press only asks");
-  await p.getByRole("button", { name: "Reset", exact: true }).click(); await p.waitForTimeout(400);
-  assert.deepEqual((await stored())["peek.enabled"] ?? true, true);
+  assert.deepEqual((await stored())["peek.enabled"] ?? true, true, "a reset is done at once, with an Undo");
   await p.getByRole("button", { name: "Undo" }).click(); await p.waitForTimeout(400);
   assert.equal((await stored())["peek.enabled"], false);
 

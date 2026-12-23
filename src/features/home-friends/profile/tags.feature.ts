@@ -1,10 +1,11 @@
 // The row under the @username: Roblox Staff, Video Star, Banned, your own categories, and for friends the title and Best friend you gave them.
 // Public Roblox data, one lookup per person per day. The rest is saved on this device only.
 import { h, type Feature, type Start } from "../../../core";
-import { read, whoIs } from "../../../core/net";
+import { whoIs } from "../../../core/net";
 import { button, enter, mask, mount, tip } from "../../../ui";
 import { badge } from "../../../ui/flow.shared";
 import { iMore, iPlus } from "../../../ui/icons";
+import { profilePart } from "../../profile/public";
 import { EMPTY_CATS, HEART, isBest, titleOf } from "../data/cats";
 import { factsOf, loadCache, lookUp } from "../data/facts.shared";
 import { onSaved, readCats } from "../data/saved.shared";
@@ -58,10 +59,7 @@ export const start: Start = async (ctx) => {
   await Promise.all([
     ctx.again(async () => { if ((await lookUp(ctx, [user], { groups: ctx.get("tags.staff") || ctx.get("tags.star"), account: ctx.get("tags.banned") ? "one" : null }, draw)).failed) throw new Error("no tags"); }),
     // whether you are friends decides if the title and Best friend can be set here. Roblox does not say it to visitors
-    organize() ? ctx.again(() => read(ctx, "https://apis.roblox.com/profile-platform-api/v1/profiles/batch/get", {
-      private: true, retry: false, maxAge: 300_000, body: { profileType: "User", profileIds: [String(user)], components: [{ component: "UserProfileHeader" }] },
-      parse: (v) => { const p = (v as { profiles?: Record<string, { components?: { UserProfileHeader?: unknown } } | undefined> } | null)?.profiles; return parseHeaderRelation(p?.[String(user)]?.components?.UserProfileHeader).friend; },
-    }).then((f) => { friend = f === true; draw(); })) : null,
+    organize() ? ctx.again(() => profilePart(ctx, user, "UserProfileHeader").then((v) => { friend = parseHeaderRelation(v).friend === true; draw(); })) : null,
   ]);
   if (!row.childElementCount) host.style.minHeight = "0"; // nothing to say and nothing to press: no empty line. A removed place would be put back
 };

@@ -1,5 +1,6 @@
 // What other areas may import from the game pages. Types and tiny pure helpers only: nothing runs on import.
-export { agoText, exactText } from "./logic/ago";
+export { exactText } from "./logic/ago";
+export { rarityLabel } from "./logic/rarity";
 
 /** Roblox's data of game page `place`. After a move inside the page the old game's element can stand there a while: that one does not match. */
 export const gameMeta = (place: number | null): string => `#game-detail-meta-data:is([data-place-id="${place}"],:not([data-place-id]))`;

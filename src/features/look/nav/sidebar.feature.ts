@@ -1,4 +1,4 @@
-import { report, type Feature, type Start } from "../../../core";
+import type { Feature, Start } from "../../../core";
 import { saveSettings } from "../../../core/settings/save";
 import { MENU_BTN, menuShown, ownsMenuButton, sidebarCss, type BarOpts } from "./sidebar";
 
@@ -6,7 +6,7 @@ export const feature: Feature = { on: { any: ["bar.sidebarTiny", "bar.sidebarTog
 
 export const start: Start = (ctx) => {
   const put = ctx.style("");
-  let closed: boolean | null = null; // pressed, but not stored yet
+  let closed: boolean | null = null, presses = 0; // pressed, but not stored yet
   const opts = (): BarOpts => ({ tiny: ctx.get("bar.sidebarTiny"), toggle: ctx.get("bar.sidebarToggle"), hidden: closed ?? ctx.get("bar.sidebarHidden"), pinned: ctx.get("bar.sidebarPinned") });
   const buttons = new Set<Element>();
   const say = (b: Element) => {
@@ -23,7 +23,8 @@ export const start: Start = (ctx) => {
     if (!e.isTrusted || !ownsMenuButton(o, innerWidth) || !(e.target as Element | null)?.closest?.(MENU_BTN)) return;
     e.stopPropagation(); e.preventDefault();
     closed = !o.hidden; draw();
-    saveSettings({ "bar.sidebarHidden": closed }).catch((x) => report("sidebar", x)).finally(() => { closed = null; draw(); }); // not saved: back to what is stored
+    const mine = ++presses;
+    saveSettings({ "bar.sidebarHidden": closed }).catch((x: unknown) => import("../../../ui").then((m) => m.oops(x))).finally(() => { if (mine === presses) { closed = null; draw(); } }); // not saved: back to what is stored
   }, { capture: true });
 
   // Tiny: the names are gone, so each link says its name when pointed at (and to a screen reader)

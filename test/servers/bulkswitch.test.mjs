@@ -70,7 +70,7 @@ test("on: too fast at the reading waits and tries that server again", async () =
 test("the closing line tells every kind of ending", () => {
   const no = (why) => ({ state: "refused", why, status: 0, retryAfter: null });
   assert.equal(summary([no("unchecked"), no("unchecked")], 2, true), "Turned on 0 of 2 private servers. Couldn't check who is logged in, so nothing was sent for 2.");
-  assert.equal(summary([{ state: "done", value: {} }, { state: "skipped", text: "Already on" }, no("answer"), no("account")], 6, true), "Turned on 1 of 6 private servers. 1 skipped. Roblox refused 1. Your Roblox account changed. 3 not sent.");
+  assert.equal(summary([{ state: "done", value: {} }, { state: "skipped", text: "Already active" }, no("answer"), no("account")], 6, true), "Turned on 1 of 6 private servers. 1 skipped. Roblox refused 1. Your Roblox account changed. 3 not sent.");
 });
 test("only your own servers are listed, and an unknown state or price stays unknown", () => {
   assert.deepEqual(normalizeMine([{ privateServerId: 1, name: "A", ownerId: 7, active: true, priceInRobux: 0, universeName: "G" }, { privateServerId: 2, name: "B", ownerId: 8 }, { privateServerId: "3" }, { privateServerId: 4 }], 7),

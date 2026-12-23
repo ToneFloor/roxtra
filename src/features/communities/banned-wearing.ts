@@ -4,6 +4,7 @@ import { robux } from "../../core/format";
 import { item } from "../../core/lookups";
 import { button } from "../../ui";
 import { badge, chip, collapse, failed, skeleton, swap } from "../../ui/flow.shared";
+import { copy } from "../../ui/toast.shared";
 import { asAvatar3dError, classify, colorList, failNote, groupAssets, loadViewer, lookToV2, renderBody, wornLook, type Look, type PriceInfo, type WAsset } from "../avatar/public";
 import { isAbort, sorry } from "./api";
 import type { Account } from "./banned";
@@ -34,10 +35,7 @@ export async function wearing(ctx: Ctx, at: HTMLElement, who: Account): Promise<
   const { assets } = look;
   if (!assets.length) { void swap(at, [title(), h("p", { class: "muted" }, "They are wearing no items.")]); return; }
 
-  const copy = button({ label: "Copy item list", size: "s", onPress: () => {
-    navigator.clipboard.writeText(assets.map((a) => `${a.name} [${a.assetType.name}] https://www.roblox.com/catalog/${a.id}`).join("\n")).then(() => copy.set({ label: "Copied" }), () => copy.set({ label: "Not copied" }));
-    ctx.after(1500, () => copy.set({ label: "Copy item list" }));
-  } });
+  const names = button({ label: "Copy item list", size: "s", onPress: () => copy(assets.map((a) => `${a.name} [${a.assetType.name}] https://www.roblox.com/catalog/${a.id}`).join("\n"), names) });
   const dots = look.colors && h("span", { class: "dots", role: "img", "aria-label": "Body colors" }, ...colorList(look.colors).map((c) => h("i", { title: `${c.label} ${c.hex}`, style: { background: `#${c.hex.replace("#", "")}` } })));
   const note = h("p", { class: "small muted", role: "status" }, "Building this avatar in 3D from its items…"), view = h("div", { class: "view" });
 
@@ -50,7 +48,7 @@ export async function wearing(ctx: Ctx, at: HTMLElement, who: Account): Promise<
   const items = grid<WAsset>(ctx, { title: "Items", first: 12, minWidth: 132, height: 172, key: (a) => String(a.id), row }, assets);
   ctx.watch(["profile.prices"], items.refresh);
   const chips = [...by].map(([name, l]) => ({ name, c: chip({ label: name, count: l.length, pressed: name === ALL, onPress: () => { for (const x of chips) x.c.set({ pressed: x.name === name }); items.items(l); } }) }));
-  void swap(at, [title(look.type && badge(look.type), dots, copy.el), note, view, h("div", { class: "bar" }, ...chips.map((x) => x.c.el)), items.el]);
+  void swap(at, [title(look.type && badge(look.type), dots, names.el), note, view, h("div", { class: "bar" }, ...chips.map((x) => x.c.el)), items.el]);
 
   try {
     const { mountViewer } = await loadViewer();

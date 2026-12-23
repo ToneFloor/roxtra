@@ -14,7 +14,7 @@ const CSS = `
 .all{margin-top:24px}h3{margin:0 0 12px;font-size:20px;line-height:28px;font-weight:700;color:var(--rx-text-strong)}
 .card{border:1px solid var(--rx-line);border-radius:var(--rx-r3);background:var(--rx-surface-1);overflow:hidden}
 .row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding:16px 20px}.row+.row{border-top:1px solid var(--rx-line)}
-.row>:first-child{flex:1 1 260px;min-width:0}.row>:first-child b{display:block}`;
+.row>:first-child{flex:1 1 260px;min-width:0}.row>:first-child b{display:block}.set{display:flex;align-items:center;gap:12px}`;
 
 const answer = (yes: boolean, more = ""): HTMLElement => mask(h("span", null, h("b", null, yes ? "Yes" : "No"), more && h("span", { class: "muted" }, more)), "personal");
 
@@ -33,11 +33,13 @@ async function themeRow(ctx: Ctx, me: number): Promise<{ value: HTMLElement; mor
   const url = `https://accountsettings.roblox.com/v1/themes/User/${me}`;
   const [now, mode, { segments }] = await Promise.all([read(ctx, url, { private: true, retry: false, fresh: true, parse: savedTheme }), packMode(), import("../../ui/flow.shared")]);
   let saved = now, busy = false;
+  const state = h("span", { class: "small muted", role: "status" });
   const change = async (to: Theme) => {
     const name = to.toLowerCase(), [{ confirm }, { toast }] = await Promise.all([import("../../ui/window.shared"), import("../../ui/toast.shared")]);
     const yes = await confirm({ title: `Use the ${name} theme?`, body: "This changes the theme saved on your Roblox account, on every device.", confirm: `Use ${to}`, signal: ctx.signal });
     // the row left while the question was open: the switch went off, or the page did
     if (!yes || ctx.signal.aborted || !ctx.get("account.themeSwitcher") || !choice.el.isConnected) return;
+    state.textContent = "Saving…";
     const said = await write(ctx, url, { as: me, method: "PATCH", body: { themeType: to } });
     if (said.state === "done") {
       choice.set({ value: saved = to });
@@ -50,9 +52,9 @@ async function themeRow(ctx: Ctx, me: number): Promise<{ value: HTMLElement; mor
     choice.set({ value: saved }); // it moves when Roblox has saved it, not before
     if (busy) return;
     busy = true;
-    void change(to).catch(oops).finally(() => { busy = false; });
+    void change(to).catch(oops).finally(() => { busy = false; state.textContent = ""; });
   } });
-  return { value: choice.el, more: mode && ` Your theme pack or look keeps this browser ${mode}.` };
+  return { value: h("div", { class: "set" }, state, choice.el), more: mode && ` Your theme pack or look keeps this browser ${mode}.` };
 }
 
 const onTab = (): boolean => /^(#?!?\/?|#!\/info([/?].*)?)$/.test(location.hash);

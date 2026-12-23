@@ -5,7 +5,7 @@ import { button, iconButton, mount } from "../../../../ui";
 import { skeleton, swap } from "../../../../ui/flow.shared";
 import { openMenu, tooltip } from "../../../../ui/float.shared";
 import { iBolt, iCamera, iCart, iGear, iLayers, iLeft, iMove, iPerson, iPlay, iRedo, iUndo } from "../../../../ui/icons";
-import { toast } from "../../../../ui/toast.shared";
+import { toast, undoable } from "../../../../ui/toast.shared";
 import type { Rules } from "../../look/types";
 import { failed, VIEW_CSS, waitText } from "../../view.shared";
 import type { Hello, Say } from "../link";
@@ -25,7 +25,7 @@ export type Editor = {
   /** The avatar is here. Before that nothing can be taken from the editor or put on it, and this says so. */
   loaded(): boolean;
   issues(): Issue[];
-  say(text: string, kind?: "info" | "good" | "bad", action?: { label: string; onPress(): void }): void;
+  say(text: string, kind?: "info" | "good" | "bad"): void;
   oops(what: string, e: unknown): void;
   /** Opens a tool on the right. */
   view(name: ViewName, arg?: unknown): void;
@@ -55,14 +55,15 @@ export function openEditor(ctx: Ctx, hello: Hello, host: (s: Say) => void): void
     ctx, me: hello.me, hello, store, stage, rules: null, prefs: null, host,
     loaded() { if (!store.ready) e.say("Your avatar is still loading. Try again in a moment."); return store.ready; },
     issues: () => store.ready ? issues(store.look, e.rules?.wearableAssetTypes?.map((t) => t.id)) : [],
-    say: (text, kind = "info", action) => { toast({ text, kind, ...(action ? { action } : {}) }); },
-    oops: (what, x) => { if (ctx.signal.aborted) return; report("avatar editor", x); toast({ text: what + waitText(x), kind: "bad" }); },
+    say: (text, kind = "info") => { toast({ text, kind }); },
+    oops: (what, x) => { if (ctx.signal.aborted || (x as Error | null)?.name === "AbortError") return; report("avatar editor", x); toast({ text: what + waitText(x), kind: "bad" }); },
     view(name, arg) {
       view.end(); view = part(ctx);
       const [title, load] = VIEWS[name], life = view.ctx, out = h("div", { class: "scroll" }, skeleton("box", { height: 240 }));
       const go = () => load().then((m) => { if (!life.signal.aborted) out.replaceChildren(m.screen(e, life, arg)); }, (x: unknown) => { if (!life.signal.aborted) out.replaceChildren(failed("Couldn't load this.", x, () => void go())); });
       const back = iconButton({ icon: iLeft, label: "Back to your items", kind: "quiet", onPress: () => e.home() });
       void swap(right, h("div", { class: "page", "data-view": name }, h("div", { class: "head" }, back.el, h("h2", null, title)), out), { from: "right" });
+      box.scrollTop = box.scrollHeight; // one above the other, it is under what was pressed
       void go();
     },
     home() { view.end(); view = part(ctx); void swap(right, browse(e, view.ctx, spot), { from: "left" }); },
@@ -80,7 +81,7 @@ export function openEditor(ctx: Ctx, hello: Hello, host: (s: Say) => void): void
 
   // ── the bar ──
   const undo = iconButton({ icon: iUndo, label: "Undo (Ctrl+Z)", kind: "quiet", disabled: true, onPress: () => store.undo() }), redo = iconButton({ icon: iRedo, label: "Redo (Ctrl+Y)", kind: "quiet", disabled: true, onPress: () => store.redo() });
-  const line = h("div", { class: "say", role: "status" }, "Loading your avatar…"), cart = button({ label: "What it costs", icon: iCart, kind: "quiet", disabled: true, onPress: () => e.view("cart") }), drop = button({ label: "Discard", kind: "quiet", disabled: true, onPress: () => { const was = store.doc, from = store.saved; store.set(from); e.say("Your changes are gone.", "info", { label: "Undo", onPress: () => store.set(onto(from, was, store.saved)) }); } });
+  const line = h("div", { class: "say", role: "status" }, "Loading your avatar…"), cart = button({ label: "What it costs", icon: iCart, kind: "quiet", disabled: true, onPress: () => e.view("cart") }), drop = button({ label: "Discard", kind: "quiet", disabled: true, onPress: () => { const was = store.doc, from = store.saved; store.set(from, "undo"); undoable("Your changes are gone", () => store.set(onto(from, was, store.saved), "undo")); follow(from); } }); // follow: what stood against them may have hidden a newer avatar
   cart.el.classList.add("cost"); cart.el.setAttribute("aria-label", "What it costs"); tooltip(cart.el, () => cart.el.offsetWidth < 60 ? "What it costs" : ""); // in a narrow window only its icon is left
   const saveBox = watchBar(h("div", { class: "savebox" }), ctx.signal);
   const reads = reader(ctx, hello.me, store, host);
@@ -126,6 +127,5 @@ export function openEditor(ctx: Ctx, hello: Hello, host: (s: Say) => void): void
     onWorn(ctx, (look) => { host({ rxEditor: "saved" }); if (!saving) follow(look.assets.length ? store.saved : undefined); });
   };
   void begin().catch((x: unknown) => { if (!ctx.signal.aborted) report("avatar editor", x); });
-  let asked = 0;
-  ctx.on(document, "visibilitychange", () => { if (document.hidden || saving || Date.now() - asked < 10_000) return; asked = Date.now(); follow(store.saved); });
+  ctx.back(10_000, () => { if (!saving) follow(store.saved); }); // the avatar can have changed elsewhere
 }

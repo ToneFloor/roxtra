@@ -7,22 +7,21 @@ import { read, viewer } from "../../../core/net";
 import { button, iconButton, mask, use } from "../../../ui";
 import { avatar, badge, disclosure, emptyState, failed, skeleton } from "../../../ui/flow.shared";
 import { openMenu } from "../../../ui/float.shared";
-import { checkbox, textField } from "../../../ui/forms.shared";
+import { textField, toggle } from "../../../ui/forms.shared";
 import { iClose, iLink, iMore, iPin } from "../../../ui/icons";
-import { toast } from "../../../ui/toast.shared";
-import { confirm } from "../../../ui/window.shared";
-import { arrange, copy, plain } from "../game/card";
+import { copy, toast, undoable } from "../../../ui/toast.shared";
+import { arrange, plain } from "../game/card";
 import { privateJoinUrl } from "../game/model.shared";
 import { changeSaved, gameName, readSaved, SAVED, watchSaved, type ServerStore } from "../game/store.shared";
 import { join } from "../public";
-import { canRegenerate, safeInviteLink, seenServer } from "./details";
-import { change } from "./io";
+import { canRegenerate, seenServer } from "./details";
+import { change, copyInvite } from "./io";
 import { serversOf } from "./lists";
 import { normalizePs, psUrl, renewalLine, type Change, type Ps } from "./model";
 import { addLink, arrangePrivate, LINK_CAP, linksFor, normalizePrivate, openPrivate, PRIVATE_CAP, removeLink, toggleHide, togglePin, type PrivateState, type PrivRow, type SavedLink } from "./saved";
 
 const CSS = `.ps-nm{display:flex;align-items:center;gap:8px;min-width:0}.ps-nm>b{flex:0 1 auto}.ps-nm>.k-bg{flex:none}
-.rx-psq{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:4px}.rx-psf{display:flex;align-items:center;gap:4px;margin-top:4px}
+.rx-psq{display:grid;gap:4px;max-width:240px;margin-top:4px}.rx-psf{display:flex;align-items:center;gap:4px;margin-top:4px}
 .ps-form{display:grid;gap:8px;margin-top:8px;max-width:480px;justify-items:start}.ps-form>:not(button){width:100%}`;
 const FACES = 5;
 
@@ -41,17 +40,31 @@ export function block(ctx: Ctx, store: ServerStore): { el: HTMLElement; refresh(
   // ── what this device remembers ──
   /** Works on what is stored at that moment. Resolves "" or why nothing was changed. */
   async function remember(edit: (now: PrivateState) => PrivateState, unreadable: string): Promise<string> {
-    if (!me) return "Log in to Roblox to save this.";
+    if (!me) return "Log in to Roblox to save this";
     let why = "Couldn't save. Nothing was changed.";
     const told = <A, B>(run: (a: A) => B, text?: string) => (a: A): B => { try { return run(a); } catch (e) { why = text ?? (e as Error).message; throw e; } };
     try { await changeSaved(me, SAVED.private, told(openPrivate, unreadable), told(edit)); return ""; } catch { return why; }
   }
   /** Says what it should be, not "the other way round": a second press or another tab can't undo it. */
-  const put = (id: string, what: "pinned" | "hidden", yes: boolean) => void remember((now) => {
+  const mark = (id: string, what: "pinned" | "hidden", yes: boolean) => (now: PrivateState): PrivateState => {
     if (now[what].includes(id) === yes) return now;
     if (yes && now[what].length >= PRIVATE_CAP) throw new Error(`At most ${PRIVATE_CAP} ${what} servers. ${what === "pinned" ? "Unpin" : "Unhide"} one first.`);
     return (what === "pinned" ? togglePin : toggleHide)(now, id);
-  }, "Your saved private servers can't be read, so nothing was changed.").then((why) => { if (why) bad(why); });
+  };
+  const noServers = "Your saved private servers can't be read, so nothing was changed", noLinks = "Your saved links can't be read, so nothing was changed";
+  const put = (...what: Parameters<typeof mark>) => void remember(mark(...what), noServers).then((why) => { if (why) bad(why); });
+  /** Gone at once, and the message has the way back. `text` names nothing: names are covered in streamer mode. `was`: how it was stored before. */
+  async function take(text: string, unreadable: string, edit: (now: PrivateState) => PrivateState, undo: (now: PrivateState, was: PrivateState) => PrivateState): Promise<void> {
+    let was!: PrivateState;
+    const why = await remember((now) => edit(was = now), unreadable);
+    if (why) return bad(why);
+    undoable(text, () => void remember((now) => undo(now, was), unreadable).then((no) => { if (no) bad(no); }));
+  }
+  const insert = <T>(list: readonly T[], at: number, x: T): T[] => [...list.slice(0, at), x, ...list.slice(at)];
+  const hide = (id: string) => take("Server hidden", noServers, mark(id, "hidden", true), (now, was) => {
+    const next = mark(id, "hidden", false)(now), at = was.pinned.indexOf(id); // hiding took its pin
+    return next === now || at < 0 ? next : { ...next, pinned: insert(next.pinned, at, id) };
+  });
 
   // ── details of your own servers ──
   const ask = (id: string, fresh: boolean) => read(ctx, psUrl(Number(id)), { parse: (raw) => { const seen = seenServer(raw, id); return seen && { ...seen, full: normalizePs(raw) }; }, private: true, fresh, retry: false });
@@ -65,14 +78,14 @@ export function block(ctx: Ctx, store: ServerStore): { el: HTMLElement; refresh(
   }
   const load1 = (id: string) => void ctx.again(() => look(id));
 
-  /** A change of the account: read anew, asked about, sent once, read again. Rejects unless Roblox confirmed it, so a tick goes back. */
+  /** A change of the account: read anew, asked about, sent once, read again. Rejects unless Roblox confirmed it, so a switch goes back. */
   async function alter(id: string, setting: "servers.psQuick" | "servers.psRegen", c: Change): Promise<void> {
     if (changing.has(id)) throw new Error("One change at a time");
     changing.set(id, c.kind); drawn.get(id)?.fill(); // its other controls are off until Roblox was read again
     const state = await attempt(id, setting, c).catch(() => "");
     if (!gone() && (state === "done" || state === "unknown")) await look(id).catch(() => load1(id));
     changing.delete(id);
-    setTimeout(() => { if (!gone()) drawn.get(id)?.fill(); }); // after the tick went back: what Roblox said last
+    setTimeout(() => { if (!gone()) drawn.get(id)?.fill(); }); // after the switch went back: what Roblox said last
     if (state !== "done") throw new Error("Not changed");
   }
   async function attempt(id: string, setting: "servers.psQuick" | "servers.psRegen", c: Change): Promise<string> {
@@ -86,18 +99,11 @@ export function block(ctx: Ctx, store: ServerStore): { el: HTMLElement; refresh(
     if (r.text) toast({ text: r.text, kind: r.state === "done" ? "good" : "bad" });
     return r.state;
   }
-  async function copyInvite(id: string): Promise<void> {
-    let seen: Seen | null = null;
-    try { seen = await ask(id, true); } catch { /* told below */ }
-    if (gone()) return;
-    const link = seen && safeInviteLink(seen.d.link);
-    if (link) copy(link, "Invite link copied"); else bad(seen ? "No invite link yet." : "Couldn't read the invite link.");
-  }
 
   // ── your friends, for the faces: asked once, for the first server that needs them, and again when that answer got lost ──
   let friends: Promise<number[]> | null = null;
   const myFriends = () => friends ??= new Promise((go) => void ctx.again(async () => go(await read(ctx, `https://friends.roblox.com/v1/users/${me}/friends`, { private: true, maxAge: 600_000, retry: false, parse: (raw) => dataRows(raw).map((r) => Number(r["id"])).filter((n) => Number.isSafeInteger(n) && n > 0) }))));
-  // Faces and ticks: derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant.
+  // Faces and switches: derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant.
   async function drawFaces(box: HTMLElement): Promise<void> {
     const all = await myFriends();
     if (gone() || box.firstChild) return;
@@ -112,27 +118,28 @@ export function block(ctx: Ctx, store: ServerStore): { el: HTMLElement; refresh(
   const drawn = new Map<string, Row>();
   function makeRow(first: PrivRow): Omit<Row, "key"> {
     const { id } = first, own = isMine(first);
-    const marks = h("span", { style: { display: "contents" } }), count = h("span", { class: "num" }), renew = mask(h("span", { class: "muted small rx-renew", hidden: !own }), "robux");
+    const marks = h("span", { style: { display: "contents" } }), count = h("span", { class: "num" }), renew = mask(h("span", { class: "muted small rx-renew", hidden: !own, style: { whiteSpace: "normal" } }), "robux");
     const faces = mask(h("div", { class: "rx-psf", hidden: true, title: "Your friends can join this server" }), "friends");
-    const tick = (label: string, kind: "active" | "friends") => {
-      const t = checkbox({ label, onChange: (on) => alter(id, "servers.psQuick", { kind, on }) });
+    const quickly = (label: string, kind: "active" | "friends") => {
+      const t = toggle({ label, onChange: (on) => alter(id, "servers.psQuick", { kind, on }) });
       t.el.hidden = true;
       return t;
     };
-    const active = tick("Active", "active"), open = tick("Friends can join", "friends"), ticks = h("div", { class: "rx-psq", hidden: true }, active.el, open.el);
+    const active = quickly("Active", "active"), open = quickly("Friends can join", "friends"), switches = h("div", { class: "rx-psq", hidden: true }, active.el, open.el);
     const target = { kind: "private" as const, placeId, accessCode: first.accessCode ?? "" };
     // the notice names the game, not the server: a server's name is covered in streamer mode
     const go = first.accessCode ? button({ label: "Join", size: "s", href: privateJoinUrl(placeId, first.accessCode), onPress: (e) => { if (plain(e)) void join(target, { press: e, notice: { kind: "server", title: gameName() } }); } }).el : null;
     go?.classList.add("rx-go");
     const more = iconButton({ icon: iMore, label: "More for this server", size: "s", onPress() {
-      const pinned = saved.pinned.includes(id), hide = { label: "Hide", onPress: () => put(id, "hidden", true) };
+      const pinned = saved.pinned.includes(id);
       openMenu(more.el, { label: "More for this server", items: saved.hidden.includes(id) ? [{ label: "Unhide", onPress: () => put(id, "hidden", false) }] : [
         { label: pinned ? "Unpin" : "Pin to top", icon: iPin, onPress: () => put(id, "pinned", !pinned) },
-        ...(own ? [{ label: "Copy invite link", icon: iLink, onPress: () => void copyInvite(id) }] : []),
-        ...(own && ctx.get("servers.psRegen") && canRegenerate(details.get(id)?.d ?? null) ? [{ label: "New invite link", danger: true, disabled: changing.has(id), onPress: () => { alter(id, "servers.psRegen", { kind: "link" }).catch(() => { /* told there */ }); } }] : []), hide] });
+        ...(own ? [{ label: "Copy invite link", icon: iLink, onPress: () => void copyInvite(ctx, ask(id, true).then((seen) => seen && seen.d)) }] : []),
+        ...(own && ctx.get("servers.psRegen") && canRegenerate(details.get(id)?.d ?? null) ? [{ label: "New invite link", danger: true, disabled: changing.has(id), onPress: () => { alter(id, "servers.psRegen", { kind: "link" }).catch(() => { /* told there */ }); } }] : []),
+        { label: "Hide", onPress: () => void hide(id) }] });
     } });
     const el = h("li", { class: "ln rx-line", "data-pid": id }, h("div", null, h("div", { class: "ps-nm" }, mask(h("b", null, first.name), "servers"), marks),
-      h("span", { class: "muted small" }, own ? "by you · " : first.owner ? [mask(h("span", null, `by ${first.owner}`), "servers"), " · "] : null, count), renew, ticks, faces), go, more.el);
+      h("span", { class: "muted small" }, own ? "by you · " : first.owner ? [mask(h("span", null, `by ${first.owner}`), "servers"), " · "] : null, count), renew, switches, faces), go, more.el);
     let words = "";
     const row: Omit<Row, "key"> = { el, server: first, off: own ? ctx.near(el, () => { if (!details.has(id)) load1(id); }) : () => {}, fill() {
       const { playing, max } = row.server, seen = details.get(id), d = seen?.d, full = seen?.full, hidden = saved.hidden.includes(id), over = !!d?.expired;
@@ -141,10 +148,10 @@ export function block(ctx: Ctx, store: ServerStore): { el: HTMLElement; refresh(
       if (words !== now.join()) { words = now.join(); marks.replaceChildren(...now.map((x) => badge(x, { tone: x === "Expired" ? "warn" : "neutral" }))); }
       if (go) go.hidden = hidden;
       if (!own) return;
-      renew.textContent = seen === undefined ? "Loading details…" : full ? `${full.sub.price > 0 ? `${robux(full.sub.price)} a month · ` : full.sub.price === 0 ? "" : "Price unknown · "}${renewalLine(full)}` : "Details unavailable";
+      renew.textContent = changing.has(id) ? "Checking…" : seen === undefined ? "Loading details…" : full ? `${full.sub.price > 0 ? `${robux(full.sub.price)} a month · ` : full.sub.price === 0 ? "" : "Price unknown · "}${renewalLine(full)}` : "Details unavailable";
       const quick = ctx.get("servers.psQuick") && !!d && !over && !hidden;
-      ticks.hidden = !quick || (d.active === null && d.friendsAllowed === null);
-      const held = changing.get(id); // the pressed tick waits by itself and keeps the focus
+      switches.hidden = !quick || (d.active === null && d.friendsAllowed === null);
+      const held = changing.get(id); // the pressed switch waits by itself and keeps the focus
       if (d) {
         active.el.hidden = d.active === null; active.set({ ...(held ? {} : { checked: d.active === true }), disabled: !!held && held !== "active" });
         open.el.hidden = d.friendsAllowed === null; open.set({ ...(held ? {} : { checked: d.friendsAllowed === true }), disabled: d.active === false || (!!held && held !== "friends") });
@@ -196,27 +203,31 @@ export function block(ctx: Ctx, store: ServerStore): { el: HTMLElement; refresh(
 
   // ── saved links ──
   const linkRows = new Map<string, { key: string; el: HTMLElement }>(), linkList = h("ul", { class: "lines", "aria-label": "Saved links" });
-  const field = (id: string, label: string, max?: number) => { const t = textField({ label, hideLabel: true, placeholder: label, ...(max ? { maxLength: max } : {}), onInput: () => paste.set({ error: null }), onSubmit: () => void keep() }); t.input.id = id; mask(t.input, "servers"); return t; };
+  const field = (id: string, label: string, max?: number) => { const t = textField({ label, hideLabel: true, size: "s", placeholder: label, ...(max ? { maxLength: max } : {}), onInput: () => paste.set({ error: null }), onSubmit: () => void keep() }); t.input.id = id; mask(t.input, "servers"); return t; };
   const paste = field("rx-link-in", "Paste a private server link"), name = field("rx-link-name", "Name (optional)", 60);
-  const keepIt = button({ label: "Save link", size: "s", onPress: () => void keep() });
+  const keepIt = button({ label: "Save link", size: "s", onPress: () => keep() });
   keepIt.el.id = "rx-link-save";
+  let keeping = false;
   async function keep(): Promise<void> {
-    const why = await remember((now) => addLink(now, placeId, paste.input.value, name.input.value), "Your saved links can't be read, so nothing was changed.");
+    if (keeping) return;
+    const link = paste.input.value, called = name.input.value;
+    keeping = true; keepIt.set({ busy: true });
+    const why = await remember((now) => addLink(now, placeId, link, called), noLinks);
+    keeping = false; keepIt.set({ busy: false });
     if (gone()) return;
     if (why) return paste.set({ error: why });
-    paste.set({ value: "", error: null }); name.set({ value: "" });
+    if (paste.input.value === link) paste.set({ value: "", error: null }); // the next one may be typed already
+    if (name.input.value === called) name.set({ value: "" });
   }
-  async function forget(l: SavedLink): Promise<void> {
-    const yes = await confirm({ title: "Remove this saved link?", confirm: "Remove", danger: true, signal: ctx.signal, body: h("div", null, mask(h("b", null, l.name || "Private server link"), "servers"), h("p", null, "Only the link saved in ROXTRA goes. Without it you need the invite again.")) });
-    if (!yes || gone()) return;
-    const why = await remember((now) => removeLink(now, l.url), "Your saved links can't be read, so nothing was changed.");
-    if (why) bad(why);
-  }
+  const forget = (l: SavedLink) => take("Link removed", noLinks, (now) => removeLink(now, l.url), (now, was) => {
+    const next = addLink(now, placeId, l.url, l.name, l.at); // once, and only while there is room
+    return next === now ? now : { ...now, links: insert(now.links, Math.max(0, was.links.findIndex((x) => x.url === l.url)), next.links[0]!) };
+  });
   function linkRow(l: SavedLink, when: string): HTMLElement {
     const open = button({ label: "Open", size: "s", href: l.url }).el;
     open.title = "Opens Roblox's own join page for this link";
     return h("li", { class: "ln", "data-url": l.url }, h("div", null, mask(h("b", null, l.name || "Private server link"), "servers"), h("span", { class: "muted small" }, when)), open,
-      iconButton({ icon: iLink, label: "Copy this link", size: "s", onPress: () => copy(l.url, "Link copied") }).el, iconButton({ icon: iClose, label: "Remove this saved link", size: "s", onPress: () => void forget(l) }).el);
+      iconButton({ icon: iLink, label: "Copy this link", size: "s", onPress: () => copy(l.url) }).el, iconButton({ icon: iClose, label: "Remove this saved link", size: "s", onPress: () => void forget(l) }).el);
   }
   const links = disclosure({ label: "Saved links", body: [linkList, h("div", { class: "ps-form" }, paste.el, name.el, keepIt.el)] satisfies Child }), linksTitle = links.el.querySelector("button > span")!;
   links.el.id = "rx-saved-links";

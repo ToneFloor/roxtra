@@ -26,7 +26,7 @@ try {
   await closeWelcome(ctx);
   await ctx.addInitScript(deepQuery);
   const page = await ctx.newPage(); const errs = [];
-  const box = searchBox(page), shut = async () => { await page.keyboard.press("Escape"); await box.gone().catch(() => {}); }; // it fades out: wait for that before the next look
+  const box = searchBox(page), shut = async () => { await page.keyboard.press("Escape"); await page.keyboard.press("Escape"); await box.gone().catch(() => {}); }; // the first empties the box. It fades out: wait for that before the next look
   const clip = async (want) => { let t = ""; await until("the copied text", async () => (t = await page.evaluate(() => navigator.clipboard.readText())) === want, 2000).catch(() => {}); return t; };
   await page.addInitScript(() => document.addEventListener("DOMContentLoaded", () => { const m = document.createElement("meta"); m.setAttribute("name", "user-data"); m.dataset.userid = "10"; document.head.append(m); }));
   page.on("pageerror", (e) => { if (!/^Response from https:\/\/apis\.roblox\.com\/rotating-client-service\//.test(e.message)) errs.push(e.message); }); // that one is Roblox's own page being told "too many" by Roblox
@@ -110,14 +110,14 @@ try {
   });
   await part("people", async () => {
   // ── users: exact lookup first, one request per source ───────────────────────
-  await ask("builderman", () => ["Users", "Games", "Marketplace", "Communities"].every((g) => [...__qa("#rx-ps-list .rx-ps-hd span")].some((e) => e.textContent === g)));
+  await ask("builderman", () => ["People", "Games", "Marketplace", "Communities"].every((g) => [...__qa("#rx-ps-list .rx-ps-hd span")].some((e) => e.textContent === g)));
   await page.waitForTimeout(1500); // thumbnails
   c = countSince(from);
   check("typing fast sent each source exactly once (debounced)", c.exact === 1 && c.users === 1 && c.games === 1 && c.items === 1 && c.groups === 1, JSON.stringify(c));
   check("the exact lookup is the only POST", reqs.slice(from).filter((r) => r.m === "POST" && !lost(r)).length === 1 && reqs.slice(from).every((r) => r.m !== "POST" || r.s === "exact"));
   r = await rows(), hd = await headers();
-  check("exact user is the first row of the first group (Users)", hd[0] === "Users" && /^builderman/i.test(r[0].t) && /exact match/.test(r[0].s), JSON.stringify(r[0]));
-  check("results grouped: users, experiences, marketplace, communities all present", ["Users", "Games", "Marketplace", "Communities"].every((x) => hd.includes(x)), hd.join("|"));
+  check("exact user is the first row of the first group (People)", hd[0] === "People" && /^builderman/i.test(r[0].t) && /exact match/.test(r[0].s), JSON.stringify(r[0]));
+  check("results grouped: users, experiences, marketplace, communities all present", ["People", "Games", "Marketplace", "Communities"].every((x) => hd.includes(x)), hd.join("|"));
   check("first row selected, aria-activedescendant points at it", r[0].sel === "true" && await page.getAttribute(".rx-ps-in", "aria-activedescendant") === r[0].id);
   check("item rows carry creator and price text", r.some((x) => /R\$|Free|Off sale|Limited/.test(x.s)));
   check("thumbnails painted", r.filter((x) => x.img).length >= 3, `${r.filter((x) => x.img).length}/${r.length}`);
@@ -141,8 +141,8 @@ try {
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Alt+C");
   check("Alt+C copies the user id", (await clip("156")) === "156");
-  await until("the copy is announced", async () => /ID copied/.test(await page.textContent(".rx-ps-status")), 2000).catch(() => {});
-  check("copy confirmation announced", /ID copied/.test(await page.textContent(".rx-ps-status")));
+  await until("the copy is announced", async () => await page.locator(".k-ts").filter({ hasText: "Copied" }).count() > 0, 2000).catch(() => {});
+  check("copy confirmation announced", await page.locator(".k-ts").filter({ hasText: "Copied" }).count() > 0);
   await page.keyboard.press("Alt+L");
   check("Alt+L copies the full link", (await clip("https://www.roblox.com/users/156/profile")) === "https://www.roblox.com/users/156/profile");
 

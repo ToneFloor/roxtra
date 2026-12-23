@@ -81,7 +81,7 @@ export const profilePage = ({ state = "friend", me = ME } = {}) => `<!doctype ht
 <script>window.unfriended=0;document.querySelector("#more").onclick=()=>{document.querySelector("#menu").innerHTML='<div role="menu"><button role="menuitem">Unfriend</button></div>';document.querySelector("#menu button").onclick=()=>{window.unfriended++}}</script></body></html>`;
 /** `status`: Roblox's live word for a friend request, `trust`: for a trusted friend. Change them on `world` while a test runs. */
 export const profileRoutes = (log = [], world = { friend: true, status: "RequestSent", trust: "Friends" }) => ({
-  "https://apis.roblox.com/profile-platform-api/v1/profiles/batch/get": () => { log.push("relation"); return { json: { profiles: { [THEM]: { components: { UserProfileHeader: { viewerRelationship: { friendshipStatus: world.friend ? "Friends" : "NotFriends" } } } } } } }; },
+  "https://apis.roblox.com/profile-platform-api/v1/profiles/get": () => { log.push("relation"); return { json: { components: { UserProfileHeader: { viewerRelationship: { friendshipStatus: world.friend ? "Friends" : "NotFriends" } } } } }; },
   "https://users.roblox.com/v1/users/42": { id: THEM, name: "them", created: "2015-01-01T00:00:00Z", isBanned: false },
   "https://users.roblox.com/v1/users": { data: [{ id: THEM, name: "them", displayName: "Them" }] },
   "https://groups.roblox.com/v1/users/*/groups/roles*": { data: [{ group: { id: 4199740 }, role: { name: "Video Star", rank: 1 } }] },

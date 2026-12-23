@@ -1,8 +1,9 @@
 // All friend requests in a panel at the side: search, sort, and filter by what is known about the people. Reads only: it answers no request.
 import { h, watchSettings, type Ctx } from "../../../core";
+import { back } from "../../../core/again";
 import { dateTime } from "../../../core/format";
 import { button, iconButton, mask, tip, type Dialog } from "../../../ui";
-import { badge, chip, emptyState, failed, skeleton } from "../../../ui/flow.shared";
+import { badge, chip, emptyState, failed, noMatch, skeleton } from "../../../ui/flow.shared";
 import { select } from "../../../ui/float.shared";
 import { checkbox, searchField } from "../../../ui/forms.shared";
 import { iMore, iPeople } from "../../../ui/icons";
@@ -13,7 +14,8 @@ import { EMPTY_CATS } from "../data/cats";
 import { factsOf, loadCache, lookUp } from "../data/facts.shared";
 import { onSaved, readCats } from "../data/saved.shared";
 import { computeTags, TAG_KINDS, type Cache, type Tag, type TagKind } from "../data/tagrules.shared";
-import { again, inbox, moreRequests, MOST } from "./inbox.shared";
+import { CARD, cardId } from "./cards";
+import { again, inbox, moreRequests, MOST, recheck } from "./inbox.shared";
 import { countTags, filterByTag, filterRequests, priorityRank, requestSentText, sortRequests, type FriendRequest, type RequestSort } from "./requests-model";
 
 const SORTS = [["newest", "Newest first"], ["oldest", "Oldest first"], ["name", "Name: A to Z"], ["mutual", "Most mutual friends"], ["priority", "Notable first"]] as const;
@@ -22,23 +24,31 @@ const CSS = `.top{display:grid;gap:12px;margin-bottom:12px}.line{display:flex;fl
 .who .un{display:flex;white-space:pre}.un>span:first-child{overflow:hidden;text-overflow:ellipsis}.un>span:last-child{flex:none}
 .who a{color:var(--rx-text-strong);font-weight:600;text-decoration:none}.who a:hover{text-decoration:underline}.tags{display:flex;gap:4px;height:20px}`;
 
-export function openRequests(ctx: Ctx, me: number): Dialog {
+/** `look`: these people may have been answered. */
+export type Panel = Dialog & { look(who: Iterable<number>): void };
+export function openRequests(ctx: Ctx, me: number): Panel {
   const life = new AbortController(), stop = () => life.abort(), over = (run: () => void) => life.signal.addEventListener("abort", run, { once: true });
   const read = () => Object.fromEntries([...TAG_KINDS.map((t) => [t.kind, ctx.get(t.setting)]), ["custom", ctx.get("tags.custom")]]) as Record<TagKind, boolean>;
   let on = read();
   let cache: Cache = {}, cats = EMPTY_CATS, sort: RequestSort = "newest", tag = "all", query = "", mutual = false, hideBanned = false, noTags = false, noBans = false, loading = true, broken: unknown = null;
-  const names = new Map<number, Person>(), named = new Set<number>(), checked = new Set<number>(); // checked: asked when their account was made
+  const names = new Map<number, Person>(), named = new Set<number>(), checked = new Set<number>(); // checked: asked when their account was made. Roblox may have left them out all the same
 
   // ── what is known ──
   const rows = (): FriendRequest[] => inbox().all.filter((r) => r.name || named.has(r.id)).map((r) => { const p = names.get(r.id); const banned = r.banned || factsOf(cache, r.id).banned === true; return p ? { ...r, name: p.name, displayName: p.displayName, verified: r.verified || p.verified, banned } : { ...r, banned }; }); // new objects: the list looks at a row again only then
-  const tagsOf = (r: FriendRequest): Tag[] => computeTags({ ...factsOf(cache, r.id), ...(r.verified ? { verified: true } : {}), ...(r.banned ? { banned: true } : {}), mutual: r.mutual.length }, { now: Date.now(), on, cats });
+  const kept = new Map<number, { of: string; tags: Tag[] }>(); // every step of eight people draws all of them, up to 1,000
+  const tagsOf = (r: FriendRequest): Tag[] => {
+    const e = cache[r.id], of = [e?.a, e?.g, e?.u, e?.b, r.verified, r.banned, r.mutual.length].join(); // a lookup writes into the entry and gives it a new time
+    let k = kept.get(r.id);
+    if (k?.of !== of) kept.set(r.id, k = { of, tags: computeTags({ ...factsOf(cache, r.id), ...(r.verified ? { verified: true } : {}), ...(r.banned ? { banned: true } : {}), mutual: r.mutual.length }, { now: Date.now(), on, cats }) });
+    return k!.tags;
+  };
   // who still misses an answer we want
-  const unsure = (r: FriendRequest) => !r.banned && factsOf(cache, r.id).banned === undefined, noRole = (r: FriendRequest) => (on.staff || on.star) && factsOf(cache, r.id).staffRole === undefined, noAge = (r: FriendRequest) => (on.new || on.veteran) && !checked.has(r.id);
+  const unsure = (r: FriendRequest) => !r.banned && factsOf(cache, r.id).banned === undefined, noRole = (r: FriendRequest) => (on.staff || on.star) && factsOf(cache, r.id).staffRole === undefined, noAge = (r: FriendRequest) => (on.new || on.veteran) && factsOf(cache, r.id).created === undefined;
   const open = (key: string) => key === "banned" ? unsure : key === "staff" || key === "star" ? noRole : key === "new" || key === "veteran" ? noAge : () => false;
   let looking = 0, checking = false; // checking: the list is empty and says so
   /** Everybody's age, 100 people per request. `roles`: staff and stars too, which the filter or the order may go by. */
   const lookAll = async (roles = tag === "staff" || tag === "star" || sort === "priority") => {
-    const ids = inbox().all.filter((r) => noAge(r) || roles && noRole(r)).map((r) => r.id);
+    const ids = inbox().all.filter((r) => noAge(r) && !checked.has(r.id) || roles && noRole(r)).map((r) => r.id);
     if (!ids.length) return;
     looking++;
     const got = await lookUp({ signal: life.signal }, ids, { groups: roles && (on.staff || on.star), account: on.new || on.veteran ? "many" : null }, draw).catch(() => ({ failed: true }));
@@ -67,10 +77,12 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
 
   // ── the panel ──
   const chips = h("div", { class: "chips", role: "group", "aria-label": "Tags" }), info = h("p", { class: "muted small", role: "status" }), all = h("div");
-  const every = button({ label: "Check everyone", kind: "quiet", size: "s", onPress: () => { every.set({ busy: true }); noTags = noBans = false; tried.clear(); whole = true; void Promise.all([lookAll(true), lookSeen()]).finally(() => every.set({ busy: false })); } });
+  const every = button({ label: "Check everyone", kind: "quiet", size: "s", onPress: () => { every.set({ busy: true }); noTags = noBans = false; checked.clear(); tried.clear(); whole = true; void Promise.all([lookAll(true), lookSeen()]).finally(() => every.set({ busy: false })); } });
   const retry = button({ label: "Try again", kind: "quiet", size: "s", onPress: () => void load() });
-  const top = h("div", { class: "top" }, searchField({ label: "Search requests", onSearch: (q) => { query = q; draw(); } }).el,
-    h("div", { class: "line" }, checkbox({ label: "Has mutual friends", onChange: (v) => { mutual = v; draw(); } }).el, checkbox({ label: "Hide banned", onChange: (v) => { hideBanned = v; tried.clear(); draw(); void lookSeen(); } }).el,
+  const search = searchField({ label: "Search requests", onSearch: (q) => { query = q; draw(); } }), withFriends = checkbox({ label: "Has mutual friends", onChange: (v) => { mutual = v; draw(); } }), noBanned = checkbox({ label: "Hide banned", onChange: (v) => { hideBanned = v; tried.clear(); draw(); void lookSeen(); } });
+  const wipe = () => { search.set({ value: "" }); withFriends.set({ checked: false }); noBanned.set({ checked: false }); query = ""; mutual = hideBanned = false; tag = "all"; draw(); search.input.focus(); };
+  const top = h("div", { class: "top" }, search.el,
+    h("div", { class: "line" }, withFriends.el, noBanned.el,
       select<RequestSort>({ label: "Sort", hideLabel: true, value: sort, choices: SORTS.map(([value, label]) => ({ value, label })), onChange: (v) => { sort = v; void lookAll(); draw(); } }).el),
     chips, h("div", { class: "line" }, info, retry.el, every.el));
   const d = openDialog({ title: "All requests", at: "side", body: [top, all], css: CSS, onClose: stop });
@@ -79,7 +91,8 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
   const paint = new WeakMap<Element, (r: FriendRequest) => void>();
   const row = (first: FriendRequest): HTMLElement => {
     let name = "", sig = "";
-    const link = h("a", { href: `https://www.roblox.com/users/${first.id}/profile`, target: "_blank", rel: "noopener" }), under = mask(h("p", { class: "muted small un" }), "friends"), marks = h("div", { class: "tags" });
+    const went = () => { opened = [first.id, ...opened]; };
+    const link = h("a", { href: `https://www.roblox.com/users/${first.id}/profile`, target: "_blank", rel: "noopener", onclick: went, onauxclick: went }), under = mask(h("p", { class: "muted small un" }), "friends"), marks = h("div", { class: "tags" });
     const more = iconButton({ icon: iMore, label: "Organize", size: "s", onPress: () => import("./organize").then((m) => m.openOrganize(ctx, more.el, { me, id: first.id, name, friend: false })) });
     const el = h("div", { class: "who" }, h("div", null, mask(link, "friends"), under, marks), more.el);
     const draw = (r: FriendRequest) => {
@@ -96,7 +109,7 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
   };
   const shownList = list<FriendRequest>({ label: "Friend requests", items: [], key: (r) => String(r.id), row, update: (el, r) => paint.get(el)?.(r), rowHeight: 76, scroller: d.body, signal: life.signal });
 
-  let drawn = "", pills = new Map<string, ReturnType<typeof chip>>();
+  let drawn = "", nobody = "", pills = new Map<string, ReturnType<typeof chip>>();
   function draw(): void {
     if (life.signal.aborted) return;
     const people = rows(), unknown = people.filter(unsure).length, base = filterRequests(people, { query, minMutual: mutual ? 1 : 0, hideBanned }), index = new Map(people.map((r) => [r.id, tagsOf(r).map((t) => t.key)])), count = countTags(base, index);
@@ -113,13 +126,15 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
 
     const shown = sortRequests(filterByTag(base, index, tag), sort, (id) => priorityRank(index.get(id))), known = people.filter((r) => !noRole(r) && !noAge(r)).length;
     const left = !loading && known < people.length, bans = (on.banned || hideBanned) && !loading && unknown > 0;
-    info.textContent = [loading ? `Loading ${people.length}…` : `${shown.length} of ${people.length}`, inbox().full && `Only the newest ${MOST} are listed`, left && `Checked ${known} of ${people.length} for tags`, bans && `Checked ${people.length - unknown} of ${people.length} for bans`, left && noTags && "Couldn't load some tags", bans && noBans && "Couldn't check some people for bans", broken && people.length && "Roblox stopped answering, so the list is not complete"].filter(Boolean).join(". ");
+    info.textContent = [loading ? `Loading ${people.length}…` : `${shown.length} of ${people.length}`, inbox().full && `Only the newest ${MOST} are listed`, left && `Checked ${known} of ${people.length} for tags`, bans && `Checked ${people.length - unknown} of ${people.length} for bans`, left && (noTags || people.some((r) => noAge(r) && checked.has(r.id))) && "Couldn't load some tags", bans && noBans && "Couldn't check some people for bans", broken && people.length && "Roblox stopped answering, so the list is not complete"].filter(Boolean).join(". ");
     every.el.hidden = !left && !bans; retry.el.hidden = !broken || !people.length;
     // a filter that hides everybody, or nobody there at all
     const empty = !shown.length && !loading, some = base.some(open(tag));
     checking = empty && some && (tag === "banned" ? !!asking : looking > 0);
-    if (broken && !people.length) all.replaceChildren(failed("Couldn't load your friend requests.", broken, () => void load()));
-    else if (empty) all.replaceChildren(emptyState({ icon: iPeople, title: !people.length ? "No friend requests" : checking ? "Checking…" : some ? "Nobody found yet" : "Nobody matches" }));
+    const lost = broken && !people.length, was = nobody;
+    nobody = lost || !empty ? "" : !people.length ? "No friend requests" : checking ? "Checking…" : some ? "Nobody found yet" : mutual || hideBanned || tag !== "all" ? "filters" : "search";
+    if (lost) all.replaceChildren(failed("Couldn't load your friend requests.", broken, () => void load()));
+    else if (nobody && nobody !== was) all.replaceChildren(nobody === "filters" ? noMatch(wipe) : nobody === "search" ? noMatch() : emptyState({ icon: iPeople, title: nobody, ...(some && !checking ? { action: button({ label: "Clear filters", size: "s", onPress: wipe }).el } : {}) }));
     else if (shown.length && !shownList.el.isConnected) all.replaceChildren(shownList.el);
     shownList.items(shown);
   }
@@ -137,17 +152,38 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
     }));
     for (const i of blank) named.add(i);
   };
+  let looks = Promise.resolve(); // one after the other: nobody is asked about again while the answer is on its way
+  const came = async () => { await nameAll(); looks = looks.then(() => lookAll()); draw(); };
   const load = async () => {
     loading = true; broken = null;
     if (!rows().length) all.replaceChildren(skeleton("box", { height: 60, count: 5 }));
     draw();
-    let looks = Promise.resolve(); // one after the other: nobody is asked about again while the answer is on its way
-    const came = async () => { await nameAll(); looks = looks.then(() => lookAll()); draw(); };
     // with the page's life: the dates under the cards use the same answer, also when this window closes first
     try { await came(); for (let i = inbox(); !i.complete && !i.full && !life.signal.aborted; ) { i = await moreRequests(ctx); await came(); } } catch (e) { broken = e; }
     if (life.signal.aborted) return;
-    loading = false; draw();
+    loading = false; draw(); look([]);
   };
+
+  // ── answered meanwhile ──
+  const due = new Map<number, number>(); // who may have been answered, and since when we think so
+  let opened: number[] = [], waiting = false, last = 0; // opened: whose profile was opened from here, the last one first
+  /** Reads their page of the list again, one page every five seconds at most. Not at once: Roblox saves the answer first, and a turned page sends 18 cards away. The rows stand until its list is here. */
+  const look = (who: Iterable<number>): void => {
+    for (const i of who) due.set(i, Date.now());
+    if (waiting || loading || !due.size || life.signal.aborted) return;
+    waiting = true;
+    ctx.after(Math.max(1500, last + 5000 - Date.now()), () => {
+      let done = false;
+      void ctx.again(async () => {
+        if (life.signal.aborted) return;
+        const sure = Date.now() - 1000, now = [...due.keys()], left = await recheck(life, now);
+        for (const i of now) if (!left.includes(i) && due.get(i)! <= sure) due.delete(i); // answered a moment before, or while the list was on its way: asked about once more
+        done = true; draw(); void came();
+      }).finally(() => { waiting = false; last = Date.now(); if (done) look([]); else due.clear(); }); // no list: the next reason starts anew
+    });
+  };
+  // back on this page: the profiles opened from here, the cards on the page, and the newest hundred
+  back(() => { look([...opened, ...[...document.querySelectorAll(CARD)].map(cardId), ...inbox().all.slice(0, 1).map((r) => r.id)]); return true; }, life.signal, 5_000);
 
   // ── start ──
   again(); // some may have been answered since the last look
@@ -155,10 +191,10 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
   void (async () => {
     [cache, cats] = await Promise.all([loadCache(), readCats(me).catch(() => EMPTY_CATS)]);
     if (life.signal.aborted) return;
-    onSaved({ undo: over }, me, { cats(c) { cats = c; draw(); } });
+    onSaved({ undo: over }, me, { cats(c) { cats = c; kept.clear(); draw(); } });
     await load();
   })().catch(() => {});
-  over(watchSettings((changed) => { if (![...TAG_KINDS.map((t) => t.setting), "tags.custom"].some(changed)) return; on = read(); checked.clear(); tried.clear(); draw(); if (!loading) void lookAll(); void lookSeen(); }));
+  over(watchSettings((changed) => { if (![...TAG_KINDS.map((t) => t.setting), "tags.custom"].some(changed)) return; on = read(); kept.clear(); checked.clear(); tried.clear(); draw(); if (!loading) void lookAll(); void lookSeen(); }));
   ctx.signal.addEventListener("abort", d.close, { signal: life.signal });
-  return d;
+  return { ...d, look };
 }

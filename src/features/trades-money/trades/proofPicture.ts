@@ -3,7 +3,7 @@
 import { h } from "../../../core";
 import { date } from "../../../core/format";
 import { thumb } from "../../../core/lookups";
-import { download } from "../../../core/net";
+import { download, sleep } from "../../../core/net";
 import type { Handle } from "../../../ui";
 import { toast } from "../../../ui/toast.shared";
 import { countedBy, detail, gapsOf, known, linesOf, myId, number, price, robux, sidesOf, sorry, verdict, type Line, type Trade, type View } from "./store.shared";
@@ -61,5 +61,5 @@ async function make(ctx: View, t: Trade): Promise<void> {
 }
 /** An item without a picture keeps its grey tile. */
 const picture = async (ctx: View, { kind, id }: Line): Promise<ImageBitmap | null> => {
-  try { const src = await thumb(ctx, kind, id); return src ? await createImageBitmap(new Blob([await download(ctx, src, 2e6) as Uint8Array<ArrayBuffer>])) : null; } catch { return null; }
+  try { const src = await Promise.race([thumb(ctx, kind, id), sleep(ctx, 10_000).then(() => null)]); return src ? await createImageBitmap(new Blob([await download(ctx, src, 2e6) as Uint8Array<ArrayBuffer>])) : null; } catch { return null; }
 };

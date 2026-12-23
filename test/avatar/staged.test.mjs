@@ -30,7 +30,8 @@ test("pressing, undo, redo and discard send nothing", () => {
   assert.equal(s.dirty(), false);
   s.toggle(A(3)); s.toggle(A(1)); assert.deepEqual(ids(s.draft), [2, 3]); assert.equal(s.dirty(), true);
   s.undo(); assert.deepEqual(ids(s.draft), [1, 2, 3]); s.redo(); assert.deepEqual(ids(s.draft), [2, 3]);
-  s.discard(); assert.deepEqual(ids(s.draft), [1, 2]); assert.equal(s.dirty(), false); assert.equal(s.canUndo, false);
+  const { era } = s; s.discard(); assert.deepEqual(ids(s.draft), [1, 2]); assert.equal(s.dirty(), false); assert.notEqual(s.era, era, "a card that is still looked up is not put on after it");
+  s.undo(); assert.deepEqual(ids(s.draft), [2, 3], "Discard can be taken back");
   assert.equal(roblox.sent.length, 0);
 });
 test("nothing changed: Save sends nothing", async () => { const { roblox, s } = setup(); await s.save(); assert.equal(roblox.sent.length, 0); s.toggle(A(3)); s.toggle(A(3)); await s.save(); assert.equal(roblox.sent.length, 0); });

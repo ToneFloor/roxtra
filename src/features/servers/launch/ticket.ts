@@ -37,7 +37,7 @@ export async function boundAuthHeader(url: string, method: string, body: string,
 export async function fetchTicket(until = Date.now() + TICKET_BUDGET_MS): Promise<string | null> {
   const stop = new AbortController(), timer = setTimeout(() => stop.abort(), Math.max(0, until - Date.now()));
   try {
-    const key = await readKey().catch(() => null);
+    const key = await Promise.race([readKey().catch(() => null), new Promise<null>((none) => { stop.signal.addEventListener("abort", () => none(null)); })]); // a database that never answers may not hold up every later join
     const ask = async (url: string, method: "GET" | "POST", body: string, extra: Record<string, string> = {}, signal: AbortSignal = stop.signal) =>
       fetch(url, { method, credentials: "include", cache: "no-store", signal, ...(method === "POST" ? { body } : {}), headers: { ...await boundAuthHeader(url, method, body, key), ...extra } });
     const assertion = await ask(ASSERTION_URL, "GET", "", {}, AbortSignal.any([stop.signal, AbortSignal.timeout(ASSERTION_MS)])).then(async (r) => r.ok ? (await r.json() as { clientAssertion?: unknown }).clientAssertion : null).catch(() => null);

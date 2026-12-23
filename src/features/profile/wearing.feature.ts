@@ -2,9 +2,9 @@
 // stays in the page, only hidden while ours is there: when our data fails, people see Roblox's.
 import { h, type Feature, type Start } from "../../core";
 import { number } from "../../core/format";
-import { read } from "../../core/net";
+import { read, viewer } from "../../core/net";
 import { thumb } from "../../core/lookups";
-import { byCategory, parseWorn, type Worn } from "./looks";
+import { byCategory, parseWorn, wornRuns, type Worn } from "./looks";
 import { enter, HEADING, WORN } from "./page.shared";
 import { categories, enterAll, picture, sideways } from "./row.shared";
 import { wornUrl } from "./urls";
@@ -38,7 +38,8 @@ const line = (o: Offer | undefined): (Node | string)[] => {
 export const start: Start = async (ctx) => {
   const uid = ctx.page.id;
   if (!uid) return;
-  const [host, items] = await Promise.all([ctx.find(WORN), read(ctx, wornUrl(uid), { parse: parseWorn, maxAge: 300_000 })]); // no answer: the core starts this again
+  const worn = () => read(ctx, wornUrl(uid), { parse: parseWorn, maxAge: 300_000 });
+  const [host, items] = await Promise.all([ctx.find(WORN), worn()]); // no answer: the core starts this again
   if (!host || !items.length) return;
   ctx.style(CSS);
 
@@ -48,22 +49,31 @@ export const start: Start = async (ctx) => {
       h("div", { class: "item-card-caption" },
         h("div", { class: "item-card-name-link" }, h("div", { class: "item-card-name", title: `${i.name} (${i.typeName})` }, i.name)),
         h("div", { class: "text-overflow item-card-price font-header-2 text-subheader margin-top-none" })))));
-  const groups = byCategory(items), all = [...groups.values()].flat(), cards = new Map(all.map((i) => [i.id, card(i)]));
-  const row = h("div"), side = sideways(row);
-  const show = (list: readonly Worn[]) => {
-    row.replaceChildren(...list.map((i) => cards.get(i.id)!));
-    row.scrollTo({ left: 0, behavior: "instant" }); side.check();
-  };
-  show(all);
-  const tabs = groups.size > 1 ? categories("Item category", ["All", ...groups.keys()], "All", (name) => { const list = groups.get(name) ?? all; show(list); enterAll(list.map((i) => cards.get(i.id)!)); }).el : null;
+  let all: Worn[] = [], cards = new Map<number, HTMLElement>(), offers: Map<number, Offer> | null = null;
   const cost = h("span", { class: "rx-wr-cost" });
   // the last box is for buttons: Copy outfit, and View outfits from the avatar area
-  const section = h("section", { id: "rx-wear" }, h("div", { class: "rx-wr-head" }, h("h2", { class: HEADING }, "Currently Wearing"), cost, h("div", { class: "rx-wr-acts" })), tabs, side.el);
+  const head = h("div", { class: "rx-wr-head" }, h("h2", { class: HEADING }, "Currently Wearing"), cost, h("div", { class: "rx-wr-acts" })), section = h("section", { id: "rx-wear" }, head);
+  const draw = (now: readonly Worn[]) => {
+    const groups = byCategory(now), row = h("div"), side = sideways(row);
+    all = [...groups.values()].flat(); cards = new Map(all.map((i) => [i.id, card(i)])); offers = null;
+    const show = (list: readonly Worn[]) => {
+      row.replaceChildren(...list.map((i) => cards.get(i.id)!));
+      row.scrollTo({ left: 0, behavior: "instant" }); side.check();
+    };
+    show(all);
+    const tabs = groups.size > 1 ? categories("Item category", ["All", ...groups.keys()], "All", (name) => { const list = groups.get(name) ?? all; show(list); enterAll(list.map((i) => cards.get(i.id)!)); }).el : null;
+    cost.textContent = cost.title = "";
+    section.replaceChildren(head, ...(tabs ? [tabs] : []), side.el);
+  };
+  draw(items);
   ctx.place(section, { at: WORN, where: "last" });
 
-  let offers: Map<number, Offer> | null = null;
   const prices = async (): Promise<void> => {
-    if (ctx.get("profile.prices")) offers ??= await read(ctx, offersUrl, { body: { items: all.map((i) => ({ itemType: "Asset", id: i.id })) }, parse: parseOffers });
+    if (ctx.get("profile.prices")) {
+      const mine = all, got = offers ?? await read(ctx, offersUrl, { body: { items: all.map((i) => ({ itemType: "Asset", id: i.id })) }, parse: parseOffers });
+      if (mine !== all) return;
+      offers = got;
+    }
     if (ctx.signal.aborted) return;
     const on = ctx.get("profile.prices") ? offers : null;
     for (const [id, el] of cards) {
@@ -79,4 +89,7 @@ export const start: Start = async (ctx) => {
   };
   ctx.watch(["profile.prices", "outfits.cost"], () => void ctx.again(prices));
   void ctx.again(prices);
+  if (uid !== viewer()) return;
+  const changed = () => void worn().then((now) => { draw(now); void ctx.again(prices); }, () => {});
+  wornRuns.add(changed); ctx.undo(() => wornRuns.delete(changed));
 };

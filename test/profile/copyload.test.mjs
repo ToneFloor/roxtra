@@ -47,6 +47,25 @@ test("prices that can't be read: nothing to buy, and not called off sale", async
   assert.deepEqual(l.map((x) => x.status), ["owned", "unknown", "unknown"]);
   assert.deepEqual(w.plan(l), []);
 });
+test("a look from several bundles: each is asked about, and a part nobody could ask about is unknown, not off sale (break: only the first eight parts count)", async () => {
+  const packs = { 9: [11, 12, 13, 14, 15, 16, 17, 18], 10: [21, 22] }, alone = [31, 32, 33, 34, 35, 36, 37], ids = [...packs[9], ...packs[10], ...alone];
+  const w = await world((u, q) => {
+    if (u.includes("/is-owned")) return { json: false };
+    if (u.includes("/items/details")) return { json: { data: q.body.items.map((i) => i.itemType === "Bundle" ? { ...i, name: "Pack", price: 90 } : { ...i, name: "Part", isOffSale: true, priceStatus: "Off Sale" }) } };
+    const part = Number(/assets\/(\d+)\/bundles/.exec(u)?.[1]), pack = Object.keys(packs).find((n) => packs[n].includes(part));
+    return part ? { json: { data: pack ? [{ id: Number(pack), name: "Pack", bundleType: "BodyParts", items: packs[pack].map((id) => ({ id, type: "Asset" })) }] : [] } } : null;
+  });
+  let end = []; await w.lines(life(), ids.map((id) => ({ id, name: `Part ${id}`, typeId: 27 })), 5, (l) => { end = l; });
+  const at = (want) => end.filter((l) => l.kind === "Asset" && l.status === want).map((l) => l.id);
+  assert.deepEqual(at("inbundle"), [...packs[9], ...packs[10]]); assert.deepEqual(at("offsale"), alone.slice(0, 6)); assert.deepEqual(at("unknown"), [37]);
+  assert.equal(w.asked.filter((q) => q.url.includes("/bundles")).length, 8);
+});
+test("no answer about a part's bundle, or about what that bundle costs: the part is unknown, not off sale", async () => {
+  for (const lost of [(u) => u.includes("/bundles"), (u, q) => u.includes("/items/details") && q.body.items[0].itemType === "Bundle"]) {
+    const w = await world((u, q) => lost(u, q) ? DOWN : null), l = (await w.stages()).at(-1).l;
+    assert.deepEqual(l.map((x) => [x.key, x.status]), [["Asset:1", "owned"], ["Asset:2", "onsale"], ["Asset:3", "unknown"]]);
+  }
+});
 test("the balance is a number Roblox sent, or unknown", async () => {
   assert.equal(await (await world()).balance(life(), 5), 40);
   for (const bad of [DOWN, { json: {} }, { json: { robux: "40" } }, { json: { robux: -1 } }, { json: { robux: 1.5 } }]) assert.equal(await (await world((u) => u.includes("/currency") ? bad : null)).balance(life(), 5), null);

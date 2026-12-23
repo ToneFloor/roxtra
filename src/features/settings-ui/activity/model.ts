@@ -53,7 +53,7 @@ export function addNames(have: Record<string, Name>, more: readonly { id: number
 export function targetOf(text: string): number | null {
   const t = text.trim().replace(/[\s,]/g, "");
   if (!t) return null;
-  if (!/^\d{1,12}$/.test(t)) throw new Refused("Type a whole number of Robux, or leave it empty for any drop.");
+  if (!/^\d{1,12}$/.test(t)) throw new Refused("Type a whole number of Robux, or leave it empty for any drop");
   return Number(t);
 }
 /** A bare id counts as `type`; a roblox.com profile or community link says itself what it is. */
@@ -70,13 +70,13 @@ export function addFriend(chosen: readonly number[], pins: readonly number[], us
   return [...chosen, who];
 }
 export function addCreator(list: readonly Creator[], c: Creator): Creator[] {
-  if (list.some((x) => keyOf(x) === keyOf(c))) throw new Refused("Already watching that creator.");
+  if (list.some((x) => keyOf(x) === keyOf(c))) throw new Refused("Already watching that creator");
   if (list.length >= MAX_CREATORS) throw new Refused(`At most ${MAX_CREATORS} creators.`);
   return [...list, c];
 }
 /** Put a removed entry back where it was, unless it is there again or the list has filled up. */
 export function putBack<T>(list: readonly T[], x: T, at: number, max: number, same: (a: T) => boolean): T[] {
   if (list.some(same)) return [...list];
-  if (list.length >= max) throw new Refused("There is no room for it any more.");
+  if (list.length >= max) throw new Refused("There is no room for it any more");
   return [...list.slice(0, at), x, ...list.slice(at)];
 }

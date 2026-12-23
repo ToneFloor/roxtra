@@ -56,7 +56,7 @@ export const sortable: Sortable = (list, o) => {
     }, opt);
     el.addEventListener("pointerup", () => end(true), opt);
     el.addEventListener("pointercancel", () => end(false), opt);
-    el.addEventListener("lostpointercapture", () => end(false), opt);
+    addEventListener("lostpointercapture", (l) => { if (l.pointerId === e.pointerId) end(false); }, opt); // on the window: a row that was drawn anew meanwhile hears nothing
     addEventListener("keydown", (k) => { if (k.key === "Escape") { k.preventDefault(); k.stopImmediatePropagation(); end(false); } }, { ...opt, capture: true });
   }, { signal: o.signal });
 

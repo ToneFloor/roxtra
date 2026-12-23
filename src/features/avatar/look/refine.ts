@@ -8,6 +8,9 @@ export const AXES = ["X", "Y", "Z"] as const;
 export type Axis = (typeof AXES)[number];
 const KINDS = ["position", "rotation", "scale"] as const;
 type Kind = (typeof KINDS)[number];
+export const AXIS_NAMES: Record<Kind, Record<Axis, string>> = { position: { X: "Left and right", Y: "Up and down", Z: "Forward and back" }, rotation: { X: "Tilt", Y: "Turn", Z: "Roll" }, scale: { X: "Width", Y: "Height", Z: "Depth" } };
+/** Roblox counts these two the other way round from what the user sees. */
+export const flip = (k: Kind, a: Axis): 1 | -1 => (k === "position" && a !== "Y" ? -1 : 1);
 export type Bounds = Record<Kind, Record<Axis, [number, number]>>;
 const all = (n: number): Vec => ({ X: n, Y: n, Z: n });
 export const REFINE_DEFAULT: Refine = { position: all(0), rotation: all(0), scale: all(1) };
@@ -22,6 +25,8 @@ export function refineBounds(rules: Rules | null | undefined, typeName: string):
 }
 const each = (run: (k: Kind, a: Axis) => number): Refine => Object.fromEntries(KINDS.map((k) => [k, Object.fromEntries(AXES.map((a) => [a, run(k, a)]))])) as Refine;
 export const refineOf = (item: WAsset): Refine => each((k, a) => { const v = (item.meta?.[k] as Partial<Vec> | undefined)?.[a]; return typeof v === "number" && Number.isFinite(v) ? v : REFINE_DEFAULT[k][a]; });
+/** The limits of a slider, turned round where flip() says so. */
+export const ends = (b: Bounds, k: Kind, a: Axis): readonly [number, number] => { const [lo, hi] = b[k][a]; return flip(k, a) > 0 ? [lo, hi] : [-hi, -lo]; };
 export const clampRefine = (r: Refine, b: Bounds): Refine => each((k, a) => {
   const v = r[k][a], [lo, hi] = b[k][a];
   return Math.round(Math.max(lo, Math.min(hi, Number.isFinite(v) ? v : REFINE_DEFAULT[k][a])) * 1000) / 1000;
@@ -32,7 +37,7 @@ export const mergeRefine = (was: Refine, mine: Refine, now: Refine): Refine => e
 export function withRefine(assets: readonly WAsset[], id: number, r: Refine, rules: Rules | null | undefined): { assets: WAsset[] } | { error: string } {
   const a = assets.find((x) => x.id === id);
   if (!a) return { error: "That item is not worn any more." };
-  if (!canRefine(rules, a.assetType.id)) return { error: `${a.assetType.name} items cannot be adjusted (avatar-rules).` };
+  if (!canRefine(rules, a.assetType.id)) return { error: `${a.assetType.name} items can't be adjusted.` };
   const meta = { ...a.meta, version: typeof a.meta?.version === "number" ? a.meta.version : 1, ...clampRefine(r, refineBounds(rules, a.assetType.name)) };
   return { assets: assets.map((x) => (x.id === id ? { ...x, meta } : x)) };
 }

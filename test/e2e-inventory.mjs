@@ -161,7 +161,7 @@ try {
   await live.goto("https://www.roblox.com/users/2/inventory/", { waitUntil: "domcontentloaded" });
   await press(live.locator(`${OPEN} button`), 20000);
   await whole(panel(live).getByText("This inventory is private"), 20000);
-  check("live: fully private inventory shows a clear message and no cards", (await cards(live).count()) === 0 && (await btn(live, "Load more").isDisabled()));
+  check("live: fully private inventory shows a clear message and no cards", (await cards(live).count()) === 0 && (await btn(live, "Load more").count()) === 0);
   await live.screenshot({ path: path.join(OUT, "inventory-live-private.png") });
   });
   check("live: no page errors", errs.length === 0, errs.join("|"));
@@ -248,7 +248,7 @@ try {
   const openPanel = async (url) => { await mine.goto(url, { waitUntil: "domcontentloaded" }); await press(mine.locator(`${OPEN} button`)); };
   const P = panel(mine), cardsN = () => cards(mine).count(), cardOf = (name) => cards(mine).filter({ hasText: name });
   const waitCards = (n, ms) => soon(cardsN, (k) => k === n, ms);
-  const HIDE = "Hide on this device", SHOW = "Show again", BIN = "Remove from favorites";
+  const HIDE = "Hide on this device", SHOW = "Unhide", BIN = "Remove from favorites";
   let stat;
   await step("Limiteds", async () => {
 
@@ -271,7 +271,7 @@ try {
   await soon(() => info(mine), (t) => /6 of 6 loaded items/.test(t));
   const rap2 = await exact(mine, 1);
   check("mock: RAP total 21,000 after both pages, 'everything Roblox gave'", rap2 === "R$ 21,000" && /That is everything Roblox gave/.test(await info(mine)), `${rap2} ${await info(mine)}`);
-  check("mock: Load more disabled at the end", await btn(mine, "Load more").isDisabled());
+  check("mock: no Load more at the end", (await btn(mine, "Load more").count()) === 0);
   // Rolimons values in the Limiteds view (inventory.values, default on)
   await soon(() => sums(mine).first().locator("b .sr").textContent(), (t) => t === "R$ 39,000");
   stat = async (i) => [await sums(mine).nth(i).locator(".muted:not(.num)").textContent(), await sums(mine).nth(i).locator("b .sr").textContent()];
@@ -354,7 +354,7 @@ try {
   check("mock: archive saved locally (asset id 106) and no Roblox archive request", JSON.stringify((await getArchive())["10"]) === "[106]" && archiveReqs.length === 0, JSON.stringify(await getArchive()));
   await tick(P, "Show hidden items", true);
   await waitCards(8);
-  check("mock: Show hidden items brings it back, dimmed, with Show again", (await P.locator(".card.off").count()) === 1 && (await P.getByRole("button", { name: SHOW }).count()) === 1);
+  check("mock: Show hidden items brings it back, dimmed, with Unhide", (await P.locator(".card.off").count()) === 1 && (await P.getByRole("button", { name: SHOW, exact: true }).count()) === 1);
   await tick(P, "Show hidden items", false);
   await mine.screenshot({ path: path.join(OUT, "inventory-mock-head.png") });
   // csv of the filtered view, with guards
@@ -376,7 +376,7 @@ try {
   await press(btn(mine, "Load more")); await waitCards(7);
   check("mock: archive persists after a page reload", !(await names(mine)).includes("Delta") && /1 hidden by you/.test(await info(mine)));
   await tick(P, "Show hidden items", true);
-  await press(cardOf("Delta").getByRole("button", { name: SHOW }));
+  await press(cardOf("Delta").getByRole("button", { name: SHOW, exact: true }));
   await mine.waitForTimeout(300);
   check("mock: Restore clears it from storage", (await getArchive()) === undefined || !(await getArchive())["10"], JSON.stringify(await getArchive()));
   await tick(P, "Show hidden items", false);
@@ -389,7 +389,7 @@ try {
   await press(btn(mine, "Unhide all"));
   await soon(getArchive, (a) => !a?.["10"]); await waitCards(8);
   check("mock: Unhide all brings Delta back at once, another account's hidden items stay hidden", JSON.stringify(await getArchive()) === '{"77":[1,2]}' && (await names(mine)).includes("Delta"), JSON.stringify(await getArchive()));
-  await press(mine.getByRole("button", { name: "Undo" }));
+  await press(mine.getByRole("button", { name: "Undo" }).first()); // the newest message stands on top: the one about hiding may still be there
   await soon(getArchive, (a) => !!a?.["10"]); await waitCards(7);
   check("mock: Undo hides exactly the same again", JSON.stringify(await getArchive()) === '{"10":[106],"77":[1,2]}' && !(await names(mine)).includes("Delta"), JSON.stringify(await getArchive()));
   });
@@ -405,7 +405,7 @@ try {
   await mine.keyboard.press("Escape");
   await openPanel("https://www.roblox.com/users/11/inventory/");
   await whole(P.getByText("This inventory is private"));
-  check("mock: collectibles 403 = clear private message, no cards, banner hidden, Load more disabled", invReqs2.length === invBefore && (await cardsN()) === 0 && (await btn(mine, "Load more").isDisabled()) && (await info(mine)) === "");
+  check("mock: collectibles 403 = clear private message, no cards, banner hidden, no Load more", invReqs2.length === invBefore && (await cardsN()) === 0 && (await btn(mine, "Load more").count()) === 0 && (await info(mine)) === "");
   await mine.screenshot({ path: path.join(OUT, "inventory-mock-private.png") });
   });
   await step("favorites", async () => {

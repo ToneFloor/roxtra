@@ -19,7 +19,7 @@ export function barBalance(ctx: Ctx): void {
   ctx.style(`#nav-robux-amount[data-rx-navbal]{display:none!important}#rx-navbal{font-variant-numeric:tabular-nums}`);
   const live = new Set<() => void>(), all = () => live.forEach((f) => f());
   ctx.watch(["ui.robuxPrecision", "streamer.preset", "streamer.p.robux"], all);
-  ctx.on(document, "visibilitychange", () => { if (!document.hidden) all(); });
+  ctx.back(5_000, all);
   ctx.each<HTMLElement>("#nav-robux-amount", (own) => {
     const span = h("span", { id: "rx-navbal" }), life = new AbortController();
     let turn = 0, asked = { text: "", at: 0, n: 0 };

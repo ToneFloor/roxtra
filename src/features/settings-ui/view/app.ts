@@ -1,8 +1,9 @@
 // The settings page: topics, tabs, rows, search, Your changes. The same code on ROXTRA's own page and in the panel on Roblox's settings page.
 // Rows on screen are built first, the rest in short slices behind the first paint. Every row stays in the page; views only choose which show.
+import { many } from "../../../core/format";
 import { iDown, iExternal, iGear, iHistory, iSearch } from "../../../ui/icons";
 import * as kit from "./kit";
-import { button, confirm, emptyState, enter, enterAll, failed, glide, h, reorder, rollingNumber, toast } from "./kit";
+import { button, emptyState, enter, enterAll, failed, glide, h, reorder, rollingNumber, toast, undoable } from "./kit";
 import { blockText, childrenOf, pick, type Picked, type Where } from "./pick";
 import { fullPageOnly, groupName, isChanged, order, QUICK, tabOf, tabsOf, TOPICS, type Opt, type Tab, type Value, type Values } from "../model";
 import { createSaves, resetPlan, undoOf, type Patch, type Undo } from "../save";
@@ -83,13 +84,13 @@ export async function mountApp(o: AppOptions): Promise<App> {
     openUndo?.();
     const drop = () => { t.close(); taken(); openUndo = null; };
     const taken = saves.offer(u, () => drop());
-    const t = toast({ text, ms: 8000, action: { label: "Undo", onPress: async () => {
+    const t = undoable(text, async () => {
       taken(); openUndo = null;
       for (const id of Object.keys(u.undo)) rows.get(id)?.drop(); // a half-typed text is part of what is undone
       const back = saves.commit(u.undo, u.expected);
       focus?.focus();
       if (!await back) toast({ text: "Couldn't undo. Check the latest settings.", kind: "bad" });
-    } } });
+    });
     openUndo = drop;
   }
   async function set(id: string, v: Value): Promise<boolean> {
@@ -100,7 +101,7 @@ export async function mountApp(o: AppOptions): Promise<App> {
     if (reset && row) offerUndo(`${row.o.title} reset`, { undo: { [id]: was }, expected: { [id]: v } }, row);
     const ok = await saving;
     if (!ok) { if (row?.o.type !== "textarea") toast({ text: "Couldn't save", kind: "bad" }); }
-    else if (inRoblox && !reset && !saves.busy && !openUndo) toast({ text: "Saved", kind: "good", ms: 1400 });
+    else if (inRoblox && !reset && !saves.busy) toast({ text: "Saved", kind: "good", ms: 1400 });
     return ok;
   }
   /** Several at once: a preset, a reset. */
@@ -109,10 +110,12 @@ export async function mountApp(o: AppOptions): Promise<App> {
     if (ok) offerUndo(text, u); else toast({ text: "Couldn't save", kind: "bad" });
     return ok;
   }
+  /** What somebody typed goes only after a question: the seconds of "Undo" are short for a page of CSS. */
   async function resetIds(ids: readonly string[], ask: string, what: (n: number) => string): Promise<void> {
-    if (!resetPlan(ids, values(), defaults) || !await confirm({ signal, title: `Reset ${ask}?`, body: ids.length > 1 ? "Every changed setting in this group goes back to its default." : "It goes back to its default.", confirm: "Reset", danger: true })) return;
-    const plan = resetPlan(ids, values(), defaults); // as it is now, not as it was before the question
-    if (plan) void apply(plan.expected, what(Object.keys(plan.undo).length));
+    const plan = () => resetPlan(ids, values(), defaults), typed = Object.entries(plan()?.undo ?? {}).flatMap(([id, v]) => { const o = every.get(id); return o?.type === "textarea" && String(v).trim() ? [o.title] : []; });
+    if (typed.length && !await kit.confirm({ signal, title: `Reset ${ask}?`, body: `What you typed goes too: ${typed.join(", ")}. You can undo this right after.`, confirm: "Reset", danger: true })) return;
+    const p = plan();
+    if (p) await apply(p.expected, what(Object.keys(p.undo).length));
   }
 
   // ── rows ──
@@ -134,7 +137,7 @@ export async function mountApp(o: AppOptions): Promise<App> {
   const names = [...new Set([...QUICK.map((id) => here.get(id)?.group), ...opts.map((x) => x.group)])].filter((x): x is Opt["group"] => !!x);
   for (const name of names) {
     const title = groupName(name), mine = order(opts.filter((x) => x.group === name)), count = h("span", { class: "gc num muted" });
-    const reset = button({ label: "Reset group", kind: "quiet", size: "s", onPress: () => void resetIds(g.ids, `the ${title} group`, (n) => `${title}: ${n} setting${n === 1 ? "" : "s"} reset`) });
+    const reset = button({ label: "Reset group", kind: "quiet", size: "s", onPress: () => resetIds(g.ids, `the ${title} group`, (n) => `${title}: ${many(n, "setting")} reset`) });
     reset.el.classList.add("gres"); reset.el.setAttribute("aria-label", `Reset the ${title} group to its defaults`);
     const g: Group = { name, count, reset, ids: mine.map((x) => x.opt.id), head: h("div", { class: "grp", id: `g-${name.replaceAll(" ", "-")}`, "data-group": name, hidden: true }, h("h2", null, title), count, reset.el) };
     groups.push(g); list.append(g.head);
@@ -165,13 +168,13 @@ export async function mountApp(o: AppOptions): Promise<App> {
     if (!n || !row) return;
     let b = folds.get(id);
     if (!b) {
-      const btn = button({ label: `${n} more option${n === 1 ? "" : "s"}`, icon: iDown, kind: "quiet", size: "s", onPress: () => { if (!unfolded.delete(id)) unfolded.add(id); draw(); } });
+      const btn = button({ label: many(n, "more option"), icon: iDown, kind: "quiet", size: "s", onPress: () => { if (!unfolded.delete(id)) unfolded.add(id); draw(); } });
       b = btn.el; b.classList.add("disclosure"); folds.set(id, b);
       row.el.querySelector(".acts")?.prepend(b);
     }
     b.hidden = where() !== "quick";
     b.setAttribute("aria-expanded", String(unfolded.has(id)));
-    b.setAttribute("aria-label", `${row.o.title}. ${unfolded.has(id) ? "Hide" : "Show"} ${n} more option${n === 1 ? "" : "s"}`);
+    b.setAttribute("aria-label", `${row.o.title}. ${unfolded.has(id) ? "Hide" : "Show"} ${many(n, "more option")}`);
   }
   /** The live shortcut under Power Search, on Quick settings only. */
   function shortcut(): void {
@@ -180,7 +183,7 @@ export async function mountApp(o: AppOptions): Promise<App> {
     const keys = String(values()[s.id] ?? s.default);
     if (where() !== "quick" || keys === "off" || blockText(s, values(), every, here)) return r.words(null);
     const [mod, k] = keyNames(keys);
-    r.words(["Press ", h("kbd", null, mod), " + ", h("kbd", null, k), " to find games, players, items and communities."]);
+    r.words(["Press ", h("kbd", null, mod), " + ", h("kbd", null, k), " to find games, people, items and communities."]);
   }
 
   // ── drawing a view ──
@@ -192,7 +195,7 @@ export async function mountApp(o: AppOptions): Promise<App> {
     count.set({ value: total });
     const n = [...picked.show].filter((id) => where() !== "changed" || isChanged(here.get(id)!, values())).length + found;
     const now = where();
-    status.textContent = now === "search" ? `${n} ${n === 1 ? "match" : "matches"}` : now === "changed" ? `${total} of ${opts.length} settings changed` : now === "manage" || inRoblox ? "" : "Changes save automatically"; // Roblox's side has nothing beside its title
+    status.textContent = now === "search" ? many(n, "match", "matches") : now === "changed" ? `${total} of ${opts.length} settings changed` : now === "manage" || inRoblox ? "" : "Changes save automatically"; // Roblox's side has nothing beside its title
   }
   /** Only these settings changed: their rows, the rows that hang on them, and the counters. */
   function sync(ids: readonly string[]): void {
@@ -240,7 +243,7 @@ export async function mountApp(o: AppOptions): Promise<App> {
     if (none) {
       // the panel leaves some settings out: say that they exist, and where
       const away = now === "search" && inRoblox ? pick({ where: "search", what: q, opts: all, map: every, cur: values(), more, unfolded, busy: () => false }).show.size : 0;
-      empty.replaceChildren(emptyState(now === "search" ? { icon: iSearch, title: away ? `${away} match${away === 1 ? "" : "es"} in All settings` : `No settings match “${q}”`, text: away ? "Account actions and custom CSS are only there." : "Try a shorter or different word, like “trade”, “server” or “dark”.",
+      empty.replaceChildren(emptyState(now === "search" ? { icon: iSearch, title: away ? `${many(away, "match", "matches")} in All settings` : `No settings match “${q}”`, text: away ? "Account actions and custom CSS are only there." : "Try a shorter or different word, like “trade”, “server” or “dark”.",
         action: away ? button({ label: "All settings", kind: "primary", onPress: () => store.openFull(q) }).el : button({ label: "Clear search", kind: "primary", onPress: () => { o.search.set(""); api.search(); o.search.focus(); } }).el }
         : { icon: iHistory, title: "Nothing has been changed yet", text: "Every setting is still at its default.", action: button({ label: "Quick settings", kind: "primary", onPress: () => api.go("quick") }).el }));
       if (empty.hidden) void enter(empty);
@@ -254,7 +257,8 @@ export async function mountApp(o: AppOptions): Promise<App> {
     packs.hidden = now !== "tab" || t?.name !== "Appearance";
     if (!packs.hidden) openThemes().catch(() => toast({ text: "Couldn't load theme packs. Open this tab again to retry.", kind: "bad" }));
     manage.hidden = now !== "manage";
-    if (now === "manage") openManage().catch(() => { if (where() === "manage") manage.replaceChildren(failed("Couldn't load this page. Nothing was changed.", null, draw)); });
+    // drawn once: its presets count what is set now, not what was when it was left
+    if (now === "manage") openManage().then(() => managed?.sync()).catch(() => { if (where() === "manage") manage.replaceChildren(failed("Couldn't load this page. Nothing was changed.", null, draw)); });
     for (const id of QUICK) fold(id);
     shortcut(); counts();
     dock.show(now === "manage" ? [] : place.filter((id) => picked.show.has(id)));

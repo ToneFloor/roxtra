@@ -37,7 +37,7 @@ t = g.toggleItem(worn, A(5, 11, "New Shirt"), RULES);
 assert.deepEqual(t.assets.map((a) => a.id).sort(), [1, 3, 5], "a shirt still REPLACES the shirt");
 assert.deepEqual(t.replaced.map((a) => a.id), [2]);
 assert.match(g.toastText(t, A(5, 11), RULES), /^Added — 1 shirt worn \(replaced Old Shirt\)$/);
-assert.match(g.toggleItem(worn, A(6, 61), RULES).error, /cannot be worn/, "emotes (maxNumber 0) are never sent");
+assert.match(g.toggleItem(worn, A(6, 61), RULES).error, /can't be worn/, "emotes (maxNumber 0) are never sent");
 // over the limit: ten accessories worn, an eleventh is refused (nothing to send)
 const ten = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => A(100 + i, [8, 41, 42, 43, 44, 45, 46, 47, 8, 8][i - 1]));
 const over = g.toggleItem(ten, A(200, 42, "Glasses"), RULES);
@@ -85,7 +85,7 @@ assert.deepEqual(g.refineBounds(RULES, "Neck Accessory").scale.Y, [0.8, 1.2], "m
 const adj = g.withRefine(worn, 1, { position: { X: 1, Y: -0.1, Z: 0 }, rotation: { X: 90, Y: 0, Z: -5 }, scale: { X: 2, Y: 1.1, Z: NaN } }, RULES);
 assert.deepEqual(adj.assets[0].meta, { version: 1, position: { X: 0.25, Y: -0.1, Z: 0 }, rotation: { X: 30, Y: 0, Z: -5 }, scale: { X: 1.2, Y: 1.1, Z: 1 } }, "clamped to the bounds, NaN -> default");
 assert.deepEqual(adj.assets.slice(1), worn.slice(1), "other items untouched");
-assert.match(g.withRefine(worn, 3, g.REFINE_DEFAULT, RULES).error, /cannot be adjusted/);
+assert.match(g.withRefine(worn, 3, g.REFINE_DEFAULT, RULES).error, /can't be adjusted/);
 assert.match(g.withRefine(worn, 99, g.REFINE_DEFAULT, RULES).error, /not worn/);
 assert.deepEqual(g.refineOf(A(1, 8, "x", { meta: { position: { X: 0.1, Y: 0, Z: 0 } } })).scale, { X: 1, Y: 1, Z: 1 });
 console.log("gridwear: ok");

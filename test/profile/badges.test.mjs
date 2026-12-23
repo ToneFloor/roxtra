@@ -35,7 +35,7 @@ test("no answer: the run ends there and says which one", async () => {
 });
 test("stopped before it left: not called refused by Roblox", async () => {
   // breaks when an outage reads as "Roblox refused 1 badge"
-  for (const [who, why] of [[{ status: 500 }, "Roblox couldn't say who is logged in."], [{ json: { id: 11 } }, "Another account is logged in now."]]) {
+  for (const [who, why] of [[{ status: 500 }, "Couldn't check who is logged in."], [{ json: { id: 11 } }, "Another account is logged in now."]]) {
     R = fakeRoblox(() => who);
     assert.equal(summary(await removeBadges(new AbortController(), 10, LIST.slice(0, 1), () => {}), 1), `Removed 0 of 1 badge. ${why} 1 badge not touched.`); assert.equal(sent().length, 0);
   }

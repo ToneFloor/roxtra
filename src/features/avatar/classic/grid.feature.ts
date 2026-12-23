@@ -14,7 +14,7 @@ const TAB = ".right-wrapper > .tab-content", CARD = `${TAB} ul.item-cards-stacka
 // aved.recent brings a search of its own, but only inside aved
 export const feature: Feature = {
   on: { all: ["avatar.gridSearch", { any: [{ id: "avatar.aved", not: true }, { id: "aved.recent", not: true }] }] }, pages: ["avatar"],
-  when: { near: "#avatar-react-container" }, slot: { at: TAB, where: "first", height: 60 },
+  when: { near: "#avatar-react-container" }, slot: { at: TAB, where: "first", height: 52 },
 };
 
 /** ms of quiet. Cards: Roblox adds a row in a few frames. Filter: between two keys. Fold: the next tab's items are on their way. */
@@ -36,8 +36,8 @@ export const start: Start = (ctx) => {
   let words = "", filter: Filter = NONE, broken: HTMLElement | null = null, turn = 0, folding: (() => void) | null = null, open = true, cancel = () => {};
   const filtering = () => inUse(filter) > 0 && !broken;
 
-  const btn = button({ label: "Filter", icon: iFilter, onPress: () => import("./gridFilters").then((m) => { if (!ctx.signal.aborted) m.openFilters(btn.el, filter, use); }) });
-  const field = searchField({ label: "Search these items", onSearch: (q) => { words = q.trim(); void look(); } }), note = h("div", { class: "note", role: "status" });
+  const btn = button({ label: "Filter", icon: iFilter, size: "s", onPress: () => import("./gridFilters").then((m) => { if (!ctx.signal.aborted) m.openFilters(btn.el, filter, use); }) });
+  const field = searchField({ label: "Search these items", size: "s", onSearch: (q) => { words = q.trim(); void look(); } }), note = h("div", { class: "note", role: "status" });
   mount(slot, { signal: ctx.signal, css: CSS }).box.append(h("div", { class: "bar" }, field.el, btn.el), note);
   for (const type of ["keydown", "keypress", "keyup"] as const) ctx.on(slot, type, (e) => e.stopPropagation()); // Roblox has shortcuts on letters
 

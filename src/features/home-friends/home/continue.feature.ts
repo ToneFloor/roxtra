@@ -121,7 +121,5 @@ export const start: Start = async (ctx) => {
   // Roblox redraws the row or gives a tile another game: order it again, in the same frame
   ctx.each(`${SECTION.split(",").map((s) => `${s} ${LINK}`).join(",")}`, (a) => { if (a.closest("[data-rx-cont]")) return undefined; box = a.closest(SECTION); soon(); return soon; }, { attrs: ["href"] });
   ctx.watch(["home.continueAccurate", "home.continuePrivate"], () => void load());
-  // Back from a game. Both events: a game in a window of its own leaves this tab visible the whole time. `load` marks the time at once, so two events ask once.
-  const back = () => { if (!document.hidden && ctx.get("home.continueAccurate") && ctx.get("home.continueRefresh") && Date.now() - asked >= REFRESH) void load(true); };
-  ctx.on(document, "visibilitychange", back); ctx.on(window, "focus", back);
+  ctx.back(0, () => { if (ctx.get("home.continueAccurate") && ctx.get("home.continueRefresh") && Date.now() - asked >= REFRESH) void load(true); }); // from a game. 0: the minute counts from the last time anything asked
 };

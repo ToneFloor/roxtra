@@ -2,6 +2,7 @@
 // the grid. Roblox's tabs, sliders and grid stay. false when a box is missing or Roblox says no, an error when it gave no answer: then nothing was touched.
 import { h, type Ctx } from "../../../core";
 import { passes } from "../../../core/again";
+import { forgetPictures } from "../../../core/lookups";
 import { mount } from "../../../ui";
 import { change, getRules, onWorn, viewer, wornNow, type Look, type Rules } from "../api/avatar.shared";
 import { findItems } from "../api/items.shared";
@@ -28,7 +29,7 @@ h4{margin:var(--rx-s3) 0 var(--rx-s1)}.tiles{display:grid;grid-template-columns:
 .grip{border:0;background:none;color:inherit;cursor:grab;padding:var(--rx-s1);touch-action:none}.pair{display:grid;grid-template-columns:minmax(0,1fr) 76px;gap:var(--rx-s2);align-items:end}`;
 const PAGE = `[data-rx-aved-hide]{display:none!important}
 li.item-card[data-rx-staged] :is(.item-card-equipped,.icon-check-selection,[class*=checkmark],[class*=check-selection],[class*=selected-icon]){display:none!important}
-li.item-card[data-rx-staged="1"]{outline:2px solid var(--rx-emph);outline-offset:-2px;border-radius:var(--rx-r2)}`;
+li.item-card:is([data-rx-staged="1"],[data-rx-staged=wait]){outline:2px solid var(--rx-emph);outline-offset:-2px;border-radius:var(--rx-r2)}li.item-card[data-rx-staged=wait]{outline-style:dashed}`;
 
 type Boxes = { thumb: HTMLElement; line: HTMLElement; grid: HTMLElement; hide: HTMLElement[]; height: number };
 function boxes(): Boxes | null {
@@ -53,7 +54,8 @@ export async function open(ctx: Ctx): Promise<boolean> {
   if (ctx.signal.aborted) return false;
 
   const { el: status, say } = reporter(ctx), tool: Tool = { mode: "move", snap: false };
-  const s = makeStage(look, rules, { say, saved: redraw, change: (edit) => change(ctx, me, edit, { label: "Save avatar" }) });
+  const s = makeStage(look, rules, { say, change: (edit) => { turn++; return change(ctx, me, edit, { label: "Save avatar" }); }, // turn: a read from before it is old
+    saved: () => { redraw(); ctx.after(3000, () => { forgetPictures("users/avatar"); m.renew(); }); } }); // by then Roblox draws the new one
   staged.dirty = () => s.dirty(); ctx.undo(() => { staged.dirty = null; });
   const host = (id: string) => { const el = h("div", { id }), root = mount(el, { signal: ctx.signal, closed: true, css: CSS }); ctx.undo(() => el.remove()); return { el, box: root.box }; };
   const view = host("rx-aved-view"), left = host("rx-aved-left"), right = host("rx-aved-right"), m = makeModel(ctx, s, tool, ctx.get("aved.gizmo"));
@@ -66,10 +68,10 @@ export async function open(ctx: Ctx): Promise<boolean> {
   const hidden = b.hide;
   for (const el of hidden) el.setAttribute("data-rx-aved-hide", "");
   ctx.undo(() => { for (const el of hidden) el.removeAttribute("data-rx-aved-hide"); });
-  for (const { el } of [view, left, right]) keys(ctx, el, s);
+  for (const { box } of [view, left, right]) keys(ctx, box, s); // inside: from outside nobody sees that a text field has the focus
 
   // ── Roblox's grid ──
-  const cards = new Set<HTMLElement>(), mark = (li: HTMLElement) => { const id = assetOf(li); if (id) li.dataset["rxStaged"] = s.draft.some((a) => a.id === id) ? "1" : "0"; else delete li.dataset["rxStaged"]; };
+  const cards = new Set<HTMLElement>(), asked = new Set<number>() /* being looked up */, mark = (li: HTMLElement) => { const id = assetOf(li); if (id) li.dataset["rxStaged"] = asked.has(id) ? "wait" : s.draft.some((a) => a.id === id) ? "1" : "0"; else delete li.dataset["rxStaged"]; };
   ctx.each("li.item-card .item-card-thumb[data-thumbnail-target-id]", (t: HTMLElement) => {
     const li = t.closest<HTMLElement>("li.item-card");
     if (!li) return;
@@ -77,20 +79,25 @@ export async function open(ctx: Ctx): Promise<boolean> {
     return () => { cards.delete(li); delete li.dataset["rxStaged"]; };
   }, { attrs: ["data-thumbnail-target-id"] });
   s.watch(() => cards.forEach(mark));
-  let through = false;
+  let through = false, before = Promise.resolve();
   ctx.on(window, "click", (e) => {
     const t = e.target as HTMLElement | null, li = t?.closest?.<HTMLElement>("li.item-card"), id = li && assetOf(li);
     if (through || !e.isTrusted || !t || !li || !id || !t.closest(".item-card-thumb, .item-card-thumb-container, .item-card-link")) return;
     e.preventDefault(); e.stopImmediatePropagation();
-    if (s.busy) return;
     const worn = s.draft.find((a) => a.id === id);
     if (worn) { s.toggle(worn); return; }
-    void findItems(ctx, [id], rules).then((f) => {
+    if (asked.has(id)) return;
+    asked.add(id); cards.forEach(mark);
+    const found = findItems(ctx, [id], rules), era = s.era;
+    found.catch(() => {}); // heard below, when its turn comes
+    // in the order of the presses: of two shirts the last one stays on
+    before = before.then(() => found).then((f) => {
       const item = f.items[0];
-      if (item) { s.toggle(item); return; }
+      if (era !== s.era) return;
+      if (item) { if (!s.draft.some((a) => a.id === id)) s.toggle(item); return; }
       // Roblox's own way for what can't be worn like this (an emote, a bundle part)
-      if (t.isConnected) { through = true; try { t.click(); } finally { through = false; } later(); }
-    }, () => { if (!ctx.signal.aborted) say("That item couldn't be looked up. Try again.", "bad"); });
+      if (t.isConnected && assetOf(li) === id) { through = true; try { t.click(); } finally { through = false; } later(); }
+    }, () => { if (!ctx.signal.aborted) say("That item couldn't be looked up. Try again.", "bad"); }).finally(() => { asked.delete(id); cards.forEach(mark); });
   }, { capture: true });
 
   // ── the avatar changed without us: an outfit card, the Body tab, another tab ──

@@ -19,6 +19,6 @@ export const start: Start = (ctx) => {
   const play = during(ctx, "discover.playlists"), hide = during(ctx, "discover.hide");
   const go = (p: Promise<unknown>) => void p.catch((e: unknown) => toast({ text: e instanceof Error ? e.message : "Couldn't open this. Try again.", kind: "bad" }));
   const all = () => go(openPlaylists(play()));
-  lists.set({ add: (anchor, game) => go(openAdd(play().signal, anchor, game, all)), playlists: all, hidden: (anchor) => go(openHidden(hide(), anchor)), block: () => go(openBlock(hide())) });
+  lists.set({ add: (anchor, game) => openAdd(play().signal, anchor, game, all), playlists: all, hidden: (anchor) => go(openHidden(hide(), anchor)), block: () => go(openBlock(hide())) });
   ctx.undo(() => lists.set(null));
 };

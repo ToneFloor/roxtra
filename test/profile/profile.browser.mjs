@@ -200,7 +200,7 @@ await run("profile", NEIGHBOURS, async (b, check) => {
   await tabs(b, check);
 
   // everything of ours off
-  await b.set(Object.fromEntries(["profileExtras.enabled", "profile.idVerified", "profile.wearing", "profile.friendsRow", "profile.inventory", "profile.socialLinks", "profile.followsYou", "profile.communityRoles", "profile.copyOutfit"].map((k) => [k, false])));
+  await b.set(Object.fromEntries(["profileExtras.enabled", "profile.idVerified", "profile.wearing", "profile.friendsRow", "profile.inventory", "profile.socialLinks", "profile.followsYou", "profile.communityRoles", "profile.copyOutfit", "friends.categorize"].map((k) => [k, false])));
   const log3 = [], off = await b.page(PROFILE, profilePage(), profileRoutes(log3));
   await off.locator(".more-btn").hover(); await off.waitForTimeout(2500);
   const asked = log3.filter((w) => ["social", "follows", "friends", "roles", "inventory", "worn", "insights", "verified", "made"].includes(w));

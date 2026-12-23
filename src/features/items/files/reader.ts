@@ -36,7 +36,7 @@ const link = (id: number) => h("a", { href: `https://create.roblox.com/store/ass
 
 export function open(ctx: Ctx, o: { id: number; name: string; tab: "explorer" | "content" }): void {
   const stop = new AbortController(), signal = AbortSignal.any([ctx.signal, stop.signal]), foot = h("span", { class: "small muted foot", role: "status" }), box = h("div", { class: "view" }, skeleton("text", { count: 8 }));
-  const save = button({ label: "Download", icon: iSave, disabled: true, onPress: () => void saveModel(fromOf(ctx), o.id, o.name).catch((e: unknown) => { foot.textContent = fileMessage(e); }) });
+  const save = button({ label: "Download", icon: iSave, disabled: true, onPress: () => saveModel(fromOf(ctx), o.id, o.name).catch((e: unknown) => { foot.textContent = fileMessage(e); }) });
   openDialog({ title: o.name, body: box, actions: [foot, save.el], size: "l", css: CSS, signal: ctx.signal, onClose: () => stop.abort() });
   const load = async (): Promise<void> => {
     try {

@@ -88,7 +88,7 @@ export default [
     keywords: "value demand trend projected" },
   { id: "trades.valueBasis", group: "Trading", type: "select", default: "value", parent: "trades.rolimons", page: "/trades",
     label: "Judge trades by",
-    desc: "Which number decides win, fair or lopsided. Value uses Rolimons Value, or its RAP for items it does not value, or Roblox RAP for items it does not list. With a bundle in it there is no verdict: Rolimons doesn't list bundles. Both totals are always shown when Rolimons is on. If Rolimons cannot be reached the trade falls back to RAP.",
+    desc: "Which number decides win, fair or lopsided. Value uses Rolimons Value, or its RAP for items it does not value, or Roblox RAP for items it does not list. With a bundle in it there is no verdict: Rolimons doesn't list bundles. Both totals are always shown when Rolimons is on. If Rolimons can't be reached the trade falls back to RAP.",
     choices: [{ value: "value", label: "Rolimons Value (RAP where there is no Value)" }, { value: "rap", label: "RAP" }] },
   { id: "trades.level", group: "Trading", type: "select", default: "advanced", parent: "trades.native", page: "/trades",
     label: "Trade view detail",

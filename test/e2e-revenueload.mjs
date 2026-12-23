@@ -97,7 +97,7 @@ try {
 
   // Stop: a 365-day load halts when asked
   mode = "slow";
-  await choose(page, V, /^Range/, "Last 365 days");
+  await press(V.getByRole("radio", { name: "365 days", exact: true }));
   await press(btn("Stop"), 5000);
   const halted = await soon(note, (t) => /Stopped/.test(t), 5000);
   check("Stop says so", /Stopped\./.test(halted), halted);

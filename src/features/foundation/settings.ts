@@ -80,7 +80,7 @@ export default [
     keywords: "play in browser web cloud button remove" },
   { id: "hide.ignoreAll", group: "Cleanup", type: "toggle", default: false, page: "/users/friends",
     label: "Hide Ignore All on friend requests",
-    desc: "Removes the Ignore All button from the friend requests tab, so a stray click cannot clear every request.",
+    desc: "Removes the Ignore All button from the friend requests tab, so a stray click can't clear every request.",
     keywords: "ignore all friend requests button accident remove" },
   { id: "hide.friendCount", group: "Cleanup", type: "toggle", default: false,
     label: "Hide the friend request count",

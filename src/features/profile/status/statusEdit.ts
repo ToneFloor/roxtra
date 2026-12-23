@@ -33,19 +33,21 @@ export async function saveStatus(life: Life, me: number, wanted: string, ask: (n
     if (await about(life).catch(() => null) !== old) return life.signal.aborted ? left : no("Your About text changed meanwhile, or can't be read. Nothing was changed. Try again.");
     const o = await write(life, URL, { as: me, body: { description: next } });
     if (o.state === "unknown") return no("Roblox did not answer, so this may have worked. Reload your profile to see.");
-    if (o.state === "refused") return o.why === "cancelled" ? left : no(o.why === "account" ? "Another account is logged in now. Nothing was changed." : o.why === "unchecked" ? "Roblox couldn't say who is logged in. Nothing was changed." : o.why === "rate" ? "Roblox is limiting requests. Nothing was changed." : "Roblox refused the text. Nothing was changed.");
+    if (o.state === "refused") return o.why === "cancelled" ? left : no(o.why === "account" ? "Another account is logged in now. Nothing was changed." : o.why === "unchecked" ? "Couldn't check who is logged in. Nothing was changed. Try again." : o.why === "rate" ? "Roblox is limiting requests. Nothing was changed." : "Roblox refused the text. Nothing was changed.");
     return { ok: true, status: statusFrom(await about(life).catch(() => next)) }; // Roblox may have put # over words
   });
   return end ?? no("Another change to your account is still running. Nothing was changed. Try again when it is done.");
 }
 
+let open = false;
 export function editStatus(ctx: Ctx, me: number, onSaved: (status: string) => void): void {
+  if (open) return; // pressed twice while this file was loading
+  open = true;
   let busy = false;
   const field = textField({ label: "Status", placeholder: "What are you up to?", maxLength: STATUS_MAX, onInput: () => field.set({ error: null }), onSubmit: () => void save() });
   const go = button({ label: "Save", kind: "primary", onPress: () => void save() });
-  const view = new AbortController(), win = openDialog({ title: "Your status", size: "s", closed: true, onClose: () => view.abort(), body: h("div", { style: { display: "grid", gap: "8px" } }, field.el, h("p", { class: "small muted", style: { margin: "0" } }, "Everybody can read it: it is the line “s:” in your Roblox About text. Leave it empty to remove it.")), actions: [go.el] });
-  const life = { signal: AbortSignal.any([ctx.signal, view.signal]) }, end = () => win.close();
-  ctx.undo(end);
+  const view = new AbortController(), win = openDialog({ title: "Your status", size: "s", closed: true, signal: ctx.signal, onClose: () => { open = false; view.abort(); }, body: h("div", { style: { display: "grid", gap: "8px" } }, field.el, h("p", { class: "small muted", style: { margin: "0" } }, "Everybody can read it: it is the line “s:” in your Roblox About text. Leave it empty to remove it.")), actions: [go.el] });
+  const life = { signal: AbortSignal.any([ctx.signal, view.signal]) };
   void again(life, "profile.statusEdit", async () => {
     const t = await about(life).catch((e: unknown) => { if (!life.signal.aborted && !field.input.value) field.set({ error: "Couldn't read your current status." }); throw e; });
     if (!field.input.value) field.set({ value: statusFrom(t), error: null });

@@ -70,7 +70,7 @@ try {
   await says(/of 150 loaded/);
   check("chart labels stay outside the scaling graphic", await P.locator(".t-ch .t-xx").count() === 1 && await P.locator(".t-ch .t-gr span").count() === 3 && await P.locator(".t-ch svg text, .t-ch svg span").count() === 0);
   check("Load more fetched page 2 with cursor", reqs.length === 2 && /cursor=c1/.test(reqs[1]), reqs[1]);
-  check("Load more disabled when no cursor", await btn("Load more").isDisabled());
+  check("no Load more when there is no cursor", await btn("Load more").count() === 0);
   });
   await step("search", async () => {
   // search

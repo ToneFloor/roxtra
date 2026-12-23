@@ -270,7 +270,7 @@ try {
   await step("Filters + sort", async () => {
     // ════════ 5. Filters + sort ════════
     pick = async (label) => {
-      if (label === "All") { const clear = fcBar.getByRole("button", { name: "Clear filters" }); if (await clear.isVisible()) await clear.click(); }
+      if (label === "All") { if ((await filter.innerText()).includes("(")) { await openFilters(); await menu.getByRole("menuitem", { name: "Clear filters" }).click(); await menu.waitFor({ state: "detached" }); } }
       else { await openFilters(); await menu.getByRole("menuitemcheckbox", { name: new RegExp(`^${label}\\b`) }).click(); await menu.waitFor({ state: "detached" }); }
       await sleep(120);
     };

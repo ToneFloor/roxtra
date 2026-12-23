@@ -16,7 +16,9 @@ const targets = ["chrome", "firefox"].filter((t) => args.includes(t));
 if (!targets.length) targets.push("chrome", "firefox");
 // an install that updates itself is never built over: scripts/update.py keeps its backups beside it
 const live = fs.existsSync(path.join(ROOT, "dist/chrome.roxtra-updates")), root = path.resolve(process.env.RX_OUT ?? path.join(ROOT, test ? "dist-test" : live ? "dist-dev" : "dist"));
-const base = { bundle: true, target: "es2022", minify: !watch, legalComments: "none", write: false, metafile: true, logLevel: "error", loader: { ".html": "text", ".css": "text", ".svg": "text" }, define: { __RX_TEST__: String(test) } };
+const version = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).version;
+const F = `f${version}`; // where f/ goes: a new release beside a running one, whose open pages still fetch their own parts (scripts/update.py)
+const base = { bundle: true, target: "es2022", minify: !watch, legalComments: "none", write: false, metafile: true, logLevel: "error", loader: { ".html": "text", ".css": "text", ".svg": "text" }, define: { __RX_TEST__: String(test), __RX_F__: JSON.stringify(F) } };
 const testing = test ? { inject: [path.join(ROOT, "test/open-roots.ts")] } : {}; // for every script that draws
 
 /** One self-contained ES module as a factory the core links: `export default(function($) { ...; return { start } })`. */
@@ -164,16 +166,15 @@ async function build() {
 
   if (!test) for (const [file, code] of out) if (/rx-test-build|__rxPing/.test(code)) throw new Error(`${file}: test code in a release build`);
 
-  const version = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).version;
   for (const target of targets) {
     const dir = path.join(root, target);
     if (fs.existsSync(dir + ".roxtra-updates")) throw new Error("Cannot overwrite an auto-updated install.");
     fs.rmSync(dir, { recursive: true, force: true });
     for (const d of [path.join(SRC, "core/public"), ...found.publics]) if (fs.existsSync(d)) fs.cpSync(d, dir, { recursive: true });
-    for (const [file, data] of out) { fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.writeFileSync(path.join(dir, file), data); }
-    for (const hook of found.hooks) await (await import(new URL(`file://${hook.replace(/\\/g, "/")}`).href)).build({ out: dir, target, esbuild, watch, base });
+    for (const [file, data] of out) { const to = path.join(dir, file.replace(/^f\//, F + "/")); fs.mkdirSync(path.dirname(to), { recursive: true }); fs.writeFileSync(to, data); }
+    for (const hook of found.hooks) await (await import(new URL(`file://${hook.replace(/\\/g, "/")}`).href)).build({ out: dir, f: F, target, esbuild, watch, base });
     const has = (f) => fs.existsSync(path.join(dir, f));
-    const m = manifest(target, { version, early, pages: pages.PAGES, has, shared: has("f") ? fs.readdirSync(path.join(dir, "f")).sort().map((f) => "f/" + f) : [], packs: Object.keys(packs), workerParts: [...out.keys()].filter((f) => f.startsWith("w/")).sort() });
+    const m = manifest(target, { version, f: F, early, pages: pages.PAGES, has, shared: has(F) ? fs.readdirSync(path.join(dir, F)).sort().map((f) => `${F}/${f}`) : [], packs: Object.keys(packs), workerParts: [...out.keys()].filter((f) => f.startsWith("w/")).sort() });
     // Chrome refuses the whole extension, without a word in the tests, when one of these is missing
     const listed = [m.action.default_popup, m.options_ui.page, ...Object.values(m.icons), ...m.content_scripts.flatMap((c) => [...c.js, ...(c.css ?? [])]), m.background.service_worker ?? m.background.scripts[0]];
     for (const f of listed) if (!has(f)) throw new Error(`The manifest lists ${f}, which nobody built`);

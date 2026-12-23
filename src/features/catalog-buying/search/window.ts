@@ -5,9 +5,10 @@ import { many } from "../../../core/format";
 import { thumb, type ThumbKind } from "../../../core/lookups";
 import { send } from "../../../core/messages";
 import { viewer } from "../../../core/net";
-import { enter, glide, icon, mask, type Dialog } from "../../../ui";
-import { emptyState, failed, reorder } from "../../../ui/flow.shared";
-import { iBolt, iCheck, iCopy, iExternal, iHistory, iSearch } from "../../../ui/icons";
+import { enter, glide, icon, mask, oops, type Dialog } from "../../../ui";
+import { failed, noMatch, reorder } from "../../../ui/flow.shared";
+import { iBolt, iCheck, iExternal, iHistory, iSearch } from "../../../ui/icons";
+import { copy, undoable } from "../../../ui/toast.shared";
 import { confirm, openDialog } from "../../../ui/window.shared";
 import { bookmarkedGames } from "../../discover-chat/public";
 import { openPage } from "../../foundation/public";
@@ -16,7 +17,7 @@ import { changeHistory, historyResults, readHistory, type HistoryEntry } from ".
 import { absoluteUrl, actionHref, actionsFor, buildGroups, flatten, groupJump, keyIntent, moveIndex, seeAllHref, type ActionId, type Group, type Intent } from "./list";
 import { enabledSources, MIN, parseQuery, type Prefix, type Source, type SourceSwitch } from "./query";
 import { idChoices, matchBookmarks, matchPages, matchViewed, type GroupId, type Result, type Thumb } from "./results";
-import { ask, Limited, NeedLogin } from "./sources";
+import { ask, KEEP, Limited, NeedLogin } from "./sources";
 
 const CSS = `.k-wn{width:min(700px,100%)!important}.k-bd{display:flex;flex-direction:column;padding:0!important;overflow:hidden!important}
 .top{display:flex;align-items:center;gap:12px;padding:16px 20px 12px}.top>.k-ic{flex:none;color:var(--rx-text-muted)}
@@ -35,13 +36,13 @@ const CSS = `.k-wn{width:min(700px,100%)!important}.k-bd{display:flex;flex-direc
 const PICTURE: Record<Thumb["type"], readonly [ThumbKind, string]> = { headshot: ["users/avatar-headshot", "150x150"], game: ["games/icons", "150x150"], asset: ["assets", "150x150"], bundle: ["bundles/thumbnails", "150x150"], group: ["groups/icons", "150x150"] };
 /** prefix -> its group, the word in the box, the hint */
 const MODE: Record<Prefix, readonly [GroupId, string, string]> = {
-  "@": ["users", "Users", "Type a username or display name"], "#": ["games", "Games", "Type a game name"], "$": ["items", "Items", "Type an item or bundle name"], "&": ["groups", "Communities", "Type a community name"], ">": ["pages", "Pages", ""],
+  "@": ["users", "People", "Type a username or display name"], "#": ["games", "Games", "Type a game name"], "$": ["items", "Marketplace", "Type an item or bundle name"], "&": ["groups", "Communities", "Type a community name"], ">": ["pages", "Pages", ""],
   "~": ["mygames", "My games", "Type part of the name of one of your games (logged in)"], "/": ["docs", "Creator Docs", "Search the Creator Docs: engine API and guides"], "?": ["devforum", "DevForum", "Search the DevForum (add #category to narrow, e.g. #bug-reports)"],
 };
 const SOURCES: readonly Source[] = ["exact", "users", "games", "items", "groups", "mygames", "docs", "devforum"], SWITCHES = SOURCES.filter((s): s is SourceSwitch => s !== "exact");
 const PRIVATE: ReadonlySet<GroupId> = new Set<GroupId>(["history", "bookmarks", "viewed", "mygames"]);
-/** Answers of this page: a text typed again shows its rows at once. */
-const known = new Map<string, Result[]>();
+/** Answers of this page: a text typed again shows its rows at once. An old answer is shown while the new one is on its way. */
+const known = new Map<string, { found: Result[]; at: number }>();
 
 let shown: { d: Dialog; type(text: string): void; input: HTMLInputElement } | null = null;
 
@@ -100,7 +101,7 @@ export function open(ctx: Ctx, text?: string): void {
     want.forEach((w, i) => { if (parent.children[i] !== w) parent.insertBefore(w, parent.children[i] ?? null); });
   }
   const chips = h("div", { class: "chips" }, (Object.keys(MODE) as Prefix[]).filter((p) => { const g = MODE[p][0]; return g === "pages" ? ctx.get("search.local") : on()[g as SourceSwitch]; }).map((p) => {
-    const b = h("button", { type: "button", tabindex: "-1" }, h("b", {}, p), MODE[p][1].toLowerCase().replace("creator docs", "Creator Docs").replace("devforum", "DevForum"));
+    const b = h("button", { type: "button", tabindex: "-1" }, h("b", {}, p), MODE[p][1].toLowerCase().replace("creator docs", "Creator Docs").replace("devforum", "DevForum").replace("marketplace", "Marketplace"));
     b.addEventListener("click", () => type(p));
     return b;
   }));
@@ -110,7 +111,10 @@ export function open(ctx: Ctx, text?: string): void {
     if (flat.length) return null;
     if (!busy.size && !pool.size && (broken || limited)) return h("div", { class: "rx-ps-msg" }, failed("Couldn't search Roblox.", bad, () => type(input.value)));
     const text = busy.size ? "Searching…" : login ? "Log in to Roblox to search your own games." : parsed.text.length < MIN ? "Keep typing…" : "";
-    return text ? h("div", { class: "rx-ps-msg" }, text) : emptyState({ title: "Nothing found", text: seeAllHref(MODE[parsed.prefix ?? "#"][0], parsed.text) ? "Press Enter to try Roblox's own search." : "Try other words." });
+    if (text) return h("div", { class: "rx-ps-msg" }, text);
+    const none = noMatch();
+    if (seeAllHref(MODE[parsed.prefix ?? "#"][0], parsed.text)) none.append(h("p", {}, "Or press Enter to try Roblox's own search."));
+    return none;
   }
 
   function render(motion = false): void {
@@ -153,27 +157,33 @@ export function open(ctx: Ctx, text?: string): void {
     const life = net = new AbortController(), p = parsed = parseQuery(input.value), sources = enabledSources(p, on()), key = (s: Source) => `${me} ${s} ${p.text}`;
     drawn.get(active)?.el.setAttribute("aria-selected", "false");
     pool = new Map(); busy = new Set(sources); limited = login = broken = moved = false; active = ""; order = [];
-    for (const s of sources) { const hit = known.get(key(s)); if (hit) { pool.set(s, hit); busy.delete(s); } }
+    for (const s of sources) { const hit = known.get(key(s)); if (hit) { pool.set(s, hit.found); if (Date.now() - hit.at < KEEP) busy.delete(s); } }
     list.scrollTop = 0;
     render();
     if (busy.size) pause = ctx.after(200, () => { for (const s of [...busy]) void ask(life, s, p).then((found) => {
       if (life.signal.aborted) return;
-      known.set(key(s), found); if (known.size > 200) known.delete(known.keys().next().value!);
+      known.set(key(s), { found, at: Date.now() }); if (known.size > 200) known.delete(known.keys().next().value!);
       pool.set(s, found);
     }, (e) => { if (life.signal.aborted) return; bad = e; if (e instanceof Limited) limited = true; else if (e instanceof NeedLogin) login = true; else broken = true; }).then(() => { if (!life.signal.aborted) { busy.delete(s); render(true); } }); });
   }
   input.addEventListener("input", typed);
+  input.addEventListener("keydown", (e) => { if (e.key === "Escape" && input.value) { e.preventDefault(); e.stopPropagation(); type(""); } }); // like every search field: emptied first. The window hears it next, and closes
 
   // ── doing ──
   /** Gives true once it is saved. */
   const change = (what: Parameters<typeof changeHistory>[1]) => (me && viewer() === me ? saving = changeHistory(me, what).then((l) => { mine.history = l; return true; }, () => say("Couldn't save your recent searches.")) : null);
-  async function forget(q: string): Promise<void> { await change({ remove: q }); render(true); }
+  async function forget(q: string): Promise<void> {
+    const was = mine.history.find((e) => e.q === q);
+    if (!was || !await change({ remove: q })) return;
+    render(true);
+    undoable("Search removed", () => void change({ back: was })?.then((ok) => { if (ok) render(true); }));
+  }
   /** Leave the page once the search is saved, but never wait long for it. */
   const go = (url: string) => { d.close(); void Promise.race([saving, new Promise((r) => setTimeout(r, 300))]).then(() => location.assign(url)); };
   async function act(a: ActionId, r: Result): Promise<void> {
     if (a === "copyId" || a === "copyLink") {
       const text = a === "copyId" ? r.id && String(r.id) : r.href && absoluteUrl(r.href);
-      if (text) await navigator.clipboard.writeText(text).then(() => say(a === "copyId" ? "ID copied" : "Link copied"), () => say("Couldn't copy"));
+      if (text) await copy(text);
       return;
     }
     if (r.fill) return type(r.fill);
@@ -182,7 +192,7 @@ export function open(ctx: Ctx, text?: string): void {
       if (await confirm({ signal: d.root.signal, title: "Clear your recent searches?", confirm: "Clear", danger: true, body: "What you searched for is forgotten on this device." }) && await change({ clear: now })) { type(""); say("Recent searches cleared"); }
       return;
     }
-    if (r.run) { d.close(); await send(openPage, { page: r.run }).catch(() => {}); return; }
+    if (r.run) { d.close(); await send(openPage, { page: r.run }).catch(oops); return; }
     const href = actionHref(r, a);
     if (!href) return;
     if (parsed.raw && !parsed.id && ctx.get("search.history")) void change({ add: parsed.raw });

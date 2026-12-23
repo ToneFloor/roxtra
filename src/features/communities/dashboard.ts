@@ -14,7 +14,7 @@ const AT_ONCE = 25; // roles asked per press, one request each
 const CSS = `.bar{display:flex;flex-wrap:wrap;align-items:end;gap:var(--rx-s3);margin-bottom:var(--rx-s3)}.bar .grow{flex:1 1 200px}.say{margin-bottom:var(--rx-s3)!important}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:var(--rx-s2);margin-bottom:var(--rx-s4)}.tile{padding:var(--rx-s3);border-radius:var(--rx-r2);background:var(--rx-surface-2);min-width:0}
 .tile b{display:block;font-size:20px;line-height:28px;color:var(--rx-text-strong);font-variant-numeric:tabular-nums;white-space:nowrap}.tile span.small{display:block}
-.scroll{max-height:460px;overflow:auto;border-radius:var(--rx-r2);box-shadow:inset 0 0 0 1px var(--rx-line);background:var(--rx-surface-0)}.scroll>.wide{min-width:780px}
+.scroll{max-height:460px;overflow:auto;border-radius:var(--rx-r2);box-shadow:inset 0 0 0 1px var(--rx-line);background:var(--rx-surface-0)}.scroll>.wide{width:max-content;min-width:100%}
 .game{display:flex;align-items:center;gap:var(--rx-s2);min-width:0}.game a,.game b{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:600;color:var(--rx-text-strong);text-decoration:none}.game a:hover{text-decoration:underline}.game .hub{flex:none;display:inline-flex;color:var(--rx-text-muted)}.game .k-av{border-radius:var(--rx-r1)}
 h3.sub{margin:var(--rx-s5) 0 var(--rx-s3)!important}.in{color:var(--rx-pos)}.out{color:var(--rx-neg)}
 .rows{display:grid;grid-template-columns:1fr auto;border-radius:var(--rx-r2);box-shadow:inset 0 0 0 1px var(--rx-line)}.rows.tx{grid-template-columns:auto minmax(0,2fr) minmax(0,1fr) auto}.rows>div{display:grid;grid-column:1/-1;grid-template-columns:subgrid;gap:var(--rx-s3);padding:10px 12px}.rows>div+div{box-shadow:inset 0 1px var(--rx-line)}
@@ -35,7 +35,7 @@ export function show(page: Ctx): void {
   const win = openDialog({ title: "Creator dashboard", size: "l", body: box, css: CSS, onClose: () => { open = false; gone.abort(); } });
   page.undo(win.close);
   const go = () => { whoIs(gone).then((me) => { if (!gone.signal.aborted) void swap(box, me ? desk(page, gone, me) : emptyState({ title: "You are logged out", text: "Log in to Roblox to see your creator dashboard." })); },
-    (e: unknown) => { if (!gone.signal.aborted) void swap(box, failed("Roblox couldn't say who is logged in.", e, () => { void swap(box, skeleton("box", { height: 260 })); go(); })); }); };
+    (e: unknown) => { if (!gone.signal.aborted) void swap(box, failed("Couldn't check who is logged in.", e, () => { void swap(box, skeleton("box", { height: 260 })); go(); })); }); };
   go();
 }
 

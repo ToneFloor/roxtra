@@ -14,7 +14,7 @@ let tables;
  *  get other code, by their path in src: { "ui/window.shared": "export const confirm = ..." }. */
 export async function load(file, { code, extra = {}, worker = false, stub } = {}) {
   tables ??= settingsTables().then((s) => ({ "rx:settings": s["rx:settings"], "rx:limits": s["rx:limits"], "rx:features": { BARE: [] }, "rx:worker": { MODULES: [], PARTS: [] } }));
-  const r = await esbuild.build({ stdin: { contents: code ?? `export * from ${JSON.stringify("./" + file)};`, resolveDir: SRC, loader: "ts" }, bundle: true, format: "esm", target: "es2022", write: false, logLevel: "error", define: { __RX_TEST__: "true" }, plugins: [tablesPlugin({ ...await tables, ...extra }), ...(worker ? [aliasNet] : []), ...(stub ? [stubs(stub)] : [])] });
+  const r = await esbuild.build({ stdin: { contents: code ?? `export * from ${JSON.stringify("./" + file)};`, resolveDir: SRC, loader: "ts" }, bundle: true, format: "esm", target: "es2022", write: false, logLevel: "error", define: { __RX_F__: '"f"', __RX_TEST__: "true" }, plugins: [tablesPlugin({ ...await tables, ...extra }), ...(worker ? [aliasNet] : []), ...(stub ? [stubs(stub)] : [])] });
   return import(`data:text/javascript;base64,${Buffer.from(r.outputFiles[0].text).toString("base64")}#${n++}`);
 }
 let n = 0;
@@ -44,6 +44,8 @@ export function fakeChrome({ local = {}, session = {} } = {}) {
     async remove(k) { const c = {}; for (const x of [].concat(k)) if (x in data) { c[x] = { oldValue: copy(data[x]) }; delete data[x]; } if (Object.keys(c).length) onChanged.fire(c, name); },
     async getKeys() { return Object.keys(data); },
   });
+  const files = new Map();
+  globalThis.caches = { files, open: async () => ({ match: async (url) => files.get(url)?.clone(), async put(url, r) { files.set(url, r); } }) };
   return globalThis.chrome = {
     storage: { local: area(local, "local"), session: area(session, "session"), onChanged },
     alarms: { list: new Map(), onAlarm: event(), async create(name, o) { this.list.set(name, { name, ...o }); }, async get(name) { return this.list.get(name); }, async clear(name) { return this.list.delete(name); } },

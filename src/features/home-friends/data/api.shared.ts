@@ -23,9 +23,9 @@ const plain = (p: Doing): Presence => ({ ...p, placeId: p.placeId ?? 0, rootPlac
 export const presences = (life: Life, ids: readonly number[]): Promise<Map<number, Presence>> => many(ids, (i) => presence(life, i).then((p) => p && plain(p)));
 type Hear = (now: ReadonlyMap<number, Presence>) => void;
 const hearing = new Set<Hear>();
-/** The same without the shared answer of the last 20 seconds: for when we know it is out of date. Whoever listens (onPresence) hears the answer too. */
+/** The same without an answer shared with others, also one still on its way: for when we know it is out of date. Whoever listens (onPresence) hears the answer too. */
 export const presencesNow = async (life: Life, ids: readonly number[]): Promise<Map<number, Presence>> => {
-  const now = await read(life, "https://presence.roblox.com/v1/presence/users", { body: { userIds: ids }, parse: (v) => presenceMap([v]), maxAge: 0 });
+  const now = await read(life, "https://presence.roblox.com/v1/presence/users", { body: { userIds: ids }, parse: (v) => presenceMap([v]), fresh: true });
   for (const hear of hearing) hear(now);
   return now;
 };

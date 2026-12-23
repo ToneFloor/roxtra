@@ -17,7 +17,7 @@ async function world({ text = "12K+", uid = 7, preset = "off", precision = "2", 
   page.head.append(meta); page.body.append(page.el("li", { id: "navbar-robux" }, own));
   const m = await load("", { code: `export { barBalance as start } from "${P}"; export { settingsReady, setting } from "./core"; export { passes } from "./core/again";` });
   await m.settingsReady();
-  let end; const watch = [], tries = [], ctx = { get: m.setting, style() {}, watch: (_, f) => watch.push(f), on: (t, k, f) => t.addEventListener(k, f), each: (_, run) => { end = run(own); }, again: (go) => go().catch((e) => { if (m.passes(e)) tries.push(go); }) }; // tries: what the core runs again 15 s later
+  let end; const watch = [], tries = [], ctx = { get: m.setting, style() {}, watch: (_, f) => watch.push(f), back() {}, each: (_, run) => { end = run(own); }, again: (go) => go().catch((e) => { if (m.passes(e)) tries.push(go); }) }; // tries: what the core runs again 15 s later
   m.start(ctx); await later(30);
   return { page, own, asked, kept, meta, tries, shown: () => page.body.querySelector("#rx-navbal")?.textContent ?? null, end: () => end(), again: async () => { watch.forEach((f) => f()); await later(20); } };
 }

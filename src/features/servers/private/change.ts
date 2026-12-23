@@ -21,7 +21,7 @@ export type IO = {
 export type Result = { state: "cancelled" | "done" | "refused" | "unknown"; text: string; server: Ps | null };
 
 export const WHY: Record<Extract<Outcome<unknown>, { state: "refused" }>["why"], string> = {
-  cancelled: "Nothing was changed.", account: "Your Roblox account changed. Nothing was changed.", unchecked: "Couldn't check who is logged in. Nothing was changed.",
+  cancelled: "Nothing was changed.", account: "Your Roblox account changed. Nothing was changed.", unchecked: "Couldn't check who is logged in. Try again.",
   rate: "Roblox is limiting requests. Try again in a few minutes.", challenge: "Roblox wants to check that it is you. Make this change on Roblox's own page.", answer: "Roblox did not accept the change. Nothing was changed.",
 };
 const UNCLEAR = "No clear answer from Roblox, so this may have worked.";

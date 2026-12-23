@@ -3,7 +3,7 @@ import { h, type Ctx, type Feature, type Start } from "../../core";
 import { clock, many } from "../../core/format";
 import { button, mount } from "../../ui";
 import { collapse } from "../../ui/flow.shared";
-import { iCheck } from "../../ui/icons";
+import { copy } from "../../ui/toast.shared";
 import { feedsOf, gameOf, managed, MINUTE, type Game } from "./game.shared";
 import { exactText } from "./logic/ago";
 import { creatorHub } from "./logic/manage";
@@ -26,7 +26,7 @@ export const start: Start = async (ctx) => {
 const CSS = `dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0;padding:8px 0;font-size:12px;line-height:16px}dt{color:var(--rx-text-muted)}dd{margin:0;color:var(--rx-text-strong)}.acts{display:flex;flex-wrap:wrap;gap:4px;margin:0 -12px;padding-bottom:8px}
 svg.line{width:40px;height:16px;margin-left:8px;vertical-align:top;overflow:visible;fill:none;stroke:var(--rx-pos);stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}`;
 function more(ctx: Ctx, game: Game): HTMLElement {
-  const host = h("div", { hidden: true }), list = h("dl"), acts = h("div", { class: "acts" }, copy(ctx, "Copy place ID", game.placeId), copy(ctx, "Copy universe ID", game.universeId));
+  const host = h("div", { hidden: true }), list = h("dl"), acts = h("div", { class: "acts" }, copyId("Copy place ID", game.placeId), copyId("Copy universe ID", game.universeId));
   const fact = (name: string, ...value: (string | Node)[]) => [h("dt", null, name), h("dd", { class: "num" }, ...value)];
   mount(host, { signal: ctx.signal, css: CSS }).box.append(list, acts);
   const draw = () => {
@@ -49,11 +49,7 @@ function spark(d: string): SVGElement {
   svg.setAttribute("viewBox", "0 0 40 16"); svg.setAttribute("aria-hidden", "true"); svg.classList.add("line"); line.setAttribute("d", d); svg.append(line);
   return svg;
 }
-function copy(ctx: Ctx, label: string, id: number): HTMLElement {
-  let back = () => {};
-  const b = button({ label, kind: "quiet", size: "s", onPress: () => {
-    const say = (text: string, icon: string | null) => { back(); b.set({ label: text, icon }); back = ctx.after(1500, () => b.set({ label, icon: null })); };
-    void navigator.clipboard.writeText(String(id)).then(() => say("Copied", iCheck), () => say("Couldn't copy", null));
-  } });
+function copyId(label: string, id: number): HTMLElement {
+  const b = button({ label, kind: "quiet", size: "s", onPress: () => copy(String(id), b) });
   return b.el;
 }

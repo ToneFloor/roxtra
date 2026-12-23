@@ -1,4 +1,4 @@
-// Roblox's Updated stat as "12 minutes ago", counting while the page is open.
+// Roblox's Updated stat as "12m ago", counting while the page is open.
 import type { Feature, Start } from "../../core";
 import { feedsOf, gameOf, MINUTE, ownValue, statsOf, VALUES } from "./game.shared";
 import { agoText, exactText } from "./logic/ago";

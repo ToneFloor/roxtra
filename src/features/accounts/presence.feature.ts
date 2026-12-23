@@ -19,49 +19,52 @@ const WORDS: Record<Mode, { title: string; body: string; confirm: string; done: 
 
 export const start: Start = (ctx) => {
   const sessionId = crypto.randomUUID();
-  let turn = 0, open = false, left = false, quiet = () => {};
+  let turn = 0, open: AbortController | null = null, left = false, beat: (() => void) | null = null;
+  const quiet = () => { beat?.(); beat = null; };
   const mode = (): Mode | null => ctx.get("presence.offline") ? "offline" : ctx.get("presence.studio") ? "studio" : null;
 
   /** What now? With `said`: what the user just answered. A newer call makes everything of an older one void. */
   async function ask(said: PresenceSaid | null): Promise<void> {
     const mine = ++turn, me = viewer(), live = () => mine === turn && !ctx.signal.aborted;
-    quiet(); quiet = () => {};
+    quiet();
     if (!mode()) return;
-    const todo = await send(presence, { said }).catch(() => null);
+    const todo = await send(presence, { said }).catch(() => undefined);
     if (!me || !live()) return; // signed out: only the worker looks, and takes its rule away
-    if (said?.yes) void import("../../ui/toast.shared").then((m) => m.toast(todo === said.mode ? { text: WORDS[said.mode].done, kind: "good" } : { text: "Couldn't turn it on. Others may still see you online.", kind: "bad" })).catch(() => {});
-    if (todo === "studio") {
+    if (todo !== "ask" && todo !== undefined) open?.abort(); // answered in another tab: the question that still stands here goes. No word from the worker (undefined) doesn't end it
+    const note = said?.yes ? todo === said.mode ? { text: WORDS[said.mode].done, kind: "good" as const } : { text: "Couldn't turn it on. Others may still see you online.", kind: "bad" as const }
+      : todo && todo !== "ask" && (said || open) ? { text: `${WORDS[todo].title.replace("?", "")} is already on: you said yes in another tab. Switch it off in ROXTRA's settings.` } : null; // after a "Not now", or when the question goes before it was pressed: without a word they would think it is off
+    if (note) void import("../../ui/toast.shared").then((m) => m.toast(note)).catch(() => {});
+    if (todo === "studio" && !document.hidden) { // a hidden page starts when the user comes to it
       const pulse = async () => {
-        if (document.hidden) return;
         const now = await statusOf(ctx, me).catch(() => null);
         if (!now || now.kind === "ingame" || document.hidden || !live()) return; // not known: they may be playing, and that is what others should see
         const sent = await write(ctx, PULSE, { as: me, body: { clientSideTimestampEpochMs: Date.now(), locationInfo: { studioLocationInfo: { placeId: 0 } }, sessionInfo: { sessionId } } });
         if (live() && sent.state === "refused" && sent.why !== "rate") quiet();
       };
       const go = () => { void pulse().catch(() => {}); };
-      quiet = ctx.every(EVERY_MS, go);
+      beat = ctx.every(EVERY_MS, go);
       go();
     } else if (todo === "ask" && said?.mode !== mode()) await question(me); // the same question twice in a row would only nag
   }
   async function question(as: number): Promise<void> {
     const about = mode();
     if (!about || open || document.hidden) return;
-    open = true;
+    open = new AbortController(); const signal = AbortSignal.any([ctx.signal, open.signal]);
     let yes: boolean;
     try {
       const { confirm } = await import("../../ui/window.shared"), { title, body, confirm: label } = WORDS[about];
-      if (document.hidden || ctx.signal.aborted) return;
+      if (document.hidden || signal.aborted) return;
       left = false;
-      yes = await confirm({ title, body, confirm: label, cancel: "Not now", signal: ctx.signal });
-    } catch { return; } finally { open = false; }
-    if (!ctx.signal.aborted && !left) await ask({ mode: about, as, yes });
+      yes = await confirm({ title, body, confirm: label, cancel: "Not now", signal });
+    } catch { return; } finally { open = null; }
+    if (!signal.aborted && !left) await ask({ mode: about, as, yes });
   }
 
   const look = () => { void ask(null); };
   ctx.watch(["presence.offline", "presence.studio"], look);
   // both off ends this feature: the worker looks once more and takes its rule away, should it have missed the save
   ctx.undo(() => { if (!mode()) void send(presence, { said: null }).catch(() => {}); });
-  ctx.on(document, "visibilitychange", () => { if (!document.hidden) look(); });
+  ctx.back(5_000, () => { if (!beat) look(); }); // the In Studio signal keeps its rhythm: one more now could go by what was known of you before the game you come from
   // a question closes on this, which is no answer. Listened to from the start: the dialog's own listener must come after it
   ctx.on(navigation, "currententrychange", (e) => { left ||= elsewhere(e as NavigationCurrentEntryChangeEvent); });
   look();

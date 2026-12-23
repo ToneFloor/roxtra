@@ -145,7 +145,7 @@ test("a card whose name comes later than the card: alone, and beside one that wa
     "core/lookups": "export const thumb = async () => null;", "core/net": "export class ApiError extends Error {} export const read = 0;", "ui": "export const enter = async () => {}, mask = (e) => e, tip = (e) => e, pageCss = () => { if (!globalThis.__tries++) throw new Error('the file did not come'); };",
   } });
   const asked = globalThis.__asked = [], waits = []; globalThis.__tries = 0;
-  await start({ signal: life.signal, after: (ms, run) => waits.push([ms, run]), again: async (go) => { try { await go(); } catch { await later(5); await go(); } }, near: (el, run) => { run(); return () => {}; }, each: (sel, run) => { for (const c of cards) run(c); } });
+  await start({ signal: life.signal, after: (ms, run) => { if (ms > 4_000) waits.push([ms, run]); }, again: async (go) => { try { await go(); } catch { await later(5); await go(); } }, near: (el, run) => { run(); return () => {}; }, each: (sel, run) => { for (const c of cards) run(c); } });
   await soon("000");
   gone(cards[0]); await soon("100", "nobody was known yet");
   for (const n of [2, 3, 3]) { for (const [ms, run] of waits.splice(0)) { assert.ok(ms > 90_000, "pictures.ts gives the same answer for 90 s"); run(); } await later(20); assert.deepEqual(asked, Array(n).fill(6), "asked again twice, then left"); }

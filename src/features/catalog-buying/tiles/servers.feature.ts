@@ -12,6 +12,7 @@ export const start: Start = (ctx) => {
   const to = (id: number) => { if (id) el.href = serversUrl(id); else el.removeAttribute("href"); };
   const point = (card: Element | null) => {
     const mine = ++turn, g = card && placeOf(ctx, card);
+    el.removeAttribute("aria-busy");
     if (g instanceof Promise) { to(0); void g.then((x) => { if (mine === turn) to(x.placeId); }, () => {}); } else to(g?.placeId ?? 0);
   };
   el.addEventListener("click", (e) => {
@@ -19,7 +20,14 @@ export const start: Start = (ctx) => {
     const card = el.closest(TILE);
     if (el.href || !card) return;
     e.preventDefault(); // the start place is still being looked up, or that failed: then this asks again
-    if (real(e)) void Promise.resolve(placeOf(ctx, card)).then(({ placeId }) => { if (ctx.signal.aborted) return; if (placeId) open(serversUrl(placeId), e.ctrlKey || e.metaKey ? "_blank" : "_self"); else say(NO_PLACE); });
+    if (!real(e) || el.hasAttribute("aria-busy")) return;
+    el.setAttribute("aria-busy", "true");
+    void Promise.resolve(placeOf(ctx, card)).then(({ placeId }) => {
+      if (ctx.signal.aborted || !card.contains(el)) return; // you went on to another tile
+      el.removeAttribute("aria-busy");
+      if (placeId) open(serversUrl(placeId), e.ctrlKey || e.metaKey ? "_blank" : "_self"); else say(NO_PLACE);
+    });
   });
+  for (const t of ["pointerenter", "focus"]) el.addEventListener(t, () => point(el.closest(TILE))); // Roblox may have put another game into the tile
   tilePart(ctx, { row: "bottom", order: 2, el, show: point });
 };

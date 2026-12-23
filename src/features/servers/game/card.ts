@@ -2,7 +2,7 @@
 import { h, type Ctx } from "../../../core";
 import { button, iconButton, mask, tip } from "../../../ui";
 import { avatar, badge, progress, reorder, rollingNumber } from "../../../ui/flow.shared";
-import { toast } from "../../../ui/toast.shared";
+import { copy } from "../../../ui/toast.shared";
 import { iLink } from "../../../ui/icons";
 import { FPS_LAGGY, FPS_OK, friendLabel, health, isServerId, joinUrl, PING_LAGGY, PING_OK, type Srv } from "./model.shared";
 
@@ -17,7 +17,6 @@ export const CARD_CSS = `
 .sv .sid{all:unset;cursor:pointer;font-size:12px;color:var(--rx-text-muted)}.sv .sid:hover{color:var(--rx-text-strong)}.sv .sid:focus-visible{outline:2px solid var(--rx-focus);outline-offset:2px;border-radius:2px}
 .sv .end{display:flex;gap:4px;margin-top:auto}.sv .end>:first-child{flex:1}`;
 
-export const copy = (text: string, done: string): void => void navigator.clipboard.writeText(text).then(() => toast({ text: done, kind: "good" }), () => toast({ text: "Your browser refused to copy it.", kind: "bad" }));
 /** A normal click joins inside ROXTRA. Ctrl, Shift, Alt and the middle button keep their meaning: it is a real link. */
 export const plain = (e: MouseEvent): boolean => { if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return false; e.preventDefault(); return true; };
 
@@ -29,7 +28,7 @@ function facts(s: Srv, withHealth: boolean): HTMLElement[] {
     if (x.laggy) out.push(hint(badge("Laggy", { tone: "bad", dot: true }), `Server fps under ${FPS_LAGGY}, ping over ${PING_LAGGY} ms, or both weak (fps under ${FPS_OK} and ping over ${PING_OK} ms).`));
     else if (x.level !== "unknown") out.push(hint(badge(HEALTH[x.level][0], { tone: HEALTH[x.level][1], dot: true }), "The worse of fps (60 is perfect) and ping. A hint only."));
   }
-  const number = (v: number | null, unit: string, what: string) => hint(h("span", { class: `num rx-${what}` }, v === null ? `— ${unit}` : `${Math.round(v)} ${unit}`), v === null ? `Roblox has not reported this server's ${what} yet. Refresh asks again.` : `Server ${what}`);
+  const number = (v: number | null, unit: string, what: string) => hint(h("span", { class: `num rx-${what}` }, v === null ? `? ${unit}` : `${Math.round(v)} ${unit}`), v === null ? `Roblox has not reported this server's ${what} yet. Refresh asks again.` : `Server ${what}`);
   out.push(number(s.ping, "ms", "ping"), number(s.fps, "fps", "fps"));
   return out;
 }
@@ -44,8 +43,8 @@ export function serverCard(ctx: Ctx, placeId: number, first: CardData, join: (pr
   const go = button({ label: "Join", size: "s", href: joinUrl(placeId, id), onPress: (e) => { if (plain(e)) join(e, id); } });
   go.el.classList.add("rx-join");
   const sid = mask(tip(h("button", { type: "button", class: "sid rx-sid" }, `ID: ${id.slice(0, 8)}`), "servers", `Copy the server ID ${id}`), "servers");
-  ctx.on(sid, "click", () => copy(id, "Server ID copied"));
-  const link = iconButton({ icon: iLink, label: "Copy a link to this server", size: "s", onPress: () => copy(joinUrl(placeId, id), "Copied. The link opens this exact server.") });
+  ctx.on(sid, "click", () => void copy(id));
+  const link = iconButton({ icon: iLink, label: "Copy a link to this server", size: "s", onPress: () => copy(joinUrl(placeId, id)) });
   const more = extra(first.server);
   const el = h("li", { class: "sv rx-row", "data-id": id }, faces, names, h("div", null, h("div", { class: "cnt num rx-count" }, h("b", null, count.el), max), bar.el), info, more, sid, h("div", { class: "end" }, go.el, link.el));
 
@@ -62,7 +61,7 @@ export function serverCard(ctx: Ctx, placeId: number, first: CardData, join: (pr
       go.el.setAttribute("aria-label", `Join server with ${s.playing} of ${s.max} players`);
     }
     if (!was || o?.ping !== s.ping || o.fps !== s.fps || was.health !== d.health) info.replaceChildren(...facts(s, d.health));
-    if (was?.friends.join() !== d.friends.join()) { names.textContent = d.friends.length ? `Friends: ${friendLabel(d.friends)}` : ""; names.hidden = !d.friends.length; el.classList.toggle("rx-friend", d.friends.length > 0); }
+    if (JSON.stringify(was?.friends) !== JSON.stringify(d.friends)) { names.textContent = (d.friends.some(Boolean) ? "Friends: " : "") + friendLabel(d.friends); names.hidden = !d.friends.length; el.classList.toggle("rx-friend", d.friends.length > 0); }
     was = d;
   };
   set(first);

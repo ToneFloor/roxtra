@@ -192,6 +192,18 @@ test("Roblox does not answer the check: the saved accounts stay usable, with a w
   void switcher({ ask, manage() {}, show: (v) => { view = v; }, busy() {} }).start(); await tick(); await tick();
   assert.equal(view.rows.length, 2); assert.match(view.warn.text, /Couldn't verify/);
 });
+test("a passphrase corrected and sent while the wrong one is still checked comes next, and is not called wrong", async () => {
+  const sent = [], held = Promise.withResolvers(), errors = []; let view;
+  const ask = async (op, input) => {
+    if (op !== "unlock") return { ...state, unlocked: sent.includes("right"), current: null };
+    sent.push(input.pass); if (sent.length === 1) await held.promise;
+    if (input.pass !== "right") throw Object.assign(new Error("Wrong passphrase."), { code: "wrong" });
+    return {};
+  };
+  void switcher({ ask, manage() {}, show: (v) => { view = v; if (v.kind === "lock") errors.push(v.error); }, busy() {} }).start(); await tick(); await tick();
+  void view.unlock("wrnog"); void view.unlock("right"); await tick(); held.resolve(); await tick(); await tick();
+  assert.deepEqual([sent, errors, view.kind], [["wrnog", "right"], [""], "list"]);
+});
 test("the signed-in account isn't saved: ask first, and only the button that says so forces the switch", async () => {
   const frank = { userId: 3, name: "frank_sample", displayName: "Frank" }, ui = await open({ ...state, current: frank }, { ok: false, code: "unsaved", error: "x", current: frank }, { ok: true });
   assert.ok(ui.actions().includes("Save"));

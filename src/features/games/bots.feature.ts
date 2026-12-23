@@ -34,7 +34,7 @@ export const start: Start = async (ctx) => {
 
 async function check(ctx: Ctx, placeId: number): Promise<BotScore> {
   // server after server: the comparison looks at neighbours
-  const tokens = await read(ctx, `https://games.roblox.com/v1/games/${placeId}/servers/Public?sortOrder=Desc&limit=100&excludeFullGames=false`, { private: true, retry: false,
+  const tokens = await read(ctx, `https://games.roblox.com/v1/games/${placeId}/servers/Public?sortOrder=Desc&limit=100&excludeFullGames=false`, { retry: false,
     parse: (r) => rows(r).flatMap((s) => { const list = rec(s)?.playerTokens; return Array.isArray(list) ? list.map(str).filter(Boolean).slice(0, EACH) : []; }).slice(0, HEADS) });
   const few = scoreBots(tokens);
   if (few.level === "unknown") return few; // too few for a verdict: no picture is needed to know that

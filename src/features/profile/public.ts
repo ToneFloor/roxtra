@@ -4,6 +4,7 @@ import type { Life } from "../../core/net";
 export { aHash, BOT_SIMILARITY, dHash, grayGrid, hashDistance, scoreBots, similarClusters, type BotScore } from "./bots";
 export { changeMine, FAMILIES, readMine, storageKey, userId, type Family, type UserKey } from "./userStore";
 export { isDeletedLabel, isPlaceholderSrc, noRealName, profileId } from "./person";
+export { profilePart } from "./parts.shared";
 /** The rebuilt picture of a banned account (full body, 420x420). null: not signed in, "friends.revealBanned" is off, Roblox is busy, or the avatar can't
  *  be read. Never rejects. One is built at a time, and each is kept for a day. */
 export const bannedPicture = async (ctx: Pick<Ctx, "get">, id: number): Promise<string | null> => ctx.get("friends.revealBanned") ? import("./reveal/pictures").then((m) => m.picture(id), () => null) : null;

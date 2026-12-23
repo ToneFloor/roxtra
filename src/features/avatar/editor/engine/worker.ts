@@ -1,7 +1,7 @@
 // The helper thread: reads files, fits and paints. It has no network of its own; the page hands it every file.
 import type { Fetch, Pixels } from "./files";
 import { readClip } from "./clip";
-import { Gone, makeFiles } from "./files";
+import { Gone, makeFiles, Silent } from "./files";
 import { movement } from "./moves";
 import type { Draco } from "./draco";
 import type { FromWorker, Img, ToWorker } from "./kinds";
@@ -52,7 +52,7 @@ const drop = (r: Run): void => { r.over = true; leave(r); self_.postMessage({ is
 self_.onmessage = async ({ data: m }) => {
   if (m.do === "ping") { self_.postMessage({ is: "here" }); return; }
   if (m.do === "retry") { files.retry(); return; }
-  if (m.do === "file") { const w = waiting.get(m.n); waiting.delete(m.n); if (m.bytes) w?.ok(new Uint8Array(m.bytes)); else w?.no(m.gone ? new Gone("no such file") : new Error("no answer")); return; }
+  if (m.do === "file") { const w = waiting.get(m.n); waiting.delete(m.n); if (m.bytes) w?.ok(new Uint8Array(m.bytes)); else w?.no(m.gone ? new Gone("no such file") : new Silent("no answer")); return; }
   if (m.do === "clip") { const at = await clip(m.ref); self_.postMessage({ is: "clip", n: m.n, ...at }, at.clip ? [at.clip.table.buffer, at.clip.face.buffer] : []); return; }
   const r: Run = { seq: m.seq, aside: m.aside, step: 0, over: false }, others = () => m.aside ? [] : runs.filter((x) => !x.aside && x !== r); runs.push(r);
   /** First hears the looks that came while the thread was busy. Of those that got as far as this one only the newest goes on; but after three that gave way in a row before their long work the next one does it, or a slow computer would show nothing during a drag. */

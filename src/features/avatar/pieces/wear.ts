@@ -16,19 +16,22 @@ export async function item(ctx: Ctx, host: HTMLElement, t: WearItem): Promise<bo
   let worn = isWorn(now, t.id);
   const root = mount(host, { signal: ctx.signal, css: `div{display:flex;flex-wrap:wrap;gap:var(--rx-s3);align-items:center}.bad{color:var(--rx-neg)}` });
   const say = h("span", { class: "small muted", role: "status" });
+  const paint = (on: boolean) => { worn = on; go.set({ label: on ? "Take off" : "Wear" }); };
   const go = button({ label: worn ? "Take off" : "Wear", size: "s", onPress: () => {
     const wear = !worn;
     go.set({ busy: true }); say.textContent = ""; say.className = "small muted";
     void askAndWear(ctx, { title: wear ? `Wear "${t.name}"?` : `Take off "${t.name}"?`, confirm: wear ? "Wear it" : "Take it off", label: wear ? `Wear ${t.name}` : `Take off ${t.name}`,
-      edit: (cur) => { const p = planWear(cur, t, wear, rules, capsFrom(setting("avatar.accessoryCap"))); return "error" in p ? p : { ...cur, assets: p.assets }; } })
+      edit: (cur) => { if (isWorn(cur, t.id) === wear) return cur; // done elsewhere since the row was drawn
+        const p = planWear(cur, t, wear, rules, capsFrom(setting("avatar.accessoryCap"))); return "error" in p ? p : { ...cur, assets: p.assets }; } })
       .then((r) => {
+        if (r.state === "done") paint(wear);
         const bad = r.state === "refused" || r.state === "unknown", text = r.state === "done" ? (wear ? "You wear it now." : "You took it off.") : r.text;
         say.textContent = text; if (bad) say.className = "small bad";
         if (ctx.signal.aborted && text) void import("../../../ui/toast.shared").then((m) => m.toast({ text: `${t.name}: ${text}`, kind: bad ? "bad" : "info" })); // the page was left meanwhile
       })
       .finally(() => go.set({ busy: false }));
   } });
-  onWorn(ctx, (l) => { worn = isWorn(l, t.id); go.set({ label: worn ? "Take off" : "Wear" }); });
+  onWorn(ctx, (l) => paint(isWorn(l, t.id)));
   root.box.append(h("div", null, go.el, say));
   return true;
 }

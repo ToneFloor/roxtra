@@ -4,7 +4,7 @@ import { makeBody, type Body, type Part, type Ref } from "./body";
 import { bake, box, brief } from "./bake";
 import { CAP, sane } from "./caps";
 import type { Clip } from "./clip";
-import { forOne, type AllFiles, type Pixels } from "./files";
+import { forOne, Silent, type AllFiles, type Pixels } from "./files";
 import { rgb, stuff, unpacked, wear, type Stuff, type Worn } from "./gear";
 import type { Bone, Figure, Frame, Geo, Hang, Img, Piece, Surface } from "./kinds";
 import { beside, makeup } from "./makeup";
@@ -32,7 +32,7 @@ const ACCESSORY = "avatar_meshpart_accessory", /** How long a finished figure wa
 const wrapped = (roots: Inst[]) => [...within(roots)].some((i) => i.cls === "WrapLayer"), /** It has no surface of its own: clothes are painted on it. */ painted = (p: Part) => p.name !== "Head" && p.name !== "HumanoidRootPart" && !p.skin;
 
 export async function makeFigure(look: Look, bg: number | null, files: Kit, have: Set<string>, exact: boolean, who: number, on: Told, move: string | null = "idle"): Promise<Figure> {
-  const kit = forOne(files, on.over), lost = new Set<number>(), lose = (id: number) => { lost.add(id); }, kind = (...t: number[]) => look.assets.filter((a) => t.includes(a.assetType.id)), gear = kind(19).length > 0, R15 = look.type !== "R6";
+  let short = false; const missed = (why: unknown): void => { short ||= why instanceof Silent; }, kit = forOne(files, on.over, missed), lost = new Set<number>(), lose = (id: number) => { lost.add(id); }, kind = (...t: number[]) => look.assets.filter((a) => t.includes(a.assetType.id)), gear = kind(19).length > 0, R15 = look.type !== "R6";
 
   // ── every file is asked for the moment its name is known, whatever else is still on its way. Where it is used it is waited for, and missed ──
   const clips: Clip[] = [], moving: Promise<void>[] = [], cages = new Map<Ref, number>(); let layered = R15 && look.assets.some((a) => LAYERED.has(a.assetType.id)), smiles = false, mood: [id: number, of: number] | null = null;
@@ -75,7 +75,7 @@ export async function makeFigure(look: Look, bg: number | null, files: Kit, have
   /** A picture by its key. One that can't be had is left away, and its item is named. */
   const image = (ref: Ref | null, id: number, way: Way = "", uv: Float32Array | null = null): string | null => {
     if (ref === null) return null;
-    const key = `${ref}${way}${uv?.some((v) => v < -0.01 || v > 1.01) ? " tiled" : ""}`; if (!have.has(key) && !images.has(key)) images.set(key, kit.picture(ref, way).then((p) => ({ key, ...p }), () => { if (id) lost.add(id); return null; }));
+    const key = `${ref}${way}${uv?.some((v) => v < -0.01 || v > 1.01) ? " tiled" : ""}`; if (!have.has(key) && !images.has(key)) images.set(key, kit.picture(ref, way).then((p) => ({ key, ...p }), (why: unknown) => { missed(why); if (id) lost.add(id); return null; }));
     return key;
   };
   const surface = (s: Stuff, id: number, uv: Float32Array): Surface => ({ ...s, map: image(s.map, id, s.mode === "opaque" ? " raw" : "", uv), normal: image(s.normal, id, " raw", uv), rough: image(s.rough, id, " raw", uv), metal: image(s.metal, id, " raw", uv), glow: s.glow && { ...s.glow, mask: image(s.glow.mask, id, " raw", uv) } });
@@ -140,7 +140,7 @@ export async function makeFigure(look: Look, bg: number | null, files: Kit, have
   const given = thin(glows), sky = await back, wall = sky && image(sky.image, bg!, " back"); for (const s of given) if ("map" in s && typeof s.map === "number") image(s.map, 0, " whole");
   const drawn = (await Promise.all(images.values())).filter((i) => i !== null);
   const table = await moves; await Promise.race([Promise.allSettled(moving), new Promise((ok) => { setTimeout(ok, PATIENCE); })]); // one that comes later is asked for by the page
-  return { type: body.type, bones, geos: [...geos.values()], images: drawn, pieces, hangs: [...hangs], tones, hip: body.hip, moves: table, face, calm: look.assets.some((a) => a.assetType.id === 79 && a.meta?.["staticFacialAnimation"] === true), armed: look.assets.some((a) => a.assetType.id === 19 && hangs.has(a.id)), frames, clips: [...clips], sparks: given, back: wall && !lost.has(bg!) ? { image: wall, tint: sky!.tint } : null, lost: [...look.assets.flatMap((a) => lost.has(a.id) ? a.id : []), ...(bg !== null && lost.has(bg) ? [bg] : [])] };
+  return { type: body.type, bones, geos: [...geos.values()], images: drawn, pieces, hangs: [...hangs], tones, hip: body.hip, moves: table, face, calm: look.assets.some((a) => a.assetType.id === 79 && a.meta?.["staticFacialAnimation"] === true), armed: look.assets.some((a) => a.assetType.id === 19 && hangs.has(a.id)), frames, clips: [...clips], sparks: given, back: wall && !lost.has(bg!) ? { image: wall, tint: sky!.tint } : null, lost: [...look.assets.flatMap((a) => lost.has(a.id) ? a.id : []), ...(bg !== null && lost.has(bg) ? [bg] : [])], short };
 }
 
 type Dye = { ref: Ref; id: number } | null;

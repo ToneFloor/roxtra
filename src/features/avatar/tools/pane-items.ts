@@ -4,7 +4,7 @@ import { passes } from "../../../core/again";
 import { robux } from "../../../core/format";
 import { item as itemRow } from "../../../core/lookups";
 import { button } from "../../../ui";
-import { chip } from "../../../ui/flow.shared";
+import { chip, noMatch, skeleton } from "../../../ui/flow.shared";
 import { searchField } from "../../../ui/forms.shared";
 import { select } from "../../../ui/float.shared";
 import { list } from "../../../ui/list.shared";
@@ -40,11 +40,10 @@ export const pane: Pane = (ctx, d) => {
   }
 
   function draw(): void {
-    const hits = filterItems(d.items, filter), k = kinds.get(filter.typeId), busy = [...kinds.values()].some((x) => x.busy);
+    const hits = filterItems(d.items, filter), k = kinds.get(filter.typeId), first = k?.busy && !k.pages;
     rows.items(hits); rows.refresh();
-    note.textContent = busy ? "Loading…" : !kinds.size ? "Pick a kind of item to load what you own of it." : `${hits.length} of ${d.items.length} loaded items`;
-    if (k?.wrong) note.textContent = "";
-    foot.replaceChildren(...(k?.wrong ? [failed("Couldn't load your items.", k.wrong, () => void load(filter.typeId, false))] : k?.token ? [button({ label: "Load more", busy: k.busy, onPress: () => { void load(filter.typeId, false); } }).el] : []));
+    note.textContent = k?.wrong || first ? "" : !kinds.size ? "Pick a kind of item to load what you own of it." : `${hits.length} of ${d.items.length} loaded items`;
+    foot.replaceChildren(...(kinds.size && !first && !k?.wrong && !hits.length && (filter.q.trim() || filter.creator.trim()) ? [noMatch()] : []), ...(first ? [skeleton("text", { count: 4 })] : k?.wrong ? [failed("Couldn't load your items.", k.wrong, () => void load(filter.typeId, false))] : k?.token ? [button({ label: "Load more", busy: k.busy, onPress: () => load(filter.typeId, false) }).el] : []));
     if (!plan) return;
     tray.replaceChildren(...(d.recent.length ? [h("span", { class: "small muted" }, "Recent"), ...d.recent.map((i) => chip({ label: i.name, pressed: inPlan(i.id), onPress: () => add(i) }).el)] : []));
     if (d.look) view?.show({ ...d.look, assets: d.plan(d.look).assets });

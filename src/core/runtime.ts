@@ -1,7 +1,6 @@
 // Which features run on this page, and their whole life: start at the right moment, stop when the setting goes off or the page changes.
-import { again, AGAIN, back, passes } from "./again";
+import { again, AGAIN, back, doc, passes, shown, wait } from "./again";
 import { loading, each, find, h, layout, near, place, report, settled } from "./dom";
-import { wait } from "./loader";
 import type { Page, PageName } from "./pages";
 import { isOn } from "./on";
 export { isOn };
@@ -25,12 +24,6 @@ type Run = {
   lost: number; // failed starts on this page
 };
 type Host = { rowsFor(page: PageName, later?: boolean): Promise<readonly Row[]>; bring(file: string, needs: readonly string[]): Promise<() => Record<string, unknown>>; page(): Page };
-
-/** A listener on the document that comes before Roblox's. */
-export const doc = <K extends keyof DocumentEventMap>(type: K, run: (e: DocumentEventMap[K]) => void) => {
-  document.addEventListener(type, run, { capture: true, passive: true });
-  return () => document.removeEventListener(type, run, { capture: true });
-};
 
 export function createRuntime(host: Host) {
   const rows = new Map<string, Row>(), runs = new Map<string, Run>();
@@ -58,11 +51,6 @@ export function createRuntime(host: Host) {
   };
   const soon = (run: () => void) => { if (queue.push(run) === 1) setTimeout(pump); };
 
-  const shown = (run: () => void): (() => void) => {
-    if (!document.hidden) { run(); return () => {}; }
-    const off = doc("visibilitychange", () => { if (!document.hidden) { off(); run(); } });
-    return off;
-  };
   const parsed = (run: () => void): (() => void) => {
     if (!loading()) { run(); return () => {}; }
     return doc("DOMContentLoaded", run);
@@ -99,7 +87,7 @@ export function createRuntime(host: Host) {
       const ms = AGAIN[r.lost], was = r.ctx, more = alive() && passes(e);
       if (!more || !ms || (e as Error).name !== "ApiError") report(name, e); // Roblox not answering is news only once we stop asking
       if (!more) return;
-      const go = () => shown(() => { if (!alive() || r.ctx !== was) return; const { key } = r; end(r, false); r.key = key; begin(row, r, ++r.turn); }); // another hover may have started it meanwhile
+      const go = () => { shown(() => { if (!alive() || r.ctx !== was) return; const { key } = r; end(r, false); r.key = key; begin(row, r, ++r.turn); }); }; // another hover may have started it meanwhile
       if (ms) { r.lost++; void wait(ms).then(go); } else back(go);
     };
     if (slot) {
@@ -227,12 +215,11 @@ function makeCtx(name: string, page: Page, hit: Element | null, slot: HTMLElemen
       return off;
     },
     again: (go) => again(stop, name, go),
+    back(ms, run) { back(() => { safe(run)(); return true; }, signal, ms); },
     every(ms, run) {
-      let id = 0, late = false, over = false;
-      const next = () => { if (!over) id = window.setTimeout(tick, ms); };
-      const tick = () => { if (document.hidden) { late = true; return; } safe(run)(); next(); };
-      const back = doc("visibilitychange", () => { if (late && !document.hidden) { late = false; tick(); } });
-      const off = () => { over = true; clearTimeout(id); back(); };
+      let id = 0, over = false;
+      const next = () => { if (!over) id = window.setTimeout(shown, ms, () => { if (over) return; safe(run)(); next(); }); };
+      const off = () => { over = true; clearTimeout(id); };
       next(); undo(off);
       return off;
     },

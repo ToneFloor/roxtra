@@ -40,7 +40,7 @@ async function friendsRow(t, { on, order = "", near = [1, 2], pins = [], api }) 
   // the browser says who is on screen a moment later, about everybody at once
   const looks = [], look = async () => { await pass(0); for (const run of looks.splice(0)) run(); await pass(0); }; let link;
   await m.start({
-    signal: life.signal, get: (id) => id === "home.friendsOrder" ? order : on.includes(id), style: () => () => {}, undo() {}, watch() {}, on: (x, type, run) => x.addEventListener(type, run), after: (ms, run) => setTimeout(run, ms),
+    signal: life.signal, get: (id) => id === "home.friendsOrder" ? order : on.includes(id), style: () => () => {}, undo() {}, watch() {}, on: (x, type, run) => x.addEventListener(type, run), back: (_, run) => document.addEventListener("visibilitychange", () => { if (!document.hidden) run(); }), after: (ms, run) => setTimeout(run, ms),
     near: (el, run) => { if (el === row || near.includes(Number(el.querySelector("a").id))) looks.push(run); return () => {}; }, again: (go) => m.again(life, "row", go),
     each: (sel, run) => { if (sel === "a") link = run; if (sel === "a" || sel === ".row") for (const e of document.querySelectorAll(sel)) run(e); },
   });
@@ -105,7 +105,7 @@ test("greeting: the kept picture at once, the new one as soon as Roblox has it; 
   document.createElement = (tag) => { const e = make(tag); if (tag === "img") files.push(e); return e; };
   globalThis.localStorage = { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => void box.set(k, v), removeItem: (k) => void box.delete(k) };
   const kept = () => JSON.parse(box.get("rx.motd.head") ?? "null")?.url ?? null, src = (e) => e.src ?? e.getAttribute("src"), shown = () => slot.querySelectorAll("img").map(src), slot = page.el("div");
-  const m = await load("", { code: 'export * from "./features/home-friends/home/greeting.feature"; export { keepHead } from "./features/home-friends/home/head"; export { again } from "./core/again";', stub: {
+  const m = await load("", { code: 'export * from "./features/home-friends/home/greeting.feature"; export { keepHead } from "./features/home-friends/home/head"; export { again, back } from "./core/again";', stub: {
     "core/net": "export const whoIs = async () => 9;", "core/lookups": "export const thumb = () => globalThis.__face(), forgetPictures = () => globalThis.__forgot++;",
     "ui": "export const enter = async () => {}, mask = (e) => e, tip = mask, mount = (box) => ({ box });", "ui/flow.shared": "export const swap = async (box, el) => box.replaceChildren(el);",
     "features/look/public": "export const greetings = async () => ({ nextMessage: () => 'Hi', fillMessage: () => 'Hi', usesName: () => false });",
@@ -118,7 +118,7 @@ test("greeting: the kept picture at once, the new one as soon as Roblox has it; 
   const came = async (x) => { files.findLast((e) => src(e) === at(x)).onload(); await pass(); };
 
   m.keepHead(9, at("a"));
-  await m.start({ signal: life.signal, slot, watch() {}, on: (at, name, go) => at.addEventListener(name, go, life), get: (id) => id !== (off ? "home.greetingAvatar" : "home.greetingUsername"), again: (go) => m.again(life, "greeting", go) }); await pass();
+  await m.start({ signal: life.signal, slot, watch() {}, back: (ms, run) => m.back(() => { run(); return true; }, life.signal, ms), get: (id) => id !== (off ? "home.greetingAvatar" : "home.greetingUsername"), again: (go) => m.again(life, "greeting", go) }); await pass();
   await came("a"); assert.deepEqual([shown(), asked], [[at("a")], 1], "the kept one, and Roblox is asked all the same");
   await pass(6000); face = null; await back(); assert.equal(asked, 2, "asked again on the way back, also a few seconds later: you changed your avatar in another tab");
   face = "b"; await pass(15_000); assert.deepEqual([asked, shown(), kept()], [3, [at("a")], at("b")], "lost once, asked again; the old one stays until the new file is there");
@@ -146,7 +146,7 @@ test("Continue: a lost list is asked for again by itself, and a row that is righ
   let list = "lost"; globalThis.__list = async (o) => { asked.push(o.maxAge); if (list === "lost") throw Object.assign(new Error("lost"), { status: 503 }); return { sorts: [{ sortId: "RecentlyVisited", games: list.map((id) => ({ universeId: id, rootPlaceId: id * 100 })) }] }; };
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
   const pass = async (ms) => { t.mock.timers.tick(ms); for (let i = 0; i < 5; i++) await new Promise(setImmediate); }, places = () => row.children.map((e) => e.style.order).join();
-  await m.start({ signal: life.signal, page: {}, get: (id) => id === "home.continueAccurate", find: async () => row, watch: (ids, run) => { change = run; }, on() {}, undo() {}, again: (go) => m.again(life, "continue", go), each: (sel, run) => { for (const a of row.querySelectorAll("a")) { const redraw = run(a); if (redraw) met.push(redraw); } } });
+  await m.start({ signal: life.signal, page: {}, get: (id) => id === "home.continueAccurate", find: async () => row, watch: (ids, run) => { change = run; }, on() {}, undo() {}, back() {}, again: (go) => m.again(life, "continue", go), each: (sel, run) => { for (const a of row.querySelectorAll("a")) { const redraw = run(a); if (redraw) met.push(redraw); } } });
   await pass(0); assert.deepEqual([asked.length, globalThis.__moves, places()], [1, 0, ",,"], "lost: Roblox's order, nothing is moved");
   list = []; await pass(15_000); assert.deepEqual([asked, places()], [[300_000, 0], ",,"], "an answer without the list is no answer");
   list = [3, 1]; await pass(60_000); assert.deepEqual([asked.length, globalThis.__moves, places()], [3, 1, "1,2,0"], "there by itself");

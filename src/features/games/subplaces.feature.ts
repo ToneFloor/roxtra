@@ -4,7 +4,7 @@ import { date, many } from "../../core/format";
 import { thumb } from "../../core/lookups";
 import { batch, read } from "../../core/net";
 import { mount } from "../../ui";
-import { card, emptyState, failed, skeleton, swap } from "../../ui/flow.shared";
+import { card, emptyState, failed, noMatch, skeleton, swap } from "../../ui/flow.shared";
 import { select } from "../../ui/float.shared";
 import { searchField } from "../../ui/forms.shared";
 import { list } from "../../ui/list.shared";
@@ -20,7 +20,7 @@ export const feature: Feature = { on: "games.subplaces", pages: ["game"], when: 
 type Pick = `${PlaceSort} ${Order}`;
 const SORTS: readonly { value: Pick; label: string }[] = [
   { value: "default desc", label: "Main place first" },
-  { value: "updated desc", label: "Last updated" }, { value: "updated asc", label: "Longest without update" },
+  { value: "updated desc", label: "Last updated" }, { value: "updated asc", label: "Longest without an update" },
   { value: "created desc", label: "Newest first" }, { value: "created asc", label: "Oldest first" },
   { value: "name asc", label: "Name: A to Z" }, { value: "name desc", label: "Name: Z to A" },
 ];
@@ -53,7 +53,7 @@ export const start: Start = async (ctx) => {
     if (!all.length) { void swap(box, emptyState({ title: "This game has no places" })); return; }
     let sort: Pick = "default desc", q = "";
     const pick = () => { const [by, order] = sort.split(" ") as [PlaceSort, Order]; return sortPlaces(filterPlaces(all, q), by, order); };
-    const count = h("span", { class: "count muted", role: "status" }), none = h("div", null, emptyState({ title: "No subplaces match", text: "Try another word." }));
+    const count = h("span", { class: "count muted", role: "status" }), none = noMatch();
     const cards = list({ label: "Subplaces", items: pick(), key: (p) => String(p.id), row: tile, rowHeight: ROW, gap: 12, minWidth: WIDE, signal: ctx.signal });
     const say = (n: number) => { count.textContent = `${q.trim() ? many(n, "place matches", "places match") : many(n, "place")}${complete ? "" : " (the first 2,000)"}`; none.hidden = n > 0; };
     const update = () => { const now = pick(); cards.items(now); say(now.length); };

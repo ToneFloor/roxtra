@@ -33,7 +33,7 @@ export type Outcome =
   /** No answer, so it may have worked. Never sent again by itself. */
   | { state: "unknown"; why: string; look: Look | null };
 
-export const SWITCHED = "You switched accounts. Reload the page to go on.", UNCHECKED = "Roblox couldn't say who is logged in, so nothing was changed. Try again.";
+export const SWITCHED = "You switched accounts. Reload the page to go on.", UNCHECKED = "Couldn't check who is logged in. Try again.";
 const NO_ANSWER = "Roblox did not answer, so this may have worked. Look at your avatar before you try again.", STOPPED = "Stopped before anything was sent.", HALF = "Roblox stopped answering half way.";
 /** For what goes on when the pane it was asked in is gone: a change that has begun, and what is said about it. */
 export const ALWAYS: Life = { signal: new AbortController().signal };
@@ -132,7 +132,7 @@ export function makeChanger(net: Net, turn: <T>(uid: number, run: () => Promise<
   }
 
   return {
-    wornNow,
+    wornNow, readBack,
     /** What would happen. Changes nothing. */
     preview: make,
     /** `shown`: the preview the user agreed to. Without it, only for a change that is plain from the button itself (one item on or off). */

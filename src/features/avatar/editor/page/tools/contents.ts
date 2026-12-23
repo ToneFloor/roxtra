@@ -8,8 +8,9 @@ import { setOf, wearSet, type Put } from "../add";
 import type { Editor } from "../app";
 import { cardEl, mark } from "../cards";
 import type { Card } from "../lists";
+import { EMOTE, isOn } from "../state";
 import { CSS } from "../style";
-import { EMOTE, isOn, press, setOn } from "../wear";
+import { press, setOn } from "../wear";
 
 export function contents(e: Editor, c: Pick<Card, "kind" | "id" | "name" | "type">): void { showLook(e, c.name, () => setOf(e.ctx, c)); }
 export function showLook(e: Editor, title: string, get: () => Promise<Put>): void {

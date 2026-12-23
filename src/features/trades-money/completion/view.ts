@@ -4,14 +4,15 @@ import { h, type Ctx } from "../../../core";
 import { ago, date, many, number } from "../../../core/format";
 import { thumb, type ThumbKind } from "../../../core/lookups";
 import { button, real, seen, type Child } from "../../../ui";
-import { collapse, emptyState, failed, progress, rollingNumber, skeleton, swap } from "../../../ui/flow.shared";
+import { collapse, emptyState, failed, noMatch, progress, rollingNumber, skeleton, swap } from "../../../ui/flow.shared";
 import { select } from "../../../ui/float.shared";
 import { checkbox, searchField } from "../../../ui/forms.shared";
 import { list } from "../../../ui/list.shared";
 import { openDialog } from "../../../ui/window.shared";
+import { rarityLabel } from "../../games/public";
 import { isAbort, type Life } from "../net";
 import { earned, gameBadges, loadScan, saveScan, scan, type Scan } from "./run";
-import { figure, isObtainable, MAX_OWNED, overall, rarity, sortBadges, sortGames, type Game, type Mode, type SortBy } from "./scan";
+import { figure, isObtainable, MAX_OWNED, overall, sortBadges, sortGames, type Game, type Mode, type SortBy } from "./scan";
 
 const FEW = 20;
 const CSS = `
@@ -43,7 +44,7 @@ function openGame(signal: AbortSignal, uid: number, g: Game, mode: Mode, from: E
     void swap(body, list({ label: "Badges", items: rows, key: (b) => String(b.id), rowHeight: 52, gap: 12, minWidth: 220, scroller: d.body, signal: life.signal, row: (b) => {
       const when = date(b.awardedAt), says = b.owned ? (when ? `Earned ${when}` : "Earned") : !b.enabled ? "Switched off" : mode === "all" || isObtainable(b) ? "Not earned" : "Not earned, not counted";
       return h("div", { class: `bd${b.owned ? "" : " no"}`, title: b.desc || b.name }, pic(view, "badges/icons", b.id, 44, "150x150"), h("div", { style: "min-width:0" }, h("b", { class: "cut" }, b.name),
-        h("span", { class: "small muted cut" }, `${(b.rate * 100).toFixed(b.rate < 0.01 ? 2 : 1)}% win it · ${rarity(b.rate)}`), h("span", { class: `small cut ${b.owned ? "got" : "muted"}` }, says)));
+        h("span", { class: "small muted cut" }, `${(b.rate * 100).toFixed(b.rate < 0.01 ? 2 : 1)}% win it · ${rarityLabel(b.rate * 100)}`), h("span", { class: `small cut ${b.owned ? "got" : "muted"}` }, says)));
     } }).el);
   };
   const load = () => void go().catch((e: unknown) => { if (!isAbort(e)) void swap(body, failed("Couldn't load this game's badges.", e, () => { void swap(body, skeleton("text", { count: 6 })); load(); })); });
@@ -56,7 +57,7 @@ export function openCompletion(ctx: Ctx, uid: number): void {
   let mode: Mode = "obtainable", by: SortBy = "completion", query = "", shown = FEW, run: AbortController | null = null, now: Scan | null = null;
   const d = openDialog({ title: "Game completion", size: "l", css: CSS, body, signal: ctx.signal, onClose: () => life.abort() });
 
-  const idle = (note: Child) => h("div", { class: "start" }, h("p", { class: "muted", role: "status" }, note), button({ label: "Read again", onPress: () => void start() }).el);
+  const idle = (note: Child) => h("div", { class: "start" }, h("p", { class: "muted", role: "status" }, note), button({ label: "Read again", onPress: () => start() }).el);
   async function start(): Promise<void> {
     if (run) return;
     const mine = run = new AbortController(), stop = () => mine.abort();
@@ -87,7 +88,7 @@ export function openCompletion(ctx: Ctx, uid: number): void {
       el.addEventListener("click", (e) => { if (real(e) && seen(el)) openGame(life.signal, uid, g, mode, el); });
       return el;
     };
-    const games = list<Game>({ label: "Games", items: [], key: (g) => String(g.placeId), row, rowHeight: 56, scroller: d.body, signal: life.signal }), none = h("p", { class: "muted", hidden: true }, "No game matches."), rest = button({ label: "Load more", size: "s", onPress: () => { shown += 50; draw(); } });
+    const games = list<Game>({ label: "Games", items: [], key: (g) => String(g.placeId), row, rowHeight: 56, scroller: d.body, signal: life.signal }), none = h("div", { hidden: true }, noMatch()), rest = button({ label: "Load more", size: "s", onPress: () => { shown += 50; draw(); } });
     function draw(redraw = false): void {
       const q = query.trim().toLowerCase(), all = sortGames(data.games, by, mode).filter((g) => !q || g.name.toLowerCase().includes(q)), o = overall(data.games, mode);
       [o.games, o.badges, o.complete].forEach((v, i) => n[i]!.set({ value: v })); part.textContent = pct(o.percent);
@@ -97,7 +98,7 @@ export function openCompletion(ctx: Ctx, uid: number): void {
       rest.el.hidden = all.length <= shown;
     }
     const sum = (el: HTMLElement, label: string) => h("div", null, h("b", { class: "num", style: "text-align:start" }, el), h("span", { class: "muted" }, label));
-    const out = h("div", null, h("div", { class: "sums" }, sum(n[0]!.el, counted(had.games, "game")), sum(n[1]!.el, counted(had.badges, "badge")), sum(n[2]!.el, "completed"), h("div", null, part, h("span", { class: "muted" }, "overall")), h("div", { class: "again" }, button({ label: lost || missed ? "Try again" : "Read again", size: "s", kind: "quiet", onPress: () => void start() }).el)), h("p", { class: "small muted note", role: "status" }, line),
+    const out = h("div", null, h("div", { class: "sums" }, sum(n[0]!.el, counted(had.games, "game")), sum(n[1]!.el, counted(had.badges, "badge")), sum(n[2]!.el, "completed"), h("div", null, part, h("span", { class: "muted" }, "overall")), h("div", { class: "again" }, button({ label: lost || missed ? "Try again" : "Read again", size: "s", kind: "quiet", onPress: () => start() }).el)), h("p", { class: "small muted note", role: "status" }, line),
       h("div", { class: "bar" }, searchField({ label: "Search games", value: query, onSearch: (q) => { query = q; shown = FEW; draw(); } }).el,
         select<SortBy>({ label: "Sort", hideLabel: true, value: by, choices: [{ value: "completion", label: "Most complete" }, { value: "badges", label: "Most badges" }, { value: "name", label: "Name: A to Z" }, { value: "recent", label: "Earned last" }], onChange: (v) => { by = v; draw(); } }).el,
         checkbox({ label: "Only badges you can still get", checked: mode === "obtainable", onChange: (on) => { mode = on ? "obtainable" : "all"; draw(true); } }).el), none, games.el, h("div", { class: "foot" }, rest.el));

@@ -8,8 +8,9 @@ import { failed, skeleton, swap } from "../../ui/flow.shared";
 import { checkbox, searchField } from "../../ui/forms.shared";
 import { table } from "../../ui/list.shared";
 import { lastOnline, readPage, roles as readRoles, sorry, usersUrl } from "./api";
+import { loader } from "./config-list";
 import type { Tools } from "./config-tabs";
-import { day, download, known } from "./format";
+import { day, download } from "./format";
 import { filterMembers, membersCsv, mergeMembers, parseMembers, type Member, type Role } from "./members";
 import { pager } from "./pager";
 import { person } from "./picture";
@@ -38,46 +39,47 @@ async function view(c: Tools): Promise<HTMLElement> {
   let roleId = 0, q = "", note = "", asking = false;
   const list = pager<Member>(c.life, { gap: 250, draw: () => draw(), add: mergeMembers, read: (raw) => parseMembers(raw, roles.find((r) => r.id === roleId)) });
   const visible = () => filterMembers(list.all, { q, roleId });
-  const go = () => { note = ""; picked.clear(); const id = roleId; void list.restart((life, cursor) => readPage(life, usersUrl(c.gid, id), cursor, { private: true })); };
+  const go = () => { note = ""; picked.clear(); const id = roleId; void list.restart((life, cursor) => readPage(life, usersUrl(c.gid, id), cursor, { private: true, maxAge: 0 })); }; // a run of a moment ago may have changed it
 
   const rights = c.page.get("groups.configBulk") && c.my && (c.my.changeRank || c.my.remove) ? c.my : null;
   const bulk = rights && (await import("./config-bulk")).bulkBar(c, rights, roles, { picked, all: () => list.all, shown: visible, draw: () => draw(), edit: (f) => list.edit(f) });
-  const may = (m: Member) => !!rights && !!bulk?.on() && m.userId !== c.me && m.rank < rights.rank;
 
-  const choices = () => [{ value: "0", label: "All roles (newest first)" }, ...roles.filter((r) => r.rank > 0).map((r) => ({ value: String(r.id), label: r.name, hint: known(r.members, number) }))];
+  const choices = () => [{ value: "0", label: "All roles (newest first)" }, ...roles.filter((r) => r.rank > 0).map((r) => ({ value: String(r.id), label: r.name, hint: number(r.members) }))];
   const rolePick = select({ label: "Role", size: "s", value: "0", choices: choices(), onChange: (v) => { roleId = Number(v); go(); } });
   late = () => { rolePick.set({ choices: choices() }); bulk?.roles(roles); };
   const find = searchField({ label: "Search members", size: "s", placeholder: "Name, username or ID", onSearch: (v) => { q = v; draw(); } });
-  const more = button({ label: "Load more", size: "s", onPress: () => { void list.load(1); } }), every = button({ label: `Load all (up to ${number(ALL * 100)})`, size: "s", onPress: () => { void list.load(ALL); } });
-  const stop = button({ label: "Stop", size: "s", onPress: () => list.stop() });
+  const loads = loader(list, "the members", `Load all (up to ${number(ALL * 100)})`, ALL);
   const online = button({ label: "Last online", size: "s", onPress: async () => {
+    const of = roleId;
+    let said = "";
     asking = true; draw();
-    try { const got = await lastOnline(c.life, visible().slice(0, ASK).map((m) => m.userId).filter((x) => !seen.has(x))); for (const [k, v] of got) seen.set(k, v); note = seen.size ? "" : "Roblox did not share last-online times."; } catch (e) { note = sorry(e, "last-online times"); }
-    asking = false; draw();
+    try { const got = await lastOnline(c.life, visible().slice(0, ASK).map((m) => m.userId).filter((x) => !seen.has(x))); for (const [k, v] of got) seen.set(k, v); if (!seen.size) said = "Roblox did not share last-online times."; } catch (e) { said = sorry(e, "last-online times"); }
+    asking = false; if (of === roleId) note = said; // else it is about another list
+    draw();
   } });
   online.el.title = `When the first ${ASK} members shown were last online`;
   const save = button({ label: "Download CSV", size: "s", onPress: () => download(`roxtra-members-${c.gid}-${day(Date.now())}.csv`, membersCsv(visible(), seen)) });
-  const say = h("p", { class: "small muted say", role: "status" }), lost = h("div"), scroller = h("div", { class: "scroll" });
+  const say = h("p", { class: "small muted say", role: "status" }), scroller = h("div", { class: "scroll" });
   /** The same object while nothing about it changed, so the table leaves the drawn row alone. */
   const row = (m: Member): Row => { const old = drawn.get(m.userId), now = { m, seen: seen.get(m.userId), picked: picked.has(m.userId) }; if (old && old.m === m && old.seen === now.seen && old.picked === now.picked) return old; drawn.set(m.userId, now); return now; };
   const grid = table<Row>({ label: "Members", items: [], key: (r) => String(r.m.userId), rowHeight: 52, scroller, signal: c.life.signal, columns: [
-    ...(bulk ? [{ label: "", width: "52px", cell: (r: Row) => checkbox({ label: `Select ${r.m.username}`, hideLabel: true, checked: r.picked, disabled: !may(r.m), onChange: (on) => { if (on) picked.add(r.m.userId); else picked.delete(r.m.userId); bulk.draw(); } }).el }] : []),
+    ...(bulk ? [{ label: "", width: "52px", cell: (r: Row) => {
+      const id = r.m.userId, no = bulk.why(r.m); // `r` may be from before a tick: `picked` knows, and the next draw() makes this row new
+      return h("span", { title: no || null }, checkbox({ label: `Select ${r.m.username}`, hideLabel: true, checked: picked.has(id), disabled: !!no, onChange: (on) => { if (on) picked.add(id); else picked.delete(id); drawn.delete(id); bulk.draw(); } }).el);
+    } }] : []),
     { label: "Member", width: "2fr", cell: (r) => person(c.life, r.m) }, { label: "Role", width: "1.2fr", cell: (r) => r.m.role }, { label: "Rank", width: "72px", num: true, cell: (r) => String(r.m.rank) },
     { label: "Last online", width: "180px", cell: (r) => dateTime(r.seen) }, { label: "User ID", width: "120px", num: true, cell: (r) => String(r.m.userId) }] });
   scroller.append(grid.el);
   let may0 = "";
   function draw(): void {
-    const v = visible(), now = `${bulk?.on()}`, none = !!list.error && !list.all.length;
-    say.hidden = scroller.hidden = none;
-    lost.replaceChildren(...(none ? [failed(sorry(list.error, "the members"), list.error, () => { void list.load(1); })] : []));
+    const v = visible(), now = `${bulk?.on()}`, run = !!bulk?.running();
+    say.hidden = scroller.hidden = !loads.draw(run);
     if (now !== may0) { may0 = now; drawn.clear(); } // every tick box changes
     grid.items(v.map(row));
     say.textContent = list.error ? sorry(list.error, "the members") : list.busy ? `Loading… ${many(list.all.length, "member")}` : `${number(v.length)} shown of ${number(list.all.length)} loaded.${list.more ? "" : " That is every member in this view."} Roblox does not tell when someone joined.${note && ` ${note}`}`;
-    const busy = list.busy || !!bulk?.running();
-    more.set({ disabled: busy || !list.more }); every.set({ disabled: busy || !list.more }); stop.el.hidden = !list.busy; rolePick.set({ disabled: !!bulk?.running() });
-    save.set({ disabled: !v.length }); online.set({ disabled: busy || !v.length, busy: asking });
+    rolePick.set({ disabled: run }); save.set({ disabled: !v.length }); online.set({ disabled: run || list.busy || !v.length, busy: asking });
     bulk?.draw();
   }
   go();
-  return h("div", null, h("div", { class: "bar" }, rolePick.el, h("div", { class: "grow" }, find.el), more.el, every.el, stop.el, online.el, save.el), bulk?.el, say, lost, scroller);
+  return h("div", null, h("div", { class: "bar" }, rolePick.el, h("div", { class: "grow" }, find.el), online.el, save.el), bulk?.el, say, loads.top, scroller, loads.foot);
 }

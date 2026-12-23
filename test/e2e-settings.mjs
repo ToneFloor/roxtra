@@ -95,9 +95,9 @@ try {
     throw new Error("Setting did not save: " + id);
   }
   const visibleRows = () => shownRows(o2);
-  /** Every reset asks first now. Then: nothing is stored any more. */
+  /** Resetting everything asks first. Then: nothing is stored any more. */
   const resetAll = async () => { if (!Object.keys(await getS()).length) return; await o2.click("#reset"); await sayReset(o2); await until(getS, (s) => !Object.keys(s).length); await o2.waitForTimeout(150); };
-  const resetGroup = async (button) => { await button.click(); await sayReset(o2); };
+  const resetGroup = (button) => button.click(); // at once, with an Undo
   const swc = (label) => o2.getByRole("switch", { name: label, exact: true });
   const capSlider = slider(o2, "profile.copyOutfitCap"), expPath = path.join(files, "exp.json");
   // Hold a newer edit ahead of the next action, before it reaches storage or the UI.

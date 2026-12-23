@@ -220,7 +220,7 @@ if (!st.writes.length) { // still a FAIL. Once more without Roblox's chat bar, t
   await page.evaluate(() => { document.getElementById("chat-container").style.display = "none"; }); await sleep(1500);
   await press(save); console.log(`      without the chat bar over the frame's corner, Save goes out: ${await waitFor(() => st.writes.length >= 1, 10000)}`);
 }
-check("E1 and the editor says so", await waitFor(() => f.getByText("Your avatar is saved.").isVisible().catch(() => false)));
+check("E1 and the editor says so", await waitFor(() => f.getByText("Your avatar is saved").isVisible().catch(() => false)));
 await sleep(1500);
 const w = st.writes[0] ?? {};
 check("E2 exactly ONE write (after Roblox's CSRF handshake)", st.writes.length === 1 && st.patches.length === 2 && st.patches[0].token !== st.csrf && st.patches[1].token === st.csrf, JSON.stringify(st.patches.map((x) => x.token)));

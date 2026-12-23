@@ -47,7 +47,7 @@ export default [
     keywords: "last seen online when offline friend" },
   { id: "friends.confirmUnfriend", group: "Friends", type: "toggle", default: true, safety: "keep-on", needs: "login", page: "/profile",
     label: "Ask before Unfriend on profiles",
-    desc: "Roblox's Unfriend button on a profile removes the friend at once. With this on, a Yes / No box comes first, so a stray click cannot remove anyone.",
+    desc: "Roblox's Unfriend button on a profile removes the friend at once. With this on, a Yes / No box comes first, so a stray click can't remove anyone.",
     keywords: "remove friend are you sure confirm" },
   { id: "friends.cancelRequest", group: "Friends", type: "toggle", default: false, risk: "acts-on-account", needs: "login", page: "/profile",
     label: "Cancel a friend request you sent",

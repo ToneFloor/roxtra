@@ -8,7 +8,7 @@ export const feature: Feature = { on: "games.altText", pages: ["game"], when: { 
 export const start: Start = (ctx) => {
   // white on nearly black reads on every picture; the text opens above it, the trailer's button has the other corner
   // :where: only a slide that Roblox gave no position of its own gets ours
-  ctx.style(`:where(.carousel-item:has(>.rx-alt-btn)){position:relative}.rx-alt-btn{position:absolute;left:8px;bottom:8px;z-index:11;height:24px;padding:0 8px;border:0;border-radius:6px;background:rgb(0 0 0/.72);color:#fff;font-size:12px;font-weight:700;line-height:24px;cursor:pointer}.rx-alt-btn:is(:hover,[aria-expanded=true]){background:#000}
+  ctx.style(`:where(.carousel-item:has(>.rx-alt-btn)){position:relative}.rx-alt-btn{position:absolute;left:8px;bottom:8px;z-index:11;height:24px;padding:0 8px;border:0;border-radius:var(--rx-r1,6px);background:rgb(0 0 0/.72);color:#fff;font-size:12px;font-weight:700;line-height:24px;cursor:pointer}.rx-alt-btn:is(:hover,[aria-expanded=true]){background:#000}
 .rx-alt-btn:focus-visible{outline:2px solid #fff;outline-offset:2px}.carousel-item:is(.carousel-video,:has(.carousel-video)) :is(.rx-alt-btn,.rx-alt-text){display:none!important}`);
   const gameName = () => document.getElementById("game-detail-meta-data")?.dataset.placeName ?? document.querySelector(".game-title-container h1")?.textContent;
   ctx.each<HTMLImageElement>(PICTURE, (img) => {

@@ -58,7 +58,7 @@ const no = (text: string): ServerResult => ({ kind: "refused", text });
 const LEFT = "You left the page. Nothing was sent.", KEPT = "Your servers were not changed.";
 const REFUSED = {
   account: "Another account is logged in now. Nothing was sent.",
-  unchecked: "Couldn't check which account is logged in. Nothing was sent.",
+  unchecked: "Couldn't check who is logged in. Nothing was sent.",
   cancelled: LEFT,
   rate: `Roblox is limiting requests. ${KEPT} Try again in a moment.`,
   challenge: `Roblox wants a security check first. ${KEPT} Use Creator Hub for this.`,

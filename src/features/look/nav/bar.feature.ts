@@ -25,7 +25,7 @@ const DEFS: readonly Def[] = [
 export const start: Start = async (ctx) => {
   const me = await whoIs(ctx);
   if (!me || ctx.signal.aborted) return;
-  const panels = () => import("./panels"), shown = new Map<Def, { b: TopBarButton; asked: boolean; n: number | null }>();
+  const panels = () => import("./panels"), shown = new Map<Def, { b: TopBarButton; /** its question is on the way */ asked: boolean; n: number | null }>();
   const number = (d: Def) => {
     const s = shown.get(d), c = d.count;
     if (!s || !c) return;
@@ -33,7 +33,7 @@ export const start: Start = async (ctx) => {
     s.b.value(n ? n > 99 ? "99+" : String(n) : null, c.part, n ? `${n} waiting` : undefined);
     if (s.asked || ctx.get(c.hide)) return;
     s.asked = true;
-    void fact(ctx, c.url, waiting, COUNT_AGE).then((got) => { if (ctx.signal.aborted || shown.get(d) !== s) return; s.n = got; number(d); });
+    void fact(ctx, c.url, waiting, COUNT_AGE).then((got) => { if (ctx.signal.aborted || shown.get(d) !== s) return; if (got !== null) s.n = got; number(d); s.asked = false; }); // a lost answer leaves the old number
   };
   const draw = () => {
     for (const d of DEFS) {
@@ -43,6 +43,9 @@ export const start: Start = async (ctx) => {
       number(d);
     }
   };
-  draw();
+  let later = () => {};
+  /** The counts of now. The last answer stands for a minute, so there is one more look when that is over. */
+  const look = () => { later(); later = ctx.after(COUNT_AGE + 10_000, draw); draw(); };
+  look(); ctx.url(look); ctx.back(5_000, look);
   ctx.watch(DEFS.flatMap((d) => [d.on, ...(d.count ? [d.count.hide] : [])]), draw);
 };

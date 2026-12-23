@@ -1,5 +1,5 @@
 // Every setting on at once, on every page: node build.mjs --test && RX_OUT=dist-test node test/all-on.browser.mjs [part of a page's name]
-//   PART=1/3: a third of the pages (GitHub runs three side by side by itself). SHOTS=folder: pictures. LIST=1: also what was not mocked. SIZES=882: other widths.
+//   PART=1/3: a third of the pages (GitHub runs three side by side by itself). SHOTS=folder: pictures. LIST=1: also what was not mocked. SIZES=882x593,1280: other window sizes.
 // Breaks if: two features draw on one spot, one covers a control or a text of Roblox's, something stands there twice or outside the window, a page scrolls
 // sideways because of us, a feature fails beside the others, or something of ours stays after everything is switched off.
 import { spawn } from "node:child_process";
@@ -33,7 +33,7 @@ const T = await load("features/look/pack/pack.shared.ts"), PACK = T.validatePack
 const WORN = { "roxtra.themePack": { pack: PACK, source: "import", allowCss: false, revision: "m" }, "roxtra.themeCss": T.storedCss(PACK, false) };
 /** With everything in the top bar at 1141 px, Roblox's own search box is squeezed to 8 px, narrower than its padding: the button beside it touches it. */
 const SQUEEZED = /#rx-ps-btn .* on #navbar-search-input .* by [1-4]x/;
-const SIZES = process.env.SIZES?.split(",").map(Number) ?? [1141, 1280, 1920], SHOTS = process.env.SHOTS ?? (process.env.CI ? "test/shots/all-on" : ""), only = process.argv[2] ?? "";
+const SIZES = (process.env.SIZES ?? "882x593,1141,1280,1920").split(",").map((s) => s.split("x").map(Number)), SHOTS = process.env.SHOTS ?? (process.env.CI ? "test/shots/all-on" : ""), only = process.argv[2] ?? "";
 
 const bare = (b) => b.worker.evaluate((keys) => chrome.storage.local.remove(keys), Object.keys(WORN));
 async function part(list) {
@@ -50,7 +50,7 @@ async function part(list) {
         await b.set(OFF); await bare(b); b.errors.length = 0;
         p = await b.page(address, html, routes); await p.evaluate(audit); await p.evaluate(() => rxAll.quiet(700)); // the marketplace draws its filter row after 600 ms, as Roblox does
         const before = await p.evaluate(() => rxAll.native()), scrolls = {};
-        for (const width of SIZES) { await p.setViewportSize({ width, height: 900 }); scrolls[width] = await p.evaluate(() => rxAll.sideways()); for (const f of await p.evaluate(() => rxAll.look().faults)) if (/top bar/.test(f)) fail(`without us: ${f}`); }
+        for (const [width, height = 900] of SIZES) { await p.setViewportSize({ width, height }); scrolls[width] = await p.evaluate(() => rxAll.sideways()); for (const f of await p.evaluate(() => rxAll.look().faults)) if (/top bar/.test(f)) fail(`without us: ${f}`); }
         await p.close();
 
         if (round === "seen") await store(b, WORN);
@@ -61,8 +61,8 @@ async function part(list) {
           if (go) { await go(p); await p.evaluate(() => rxAll.quiet(700)); }
           for (const mode of ["dark", "light"]) {
             await p.evaluate((m) => { document.body.classList.remove("dark-theme", "light-theme"); document.body.classList.add(`${m}-theme`); }, mode);
-            for (const width of mode === "dark" ? SIZES : [...SIZES].reverse()) {
-              await p.setViewportSize({ width, height: 900 }); await p.evaluate(() => rxAll.quiet(250));
+            for (const [width, height = 900] of mode === "dark" ? SIZES : [...SIZES].reverse()) {
+              await p.setViewportSize({ width, height }); await p.evaluate(() => rxAll.quiet(250));
               const r = await p.evaluate(() => rxAll.look()), at = `${state} ${width} ${mode}`.trim();
               if (r.sideways > Math.max(scrolls[width], 0)) fail(`scrolls sideways by ${r.sideways} px (without us ${scrolls[width]}): ${r.wide}`, at);
               for (const f of r.faults) fail(f.replace(/ at -?\d+\.\.-?\d+$/, ""), at);

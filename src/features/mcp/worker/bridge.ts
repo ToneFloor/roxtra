@@ -80,16 +80,18 @@ const permitted = () => chrome.permissions.contains(MCP_PERM).catch(() => false)
 /** The user asked for it. Chrome gives a running extension no connectNative when its permission is allowed; only a restart does. So: note that we are
  *  wanted and restart, and the start opens the port. Never from a start itself: that could go round for ever. */
 export async function connect(): Promise<McpStatus> {
-  if (typeof chrome.runtime.connectNative === "function" || !await permitted()) return begun();
+  if (typeof chrome.runtime.connectNative === "function" || !await permitted()) return begun(turn, 15_000);
   await remember(true);
   chrome.runtime.reload();
   return DOWN;
 }
-async function begun(mine = turn): Promise<McpStatus> {
+/** `ms`: for both steps together. Somebody who pressed Connect looks at the button all that time; the first start of the helper takes a slow computer some seconds. */
+async function begun(mine = turn, ms = 60_000): Promise<McpStatus> {
+  const end = Date.now() + ms;
   try {
     for (const op of ["connect", "hello"] as const) {
       if (mine !== turn) return DOWN;
-      const r = await send(op);
+      const r = await send(op, {}, Math.min(30_000, end - Date.now()));
       if (r.ok !== true) { close(true); return reply(r); }
       if (op === "hello" && mine === turn) { await remember(true); return { ...toStatus({ ...r, connected: true, live: true }, REFUSED) }; }
     }

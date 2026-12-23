@@ -174,7 +174,11 @@ export const start: Start = async (ctx) => {
       const said = { label: pinned ? "Unpin from the front of the row" : "Pin to the front of the row", pressed: pinned };
       if (t.pin) t.pin.set(said);
       else {
-        t.pin = tileButton({ icon: iPin, ...said, onPress: () => { setPin(me, t.id, !pins?.includes(t.id)).catch((e) => { toast({ text: whyNot(e), kind: "bad" }); }); } });
+        t.pin = tileButton({ icon: iPin, ...said, onPress: () => {
+          const on = !pins?.includes(t.id);
+          t.pin?.set({ pressed: on }); // at once: saving can take a second, and a second press then would undo it
+          setPin(me, t.id, on).catch((e) => { draw(t); toast({ text: whyNot(e), kind: "bad" }); });
+        } });
         t.pin.el.classList.add("rx-pin");
         t.tile.append(t.pin.el);
       }
@@ -246,5 +250,5 @@ export const start: Start = async (ctx) => {
   ctx.each(`${ROW} ${TILE} ${LABELS},${ROW} ${TILE} .rx-rv-meta`, (el) => { const a = el.closest(TILE)?.querySelector(LINK), t = a && tiles.get(a); if (t) draw(t); });
   ctx.each(`${ROW} ${TILE} .add-friends-icon-container`, (el) => { const wrap = wrapOf(el); wrap?.setAttribute("data-rx-add", ""); return () => wrap?.removeAttribute("data-rx-add"); });
   ctx.watch(["home.usernames", "home.status", "home.pins", "home.friendsOrder", "home.subplace", "home.presenceLinks", "friends.categorize", "friends.titles"], () => { want(); changed(); });
-  ctx.on(document, "visibilitychange", () => { if (!document.hidden) { drawAll(); look(); } }); // "Last online 5m ago" has moved on, and so have the badges
+  ctx.back(5_000, () => { drawAll(); look(); }); // "Last online 5m ago" has moved on, and so have the badges
 };

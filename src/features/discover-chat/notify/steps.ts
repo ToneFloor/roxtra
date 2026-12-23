@@ -22,6 +22,16 @@ export async function friendIds({ user, get }: Pick<Job, "user" | "get">): Promi
   const got = await load(user, K.extra, K.pins);
   return watchList(got[K.extra], got[K.pins], get("notify.friendsPinned"));
 }
+/** Names by user id: those we know, the rest from Roblox. Someone it gives no answer for is not in there. */
+async function namesOf(job: Job, ids: readonly number[]): Promise<Names> {
+  if (!ids.length) return {};
+  const names = obj((await chrome.storage.local.get(K.names))[K.names]) as Names, unknown = [...new Set(ids)].filter((id) => !names[id]);
+  const more = unknown.length ? await job.ask(USERS, { userIds: unknown, excludeBannedUsers: false }).catch(() => null) : null;
+  if (!more) return names;
+  const all = mergeNames(names, more);
+  await chrome.storage.local.set({ [K.names]: all });
+  return all;
+}
 export async function friends(job: Job, answer: unknown, ids: readonly number[]): Promise<void> {
   const { user, now, get } = job, keys = [K.lastSeen, K.pres, K.seen];
   let fresh: ReturnType<typeof diffPresence>["events"] = [];
@@ -31,13 +41,7 @@ export async function friends(job: Job, answer: unknown, ids: readonly number[])
     return { [K.pres]: next, [K.lastSeen]: recordLastSeen(had[K.lastSeen], answer, ids, now), ...(events.length ? { [K.seen]: d.seen } : {}) };
   });
   if (!fresh.length) return;
-  let names = obj((await chrome.storage.local.get(K.names))[K.names]) as Names;
-  const unknown = [...new Set(fresh.map((e) => e.id))].filter((id) => !names[id]);
-  if (unknown.length) {
-    const more = await job.ask(USERS, { userIds: unknown, excludeBannedUsers: false }).catch(() => null); // without it the pop-up says "User 123"
-    names = mergeNames(names, more);
-    if (more) await chrome.storage.local.set({ [K.names]: names });
-  }
+  const names = await namesOf(job, fresh.map((e) => e.id)); // without one the pop-up says "User 123"
   // the names took a while: add to what the log is now, so rows deleted meanwhile stay gone
   await change(user, [K.log], (had) => ({ [K.log]: appendLog(had[K.log], logRowsFor(fresh, names, now), now) }));
   await show(job, "friend", fresh.map((e) => friendNote(e, names, now)));
@@ -68,7 +72,8 @@ export async function trades(job: Job): Promise<void> {
     fresh = d.fresh;
     return { [K.trades]: next, [K.seenTrades]: d.seen };
   });
-  await show(job, "trade", fresh.map((e) => tradeNote(e, now)));
+  const names = await namesOf(job, fresh.flatMap((e) => e.user ?? [])); // the trade list leaves some names out
+  await show(job, "trade", fresh.map((e) => tradeNote({ ...e, name: names[e.user ?? 0]?.n ?? e.name }, now)));
   if (stop) throw stop;
 }
 

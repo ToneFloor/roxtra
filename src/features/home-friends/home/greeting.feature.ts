@@ -28,7 +28,7 @@ export const start: Start = async (ctx) => {
   const root = mount(slot, { signal: ctx.signal, css: CSS });
 
   // the words never wait for the picture: Roblox may still be drawing it
-  let face = keptHead(me), pic = h("span"), asked = 0, turn = 0, broke = false;
+  let face = keptHead(me), pic = h("span"), turn = 0, broke = false;
   const fill = () => {
     const src = face, img = h("img", { alt: "", src }), into = pic;
     img.onload = () => { if (src !== face) return; const old = [...into.children]; into.append(img); void enter(img, { from: "fade" }).then(() => { for (const o of old) o.remove(); }); };
@@ -37,14 +37,13 @@ export const start: Start = async (ctx) => {
   // a changed avatar has another address: Roblox is asked at every visit, and again on the way back to this tab
   const ask = (my = ++turn): Promise<void> => ctx.again(async () => {
     if (my !== turn || !ctx.get("home.greetingAvatar")) return; // a later one asks now
-    asked = Date.now();
     forgetPictures("users/avatar-headshot"); // the page keeps answers for 10 minutes, also while you change your avatar and come back
     const src = await thumb(ctx, "users/avatar-headshot", me);
     if (ctx.signal.aborted) return;
     if (src) { keepHead(me, src); if (src !== face) { face = src; fill(); } }
   });
   void ask();
-  ctx.on(document, "visibilitychange", () => { if (!document.hidden && Date.now() - asked > 5000) void ask(); });
+  ctx.back(5_000, () => void ask());
   ctx.watch(["home.greetingAvatar"], () => void ask());
   let line: string | null = null, from = "";
   const draw = () => {

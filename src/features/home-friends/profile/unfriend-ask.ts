@@ -18,7 +18,8 @@ export async function ask(ctx: Pick<Ctx, "signal">, me: number, user: number, ui
   const yes = await ui.confirm({ title: "Unfriend?", confirm: "Unfriend", danger: true, signal: ctx.signal, body: h("p", null, "You will no longer be friends with ", h("b", null, name), ". To be friends again, you would have to send a new friend request.") });
   if (!yes || ctx.signal.aborted) return;
   if (target() !== user) return void ui.toast({ text: "Another page is open now. Nothing was changed.", kind: "bad", ms: 0 });
-  const who = hides("friends") ? "" : ` ${name}`, reload = () => ctx.signal.aborted ? {} : { action: { label: "Reload", onPress: () => location.reload() } }; // another profile may be open when the answer comes
+  const who = hides("friends") ? "" : ` ${name}`, reload = () => ctx.signal.aborted ? {} : { action: { label: "Reload the page", onPress: () => location.reload() } }; // another profile may be open when the answer comes
+  const busy = ui.toast({ text: `Unfriending${who}…`, ms: 0 });
   try {
     must(await unfriend(ctx, me, user)); // checks first that `me` is still signed in
     await removed(me, user);
@@ -27,5 +28,5 @@ export async function ask(ctx: Pick<Ctx, "signal">, me: number, user: number, ui
     const unclear = e instanceof NotDone && e.unclear;
     if (unclear) await removed(me, user);
     ui.toast({ text: unclear ? `Unfriending${who} may have worked, Roblox did not answer. ${ctx.signal.aborted ? "Open their profile" : "Reload the page"} to see.` : `Not unfriended${who && `:${who}`}. ${e instanceof NotDone ? e.message : "Couldn't reach Roblox. Nothing was changed."}`, kind: "bad", ms: 0, ...(unclear ? reload() : {}) });
-  }
+  } finally { busy.close(); }
 }

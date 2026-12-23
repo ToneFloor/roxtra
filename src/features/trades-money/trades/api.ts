@@ -45,9 +45,9 @@ export const trade = (ctx: Life, tradeId: number, fresh = false): Promise<TradeD
 /** For somebody who waits with a finger on a button: asked without waiting out a limit, and given up after `ms`. null: no answer by then. */
 export const tradeSoon = (ctx: Life, tradeId: number, ms = 3000): Promise<TradeDetail | null> =>
   read({ signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(ms)]) }, `${ONE}${tradeId}`, { parse: parseTrade, maxAge: 5 * MINUTE, private: true, retry: false }).catch(() => null);
-/** 100 ids at most. */
+/** 100 ids at most. Never from a copy: one that Roblox left out would be left out again. */
 export const users = (ctx: Life, ids: readonly number[]): Promise<TradeUser[]> =>
-  read(ctx, "https://users.roblox.com/v1/users", { body: { userIds: ids, excludeBannedUsers: false }, maxAge: 5 * MINUTE, parse: (r) => rows(obj(r).data).map(user).filter((u) => u.id && u.name) });
+  read(ctx, "https://users.roblox.com/v1/users", { body: { userIds: ids, excludeBannedUsers: false }, maxAge: 0, parse: (r) => rows(obj(r).data).map(user).filter((u) => u.id && u.name) });
 
 const INBOX = "https://privatemessages.roblox.com/v1/messages?messageTab=inbox&pageSize=20&pageNumber=";
 export const inboxPage = (ctx: Life, n: number): Promise<{ list: InboxMessage[]; pages: number }> =>

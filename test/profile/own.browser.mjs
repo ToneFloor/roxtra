@@ -1,6 +1,7 @@
 // Your own profile, Home and your friends list: editing the status, your playtime, a friend's status on Home with the hover card on and off, where you became friends.
 //   node build.mjs --test && RX_OUT=dist-test node test/profile/own.browser.mjs
-// Breaks if: the status can be edited while that is off, a "no" writes, another line of the About text changes, two boxes show on Home at once, or the playtime shows on somebody else's profile.
+// Breaks if: the status can be edited while that is off, a "no" writes, another line of the About text changes, a double click opens two windows, your old status is back after a look at a
+// friend's profile, two boxes show on Home at once, or the playtime shows on somebody else's profile.
 import { homePage, homeRoutes } from "../home-friends/mocks.mjs";
 import { ME, profilePage, profileRoutes, press, put, run, THEM, until } from "./mocks.mjs";
 import { shot } from "./shots.mjs";
@@ -31,9 +32,9 @@ await run("own", {}, async (b, check, part) => {
   await b.set({ "profile.statusEdit": true });
   for (const light of [false, true]) await part(`edit ${light ? "light" : "dark"}`, async () => {
     text = "I like cats\ns:old one\nbye"; wrote.length = 0;
-    const page = await b.page(`/users/${ME}/profile`, theme(profilePage(), light), own()), bubble = page.locator("[data-rx=bubble] button"); await press(bubble);
+    const page = await b.page(`/users/${ME}/profile`, theme(profilePage(), light), own()), bubble = page.locator("[data-rx=bubble] button"); await bubble.waitFor(); await page.waitForTimeout(400); await bubble.dblclick();
     const field = page.getByLabel("Status", { exact: true }), save = page.getByRole("button", { name: "Save" }).first(); await field.waitFor();
-    await until(page, "the field has what is there now", async () => await field.inputValue() === "old one");
+    await until(page, "the field has what is there now", async () => await field.inputValue() === "old one"); check("a double click opens one window", await page.getByRole("dialog").count() === 1);
     await field.fill("gone fishing"); await page.waitForTimeout(400); await shot(page, `status-edit-${light ? "light" : "dark"}`);
     await press(save); const ask = page.getByRole("dialog").filter({ hasText: "whole new About text" }).or(page.getByRole("alertdialog")).last(); await ask.waitFor();
     check("the question shows the whole new text", (await ask.innerText()).includes("I like cats\ns:gone fishing\nbye"), await ask.innerText());
@@ -42,6 +43,8 @@ await run("own", {}, async (b, check, part) => {
     await press(save); await ask.waitFor(); await press(ask.getByRole("button", { name: "Save" }));
     await until(page, "the bubble has the new status", async () => await bubble.innerText() === "gone fishing");
     check("one write, the other lines as they were", wrote.length === 1 && wrote[0] === "I like cats\ns:gone fishing\nbye", wrote);
+    const go = (id) => page.evaluate((to) => history.pushState({}, "", `/users/${to}/profile`), id); await go(THEM); await until(page, "a friend's profile", async () => await bubble.count() === 0);
+    await go(ME); await bubble.waitFor(); check("back on your own: the status you saved", await bubble.innerText() === "gone fishing", await bubble.innerText());
   });
 
   await part("Home", async () => {

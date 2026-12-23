@@ -23,10 +23,11 @@ function sides(d: unknown, uid: number): { mine: Offer; theirs: Offer; status: s
 const same = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && [...a].sort().join() === [...b].sort().join();
 const copies = (v: unknown): string[] | null => v === undefined ? [] : Array.isArray(v) && v.length <= 40 && v.every(uuid) ? [...new Set(v.map(uuid) as string[])] : null;
 
-/** Copies `uid` can trade right now, none on hold. */
-async function tradable(uid: number, f: Fetch): Promise<Set<unknown>> {
-  const { rows } = await pages(`${TR}/v2/users/${uid}/tradableItems${qs({ limit: 50 })}`, f, 10, "", "items");
-  return new Set(rows.flatMap((r) => Array.isArray(r.instances) ? r.instances : []).filter((x) => isObj(x) && x.isOnHold !== true).map((x) => uuid(x.collectibleItemInstanceId)));
+/** Those of `ids` that `uid` can't trade right now, or that are on hold. `cut`: only a part of the list could be read, so nobody knows. */
+async function untradable(uid: number, ids: readonly string[], f: Fetch): Promise<{ ids: string[]; cut: boolean }> {
+  const { rows, nextCursor } = await pages(`${TR}/v2/users/${uid}/tradableItems${qs({ limit: 50 })}`, f, 10, "", "items");
+  const has = new Set(rows.flatMap((r) => Array.isArray(r.instances) ? r.instances : []).filter((x) => isObj(x) && x.isOnHold !== true).map((x) => uuid(x.collectibleItemInstanceId))), gone = ids.filter((x) => !has.has(x));
+  return { ids: gone, cut: !!nextCursor && gone.length > 0 };
 }
 
 type Deal = { other: number; give: string[]; want: string[]; robuxGive: number; robuxGet: number };
@@ -51,8 +52,8 @@ async function offer(p: Obj, f: Fetch, d: Deal, uid: number, url: string, kind: 
   const s: Spend = { uid, since: Date.now(), kind, target: `${d.other}:${[...d.give].sort()}:${[...d.want].sort()}:${d.robuxGive}:${d.robuxGet}`, noForce: true,
     check: "No such trade is in your trade lists yet. Wait a minute and call again: the lists are read first, and the trade is only sent when it is in none of them." };
   const prior = await priorSpend(s, p, settle(d, uid, f)); if (prior) return prior;
-  const [mine, theirs] = await Promise.all([tradable(uid, f), tradable(d.other, f)]);
-  const missing = [...d.give.filter((x) => !mine.has(x)), ...d.want.filter((x) => !theirs.has(x))];
+  const [mine, theirs] = await Promise.all([untradable(uid, d.give, f), untradable(d.other, d.want, f)]), missing = [...mine.ids, ...theirs.ids];
+  if (mine.cut || theirs.cut) stop("lookup_failed", "Some items were not found, but only a part of their owner's tradable items could be read. Nothing was sent. Try again in a minute, or send it on roblox.com.", { missing });
   if (missing.length) stop("not_owned", "Some items are not (or no longer) tradable by their owner, or are on hold. Nothing was sent.", { missing });
   if (p.dryRun === true) return dry("POST", url, body);
   const x = await spend(s, {}, () => request(url, { method: "POST", body, ...code }, f));

@@ -20,7 +20,8 @@ export const start: Start = async (ctx) => {
   if (!game || !(await managed(ctx, game.universeId)) || ctx.signal.aborted) return;
   ctx.style(".rx-srvctl>button{display:block;width:100%;padding:10px 12px;border:0;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}.rx-srvctl>button:is(:hover,:focus-visible){background:rgb(128 128 128/.16)}.rx-srvctl>button:focus-visible{outline:2px solid currentColor;outline-offset:-2px}");
 
-  let asked: number | null = null;
+  let asked: number | null = null, sign: ReturnType<typeof toast> | null = null;
+  const say = (text: string) => { sign?.close(); sign = text ? toast({ text, ms: 0 }) : null; }; // Roblox can take 20 s to answer
   // what decides over live servers is read past every cache, and a busy Roblox is told at once: a question long after the press would surprise
   const fresh = { fresh: true, private: true, retry: false } as const;
   const deps: ServerDeps = {
@@ -28,24 +29,26 @@ export const start: Start = async (ctx) => {
     universeOf: (place) => read(ctx, `https://apis.roblox.com/universes/v1/places/${place}/universe`, { ...fresh, parse: parseUniverse }),
     mayManage: (id) => read(ctx, `https://develop.roblox.com/v1/universes/multiget/permissions?ids=${id}`, { ...fresh, parse: (r) => canManage(r, id) }),
     nameOf: (id) => read(ctx, `https://games.roblox.com/v1/games?universeIds=${id}`, { ...fresh, parse: (r) => parseGameName(r, id) }),
-    ask: (action, name, id) => {
+    ask: async (action, name, id) => {
       const a = SERVER_ACTIONS[action];
-      asked = id;
-      return confirm({ title: a.title, confirm: a.go, danger: a.danger, signal: ctx.signal, body: [h("p", null, h("b", null, name)), h("p", null, a.body),
+      asked = id; say("");
+      const yes = await confirm({ title: a.title, confirm: a.go, danger: a.danger, signal: ctx.signal, body: [h("p", null, h("b", null, name)), h("p", null, a.body),
         unsure.has(id) ? h("p", null, h("b", null, "Roblox didn't answer last time, so that may have worked already. Check your servers first.")) : null] });
+      if (yes) say("Asking Roblox…");
+      return yes;
     },
     send: (url, body, as) => write(ctx, url, { as, body }),
   };
   let busy = false;
   async function run(action: ServerAction): Promise<void> {
     if (busy) return;
-    busy = true;
+    busy = true; say("Checking your game…");
     try {
       const end = await runServerAction(action, deps);
       if (asked !== null && end.kind === "unknown") unsure.add(asked);
       if (asked !== null && end.kind === "done") unsure.delete(asked);
       if (end.kind !== "cancelled") toast({ text: end.text, kind: end.kind === "done" ? "good" : end.kind === "refused" ? "bad" : "info", ms: end.kind === "done" ? 6000 : 0 }); // long enough to read one sentence twice
-    } finally { busy = false; asked = null; }
+    } finally { say(""); busy = false; asked = null; }
   }
 
   const entry = (action: ServerAction): HTMLElement => {

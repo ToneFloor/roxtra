@@ -31,7 +31,7 @@ export const start: Start = async (ctx) => {
     const ask = () => io.change(ctx, "servers.psAutoFriends", now.ps, { kind: "friends", on: true }, me!, async () => (await seen())?.ps ?? null);
     let r = await ask();
     if (r.state === "cancelled" && left && !ctx.signal.aborted) r = await ask(); // the page's new address closed the question, not the user: once more
-    if (r.state !== "cancelled") await tell(r.state === "done" ? "Friends can join your new private server." : r.text, r.state === "done");
+    if (r.state !== "cancelled") await tell(r.state === "done" ? "Friends can join your new private server" : r.text, r.state === "done");
   }
   /** `early`: the hint came before the first list was there, so the new server may already be in it. */
   async function look(early: boolean): Promise<void> {

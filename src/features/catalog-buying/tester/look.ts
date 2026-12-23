@@ -29,5 +29,5 @@ export function composeLook(l: Look): { avatar: V2Avatar; skipped: number[] } {
 export const layeredOnR6 = (l: Look): boolean => (l.rig ?? l.base?.playerAvatarType) === "R6" && l.items.some((i) => i.on && i.assetTypeId >= 64 && i.assetTypeId <= 72);
 /** Why this kind of asset can't be shown. */
 export const whyNot = (type: number): string => type === 1 || type === 13 ? "An image or decal: paste the Shirt, Pants or T-Shirt ID that uses it"
-  : type === 61 || type === 78 || (type >= 48 && type <= 56) ? "Animations and emotes cannot be shown on a still model" : type === 0 ? "Not found, or not an avatar item" : "This kind of asset cannot be worn";
+  : type === 61 || type === 78 || (type >= 48 && type <= 56) ? "Animations and emotes can't be shown on a still model" : type === 0 ? "Not found, or not an avatar item" : "This kind of asset can't be worn";
 export const SKIN = ["FFCC99", "EAB892", "CC8E69", "A05F35", "7C5C46", "694028", "F8F8F8", "A3A2A5", "635F62", "1B2A35"] as const;

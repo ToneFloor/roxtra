@@ -1,6 +1,6 @@
 // Creator dashboard: node build.mjs --test && RX_OUT=dist-test node test/communities/creator.browser.mjs
 // Breaks if: plain /my/account asks something, the link does not open it or opens it again after a reload, a private game has no mark, an unknown number is
-// drawn as 0, a payout looks like income, streamer mode takes a balance for an amount or the other way round, or anything but reads is sent.
+// drawn as 0, a column of the games is cut or out of sight, a payout looks like income, streamer mode takes a balance for an amount or the other way round, or anything but reads is sent.
 import { noWindow, pick, press, run, sameAs } from "./kit.mjs";
 import { accountPage, routes } from "./mocks.mjs";
 
@@ -23,8 +23,9 @@ await run("creator", {}, async (b, check, step) => {
     const url = new URL(page.url()); same("a reload does not open it again", [url.search, url.hash], ["", "#!/info"]);
     const cells = await win.locator(".k-rw").evaluateAll((l) => l.map((r) => [...r.children].map((c) => c.innerText.trim())));
     check("a game with its players", /Zulu Obby/.test(cells[0]?.[0]) && cells[0][1] === "12", JSON.stringify(cells[0]));
-    check("a private game has its mark, and unknown is not 0", /Alpha Tycoon\s*Private/.test(cells[1]?.[0]) && cells[1][1] === "–", JSON.stringify(cells[1]));
+    check("a private game has its mark, and unknown is not 0", /Alpha Tycoon\s*Private/.test(cells[1]?.[0]) && cells[1][1] === "?", JSON.stringify(cells[1]));
     await win.getByText("so the totals are too low").waitFor();
+    same("every column is in sight and none is cut", await win.locator(".scroll").first().evaluate((e) => [e, ...e.querySelectorAll("[role=columnheader],[role=cell]")].filter((x) => x.scrollWidth > x.clientWidth).map((x) => `${x.textContent.slice(0, 40)}: ${x.scrollWidth} in ${x.clientWidth}`)), []);
   });
   await step("your money", async () => { await open(); await money(); await tile("Creator income", "R$ 150"); same("earned, its worth and spent are amounts", await parts("Creator income", "At DevEx rate", "Spent on purchases"), ["amounts", "amounts", "amounts"]); });
   await step("a community's money", async () => {

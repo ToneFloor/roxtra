@@ -56,8 +56,6 @@ export const parsePlaceDetails = (raw: unknown): Map<number, Place> => new Map((
 
 /** You can still get it: it is on, and more than two players have it. */
 export const isObtainable = (b: Pick<Badge, "enabled" | "awarded">): boolean => b.enabled && b.awarded > 2;
-/** A word for the share of players who win it, 0 to 1. */
-export const rarity = (rate: number): string => ([[0.01, "Impossible"], [0.05, "Extreme"], [0.1, "Hard"], [0.25, "Challenging"], [0.5, "Moderate"]] as const).find(([max]) => rate < max)?.[1] ?? "Easy";
 
 const mostBadges = (a: Game, b: Game) => b.owned.length - a.owned.length;
 export function groupGames(owned: readonly OwnedBadge[], places: ReadonlyMap<number, Place>): Game[] {

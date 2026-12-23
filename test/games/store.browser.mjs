@@ -3,6 +3,7 @@
 // a total looks complete when it is not, or switching one of the two parts off takes the other with it.
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
+import { inExtension } from "../items/old.mjs";
 import { checks, choose, DAY, dress, gamePage, PICTURES, pictures, press, record, ROUTES, shot, until } from "./page.mjs";
 
 const b = await openBrowser();
@@ -21,6 +22,29 @@ await checks(b, {
     await choose(p, "#rx-store", "Sale filter", "Off sale"); await until(() => tiles(p), "Old one", "off sale");
     await choose(p, "#rx-store", "Sale filter", "All"); await choose(p, "#rx-store", "Sort", "Price: low to high"); await until(() => tiles(p), "Zebra,Mine,Apple,Old one", "by price, no price last");
     await p.locator("#rx-store").getByRole("searchbox", { name: "Search game passes" }).fill("app"); await until(() => tiles(p), "Apple", "search"); assert.equal(asked.sent.length, 1, "one request for all of it");
+  },
+  async "bought with Roblox's own button, and back after a while"() { // breaks if: the pass is still for sale, a lost answer empties the list, or cards that say the same are drawn anew
+    let bought = false, price = 300, down = false; const asked = record(() => down ? { status: 500 } : { json: { gamePasses: [pass(11, "Zebra", 50, { isOwned: bought }), pass(12, "Apple", price), pass(14, "Mine", 80, { isOwned: true })], nextPageToken: "" } });
+    const p = await b.page("/games/500/x", gamePage(), { ...ROUTES, [PASSES]: asked }), count = () => p.locator("#rx-store .count").first().innerText(); await p.click("#tab-store a"); await until(() => tiles(p), "Zebra,Apple,Mine", "there"); await until(count, /1 owned/, "one is yours");
+    const cards = await p.locator("#rx-store .in").elementHandles(), same = () => Promise.all(cards.map((c) => c.evaluate((e) => e.isConnected))).then(String), paid = () => p.evaluate(() => dispatchEvent(new CustomEvent("navigation-update-user-currency")));
+    down = true; const n = asked.sent.length; await paid(); await until(async () => asked.sent.length > n, true, "asked"); await p.waitForTimeout(300); assert.match(await count(), /3 loaded.*1 owned/, "no answer: what was known stays");
+    down = false; bought = true; await paid(); await until(count, /2 owned/, "counted"); assert.equal(await same(), "false,true,true", "only the card that says something else is another one");
+    await p.waitForTimeout(5300); price = 200; // after the second look a purchase brings
+    await inExtension(p, "{ const now = Date.now; Date.now = () => now() + 61_000; }"); await p.evaluate(() => dispatchEvent(new Event("focus"))); await until(() => p.locator("#rx-store .price").allInnerTexts().then(String), "R$ 50,R$ 200,R$ 80", "the price of now", 3000);
+  },
+  async "nothing on sale"() { // breaks if: a shop that sells nothing any more opens empty, with no way to its passes
+    const p = await b.page("/games/500/x", gamePage(), { ...ROUTES, [PASSES]: { gamePasses: [pass(13, "Old one", null)], nextPageToken: "" } }); await p.click("#tab-store a"); await press(p.locator("#rx-store").getByRole("button", { name: "Clear filters" })); await until(() => tiles(p), "Old one", "all passes");
+  },
+  async "a word without a hit"() { // breaks if: the filter gets the blame for a word that nothing has, or clearing it takes the word along
+    const p = await b.page("/games/500/x", gamePage(), { ...ROUTES, [PASSES]: passes() }), box = p.locator("#rx-store"), find = box.getByRole("searchbox", { name: "Search game passes" }), clear = box.getByRole("button", { name: "Clear filters" }); await p.click("#tab-store a"); await until(() => tiles(p), "Zebra,Apple,Mine", "there");
+    await find.fill("qqq"); await until(() => box.getByText("Try another word.").isVisible().then(String), "true", "the plain words"); assert.equal(await clear.count(), 0, "no filter hides it");
+    await find.fill("old"); await press(clear); await until(() => tiles(p), "Old one", "it is off sale"); assert.equal(await find.inputValue(), "old", "the word stays");
+  },
+  async "a word without a hit while the list is read again"() { // breaks if: that read gets no answer, and the place below the search stays empty without a word
+    let hold = null, go; const asked = record(async () => { if (!hold) return { json: { gamePasses: [pass(11, "Zebra", 50)], nextPageToken: "" } }; await hold; return { status: 500 }; });
+    const p = await b.page("/games/500/x", gamePage(), { ...ROUTES, [PASSES]: asked }), box = p.locator("#rx-store"), words = () => box.getByText("Try another word.").isVisible().then(String); await p.click("#tab-store a"); await until(() => tiles(p), "Zebra", "there");
+    const n = asked.sent.length; hold = new Promise((r) => { go = r; }); await p.evaluate(() => dispatchEvent(new CustomEvent("navigation-update-user-currency"))); await until(async () => asked.sent.length > n, true, "asked");
+    await box.getByRole("searchbox", { name: "Search game passes" }).fill("qqq"); await until(words, "true", "at once"); go(); await until(async () => asked.sent.length > n + 1, true, "asked once more"); await p.waitForTimeout(500); assert.equal(await words(), "true", "and after both were lost");
   },
   async "Roblox's own cards"() {
     const p = await b.page("/games/500/x", gamePage({ store: `${CARDS}<ul class="their-products"><li class="list-item"><span>Old one</span></li></ul>` }), { ...ROUTES, [PASSES]: passes() }); await p.click("#tab-store a");

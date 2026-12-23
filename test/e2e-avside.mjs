@@ -147,7 +147,7 @@ try {
   await step("Copy IDs", async () => {
   await waitFor(page, async () => /is now what you wear/.test(await status())); // one thing at a time
   await btn("Copy IDs").click();
-  await waitFor(page, async () => /Copied/.test(await status()));
+  await btn("Copied").waitFor();
   check("Copy IDs copies what you wear", (await page.evaluate(() => navigator.clipboard.readText().catch(() => ""))) === "101, 104", await page.evaluate(() => navigator.clipboard.readText().catch((e) => String(e))));
   });
 
@@ -165,7 +165,7 @@ try {
   // ── Wear by ID folds open the Advanced panel inside the block ──
   await step("Wear by ID folds open the Advanced panel inside the block", async () => {
   await btn("Wear by ID, worn items, adjust").click();
-  check("Wear by ID opens the Advanced panel inside the quick tools", await waitFor(page, () => side.locator("[data-rx=advanced]").getByLabel("Wear by ID").isVisible()));
+  check("Wear by ID opens the Advanced panel inside the quick tools", await waitFor(page, () => side.locator("[data-rx=advanced]").getByLabel("Item links or IDs").isVisible()));
   check("worn list loads in it", await waitFor(page, () => side.locator("[data-rx=advanced] [data-rx=adv-item][data-id='101']").isVisible()));
   check("Open ROXTRA avatar tools button present", await btn("Open ROXTRA avatar tools").isVisible());
   });

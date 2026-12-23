@@ -1,11 +1,13 @@
 // The communities' Robux in ROXTRA's group in the top bar, beside its neighbours there and the balance with its tip. See world.mjs for how to run it.
-// Breaks if: a community that can't be read counts as 0 without a word, a page change asks again, streamer mode shows an amount, or the two tips open over each other.
+// Breaks if: a community that can't be read counts as 0 without a word, a page change asks again, streamer mode shows an amount, the two tips open over each other, or a page that stays
+// open keeps the sum from hours ago.
+import { inExtension } from "../items/old.mjs";
 import { barPage } from "../look/bar.mjs";
 import { run, shot, until, usual } from "./world.mjs";
 
 const role = (id, name, rank) => ({ group: { id, name, memberCount: 5, owner: { userId: rank === 255 ? 10 : 9 } }, role: { id, name: "r", rank } });
-const world = () => { const w = { asked: 0 }; w.routes = { "https://groups.roblox.com/v1/users/10/groups/roles*": { data: [role(5, "Mine", 255), role(6, "Also mine", 255), role(7, "Not mine", 1)] },
-  "https://economy.roblox.com/v1/groups/5/currency": async () => { w.asked++; return { json: { robux: 7000 } }; }, "https://economy.roblox.com/v1/groups/6/currency": async () => { w.asked++; return { json: { robux: 550 } }; }, "https://economy.roblox.com/v1/groups/7/currency": async () => { w.asked++; return { status: 403, json: { errors: [{ code: 3, message: "no" }] } }; },
+const world = () => { const w = { asked: 0, robux: 7000 }; w.routes = { "https://groups.roblox.com/v1/users/10/groups/roles*": { data: [role(5, "Mine", 255), role(6, "Also mine", 255), role(7, "Not mine", 1)] },
+  "https://economy.roblox.com/v1/groups/5/currency": async () => { w.asked++; return w.down ? { status: 503 } : { json: { robux: w.robux } }; }, "https://economy.roblox.com/v1/groups/6/currency": async () => { w.asked++; return w.down ? { status: 503 } : { json: { robux: 550 } }; }, "https://economy.roblox.com/v1/groups/7/currency": async () => { w.asked++; return { status: 403, json: { errors: [{ code: 3, message: "no" }] } }; },
   "https://economy.roblox.com/v1/groups/*/revenue/summary/day": { recurringRobuxStipend: 0, itemSaleRobux: 100, purchasedRobux: 0, tradeSystemRobux: 0, pendingRobux: 40, groupPayoutRobux: 0, individualToGroupRobux: 0 }, ...usual }; return w; };
 
 const home = (light = false) => barPage({ mode: light ? "light" : "dark", content: "<h1>Home</h1>" }).replace("1,234", "12K+"), KEY = 'li.rx-bar[data-rx-key="bar:funds"]', SHOWN = (l) => { const n = l.locator(".n"); return n.innerText({ timeout: 500 }).catch(() => ""); };
@@ -20,6 +22,11 @@ await run("community funds", { settings: { "bar.friendsButton": true, "bar.messa
     await mine.getByRole("button").click(); const panel = p.getByRole("dialog", { name: "Community funds" }); await panel.getByText("R$ 40 pending").nth(1).waitFor(); const words = await panel.innerText(); check("each community, and the total with my own", /R\$ 7,550/.test(words) && /R\$ 19,895 with your own R\$ 12,345/.test(words), words);
     await p.waitForTimeout(300); check("the tip is gone", await tip.count() === 0 || !await tip.first().isVisible()); await shot(p, `funds-${light ? "light" : "dark"}`);
     await p.reload(); await until(p, "the total, kept", async () => /7\.5/.test(await SHOWN(mine))); check("the next page asks nothing", w.asked === 2, w.asked); await p.close();
+  });
+  await step("back after a while", async () => {
+    const w = world(), p = await b.page("/home", home(), w.routes), mine = p.locator(KEY), back = async () => { await inExtension(p, "{ const now = Date.now; Date.now = () => now() + 360_000; }"); await p.evaluate(() => dispatchEvent(new Event("focus"))); };
+    await until(p, "the total", async () => /^R\$ 7\.55?K$/.test(await SHOWN(mine))); w.robux = 9000; await back(); await until(p, "the total of now", async () => /^R\$ 9\.55?K$/.test(await SHOWN(mine)));
+    w.down = true; const n = w.asked; await back(); await until(p, "both asked, three times each", async () => w.asked >= n + 6, 20_000); await p.waitForTimeout(700); check("no answer: the number stays", /^R\$ 9\.55?K$/.test(await SHOWN(mine)), await SHOWN(mine)); await p.close();
   });
   await step("named communities", async () => {
     await b.set({ "bar.groupFundsIds": "5, 7" }); const w = world(), p = await b.page("/home", home(), w.routes), mine = p.locator(KEY); await until(p, "at least", async () => await SHOWN(mine) === "R$ 7K+");

@@ -14,8 +14,10 @@ export function plainPictures(background: boolean, frame: boolean): chrome.decla
   };
 }
 
-/** After every save and browser start. The rule itself outlives both. */
-export async function follow({ get }: Pick<Snapshot, "get">): Promise<void> {
+let last: Promise<unknown> = Promise.resolve();
+/** After every save and browser start, one after the other. The rule itself outlives both. */
+export const follow = (s: Pick<Snapshot, "get">): Promise<void> => { const mine = last.then(() => put(s)); last = mine.catch(() => {}); return mine; };
+async function put({ get }: Pick<Snapshot, "get">): Promise<void> {
   const rules = chrome.declarativeNetRequest, want = plainPictures(get("theme.noThumbBackground"), get("theme.noProfileFrame")), has = (await rules.getDynamicRules()).find((r) => r.id === RULE);
   if (has?.condition.regexFilter !== want?.condition.regexFilter) await rules.updateDynamicRules({ removeRuleIds: [RULE], addRules: want ? [want] : [] });
 }

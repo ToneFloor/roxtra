@@ -1,7 +1,7 @@
 // Tables written by build/tables.mjs from the area folders. Never edited by hand, never committed.
 declare module "rx:settings" {
-  /** The codes (settings/code.ts) of the switches that are on by default. A switch in neither list is off by default. */
-  export const ON: ReadonlySet<string>;
+  /** The codes (settings/code.ts) of the switches that start off. All others start on. */
+  export const OFF: ReadonlySet<string>;
   export const VALUES: Readonly<Record<string, string | number>>;
 }
 declare module "rx:limits" {
@@ -25,3 +25,5 @@ declare module "rx:worker" {
 }
 /** true only in `node build.mjs --test`: closed roots are open and tests can reach in. The release build fails if any of that is in it. */
 declare const __RX_TEST__: boolean;
+/** The folder of the files that come on demand: f/ and the version. */
+declare const __RX_F__: string;

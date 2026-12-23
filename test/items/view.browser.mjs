@@ -1,5 +1,5 @@
 // The 3D view on the item's picture: its switches, its failures and its end. The model itself is checked in test/e2e-view3d.mjs. See world.mjs.
-// Breaks if: the picture goes before 3D is there, a failure by itself shows an error or is not tried once more, closing leaves a request running, a script's click opens it, or Test on avatar opens the tester without this item.
+// Breaks if: the picture goes before 3D is there, Roblox's own viewer opens under ours while ours loads, a failure by itself shows an error or is not tried once more, closing leaves a request running, a script's click opens it, or Test on avatar opens the tester without this item.
 import { itemPage, routes, run, until } from "./world.mjs";
 
 const look = { playerAvatarType: "R15", scales: { height: 1, width: 1, head: 1, depth: 1, proportion: 0, bodyType: 0 }, assets: [],
@@ -44,6 +44,12 @@ await run("view", { "item3d.enabled": true, "item3d.on": "click" }, async (b, ch
   await b.set({ "item3d.enabled": true, "item3d.on": "me" });
   w = world(no); page = await b.page("/catalog/5/Blue-hat", itemPage(), w.routes);
   await until(page, "it tries by itself", () => w.sent.length > 0); await until(page, "the picture stays", async () => (await state(page)).pill && !(await state(page)).open); check("by itself: on a failure the picture just stays", true);
+  await page.close();
+  let answer; w = world(() => new Promise((done) => { answer = () => done({ status: 500, json: {} }); })); page = await b.page("/catalog/5/Blue-hat", itemPage({ three: true }), w.routes);
+  await page.evaluate(() => { window.theirs = 0; document.querySelector("button.enable-three-dee").addEventListener("click", () => { window.theirs++; }); });
+  await until(page, "it loads by itself", () => w.sent.length > 0); check("behind the picture", !(await state(page)).open);
+  await page.locator("button.enable-three-dee").click(); await until(page, "ours is shown", async () => (await state(page)).open); check("Roblox's 3D pressed while ours loads: ours comes, not a second viewer", await page.evaluate(() => window.theirs) === 0);
+  answer(); await page.locator("#rx-item-3d").getByRole("button", { name: "Try again" }).waitFor(); check("from the press on a failure says so", true);
   await page.close();
   w = world(slow); page = await b.page("/catalog/5/Blue-hat", itemPage(), w.routes);
   await until(page, "a second try", () => w.sent.length === 2); await page.waitForTimeout(4000);

@@ -1,6 +1,6 @@
 // The few things every page needs with default settings: no ads, long lists drawn when they come near, the user's theme pack.
 // It also starts the menu and top bar layout, but only for someone who saved one. Every page pays for this file: what can wait goes elsewhere.
-import { readKeys, report, watchKeys, type Feature, type Start } from "../../core";
+import { readKeys, watchKeys, type Feature, type Start } from "../../core";
 import { door } from "./door.shared";
 import { PACK_CSS_KEY as PACK } from "./pack/stored";
 import type { Pack } from "./pack/worn";
@@ -35,13 +35,13 @@ export const start: Start = async (ctx) => {
   const now = () => worn ?? { mode: door.look }; // no pack: the look's mode, if there is one
   const wear = (p: Pack) => {
     worn = p;
-    if (p || door.look || pack || document.getElementById("roxtra-pack")) (pack ??= import("./pack/worn").then((m) => { live = true; return m.start(ctx, was); })).then((put) => put(now())).catch((e) => { pack = null; report("theme pack", e); });
+    if (p || door.look || pack || document.getElementById("roxtra-pack")) void ctx.again(() => (pack ??= import("./pack/worn").then((m) => { live = true; return m.start(ctx, was); }).catch((e) => { pack = null; throw e; })).then((put) => put(now())));
   };
   let nav: Promise<void> | null = null;
-  door.nav = () => nav ??= import("./nav/nav").then((m) => m.start(ctx));
+  door.nav = () => nav ??= import("./nav/nav").then((m) => m.start(ctx)).catch((e) => { nav = null; throw e; });
   ctx.undo(() => { door.nav = door.wear = null; });
   const arrange = (l: Layout) => {
-    if ([l?.["sidebar"], l?.["topbar"]].some((r) => Object.values(r ?? {}).flat().length)) door.nav?.().catch((e) => { nav = null; report("layout", e); });
+    if ([l?.["sidebar"], l?.["topbar"]].some((r) => Object.values(r ?? {}).flat().length)) void ctx.again(async () => door.nav?.());
   };
   let newer = false;
   ctx.undo(watchKeys([PACK, LAYOUT], (c) => { if (PACK in c) { newer = true; wear(c[PACK] as Pack); } arrange(c[LAYOUT] as Layout); })); // only what changed is in it

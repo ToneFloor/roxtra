@@ -183,8 +183,8 @@ try {
     await find.fill("CYRUS3"); await logSays(/20 of 60/);
     const cyrus = await allRows();
     check("search matches username, case-insensitive", cyrus.length === 20 && cyrus.every((r) => r[1].startsWith("Cyrus ")), String(cyrus.length));
-    await find.click(); await find.fill("zzzz"); await logSays(/No matches/);
-    check("no match shows the empty text", /^No matches\s*Try a shorter word\.$/.test((await text("#ac-log .ac-empty")).trim()) && (await pg.locator("#ac-log .ac-row:visible").count()) === 0);
+    await find.click(); await find.fill("zzzz"); await logSays(/Nothing matches/);
+    check("no match shows the empty text", /^Nothing matches\s*Try another word\.$/.test((await text("#ac-log .ac-empty")).trim()) && (await pg.locator("#ac-log .ac-row:visible").count()) === 0);
     check("typing keeps focus in the search box", await find.evaluate((e) => e.getRootNode().activeElement === e));
     await find.fill(""); await logSays(/\b60 entries/);
   });
@@ -239,8 +239,7 @@ try {
     check("watched list updates live", (await watchedRows.count()) === 3 && /\(3 of 50\)/.test(await text("#ac-friends h2")));
     await pg.screenshot({ path: path.join(OUT, "activity-page-picker.png"), fullPage: true });
     await watchedRows.filter({ hasText: "Dan the Man" }).getByRole("button", { name: "Stop watching" }).click();
-    await ask.waitFor(); check("Stop watching asks first", JSON.stringify(await stored("rx.nt.friends@1")) === "[8,9]");
-    await answer("Stop watching"); await soon("removed", async () => (await stored("rx.nt.friends@1"))?.length === 1);
+    await soon("removed", async () => (await stored("rx.nt.friends@1"))?.length === 1);
     const four = []; for (const k of ["rx.nt.friends@1", "roxtra.friends.pins@1", "roxtra.friends.pins@2", "rx.nt.friends@2"]) four.push(await stored(k));
     check("Stop watching removes a chosen friend (pins untouched)", JSON.stringify(four) === "[[8],[7],[99],[9]]", JSON.stringify(four));
   });
@@ -249,9 +248,7 @@ try {
     await tab("Items", "#ac-items");
     await its.first().getByRole("textbox").fill("60"); await its.first().getByRole("button", { name: "Save" }).click(); await soon("target", async () => (await stored("rx.nt.items@1"))[0].target === 60);
     check("item target can be edited", (await stored("rx.nt.items@1"))[0].target === 60);
-    await its.nth(1).getByRole("button", { name: "Remove" }).click(); await ask.waitFor();
-    check("removing an item asks first", (await stored("rx.nt.items@1")).length === 2);
-    await answer("Remove"); await soon("removed", async () => (await stored("rx.nt.items@1")).length === 1 && (await its.count()) === 1);
+    await its.nth(1).getByRole("button", { name: "Remove" }).click(); await soon("removed", async () => (await stored("rx.nt.items@1")).length === 1 && (await its.count()) === 1);
     check("item can be removed", (await stored("rx.nt.items@1")).length === 1 && (await stored("rx.nt.items@1"))[0].id === 111 && (await its.count()) === 1);
   });
   await step("Activity: delete all", async () => {
@@ -259,7 +256,7 @@ try {
     await tab("Friend activity", "#ac-log");
     await pg.locator("#ac-delete").click(); await ask.waitFor();
     const warned = await ask.textContent(); await answer("Cancel"); await pg.waitForTimeout(300);
-    check("Delete all asks first; cancelling keeps the log", /cannot be undone/.test(warned) && (await stored("rx.nt.log@1")).length === 60, warned);
+    check("Delete all asks first; cancelling keeps the log", /can't be undone/.test(warned) && (await stored("rx.nt.log@1")).length === 60, warned);
     await pg.locator("#ac-delete").click(); await answer("Delete all"); await logSays(/Nothing logged yet/);
     const after = await sw.evaluate(async () => { const a = await chrome.storage.local.get(null); return { log: a["rx.nt.log@1"], log2: a["rx.nt.log@2"]?.length, items: a["rx.nt.items@1"]?.length, ext: a["rx.nt.friends@1"], pins: a["roxtra.friends.pins@1"], pins2: a["roxtra.friends.pins@2"], settings: !!a["roxtra.settings"], names: !!a["rx.nt.names"] }; });
     check("Delete all removes this account's log only (its watch lists, account 2's log, pins, settings stay)", after.log === undefined && after.log2 === 1 && after.items === 1 && JSON.stringify(after.ext) === "[8]" && JSON.stringify(after.pins) === "[7]" && JSON.stringify(after.pins2) === "[99]" && after.settings && after.names, JSON.stringify(after));
@@ -294,7 +291,7 @@ try {
   });
   await step("Watch: which pages", async () => {
     // breaks if the watch code loads on other pages, or stops loading on /de/... links
-    const asks = async (at, ms) => { const p = await ctx.newPage(); let hit = false; p.on("request", (r) => { if (/\/f\/discover-chat-watch\.js/.test(r.url())) hit = true; }); await p.goto(`https://www.roblox.com${at}`); const end = Date.now() + ms; while (!hit && Date.now() < end) await p.waitForTimeout(100); await p.close(); return hit; };
+    const asks = async (at, ms) => { const p = await ctx.newPage(); let hit = false; p.on("request", (r) => { if (/\/f[^/]*\/discover-chat-watch\.js/.test(r.url())) hit = true; }); await p.goto(`https://www.roblox.com${at}`); const end = Date.now() + ms; while (!hit && Date.now() < end) await p.waitForTimeout(100); await p.close(); return hit; };
     const yes = ["/catalog/1/x", "/bundles/1/x", "/de/catalog/1/x", "/pt-br/bundles/1/x"], no = ["/home", "/games/1/x", "/de/games/1/x", "/users/1/catalog/2"], where = {};
     for (const at of yes) where[at] = await asks(at, 8000);
     for (const at of no) where[at] = await asks(at, 2000);

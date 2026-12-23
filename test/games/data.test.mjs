@@ -82,18 +82,34 @@ test("after a move inside the page, the old game's data is not taken for the new
 });
 
 test("ownership: batches of 100, each badge once, a failure is told, stays unknown, and may be asked again; so may a \"no\", and it stands until then", async () => {
-  const asks = [], o = ownership();
+  const asks = [], o = ownership(), once = (go) => go();
   let fail = true;
   const ask = async (ids) => { asks.push(ids.length); if (fail && ids.includes(150)) throw new Error("429"); return new Map([[1, "2024-01-01T00:00:00Z"]]); };
-  await assert.rejects(o.want(Array.from({ length: 180 }, (_, i) => i + 1), ask));
+  await assert.rejects(o.want(Array.from({ length: 180 }, (_, i) => i + 1), ask, once));
   assert.deepEqual(asks, [100, 80]);
   assert.deepEqual([o.known.get(1), o.known.get(2), o.known.has(150)], ["2024-01-01T00:00:00Z", null, false]);
-  await o.want([1, 2], ask); assert.equal(asks.length, 2, "what is known is not asked again");
-  fail = false; await o.want([1, 2, 150], ask);
+  await o.want([1, 2], ask, once); assert.equal(asks.length, 2, "what is known is not asked again");
+  fail = false; await o.want([1, 2, 150], ask, once);
   assert.deepEqual([asks.at(-1), o.known.get(150)], [80 - 79, null], "only the unknown one that is wanted");
-  const asked = [], won = o.want([1, 2], async (ids) => { asked.push(...ids); await later(); return new Map([[2, "2024-02-02T00:00:00Z"]]); }, true);
+  const asked = [], won = o.want([1, 2], async (ids) => { asked.push(...ids); await later(); return new Map([[2, "2024-02-02T00:00:00Z"]]); }, once, true);
   assert.deepEqual([asked, o.known.get(2)], [[2], null], "again: the one you did not have, not the one you have");
   await won; assert.equal(o.known.get(2), "2024-02-02T00:00:00Z", "won while the page was open");
+});
+
+test("ownership: back from the game, a lost batch goes out again alone, and without what was answered meanwhile", async (t) => {
+  const { again } = await load("core/again.ts"), o = ownership(), sent = [], all = Array.from({ length: 250 }, (_, i) => i + 1), turn = () => new Promise(setImmediate);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  globalThis.document = { hidden: false }; t.after(() => { delete globalThis.document; });
+  let lose = false;
+  const ask = async (ids) => { sent.push([ids[0], ids.length]); if (lose && ids[0] === 101) { lose = false; throw new Error("500"); } return new Map(ids.includes(150) ? [[150, "2024-02-02T00:00:00Z"]] : []); };
+  const want = (ids, anew) => o.want(ids, ask, (go) => again(new AbortController(), "games.badges", go), anew);
+  await want(all.filter((id) => id !== 150), false); // none of them yours, as it was at the start
+  sent.length = 0; lose = true;
+  const back = want(all, true); await turn();
+  assert.deepEqual(sent, [[1, 100], [101, 100], [201, 50]]);
+  await want([150], false); // its row came just now
+  sent.length = 0; t.mock.timers.tick(15_000); await back;
+  assert.deepEqual([sent, o.known.get(150), o.known.get(101)], [[[101, 99]], "2024-02-02T00:00:00Z", null]);
 });
 
 test("bot results: 0.8.0's shape is read, old and broken ones go when a new one is written", () => {

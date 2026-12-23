@@ -1,7 +1,7 @@
 import { report } from "../core";
-import type { Button, ButtonOptions, ButtonState, Handle, IconButton, Tooltip } from "./api";
+import type { Button, ButtonOptions, ButtonState, Handle, IconButton } from "./api";
 import { attr, h } from "./dom";
-import { real } from "./guard";
+import { later, real } from "./guard";
 import { icon } from "./icon";
 import { iDown } from "./icons";
 import { EASE, run } from "./motion/engine";
@@ -31,8 +31,6 @@ function safe(href: string): string | null {
   try { return /^(https?|roblox|roblox-player|chrome-extension|moz-extension):$/.test(new URL(href, location.href).protocol) ? href : null; } catch { return null; }
 }
 
-/** Filled in by parts that may load later. */
-export const later: { tooltip?: (anchor: HTMLElement, text: Parameters<Tooltip>[1], e?: Event) => void } = {};
 
 function make(o: ButtonOptions, square: boolean): Handle<ButtonState> {
   use(CSS);
@@ -51,7 +49,7 @@ function make(o: ButtonOptions, square: boolean): Handle<ButtonState> {
       if (square) { attr(el, "aria-label", s.label); if (el.title) el.title = s.label; }
       else { text.textContent = s.label; if (was) void run([{ el: text, from: { y: 4, o: 0 }, ease: EASE.enter }]); }
     }
-    attr(el, "aria-pressed", s.pressed === null ? null : String(s.pressed));
+    attr(el, "aria-pressed", s.pressed === null ? null : String(s.pressed)); if (was && s.pressed && !was.pressed) turned = performance.now();
     // busy keeps the focus, so it is aria-disabled; disabled is the real thing
     if (el instanceof HTMLButtonElement) el.disabled = s.disabled && !s.busy;
     else attr(el, "href", off ? null : safe(o.href ?? ""));
@@ -64,11 +62,13 @@ function make(o: ButtonOptions, square: boolean): Handle<ButtonState> {
   };
   if (!square) el.append(text);
   draw(null);
+  let turned = 0; // when it was switched on: the second half of a double click does not switch it off again
+  let until = 0; // while a press waits for its file or answer, the next one does not count (for 4 s at most): two quick presses never open two windows
   el.addEventListener("click", (e) => {
-    if (s.disabled || s.busy || !real(e)) { e.preventDefault(); return; }
+    if (s.disabled || s.busy || e.timeStamp < until || (e.detail > 1 && s.pressed && e.timeStamp - turned < 300) || !real(e)) { e.preventDefault(); return; }
     const work: unknown = o.onPress?.(e);
     // a file or an answer that did not come: a press never does just nothing
-    if (work instanceof Promise) work.catch(oops);
+    if (work instanceof Promise) { const mine = until = e.timeStamp + 4000; void work.catch(oops).finally(() => { if (until === mine) until = 0; }); }
   });
   return { el, set(p) { const was = { ...s }; Object.assign(s, p); draw(was); } };
 }

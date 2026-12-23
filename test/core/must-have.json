@@ -1,0 +1,287 @@
+{
+ "account": {
+  "": [
+   "#roxtra-panel",
+   "#rx-account-info",
+   ".rx-section-icon",
+   ".rx-verified"
+  ]
+ },
+ "avatar": {
+  "": [
+   ".rx-verified"
+  ]
+ },
+ "bundle": {
+  "": [
+   "#rx-item",
+   "#rx-item-3d"
+  ]
+ },
+ "charts": {
+  "": [
+   ".rx-verified"
+  ],
+  "tile": [
+   ".rx-dc-tb",
+   ".rx-tb",
+   ".rx-tb-b",
+   ".rx-tb-in",
+   ".rx-tb-row",
+   ".rx-tile",
+   ".rx-verified"
+  ]
+ },
+ "communities list": {
+  "": [
+   "#rx-gl-bar",
+   ".rx-gl-into",
+   ".rx-gl-meta",
+   ".rx-gl-pin",
+   ".rx-gl-role",
+   ".rx-gl-tools",
+   ".rx-gx-add",
+   ".rx-gx-fname",
+   ".rx-gx-open"
+  ]
+ },
+ "community settings": {
+  "": [
+   "#rx-gc",
+   ".rx-gc-jump"
+  ]
+ },
+ "community": {
+  "": [
+   "#rx-cl-btn",
+   "#rx-gl-bar",
+   ".rx-gl-into",
+   ".rx-gl-meta",
+   ".rx-gl-pin",
+   ".rx-gl-role",
+   ".rx-gl-tools",
+   ".rx-gx-add",
+   ".rx-gx-created",
+   ".rx-gx-fname",
+   ".rx-gx-open",
+   ".rx-gx-pill",
+   "slot communities/created"
+  ]
+ },
+ "friends": {
+  "": [
+   "#rx-fc-bar",
+   ".rx-fc-btn",
+   ".rx-origin"
+  ],
+  "requests": [
+   "#rx-friends",
+   ".rx-rq-sent"
+  ]
+ },
+ "game": {
+  "": [
+   "#rx-gx-pl",
+   "#rx-hb",
+   "#rx-ov",
+   "#rx-ov-more",
+   "#rx-ov-pt",
+   "#rx-ovm",
+   "#rx-pastevents",
+   "#rx-quick-chev",
+   "#rx-quick-rand",
+   "#rx-songs",
+   ".rx-alt-btn",
+   ".rx-badge-earned",
+   ".rx-badge-progress",
+   ".rx-bhead",
+   ".rx-bsort",
+   ".rx-ov-foot",
+   ".rx-own",
+   ".rx-verified",
+   "slot games/badges",
+   "slot games/events",
+   "slot games/overview",
+   "slot games/songs",
+   "slot games/studio"
+  ],
+  "store": [
+   "#rx-gx-pl",
+   "#rx-ov",
+   "#rx-ov-more",
+   "#rx-ov-pt",
+   "#rx-quick-chev",
+   "#rx-quick-rand",
+   "#rx-store",
+   ".rx-alt-btn",
+   ".rx-ov-foot",
+   ".rx-verified",
+   "slot games/overview"
+  ],
+  "servers": [
+   "#rx-gx-pl",
+   "#rx-ov",
+   "#rx-ov-more",
+   "#rx-ov-pt",
+   "#rx-quick-chev",
+   "#rx-quick-rand",
+   "#rx-servers",
+   ".rx-alt-btn",
+   ".rx-ov-foot",
+   ".rx-verified",
+   "slot games/overview"
+  ],
+  "places": [
+   "#rx-gx-pl",
+   "#rx-ov",
+   "#rx-ov-more",
+   "#rx-ov-pt",
+   "#rx-quick-chev",
+   "#rx-quick-rand",
+   "#rx-subplaces",
+   ".rx-alt-btn",
+   ".rx-ov-foot",
+   ".rx-verified",
+   "slot games/overview"
+  ]
+ },
+ "home": {
+  "": [
+   "#rx-hl-btn",
+   "#rx-home",
+   ".rx-cont-foot",
+   ".rx-hm-glink",
+   ".rx-hm-status",
+   ".rx-hm-user",
+   ".rx-home-meta",
+   ".rx-pc",
+   ".rx-tile"
+  ],
+  "tile": [
+   "#rx-hl-btn",
+   "#rx-home",
+   ".rx-cont-foot",
+   ".rx-hm-glink",
+   ".rx-hm-status",
+   ".rx-hm-user",
+   ".rx-home-meta",
+   ".rx-pc",
+   ".rx-qp",
+   ".rx-tile"
+  ]
+ },
+ "inventory": {
+  "": [
+   "#rx-inv-open",
+   ".rx-verified"
+  ]
+ },
+ "item": {
+  "": [
+   "#rx-item",
+   "#rx-item-3d",
+   "#rx-item-tools"
+  ]
+ },
+ "marketplace": {
+  "": [
+   "#rx-bl-pill",
+   "#rx-hide-owned",
+   ".rx-filters",
+   ".rx-left",
+   ".rx-own",
+   ".rx-verified"
+  ],
+  "card": [
+   "#rx-bl-pill",
+   "#rx-hide-owned",
+   ".rx-filters",
+   ".rx-left",
+   ".rx-own",
+   ".rx-qb-buy",
+   ".rx-verified"
+  ]
+ },
+ "messages": {
+  "": [
+   ".rx-verified"
+  ]
+ },
+ "own profile": {
+  "": [
+   "#rx-pinv",
+   "#rx-playtime",
+   "#rx-ptabs",
+   "#rx-tags",
+   ".rx-bubble",
+   ".rx-pi-tg",
+   ".rx-sec-head",
+   ".rx-social",
+   ".rx-stat"
+  ]
+ },
+ "profile": {
+  "": [
+   "#rx-pinv",
+   "#rx-ptabs",
+   "#rx-tags",
+   "#rx-wear",
+   ".rx-arrow",
+   ".rx-bubble",
+   ".rx-cats",
+   ".rx-crole",
+   ".rx-follows",
+   ".rx-pi-tg",
+   ".rx-sec-head",
+   ".rx-social",
+   ".rx-stat",
+   ".rx-wr-acts",
+   ".rx-wr-cost",
+   ".rx-wr-head",
+   ".rx-wr-limited",
+   ".rx-wr-row",
+   ".rx-wr-scroll"
+  ],
+  "about": [
+   "#rx-about",
+   "#rx-idv",
+   "#rx-pinv",
+   "#rx-ptabs",
+   "#rx-tags",
+   "#rx-wear",
+   ".rx-arrow",
+   ".rx-bubble",
+   ".rx-cats",
+   ".rx-crole",
+   ".rx-face",
+   ".rx-follows",
+   ".rx-idv-on",
+   ".rx-list",
+   ".rx-note",
+   ".rx-pi-tg",
+   ".rx-sec-head",
+   ".rx-social",
+   ".rx-stat",
+   ".rx-wr-acts",
+   ".rx-wr-cost",
+   ".rx-wr-head",
+   ".rx-wr-limited",
+   ".rx-wr-row",
+   ".rx-wr-scroll"
+  ]
+ },
+ "trades": {
+  "": [
+   "#rx-trades",
+   ".rx-tn-chip",
+   ".rx-tn-none",
+   ".rx-verified"
+  ],
+  "row": [
+   "#rx-trades",
+   ".rx-tn-chip",
+   ".rx-tn-none",
+   ".rx-verified"
+  ]
+ }
+}

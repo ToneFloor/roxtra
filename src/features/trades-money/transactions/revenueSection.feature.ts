@@ -17,7 +17,7 @@ export const start: Start = (ctx) => {
       b.set({ busy: true }); says.textContent = "";
       const uid = await whoIs(ctx).catch(() => undefined);
       b.set({ busy: false });
-      if (!uid) { says.textContent = uid === null ? "Log in to Roblox to see this." : "Roblox couldn't say who is logged in. Try again."; return; }
+      if (!uid) { says.textContent = uid === null ? "Log in to Roblox to see this." : "Couldn't check who is logged in. Try again."; return; }
       const { userIncomeLines } = await import("./revenue");
       view = revenueView({ label: "you", types: TYPES, currency: ctx.get("money.currency"), availableLabel: "Robux balance", availableShort: "Balance",
         page: async (type, cursor, signal) => { const p = await records({ signal }, uid, type, cursor, false); return { data: p.data, nextPageCursor: p.next }; },

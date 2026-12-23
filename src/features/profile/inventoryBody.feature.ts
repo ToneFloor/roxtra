@@ -28,7 +28,7 @@ export const parsePage = (v: unknown): { items: Item[]; next: string } => ({
 export const link = (i: Item): string => i.type === "Place" ? `https://www.roblox.com/games/${i.id}` : (TYPES.Creations.split(",") as string[]).includes(i.type) ? `https://create.roblox.com/store/asset/${i.id}` : `https://www.roblox.com/catalog/${i.id}`;
 
 const CSS = `
-#rx-pinv{scroll-margin-top:72px}
+#rx-pinv{scroll-margin-top:calc(var(--rx-top) + 32px)}
 #rx-pinv .rx-pi-grid{display:grid;grid-template-columns:repeat(auto-fill,152px);gap:12px;min-height:300px;margin-top:12px;align-content:start;transition:opacity var(--rx-dur-2) var(--rx-ease)}
 #rx-pinv .rx-pi-grid[aria-busy=true]{opacity:.5}
 #rx-pinv .rx-pi-card{display:flex;flex-direction:column;gap:6px;min-width:0;color:var(--rx-text);text-decoration:none}
@@ -113,5 +113,5 @@ export const start: Start = (ctx) => {
   ctx.undo(() => { box.fold = null; });
   grid.append(grey()); // until the check has answered
   // a failed or refused check is not "private": the list itself says so
-  void read(ctx, `https://inventory.roblox.com/v1/users/${uid}/can-view-inventory`, { maxAge: 300_000, retry: false, parse: (r) => obj(r)?.["canView"] === false }).catch(() => false).then((no) => { if (ctx.signal.aborted) return; closed = no; if (turn && (grid.hidden || !no)) return; /* somebody chose a tab before this answer */ void (first ? openOutfits(first.outfit) : show()); });
+  void read(ctx, `https://inventory.roblox.com/v1/users/${uid}/can-view-inventory`, { maxAge: 300_000, retry: false, parse: (r) => obj(r)?.["canView"] === false }).catch(() => false).then((no) => { if (ctx.signal.aborted) return; closed = no; if (turn && (grid.hidden || !no)) return; /* somebody chose a tab before this answer */ void (first && !turn ? openOutfits(first.outfit) : show()); });
 };

@@ -1,9 +1,10 @@
 // Your own friends list in the built extension, everything mocked: node build.mjs --test && RX_OUT=dist-test node test/home-friends/friends.browser.mjs
-// Breaks if: pins, titles or categories are lost or land on another person, a filter asks Roblox before it is used, an unknown count says 0, people you removed
+// Breaks if: pins, titles or categories are lost or land on another person, a filter asks Roblox before it is used, an unknown count says 0, the page
+// jumps while Roblox is asked who is online, the way to clear a filter is missing, people you removed
 // come back as "no longer your friends", or a removal sends more, or other, requests than the window showed.
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
-import { closeWelcome, shown as whole } from "../discover-chat/world.mjs";
+import { answer, closeWelcome, shown as whole } from "../discover-chat/world.mjs";
 import { friendRoutes, friendsPage, homeRoutes, ME, put, stored, steps, wrong } from "./mocks.mjs";
 
 const PINS = `roxtra.friends.pins@${ME}`, CATS = `roxtra.tags.cats@${ME}`, TRACK = `roxtra.friends.track@${ME}`;
@@ -16,7 +17,9 @@ try {
     [TRACK]: { snapshot: [{ id: 101, name: "Zed Z" }, { id: 901, name: "Old Pal" }], gone: [{ id: 902, name: "", at: Date.now() - 86_400_000 }] },
     [CATS]: { defs: [{ id: "c1", name: "Family", color: "#3d7fd9" }, { id: "c2", name: "Duo", color: "#c2410c" }, { id: "c3", name: "Trade", color: "#2e9e4f" }], assign: { 102: ["best", "c1", "c2", "c3"], 105: ["c2"] }, titles: { 101: "brother" } },
   });
-  const log = [], page = await b.page("/users/friends", friendsPage(), { ...homeRoutes(log, friendRoutes(log)), "https://friends.roblox.com/v1/users/*/trusted-friends": () => ({ status: 500 }) });
+  const log = [], routes = { ...homeRoutes(log, friendRoutes(log)), "https://friends.roblox.com/v1/users/*/trusted-friends": () => ({ status: 500 }) }, WHO = "https://presence.roblox.com/v1/presence/users", who = routes[WHO];
+  let hold = null; routes[WHO] = async (q) => { await hold; return who(q); };
+  const page = await b.page("/users/friends", friendsPage(), routes);
   const shown = () => page.evaluate(() => [...document.querySelectorAll("li.avatar-card")].filter((e) => e.getBoundingClientRect().width).sort((x, y) => x.style.order - y.style.order).map((e) => e.id).join());
   const shows = (want) => until(page, (w) => [...document.querySelectorAll("li.avatar-card")].filter((e) => e.getBoundingClientRect().width).sort((x, y) => x.style.order - y.style.order).map((e) => e.id).join() === w, want).catch(async () => assert.equal(await shown(), want));
   const bar = page.locator("#rx-fc-bar"), filter = bar.getByRole("button", { name: /^Filter/ }), card = (id) => page.locator(`li[id="${id}"]`);
@@ -45,25 +48,35 @@ try {
     await until(page, () => document.querySelector('li[id="105"] .rx-fc-title')?.textContent === "mate");
     await page.getByRole("button", { name: "Manage categories" }).click();
     await page.getByPlaceholder("New category").fill("School"); await page.getByRole("button", { name: "Add" }).click();
-    await page.getByRole("button", { name: "Delete Duo" }).click();
-    assert.equal((await stored(b, CATS)).defs.some((d) => d.name === "Duo"), true, "one press only asks");
-    await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
-    await until(page, () => ![...document.querySelectorAll(".rx-fc-tags>span")].some((e) => e.textContent === "Duo"));
+    const drop = async (name) => { await page.getByRole("button", { name: "Delete " + name }).click(); await answer(page.getByRole("alertdialog", { name: `Delete ${name}?` }), "Delete"); await tagged(name, false); }; // people are in it: asks first
+    const tagged = (name, want) => until(page, ([n, w]) => [...document.querySelectorAll(".rx-fc-tags>span")].some((e) => e.textContent === n) === w, [name, want]);
+    await drop("Duo");
     const cats = await stored(b, CATS);
     assert.deepEqual([cats.defs.map((d) => d.name), cats.assign[102], cats.titles], [["Family", "Trade", "School"], ["best", "c1", "c3"], { 101: "brother", 105: "mate" }], "only Duo is gone");
-    await page.getByRole("button", { name: "Undo" }).waitFor();
+    await drop("Trade"); await page.getByRole("button", { name: "Undo" }).first().click(); await tagged("Trade", true);
+    assert.deepEqual(await stored(b, CATS), cats, "Undo: back in its place, and at the same people");
+  });
+
+  await step("the order by who is online: the bar says that it is asked for, and nothing moves meanwhile", async () => {
+    const boxes = () => page.evaluate(() => ["#rx-fc-bar", "ul.avatar-cards", "li.avatar-card"].flatMap((q) => [...document.querySelectorAll(q)]).map((e) => { const r = e.getBoundingClientRect(); return [e.id, r.x, r.y, r.width, r.height].join(" "); }));
+    const order = async (name) => { const at = bar.getByRole("button", { name: /^Sort/ }); await whole(at); await at.click(); const l = page.getByRole("listbox", { name: "Sort" }); await whole(l); await l.getByRole("option", { name }).click(); }, before = await boxes();
+    let go; hold = new Promise((ok) => { go = ok; });
+    await order("Recently online"); await bar.getByText("Checking who is online…").waitFor(); assert.deepEqual(await boxes(), before);
+    go(); await shows("101,102,103,108,104,105,110,106,107,109,111,112,666"); assert.equal(await bar.getByRole("status").isVisible(), false, "and then the line is gone");
+    const asked = log.filter((l) => /^status .*,/.test(l)); assert.equal(asked.length, 1, `one request for everybody: ${asked.join(" | ")}`); // about one person: the card that opens where the pointer rests
+    await order("Pinned first"); await shows("110,103,105,101,102,104,106,107,108,109,111,112,666");
   });
 
   await step("filters", async () => {
     assert.deepEqual((await offered()).slice(-3), ["Family 1", "Trade 1", "School 0"], "your own categories stay, also an empty one");
     await choose(/^Online/); await shows("110,103,105,101,102,104,108");
-    assert.equal(await filter.innerText(), "Filter (1)");
-    const asked = log.filter((l) => /^status .*,/.test(l)); assert.equal(asked.length, 1, `one request for everybody: ${asked.join(" | ")}`); // about one person: the card that opens where the pointer rests
+    assert.deepEqual(await bar.getByRole("button").evaluateAll((l) => l.map((e) => e.textContent)), ["Filter (1)", "Pinned first", "Select friends"], "no X beside it");
     await choose(/^Trusted/);
     await bar.getByText("Couldn't load your Trusted friends from Roblox.").waitFor();
-    const clear = bar.getByRole("button", { name: "Clear filters" });
+    const clear = (await openFilters()).locator("button").last(); assert.equal(await clear.innerText(), "Clear filters", "the last thing in the menu");
     await clear.click(); await shows("110,103,105,101,102,104,106,107,108,109,111,112,666");
-    assert.deepEqual([await filter.innerText(), await clear.isVisible(), await page.evaluate(() => document.querySelector("#rx-fc-bar").shadowRoot.activeElement?.textContent)], ["Filter", false, "Filter"], "cleared, and the focus stays in the bar");
+    assert.deepEqual([await filter.innerText(), await page.evaluate(() => document.querySelector("#rx-fc-bar").shadowRoot.activeElement?.textContent)], ["Filter", "Filter"], "cleared, and the focus is on the filter's button");
+    await openFilters(); assert.equal(await page.getByRole("menuitem", { name: "Clear filters" }).count(), 0, "only while a filter is on"); await page.keyboard.press("Escape");
     await choose(/^Best friends/); await shows("102"); await choose(/^Best friends/); await shows("110,103,105,101,102,104,106,107,108,109,111,112,666");
     // nobody left in a filter: it is not offered
     const had = await stored(b, PINS); await put(b, { [PINS]: [] }); await shows("101,102,103,104,105,106,107,108,109,110,111,112,666");
@@ -84,8 +97,9 @@ try {
   await step("no longer your friends", async () => {
     const gone = page.locator("#rx-fc-gone");
     await gone.getByRole("button", { name: /2 people are no longer your friends/ }).click();
-    await gone.getByRole("button", { name: /^Dismiss Old/ }).click();
-    await gone.getByRole("button", { name: /1 person is no longer your friend/ }).waitFor();
+    const dismiss = async () => { await gone.getByRole("button", { name: /^Dismiss Old/ }).click(); await gone.getByRole("button", { name: /1 person is no longer your friend/ }).waitFor(); };
+    await dismiss(); await page.getByRole("button", { name: "Undo" }).first().click(); // the newest message stands first
+    await gone.getByRole("button", { name: /2 people are no longer your friends/ }).waitFor(); await dismiss();
   });
 
   await step("removing three", async () => {

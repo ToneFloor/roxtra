@@ -130,7 +130,7 @@ export function cells({ ctx, ask, item, d, me, signal }: Need, onEmpty: () => vo
     const low = h("span", { class: "muted" }), sum = h("b", { class: "num" }), fee = h("span", { class: "muted" }), roll = rollingNumber(0, robux), share = resaleShare(d), after = `after the ${100 - share}% fee`;
     const draw = (typed: string) => {
       const price = typed.trim() ? parsePrice(typed) : resale, r = price === null ? null : afterFee(price, share);
-      if (r) { roll.set({ value: r.receive }); if (!sum.contains(roll.el)) sum.replaceChildren(roll.el); } else sum.textContent = "-";
+      if (r) { roll.set({ value: r.receive }); if (!sum.contains(roll.el)) sum.replaceChildren(roll.el); } else sum.textContent = "?";
       fee.textContent = r ? `${after} of ${robux(r.fee)}` : after;
     };
     const field = textField({ label: "Sell at", size: "s", type: "number", placeholder: resale ? "Lowest resale" : "Your price", onInput: draw }), el = h("div", { class: "sell" }, field.el, h("p", null, low, h("span", null, "You receive ", sum), fee));

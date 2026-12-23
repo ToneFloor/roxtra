@@ -29,12 +29,13 @@ export const start: Start = async (ctx) => {
     if (mine !== turn) return now;
     error = lost;
     const { total, unread } = sumOf(l ?? []);
-    if (!l || unread === l.length) b.value(null, "robux"); // nothing read is not 0
+    if (!l || unread === l.length) { if (!lost) b.value(null, "robux"); } // nothing read is not 0. A lost answer: what is there stays, it is asked again
     else b.value(`R$ ${short(total)}${unread ? "+" : ""}`, "robux", `${unread ? "at least " : ""}${robux(total)}`, true);
     return l;
   }
   const load = (fresh: boolean) => now = read(fresh);
   const first = () => ctx.again(async () => { await load(false); if (error) throw error; });
   ctx.watch(["bar.groupFundsIds"], () => { b.value(null, "robux"); void first(); });
+  ctx.back(60_000, () => void first()); // a sum from the last five minutes still counts: each one costs a request per community
   await first();
 };

@@ -34,14 +34,14 @@ export const start: Start = async (ctx) => {
     const on = () => ctx.get("friends.cancelRequest");
     let done = false;
     const { host, root } = make("cancel-request", "p{display:flex;align-items:center;min-height:36px;margin:0}"), box = h("div");
-    const b = small({ label: "Cancel request", onPress: () => void ask() });
+    const b = small({ label: "Cancel request", onPress: () => ask() });
     box.append(h("div", null, b.el)); root.box.append(box);
     const ask = async () => {
       if (done) return;
+      b.set({ busy: true });
       const name = await nameOf(ctx, user);
       const yes = !ctx.signal.aborted && await confirm({ title: "Cancel your friend request?", confirm: "Cancel request", cancel: "Keep it", danger: true, signal: ctx.signal, body: h("p", null, "Your request to ", h("b", null, name), " is taken back. You can send a new one later.") });
-      if (!yes || ctx.signal.aborted || !on() || target() !== user) return;
-      b.set({ busy: true });
+      if (!yes || ctx.signal.aborted || !on() || target() !== user) return b.set({ busy: false });
       try {
         const r = await cancelRequest(ctx, me, user);
         done = true;
@@ -79,16 +79,17 @@ export const start: Start = async (ctx) => {
     const draw = () => {
       if (!st) return;
       const row = h("div", { class: "t" }, st === "TrustedFriends" ? badge(statusLabel(st), { tone: "good" }) : st === "RequestSent" ? small({ label: statusLabel(st), disabled: true }).el : st === "RequestReceived" ? h("span", { class: "muted" }, statusLabel(st)) : null,
-        actionsFor(st).map((a) => small({ label: SHORT[a], kind: a === "remove" ? "quiet" : "normal", busy: busy === a, disabled: unsure || (!!busy && busy !== a), onPress: () => void act(a) }).el));
+        actionsFor(st).map((a) => { const b = small({ label: SHORT[a], kind: a === "remove" ? "quiet" : "normal", busy: busy === a, disabled: unsure || (!!busy && busy !== a), onPress: () => act(a, b) }); return b.el; }));
       host.hidden = !row.childElementCount;
       if (box.childElementCount) void swap(box, row); else box.append(h("div", null, row));
     };
-    const act = async (a: TrustAction) => {
+    const act = async (a: TrustAction, b: ReturnType<typeof small>) => {
       if (busy || unsure) return;
+      busy = a; b.set({ busy: true });
       const name = await nameOf(ctx, user), c = confirmText(a, name); // a question always says who, also in streamer mode
       const yes = !ctx.signal.aborted && await confirm({ title: c.title, body: h("p", null, c.body), confirm: c.confirm, danger: c.danger, signal: ctx.signal });
-      if (!yes || ctx.signal.aborted || !on() || target() !== user || busy) return;
-      busy = a; draw();
+      if (!yes || ctx.signal.aborted || !on() || target() !== user) { busy = null; b.set({ busy: false }); if (!ctx.signal.aborted && on() && !b.el.isConnected) draw(); return; } // drawn anew while the question stood
+      draw();
       try {
         const r = await sendTrust(ctx, me, user, a);
         if (r === "sent") { st = afterAction(a); toast({ text: hides("friends") ? "Done" : doneText(a, name), kind: "good" }); }

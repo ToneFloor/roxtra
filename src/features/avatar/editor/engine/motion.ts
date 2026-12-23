@@ -14,19 +14,20 @@ type Layer = { clip: Clip | null; t: number; /** 0 to 1: how far it has taken ov
 const FADE = 0.2, JUMP = 50, GRAVITY = 196.2, FRAMES = 30, LOOK = { long: 8, yaw: 65, chest: 15, up: 35, down: 30, ease: 6 }, RAD = 180 / Math.PI;
 const IDLE: Play = { move: "idle" }, ARM = new Set(["RightUpperArm", "RightLowerArm", "RightHand", "Right Arm"]);
 
-export function makeMotion(get: (id: number) => Promise<Moving>, changed: () => void) {
+/** `lost`: the movement that was chosen couldn't be loaded, and the figure idles instead. */
+export function makeMotion(get: (id: number) => Promise<Moving>, changed: () => void, lost = () => {}) {
   let shown: Shown | null = null, index = new Map<string, number>(), controls: string[] = [], pos = new Float32Array(), rot = new Float32Array(), strength = new Float32Array(), mood = new Float32Array(), felt = new Uint8Array(), arm: Layer | null = null;
   let what: Play = IDLE, layers: Layer[] = [], seq = 0, changes = 0, held = false, still: { at: Moment | null } | null = null, jump: { t: number; fell: boolean } | null = null, look: { to: () => V3; left: number } | null = null, yaw = 0, pitch = 0, turning = false;
   const layer = (clip: Clip | null, w: number): Layer => ({ clip, t: 0, w, bones: Int16Array.from(clip?.names ?? [], (n) => index.get(n) ?? -1), controls: Int16Array.from(clip?.controls ?? [], (n) => controls.indexOf(n)) });
-  /** The files a movement can use. What the body doesn't have shows idle. */
-  const files = (p: Play): [number, number][] => { if (!p) return []; if ("emote" in p) return [[p.emote, 1]]; if ("file" in p) return [[p.file, 1]]; const m = shown?.figure.moves ?? {}; return m[p.move]?.length ? m[p.move]! : m["idle"] ?? []; };
+  /** The files a movement can use. What the body doesn't have shows idle, and so does an emote on an R6 body: it moves none of its parts. */
+  const files = (p: Play): [number, number][] => { if (!p) return []; if ("emote" in p && shown?.figure.type !== "R6") return [[p.emote, 1]]; if ("file" in p) return [[p.file, 1]]; const m = shown?.figure.moves ?? {}; return "move" in p && m[p.move]?.length ? m[p.move]! : m["idle"] ?? []; };
   const moves = (p: Play, ...any: Move[]) => !!p && "move" in p && any.includes(p.move);
   const pick = (l: [number, number][]): number | null => { let r = Math.random() * l.reduce((s, x) => s + x[1], 0); for (const [id, w] of l) if ((r -= w) <= 0) return id; return l[0]?.[0] ?? null; };
   const top = () => layers.at(-1) ?? null, /** stands as in Roblox's pictures */ posing = (p: Play) => still && !still.at && moves(p, "idle", "pose");
   /** Starts a movement over the one that plays. The newest call counts. Roblox's pictures show the "pose" of the worn idle, or a figure at rest when it holds something. */
   async function start(p: Play, snap = false): Promise<void> {
     const mine = ++seq, own = posing(p) ? shown?.figure.moves : null, id = p === null ? null : own ? shown!.figure.armed ? null : own["pose"]?.[0]?.[0] ?? null : layers.length ? pick(files(p)) : files(p)[0]?.[0] ?? null;
-    const m = id === null ? null : await get(id); if (mine !== seq || !shown) return; if (m && !m.clip && !moves(p, "idle")) { await start(IDLE, snap); return; }
+    const m = id === null ? null : await get(id); if (mine !== seq || !shown) return; if (m && !m.clip && !moves(p, "idle")) { if (p === what) { what = IDLE; lost(); } await start(IDLE, snap); return; }
     const next = layer(m?.clip ?? null, snap || !layers.length || still ? 1 : 0), c = next.clip;
     if (still && c) { const mid = own ? 0 : c.long / 2, k = still.at?.keyframe; next.t = clamp(k !== undefined ? c.marks[k] ?? k / FRAMES : (still.at?.seconds ?? mid) % (c.long + 1e-3), 0, c.long); }
     layers.push(next); if (still) write(-1); changes++; changed();

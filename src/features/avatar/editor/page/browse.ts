@@ -1,9 +1,9 @@
 // The right side: your things, the Marketplace and your favorites. A press puts something on; nothing is sent until Save.
 import { h, type Ctx } from "../../../../core";
 import { button } from "../../../../ui";
-import { chip, emptyState, segments, skeleton, swap } from "../../../../ui/flow.shared";
+import { chip, emptyState, noMatch, segments, skeleton, swap } from "../../../../ui/flow.shared";
 import { openPopover, select } from "../../../../ui/float.shared";
-import { searchField, textField, toggle } from "../../../../ui/forms.shared";
+import { checkbox, searchField, textField } from "../../../../ui/forms.shared";
 import { iFilter } from "../../../../ui/icons";
 import { list } from "../../../../ui/list"; // not list.shared: with it the first screen loads what only the layers need
 import { failed } from "../../view.shared";
@@ -49,12 +49,12 @@ export function browse(e: Editor, ctx: Ctx, at: Spot): HTMLElement {
     const f = at.filter, no = idle(menu()?.[at.cat]?.subs[at.sub]), num = (v: string) => { const n = Number(v); return v.trim() && Number.isFinite(n) && n >= 0 ? Math.floor(n) : null; };
     const use = (p: Partial<Filter>, ms = 0) => { at.filter = { ...at.filter, ...p }; wait(); wait = ctx.after(ms, show); }; // typing: a list costs requests
     const price = (label: string, key: "min" | "max") => textField({ label, type: "number", value: f[key] === null ? "" : String(f[key]), onInput: (v) => use({ [key]: num(v) }, 300) });
-    const off = toggle({ label: "Show items that are off sale", checked: f.offSale, onChange: (v) => use({ offSale: v }) }), limited = toggle({ label: "Limiteds only", checked: f.limited, onChange: (v) => use({ limited: v }) });
+    const off = segments({ label: "Availability", value: f.offSale ? "all" : "on", choices: [{ value: "all", label: "All" }, { value: "on", label: "On sale" }], onChange: (v) => use({ offSale: v === "all" }) }), limited = checkbox({ label: "Limiteds only", checked: f.limited, onChange: (v) => use({ limited: v }) });
     const sort = at.src === "Marketplace" && !no.includes("sort") ? select({ label: "Sort", hideLabel: true, value: String(f.sort), choices: SORTS.map((s) => ({ value: String(s.v), label: s.label })), onChange: (v) => use({ sort: Number(v) }) }) : null;
     const creator = textField({ label: "Creator", placeholder: "Name of a player or community", value: f.creator, onInput: (v) => use({ creator: v.trim() }, 300) }), min = price("Lowest price", "min"), max = price("Highest price", "max");
     const clear = button({ label: "Clear filters", kind: "quiet", onPress: () => {
       const base = baseFilter(at.src);
-      use({ ...base, q: at.filter.q }); off.set({ checked: base.offSale }); limited.set({ checked: base.limited }); sort?.set({ value: String(base.sort) });
+      use({ ...base, q: at.filter.q }); off.set({ value: base.offSale ? "all" : "on" }); limited.set({ checked: base.limited }); sort?.set({ value: String(base.sort) });
       for (const t of [creator, min, max]) t.set({ value: "" });
     } });
     openPopover(filter.el, { label: "Filters", side: "down", body: h("div", { class: "form", style: { width: "280px" } }, no.includes("offSale") ? null : off.el, limited.el, sort?.el ?? null, no.includes("creator") ? null : creator.el, h("div", { class: "fields" }, min.el, max.el), h("div", { class: "actions" }, clear.el)) });
@@ -62,7 +62,7 @@ export function browse(e: Editor, ctx: Ctx, at: Spot): HTMLElement {
   function draw(): void {
     const m = menu();
     if (!m) {
-      drawCats(null); drawSubs(null); subs.hidden = false; void swap(box, skeleton("box", { height: 240 }), { from: "fade" });
+      drawCats(null); drawSubs(null); subs.hidden = finder.hidden = filter.el.hidden = false; filter.set({ label: "Filter", pressed: false }); void swap(box, skeleton("box", { height: 240 }), { from: "fade" });
       shown.end(); shown = part(ctx); // another source ends this lookup, so its late answer changes nothing there
       const life = shown.ctx;
       shopMenu(life).then((c) => { shop = c; if (!life.signal.aborted) draw(); }, (x: unknown) => { if (!life.signal.aborted) { drawCats([]); drawSubs([]); box.replaceChildren(failed("Couldn't load the Marketplace.", x, draw)); } });
@@ -82,8 +82,8 @@ export function browse(e: Editor, ctx: Ctx, at: Spot): HTMLElement {
     const m = menu();
     if (!m) return; // the search is kept: it counts as soon as the Marketplace's menu is there
     wait(); shown.end(); shown = part(ctx);
-    const c = m[at.cat]!, sub = c.subs[at.sub]!, life = shown.ctx, base = baseFilter(at.src), f: Filter = { ...at.filter, ...Object.fromEntries(idle(sub).map((k) => [k, base[k]])) }, on = filtersOn(f, at.src), { min, max } = f;
-    filter.set({ label: on ? `Filter (${on})` : "Filter", pressed: on > 0 });
+    const c = m[at.cat]!, sub = c.subs[at.sub]!, life = shown.ctx, base = baseFilter(at.src), no = idle(sub), f: Filter = { ...at.filter, ...Object.fromEntries(no.map((k) => [k, base[k]])) }, on = filtersOn(f, at.src), { min, max } = f;
+    filter.set({ label: on ? `Filter (${on})` : "Filter", pressed: on > 0 }); filter.el.hidden = no.includes("limited"); // nothing in its box counts for outfits
     finder.hidden = !!sub.tool;
     scroll.scrollTop = 0;
     if (sub.tool) {
@@ -94,7 +94,8 @@ export function browse(e: Editor, ctx: Ctx, at: Spot): HTMLElement {
       void go();
       return;
     }
-    void swap(box, items(e, life, scroll, listOf(e.me, at.src, c, sub, min !== null && max !== null && min > max ? { ...f, min: max, max: min } : f), sub, () => show(), at.src), { from: "fade" });
+    void swap(box, items(e, life, scroll, listOf(e.me, at.src, c, sub, min !== null && max !== null && min > max ? { ...f, min: max, max: min } : f), sub, () => { if (menu()?.[at.cat]?.subs[at.sub] === sub) show(); }, at.src, // an outfit is sent a while after the press: by then it can be another list
+      () => on ? noMatch(() => { at.filter = { ...base, q: at.filter.q }; show(); }) : f.q.trim() ? noMatch() : emptyState({ title: "Nothing here", text: "Try another category." })), { from: "fade" });
   }
   ctx.undo(() => shown.end());
   const el = h("div", { class: "page" }, h("div", { class: "head" }, source.el, finder), cats, subs, scroll);
@@ -102,42 +103,46 @@ export function browse(e: Editor, ctx: Ctx, at: Spot): HTMLElement {
   return el;
 }
 
-function items(e: Editor, ctx: Ctx, scroller: HTMLElement, next: ReturnType<typeof listOf>, sub: Sub, again: () => void, src: Source): HTMLElement {
-  const lazy = (p: Promise<unknown>) => void p.catch((x: unknown) => e.oops("Couldn't open this.", x));
-  const own = src === "Inventory" && sub.name === "Creations", foot = h("div", { role: "status" }), all: Card[] = [];
+function items(e: Editor, ctx: Ctx, scroller: HTMLElement, next: ReturnType<typeof listOf>, sub: Sub, again: () => void, src: Source, none: () => HTMLElement): HTMLElement {
+  const own = src === "Inventory" && sub.name === "Creations", foot = h("div", { role: "status" });
+  let all: readonly Card[] = [];
   const grid = list<Card>({ label: sub.name, items: [], key: (c) => c.key, rowHeight: 162, minWidth: 116, gap: 12, scroller, signal: ctx.signal, row: (c) => cardEl(e, {
     name: c.name, line: priceLine(c) || (c.limited ? "Limited" : ""), on: worn(e, c), pic: cardPicture(ctx, c), key: c.key,
-    press: () => import("./add").then((m) => m.wearCard(e, c)).then(() => { if (c.offSale && c.price === null && src !== "Inventory") e.say(`${c.name} is off sale. Save only works for things you own.`); }),
+    press: () => import("./add").then((m) => m.wearCard(e, c)).then(() => { if (c.offSale && c.price === null && src !== "Inventory" && worn(e, c)) e.say(`${c.name} is off sale. Save only works for things you own.`); }),
     menu: () => [
-      ...(c.kind === "Asset" ? [] : [{ label: "What is in it", onPress: () => lazy(import("./tools/contents").then((m) => m.contents(e, c))) }]),
+      ...(c.kind === "Asset" ? [] : [{ label: "What is in it", onPress: () => import("./tools/contents").then((m) => m.contents(e, c)) }]),
       ...(c.kind !== "Outfit" ? [{ label: "Item page", onPress: () => openTab(catalogLink(c.id, c.kind)) }] : []),
       ...(own ? [
-        { label: "Rename", onPress: () => lazy(import("./tools/outfits").then((m) => m.rename(e, Number(c.id), c.name, again))) },
-        { label: "Replace with this avatar", onPress: () => lazy(import("./tools/outfits").then((m) => m.replace(e, Number(c.id), again))) },
-        "line" as const, { label: "Delete", danger: true, onPress: () => lazy(import("./tools/outfits").then((m) => m.remove(e, Number(c.id), again))) }] : []),
+        { label: "Rename", onPress: () => import("./tools/outfits").then((m) => m.rename(e, Number(c.id), c.name, again)) },
+        { label: "Replace with this avatar", onPress: () => import("./tools/outfits").then((m) => m.replace(e, Number(c.id), again)) },
+        "line" as const, { label: "Delete", danger: true, onPress: () => import("./tools/outfits").then((m) => m.remove(e, Number(c.id), again)) }] : []),
     ],
   }) });
   let token: string | null = "", busy = false;
-  const more = async (): Promise<void> => {
-    if (busy || token === null) return;
+  const atTop = () => scroller.scrollTop < scroller.clientHeight;
+  /** `over`: from the first page again. The list stays as it is until that is here, and for good when it doesn't come. */
+  const more = async (over = false): Promise<void> => {
+    if (busy || !over && token === null) return;
     busy = true;
-    if (!all.length) foot.replaceChildren(skeleton("box", { height: 240 })); else foot.replaceChildren(skeleton("text", { count: 1 }));
+    if (!over) foot.replaceChildren(all.length ? skeleton("text", { count: 1 }) : skeleton("box", { height: 240 }));
     try {
-      const p = await nextFilled(ctx, next, token);
+      const from = over ? "" : token!, p = await nextFilled(ctx, next, from);
       if (ctx.signal.aborted) return;
-      token = p.next && p.next !== token ? p.next : null;
-      const have = new Set(all.map((c) => c.key));
-      all.push(...p.cards.filter((c) => !have.has(c.key)));
-      grid.items([...all]);
-      foot.replaceChildren(...(all.length ? [] : [emptyState({ title: "Nothing here", text: token ? "Nothing on these pages. There is more to look through." : "Try another category or search." })]), ...(token !== null && !p.cards.length ? [button({ label: "Look further", onPress: () => void more() }).el] : []));
+      if (over && !atTop()) { busy = false; return check(); }
+      token = p.next && p.next !== from ? p.next : null;
+      const old = new Map(all.map((c) => [c.key, c])), same = (c: Card) => { const o = old.get(c.key); return o && JSON.stringify(o) === JSON.stringify(c) ? o : c; }; // the same card again is not drawn again
+      all = over ? p.cards.map(same) : [...all, ...p.cards.filter((c) => !old.has(c.key))];
+      grid.items(all);
+      foot.replaceChildren(...(all.length ? [] : [none()]), ...(token !== null && !p.cards.length ? [button({ label: "Look further", onPress: () => void more() }).el] : []));
       busy = false;
       if (token !== null && p.cards.length) check();
-    } catch (x) { busy = false; if (!ctx.signal.aborted) foot.replaceChildren(failed("Couldn't load this list.", x, () => void more())); }
+    } catch (x) { busy = false; if (ctx.signal.aborted) return; if (over) check(); else foot.replaceChildren(failed("Couldn't load this list.", x, () => void more())); } // its end may have come into view while it was busy
   };
   const end = h("div", { style: { height: "1px" } }), io = new IntersectionObserver((es) => { if (es.some((x) => x.isIntersecting)) void more(); }, { root: scroller, rootMargin: "600px" });
   const check = () => { io.unobserve(end); io.observe(end); };
   ctx.undo(() => io.disconnect());
   check();
+  if (src === "Inventory") ctx.back(3_000, () => { if (atTop()) void more(true); }); // maybe something was bought meanwhile
   e.store.on(() => { for (const el of grid.el.querySelectorAll<HTMLElement>("[data-key]")) { const c = all.find((x) => x.key === el.dataset["key"]); if (c) mark(el, worn(e, c)); } }, ctx.signal);
   return h("div", { class: "form", style: { maxWidth: "none" } }, own ? h("div", { class: "actions" }, button({ label: "Save as outfit", onPress: () => import("./tools/outfits").then((m) => m.create(e, again)) }).el) : null, grid.el, foot, end);
 }

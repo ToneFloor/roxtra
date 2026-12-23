@@ -56,7 +56,7 @@ const TEXTURE = /^(ShirtTemplate|PantsTemplate|Graphic|Texture|TextureId|ColorMa
 export type Ref = { prop: string; id: number; path?: string };
 /** Textures next to a mesh come first. A TextureId on the top object with no mesh beside it is a gear's backpack icon. */
 export function pickRefs(refs: readonly Ref[]): { textures: number[]; meshes: number[]; icons: number[] } {
-  const ids = (list: readonly Ref[]) => [...new Set(list.map((r) => r.id))].slice(0, 6);
+  const ids = (list: readonly Ref[]) => [...new Set(list.map((r) => r.id))];
   const meshes = refs.filter((r) => MESH.test(r.prop)), at = new Set(meshes.map((r) => r.path)), textures = refs.filter((r) => TEXTURE.test(r.prop));
   const paired = (r: Ref) => r.path !== undefined && at.has(r.path), isIcon = (r: Ref) => r.path !== undefined && !r.path.includes(".") && /^TextureId$/i.test(r.prop) && !paired(r);
   const beside = textures.filter(paired), icons = ids(textures.filter(isIcon));

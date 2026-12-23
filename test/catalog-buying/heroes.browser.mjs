@@ -28,7 +28,7 @@ await run("heroes", { "catalog.heroUnits": true }, async (b, check, step) => {
   const before = await p.evaluate(() => at()); go(); await items.first().waitFor(); await p.waitForFunction(() => location.search); await p.waitForTimeout(700);
   check("its height is there with the results and never changes, also when Roblox adds its values to the address (Recently viewed, below it, comes later by itself)", before > 0 && await p.evaluate(() => moves) === 0 && Math.abs(before - await p.evaluate(() => at())) < 1, [before, await p.evaluate(() => [at(), moves])]);
   const say = (await hero.locator(".hero").innerText()).replace(/\s+/g, " ");
-  check("title, words, end, items", /Winter Collection/.test(say) && /Ends in 3d 1h/.test(say) && /Item 301 R\$ 120/.test(say), say);
+  check("title, words, end, items", /Winter Collection/.test(say) && /Ends in 3 days/.test(say) && /Item 301 R\$ 120/.test(say), say);
   check("a blocked item is not in it", !/Spam/.test(say) && await items.count() === 8, await items.count());
   check("Free, and Owned instead of a price", /Item 305 Free/.test(say) && /Item 306 Owned/.test(say), say);
   check("a bundle links to its own page", await hero.getByRole("link", { name: "Item 304" }).getAttribute("href") === "/bundles/304/Item-304");
