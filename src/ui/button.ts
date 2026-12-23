@@ -48,7 +48,7 @@ function make(o: ButtonOptions, square: boolean): Handle<ButtonState> {
       if (s.icon) el[s.icon === iDown ? "append" : "prepend"](icon(s.icon, px)); // the arrow of what opens stands after the word, as in `select`
     }
     if (!was || was.label !== s.label) {
-      if (square) attr(el, "aria-label", s.label);
+      if (square) { attr(el, "aria-label", s.label); if (el.title) el.title = s.label; }
       else { text.textContent = s.label; if (was) void run([{ el: text, from: { y: 4, o: 0 }, ease: EASE.enter }]); }
     }
     attr(el, "aria-pressed", s.pressed === null ? null : String(s.pressed));

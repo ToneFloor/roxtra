@@ -26,7 +26,7 @@ export function show(page: Ctx, me: number): void {
   const win = openDialog({ title: "Leave communities", body: box, css: CSS, closed: true, onClose: () => { open = false; gone.abort(); } }); // closing stops a run before its next request
   page.undo(win.close);
   const go = () => { myCommunities(gone, me, true).then((all) => { const from = leaveCandidates(all.values()); void swap(box, from.length ? choose(from) : emptyState({ title: "Nothing to leave", text: "You are not in a community that you don't own." })); },
-    (e: unknown) => { if (!isAbort(e)) void swap(box, failed(sorry(e, "your communities"), null, () => { void swap(box, skeleton("text", { count: 5 })); go(); })); }); };
+    (e: unknown) => { if (!isAbort(e)) void swap(box, failed(sorry(e, "your communities"), e, () => { void swap(box, skeleton("text", { count: 5 })); go(); })); }); };
   go();
 
   function choose(from: readonly Leaving[]): HTMLElement {
@@ -60,8 +60,8 @@ export function show(page: Ctx, me: number): void {
     const ran = await leaveAll(life, me, who, { gap: LEAVE_GAP,
       onResult: (r, n, all) => { const m = marks.get(r.item.id), s = r.outcome.state; if (m) { m.textContent = s === "done" ? "Left" : s === "unknown" ? "May have worked" : "Not left"; m.className = s === "done" ? "small good" : "small bad"; } bar.set({ value: n / all }); say.textContent = `Leaving ${full(n)} of ${full(all)}…`; },
       onWait: (s) => { say.textContent = `Roblox is limiting requests. Going on in ${Math.ceil(s)} s…`; } });
-    const text = ran ? afterRun("Left", who.length, tally(who, ran), (c) => c.name) : "Another list of changes is still running. Nothing was left.";
-    if (gone.signal.aborted) { toast({ text, ms: 0 }); return; } // the window is gone, what was done must still be said
+    const t = ran && tally(who, ran), text = t ? afterRun("Left", who.length, t, null) : "Another list of changes is still running. Nothing was left."; // the list below names them
+    if (gone.signal.aborted) { toast({ text, body: t?.unknown.length ? mask(h("div", null, t.unknown.map((c) => c.name).join(", ")), "groups") : null, ms: 0 }); return; } // the window is gone, what was done must still be said
     say.textContent = text;
     void swap(foot, button({ label: "Reload the page", onPress: () => location.reload() }).el);
   }

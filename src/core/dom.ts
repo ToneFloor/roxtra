@@ -61,9 +61,11 @@ function meet(l: Live, el: Element): void {
 }
 const lose = (l: Live, el: Element) => { const undo = l.seen.get(el); l.seen.delete(el); if (undo) guard(undo); };
 
+/** In the part of the page that Roblox draws anew: a chat window or a badge in the top bar is no new page. */
+const inPage = (el: Element): boolean => { const main = document.querySelector("#container-main"); return !main || main.contains(el) || el.contains(main); };
 function look(): void {
   frame = 0;
-  const whole = all, roots: (Element | Document)[] = all ? [document] : added, gone = removed, grew = roots.length, theirs = flushed.size > 0 && roots.some((el) => el === document || !/^(STYLE|SCRIPT|LINK)$/.test((el as Element).tagName) && ![...placed].some((p) => p.el.contains(el)));
+  const whole = all, roots: (Element | Document)[] = all ? [document] : added, gone = removed, grew = roots.length, theirs = flushed.size > 0 && roots.some((el) => el === document || inPage(el as Element) && !/^(STYLE|SCRIPT|LINK)$/.test((el as Element).tagName) && ![...placed].some((p) => p.el.contains(el)));
   added = []; all = removed = false;
   if (gone) {
     for (const l of lives) for (const el of [...l.seen.keys()]) if (!el.isConnected) lose(l, el);

@@ -36,7 +36,7 @@ export async function tools(at: Place): Promise<HTMLElement> {
     if (!box) {
       made.set(v, box = h("div", { "data-tab": v }, skeleton("text", { count: 4 })));
       const mine = box;
-      const go = () => { LOAD[v](c).then((el) => { void swap(mine, el); }, (e: unknown) => { void swap(mine, failed(sorry(e, "this tab"), null, () => { void swap(mine, skeleton("text", { count: 4 })); go(); })); }); };
+      const go = () => { LOAD[v](c).then((el) => { void swap(mine, el); }, (e: unknown) => { void swap(mine, failed(sorry(e, "this tab"), e, () => { void swap(mine, skeleton("text", { count: 4 })); go(); })); }); };
       go();
     }
     return box;

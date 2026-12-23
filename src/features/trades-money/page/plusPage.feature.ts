@@ -20,15 +20,14 @@ export const start: Start = async (ctx) => {
   const host = h("div"), box = mount(host, { signal: ctx.signal, css: CSS }).box;
   ctx.place(host, { at: BOX, where: "last" });
   const part = (id: "plus.stats" | "plus.transferLimits", draw: () => Promise<HTMLElement | null>) => {
-    let late: (() => void) | null = null;
     const place = h("div"), show = async (): Promise<void> => {
       if (!ctx.get(id)) return void place.replaceChildren();
-      const el = place.firstChild ? null : await draw().catch(() => { late ??= ctx.after(30_000, () => void show()); return null; }); // no answer: no section, rather than one full of zeros, and asked once more
+      const el = place.firstChild ? null : await draw(); // no answer: no section, rather than one full of zeros, and asked again
       if (el && ctx.get(id) && !ctx.signal.aborted) { place.replaceChildren(el); void enter(el); }
     };
     box.append(place);
-    ctx.watch([id], () => void show());
-    void show();
+    ctx.watch([id], () => void ctx.again(show));
+    void ctx.again(show);
   };
   part("plus.stats", async () => {
     const b = await read(ctx, "https://apis.roblox.com/roblox-subscriptions/v1/roblox-plus/benefits", { private: true, retry: false, parse: (v) => v as Record<string, unknown> | null });

@@ -19,10 +19,9 @@ export function rates(ctx: Ctx): { see(card: Element): void; gone(card: Element)
       const all = next; next = [];
       for (let i = 0; i < all.length; i += max) {
         const ids = all.slice(i, i + max);
-        void ctx.again(async () => {
-          try { for (const [id, v] of await read(ctx, `${url}${ids.join(",")}`, { parse, maxAge: 600_000 })) known.set(id, v); }
-          finally { if (!ctx.signal.aborted) { if (known === votes) for (const id of ids) if (!known.has(id)) unrated.add(id); got(); } }
-        });
+        const done = () => { if (ctx.signal.aborted) return; if (known === votes) for (const id of ids) if (known.has(id)) unrated.delete(id); else unrated.add(id); got(); };
+        void ctx.again(async () => { for (const [id, v] of await read(ctx, `${url}${ids.join(",")}`, { parse, maxAge: 600_000 })) known.set(id, v); done(); })
+          .then(() => { if (ids.some((id) => !known.has(id))) done(); }); // after the last try: "unrated" hides a card
       }
     };
     return (id: number) => { if (known.has(id) || asked.has(id)) return; asked.add(id); next.push(id); timer ??= ctx.after(200, send); };

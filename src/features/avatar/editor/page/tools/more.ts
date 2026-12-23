@@ -19,6 +19,7 @@ import { wearAll } from "../wear";
 
 type Entry = { id: string; name: string; about: string; on: () => boolean; open: (e: Editor, ctx: Ctx) => HTMLElement };
 const any = (...ids: SettingId[]) => () => ids.some((i) => get(i) === true);
+const timed = (id: SettingId) => () => get("avatar.tools") === true && get(id) === true; // without the avatar tools nothing carries these out
 /** The panes of the ROXTRA tab bring these class names. In a root of their own, so they don't meet ours. */
 const PANE_CSS = `${VIEW_CSS}.entry{display:flex;align-items:center;gap:var(--rx-s3);min-height:64px;border-top:1px solid var(--rx-line)}.entry .pic{width:48px;height:48px;flex:none}.entry .what{flex:1;min-width:0}.fields{display:flex;flex-wrap:wrap;gap:var(--rx-s3);align-items:end}.fields>*{flex:1 1 180px;max-width:320px}
 .slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:var(--rx-s3)}.slot{position:relative;display:grid;gap:var(--rx-s1);align-content:start}.warn{color:var(--rx-warn)}.bad{color:var(--rx-neg)}`;
@@ -81,8 +82,8 @@ function roller(e: Editor, ctx: Ctx): HTMLElement {
 }
 
 export const ENTRIES: readonly Entry[] = [
-  { id: "rotator", name: "Outfit rotator", about: "Changes your outfit every few minutes or hours", on: any("avatar.rotator"), open: pane(() => import("../../../tools/pane-rotator")) },
-  { id: "games", name: "Outfits per game", about: "Another outfit for each game", on: any("avatar.outfitPerGame"), open: pane(() => import("../../../tools/pane-games")) },
+  { id: "rotator", name: "Outfit rotator", about: "Changes your outfit every few minutes or hours", on: timed("avatar.rotator"), open: pane(() => import("../../../tools/pane-rotator")) },
+  { id: "games", name: "Outfits per game", about: "Another outfit for each game", on: timed("avatar.outfitPerGame"), open: pane(() => import("../../../tools/pane-games")) },
   { id: "roller", name: "Outfit roller", about: "A random look from what you own", on: any("avatar.multiEquip"), open: roller },
   { id: "code", name: "Look code", about: "Share a look as a short text, or try one on", on: any("avatar.tools"), open: code },
   { id: "tester", name: "UGC Tester", about: "Any items on an avatar in 3D", on: any("avatar.ugcTester"), open: tester },

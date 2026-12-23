@@ -29,26 +29,27 @@ export const screen: Screen = (e, ctx) => {
       if (ctx.signal.aborted || head()?.id !== a.id) return;
       if (row?.["supportsHeadShapes"] !== true) { box.replaceChildren(h("p", { class: "muted" }, "This head has only one shape.")); return; }
       const all: [string | undefined, string, string][] = [[undefined, "As it is", ""], ...mine.map((s): [string, string, string] => [s, spaced(s), "Yours"]), ...m.HEAD_SHAPES.filter((s) => !mine.includes(s)).map((s): [string, string, string] => [s, spaced(s), "Just to look at"])];
-      const cards = all.map(([v, name, line]) => ({ v, el: cardEl(e, { name, line, pic: shapePicture(a.id, v), press: () => meta({ headShape: head()?.meta?.["headShape"] === v ? undefined : v }) }) }));
+      const pics = shapePictures(a.id, all.map(([v]) => v)), cards = all.map(([v, name, line], i) => ({ v, el: cardEl(e, { name, line, pic: pics[i]!, press: () => meta({ headShape: head()?.meta?.["headShape"] === v ? undefined : v }) }) }));
       const paint = () => { const now = head()?.meta?.["headShape"]; for (const c of cards) { c.el.classList.toggle("on", (now || undefined) === c.v); c.el.querySelector("button")!.setAttribute("aria-pressed", String((now || undefined) === c.v)); } };
       const before = marks; marks = () => { before(); paint(); };
       box.replaceChildren(h("div", { class: "items" }, cards.map((c) => c.el))); paint();
     }, (x: unknown) => { if (!ctx.signal.aborted) box.replaceChildren(failed("Couldn't load the head shapes.", x, () => { box.replaceChildren(skeleton("box", { height: 160 })); void load(); })); });
     void load();
   }
-  const shapePicture = (n: number, shape?: string) => {
-    const img = h("img", { alt: "" }), box = h("span", { class: "pic" }, img);
-    img.addEventListener("load", () => img.classList.add("on"), { once: true });
+  /** The pictures of all shapes, asked for together. */
+  const shapePictures = (n: number, all: readonly (string | undefined)[]): HTMLElement[] => {
+    const imgs = all.map(() => h("img", { alt: "" }));
+    for (const img of imgs) img.addEventListener("load", () => img.classList.add("on"), { once: true });
     const load = async () => {
-      for (let i = 0; i < 4; i++) { // "Pending": Roblox draws it on demand
+      let left = [...all.keys()];
+      for (let i = 0; i < 4 && left.length; i++) { // "Pending": Roblox draws it on demand
         if (i) await sleep(ctx, 900);
-        const r = (await read(ctx, "https://thumbnails.roblox.com/v1/batch", { body: [{ requestId: "s", type: "Asset", targetId: n, size: "150x150", format: "webp", ...(shape ? { headShape: shape } : {}) }], maxAge: i ? 0 : 600_000, parse: rows }))[0], u = r?.["imageUrl"];
-        if (typeof u === "string" && u) { img.src = u; return; }
-        if (r?.["state"] !== "Pending") return;
+        const got = new Map((await read(ctx, "https://thumbnails.roblox.com/v1/batch", { body: left.map((x) => ({ requestId: `s${x}`, type: "Asset", targetId: n, size: "150x150", format: "webp", ...(all[x] ? { headShape: all[x] } : {}) })), maxAge: i ? 0 : 600_000, parse: rows })).map((r) => [r["requestId"], r]));
+        left = left.filter((x) => { const r = got.get(`s${x}`), u = r?.["imageUrl"]; if (typeof u === "string" && u) { imgs[x]!.src = u; return false; } return r?.["state"] === "Pending"; });
       }
     };
     void load().catch(() => {});
-    return box;
+    return imgs.map((img) => h("span", { class: "pic" }, img));
   };
   store.on(draw, ctx.signal);
   draw();

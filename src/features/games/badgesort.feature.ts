@@ -57,7 +57,7 @@ export const start: Start = async (ctx) => {
     else {
       const have = list.querySelector("ul");
       if (have && n > 0) have.append(...[...ul.children].slice(have.childElementCount)); else void swap(list, ul);
-      bar("", false, to < last ? "Show more" : null);
+      bar("", false, to < last ? "Load more" : null);
     }
     at = to;
   }

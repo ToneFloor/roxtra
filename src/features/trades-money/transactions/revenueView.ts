@@ -33,7 +33,7 @@ const n0 = (n: number) => n.toLocaleString("en-US");
 
 export function drawRevenue(ctx: Ctx, host: HTMLElement, src: RevenueSource, signal: AbortSignal): void {
   const root = mount(host, { signal, css: CSS }), life = { signal };
-  let days = 30, grain: Grain = "day", type = src.types[0]?.[0] ?? "Sale", rows: Tx[] = [], other = 0, seen = new Set<string | number>(), cursor: string | null = null, pages = 0, end = false, hidden = false, capped = false, stopped = false, error = "", wait = "";
+  let days = 30, grain: Grain = "day", type = src.types[0]?.[0] ?? "Sale", rows: Tx[] = [], other = 0, seen = new Set<string | number>(), cursor: string | null = null, pages = 0, end = false, hidden = false, capped = false, stopped = false, error = "", bad: unknown, wait = "";
   let run: AbortController | null = null, funds: number | null = null, rate: number | null | undefined;
   const inRange = () => { const from = Date.now() - days * DAY; return rows.filter((t) => t.at > from); };
   const points = () => { const to = Date.now(); return buckets(rows, { from: to - days * DAY + 1, to, grain }); };
@@ -60,7 +60,7 @@ export function drawRevenue(ctx: Ctx, host: HTMLElement, src: RevenueSource, sig
       plot.set({ keys: p.map((x) => x.key), title: (i) => `${grain === "day" ? "" : "Week of "}${date(`${p[i]!.key}T00:00`)}`, format: robux, axis: (v) => short(v), stacked: true, note: (i) => `${n0(p[i]!.count)} transactions`,
         bars: [{ label: pending.some((v) => v) ? "Arrived" : "Revenue", color: "var(--rx-emph)", values: settled }, ...(pending.some((v) => v) ? [{ label: "Pending", color: "var(--rx-text-muted)", values: pending }] : [])] });
       if (!drew) { drew = true; void swap(plotBox, plot.el); }
-    } else if (error && !busy) { drew = false; plotBox.replaceChildren(failed(error, null, () => void load("resume"))); } else if (drew) { drew = false; plotBox.replaceChildren(skeleton("box", { height: 180 })); }
+    } else if (error && !busy) { drew = false; plotBox.replaceChildren(failed(error, bad, () => void load("resume"))); } else if (drew) { drew = false; plotBox.replaceChildren(skeleton("box", { height: 180 })); }
     const last = rows.at(-1);
     says.textContent = wait || [pages ? `${n0(rows.length)} records loaded${last ? `, back to ${date(last.at)}` : ""}.` : "", busy ? "Reading more…" : error && pages ? error : end ? "That is everything Roblox has." : stopped ? "Stopped." : capped ? `Paused after ${n0(PAGE_CAP * 100)}, so older days may be missing.` : "", other ? `${n0(other)} in another currency are not counted.` : ""].filter(Boolean).join(" ");
     stop.el.hidden = !busy; older.el.hidden = busy || (end && !error) || (!pages && !!error); older.set({ label: error ? "Try again" : "Load more" });
@@ -110,7 +110,7 @@ export function drawRevenue(ctx: Ctx, host: HTMLElement, src: RevenueSource, sig
         cursor = p.nextPageCursor;
         paint();
       }
-    } catch (e) { if (mine === run && !isAbort(e)) error = why(e); } finally {
+    } catch (e) { if (mine === run && !isAbort(e)) { error = why(e); bad = e; } } finally {
       signal.removeEventListener("abort", off);
       if (mine === run && !signal.aborted) { run = null; wait = ""; paint(); }
     }
@@ -128,7 +128,7 @@ export function drawRevenue(ctx: Ctx, host: HTMLElement, src: RevenueSource, sig
       next = !lines ? emptyState({ title: "Hidden for your role" }) : !lines.length ? emptyState({ title: "Nothing in this period", text: "Pick a longer one." }) : h("div", null,
         lines.map((l) => h("div", { class: "line" }, l.label, h("b", { class: "num" }, robux(l.value)), h("div", { class: "mt" }, h("i", { style: `width:${l.share * 100}%` })))), s.pending !== null ? h("div", { class: "line muted" }, "Pending, not available yet", h("span", { class: "num" }, robux(s.pending))) : null,
         h("div", { style: "margin-top:12px" }, button({ label: "Download CSV", size: "s", onPress: () => download(`roxtra-revenue-categories-${slug(src.label)}-${period.toLowerCase()}-${dayKey(Date.now())}.csv`, linesCsv(lines)) }).el));
-    } catch (e) { if (isAbort(e)) return; next = failed(why(e), null, () => void categories()); }
+    } catch (e) { if (isAbort(e)) return; next = failed(why(e), e, () => void categories()); }
     if (mine === asked && !signal.aborted) void swap(cats, next);
   }
   const bottom = tabs({ label: "Details", value: "best", tabs: [{ value: "best", label: "Best sellers" }, { value: "cats", label: "Categories" }], panel: (t) => {

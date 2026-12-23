@@ -20,3 +20,17 @@ export function followRows(ctx: Pick<Ctx, "each">, soon: () => void): void {
   ctx.each<HTMLElement>(`${SIDE} ${ITEM}`, tell, { attrs: ["href"] });
   ctx.each<HTMLElement>(`${BOX}>div,${BOX}>div>div`, tell);
 }
+
+// ── the place of our bar, kept free from the first paint (list.early.ts) when it stood there on the last visit ──
+const ROOM = "rx.gl.room", HOLD = "rx-gl-room";
+/** `px`: how high the bar is. 0: there is none. */
+export function keepRoom(px: number): void { try { if (px) localStorage.setItem(ROOM, String(px)); else localStorage.removeItem(ROOM); } catch { /* blocked: the list moves down when the bar comes */ } }
+export function holdRoom(): void {
+  let px = 0;
+  try { px = Number(localStorage.getItem(ROOM)); } catch { /* blocked */ }
+  if (!(px > 0 && px < 200)) return; // the page can write there too
+  const el = document.createElement("style");
+  el.id = HOLD; el.textContent = `${BOX}::before{content:"";display:block;height:${px}px}`;
+  (document.head ?? document.documentElement).append(el);
+}
+export const freeRoom = (): void => { document.getElementById(HOLD)?.remove(); };

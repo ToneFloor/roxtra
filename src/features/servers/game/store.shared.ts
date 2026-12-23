@@ -60,7 +60,8 @@ export class ServerStore {
     const url = `https://games.roblox.com/v1/games/${this.placeId}/servers/Public?sortOrder=${kind === "Asc" ? "Asc" : "Desc"}&limit=100&excludeFullGames=${kind === "Open"}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
     const p = await this.limited(read(ctx, url, { parse: parsePage, maxAge: fresh ? 0 : 60_000, retry: false }));
     for (const [id, t] of p.tokens) this.tokens.set(id, t);
-    const next = cursor && had ? [...new Map([...had.servers, ...p.servers].map((s) => [s.id, s])).values()] : p.servers;
+    const known = new Map(this.all.map((s) => [s.id, s])); // the list gets a new time: its first pages take the newest numbers along
+    const next = cursor && had ? [...new Map([...had.servers.map((s) => known.get(s.id) ?? s), ...p.servers].map((s) => [s.id, s])).values()] : p.servers;
     this.lists = { ...this.lists, [kind]: { servers: next, cursor: p.cursor, at: Date.now() } };
   }
   /** Rejects when Roblox did not answer: the friends we knew stay. */
@@ -103,7 +104,7 @@ async function remember(ctx: Ctx, placeId: number, serverId: string): Promise<vo
   const uid = await whoIs(ctx);
   if (uid) await changeSaved<RecentState>(uid, SAVED.recent, openRecent, (now) => addRecent(now, placeId, serverId, Date.now()));
 }
-/** Join one server of this page. Call it inside the press: a lookup goes in as a promise. */
+/** Join one server of this page. Call it inside the press: a lookup goes in as a promise. Rejects when the launcher file did not come: the caller says so (`oops`). */
 export async function goTo(ctx: Ctx, store: ServerStore, server: string | Promise<string | null>, press: JoinOptions["press"]): Promise<JoinResult> {
   const started = Date.now(), { placeId } = store;
   const target = Promise.resolve(server).then((id) => id ? { kind: "server" as const, placeId, jobId: id } : null);
@@ -115,7 +116,7 @@ export async function goTo(ctx: Ctx, store: ServerStore, server: string | Promis
   } });
 }
 
-/** Pick a server and join it, with one request at most. `tell`: what is going on, in words for the user. Resolves false when nothing was started. */
+/** Pick a server and join it, with one request at most. `tell`: what is going on, in words for the user. Resolves false when nothing was started, rejects like goTo. */
 export async function quickJoin(ctx: Ctx, store: ServerStore, what: Quick, n: number, press: JoinOptions["press"], tell: (text: string, failed: boolean) => void): Promise<boolean> {
   if (store.busy) return false;
   const say = (text: string, failed = true) => { if (!ctx.signal.aborted) tell(text, failed); };

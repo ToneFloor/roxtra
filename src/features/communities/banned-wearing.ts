@@ -27,7 +27,7 @@ export async function wearing(ctx: Ctx, at: HTMLElement, who: Account): Promise<
   let look: Look;
   try { look = await wornLook(ctx, who.id); } catch (e) {
     if (isAbort(e) || ctx.signal.aborted) return;
-    void swap(at, [title(), failed(sorry(e, "their avatar"), null, () => { void swap(at, skeleton("box", { height: 360 })); void wearing(ctx, at, who); })]);
+    void swap(at, [title(), failed(sorry(e, "their avatar"), e, () => { void swap(at, skeleton("box", { height: 360 })); void wearing(ctx, at, who); })]);
     return;
   }
   const { assets } = look;

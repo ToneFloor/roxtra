@@ -115,7 +115,9 @@ export function addBeside(ctx: Ctx, order: number, el: HTMLElement, row = BY): (
   el.classList.add("rx-gx-by");
   ctx.style(`${RATING}:has(>.rx-gx-by){display:flex}.${LINE}.rx-gx-by{flex:0 9999 auto;min-width:0;margin:0;margin-inline-start:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:inherit}`);
   ctx.undo(() => el.remove());
-  return ctx.place(el, { at: () => document.querySelector<HTMLElement>(row) ?? document.querySelector<HTMLElement>(BY), where: "last" });
+  const out = ctx.place(el, { at: () => document.querySelector<HTMLElement>(row) ?? document.querySelector<HTMLElement>(BY), where: "last" });
+  if (row !== BY) ctx.each(row, (r) => { if (el.isConnected && el.parentElement !== r) r.append(el); }); // Roblox drew its row after the creator's
+  return out;
 }
 function dress(ctx: Ctx, order: number, el: HTMLElement): void {
   ctx.style(`#rx-gx{display:flex;flex-direction:column;align-items:flex-start}

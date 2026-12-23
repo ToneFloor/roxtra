@@ -28,7 +28,7 @@ document.body.append(host);
 const root = mount(host, { css: CSS }), life = { signal: root.signal };
 const KEYS = Object.values(K);
 
-let who: Awaited<ReturnType<typeof accountsWithData>> = { ids: [], names: {}, signedIn: null }, viewing: number | null = null, picked = false, looked = 0;
+let who: Awaited<ReturnType<typeof accountsWithData>> = { ids: [], names: {}, signedIn: null }, viewing: number | null = null, picked = false, looked = 0, tries = 0;
 let data: Data | null = null, panel: Panel | null = null, turn = new AbortController();
 const bar = h("div"), state = h("p", { id: "ac-state", class: "muted" }), view = h("div");
 const main = h("main", null, pageHead("Activity", "Kept on this device only. Nothing is uploaded.", button({ label: "Notification settings", kind: "quiet", href: "options.html#g-Notifications" }).el), bar, state, view);
@@ -75,6 +75,7 @@ async function people(): Promise<void> {
   looked = Date.now();
   const before = who.signedIn;
   who = await accountsWithData(life, "rx.nt.");
+  if (who.signedIn === null) { looked = 0; if (!tries++) setTimeout(() => { if (!document.hidden) void people().catch(() => {}); }, 15_000); } // maybe only a lost answer
   bar.style.visibility = "";
   if (who.signedIn) await adoptOld(who.signedIn).catch(() => {}); // the old lists stay where they are and are tried again next time
   // Roblox did not say who is signed in: what is on screen stays

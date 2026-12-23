@@ -1,6 +1,7 @@
 // Puts the staged editor into Roblox's page: the model in Roblox's picture box, tools under "Redraw", the accessory card and recent items above
-// the grid. Roblox's tabs, sliders and grid stay. false when a box is missing or the avatar can't be read: then nothing was touched.
+// the grid. Roblox's tabs, sliders and grid stay. false when a box is missing or Roblox says no, an error when it gave no answer: then nothing was touched.
 import { h, type Ctx } from "../../../core";
+import { passes } from "../../../core/again";
 import { mount } from "../../../ui";
 import { change, getRules, onWorn, viewer, wornNow, type Look, type Rules } from "../api/avatar.shared";
 import { findItems } from "../api/items.shared";
@@ -47,7 +48,7 @@ export async function open(ctx: Ctx): Promise<boolean> {
   const me = viewer();
   if (!b || !me) return false;
   let look: Look, rules: Rules;
-  try { [look, rules] = await Promise.all([wornNow(ctx), getRules(ctx)]); } catch { return false; }
+  try { [look, rules] = await Promise.all([wornNow(ctx), getRules(ctx)]); } catch (e) { if (passes(e)) throw e; return false; } // a lost answer: the core starts this again
   if (ctx.signal.aborted) return false;
 
   const { el: status, say } = reporter(ctx), tool: Tool = { mode: "move", snap: false };

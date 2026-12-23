@@ -139,7 +139,7 @@ export function openOrganize(ctx: Pick<Ctx, "undo" | "get">, anchor: HTMLElement
     };
     follow(); offer();
     return h("div", null, h("div", { class: "head" }, iconButton({ icon: BACK, label: "Back", size: "s", onPress: () => { show(main(), "left"); more?.focus({ preventScroll: true }); } }).el, h("h3", null, "Categories")),
-      h("div", { class: "cats" }, rows), h("div", { class: "new" }, h("div", { class: "row" }, text.el, add.el), pick, err));
+      h("div", { class: "cats" }, rows), h("div", { class: "new" }, h("div", { class: "row" }, mask(text.el, "friends"), add.el), pick, err));
   };
 
   const show = (next: HTMLElement, from: "left" | "right") => { void swap(box, next, { from }); next.querySelector<HTMLElement>("button")?.focus({ preventScroll: true }); };

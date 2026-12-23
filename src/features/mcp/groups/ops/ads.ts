@@ -29,9 +29,9 @@ const quote = (micros: number | null) => ({ totalMicros: micros, totalUsd: micro
 
 /** The fields that move money. Roblox may read "Budget" like "budget"; the check would not see it, so another spelling is refused. */
 const MONEY = ["budget", "schedule", "status", "autoReloadAdCreditEnabled"];
-function moneyBody(p: Obj): Obj {
+function moneyBody(p: Obj, names = MONEY): Obj {
   const b = body(p);
-  for (const k of Object.keys(b)) { const real = MONEY.find((m) => m.toLowerCase() === k.toLowerCase()); if (real && real !== k) wrong(`Write ${real} exactly like that, not ${k}.`); }
+  for (const k of Object.keys(b)) { const real = names.find((m) => m.toLowerCase() === k.toLowerCase()); if (real && real !== k) wrong(`Write ${real} exactly like that, not ${k}.`); }
   for (const k of ["budget", "schedule"]) if (k in b && !isObj(b[k])) wrong(`body.${k} must be an object.`);
   return b;
 }
@@ -103,7 +103,7 @@ async function toggle(p: Obj, f: Fetch): Promise<unknown> {
 /** Robux, not dollars: the daily bid times the days. ROXTRA knows no list of sponsored items, so an unanswered try stays open until force:true. */
 async function sponsor(p: Obj, f: Fetch): Promise<unknown> {
   if (p.groupId !== undefined) wrong("sponsor_create does not send groupId. Name the advertiser in body.");
-  const b = body(p), dailyBid = b.dailyBidAmountInRobux as number, days = Math.ceil((Date.parse(String(b.endDate)) - Date.parse(String(b.startDate))) / DAY);
+  const b = moneyBody(p, ["dailyBidAmountInRobux", "startDate", "endDate"]), dailyBid = b.dailyBidAmountInRobux as number, days = Math.ceil((Date.parse(String(b.endDate)) - Date.parse(String(b.startDate))) / DAY);
   if (!Number.isSafeInteger(dailyBid) || dailyBid < 1 || !(days > 0)) wrong("body needs dailyBidAmountInRobux (whole Robux) and a startDate before endDate.");
   check(priceGuard(dailyBid * days, p.expectedPrice, "total bid (daily bid × days)", p.dryRun));
   await me(f); // signed in?

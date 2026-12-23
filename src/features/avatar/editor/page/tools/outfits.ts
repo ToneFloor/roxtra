@@ -1,5 +1,6 @@
 // Your outfits at Roblox: save, rename, replace, delete. Replace and delete ask first, with the name and contents read fresh.
 import { h } from "../../../../../core";
+import { forgetPictures } from "../../../../../core/lookups";
 import { button } from "../../../../../ui";
 import { textField } from "../../../../../ui/forms.shared";
 import { confirm, openDialog } from "../../../../../ui/window.shared";
@@ -15,7 +16,7 @@ type Sent = Awaited<ReturnType<typeof send>>;
 const run = (e: Editor, build: () => Promise<Step | { error: string }>): Promise<Sent> => send(e.ctx, e.me, build).catch((x: unknown) => ({ state: "refused" as const, why: x instanceof Error ? x.message : "Nothing was sent. Try again." }));
 function tell(e: Editor, r: Sent, good: string, after: () => void): boolean {
   e.say(r.state === "done" ? good : r.state === "unknown" ? UNSURE : r.why, r.state === "done" ? "good" : "bad");
-  if (r.state !== "refused") { e.host({ rxEditor: "saved" }); after(); } // Roblox's own list is old now
+  if (r.state !== "refused") { forgetPictures("users/outfits"); e.host({ rxEditor: "saved" }); after(); } // Roblox's own list and our pictures are old now
   return r.state !== "refused";
 }
 const go = async (e: Editor, build: () => Promise<Step | { error: string }>, good: string, after: () => void): Promise<boolean> => tell(e, await run(e, build), good, after);

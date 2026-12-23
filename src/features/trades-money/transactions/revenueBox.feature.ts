@@ -13,10 +13,10 @@ export const start: Start = (ctx) => {
       const life = new AbortController(), stop = () => life.abort();
       lives.set(el, life);
       ctx.signal.addEventListener("abort", stop, { once: true });
-      const load = () => void import("./revenueView").then((m) => { if (life.signal.aborted) return; const box = h("div"); el.replaceChildren(box); m.drawRevenue(ctx, box, src, life.signal); }).catch(async () => {
+      const load = () => void import("./revenueView").then((m) => { if (life.signal.aborted) return; const box = h("div"); el.replaceChildren(box); m.drawRevenue(ctx, box, src, life.signal); }).catch(async (e: unknown) => {
         const { failed } = await import("../../../ui/flow.shared"), box = h("div");
         if (life.signal.aborted) return;
-        mount(box, { signal: life.signal }).box.append(failed("Couldn't load the revenue.", null, load));
+        mount(box, { signal: life.signal }).box.append(failed("Couldn't load the revenue.", e, load));
         el.replaceChildren(box);
       }).catch(() => undefined);
       load();

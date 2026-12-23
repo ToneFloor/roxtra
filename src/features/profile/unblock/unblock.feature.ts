@@ -54,7 +54,7 @@ function panel(page: Ctx): { close(): void } {
   only(go);
 
   const tell = (text: string) => { said.textContent = text; void enter(said, { from: "up" }); };
-  const problem = (text: string) => { only(go); go.set({ disabled: true }); box.replaceChildren(failed(text, null, () => void load())); };
+  const problem = (text: string, e: unknown = null) => { only(go); go.set({ disabled: true }); box.replaceChildren(failed(text, e, () => void load())); };
   const count = () => go.set({ label: chosen.size ? `Unblock ${many(chosen.size)}` : "Unblock", disabled: !chosen.size || running });
   /** The list is long for some people: only the rows on screen exist. */
   const table = rowsOf<Who>({ label: "Blocked people", items: [], key: (p) => String(p.id), rowHeight: 40, scroller: win.body, signal: view.signal, row: (p) => {
@@ -73,12 +73,13 @@ function panel(page: Ctx): { close(): void } {
 
   function pick(): void {
     only(go); count();
-    if (!all.length) return whole ? box.replaceChildren(emptyState({ title: "You have not blocked anyone" })) : problem("Couldn't load the whole list.");
+    if (!all.length) return whole ? box.replaceChildren(emptyState({ title: "You have not blocked anyone" })) : problem("Couldn't load the whole list.", lost);
     total.textContent = `${many(all.length)}${whole ? "" : ", maybe more"}`;
     box.replaceChildren(h("div", { class: "ub-top" }, find.el, h("div", null, every.el, total), said), none, table.el);
     filter(); table.refresh();
   }
-  const reading = () => readBlockedList((cursor) => read(ctx, `${API}/get-blocked-users?count=${PAGE_SIZE}&cursor=${encodeURIComponent(cursor)}`, { private: true, fresh: true, parse: (v) => v }));
+  let lost: unknown = null;
+  const reading = () => { lost = null; return readBlockedList((cursor) => read(ctx, `${API}/get-blocked-users?count=${PAGE_SIZE}&cursor=${encodeURIComponent(cursor)}`, { private: true, fresh: true, parse: (v) => v }).catch((e: unknown) => { lost = e; throw e; })); };
   async function load(): Promise<void> {
     said.textContent = "";
     box.replaceChildren(skeleton("text", { count: 8, height: 32 }));
@@ -86,7 +87,7 @@ function panel(page: Ctx): { close(): void } {
     if (!me) return problem("You are logged out. Log in to Roblox to see who you have blocked.");
     const got = await reading();
     if (view.signal.aborted) return;
-    if (!got) return problem("Couldn't load your blocked list.");
+    if (!got) return problem("Couldn't load your blocked list.", lost);
     const names = await people(ctx, got.ids).catch(() => null); // without names the ids still work
     if (view.signal.aborted) return;
     if ((await freshViewer(ctx)) !== me) return problem("Your Roblox account changed. Load the list again for this account.");
@@ -132,6 +133,6 @@ function panel(page: Ctx): { close(): void } {
     table.refresh(); only(back);
     tell([now ? `Unblocked ${now.unblocked.length} of ${who.length}.` : `Sent ${end.done.length} of ${who.length}. The list can't be read right now, so ROXTRA can't tell who is unblocked.`, reason].filter(Boolean).join(" "));
   }
-  void load().catch(() => { if (!view.signal.aborted) problem("Couldn't load your blocked list."); });
+  void load().catch((e: unknown) => { if (!view.signal.aborted) problem("Couldn't load your blocked list.", e); });
   return win;
 }

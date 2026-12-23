@@ -25,7 +25,7 @@ export const start: Start = (ctx) => {
     if (!now || all.length < 2 || broken) return stacked();
     take ??= ctx.place(row, { at: () => document.querySelector(PARTS.map(at).join()), where: "before" });
     css(`${ORDER}${all.filter((p) => p !== now).map(at).join()}${HIDE}${show ? `${at(now)} :is(h2,a:has(>h2)){visibility:hidden}` : ""}`);
-    loading ??= import("./sectionTabs").then((m) => { if (ctx.signal.aborted) return; show = m.sectionTabs(ctx, row, (p) => { on = p; draw(); }); draw(); }).catch(() => { broken = true; stacked(); ctx.after(20_000, () => { broken = false; loading = undefined; draw(); }); }); // without the row every section shows
+    loading ??= ctx.again(() => import("./sectionTabs").then((m) => { if (ctx.signal.aborted) return; broken = false; show = m.sectionTabs(ctx, row, (p) => { on = p; draw(); }); draw(); }).catch((e: unknown) => { broken = true; stacked(); throw e; })); // without the row every section shows
     if (!show) return;
     const tabs = all.map((p) => ({ value: p, label: heads.get(p)!.textContent!.trim(), href: heads.get(p)!.closest("a")?.href }));
     for (const t of tabs) { const s = document.querySelector(at(t.value))!; s.setAttribute("role", "tabpanel"); s.setAttribute("aria-label", t.label); }

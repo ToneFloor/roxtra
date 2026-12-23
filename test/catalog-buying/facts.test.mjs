@@ -42,14 +42,21 @@ test("one request serves the three features", async () => {
   assert.deepEqual([f.get("Asset:1").owned, f.get("Asset:2").owned, f.get("Asset:2").maker.id], [false, true, 7]);
   f.want("Asset:2", "maker"); await run(100); assert.equal(asks.length, 1, "known: not asked again");
 });
-test("a failed list is asked again after the wait, three times at most", async () => { // breaks if cards count as asked before the answer
+test("a failed list is asked again after the wait: three quick tries, then after 15 s and a minute", async () => { // breaks if cards count as asked before the answer
   answer = () => { throw Object.assign(new Error("429"), { retryAfter: 30 }); };
   f.want("Asset:2", "owned"); await run(100); assert.equal(asks.length, 1);
   await run(5000); assert.equal(asks.length, 1, "Roblox said 30 s");
   answer = rows(); await run(30_000); assert.equal(asks.length, 2); assert.equal(f.get("Asset:2").owned, true);
   answer = () => { throw new Error("500"); }; f.want("Asset:4", "left");
-  for (let i = 0; i < 20; i++) await run(60_000);
-  assert.equal(asks.length, 5);
+  await run(100); await run(2000); await run(4000); assert.equal(asks.length, 5, "three quick tries");
+  await run(14_000); assert.equal(asks.length, 5); await run(1100); await run(100); assert.equal(asks.length, 6, "15 s later");
+  answer = rows(); await run(61_000); await run(100); assert.equal(asks.length, 7); assert.ok("left" in f.get("Asset:4"), "nobody had to reload");
+  answer = () => { throw new Error("500"); }; f.want("Asset:6", "left");
+  for (let i = 0; i < 20; i++) await run(61_000);
+  assert.equal(asks.length, 12, "five times at most");
+  answer = () => { throw Object.assign(new Error("403"), { status: 403 }); }; f.want("Asset:8", "left");
+  for (let i = 0; i < 20; i++) await run(61_000);
+  assert.equal(asks.length, 15, "a clear no is not asked for minutes");
 });
 test("an item without a maker is asked once", async () => {
   answer = () => new Map(); f = make(null);

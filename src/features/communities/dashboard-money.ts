@@ -36,7 +36,7 @@ function part<V extends string>(c: Desk, first: V, load: (v: V, life: AbortContr
     life.abort(); life = new AbortController();
     const now = life;
     void swap(box, skeleton("text", { count: 4 }));
-    load(v, now).then((el) => { if (!now.signal.aborted) void swap(box, el); }, (e: unknown) => { if (!isAbort(e) && !now.signal.aborted) void swap(box, failed(sorry(e), null, () => go(v))); });
+    load(v, now).then((el) => { if (!now.signal.aborted) void swap(box, el); }, (e: unknown) => { if (!isAbort(e) && !now.signal.aborted) void swap(box, failed(sorry(e), e, () => go(v))); });
   };
   go(first);
   return { box, go };

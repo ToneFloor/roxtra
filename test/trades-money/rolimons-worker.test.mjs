@@ -44,13 +44,13 @@ r = await run([1], T + 10 * M);
 assert.equal(calls.length, 2); assert.equal(calls[1].headers["If-None-Match"], 'W/"1"');
 assert.deepEqual([r.ok, r.fetchedAt, r.stale, Object.keys(r.rows)], [true, T + 10 * M, false, ["1"]]);
 
-// 6. failure keeps serving the stored copy (stale) and is not retried for 10 minutes
+// 6. failure keeps serving the stored copy (stale) and is tried again a minute later, then more slowly
 behave = () => { throw new Error("offline"); };
 r = await run([1], T + 20 * M);
 assert.equal(calls.length, 3);
 assert.deepEqual([r.ok, r.stale, r.fetchedAt, Object.keys(r.rows)], [true, true, T + 10 * M, ["1"]], "old copy served, marked stale, original age kept");
-await run([1], T + 25 * M); assert.equal(calls.length, 3, "no retry inside 10 minutes of a failed attempt");
-behave = () => res(500, null); await run([1], T + 30 * M); assert.equal(calls.length, 4);
+await run([1], T + 20 * M + 59_000); assert.equal(calls.length, 3, "no retry inside a minute of a failed attempt");
+behave = () => res(500, null); await run([1], T + 21 * M); assert.equal(calls.length, 4); await run([1], T + 22 * M); assert.equal(calls.length, 4, "the second error waits two minutes");
 
 // 7. 429 / 403: 30 minute pause, stale copy served, then one attempt
 for (const code of [429, 403]) {

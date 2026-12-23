@@ -60,8 +60,8 @@ export type RevenueSource = {
 /** Community Configure page and Transactions: revenue per day, comparison, categories, best sellers, CSV. */
 export const revenueView = (o: RevenueSource): HTMLElement => box("revenue", o);
 
-/** The discount to show to this viewer, or null. `detected`: what detectPlusDiscount found in the item's details. */
-export const plusTier = async (ctx: Ctx, detected?: Detected | null): Promise<Tier | null> => (await import("./page/tier")).tierFor(ctx, detected ?? null);
+/** The discount to show to this viewer, or null. `detected`: what detectPlusDiscount found in the item's details. `looking`: see tierFor. */
+export const plusTier = async (ctx: Ctx, detected?: Detected | null, looking = false): Promise<Tier | null> => (await import("./page/tier")).tierFor(ctx, detected ?? null, looking);
 /** Rolimons' value and RAP of a player, or null when there is nothing to show. */
 export const rolimonsPlayer = (userId: number): Promise<RolimonsPlayer | null> => send(askPlayer, { userId }).catch(() => null);
 export { devexRate } from "./money/devex";

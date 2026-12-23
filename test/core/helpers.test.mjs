@@ -35,6 +35,16 @@ test("pictures: one still being drawn is asked again, alone; other hosts are ref
   assert.deepEqual(asked.map((q) => new URL(q.url).searchParams.get("assetIds")), ["1,2,3,4", "2"]);
 });
 
+// Fails if one picture that Roblox is still drawing keeps the others waiting, or if an old picture can't be forgotten.
+test("pictures: a ready one does not wait for one that is being drawn; a forgotten one is asked again", async () => {
+  const { thumb, forgetPictures } = await lookups(), stop = new AbortController();
+  const asked = fakeRoblox((q) => ({ json: { data: new URL(q.url).searchParams.get("assetIds").split(",").map((i) => i === "1" ? { targetId: 1, state: "Completed", imageUrl: `https://tr.rbxcdn.com/${asked.length}` } : { targetId: 2, state: "Pending" }) } }));
+  const slow = thumb({ signal: stop.signal }, "assets", 2).catch((e) => e.name), t = Date.now(), first = await thumb(life, "assets", 1);
+  assert.ok(first && Date.now() - t < 500); assert.equal(await thumb(life, "assets", 1), first);
+  forgetPictures("assets"); assert.notEqual(await thumb(life, "assets", 1), first);
+  stop.abort(); assert.equal(await slow, "AbortError");
+});
+
 const wait = { state: "refused", why: "rate", status: 429, retryAfter: 0.01 }, done = { state: "done", value: 1 }, no = { state: "refused", why: "answer", status: 400, retryAfter: null };
 test("a bulk run: the list can't change, only one at a time, a rate limit waits, an unknown outcome is not repeated", async () => {
   const { bulk } = await load("core/bulk.ts"), list = [1, 2, 3, 4], sent = [], waits = [];

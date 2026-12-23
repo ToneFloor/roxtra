@@ -182,6 +182,27 @@ test("Disconnect also ends a reconnect that is still waiting", async () => {
   assert.equal(env.ports.flatMap((p) => p.sent).some((m) => m.op === "connect"), false);
 });
 
+// Fails if remote control can't be switched off while the helper is away: it would come back by itself later.
+test("the helper is away: the panel can tell, and Disconnect holds", async () => {
+  const env = makeEnv({ permission: true }), { mcpStart, toStatus } = await load(env);
+  env.storage.set("mcp.connected", true);
+  const status = ask(env, { type: "rx-mcp", op: "status" }); await tick(); env.ports.at(-1).disconnect();
+  assert.deepEqual([(await status).ok, (await status).waiting], [false, true]);
+  const off = ask(env, { type: "rx-mcp", op: "disconnect" }); await tick(); env.ports.at(-1).disconnect();
+  assert.deepEqual(await off, { ok: true, connected: false, hasReport: true, takenAt: null });
+  assert.equal(env.storage.get("mcp.connected"), false);
+  const n = env.ports.length; await mcpStart(); await tick();
+  assert.equal(env.ports.length, n, "nobody asks the helper any more");
+  assert.equal(toStatus({ ok: false, error: "x", waiting: true }, "").waiting, true); assert.equal("waiting" in toStatus({ ok: false }, ""), false);
+});
+// Fails if the panel says "it stays off" while the browser still holds that MCP is on: the next start would connect again.
+test("Disconnect that can't be saved is not called done", async () => {
+  const env = makeEnv({ permission: true }); await load(env);
+  env.storage.set("mcp.connected", true); env.chrome.storage.local.set = async () => { throw new Error("full"); };
+  const off = ask(env, { type: "rx-mcp", op: "disconnect" }); await tick(); env.ports.at(-1).disconnect();
+  assert.equal((await off).ok, false);
+});
+
 test("rpc roblox.fetch forwards failure fields intact", async () => {
   const env = makeEnv();
   env.roblox = async (op, params) => {

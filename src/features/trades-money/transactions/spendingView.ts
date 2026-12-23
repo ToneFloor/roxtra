@@ -35,8 +35,8 @@ const CSS = `
 
 export function openSpending(ctx: Ctx): Dialog {
   const life = new AbortController(), view = { signal: life.signal }, host = h("div");
-  const uid = whoIs(view).then((id) => { if (!id) throw Object.assign(new Error("Logged out"), { signedOut: true }); return id; });
-  uid.catch(() => undefined);
+  let asked: Promise<number> | null = null;
+  const me = () => asked ??= whoIs(view).then((id) => { if (!id) throw Object.assign(new Error("Logged out"), { signedOut: true }); return id; }).catch((e: unknown) => { asked = null; throw e; });
   const why = (e: unknown, what: string) => ((e as { signedOut?: boolean }).signedOut ? "Log in to Roblox to see your transactions." : sorry(e, what));
   const d = openDialog({ title: "Spending", size: "l", body: host, css: CSS, onClose: () => life.abort() });
 
@@ -44,8 +44,8 @@ export function openSpending(ctx: Ctx): Dialog {
   const loaded = (what: string, make: (uid: number) => Promise<Node>): HTMLElement => {
     const box = h("div", null, skeleton("text", { count: 5 }));
     const go = async () => {
-      try { const el = await make(await uid); if (!life.signal.aborted) void swap(box, el); } catch (e) {
-        if (!isAbort(e)) void swap(box, failed(why(e, what), null, () => { void swap(box, skeleton("text", { count: 5 })); void go(); }));
+      try { const el = await make(await me()); if (!life.signal.aborted) void swap(box, el); } catch (e) {
+        if (!isAbort(e)) void swap(box, failed(why(e, what), e, () => { void swap(box, skeleton("text", { count: 5 })); void go(); }));
       }
     };
     void go();
@@ -80,7 +80,7 @@ export function openSpending(ctx: Ctx): Dialog {
       const mine = run;
       busy = true; error = ""; draw();
       try {
-        const p = await records(view, await uid, type, cursor ?? "");
+        const p = await records(view, await me(), type, cursor ?? "");
         if (mine !== run) return;
         raw = raw.concat(p.data); all = normaliseAll(raw); pages++;
         if (cursor) seen.add(cursor);

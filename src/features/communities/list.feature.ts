@@ -9,11 +9,11 @@ import { reorder } from "../../ui/flow.shared";
 import { searchField } from "../../ui/forms.shared";
 import { iDown, iEdit, iFolder, iPlus, iTrash, iUp } from "../../ui/icons";
 import { toast } from "../../ui/toast.shared";
-import { funds as readFunds, isRefused, myCommunities } from "./api";
+import { funds as readFunds, myCommunities } from "./api";
 import { addFolder, clean as cleanOrg, MAX_FOLDERS, newFolderId, NONE, ORG_KEY, placeItem, removeFolder, renameFolder, restoreFolder, rowsOf, toggleFolder, type Org } from "./folders";
 import { arrange, canDrag, cleanPrefs, keepsOrder, matches, MAX_PINS, ownedFirst, PREFS_KEY, togglePin, type Mine, type Placed, type Prefs, type Sort } from "./list";
 import { addRow, folderRow, FOLDER_CSS, type FolderRow } from "./list-folders";
-import { biggest, BOX, followRows, ITEM, SIDE, theirRows } from "./list-box";
+import { biggest, BOX, followRows, freeRoom, ITEM, keepRoom, SIDE, theirRows } from "./list-box";
 import { dress, ROW_CSS } from "./list-rows";
 import { dropOn, step, type Held, type Move, type Target } from "./moves";
 import { groupIdOf } from "./public";
@@ -30,7 +30,7 @@ const idOf = (row: Element): number | null => { const a = row.closest("a[href]")
 
 export const start: Start = async (ctx) => {
   const me = await whoIs(ctx);
-  if (!me || ctx.signal.aborted) return;
+  if (!me || ctx.signal.aborted) { freeRoom(); return; }
   let now: HTMLElement | null = null, stop = () => {}, turn = 0;
   const restart = async () => { // another sidebar, or one of the two switches moved and the other keeps the feature on
     const mine = ++turn;
@@ -61,12 +61,12 @@ async function run(page: Ctx, side: HTMLElement, me: number, tools: boolean, wan
   const editOrg = (f: (o: Org) => Org) => change(me, ORG_KEY, cleanOrg, f).catch((e: unknown) => { fail(e); return null; }); // drawn when storage says so, in every tab
   const editPrefs = (f: (p: Prefs) => Prefs) => { void change(me, PREFS_KEY, cleanPrefs, f).catch(fail); };
 
-  const style = page.style(`${ROW_CSS}${FOLDER_CSS}#rx-gl-bar{position:sticky;top:0;z-index:2;background:var(--rx-surface-0)}`);
+  const style = page.style(`${ROW_CSS}${FOLDER_CSS}#rx-gl-bar{position:sticky;top:0;z-index:2;background:var(--color-surface-100,var(--rx-surface-1))}`);
   ctx.undo(() => style(""));
 
   // ── the bar above the list ──
   const bar = h("div", { id: "rx-gl-bar", "data-rx-row": "1" }), search = searchField({ label: "Search communities", size: "s", onSearch: (q) => { query = q; soon(); } });
-  const ui = mount(bar, { signal: ctx.signal, css: `.b{display:grid;gap:8px;padding:8px 0}.r{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.r>*{padding-inline:8px}` });
+  const ui = mount(bar, { signal: ctx.signal, css: `.b{display:grid;gap:8px;padding:8px 0}.r{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.r>*{padding-inline:8px}` });
   const sort = select<Sort>({ label: "Sort", hideLabel: true, size: "s", value: prefs.sort, choices: [{ value: "default", label: "Your order", hint: wantFolders ? "Drag rows to arrange them" : undefined }, { value: "name", label: "Name" }, { value: "members", label: "Members" }, { value: "role", label: "Your role" }], onChange: (v) => editPrefs((p) => ({ ...p, sort: v })) });
   const owned = button({ label: "Owned first", size: "s", pressed: prefs.ownedFirst, onPress: () => editPrefs((p) => ({ ...p, ownedFirst: !p.ownedFirst })) }), small = button({ label: "Compact", size: "s", pressed: prefs.compact, onPress: () => editPrefs((p) => ({ ...p, compact: !p.compact })) });
   const say = h("p", { class: "small muted", role: "status", hidden: true });
@@ -170,20 +170,20 @@ async function run(page: Ctx, side: HTMLElement, me: number, tools: boolean, wan
   if (tools) onChange(ctx, me, PREFS_KEY, (raw) => { prefs = cleanPrefs(raw); soon(); });
   if (wantFolders && !locked) arrangeByHand(ctx, side, () => (canDrag(prefs) ? rows : null), (m) => { void editOrg(m.apply); });
   draw();
+  freeRoom(); // the bar stands now, or there is none
+  page.frame(() => bar.offsetHeight, keepRoom);
 
-  /** No facts: the list stays as Roblox drew it, with sorting by hand, and they are asked for again after 15 s and 60 s. */
-  const facts = async (lost = 0): Promise<void> => {
-    let again = false;
-    try {
-      info = await myCommunities(ctx, me); soon();
-      await Promise.all(ownedFirst(info.values()).filter((g) => g.owned).slice(0, FUNDS).map((g) => readFunds(ctx, g.id).then((n) => { if (n === null) funds.delete(g.id); else funds.set(g.id, n); }, () => { again = true; })));
-      soon(); // all funds in one go
-      if (!over) kept = { me, info, funds };
-    } catch (e) { again = !isRefused(e); }
-    const ms = [15_000, 60_000][lost];
-    if (again && ms && !over) page.after(ms, () => { if (!over) void facts(lost + 1); });
+  /** No facts: the list stays as Roblox drew it, with sorting by hand. */
+  const facts = async (): Promise<void> => {
+    if (over) return;
+    let lost: unknown = null;
+    info = await myCommunities(ctx, me); soon();
+    await Promise.all(ownedFirst(info.values()).filter((g) => g.owned).slice(0, FUNDS).map((g) => readFunds(ctx, g.id).then((n) => { if (n === null) funds.delete(g.id); else funds.set(g.id, n); }, (e: unknown) => { lost = e; })));
+    soon(); // all funds in one go
+    if (!over) kept = { me, info, funds };
+    if (lost) throw lost;
   };
-  if (tools) void facts();
+  if (tools) void page.again(facts);
   return stop;
 }
 

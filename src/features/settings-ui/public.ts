@@ -28,7 +28,7 @@ export function personLabel(id: number, names: Readonly<Record<string, Person>>)
   return !name ? `User ${id}` : p!.u && p!.u !== name ? `${name} (@${p!.u})` : name;
 }
 export type AccountBar = {
-  /** The accounts with data on this computer, plus the one signed in now. */
+  /** The accounts with data on this device, plus the one signed in now. */
   readonly ids: readonly number[];
   readonly names: Readonly<Record<string, Person>>;
   /** null: nobody is signed in. */
@@ -40,10 +40,10 @@ export type AccountBar = {
 };
 /** One line under the picker: whose data this is, and what is recorded now. */
 export function accountNote({ ids, signedIn, viewing, what }: Pick<AccountBar, "ids" | "signedIn" | "viewing" | "what">): string {
-  if (signedIn === null) return `Not logged in to Roblox in this browser, so no ${what} is recorded now. You can still look at ${ids.length ? "the data saved on this computer" : "saved data once there is some"}.`;
-  if (viewing === null) return `No ${what} is saved on this computer yet.`;
-  if (viewing !== signedIn) return `This is another account's ${what}, saved only on this computer.`;
-  return `Each Roblox account keeps its own ${what} on this computer.`;
+  if (signedIn === null) return `Not logged in to Roblox in this browser, so no ${what} is recorded now. You can still look at ${ids.length ? "the data saved on this device" : "saved data once there is some"}.`;
+  if (viewing === null) return `No ${what} is saved on this device yet.`;
+  if (viewing !== signedIn) return `This is another account's ${what}, saved only on this device.`;
+  return `Each Roblox account keeps its own ${what} on this device.`;
 }
 /** "Whose data am I looking at", for ROXTRA's own pages. Always shown, so it is clear whose data it is even with one account. Streamer mode
  *  hides the names: draw it again when that setting changes. */

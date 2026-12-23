@@ -27,7 +27,7 @@ export const feature: Feature = { on: "item3d.enabled", pages: ["item", "bundle"
 export const start: Start = async (ctx) => {
   const item = itemOf(ctx), picture = ctx.hit;
   if (!item || !(picture instanceof HTMLElement)) return;
-  let mode: Mode = modeOf(ctx.get("item3d.on")), open = false, kind: Kind | null = null;
+  let mode: Mode = modeOf(ctx.get("item3d.on")), open = false, seen = false, kind: Kind | null = null;
 
   const host = h("div", { id: "rx-item-3d" }), root = mount(host, { signal: ctx.signal, css: CSS });
   const pill = button({ label: "3D", size: "s", onPress: () => show(false) }); pill.el.classList.add("open3d"); pill.el.title = "See this item in 3D, on your avatar";
@@ -73,11 +73,11 @@ export const start: Start = async (ctx) => {
       wait.hidden = true;
       return true;
     };
-    const fail = (text: string, again: boolean) => {
+    const fail = (text: string, again: unknown = null) => { // again: the error, when trying again can help
       if (signal.aborted) return;
       if (auto) return close(false);
       line.textContent = "";
-      box.replaceChildren(h("div", { class: "stop" }, again ? failed(text, null, () => void draw(false)) : h("p", { role: "alert" }, text)));
+      box.replaceChildren(h("div", { class: "stop" }, again ? failed(text, again, () => void draw(false)) : h("p", { role: "alert" }, text)));
       live(); v?.destroy();
     };
     try {
@@ -86,7 +86,7 @@ export const start: Start = async (ctx) => {
       which.el.hidden = k.is === "emote"; paintTest();
       if (k.is === "emote") {
         const e = h("div", { class: "emote" }); box.append(e);
-        if (!await playEmote(e, item!.id, signal, isStill())) return fail("This emote has no preview.", false);
+        if (!await playEmote(e, item!.id, signal, isStill())) return fail("This emote has no preview.");
         if (live()) line.textContent = "Emotes play on a stand-in body.";
         return;
       }
@@ -102,15 +102,15 @@ export const start: Start = async (ctx) => {
       busy.classList.add("off"); line.textContent = note;
     } catch (e) {
       if (signal.aborted) return;
-      if (e instanceof Cannot) return fail(e.message, false);
+      if (e instanceof Cannot) return fail(e.message);
       const status = statusOf(e), err = asAvatar3dError(e), retryAfter = err.retryAfter || Number((e as { retryAfter?: unknown }).retryAfter) || 0, why = status === 401 || status === 403 ? "login" : status === 429 ? "rate" : err.kind;
       if (why === "error") report(ctx.name, e);
-      fail(plainNote(why, retryAfter), why === "rate" || why === "error");
+      fail(plainNote(why, retryAfter), why === "rate" ? { retryAfter } : why === "error" ? e : null); // the note already says how long to wait
     }
   }
   function show(auto: boolean): void {
     if (open) return;
-    open = true; paintPill();
+    open = seen = true; paintPill();
     view.hidden = false; view.classList.toggle("behind", auto); wait.hidden = !auto;
     if (!auto) { void enter(view, { from: "fade" }); back.el.focus({ preventScroll: true }); }
     void draw(auto);
@@ -126,5 +126,5 @@ export const start: Start = async (ctx) => {
   ctx.undo(() => s.close(false));
 
   // by itself: only signed in (Roblox builds models for nobody else), and only what can be shown
-  if (ctx.get("item3d.on") !== "click" && viewer() && ((await kindNow(ctx.signal).catch(() => null))?.is ?? "none") !== "none" && !ctx.signal.aborted) show(true);
+  if (ctx.get("item3d.on") !== "click" && viewer()) void ctx.again(async () => { if ((await kindNow(ctx.signal)).is !== "none" && !seen && !ctx.signal.aborted) show(true); });
 };

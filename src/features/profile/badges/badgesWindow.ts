@@ -63,7 +63,7 @@ export function badgesWindow(ctx: Ctx, me: number): Dialog {
     all = [...new Map(got.items.map((b) => [b.id, b])).values()].filter((b) => !gone.has(b.id)); whole = got.complete;
     chosen.clear();
     if (all.length) box.replaceChildren(h("div", { class: "b-top" }, find.el, h("div", null, every.el, total), said), table.el);
-    else box.replaceChildren(said, got.complete ? emptyState({ title: "You have no badges" }) : failed("Couldn't load your badges.", null, () => void load()));
+    else box.replaceChildren(said, got.complete ? emptyState({ title: "You have no badges" }) : failed("Couldn't load your badges.", got.error, () => void load()));
     draw(); table.refresh();
   }
   async function remove(): Promise<void> {

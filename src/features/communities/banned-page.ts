@@ -27,7 +27,7 @@ export async function draw(ctx: Ctx, id: number): Promise<void> {
     try { const who = await account(ctx, id); if (!ctx.signal.aborted) show(ctx, page, who); }
     catch (e) {
       if (isAbort(e)) return;
-      void swap(page, h("div", { class: "card" }, statusOf(e) === 404 ? emptyState({ title: "This account does not exist" }) : failed(sorry(e, "this player"), null, () => { void swap(page, h("div", { class: "card" }, skeleton("text", { count: 3 }))); void load(); })));
+      void swap(page, h("div", { class: "card" }, statusOf(e) === 404 ? emptyState({ title: "This account does not exist" }) : failed(sorry(e, "this player"), e, () => { void swap(page, h("div", { class: "card" }, skeleton("text", { count: 3 }))); void load(); })));
     }
   };
   await load();

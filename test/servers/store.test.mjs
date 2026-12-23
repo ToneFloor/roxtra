@@ -33,6 +33,17 @@ test("a friends' answer from before the list does not bring old player numbers b
   assert.equal(P.everything(lists, friends, 3000).find((s) => s.id === "a").playing, 3, "a newer one counts");
 });
 
+test("a pick counts the newest numbers of every list, and is exact by Roblox's order (break: smallest joins 1/2 that Most players just showed as 2/2)", () => {
+  const pick = (what, lists, can = true) => { const p = P.plan(what, 3, lists, [], 2000, can); return [p.pick?.id ?? null, p.need && `${p.need.kind}${p.need.fresh ? "" : "+"}`]; };
+  const old = page([srv("a", 1, 2), srv("b", 3)]), full = page([srv("a", 2, 2)], null, 2000);
+  assert.deepEqual(pick("smallest", { Asc: old, Desc: full }), ["b", null]);
+  assert.deepEqual(pick("emptiest", { Asc: page([srv("a", 3), srv("b", 5)]), Desc: page([srv("a", 10)], null, 2000) }), ["b", null]);
+  assert.deepEqual(pick("fullest", { Desc: page([srv("a", 9), srv("b", 8)]), Asc: page([srv("a", 10)], null, 2000) }), ["b", null]);
+  // "a" grew past the end of what is loaded: the next page may hold a smaller one. While Roblox makes us wait it is still a good answer
+  const grown = { Asc: page([srv("a", 1), srv("full", 2, 2)], "p2"), Desc: page([srv("a", 7)], null, 2000) };
+  assert.deepEqual([pick("smallest", grown), pick("smallest", grown, false)], [["a", "Asc+"], ["a", null]]);
+});
+
 test("the saved view: anything a page script writes there becomes a plain default", () => {
   assert.deepEqual(V.readPrefs('{"sort":"ping","hideFull":true,"min":"5","max":"<b>"}'), { sort: "ping", hideFull: true, hideNearEmpty: false, hideLaggy: false, min: "5", max: "", friendsOnly: false });
   for (const bad of [null, "", "[", "null", '"x"', '{"sort":"__proto__","hideFull":"yes"}']) assert.equal(V.readPrefs(bad).sort, "fewest");

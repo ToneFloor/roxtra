@@ -45,7 +45,9 @@ export const start: Start = (ctx) => {
   // private servers sit beside Play while there are no buttons over the picture; with them it is one of those (private.feature.ts)
   const lock = h("button", { type: "button", class: "rx-qpl", "data-act": "private", title: "Private servers", "aria-label": "Private servers" }, icon(iLock, 16));
   const locked = () => !!viewer() && ctx.get("discover.quickPlayPrivate") && !ctx.get("discover.tileButtons");
-  let tile: HTMLElement | null = null, universe = 0, found = 0, open = false;
+  let tile: HTMLElement | null = null, universe = 0, open = false;
+  /** The start place of a universe, 0 when Roblox names none. Joins a lookup that runs and repeats a failed one. */
+  const rootOf = async (uni: number): Promise<number> => { const id = uni ? Number((await experience(ctx, uni))?.["rootPlaceId"]) : 0; return Number.isSafeInteger(id) ? id : 0; };
   const fit = () => ctx.frame(() => tile && measure(tile), (at) => {
     if (!at) return;
     Object.assign(btn.style, at);
@@ -54,7 +56,7 @@ export const start: Start = (ctx) => {
     btn.style.width = `${width - 40}px`; Object.assign(lock.style, { ...at, left: `${left + width - 36}px`, width: "36px" });
   });
   const grow = new ResizeObserver(fit); // wide tiles grow under the pointer
-  const drop = () => { grow.disconnect(); tile?.removeAttribute("data-rx-qp"); btn.remove(); lock.remove(); tile = null; universe = found = 0; };
+  const drop = () => { grow.disconnect(); tile?.removeAttribute("data-rx-qp"); btn.remove(); lock.remove(); tile = null; universe = 0; };
   ctx.undo(drop);
 
   function show(at: Element | null): void {
@@ -64,14 +66,14 @@ export const start: Start = (ctx) => {
     if (!place && !uni || tileHasPlay(ctx.get, next)) return drop();
     if (next !== tile || !btn.isConnected) { drop(); tile = next; next.setAttribute("data-rx-qp", ""); next.append(btn, ...(locked() ? [lock] : [])); grow.observe(next); void enter(btn, { from: "fade" }); if (locked()) void enter(lock, { from: "fade" }); fit(); }
     if (uni !== universe) { // also when Roblox put another game into the same tile
-      universe = uni; found = 0;
-      if (uni) void experience(ctx, uni).then((g) => { const id = Number(g?.["rootPlaceId"]); if (universe === uni && Number.isSafeInteger(id)) found = id; }, () => { if (universe === uni) universe = 0; });
+      universe = uni;
+      void rootOf(uni).catch(() => {}); // so that a press has it at once
     }
   }
   /** Both buttons stay while the list is open. */
-  async function list(at: HTMLElement, title: string, placeId: number, picture: HTMLImageElement | null): Promise<void> {
+  async function list(at: HTMLElement, title: string, place: () => Promise<number>, picture: HTMLImageElement | null): Promise<void> {
     open = true; at.setAttribute("data-rx-qp", "open");
-    try { await (await import("./privateMenu")).privateMenu(ctx, lock, title, async () => placeId || found, picture); } finally { open = false; if (tile === at) at.setAttribute("data-rx-qp", ""); }
+    try { await (await import("./privateMenu")).privateMenu(ctx, lock, title, place, picture); } finally { open = false; if (tile === at) at.setAttribute("data-rx-qp", ""); }
   }
   ctx.on(document, "pointerover", (e) => { if (e.pointerType !== "touch") show(e.target as Element | null); }, { passive: true });
   ctx.on(document, "focusin", (e) => { const at = e.target as Element | null; if (at !== btn && at !== lock && at?.matches?.(":focus-visible")) show(at); }, { passive: true }); // by keyboard; a finger never gets it
@@ -80,9 +82,10 @@ export const start: Start = (ctx) => {
     if (e.target !== btn && !priv) return;
     e.preventDefault(); e.stopPropagation(); // never also the tile's link
     if (!tile || !e.isTrusted) return;
-    const at = tile, placeId = placeOf(at) || (universeOf(at) === universe ? found : 0), title = at.querySelector(TITLE)?.textContent ?? "", picture = at.querySelector<HTMLImageElement>(PICTURE);
-    if (priv) { if (!open) list(at, title, placeId, picture).catch(oops); return; }
-    if (placeId) void join({ kind: "public", placeId }, { press: e, notice: { kind: "auto", title, thumb: shownThumb(picture) } });
+    const at = tile, placeId = placeOf(at), uni = universeOf(at), title = at.querySelector(TITLE)?.textContent ?? "", picture = at.querySelector<HTMLImageElement>(PICTURE);
+    if (priv) { if (!open) list(at, title, async () => placeId || rootOf(uni), picture).catch(oops); return; }
+    const none = () => { if (!ctx.signal.aborted) void import("../../../ui/toast.shared").then((m) => m.toast({ text: "Couldn't find this game's place.", kind: "bad" }), oops); return null; };
+    void join(placeId ? { kind: "public", placeId } : rootOf(uni).catch(() => 0).then((id) => id ? { kind: "public", placeId: id } : none()), { press: e, notice: { kind: "auto", title, thumb: shownThumb(picture) } });
   }, { capture: true });
   ctx.watch(["discover.tileButtons", "discover.tilePlay", "discover.quickPlayPrivate"], drop);
   show(ctx.hit ?? null);

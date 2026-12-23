@@ -1,5 +1,6 @@
 // Things many features ask Roblox for, one by one, sent in groups and shared: pictures, names, presence, items, experiences, Plus.
 // null always means "Roblox did not say", never "there is none".
+import { passes } from "./again";
 import { batch, read, sleep, whoIs, type Life } from "./net";
 
 type Row = Readonly<Record<string, unknown>>;
@@ -11,28 +12,33 @@ export const count = (v: unknown): number | null => typeof v === "number" && Num
 // ── pictures ──
 const KINDS = { "assets": "assetIds", "bundles/thumbnails": "bundleIds", "users/avatar": "userIds", "users/avatar-headshot": "userIds", "users/outfits": "userOutfitIds", "games/icons": "universeIds", "badges/icons": "badgeIds", "groups/icons": "groupIds" } as const;
 export type ThumbKind = keyof typeof KINDS;
-const pictures = new Map<string, ReturnType<typeof batch<number, string>>>();
-/** The address of a picture, or null when Roblox has none (blocked, deleted, still drawing after three tries). */
-export function thumb(life: Life, kind: ThumbKind, target: number, size = "150x150"): Promise<string | null> {
+const pictures = new Map<string, ReturnType<typeof batch<number, string>>>(), drawing = new Set<string>(); // drawing: Roblox has not finished these
+const LATER = [900, 900, 900, 5000, 15_000]; // ms before a picture that is still being drawn is asked for again; the last two also after a lost answer
+/** The address of a picture, or null when Roblox has none (blocked, deleted, still being drawn after 23 s). Never let words wait for it. */
+export async function thumb(life: Life, kind: ThumbKind, target: number, size = "150x150"): Promise<string | null> {
   const key = `${kind} ${size}`;
-  let ask = pictures.get(key);
-  if (!ask) pictures.set(key, ask = batch<number, string>({ max: 100, wait: 30, maxAge: 600_000, async load(l, ids) {
-    const found = new Map<number, string>();
-    for (let todo = ids, i = 0; todo.length && i < 4; i++) {
-      if (i) await sleep(l, 900);
-      const list = await read(l, `https://thumbnails.roblox.com/v1/${kind}?${KINDS[kind]}=${todo.join(",")}&size=${size}&format=Webp`, { parse: rows, maxAge: 0 });
-      const waiting = new Set<number>();
+  for (let i = 0; ; i++) {
+    let ask = pictures.get(key);
+    if (!ask) pictures.set(key, ask = batch<number, string>({ max: 100, wait: 30, maxAge: 600_000, async load(l, ids) {
+      const list = await read(l, `https://thumbnails.roblox.com/v1/${kind}?${KINDS[kind]}=${ids.join(",")}&size=${size}&format=Webp`, { parse: rows, maxAge: 0 }), found = new Map<number, string>();
+      for (const n of ids) drawing.delete(`${key} ${n}`);
       for (const r of list) {
         const t = id(r["targetId"]), url = r["imageUrl"];
         if (t && r["state"] === "Completed" && typeof url === "string" && /^https:\/\/[a-z0-9.-]+\.rbxcdn\.com\//.test(url)) found.set(t, url);
-        else if (t && r["state"] === "Pending") waiting.add(t);
+        else if (t && r["state"] === "Pending") drawing.add(`${key} ${t}`);
       }
-      todo = todo.filter((t) => waiting.has(t));
-    }
-    return found;
-  } }));
-  return ask(life, target);
+      return found;
+    } }));
+    let url: string | null = null, lost: unknown;
+    try { url = await ask(life, target); } catch (e) { if (!passes(e)) throw e; lost = e; i = Math.max(i, 3); }
+    const ms = LATER[i];
+    if (lost && !ms) throw lost;
+    if (url || !ms || (!lost && !drawing.has(`${key} ${target}`))) return url;
+    await sleep(life, ms);
+  }
 }
+/** The pictures of this kind may have changed: the next one who needs one asks Roblox. */
+export const forgetPictures = (kind: ThumbKind): void => { for (const key of pictures.keys()) if (key.startsWith(`${kind} `)) pictures.delete(key); };
 
 // ── people ──
 export type Person = { readonly id: number; readonly name: string; readonly displayName: string; readonly verified: boolean };

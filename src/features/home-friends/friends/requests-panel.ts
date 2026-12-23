@@ -25,7 +25,7 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
   const life = new AbortController(), stop = () => life.abort(), over = (run: () => void) => life.signal.addEventListener("abort", run, { once: true });
   const read = () => Object.fromEntries([...TAG_KINDS.map((t) => [t.kind, ctx.get(t.setting)]), ["custom", ctx.get("tags.custom")]]) as Record<TagKind, boolean>;
   let on = read();
-  let cache: Cache = {}, cats = EMPTY_CATS, sort: RequestSort = "newest", tag = "all", query = "", mutual = false, hideBanned = false, note = "", loading = true, broken: unknown = null;
+  let cache: Cache = {}, cats = EMPTY_CATS, sort: RequestSort = "newest", tag = "all", query = "", mutual = false, hideBanned = false, noTags = false, noBans = false, loading = true, broken: unknown = null;
   const names = new Map<number, Person>(), named = new Set<number>(), checked = new Set<number>(), checkedRoles = new Set<number>();
 
   // ── what is known ──
@@ -39,7 +39,7 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
     const got = await lookUp({ signal: life.signal }, ids, { groups: roles, everyone, account: on.new || on.veteran ? "many" : null }, draw).catch(() => ({ failed: true, skipped: false }));
     if (life.signal.aborted) return;
     if (got.failed) for (const i of ids) checked.delete(i); else if (!got.skipped) for (const i of ids) checkedRoles.add(i);
-    note = got.failed ? "Some tags failed to load." : "";
+    noTags = got.failed;
     draw();
   };
   /** Roblox's list does not say who is banned. That is one request per person: only for the rows on screen, eight at a time. Failed ones get one more round. */
@@ -53,7 +53,7 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
       if (!ids.length) break;
       for (const i of ids) askedBan.add(i);
       const { failed } = await lookUp({ signal: life.signal }, ids, { account: "one" }, draw).catch(() => ({ failed: true }));
-      if (failed && whole) { whole = false; note = "Some tags failed to load."; draw(); } // the button is still there
+      if (failed && whole) { whole = false; noBans = true; draw(); } // the button is still there
       if (failed && !second && !life.signal.aborted) { second = true; over(ctx.after(20_000, () => { askedBan.clear(); void lookBanned(); })); }
     }
     asking = null; whole = false;
@@ -61,11 +61,11 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
 
   // ── the panel ──
   const chips = h("div", { class: "chips", role: "group", "aria-label": "Tags" }), info = h("p", { class: "muted small", role: "status" }), all = h("div");
-  const every = button({ label: "Check everyone", kind: "quiet", size: "s", onPress: () => { every.set({ busy: true }); note = ""; askedBan.clear(); whole = true; void Promise.all([lookAll(true), lookBanned()]).finally(() => every.set({ busy: false })); } });
+  const every = button({ label: "Check everyone", kind: "quiet", size: "s", onPress: () => { every.set({ busy: true }); noTags = noBans = false; askedBan.clear(); whole = true; void Promise.all([lookAll(true), lookBanned()]).finally(() => every.set({ busy: false })); } });
   const retry = button({ label: "Try again", kind: "quiet", size: "s", onPress: () => void load() });
   const top = h("div", { class: "top" }, searchField({ label: "Search requests", onSearch: (q) => { query = q; draw(); } }).el,
-    h("div", { class: "line" }, select<RequestSort>({ label: "Sort", value: sort, choices: SORTS.map(([value, label]) => ({ value, label })), onChange: (v) => { sort = v; if (v === "priority") void lookAll(false); draw(); } }).el,
-      checkbox({ label: "Has mutual friends", onChange: (v) => { mutual = v; draw(); } }).el, checkbox({ label: "Hide banned", onChange: (v) => { hideBanned = v; draw(); void lookBanned(); } }).el),
+    h("div", { class: "line" }, checkbox({ label: "Has mutual friends", onChange: (v) => { mutual = v; draw(); } }).el, checkbox({ label: "Hide banned", onChange: (v) => { hideBanned = v; draw(); void lookBanned(); } }).el,
+      select<RequestSort>({ label: "Sort", value: sort, choices: SORTS.map(([value, label]) => ({ value, label })), onChange: (v) => { sort = v; if (v === "priority") void lookAll(false); draw(); } }).el),
     chips, h("div", { class: "line" }, info, retry.el, every.el));
   const d = openDialog({ title: "All requests", at: "side", body: [top, all], css: CSS, onClose: stop });
 
@@ -106,7 +106,7 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
 
     const shown = sortRequests(filterByTag(base, index, tag), sort, (id) => priorityRank(index.get(id))), known = people.filter((r) => checkedRoles.has(r.id) || (checked.has(r.id) && !(on.staff || on.star))).length;
     const left = need() && !loading && known < people.length, bans = (on.banned || hideBanned) && !loading && unknown > 0;
-    info.textContent = [loading ? `Loading ${people.length}…` : `${shown.length} of ${people.length}`, inbox().full && `Only the newest ${MOST} are listed`, left && `Tags known for ${known}`, bans && `Banned or not known for ${people.length - unknown}`, note, broken && people.length && "Roblox stopped answering, so the list is not complete"].filter(Boolean).join(". ");
+    info.textContent = [loading ? `Loading ${people.length}…` : `${shown.length} of ${people.length}`, inbox().full && `Only the newest ${MOST} are listed`, left && `Checked ${known} of ${people.length} for tags`, bans && `Checked ${people.length - unknown} of ${people.length} for bans`, left && noTags && "Couldn't load some tags", bans && noBans && "Couldn't check some people for bans", broken && people.length && "Roblox stopped answering, so the list is not complete"].filter(Boolean).join(". ");
     every.el.hidden = !left && !bans; retry.el.hidden = !broken || !people.length;
     // a filter that hides everybody, or nobody there at all
     const empty = !shown.length && !loading;
@@ -118,15 +118,15 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
 
   /** Roblox often sends no names. A row waits for the answer about its name, so nobody is "User 201" for a moment first. */
   const asked = new Set<number>();
-  let late = false;
+  /** Done after the first try: names that come later are drawn then. */
   const nameAll = async (): Promise<void> => {
     const blank = inbox().all.filter((r) => !r.name && !asked.has(r.id)).map((r) => r.id);
     for (const i of blank) asked.add(i);
-    if (blank.length) for (const [id, p] of await people({ signal: life.signal }, blank).catch(() => {
-      for (const i of blank) asked.delete(i);
-      if (!late && !life.signal.aborted) { late = true; over(ctx.after(20_000, () => { late = false; void nameAll().then(draw); })); } // until Roblox answers
-      return [];
-    })) names.set(id, p);
+    if (blank.length) await new Promise<void>((first) => void ctx.again(async () => {
+      if (life.signal.aborted) return first();
+      try { for (const [id, p] of await people(life, blank)) names.set(id, p); } finally { first(); }
+      if (named.has(blank[0]!)) draw();
+    }));
     for (const i of blank) named.add(i);
   };
   const load = async () => {

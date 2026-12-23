@@ -52,7 +52,7 @@ export function open(ctx: Ctx, text?: string): void {
   const on = () => Object.fromEntries(SWITCHES.map((s) => [s, ctx.get(`search.${s}`)])) as Record<SourceSwitch, boolean>;
   const mine = { bookmarks: [] as Awaited<ReturnType<typeof bookmarkedGames>>, viewed: [] as Awaited<ReturnType<typeof readRecent>>, history: [] as HistoryEntry[] };
   let parsed = parseQuery(""), net = new AbortController(), pause = () => {}, moved = false, active = "", order: GroupId[] = [], groups: Group[] = [], flat: Result[] = [], saving: Promise<unknown> = Promise.resolve();
-  let pool = new Map<Source, Result[]>(), busy = new Set<Source>(), limited = false, login = false, broken = false;
+  let pool = new Map<Source, Result[]>(), busy = new Set<Source>(), limited = false, login = false, broken = false, bad: unknown;
 
   // ── what is on screen ──
   const input = h("input", { class: "rx-ps-in", type: "text", role: "combobox", autocomplete: "off", spellcheck: "false", autocapitalize: "off", maxlength: "100", placeholder: "Search Roblox", autofocus: "",
@@ -110,7 +110,7 @@ export function open(ctx: Ctx, text?: string): void {
     const hint = parsed.prefix && MODE[parsed.prefix][2];
     if (!parsed.text) return h("div", {}, !flat.length && hint && h("div", { class: "rx-ps-msg" }, hint), chips);
     if (flat.length) return null;
-    if (!busy.size && !pool.size && (broken || limited)) return h("div", { class: "rx-ps-msg" }, failed("Couldn't search Roblox.", null, () => type(input.value)));
+    if (!busy.size && !pool.size && (broken || limited)) return h("div", { class: "rx-ps-msg" }, failed("Couldn't search Roblox.", bad, () => type(input.value)));
     const text = busy.size ? "Searching…" : login ? "Log in to Roblox to search your own games." : parsed.text.length < MIN ? "Keep typing…" : "";
     return text ? h("div", { class: "rx-ps-msg" }, text) : emptyState({ title: "Nothing found", text: seeAllHref(MODE[parsed.prefix ?? "#"][0], parsed.text) ? "Press Enter to try Roblox's own search." : "Try other words." });
   }
@@ -162,7 +162,7 @@ export function open(ctx: Ctx, text?: string): void {
       if (life.signal.aborted) return;
       known.set(key(s), found); if (known.size > 200) known.delete(known.keys().next().value!);
       pool.set(s, found);
-    }, (e) => { if (life.signal.aborted) return; if (e instanceof Limited) limited = true; else if (e instanceof NeedLogin) login = true; else broken = true; }).then(() => { if (!life.signal.aborted) { busy.delete(s); render(true); } }); });
+    }, (e) => { if (life.signal.aborted) return; bad = e; if (e instanceof Limited) limited = true; else if (e instanceof NeedLogin) login = true; else broken = true; }).then(() => { if (!life.signal.aborted) { busy.delete(s); render(true); } }); });
   }
   input.addEventListener("input", typed);
 

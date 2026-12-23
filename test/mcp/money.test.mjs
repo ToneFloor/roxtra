@@ -220,10 +220,11 @@ test("a connection that drops, or a timeout, leaves the payment open", async () 
 });
 
 // Break: take the number in a raw address as it is written.
-test("a raw payment with leading zeros in its address is the same payment", async () => {
+test("a raw payment with leading zeros, a plus or a space in its address is the same payment", async () => {
   const open = (kind, target) => { store["mcp.jobs"] = { a: { id: "a", kind, at: Date.now(), state: "unknown", creator: "user:1", ids: { target } } }; };
   const zeros = "0".repeat(24), r = roblox({ GET: json({ id: 1 }), POST: json({ purchased: true }) }), raw = (url) => R.handleRobloxRpc("roblox.fetch", { url, method: "POST", body: {} }, r.f);
-  for (const n of ["0007", zeros + "7"]) { open("buy", "GamePass:7"); assert.equal((await raw(`https://apis.roblox.com/game-passes/v1/game-passes/${n}/purchase`)).code, "unknown_outcome", n); }
-  open("payout", "7"); assert.equal((await raw("https://groups.roblox.com/v1/groups/0007/payouts")).code, "unknown_outcome");
+  for (const n of ["0007", zeros + "7", "+7", "%2B07", " 7", "%207%20"]) { open("buy", "GamePass:7"); assert.equal((await raw(`https://apis.roblox.com/game-passes/v1/game-passes/${n}/purchase`)).code, "unknown_outcome", n); }
+  for (const n of ["0007", "+7", "%2b7"]) { open("payout", "7"); assert.equal((await raw(`https://groups.roblox.com/v1/groups/${n}/payouts`)).code, "unknown_outcome", n); }
+  assert.equal((await raw("https://trades.roblox.com/v1/trades/+7/accept")).code, "use_tool");
   assert.deepEqual(r.writes(), []);
 });

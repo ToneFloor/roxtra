@@ -24,7 +24,7 @@ export async function members(c: Tools): Promise<HTMLElement> {
   const redo = () => {
     if (c.life.signal.aborted) return;
     const next = make(), mine = life;
-    next.catch((e: unknown) => failed(sorry(e, "the members"), null, () => { void swap(box, skeleton("text", { count: 4 })); redo(); })).then((el) => { if (!mine.signal.aborted) void swap(box, el); });
+    next.catch((e: unknown) => failed(sorry(e, "the members"), e, () => { void swap(box, skeleton("text", { count: 4 })); redo(); })).then((el) => { if (!mine.signal.aborted) void swap(box, el); });
   };
   if (c.my?.changeRank || c.my?.remove) c.page.watch(["groups.configBulk"], redo);
   return box;

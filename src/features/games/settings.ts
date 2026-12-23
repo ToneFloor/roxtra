@@ -53,7 +53,7 @@ export default [
     keywords: "badges own tab" },
   { id: "games.badgePaging", group: "Games", type: "toggle", default: true, parent: "games.badgeSort", page: "/games",
     label: "Badge paging",
-    desc: "A sorted badge list shows 15 at a time with Previous and Next instead of Show more.",
+    desc: "A sorted badge list shows 15 at a time with Previous and Next instead of Load more.",
     keywords: "badge pages previous next" },
   { id: "games.hiddenBadges", group: "Games", type: "toggle", default: true, parent: "games.badges", needs: "login", page: "/games",
     label: "Hidden badges you earned",

@@ -113,7 +113,7 @@ export default [
     keywords: "trade protection warning loss confirm send accept offer" },
   { id: "trades.proof", group: "Trading", type: "toggle", default: true, needs: "login", page: "/trades",
     label: "Proof picture of a completed trade",
-    desc: "A Save proof picture button on completed trades. It is part of the result card under the trade. The picture is made on this computer from Roblox's own record, with today's values.",
+    desc: "A Save proof picture button on completed trades. It is part of the result card under the trade. The picture is made on this device from Roblox's own record, with today's values.",
     keywords: "screenshot image download completed trade" },
   { id: "trades.preview", group: "Trading", type: "toggle", default: true, parent: "trades.insights", needs: "login", page: "/trades",
     label: "Look into a trade on hover",

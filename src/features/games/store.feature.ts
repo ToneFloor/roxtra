@@ -25,7 +25,7 @@ export const start: Start = async (ctx) => {
   const game = await gameOf(ctx), uid = viewer(), b = await storeBox(ctx);
   if (!game || !b) return;
   let plus: Tier | null = null;
-  const tier = ctx.again(async () => { plus = await plusTier(ctx); }).then(() => plus);
+  const tier = ctx.again(async () => { plus = await plusTier(ctx, null, true); }).then(() => plus);
   let more: HTMLElement | null = null;
   const products = button({ label: "Developer products", kind: "quiet", onPress: () => { products.set({ disabled: true }); b.below.prepend(more = shop(ctx, { kind: "product", game, uid, tier })); } });
   b.tools.prepend(products.el);

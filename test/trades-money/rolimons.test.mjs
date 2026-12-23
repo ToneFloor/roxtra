@@ -61,7 +61,8 @@ assert.deepEqual([m.etag, m.fetchedAt, m.lastAttempt, m.failed], ['W/"a"', T + 1
 assert.equal(r.planRolFetch(m, T + 12 * M), "serve");
 m = r.rolMetaAfter(m, T + 20 * M, r.classifyRolStatus(500));
 assert.deepEqual([m.failed, m.backoffUntil, m.fetchedAt], [true, 0, T + 10 * M], "5xx: failed flag, old copy stays, no long back-off");
-assert.equal(r.planRolFetch(m, T + 25 * M), "serve", "a failed attempt is not retried inside 10 minutes either");
+assert.deepEqual([r.planRolFetch(m, T + 20 * M + 59_000), r.planRolFetch(m, T + 21 * M)], ["serve", "fetch"], "after an error: once more a minute later");
+{ let e = m; const waits = []; for (let i = 0; i < 6; i++) { let s = 60; while (r.planRolFetch(e, e.lastAttempt + s * 1000) === "serve") s += 60; waits.push(s / 60); e = r.rolMetaAfter(e, e.lastAttempt + s * 1000, r.classifyRolStatus(500)); } assert.deepEqual(waits, [1, 2, 4, 8, 10, 10], "errors in a row: slower, never slower than the usual 10 minutes"); }
 for (const code of [429, 403]) {
   const b = r.rolMetaAfter(m, T + 40 * M, r.classifyRolStatus(code));
   assert.equal(b.backoffUntil, T + 70 * M, `${code}: 30 minute back-off`);

@@ -54,7 +54,7 @@ function desk(page: Ctx, gone: AbortController, me: number): HTMLElement {
       if (!el) {
         const mine = el = h("div", { "data-tab": v }, skeleton("box", { height: 72 }), skeleton("text", { count: 4 }));
         made.set(v, mine);
-        const go = () => { load[v]().then((x) => { void swap(mine, x); }, (e: unknown) => { if (!isAbort(e)) void swap(mine, failed(sorry(e, `the ${v}`), null, () => { void swap(mine, skeleton("text", { count: 4 })); go(); })); }); };
+        const go = () => { load[v]().then((x) => { void swap(mine, x); }, (e: unknown) => { if (!isAbort(e)) void swap(mine, failed(sorry(e, `the ${v}`), e, () => { void swap(mine, skeleton("text", { count: 4 })); go(); })); }); };
         go();
       }
       return el;

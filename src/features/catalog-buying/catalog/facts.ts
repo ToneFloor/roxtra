@@ -1,5 +1,6 @@
 // What a Marketplace card needs to know about its item: do I own it, how many are left, who made it, what it cost. One lookup answers all four.
 // Pure except for `io`: the queue, retries and ages run in a test.
+import { AGAIN, passes } from "../../../core/again";
 import { cardItem, itemKey, parseDetails, wasPrice } from "../../items/public";
 import { posInt, row } from "../buy/offer";
 
@@ -89,8 +90,11 @@ export function createFacts(io: FactsIO, changed: (keys: readonly string[]) => v
       save();
     } catch (e) {
       const s = (e as { retryAfter?: number }).retryAfter ?? 0, tries = Math.max(...batch.map(([, n]) => n)) + 1;
-      wait = Math.max(s * 1000, 2000 * 2 ** (tries - 1));
-      if ((e as Error).name !== "AbortError") for (const [k, n] of batch) if (n + 1 < TRIES && !queue.has(k)) queue.set(k, n + 1);
+      wait = Math.max(s * 1000, 2000 * 2 ** Math.min(tries - 1, 2));
+      const put = (k: string, n: number) => { if (!queue.has(k)) queue.set(k, n + 1); };
+      if ((e as Error).name !== "AbortError") for (const [k, n] of batch) if (n + 1 < TRIES) put(k, n);
+      // the quick tries are used up: twice more, later, without holding up the cards that come meanwhile
+      if (passes(e)) for (const [i, ms] of AGAIN.entries()) { const left = batch.filter(([, n]) => n + 1 === TRIES + i); if (left.length) io.after(Math.max(s * 1000, ms), () => { for (const [k, n] of left) put(k, n); wake(50); }); }
     }
     busy = false;
     if (queue.size) wake(wait);

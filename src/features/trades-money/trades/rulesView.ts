@@ -62,7 +62,7 @@ export function rulesView(view: View, live: boolean): HTMLElement {
     save.set({ busy: false });
   } });
   const log = h("ul", { style: "list-style:none;margin:0;padding:0" }), title = h("h3"), clear = button({ label: "Clear log", kind: "quiet", size: "s", onPress: async () => {
-    if (!await confirm({ title: "Clear the log?", body: "This erases what the rules said and did. Your rules stay. It can't be undone.", confirm: "Clear", danger: true })) return;
+    if (!await confirm({ signal: view.signal, title: "Clear the log?", body: "This erases what the rules said and did. Your rules stay. It can't be undone.", confirm: "Clear", danger: true })) return;
     try { await clearLog(); } catch { says.textContent = "The log couldn't be cleared."; }
   } });
   let was: readonly AuditEntry[] | null = null;

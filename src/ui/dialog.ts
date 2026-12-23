@@ -43,12 +43,12 @@ function open(o: DialogOptions & { sealed?: boolean }): Dialog {
     up = false;
     away.disconnect(); o.signal?.removeEventListener("abort", close);
     if (!side) windows.splice(windows.indexOf(me), 1);
-    for (const f of me.closing) f();
     // no longer modal, so the page works again at once; as a popover it stays on top while it fades
     if (!side) { el.close(); el.popover = "manual"; }
     el.inert = true; el.style.pointerEvents = "none";
     const here = host.parentNode === document.body;
     if (here && !side) el.showPopover();
+    for (const f of me.closing) f(); // after it, or the scrim that fades would cover the messages that stay
     if (back instanceof HTMLElement && back.isConnected) back.focus({ preventScroll: true });
     if (here) { void run([{ el: scrim, to: { o: 0 }, ms: MS.base }]); void unmorph(win, o.from, root.destroy); } else root.destroy();
     o.onClose?.(); done();

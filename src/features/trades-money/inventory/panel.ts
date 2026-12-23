@@ -57,7 +57,7 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
   let cats = categoriesFor(mode), cat: Category = cats.find((c) => c.id === DEFAULT_CATEGORY[mode]) ?? cats[0]!, sort: SortKey = inv ? "newest" : "api";
   let rows = new Map<string, Row>(), cursor: string | null = null, seen = new Set<string>(), looped = false, pages = 0, run = 0, busy = false, blocked = false, onlyLimiteds = false, error = "", noPrices = false, note = "";
   let text = "", limitedOnly = false, showHidden = false, archived: ReadonlySet<number> = new Set(), archiveOk = false, me: number | null = null;
-  let rol: Values | null = null, worthOf = new Map<string, Valued>(), full: Limiteds | null = null, counting = -1, asked = 0;
+  let bad: unknown, rol: Values | null = null, worthOf = new Map<string, Valued>(), full: Limiteds | null = null, counting = -1, asked = 0;
 
   const root = h("div"), head = h("div", { class: "head" }), says = h("p", { class: "small muted says", role: "status" }), rapOnly = h("p", { class: "small muted says num", hidden: true }), body = h("div");
   let scroller: HTMLElement | undefined, close: () => void, closed: Promise<void>;
@@ -110,7 +110,7 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
       shown = state;
       void swap(body, state === "grid" ? grid.el : state === "wait" ? skeleton("box", { height: CARD }) : state === "private" ? emptyState({ title: "This inventory is private", text: "Roblox only shows it to its owner." })
         : state === "none" ? emptyState({ title: "Nothing matches", text: cursor ? "Only loaded items are searched. Load more, or loosen the filters." : "Loosen the filters." })
-        : state === "empty" ? emptyState({ title: "No items here", text: "Pick another category." }) : failed(error, null, () => void next()));
+        : state === "empty" ? emptyState({ title: "No items here", text: "Pick another category." }) : failed(error, bad, () => void next()));
     }
     says.textContent = blocked ? "" : [note, state === "grid" && error, onlyLimiteds ? "This inventory is private, but Roblox still lists its Limiteds." : "", all.length ? `${whole(v.length)} of ${whole(all.length)} loaded items.` : "", gone ? `${gone} hidden by you.` : "", hides && !archiveOk && pages ? "Your hidden items couldn't be read, so hiding is off." : "",
       noPrices ? "Couldn't load some prices." : "", !all.length ? "" : capped && cursor ? `That is the limit of ${whole(MOST_PAGES * 100)}.` : cursor ? "Search, sort and filters only look at what is loaded." : looped ? "Roblox repeated a page, so some may be missing." : "That is everything Roblox gave."].filter(Boolean).join(" ");
@@ -148,6 +148,7 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
       void loadPrices(fresh, mine); void loadValues(mine);
     } catch (e) {
       if (mine !== run || isAbort(e)) return;
+      bad = e;
       if (inv && statusOf(e) === 403) blocked = true; else error = statusOf(e) === 400 ? "Roblox has no such category for this person." : sorry(e, what);
     } finally { if (mine === run) { busy = false; draw(); } }
   }

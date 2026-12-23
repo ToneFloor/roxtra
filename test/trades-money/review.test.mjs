@@ -27,6 +27,17 @@ test("the move of 0.7's rules fails: nothing is written over them, and later the
   area.get = get; await m.addLog([entry]);
   assert.equal(area.data["roxtra.tradeRules@10"].rules.maxLossPct, 3, "defaults were saved in their place"); assert.equal(area.data["roxtra.tradeRules@10"].audit.length, 1);
 });
+// Breaks if the rules of the last visit still flag trades (and a decline can be confirmed) when reading them fails, or when an old panel's answer comes late.
+test("no rules until they are read, and none from a closed panel", async () => {
+  locks();
+  const c = fakeChrome({ local: { "roxtra.tradeRules": { rules: { maxLossPct: 3 }, evaluated: [], audit: [] } } }), area = c.storage.local, get = area.get;
+  const m = await load("features/trades-money/trades/automation.shared.ts"), panel = () => { const a = new AbortController(); return { a, view: { signal: a.signal, get: () => true } }; };
+  await m.loadAutomation(panel().view, 10, () => {}); assert.equal(m.automation.now.rules.maxLossPct, 3);
+  area.get = async () => { throw new Error("read failed"); };
+  await m.loadAutomation(panel().view, 10, () => {}); assert.equal(m.automation.now, null); assert.ok(m.automation.error);
+  area.get = get; const old = panel(), late = m.loadAutomation(old.view, 10, () => {}); old.a.abort(); await late;
+  assert.equal(m.automation.now, null);
+});
 test("items without any price: a calm rest never makes the trade 'No Risk'", () => {
   const a = (assetId, rap) => ({ id: assetId, assetId, name: `i${assetId}`, recentAveragePrice: rap }), side = (id, userAssets) => ({ user: { id, name: "u" }, robux: 0, userAssets });
   const calm = { level: "No Risk", score: 0, reasons: [], insufficient: false, metrics: {} }, go = (...got) => assessTrade({ id: 1, offers: [side(10, [a(9, 100)]), side(20, got)] }, 10, new Map([[1, calm]])).level;
@@ -111,4 +122,15 @@ test("rows whose spans touch still find their partner", async () => {
   const word = (textContent) => ({ nodeType: 3, textContent, childNodes: [] }), box = (...childNodes) => ({ nodeType: 1, childNodes });
   const row = (name) => box(box(), box(box(word(name)), box(word("Pending"))), box(word("Dec 1, 2026")));
   assert.deepEqual([...matchRows([row("Loser"), row("Fair Pal")].map(rowText), [{ id: 1, user: { name: "loser" } }, { id: 2, user: { name: "fp", displayName: "Fair Pal" } }])], [[0, 1], [1, 2]]);
+});
+// Breaks if prices of two tables stand in one trade: a result, and a rule, would compare yesterday's price with today's.
+test("a newer Rolimons table replaces every price at once", async () => {
+  const c = fakeChrome(); fakePage();
+  const S = await load("features/trades-money/trades/store.shared.ts"), view = { signal: new AbortController().signal, get: () => true };
+  let at = 1000, value = 100; const asked = [];
+  c.runtime.sendMessage = async ({ data }) => { asked.push([...data.ids].sort()); return { ok: true, value: { ok: true, fetchedAt: at, stale: false, rows: Object.fromEntries(data.ids.map((id) => [id, ["n", "", value, value, value, 1, 1, -1, -1, -1, 1]])) } }; };
+  await S.price(view, [1]); assert.equal(S.values.items.get(1).value, 100);
+  at = 2000; value = 300; await S.price(view, [2]);
+  assert.deepEqual([S.values.at, S.values.items.get(2).value, S.values.items.get(1).value], [2000, 300, 300]);
+  await S.price(view, [3]); assert.deepEqual(asked, [[1], [2], [1, 2], [3]], "the same table: only what is new");
 });

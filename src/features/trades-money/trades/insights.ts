@@ -17,7 +17,7 @@ import type { Decision, Direction } from "./automation.shared";
 import { emptyFilter, isFiltering, rowMatches } from "./filter";
 import type { TradeRisk, UNKNOWN_RISK } from "./risk";
 import {
-  changed, detail, isAbort, isKnown, isProjected, judging, known, listing, more, myId, noValues, onTrades, price, prices, robux, sidesOf, signed, sorry, statusOf, values, verdict, VERDICT, visit, waitAfter, who,
+  changed, detail, isAbort, isKnown, isProjected, judging, known, listing, more, myId, onTrades, price, prices, robux, sidesOf, signed, sorry, statusOf, values, verdict, VERDICT, visit, waitAfter, who,
   type Side, type Trade, type TradeAsset, type View,
 } from "./store.shared";
 
@@ -106,7 +106,7 @@ export function openInsights(ctx: View): Dialog {
   }
   function inside(t: Trade, d: Decision | null): Child {
     const s = verdict(view, t.shown), sides = t.detail && sidesOf(t.detail, myId()), r = risks.get(t.id);
-    if (!sides || !s) return t.failed || broken.has(t.id) ? failed("Couldn't load this trade.", null, () => { t.failed = false; asked.add(t.id); void readOne(t); changed(); }) : skeleton("text", { count: 4 });
+    if (!sides || !s) return t.failed || broken.has(t.id) ? failed("Couldn't load this trade.", t.why, () => { t.failed = false; asked.add(t.id); void readOne(t); changed(); }) : skeleton("text", { count: 4 });
     const gaps = (x: Side) => (s.basis === "value" ? x.unknownValue : x.unknownRap), missing = gaps(s.give) + gaps(s.get);
     const side = (name: string, x: Side, rap: number, value: number | null, items: TradeAsset[]) => h("section", { class: "side", "data-side": name === "You give" ? "give" : "get" }, h("header", null, h("b", null, name), h("span", { class: "small muted" }, plural(x.items, "item"))), h("div", { class: "small num" }, total(x, rap, value)), items.map(item));
     const basis = s.giveValueTotal === null ? null : h("p", { class: "small muted", "data-basis": s.basis }, s.basis === "value" ? "Results use Value, or RAP where an item has none." : "Results use RAP (your setting). Value is only shown.");
@@ -157,11 +157,8 @@ export function openInsights(ctx: View): Dialog {
   }
   const gone = (id: number) => { risks.delete(id); open.delete(id); };
   async function block(t: Trade, d: Decision | null): Promise<void> { try { await (await import("./decline")).blockTrader(view, t, d, auto, gone); } catch { note = "Couldn't open this. Try again."; changed(); } }
-  /** Without this a failed read would leave the shown trades unjudged until something else changes. */
-  let waits = false;
-  const askLater = () => { if (waits || !noValues()) return; waits = true; void sleep(view, 31_000).then(() => { waits = false; draw(); }, () => {}); };
   /** The numbers and dates over the completed trades. */
-  const loadDone = (extra: HTMLElement) => void import("./completed").then(async (m) => { await m.load(view); done = m; changed(); }).catch(() => { if (!life.signal.aborted) extra.replaceChildren(failed("Couldn't load the overview.", null, () => { extra.replaceChildren(); loadDone(extra); })); });
+  const loadDone = (extra: HTMLElement) => void import("./completed").then(async (m) => { await m.load(view); done = m; changed(); }).catch((e: unknown) => { if (!life.signal.aborted) extra.replaceChildren(failed("Couldn't load the overview.", e, () => { extra.replaceChildren(); loadDone(extra); })); });
 
   // ── one list ──
   function list(type: ListTab): Child {
@@ -172,7 +169,7 @@ export function openInsights(ctx: View): Dialog {
     draw = () => {
       if (!listing(type).busy) void fill(type);
       const all = l.rows, of = (t: Trade) => ({ tradeId: t.id, userName: t.user.name, displayName: t.user.displayName ?? "", detail: t.shown, verdict: verdict(view, t.shown)?.verdict ?? null, riskRank: riskFor(t)?.rank ?? null });
-      void price(view, all.flatMap((t) => (t.shown ? t.shown.offers.flatMap((o) => o.userAssets.map((a) => a.assetId)) : []))).then(askLater);
+      void price(view, all.flatMap((t) => (t.shown ? t.shown.offers.flatMap((o) => o.userAssets.map((a) => a.assetId)) : [])));
       const show = all.filter((t) => rowMatches(of(t), spec)), now = show.map((t) => t.id).join();
       for (const r of rows.values()) r.paint();
       if (now !== order) {
@@ -198,7 +195,7 @@ export function openInsights(ctx: View): Dialog {
       foot.replaceChildren(...[
         state === "busy" && !all.length ? h("div", { style: "width:100%" }, skeleton("box", { count: 4, height: 56 })) : null,
         state === "busy" && all.length ? h("span", { class: "muted" }, "Loading more…") : null,
-        l.error && !l.busy ? failed(l.error, null, () => void more(view, type, l.started && !l.cursor)) : null,
+        l.error && !l.busy ? failed(l.error, l.why, () => void more(view, type, l.started && !l.cursor)) : null,
         state.startsWith("empty") ? emptyState({ title: `No ${named(type).toLowerCase()} trades right now`, text: type === "Completed" ? "Trades you finish show up here." : "Your history is under Completed.",
           action: h("div", { style: "display:flex;gap:8px;margin-top:12px" }, (["Inbound", "Outbound", "Completed"] as const).filter((n) => n !== type).map((n) => button({ label: `See ${named(n).toLowerCase()}`, size: "s", onPress: () => bar.set({ value: n }) }).el)) }) : null,
         state.startsWith("none") ? h("p", { class: "muted" }, "No trades match.") : null,
@@ -249,7 +246,7 @@ export function openInsights(ctx: View): Dialog {
   const rulesTab = (): Child => {
     const box = h("div", null, skeleton("text", { count: 6 }));
     draw = () => {};
-    const load = () => void import("./rulesView").then((m) => { if (!life.signal.aborted) { box.replaceChildren(m.rulesView(view, on.live)); void enter(box, { from: "fade" }); } }).catch(() => { if (!life.signal.aborted) box.replaceChildren(failed("Couldn't load the rules.", null, () => { box.replaceChildren(skeleton("text", { count: 6 })); load(); })); });
+    const load = () => void import("./rulesView").then((m) => { if (!life.signal.aborted) { box.replaceChildren(m.rulesView(view, on.live)); void enter(box, { from: "fade" }); } }).catch((e: unknown) => { if (!life.signal.aborted) box.replaceChildren(failed("Couldn't load the rules.", e, () => { box.replaceChildren(skeleton("text", { count: 6 })); load(); })); });
     load();
     return box;
   };

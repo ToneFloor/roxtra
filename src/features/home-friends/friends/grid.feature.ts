@@ -1,7 +1,7 @@
 // Your own friends list on /users/friends: pins, Best friends, titles and categories on Roblox's cards, and a Filter and a Sort button.
 // Roblox's list is never rebuilt: order and hiding are CSS. Nothing is asked before Online, In game, Recently online or Trusted is used.
 import { h, type Feature, type Start } from "../../../core";
-import { button, enter, icon, iconButton, mask, mount, pageCss, real, tip } from "../../../ui";
+import { button, enter, icon, iconButton, mask, mount, oops, pageCss, real, tip } from "../../../ui";
 import type { Reorder } from "../../../ui";
 import { openMenu, select } from "../../../ui/float.shared";
 import { iClose, iFilter, iMore, iPin } from "../../../ui/icons";
@@ -17,6 +17,7 @@ import { countAll, isOnline, needsPresence, plan, readView, seenText, SORTS, val
 export const feature: Feature = { on: "friends.categorize", pages: ["friends"], when: { near: CARD } };
 
 const VIEW = "rx.fc.view"; // sessionStorage: the filter and sort of this tab
+const OLD = 20_000; // ms: core shares an answer about who is online for that long
 const SEEN = "rx.nt.lastSeen"; // written by the Notifications check (discover-chat), only read here
 const CSS = `
 ul[data-rx-flex]{display:flex!important;flex-wrap:wrap}
@@ -36,7 +37,7 @@ li:is(:hover,:focus-within) .rx-fc-btn,.rx-fc-btn[aria-expanded=true]{opacity:1}
 .rx-fc-tags{display:flex;flex-wrap:wrap;gap:4px;max-width:100%;margin-top:6px}
 .rx-fc-tags>span{box-sizing:border-box;max-width:100%;padding:2px 7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:var(--rx-r1);background:color-mix(in srgb,var(--c,var(--rx-text-muted)) 18%,var(--rx-surface-1));color:var(--rx-text-strong);font-size:12px;line-height:16px;font-weight:600}
 .rx-fc-tags>span[style]::before{content:"";display:inline-block;width:6px;height:6px;margin-right:5px;border-radius:50%;vertical-align:1px;background:var(--c)}`; // the kit's badge, which can't stand outside our roots
-const BAR = `.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:4px 12px;min-height:32px}.bar>p{margin:0}.tools{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px}`;
+const BAR = `.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:4px 12px;min-height:32px}.bar>p{margin:0}.tools{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}`;
 
 type Entry = { readonly li: HTMLElement; readonly id: number; button: HTMLButtonElement | null; parts: Map<string, { sig: string; el: HTMLElement }> };
 
@@ -45,7 +46,7 @@ export const start: Start = async (ctx) => {
   if (!me || ctx.signal.aborted) return; // everything here belongs to an account
   pageCss(CSS);
 
-  const entries = new Map<HTMLElement, Entry>(), doing = new Map<number, Kind>(), asked = new Set<number>(), gone = new Set<number>();
+  const entries = new Map<HTMLElement, Entry>(), doing = new Map<number, Kind>(), asked = new Set<number>(), heard = new Map<number, number>(), gone = new Set<number>();
   let seen: Items = {}; // person -> when the Notifications check last saw them online
   const data = { pins: [] as number[], cats: EMPTY_CATS, presence: null, trusted: null } as { -readonly [K in keyof Data]: Data[K] };
   let view: View = { key: "all", sort: "pinned" }, native: HTMLElement | null = null, note = "", drawn = false;
@@ -69,7 +70,7 @@ export const start: Start = async (ctx) => {
     // in Roblox's own card, so no root of its own: the look is a few rules above
     e.button ??= h("button", { type: "button", class: "rx-fc-btn", title: "Organize", onclick: (ev: MouseEvent) => {
       ev.preventDefault(); ev.stopPropagation(); // the card around it is a link
-      if (real(ev) && e.button) void organize(e.button, id, cardName(li));
+      if (real(ev) && e.button) void organize(e.button, id, cardName(li)).catch(oops);
     } }, icon(iMore, 18));
     if (e.button.getAttribute("aria-label") !== label) e.button.setAttribute("aria-label", label);
     if (e.button.parentElement !== box) box.append(e.button);
@@ -105,6 +106,7 @@ export const start: Start = async (ctx) => {
   const said = h("p", { class: "muted small", role: "status", hidden: true });
   const sort = select<SortKey>({ label: "Sort", hideLabel: true, size: "s", value: view.sort, choices: SORTS.map((s) => ({ value: s.key, label: s.label })), onChange: (v) => void choose(view.key, v) });
   const filter = button({ label: "Filter", icon: iFilter, size: "s", onPress: () => {
+    sync(); // counts that got old meanwhile
     const row = (i: Offer) => ({ label: i.label, ...(i.count === undefined ? {} : { hint: String(i.count) }), checked: i.key === view.key, onPress: () => void choose(i.key === view.key ? "all" : i.key, view.sort) });
     const own = offers.filter((i) => i.key.startsWith("cat:")), rest = offers.filter((i) => !own.includes(i));
     const menu = openMenu(filter.el, { label: "Filter the friends on this page", items: [...rest.map(row), ...(own.length && rest.length ? ["line" as const] : []), ...own.map(row)] });
@@ -116,7 +118,7 @@ export const start: Start = async (ctx) => {
   type Offer = { key: FilterKey; label: string; count: number | undefined };
   let offers: Offer[] = [];
   const drawBar = (cards: Card[], left: number) => {
-    const count = countAll(cards, data), all: [FilterKey, string][] = [["pinned", "Pinned"], ["best", "Best friends"], ...(native ? [] : [["trusted", "Trusted"] as [FilterKey, string]]), ["online", "Online"], ["ingame", "In game"], ["banned", "Banned"]];
+    const count = countAll(cards, cards.some((c) => old(c.id)) ? { ...data, presence: null } : data), all: [FilterKey, string][] = [["pinned", "Pinned"], ["best", "Best friends"], ...(native ? [] : [["trusted", "Trusted"] as [FilterKey, string]]), ["online", "Online"], ["ingame", "In game"], ["banned", "Banned"]];
     // nobody in it: not offered. The user's own categories always are, and so is a count nobody asked for yet
     offers = [...all.filter(([key]) => count[key] !== 0 || key === view.key), ...data.cats.defs.map((d): [FilterKey, string] => [`cat:${d.id}`, d.name])].map(([key, label]) => ({ key, label, count: count[key] }));
     const now = offers.find((i) => i.key === view.key);
@@ -130,7 +132,7 @@ export const start: Start = async (ctx) => {
   };
 
   // ── the grid ──
-  let grid: Grid | null = null;
+  let grid: Grid | null = null, left = false;
   const extra = new Map<HTMLElement, number>(); // what stands above the cards, and its rank
   const list = (): Entry[] => [...entries.values()].filter((e) => e.li.isConnected);
   const attach = (ul: HTMLElement) => {
@@ -154,7 +156,7 @@ export const start: Start = async (ctx) => {
   const detach = () => {
     if (!grid) return;
     grid.ul.removeAttribute("data-rx-flex");
-    grid = null; setGrid(null);
+    grid = null; setGrid(null); left = true;
     for (const e of entries.values()) undress(e);
     for (const el of extra.keys()) el.remove();
     host.remove();
@@ -177,6 +179,7 @@ export const start: Start = async (ctx) => {
     drawBar(here, here.filter((c) => !out(c.id)).length);
     drawn = true;
     if (needsPresence(view.key, view.sort) && cards.some((c) => !asked.has(c.id))) void loadPresence().then((ok) => { if (!ok && !note) { note = "Couldn't check who is online."; if (needsPresence(view.key, "pinned")) view = { key: "all", sort: view.sort }; } if (!ctx.signal.aborted) sync(true); });
+    if (left) { left = false; refresh(); }
   };
   // The motion comes with the first sign that something will move: the pointer or the focus on the bar or on a card's button.
   let slide: Reorder | null = null;
@@ -187,12 +190,27 @@ export const start: Start = async (ctx) => {
   const soon = () => { if (due) return; due = true; queueMicrotask(() => { due = false; if (!ctx.signal.aborted) sync(); }); };
 
   // ── what Roblox knows, only when a filter needs it ──
+  const old = (i: number, now = Date.now()) => heard.has(i) && now - heard.get(i)! >= OLD;
   const loadPresence = async (again = false): Promise<boolean> => {
-    const ids = [...new Set(list().map((e) => e.id))], need = ids.filter((i) => !asked.has(i) || (again && !doing.has(i)));
-    for (const i of need) asked.add(i); // by itself only once per visit; a press asks again for those Roblox left out
-    if (need.length) for (const [i, k] of await import("./lookups").then((m) => m.kinds(ctx, need)).catch(() => new Map<number, Kind>())) doing.set(i, k);
+    const ids = [...new Set(list().map((e) => e.id))], now = Date.now(), need = ids.filter((i) => !asked.has(i) || (again && (!doing.has(i) || old(i, now))));
+    for (const i of need) asked.add(i); // by itself only once per visit; a press asks again for those Roblox left out, and for old answers
+    if (need.length) {
+      const got = await import("./lookups").then((m) => m.kinds(ctx, need)).catch(() => new Map<number, Kind>());
+      if (got.size) for (const i of need) { const k = got.get(i); if (k) { doing.set(i, k); heard.set(i, Date.now()); } else doing.delete(i); } // left out this time: not known any more
+    }
     if (doing.size) data.presence = doing; // no answer at all stays unknown: no filter says 0
-    return !ids.length || ids.some((i) => doing.has(i));
+    return !ids.length || ids.some((i) => doing.has(i) && !(again && old(i, now)));
+  };
+  let checking = false;
+  /** The user is back at a list that shows who is online. The old answers stay until the new ones are here. */
+  const refresh = () => {
+    if (checking) return;
+    checking = true;
+    void ctx.again(async () => {
+      if (!grid || !needsPresence(view.key, view.sort)) return;
+      if (!await loadPresence(true)) throw new Error("no answer");
+      sync(true);
+    }).finally(() => { checking = false; });
   };
   const loadTrusted = async (): Promise<boolean> => {
     if (data.trusted) return true;
@@ -219,10 +237,7 @@ export const start: Start = async (ctx) => {
   };
   const save = () => { try { sessionStorage.setItem(VIEW, JSON.stringify(view)); } catch { /* blocked: only this page remembers it */ } };
 
-  const later = async (run: () => Promise<unknown>) => {
-    try { await run(); } catch { note = "Couldn't open this. Try again."; sync(); } // a part that would not load
-  };
-  const organize = (anchor: HTMLElement, id: number, name: string) => later(async () => { ready(); (await import("./organize")).openOrganize(ctx, anchor, { me, id, name }); });
+  const organize = async (anchor: HTMLElement, id: number, name: string) => { ready(); (await import("./organize")).openOrganize(ctx, anchor, { me, id, name }); };
 
   // ── start ──
   // A list we can't read shows Roblox's own cards; an edit then says why it was refused.
@@ -250,5 +265,6 @@ export const start: Start = async (ctx) => {
     return () => { if (native === b) { native = null; soon(); } };
   }, { attrs: ["disabled", "hidden"] });
   ctx.url(() => soon());
+  ctx.on(document, "visibilitychange", () => { if (!document.hidden) refresh(); });
   ctx.watch(["friends.titles", "friends.lastSeen"], () => sync());
 };

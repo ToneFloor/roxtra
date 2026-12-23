@@ -6,7 +6,7 @@ import { read, viewer } from "../../core/net";
 import { date } from "../../core/format";
 import { thumb } from "../../core/lookups";
 import { noteBox, readNote, saveNote } from "./note";
-import { mask } from "../../ui";
+import { mask, tip } from "../../ui";
 import { ABOUT_HEAD, account, enter, exit, memberships, MORE, pageCss } from "./page.shared";
 import { insights } from "./insights.shared";
 import { picture } from "./row.shared";
@@ -35,8 +35,8 @@ const CSS = `
 #rx-about :is(a,.rx-note,textarea):focus-visible{outline:2px solid var(--rx-focus);outline-offset:2px}
 #rx-idv .rx-idv-on{color:var(--rx-pos)}`;
 
-/** Games they made (200 at most) and communities they own, as one line. */
-async function creator(ctx: Ctx, uid: number): Promise<string> {
+/** Games they made (200 at most) and communities they own, as one line for `show`. Rejects after it when the communities got lost. */
+async function creator(ctx: Ctx, uid: number, show: (line: string) => void): Promise<void> {
   const ids: number[] = [];
   let next = "", page = 0;
   do {
@@ -45,22 +45,27 @@ async function creator(ctx: Ctx, uid: number): Promise<string> {
   } while (next && ++page < 4);
   const parts: Promise<{ playing: number; visits: number }>[] = [];
   for (let i = 0; i < ids.length; i += 50) parts.push(read(ctx, `https://games.roblox.com/v1/games?universeIds=${ids.slice(i, i + 50).join(",")}`, { maxAge: 60_000, parse: parseGameStats }));
-  const [own, ...stats] = await Promise.all([memberships(ctx, uid).then((r) => parseOwned(r, uid)).catch(() => null), ...parts]);
+  let lost: unknown;
+  const [own, ...stats] = await Promise.all([memberships(ctx, uid).then((r) => parseOwned(r, uid)).catch((e: unknown) => { lost = e; return null; }), ...parts]);
   const sum = (k: "playing" | "visits") => compact(stats.reduce((n, s) => n + s[k], 0));
-  return [...(ids.length ? [`${sum("playing")} playing now`, `${sum("visits")} visits`, `${ids.length}${next ? "+" : ""} game${ids.length === 1 ? "" : "s"}`] : []),
-    ...(own?.count ? [`owns ${own.count} communit${own.count === 1 ? "y" : "ies"} (${compact(own.members)} members)`] : [])].join(" · ");
+  show([...(ids.length ? [`${sum("playing")} playing now`, `${sum("visits")} visits`, `${ids.length}${next ? "+" : ""} game${ids.length === 1 ? "" : "s"}`] : []),
+    ...(own?.count ? [`owns ${own.count} communit${own.count === 1 ? "y" : "ies"} (${compact(own.members)} members)`] : [])].join(" · "));
+  if (lost) throw lost;
 }
 
-/** Roblox gives one of these for its age check. Without one nobody can tell: they may have removed it, or their inventory is private. */
+/** Roblox gives one of these for its age check. Rejects when an answer got lost and the other is no yes. Without one nobody can tell: they may have removed it, or their inventory is private. */
 async function ageChecked(ctx: Ctx, uid: number): Promise<boolean> {
-  return (await Promise.all([119934643965525, 121199209890990].map((item) => read(ctx, `https://inventory.roblox.com/v1/users/${uid}/items/0/${item}/is-owned`, { maxAge: 600_000, retry: false, parse: (v) => v === true }).catch(() => false)))).includes(true);
+  const got = await Promise.allSettled([119934643965525, 121199209890990].map((item) => read(ctx, `https://inventory.roblox.com/v1/users/${uid}/items/0/${item}/is-owned`, { maxAge: 600_000, retry: false, parse: (v) => v === true })));
+  if (got.some((r) => r.status === "fulfilled" && r.value)) return true;
+  for (const r of got) if (r.status === "rejected" && passes(r.reason)) throw r.reason;
+  return false;
 }
 
 function mutuals(ctx: Ctx, all: readonly { id: number; name: string }[]): Child {
   const list = h("div", { class: "rx-list" }, all.slice(0, 40).map((f) => {
     const name = f.name || `#${f.id}`;
     // the initial is there until the picture is, and stays when there is none
-    return h("a", { href: `/users/${f.id}/profile`, title: name, "aria-description": `#${f.id}` }, h("div", { class: "rx-face", "aria-hidden": "true", "data-initial": [...name][0]!.toUpperCase() }, picture(thumb(ctx, "users/avatar-headshot", f.id))), h("span", null, name));
+    return tip(h("a", { href: `/users/${f.id}/profile`, "aria-description": `#${f.id}` }, h("div", { class: "rx-face", "aria-hidden": "true", "data-initial": [...name][0]!.toUpperCase() }, picture(thumb(ctx, "users/avatar-headshot", f.id))), h("span", null, name)), "friends", name);
   }));
   return [mask(list, "friends"), all.length > 40 ? `and ${all.length - 40} more` : null];
 }
@@ -120,16 +125,18 @@ function fill(ctx: Ctx, root: HTMLElement, host: Element, dialog: Element, uid: 
     // one row for two settings: a friend's age band says more than "checked", so then the reward items are not asked for
     on: () => me !== null && `${other && extra("extras") ? "band" : ""}${ctx.get("profile.ageChecked") ? "check" : ""}`,
     load: (live) => quiet(live, async () => {
-      const band = other && extra("extras") ? (await insights(ctx, uid, "tc_info_boost").catch(() => null))?.ageBand : null;
+      let lost: unknown;
+      const band = other && extra("extras") ? (await insights(ctx, uid, "tc_info_boost").catch((e: unknown) => { lost = e; return null; }))?.ageBand : null;
       if (!live()) return;
       if (band) return age.show(band);
       age.hide();
       if (ctx.get("profile.ageChecked") && await ageChecked(ctx, uid) && live()) age.show("Age checked by Roblox");
+      if (lost) throw lost;
     }),
     clear: () => age.hide(),
   }, {
     on: () => extra("creator"),
-    load: (live) => quiet(live, () => creator(ctx, uid).then((t) => { if (live() && t) made.show(t); })),
+    load: (live) => quiet(live, () => creator(ctx, uid, (t) => { if (live() && t) made.show(t); })),
     clear: () => made.hide(),
   }, {
     on: () => other && extra("notes"),

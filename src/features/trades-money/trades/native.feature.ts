@@ -6,7 +6,7 @@ import { enter, pageCss, tip } from "../../../ui";
 import { sameTrades, type Both } from "./opened.shared";
 import { appOf, chipPlace, MARK, openedTrade, ROW, rowCount, rowsIn, rowText, tabsIn, under, type ListRow, type PageSide } from "./page.shared";
 import {
-  arrow, brief, chipLabel, detail, isAbort, isKnown, itemInfo, itemLink, itemTitle, judging, listing, matchRows, more, myId, noValues, onTrades, outcome, partnerNames, price, result, sidesOf, sideSum, signed, tabOfStatus, tabType, values, verdict, waitAfter, who,
+  arrow, brief, chipLabel, detail, isAbort, isKnown, itemInfo, itemLink, itemTitle, judging, listing, matchRows, mayAsk, more, myId, noValues, onTrades, outcome, partnerNames, price, result, sidesOf, sideSum, signed, tabOfStatus, tabType, values, verdict, waitAfter, who,
   type ItemInfo, type Outcome, type Side, type Trade, type TradeDetail, type TradeList,
 } from "./store.shared";
 
@@ -52,7 +52,6 @@ export const start: Start = async (ctx) => {
     if (values.state !== "ok" || !ids.every(isKnown)) {
       host.remove();
       if (values.state === "off" || !noValues()) return none.remove();
-      if (!none.isConnected) ctx.after(31_000, plan); // by then Rolimons may be asked again
       return put(none, o);
     }
     none.remove();
@@ -142,7 +141,7 @@ export const start: Start = async (ctx) => {
     plan(); ctx.after(500, plan);
   }, { capture: true, passive: true });
   ctx.watch(["trades.level", "trades.fairBand", "trades.valueBasis", "trades.showSerials", "trades.robuxAfterTax", "trades.check", "trades.risk", "limiteds.usd"], plan);
-  onTrades(ctx, plan);
+  onTrades(ctx, () => { plan(); queue.prices(); });
   ctx.undo(() => { for (const el of document.querySelectorAll(`[${MARK}]`)) el.remove(); for (const el of shown.keys()) el.removeAttribute(ROW); });
   plan();
 };
@@ -170,7 +169,7 @@ function itemLine(card: HTMLElement, id: number, i: ItemInfo): void {
 /** Reads the trades of rows on screen, one after another. A row that left before its turn waits until it is back. */
 function reader(ctx: Ctx) {
   const rows = new Map<Element, Trade>(), seen = new Set<Element>(), tries = new Map<number, number>();
-  let busy = false, later = false;
+  let busy = false;
   const io = new IntersectionObserver((list) => { for (const e of list) if (e.isIntersecting) seen.add(e.target); else seen.delete(e.target); void run(); });
   ctx.undo(() => io.disconnect());
   const pause = (ms: number) => new Promise<void>((done) => { ctx.after(ms, done); });
@@ -187,11 +186,11 @@ function reader(ctx: Ctx) {
       }
     }
     busy = false;
-    if (later || !fresh.size || !noValues()) return;
-    later = true; ctx.after(31_000, () => { later = false; fresh.clear(); void run(); }); // by then Rolimons may be asked again
   }
   return {
     want(el: Element, t: Trade) { rows.set(el, t); io.observe(el); void run(); },
+    /** Rolimons may be asked again about the rows without a result. */
+    prices() { if (!busy && fresh.size && mayAsk()) { fresh.clear(); void run(); } },
     /** Trades that failed too often get their tries back. */
     anew() { tries.clear(); fresh.clear(); },
     forget(el: Element) { rows.delete(el); seen.delete(el); io.unobserve(el); },

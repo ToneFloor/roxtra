@@ -32,8 +32,6 @@ export async function playtimeCard(ctx: Ctx, me: number): Promise<void> {
     h("div", { class: "p-in" }, h("div", { class: "p-days", role: "img", "aria-label": `Playtime per day, last ${WEEKS} weeks` }, cells), games.length > 0 && h("ul", { class: "p-games", "aria-label": "Most played, last 30 days" }, games.map((g) => h("li", null, g.link))))), "roxtra"));
   ctx.place(host, { at: CONTENT, where: "last" });
   void enter(host);
-  const named = (g: (typeof games)[number], later: readonly number[] = [20_000, 60_000]): void => {
-    experience(ctx, g.u).then((x) => { const place = id(x?.["rootPlaceId"]); if (x) g.name.textContent = text(x["name"], 100) || "Game"; if (place) g.link.href = `https://www.roblox.com/games/${place}/-`; }, () => { const [ms, ...rest] = later; if (ms) ctx.after(ms, () => named(g, rest)); });
-  };
-  ctx.near(host, () => { for (const g of games) { g.pic.append(picture(thumb(ctx, "games/icons", g.u))); named(g); } });
+  const named = (g: (typeof games)[number]) => ctx.again(() => experience(ctx, g.u).then((x) => { const place = id(x?.["rootPlaceId"]); if (x) g.name.textContent = text(x["name"], 100) || "Game"; if (place) g.link.href = `https://www.roblox.com/games/${place}/-`; }));
+  ctx.near(host, () => { for (const g of games) { g.pic.append(picture(thumb(ctx, "games/icons", g.u))); void named(g); } });
 }

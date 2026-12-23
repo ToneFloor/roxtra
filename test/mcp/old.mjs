@@ -17,6 +17,7 @@ export { saveJob, getJob, findJob, ledger as paymentLedger } from "./features/ca
 export { stageChunk, takeFile, dropFile, stagedLogin } from "${M}/worker/files";
 export { isWrite, toolName, targetOf } from "${M}/worker/calls";
 export { mcpStart } from "${M}/gate";
+export { toStatus } from "${M}/messages";
 export { mcpBusy } from "${M}/worker/busy";
 export { cachedRead, invalidate } from "${M}/worker/cache";
 export { record } from "${M}/worker/log";

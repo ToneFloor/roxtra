@@ -40,9 +40,9 @@ function tester(life: Life): Tester {
   const working = (on: boolean) => { if (on === !busy.hidden) return; if (on) void enter(busy, { from: "fade" }); else void exit(busy, { to: "fade", remove: false }); };
   /** The new one comes in over the old one, which goes when it is covered. */
   const reveal = (s: Model) => { const old = shown; shown = s; next = null; s.box.classList.remove("wait"); void enter(s.box, { from: "fade" }).then(() => drop(old)); };
-  function fail(text: string, again: boolean): void {
+  function fail(text: string, again: Avatar3dError | null): void {
     drop(next);
-    const box = h("div", { class: "st" }, again ? h("div", { class: "msg" }, failed(text, null, () => void build())) : h("div", { class: "msg", role: "alert" }, text));
+    const box = h("div", { class: "st" }, again ? h("div", { class: "msg" }, failed(text, again, () => void build())) : h("div", { class: "msg", role: "alert" }, text));
     stage.append(box); reveal({ box, view: null });
   }
   async function build(): Promise<void> {
@@ -67,7 +67,7 @@ function tester(life: Life): Tester {
     } catch (e) {
       if (over()) return;
       const status = (e as { status?: unknown } | null)?.status, x = status === 401 || status === 403 ? new Avatar3dError("login") : status === 429 ? new Avatar3dError("rate", "rate", (e as { retryAfter: number | null }).retryAfter ?? 0) : asAvatar3dError(e);
-      fail(plainNote(x.kind, x.retryAfter), x.kind === "error" || x.kind === "rate");
+      fail(plainNote(x.kind, x.retryAfter), x.kind === "error" || x.kind === "rate" ? x : null);
     }
     working(false);
   }

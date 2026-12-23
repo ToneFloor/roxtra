@@ -73,7 +73,8 @@ function reply(r: Obj, refused = REFUSED): McpStatus {
   if (r.ok === true) return toStatus(r, refused);
   return r.error === "not connected" ? NOT_CONNECTED : { ok: false, error: refused };
 }
-const remember = (on: boolean) => chrome.storage.local.set({ [FLAG]: on }).catch(() => undefined);
+const remember = (on: boolean): Promise<boolean> => chrome.storage.local.set({ [FLAG]: on }).then(() => true, () => false);
+const STUCK: McpStatus = { ok: false, error: "The browser could not save that MCP is off. Try again." }; // it would come back by itself
 const permitted = () => chrome.permissions.contains(MCP_PERM).catch(() => false);
 
 /** The user asked for it. Chrome gives a running extension no connectNative when its permission is allowed; only a restart does. So: note that we are
@@ -99,19 +100,21 @@ async function begun(mine = turn): Promise<McpStatus> {
 export async function status(): Promise<McpStatus> {
   if (port) try { const s = reply(await send("status")); return s.ok ? { ...s, live: true } : s; } catch { return DOWN; }
   const mine = turn, stored = await chrome.storage.local.get(FLAG).catch((): Obj => ({}));
-  if (stored?.[FLAG] === true && await permitted()) return begun(mine);
+  if (stored?.[FLAG] === true && await permitted()) { const s = await begun(mine); return s.ok || mine !== turn ? s : { ...s, waiting: true }; }
   return { ok: true, connected: false, hasReport: false, takenAt: null, live: false };
 }
-/** The helper owns the shared report, so a dead port proves nothing: open it again and ask. */
+/** The helper owns the shared report, so a dead port proves nothing: open it again and ask. It does not answer: off all the same, and it stays off. */
 export async function disconnect(): Promise<McpStatus> {
   turn++;
   try {
     const r = await send("disconnect");
     if (r.ok !== true) return reply(r);
     close(true);
-    await remember(false);
-    return { ok: true, connected: false, hasReport: false, takenAt: null, ...guestsOf(r) };
-  } catch { return DOWN; }
+    return await remember(false) ? { ok: true, connected: false, hasReport: false, takenAt: null, ...guestsOf(r) } : STUCK;
+  } catch {
+    turn++; close(true); // also a reconnect that began while we waited
+    return await remember(false) ? { ok: true, connected: false, hasReport: true, takenAt: null } : STUCK;
+  }
 }
 /** The browser permission went away: same as Disconnect, as far as it still works. */
 export async function revoked(): Promise<void> {

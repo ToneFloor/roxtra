@@ -15,11 +15,11 @@ export function kept(me: number, ids: string): Fund[] | null {
     return v && v.ids === ids && Math.abs(Date.now() - v.at) < FRESH && v.list.every((g) => Number.isSafeInteger(g.id) && typeof g.name === "string" && (g.robux === null || Number.isSafeInteger(g.robux))) ? v.list : null;
   } catch { return null; }
 }
-/** The communities named in the setting, else the ones I own, ten at most. One after another: Roblox limits these requests tightly. */
-export async function fundsOf(ctx: Life, me: number, ids: string): Promise<Fund[]> {
+/** The communities named in the setting, else the ones I own, ten at most. One after another: Roblox limits these requests tightly. `lost` gets the error of each one that couldn't be read. */
+export async function fundsOf(ctx: Life, me: number, ids: string, lost: (e: unknown) => void): Promise<Fund[]> {
   const api = await communityApi(), mine = await api.myCommunities(ctx, me), asked = idsIn(ids);
   const groups = asked.length ? asked.map((id) => mine.get(id) ?? { id, name: `Community ${id}` }) : [...mine.values()].filter((g) => g.owned).slice(0, 10), list: Fund[] = [];
-  for (const { id, name } of groups) list.push({ id, name, robux: await api.funds(ctx, id).catch((): undefined => undefined) });
+  for (const { id, name } of groups) list.push({ id, name, robux: await api.funds(ctx, id).catch((e: unknown): undefined => { lost(e); }) });
   if (!ctx.signal.aborted && list.every((g) => g.robux !== undefined)) try { sessionStorage.setItem(key(me), JSON.stringify({ at: Date.now(), ids, list })); } catch { /* full: asked again on the next page */ }
   return list;
 }

@@ -47,7 +47,7 @@ export function open(ctx: Ctx, o: { id: number; name: string; tab: "explorer" | 
       const views = tabs({ label: "What to show", value: o.tab, tabs: [{ value: "explorer", label: "Explorer" }, { value: "content", label: "Content" }], panel: (t) => (t === "explorer" ? tree(m, signal) : content(ctx, m, signal)) });
       box.className = "";
       void swap(box, views.el);
-    } catch (e) { if (!signal.aborted) void swap(box, e instanceof AssetFileError && e.why === "network" ? failed("Couldn't reach Roblox.", null, () => { void swap(box, skeleton("text", { count: 8 })); void load(); }) : emptyState({ title: "This file can't be shown", text: problem(e) })); }
+    } catch (e) { if (!signal.aborted) void swap(box, e instanceof AssetFileError && e.why === "network" ? failed("Couldn't reach Roblox.", e, () => { void swap(box, skeleton("text", { count: 8 })); void load(); }) : emptyState({ title: "This file can't be shown", text: problem(e) })); }
   };
   void load();
 }

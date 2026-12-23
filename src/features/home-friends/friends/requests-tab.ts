@@ -28,13 +28,13 @@ export function showRequests(ctx: Ctx, me: number): void {
   const fill = async () => {
     if (busy) return;
     busy = true;
-    try {
+    await ctx.again(async () => {
       while (onRequests() && !ctx.signal.aborted && !inbox().complete && !inbox().full) {
         if (inbox().all.length && [...cards.values()].every((c) => sent.has(c.id))) break;
         await moreRequests(ctx);
         draw();
       }
-    } catch { ctx.after(20_000, soon); } // Roblox's cards stay as they are until then
+    });
     busy = false; draw();
   };
   let due = false;
@@ -56,7 +56,7 @@ export function showRequests(ctx: Ctx, me: number): void {
     const b = button({ label: "All requests", icon: iFilter, size: "s", pressed: false, onPress: () => {
       if (close) return close(); // a second press closes it
       b.set({ busy: true });
-      import("./requests-panel").then((m) => { if (!onRequests() || ctx.signal.aborted) return; const d = m.openRequests(ctx, me); close = d.close; b.set({ label: "All requests", pressed: true }); void d.closed.then(() => { close = null; b.set({ pressed: false }); }); }).catch(() => { b.set({ label: "Couldn't open. Try again." }); }).finally(() => b.set({ busy: false }));
+      return import("./requests-panel").then((m) => { if (!onRequests() || ctx.signal.aborted) return; const d = m.openRequests(ctx, me); close = d.close; b.set({ pressed: true }); void d.closed.then(() => { close = null; b.set({ pressed: false }); }); }).finally(() => b.set({ busy: false }));
     } });
     root.box.append(b.el);
     away = ctx.place(host, { at: "#content h1", where: "last" });

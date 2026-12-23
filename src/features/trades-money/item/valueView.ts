@@ -43,7 +43,7 @@ export function drawValue(ctx: Ctx, host: HTMLElement, o: ValueCard): void {
   // drawn, and its sellers asked for, only when somebody opens it
   const more = disclosure({ label: "More", body: () => {
     const el = h("div", null, skeleton("box", { height: 320 }));
-    const load = () => void Promise.all([import("./moreView"), values]).then(([m, v]) => { if (!ctx.signal.aborted) void swap(el, m.moreView(ctx, o, v)); }).catch(() => { if (!ctx.signal.aborted) void swap(el, failed("Couldn't load the chart.", null, () => { void swap(el, skeleton("box", { height: 320 })); load(); })); });
+    const load = () => void Promise.all([import("./moreView"), values]).then(([m, v]) => { if (!ctx.signal.aborted) void swap(el, m.moreView(ctx, o, v)); }).catch((e: unknown) => { if (!ctx.signal.aborted) void swap(el, failed("Couldn't load the chart.", e, () => { void swap(el, skeleton("box", { height: 320 })); load(); })); });
     load();
     return el;
   } });

@@ -1,4 +1,4 @@
-// Every page twice: with good answers, then with the first request to every address failing (500). All parts of ours, their number and their controls that can be seen must be there both times, also after a press or a hover,
+// Every page twice: with good answers, then with the first request to every address failing (500). All parts of ours, their number, controls and pictures that can be seen must be there both times, also after a press or a hover,
 // without an error box. `long`: every request fails for the first 12 seconds instead, so the core's own second try is not enough and each part must come back by itself.
 // node test/core/first-fail.browser.mjs [part of a page's name,another] [long], about four minutes (long: eight): two browsers side by side (a third often fails to start on a busy computer).
 // Breaks if: a part shows up only when its first request works, so that the user has to reload (14 of 17 pages lost parts in version 1.0.0).
@@ -18,6 +18,8 @@ const parts = () => {
     const all = [...e.shadowRoot?.querySelectorAll("button,a[href],input,.k-fa") ?? []].filter((x) => x.checkVisibility({ visibilityProperty: true })), wrong = all.filter((x) => x.matches(".k-fa")).length;
     if (all.length > wrong) add(`${name} controls`, all.length - wrong);
     if (wrong) add(`${name} error`, wrong);
+    const drawn = (e.shadowRoot ?? e).querySelectorAll("img"), ready = [...drawn].filter((x) => x.naturalWidth && x.checkVisibility()).length;
+    if (ready) add(`${name} pictures`, ready);
   }
   if (document.documentElement.hasAttribute("data-rx-avapp")) for (const k of Object.keys(n)) if (k.startsWith("slot avatar/grid")) delete n[k]; // our own editor is there instead
   return n;
@@ -29,7 +31,7 @@ await Promise.all([1, 2].map(async () => {
   const b = await openBrowser(); await closeWelcome(b.ctx); await store(b, stored);
   for (let p; (p = todo.shift());) {
     const skip = new Set(), stuck = [], see = async (fails) => {
-      const hits = new Set(); let from = Date.now(); const routes = Object.fromEntries(Object.entries(p.routes).map(([glob, a]) => [glob, /svg|image/.test(glob) ? a : async (q) => {
+      const hits = new Set(); let from = Date.now(); const routes = Object.fromEntries(Object.entries(p.routes).map(([glob, a]) => [glob, /svg|image|rbxcdn/.test(glob) ? a : async (q) => {
         const u = new URL(q.url()), key = q.method() + u.host + u.pathname, first = long ? Date.now() - from < 12_000 : !hits.has(key);
         hits.add(key);
         return fails && first ? { status: 500, json: { errors: [{ code: 0, message: "InternalServerError" }] } } : typeof a === "function" ? a(q) : { json: a };

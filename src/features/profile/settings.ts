@@ -122,7 +122,7 @@ export default [
     keywords: "age check checked verified badge" },
   { id: "profile.playtime", group: "Profiles", type: "toggle", default: true, page: "/profile",
     label: "Your playtime on your profile",
-    desc: "The last half year and your most played games at the end of your own profile, from the playtime kept on this computer (needs \"Keep a local playtime log\"). Only you see it.",
+    desc: "The last half year and your most played games at the end of your own profile, from the playtime kept on this device (needs \"Keep a local playtime log\"). Only you see it.",
     keywords: "playtime hours heatmap most played my profile" },
   { id: "profile.avatarCard", group: "Profiles", type: "toggle", default: true, page: "/profile",
     label: "Outline around the profile avatar",

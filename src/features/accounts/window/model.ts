@@ -62,7 +62,7 @@ export function switcher(o: { ask: Ask; manage(): void; /** The kit's confirm. *
   function draw(error = ""): void {
     const s = st!;
     if (!s.enabled) return say(error || "The account switcher is turned off in ROXTRA settings.", !!error);
-    if (!s.locked) return say("Choose a passphrase first. ROXTRA uses it to encrypt the accounts you save on this computer.", false, manage("Set a passphrase", true));
+    if (!s.locked) return say("Choose a passphrase first. ROXTRA uses it to encrypt the accounts you save on this device.", false, manage("Set a passphrase", true));
     if (!s.unlocked) return o.show({ kind: "lock", error, unlock: (pass) => go(null, async () => { await o.ask("unlock", { pass }); await load(); }), actions: [manage()] });
     const guess = checking && !s.current ? s.accounts.find((a) => a.userId === s.likely) : undefined;
     const cur = s.current ?? guess ?? null, saved = cur && s.accounts.find((a) => a.userId === cur.userId);

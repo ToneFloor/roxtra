@@ -1,5 +1,5 @@
 // Which features run on this page, and their whole life: start at the right moment, stop when the setting goes off or the page changes.
-import { again, AGAIN, passes } from "./again";
+import { again, AGAIN, back, passes } from "./again";
 import { loading, each, find, h, layout, near, place, report, settled } from "./dom";
 import { wait } from "./loader";
 import type { Page, PageName } from "./pages";
@@ -94,13 +94,13 @@ export function createRuntime(host: Host) {
 
   function begin(row: Row, r: Run, turn: number): void {
     const [name, , , when, needs, slot] = row, alive = () => r.turn === turn;
-    /** Start from the top again, twice at most. */
+    /** Start from the top again: twice by itself, then whenever the user comes back to the tab. */
     const failed = (e: unknown) => {
-      const ms = AGAIN[r.lost], was = r.ctx, once = alive() && ms && passes(e);
-      if (!once || (e as Error).name !== "ApiError") report(name, e); // Roblox not answering is news only once we stop asking
-      if (!once) return;
-      r.lost++;
-      void wait(ms).then(() => shown(() => { if (!alive() || r.ctx !== was) return; const { key } = r; end(r, false); r.key = key; begin(row, r, ++r.turn); })); // another hover may have started it meanwhile
+      const ms = AGAIN[r.lost], was = r.ctx, more = alive() && passes(e);
+      if (!more || !ms || (e as Error).name !== "ApiError") report(name, e); // Roblox not answering is news only once we stop asking
+      if (!more) return;
+      const go = () => shown(() => { if (!alive() || r.ctx !== was) return; const { key } = r; end(r, false); r.key = key; begin(row, r, ++r.turn); }); // another hover may have started it meanwhile
+      if (ms) { r.lost++; void wait(ms).then(go); } else back(go);
     };
     if (slot) {
       const box = h("div", { "data-rx-slot": name, style: { minHeight: slot.height + "px" } });

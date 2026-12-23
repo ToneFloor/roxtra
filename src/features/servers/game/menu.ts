@@ -1,6 +1,6 @@
 // The menu behind the arrow: which server to join, and what is happening right now.
 import { h, type Ctx } from "../../../core";
-import { button, type Floating } from "../../../ui";
+import { button, type Floating, oops } from "../../../ui";
 import { swap } from "../../../ui/flow.shared";
 import { textField } from "../../../ui/forms.shared";
 import { openPopover } from "../../../ui/float.shared";
@@ -18,7 +18,7 @@ export function toggle(ctx: Ctx, store: ServerStore, anchor: HTMLElement): void 
   const line = h("div", { class: "muted small rx-qmsg", role: "status", style: { minHeight: "16px", padding: "8px 12px 2px" } });
   let words = "";
   const say = (text: string) => { if (text === words) return; const count = /\d+s\.$/; if (count.test(text) && count.test(words)) line.textContent = text; else void swap(line, text, { from: "fade" }); words = text; };
-  const go = (what: Quick, press: MouseEvent | "kit") => void quickJoin(ctx, store, what, n, press, say);
+  const go = (what: Quick, press: MouseEvent | "kit") => { quickJoin(ctx, store, what, n, press, say).catch((e: unknown) => { say(""); oops(e); }); };
   const row = (id: string, label: string, what: Quick) => {
     const b = button({ label, kind: "quiet", wide: true, onPress: (e) => go(what, e) });
     b.el.id = id; b.el.style.justifyContent = "flex-start"; b.el.style.padding = "0 12px";

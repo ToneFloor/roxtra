@@ -30,7 +30,7 @@ export function show(page: Ctx, gid: number, from: Element): void {
   let seen = 0;
   const go = () => { allGames(gone, gid, (n) => { seen = Math.max(seen, n); count.textContent = `Loading games… ${full(seen)}`; }).then((r) => {
     void swap(box, r.all.length ? view(gone, win.body, r) : emptyState({ title: "No games", text: "This community has no games." }));
-  }).catch((e: unknown) => { if (!isAbort(e)) void swap(box, failed(sorry(e, "this community's games"), null, () => { void swap(box, skeleton("box", { count: 4, height: 64 })); go(); })); }); };
+  }).catch((e: unknown) => { if (!isAbort(e)) void swap(box, failed(sorry(e, "this community's games"), e, () => { void swap(box, skeleton("box", { count: 4, height: 64 })); go(); })); }); };
   go();
 }
 

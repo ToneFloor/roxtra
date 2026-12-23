@@ -5,7 +5,7 @@ import type { Feature, Start } from "../../../core";
 import { real } from "../../../ui";
 
 const SWITCH = ".avatar-type-toggle-scale button[role=switch]", DIALOG = ".foundation-web-dialog-overlay", YES = "button.bg-action-emphasis";
-export const feature: Feature = { on: "avatar.r6NoWarn", pages: ["avatar"], when: { hover: SWITCH } };
+export const feature: Feature = { on: "avatar.r6NoWarn", pages: ["avatar"], when: { near: SWITCH } };
 
 /** The question names R6, has one main button and one or two others, and nothing to fill in, follow, or pay. */
 export function isR6Question(d: Element): boolean {

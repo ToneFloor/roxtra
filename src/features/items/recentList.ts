@@ -28,8 +28,8 @@ export function priceWords(e: Pick<Recent, "price">, now: ItemDetails | undefine
 export function recentList(ctx: Ctx, me: number, ready: Promise<unknown>, saved?: (again: () => void) => void): HTMLElement {
   const ask = asker(ctx), box = h("div", null, skeleton("box", { height: 56 })), count = h("span", { class: "muted" });
   let shown: Recent[] = [], list: HTMLElement | null = null, now: ReadonlyMap<string, ItemDetails> = new Map();
-  const say = () => { count.textContent = `${shown.length} item${shown.length === 1 ? "" : "s"}, kept on this computer only`; };
-  const nothing = () => emptyState({ title: "Nothing here yet", text: "Items you open are listed here, on this computer only." });
+  const say = () => { count.textContent = `${shown.length} item${shown.length === 1 ? "" : "s"}, kept on this device only`; };
+  const nothing = () => emptyState({ title: "Nothing here yet", text: "Items you open are listed here, on this device only." });
   const lines = new Map<string, HTMLElement>(), rows = new Map<string, HTMLElement>();
   /** Shows what is stored now: also items another tab added. Rows that stay in their order are not touched, so the focus stays too. */
   const show = (next: Recent[]) => {

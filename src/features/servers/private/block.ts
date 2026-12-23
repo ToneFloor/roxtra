@@ -3,6 +3,7 @@
 // Adapted from RoValra (GPL-3.0) content/features/games/pinPrivateServers.js and hidePrivateServers.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-210.js (quick options 29440-29860, friends who can join 31705-31785).
 import { h, type Ctx } from "../../../core";
+import { passes } from "../../../core/again";
 import { date, number } from "../../../core/format";
 import { thumb } from "../../../core/lookups";
 import { read, viewer } from "../../../core/net";
@@ -52,7 +53,8 @@ export function block(ctx: Ctx, store: ServerStore): { el: HTMLElement; refresh(
   async function ask(r: PrivRow, fresh = false): Promise<Mine | null> {
     return await read(ctx, psUrl(Number(r.id)), { private: true, retry: false, ...(fresh ? { fresh: true } : {}), parse: (raw) => seenServer(raw, r.id) });
   }
-  const load = async (r: PrivRow, fresh = false) => { try { details.set(r.id, await ask(r, fresh)); } catch { if (!details.get(r.id)) details.set(r.id, null); } if (!ctx.signal.aborted) cards.get(r.id)?.draw(); };
+  const look = async (r: PrivRow, fresh: boolean) => { try { details.set(r.id, await ask(r, fresh)); } catch (e) { if (!details.get(r.id)) details.set(r.id, null); throw e; } finally { if (!ctx.signal.aborted) cards.get(r.id)?.draw(); } };
+  const load = (r: PrivRow, fresh = false) => look(r, fresh).catch((e: unknown) => { if (passes(e)) void ctx.again(() => look(r, true)); }); // a press waits for the first answer only
   /** Rejects when it did not happen, so a tick flips back by itself. */
   async function act(r: PrivRow, setting: "servers.psRegen" | "servers.psQuick", c: Change): Promise<void> {
     const seen = await ask(r, true).catch(() => null); // the name in the confirm is Roblox's, for this id, now
@@ -64,9 +66,10 @@ export function block(ctx: Ctx, store: ServerStore): { el: HTMLElement; refresh(
     if (res.state !== "done") throw new Error(res.state);
   }
   // your friends' faces, once, only when one of your servers lets them in
-  let faces: Promise<{ src: (string | null)[]; more: number } | null> | null = null;
+  let faces: Promise<number[] | null> | null = null;
   const friends = () => faces ??= read(ctx, `https://friends.roblox.com/v1/users/${me}/friends`, { private: true, parse: (raw) => rows((raw as { data?: unknown } | null)?.data).map((f) => Number(f["id"])).filter((n) => Number.isSafeInteger(n) && n > 0) })
-    .then(async (ids) => ids.length ? { src: await Promise.all(ids.slice(0, 5).map((id) => thumb(ctx, "users/avatar-headshot", id, "48x48").catch(() => null))), more: Math.max(0, ids.length - 5) } : null).catch(() => { faces = null; return null; });
+    .catch(() => { faces = null; return null; });
+  const faceOf = (id: number) => { const el = h("span", { style: { display: "flex" } }, avatar({ name: "·", size: 24 })); void thumb(ctx, "users/avatar-headshot", id, "48x48").then((src) => { if (src) el.replaceChildren(avatar({ name: "·", src, size: 24 })); }, () => {}); return el; };
 
   function serverRow(r: PrivRow): Row {
     const own = !!me && r.ownerId === me;
@@ -99,7 +102,7 @@ export function block(ctx: Ctx, store: ServerStore): { el: HTMLElement; refresh(
       active.set({ checked: d?.active === true }); open.set({ checked: d?.friendsAllowed === true, disabled: d?.active === false });
       const face = own && !hidden && ctx.get("servers.psFriends") && d?.friendsAllowed === true && d.active !== false;
       who.hidden = !face; extra.hidden = !quick && !face;
-      if (face && !faced) { faced = true; void friends().then((f) => { if (f) who.replaceChildren(h("div", { style: { display: "flex", alignItems: "center", gap: "4px", marginTop: "4px" } }, f.src.map((src) => avatar({ name: "·", src, size: 24 })), f.more ? h("span", { class: "muted small" }, `+${number(f.more)}`) : null)); else faced = false; }); }
+      if (face && !faced) { faced = true; void friends().then((f) => { if (f?.length) who.replaceChildren(h("div", { style: { display: "flex", alignItems: "center", gap: "4px", marginTop: "4px" } }, f.slice(0, 5).map(faceOf), f.length > 5 ? h("span", { class: "muted small" }, `+${number(f.length - 5)}`) : null)); else faced = false; }); }
     };
     if (own) ctx.near(el, () => { if (!details.has(r.id)) void load(r); });
     return { el, draw };
@@ -186,6 +189,6 @@ export function block(ctx: Ctx, store: ServerStore): { el: HTMLElement; refresh(
   if (me) ctx.undo(watchSaved(me, SAVED.private, (raw) => { try { state = openPrivate(raw); ready = true; } catch { ready = false; } draw(); drawLinks(); }));
   void fill(false);
   ctx.watch(["servers.psQuick", "servers.psFriends", "servers.psRegen", "ui.dateFormat"], () => { for (const c of cards.values()) c.draw(); });
-  const el = h("div", { class: "part" }, h("div", { class: "head" }, title, hiddenLink.el), wait, servers, none, saved.el, h("p", { class: "muted small" }, `Pins, hidden servers and saved links (at most ${LINK_CAP}) stay on this computer. Roblox's own list is not changed.`));
+  const el = h("div", { class: "part" }, h("div", { class: "head" }, title, hiddenLink.el), wait, servers, none, saved.el, h("p", { class: "muted small" }, `Pins, hidden servers and saved links (at most ${LINK_CAP}) stay on this device. Roblox's own list is not changed.`));
   return { el, refresh: () => void fill(true) };
 }

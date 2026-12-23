@@ -3,4 +3,4 @@ import { report, type Ctx } from "../../../core";
 import { openTester } from "../../catalog-buying/public";
 import type { Say } from "./link";
 
-export const open = (ctx: Ctx, items: Extract<Say, { rxEditor: "tester" }>["items"]): Promise<void> => openTester(ctx, items).catch((e: unknown) => report("avatar tester", e));
+export const open = (ctx: Ctx, items: Extract<Say, { rxEditor: "tester" }>["items"]): Promise<void> => openTester(ctx, items).catch((e: unknown) => { report("avatar tester", e); throw e; }); // seat.ts tells the user

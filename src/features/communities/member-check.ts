@@ -1,7 +1,7 @@
 // The window behind "Check members": looks for repeated names and near-identical pictures among the newest members. It reads and shows, nothing else.
 import { h, type Ctx } from "../../core";
 import { thumb } from "../../core/lookups";
-import type { Life } from "../../core/net";
+import { sleep, type Life } from "../../core/net";
 import { button } from "../../ui";
 import { avatar, badge, emptyState, progress, segments, swap } from "../../ui/flow.shared";
 import { list } from "../../ui/list.shared";
@@ -30,7 +30,8 @@ async function scan(life: Life, gid: number, limit: number, step: (text: string,
     cursor = r.next;
   }
   const heads = new Map<number, string>();
-  await Promise.all(members.map((m) => thumb(life, "users/avatar-headshot", m.userId, "48x48").then((url) => { if (url) heads.set(m.userId, url); }, () => {}))); // the ones without a picture are counted below
+  step("Loading pictures…", null);
+  await Promise.race([sleep(life, 6_000), Promise.all(members.map((m) => thumb(life, "users/avatar-headshot", m.userId, "48x48").then((url) => { if (url) heads.set(m.userId, url); }, () => {})))]); // the ones without a picture are counted below
   const queue = [...members], hashes: { id: number; hash: string | null }[] = [];
   await Promise.all(Array.from({ length: HANDS }, async () => {
     for (let m = queue.shift(); m; m = queue.shift()) {

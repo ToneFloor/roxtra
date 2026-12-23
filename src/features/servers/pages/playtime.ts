@@ -4,7 +4,7 @@
 import { h, hides, setting, settingsReady, watchSettings } from "../../../core";
 import { date, dateTime, download } from "../../../core/format";
 import { experience, person, thumb } from "../../../core/lookups";
-import { whoIs } from "../../../core/net";
+import { freshViewer } from "../../../core/net";
 import { readKeys, update, unscoped, watchKeys } from "../../../core/store";
 import { saveSettings } from "../../../core/settings/save";
 import { button, iconButton, mask, mount } from "../../../ui";
@@ -17,14 +17,14 @@ import { toast } from "../../../ui/toast.shared";
 import { confirm } from "../../../ui/window.shared";
 import { maskOwnPage } from "../../look/public";
 import { accountBar, pageHead, personLabel, type Person } from "../../settings-ui/public";
-import { buildGrid, dayKey, dayTotals, formatDuration, K_META, K_NAMES, K_PREFIX, OTHER, playedDays, playtimeKeys, topGames, totalInWindow, UNKNOWN, type Session } from "../playtime/model";
+import { buildGrid, dayKey, dayTotals, formatDuration, K_META, K_NAMES, K_PREFIX, namesIn, OTHER, playedDays, playtimeKeys, topGames, totalInWindow, UNKNOWN, type Session } from "../playtime/model";
 import { adoptPlaytime, allKeys, deletePlaytime, readMeta, readPlaytime, type Kept } from "../playtime/store";
 
 type Name = { n: string; rp: number };
 const CSS = `
 .rx{min-height:100vh;background:var(--rx-surface-0)}
-.pg{display:grid;gap:32px;max-width:920px;margin:0 auto;padding:32px 24px 64px}
-.who{display:grid;gap:16px}.pg[aria-busy] :is(.who,.stats b,#pt-heat [role=status]){visibility:hidden}[data-old] :is(.stats b,.pt-grid,.rows,#pt-heat [role=status]){visibility:hidden}
+.pg{display:grid;gap:32px;max-width:900px;margin:0 auto;padding:32px 24px 64px}
+.who{display:grid;gap:16px}.pg[aria-busy] :is(.who,.stats b,#pt-heat [role=status]){visibility:hidden}[data-old] :is(.stats b,.pt-grid,.rows,.k-em,#pt-heat [role=status]){visibility:hidden}
 .state{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:16px;border-radius:var(--rx-r3);background:var(--rx-surface-1);box-shadow:inset 0 0 0 1px var(--rx-line)}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}.stats b{display:block;font-size:24px;line-height:32px;color:var(--rx-text-strong)}
 .part{display:grid;gap:12px;min-width:0}.head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap}
@@ -160,10 +160,11 @@ function drawWho(): void {
 }
 
 // ── reading ──
-let stopWatch = () => {}, turn = 0;
+let stopWatch = () => {}, turn = 0, last: number | null = null, question = new AbortController(); // question: Delete, open for the account on screen
 async function load(): Promise<void> {
   const mine = ++turn, uid = viewing, today = dayKey(Date.now());
-  const old = uid !== keptOf; // what is on screen is another account's until this one is read
+  if (uid !== last) { last = uid; question.abort(); broken.replaceChildren(); }
+  const old = uid !== keptOf || !readable; // what is on screen is another account's until this one is read, also on the way back from one that failed
   if (old) readable = false;
   root.box.toggleAttribute("data-old", old);
   stopWatch(); stopWatch = () => {};
@@ -182,33 +183,36 @@ async function lookup(ids: readonly string[]): Promise<void> {
   const fresh = ids.filter((u) => /^\d{1,15}$/.test(u) && u !== UNKNOWN && !asked.has(u)), found: Record<string, Name> = {};
   if (!fresh.length) return;
   fresh.forEach((u) => asked.add(u));
-  await Promise.all(fresh.flatMap((u) => [
-    names[u] ? null : experience(life, Number(u)).then((g) => { const n = g?.["name"], rp = Number(g?.["rootPlaceId"]); if (typeof n === "string" && n) found[u] = { n: n.slice(0, 100), rp: Number.isSafeInteger(rp) ? rp : 0 }; }, () => { asked.delete(u); }),
-    thumb(life, "games/icons", Number(u), "128x128").then((src) => { icons.set(u, src); }, () => {}),
-  ]));
+  for (const u of fresh) void thumb(life, "games/icons", Number(u), "128x128").then((src) => { icons.set(u, src); topRows.get(u)?.draw(); }, () => {}); // no name waits for a picture
+  await Promise.all(fresh.map((u) => names[u] ? null : experience(life, Number(u)).then((g) => { const n = g?.["name"], rp = Number(g?.["rootPlaceId"]); if (typeof n === "string" && n) found[u] = { n: n.slice(0, 100), rp: Number.isSafeInteger(rp) ? rp : 0 }; }, () => { asked.delete(u); })));
   names = { ...names, ...found };
   for (const r of [...topRows.values(), ...recentRows.values()]) r.draw();
   if (Object.keys(found).length) await update([K_NAMES], (have) => ({ [K_NAMES]: Object.fromEntries(Object.entries({ ...(have[K_NAMES] as object | undefined), ...found }).slice(-NAMES_CAP)) })).catch(() => {});
 }
+let looked = 0, tries = 0; // 0: Roblox has not said who is signed in
 async function loadPeople(): Promise<void> {
-  me = await whoIs(life).catch(() => null);
-  if (me) await adoptPlaytime(me, Date.now()).catch(() => {});
+  looked = Date.now();
+  const now = await freshViewer(life, true).catch(() => null);
+  if (now) { me = now; await adoptPlaytime(me, Date.now()).catch(() => {}); } else { looked = 0; if (!tries++) setTimeout(() => { if (!document.hidden) void loadPeople().then(load); }, 15_000); } // maybe only a lost answer
   const all = (await allKeys().catch(() => [])).flatMap((k) => { const s = unscoped(k); return s && s.key.startsWith(K_PREFIX) ? [s.uid] : []; });
-  users = [...new Set([...(me ? [me] : []), ...all])].sort((a, b) => Number(b === me) - Number(a === me) || a - b);
-  if (!picked || viewing === null || !users.includes(viewing)) { viewing = me ?? users[0] ?? null; picked = false; }
+  // no answer: the account on screen stays
+  users = [...new Set([me, now ? null : viewing, ...all].filter((id) => id !== null))].sort((a, b) => Number(b === me) - Number(a === me) || a - b);
+  if ((now && !picked) || viewing === null || !users.includes(viewing)) { viewing = me ?? users[0] ?? null; picked = false; }
   drawWho();
   void Promise.all(users.map((id) => person(life, id).then((p) => { if (p) people = { ...people, [id]: { n: p.displayName, u: p.name } }; }, () => {}))).then(() => { if (!who.querySelector("[aria-expanded=true]")) drawWho(); });
 }
 
 // ── export and delete ──
 function exportAll(): void {
-  download("roxtra-playtime.json", JSON.stringify({ format: "roxtra-playtime", version: 1, exportedAt: new Date().toISOString(), userId: keptOf, days: kept.days, recent: kept.recent, games: kept.games, names }, null, 2), "application/json");
+  if (!readable || keptOf !== viewing) return; // the menu was open while another account came on screen
+  download("roxtra-playtime.json", JSON.stringify({ format: "roxtra-playtime", version: 1, exportedAt: new Date().toISOString(), userId: keptOf, days: kept.days, recent: kept.recent, games: kept.games, names: namesIn(kept, names) }, null, 2), "application/json");
   toast({ text: "Exported", kind: "good" });
 }
 async function remove(): Promise<void> {
   const uid = viewing;
   if (uid === null) return;
-  if (!await confirm({ title: "Delete playtime?", confirm: "Delete", danger: true, body: h("p", null, "All recorded playtime of ", hides("ownName") ? "this account" : mask(h("span", null, personLabel(uid, people)), "ownName"), " on this computer. Other accounts are not touched. This can't be undone.") })) return;
+  const { signal } = question = new AbortController(); // another account comes on screen: the question about this one goes
+  if (!await confirm({ signal, title: "Delete playtime?", confirm: "Delete", danger: true, body: h("p", null, "All recorded playtime of ", hides("ownName") ? "this account" : mask(h("span", null, personLabel(uid, people)), "ownName"), " on this device. Other accounts are not touched. This can't be undone.") })) return;
   try { await deletePlaytime(uid); toast({ text: "Deleted", kind: "good" }); } catch { toast({ text: "Couldn't delete it. Your playtime is still here.", kind: "bad" }); }
   await load();
 }
@@ -217,7 +221,7 @@ async function start(): Promise<void> {
   await settingsReady();
   maskOwnPage();
   const { box } = root, shell = h("main", { class: "pg", "aria-busy": "true" });
-  shell.append(pageHead("Playtime", "Recorded on this computer only. Nothing is uploaded.", button({ label: "All settings", href: "options.html", kind: "quiet" }).el, more.el),
+  shell.append(pageHead("Playtime", "Recorded on this device only. Nothing is uploaded.", button({ label: "All settings", href: "options.html", kind: "quiet" }).el, more.el),
     who, broken, h("section", { class: "state", id: "pt-status" }, h("div", null, stateTitle, stateText), track.el),
     h("section", { class: "stats", id: "pt-stats", "aria-label": "Totals" }, stats.map((s) => s.el)),
     h("section", { class: "part", id: "pt-heat" }, h("div", { class: "head" }, h("h2", null, "Last year"), readout), mask(h("div", { class: "wrap" }, year), "roxtra"),
@@ -238,7 +242,6 @@ async function start(): Promise<void> {
   topWait.remove(); shell.removeAttribute("aria-busy");
   watchKeys([K_META], () => void drawState());
   // another account may have been switched to in another tab
-  let looked = Date.now();
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Date.now() - looked > 60_000) { looked = Date.now(); void loadPeople().then(load); } });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Date.now() - looked > 60_000) void loadPeople().then(load); });
 }
 void start().catch(() => { root.box.append(emptyState({ icon: iClock, title: "The Playtime page couldn't start", text: "Reload the page to try again." })); });

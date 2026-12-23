@@ -1,4 +1,4 @@
-// Avatars kept on this computer: no limit from Roblox, nobody else sees them. Same list and shape as in 0.8.0. Every change reads the stored list first and
+// Avatars kept on this device: no limit from Roblox, nobody else sees them. Same list and shape as in 0.8.0. Every change reads the stored list first and
 // writes it under the storage lock, so two open editors never erase each other's.
 import { h } from "../../../../../core";
 import { readKeys } from "../../../../../core";
@@ -65,7 +65,7 @@ const words = (x: unknown) => /quota|space/i.test(String(x)) ? "This computer ha
 export const screen: Screen = (e, ctx) => {
   const box = h("div", null, skeleton("box", { height: 240 }));
   const attempt = async (run: () => Promise<void>, good: string): Promise<boolean> => { try { await run(); e.say(good, "good"); await draw(); return true; } catch (x) { e.say(words(x), "bad"); return false; } };
-  const add = button({ label: "Keep this avatar", onPress: () => { if (e.store.ready) askName("Keep this avatar on this computer", "Keep", "Untitled Avatar", NAME, "It stays on this computer and is not sent to Roblox.", (name) => attempt(async () => { const j = await shoot(e, name); await change((l) => { if (l.length >= MAX) throw new Error(`There is room for ${MAX} avatars. Delete one first.`); return [j, ...l]; }); }, `"${name}" is kept on this computer.`)); } });
+  const add = button({ label: "Keep this avatar", onPress: () => { if (e.store.ready) askName("Keep this avatar on this device", "Keep", "Untitled Avatar", NAME, "It stays on this device and is not sent to Roblox.", (name) => attempt(async () => { const j = await shoot(e, name); await change((l) => { if (l.length >= MAX) throw new Error(`There is room for ${MAX} avatars. Delete one first.`); return [j, ...l]; }); }, `"${name}" is kept on this device.`)); } });
   const out = button({ label: "Export", kind: "quiet", onPress: () => void readKeys([KEY]).then((v) => { const l = readList(v[KEY]) ?? []; if (!l.length) return e.say("There is nothing to export yet."); saveFile("localOutfits.json", new Blob([JSON.stringify(l)], { type: "application/json" })); }) });
   const pick = h("input", { type: "file", accept: ".json,application/json", hidden: true }), into = button({ label: "Import", kind: "quiet", onPress: () => pick.click() });
   pick.addEventListener("change", () => { const f = pick.files?.[0]; pick.value = ""; if (f) void (async () => {
@@ -84,15 +84,15 @@ export const screen: Screen = (e, ctx) => {
       if (ctx.signal.aborted) return;
       if (!stored) { box.replaceChildren(h("p", { class: "muted" }, "The stored avatars couldn't be read. They are left as they are.")); return; }
       const all = stored.filter(ok);
-      if (!all.length) { box.replaceChildren(emptyState({ title: "Nothing kept yet", text: "Avatars you keep here stay on this computer. Roblox and other people don't see them." })); return; }
+      if (!all.length) { box.replaceChildren(emptyState({ title: "Nothing kept yet", text: "Avatars you keep here stay on this device. Roblox and other people don't see them." })); return; }
       box.replaceChildren(h("div", { class: "items" }, all.map((j) => {
         const doc = async () => (await e.stage.started).unpack(j), image = j.image && /^data:image\//.test(j.image) ? j.image : null;
         const img = image ? h("span", { class: "pic" }, h("img", { alt: "", class: "on", src: image })) : drawnPicture(ctx, async () => (await e.stage.started).picture(`kept ${j.id} ${j.date} ${j.name}`, doc));
         return cardEl(e, { name: j.name, line: date(j.date, ctx.get("ui.dateFormat")), pic: img, press: async () => { const d = await doc(), now = e.store.doc; e.store.set({ bg: d.bg, look: { ...d.look, type: d.look.type ?? now.look.type, colors: d.look.colors ?? now.look.colors, scales: d.look.scales ?? now.look.scales } }); }, menu: () => [
           { label: "What is in it", onPress: () => showLook(e, j.name, async () => (await doc()).look) },
           { label: "Rename", onPress: () => askName("Rename this avatar", "Rename", j.name, NAME, null, (name) => attempt(() => change((l) => { const i = at(l, j); if (i < 0) return null; l[i] = { ...(l[i] as LocalJson), name }; return l; }), `It is called "${name}" now.`)) },
-          { label: "Replace with this avatar", onPress: () => void (async () => { if (await confirm({ title: `Replace "${j.name}"?`, confirm: "Replace", danger: true, body: h("p", null, "The avatar in the editor takes its place on this computer.") })) await attempt(async () => { const n = await shoot(e, j.name); n.date = j.date; n.id = j.id; await change((l) => { const i = at(l, j); if (i < 0) return null; l[i] = n; return l; }); }, `"${j.name}" is replaced.`); })() },
-          "line", { label: "Delete", danger: true, onPress: () => void (async () => { if (await confirm({ title: `Delete "${j.name}"?`, confirm: "Delete", danger: true, body: h("p", null, "It is only on this computer, so it can't be brought back.") })) await attempt(() => change((l) => { const i = at(l, j); if (i < 0) return null; l.splice(i, 1); return l; }), `"${j.name}" is deleted.`); })() },
+          { label: "Replace with this avatar", onPress: () => void (async () => { if (await confirm({ title: `Replace "${j.name}"?`, confirm: "Replace", danger: true, body: h("p", null, "The avatar in the editor takes its place on this device.") })) await attempt(async () => { const n = await shoot(e, j.name); n.date = j.date; n.id = j.id; await change((l) => { const i = at(l, j); if (i < 0) return null; l[i] = n; return l; }); }, `"${j.name}" is replaced.`); })() },
+          "line", { label: "Delete", danger: true, onPress: () => void (async () => { if (await confirm({ title: `Delete "${j.name}"?`, confirm: "Delete", danger: true, body: h("p", null, "It is only on this device, so it can't be brought back.") })) await attempt(() => change((l) => { const i = at(l, j); if (i < 0) return null; l.splice(i, 1); return l; }), `"${j.name}" is deleted.`); })() },
         ] });
       })));
     } catch (x) { if (!ctx.signal.aborted) box.replaceChildren(failed("Couldn't load the stored avatars.", x, () => void draw())); }

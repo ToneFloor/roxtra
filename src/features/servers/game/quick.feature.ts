@@ -30,10 +30,10 @@ export const start: Start = (ctx) => {
   let loaded: ReturnType<typeof load> | null = null;
   const need = () => loaded ??= load().catch((e) => { loaded = null; throw e; }), early = () => { need().catch(() => {}); };
   for (const b of [arrow, roll]) { ctx.on(b, "pointerenter", early); ctx.on(b, "focus", early); }
-  ctx.on(arrow, "click", (e) => { if (e.isTrusted) void Promise.all([import("./menu"), need()]).then(([m, { store }]) => { if (!ctx.signal.aborted) m.toggle(ctx, store, arrow); }, oops); });
+  ctx.on(arrow, "click", (e) => { if (e.isTrusted) void Promise.all([import("./menu"), need()]).then(([m, { store }]) => { if (!ctx.signal.aborted) m.toggle(ctx, store, arrow); }).catch(oops); });
   ctx.on(roll, "click", (e) => {
     if (!e.isTrusted) return;
-    void need().then(({ store, quickJoin }) => quickJoin(ctx, store, "random", 0, e, (text, failed) => { if (failed) void import("../launch/join").then((j) => j.say(text)); }), oops);
+    void need().then(({ store, quickJoin }) => quickJoin(ctx, store, "random", 0, e, (text, failed) => { if (failed) void import("../launch/join").then((j) => j.say(text), () => {}); })).catch(oops); // without that file the join fails too, and says so
   });
 
   let gone: (() => Promise<void>) | null = null;

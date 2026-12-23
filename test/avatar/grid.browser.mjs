@@ -72,7 +72,6 @@ await run("grid tools", {}, async (b, check, step) => {
 
   await step("R6 without the question", async () => {
     await b.set({ "avatar.r6NoWarn": true }); const p3 = await b.page("/my/avatar", page(), w.routes()), sw = p3.locator("[role=switch]"), pressed = () => p3.evaluate(() => window.pressed.join()), open = () => p3.locator(".foundation-web-dialog-overlay").count(), clear = () => p3.evaluate(() => { document.querySelectorAll(".foundation-web-dialog-overlay").forEach((d) => d.remove()); window.pressed = []; });
-    const loaded = async () => { await sw.hover(); await p3.waitForTimeout(500); }; await loaded();
     await sw.click(); await until(p3, "answered", async () => await pressed() === "Switch"); check("your click on the switch answers it, once", await open() === 0);
     await p3.evaluate(() => window.show(window.R6)); await p3.waitForTimeout(400); check("look-alike 1: the same dialog without your click", await pressed() === "Switch" && await open() === 1); await clear(); await p3.waitForTimeout(1300);
     await p3.evaluate(() => document.querySelector("[role=switch]").click()); await p3.waitForTimeout(400); check("look-alike 2: after a script's click", await pressed() === "" && await open() === 1);

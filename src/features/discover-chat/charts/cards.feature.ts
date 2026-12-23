@@ -30,15 +30,15 @@ export const start: Start = async (ctx) => {
   };
   const here = new Map<Element, () => void>(); // every card, and how to start asking about it
   ctx.each(UNIT, (card) => {
-    let asked = false;
+    let asked = false, far = () => {};
     const ask = () => {
       if (asked || !asks()) return;
       asked = true;
-      ctx.near(card, () => void rates().then((r) => { if (here.get(card) === ask) r?.see(card); }));
+      far = ctx.near(card, () => void rates().then((r) => { if (here.get(card) === ask) r?.see(card); }));
     };
     here.set(card, ask);
     meet(card); ask();
-    return () => { here.delete(card); void part?.then((r) => r?.gone(card)); };
+    return () => { far(); here.delete(card); void part?.then((r) => r?.gone(card)); };
   }, { attrs: ["href", "id"] });
   ctx.watch(["discover.hide", "discover.likeRatio"], () => { setRated(ctx.get("discover.likeRatio")); setView({}); void hiding(true); for (const ask of here.values()) ask(); void part?.then((r) => r?.again()); });
   ctx.watch(["discover.chartTools"], () => { if (!ctx.get("discover.chartTools")) setView(START); }); // nothing left to undo a sort or filter with

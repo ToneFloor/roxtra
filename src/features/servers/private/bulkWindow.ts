@@ -42,9 +42,10 @@ export function bulkWindow(page: Ctx, me: number): Dialog {
   const every = checkbox({ label: "Choose all", onChange: (yes) => { picked.clear(); if (yes) for (const s of all) picked.add(s.id); draw(); } });
 
   async function load(): Promise<void> {
-    const got = await myServers(ctx, me).catch(() => null);
+    let lost: unknown = null;
+    const got = await myServers(ctx, me).catch((e: unknown) => { lost = e; return null; });
     if (ctx.signal.aborted) return;
-    if (!got || !got.rows.length && !got.complete) return void swap(box, failed("Couldn't load your private servers.", null, () => void swap(box, skeleton("text", { count: 5, height: 44 })).then(load)));
+    if (!got || !got.rows.length && !got.complete) return void swap(box, failed("Couldn't load your private servers.", lost ?? got?.error ?? null, () => void swap(box, skeleton("text", { count: 5, height: 44 })).then(load)));
     all = got.rows;
     if (!all.length) return void swap(box, emptyState({ title: "You have no private servers" }));
     said.textContent = `${many(all.length)}${got.complete ? "" : ", maybe more: Roblox did not send the whole list"}`;

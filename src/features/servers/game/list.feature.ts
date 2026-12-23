@@ -2,7 +2,7 @@
 // most: sorting and filtering use what is loaded.
 // Adapted from RoValra (GPL-3.0) content/features/games/serverlist/recentservers.js @284a706, https://github.com/NotValra/RoValra. Modified for Roxtra.
 import { h, type Feature, type Start } from "../../../core";
-import { button, enter, type Floating, iconButton, mount } from "../../../ui";
+import { button, enter, type Floating, iconButton, mount, oops } from "../../../ui";
 import { chip, collapse, disclosure, emptyState, failed as failure, reorder, skeleton } from "../../../ui/flow.shared";
 import { checkbox, textField } from "../../../ui/forms.shared";
 import { openPopover, select } from "../../../ui/float.shared";
@@ -23,9 +23,9 @@ export const feature: Feature = { on: "servers.enabled", pages: ["game"], when: 
 /** Cards added at a time: whole rows at 4, 3 or 2 a row. */
 const PAGE = 24;
 const CSS = `${CARD_CSS}${LINE_CSS}
-.all{display:grid;gap:16px;margin:0 0 16px}
+.all{display:grid;gap:16px;margin:0 16px 16px}
 .tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.tools>h2{flex:1}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(224px,1fr));gap:16px;position:relative}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px;position:relative}
 .grid>.sv{content-visibility:auto;contain-intrinsic-size:auto 230px}
 .part{display:grid;gap:8px}.head{display:flex;align-items:center;gap:8px}.head>h3{flex:1}`;
 
@@ -86,7 +86,7 @@ export const start: Start = async (ctx) => {
   };
   const rules = () => filtersOf(p, ctx.get("servers.health"), friends());
   const view = () => sortServers(filterServers(source(), rules()), p.sort);
-  const join = (press: MouseEvent, id: string) => void goTo(ctx, store, id, press);
+  const join = (press: MouseEvent, id: string) => { goTo(ctx, store, id, press).catch(oops); };
 
   const cards = new Map<string, Card>();
   const picture = heads(ctx), seen = new WeakSet<Card>(); // cards that were almost on screen: only they ask for pictures

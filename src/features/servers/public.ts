@@ -7,8 +7,8 @@ export type { JoinOptions, JoinResult };
 /** Start Roblox: `join({ kind: "public", placeId }, { press: event, notice: { kind: "auto", title, thumb } })`. Inside the press, never after
  *  an await: a server that still has to be looked up goes in as a promise. The same target twice within 2 seconds starts once. */
 export async function join(target: JoinTarget | null | PromiseLike<JoinTarget | null>, o: JoinOptions): Promise<JoinResult> {
-  const started = Date.now();
-  return (await import("./launch/join")).join(target, { started, ...o });
+  const started = Date.now(), file = await import("./launch/join").catch((e: unknown) => { void import("../../ui").then((m) => m.oops(e), () => {}); return null; }); // said here, once, for every caller
+  return file ? file.join(target, { started, ...o }) : "none";
 }
 /** What Play does on this game's page: the user's play mode when one is set, else a normal join. For code that held the Play button's click. */
 export const pressPlay = (placeId: number, o: JoinOptions): Promise<JoinResult> => playMode.play?.(o.press) ?? join({ kind: "public", placeId }, o);

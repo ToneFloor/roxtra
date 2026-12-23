@@ -8,6 +8,7 @@ const PERM: chrome.permissions.Permissions = { permissions: ["nativeMessaging"] 
 const OFF = "Nothing is shared until you connect. Connecting restarts ROXTRA once, and that locks your saved accounts.";
 const ON = "Connected. Any chat with ROXTRA enabled can use your connected ROXTRA session: saved accounts, communities, roles, API keys and Roblox requests. Every call runs right away and shows in the activity list below.";
 const DONE = "Disconnected. Waiting actions were denied, the shared report is deleted and the helper permission is removed.";
+const ALONE = "Disconnected, and it stays off. The helper did not answer, so your last shared report may still be readable on this computer.";
 
 /** Stored by the worker, but storage is storage: only rows that look like one. */
 export function logRows(v: unknown): McpLogEntry[] {
@@ -24,13 +25,13 @@ export function remote(): HTMLElement {
   act.el.id = "mcp-btn"; act.el.setAttribute("aria-describedby", "mcp-st");
   let last: [McpStatus, string] | null = null;
   const show = (r: McpStatus, done = "") => {
-    last = [r, done]; connected = r.ok && r.connected;
+    last = [r, done]; connected = r.ok ? r.connected : !!r.waiting;
     act.set({ label: connected ? "Disconnect + revoke" : "Connect MCP", busy: false });
     tell(r, done);
   };
   const tell = (r: McpStatus, done: string) => {
     const who = r.ok && r.guests ? hides("roxtra") ? "somebody" : r.guests.join(", ") : "";
-    says.textContent = !r.ok ? r.error : (done || (connected ? ON : OFF)) + (who ? ` This account is shared with ${who}: they ${connected ? "can use it now" : "can use it again as soon as you connect"}. To end that, run guests.mjs remove on the server.` : "");
+    says.textContent = !r.ok ? r.error + (r.waiting ? " ROXTRA asks it again by itself until you disconnect." : "") : (done || (connected ? ON : OFF)) + (who ? ` This account is shared with ${who}: they ${connected ? "can use it now" : "can use it again as soon as you connect"}. To end that, run guests.mjs remove on the server.` : "");
   };
   async function connect(): Promise<void> {
     if (!await chrome.permissions.request(PERM).catch(() => false)) return show({ ok: false, error: "Not connected: the browser permission was not given." });
@@ -41,7 +42,7 @@ export function remote(): HTMLElement {
     // Failed: keep the permission and the button, so it can be tried again. The report may still be readable.
     if (!r.ok) return show({ ok: true, connected: true, hasReport: true, takenAt: null }, "Couldn't disconnect. Your last shared report may still be readable. Try again.");
     await chrome.permissions.remove(PERM).catch(() => false);
-    show(r, DONE);
+    show(r, r.hasReport ? ALONE : DONE);
   }
   function draw(): void {
     const list = logRows(log), secret = hides("roxtra"); // targets hold user and community ids

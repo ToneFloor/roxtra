@@ -46,7 +46,7 @@ export function section<T>(ctx: Ctx, o: Cards<T>): HTMLElement {
       if (isAbort(e)) return;
       const kind = blockedKind(statusOf(e));
       const text = blockedText(kind, o.what, mayRetry(kind) ? null : await o.total?.() ?? null);
-      void swap(body, mayRetry(kind) ? failed(text, null, () => { void swap(body, skeleton("box", { height: o.height })); void load(); }) : h("p", { class: "muted" }, text));
+      void swap(body, mayRetry(kind) ? failed(text, e, () => { void swap(body, skeleton("box", { height: o.height })); void load(); }) : h("p", { class: "muted" }, text));
     }
   };
   ctx.near(el, () => { void load(); });

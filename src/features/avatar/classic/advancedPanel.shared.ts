@@ -92,7 +92,7 @@ export function advanced(ctx: Ctx, say: Report): HTMLElement {
     others.replaceChildren(...rest.map((a) => row(a, false)));
     layerBox.hidden = !seq.length;
     if (!l.assets.length) worn.replaceChildren(emptyState({ title: "Nothing worn" }));
-    else if (others.parentNode?.parentNode !== worn) void swap(worn, h("div", { class: "adv" }, layerBox, others), { from: "fade" });
+    else if (!worn.contains(others)) void swap(worn, h("div", { class: "adv" }, layerBox, others), { from: "fade" });
   }
   sortable(layers, { grip: "[data-rx-grip]", signal: ctx.signal, label: (li) => li.querySelector(".what>span")?.textContent ?? "", onMove: (from, to) => {
     const seq = now ? layerSequence(now.assets).map((a) => a.id) : [], id = seq[from];

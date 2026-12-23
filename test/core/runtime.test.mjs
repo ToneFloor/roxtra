@@ -80,6 +80,22 @@ test("a part that got no answer is asked again while its feature runs, a clear n
   assert.deepEqual(n, { lost: 3, no: 1, gone: 1 }, "a feature that stopped asks nothing");
 });
 
+// Fails if a part that Roblox did not answer for stays away until a reload.
+test("what was given up comes back when the user returns to the tab", async (t) => {
+  const real = globalThis.setTimeout, now = Date.now; t.after(() => { globalThis.setTimeout = real; Date.now = now; });
+  globalThis.setTimeout = (f, ms, ...a) => real(f, ms === 15_000 || ms === 60_000 ? 5 : ms, ...a);
+  let up = false, parts = 0;
+  const lost = () => { if (!up) throw Object.assign(new Error("no answer"), { status: 0 }); };
+  await boot({ a: ["peek.enabled", "*", "now", lost], b: ["peek.enabled", "*", "now", (ctx) => void ctx.again(async () => { parts++; lost(); })] });
+  await page.calm(80);
+  assert.deepEqual([started.filter((s) => s[0] === "a").length, parts], [3, 3]);
+  const come = async () => { document.dispatchEvent(new Event("visibilitychange")); await page.calm(80); };
+  await come(); assert.equal(parts, 3, "not at once");
+  up = true; Date.now = () => now() + 61_000;
+  await come(); assert.deepEqual([started.filter((s) => s[0] === "a").length, parts], [4, 4]);
+  Date.now = () => now() + 200_000; await come(); assert.equal(parts, 4, "it worked: over");
+});
+
 test("another setting of a running feature reaches it without a restart", async () => {
   const got = [];
   await boot({ a: ["peek.enabled", "*", "now", (ctx) => ctx.watch(["peek.delay"], () => got.push(ctx.get("peek.delay")))] });

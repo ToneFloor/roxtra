@@ -1,5 +1,6 @@
 // Saving outfits, for every tool that offers it. Each asks or was asked for by name, reads what you wear fresh, and says how it ended.
 import { h } from "../../../core";
+import { forgetPictures } from "../../../core/lookups";
 import { confirm } from "../../../ui/window.shared";
 import { describeDiff, diffLooks, type Look, type OutfitRef } from "./avatar.shared";
 import { checkOutfitName, createOutfitStep, getOutfit, overwriteOutfitStep, preview, send, viewer } from "./avatar.shared";
@@ -34,5 +35,6 @@ export async function replaceOutfit(life: Life, o: OutfitRef): Promise<Saved> {
     if (is.name !== old.name || !diffLooks(old.look, is.look).noop) return { error: `"${old.name}" was changed somewhere else in the meantime. Nothing was replaced. Look at it, then try again.` };
     return diffLooks(now.cur, p.cur).noop ? overwriteOutfitStep(o.id, is.name, p.cur) : { error: "You changed your avatar in the meantime. Nothing was saved. Try again." };
   });
+  if (r.state !== "refused") forgetPictures("users/outfits");
   return r.state === "done" ? { ok: true, text: `"${old.name}" is now what you wear.` } : { ok: false, text: r.state === "unknown" ? "Roblox did not answer, so the outfit may be replaced. Look at it before you try again." : r.why };
 }
