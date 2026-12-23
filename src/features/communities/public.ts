@@ -33,19 +33,18 @@ export type GroupCard = {
   /** The first 100 public games added up. */ readonly visits: number | null; readonly created: string | null;
 };
 /** groups/v1/groups/{id}, the games list (visits) and groups/v2 (creation date) in one card. The last two may be missing. */
-export function groupModel(groupId: number, info: unknown, games?: unknown, v2?: unknown): GroupCard | null {
+export function groupModel(groupId: number, info: unknown, games?: unknown, created?: unknown): GroupCard | null {
   const g = obj(info);
   if (!g || !str(g["name"])) return null;
   const o = obj(g["owner"]), shout = obj(g["shout"]), poster = obj(shout?.["poster"]), ownerId = num(o?.["userId"]);
-  const list = obj(games)?.["data"], rows = obj(v2)?.["data"];
-  const row = Array.isArray(rows) ? obj(rows.find((r) => obj(r)?.["id"] === groupId) ?? rows[0]) : null;
+  const list = obj(games)?.["data"];
   return {
     id: groupId, name: str(g["name"]), description: str(g["description"]).trim(), members: num(g["memberCount"]), verified: g["hasVerifiedBadge"] === true,
     locked: g["isLocked"] === true, publicEntry: typeof g["publicEntryAllowed"] === "boolean" ? g["publicEntryAllowed"] : null,
     owner: o && ownerId ? { id: ownerId, name: str(o["username"]), displayName: str(o["displayName"]) || str(o["username"]), verified: o["hasVerifiedBadge"] === true } : null,
     shout: shout && str(shout["body"]).trim() ? { body: str(shout["body"]).trim(), poster: str(poster?.["displayName"]) || str(poster?.["username"]), updated: str(shout["updated"]) } : null,
     visits: Array.isArray(list) ? list.reduce<number>((n, x) => n + (num(obj(x)?.["placeVisits"]) ?? 0), 0) : null,
-    created: str(row?.["created"]) || null,
+    created: str(created) || null,
   };
 }
 

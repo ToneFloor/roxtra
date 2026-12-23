@@ -30,11 +30,19 @@ export async function openBrowser({ settings = {}, ext = EXT, viewport = { width
     await ctx.close().catch(() => {});
     throw err;
   }
+  const give = async (r, answer) => {
+    const a = typeof answer === "function" ? await answer(r.request()) : { json: answer };
+    return r.fulfill({ status: a.status ?? 200, headers: { ...cors, "content-type": "application/json", ...a.headers }, body: a.body ?? JSON.stringify(a.json ?? {}) });
+  };
+  // This one the worker asks for every tab: it gets the answer of the newest page.
+  let newest = [];
+  await ctx.route("https://groups.roblox.com/v2/groups?*", (r) => { const hit = newest.find(([re]) => re.test(r.request().url())); return hit ? give(r, hit[1]) : r.fallback(); });
   return {
     ctx, worker, leaks, errors, set, close: () => ctx.close(),
     /** `html`: the body, or a whole document. `routes`: { "url glob": answer }, an answer being JSON, or (request) => ({ status?, json?, headers? }). */
     async page(address, html, routes = {}) {
       const page = await ctx.newPage(), list = Object.entries(routes).map(([g, a]) => [toRegex(g), a]);
+      newest = list;
       page.on("console", (m) => { if (m.type() === "error" || m.type() === "warning") errors.push(m.text()); });
       page.on("pageerror", (e) => errors.push(String(e)));
       await page.route(/^https?:/, async (r) => {
@@ -44,8 +52,7 @@ export async function openBrowser({ settings = {}, ext = EXT, viewport = { width
         if (!hit && url.includes("/search-landing-page-api/")) return r.abort(); // Home asks this at its start, whatever is on the page
         if (!hit) { leaks.push(`${q.method()} ${url}`); return r.abort(); }
         if (q.method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
-        const a = typeof hit[1] === "function" ? await hit[1](q) : { json: hit[1] };
-        return r.fulfill({ status: a.status ?? 200, headers: { ...cors, "content-type": "application/json", ...a.headers }, body: a.body ?? JSON.stringify(a.json ?? {}) });
+        return give(r, hit[1]);
       });
       await page.goto(new URL(address, "https://www.roblox.com").href, { waitUntil: "load" });
       return page;

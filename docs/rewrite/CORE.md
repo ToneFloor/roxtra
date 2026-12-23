@@ -113,9 +113,9 @@ For the design lead: `src/ui/index.ts` is the kit's one entry. Set `motion.leave
   - `{ state: "refused", why, status, retryAfter, body }`: nothing happened. `why`: `cancelled`, `account`, `unchecked`, `rate`, `challenge` (Roblox wants a security check), `answer` (Roblox said no).
   - `{ state: "unknown", status }`: it may have worked. Look first, never offer a plain "try again".
 - `viewer()`: the account this page shows, or `null`. `whoIs(ctx)`: the same, but asks Roblox when the page does not say. `freshViewer(ctx)`: always asks.
-- `batch({ max, load(life, ids) })`: single lookups, few requests. `pages(ctx, url, { max, parse })`: follows a cursor; `complete` is true only when Roblox said so. `download(ctx, url, maxBytes)`: files from Roblox's file servers, without cookies; status 413: too large.
+- `batch({ max, wait?, load(life, ids) })`: single lookups, few requests. `wait`: ms the first id waits for others (20), or a function that says. `pages(ctx, url, { max, parse })`: follows a cursor; `complete` is true only when Roblox said so. `download(ctx, url, maxBytes)`: files from Roblox's file servers, without cookies; status 413: too large.
 
-**Shared lookups** (`"../../core/lookups"`), one by one, sent in groups: `person` (names, by user id), `presence`, `thumb(ctx, kind, id, size?)`, `item(ctx, "Asset:12")`, `experience`, `votes`, `hasPlus(ctx)`. `null` means Roblox did not say, never "gone" or "none". A failed request rejects.
+**Shared lookups** (`"../../core/lookups"`), one by one, sent in groups: `person` (names, by user id), `presence`, `thumb(ctx, kind, id, size?)`, `item(ctx, "Asset:12")`, `experience`, `votes`, `hasPlus(ctx)`, `group` (a community's name and date: Roblox answers one such question a second, so the worker asks for all tabs). `null` means Roblox did not say, never "gone" or "none". A failed request rejects.
 
 **Many account changes** (`"../../core/bulk"`): `bulk(ctx, list, (x) => write(...), { as, gap, onResult, onWait })`. One run per account over all tabs (`null`: another one is going), list fixed at the start, Stop (`ctx.signal`) checked before each send, only a 429 is tried again.
 

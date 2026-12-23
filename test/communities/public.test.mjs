@@ -17,8 +17,7 @@ test("the hover card", () => {
     owner: { userId: 1, username: "owner1", displayName: "Owner One", hasVerifiedBadge: false },
     shout: { body: " Hello ", poster: { userId: 1, username: "owner1", displayName: "Owner One" }, updated: "2024-01-02T00:00:00Z" } };
   const games = { data: [{ placeVisits: 100 }, { placeVisits: 50 }, { placeVisits: "x" }, null] };
-  const v2 = { data: [{ id: 9, created: "2019-05-01T00:00:00Z" }] };
-  const c = m.groupModel(9, info, games, v2);
+  const c = m.groupModel(9, info, games, "2019-05-01T00:00:00Z");
   assert.equal(c.name, "Builders");
   assert.equal(c.description, "We build.");
   assert.equal(c.members, 12345);

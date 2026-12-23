@@ -1,6 +1,7 @@
 // Things many features ask Roblox for, one by one, sent in groups and shared: pictures, names, presence, items, experiences, Plus.
-// null always means "Roblox did not say", never "there is none".
+// null always means "Roblox did not say", never "there is none". (PURE: the worker takes only the ones it uses.)
 import { isDrawing, passes } from "./again";
+import { message, send } from "./messages";
 import { batch, read, sleep, whoIs, type Life } from "./net";
 
 type Row = Readonly<Record<string, unknown>>;
@@ -45,11 +46,11 @@ export const forgetPictures = (kind: ThumbKind): void => { for (const key of pic
 // ── people ──
 export type Person = { readonly id: number; readonly name: string; readonly displayName: string; readonly verified: boolean };
 /** Names by user id, banned people included. Roblox's friends answers can hold empty names: this is where names come from. */
-export const person = batch<number, Person>({ max: 100, maxAge: 600_000, load: async (l, ids) => new Map((await read(l, "https://users.roblox.com/v1/users", { body: { userIds: ids, excludeBannedUsers: false }, parse: rows, maxAge: 0 }))
+export const person = /* @__PURE__ */ batch<number, Person>({ max: 100, maxAge: 600_000, load: async (l, ids) => new Map((await read(l, "https://users.roblox.com/v1/users", { body: { userIds: ids, excludeBannedUsers: false }, parse: rows, maxAge: 0 }))
   .flatMap((r) => { const u = id(r["id"]), name = text(r["name"], 40); return u && name ? [[u, { id: u, name, displayName: text(r["displayName"], 40) ?? name, verified: r["hasVerifiedBadge"] === true }]] : []; })) });
 
 export type Presence = { readonly userId: number; readonly kind: "offline" | "online" | "ingame" | "studio"; readonly location: string; readonly placeId: number | null; readonly rootPlaceId: number | null; readonly universeId: number | null; readonly gameId: string | null; readonly lastOnline: string | null };
-export const presence = batch<number, Presence>({ max: 100, maxAge: 20_000, load: async (l, ids) => new Map((await read(l, "https://presence.roblox.com/v1/presence/users", { body: { userIds: ids }, parse: (v) => rows(v, "userPresences"), maxAge: 0 }))
+export const presence = /* @__PURE__ */ batch<number, Presence>({ max: 100, maxAge: 20_000, load: async (l, ids) => new Map((await read(l, "https://presence.roblox.com/v1/presence/users", { body: { userIds: ids }, parse: (v) => rows(v, "userPresences"), maxAge: 0 }))
   .flatMap((r) => { const u = id(r["userId"]), t = r["userPresenceType"]; return u && typeof t === "number" ? [[u, { userId: u, kind: t === 1 ? "online" : t === 2 ? "ingame" : t === 3 ? "studio" : "offline", location: text(r["lastLocation"]) ?? "",
     placeId: id(r["placeId"]), rootPlaceId: id(r["rootPlaceId"]), universeId: id(r["universeId"]), gameId: text(r["gameId"], 60), lastOnline: text(r["lastOnline"], 40) }] as const] : []; })) });
 
@@ -67,10 +68,22 @@ export async function hasPlus(life: Life): Promise<boolean | null> {
   return life.signal.aborted ? null : plus.answer;
 }
 
+// ── communities ──
+/** Roblox answers ONE of these questions a second, whichever tab asks, and a page can't see when it may ask again. So the worker asks for all tabs. */
+export const askGroups = message<number[], Row[]>("rx-groups", { from: "roblox", limit: [30, 500], input: (v) => Array.isArray(v) && v.length > 0 && v.length <= 100 && v.every(id) ? v : null });
+const A_SECOND = 1100;
+let free = 0; // when Roblox takes the next one; who comes earlier waits and goes with it
+/** A community's name and date. Members, owner and the like: v1/groups/<id>. */
+export const group = /* @__PURE__ */ batch<number, Row>({ max: 100, maxAge: 600_000, wait: () => Math.max(20, free - Date.now()), async load(l, ids) {
+  const direct = () => { free = Date.now() + A_SECOND; return read(l, `https://groups.roblox.com/v2/groups?groupIds=${ids.join(",")}`, { parse: rows, maxAge: 0, gap: A_SECOND }); };
+  const list = await (typeof document === "undefined" ? direct() : send(askGroups, ids).catch(direct));
+  return new Map(list.flatMap((r) => id(r["id"]) ? [[id(r["id"])!, r] as const] : []));
+} });
+
 // ── items and experiences: Roblox's own rows, with a checked id. Check every other field you use. ──
 /** One Marketplace item: "Asset:123" or "Bundle:5" (they are different things). Up to 2 minutes old: ask with read({ fresh: true }) before buying. */
-export const item = batch<`${"Asset" | "Bundle"}:${number}`, Row>({ max: 120, maxAge: 120_000, load: async (l, keys) => new Map((await read(l, "https://catalog.roblox.com/v1/catalog/items/details", { parse: rows, maxAge: 0,
+export const item = /* @__PURE__ */ batch<`${"Asset" | "Bundle"}:${number}`, Row>({ max: 120, maxAge: 120_000, load: async (l, keys) => new Map((await read(l, "https://catalog.roblox.com/v1/catalog/items/details", { parse: rows, maxAge: 0,
   body: { items: keys.map((k) => { const [itemType, n] = k.split(":"); return { itemType, id: Number(n) }; }) } })).flatMap((r) => id(r["id"]) ? [[`${r["itemType"] === "Bundle" ? "Bundle" : "Asset"}:${id(r["id"])!}` as const, r]] : [])) });
-export const experience = batch<number, Row>({ max: 50, maxAge: 60_000, load: async (l, ids) => new Map((await read(l, `https://games.roblox.com/v1/games?universeIds=${ids.join(",")}`, { parse: rows, maxAge: 0 })).flatMap((r) => id(r["id"]) ? [[id(r["id"])!, r]] : [])) });
-export const votes = batch<number, { up: number; down: number }>({ max: 100, maxAge: 300_000, load: async (l, ids) => new Map((await read(l, `https://games.roblox.com/v1/games/votes?universeIds=${ids.join(",")}`, { parse: rows, maxAge: 0 }))
+export const experience = /* @__PURE__ */ batch<number, Row>({ max: 50, maxAge: 60_000, load: async (l, ids) => new Map((await read(l, `https://games.roblox.com/v1/games?universeIds=${ids.join(",")}`, { parse: rows, maxAge: 0 })).flatMap((r) => id(r["id"]) ? [[id(r["id"])!, r]] : [])) });
+export const votes = /* @__PURE__ */ batch<number, { up: number; down: number }>({ max: 100, maxAge: 300_000, load: async (l, ids) => new Map((await read(l, `https://games.roblox.com/v1/games/votes?universeIds=${ids.join(",")}`, { parse: rows, maxAge: 0 }))
   .flatMap((r) => { const u = id(r["id"]), up = count(r["upVotes"]), down = count(r["downVotes"]); return u && up !== null && down !== null ? [[u, { up, down }]] : []; })) });

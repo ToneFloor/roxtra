@@ -259,8 +259,8 @@ export function createNet(env: Env) {
   }
 
   /** Many single lookups, few requests. `load` gets up to `max` ids and returns what it found; an id it leaves out gives null and is asked again
-   *  next time. */
-  function batch<K extends string | number, V>(b: { max: number; wait?: number; maxAge?: number; load(life: Life, ids: K[]): Promise<ReadonlyMap<K, V>> }): (life: Life, id: K) => Promise<V | null> {
+   *  next time. `wait`: ms the first id waits for others, or how to find out. */
+  function batch<K extends string | number, V>(b: { max: number; wait?: number | (() => number); maxAge?: number; load(life: Life, ids: K[]): Promise<ReadonlyMap<K, V>> }): (life: Life, id: K) => Promise<V | null> {
     type Asker = { signal: AbortSignal; ok(v: V | null): void; no(e: unknown): void };
     const known = new Map<K, { at: number; value: V }>(), sent = new Map<K, { list: Asker[]; join(a: Asker): void }>();
     let waiting = new Map<K, Asker[]>(), timer = 0 as unknown as ReturnType<typeof setTimeout>;
@@ -290,7 +290,7 @@ export function createNet(env: Env) {
       return until(new Promise<V | null>((ok, no) => {
         const me = { signal: life.signal, ok, no }, flying = sent.get(k);
         if (flying) { flying.list.push(me); flying.join(me); return; }
-        if (!waiting.size) timer = setTimeout(flush, b.wait ?? 20);
+        if (!waiting.size) timer = setTimeout(flush, typeof b.wait === "function" ? b.wait() : b.wait ?? 20);
         const l = waiting.get(k) ?? [];
         l.push(me); waiting.set(k, l);
         if (waiting.size >= b.max) { clearTimeout(timer); flush(); }

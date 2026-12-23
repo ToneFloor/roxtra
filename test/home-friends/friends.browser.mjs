@@ -58,7 +58,7 @@ try {
     assert.deepEqual((await offered()).slice(-3), ["Family 1", "Trade 1", "School 0"], "your own categories stay, also an empty one");
     await choose(/^Online/); await shows("110,103,105,101,102,104,108");
     assert.equal(await filter.innerText(), "Filter (1)");
-    assert.equal(log.filter((l) => l.startsWith("status")).length, 1, "one request for everybody");
+    const asked = log.filter((l) => /^status .*,/.test(l)); assert.equal(asked.length, 1, `one request for everybody: ${asked.join(" | ")}`); // about one person: the card that opens where the pointer rests
     await choose(/^Trusted/);
     await bar.getByText("Couldn't load your Trusted friends from Roblox.").waitFor();
     const clear = bar.getByRole("button", { name: "Clear filters" });

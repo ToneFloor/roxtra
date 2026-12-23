@@ -1,6 +1,7 @@
 // Every request of this area, once. Each says what it needs and how long the answer is good. A refusal is an ApiError with its status; an
 // answer that can't be read is an error too, never an empty list.
 import { passes } from "../../core/again";
+import { group } from "../../core/lookups";
 import { ApiError, pages, read, type Life } from "../../core/net";
 import { hiddenOnly, merge, noFavorites, parseList, type Game, type Listed } from "./games";
 import { parsePending, type Pending } from "./folders";
@@ -38,7 +39,7 @@ export async function readAll<T>(life: Life, url: string, parse: (raw: unknown) 
 }
 
 // ── one community ──
-export const created = (life: Life, gid: number): Promise<string> => read(life, `https://groups.roblox.com/v2/groups?groupIds=${gid}`, { maxAge: 10 * MINUTE, keep: true, parse: (r) => str(rows(listed(r)).find((g) => id(g["id"]) === gid)?.["created"]) });
+export const created = async (life: Life, gid: number): Promise<string> => str((await group(life, gid))?.["created"]);
 /** null: Roblox refuses, or sent something else. */
 export const membership = async (life: Life, gid: number, me: number): Promise<Me | null> => orHidden(read(life, `${GROUPS}/groups/${gid}/membership`, { private: true, parse: (r) => parseMe(r, me) }));
 export const roles = (life: Life, gid: number): Promise<Role[]> => read(life, `${GROUPS}/groups/${gid}/roles`, { maxAge: 5 * MINUTE, parse: (r) => { const l = parseRoles(r); if (!l.length) throw new Error("No roles"); return l; } });
