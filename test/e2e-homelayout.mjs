@@ -168,19 +168,21 @@ try {
     // ── dark theme look ──
     theme = "dark"; await open();
     await openLayout(); await settled(lay.locator("[data-key]").first());
-    await page.mouse.move(1200, 40); await soon(() => customize.evaluate((e) => getComputedStyle(e).backgroundColor), (c) => c === "rgba(0, 0, 0, 0)"); // not its look under the mouse
+    await page.mouse.move(1200, 40); await soon(() => customize.evaluate((e) => getComputedStyle(e).backgroundImage), (i) => i === "none"); // not its look under the mouse
     const look = await customize.evaluate((el) => { const b = getComputedStyle(el);
       // the panel itself is inside the editor's shadow root: the largest element there with a background
       const size = (e) => { const r = e.getBoundingClientRect(); return r.width * r.height; }, all = rxDeep.all(document.getElementById("rx-lay"));
-      const p = all.filter((e) => e.getClientRects().length && !/^rgba\(.*, 0\)$/.test(getComputedStyle(e).backgroundColor)).sort((x, y) => size(y) - size(x))[0], r = p?.getBoundingClientRect(), h = el.getBoundingClientRect();
+      const p = all.filter((e) => e.getClientRects().length && !/^rgba\(.*, 0\)$/.test(getComputedStyle(e).backgroundColor)).sort((x, y) => size(y) - size(x))[0], r = p?.getBoundingClientRect();
       const panel = p ? getComputedStyle(p).backgroundColor : "";
       return { btnBg: b.backgroundColor, btnFg: b.color, panel, page: getComputedStyle(document.body).backgroundColor,
-        fits: !!r && r.width > 200 && r.right <= innerWidth && r.bottom <= innerHeight && (r.bottom < h.top || r.top > h.bottom || r.right < h.left || r.left > h.right) }; });
+        // a panel at the left side may cover its button, but not Roblox's top bar nor the right half, and nothing lies over the page beside it
+        fits: !!r && r.width > 200 && r.left >= 0 && r.right <= innerWidth / 2 && r.top >= document.getElementById("header").getBoundingClientRect().bottom && r.bottom <= innerHeight,
+        free: !!document.elementFromPoint(innerWidth * 0.75, innerHeight / 2)?.closest("#sections") }; });
     const blueish = (c) => { const m = c.match(/\d+/g).map(Number); return m[2] > m[0] + 40 && m[2] > m[1] + 20; };
     look.blue = !look.panel || [look.btnBg, look.btnFg, look.panel].some((c) => blueish(overColour(c, look.page)));
-    check("dark theme: button and panel use theme tokens, no blue/purple", !look.blue && look.btnFg === "rgb(188, 190, 200)" /* --color-content-muted; the button itself is quiet: no fill */ && look.panel !== "", JSON.stringify(look));
+    check("dark theme: button and panel use theme tokens, no blue/purple", !look.blue && look.btnFg === "rgb(247, 247, 248)" && look.btnBg === "rgba(208, 217, 251, 0.12)" /* --color-content-emphasis on the fill of Roblox's own plain buttons */ && look.panel !== "", JSON.stringify(look));
     await page.screenshot({ path: path.join(OUT, "homelayout-editor-dark.png") });
-    check("the editor panel stays in the window and does not cover the button", look.fits, JSON.stringify(look));
+    check("the editor panel stays in the window, at the left under Roblox's top bar, and the page beside it can be used", look.fits && look.free, JSON.stringify(look));
   });
 
   await part("reset", async () => {

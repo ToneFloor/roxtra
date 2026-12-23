@@ -16,7 +16,7 @@ import type { Screen } from "../app";
 import { cardEl, mark } from "../cards";
 import { COVERED, sawIt, watchBar } from "../visible";
 
-const slotsNow = (life: Life): Promise<EmoteSlots> => read(life, AVATAR_URL, { parse: readEmotes, fresh: true, private: true, retry: false });
+const slotsNow = (life: Life): Promise<EmoteSlots> => read(life, AVATAR_URL, { parse: readEmotes, fresh: true, private: true, retry: false, hidden: true });
 export const screen: Screen = (e, ctx) => {
   const slots = watchBar(h("div", { class: "slots", role: "group", "aria-label": "Emote slots" }, skeleton("box", { height: 90 })), ctx.signal), note = h("p", { class: "small muted", role: "status" }, "Pick a slot, then an emote. It is saved at once."), grid = h("div", { class: "items" }), foot = h("div");
   const owned: Emotes = { rows: [], next: "" }, cards = new Map<number, HTMLElement>();

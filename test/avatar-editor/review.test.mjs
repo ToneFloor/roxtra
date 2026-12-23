@@ -75,17 +75,38 @@ test("Roblox suddenly says nothing is worn: nothing is sent, and the draft stays
 const badReads = [["an error", (w, real) => { globalThis.fetch = (u, o) => String(u).endsWith("/v2/avatar/avatar") ? Promise.resolve(new Response("{}", { status: 500 })) : real(u, o); }, /error \(500\)/],
   ["an answer that makes no sense", (w) => { w.worn = {}; }, /couldn't be read/], ["another account", (w) => { w.me = 11; }, /^You switched accounts/]];
 const start = () => { const told = [], x = editor(); return { ...x, told, bare: p.makeStore(D()), reads: (store) => p.reader({ signal: new AbortController().signal }, ME, store, (s) => told.push(s)) }; };
-test("the first read fails: the page is told to bring back Roblox's editor, with the reason", async () => { // breaks if the editor stays open without an avatar
+/** The reader's own waits between two tries, without waiting for them. */
+const quick = (t) => { const real = globalThis.setTimeout, waits = []; globalThis.setTimeout = (f, ms, ...a) => real(f, [2000, 4000, 8000].includes(ms) ? (waits.push(ms), 30) : ms, ...a); t.after(() => { globalThis.setTimeout = real; }); return waits; };
+test("the first read gets no answer, too many requests or no word on who is logged in: it asks again, and the editor opens", async (t) => {
+  const waits = quick(t), net = globalThis.fetch; t.after(() => { globalThis.fetch = net; });
+  for (const [name, at, bad, times] of [["two lost answers", "/v2/avatar/avatar", () => Promise.reject(new TypeError("lost")), 2], ["too many requests", "/v2/avatar/avatar", () => Promise.resolve(new Response("{}", { status: 429, headers: { "retry-after": "0.01" } })), 1], ["who is it", "/users/authenticated", () => Promise.resolve(new Response("{}", { status: 503 })), 2]]) {
+    const { told, bare, reads } = start(), real = globalThis.fetch; let n = 0; waits.length = 0; globalThis.fetch = (u, o) => String(u).endsWith(at) && n++ < times ? bad() : real(u, o);
+    assert.equal(await reads(bare).first(Promise.resolve()), true, name); assert.deepEqual([bare.ready, told, waits], [true, [], [2000]], name);
+  }
+  const { told, bare, reads } = start(), real = globalThis.fetch; waits.length = 0; globalThis.fetch = (u, o) => String(u).endsWith("/v2/avatar/avatar") ? Promise.resolve(new Response("{}", { status: 429, headers: { "retry-after": "60" } })) : real(u, o);
+  assert.equal(await reads(bare).first(Promise.resolve()), false); assert.deepEqual([waits, told.length], [[], 1], "a minute is too long to look at nothing");
+});
+test("Roblox stays silent: its own editor comes back after 30 s, counted while somebody looks at the tab; without the rules alone ours opens", async (t) => { // breaks if every try has its own 15 s, a tab in the background runs out of time, the rules hold up the avatar, or frame and worker both send a silent read again
+  const tick = globalThis.setInterval, time = globalThis.setTimeout, net = globalThis.fetch, clocks = [], soon = (p) => Promise.race([p, new Promise((ok) => { time(ok, 10_000, "still waiting").unref(); })]); let sent = 0, ticks = 0;
+  t.after(() => { Object.assign(globalThis, { setInterval: tick, setTimeout: time, fetch: net }); document.hidden = false; for (const c of clocks) clearInterval(c); });
+  globalThis.setInterval = (f, ms) => { clocks.push(ms === 1000 ? tick(() => { ticks++; f(); }, 5) : tick(f, ms)); return clocks.at(-1); }; globalThis.setTimeout = (f, ms, ...a) => time(f, ms === 6000 ? 20 : ms, ...a); // a second is over in 5 ms, and the core's 6 s of silence in 20
+  const { told, bare, reads } = start(), real = globalThis.fetch; globalThis.fetch = (u, o) => String(u).endsWith("/v2/avatar/avatar") ? (sent++, new Promise(() => {})) : real(u, o);
+  document.hidden = true; const first = reads(bare).first(Promise.resolve()); for (let i = 0; i < 200 && ticks < 40; i++) await later(5); assert.deepEqual([told, sent, ticks >= 40], [[], 0, true]);
+  document.hidden = false; document.dispatchEvent(new Event("visibilitychange")); assert.equal(await soon(first), false); assert.deepEqual([bare.ready, told], [false, [{ rxEditor: "unread", why: "Roblox did not answer." }]]); assert.equal(sent, 2, "the read and its second copy");
+  const other = start(); assert.equal(await soon(other.reads(other.bare).first(new Promise(() => {}))), true); assert.deepEqual([other.bare.ready, other.told], [true, []]);
+});
+test("the first read fails: the page is told to bring back Roblox's editor, with the reason", async (t) => { // breaks if the editor stays open without an avatar
+  const waits = quick(t);
   for (const [name, bend, why] of badReads) {
     const { w, told, bare, reads } = start(); bend(w, globalThis.fetch);
     assert.equal(await reads(bare).first(Promise.resolve()), false, name); assert.equal(bare.ready, false, name); assert.equal(told.length, 1, name);
-    const say = p.readSay(told[0]); assert.equal(say?.rxEditor, "unread", name); assert.match(say.why, why, name);
+    const say = p.readSay(told[0]); assert.equal(say?.rxEditor, "unread", name); assert.match(say.why, why, name); assert.equal(waits.length, name === "an error" ? 3 : 0, name); waits.length = 0;
   }
 });
 test("a later read fails: the draft stays and nobody closes the editor; the next good one counts", async () => { // breaks if a later failure is told to the page, or empties the draft
   for (const [name, bend] of [...badReads, ["suddenly nothing worn", (w) => { w.worn = { ...w.worn, assets: [] }; }]]) {
     const { w, told, bare, reads } = start(), r = reads(bare), real = globalThis.fetch, worn = w.worn; assert.equal(await r.first(Promise.resolve()), true, name);
-    bare.set({ ...bare.doc, look: look([A(1), A(2), A(3)]) }); bend(w, real); await r.again(bare.saved);
+    bare.set({ ...bare.doc, look: look([A(1), A(2), A(3)]) }); bend(w, real); await assert.rejects(r.again(bare.saved), name);
     assert.deepEqual(told, [], name); assert.equal(ids(bare.doc), "1,2,3", name); assert.equal(ids(bare.saved), "1,2", name); assert.equal(bare.canUndo, true, name);
     globalThis.fetch = real; w.me = ME; w.worn = { ...worn, assets: [A(1), A(2), A(7)] }; await r.again(bare.saved); assert.equal(ids(bare.doc), "1,2,3,7", name);
   }
@@ -129,4 +150,12 @@ test("a change that still waits is kept before the user goes to Roblox's editor;
 test("without an answer about the items the last work is not lost: it can be tried again", async () => {
   clean(); const a = editor(); await p.offerRecovery(a.e); a.add(3); await p.keepNow(); globalThis.names = async () => { throw new p.ApiError(0, "no answer"); };
   const b = editor(); await p.offerRecovery(b.e); assert.equal(b.said.at(-1).action.label, "Try again"); globalThis.names = known; b.said.at(-1).action.onPress(); await later(20); assert.equal(b.said.at(-1).action.label, "Bring back"); b.said.at(-1).action.onPress(); assert.equal(ids(b.store.doc), "1,2,3");
+});
+test("a change made before Roblox has named the items: what was left the last time is still offered, on top of it", async () => { // breaks if the new copy takes the old one's place and nobody says so
+  for (const lost of [false, true]) {
+    clean(); const a = editor(); await p.offerRecovery(a.e); a.add(3); await p.keepNow(); let go; const gate = new Promise((ok) => { go = ok; }); globalThis.names = async (n) => { await gate; if (lost) throw new p.ApiError(0, "no answer"); return known(n); };
+    const b = editor(), offer = p.offerRecovery(b.e); await later(20); b.add(4); await p.keepNow(); go(); await offer; globalThis.names = known;
+    if (lost) { assert.equal(b.said.at(-1)?.action.label, "Try again"); b.said.at(-1).action.onPress(); await later(20); }
+    assert.match(b.said.at(-1)?.text ?? "", /1 unsaved change/); b.said.at(-1).action.onPress(); assert.equal(ids(b.store.doc), "1,2,3,4"); b.store.undo(); assert.equal(ids(b.store.doc), "1,2,4");
+  }
 });

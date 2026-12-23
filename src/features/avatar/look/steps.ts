@@ -45,7 +45,7 @@ const outfitBody = (name: string, look: Look): Record<string, unknown> => ({
   name: name.trim(), bodyColor3s: look.colors ? pickAll(COLOR_KEYS, look.colors) : undefined, assets: wearingPayload(look.assets).assets,
   scale: look.scales ? pickAll(SCALE_KEYS, look.scales) : undefined, playerAvatarType: look.type ?? undefined, outfitType: OUTFIT_TYPE_AVATAR,
 });
-export const createOutfitStep = (name: string, look: Look): Step => ({ label: "Save as new outfit", method: "POST", url: `${AV}/v3/outfits/create`, body: outfitBody(name, look) });
+export const createOutfitStep = (name: string, look: Look): Step => ({ label: "Save as outfit", method: "POST", url: `${AV}/v3/outfits/create`, body: outfitBody(name, look) });
 export const overwriteOutfitStep = (id: number, name: string, look: Look): Step => ({ label: "Replace outfit", method: "PATCH", url: `${AV}/v3/outfits/${needId(id, "outfit")}`, body: outfitBody(name, look) });
 
 // ── allowed ──

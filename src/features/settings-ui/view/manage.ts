@@ -116,7 +116,7 @@ export function mountManage(kit: typeof Kit, e: ManageEnv): { sync(): void; abou
 
   // ── reset ──
   const reset = id("reset", button({ label: inRoblox ? "Reset settings" : "Reset all settings", kind: "danger", onPress: async () => {
-    if (!await confirm({ title: inRoblox ? "Reset the settings shown here?" : "Reset all settings?", body: `Every setting${inRoblox ? " shown here" : ", custom CSS included,"} goes back to its default. You can undo it right after.`, confirm: "Reset", danger: true })) return;
+    if (!await confirm({ signal: e.signal, title: inRoblox ? "Reset the settings shown here?" : "Reset all settings?", body: `Every setting${inRoblox ? " shown here" : ", custom CSS included,"} goes back to its default. You can undo it right after.`, confirm: "Reset", danger: true })) return;
     const cur = e.values(), plan = resetPlan(e.opts.map((o) => o.id), cur, e.defaults), last = cur["streamer.last"];
     try { await e.store.reset(); } catch { toast({ text: "Couldn't reset", kind: "bad" }); return; }
     const text = inRoblox ? "All settings shown here reset" : "All settings reset";

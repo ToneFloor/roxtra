@@ -62,7 +62,7 @@ test("revenue: pending apart, every other number a line", () => {
   const r = m.parseRevenue({ itemSaleRobux: 700, pendingRobux: 300, premiumPayouts: 50, adjustmentRobux: -20, zero: 0, note: "x", brandNewRobux: 5 });
   assert.equal(r.pending, 300);
   assert.equal(r.total, 735);
-  assert.deepEqual(r.lines.map((l) => l.label), ["Sales of goods", "Engagement payouts", "Roblox adjustments", "Brand New"]);
+  assert.deepEqual(r.lines.map((l) => l.label), ["Sales of goods", "Daily engagement rewards", "Roblox adjustments", "Brand New"]);
   assert.deepEqual(m.parseRevenue(null), { pending: null, lines: [], total: 0 });
   assert.equal(m.CREATOR_URL, "https://www.roblox.com/my/account?roxtra=creator");
 });

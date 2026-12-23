@@ -1,4 +1,4 @@
-// Discovery Roulette without page or requests: Roblox's own chart lists in, one random game out.
+// The roulette without page or requests: Roblox's own chart lists in, one random game out.
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-207.js:2213-2280 (the endpoint), 3405-3445 (paging), 3876-3925 (depth steps, the pick)
 export type RouletteGame = { universeId: number; rootPlaceId: number; name: string; playerCount?: number | undefined; up?: number | undefined; down?: number | undefined };
 export type RouletteSort = { id: string; name: string; games: RouletteGame[] };

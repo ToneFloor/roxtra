@@ -51,6 +51,7 @@ const drop = (r: Run): void => { r.over = true; leave(r); self_.postMessage({ is
 
 self_.onmessage = async ({ data: m }) => {
   if (m.do === "ping") { self_.postMessage({ is: "here" }); return; }
+  if (m.do === "retry") { files.retry(); return; }
   if (m.do === "file") { const w = waiting.get(m.n); waiting.delete(m.n); if (m.bytes) w?.ok(new Uint8Array(m.bytes)); else w?.no(m.gone ? new Gone("no such file") : new Error("no answer")); return; }
   if (m.do === "clip") { const at = await clip(m.ref); self_.postMessage({ is: "clip", n: m.n, ...at }, at.clip ? [at.clip.table.buffer, at.clip.face.buffer] : []); return; }
   const r: Run = { seq: m.seq, aside: m.aside, step: 0, over: false }, others = () => m.aside ? [] : runs.filter((x) => !x.aside && x !== r); runs.push(r);

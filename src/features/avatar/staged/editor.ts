@@ -90,12 +90,13 @@ export async function open(ctx: Ctx): Promise<boolean> {
       if (item) { s.toggle(item); return; }
       // Roblox's own way for what can't be worn like this (an emote, a bundle part)
       if (t.isConnected) { through = true; try { t.click(); } finally { through = false; } later(); }
-    }, () => say("That item couldn't be looked up. Try again.", "bad"));
+    }, () => { if (!ctx.signal.aborted) say("That item couldn't be looked up. Try again.", "bad"); });
   }, { capture: true });
 
   // ── the avatar changed without us: an outfit card, the Body tab, another tab ──
-  let timer: (() => void) | null = null;
-  const refresh = () => { void wornNow(ctx).then(s.take, () => {}); }, later = () => { timer?.(); timer = ctx.after(2500, refresh); };
+  let timer: (() => void) | null = null, turn = 0;
+  // only the newest one goes on asking
+  const refresh = () => { const mine = ++turn; void ctx.again(async () => { if (mine !== turn) return; const l = await wornNow(ctx); if (mine === turn) s.take(l); }); }, later = () => { timer?.(); timer = ctx.after(2500, refresh); };
   onWorn(ctx, s.take); onTouched(ctx, refresh);
   ctx.on(document, "click", (e) => { const t = e.target as Element | null; if (e.isTrusted && t?.closest?.(".left-wrapper, .right-wrapper") && !t.closest("[id^=rx-]") && t.closest("li.item-card, button, input, select, [role=slider], [role=button], [role=menuitem]")) later(); }, { passive: true });
   ctx.on(window, "beforeunload", (e) => { if (s.dirty()) e.preventDefault(); });

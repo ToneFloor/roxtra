@@ -1,5 +1,6 @@
 // Remote control (MCP) in the popup: connect, disconnect, and what was done. Nothing is asked before this part is opened.
 import { h, hides, readKeys, watchKeys, watchSettings } from "../../../core";
+import { clock } from "../../../core/format";
 import { button } from "../../../ui";
 import { confirm } from "../../../ui/window.shared";
 import { mcpCall, type McpLogEntry, type McpStatus } from "../../mcp/public";
@@ -47,7 +48,7 @@ export function remote(): HTMLElement {
   function draw(): void {
     const list = logRows(log), secret = hides("roxtra"); // targets hold user and community ids
     rows.replaceChildren(...(list.length ? list.map((e) => h("div", { class: "lg small" }, h("div", null, h("b", null, e.tool.replace(/^roxtra_/, "")), " ", h("span", { class: `r-${e.result}` }, e.result + (e.code ? ` (${e.code})` : ""))),
-      h("div", { class: "muted" }, [new Date(e.t).toLocaleTimeString(), secret ? "••••" : e.target, e.guest ? `by ${secret ? "••••" : e.guest}` : "", `${e.ms} ms`, e.undo && !secret ? `undo: ${e.undo}` : ""].filter(Boolean).join(" · "))))
+      h("div", { class: "muted" }, [clock(e.t), secret ? "••••" : e.target, e.guest ? `by ${secret ? "••••" : e.guest}` : "", `${e.ms} ms`, e.undo && !secret ? `undo: ${e.undo}` : ""].filter(Boolean).join(" · "))))
       : [h("p", { class: "muted small" }, "No MCP calls yet.")]));
   }
   void chrome.permissions.contains(PERM).catch(() => false).then((may) => may ? mcpCall("status") : { ok: true as const, connected: false, hasReport: false, takenAt: null }).then((r) => show(r));

@@ -35,12 +35,21 @@ function cardsIn(box: Element): Card[] {
   }
   return [...out.values()];
 }
-export type PageSide = { box: HTMLElement; cards: Card[]; /** null: there is an amount and it can't be read. */ robux: number | null; /** The amount's words: "10K+". */ says: string };
+/** A bundle's card, or its link where there is no card. `id` 0: the link names none, so no record of ours fits it. */
+function bundlesIn(box: Element): Card[] {
+  const out = new Map<HTMLElement, Card>();
+  for (const a of box.querySelectorAll<HTMLElement>('a[href*="/bundles/"]')) {
+    const card = a.closest<HTMLElement>('li,[class*="card" i]'), el = card && card !== box && box.contains(card) ? card : a;
+    if (!a.closest(OURS) && !out.has(el)) out.set(el, { el, id: Number(/\/bundles\/(\d+)/.exec(a.getAttribute("href") ?? "")?.[1] ?? 0) });
+  }
+  return [...out.values()];
+}
+export type PageSide = { box: HTMLElement; cards: Card[]; bundles: Card[]; /** null: there is an amount and it can't be read. */ robux: number | null; /** The amount's words: "10K+". */ says: string };
 function sideIn(box: HTMLElement): PageSide {
-  const cards = cardsIn(box), line = [...box.querySelectorAll("span,div,p")].find((e) => /^total value\b/i.test(ownText(e)) && !e.closest(OURS)), row = line?.parentElement ?? null;
-  const icon = [...box.querySelectorAll('[class*="icon-robux"]')].find((i) => !cards.some((c) => c.el.contains(i)) && !i.closest(OURS) && !row?.contains(i));
+  const cards = cardsIn(box), bundles = bundlesIn(box), priced = [...cards, ...bundles].map((c) => c.el), line = [...box.querySelectorAll("span,div,p")].find((e) => /^total value\b/i.test(ownText(e)) && !e.closest(OURS)), row = line?.parentElement ?? null;
+  const icon = [...box.querySelectorAll('[class*="icon-robux"]')].find((i) => !priced.some((el) => el.contains(i)) && !i.closest(OURS) && !row?.contains(i));
   const says = icon?.parentElement?.textContent ?? "";
-  return { box, cards, robux: icon ? wholeNumber(says) : 0, says };
+  return { box, cards, bundles, robux: icon ? wholeNumber(says) : 0, says };
 }
 /** The words from "Trade with" to the sides: the partner's names are among them. "": the page doesn't say. */
 function partnerIn(head: Element, side: Element): string {

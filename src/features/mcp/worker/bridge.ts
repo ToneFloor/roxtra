@@ -58,11 +58,11 @@ function receive(p: chrome.runtime.Port, m: Obj): void {
     if (r) try { p.postMessage({ op: "rpc_result", id: m.id, ...r }); } catch { /* the port closed meanwhile */ }
   });
 }
-function send(op: string, extra: Obj = {}): Promise<Obj> {
+function send(op: string, extra: Obj = {}, ms = 30_000): Promise<Obj> {
   const p = open(); if (!p) return Promise.reject(new Error("no port"));
   const reqId = `rx-${Date.now().toString(36)}-${++asked}`;
   return new Promise((done, fail) => {
-    const timer = unref(setTimeout(() => settle(reqId)?.fail(new Error("The MCP helper did not answer.")), 30_000));
+    const timer = unref(setTimeout(() => settle(reqId)?.fail(new Error("The MCP helper did not answer.")), ms));
     waiting.set(reqId, { done, fail, timer });
     try { p.postMessage({ op, ...extra, reqId }); } catch (e) { settle(reqId); if (port === p) close(false); fail(e instanceof Error ? e : new Error("The MCP helper disconnected.")); }
   });
@@ -98,8 +98,10 @@ async function begun(mine = turn): Promise<McpStatus> {
 }
 /** No answer, but the port opens again by itself. */
 const waits = (s: McpStatus): McpStatus => s.ok ? s : { ...s, waiting: true };
-/** Also opens the port again after a browser start or an update, but only for a bridge the user connected and did not disconnect. */
-export async function status(): Promise<McpStatus> {
+/** Also opens the port again after a browser start or an update, but only for a bridge the user connected and did not disconnect.
+ *  Somebody looks at the popup: a silent helper is called away after 8 s, while the try goes on. */
+export const status = (): Promise<McpStatus> => Promise.race([now(), new Promise<McpStatus>((r) => { unref(setTimeout(() => r(waits(DOWN)), 8000)); })]);
+async function now(): Promise<McpStatus> {
   const wanted = async () => (await chrome.storage.local.get(FLAG).catch((): Obj => ({})))?.[FLAG] === true;
   if (port) try { const s = reply(await send("status")); return s.ok ? { ...s, live: true } : s; } catch { return await wanted() ? waits(DOWN) : DOWN; }
   const mine = turn;
@@ -110,7 +112,7 @@ export async function status(): Promise<McpStatus> {
 export async function disconnect(): Promise<McpStatus> {
   turn++;
   try {
-    const r = await send("disconnect");
+    const r = await send("disconnect", {}, 8000);
     if (r.ok !== true) return reply(r);
     close(true);
     return await remember(false) ? { ok: true, connected: false, hasReport: false, takenAt: null, ...guestsOf(r) } : STUCK;

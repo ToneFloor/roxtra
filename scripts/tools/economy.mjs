@@ -36,7 +36,7 @@ wallet.run = async (args, ctx) => {
 
 const OFFER = { userId: ID, give: UUIDS, get: UUIDS, robuxGive: ROBUX, robuxGet: ROBUX };
 const trades = needs(live("roxtra_trades", "eco.trades",
-  "Trades (Premium needed to trade). Reads: list/count (tradeType Inbound|Outbound|Completed|Inactive), get (both sides with Rolimons value and RAP), "
+  "Trades (Premium needed to trade). Reads: list/count (tradeType Inbound|Outbound|Completed|Inactive), get (both sides with Rolimons value and RAP; totalValue null = unknown, as for any bundle), "
   + "can_trade (userId = can trade with them), tradable_items (userId, default you), values (Rolimons by assetIds), value_settings_get. "
   + "Writes: send (userId, give/get = collectibleItemInstanceIds, robuxGive/robuxGet; ownership re-checked), counter (tradeId + the same), "
   + "accept (tradeId + give/get/robuxGive/robuxGet exactly as get showed them: refuses trade_changed on any difference), decline, cancel (declines your outbound trade), "
@@ -86,7 +86,7 @@ inventory.run = async (args, ctx) => {
 
 const privateServers = needs(live("roxtra_private_servers", "eco.private_servers",
   "Private servers. Reads: list_game (placeId), list_mine (tab 0|1), get (privateServerId: settings, subscription, link). Writes: create (universeId + name + "
-  + "expectedPrice: Roblox refuses if the price differs), update (name and/or active), rotate_link (new join link), access (friendsAllowed, usersToAdd, usersToRemove), "
+  + "expectedPrice: Roblox refuses if the price differs), update (name and/or active; turning a paid one on needs expectedPrice = its monthly price), rotate_link (new join link), access (friendsAllowed, usersToAdd, usersToRemove), "
   + "subscription (active; turning renewal on needs expectedPrice = the live renewal price)." + OPEN,
   obj({
     action: action("list_game", "list_mine", "get", "create", "update", "rotate_link", "access", "subscription"),

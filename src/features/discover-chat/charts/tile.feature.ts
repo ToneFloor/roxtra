@@ -40,13 +40,13 @@ export const start: Start = (ctx) => {
   };
   which();
   ctx.watch(["discover.playlists", "discover.hide", "discover.tileButtons", "discover.tilePlaylist", "discover.tileHide"], which);
-  /** An open popover keeps the buttons where they are. The focus only does while the pointer is on no card: closing the popover gives it back to
-   *  the plus, and pointing at another card must still bring the buttons there. */
+  /** An open popover keeps the buttons where they are, also when it takes the focus: closing it gives the focus back to the plus. The focus only keeps
+   *  them while the pointer is on no card: pointing at another card must still bring the buttons there. */
   const stays = (next: Element | null) => add.el.getAttribute("aria-expanded") === "true" || (!next && box.contains(document.activeElement));
   function leave(): void { card = null; box.remove(); }
   const go = (e: { target: EventTarget | null }) => {
     const next = e.target instanceof Element ? e.target.closest(UNIT) : null;
-    if ((next === card && box.isConnected) || (!(e instanceof FocusEvent) && stays(next))) return;
+    if ((next === card && box.isConnected) || stays(next)) return;
     const host = next?.querySelector(HOST);
     if (!next || !host || !gameOf(next)) { leave(); return; }
     card = next;

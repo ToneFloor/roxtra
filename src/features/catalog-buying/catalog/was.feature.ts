@@ -1,10 +1,10 @@
 // A quiet "was R$ 75" behind Roblox's "Off Sale" on cards. The item's own page has items/previous.feature.ts.
 import { h, type Feature, type Start } from "../../../core";
+import { robux } from "../../../core/format";
 import { enter, pageCss } from "../../../ui";
-import { robux } from "../buy/words";
-import { onCards, signedIn } from "./cards.shared";
+import { CARDS, onCards, PRICE, signedIn } from "./cards.shared";
 
-const PRICE = ".item-card-price", WAS = `${PRICE}:has(>.rx-was)`, CARDS = ".catalog-item-container,.item-card:not(.catalog-item-container .item-card)";
+const WAS = `${PRICE}:has(>.rx-was)`;
 export const feature: Feature = { on: "items.previousPrice", pages: ["catalog", "item", "bundle"], when: { near: CARDS } };
 export const start: Start = async (ctx) => {
   if (ctx.page.name === "catalog") await signedIn(); // so one answer also serves the Owned ticks
@@ -21,5 +21,5 @@ export const start: Start = async (ctx) => {
       line?.append(mark);
       void enter(mark, { from: "fade" });
     }
-  }, (card) => card.querySelector(".rx-was")?.remove(), { cards: CARDS, part: PRICE });
+  }, (card) => card.querySelector(".rx-was")?.remove(), true);
 };

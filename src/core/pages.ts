@@ -39,11 +39,20 @@ const fits = (path: string, glob: string): boolean => {
   const start = glob.split(/[*#]/, 1)[0]!;
   return path.startsWith(start) && (glob === start + "*" || (glob === start ? path === start : new RegExp(`^${glob.replace(/\*/g, ".*").replace(/#/g, "\\d")}$`).test(path)));
 };
+// "/my" looks like a language, but "/my/avatar" is a page
+const bare = (path: string): string => path.replace(/^\/(?!my\/)[a-z]{2}(-[a-z]{2})?(?=\/)/i, ""), idIn = (path: string): string | undefined => /\/(\d+)(?:\/|$)/.exec(path)?.[1];
 export function readPage(url: URL | Location): Page {
-  const { pathname } = url, id = Number(/\/(\d+)(?:\/|$)/.exec(pathname)?.[1]);
-  // "/my" looks like a language, but "/my/avatar" is a page
-  const path = pathname.replace(/^\/(?!my\/)[a-z]{2}(-[a-z]{2})?(?=\/)/i, ""), low = path.toLowerCase();
+  const id = Number(idIn(url.pathname)), path = bare(url.pathname), low = path.toLowerCase();
   const find = (p: string) => (Object.keys(PAGES) as (keyof typeof PAGES)[]).find((k) => PAGES[k].some((g) => fits(p, g)));
   const name = url.hostname === "create.roblox.com" ? "create" : find(low) ?? find(low.replace(/^\/my(?=\/)/, "")) ?? "other"; // or a language after all
   return { name, id: id > 0 && Number.isSafeInteger(id) ? id : null, path };
+}
+
+/** The user went to another page, or to another tab of it. The query says nothing: filters live there. Without PAGES: every menu would bring that list along. */
+export function elsewhere({ from, navigationType }: NavigationCurrentEntryChangeEvent): boolean {
+  const path = (u: URL | Location) => bare(u.pathname).replace(/\/$/, ""), tab = (u: URL | Location) => u.hash.replace(/^[#!/]+/, ""); // Roblox makes "#x" into "#!#x", as a step of its own
+  const was = new URL(from.url!), a = path(was), b = path(location), id = idIn(b);
+  if (idIn(a) !== id || (!id && a !== b)) return true;
+  if (navigationType === "replace") return false; // Roblox tidies its own address, up to seconds after it loaded: the item's name, the first tab
+  return tab(was) !== tab(location) || !b.startsWith(a); // /games/1 and /games/1/Name are one, /users/1/inventory and /users/1/favorites are two
 }

@@ -2,7 +2,7 @@
 // panel says so. Reads only, except "Remove from favorites" (off by default, own list, after a question). Follows RoGold's inventory page,
 // rewritten for ROXTRA.
 import { h, type Ctx } from "../../../core";
-import { date } from "../../../core/format";
+import { date, many, number, robux } from "../../../core/format";
 import { item } from "../../../core/lookups";
 import { button, iconButton, mask, mount, type Dialog } from "../../../ui";
 import { badge, collapse, emptyState, failed, skeleton, swap } from "../../../ui/flow.shared";
@@ -13,7 +13,6 @@ import { list } from "../../../ui/list.shared";
 import { toast } from "../../../ui/toast.shared";
 import { confirm, openDialog } from "../../../ui/window.shared";
 import { dayKey, download } from "../money/csv";
-import { plural, robux, whole } from "../money/format";
 import { isAbort, read, sorry, statusOf, viewer, whoIs, write } from "../net";
 import { rolimonsValues, type Values } from "../rolimons/client";
 import { ARCHIVE, Full, readArchive, setArchived } from "./archive";
@@ -51,12 +50,13 @@ const copyOf = (r: Row): Collectible => ({ assetId: r.assetId, userAssetId: r.us
 
 /** `inline`: in the page, in place of Roblox's own list, which comes back on close. */
 export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, "close" | "closed"> {
-  const { uid, mode } = env, life = new AbortController(), view = { signal: life.signal }, own = viewer() === uid, inv = mode === "inventory";
+  const { uid, mode, title } = env, life = new AbortController(), view = { signal: life.signal }, own = viewer() === uid, inv = mode === "inventory";
   const hides = inv && ctx.get("inventory.archive"), values = inv && ctx.get("inventory.values"), what = inv ? "this inventory" : "these favorites";
   let cats = categoriesFor(mode), cat: Category = cats.find((c) => c.id === DEFAULT_CATEGORY[mode]) ?? cats[0]!, sort: SortKey = inv ? "newest" : "api";
   let rows = new Map<string, Row>(), cursor: string | null = null, seen = new Set<string>(), looped = false, pages = 0, run = 0, busy = false, blocked = false, onlyLimiteds = false, error = "", noPrices = false, note = "";
   let text = "", limitedOnly = false, showHidden = false, archived: ReadonlySet<number> = new Set(), archiveOk = false, me: number | null = null;
-  let bad: unknown, rol: Values | null = null, worthOf = new Map<string, Valued>(), full: Limiteds | null = null, counting = -1, asked = 0;
+  let bad: unknown, rol: Values | null | undefined, // undefined: not answered yet
+    worthOf = new Map<string, Valued>(), full: Limiteds | null = null, counting = -1, asked = 0, waits = false;
 
   const root = h("div"), head = h("div", { class: "head" }), says = h("p", { class: "small muted says", role: "status" }), rapOnly = h("p", { class: "small muted says num", hidden: true }), body = h("div");
   let scroller: HTMLElement | undefined, close: () => void, closed: Promise<void>;
@@ -65,11 +65,11 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
     const row = ":has(>h1>[data-rx-title=row])", host = h("div", { id: "rx-inv" }), show = ctx.style(`#content :is(h1,${row})~:not(#rx-inv,[data-rx-title]){display:none!important}`);
     const take = ctx.place(host, { at: () => document.querySelector(`#content ${row}`) ?? document.querySelector("#content h1"), where: "after" });
     const box = mount(host, { signal: life.signal, css: CSS }).box;
-    box.append(h("section", { class: "inline", "aria-label": env.title }, root));
+    box.append(h("section", { class: "inline", "aria-label": title }, root));
     let end!: () => void; closed = new Promise((ok) => { end = ok; });
     close = () => { if (life.signal.aborted) return; life.abort(); show(""); void take(); end(); };
   } else {
-    const d = openDialog({ title: env.title, size: "l", body: root, css: CSS, onClose: () => life.abort() });
+    const d = openDialog({ title, size: "l", body: root, css: CSS, signal: ctx.signal, onClose: () => life.abort() });
     scroller = d.body; close = d.close; closed = d.closed;
   }
 
@@ -81,18 +81,18 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
     const el = h("div", { class: `card${off ? " off" : ""}`, "data-asset": r.assetId },
       h("a", { href: itemLink(cat, r.assetId), target: "_blank", rel: "noopener noreferrer", title: r.name }, picture(view, r.assetId), h("span", { class: "nm" }, r.name),
         h("div", { class: "line num" }, [price, r.rap !== null ? `RAP ${robux(r.rap)}` : ""].filter(Boolean).join(" · ") || "\u00a0"),
-        h("div", { class: "line small muted" }, [r.serial !== null ? `#${whole(r.serial)}${r.stock ? ` of ${whole(r.stock)}` : ""}` : "", r.held ? "On hold" : "", r.creator ? `By ${r.creator}` : "", r.at !== null ? `${inv ? "Got" : "Made"} ${date(r.at)}` : ""].filter(Boolean).join(" · "))),
+        h("div", { class: "line small muted" }, [r.serial !== null ? `#${number(r.serial)}${r.stock ? ` of ${number(r.stock)}` : ""}` : "", r.held ? "On hold" : "", r.creator ? `By ${r.creator}` : "", r.at !== null ? `${inv ? "Got" : "Made"} ${date(r.at)}` : ""].filter(Boolean).join(" · "))),
       v ? h("div", { class: "marks small" }, v.source === "value" ? worth(v) : null, marks(v)) : null, r.limited && cat.id !== 0 ? h("div", { class: "lim" }, badge("Limited")) : null);
     const act = hides ? iconButton({ icon: off ? iEye : iEyeOff, label: off ? "Show again" : "Hide on this device", size: "s", kind: "quiet", disabled: !archiveOk, onPress: () => void hide([r.assetId], !off) })
       : canUnfavorite(ctx.get("inventory.unfavorite"), me, uid, mode) ? iconButton({ icon: iTrash, label: "Remove from favorites", size: "s", kind: "quiet", onPress: () => void unfavorite(r) }) : null;
     if (act) el.append(h("div", { class: "act" }, act.el));
     return el;
   }
-  const grid = list<Row>({ label: env.title, items: [], key: (r) => r.key, row: card, rowHeight: CARD, gap: 16, minWidth: 148, signal: life.signal, ...(scroller ? { scroller } : {}) });
-  const more = button({ label: "Load more", onPress: () => void next() }), save = button({ label: "Download CSV", onPress: () => download(`roxtra-${mode}-${cat.label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}-${dayKey(Date.now())}.csv`, toCsv(visible(), archived)) });
-  const prices = button({ label: "Try prices again", kind: "quiet", onPress: () => void loadPrices([...rows.values()].filter((r) => r.price === null && !r.offSale), run) });
-  const wipe = button({ label: "Unhide all", kind: "quiet", onPress: () => void unhideAll() });
-  const size = inline ? "s" : "m", kind = select({ label: "Category", size, value: String(cat.id), choices: cats.map((c) => ({ value: String(c.id), label: c.label, hint: c.group })), onChange: (v) => { cat = cats.find((c) => String(c.id) === v) ?? cat; again(); } });
+  const grid = list<Row>({ label: title, items: [], key: (r) => r.key, row: card, rowHeight: CARD, gap: 16, minWidth: 148, signal: life.signal, ...(scroller ? { scroller } : {}) });
+  const size = inline ? "s" : "m", more = button({ label: "Load more", size, onPress: () => void next() }), save = button({ label: "Download CSV", size, onPress: () => download(`roxtra-${mode}-${cat.label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}-${dayKey(Date.now())}.csv`, toCsv(visible(), archived)) });
+  const prices = button({ label: "Try prices again", size, kind: "quiet", onPress: () => void loadPrices([...rows.values()].filter((r) => r.price === null && !r.offSale), run) });
+  const wipe = button({ label: "Unhide all", size, kind: "quiet", onPress: () => void unhideAll() });
+  const kind = select({ label: "Category", size, value: String(cat.id), choices: cats.map((c) => ({ value: String(c.id), label: c.label, hint: c.group })), onChange: (v) => { cat = cats.find((c) => String(c.id) === v) ?? cat; again(); } });
   const sorts = () => SORTS.filter(([k]) => (k !== "api" || !inv) && (k !== "valueDesc" || (values && cat.id === 0)) && (k !== "rapDesc" || (inv && cat.id === 0))).map(([value, label]) => ({ value, label }));
   const order = select<SortKey>({ label: "Sort", hideLabel: true, size, value: sort, choices: sorts(), onChange: (v) => { const flip = inv && serverOrder(v) !== serverOrder(sort); sort = v; if (flip) again(); else draw(); } });
   // up to five stand in the first row right below: no second row of the same
@@ -112,18 +112,18 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
         : state === "none" ? emptyState({ title: "Nothing matches", text: cursor ? "Only loaded items are searched. Load more, or loosen the filters." : "Loosen the filters." })
         : state === "empty" ? emptyState({ title: "No items here", text: "Pick another category." }) : failed(error, bad, () => void next()));
     }
-    says.textContent = blocked ? "" : [note, state === "grid" && error, onlyLimiteds ? "This inventory is private, but Roblox still lists its Limiteds." : "", all.length ? `${whole(v.length)} of ${plural(all.length, "loaded item")}.` : "", gone ? `${gone} hidden by you.` : "", hides && !archiveOk && pages ? "Your hidden items couldn't be read, so hiding is off." : "",
-      noPrices ? "Couldn't load some prices." : "", !all.length ? "" : capped && cursor ? `That is the limit of ${whole(MOST_PAGES * 100)}.` : cursor ? "Search, sort and filters only look at what is loaded." : looped ? "Roblox repeated a page, so some may be missing." : "That is everything Roblox gave."].filter(Boolean).join(" ");
+    says.textContent = blocked ? "" : [note, state === "grid" && error, onlyLimiteds ? "This inventory is private, but Roblox still lists its Limiteds." : "", all.length ? `${number(v.length)} of ${many(all.length, "loaded item")}.` : "", gone ? `${number(gone)} hidden by you.` : "", hides && !archiveOk && pages ? "Your hidden items couldn't be read, so hiding is off." : "",
+      noPrices ? "Couldn't load some prices." : "", !all.length ? "" : capped && cursor ? `That is the limit of ${number(MOST_PAGES * 100)}.` : cursor ? "Search, sort and filters only look at what is loaded." : looped ? "Roblox repeated a page, so some may be missing." : "That is everything Roblox gave."].filter(Boolean).join(" ");
     if (!values) { // without the value totals, RAP is still added up
       const known = cat.id === 0 && !blocked ? all.filter((r) => r.rap !== null) : [];
       rapOnly.hidden = !known.length;
-      rapOnly.textContent = `RAP total ${robux(known.reduce((s, r) => s + r.rap!, 0))} over ${plural(known.length, "item")}${cursor ? " loaded so far" : ""}.`;
+      rapOnly.textContent = `RAP total ${robux(known.reduce((s, r) => s + r.rap!, 0))} over ${many(known.length, "item")}${cursor ? " loaded so far" : ""}.`;
     }
     if (totals) {
       const on = cat.id === 0 && !!all.length && !blocked;
       if (head.hidden === on) void collapse(head, on);
       if (on) {
-        totals.set(full ?? { rows: all.map(copyOf), complete: !cursor && !looped, private: false, at: 0 }, rol, full ? (full.complete ? "" : full.rows.length >= MOST * 100 ? `Counted the first ${whole(full.rows.length)}.` : "Roblox stopped before the end.") : cursor ? `Covers the ${whole(all.length)} loaded Limiteds.` : "");
+        totals.set(full ?? { rows: all.map(copyOf), complete: !cursor && !looped, private: false, at: 0 }, rol, full ? (full.complete ? "" : full.rows.length >= MOST * 100 ? `Counted the first ${number(full.rows.length)}.` : "Roblox stopped before the end.") : cursor ? `Covers the ${number(all.length)} loaded Limiteds.` : "");
         count.set({ busy: counting >= 0, label: "Count all" });
         countBox.hidden = full ? full.complete || full.rows.length >= MOST * 100 : !cursor;
       }
@@ -165,10 +165,11 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
     draw(true);
   }
   async function loadValues(mine: number): Promise<void> {
-    if (!values || cat.id !== 0) return;
-    const turn = ++asked, copies = full?.rows ?? [...rows.values()].map(copyOf), got = await rolimonsValues(copies.map((c) => c.assetId));
+    if (!values || cat.id !== 0 || !rows.size) return;
+    const turn = ++asked, copies = full?.rows ?? [...rows.values()].map(copyOf), ask = () => rolimonsValues(copies.map((c) => c.assetId)), got = await ask();
     if (mine !== run || turn !== asked || life.signal.aborted) return;
-    if (got) rol = got;
+    if (got) rol = got; else rol ??= null;
+    if (!got && !waits) { waits = true; void ctx.again(async () => { if (life.signal.aborted) return; if (!await ask()) throw new Error("Rolimons can't be reached"); await loadValues(run); }); } // one waits, for all that is loaded by then
     const map = rol?.items ?? new Map();
     worthOf = new Map([...rows].map(([k, r]) => [k, valueRows([copyOf(r)], map)[0]!]));
     for (const [k, v] of worthOf) rows.set(k, { ...rows.get(k)!, value: v.value || null });
@@ -178,7 +179,7 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
     const mine = run;
     counting = 0; note = ""; draw();
     try {
-      const l = await limiteds(view, uid, { onPage: (n) => { counting = n; if (mine === run) says.textContent = `Counted ${whole(n)} so far…`; } });
+      const l = await limiteds(view, uid, { onPage: (n) => { counting = n; if (mine === run) says.textContent = `Counted ${number(n)} so far…`; } });
       if (mine !== run) return;
       if (l.private) note = "Roblox does not share this list."; else { if (l.complete || l.rows.length >= rows.size) full = l; await loadValues(mine); }
     } catch (e) { if (mine === run && !isAbort(e)) note = sorry(e, "the whole list"); } finally { counting = -1; if (mine === run) draw(); }
@@ -199,7 +200,7 @@ export function openInventory(ctx: Ctx, env: Env, inline = false): Pick<Dialog, 
   async function unhideAll(): Promise<void> {
     const before = [...archived];
     await hide(before, false);
-    if (!note) toast({ text: `${before.length} shown again`, action: { label: "Undo", onPress: () => void hide(before, true) } }); // a note: it wasn't saved
+    if (!note) toast({ text: `${number(before.length)} shown again`, action: { label: "Undo", onPress: () => void hide(before, true) } }); // a note: it wasn't saved
   }
   /** Changes the account: one favorite, my own, after a question that names it. */
   let removing = false;

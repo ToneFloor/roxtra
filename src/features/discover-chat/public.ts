@@ -16,7 +16,7 @@ export type Game = { universeId: number; placeId: number; name: string };
 export { LISTS } from "./lists/doors.shared";
 /** The "Add to playlist" popover on `anchor`. Needs `discover.playlists`. Rejects with a sentence for the user when it can't open. */
 export const openAddToPlaylist = async (anchor: HTMLElement, game: Game): Promise<void> => (await lists.get()).add(anchor, game);
-/** The block list window: keywords and creators, for experiences and Catalog items. Needs `discover.hide`. */
+/** The block list window: keywords and creators, for games and Marketplace items. Needs `discover.hide`. */
 export const openBlockList = async (): Promise<void> => (await lists.get()).block();
 
 // ── hidden experiences and block rules of the signed-in account ──

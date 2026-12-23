@@ -1,13 +1,14 @@
 // The UGC Tester: paste ids or links and see them on your avatar, or on a mannequin, in 3D. It only reads: every look is a picture Roblox builds, your
 // own avatar never changes. A change waits 700 ms for the next one, so trying things quickly builds few models.
 import { h, type Ctx } from "../../../core";
+import { many } from "../../../core/format";
 import { thumb } from "../../../core/lookups";
 import { whoIs, type Life } from "../../../core/net";
 import { button, enter, exit, iconButton } from "../../../ui";
 import { failed, reorder, segments } from "../../../ui/flow.shared";
 import { checkbox, colorField, textField } from "../../../ui/forms.shared";
 import { iClose, iCopy, iTrash } from "../../../ui/icons";
-import { openDialog } from "../../../ui/window.shared";
+import { confirm, openDialog } from "../../../ui/window.shared";
 import { ASSET_NAME, Avatar3dError, asAvatar3dError, loadViewer, lookToV2, plainNote, previewable, renderBody, wornLook, type Orbit, type V2Avatar, type ViewerHandle } from "../../avatar/public";
 import { find } from "./find";
 import { composeLook, hex6, layeredOnR6, parseRefs, SKIN, whyNot, type Look, type Ref, type Rig, type TestItem } from "./look";
@@ -96,7 +97,7 @@ function tester(life: Life): Tester {
   const refText = (r: Ref) => (r.kind === "bundle" ? `https://www.roblox.com/bundles/${r.id}/` : String(r.id));
   async function add(refs: readonly Ref[]): Promise<void> {
     if (!refs.length) return;
-    note.textContent = `Looking up ${refs.length} ${refs.length === 1 ? "item" : "items"}…`;
+    note.textContent = `Looking up ${many(refs.length, "item")}…`;
     const found = await find(life, refs), lost: string[] = [], again: Ref[] = [];
     if (life.signal.aborted) return;
     let bad = 0;
@@ -119,7 +120,10 @@ function tester(life: Life): Tester {
   const take = () => { const refs = parseRefs(field.input.value); if (!refs.length) { note.textContent = "No IDs found: paste numbers or roblox.com item or bundle links."; return; } field.set({ value: "" }); void add(refs); };
   const field = textField({ label: "Asset IDs, item or bundle links", hideLabel: true, placeholder: "Asset IDs, item or bundle links", rows: 1 }); // a box of lines, so a pasted list keeps its line ends; the kit leaves Enter to a new line there
   (field.input as HTMLElement).addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !e.repeat) { e.preventDefault(); take(); } });
-  const clear = button({ label: "Clear all", icon: iTrash, kind: "quiet", size: "s", onPress: () => { items.length = 0; draw(); changed(); } });
+  const clear = button({ label: "Clear all", icon: iTrash, kind: "quiet", size: "s", onPress: async () => {
+    if (!await confirm({ signal: life.signal, title: "Clear all items?", confirm: "Clear", danger: true, body: "This list is not saved anywhere. Press Copy IDs first to keep it." })) return;
+    items.length = 0; draw(); changed();
+  } });
   const copy = button({ label: "Copy IDs", icon: iCopy, kind: "quiet", size: "s", onPress: () => {
     const text = [...new Set(items.map((i) => refText(i.from ? { id: i.from, kind: "bundle" } : { id: i.id, kind: "asset" })))].join(" "); // can be pasted here again
     navigator.clipboard.writeText(text).then(() => { note.textContent = "Copied."; }, () => { note.textContent = "Couldn't copy."; });
@@ -142,8 +146,7 @@ let open: Tester | null = null;
 /** One at a time: a second call puts its items into the open one. */
 export async function openTester(ctx: Ctx, refs: readonly Ref[], from?: Element): Promise<void> {
   if (open) return open.add(refs);
-  const life = new AbortController(), t = open = tester(life), stop = () => d.close();
-  const d = openDialog({ title: "UGC Tester", size: "l", css: CSS, ...(from ? { from } : {}), body: t.el, onClose: () => { open = null; life.abort(); ctx.signal.removeEventListener("abort", stop); } });
-  ctx.signal.addEventListener("abort", stop);
+  const life = new AbortController(), t = open = tester(life);
+  openDialog({ title: from?.textContent?.trim() || "UGC Tester", size: "l", css: CSS, ...(from ? { from } : {}), signal: ctx.signal, body: t.el, onClose: () => { open = null; life.abort(); } });
   if (refs.length) await t.add(refs); else t.ready();
 }

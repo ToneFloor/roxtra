@@ -9,7 +9,7 @@ const { matchRows } = await load("", { code: `export * from "${F}reading.ts";` }
 
 const DAY = 86_400_000, NOW = Date.parse("2026-12-21T12:00:00Z");
 const daily = (end, value) => Array.from({ length: 180 }, (_, i) => ({ date: new Date(end - i * DAY).toISOString(), value }));
-const trade = (robux = 0) => ({ id: 1, offers: [{ user: { id: 10, name: "me" }, robux: 0, userAssets: [{ id: 1, assetId: 1, name: "A", recentAveragePrice: 1000 }] }, { user: { id: 20, name: "bob" }, robux, userAssets: [{ id: 2, assetId: 2, name: "B", recentAveragePrice: 500 }] }] });
+const trade = (robux = 0) => ({ id: 1, offers: [{ user: { id: 10, name: "me" }, bundles: [], robux: 0, userAssets: [{ id: 1, assetId: 1, name: "A", recentAveragePrice: 1000 }] }, { user: { id: 20, name: "bob" }, bundles: [], robux, userAssets: [{ id: 2, assetId: 2, name: "B", recentAveragePrice: 500 }] }] });
 
 test("sales data that stopped never reads as safe (breaks if old points count as a stable price)", () => {
   for (const [name, end] of [["frozen since 2025-01-31", Date.parse("2025-01-31T00:00:00Z")], ["last sale 31 days ago", NOW - 31 * DAY]]) {

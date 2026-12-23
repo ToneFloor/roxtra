@@ -24,6 +24,8 @@ export function makeFiles(fetch: Fetch, draco: () => Promise<Draco>, decode: (b:
   const bytes = (ref: Ref, format = "") => keep(`b ${ref} ${format}`, (b) => b.length, () => fetch(ref, format));
   const self = {
     bytes, now,
+    /** Somebody asks again: what counts as lost doesn't any more. */
+    retry(): void { for (const [k, e] of kept) if (e.until < Infinity) kept.delete(k); },
     model(ref: Ref, format = "", of = Number(ref) || 0): Promise<Inst[]> { let size = 0; return keep(`m ${ref} ${format}`, () => size, async () => { const b = await fetch(ref, format); size = b.length * MODEL; now(of); return readModel(b); }); },
     mesh: (ref: Ref, of = 0): Promise<Mesh> => keep(`g ${ref}`, (m) => m.pos.length * 12 + m.idx.length * 4, async () => {
       if (typeof ref === "string" && ref.startsWith("mold:")) { const [mesh, at, own, ownAt, goal, goalAt] = JSON.parse(ref.slice(5)) as [Ref, CF, Ref, CF, Ref, CF], [a, b, c] = await Promise.all([mesh, own, goal].map((r) => self.mesh(r, of))); now(of); return mold(a!, at, [b!, ownAt], [c!, goalAt]); }

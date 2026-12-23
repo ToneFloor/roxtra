@@ -1,13 +1,13 @@
 // Every page twice: with good answers, then with the first request to every address failing (500). All parts of ours, their number, controls and pictures that can be seen must be there both times, also after a press or a hover,
-// without an error box. `long`: every request fails for the first 12 seconds instead, so the core's own second try is not enough and each part must come back by itself.
-// node test/core/first-fail.browser.mjs [part of a page's name,another] [long], about four minutes (long: eight): two browsers side by side (a third often fails to start on a busy computer).
+// without an error box. `long`: every request fails for the first 12 seconds instead (`busy`: is refused with "too many requests"), so the core's own second try is not enough and each part must come back by itself.
+// node test/core/first-fail.browser.mjs [part of a page's name,another] [long|busy], about four minutes (long, busy: eight): two browsers side by side (a third often fails to start on a busy computer).
 // Breaks if: a part shows up only when its first request works, so that the user has to reload (14 of 17 pages lost parts in version 1.0.0).
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
 import { pages, stored } from "../all-on/pages.mjs";
 import { closeWelcome, store } from "../look/page.mjs";
 
-const long = process.argv.includes("long"), only = (process.argv.slice(2).find((a) => a !== "long") ?? "").split(","), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const busy = process.argv.includes("busy"), long = busy || process.argv.includes("long"), only = (process.argv.slice(2).find((a) => !/^(long|busy)$/.test(a)) ?? "").split(","), wait = (ms) => new Promise((r) => setTimeout(r, ms));
 /** What of ours is on the page, how often, and how many things to press each has: an id, a slot, or the first class of ours. */
 const parts = () => {
   const n = {}, add = (k, by = 1) => { n[k] = (n[k] ?? 0) + by; };
@@ -22,6 +22,7 @@ const parts = () => {
     if (ready) add(`${name} pictures`, ready);
   }
   if (document.documentElement.hasAttribute("data-rx-avapp")) for (const k of Object.keys(n)) if (k.startsWith("slot avatar/grid")) delete n[k]; // our own editor is there instead
+  delete n["#rx-avapp"]; // that editor asks from its own frame, which nothing answers here: after 30 s Roblox's is back. test/avatar-editor/review.test.mjs has its lost answers
   return n;
 };
 const less = (good, now) => [...Object.keys(good).filter((k) => !/ error$/.test(k) && (now[k] ?? 0) < good[k]), ...Object.keys(now).filter((k) => / error$/.test(k) && now[k] > (good[k] ?? 0))].map((k) => `${k} ${now[k] ?? 0}/${good[k] ?? 0}`);
@@ -35,7 +36,7 @@ await Promise.all([1, 2].map(async () => {
       const hits = new Set(); let from = Date.now(); const routes = Object.fromEntries(Object.entries(p.routes).map(([glob, a]) => [glob, /svg|image|rbxcdn/.test(glob) ? a : async (q) => {
         const u = new URL(q.url()), key = q.method() + u.host + u.pathname, first = long ? Date.now() - from < 12_000 : !hits.has(key);
         hits.add(key);
-        return fails && first ? { status: 500, json: { errors: [{ code: 0, message: "InternalServerError" }] } } : typeof a === "function" ? a(q) : { json: a };
+        return fails && first ? { status: busy ? 429 : 500, headers: busy ? { "retry-after": "5" } : {}, json: { errors: [{ code: 0, message: busy ? "TooManyRequests" : "InternalServerError" }] } } : typeof a === "function" ? a(q) : { json: a };
       }]));
       await b.worker.evaluate(() => chrome.storage.local.remove("rx.verified")); // kept from the page before, whose user may be another one
       const page = await b.page(p.at, p.html, routes), seen = {}; page.setDefaultTimeout(fails ? 30_000 : 5000);

@@ -1,9 +1,10 @@
 // The top bar's Robux with more digits, when Roblox rounds it. Our number stands right after Roblox's own, which is only hidden, never
-// changed. Asked at most once a minute, and only when the text no longer fits what we know. No kit here: top.feature.ts loads this on every page.
+// changed. Asked at most once a minute (a lost answer: again after 15 s), and only when the text no longer fits what we know. No kit here:
+// top.feature.ts loads this on every page.
 // Idea from RoGold (CREDITS.md).
 import { h, hides, type Ctx } from "../../../core";
 import { grouped } from "../../../core/whole";
-import { isAbort, viewer, whoIs } from "../net";
+import { viewer, whoIs } from "../net";
 import { balance } from "../transactions/api";
 import { fits, formatBalance, isPrecision, needsExact } from "./digits";
 
@@ -23,8 +24,9 @@ export function barBalance(ctx: Ctx): void {
     const span = h("span", { id: "rx-navbal" }), life = new AbortController();
     let turn = 0, asked = { text: "", at: 0, n: 0 };
     const off = () => { if (own.hasAttribute("data-rx-navbal")) own.removeAttribute("data-rx-navbal"); span.remove(); };
-    const sync = async (): Promise<void> => {
-      const mine = ++turn, text = own.textContent?.trim() ?? "", set = ctx.get("ui.robuxPrecision"), p = isPrecision(set) ? set : "default";
+    const sync = async (mine: number): Promise<void> => {
+      if (mine !== turn) return; // looked again since: that one goes on asking
+      const text = own.textContent?.trim() ?? "", set = ctx.get("ui.robuxPrecision"), p = isPrecision(set) ? set : "default";
       if (hides("robux") || !needsExact(text, p)) return off();
       const uid = viewer() ?? await whoIs({ signal: life.signal });
       if (!uid || mine !== turn) { if (!uid) off(); return; }
@@ -43,7 +45,7 @@ export function barBalance(ctx: Ctx): void {
       if (span.previousElementSibling !== own) own.after(span);
       own.setAttribute("data-rx-navbal", "");
     };
-    const go = () => void sync().catch((e: unknown) => { if (!isAbort(e)) off(); }); // no answer: Roblox's own number stays
+    const go = () => { const mine = ++turn; void ctx.again(() => sync(mine).catch((e: unknown) => { if (mine !== turn) return; off(); throw e; })); }; // no answer: Roblox's own number stays until the next try
     const seen = new MutationObserver(go);
     seen.observe(own, { childList: true, characterData: true, subtree: true });
     live.add(go); go();

@@ -37,10 +37,8 @@ const box = root.box, wait = () => h("li", { class: "wait", "aria-hidden": "true
 box.append(h("div", { class: "v" }, h("div", { class: "scroll" }, h("ul", { "aria-label": "Saved accounts", "aria-busy": "true" }, wait(), wait(), wait())))); // until the worker answers
 
 const close = () => parent.postMessage({ rxAcct: 1, close: true }, WWW);
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") close();
-  if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault(); // the key that opened the window may still be down
-}, true);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !e.defaultPrevented) close(); }); // a question on top takes the first Escape for itself
+document.addEventListener("keydown", (e) => { if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault(); }, true); // the key that opened the window may still be down
 
 // The page around this frame can fade it or lay something over it, and only the browser can tell (Firefox can't: there it counts as seen).
 // A press that signs somebody in or out counts as it is only while all of the window is plainly visible. Otherwise the kit's confirm asks first.

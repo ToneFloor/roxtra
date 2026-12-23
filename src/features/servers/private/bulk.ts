@@ -1,5 +1,6 @@
 // Several of your own private servers on or off, after the confirm in bulkWindow.ts. Only `{ active }` is ever sent, never the renewal address.
 import { bulk, type BulkResult } from "../../../core/bulk";
+import { many } from "../../../core/format";
 import { ApiError, read, write, type Life, type Outcome } from "../../../core/net";
 import type { MyServer } from "./lists";
 import { blocked, normalizePs, psUrl, type Ps } from "./model";
@@ -14,7 +15,7 @@ function leftAlone(now: Ps | null, shown: MyServer): string {
   if (blocked(now, { kind: "active", on: true })) return "Expired: renew it first";
   if (now.sub.priceChanged) return "Its price changed: renew it first";
   if (now.active) return "Already on";
-  return now.sub.price === (shown.price ?? 0) ? "" : "Its price changed: look at it first"; // unknown in the confirm: no price was agreed to
+  return now.sub.price === (shown.price ?? 0) ? "" : `Its price ${Number.isNaN(now.sub.price) ? "is unknown" : "changed"}: look at it first`; // unknown in the confirm: no price was agreed to
 }
 
 export function switchAll(life: Life, me: number, list: readonly MyServer[], on: boolean, o: { gap?: number; each(s: MyServer, r: Switched): void; wait?(seconds: number): void }): Promise<BulkResult<MyServer>[] | null> {
@@ -46,6 +47,6 @@ export function summary(ends: readonly Switched[], total: number, on: boolean): 
   const words = (kind: string, n: number) => kind === "account" ? "Your Roblox account changed." : kind === "challenge" ? "Roblox wants to check that it is you: use Roblox's own page."
     : kind === "rate" ? "Roblox is limiting requests. Try again in a few minutes." : kind === "unchecked" ? `Couldn't check who is logged in, so nothing was sent for ${n}.` : `Roblox refused ${n}.`;
   const unsent = total - ends.length + (why.get("account") ?? 0); // the one that met the other account was not sent either
-  return [`Turned ${on ? "on" : "off"} ${count("done")} of ${total}.`, unknown && `${unknown} may have worked: Roblox did not answer.`, skipped && `${skipped} skipped.`,
+  return [`Turned ${on ? "on" : "off"} ${count("done")} of ${many(total, "private server")}.`, unknown && `${unknown} may have worked: Roblox did not answer.`, skipped && `${skipped} skipped.`,
     ...[...why].map(([kind, n]) => words(kind, n)), unsent && `${unsent} not sent.`].filter(Boolean).join(" ");
 }

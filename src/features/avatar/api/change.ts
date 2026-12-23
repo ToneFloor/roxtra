@@ -3,6 +3,7 @@
 //   something changed elsewhere is never undone -> what would happen is still what the user agreed to -> each request is on the allow list and
 //   sent once -> what is worn now is read back, and only a change that shows there is reported as done.
 // The press comes before: a kit button or confirm() (they only answer to the real thing). No requests of its own: `net` is handed in.
+import { many } from "../../../core/format";
 import { diffLooks, describeDiff, sameExtras, sorted, type Diff } from "../look/diff";
 import { parseEmoteResult } from "../look/emotes";
 import { readAvatar, UnreadableError } from "../look/read";
@@ -12,7 +13,7 @@ import { isObj, type Look, type WAsset } from "../look/types";
 import type { Life, Sent } from "../net";
 
 export type Net = {
-  read<T>(life: Life, url: string, o: { parse(raw: unknown): T; fresh?: boolean; private?: boolean; retry?: boolean }): Promise<T>;
+  read<T>(life: Life, url: string, o: { parse(raw: unknown): T; fresh?: boolean; private?: boolean; retry?: boolean; hidden?: boolean }): Promise<T>;
   /** core/net: checks who is signed in, sends once, never throws for a failure. */
   write(life: Life, url: string, o: { as: number; method?: "POST" | "PATCH"; body?: unknown }): Promise<Sent<unknown>>;
   /** Who Roblox says is signed in right now. */
@@ -33,14 +34,18 @@ export type Outcome =
   | { state: "unknown"; why: string; look: Look | null };
 
 export const SWITCHED = "You switched accounts. Reload the page to go on.", UNCHECKED = "Roblox couldn't say who is logged in, so nothing was changed. Try again.";
-const NO_ANSWER = "Roblox did not answer, so this may have worked. Look at your avatar before you try again.";
+const NO_ANSWER = "Roblox did not answer, so this may have worked. Look at your avatar before you try again.", STOPPED = "Stopped before anything was sent.", HALF = "Roblox stopped answering half way.";
+/** For what goes on when the pane it was asked in is gone: a change that has begun, and what is said about it. */
+export const ALWAYS: Life = { signal: new AbortController().signal };
 type Failure = { state: "refused" | "unknown"; why: string };
+/** Nothing was sent. Who has left gets no answers any more, so that is the reason then and not Roblox. */
+const refused = (ctx: Life, why: string) => ({ state: "refused", why: ctx.signal.aborted ? STOPPED : why }) as const;
 
 /** Why a write did not go through, in words. */
 export function failure(r: Exclude<Sent<unknown>, { state: "done" }>): Failure {
   if (r.state === "unknown") return { state: "unknown", why: NO_ANSWER };
-  const why = { cancelled: "Stopped before anything was sent.", account: SWITCHED, unchecked: UNCHECKED,
-    rate: r.retryAfter ? `Roblox is limiting requests. Try again in ${Math.ceil(r.retryAfter)} seconds.` : "Roblox is limiting requests. Try again in a minute.",
+  const why = { cancelled: STOPPED, account: SWITCHED, unchecked: UNCHECKED,
+    rate: r.retryAfter ? `Roblox is limiting requests. Try again in ${many(Math.ceil(r.retryAfter), "second")}.` : "Roblox is limiting requests. Try again in a minute.",
     challenge: "Roblox wants a security check first. Change something in Roblox's own editor, then try again.", answer: "" }[r.why];
   return { state: "refused", why: why || (r.status === 401 ? "Roblox says you are not logged in. Reload the page." : errorText(r.body, "Roblox refused the change.")) };
 }
@@ -93,12 +98,12 @@ const LOOK_AGAIN_MS = 2000;
 
 export function makeChanger(net: Net, turn: <T>(uid: number, run: () => Promise<T>) => Promise<T>, after: (look: Look) => void = () => {},
   sleep: (ms: number) => Promise<void> = (ms) => new Promise((go) => { setTimeout(go, ms); })) {
-  /** Always from Roblox, never from a cache. Rejects when it can't be read. */
-  const wornNow = (ctx: Life): Promise<Look> => net.read(ctx, AVATAR_URL, { parse: readAvatar, fresh: true, private: true, retry: false });
-  /** `settled`: does it show what was asked for? If not, one more look; if that one fails, the first counts. */
+  /** Always from Roblox, never from a cache. Rejects when it can't be read. Also while the tab is out of sight, like every read inside a turn: waiting would keep all other tabs from changing the avatar. */
+  const wornNow = (ctx: Life): Promise<Look> => net.read(ctx, AVATAR_URL, { parse: readAvatar, fresh: true, private: true, retry: false, hidden: true });
+  /** `settled`: does it show what was asked for? If not, or without an answer, one more look; if that one fails, the first counts. */
   const readBack = async (ctx: Life, settled: (l: Look) => boolean): Promise<Look | null> => {
     let l = await wornNow(ctx).catch(() => null);
-    if (l && !settled(l)) { await sleep(LOOK_AGAIN_MS); l = await wornNow(ctx).catch(() => null) ?? l; }
+    if (!l || !settled(l)) { await sleep(LOOK_AGAIN_MS); l = await wornNow(ctx).catch(() => null) ?? l; }
     if (l) after(l);
     return l;
   };
@@ -113,14 +118,14 @@ export function makeChanger(net: Net, turn: <T>(uid: number, run: () => Promise<
     const diff = diffLooks(cur, out);
     return { cur, out, diff, lines: describeDiff(diff) };
   }
-  async function sendAll(ctx: Life, as: number, steps: readonly Step[], nameOf: (id: number) => string): Promise<{ sent: number; failed: Failure | null }> {
+  async function sendAll(ctx: Life, as: number, steps: readonly Step[], nameOf: (id: number) => string): Promise<{ sent: number; failed: Failure | null; /** The last one got a 200 that says no: some of it can be on. */ some?: true }> {
     let sent = 0;
     for (const s of steps) {
       assertAllowedStep(s);
-      const r = await net.write(ctx, s.url, { as, method: s.method, body: s.body });
+      const r = await net.write(sent ? ALWAYS : ctx, s.url, { as, method: s.method, body: s.body }); // until the first one goes out it can be stopped. Then the others follow: half an outfit is worse
       if (r.state !== "done") return { sent, failed: failure(r) };
       const no = refusal(s, r.value, nameOf);
-      if (no) return { sent, failed: { state: "refused", why: no } };
+      if (no) return { sent, failed: { state: "refused", why: no }, some: true };
       sent++;
     }
     return { sent, failed: null };
@@ -131,35 +136,37 @@ export function makeChanger(net: Net, turn: <T>(uid: number, run: () => Promise<
     /** What would happen. Changes nothing. */
     preview: make,
     /** `shown`: the preview the user agreed to. Without it, only for a change that is plain from the button itself (one item on or off). */
-    change: (ctx: Life, as: number, edit: Edit, o: { shown?: Preview; label?: string; /** Asked last, right before the first request: false stops it. Once begun it finishes, half an outfit is worse. */ still?(): Promise<boolean> } = {}): Promise<Outcome> => turn(as, async (): Promise<Outcome> => {
+    change: (ctx: Life, as: number, edit: Edit, o: { shown?: Preview; label?: string; /** Asked last, right before the first request: false stops it. */ still?(): Promise<boolean> } = {}): Promise<Outcome> => turn(as, async (): Promise<Outcome> => {
       const no = await notThem(ctx, as);
-      if (no) return { state: "refused", why: no };
+      if (no) return refused(ctx, no);
       const p = await make(ctx, edit);
-      if ("error" in p) return { state: "refused", why: p.error };
+      if ("error" in p) return refused(ctx, p.error);
       if (o.shown && agreed(o.shown) !== agreed(p)) return { state: "changed", preview: o.shown.lines.join() === p.lines.join() ? { ...p, lines: describeDiff(p.diff, undefined, true) } : p };
       if (p.diff.noop) return { state: "done", look: p.cur };
-      if (o.still && !await o.still().catch(() => false)) return { state: "refused", why: "Stopped before anything was sent." };
+      if (o.still && !await o.still().catch(() => false)) return refused(ctx, STOPPED);
       const names = new Map([...p.cur.assets, ...p.out.assets].map((a) => [a.id, a.name]));
-      const { sent, failed } = await sendAll(ctx, as, stepsFor(p, o.label), (id) => names.get(id) ?? `#${id}`);
-      const look = await readBack(ctx, (l) => !!failed || !untaken(p, l).length);
+      const { sent, failed, some } = await sendAll(ctx, as, stepsFor(p, o.label), (id) => names.get(id) ?? `#${id}`);
+      const look = await readBack(ALWAYS, (l) => !!failed || !untaken(p, l).length);
       if (!failed) {
         const no = look ? untaken(p, look) : [];
         if (!look || !no.length) return { state: "done", look };
         const why = `Roblox said yes, but it did not take: ${no.join(", ")}.`;
         return diffLooks(p.cur, look).noop ? { state: "refused", why } : { state: "partly", why, look, before: p.cur, target: p.out };
       }
-      // no answer, but the avatar is what we asked for: it worked
-      if (failed.state === "unknown") return look && diffLooks(look, p.out).noop ? { state: "done", look } : { state: "unknown", why: failed.why, look };
-      const moved = sent > 0 || !look || !diffLooks(p.cur, look).noop;
-      return moved ? { state: "partly", why: failed.why, look, before: p.cur, target: p.out } : { state: "refused", why: failed.why };
+      const lost = failed.state === "unknown";
+      // no answer, but all that was asked for shows: it worked
+      if (lost && look && !untaken(p, look).length) return { state: "done", look };
+      // a plain no to the first request changed nothing, whatever the look says
+      if (sent || (look ? (lost || some) && !diffLooks(p.cur, look).noop : some)) return { state: "partly", why: lost ? HALF : failed.why, look, before: p.cur, target: p.out };
+      return lost ? { state: "unknown", why: failed.why, look } : { state: "refused", why: failed.why };
     }),
     /** One request that does not touch the worn look: emotes, thumbnail camera, saving an outfit. `build` reads fresh and may refuse. */
     send: (ctx: Life, as: number, build: () => Promise<Step | { error: string }>, nameOf: (id: number) => string = (id) => `#${id}`): Promise<{ state: "done" } | Failure> => turn(as, async () => {
       const no = await notThem(ctx, as);
-      if (no) return { state: "refused", why: no } as const;
+      if (no) return refused(ctx, no);
       let step: Step | { error: string };
-      try { step = await build(); } catch (e) { return { state: "refused", why: e instanceof UnreadableError ? e.message : "Roblox couldn't be asked what is saved now, so nothing was changed. Try again." } as const; }
-      if ("error" in step) return { state: "refused", why: step.error } as const;
+      try { step = await build(); } catch (e) { return refused(ctx, e instanceof UnreadableError ? e.message : "Roblox couldn't be asked what is saved now, so nothing was changed. Try again."); }
+      if ("error" in step) return refused(ctx, step.error);
       return (await sendAll(ctx, as, [step], nameOf)).failed ?? { state: "done" } as const;
     }),
   };

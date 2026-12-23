@@ -8,7 +8,7 @@ const GREY = "https://tr.rbxcdn.com/180DAY-87249609dae614261c1058785f217b72/150/
 const NAMES = { 6: ["qa", "QA <b>Dn</b>"], 17: ["test", "Test Dn"], 101: ["zed", "Zed Z"], 18: ["", ""] }; // 18: the names service answers without a name (decision 36)
 const tile = (id, name, src) => `<div class="friends-carousel-tile" data-t="${id}" style="width:92px"><div class="avatar avatar-card-fullbody"><a class="avatar-card-link" href="https://www.roblox.com/users/${id}/profile"><span class="avatar-card-image"><img src="${src}" width="90" height="90" alt=""></span></a></div>
   <a data-testid="friends-carousel-tile-labels" href="https://www.roblox.com/users/${id}/profile"><div class="text-title-small"><span class="text-truncate-end">${name}</span></div></a></div>`;
-const page = (tiles) => `<!doctype html><html><head><title>Friends</title><meta name="user-data" data-userid="${ME}" data-name="me"></head><body class="rbx-body dark-theme"><div id="HomeContainer"><div class="friends-carousel-container" style="display:flex;gap:12px">${tiles}</div></div><div id="content"></div></body></html>`;
+const page = (tiles) => `<!doctype html><html><head><meta charset="utf-8"><title>Friends</title><meta name="user-data" data-userid="${ME}" data-name="me"></head><body class="rbx-body dark-theme"><div id="HomeContainer"><div class="friends-carousel-container" style="display:flex;gap:12px">${tiles}</div></div><div id="content"></div></body></html>`;
 const LIVING = tile(101, "Zed Z", PIXEL), GONE = [6, 17, 18].map((id) => tile(id, "Account Deleted", GREY)).join("");
 
 await run("banned friends", {}, async (b, check) => {

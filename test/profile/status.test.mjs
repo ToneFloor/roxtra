@@ -90,6 +90,16 @@ test("no answer is not called saved, and is not sent again", async () => {
   const r = await saveStatus(life, 10, "x", yes);
   assert.equal(r.ok, false); assert.match(r.text, /may have worked/); assert.equal(posts().length, 1);
 });
+test("the window closed meanwhile: told as it went, and before the question nothing is said", async () => {
+  // breaks when a save that never left is called refused by Roblox, or one that went through is not said
+  const at = async (n) => { // closed while request n is on its way: 1 the text, 2 the text again after the yes, 3 who is logged in, 4 the save
+    const c = new AbortController(); text = "I like cats"; let seen = 0;
+    R = fakeRoblox((q) => { if (++seen === n) c.abort(); return q.url.endsWith("/users/authenticated") ? { json: { id: 10 } } : q.method === "POST" ? answer(q) : { json: { description: text } }; });
+    const r = await saveStatus(c, 10, "x", yes); return [r && (r.text ?? r.status), posts().length];
+  };
+  const never = ["The window closed before your status was saved. Nothing was changed.", 0];
+  assert.deepEqual([await at(1), await at(2), await at(3), await at(4)], [[null, 0], never, never, ["x", 1]]);
+});
 test("another account signed in meanwhile: not sent", async () => {
   R = fakeRoblox((q) => q.url.endsWith("/users/authenticated") ? { json: { id: 11 } } : { json: { description: "their text" } });
   assert.equal((await saveStatus(life, 10, "x", yes)).ok, false); assert.equal(posts().length, 0);

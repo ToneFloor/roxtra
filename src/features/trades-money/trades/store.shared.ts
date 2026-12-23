@@ -1,10 +1,11 @@
 // The trades of this page: one list, one set of details, names, values and verdicts, for Roblox's own view and for Trade insights. They
 // can't disagree because both ask here. Nothing in here changes anything on Roblox.
 import type { Ctx } from "../../../core";
-import { AGAIN } from "../../../core/again";
+import { AGAIN, again as askAgain } from "../../../core/again";
+import { robux } from "../../../core/format";
 import { itemWorth, type Basis, type RolimonsItem } from "../rolimons/table";
 import { rolimonsValues } from "../rolimons/client";
-import { sidesOf, summarize, type ItemInfo, type Outcome, type PriceOpts, type Side, type Summary, type TradeAsset, type TradeDetail, type TradeUser } from "../money/sum";
+import { sidesOf, summarize, type ItemInfo, type Outcome, type PriceOpts, type Side, type Summary, type TradeAsset, type TradeBundle, type TradeDetail, type TradeOffer, type TradeUser } from "../money/sum";
 import { ApiError, isAbort, sorry, statusOf, whoIs } from "../net";
 import type { Life } from "../net";
 import { trade, tradePage, users, type TradeRow } from "./api";
@@ -12,8 +13,10 @@ import { namelessUsers, type TradeList } from "./reading";
 
 // Loaded once with the store, for every part of the trades page.
 export { creditParts, itemLink, SITE } from "../rolimons/table";
-export { arrow, barSplit, chipLabel, itemInfo, itemTitle, known, outcome, sidesOf, sideSum, VERDICT, type ItemInfo, type Outcome, type Side, type TradeAsset, type TradeDetail, type TradeUser } from "../money/sum";
-export { brief, plural, robux, signed } from "../money/format";
+export { arrow, barSplit, chipLabel, gapsOf, gapWords, itemInfo, itemTitle, known, sidesOf, VERDICT, type ItemInfo, type Outcome, type Side, type TradeAsset, type TradeBundle, type TradeDetail, type TradeOffer, type TradeUser } from "../money/sum";
+export { brief, signed } from "../money/format";
+export { many, number } from "../../../core/format";
+export { robux };
 export { matchRows, partnerNames, tabOfStatus, tabType, type TradeList } from "./reading";
 export { isAbort, sorry };
 /** What a result is counted by: the same words everywhere. */
@@ -22,7 +25,7 @@ export const countedBy = (basis: Basis): string => (basis === "value" ? "Rolimon
 export const waitAfter = (e: unknown): number => (e instanceof ApiError ? (e.retryAfter ?? 0) * 1000 : 0);
 
 /** The result card under Roblox's opened trade: native.feature.ts works it out, card.feature.ts draws it. */
-export type ResultItem = { side: "give" | "get"; id: number; info: ItemInfo; name: string; serial: number | null };
+export type ResultItem = { side: "give" | "get"; id: number; info: ItemInfo; name: string; serial: number | null; /** Then `id` is the bundle's. */ bundle?: true };
 /** `open`: received or sent, so it can still be accepted or cancelled. */
 export type Result = { open: boolean; out: Outcome; sums: { give: Side; get: Side }; items: ResultItem[] };
 export const result: { now: Result | null; draw: ((host: HTMLElement) => void) | null } = { now: null, draw: null };
@@ -52,11 +55,13 @@ export const myId = (): number | null => me;
 export const who = (ctx: Life): Promise<number | null> => asked ??= whoIs(ctx).then((id) => { me = id; if (id) recall(id); else asked = null; return id; }, (e: unknown) => { asked = null; throw e; });
 
 const visitors = new Set<AbortSignal>();
+let stay = new AbortController(); // ends with the visit, not with the window that asked
+export const pageLife = (): AbortSignal => stay.signal;
 /** The lists last one visit to the page: when the last of its features stops they are forgotten, so the next visit sees new trades. */
 export function visit({ signal }: Life): void {
   if (signal.aborted || visitors.has(signal)) return;
   visitors.add(signal);
-  signal.addEventListener("abort", () => { visitors.delete(signal); if (!visitors.size) { lists.clear(); cursors.clear(); } }, { once: true });
+  signal.addEventListener("abort", () => { visitors.delete(signal); if (!visitors.size) { lists.clear(); cursors.clear(); stay.abort(); stay = new AbortController(); } }, { once: true });
 }
 export function listing(list: TradeList): Listing {
   let l = lists.get(list);
@@ -89,10 +94,23 @@ export async function more(ctx: View, list: TradeList, again = false): Promise<v
     }
   } catch (e) { if (!isAbort(e)) { l.error = sorry(e, "trades"); l.why = e; } } finally { l.busy = false; changed(); }
 }
+const unnamed = new Set<number>();
+let naming: AbortController | null = null; // the visit whose names are being asked for
+const nameIt = (r: TradeRow) => { const u = names.get(r.user.id), name = u?.name || r.user.name || `User ${r.user.id}`; r.user = { ...r.user, name, displayName: u ? u.displayName || name : r.user.displayName || name }; };
+async function askNames(): Promise<void> {
+  const need = [...unnamed];
+  for (let i = 0; i < need.length; i += 100) for (const u of await users(stay, need.slice(i, i + 100))) names.set(u.id, u);
+  for (const id of need) unnamed.delete(id);
+  for (const l of lists.values()) l.rows.forEach(nameIt);
+  changed();
+}
+/** The list waits for one try. A lost answer is asked for again behind it: without the names nobody can say which row of the page is which trade. */
 async function nameAll(ctx: View, rows: TradeRow[]): Promise<void> {
-  const need = namelessUsers(rows).filter((id) => !names.has(id));
-  for (let i = 0; i < need.length; i += 100) for (const u of await users(ctx, need.slice(i, i + 100)).catch((e: unknown) => { if (isAbort(e)) throw e; return []; })) names.set(u.id, u);
-  for (const r of rows) { const u = names.get(r.user.id), name = r.user.name || u?.name || `User ${r.user.id}`; r.user = { ...r.user, name, displayName: r.user.displayName || u?.displayName || name }; }
+  for (const id of namelessUsers(rows)) if (!names.has(id)) unnamed.add(id);
+  if (naming === stay) await askNames().catch(() => undefined);
+  else if (unnamed.size) await new Promise<void>((tried) => { const mine = naming = stay; void askAgain(mine, "trades.names", () => askNames().finally(tried)).then(() => { if (naming === mine) naming = null; }); });
+  ctx.signal.throwIfAborted();
+  rows.forEach(nameIt);
 }
 /** It is gone: declined, cancelled or closed. */
 export function drop(tradeId: number): void {
@@ -106,7 +124,7 @@ export function detail(ctx: View, t: Trade): Promise<void> {
   let p = loading.get(t.id);
   if (!p) loading.set(t.id, p = (async () => {
     try {
-      const d = await trade(ctx, t.id);
+      const d = await trade({ signal: stay.signal }, t.id); // the visit's: the chips and Trade insights share this read, and closing one must not end it for the other
       if (!sidesOf(d, me)) throw new Error("Not my trade");
       for (const o of d.offers) { const u = names.get(o.user.id); if (u) o.user = { ...o.user, name: o.user.name || u.name, displayName: o.user.displayName || u.displayName || u.name }; }
       t.detail = t.shown = d; t.failed = false;
@@ -121,9 +139,9 @@ export function detail(ctx: View, t: Trade): Promise<void> {
  *  came; after a failure everybody is told (onTrades) when they can be asked for again: after 15 s, a minute, then every ten, never for a hidden page. */
 export function price(ctx: View, ids: Iterable<number>): Promise<void> {
   if (!ctx.get("trades.rolimons")) { values.state = "off"; return Promise.resolve(); }
-  if (values.state === "off") values.state = "waiting";
+  if (values.state === "off") values.state = values.at ? "ok" : "waiting"; // switched on again: what we have still counts
   if (!pricing && Date.now() < askAt) return Promise.resolve();
-  for (const id of ids) if (!known.has(id)) wanted.add(id);
+  for (const id of ids) if (Number.isSafeInteger(id) && id > 0 && !known.has(id)) wanted.add(id); // no answer to a question without an id would pass for an outage
   if (!wanted.size) return Promise.resolve();
   return pricing ??= (async () => {
     await new Promise((r) => setTimeout(r, 40));
@@ -151,37 +169,47 @@ export const noValues = (): boolean => values.state === "failed" || (!pricing &&
 /** May Rolimons be asked now? */
 export const mayAsk = (): boolean => Date.now() >= askAt;
 const missing = (d: TradeDetail): boolean => d.offers.some((o) => o.userAssets.some((a) => !known.has(a.assetId)));
-/** Do we have what the user wants this trade judged by? Without this no rule may say anything about value. */
-export const judging = (ctx: View, d: TradeDetail): boolean => !ctx.get("trades.rolimons") || (values.state === "ok" && !missing(d));
+/** Do we have what the user wants this trade judged by? Without this no rule may say anything about value. Bundles alone wait for none, because Rolimons lists no bundles; but not while it is down, for then RAP would judge them. */
+export const judging = (ctx: View, d: TradeDetail): boolean => !ctx.get("trades.rolimons") || (values.state !== "failed" && d.offers.every((o) => !o.userAssets.length)) || (values.state === "ok" && !missing(d));
 /** Did Rolimons answer about it? "Not listed" is an answer too. */
 export const isKnown = (assetId: number): boolean => known.has(assetId);
 /** 0, unknown, until Rolimons answered: RAP must not pass for a value. */
 export const worthOf = (a: TradeAsset): number => (isKnown(a.assetId) ? itemWorth(values.items.get(a.assetId), a.recentAveragePrice).amount : 0);
+/** What a list says of each thing on one side. A bundle has only its RAP, so by Value that word stands with it. */
+export type Line = { kind: "assets" | "bundles/thumbnails"; id: number; name: string; serial: number | null; price: string };
+export function linesOf(o: TradeOffer, basis: Basis): Line[] {
+  const price = (n: number | null | undefined, before = "") => (n ? before + robux(n) : "No price");
+  return [...o.userAssets.map((a): Line => ({ kind: "assets", id: a.assetId, name: a.name || `Item ${a.assetId}`, serial: a.serialNumber || null, price: price(basis === "value" ? worthOf(a) : a.recentAveragePrice) })),
+    ...o.bundles.map((b): Line => ({ kind: "bundles/thumbnails", id: b.id, name: b.name || `Bundle ${b.id}`, serial: b.serialNumber || null, price: price(b.recentAveragePrice, basis === "value" ? "RAP " : "") }))];
+}
 export const isProjected = (assetId: number): boolean => values.items.get(assetId)?.projected === true;
-export const prices = (ctx: View): PriceOpts => ({ afterTax: ctx.get("trades.robuxAfterTax"), ...(ctx.get("trades.rolimons") && values.state === "ok" ? { worthOf, basis: ctx.get("trades.valueBasis") === "rap" ? "rap" : "value" } : {}) });
-/** null while its details or its values are on the way. */
+export const prices = (ctx: View): PriceOpts => ({ afterTax: ctx.get("trades.robuxAfterTax"), ...(ctx.get("trades.rolimons") && (values.state === "ok" || values.state === "waiting") ? { worthOf, basis: ctx.get("trades.valueBasis") === "rap" ? "rap" : "value" } : {}) });
+/** null while its details or its values are on the way. A trade of nothing but bundles waits for no values. */
 export function verdict(ctx: View, d: TradeDetail | null): Summary | null {
-  return d && (!ctx.get("trades.rolimons") || (values.state !== "waiting" && !(pricing && missing(d)))) ? summarize(d, me, ctx.get("trades.fairBand"), prices(ctx)) : null;
+  return d && (!ctx.get("trades.rolimons") || !missing(d) || (values.state !== "waiting" && !pricing)) ? summarize(d, me, ctx.get("trades.fairBand"), prices(ctx)) : null;
 }
 
 // Short copies in this tab's sessionStorage, so a reload doesn't read every trade again. Roblox's scripts can edit them: for looking only.
-type SlimItem = [assetId: number, rap: number | null, serial: number | null, name: string];
-type Slim = { g: SlimItem[]; gr: number | null; t: SlimItem[]; tr: number | null };
+type SlimItem = [id: number, rap: number | null, serial: number | null, name: string];
+/** Given, its bundles, its Robux, and the same of what is taken. */
+type Slim = { g: SlimItem[]; gb: SlimItem[]; gr: number | null; t: SlimItem[]; tb: SlimItem[]; tr: number | null };
 const short = new Map<number, TradeDetail>(), KEPT = 300;
 let slims: Record<string, Slim> = {}, saving = false;
 const key = () => `rx.tn.d.${me ?? 0}`;
 function recall(uid: number): void {
   try { slims = JSON.parse(sessionStorage.getItem(key()) ?? "{}") as Record<string, Slim>; } catch { slims = {}; }
-  const items = (l: SlimItem[]) => l.map(([assetId, rap, serial, name]): TradeAsset => ({ id: 0, assetId, recentAveragePrice: rap, serialNumber: serial, name }));
+  const rest = ([, rap, serial, name]: SlimItem) => ({ recentAveragePrice: rap, serialNumber: serial, name });
+  const offer = (user: number, assets: SlimItem[], bundles: SlimItem[], robux: number | null): TradeOffer => ({ user: { id: user, name: "" }, robux, userAssets: assets.map((i) => ({ id: "", assetId: i[0], ...rest(i) })), bundles: bundles.map((i) => ({ id: i[0], copy: "", ...rest(i) })) });
   for (const [id, s] of Object.entries(slims)) {
-    try { short.set(Number(id), { id: Number(id), offers: [{ user: { id: uid, name: "" }, userAssets: items(s.g), robux: s.gr }, { user: { id: -1, name: "" }, userAssets: items(s.t), robux: s.tr }] }); } catch { delete slims[id]; }
+    try { short.set(Number(id), { id: Number(id), offers: [offer(uid, s.g, s.gb, s.gr), offer(-1, s.t, s.tb, s.tr)] }); } catch { delete slims[id]; } // no list of bundles, as from before we read them: asked for again
   }
 }
 function remember(d: TradeDetail): void {
   const s = sidesOf(d, me);
   if (!s) return;
-  const items = (l: TradeAsset[]) => l.map((a): SlimItem => [a.assetId, a.recentAveragePrice || null, a.serialNumber || null, a.name.slice(0, 60)]);
-  slims[d.id] = { g: items(s.mine.userAssets), gr: s.mine.robux, t: items(s.theirs.userAssets), tr: s.theirs.robux };
+  const slim = (id: number, i: TradeAsset | TradeBundle): SlimItem => [id, i.recentAveragePrice || null, i.serialNumber || null, i.name.slice(0, 60)];
+  const assets = (o: TradeOffer) => o.userAssets.map((a) => slim(a.assetId, a)), bundles = (o: TradeOffer) => o.bundles.map((b) => slim(b.id, b));
+  slims[d.id] = { g: assets(s.mine), gb: bundles(s.mine), gr: s.mine.robux, t: assets(s.theirs), tb: bundles(s.theirs), tr: s.theirs.robux };
   if (saving) return;
   saving = true;
   setTimeout(() => {

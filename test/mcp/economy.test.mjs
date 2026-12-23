@@ -262,6 +262,12 @@ test("trades get: both sides from your view, with Rolimons values and RAP, and t
   assert.equal(d.you.userId, ME); assert.equal(d.you.totalValue, 1500); assert.equal(d.them.totalRap, 900);
   assert.deepEqual(d.accept, { give: [I1], get: [I2], robuxGive: 100, robuxGet: 0 });
 });
+test("trades get: a bundle is named as one, and its side has no total value", async () => {
+  // breaks when a bundle's RAP counts as its value: an agent would decide by a number the page refuses to give
+  const [bundle] = offer(9, 0, [I2]).items; bundle.itemTarget = { itemType: "Bundle", targetId: "55" };
+  const { r } = await run("eco.trades", { action: "get", tradeId: 77 }, [["/v2/trades/77", { ...TRADE, participantAOffer: { ...TRADE.participantAOffer, items: [bundle] } }], ROL]);
+  const { them, you } = okData(r); assert.deepEqual([them.items[0].assetId, them.items[0].bundleId, them.totalRap, them.totalValue, you.totalValue], [null, 55, 900, null, 1500]);
+});
 test("trades values reads Rolimons", async () => {
   const d = okData((await run("eco.trades", { action: "values", assetIds: [1029025] }, [ROL])).r);
   assert.deepEqual(d.items[0], { assetId: 1029025, value: 1500, rap: 900, name: "Item" });
@@ -483,6 +489,29 @@ test("private server subscription: turning renewal on needs the live price; off 
   assert.equal(r.code, "price_changed"); assert.equal(writes.length, 0);
   ({ r, writes } = await run("eco.private_servers", { action: "subscription", privateServerId: 12, active: false }, [["/vip-servers/12", PS]]));
   okData(r); assert.deepEqual(writes[0].body, { active: false, price: 100 });
+});
+test("private server update: turning a paid one on needs its price, a free one and one that is on already don't", async () => {
+  // breaks when an agent can switch a paid server on without knowing that it costs Robux
+  const on = (ps, more = {}) => run("eco.private_servers", { action: "update", privateServerId: 12, active: true, ...more }, [["/vip-servers/12", (_, o) => json(o?.method === "PATCH" ? {} : { ...PS, ...ps })]]);
+  for (const [ps, more, code, sent] of [[{ active: false }, {}, "bad_request", 0], [{ active: false }, { expectedPrice: 90 }, "price_changed", 0], [{ active: false, subscription: { active: false } }, { expectedPrice: 100 }, "price_unknown", 0],
+    [{ active: false }, { expectedPrice: 100 }, null, 1], [{ active: false, subscription: { ...PS.subscription, price: 0 } }, {}, null, 1], [{ active: true }, {}, null, 1]]) {
+    const { r, writes } = await on(ps, more);
+    if (code) assert.equal(r.code, code); else okData(r);
+    assert.equal(writes.length, sent);
+  }
+  const look = await on({ active: false }, { dryRun: true });
+  assert.equal(okData(look.r).monthlyPrice, 100); assert.equal(look.writes.length, 0);
+});
+test("private server update: a lost answer to turning a paid one on is refused until the live state settles it", async () => {
+  // breaks when turning on goes out without a payment record: an agent sends it again and again
+  const on = { action: "update", privateServerId: 14, active: true, expectedPrice: 100 }, off = { ...PS, active: false };
+  assert.equal((await run("eco.private_servers", on, [["/vip-servers/14", (_, o) => o?.method === "PATCH" ? json({}, 500) : json(off)]])).r.code, "unknown_outcome");
+  const no = await run("eco.private_servers", on, [["/vip-servers/14", off]]);
+  assert.equal(no.r.code, "unknown_outcome"); assert.equal(no.writes.length, 0);
+  const renew = await run("eco.private_servers", { action: "subscription", privateServerId: 14, active: true, expectedPrice: 100 }, [["/vip-servers/14", off]]);
+  assert.equal(renew.r.code, "unknown_outcome", "the other way to pay for the same server"); assert.equal(renew.writes.length, 0);
+  const now = await run("eco.private_servers", on, [["/vip-servers/14", PS]]);
+  assert.equal(okData(now.r).reconciled, true); assert.equal(now.writes.length, 0);
 });
 test("private server create: Roblox's expectedPrice guard and an idempotency key kept in a job; dryRun sends nothing", async () => {
   const p = { action: "create", universeId: 2, name: "Mine", expectedPrice: 100 };

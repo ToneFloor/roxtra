@@ -1,6 +1,7 @@
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-1.js (thumbnail customization ~34030-34560).
 // How the camera frames your headshot and your full-body picture. Looking is always free; saving needs "Change profile thumbnail camera and pose".
 import { h } from "../../../core";
+import { forgetPictures } from "../../../core/lookups";
 import { button } from "../../../ui";
 import { segments, skeleton } from "../../../ui/flow.shared";
 import { select } from "../../../ui/float.shared";
@@ -11,27 +12,13 @@ import { emotesFromAvatar } from "../look/emotes";
 import { AVATAR_URL } from "../look/steps";
 import { CAM_RANGE, changedKinds, defaultState, describeThumbChange, normalizeCam, parseThumbState, previewCamera, resetStep, THUMB_KINDS, THUMB_LABEL, THUMB_READ_URL, thumbStep, type ThumbCam, type ThumbKind, type ThumbState } from "../look/thumbcam";
 import { UnreadableError } from "../look/read";
-import { isObj } from "../look/types";
-import { read, sleep, type Life } from "../net";
+import { read, thumb, type Life } from "../net";
 import { failed } from "../view.shared";
 import { moreEmotes, type Emotes } from "./ownedPage";
 import type { Pane } from "./panel";
 import { preview } from "./preview";
 
-const stateNow = (life: Life): Promise<ThumbState> => read(life, THUMB_READ_URL, { fresh: true, private: true, retry: false, parse: (raw) => { const s = parseThumbState(raw); if (!s) throw new UnreadableError("thumbnail settings"); return s; } });
-/** The picture Roblox shows right now. After a change it is drawn again, so "Pending" is asked a few times. */
-async function pictureNow(life: Life, kind: ThumbKind, uid: number): Promise<string | null> {
-  for (let i = 0; i < 5; i++) {
-    const r = await read(life, `https://thumbnails.roblox.com/v1/users/${kind === "headshot" ? "avatar-headshot" : "avatar"}?userIds=${uid}&size=420x420&format=Png&isCircular=false`, { fresh: true, retry: false, parse: (raw) => {
-      const l = isObj(raw) && Array.isArray(raw["data"]) ? raw["data"][0] as unknown : null;
-      return isObj(l) ? { state: l["state"], url: typeof l["imageUrl"] === "string" && l["imageUrl"].startsWith("https://") ? l["imageUrl"] : null } : { state: "", url: null };
-    } });
-    if (r.state === "Completed") return r.url;
-    if (r.state !== "Pending") return null;
-    await sleep(life, 1500);
-  }
-  return null;
-}
+const stateNow = (life: Life): Promise<ThumbState> => read(life, THUMB_READ_URL, { fresh: true, private: true, retry: false, hidden: true, parse: (raw) => { const s = parseThumbState(raw); if (!s) throw new UnreadableError("thumbnail settings"); return s; } });
 
 export const pane: Pane = (ctx, d) => {
   const kept = d.keep("thumb", () => ({ saved: null as ThumbState | null, draft: defaultState(), kind: "headshot" as ThumbKind })), owned = d.keep<Emotes>("owned-emotes", () => ({ rows: [], next: "" }));
@@ -44,10 +31,12 @@ export const pane: Pane = (ctx, d) => {
   let turn = 0;
 
   async function showNow(): Promise<void> {
-    const mine = ++turn, kind = kept.kind;
+    const mine = ++turn, kind = kept.kind, from = kind === "headshot" ? "users/avatar-headshot" : "users/avatar";
     now.replaceChildren(skeleton("box", { height: 280 }));
-    const url = await pictureNow(ctx, kind, d.uid).catch(() => null);
-    if (mine === turn && !ctx.signal.aborted) now.replaceChildren(url ? h("img", { class: "on", src: url, alt: `Your ${THUMB_LABEL[kind].toLowerCase()} on Roblox` }) : h("p", { class: "small muted" }, "Roblox has no picture right now."));
+    forgetPictures(from); // after a save it is drawn again
+    const el = await thumb(ctx, from, d.uid, "420x420").then((src) => { if (!src) throw new Error("not drawn yet"); return h("img", { class: "on", src, alt: `Your ${THUMB_LABEL[kind].toLowerCase()} on Roblox` }); })
+      .catch((e: unknown) => failed("Couldn't load the picture Roblox has now.", e, () => void showNow()));
+    if (mine === turn && !ctx.signal.aborted) now.replaceChildren(el);
   }
   const lines = () => (kept.saved ? changedKinds(kept.saved, kept.draft).flatMap((k) => describeThumbChange(k, kept.saved![k], kept.draft[k], poseName)) : []);
   function change(p: Partial<ThumbCam>): void { kept.draft = { ...kept.draft, [kept.kind]: normalizeCam({ ...kept.draft[kept.kind], ...p }) }; after(); }
@@ -65,7 +54,7 @@ export const pane: Pane = (ctx, d) => {
       fix = () => box.set({ value: String(kept.draft[kept.kind][key]) }); // an exact number; past the end it becomes the end
       box.input.addEventListener("blur", fix);
       return h("div", { class: "exact" }, s.el, box.el); };
-    const more = button({ label: owned.rows.length ? "Load more emotes" : "Load my emotes", size: "s", disabled: off, onPress: () => { more.set({ busy: true }); void moreEmotes(ctx, owned).then(build, () => { more.set({ busy: false }); d.say("Couldn't load your emotes. Try again in a moment.", "bad"); }); } });
+    const more = button({ label: owned.rows.length ? "Load more emotes" : "Load my emotes", size: "s", disabled: off, onPress: () => { more.set({ busy: true }); void moreEmotes(ctx, owned).then(build, () => { more.set({ busy: false }); if (!ctx.signal.aborted) d.say("Couldn't load your emotes. Try again in a moment.", "bad"); }); } });
     form.replaceChildren(
       toggle({ label: "Own camera and pose", checked: c.custom, onChange: (on) => { change({ custom: on }); build(); } }).el,
       bar("fieldOfView", "Field of view", "°"), bar("yaw", "Rotation", "°"),

@@ -214,7 +214,7 @@ await back();
 // ── E: Save = one PATCH v4/avatar ──
 await step("E: Save = one PATCH v4/avatar", async () => {
 await press(save);
-const said = new Set(), told = f.getByText(/covered or moved this button|Nothing was sent|nothing was (sent|changed)|Try again|Reload the page/i);
+const said = new Set(), told = f.getByText(/covered or moved it|Nothing was sent|nothing was (sent|changed)|Try again|Reload the page/i);
 check("E1 Save went through", await waitFor(async () => { for (const t of await told.allInnerTexts().catch(() => [])) said.add(t); return st.writes.length >= 1; }, 10000), JSON.stringify([...said]));
 if (!st.writes.length) { // still a FAIL. Once more without Roblox's chat bar, to know if that is why, and so that the steps below have a saved avatar
   await page.evaluate(() => { document.getElementById("chat-container").style.display = "none"; }); await sleep(1500);

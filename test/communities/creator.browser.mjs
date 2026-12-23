@@ -1,6 +1,6 @@
 // Creator dashboard: node build.mjs --test && RX_OUT=dist-test node test/communities/creator.browser.mjs
 // Breaks if: plain /my/account asks something, the link does not open it or opens it again after a reload, a private game has no mark, an unknown number is
-// drawn as 0, a payout looks like income, or anything but reads is sent.
+// drawn as 0, a payout looks like income, streamer mode takes a balance for an amount or the other way round, or anything but reads is sent.
 import { noWindow, pick, press, run, sameAs } from "./kit.mjs";
 import { accountPage, routes } from "./mocks.mjs";
 
@@ -16,6 +16,8 @@ await run("creator", {}, async (b, check, step) => {
   /** The open dashboard. A step that stopped closes it, so then a new one. */
   const open = async () => { if (page && await win.count()) return; page = await b.page("/my/account?roxtra=creator#!/info", accountPage, all); win = page.locator("dialog[open]").first(); await win.getByText("Zulu Obby").first().waitFor(); };
   const tile = (name, value) => win.locator(".tile", { hasText: name }).getByText(value, { exact: true }).first().waitFor({ state: "attached" }), money = () => press(win.getByRole("tab", { name: "Money" }));
+  /** What streamer mode calls the number in each of these tiles. */
+  const parts = (...names) => Promise.all(names.map((n) => win.locator(".tile", { hasText: n }).first().evaluate((e) => e.closest("[data-rx-private]")?.dataset.rxPrivate ?? "not hidden")));
   await step("experiences", async () => {
     await open();
     const url = new URL(page.url()); same("a reload does not open it again", [url.search, url.hash], ["", "#!/info"]);
@@ -24,11 +26,12 @@ await run("creator", {}, async (b, check, step) => {
     check("a private game has its mark, and unknown is not 0", /Alpha Tycoon\s*Private/.test(cells[1]?.[0]) && cells[1][1] === "–", JSON.stringify(cells[1]));
     await win.getByText("so the totals are too low").waitFor();
   });
-  await step("your money", async () => { await open(); await money(); await tile("Creator income", "R$ 150"); });
+  await step("your money", async () => { await open(); await money(); await tile("Creator income", "R$ 150"); same("earned, its worth and spent are amounts", await parts("Creator income", "At DevEx rate", "Spent on purchases"), ["amounts", "amounts", "amounts"]); });
   await step("a community's money", async () => {
     await open(); await pick(page, win, "Owner", "Robin");
     await page.waitForTimeout(500); // the tabs of the owner before are leaving
-    await money(); await tile("Community funds", "R$ 12,345");
+    await money(); await tile("Community funds", "R$ 12,345"); await tile("Pending", "R$ 100");
+    same("the funds and their worth are a balance, the rest amounts", await parts("Community funds", "At DevEx rate", "Revenue", "Pending"), ["robux", "robux", "amounts", "amounts"]);
     await pick(page, win, "Kind", "Payouts");
     await win.getByText("-R$ 70", { exact: true }).waitFor(); // a payout leaves
   });

@@ -1,6 +1,6 @@
 // What Roblox's public records still say about an item or a game whose page it no longer shows, as plain facts. No page, no request.
+import { robux } from "../../../core/format";
 import { posInt, row } from "../buy/offer";
-import { robux } from "../buy/words";
 
 const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 const day = (v: unknown): string | null => (typeof v === "string" && !Number.isNaN(Date.parse(v)) ? v : null);

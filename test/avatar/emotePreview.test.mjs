@@ -16,17 +16,18 @@ const clip = { frames: [still, turned] };
 
 function fixture(...responses) {
   const controller = new AbortController(), requests = [], callbacks = new Map();
-  let id = 0, pixels;
+  let id = 0, pixels, seen;
   const ctx = {
     createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
     putImageData(image) { pixels = image.data.slice(); },
   };
-  const host = { isConnected: true, clientWidth: 52, append(el) { el.isConnected = true; } };
+  const host = { isConnected: true, clientWidth: 52, append(el) { el.isConnected = true; }, addEventListener(type, run) { this[type] = run; } };
   const env = {
     module: { exports: {} }, URL, TextDecoder, AbortSignal, Math, performance: { now: () => 0 },
     document: { createElement() { return ctx.canvas = {
       style: {}, setAttribute() {}, getContext: () => ctx, remove() { this.isConnected = false; },
     }; } },
+    IntersectionObserver: class { constructor(run) { seen = (on) => run([{ isIntersecting: on }]); } observe() {} disconnect() {} },
     requestAnimationFrame(fn) { callbacks.set(++id, fn); return id; },
     cancelAnimationFrame(handle) { callbacks.delete(handle); },
     async fetch(url, options) {
@@ -39,7 +40,7 @@ function fixture(...responses) {
   runInNewContext(outputFiles[0].text, env);
   return {
     play: (signal = controller.signal, still = false) => env.module.exports.play(host, 42, signal, still),
-    controller, requests, callbacks, ctx, pixels: () => pixels,
+    controller, requests, callbacks, ctx, host, pixels: () => pixels, seen: (on) => seen(on),
     tick(time) { const fn = callbacks.get(id); callbacks.delete(id); fn(time); },
   };
 }
@@ -68,6 +69,14 @@ test("real part rotations drive frames, repeat hover reuses data, abort removes 
   f.ctx.canvas.remove();
   f.tick(100);
   assert.equal(f.callbacks.size, 0);
+});
+
+test("it rests off the screen and after 20 seconds, and goes on when it is seen or pointed at", async () => {
+  const f = fixture(meta, clip); let t = 34, n;
+  const rests = () => { for (n = 0; f.callbacks.size && n < 300; n++) f.tick(t += 100); return f.callbacks.size === 0; };
+  assert.equal(await f.play(), true); f.seen(false); f.tick(t); assert.equal(f.callbacks.size, 0, "nobody looks");
+  t = 60_000; f.seen(true); assert.equal(f.callbacks.size, 1, "back on the screen"); assert.equal(rests(), true); assert.ok(n > 190, `its 20 seconds are those it was seen: ${n}`);
+  f.host.pointerenter(); assert.equal(rests(), false, "under the pointer it goes on"); f.host.pointerleave(); assert.equal(rests(), true);
 });
 
 test("the same hand turn is hidden behind the torso and visible in front", async () => {

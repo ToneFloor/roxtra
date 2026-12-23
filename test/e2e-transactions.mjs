@@ -171,7 +171,7 @@ try {
   await press(V.getByRole("tab", { name: "Categories" }));
   await whole(V.getByRole("tabpanel").getByText("Sales of goods"));
   const cats = await V.getByRole("tabpanel").innerText();
-  check("analytics categories: income only (no purchases)", /Sales of goods/.test(cats) && /Engagement payouts/.test(cats) && !/Purchases/.test(cats), cats.slice(0, 120));
+  check("analytics categories: income only (no purchases)", /Sales of goods/.test(cats) && /Daily engagement rewards/.test(cats) && !/Purchases/.test(cats), cats.slice(0, 120));
   await pa.screenshot({ path: path.join(OUT, "transactions-analytics.png"), fullPage: true });
   await press(R.getByRole("button", { name: "Hide", exact: true }));
   check("Hide collapses the section", await soon(() => V.isVisible(), (v) => !v, 3000) === false);

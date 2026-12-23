@@ -6,13 +6,14 @@ import { Avatar3dError, definitionKey, hashUrl, type RenderBody, type Thumb3d } 
 import { parseMtl, parseObjLater, type Material, type Mesh } from "./obj";
 import type { ViewerSource } from "./types";
 
-export type Scene = { mesh: Mesh; mats: Map<string, Material>; images: Map<string, ImageBitmap>; camera?: Thumb3d["camera"] };
+export type Scene = { mesh: Mesh; mats: Map<string, Material>; images: Map<string, ImageBitmap>; /** false: a picture got lost on the way. */ whole: boolean; camera?: Thumb3d["camera"] };
 type Render = (ctx: Life, body: RenderBody, stop: () => boolean) => Promise<RenderResult>;
 
 const MB = 1024 * 1024, LIMIT = { manifest: MB / 4, obj: 64 * MB, mtl: MB, image: 16 * MB }, MAX_IMAGES = 200, TIME = 30_000;
 /** A file from Roblox's CDN, never more than `max` bytes. */
-async function file(hash: string, max: number, signal: AbortSignal): Promise<Blob> {
+async function once(hash: string, max: number, signal: AbortSignal): Promise<Blob> {
   const r = await fetch(hashUrl(hash), { credentials: "omit", redirect: "error", signal: AbortSignal.any([signal, AbortSignal.timeout(TIME)]) });
+  if (r.status > 499 || r.status === 429) throw new TypeError(`cdn ${r.status}`); // what fetch throws for no answer: to us it is the same
   if (!r.ok || !r.body) throw new Avatar3dError("error", `cdn ${r.status}`);
   const parts: BlobPart[] = [], reader = r.body.getReader();
   for (let left = max; ;) {
@@ -22,6 +23,8 @@ async function file(hash: string, max: number, signal: AbortSignal): Promise<Blo
     parts.push(value);
   }
 }
+/** Lost on the way: once more. */
+const file: typeof once = (...a) => once(...a).catch(async (e: unknown) => { if (!(e instanceof TypeError)) throw e; await new Promise((go) => { setTimeout(go, 600); }); return once(...a); });
 async function manifest(hash: string, signal: AbortSignal): Promise<Thumb3d> {
   const j: unknown = JSON.parse(await (await file(hash, LIMIT.manifest, signal)).text());
   if (!isObj(j) || typeof j.obj !== "string" || !j.obj) throw new Avatar3dError("error", "no obj");
@@ -32,13 +35,14 @@ async function build(t: Thumb3d, byGroup: boolean, signal: AbortSignal): Promise
   const text = async (hash: string, max: number) => (await file(hash, max, signal)).text();
   const [obj, mtl] = await Promise.all([text(t.obj, LIMIT.obj), t.mtl ? text(t.mtl, LIMIT.mtl) : ""]);
   const mats = parseMtl(mtl), images = new Map<string, ImageBitmap>();
+  let whole = true;
   const maps = [...new Set([...mats.values()].flatMap((m) => m.map ?? []))].slice(0, MAX_IMAGES);
   const [mesh] = await Promise.all([parseObjLater(obj, byGroup, signal), ...maps.map(async (m) => {
     // a missing picture costs its colours, not the model. Upside down here: some browsers ignore WebGL's own flip for bitmaps
-    try { images.set(m, await createImageBitmap(await file(m, LIMIT.image, signal), { imageOrientation: "flipY", premultiplyAlpha: "none", colorSpaceConversion: "none" })); } catch { /* drawn plain */ }
+    try { images.set(m, await createImageBitmap(await file(m, LIMIT.image, signal), { imageOrientation: "flipY", premultiplyAlpha: "none", colorSpaceConversion: "none" })); } catch (e) { whole &&= e instanceof Avatar3dError; }
   })]);
   if (!mesh.tris) throw new Avatar3dError("error", "empty mesh");
-  return { mesh, mats, images, ...(t.camera ? { camera: t.camera } : {}) };
+  return { mesh, mats, images, whole, ...(t.camera ? { camera: t.camera } : {}) };
 }
 
 // What Roblox built for a look, for this tab: a reload or the next item with the same look asks for nothing. Key as in 0.8.0.
@@ -69,7 +73,8 @@ export function makeScenes(ctx: Life, render: Render) {
     let e = open.get(key);
     if (!e) {
       const stop = new AbortController(), made: Entry = e = { users: 0, stop, done: false, scene: thumbFor(source, AbortSignal.any([stop.signal, ctx.signal])).then((t) => build(t, byGroup, stop.signal)) };
-      made.scene.then(() => { made.done = true; }, () => { if (open.get(key) === made) open.delete(key); });
+      const drop = () => { if (open.get(key) === made) open.delete(key); };
+      made.scene.then((s) => { made.done = true; if (!s.whole) drop(); }, drop); // the next view asks again for what is missing
     }
     const mine = e;
     mine.users++;

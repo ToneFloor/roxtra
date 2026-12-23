@@ -178,7 +178,8 @@ try {
   const lay = await page.evaluate(() => {
     const q = (x) => document.querySelector(x), shown = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
     const V = q("#rx-aved-view"), L = q("#rx-aved-left"), R = q("#rx-aved-right"), inL = (x) => [...L.shadowRoot.querySelectorAll(x)];
-    return { viewIn: V?.parentElement === q(".avatar-thumbnail"), leftAfterRedraw: q(".redraw-avatar").nextElementSibling === L, rightBeforeGrid: R?.nextElementSibling === q(".right-wrapper > .tab-content") && R?.parentElement === q(".right-wrapper"),
+    const room = R?.parentElement; // the room kept for it from the start, so the grid does not jump (staged.feature.ts `slot`)
+    return { viewIn: V?.parentElement === q(".avatar-thumbnail"), leftAfterRedraw: q(".redraw-avatar").nextElementSibling === L, rightBeforeGrid: !!room?.matches("[data-rx-slot]") && room.nextElementSibling === q(".right-wrapper > .tab-content") && room.parentElement === q(".right-wrapper"),
       pic: shown(q("#UserAvatar")), toggle: shown(q("[data-mock=toggle2d3d]")), sliders: shown(q(".section-sliders")), redraw: shown(q(".redraw-avatar")), header: shown(q(".avatar-editor-header")),
       tabs: shown(q("ul#horizontal-tabs")), grid: shown(q("#recent ul.item-cards-stackable")), crumbs: shown(q("#tab-content-top")),
       hidden: [...document.querySelectorAll("[data-rx-aved-hide]")].map((e) => e.id || e.dataset.mock || e.className).join(","),
@@ -379,9 +380,9 @@ try {
   await step("I. Save as new outfit (menu)", async () => {
   await press(btn(left, "Take off Red Fedora"));
   await press(btn(left, "More ways to save"));
-  name = page.getByLabel("Save this look as a new outfit");
+  name = page.getByLabel("Name of the new outfit");
   await shown(name); await name.fill("Test look");
-  await press(page.getByRole("button", { name: "Save outfit", exact: true }));
+  await press(page.getByRole("button", { name: "Save as outfit", exact: true }));
   await ok("outfit saved", async () => /Saved the outfit|refused|did not|couldn't/i.test(await status()), 10000);
   const of = st.outfits.filter((o) => o.csrf);
   check("I Save as new outfit: one v3/outfits/create with the preview's items; the avatar itself not written", of.length === 1 && of[0].body.name === "Test look" && of[0].body.assets.map((a) => a.id).sort().join() === "101,104,106,203" && st.writes.length === n1, `${JSON.stringify(of[0]?.body?.assets?.map((a) => a.id))} ${await status()}`);
@@ -415,7 +416,7 @@ try {
   const off = await untouched(page);
   check("K setting off: Roblox's editor untouched, Advanced is offered under Redraw", !off.ed && off.hid === 0 && off.pic && off.adv && off.tabs, JSON.stringify(off));
   await setSettings({ "avatar.aved": true }); st.avatarFail = true;
-  await open(page); await sleep(4000);
+  await open(page); await sleep(4000); for (let i = 0; i < 40 && !(await untouched(page)).adv; i++) await sleep(500); // a lost first answer is asked for again three times
   const fb = await untouched(page);
   check("K avatar unreadable: nothing mounted, Roblox's picture visible, Advanced offered", !fb.ed && fb.hid === 0 && fb.pic && fb.adv, JSON.stringify(fb));
   st.avatarFail = false;

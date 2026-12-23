@@ -1,13 +1,14 @@
 // Power Search: one box for people, experiences, items, communities, pages and your own lists. It opens pages and copies, it changes no account.
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. rogold-deob/src/main-1.js (My Games Rr ~212416, Docs la ~218387, DevForum zl ~217751)
 import { h, type Ctx } from "../../../core";
+import { many } from "../../../core/format";
 import { thumb, type ThumbKind } from "../../../core/lookups";
 import { send } from "../../../core/messages";
 import { viewer } from "../../../core/net";
 import { enter, glide, icon, mask, type Dialog } from "../../../ui";
 import { emptyState, failed, reorder } from "../../../ui/flow.shared";
 import { iBolt, iCheck, iCopy, iExternal, iHistory, iSearch } from "../../../ui/icons";
-import { openDialog } from "../../../ui/window.shared";
+import { confirm, openDialog } from "../../../ui/window.shared";
 import { bookmarkedGames } from "../../discover-chat/public";
 import { openPage } from "../../foundation/public";
 import { readRecent } from "../../items/public";
@@ -59,11 +60,8 @@ export function open(ctx: Ctx, text?: string): void {
     "aria-label": "Search Roblox", "aria-expanded": "true", "aria-controls": "rx-ps-list", "aria-autocomplete": "list" });
   const mode = h("span", { class: "rx-ps-mode", "aria-hidden": "true" }), light = h("div", { class: "hl", hidden: true }), box = h("div"), list = h("div", { id: "rx-ps-list", role: "listbox", "aria-label": "Search results" }, light, box);
   const status = h("div", { class: "rx-ps-status", role: "status" }), aloud = h("div", { class: "sr", role: "status" });
-  const d = openDialog({ title: "Power Search", at: "top", size: "l", css: CSS, onClose: () => { shown = null; net.abort(); pause(); off(); }, body: [
+  const d = openDialog({ title: "Power Search", at: "top", size: "l", css: CSS, signal: ctx.signal, onClose: () => { shown = null; net.abort(); pause(); }, body: [
     h("div", { class: "top" }, icon(iSearch, 20), input, mode), list, h("div", { class: "foot" }, h("span", { class: "keys" }, "↑↓ move · Tab next group · Enter open · Ctrl+Enter new tab"), status), aloud] });
-  const stop = () => d.close();
-  ctx.signal.addEventListener("abort", stop);
-  const off = () => ctx.signal.removeEventListener("abort", stop);
   const say = (t: string) => { status.className = "rx-ps-status"; status.textContent = t; };
 
   const at = () => flat.findIndex((r) => id(r) === active), id = (r: Result) => `${r.group}|${r.key}`;
@@ -133,7 +131,7 @@ export function open(ctx: Ctx, text?: string): void {
     mode.textContent = parsed.prefix ? MODE[parsed.prefix][1] : "";
     status.className = `rx-ps-status${limited ? " warn" : ""}`;
     status.textContent = limited ? "Roblox is limiting requests. Wait a few seconds and keep typing." : busy.size ? "Searching…" : broken && (pool.size || flat.length) ? "Couldn't load some results." : "";
-    aloud.textContent = flat.length ? `${flat.length} result${flat.length === 1 ? "" : "s"}. ${flat[at()]?.title ?? ""}` : "";
+    aloud.textContent = flat.length ? `${many(flat.length, "result")}. ${flat[at()]?.title ?? ""}` : "";
   }
   /** The highlight slides to the chosen row. */
   const spot = () => { const el = drawn.get(active)?.el; light.hidden = !el?.isConnected; if (el?.isConnected) glide(light, el); };
@@ -167,7 +165,8 @@ export function open(ctx: Ctx, text?: string): void {
   input.addEventListener("input", typed);
 
   // ── doing ──
-  const change = (what: Parameters<typeof changeHistory>[1]) => { if (me && viewer() === me) saving = changeHistory(me, what).then((l) => { mine.history = l; }, () => say("Couldn't save your recent searches.")); return saving; };
+  /** Gives true once it is saved. */
+  const change = (what: Parameters<typeof changeHistory>[1]) => (me && viewer() === me ? saving = changeHistory(me, what).then((l) => { mine.history = l; return true; }, () => say("Couldn't save your recent searches.")) : null);
   async function forget(q: string): Promise<void> { await change({ remove: q }); render(true); }
   /** Leave the page once the search is saved, but never wait long for it. */
   const go = (url: string) => { d.close(); void Promise.race([saving, new Promise((r) => setTimeout(r, 300))]).then(() => location.assign(url)); };
@@ -178,7 +177,11 @@ export function open(ctx: Ctx, text?: string): void {
       return;
     }
     if (r.fill) return type(r.fill);
-    if (r.run === "clearHistory") { await change({ clear: Date.now() }); type(""); return say("Recent searches cleared"); }
+    if (r.run === "clearHistory") {
+      const now = Date.now(); // from the press on: a search in another tab while this asks stays
+      if (await confirm({ signal: d.root.signal, title: "Clear your recent searches?", confirm: "Clear", danger: true, body: "What you searched for is forgotten on this device." }) && await change({ clear: now })) { type(""); say("Recent searches cleared"); }
+      return;
+    }
     if (r.run) { d.close(); await send(openPage, { page: r.run }).catch(() => {}); return; }
     const href = actionHref(r, a);
     if (!href) return;

@@ -60,7 +60,6 @@ export const start: Start = async (ctx) => {
   // the last box is for buttons: Copy outfit, and View outfits from the avatar area
   const section = h("section", { id: "rx-wear" }, h("div", { class: "rx-wr-head" }, h("h2", { class: HEADING }, "Currently Wearing"), cost, h("div", { class: "rx-wr-acts" })), tabs, side.el);
   ctx.place(section, { at: WORN, where: "last" });
-  side.check();
 
   let offers: Map<number, Offer> | null = null;
   const prices = async (): Promise<void> => {

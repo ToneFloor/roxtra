@@ -27,7 +27,7 @@ const known = (l: Look, parts: readonly Part[]): Part[] => parts.filter((p) => p
 /** Wear it: one request, so an avatar is never half changed. `background` 0: none. */
 export const saveStep = (l: Look, background: number, parts: readonly Part[]): Step => ({ label: "Save the avatar", method: "PATCH", url: `${AV}/v4/avatar`,
   body: { updateTypes: known(l, parts), avatarDefinition: { updateAvatarModel: model(l), updateAvatarConfig: config(background) } } });
-export const newOutfitStep = (name: string, l: Look, background: number): Step => ({ label: "Save as new outfit", method: "POST", url: `${AV}/v4/outfits/create`,
+export const newOutfitStep = (name: string, l: Look, background: number): Step => ({ label: "Save as outfit", method: "POST", url: `${AV}/v4/outfits/create`,
   body: { outfitDefinition: { updateOutfitConfig: config(background), updateOutfitModel: { name: name.trim(), ...model(l) } } } });
 /** `background` null: not known, so the one in the outfit stays. */
 export const updateOutfitStep = (id: number, name: string, l: Look, background: number | null): Step => ({ label: "Replace outfit", method: "PATCH", url: `${AV}/v4/outfits/${needId(id, "outfit")}`,

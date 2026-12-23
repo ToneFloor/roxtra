@@ -1,7 +1,8 @@
 // Private servers and regions on a game page, and the overview on Roblox's configure page:  node build.mjs --test && RX_OUT=dist-test node test/servers/private.browser.mjs
-// Breaks if: a tick acts without a yes, a script-made click acts, a hidden server stays, a lookup runs for a full server, or a renewal is sent.
+// Breaks if: a tick acts without a yes, what became of a change is lost with the page, a script-made click acts, a hidden server stays, a lookup runs for a full server, a renewal is sent, a price
+// Roblox did not send reads as free, or the height kept for a card leaves out its region line.
 import { openBrowser } from "../browser.mjs";
-import { catchLaunches, checker, foreign, gamePage, ME, ours, PLACE, press, roblox, target } from "./mock.mjs";
+import { cardHeights, catchLaunches, checker, foreign, gamePage, ME, ours, PLACE, press, roblox, soon, target } from "./mock.mjs";
 
 const { check, end } = checker(), shots = process.env.RX_SHOTS;
 const b = await openBrowser({ settings: { "servers.psQuick": true, "servers.psRegen": true, "servers.region": true, "servers.privateManage": true } });
@@ -10,17 +11,17 @@ try {
   const row = (id, name, owner, code) => ({ vipServerId: id, name, playing: 2, maxPlayers: 10, owner: { id: owner, name: owner === ME ? "me" : "zoe" }, ...(code ? { accessCode: code } : {}) });
   const mine = { id: 91, name: "My base", active: true, link: "https://www.roblox.com/share?code=aa11&type=Server", joinCode: "aa11", game: { id: 50, name: "Tower Climb", rootPlace: { id: PLACE } },
     subscription: { active: true, expired: false, expirationDate: day(20), price: 100, canRenew: true }, permissions: { friendsAllowed: true, users: [{ id: 31, name: "kim", displayName: "Kim" }, { id: 32, name: "lou", displayName: "Lou" }] } };
-  const sent = [], asked = [], headshots = [];
+  const sent = [], asked = [], headshots = []; let hold;
   const r = roblox({
     "https://games.roblox.com/v1/games/*/private-servers*": { data: [row(91, "My base", ME, "code-mine-1234"), row(92, "Zoe's place", 40, "code-zoe-12345"), row(93, "Old one", 41)], nextPageCursor: null },
-    "https://games.roblox.com/v1/vip-servers/*": (q) => {
+    "https://games.roblox.com/v1/vip-servers/*": async (q) => {
       if (q.method() === "GET") return { json: mine };
       const body = JSON.parse(q.postData()); sent.push([q.method(), new URL(q.url()).pathname, body]);
       if ("active" in body && !("price" in body)) mine.active = body.active;
       if ("friendsAllowed" in body) mine.permissions.friendsAllowed = body.friendsAllowed;
       if (body.usersToRemove) mine.permissions.users = mine.permissions.users.filter((u) => !body.usersToRemove.includes(u.id));
       if (body.name) mine.name = body.name;
-      return { json: mine };
+      await hold; return { json: mine };
     },
     "https://friends.roblox.com/v1/users/*/friends*": { data: Array.from({ length: 8 }, (_, i) => ({ id: 60 + i })) },
     "https://thumbnails.roblox.com/v1/users/avatar-headshot*": (q) => { const ids = new URL(q.url()).searchParams.get("userIds").split(","); headshots.push(...ids); return { json: { data: ids.map((i) => ({ targetId: +i, state: "Blocked" })) } }; },
@@ -32,6 +33,7 @@ try {
   await page.click("#tab"); await page.waitForSelector("#rx-list > li");
 
   // regions
+  const tall = await cardHeights(page); check("the height kept for a card with a region is a card's", tall[0] === tall[1], tall);
   await wait(4200);
   check("cards on screen are asked slowly, one by one", asked.length >= 2 && asked.length <= 4 && new Set(asked).size === asked.length, asked);
   check("the answer stands on the card", await page.locator("#rx-list .rx-rg-val").count() >= 1);
@@ -88,11 +90,21 @@ try {
   check("a script-made Remove does nothing", await dialog(two).count() === 0 && sent.length === 0);
   await two.click('[data-uid="31"] [data-do="remove"]'); await dialog(two).getByRole("button", { name: "Remove" }).click(); await two.waitForTimeout(800);
   check("Remove: asked, sent once, and Kim is gone", sent.length === 1 && sent[0][2].usersToRemove?.[0] === 31 && await two.locator('[data-uid="31"]').count() === 0, sent);
+  let answer; hold = new Promise((go) => { answer = go; });
+  await two.click('[data-do="friends"]'); await dialog(two).getByRole("button", { name: "Stop friends" }).click(); await soon(() => sent.length, (n) => n === 2);
+  await two.evaluate(() => history.pushState(null, "", "/upgrades/robux")); await two.waitForSelector("#rx-ps", { state: "detached" }); answer();
+  const late = two.getByRole("status").filter({ hasText: "Private server My base" }); await late.waitFor({ timeout: 5000 }).catch(() => {});
+  check("left before Roblox answered: the next page still says what became of it, and of which server", sent.length === 2 && await late.count() === 1 && /^Saved\./.test(await late.textContent()), sent);
+  await two.goBack();
   mine.subscription.active = false; await two.reload(); await two.waitForSelector('#rx-ps [data-do="renew"]'); await two.waitForTimeout(500); sent.length = 0;
   await two.click('[data-do="renew"]'); await dialog(two).waitFor();
   check("a renewal names Roblox's price", /R\$ 100/.test(await dialog(two).textContent()));
   await two.keyboard.press("Escape"); await two.waitForTimeout(400);
   check("and No pays nothing", sent.length === 0);
+  mine.subscription = { ...mine.subscription, active: true, price: null }; await two.reload(); await two.waitForSelector("#rx-ps .facts"); await two.waitForTimeout(500);
+  const facts = await two.locator("#rx-ps .facts").innerText(); check("no price from Roblox: unknown, not free", /Unknown/.test(facts) && !/free/i.test(facts), facts);
+  const three = await b.page(`/games/${PLACE}/Tower`, gamePage(), r.routes); await three.click("#tab"); await three.waitForSelector("#rx-priv-btn"); await three.click("#rx-priv-btn");
+  const line = three.locator('[data-pid="91"] .rx-renew', { hasText: "Renews on" }); await line.waitFor(); check("in the list too", /^Price unknown/.test(await line.textContent()), await line.textContent()); await three.close();
   await b.set({ "servers.privateManage": false }); await two.waitForTimeout(500);
   check("read-only without a reload", !await two.locator('[data-do="remove"]').first().isVisible().catch(() => false) && !await two.locator('[data-do="renew"]').isVisible());
   await b.set({ "streamer.preset": "streaming" }); await two.waitForTimeout(500);

@@ -2,6 +2,7 @@
 // "Advanced": wear by id, take one item off, the order of layered clothing, and moving, turning or resizing an accessory. Every change is one
 // press on a control of ours, made on what is worn at that moment, with an Undo beside the answer.
 import { h, type Ctx } from "../../../core";
+import { many } from "../../../core/format";
 import { button, iconButton } from "../../../ui";
 import { collapse, emptyState, segments, skeleton, swap } from "../../../ui/flow.shared";
 import { slider, textField } from "../../../ui/forms.shared";
@@ -21,14 +22,14 @@ export const ADVANCED_CSS = `
 .adv .what{flex:1;min-width:0}.adv .what>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .adv .edit{display:grid;gap:var(--rx-s2);padding:var(--rx-s2) 0 var(--rx-s3)}
 .adv .say:empty{display:none}`;
-const GROUPS = [{ value: "position", label: "Move" }, { value: "rotation", label: "Turn" }, { value: "scale", label: "Size" }] as const;
+const GROUPS = [{ value: "position", label: "Move" }, { value: "rotation", label: "Turn" }, { value: "scale", label: "Resize" }] as const;
 
 export type Report = (text: string, tone?: "good" | "bad", undo?: () => void) => void;
 /** Puts these items back as they were, whatever else is worn by now. */
 const restore = (before: Look, ids: readonly number[]): Edit => (cur) => ({ ...cur, assets: [...cur.assets.filter((a) => !ids.includes(a.id)), ...before.assets.filter((a) => ids.includes(a.id))] });
 
 export function advanced(ctx: Ctx, say: Report): HTMLElement {
-  let rules: Rules | null = null, now: Look | null = null, busy = false, editing = 0;
+  let rules: Rules | null = null, now: Look | null = null, busy = false, editing = 0, reads = 0;
   const layers = h("ul", { "aria-label": "Layered clothing" }), others = h("ul", { "aria-label": "Worn items" }), layerBox = h("section", { hidden: true }, h("h3", null, "Layers"), h("p", { class: "small muted" }, "The first lies closest to the body. Drag to change the order."), layers);
   const worn = h("div", null, skeleton("text", { count: 4 }));
 
@@ -38,7 +39,7 @@ export function advanced(ctx: Ctx, say: Report): HTMLElement {
     busy = true; say("Saving…");
     const before = now, r = await run();
     busy = false;
-    if (r.state === "cancelled") { say(""); return; }
+    if (r.state === "cancelled") { say(r.text); return; }
     if (r.state !== "done") { say(r.text, "bad"); void load(); return; }
     redraw();
     say(done, "good", before && ids ? () => { void act(restore(before, ids), "Undone", null); } : undefined);
@@ -53,7 +54,7 @@ export function advanced(ctx: Ctx, say: Report): HTMLElement {
       const r = rules, f = await findPasted(ctx, ids.input.value, r);
       ids.set({ error: f.errors.length ? f.errors.join(". ") : null });
       if (!f.items.length) return;
-      await act((c) => c, `Wearing ${f.items.map((i) => i.name).join(", ")}`, null, () => askAndWear(ctx, { title: f.items.length === 1 ? `Wear "${f.items[0]!.name}"?` : `Wear ${f.items.length} items?`, confirm: "Wear on top", label: `Wear ${f.items.length} item(s) by ID`,
+      await act((c) => c, `Wearing ${f.items.map((i) => i.name).join(", ")}`, null, () => askAndWear(ctx, { title: f.items.length === 1 ? `Wear "${f.items[0]!.name}"?` : `Wear ${f.items.length} items?`, confirm: "Wear on top", label: `Wear ${many(f.items.length, "item")} by ID`,
         edit: (cur) => { const p = addMany(cur.assets, f.items, r, gridCaps(r)); return p.added.length ? { ...cur, assets: p.assets } : { error: p.errors.join(". ") || "Nothing to wear." }; } }));
     } catch { if (!ctx.signal.aborted) say("The items couldn't be looked up. Try again.", "bad"); } finally { go.set({ busy: false }); }
   })(); } });
@@ -105,7 +106,8 @@ export function advanced(ctx: Ctx, say: Report): HTMLElement {
     }, "Layer order saved", seq);
   } });
   async function load(): Promise<void> {
-    try { rules ??= await getRules(ctx); const l = await wornNow(ctx); if (!busy) draw(l); }
+    const mine = ++reads;
+    try { rules ??= await getRules(ctx); const l = await wornNow(ctx); if (!busy && mine === reads) draw(l); }
     catch (e) { if (!ctx.signal.aborted && !now) worn.replaceChildren(failed("Couldn't load your avatar.", e, () => { worn.replaceChildren(skeleton("text", { count: 4 })); void load(); })); }
   }
   onWorn(ctx, draw);
@@ -113,12 +115,13 @@ export function advanced(ctx: Ctx, say: Report): HTMLElement {
   void load();
   return h("div", { class: "adv", "data-rx": "advanced" }, ids.el, h("div", null, go.el), worn);
 }
-/** The one line that says what happened, with Undo while it makes sense. */
+/** The one line that says what happened, with Undo while it makes sense. When its place is gone by then, a message in the corner says it. */
 export function reporter(ctx: Ctx): { el: HTMLElement; say: Report } {
   const el = h("div", { class: "row say small", role: "status" });
   let turn = 0;
   return { el, say(text, tone, undo) {
     const mine = ++turn;
+    if (ctx.signal.aborted && text) void import("../../../ui/toast.shared").then((m) => m.toast({ text, kind: tone ?? "info" }));
     el.replaceChildren(...(text ? [h("span", { class: tone === "bad" ? "err" : tone === "good" ? "ok" : "muted" }, text)] : []), ...(undo ? [button({ label: "Undo", kind: "quiet", size: "s", onPress: undo }).el] : []));
     if (tone === "good") ctx.after(12_000, () => { if (mine === turn) el.replaceChildren(); });
   } };

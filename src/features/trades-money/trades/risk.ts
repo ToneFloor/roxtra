@@ -1,5 +1,5 @@
 // How risky it is to take the items somebody offers. Data that stopped is "unknown", and one score for a whole trade from the viewer's side.
-import { robux } from "../money/format";
+import { many, robux } from "../../../core/format";
 import { isFresh, type Point } from "../money/market";
 import { sidesOf, type TradeDetail } from "../money/sum";
 
@@ -90,32 +90,33 @@ const SERIAL_EXTRA = BORDERS[1];
 export function assessTrade(t: TradeDetail, myId: number | null, items: ReadonlyMap<number, ItemRisk | null>, flags: { projected?: (assetId: number) => boolean } = {}): TradeRisk | null {
   const sides = sidesOf(t, myId);
   if (!sides) return null;
-  const got = (sides.theirs.userAssets ?? []).map((a) => {
+  const bundles = sides.theirs.bundles.length, got = [...(sides.theirs.userAssets ?? []).map((a) => {
     const rap = Math.max(0, a.recentAveragePrice ?? 0), risk = items.get(a.assetId), projected = !!flags.projected?.(a.assetId);
-    return { name: a.name || `#${a.assetId}`, rap, projected, score: projected ? (rap ? 1 : null) : rap && risk && !risk.insufficient ? risk.score : null, bad: risk?.reasons.filter((r) => r.type === "bad").map((r) => r.text) ?? [] };
-  });
-  const total = got.reduce((n, i) => n + (i.projected && !i.rap ? 0 : i.rap), 0), dark = got.filter((i) => i.score === null), darkRap = dark.reduce((n, i) => n + i.rap, 0);
-  const share = (n: number) => `${Math.round((n / total) * 100)}%`, one = dark.length === 1;
+    return { name: a.name || `#${a.assetId}`, rap, projected, score: projected ? (rap ? 1 : null) : rap && risk && !risk.insufficient ? risk.score : null, bad: risk?.reasons.filter((r) => r.type === "bad").map((r) => r.text) ?? [], bundle: false };
+  }), ...sides.theirs.bundles.map((b) => ({ name: b.name, rap: Math.max(0, b.recentAveragePrice ?? 0), projected: false, score: null, bad: [], bundle: true }))];
+  const total = got.reduce((n, i) => n + (i.projected && !i.rap ? 0 : i.rap), 0), dark = got.filter((i) => i.score === null), few = dark.filter((i) => !i.bundle), rapOf = (l: typeof got) => l.reduce((n, i) => n + i.rap, 0), heavy = total > 0 && rapOf(dark) / total >= 0.5;
+  const share = (n: number) => `${Math.round((n / total) * 100)}%`, one = few.length === 1;
   let score = total ? got.reduce((n, i) => n + i.rap * (i.score ?? 0), 0) / total : 0;
 
   const reasons = got.filter((i) => i.projected).map((i) => `${i.name} is flagged as projected on Rolimons (its RAP looks pushed up artificially), so its price is not reliable.`);
   const known = got.filter((i) => !i.projected && i.score !== null), hot = known.filter((i) => (i.score ?? 0) >= SECOND_LEVEL).sort((a, b) => b.rap * (b.score ?? 0) - a.rap * (a.score ?? 0)).slice(0, 3);
   for (const i of hot) reasons.push(`${i.name} (${robux(i.rap)}, ${share(i.rap)} of what you receive): ${i.bad.join(" ") || "elevated risk."}`);
-  if (known.length && !hot.length && !reasons.length) reasons.push("The items you receive have stable prices.");
-  if (!got.length) reasons.push("You receive no items, only Robux, so there is no item price risk.");
-  if (total && darkRap / total >= 0.5) {
-    score += 0.1;
-    reasons.push(got.length === 1 ? "The item you receive has too little sales history to judge, so treat its RAP with care." : `${dark.length} of the ${got.length} items you receive (${share(darkRap)} of their RAP) have too little sales history to judge, so treat their RAP with care.`);
-  } else if (dark.length) reasons.push(`${dark.length} received item${one ? " has" : "s have"} too little sales history to score and ${one ? "is" : "are"} not counted.`);
+  if (known.length && !hot.length && !reasons.length) reasons.push(dark.length ? "The items that could be scored have stable prices." : "The items you receive have stable prices.");
+  if (!got.length) reasons.push("Their side shows no items, so there is nothing to score.");
+  if (heavy) score += 0.1;
+  if (few.length && heavy) {
+    reasons.push(got.length === 1 ? "The item you receive has too little sales history to judge, so treat its RAP with care." : `${few.length} of the ${got.length} items you receive (${share(rapOf(few))} of their RAP) have too little sales history to judge, so treat their RAP with care.`);
+  } else if (few.length) reasons.push(`${few.length} received item${one ? " has" : "s have"} too little sales history to score and ${one ? "is" : "are"} not counted.`);
+  if (bundles) reasons.push(`${many(bundles, "bundle")} you receive can't be scored and ${bundles === 1 ? "is" : "are"} not counted.`);
 
-  const rare = (sides.mine.userAssets ?? []).filter((a) => a.serialNumber && a.serialNumber > 0 && a.serialNumber <= LOW_SERIAL);
+  const rare = [...(sides.mine.userAssets ?? []), ...sides.mine.bundles].filter((a) => a.serialNumber && a.serialNumber > 0 && a.serialNumber <= LOW_SERIAL);
   if (rare.length) {
     score += SERIAL_EXTRA * Math.min(2, rare.length);
-    reasons.push(`You give a low serial (${rare.map((a) => `${a.name || a.assetId} #${a.serialNumber}`).join(", ")}). Low serials often sell above RAP, so RAP may undervalue ${rare.length === 1 ? "it" : "them"}.`);
+    reasons.push(`You give a low serial (${rare.map((a) => `${a.name || "an item"} #${a.serialNumber}`).join(", ")}). Low serials often sell above RAP, so RAP may undervalue ${rare.length === 1 ? "it" : "them"}.`);
   }
   score = Math.max(0, Math.min(score, 1));
   const level = levelOf(score), rank = RISK_LEVELS.indexOf(level);
   // when most of the value can't be judged, or an item has no price at all, a low score means "we don't know"
-  const blind = got.length > 0 && rank < 2 && (total ? darkRap / total >= 0.5 || dark.some((i) => !i.rap) : true);
+  const blind = rank < 2 && (total ? heavy || dark.some((i) => !i.rap) : true);
   return { score, level: blind ? UNKNOWN_RISK : level, rank: blind ? 1 : rank, reasons, scored: got.length - dark.length, unscored: dark.length };
 }

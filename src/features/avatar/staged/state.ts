@@ -28,13 +28,14 @@ export function makeStage(first: Look, rules: Rules, t: StageTools) {
     hist.record(draft); draft = next; changed();
   }
   /** Roblox has something else than we thought: the user's changes go on top of it. */
-  function take(l: Look): void {
+  function take(l: Look, quiet = false): void {
     const same = sameLook(l.assets, base.assets) && JSON.stringify([l.type, l.colors, l.scales]) === JSON.stringify([base.type, base.colors, base.scales]);
     if (busy || same) return;
     const kept = dirty(), was = new Set(base.assets.map((a) => a.id)), added = draft.filter((a) => !was.has(a.id));
     draft = kept ? rebase(base.assets, draft, l.assets, rules) : l.assets;
     base = l; before = null; hist.clear();
     const lost = added.filter((a) => !draft.some((x) => x.id === a.id));
+    if (quiet) return changed();
     if (lost.length) t.say(`Your avatar changed on Roblox and there is no room for ${lost.map((a) => a.name).join(", ")} any more. Your other changes are kept.`, "bad");
     else if (kept) t.say("Your avatar changed on Roblox. Your unsaved changes are kept on top.");
     changed();
@@ -73,7 +74,7 @@ export function makeStage(first: Look, rules: Rules, t: StageTools) {
       busy = false;
       const look = "look" in r ? r.look : null;
       if (r.state === "done") { if (look) { base = look; draft = look.assets; } else base = { ...base, assets: draft }; hist.clear(); t.say("Saved to your avatar.", "good"); t.saved(); } // an older step would take off what was added elsewhere
-      else { if (look) take(look); t.say("why" in r ? r.why : "Your avatar changed on Roblox. Look again, then save.", "bad"); }
+      else { if (look) take(look, true); t.say("why" in r ? r.why : "Your avatar changed on Roblox. Look again, then save.", "bad"); }
       changed();
     },
   };

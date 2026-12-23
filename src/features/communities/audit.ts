@@ -1,5 +1,6 @@
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-1.js:79560-79830 (audit-log row), 80305-80430 (audit-log actionType enum). Only field names and enum values; the logic is Roxtra's.
 // The audit log: reading, filters, CSV.
+import { byName } from "../../core/format";
 import { csv, day } from "./format";
 import { hasWords, id, isObj, obj, rows, str, time } from "./parse";
 
@@ -33,7 +34,7 @@ export function filterAudit(list: readonly Entry[], f: { readonly q?: string; re
 export function counts(list: readonly Entry[]): { type: string; count: number }[] {
   const m = new Map<string, number>();
   for (const r of list) m.set(r.type, (m.get(r.type) ?? 0) + 1);
-  return [...m].map(([type, count]) => ({ type, count })).sort((a, b) => b.count - a.count || a.type.localeCompare(b.type));
+  return [...m].map(([type, count]) => ({ type, count })).sort((a, b) => b.count - a.count || byName(a.type, b.type));
 }
 export const auditCsv = (list: readonly Entry[]): string =>
   csv(["Date (UTC)", "Actor ID", "Actor", "Actor role", "Action", "Details"], list.map((r) => [new Date(r.at).toISOString(), r.actorId, r.actor, r.actorRole, r.type, r.text]));

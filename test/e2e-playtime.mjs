@@ -36,8 +36,7 @@ try {
   const alarmsNow = () => sw.evaluate(async () => (await chrome.alarms.getAll()).filter((a) => a.name !== "roxtra.release").map((a) => ({ n: a.name, p: a.periodInMinutes })));
   check("default OFF: no alarm registered", (await alarmsNow()).length === 0);
   await sw.evaluate(async () => { await chrome.storage.local.set({ "roxtra.settings": { "playtime.track": true } }); self.__rxPing?.(["roxtra.settings"]); }); // a real save messages the worker
-  await new Promise((r) => setTimeout(r, 600));
-  const a1 = await alarmsNow();
+  const a1 = await soon(alarmsNow, (a) => a.length > 0);
   check("turning tracking on registers a 1-minute alarm", a1.length === 1 && a1[0].n === "rx-playtime" && a1[0].p === 1, JSON.stringify(a1));
 
   // ── aggregation through the worker with a mocked Roblox (tracking is on; fetch is injected, nothing real is called) ──
@@ -62,8 +61,7 @@ try {
   check("one recent session of 3 min", agg.recent.length === 1 && agg.recent[0].n === 3);
   check("the tracker stored the minutes under the signed-in account (user 42), not an unscoped key", agg.shard[0].endsWith("@42") && !agg.keys.some((k) => /^rx\.pt\.(recent|games|m\.[\d-]+)$/.test(k)), agg.keys.join());
   await sw.evaluate(async () => { await chrome.storage.local.set({ "roxtra.settings": { "playtime.track": false } }); self.__rxPing?.(["roxtra.settings"]); });
-  await new Promise((r) => setTimeout(r, 600));
-  check("turning tracking off clears the alarm", (await alarmsNow()).length === 0);
+  check("turning tracking off clears the alarm", (await soon(alarmsNow, (a) => a.length === 0)).length === 0);
   await ctx.clearCookies({ name: ".ROBLOSECURITY" });
 
   // ── seed ~a year of data, mock names/icons ──
@@ -162,10 +160,11 @@ try {
 
   // toggle tracking from the page
   await step("tracking switch", async () => {
-  await press(pg.locator("#pt-toggle")); await pg.waitForTimeout(500);
-  check("page toggle turns tracking on", (await pg.locator("#pt-status b").first().textContent()) === "Tracking is on" && (await alarmsNow()).length === 1);
-  await press(pg.locator("#pt-toggle")); await pg.waitForTimeout(500);
-  check("page toggle turns it off again (alarm cleared)", (await alarmsNow()).length === 0);
+  await press(pg.locator("#pt-toggle"));
+  const says = await soon(() => pg.locator("#pt-status b").first().textContent(), (t) => t === "Tracking is on"), ticking = (await soon(alarmsNow, (a) => a.length > 0)).length;
+  check("page toggle turns tracking on", says === "Tracking is on" && ticking === 1, `${says} alarms=${ticking}`);
+  await press(pg.locator("#pt-toggle"));
+  check("page toggle turns it off again (alarm cleared)", ticking === 1 && (await soon(alarmsNow, (a) => a.length === 0)).length === 0);
 
   });
 
@@ -193,7 +192,7 @@ try {
   const chipButton = gp.locator("#rx-playtime-chip button");
   const chip = await chipButton.waitFor({ timeout: 25000 }).then(() => chipButton, () => null);
   const adopt = Object.values(shards).flatMap((m) => Object.values(m)).reduce((a, r) => a + (r["383310974"] ?? 0), 0);
-  const expectText = `Played ${adopt < 60 ? adopt + " min" : (adopt / 60 < 100 ? Number((adopt / 60).toFixed(1)) : Math.round(adopt / 60)) + " h"}`;
+  const expectText = `Played ${fmt(adopt)}`; // written like every time on the Playtime page: "171h 47m"
   const text = chip ? (await chip.textContent()).trim() : null;
   check("chip appears on the game page with the tracked total", text === expectText, `${text} vs ${expectText}`);
   if (chip) await step("the label on a game page", async () => {
@@ -230,7 +229,7 @@ try {
     await gp.evaluate(() => sessionStorage.clear());
     await gp.goto("https://www.roblox.com/games/920587237", { waitUntil: "domcontentloaded" });
     await chipButton.waitFor({ timeout: 25000 });
-    check("chip prefers Roblox's 7-day screen time when it has the game", (await chipButton.textContent()).trim() === "Played 1.6 h this week" && (await gp.getAttribute("#rx-playtime-chip", "data-source")) === "roblox" && weeklyN >= 2, `${await chipButton.textContent()} calls=${weeklyN}`);
+    check("chip prefers Roblox's 7-day screen time when it has the game", /^Played 1h 3\dm this week$/.test((await chipButton.textContent()).trim()) && (await gp.getAttribute("#rx-playtime-chip", "data-source")) === "roblox" && weeklyN >= 2, `${await chipButton.textContent()} calls=${weeklyN}`);
   });
   // the same game page for account 7 (who never played it): no chip, and no total of account 42 leaks in
   weekly = { universeWeeklyScreentimes: [] }; chipMode = "user7"; const weeklyBefore = weeklyN; await sw.evaluate(() => chrome.storage.local.set({ "roxtra.settings": { "playtime.chip": true } }));

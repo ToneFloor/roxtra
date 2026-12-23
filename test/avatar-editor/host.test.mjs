@@ -11,6 +11,7 @@ async function world({ address = "https://www.roblox.com/my/avatar", login = "10
   const proto = Object.getPrototypeOf(document.createElement("div")).constructor.prototype;
   proto.attachShadow = function () { const root = document.createElement("div"); w.root = root; return root; };
   proto.toggleAttribute ??= function (k, on) { if (on) this.setAttribute(k, ""); else this.removeAttribute(k); };
+  proto.getBoundingClientRect ??= () => ({ x: 0, y: 0, top: 0 }); globalThis.scrollY = 0; // no layout here: how high the frame is, gate.browser.mjs looks at
   const camel = (k) => "data-" + k.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase());
   for (const [k, d] of Object.entries({ src: { get() { return this.getAttribute("src") ?? ""; }, set(v) { this.setAttribute("src", v); } }, classList: { get() { const l = (this.getAttribute("class") ?? "").split(/\s+/); return { contains: (c) => l.includes(c) }; } },
     dataset: { get() { return new Proxy({}, { get: (_, n) => this.getAttribute(camel(n)) ?? undefined, set: (_, n, v) => { this.setAttribute(camel(n), v); return true; } }); } } })) if (!(k in proto)) Object.defineProperty(proto, k, { ...d, configurable: true });

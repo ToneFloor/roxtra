@@ -3,10 +3,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { load } from "../kit.mjs";
 const F = "features/trades-money/";
-const S = await load(F + "money/sum.ts"), N = await load(F + "money/format.ts"), X = await load("", { code: `export * from "./${F}transactions/records.ts"; export * from "./${F}transactions/parse.ts";` });
+const S = await load(F + "money/sum.ts"), N = await load("core/format.ts"), X = await load("", { code: `export * from "./${F}transactions/records.ts"; export * from "./${F}transactions/parse.ts";` });
 
 const item = (assetId, rap) => ({ id: assetId, assetId, name: `I${assetId}`, recentAveragePrice: rap });
-const trade = (mine, theirs, robuxMine = 0, robuxTheirs = 0) => ({ id: 1, offers: [{ user: { id: 10, name: "me" }, userAssets: mine, robux: robuxMine }, { user: { id: 20, name: "bob" }, userAssets: theirs, robux: robuxTheirs }] });
+const trade = (mine, theirs, robuxMine = 0, robuxTheirs = 0) => ({ id: 1, offers: [{ user: { id: 10, name: "me" }, bundles: [], userAssets: mine, robux: robuxMine }, { user: { id: 20, name: "bob" }, bundles: [], userAssets: theirs, robux: robuxTheirs }] });
 
 test("an amount of Robux nobody can read makes the trade unknown, not a win or a loss (breaks if it counts as 0)", () => {
   for (const bad of [null, NaN, -5, "1.2K"]) {
@@ -36,7 +36,7 @@ test("the 30% fee: only on what I receive, always rounded down", () => {
   assert.equal(S.summarize(trade([], [], 1000, 1000), 10, 5, { afterTax: false }).getTotal, 1000, "the user counts without the fee");
 });
 test("one short number form: cut, never rounded up", () => {
-  assert.deepEqual([0, 999, 1239, 12_995, 99_999, 999_950, 1_999_999, 2.5e9, -4560, -0.2].map((n) => N.short(n)), ["0", "999", "1.23K", "12.9K", "99.9K", "999K", "1.99M", "2.5B", "-4.56K", "0"]);
+  assert.deepEqual([0, 999, 1239, 12_995, 99_999, 999_950, 1_999_999, 2.5e9, -4560, -0.2].map((n) => N.short(n)), ["0", "999", "1.2K", "12.9K", "99.9K", "999.9K", "1.9M", "2.5B", "-4.5K", "0"]);
 });
 test("two currencies are never added up", () => {
   const row = (id, amount, type) => ({ idHash: id, transactionType: "DevEx", created: "2026-12-01T00:00:00Z", currency: { amount, type } });

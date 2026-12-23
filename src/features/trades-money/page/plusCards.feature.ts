@@ -1,8 +1,8 @@
 // The same as one short line under the price on catalog and avatar shop cards. No request per card: a reseller's price is known by the
 // card's own Limited mark, and the percentage is the viewer's.
 import { h, type Feature, type Start } from "../../../core";
+import { robux } from "../../../core/format";
 import { enter } from "../../../ui";
-import { robux } from "../money/format";
 import { parseRobuxAmount } from "../money/fiat";
 import { looksResale, plusQuote } from "../money/plus";
 import { tierFor } from "./tier";

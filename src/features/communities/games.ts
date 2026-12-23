@@ -1,4 +1,5 @@
 // Experiences of a community or player: hidden games, and the rows and totals of the creator dashboard. null is "Roblox did not say", never 0.
+import { byName } from "../../core/format";
 import { csv } from "./format";
 import { count, id, image, obj, rows, str, time } from "./parse";
 
@@ -50,7 +51,7 @@ export type SortKey = "name" | "playing" | "visits" | "favorites" | "likes" | "r
 export function sortGames<G extends Counts & Pick<Game, "universeId" | "name" | "created" | "updated">>(games: readonly G[], key: SortKey, dir: 1 | -1 = -1): G[] {
   const value = (g: G) => (key === "name" ? null : key === "ratio" ? likeRatio(g.up, g.down) : key === "likes" ? g.up : g[key]);
   return [...games].sort((a, b) => {
-    if (key === "name") return a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) * dir || a.universeId - b.universeId;
+    if (key === "name") return byName(a.name, b.name) * dir || a.universeId - b.universeId;
     const x = value(a), y = value(b);
     return x == null || y == null ? Number(x == null) - Number(y == null) || a.universeId - b.universeId : (x - y) * dir || a.universeId - b.universeId;
   });

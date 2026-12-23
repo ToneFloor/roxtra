@@ -5,7 +5,7 @@ import { button } from "../../../ui";
 import { emptyState } from "../../../ui/flow.shared";
 import { iDice, iLock } from "../../../ui/icons";
 import type { WAsset } from "../api/avatar.shared";
-import { askAndWear } from "../ask.shared";
+import { askAndWear, toneOf } from "../ask.shared";
 import { redraw } from "../classic/page.shared";
 import { applyRoll, rollSlots, type RollSlot } from "../look/owned";
 import { picture } from "../view.shared";
@@ -40,9 +40,9 @@ export const pane: Pane = (ctx, d) => {
     const types = mine(), items = list();
     go.set({ busy: true });
     const r = await askAndWear(ctx, { title: "Wear this look?", confirm: "Wear it", edit: (cur) => ({ ...cur, assets: applyRoll(cur.assets, types, items.map((a) => cur.assets.find((x) => x.id === a.id) ?? a)) }) }).finally(() => go.set({ busy: false }));
-    if (r.state === "cancelled") return;
+    if (!r.text) return;
     if (r.state === "done") redraw();
-    d.say(r.text, r.state === "done" ? "good" : "bad");
+    d.say(r.text, toneOf(r));
   }
   d.watch(ctx, draw);
   return h("div", { class: "cols" }, view?.el ?? null, h("div", { class: "stack" }, h("div", { class: "row" }, roll.el, go.el), grid));

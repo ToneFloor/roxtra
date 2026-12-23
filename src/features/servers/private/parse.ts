@@ -1,4 +1,4 @@
-// Roblox's answer about one private server. Also used by the MCP worker.
+// Roblox's answer about one private server.
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-215.js:63-115 (the tolerant parse), src/main-1.js:56200-56300 (the fields).
 export const NAME_MAX = 50;
 const API = "https://games.roblox.com/v1/vip-servers/";
@@ -15,6 +15,8 @@ export type Ps = {
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | null => v && typeof v === "object" && !Array.isArray(v) ? v as Obj : null;
 const text = (v: unknown): string => typeof v === "string" ? v : "";
+/** Only a real number of 0 or more is a price. NaN: Roblox did not say, and that is never "free". */
+export const asPrice = (v: unknown): number => typeof v === "number" && v >= 0 && v < Infinity ? v : NaN;
 const id = (v: unknown): number => { const n = Number(v); return Number.isSafeInteger(n) && n > 0 ? n : 0; };
 
 /** The game as Roblox names it in this answer. Missing: "" and 0, never a guess from the page, which any script there can change. */
@@ -30,11 +32,10 @@ export function normalizePs(json: unknown): Ps | null {
   if (!o || !game || !root || !sub || !perm || !id(o["id"]) || !Number.isSafeInteger(Number(root["id"]))) return null;
   const users = (Array.isArray(perm["users"]) ? perm["users"] : []).map(obj).filter((u): u is Obj => !!u && id(u["id"]) > 0)
     .map((u) => ({ id: id(u["id"]), name: text(u["name"]), display: text(u["displayName"]) || text(u["name"]) }));
-  const price = Number(sub["price"]);
   return {
     id: id(o["id"]), name: text(o["name"]), active: o["active"] === true, link: text(o["link"]), joinCode: text(o["joinCode"]),
     game: gameOf(o),
-    sub: { active: sub["active"] === true, expired: isExpired(sub), expirationDate: text(sub["expirationDate"]), price: Number.isFinite(price) ? Math.max(0, price) : NaN,
+    sub: { active: sub["active"] === true, expired: isExpired(sub), expirationDate: text(sub["expirationDate"]), price: asPrice(sub["price"]),
       canRenew: sub["canRenew"] === true, insufficient: sub["hasInsufficientFunds"] === true, priceChanged: sub["hasPriceChanged"] === true },
     friendsAllowed: perm["friendsAllowed"] === true, users,
   };

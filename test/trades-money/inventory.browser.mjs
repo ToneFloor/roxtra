@@ -1,6 +1,6 @@
 // The inventory and favorites panel. See world.mjs for how to run it.
 // Breaks if: a hidden item is lost or shows for another account, a favorite is removed without the confirm or twice, off sale reads as free, or a private
-// inventory looks empty.
+// inventory looks empty, or the totals stay on RAP for as long as the window is open because Rolimons was away for a moment.
 import { answer, html, ME, run, stored, until, usual } from "./world.mjs";
 
 const iso = (d) => `${d}T12:00:00.000Z`, things = [[101, "Zeta Hat", "2026-06-01", 100], [102, "alpha Cap", "2026-05-01", 50], [104, "Beta Red", "2024-03-01", null], [108, "Eta Free", "2020-01-01", 0]];
@@ -15,7 +15,7 @@ const page_ = (title) => html(`<h1>${title}</h1><p id="own">Roblox's list</p>`),
 await run("inventory", { settings: { "inventory.unfavorite": true } }, async (b, check, step) => {
   await step("inventory", async () => {
   const page = await b.page(`/users/${ME}/inventory`, page_("me's Inventory"), routes()); await page.getByRole("button", { name: "Browse inventory" }).click();
-  const d = page.getByRole("dialog", { name: "me's Inventory" }); await d.getByText(/2 of 2 loaded/).waitFor();
+  const d = page.getByRole("dialog", { name: "Browse inventory" }); await d.getByText(/2 of 2 loaded/).waitFor();
   await until(page, "values", async () => /Value R\$ 1,500/.test(await d.innerText())); check("totals cover what is loaded, and say so", /At least · Value/.test(await d.innerText()) && /Covers the 2 loaded/.test(await d.innerText()));
   await d.getByRole("button", { name: "Count all" }).click(); await until(page, "counted", async () => !/At least/.test(await d.innerText())); check("Count all has the whole list", /\b3\b/.test(await d.locator(".sums").innerText()));
   await d.getByLabel("Category").click(); await page.getByRole("option", { name: /^Head accessories/ }).click(); await d.getByText("Zeta Hat").waitFor(); await d.getByText("Off sale").waitFor();
@@ -30,7 +30,7 @@ await run("inventory", { settings: { "inventory.unfavorite": true } }, async (b,
   await step("favorites", async () => {
   const deleted = [], fav = await b.page(`/users/${ME}/favorites`, page_("me's Favorites"), { "https://catalog.roblox.com/v1/favorites/users/10/assets/301/favorite": async (q) => { deleted.push(q.method()); return { json: {} }; },
     "https://catalog.roblox.com/v1/favorites/users/10/favorites/*": { data: [{ id: 301, itemType: "Asset", name: "Fav Hat", price: 30, itemRestrictions: [], creatorName: "Roblox", itemCreatedUtc: iso("2020-01-01") }], nextPageCursor: null }, ...usual });
-  await fav.getByRole("button", { name: "Browse favorites" }).click(); const f = fav.getByRole("dialog", { name: "me's Favorites" }), bin = f.getByRole("button", { name: "Remove from favorites" }), ask = fav.getByRole("alertdialog");
+  await fav.getByRole("button", { name: "Browse favorites" }).click(); const f = fav.getByRole("dialog", { name: "Browse favorites" }), bin = f.getByRole("button", { name: "Remove from favorites" }), ask = fav.getByRole("alertdialog");
   await bin.click(); await answer(ask, "Cancel"); check("Cancel removes nothing", deleted.length === 0);
   await bin.click(); await answer(ask, "Remove"); await until(fav, "removed", async () => await f.getByText("Fav Hat", { exact: true }).count() === 0); check("one confirm, one request", deleted.join() === "DELETE", deleted); await fav.close();
   });
@@ -47,4 +47,10 @@ await run("inventory", { settings: { "inventory.unfavorite": true } }, async (b,
   await b.set({ "inventory.redesign": true }); const inline = await b.page(`/users/${ME}/inventory`, page_("me's Inventory"), routes()); await inline.locator("#rx-inv").getByText(/loaded items/).waitFor();
   check("in place of Roblox's list", !await inline.locator("#own").isVisible()); await inline.getByRole("button", { name: "ROXTRA view" }).click(); await inline.locator("#own").waitFor(); check("Roblox's list comes back", true);
   });
+});
+await run("inventory without Rolimons", { rolimons: false }, async (b, check) => {
+  const page = await b.page(`/users/${ME}/inventory`, page_("me's Inventory"), routes()); await page.getByRole("button", { name: "Browse inventory" }).click(); const d = page.getByRole("dialog", { name: "Browse inventory" });
+  await d.getByText(/Rolimons can't be reached right now, so these totals use RAP/).waitFor(); check("RAP only, and it says so", /Value \(RAP only\)/.test(await d.innerText()) && !/R\$ 1,500/.test(await d.innerText()));
+  b.rol.up = true; await b.worker.evaluate(() => chrome.storage.local.remove("rx.rol.meta")); // or the worker leaves Rolimons alone for a minute
+  await until(page, "the values, by themselves", async () => { const t = await d.innerText(); return /Values from Rolimons/.test(t) && /Value R\$ 1,500/.test(t) && !/RAP only/.test(t); }, 80_000); check("Rolimons is back: the values come by themselves", true); await page.close();
 });

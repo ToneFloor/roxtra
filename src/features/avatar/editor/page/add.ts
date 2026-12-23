@@ -1,6 +1,7 @@
 // Turning ids into things to wear: a pasted link, a card of a list, a bundle, a published look.
 import { id, item as itemRow, rows, text } from "../../../../core/lookups";
 import { getOutfit, sinceSent } from "../../api/avatar.shared";
+import { gone } from "../engine/pack";
 import { readOutfit } from "../../look/read";
 import type { Ref } from "../../look/refs";
 import { isObj, type Look, type WAsset } from "../../look/types";
@@ -33,7 +34,7 @@ async function bundleLook(life: Life, n: number): Promise<{ look: Look; kind: Se
 }
 /** An outfit with its background. The newer address knows the background, the older one is what the area reads everywhere. */
 export async function outfitDoc(life: Life, n: number, fresh = false): Promise<{ name: string; look: Look; bg: WAsset | null | undefined }> {
-  const [o, bg] = await Promise.all([getOutfit(life, n, fresh), read(life, `https://avatar.roblox.com/v4/outfits/${n}/details`, { parse: readBackground, maxAge: sinceSent(600_000), fresh, retry: false }).catch(() => undefined)]);
+  const [o, bg] = await Promise.all([getOutfit(life, n, fresh), read(life, `https://avatar.roblox.com/v4/outfits/${n}/details`, { parse: readBackground, maxAge: sinceSent(600_000), fresh, hidden: fresh, retry: false }).catch(() => undefined)]);
   return { name: o.name, look: o.look, bg };
 }
 export async function lookDoc(life: Life, look: string | number): Promise<Look> {
@@ -60,25 +61,47 @@ export async function setOf(life: Life, c: Pick<Card, "kind" | "id" | "type">): 
   return b;
 }
 
-let sets = 0; // put on so far
 /** A press on a card. Rejects when it could not be read; then nothing changed. */
 export async function wearCard(e: Editor, c: Card): Promise<void> {
-  const n = Number(c.id), was = e.store.doc, before = sets, type = was.look.type;
   if (c.kind === "Asset") {
+    const n = Number(c.id), type = e.store.look.type;
     if (c.type === EMOTE) return e.stage.act({ emote: n }, type);
     const next = press(e.store.doc, toItem(n, c.name, c.type));
     if (next) { e.store.set(next); if (c.type >= 48 && c.type <= 56) e.stage.act({ move: animationFor(c.type) }, type); }
     return;
   }
-  const s = await setOf(e.ctx, c);
-  if (c.kind === "Look" && s.look.assets.every((a) => a.assetType.id === EMOTE)) return e.say("There is nothing to wear in this look.");
-  wearSet(e, s, before === sets ? was : e.store.doc); // two outfits pressed at once don't mix
+  return wearLater(e, c.kind === "Look" || c.kind === "Outfit" && (OUTFIT_KIND[c.type] ?? "own") === "own", async () => {
+    const s = await setOf(e.ctx, c);
+    if (c.kind !== "Look" || !s.look.assets.every((a) => a.assetType.id === EMOTE)) return s;
+    e.say("There is nothing to wear in this look."); return null;
+  });
 }
-/** `was`: what was on when it was pressed. What the user changed since then goes on top, and what was put on takes its place from the set. */
-export function wearSet(e: Editor, { look, kind, bg }: Put, was = e.store.doc): void {
-  const now = e.store.doc, next = kind === "own" ? wearAll(was, look, bg) : pressSet(was, look, kind), mine = now.look.assets.filter((a) => !isOn(was, a.id)), all = now === was ? next : onto(was, now, next);
-  sets++; e.store.set(mine.length ? { ...all, look: keepOn(all.look, mine) } : all);
-  if (kind === "moves") e.stage.act({ move: "walk" }, e.store.look.type);
+let late: { was: Doc }[] = []; // sets that were pressed and are not here yet, oldest first. `was`: what was on then
+/** A press on a set that has to be read first. The avatar ends as if every answer had been there at once: what was pressed later stays on top, and after a whole
+ *  avatar (`whole`) an older set comes too late. */
+export async function wearLater(e: Editor, whole: boolean, get: () => Promise<Put | null>): Promise<void> {
+  const me = { was: e.store.doc };
+  late = whole ? [me] : [...late, me];
+  try {
+    const s = await get(), at = late.indexOf(me);
+    if (!s || at < 0) return;
+    for (const l of late.slice(at + 1)) l.was = dressed(s, me.was, l.was);
+    put(e, s, me.was);
+  } catch (x) { if (late.includes(me)) throw x; } finally { late = late.filter((l) => l !== me); }
+}
+/** Puts on what is here already. */
+export function wearSet(e: Editor, s: Put): void { if (s.kind === "own") late = []; put(e, s, e.store.doc); }
+/** The set on top of `was`. What the user changed from there to `now` goes on top, and what was put on takes its place from the set. */
+function dressed({ look, kind, bg }: Put, was: Doc, now: Doc): Doc {
+  const next = kind === "own" ? wearAll(was, look, bg) : pressSet(was, look, kind), mine = now.look.assets.filter((a) => !isOn(was, a.id)), all = now === was ? next : onto(was, now, next);
+  return mine.length ? { ...all, look: keepOn(all.look, mine) } : all;
+}
+function put(e: Editor, s: Put, was: Doc): void {
+  const d = dressed(s, was, e.store.doc), none = gone.get(s.look.assets);
+  if (none) gone.set(d.look.assets, none); // the 3D view names them
+  e.store.set(d);
+  if (s.kind === "own" && "bg" in s && s.bg === undefined) e.say("Its background couldn't be loaded, so yours stays as it is.");
+  if (s.kind === "moves") e.stage.act({ move: "walk" }, e.store.look.type);
 }
 
 export async function addRefs(e: Editor, refs: readonly Ref[]): Promise<{ failed: string[] }> {

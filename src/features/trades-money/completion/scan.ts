@@ -1,6 +1,8 @@
 // Game completion: which badges somebody has, per game, against the badges the game gives. No DOM, no requests.
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. RoGold's own backend is
 // not used: totals come from Roblox's public badge lists.
+import { byName } from "../../../core/format";
+
 const DAY = 86_400_000;
 /** Reading stops after this many badges of one user, and after this many pages of one game. */
 export const MAX_OWNED = 15_000, MAX_UNIVERSE_PAGES = 10;
@@ -88,7 +90,7 @@ export function sortGames(games: readonly Game[], by: SortBy, mode: Mode): Game[
   const done = (g: Game) => figure(g, mode).percent ?? -1;
   return [...games].sort({
     completion: (a: Game, b: Game) => done(b) - done(a) || mostBadges(a, b), badges: mostBadges,
-    name: (a: Game, b: Game) => a.name.localeCompare(b.name), recent: (a: Game, b: Game) => a.recent - b.recent,
+    name: (a: Game, b: Game) => byName(a.name, b.name), recent: (a: Game, b: Game) => a.recent - b.recent,
   }[by]);
 }
 /** Yours first, newest on top; then the rest, rarest first. */

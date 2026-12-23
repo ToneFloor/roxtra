@@ -1,4 +1,5 @@
 // The Communities list tools: facts per community, pins, sort, search. No page, no storage.
+import { byName } from "../../core/format";
 import type { Row } from "./folders";
 import { count, hasWords, id, isObj, obj, rows, str } from "./parse";
 
@@ -17,7 +18,7 @@ export function parseMine(raw: unknown, userId: number): Map<number, Mine> {
   return out;
 }
 /** Owned first, then by rank and name. */
-export const ownedFirst = (all: Iterable<Mine>): Mine[] => [...all].sort((a, b) => Number(b.owned) - Number(a.owned) || b.rank - a.rank || a.name.localeCompare(b.name));
+export const ownedFirst = (all: Iterable<Mine>): Mine[] => [...all].sort((a, b) => Number(b.owned) - Number(a.owned) || b.rank - a.rank || byName(a.name, b.name));
 
 const SORTS = ["default", "name", "members", "role"] as const;
 export type Sort = (typeof SORTS)[number];
@@ -37,9 +38,9 @@ export type Placed = Row & { readonly pinned?: boolean };
 /** Pins first, out of their folder. Then the folder rows where they are, and between them each run of communities sorted on its own. */
 export function arrange(list: readonly Row[], info: ReadonlyMap<number, Mine>, p: Prefs): Placed[] {
   const items = new Set(list.flatMap((r) => (r.kind === "item" ? [r.id] : []))), pins = p.pins.filter((x) => items.has(x)), out: Placed[] = pins.map((x) => ({ kind: "item", id: x, folder: null, pinned: true }));
-  const name = (g?: Mine) => g?.name ?? "", byName = (a?: Mine, b?: Mine) => name(a).localeCompare(name(b), undefined, { sensitivity: "base" });
+  const named = (a?: Mine, b?: Mine) => byName(a?.name ?? "", b?.name ?? "");
   const order = (a?: Mine, b?: Mine): number => (p.ownedFirst ? Number(!!b?.owned) - Number(!!a?.owned) : 0)
-    || (p.sort === "name" ? byName(a, b) : p.sort === "members" ? (b?.members ?? -1) - (a?.members ?? -1) : p.sort === "role" ? (b?.rank ?? 0) - (a?.rank ?? 0) || byName(a, b) : 0);
+    || (p.sort === "name" ? named(a, b) : p.sort === "members" ? (b?.members ?? -1) - (a?.members ?? -1) : p.sort === "role" ? (b?.rank ?? 0) - (a?.rank ?? 0) || named(a, b) : 0);
   let run: Extract<Row, { kind: "item" }>[] = [];
   const flush = () => { out.push(...run.sort((a, b) => order(info.get(a.id), info.get(b.id)))); run = []; }; // sort is stable: equals keep their order
   for (const r of list) {

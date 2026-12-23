@@ -4,6 +4,7 @@
 // of the switch differ in where the title, the menu rows and the card are, or in how they look.
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
+import { press } from "../look/page.mjs"; // waits until it has faded in: before that a press does not count
 import { ACCOUNT, LAYOUT, TABS } from "./account.mock.mjs";
 
 const b = await openBrowser();
@@ -21,7 +22,7 @@ try {
   await p.locator("#roxtra").click(); await sw("peek.enabled").waitFor();
   assert.ok(await p.locator("#draft").isHidden(), "Roblox's form is hidden, not removed");
   assert.equal(await p.locator("#roxtra").getAttribute("aria-pressed"), "true");
-  await sw("peek.enabled").click(); await p.waitForTimeout(300);
+  await press(sw("peek.enabled")); for (let i = 0; i < 50 && !("peek.enabled" in await stored()); i++) await p.waitForTimeout(100);
   assert.deepEqual(await stored(), { "peek.enabled": false }, "one changed value is stored, no defaults");
 
   // hostile page: made-up events change nothing
@@ -38,7 +39,7 @@ try {
   assert.deepEqual(await p.locator("#site-results button").allTextContents(), ["Privacy & content restrictions"]);
   await p.locator("#q").fill("quick buy"); await p.waitForTimeout(400);
   assert.equal(await row("catalog.quickBuy").count(), 0, "account actions are not offered");
-  assert.match(await p.locator("#root").textContent(), /in full ROXTRA settings/);
+  assert.match(await p.locator("#root").textContent(), /in All settings/);
   await p.locator("#q").fill("privacy"); await p.locator("#site-results button").first().click();
   assert.equal(await p.evaluate(() => location.hash), "#!/privacy");
   assert.equal(await p.locator("#draft").inputValue(), "half typed");

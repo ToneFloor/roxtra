@@ -10,6 +10,7 @@ import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs";
 import { inParts, choose, chooseNth, press, soon } from "./trades-money/steps.mjs";
+import { v2 } from "./trades-money/v2.mjs";
 import { closeWelcome } from "./discover-chat/world.mjs";
 import { load } from "./kit.mjs";
 const LEVELS = (await load("features/trades-money/trades/risk.ts")).RISK_LEVELS, atLeast = (level) => LEVELS.slice(level);
@@ -120,7 +121,7 @@ try {
     json(r, { data: ids.map(row), nextPageCursor: type === "Completed" && !cursor ? "c2" : null });
   });
   let slowRead = 0; // phase H
-  await page.route(/trades\.roblox\.com\/v1\/trades\/(\d+)$/, async r => { if (slowRead) await new Promise((d) => setTimeout(d, slowRead)); await json(r, { ...trades[/(\d+)$/.exec(r.request().url())[1]], status: "Open" }); });
+  await page.route(/trades\.roblox\.com\/v2\/trades\/(\d+)$/, async r => { if (slowRead) await new Promise((d) => setTimeout(d, slowRead)); await json(r, v2({ ...trades[/(\d+)$/.exec(r.request().url())[1]], status: "Open" })); });
   await page.route(/trades\.roblox\.com\/v1\/trades\/\d+\/(accept|decline)/, r => {
     const req = r.request();
     if (req.method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors });

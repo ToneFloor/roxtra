@@ -77,6 +77,7 @@ assert.deepEqual(m.normalizeFriendsPlayed(null), []); assert.deepEqual(m.normali
   assert.equal(m.badgeProgress(known, [1, 2, 3], false), "You have 2 of the 3 badges shown", "more to load: never claims a total it does not know");
   assert.equal(m.badgeProgress(known, [1, 1, 2, 3, 3], true), "You have 2 of 3 badges", "a badge in two lists (original + sorted) counts once");
   assert.equal(m.badgeProgress(known, [1, 2, 77], true), "You have 1 of 2 badges", "a badge whose ownership is not known yet is left out, not counted as missing");
+  assert.equal(m.badgeProgress(known, [1], true), "You have 1 of 1 badge");
   assert.equal(m.badgeProgress(known, [77], true), null, "nothing known: no line");
   assert.equal(m.badgeProgress(new Map(), [], true), null);
 }

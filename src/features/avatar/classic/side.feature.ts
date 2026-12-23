@@ -2,6 +2,7 @@
 // Quick tools under Roblox's avatar preview: save or update an outfit, copy ids, R6 / R15, and "Advanced" folded in. Nothing is asked
 // for at page load; what you wear is read when the pointer or the focus first reaches the block.
 import { h, type Feature, type Start } from "../../../core";
+import { many } from "../../../core/format";
 import { button, mount } from "../../../ui";
 import { collapse, disclosure, segments, swap } from "../../../ui/flow.shared";
 import { textField } from "../../../ui/forms.shared";
@@ -12,7 +13,7 @@ import { checkOutfitName, replaceOutfit, saveOutfit } from "../api/outfits.share
 import { assetIdsText } from "../look/text";
 import { copyText, VIEW_CSS } from "../view.shared";
 import { advanced, ADVANCED_CSS, reporter } from "./advancedPanel.shared";
-import { redraw, redrawLine, staged, studio } from "./page.shared";
+import { redraw, staged, studio, under } from "./page.shared";
 
 export const feature: Feature = { on: "avatar.quick", pages: ["avatar"], when: { near: ".redraw-avatar, #avatar-react-container, #horizontal-tabs" } };
 
@@ -81,7 +82,7 @@ export const start: Start = (ctx) => {
 
   const copy = button({ label: "Copy IDs", size: "s", onPress: () => { void run(async () => {
     const look = await wornNow(ctx), ok = await copyText(assetIdsText(look));
-    say(ok ? `Copied ${look.assets.length} item ID${look.assets.length === 1 ? "" : "s"}.` : "The clipboard did not take it.", ok ? "good" : "bad");
+    say(ok ? `Copied ${many(look.assets.length, "item ID")}.` : "The clipboard did not take it.", ok ? "good" : "bad");
   }); } });
 
   // ── R6 / R15 ──
@@ -98,7 +99,7 @@ export const start: Start = (ctx) => {
     }); } }).el);
   };
   showType(null);
-  const peek = () => { off.abort(); void wornNow(ctx).then((l) => showType(l.type), () => {}); }, off = new AbortController();
+  const peek = () => { off.abort(); void ctx.again(async () => showType((await wornNow(ctx)).type)); }, off = new AbortController();
   for (const type of ["pointerenter", "focusin"]) ctx.on(host, type, peek, { signal: off.signal });
   onWorn(ctx, (l) => { if (l.type !== type) showType(l.type); });
 
@@ -106,7 +107,7 @@ export const start: Start = (ctx) => {
     typeBox, status,
     ctx.get("avatar.tools") ? button({ label: "Open ROXTRA avatar tools", size: "s", onPress: () => { if (studio.show) studio.show(); else say("The ROXTRA avatar tools are still loading. Try again in a moment.", "bad"); } }).el : null,
     disclosure({ label: "Wear by ID, worn items, adjust", body: () => advanced(ctx, say) }).el));
-  // The staged editor's edits are not worn yet, so this would save the old look. Its own Save has "Save as an outfit".
+  // The staged editor's edits are not worn yet, so this would save the old look. Its own Save has "Save as outfit".
   ctx.each("#rx-aved-left", () => { save.el.hidden = true; closeForm(); return () => { save.el.hidden = false; }; });
-  ctx.place(host, { at: redrawLine });
+  return under(ctx, host);
 };

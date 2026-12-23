@@ -245,7 +245,7 @@ try {
   await tab(page, "Outfits"); await rows.first().waitFor(); await settle(page);
   check("A outfits: 3 listed, one batched thumbnail request", await rows.count() === 3 && reads.outfitThumbs.length === 1 && [...reads.outfitThumbs[0]].sort().join() === "1,2,3", JSON.stringify(reads.outfitThumbs));
   check("A outfits: no details fetched yet", reads.details.length === 0 && /not loaded yet/.test(await meta(1)));
-  check("A outfits: no Wear / Replace / Save buttons with the settings off", await wearBtns("Wear") === 0 && await wearBtns("Replace") === 0 && await btn(page, "Save outfit").count() === 0);
+  check("A outfits: no Wear / Replace / Save buttons with the settings off", await wearBtns("Wear") === 0 && await wearBtns("Replace") === 0 && await btn(page, "Save as outfit").count() === 0);
   await find.fill("fancy"); await settle(page, 400);
   check("A outfits: search filters by name without any request", await rows.count() === 1 && reads.details.length === 0);
   await find.fill(""); await settle(page, 400);
@@ -296,7 +296,7 @@ try {
   await open(page); await openPanel(page); await settle(page, 700);
   check("B: extra tabs Wear plan, Roller and Body exist", (await box(page).getByRole("tab").allInnerTexts()).join() === "My avatar,Outfits,Owned items,Wear plan,Outfit roller,Body,Thumbnail");
   await tab(page, "Outfits"); await rows.first().waitFor(); await settle(page, 300);
-  check("B: Wear / Replace / Save buttons present", await wearBtns("Wear") === 3 && await wearBtns("Replace") === 3 && await btn(page, "Save outfit").count() === 1);
+  check("B: Wear / Replace / Save buttons present", await wearBtns("Wear") === 3 && await wearBtns("Replace") === 3 && await btn(page, "Save as outfit").count() === 1);
   });
 
   // a button whose avatar read fails must say so (guards: a dead button with no message)
@@ -334,12 +334,12 @@ try {
   await step("B2 save as new outfit", async () => {
   const before2 = realWrites(), saveName = box(page).getByLabel("Save what you wear as");
   await tab(page, "Outfits"); await rows.first().waitFor();
-  await saveName.fill("   "); await press(btn(page, "Save outfit")); await settle(page, 300);
+  await saveName.fill("   "); await press(btn(page, "Save as outfit")); await settle(page, 300);
   check("B2 save: empty name is refused with a message and no card", await ask(page).count() === 0 && /name/i.test((await box(page).getByRole("alert").allInnerTexts()).join()) && realWrites() === before2);
-  await saveName.fill("Roxtra Test"); await press(btn(page, "Save outfit")); await ask(page).waitFor();
+  await saveName.fill("Roxtra Test"); await press(btn(page, "Save as outfit")); await ask(page).waitFor();
   const c2 = await txt(ask(page));
   check("B2 save: card names the outfit and its items, nothing sent", /Roxtra Test/.test(c2) && /3 items: Cool Cap, Old Shirt, Red Fedora/.test(c2) && realWrites() === before2, c2);
-  await answer(ask(page), "Save outfit"); await said(page, /Saved "Roxtra Test"/); await settle(page, 800);
+  await answer(ask(page), "Save as outfit"); await said(page, /Saved "Roxtra Test"/); await settle(page, 800);
   const cr = lastWrites(1)[0];
   check("B2 save: exact create payload", realWrites() === before2 + 1 && cr.method === "POST" && cr.url === "/v3/outfits/create" && J(cr.body) === J({ name: "Roxtra Test", bodyColor3s: { ...HEX, headColor3: "#FF0000" }, assets: fit1, scale: { height: 0.95, width: 0.9, head: 1, depth: 0.9, proportion: 0.2, bodyType: 0.1 }, playerAvatarType: "R6", outfitType: 1 }), J(cr.body));
   check("B2 save: outfit list reloaded and shows the new outfit", await row(5).waitFor({ timeout: 5000 }).then(() => true, () => false));

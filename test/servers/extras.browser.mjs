@@ -2,7 +2,7 @@
 //   node build.mjs --test && RX_OUT=dist-test node test/servers/extras.browser.mjs     RX_SHOTS=<folder> saves pictures
 // It has two independent halves, "tiles" and "pages": give one as an argument to run them side by side.
 // Breaks if: a tile asks before the press, a script-made press acts, joining sends a gamejoin request, an old server is offered to friends, anything is
-// sent without a yes, an expired server is switched on, or the new buttons push the ones that were there.
+// sent without a yes, a Cancel is asked about again, an expired server is switched on, or the new buttons push the ones that were there.
 import { openBrowser } from "../browser.mjs";
 import { catchLaunches, checker, foreign, gamePage, ME, PLACE, press, roblox, soon, steps, target, UNIVERSE } from "./mock.mjs";
 
@@ -139,6 +139,8 @@ try {
     await p.evaluate(() => fetch("https://games.roblox.com/v1/games/vip-servers/50", { method: "POST" }));
     await p.getByRole("alertdialog").waitFor({ timeout: 20_000 });
     check("asked about the new one only", /vip-servers\/95\//.test(await p.getByRole("alertdialog").textContent()) && asked.join() === "95", asked);
+    await p.evaluate(() => history.replaceState(null, "", "?x=1")); await press(p.getByRole("alertdialog").getByRole("button", { name: "Cancel" })); await p.waitForTimeout(900);
+    check("Cancel is an answer, also when Roblox tidied its address meanwhile", await p.getByRole("alertdialog").count() === 0);
     await p.close();
   });
 
@@ -166,7 +168,7 @@ try {
     await press(w.getByRole("button", { name: "Turn on 2" })); const ask = p.getByRole("alertdialog"); await ask.waitFor(); await p.waitForTimeout(900);
     check("the question says it can cost Robux, with names and prices; nothing sent", /can cost Robux/.test(await ask.textContent()) && /Also mine \(Tower Climb\): R\$ 100 a month/.test(await ask.textContent()) && !sent.length, await ask.textContent()); await shot(p, "bulk-confirm");
     await ask.getByRole("button", { name: "Turn on 2" }).click(); await soon(() => w.textContent(), (t) => /Turned on/.test(t), 9000); await p.waitForTimeout(400);
-    check("the switch only, and the expired one left alone", JSON.stringify(sent) === '[[32,"{\\"active\\":true}"]]' && /Turned on 1 of 2\. 1 skipped\./.test(await w.textContent()) && /Expired: renew it first/.test(await w.textContent()), sent); await shot(p, "bulk-done");
+    check("the switch only, and the expired one left alone", JSON.stringify(sent) === '[[32,"{\\"active\\":true}"]]' && /Turned on 1 of 2 private servers\. 1 skipped\./.test(await w.textContent()) && /Expired: renew it first/.test(await w.textContent()), sent); await shot(p, "bulk-done");
     await p.evaluate(() => { location.hash = "#!/hats"; }); await p.waitForTimeout(500); check("another tab closes the window", await p.getByRole("dialog").count() === 0 && !await open.isVisible());
     await b.set({ "servers.privateBulk": false }); await p.waitForTimeout(500); check("off: gone", await deepCount(p, "#rx-ps-bulk") === 0); await p.close();
     // page mode hides what follows the title, and Roblox's title may stand in a row of its own

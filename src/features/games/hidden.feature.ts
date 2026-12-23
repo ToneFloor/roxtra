@@ -11,8 +11,7 @@ import { gameOf, type Game } from "./game.shared";
 import { hiddenBadges, type HiddenBadge } from "./logic/badges";
 import { normalizePlaces } from "./logic/places";
 import { PIC, pic } from "./pic";
-import { date } from "../../core/format";
-import { plural, whole } from "./words";
+import { date, many, number } from "../../core/format";
 
 export const feature: Feature = { on: { all: ["games.badges", "games.hiddenBadges"] }, pages: ["game"], when: { near: `${BOX} .badge-row` } };
 
@@ -22,16 +21,18 @@ export const start: Start = async (ctx) => {
   const game = await gameOf(ctx), uid = viewer();
   if (!game || uid === null) return;
   const host = h("section", { id: "rx-hb", "aria-label": "Hidden badges" }), root = mount(host, { signal: ctx.signal, css: CSS }), out = h("div"), say = h("p", { class: "muted", role: "status", hidden: true });
-  const go = button({ label: "Find hidden badges I earned", kind: "quiet", onPress: () => void look() });
+  const go = button({ label: "Find hidden badges I earned", kind: "quiet", size: "s", onPress: () => void look() });
   root.box.append(go.el, say, out);
   ctx.place(host, { at: BOX, where: "after" });
 
   async function look(): Promise<void> {
     go.set({ busy: true }); say.hidden = false; say.textContent = "Looking through your badges…";
     try {
-      const { found, read, whole: all } = await scan(ctx, game!, uid!, (n) => { say.textContent = `Looking through your badges… ${whole(n)}`; });
-      const scope = all ? `your ${plural(read, "badge")}` : `your ${whole(read)} most recent badges (the limit)`;
-      say.textContent = found.length ? `${plural(found.length, "hidden badge")} you earned here:` : `None found in ${scope}.`;
+      const got = await scan(ctx, game!, uid!, (n) => { say.textContent = `Looking through your badges… ${number(n)}`; });
+      if (!got) { say.textContent = "This game has more than 1,000 badges, too many to compare with yours."; go.el.hidden = true; return; }
+      const { found, read, whole: all } = got;
+      const scope = all ? `your ${many(read, "badge")}` : `your ${number(read)} most recent badges (the limit)`;
+      say.textContent = found.length ? `${many(found.length, "hidden badge")} you earned here:` : `None found in ${scope}.`;
       const dates = found.length ? await awarded(ctx, uid!, found.slice(0, 100).map((b) => b.id)).catch(() => null) : null;
       const rows = found.map((b) => line(ctx, b, dates?.get(b.id)));
       if (out.childElementCount) void swap(out, rows); else { out.append(...rows); void enterAll(rows); }
@@ -40,10 +41,10 @@ export const start: Start = async (ctx) => {
   }
 };
 
-async function scan(ctx: Ctx, game: Game, uid: number, step: (n: number) => void): Promise<{ found: HiddenBadge[]; read: number; whole: boolean }> {
+async function scan(ctx: Ctx, game: Game, uid: number, step: (n: number) => void): Promise<{ found: HiddenBadge[]; read: number; whole: boolean } | null> {
   // the list first: a badge we could not check against it would look hidden
   const [list, places] = await Promise.all([badgeList(ctx, game.universeId), pages(ctx, `https://develop.roblox.com/v2/universes/${game.universeId}/places?limit=100`, { max: 20 })]);
-  if (!list.whole) throw new Error("Too many badges to compare");
+  if (!list.whole) return null;
   const mine = await pages(ctx, `https://badges.roblox.com/v1/users/${uid}/badges?limit=100&sortOrder=Desc`, { max: 15, private: true, gap: 150, onPage: step });
   return { found: hiddenBadges(mine.rows, list.raw, new Set([game.placeId, game.rootPlaceId, ...normalizePlaces(places.rows).map((p) => p.id)])), read: mine.rows.length, whole: mine.whole };
 }

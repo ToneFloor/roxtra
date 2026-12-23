@@ -21,11 +21,6 @@ assert.equal(hp.wheelIsVertical(10, 2), false);
 
 assert.equal(b.universeFromHref("https://www.roblox.com/games/1/x?placeId=1&universeId=42&position=3"), 42);
 assert.equal(b.universeFromHref("/games/1/x"), null);
-assert.equal(b.playingText(12345), "12K");
-assert.equal(b.playingText(1234), "1.2K");
-assert.equal(b.playingText(1000), "1K");
-assert.equal(b.playingText(2_500_000), "2.5M");
-assert.equal(b.playingText(7), "7");
 assert.equal(b.presenceHref({ kind: "ingame", placeId: 5, rootPlaceId: 4 }), "https://www.roblox.com/games/4");
 assert.equal(b.presenceHref({ kind: "ingame", placeId: 5, rootPlaceId: 0 }), "https://www.roblox.com/games/5");
 assert.equal(b.presenceHref({ kind: "online", placeId: 5 }), null);

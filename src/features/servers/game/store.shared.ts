@@ -1,6 +1,7 @@
 // The servers this page knows: one copy for the list, the quick join menu and the dice. Roblox allows about 3 public server lists a minute, so
 // only one request runs at a time and everybody shares the wait after a "too many".
 import type { Ctx } from "../../../core";
+import { many } from "../../../core/format";
 import { ApiError, read, whoIs } from "../../../core/net";
 import { adopt, readFor, updateFor, watchFor } from "../../../core/store";
 import type { JoinOptions, JoinResult } from "../launch/guard";
@@ -44,7 +45,7 @@ export class ServerStore {
   tell(): void { for (const run of [...this.#seen]) run(); }
   /** Seconds until Roblox takes another list request. */
   get wait(): number { return Math.max(0, Math.ceil((this.#until - Date.now()) / 1000)); }
-  get waitText(): string { return `Roblox is limiting requests. Try again in ${this.wait} second${this.wait === 1 ? "" : "s"}.`; }
+  get waitText(): string { return `Roblox is limiting requests. Try again in ${many(this.wait, "second")}.`; }
   get all(): Srv[] { return everything(this.lists, this.friends ?? [], this.friendsAt); }
 
   /** One at a time. false: something else is running. */

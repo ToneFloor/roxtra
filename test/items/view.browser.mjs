@@ -1,5 +1,5 @@
 // The 3D view on the item's picture: its switches, its failures and its end. The model itself is checked in test/e2e-view3d.mjs. See world.mjs.
-// Breaks if: the picture goes before 3D is there, a failure by itself shows an error, closing leaves a request running, a script's click opens it, or Test on avatar opens the tester without this item.
+// Breaks if: the picture goes before 3D is there, a failure by itself shows an error or is not tried once more, closing leaves a request running, a script's click opens it, or Test on avatar opens the tester without this item.
 import { itemPage, routes, run, until } from "./world.mjs";
 
 const look = { playerAvatarType: "R15", scales: { height: 1, width: 1, head: 1, depth: 1, proportion: 0, bodyType: 0 }, assets: [],
@@ -44,6 +44,14 @@ await run("view", { "item3d.enabled": true, "item3d.on": "click" }, async (b, ch
   await b.set({ "item3d.enabled": true, "item3d.on": "me" });
   w = world(no); page = await b.page("/catalog/5/Blue-hat", itemPage(), w.routes);
   await until(page, "it tries by itself", () => w.sent.length > 0); await until(page, "the picture stays", async () => (await state(page)).pill && !(await state(page)).open); check("by itself: on a failure the picture just stays", true);
+  await page.close();
+  w = world(slow); page = await b.page("/catalog/5/Blue-hat", itemPage(), w.routes);
+  await until(page, "a second try", () => w.sent.length === 2); await page.waitForTimeout(4000);
+  check("by itself: once more after the time Roblox names, and no third time", w.sent.length === 2 && w.sent[1] - w.sent[0] >= 1900 && (await state(page)).pill, w.sent);
+  await page.close();
+  w = world(slow); page = await b.page("/catalog/5/Blue-hat", itemPage(), w.routes);
+  await until(page, "the first try is over", async () => w.sent.length > 0 && (await state(page)).pill); await pill(page).click(); await page.locator("#rx-item-3d").getByRole("button", { name: "2D" }).click();
+  await page.waitForTimeout(4000); check("after a press nothing opens by itself any more", w.sent.length === 1 && !(await state(page)).open, w.sent);
   await page.close();
   w = world(no); page = await b.page("/catalog/5/Blue-hat", itemPage({ me: null }), w.routes); await pill(page).waitFor(); await page.waitForTimeout(800);
   check("signed out: it does not open by itself", w.sent.length === 0 && !(await state(page)).open);

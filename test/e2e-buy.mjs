@@ -20,6 +20,7 @@ const html = (route, body, status = 200) => route.fulfill({ status, contentType:
 const num = (s) => Number(String(s).replace(/[^\d]/g, ""));
 
 const part = partsOf(results); // one part that stops does not end the others
+const go = async (p, url) => { for (let i = 0; ; i++) try { return await p.goto(url, { waitUntil: "domcontentloaded" }); } catch (e) { if (i >= 4) throw e; await new Promise((r) => setTimeout(r, 8000)); } }; // the network here drops the odd connection
 try {
   await closeWelcome(ctx);
   const page = await ctx.newPage();
@@ -31,7 +32,7 @@ try {
   // A1 paid-access badge on the live charts page. The expected prices come from an independent fetch of the same public API.
   const gamesReqs = [];
   page.on("request", (r) => { if (/games\.roblox\.com\/v1\/games\?universeIds=/.test(r.url())) gamesReqs.push(r.url()); });
-  await page.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" });
+  await go(page, "https://www.roblox.com/charts");
   await page.waitForSelector("a.game-card-link", { state: "attached", timeout: 30000 });
   await page.waitForTimeout(2500);
   const total = await page.$$eval("a.game-card-link", (a) => a.length);
@@ -75,7 +76,7 @@ try {
   // A2 hidden item (HTTP 404 + Roblox error page), then a normal item
   const itemReqs = [];
   page.on("request", (r) => { if (/economy\.roblox\.com\/v2\/assets\/\d+\/details/.test(r.url())) itemReqs.push(r.url()); });
-  await page.goto("https://www.roblox.com/catalog/1028604", { waitUntil: "domcontentloaded" });
+  await go(page, "https://www.roblox.com/catalog/1028604");
   await page.waitForSelector("#rx-hidden", { timeout: 30000 });
   const hid = await page.$eval("#rx-hidden", (e) => e.innerText.replace(/\s+/g, " "));
   check("live hidden item 1028604: card shows name, creator, type, created and updated", /BaseballCap/.test(hid) && /Creator\s*@Roblox/.test(hid) && /Type\s*Mesh/.test(hid) && /Created\s*May 30, 2007/.test(hid) && /Updated\s*May 30, 2007/.test(hid), hid);
@@ -86,7 +87,7 @@ try {
   await page.locator("#rx-hidden").scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(OUT, "buy-live-hidden.png") });
   await setSettings({ "item.updatedSales": false, "item.assetTools": false }); // those rows read the same address on purpose; this check is about the hidden-item card
   itemReqs.length = 0;
-  await page.goto("https://www.roblox.com/catalog/1028606", { waitUntil: "domcontentloaded" });
+  await go(page, "https://www.roblox.com/catalog/1028606");
   await page.waitForSelector(".price-row-container, #item-container", { timeout: 30000 }); await page.waitForTimeout(3500);
   check("live normal item (HTTP 200): no hidden card and no economy details request from us", (await page.locator("#rx-hidden").count()) === 0 && itemReqs.length === 0, itemReqs.join(","));
 
@@ -96,7 +97,7 @@ try {
   // What to expect comes from the place's public record, read here without ROXTRA. Roblox has no page for this one any more? CLOSED_GAME=<place id of a closed game>
   const CLOSED = process.env.CLOSED_GAME ?? "134080001";
   const seen = []; const look = (r) => { if (/roblox\.com\/(v1\/games|v2\/assets|universes)/.test(r.url())) seen.push(`${r.status()} ${r.url().slice(0, 110)}`); }; page.on("response", look);
-  const got = await page.goto(`https://www.roblox.com/games/${CLOSED}`, { waitUntil: "domcontentloaded" });
+  const got = await go(page, `https://www.roblox.com/games/${CLOSED}`);
   await page.waitForSelector("#rx-restricted", { timeout: 30000 }).catch(async () => { // say what Roblox sent: its page, or our card?
     if (got?.status() === 404 || /request-error/.test(page.url())) throw new Error(`Roblox has no page for place ${CLOSED} any more, so there is nothing for our card to stand on. Run again with CLOSED_GAME=<place id of a closed game>`);
     throw new Error("No restricted card: " + JSON.stringify({ http: got?.status(), url: page.url(), page: await page.evaluate(() => { const c = document.querySelector("#game-details-unavailable-container"), m = document.querySelector("#game-detail-meta-data"), b = c?.getBoundingClientRect(); return { title: document.title, shell: c ? [getComputedStyle(c).display, b.width, b.height, b.top] : null, meta: m ? { ...m.dataset } : null, card: !!document.querySelector("#rx-restricted"), text: document.querySelector("#content")?.innerText.slice(0, 160) }; }), seen }));
@@ -108,7 +109,7 @@ try {
   await page.screenshot({ path: path.join(OUT, "buy-live-restricted.png"), clip: { x: 0, y: 40, width: 1280, height: 700 } });
   });
   await part("live normal experience", async () => {
-  await page.goto("https://www.roblox.com/games/1818/Crossroads", { waitUntil: "domcontentloaded" });
+  await go(page, "https://www.roblox.com/games/1818/Crossroads");
   await page.waitForSelector("#game-detail-meta-data", { state: "attached", timeout: 30000 }); await page.waitForTimeout(4000);
   check("live normal experience: no restricted card", (await page.locator("#rx-restricted").count()) === 0);
 
@@ -284,7 +285,8 @@ try {
   await mp.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" });
   await mp.waitForSelector(".rx-paid", { timeout: 15000 }).catch(() => {});
   await mp.evaluate(() => window.scrollBy(0, 50)); await mp.waitForTimeout(800);
-  check("MOCK charts: HTTP 429 -> asked once more after the wait, then the badges come", (await mp.locator(".rx-paid").count()) > 0 && reqs.length === 2, `reqs=${reqs.length}`);
+  const after = reqs.slice(1).flat(); // the first request is refused. More than 50 cards can be near: then one for the other cards comes too, before or after the second try
+  check("MOCK charts: HTTP 429 -> asked once more after the wait, then the badges come", (await mp.locator(".rx-paid").count()) > 0 && reqs[0]?.every((id) => after.includes(id)) && new Set(after).size === after.length, `reqs=${JSON.stringify(reqs)}`);
   await setSettings({ "games.paidPrice": false }); await mp.evaluate(() => sessionStorage.clear()); reqs.length = 0;
   await mp.goto("https://www.roblox.com/charts", { waitUntil: "domcontentloaded" });
   await mp.waitForSelector("a.game-card-link"); await mp.waitForTimeout(1500);
@@ -375,7 +377,7 @@ try {
   await mp.route("https://www.roblox.com/games/555/Title-Unavailable", (r) => html(r, unavailable(true, "This experience is not accessible because it is under review")));
   await mp.route("https://www.roblox.com/games/556/Title-Unavailable", (r) => html(r, unavailable(false, "This experience is private")));
   await mp.route("https://www.roblox.com/games/558/Title-Unavailable", (r) => html(r, unavailable(true, "This experience is not accessible because it is unrated", 558, 8803)));
-  await mp.route(/thumbnails\.roblox\.com\/v1\/places\/gameicons\?placeIds=(555|558)/, (r) => { if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors }); json(r, { data: [{ targetId: 555, state: "Completed", imageUrl: "https://tr.rbxcdn.com/mock/256/256/GameIcon/Webp/noFilter" }] }); });
+  await mp.route(/thumbnails\.roblox\.com\/v1\/places\/gameicons\?placeIds=(555|558)/, (r) => { if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors }); json(r, { data: [{ targetId: Number(/placeIds=(\d+)/.exec(r.request().url())[1]), state: "Completed", imageUrl: "https://tr.rbxcdn.com/mock/256/256/GameIcon/Webp/noFilter" }] }); });
   await mp.route("https://www.roblox.com/games/557/Fine", (r) => html(r, `<!doctype html><html><body><div id="game-detail-meta-data" data-universe-id="8801" data-place-id="557"></div><div id="game-details-play-button-container">play</div></body></html>`));
   await mp.route(/apis\.roblox\.com\/universes\/v1\/places\/556\/universe/, (r) => { if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors }); gcalls.place++; json(r, { universeId: 8802 }); });
   await mp.route(/games\.roblox\.com\/v1\/games\?universeIds=88\d\d$/, (r) => { if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors }); gcalls.games++; json(r, { data: gameRows }); });
@@ -383,7 +385,7 @@ try {
     if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors }); gcalls.play++;
     const id = Number(/universeIds=(\d+)/.exec(r.request().url())[1]); json(r, [{ universeId: id, isPlayable: false, playabilityStatus: "UnderReview", unplayableDisplayText: null }]);
   });
-  gameRows = [{ id: 8800, rootPlaceId: 555, name: "Mock Experience", creator: { id: 12, name: "MockDev", type: "User" }, price: 300, playing: 0, visits: 123456, created: "2021-01-02T00:00:00Z", updated: "2024-06-01T00:00:00Z", genre_l1: "Obby & Platformer" }];
+  gameRows = [{ id: 8800, rootPlaceId: 555, name: "Mock Experience", creator: { id: 12, name: "MockDev", type: "User" }, price: 300, playing: 0, visits: 123456, created: "2021-01-02T12:00:00Z", updated: "2024-06-01T12:00:00Z", genre_l1: "Obby & Platformer" }]; // noon: midnight UTC is the day before in America, and dates are shown in the viewer's own time
   const restricted = async (u) => { await mp.goto(u, { waitUntil: "domcontentloaded" }); await mp.waitForSelector("#rx-restricted", { timeout: 9000 }).catch(() => {}); return mp.$eval("#rx-restricted", (e) => e.innerText.replace(/\s+/g, " ")).catch(() => null); };
   t = await restricted("https://www.roblox.com/games/555/Title-Unavailable");
   check("MOCK under-review experience: name, creator, status 'Under review', dates, 123,456 visits, genre, paid access, Roblox's reason", !!t && t.split("Mock Experience").length === 2 && /Creator\s*@MockDev/.test(t) && /Status\s*Under review/.test(t) && /Visits\s*123,456/.test(t) && /Created\s*Jan 2, 2021/.test(t) && /Genre\s*Obby & Platformer/.test(t) && /Paid access\s*R\$ 300/.test(t) && !/This experience is not accessible/.test(t) && (await mp.locator('[data-testid="play-error"]').innerText()).includes("under review") && /Universe ID\s*8800/.test(t), t);
@@ -394,6 +396,7 @@ try {
   gameRows = [{ id: 0, rootPlaceId: 0, name: "[TITLE UNAVAILABLE]", description: "[DESCRIPTION UNAVAILABLE]", creator: { id: 0, name: "[UNKNOWN]", type: "User" }, price: null, visits: 0 }];
   t = await restricted("https://www.roblox.com/games/558/Title-Unavailable");
   check("MOCK experience record redacted by Roblox (id 0, [TITLE UNAVAILABLE]): never shown; the place's own record (name, group creator, dates) is used instead", !!t && !/\[TITLE UNAVAILABLE\]|\[UNKNOWN\]/.test(t) && /Mock Item 558/.test(t) && /Creator\s*MockStudio/.test(t) && /Created\s*Mar 2, 2019/.test(t) && !/Visits/.test(t) && /place's own public record/.test(t), t);
+  await mp.locator("#rx-restricted img.rx-thumb").waitFor({ timeout: 5000 }).catch(() => {}); // the picture comes after the words
   check("MOCK restricted card shows the experience icon when Roblox serves one", (await mp.locator("#rx-restricted img.rx-thumb").count()) === 1);
   // The live "Updated" time (games.updatedAgo), overview strip / live stats (games.overview, games.liveStats) and stat tooltips
   // (games.statTips) read the same games API on every game page on purpose (added after this check was written); turn them off

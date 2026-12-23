@@ -1,5 +1,6 @@
 // "Friends who own this". Roblox has no single question for it, so each friend's inventory is asked, only after a press: 100 friends at most, eight at a
 // time, and it stops when Roblox says "too many". The answer stays in this tab for 10 minutes (sessionStorage `rx.itm.friends`, shape as in 0.8.0).
+import { many, number } from "../../core/format";
 import { statusOf, type Ask } from "./ask";
 import { itemKey, posId, type ItemRef } from "./parse.shared";
 
@@ -8,12 +9,12 @@ const AT_ONCE = 8, TTL = 10 * 60_000, KEY = "rx.itm.friends";
 /** `checked`: friends whose inventory answered. `hidden`: private ones. `failed`: no answer. `stopped`: Roblox asked us to slow down. */
 export type FriendOwners = { owners: { id: number; name: string }[]; checked: number; total: number; hidden?: number; failed?: number; stopped?: boolean };
 
-export const friendsOwnText = (n: number): string => (n <= 0 ? "No friend owns this" : n === 1 ? "1 friend owns this" : `${n.toLocaleString("en-US")} friends own this`);
+export const friendsOwnText = (n: number): string => (n <= 0 ? "No friend owns this" : many(n, "friend owns this", "friends own this"));
 /** The headline. "No friend" only when every friend answered: an unknown is never a no. */
 export function friendsHeadline(f: FriendOwners): string {
   if (!f.total) return "No friends yet";
   if (f.owners.length || f.checked >= f.total) return friendsOwnText(f.owners.length);
-  return f.checked ? `None of the ${f.checked.toLocaleString("en-US")} checked` : "Unknown";
+  return f.checked ? `None of the ${number(f.checked)} checked` : "Unknown";
 }
 /** Up to three names. Friends' names are private: always drawn with the "friends" mask. */
 export const ownerNames = (f: Pick<FriendOwners, "owners">): string => (f.owners.length ? `${f.owners.slice(0, 3).map((o) => o.name).join(", ")}${f.owners.length > 3 ? ` and ${f.owners.length - 3} more` : ""}.` : "");
@@ -22,7 +23,7 @@ export function friendsNote(f: FriendOwners): string {
   const asked = Math.min(f.total, FRIEND_CAP), closed = f.stopped ? f.hidden ?? 0 : asked - f.checked - (f.failed ?? 0);
   return [f.total === 0 ? "You have no friends to check." : "",
     f.stopped ? `Checked ${f.checked} of ${f.total} friends. Roblox is limiting requests, so the rest were not checked.` : f.total > asked ? `Asked ${asked} of your ${f.total} friends.` : "",
-    closed > 0 ? `${closed} ${closed === 1 ? "has a private inventory" : "have a private inventory"}.` : "", f.failed ? `${f.failed} did not answer.` : ""].filter(Boolean).join(" ");
+    closed > 0 ? `${many(closed, "has a private inventory", "have a private inventory")}.` : "", f.failed ? `${f.failed} did not answer.` : ""].filter(Boolean).join(" ");
 }
 
 type Cache = { uid: number; v: Record<string, FriendOwners & { at: number }> };

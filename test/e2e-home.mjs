@@ -182,7 +182,7 @@ try {
     check("subplace without a name from Roblox: plain status", meta["Gus"]?.[1] === "Playing Blox <b>Fruits</b>", meta["Gus"]?.[1]);
     check("game and subplace names are text, never HTML", meta["Bo"]?.[1] === "Playing Blox <b>Fruits</b> \u00b7 Sea <i>One</i>" && (await page.locator(".rx-home-meta b, .rx-home-meta i").count()) === 0, meta["Bo"]?.[1]);
     check("subplace names: ONE batched lookup of the 4 subplace ids", placeCalls === 1 && JSON.stringify(placeIds[0]) === "[11,12,21,22]", JSON.stringify(placeIds));
-    check("Continue row below the fold: nothing requested or changed yet", landingCalls === 0 && univCalls === 0 && contIconCalls === 0 && (await page.locator("[data-rx-cont],[data-rx-cont-off],#cont-row [style*=order]").count()) === 0, `landing=${landingCalls} univ=${univCalls}`);
+    check("Continue row below the fold: only the games played last were asked for, once, before Roblox draws the row (ask.feature.ts); nothing changed yet", landingCalls === 1 && univCalls === 0 && contIconCalls === 0 && (await page.locator("[data-rx-cont],[data-rx-cont-off],#cont-row [style*=order]").count()) === 0, `landing=${landingCalls} univ=${univCalls}`);
     check("studio status", meta["Cy"]?.[1] === "In Studio: My Obby", meta["Cy"]?.[1]);
     check("online status", meta["Dee"]?.[1] === "Online");
     check("offline friend shows last online (3h)", meta["Eve"]?.[1] === "Last online 3h ago", meta["Eve"]?.[1]);
@@ -290,7 +290,8 @@ try {
     await page.locator("#cont-row").screenshot({ path: path.join(OUT, "home-template.png") });
     await page.evaluate(() => document.activeElement.blur());
     check("Continue: recently-visited order + private games placed by last-played day, cut to the row length", JSON.stringify(await contOrder()) === JSON.stringify(["Gamma", "Obby Lab", "Test Place", "Alpha", "Sevens <b>x</b>"]), JSON.stringify(await contOrder()));
-    check("one request each: recently visited, private lookup (only recent non-shown games, newest first), one icon batch for the 3 built tiles", landingCalls === 1 && univCalls === 1 && JSON.stringify(univIds) === "[99,7001,8801,8800]" && contIconCalls === 1 && JSON.stringify(contIcons) === "[8801,8800,7]", `landing=${landingCalls} univ=${univCalls} ids=${JSON.stringify(univIds)} icons=${contIconCalls} ${JSON.stringify(contIcons)}`);
+    // the lookup goes out before the row is read: 2 (Beta) stands in the row and is asked about too; 1 is in Roblox's own list and 8802 was played 45 days ago
+    check("one request each: recently visited, private lookup (only games played lately that Roblox's list does not have, newest first), one icon batch for the 3 built tiles", landingCalls === 1 && univCalls === 1 && JSON.stringify(univIds) === "[99,7001,8801,2,8800]" && contIconCalls === 1 && JSON.stringify(contIcons) === "[8801,8800,7]", `landing=${landingCalls} univ=${univCalls} ids=${JSON.stringify(univIds)} icons=${contIconCalls} ${JSON.stringify(contIcons)}`);
     const cs = await page.evaluate(() => { const items = [...document.querySelectorAll("#cont-row .ci")]; const byName = (n) => items.find((c) => c.querySelector(".text-title-medium").textContent === n);
       const o = (n) => { const c = byName(n); return { orig: !!c.__orig, hidden: getComputedStyle(c).display === "none", order: c.style.order, tileOrder: c.querySelector(".sdui-game-tile").style.order, innerOrder: c.querySelector(".height-full").style.order, parentOk: c.parentElement.id === "cont-row" }; };
       const clone = (n) => { const c = byName(n); const a = c.querySelector("a.sdui-game-tile-primary"); return { rx: c.getAttribute("data-rx-cont"), href: a.getAttribute("href"), text: c.textContent, img: c.querySelector("img").getAttribute("src"), foot: c.querySelector(".sdui-game-tile-footer-row").offsetHeight >= byName("Gamma").querySelector(".sdui-game-tile-footer-row").offsetHeight, footText: c.querySelector(".sdui-game-tile-footer-row").textContent, lock: !!c.querySelector(".sdui-game-tile-footer-row svg"), bold: c.querySelectorAll("b").length }; };
@@ -309,7 +310,7 @@ try {
     await setSettings({ "home.continueAccurate": false, "home.continuePrivate": true });
     await page.waitForFunction(() => document.querySelectorAll("#cont-row [data-rx-cont]").length === 2, null, { timeout: 5000 });
     await landed();
-    check("private only: games inserted by day into Roblox's own order (Alpha played 25 days ago, Beta 15), no recent-visited request", JSON.stringify(await contOrder()) === JSON.stringify(["Obby Lab", "Test Place", "Alpha", "Beta", "Gamma"]) && landingCalls === 1, `${JSON.stringify(await contOrder())} landing=${landingCalls}`);
+    check("private only: games inserted by day into Roblox's own order (Alpha played 25 days ago, Beta 15), no recent-visited request", JSON.stringify(await contOrder()) === JSON.stringify(["Obby Lab", "Test Place", "Alpha", "Beta", "Gamma"]) && landingCalls === 1 && univCalls === 2 && JSON.stringify(univIds) === "[99,7001,8801,2,8800,1]", `${JSON.stringify(await contOrder())} landing=${landingCalls} univ=${univCalls} ids=${JSON.stringify(univIds)}`); // without Roblox's list Alpha (1) is asked about too: one other lookup
     await setSettings({ "home.continueAccurate": false, "home.continuePrivate": false });
     await page.waitForFunction(() => document.querySelectorAll("#cont-row [data-rx-cont]").length === 0, null, { timeout: 5000 });
     await landed();
@@ -317,7 +318,7 @@ try {
     await setSettings({ "home.continueAccurate": true, "home.continuePrivate": true });
     await page.waitForFunction(() => document.querySelectorAll("#cont-row [data-rx-cont]").length === 3, null, { timeout: 5000 });
     await landed();
-    check("on again: same result, no new requests (cached)", landingCalls === 1 && univCalls === 1 && JSON.stringify(await contOrder()) === JSON.stringify(["Gamma", "Obby Lab", "Test Place", "Alpha", "Sevens <b>x</b>"]), `landing=${landingCalls} univ=${univCalls}`);
+    check("on again: same result, no new requests (cached)", landingCalls === 1 && univCalls === 2 && JSON.stringify(await contOrder()) === JSON.stringify(["Gamma", "Obby Lab", "Test Place", "Alpha", "Sevens <b>x</b>"]), `landing=${landingCalls} univ=${univCalls}`);
   });
 
   await step("Quick privacy", async () => {

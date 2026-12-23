@@ -32,7 +32,7 @@ test("chosen, changed, under a pack, and off: nothing stays behind", async () =>
   for (const [k, where] of [["before", "beforebegin"], ["after", "afterend"]]) El[k] ??= function (el) { this.insertAdjacentElement(where, el); };
   Object.defineProperty(El, "id", { configurable: true, get() { return this.getAttribute("id") ?? ""; }, set(v) { this.setAttribute("id", v); } });
   const m = await load(null, { code: `export * as page from "./features/look/page.feature"; export * as look from "./features/look/looks/look.feature"; export { createRuntime } from "./core/runtime"; export { settingsReady } from "./core/settings/store"; export { readPage } from "./core/pages";` });
-  const rt = m.createRuntime({ rowsFor: async () => [], page: () => m.readPage(location), load: async (f) => m[f] });
+  const rt = m.createRuntime({ rowsFor: async () => [], page: () => m.readPage(location), bring: async (f) => () => m[f] });
   await m.settingsReady(); rt.start(["page", "look"].map((n) => [n, m[n].feature.on, "*", "now", []])); await page.calm(60);
   const css = () => document.querySelector("#roxtra-look")?.textContent ?? "", save = async (o) => { await chrome.storage.local.set(o); await page.calm(60); };
   assert.match(css(), /--color-surface-0:#ffffff/); assert.equal(words, "rbx-body light-theme");

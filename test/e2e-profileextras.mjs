@@ -1,4 +1,4 @@
-// Profile extras: friendship duration, the Rolimon's graph link and Roblox's About dialog.
+// Profile extras: friendship duration, the Rolimons graph link and Roblox's About dialog.
 // Stand-in page (fixtures/profile.mjs), every Roblox call stubbed, nothing real touched.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
@@ -105,7 +105,8 @@ try {
   check("friendship duration follows the native counts, with exact date on hover; after it only Explore",
     row === "Roblox,Roblox,Roblox,friends,explore" && await stats.count() === 1 && await stats.evaluate(e =>
       e.textContent === "Friends for 1y 1m" && /^Friends since .*\d{4}/.test(e.title)), row);
-  check("no About requests before opening", !state.userDetails && !calls.userGames && !calls.groups && !batches.length);
+  // the communities are asked for once at the start, for the roles under the community tiles (profile/ask.feature.ts); About uses that answer later
+  check("no About requests before opening", !state.userDetails && !calls.userGames && calls.groups === 1 && !batches.length, JSON.stringify({ ...state, ...calls, batches }));
 
   });
   let ok = await part("the About dialog", async () => {
@@ -200,7 +201,7 @@ try {
   const go = (id) => page.goto(`https://www.roblox.com/users/${id}/profile`, { waitUntil: "domcontentloaded" });
   const graph = page.locator(".user-profile-header > .flex-nowrap + a.rx-stat[data-rx=rolimons]");
   const duration = page.locator(".user-profile-header .flex-nowrap > .rx-stat[data-rx=friends]");
-  await part("Rolimon's line and a disabled Friends link", async () => {
+  await part("Rolimons line and a disabled Friends link", async () => {
   await go(42);
   await page.locator(".user-profile-header a.radius-circle").first().evaluate(a => a.setAttribute("aria-disabled", "true"));
   await graph.waitFor(); await duration.waitFor();
@@ -208,7 +209,7 @@ try {
   const friend = await duration.evaluate((e) => ({ text: e.textContent, opacity: getComputedStyle(e).opacity, off: e.parentElement.firstElementChild.getAttribute("aria-disabled") }));
   check("disabled native Friends stays disabled without dimming the duration", friend.text === "Friends since today" && friend.opacity === "1" && friend.off === "true", JSON.stringify(friend));
   check("graph between stats and bio has both figures", await graph.evaluate(a =>
-    a.textContent === "Rolimon's value 1,356,466,797 · RAP 432,413,636" && a.href === "https://www.rolimons.com/player/42" &&
+    a.textContent === "Rolimons value 1,356,466,797 · RAP 432,413,636" && a.href === "https://www.rolimons.com/player/42" &&
     a.nextElementSibling.matches("p") && /graph/.test(a.title) && !a.classList.contains("radius-circle")));
   await page.locator(".rx-stat").evaluateAll(es => es.forEach(e => e.remove()));
   await graph.waitFor(); await duration.waitFor(); await explore.waitFor();
@@ -218,24 +219,24 @@ try {
   check("one request for the profile view", rol.calls.length === 1 && rol.calls[0] === "/players/v1/playerinfo/42", rol.calls.join());
   await page.locator(".user-profile-header").screenshot({ path: path.join(OUT, "profile-rolimons.png") });
   });
-  await part("Rolimon's from the cache", async () => {
+  await part("Rolimons from the cache", async () => {
   await setSettings({ "profileExtras.friends": false });
   await go(42); await graph.waitFor();
   check("opening the profile again uses the cached answer: no second request", rol.calls.length === 1, rol.calls.join());
   });
-  await part("Rolimon's: private", async () => {
+  await part("Rolimons: private", async () => {
   rol.mode = "private"; await go(43); await page.waitForTimeout(1200);
   check("private inventory hides the graph", rol.calls.length === 2 && await stats.count() === 0, rol.calls.join());
   });
-  await part("Rolimon's: no answer", async () => {
+  await part("Rolimons: no answer", async () => {
   rol.mode = "fail"; await go(44); await page.waitForTimeout(1200);
   check("Rolimons fails without breaking the page", rol.calls.length === 3 && await stats.count() === 0 && errs.length === 0, rol.calls.join());
   });
-  await part("Rolimon's: RAP alone", async () => {
+  await part("Rolimons: RAP alone", async () => {
   rol.mode = "rap"; await go(46); await graph.waitFor();
-  check("RAP alone is never called value", await graph.textContent() === "Rolimon's RAP 432,413,636");
+  check("RAP alone is never called value", await graph.textContent() === "Rolimons RAP 432,413,636");
   });
-  await part("Rolimon's off", async () => {
+  await part("Rolimons off", async () => {
   await setSettings({ "profile.rolimons": false }); rol.mode = "ok"; const r0 = rol.calls.length; await go(45); await page.waitForTimeout(1200);
   check("setting off: no graph, no request", rol.calls.length === r0 && await stats.count() === 0);
   });

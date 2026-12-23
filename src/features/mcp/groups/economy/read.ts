@@ -1,7 +1,7 @@
 // Transactions, private servers and Rolimons as the economy tools show them. trades-money and servers have readers for the same answers, but
 // their public files need a page (area file, Needs).
 import type { Fetch } from "../../worker/roblox";
-import { isObj, type Obj, posInt } from "../../worker/value";
+import { isObj, type Obj, posInt, robux } from "../../worker/value";
 import { str } from "../kit";
 
 // ── transactions ──
@@ -36,13 +36,13 @@ export const NAME_MAX = 50;
 /** null: a part is missing, so nothing may be changed from it. */
 export function privateServer(raw: unknown) {
   if (!isObj(raw) || !isObj(raw.game) || !isObj(raw.game.rootPlace) || !isObj(raw.subscription) || !isObj(raw.permissions)) return null;
-  const id = posInt(raw.id), root = Number(raw.game.rootPlace.id), s = raw.subscription, a = raw.permissions, price = Number(s.price);
+  const id = posInt(raw.id), root = Number(raw.game.rootPlace.id), s = raw.subscription, a = raw.permissions;
   if (!id || !Number.isSafeInteger(root)) return null;
   const users = (Array.isArray(a.users) ? a.users : []).filter((u): u is Obj => isObj(u) && !!posInt(u.id)).map((u) => ({ id: u.id as number, name: str(u.name), display: str(u.displayName) || str(u.name) }));
   return {
     id, name: str(raw.name), active: raw.active === true, link: str(raw.link), joinCode: str(raw.joinCode),
     game: { id: posInt(raw.game.id) ?? 0, name: str(raw.game.name), rootPlaceId: root },
-    sub: { active: s.active === true, expired: s.expired === true, expirationDate: str(s.expirationDate), price: price > 0 ? price : 0, canRenew: s.canRenew === true, insufficient: s.hasInsufficientFunds === true, priceChanged: s.hasPriceChanged === true },
+    sub: { active: s.active === true, expired: s.expired === true, expirationDate: str(s.expirationDate), price: robux(s.price), canRenew: s.canRenew === true, insufficient: s.hasInsufficientFunds === true, priceChanged: s.hasPriceChanged === true },
     friendsAllowed: a.friendsAllowed === true, users,
   };
 }

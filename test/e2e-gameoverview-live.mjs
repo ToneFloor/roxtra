@@ -12,13 +12,14 @@ const ctx = await launchTempContext("rx-ovl-", { channel: "chromium", headless: 
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
 const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);
+const go = async (p, url) => { for (let i = 0; ; i++) try { return await p.goto(url, { waitUntil: "domcontentloaded" }); } catch (e) { if (i >= 4) throw e; await new Promise((r) => setTimeout(r, 8000)); } }; // the network here drops the odd connection
 
 async function run(label) {
   const page = await ctx.newPage();
   const serverCalls = [], errors = [];
   page.on("request", (r) => { if (/games\.roblox\.com\/v1\/games\/\d+\/servers\//.test(r.url())) serverCalls.push(r.url()); });
   page.on("pageerror", (e) => { if (!/rbxcdn|Maximum call stack/.test(String(e.stack ?? e))) errors.push(String(e.message)); });
-  await page.goto(GAME, { waitUntil: "domcontentloaded" });
+  await go(page, GAME);
   await page.waitForSelector("#rx-ov-more", { timeout: 30000 }).catch(() => {});
   await page.waitForTimeout(2500);
   const R = await page.evaluate(() => {

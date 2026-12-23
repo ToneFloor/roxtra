@@ -6,6 +6,7 @@ import { openBrowser } from "../browser.mjs";
 import { closeWelcome, steps } from "../discover-chat/world.mjs";
 
 export { answer } from "../discover-chat/world.mjs";
+export { v2 } from "./v2.mjs";
 
 export const ME = 10, png = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
 export const html = (content, { me = ME, robux = "12K+", css = "", light = false } = {}) => `<!doctype html><html><head><title>Roblox</title>${me ? `<meta name="user-data" data-userid="${me}" data-name="me" data-displayname="me">` : ""}<meta name="csrf-token" data-token="t">

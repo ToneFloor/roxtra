@@ -1,6 +1,7 @@
 // What a Marketplace card needs to know about its item: do I own it, how many are left, who made it, what it cost. One lookup answers all four.
 // Pure except for `io`: the queue, retries and ages run in a test.
 import { AGAIN, passes } from "../../../core/again";
+import { number } from "../../../core/format";
 import { cardItem, itemKey, parseDetails, wasPrice } from "../../items/public";
 import { posInt, row } from "../buy/offer";
 
@@ -16,7 +17,7 @@ export function leftOf(r: Record<string, unknown>): Left | null {
   const kinds = r["itemRestrictions"], left = count(r["unitsAvailableForConsumption"]), total = count(r["totalQuantity"]);
   return Array.isArray(kinds) && kinds.some((k) => LIMITED.test(String(k))) && left !== null && total && left <= total ? { left, total } : null;
 }
-export const leftText = (l: Left): string => l.left === 0 ? "Sold out" : `${l.left.toLocaleString("en-US")} left`;
+export const leftText = (l: Left): string => l.left === 0 ? "Sold out" : `${number(l.left)} left`;
 
 /** POST catalog/v1/catalog/items/details: "Asset:1" to its facts. `owned` is only there when Roblox sent it. */
 export function readFacts(json: unknown): Map<string, Facts> {

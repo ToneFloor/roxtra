@@ -1,6 +1,6 @@
 // A community page: node build.mjs --test && RX_OUT=dist-test node test/communities/community.browser.mjs
 // Breaks if: a pill is missing, wrong or in another sequence, hidden games lists public ones, a section you hid comes back after a reload or is drawn for a
-// moment first, a game's tile gets no Play on hover, or switching everything off leaves something behind.
+// moment first, a game's tile gets no Play on hover, Edit layout can't be reached in a small window, or switching everything off leaves something behind.
 import { captureLaunches, mockLaunch } from "../launch-mock.mjs";
 import { noWindow, press, run, sameAs, until } from "./kit.mjs";
 import { communityPage, GID, routes } from "./mocks.mjs";
@@ -10,7 +10,7 @@ await run("community", {}, async (b, check, step) => {
   const same = sameAs(check), all = routes(), at = `/communities/${GID}/x`, page = await b.page(at, communityPage, all);
   await mockLaunch(page, { handshake: false });
   await step("pills", async () => {
-    await page.locator(".rx-gx-visits").waitFor(); await page.locator(".rx-gx-funds").waitFor();
+    await page.locator(".rx-gx-visits").waitFor(); await page.locator(".rx-gx-funds", { hasText: "(private)" }).waitFor(); // the balance is there first
     same("the day it was made", (await page.locator(".rx-gx-created").innerText()).trim(), "Created Oct 31, 2014");
     const pills = () => page.$$eval(".profile-insights-container>*", (l) => l.sort((x, y) => x.getBoundingClientRect().x - y.getBoundingClientRect().x).map((x) => x.innerText.trim()));
     same("the pills, in order", await pills(), ["47.3K Members", "1,234 Place Visits", "Hidden games", "Check members", "R$ 12,345 (private)"]);
@@ -50,6 +50,14 @@ await run("community", {}, async (b, check, step) => {
     await pop.locator('[data-key="group-games"] [data-rx-grip]').focus();
     for (const k of ["Space", "ArrowUp", "Space"]) { await page.keyboard.press(k); await page.waitForTimeout(150); }
     await page.waitForFunction(upside);
+  });
+  await step("Edit layout in a small window", async () => {
+    const icon = page.locator("#rx-cl-btn").getByRole("button", { name: "Edit layout" }), low = page.locator(".profile-insights-container").getByRole("button", { name: "Edit layout" }), pop = page.locator("#rx-cl-lay"), stats = pop.getByRole("switch", { name: "Show Stats and tools" });
+    await page.keyboard.press("Escape"); await until("the list has closed", async () => await pop.count() === 0);
+    await page.setViewportSize({ width: 882, height: 593 }); await low.waitFor(); await until("the icon has left the name's row", async () => await icon.count() === 0);
+    await press(low); await press(stats); await icon.waitFor(); check("hidden with the pills, it comes back beside Roblox's buttons", await low.count() === 0);
+    await page.keyboard.press("Escape"); await until("the list has closed", async () => await pop.count() === 0); // it does not go with its button
+    await press(icon); await press(stats); await low.waitFor(); await page.setViewportSize({ width: 1280, height: 900 }); await icon.waitFor(); await until("the pill has left", async () => await low.count() === 0);
   });
   await step("the layout after a reload", async () => {
     await b.ctx.addInitScript(() => { const f = window.__seen = []; const go = () => { const p = document.querySelector("group-payouts"); if (p?.offsetHeight) f.push(1); if (performance.now() < 3000) requestAnimationFrame(go); }; go(); });

@@ -13,7 +13,7 @@ const { makeBar, pane, looks } = await load(null, { code: `export { makeBar } fr
   "ui/window.shared": `export const confirm = async () => { ui.asked++; await ui.wait; return true; }, openDialog = () => {};`,
   [`${AV}/api/avatar.shared`]: `export const viewer = () => 5, checkOutfitName = () => null, createOutfitStep = 0, preview = 0, describeDiff = 0, diffLooks = 0, send = async () => { ui.sent++; await ui.wait; return { state: "done" }; };`,
   [`${AV}/api/outfits.shared`]: `export const checkOutfitName = () => null, replaceOutfit = 0, saveOutfit = async () => { ui.sent++; await ui.wait; return { ok: true, text: "" }; };`,
-  [`${AV}/api/wearable.shared`]: `export const wearable = 0;`, [`${AV}/ask.shared`]: `export const askAndWear = 0;`, [`${AV}/classic/page.shared`]: `export const redraw = 0;`, [`${AV}/view.shared`]: `${EL} const costBox = el, failed = el, picture = el, pricesOf = 0, waitText = 0;`,
+  [`${AV}/api/wearable.shared`]: `export const wearable = 0;`, [`${AV}/ask.shared`]: `export const askAndWear = 0, toneOf = 0;`, [`${AV}/classic/page.shared`]: `export const redraw = 0;`, [`${AV}/view.shared`]: `${EL} const costBox = el, failed = el, picture = el, pricesOf = 0, waitText = 0;`,
   [`${AV}/net`]: `export const read = async () => ({ list: [{ id: "a1", name: "Mine", total: 1 }], next: null });`, [`${AV}/editor/page/add`]: `export const wearCard = 0;`, [`${AV}/editor/page/worn`]: `export const catalogLink = 0, openTab = 0;`, [`${AV}/editor/page/tools/contents`]: `export const contents = 0;`,
   [`${AV}/editor/page/cards`]: `${EL} const cardEl = (e, o) => { ui.menu = o.menu; return el(); }, cardPicture = el;`,
 } });
@@ -22,8 +22,8 @@ const ctx = { signal: new AbortController().signal, get: () => true }, look = { 
 async function twice(press) {
   let go; ui.asked = ui.sent = 0; ui.wait = new Promise((ok) => { go = ok; }); press(); press(); await later(5); press(); go(); await later(5); return [ui.asked, ui.sent];
 }
-test("staged editor: Save as an outfit", async () => {
-  makeBar(ctx, { watch() {}, dirty: () => false }, {}, () => {}); ui.press["More ways to save"](); assert.deepEqual(await twice(ui.enter["Save this look as a new outfit"]), [0, 1]);
+test("staged editor: Save as outfit", async () => {
+  makeBar(ctx, { watch() {}, dirty: () => false }, {}, () => {}); ui.press["More ways to save"](); assert.deepEqual(await twice(ui.enter["Name of the new outfit"]), [0, 1]);
 });
 test("avatar tools: save what you wear", async () => {
   pane(ctx, { outfits: { rows: [{ id: 1, name: "A" }], next: null, load: async () => {} }, keep: (_, make) => make(), look, say() {}, watch() {} }); assert.deepEqual(await twice(ui.enter["Save what you wear as"]), [1, 1]);

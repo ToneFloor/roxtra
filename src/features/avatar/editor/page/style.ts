@@ -13,7 +13,7 @@ export const CSS = `
 .tools{display:grid;gap:var(--rx-s1)}.tools.row{display:flex}
 .stage :is(.tools,.centre,.legend){border-radius:var(--rx-r2);background:var(--rx-surface-2);box-shadow:var(--rx-shadow-1)}
 .centre{position:absolute;right:var(--rx-s3);bottom:var(--rx-s3)}
-.status{position:absolute;left:var(--rx-s3);right:64px;bottom:var(--rx-s3);color:var(--rx-text-muted);pointer-events:none}
+.status{position:absolute;left:64px;right:64px;bottom:var(--rx-s3);color:var(--rx-text-muted);pointer-events:none}
 .legend{position:absolute;left:0;right:0;bottom:var(--rx-s3);width:max-content;max-width:90%;margin:auto;padding:var(--rx-s2) var(--rx-s3)}
 /* two whole rows, never a part of a third */
 .wear{display:flex;flex-wrap:wrap;border-radius:var(--rx-r3);background:var(--rx-surface-1)}.side{display:grid;align-content:start;gap:var(--rx-s2);padding:var(--rx-s2) 0 var(--rx-s2) var(--rx-s2)}
@@ -27,6 +27,8 @@ export const CSS = `
 /* 180px of search and "Filter (2)": with less room both go to a second line */
 .head:has(>.grow){flex-wrap:wrap}.grow{flex:1 1 305px;min-width:0;display:flex;gap:var(--rx-s2)}.grow>.k-in{flex:1}
 .cats{display:flex;flex-wrap:wrap;gap:var(--rx-s1);padding:var(--rx-s2) var(--rx-s3) 0}
+/* a short window: the chips take one line each, so that there is room for the items */
+@media(max-height:600px){.page>.cats{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;padding-bottom:var(--rx-s1)}.page>.cats>*{flex:none}}
 .scroll{flex:1;min-height:0;overflow:auto;padding:var(--rx-s3) var(--rx-s3) 56px}
 .items{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:var(--rx-s3)}.items.wide{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
 .it{position:relative;min-width:0}.it>button.main{display:block;width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer;border-radius:var(--rx-r2)}
@@ -37,7 +39,9 @@ export const CSS = `
 .it .name{display:block;margin-top:var(--rx-s1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--rx-text-strong)}.it .sub{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .k-vl .it :is(.pic,.tick){aspect-ratio:auto;height:122px}
 .small{font-size:12px;line-height:16px}.muted{color:var(--rx-text-muted)}.muted a{color:inherit}
-.bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--rx-s2);padding:var(--rx-s2) var(--rx-s3);border-radius:var(--rx-r3);background:var(--rx-surface-2)}.bar .say{flex:1 0 100%;min-width:0}.bar .gap{flex:1}
+.bar{container-type:inline-size;display:flex;flex-wrap:wrap;align-items:center;gap:var(--rx-s2);padding:var(--rx-s2) var(--rx-s3);border-radius:var(--rx-r3);background:var(--rx-surface-2)}.bar .say{flex:1 0 100%;min-width:0}.bar .gap{flex:1}
+/* less than all six on one line */
+@container(max-width:430px){.cost{padding:0 10px}.cost>.k-tx{display:none}}
 .bar .say.warn{color:var(--rx-warn)}.savebox{padding:2px}
 .form{display:grid;gap:var(--rx-s4);max-width:560px;align-content:start}.form section{display:grid;gap:var(--rx-s3)}
 .swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(32px,1fr));gap:6px}.swatches button{aspect-ratio:1;padding:0;border:0;border-radius:50%;cursor:pointer;box-shadow:inset 0 0 0 1px var(--rx-line-strong)}.swatches button:is(:hover,:focus-visible){transform:scale(1.1)}.swatches button[aria-pressed=true]{outline:2px solid var(--rx-emph);outline-offset:2px}

@@ -31,7 +31,7 @@ const REFUSED: readonly [method: RegExp, address: RegExp, tool: string][] = [
   [/^POST$/, /^adconfiguration\.roblox\.com\/v\d+\/sponsored-campaigns\/create$/, "roxtra_ads sponsor_create"],
 ];
 /** The tool that can send it again with force. */
-const TOOL: Readonly<Record<string, string>> = { buy: "roxtra_buy", buy_resale: "roxtra_buy buy_resale", ps_renew: "roxtra_private_servers subscription", ps_create: "roxtra_private_servers create",
+const TOOL: Readonly<Record<string, string>> = { buy: "roxtra_buy", buy_resale: "roxtra_buy buy_resale", ps_renew: "roxtra_private_servers subscription", ps_on: "roxtra_private_servers update", ps_create: "roxtra_private_servers create",
   payout: "roxtra_group_payouts one_time", "group.create": "roxtra_group_settings create_group", "group.rename": "roxtra_group_settings rename" };
 /** One spelling per address: Roblox may read %70urchase, a double slash or capitals like the plain one. */
 function plainUrl(url: URL): URL {

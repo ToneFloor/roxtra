@@ -4,7 +4,7 @@ import { button } from "../../../ui";
 import { segments } from "../../../ui/flow.shared";
 import { slider, textField } from "../../../ui/forms.shared";
 import { COLOR_LABEL, type AvatarType, type Colors, type Edit, type Look, type Scales } from "../api/avatar.shared";
-import { askAndWear } from "../ask.shared";
+import { askAndWear, toneOf } from "../ask.shared";
 import { redraw } from "../classic/page.shared";
 import { EDITABLE_SCALES, nameOfHex, parseColor, scaleRule, validateScales } from "../look/body";
 import { COLOR_KEYS, type ColorKey, type ScaleKey } from "../look/types";
@@ -77,10 +77,10 @@ export const pane: Pane = (ctx, d) => {
     const edit: Edit = (cur) => { const r = on(cur); return r.wrong.length ? { error: r.wrong.join(" ") } : r.look; };
     go.set({ busy: true });
     const r = await askAndWear(ctx, { title: "Change your body?", confirm: "Change it", edit }).finally(() => go.set({ busy: false }));
-    if (r.state === "cancelled") return;
+    if (!r.text) return;
     if (r.state === "done") { draft.type = null; draft.scales = {}; draft.colors = {}; build(); redraw(); }
-    d.say(r.text, r.state === "done" ? "good" : "bad");
+    d.say(r.text, toneOf(r));
   }
-  d.watch(ctx, () => { if (d.look !== shown) build(); });
+  d.watch(ctx, () => { if (d.look !== shown) build(); else show(); }); // the palette can come later
   return h("div", { class: "cols" }, view?.el ?? null, h("div", { class: "stack" }, form, errors, h("div", { class: "row" }, reset.el, go.el)));
 };

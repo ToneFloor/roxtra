@@ -22,13 +22,14 @@ export type Options = { effects: boolean; muted: boolean; exact: boolean; dark: 
 export type Place = { x: number; y: number };
 export type Handles = { origin: Place; X: Place; Y: Place; Z: Place; ring(axis: "X" | "Y" | "Z"): Place[]; long: number };
 export type Studio = { fov: number; sun: { color: string; power: number }; moon: { color: string; power: number }; ambient: boolean; shadow: boolean; clear: boolean; back: string };
-export type Said = { state: "loading" | "ready" | "error"; text?: string };
+/** `again`: a file got no answer, so another try can help. "lost": the graphics card took the picture away and didn't give it back. */
+export type Said = { state: "loading" | "ready" | "error" | "lost"; text?: string; again?: boolean };
 /** What was begun before the 3D code was here: the helper thread, and the first avatar. */
 export type Ahead = { link: Link; d: Doc | null; made: Promise<Made> | null };
 export const SUN = LIGHT.sun, MOON = LIGHT.moon, BACK = { dark: "#1b1c1f", light: "#f2f2f3" };
 
 const NO_BODY = "Couldn't load the body.", BARE = "One of the items is broken, and we couldn't find out which. Here is the avatar without them.", NO_3D = "This browser couldn't start 3D", NO_PICTURE = "The picture couldn't be made";
-const AWAKE = 20_000, AWAKE_STILL = 1500, STEP = 0.1, SLICE = 8, PATIENCE = 1500, SMALL = 150, TURNS = 48;
+const AWAKE = 20_000, AWAKE_STILL = 1500, STEP = 0.1, SLICE = 8, PATIENCE = 1500, SMALL = 150, TURNS = 48, /** after a driver reset the picture is mostly back within a second */ BACK_IN = 5000;
 /** Where the floor shadow's light stands: in front, so the shadow falls behind the figure. The light on the figure itself comes from the side, as Roblox has it. */
 const SHADOW: V3 = [-0.05, 1, -0.9];
 const EMPTY: ReturnType<typeof bounds> = { tall: 5, mid: [0, 4.6, 0], box: { lo: [-2, 0, -1], hi: [2, 5, 1] }, head: { lo: [-0.6, 4, -0.6], hi: [0.6, 5.2, 0.6] } };
@@ -44,7 +45,7 @@ export async function startEngine(box: HTMLElement, o: Options, say: (s: Said) =
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(sun, sun.target, floor, new AmbientLight(0xffffff, 0));
   gl.domElement.style.cssText = "display:block;width:100%;height:100%"; box.append(gl.domElement);
 
-  let opts = { ...o }, now: Shown | null = null, seq = 0, newest = 0, took = 0, doc: Doc | null = null, awake = 0, frame = 0, nap = 0, dirty = true, last = 0, studio: Studio | null = null, posed: Pose | null = null, stood = false, w = 1, h = 1;
+  let opts = { ...o }, now: Shown | null = null, short = false, seq = 0, newest = 0, took = 0, doc: Doc | null = null, awake = 0, frame = 0, nap = 0, dirty = true, last = 0, studio: Studio | null = null, posed: Pose | null = null, stood = false, w = 1, h = 1;
   const watchers = new Set<() => void>(), freeWatchers = new Set<(on: boolean) => void>();
   const draw = () => { dirty = true; if (!frame && !nap && !dead.aborted && !document.hidden) frame = requestAnimationFrame(tick); };
   const wake = (ms = isStill() ? AWAKE_STILL : AWAKE) => { awake = Math.max(awake, performance.now() + ms); draw(); };
@@ -97,17 +98,18 @@ export async function startEngine(box: HTMLElement, o: Options, say: (s: Said) =
   }
   /** Every look that gets done is shown, unless a newer one was quicker. How it went is said about the last one. */
   async function present(d: Doc, have: string[]): Promise<void> {
-    doc = d; say({ state: "loading" }); const n = newest = ++seq, early = ahead?.d === d ? ahead.made : null; ahead = null; const { f, late, bare } = await (early ?? make(d, have)); if (late || dead.aborted) return; if (!f) { if (n === newest) say({ state: "error", text: NO_BODY }); return; }
+    doc = d; short = false; say({ state: "loading" }); const n = newest = ++seq, early = ahead?.d === d ? ahead.made : null; ahead = null; const { f, late, bare } = await (early ?? make(d, have)); if (late || dead.aborted) return; if (!f) { if (n === newest) { short = true; say({ state: "error", text: NO_BODY }); } return; }
     const next = await arrive(f, have, false); if (!next) return; if (n > took) { took = n; await Promise.race([motion.take(next), pause(PATIENCE)]); } if (n !== took || dead.aborted) { next.free(); return; }
     const old = now; now = next; scene.add(next.root); old?.free(); fx?.free(); fx = makeEffects(f.sparks, next.bones, giving(opts.muted, (l) => { lamps = l; })); scene.add(fx.root); wall.hang(f.back && store.image(f.back.image), f.back?.tint); motion.step(0); stand(); wake(); if (n !== newest) return;
     const names = [...(gone.get(d.look.assets) ?? []).map((id) => `#${id}`), ...f.lost.map((id) => (d.bg?.id === id ? d.bg : d.look.assets.find((a) => a.id === id))?.name || `#${id}`)];
-    say({ state: "ready", ...(bare ? { text: BARE } : names.length ? { text: `Not shown, because we couldn't load the file: ${names.join(", ")}.` } : {}) });
+    short = !bare && !!names.length && !!link.lost.size; say({ state: "ready", ...(bare ? { text: BARE } : names.length ? { text: `Not shown, because we couldn't load the file: ${names.slice(0, 3).join(", ")}${names.length > 3 ? ` and ${names.length - 3} more` : ""}.`, again: short } : {}) });
   }
   const show = (d: Doc) => void store.during((have) => present(d, have));
 
   // ── files of the picture ──
   /** Draws at exactly this size and puts everything back, all in one go: nobody sees it. */
   function print(px: number, draw: () => void): HTMLCanvasElement {
+    if (gl.getContext().isContextLost()) throw new Error(NO_PICTURE); // it would be empty
     const c = document.createElement("canvas"); c.width = c.height = px;
     try { gl.setPixelRatio(1); gl.setSize(px, px, false); draw(); c.getContext("2d")!.drawImage(gl.domElement, 0, 0, px, px); } finally { fit(); }
     return c;
@@ -143,15 +145,17 @@ export async function startEngine(box: HTMLElement, o: Options, say: (s: Said) =
   }
 
   const size = new ResizeObserver(() => { w = Math.max(1, box.clientWidth); h = Math.max(1, box.clientHeight); fit(); }); size.observe(box);
-  dead.addEventListener("abort", () => { cancelAnimationFrame(frame); clearTimeout(nap); size.disconnect(); motion.stop(); fx?.free(); wall.free(); glow.free(); now?.free(); store.stop(); floor.geometry.dispose(); shade.dispose(); sun.dispose(); gl.dispose(); gl.forceContextLoss(); gl.domElement.remove(); watchers.clear(); freeWatchers.clear(); });
+  let away = 0; dead.addEventListener("abort", () => { cancelAnimationFrame(frame); clearTimeout(nap); clearTimeout(away); size.disconnect(); motion.stop(); fx?.free(); wall.free(); glow.free(); now?.free(); store.stop(); floor.geometry.dispose(); shade.dispose(); sun.dispose(); gl.dispose(); gl.forceContextLoss(); gl.domElement.remove(); watchers.clear(); freeWatchers.clear(); });
   signal.addEventListener("abort", () => end.abort(signal.reason), { once: true });
   for (const e of ["pointerdown", "pointermove", "wheel", "keydown", "focus"]) window.addEventListener(e, () => wake(), { signal: dead, passive: true });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) wake(); }, { signal: dead });
-  gl.domElement.addEventListener("webglcontextrestored", () => { store.forget(); if (doc) show(doc); }, { signal: dead }); // after a driver reset
+  gl.domElement.addEventListener("webglcontextlost", () => { away = window.setTimeout(() => say({ state: "lost" }), BACK_IN); }, { signal: dead });
+  gl.domElement.addEventListener("webglcontextrestored", () => { clearTimeout(away); store.forget(); if (doc) show(doc); }, { signal: dead }); // after a driver reset
   gl.domElement.addEventListener("dblclick", () => { if (posed || studio) return; motion.look(motion.looking ? null : eye); wake(); }, { signal: dead });
 
   const engine = {
-    show,
+    /** The same avatar again ("Try again", or the user is back in this tab): only when something of it can still come. */
+    show(d: Doc) { if (d === doc) { if (!short) return; link.retry(); } show(d); },
     play(what: Play) { stood = false; motion.play(what); wake(); }, get playing(): Play { return motion.what; }, jump() { if (posed) return; motion.jump(); wake(); },
     /** the editor's own field of view, in degrees */ get lens(): number { return FOV; }, recentre: () => view.recentre(), onFree(f: (on: boolean) => void) { freeWatchers.add(f); }, onFrame(f: () => void) { watchers.add(f); return () => { watchers.delete(f); }; }, handles,
     /** The figure stands as in Roblox's picture while the camera is there, unless the panel chose a movement. */

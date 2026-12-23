@@ -94,9 +94,11 @@ try {
   await part("transactions", async () => {
     await go("https://www.roblox.com/transactions", PAGE(`<div id="content"><h1>My Transactions</h1><p>Roblox's table</p></div>`));
     await spend.waitFor();
-    const at = await spend.evaluate((b) => { let e = b; while (e.getRootNode() !== document) e = rxDeep.up(e); while (e.parentElement && !e.nextElementSibling) e = e.parentElement;
-      const r = b.getBoundingClientRect(), t = document.querySelector("h1").getBoundingClientRect(); return { next: e.nextElementSibling?.tagName, sameLine: r.top < t.bottom && r.bottom > t.top, button: [r.top, r.bottom], title: [t.top, t.bottom] }; });
-    check("transactions: the launcher is in the page, on the title's own line", await inPage(spend) && at.next === "H1" && at.sameLine, JSON.stringify(at));
+    // inside the title, right after its words (trades-money/page/titleButton.ts), so it is measured against the words and not against the whole heading
+    const at = await spend.evaluate((b) => { let e = b; while (e.getRootNode() !== document) e = rxDeep.up(e);
+      const h1 = document.querySelector("h1"), words = document.createRange(); words.selectNodeContents(h1.firstChild); const r = b.getBoundingClientRect(), t = words.getBoundingClientRect();
+      return { inTitle: e.parentElement === h1, sameLine: r.top < t.bottom && r.bottom > t.top, gap: r.left - t.right }; });
+    check("transactions: the launcher is in the page, on the title's own line, right after its words", await inPage(spend) && at.inTitle && at.sameLine && at.gap >= 0 && at.gap <= 40, JSON.stringify(at));
     await clearOf(page, "transactions, chat collapsed");
     await openChat(page);
     await clearOf(page, "transactions, chat open");
@@ -158,8 +160,8 @@ try {
 
   await part("friend requests", async () => {
     await go("https://www.roblox.com/users/friends#!/friend-requests", PAGE(`<div id="content"><h1>My Friends</h1><ul class="hlist avatar-cards"></ul></div>`, { meta: true }));
-    await button(/^Sort and filter/i).waitFor({ timeout: 8000 });
-    check("friends: the requests launcher is in the page", await inPage(button(/^Sort and filter/i)));
+    await button("All requests").waitFor({ timeout: 8000 });
+    check("friends: the requests launcher is in the page", await inPage(button("All requests")));
     await clearOf(page, "friends requests");
   });
 

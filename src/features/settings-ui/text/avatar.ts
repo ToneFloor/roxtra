@@ -16,7 +16,7 @@ export default {
   "avatar.wrap": { title: "Wrap editor tabs", short: "Move extra tabs to a second line instead of scrolling sideways." },
   "avatar.repair": { title: "Preview outfits with missing items", short: "Show the remaining pieces when deleted items prevent Roblox from drawing an outfit." },
   "avatar.gridMulti": { title: "Stack accessories from the grid", short: "Click another accessory in the editor to add it without removing the first one.", does: "Equips accessories on click" },
-  "avatar.advanced": { title: "Advanced link below your avatar", short: "Open a panel under Redraw to equip items by link or ID.", does: "Can equip items" },
+  "avatar.advanced": { title: "Advanced link below your avatar", short: "Equip items by link or ID, from a link under Redraw.", does: "Can equip items" },
   "avatar.quick": { title: "Quick tools below your avatar", short: "Save or update an outfit, copy IDs, wear by ID, switch R6/R15 and redraw, right under the preview.", does: "Saves outfits and equips items" },
   "avatar.stickyPreview": { title: "Keep the preview in view", short: "Your avatar stays on screen while you scroll the items in Roblox’s own editor." },
   "avatar.gridSearch": { title: "Search Roblox’s editor", short: "A search field above the items in Roblox’s own editor. It finds what is loaded so far." },

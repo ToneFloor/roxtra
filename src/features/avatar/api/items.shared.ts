@@ -11,7 +11,7 @@ export async function findItems(life: Life, ids: readonly number[], rules: Rules
   ids.forEach((id, i) => {
     const r = rows[i], kind = r?.["assetType"], name = typeof r?.["name"] === "string" ? r["name"] : `#${id}`;
     const type = typeof kind === "number" ? rules.wearableAssetTypes?.find((t) => t.id === kind && t.maxNumber > 0) : undefined;
-    if (!r || typeof kind !== "number") out.errors.push(`#${id}: not found in the catalog`);
+    if (!r || typeof kind !== "number") out.errors.push(`#${id}: not found on the Marketplace`);
     else if (!type) out.errors.push(`${name}: this kind of item can't be worn this way`);
     else out.items.push({ id, name, assetType: { id: kind, name: type.name } });
   });

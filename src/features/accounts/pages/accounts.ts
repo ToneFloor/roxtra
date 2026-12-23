@@ -50,14 +50,14 @@ async function refresh(check: boolean): Promise<void> {
     broken = "";
     const open = s.enabled && s.unlocked && s.locked && !s.recovery;
     checking = open && (check || shown !== "main" || s.likely !== was?.current?.userId);
-    st = { ...s, current: checking ? null : was?.current ?? null };
+    st = { ...s, current: checking && (s.likely || !s.signedIn) ? null : was?.current ?? null }; // not saved: nothing says it is another one now, so it stays while Roblox is asked
     draw();
     if (!checking) return;
     st = await ask<State>("state");
   } catch (e) {
     const { code, message } = e as Refusal;
     damaged = code === "damaged";
-    if (damaged || !st) broken = message; else problem(e as Refusal);
+    if (damaged || !st) broken = message; else { if (checking) st = { ...st, current: null }; problem(e as Refusal); }
   } finally { checking = false; }
   draw();
 }

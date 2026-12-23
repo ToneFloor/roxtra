@@ -50,7 +50,7 @@ export async function beta(ctx: Ctx, me: number, at: HTMLElement): Promise<void>
         return;
       }
       const o = await write(ctx, `${API}/opt-in`, { as: me, body: { programId: leave ? "" : r.id } });
-      toast(o.state === "done" ? { text: leave ? `You left ${r.name}.` : `You joined ${r.name}.`, kind: "good" } : { kind: "bad", ms: 0, text:
+      toast(o.state === "done" ? { text: leave ? `You left ${r.name}` : `You joined ${r.name}`, kind: "good" } : { kind: "bad", ms: 0, text:
         o.state === "unknown" ? "This may have worked, Roblox did not answer. Open Beta programs again to see." : o.why === "account" ? "Another account is logged in now. Nothing was changed. Reload the page."
           : o.why === "challenge" ? "Roblox wants a security check first. Nothing was changed." : "Roblox did not accept this. Nothing was changed." });
       b?.set({ busy: false });

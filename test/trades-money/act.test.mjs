@@ -4,10 +4,11 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fakeChrome, fakePage, fakeRoblox, load } from "../kit.mjs";
+import { v2 } from "./v2.mjs";
 
 const { declineAll, blockTrader, sameTrade, roblox } = await load("features/trades-money/trades/act.ts");
 const ME = 10;
-const trade = (id, o = {}) => ({ id, status: o.status ?? "Open", offers: [{ user: { id: ME, name: "me" }, robux: 0, userAssets: [{ id: 900 + id, assetId: 1, name: "A" }] }, { user: { id: 20 + id, name: `p${id}` }, robux: o.robux ?? 0, userAssets: [{ id: 800 + id, assetId: 2, name: "B" }] }] });
+const trade = (id, o = {}) => ({ id, status: o.status ?? "Open", offers: [{ user: { id: ME, name: "me" }, bundles: [], robux: 0, userAssets: [{ id: `${900 + id}`, assetId: 1, name: "A" }] }, { user: { id: 20 + id, name: `p${id}` }, bundles: [], robux: o.robux ?? 0, userAssets: [{ id: `${800 + id}`, assetId: 2, name: "B" }] }] });
 const decision = (id) => ({ tradeId: id, userId: 20 + id, userName: `p${id}`, decline: true, reasons: ["Loss"], notes: [], direction: "inbound", giveValue: 1, receiveValue: 1, delta: 0, percent: 0 });
 const agreed = (...ids) => ids.map((id) => ({ decision: decision(id), seen: trade(id) }));
 function world(o = {}) {
@@ -75,7 +76,7 @@ test("the real requests: one POST per decline to that trade's own address, never
   fakeChrome(); fakePage();
   const meta = document.createElement("meta"); meta.setAttribute("name", "user-data"); meta.dataset = { userid: String(ME) }; document.head.append(meta);
   const run = async (decline, who = ME) => {
-    const asked = fakeRoblox((q) => q.url.endsWith("/authenticated") ? { json: { id: who } } : q.method === "GET" ? { json: trade(Number(/\d+$/.exec(q.url)[0])) } : decline(q)), log = [];
+    const asked = fakeRoblox((q) => q.url.endsWith("/authenticated") ? { json: { id: who } } : q.method === "GET" ? { json: v2(trade(Number(/v2\/trades\/(\d+)$/.exec(q.url)[1]))) } : decline(q)), log = [];
     const r = await declineAll(agreed(1), "inbound", ME, roblox({ signal: new AbortController().signal }, async (l) => { log.push(...l); }), () => {});
     return { r, log, posts: asked.filter((q) => q.method === "POST").map((q) => q.url) };
   };

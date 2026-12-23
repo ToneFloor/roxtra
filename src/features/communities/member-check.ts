@@ -1,5 +1,6 @@
 // The window behind "Check members": looks for repeated names and near-identical pictures among the newest members. It reads and shows, nothing else.
 import { h, type Ctx } from "../../core";
+import { many, number } from "../../core/format";
 import { thumb } from "../../core/lookups";
 import { sleep, type Life } from "../../core/net";
 import { button } from "../../ui";
@@ -8,7 +9,6 @@ import { list } from "../../ui/list.shared";
 import { openDialog } from "../../ui/window.shared";
 import { dHash, grayGrid, similarClusters } from "../profile/public";
 import { isAbort, readPage, roles, sorry, usersUrl } from "./api";
-import { full, plural } from "./format";
 import { entryRoles, mergeMembers, parseMembers, type Member } from "./members";
 import { BAD, reason, suspects, WARN, type Suspect } from "./suspects";
 
@@ -24,7 +24,7 @@ async function scan(life: Life, gid: number, limit: number, step: (text: string,
     const r = await readPage(life, usersUrl(gid), cursor, { maxAge: 120_000 }), rows = parseMembers(r.raw);
     for (const m of rows) seen.add(m.userId);
     members = mergeMembers(members, rows.filter((m) => entry.has(m.roleId)));
-    step(`Reading members… ${full(seen.size)}`, null);
+    step(`Reading members… ${number(seen.size)}`, null);
     if (!r.next || r.next === cursor) break;
     cursor = r.next;
   }
@@ -56,11 +56,11 @@ export function show(page: Ctx, gid: number, from: Element): void {
     go.set({ busy: true }); bar.el.hidden = false; bar.set({ value: null });
     try {
       const r = await scan(gone, gid, Number(size), (text, part) => { status.textContent = text; bar.set({ value: part }); });
-      status.textContent = `Scanned ${plural(r.seen, "newest member")}, ${full(r.checked)} with the default role.${r.unread ? ` ${plural(r.unread, "avatar")} couldn't be compared, so copies among them are not found.` : ""}`;
+      status.textContent = `Scanned ${many(r.seen, "newest member")}, ${number(r.checked)} with the default role.${r.unread ? ` ${many(r.unread, "avatar")} couldn't be compared, so copies among them are not found.` : ""}`;
       lists?.abort(); lists = new AbortController();
       const old = lists.signal;
       const view = r.flagged.length ? list<Suspect>({ label: "Likely bots", items: r.flagged, key: (m) => String(m.userId), row: (m) => row(m, r.heads.get(m.userId) ?? null), rowHeight: 60, scroller: win.body, signal: AbortSignal.any([old, gone.signal]) }).el : emptyState({ title: "Nothing suspicious found" });
-      void swap(out, h("div", null, r.flagged.length ? h("h3", null, plural(r.flagged.length, "member looks", "members look") + " suspicious") : null, view));
+      void swap(out, h("div", null, r.flagged.length ? h("h3", null, many(r.flagged.length, "member looks suspicious", "members look suspicious")) : null, view));
     } catch (e) { if (!isAbort(e)) { status.textContent = sorry(e, "this community's members"); void swap(out, null); } }
     finally { go.set({ busy: false, label: "Scan again" }); bar.el.hidden = true; }
   };

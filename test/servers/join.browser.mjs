@@ -1,4 +1,4 @@
-// Play on tiles, Discovery Roulette and Simple Charts:  node build.mjs --test && RX_OUT=dist-test node test/servers/join.browser.mjs
+// Play on tiles, Roulette and Simple Charts:  node build.mjs --test && RX_OUT=dist-test node test/servers/join.browser.mjs
 // Breaks if: a reused tile starts the old game, roulette asks before it is opened.
 import { openBrowser } from "../browser.mjs";
 import { catchLaunches, checker, foreign, ME, ours, roblox, target } from "./mock.mjs";

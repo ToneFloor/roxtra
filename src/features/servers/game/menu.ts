@@ -26,7 +26,7 @@ export function toggle(ctx: Ctx, store: ServerStore, anchor: HTMLElement): void 
   };
   const rows = [row("rx-q-random", "Random server", "random"), row("rx-q-small", "Smallest server", "smallest"), row("rx-q-full", "Fullest server", "fullest"), row("rx-q-empty", "Emptiest with at least", "emptiest")] as const;
   const used = () => field.set({ value: String(n) }); // 0 or no number: say which one counts
-  const field = textField({ label: "Minimum players", hideLabel: true, type: "number", value: String(n), maxLength: 2,
+  const field = textField({ label: "Min players", hideLabel: true, type: "number", value: String(n), maxLength: 2,
     onInput(v) { const c = parseCount(v); if (c === null) return; n = Math.min(99, Math.max(1, c)); try { localStorage.setItem(N_KEY, String(n)); } catch { /* only for this visit */ } },
     onSubmit() { used(); if (!store.busy && !store.wait) go("emptiest", "kit"); } });
   field.input.classList.add("rx-num"); field.input.addEventListener("blur", used);

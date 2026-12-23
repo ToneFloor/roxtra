@@ -1,4 +1,5 @@
 // The rows of the inventory panel: reading, prices, search, sort, the hidden items and the CSV. No DOM, no requests.
+import { byName } from "../../../core/format";
 import { csv } from "../money/csv";
 import type { Order } from "./categories";
 
@@ -97,7 +98,7 @@ export function sortRows(rows: readonly Row[], key: SortKey): Row[] {
   };
   const cmp: Record<SortKey, (a: Row, b: Row) => number> = {
     api: () => 0, newest: by((r) => r.at, -1), oldest: by((r) => r.at, 1), priceAsc: by((r) => r.price, 1), priceDesc: by((r) => r.price, -1),
-    rapDesc: by((r) => r.rap, -1), valueDesc: by((r) => r.value || null, -1), name: (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }),
+    rapDesc: by((r) => r.rap, -1), valueDesc: by((r) => r.value || null, -1), name: (a, b) => byName(a.name, b.name),
   };
   return [...rows].sort((a, b) => cmp[key](a, b) || a.order - b.order);
 }

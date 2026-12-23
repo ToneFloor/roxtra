@@ -91,6 +91,14 @@ export function deleteCategory(s: CategoryState, cat: string): CategoryState {
   const assign = Object.fromEntries(Object.entries(s.assign).map(([user, ids]) => [user, ids.filter((c) => c !== cat)] as const).filter(([, ids]) => ids.length));
   return { ...s, defs: s.defs.filter((d) => d.id !== cat), assign };
 }
+/** Undo of a delete. `was`: how things stood right before it. What changed since then stays. */
+export function restoreCategory(s: CategoryState, was: CategoryState, cat: string): CategoryState {
+  const at = was.defs.findIndex((d) => d.id === cat);
+  if (at < 0 || s.defs.some((d) => d.id === cat)) return s;
+  const assign = { ...s.assign };
+  for (const [user, ids] of Object.entries(was.assign)) if (ids.includes(cat)) assign[user] = [...(assign[user] ?? []), cat];
+  return { ...s, defs: [...s.defs.slice(0, at), was.defs[at]!, ...s.defs.slice(at)], assign };
+}
 /** Set or clear one category (or Best friend) on one person. */
 export function assign(s: CategoryState, user: number, cat: string, on: boolean): CategoryState {
   if (!isUser(user) || (cat !== BEST_ID && !s.defs.some((d) => d.id === cat)) || !!s.assign[user]?.includes(cat) === on) return s;

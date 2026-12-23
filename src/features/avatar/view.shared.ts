@@ -1,11 +1,13 @@
 // How a look is drawn, wherever it is shown: item tiles in groups, cost, colours, pictures that load when they are near the screen.
 import { h, report } from "../../core";
+import { back, passes } from "../../core/again";
+import { robux } from "../../core/format";
 import { item as itemRow, thumb, type ThumbKind } from "../../core/lookups";
-import { button, icon, mask } from "../../ui";
+import { button, icon } from "../../ui";
 import { failed, skeleton, swap } from "../../ui/flow.shared";
 export { failed, waitText } from "../../ui/flow.shared";
 import { iCopy, iEyeOff } from "../../ui/icons";
-import { classify, costBreakdown, costLabel, formatRobux, isBodyPart, summarizeCost, type PriceInfo } from "./look/cost";
+import { classify, costBreakdown, costLabel, isBodyPart, summarizeCost, type PriceInfo } from "./look/cost";
 import { colorList, groupAssets } from "./look/groups";
 import { catalogUrl } from "./look/text";
 import type { Colors, WAsset } from "./look/types";
@@ -44,7 +46,7 @@ export const noPicture = (box: HTMLElement): void => { if (!box.querySelector(".
 export function picture(life: Life, kind: ThumbKind, id: number | string, size = "150x150", alt = "", now = false): HTMLElement {
   const img = h("img", { alt, decoding: "async" }), box = h("span", { class: "pic" }, img);
   img.addEventListener("load", () => img.classList.add("on"), { once: true });
-  const load = () => { thumb(life, kind, id, size).then((src) => { if (src) img.src = src; else noPicture(box); }, () => {}); };
+  const load = () => { thumb(life, kind, id, size).then((src) => { if (src) img.src = src; else noPicture(box); }, (e: unknown) => { if (passes(e)) back(load, life.signal); }); };
   if (now) load(); else whenNear(life, box, load);
   return box;
 }
@@ -65,7 +67,7 @@ export async function pricesOf(life: Life, ids: readonly number[]): Promise<Map<
 }
 const priceText = (d?: PriceInfo): string => {
   const { kind, price } = classify(d);
-  return kind === "free" ? "Free" : kind === "unknown" ? "" : price === null ? (kind === "limited" ? "Limited, none for sale" : "Off sale") : (kind === "limited" ? "Limited · " : "") + formatRobux(price);
+  return kind === "free" ? "Free" : kind === "unknown" ? "" : price === null ? (kind === "limited" ? "Limited, none for sale" : "Off sale") : (kind === "limited" ? "Limited · " : "") + robux(price);
 };
 
 // ── a look ──
@@ -84,15 +86,15 @@ export function itemGroups(life: Life, assets: readonly WAsset[]): { el: HTMLEle
     }
   } };
 }
-/** What it costs, or why we can't say. `own`: the viewer's own look, so streamer mode hides the sum. */
-export function costBox(life: Life, assets: readonly WAsset[], o: { prices: boolean; own?: boolean; onPrices?(d: ReadonlyMap<number, PriceInfo>): void }): HTMLElement {
+/** What it costs, or why we can't say. Streamer mode leaves it: everybody can add it up. */
+export function costBox(life: Life, assets: readonly WAsset[], o: { prices: boolean; onPrices?(d: ReadonlyMap<number, PriceInfo>): void }): HTMLElement {
   const box = h("div", { class: "cost", role: "status" });
   if (!o.prices) { box.append(h("p", { class: "small muted" }, "Prices are off. Turn on \"Item prices\" in the ROXTRA settings to see what this costs.")); return box; }
   const ask = () => {
     box.replaceChildren(skeleton("text", { count: 2, width: 200 }));
     pricesOf(life, assets.filter((a) => !isBodyPart(a)).map((a) => a.id)).then((d) => {
-      const s = summarizeCost(assets, d), total = h("b", { class: "num" }, costLabel(s) || "Price unknown");
-      void swap(box, h("div", null, o.own ? mask(total, "robux") : total, h("div", { class: "small muted" }, costBreakdown(s)),
+      const s = summarizeCost(assets, d);
+      void swap(box, h("div", null, h("b", { class: "num" }, costLabel(s) || "Price unknown"), h("div", { class: "small muted" }, costBreakdown(s)),
         s.counts.limited ? h("div", { class: "small muted" }, "Limiteds count at their lowest resale price.") : null), { from: "fade" });
       o.onPrices?.(d);
     }, (e: unknown) => { if (!life.signal.aborted) box.replaceChildren(failed("Couldn't load prices.", e, ask)); });

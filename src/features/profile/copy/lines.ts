@@ -1,5 +1,6 @@
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant.
 // Copy outfit, the thinking part: what each item of a look is to you, what it adds up to, and exactly what would be bought.
+import { robux } from "../../../core/format";
 import type { Look, WAsset } from "../../avatar/public";
 import { classify, type PriceInfo } from "../../avatar/public";
 import type { BuyLine } from "../../catalog-buying/public";
@@ -135,8 +136,8 @@ export const planRobux = (plan: readonly Pick<BuyLine, "expected">[]): number =>
 export const MAX_ITEMS = 30;
 /** Why this purchase needs a second yes. `cap` 0: no limit in Robux. */
 export function overCap(plan: readonly Pick<BuyLine, "expected">[], cap: number, max = MAX_ITEMS): string[] {
-  const n = planRobux(plan), R = (x: number) => `R$ ${x.toLocaleString("en-US")}`;
-  return [plan.length > max && `${plan.length} items is more than ${max}`, cap > 0 && n > cap && `${R(n)} is more than your limit of ${R(cap)}`].filter((x) => x !== false);
+  const n = planRobux(plan);
+  return [plan.length > max && `${plan.length} items is more than ${max}`, cap > 0 && n > cap && `${robux(n)} is more than your limit of ${robux(cap)}`].filter((x) => x !== false);
 }
 
 /** The target's look with only what you own. For a body part, head or animation you don't own, your current one stays. */

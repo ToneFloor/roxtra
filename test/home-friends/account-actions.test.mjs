@@ -112,7 +112,7 @@ test("trusted friend: only what the live status allows is sent, as the account t
 });
 
 /** Asks to unfriend 42 on their profile, as account 10. The page still holds the profile of 99: its Unfriend button removes 99. */
-async function unfriendOnProfile({ yes = true, who = 10, answer = () => ({ json: {} }), during } = {}) {
+async function unfriendOnProfile({ yes = true, who = 10, answer = () => ({ json: {} }), during, life = new AbortController() } = {}) {
   const page = fakePage("https://www.roblox.com/users/42/profile"), sent = [], said = [], asked = [];
   fakeChrome({ local: { "rx.us.mig.fr": { to: 10 }, "roxtra.friends.track@10": { snapshot: [{ id: 42, name: "them" }, { id: 99, name: "old" }], gone: [] } } });
   globalThis.performance.getEntriesByType ??= () => [];
@@ -125,13 +125,14 @@ async function unfriendOnProfile({ yes = true, who = 10, answer = () => ({ json:
   native.addEventListener("click", () => sent.push(99));
   page.body.append(page.el("div", { class: "user-profile-header" }, native));
   await startWorker(); // it does the saving
-  const { ask } = await load("features/home-friends/profile/unfriend-ask.ts");
-  await ask(new AbortController(), 10, 42, { confirm: async (o) => { asked.push(o.body.textContent); during?.(page); return yes; }, toast: (o) => said.push(o.text) });
+  const { ask, settingsReady } = await load(null, { code: 'export { ask } from "./features/home-friends/profile/unfriend-ask"; export { settingsReady } from "./core";' });
+  await settingsReady();
+  await ask(life, 10, 42, { confirm: async (o) => { asked.push(o.body.textContent); during?.(page); return yes; }, toast: (o) => said.push(o.text) });
   return { sent, asked: asked.join(), said: said.join(), left: globalThis.chrome.storage.local.data["roxtra.friends.track@10"].snapshot.map((f) => f.id) };
 }
 test("Unfriend on a profile: the id in the question is sent, whoever the page's button belongs to (break: pressing Roblox's button after Yes)", async () => {
   const r = await unfriendOnProfile();
-  assert.deepEqual(r.sent, [42]); assert.match(r.asked, /them/i); assert.deepEqual(r.left, [99], "42 is never listed as gone"); assert.match(r.said, /^Unfriended/);
+  assert.deepEqual(r.sent, [42]); assert.match(r.asked, /them/i); assert.deepEqual(r.left, [99], "42 is never listed as gone"); assert.match(r.said, /^Unfriended Them/, "by name: another profile may be open by then");
 });
 test("Unfriend on a profile: nothing without a Yes, on another page or as another account (break: a check left out after the question)", async () => {
   assert.deepEqual((await unfriendOnProfile({ yes: false })).sent, []);
@@ -145,4 +146,6 @@ test("Unfriend on a profile: a refusal and a lost answer are told apart, and nei
   assert.deepEqual(no.sent, [42]); assert.match(no.said, /^Not unfriended/); assert.deepEqual(no.left, [42, 99]);
   const lost = await unfriendOnProfile({ answer: () => "lost" });
   assert.deepEqual(lost.sent, [42]); assert.match(lost.said, /may have worked/);
+  const life = new AbortController(), left = await unfriendOnProfile({ life, answer: () => { life.abort(); return { status: 400 }; } });
+  assert.deepEqual(left.sent, [42]); assert.match(left.said, /^Not unfriended/, "also when the page was left meanwhile");
 });

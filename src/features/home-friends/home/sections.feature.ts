@@ -43,11 +43,15 @@ export const start: Start = (ctx) => {
   // our own box waits in its place before its code is here: name it, so it stands where the user put it
   ctx.each('[data-rx-slot="home-friends/greeting"]', (el) => { el.id = "rx-motd"; tag(); });
   // Roblox draws an empty friends row first and fills it a second later: everything below jumps down. So the empty one is as high as the full one was last time
-  const room = ctx.style("");
+  const room = ctx.style(""), keep = (el: HTMLElement) => { try { localStorage.setItem(TALL, String(el.querySelector(ROW) ? el.offsetHeight : 0)); } catch { /* blocked or full */ } };
   try { const tall = Number(localStorage.getItem(TALL)); if (tall > 0 && tall < 2000) room(`${FRIENDS}>.friends-carousel-0-friends{min-height:${tall}px}`); } catch { /* blocked: it jumps */ }
   ctx.each<HTMLElement>(FRIENDS, (el) => {
     tag();
-    return ctx.after(10_000, () => { room(""); try { localStorage.setItem(TALL, String(el.querySelector(ROW) ? el.offsetHeight : 0)); } catch { /* blocked or full */ } });
+    let rest = () => {};
+    const size = new ResizeObserver(() => { rest(); if (el.querySelector(ROW)) rest = ctx.after(1000, () => keep(el)); }); // once it stands still: many leave Home within seconds
+    size.observe(el);
+    const end = ctx.after(10_000, () => { room(""); keep(el); });
+    return () => { size.disconnect(); rest(); end(); };
   });
   // a section's name can come later than the section itself
   ctx.each(`${BOX}>*,${BOX} [data-testid="section-header-title-subtitle-container"],${BOX} [data-testid="hero-unit"],${BOX} h2,${BOX} h3`, tag);

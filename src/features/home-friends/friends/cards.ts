@@ -3,16 +3,15 @@ import { whoIs, type Life } from "../../../core/net";
 import { linkId } from "../home/dom";
 import { num } from "../data/read";
 
-export const GRID = "ul.hlist.avatar-cards", CARD = "ul.hlist.avatar-cards>li.avatar-card"; // plain words: public.ts hands it on, and may run nothing
+export const CARD = "ul.hlist.avatar-cards>li.avatar-card"; // plain words: public.ts hands it on, and may run nothing
 /** Roblox's tab is in the hash. No hash is the friends list. */
 export const onFriends = (): boolean => /^(?:#?|#!\/friends(?:[/?].*)?)$/i.test(location.hash);
 export const onRequests = (): boolean => /friend-requests/i.test(location.hash);
-/** You, on your own list: /users/friends, or /users/<your id>/friends, where the links on your own profile go. null on somebody else's. Throws when Roblox does not say who is signed in: the core tries again later. */
+/** You, on your own list: /users/friends, or /users/<your id>/friends, where the links on your own profile go. null on somebody else's, and signed out. Rejects when Roblox gave no answer: the core tries again later. */
 export const owner = async (life: Life): Promise<number | null> => {
   const at = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?users\/(?:(\d+)\/)?friends(?:\/|$)/i.exec(location.pathname);
   if (!at) return null;
   const me = await whoIs(life);
-  if (!me) throw new Error("Nobody is signed in, or no answer");
   return !at[1] || Number(at[1]) === me ? me : null;
 };
 

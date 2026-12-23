@@ -84,12 +84,12 @@ export const trades: Tools[string] = {
   async get(p, f) {
     const tradeId = idOf(p, "tradeId"), [uid, raw] = await Promise.all([me(f), get(`${TR}/v2/trades/${tradeId}`, f)]), s = sides(raw, uid);
     if (!s) return { tradeId, raw, note: "Some items or Robux amounts of this trade could not be read, so it cannot be checked or accepted here. Open it on roblox.com." };
-    const asset = (i: Obj) => isObj(i.itemTarget) && i.itemTarget.itemType === "Asset" ? posInt(i.itemTarget.targetId) : null;
+    const of = (i: Obj, type: string) => isObj(i.itemTarget) && i.itemTarget.itemType === type ? posInt(i.itemTarget.targetId) : null, asset = (i: Obj) => of(i, "Asset");
     const v = await rolimons([...s.mine.items, ...s.theirs.items].flatMap((i) => asset(i) ?? []), f);
     const sum = (list: (number | null)[]) => list.includes(null) ? null : (list as number[]).reduce((a, b) => a + b, 0); // one unknown makes the total unknown, never smaller
     const view = (o: Offer) => {
-      const items = o.items.map((i) => ({ collectibleItemInstanceId: i.collectibleItemInstanceId, name: i.itemName, assetId: asset(i), serial: i.serialNumber, rap: num(i.recentAveragePrice), value: v.get(asset(i) ?? 0)?.value ?? null }));
-      return { userId: o.userId, robux: o.robux, items, totalRap: sum(items.map((i) => i.rap)), totalValue: sum(items.map((i) => i.value ?? i.rap)) };
+      const items = o.items.map((i) => { const assetId = asset(i); return { collectibleItemInstanceId: i.collectibleItemInstanceId, name: i.itemName, assetId, ...(assetId ? {} : { bundleId: of(i, "Bundle") }), serial: i.serialNumber, rap: num(i.recentAveragePrice), value: v.get(assetId ?? 0)?.value ?? null }; });
+      return { userId: o.userId, robux: o.robux, items, totalRap: sum(items.map((i) => i.rap)), totalValue: sum(items.map((i) => i.assetId ? i.value ?? i.rap : null)) }; // Rolimons has no bundles, so nobody knows their value
     };
     return { tradeId, status: s.status, you: view(s.mine), them: view(s.theirs), accept: terms(s.mine, s.theirs) };
   },

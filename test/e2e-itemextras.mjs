@@ -11,6 +11,11 @@ const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, {
 const ctx = await launchTempContext("rx-ix-", { channel: "chromium", headless: true, viewport: { width: 1280, height: 1000 },
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 const { check, step, part, go, results, errs } = live(ctx);
+// Roblox answers 429 to a computer that opens a few pages in a row, and this script opens the same four pages thirteen times.
+// So each page comes live once and is given again from here after that, like the game page in e2e-servers.mjs. Its scripts and all data stay live.
+const kept = new Map(), PAGES = /^https:\/\/www\.roblox\.com\/(catalog|bundles)\b/;
+ctx.on("response", async (r) => { if (r.status() === 200 && !kept.has(r.url()) && PAGES.test(r.url()) && r.request().isNavigationRequest()) { const html = await r.text().catch(() => ""); if (html) kept.set(r.url(), html); } });
+await ctx.route(PAGES, (r) => { const html = r.request().isNavigationRequest() && kept.get(r.request().url()); return html ? r.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: html }) : r.fallback(); });
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,OPTIONS", "access-control-expose-headers": "x-csrf-token", "content-type": "application/json" };
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
 const setSettings = (patch) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); }, patch);
@@ -105,7 +110,7 @@ await part("recently viewed", async (pr) => {
   await step("Remove and Clear", async () => {
   await press(pr, button(pr, /^Remove from the list$/).first());
   check("remove button drops an entry from the list and from storage", await soon(async () => (await seen.count()) === 1 && ((await getRecent())["10"] ?? []).length === 1, 3000));
-  await press(pr, button(pr, "Clear history"));
+  await press(pr, button(pr, "Clear history")); await yes(pr).click();
   await soon(async () => ((await getRecent())["10"] ?? []).length === 0, 3000);
   const after = await getRecent();
   check("clear history empties account 10's storage only (77 and anon untouched)", (after["10"] ?? []).length === 0 && after["77"]?.[0]?.name === "Secret77 Hat" && after.anon?.[0]?.name === "Old Anon Hat", JSON.stringify(after));

@@ -1,6 +1,7 @@
 // The Communities list and leaving several: node build.mjs --test && RX_OUT=dist-test node test/communities/list.browser.mjs
 // Breaks if: a folder or its order is lost on reload, rows of Roblox are moved in the page, an owned community is offered, anything is sent before the
-// confirm or after Cancel, a script's click works, a run sends something twice, or a card changes its height or covers its name on hover.
+// confirm or after Cancel, a script's click works, a run sends something twice, a card changes its height or covers its name on hover, all rows of a long
+// list get our parts at once, one moves when they come, or one that Roblox draws anew stays without them.
 import { answer, press, put, run, sameAs, stored, until } from "./kit.mjs";
 import { listPage, ME, MINE, routes } from "./mocks.mjs";
 
@@ -96,6 +97,17 @@ await run("list", { "groups.bulkLeave": true }, async (b, check, step) => {
     await put(b, { [`rx.groups.list@${ME}`]: { v: 1, pins: [], sort: "default", ownedFirst: false, compact: false } });
   });
 
+  await step("a long list", async () => {
+    const long = listPage.replace(/<a class="groups-list-item" href="[^"]*\/604\/x">.*?<\/a>/, (row) => Array.from({ length: 60 }, (_, i) => row.replaceAll("604", String(2000 + i))).join(""));
+    const p = await b.page("/communities", long, all), side = p.locator(".groups-list-sidebar"), row = p.locator('a.groups-list-item[href*="/2059/"]'), high = () => side.evaluate((e) => e.scrollHeight);
+    await p.locator(".rx-gl-tools").first().waitFor({ state: "attached" }); await p.waitForTimeout(600);
+    const n = await p.locator("[data-rx-gl]").count(), was = await high(); check("only the rows on screen have our parts", n > 3 && n < 30, n); check("the last one has none yet", await row.locator(".rx-gl-tools").count() === 0);
+    await side.evaluate((e) => { e.scrollTop = e.scrollHeight; }); await row.locator(".rx-gl-tools").waitFor({ state: "attached" }); await p.waitForTimeout(300);
+    same("they come and move nothing", await high(), was); same("a row with them is as high as one without", await row.evaluate((e) => e.offsetHeight), await p.locator("a[data-rx-wait]").first().evaluate((e) => e.offsetHeight));
+    await row.evaluate((a) => { const c = a.cloneNode(true); c.querySelectorAll("[class^=rx-]").forEach((x) => x.remove()); for (const x of ["data-rx-gl", "style"]) c.removeAttribute(x); a.replaceWith(c); });
+    await row.locator(".rx-gl-tools").waitFor({ state: "attached" }); check("a row Roblox draws anew gets them again", true); await p.close();
+  });
+
   await step("leaving two", async () => {
     await open();
     const start = page.locator("#rx-gx-leave button"), win = page.locator("dialog[open]").first(), ask = page.getByRole("alertdialog"), box = (name) => win.getByRole("checkbox", { name, exact: true });
@@ -106,7 +118,7 @@ await run("list", { "groups.bulkLeave": true }, async (b, check, step) => {
     await box("Kettle").waitFor();
     check("owned: not offered", await win.getByText("Robin").count() === 0);
     for (const name of ["Kettle", "Lantern"]) { await press(box(name)); await until(`${name} is ticked`, async () => await box(name).getAttribute("aria-checked") === "true"); }
-    const go = win.getByRole("button", { name: "Leave selected…" });
+    const go = win.getByRole("button", { name: "Leave selected" });
     await press(go);
     await ask.getByText("Kettle (id 603)").waitFor(); await ask.getByText("Lantern (id 602)").waitFor();
     await answer(ask, "Cancel"); await page.waitForTimeout(300);

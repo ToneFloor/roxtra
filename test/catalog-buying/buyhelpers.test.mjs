@@ -1,9 +1,9 @@
 // The balance line, paid tags and missing pages. Assertions of test/unit/buyhelpers.test.mjs, unchanged.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { load } from "../kit.mjs";
+import { fakeChrome, fakePage, load } from "../kit.mjs";
 const parts = await Promise.all(["buy/plus-line", "buy/words", "buy/texts", "cards/prices", "missing/records"].map((f) => load(`features/catalog-buying/${f}.ts`)));
-const m = Object.assign({}, ...parts, { R: parts[1].robux });
+const m = Object.assign({}, ...parts, { R: (await load("core/format.ts")).robux });
 
 test("an amount with a struck price or a second number inside, and the word Robux", () => { // breaks when 250 and 200 become a price of 250,200, or a friend's name hides a game's price
   const t = (nodeValue) => ({ nodeType: 3, nodeValue }), el = (name, ...childNodes) => ({ nodeType: 1, name, childNodes }), amount = (...parts) => m.parseRobuxText(m.texts(el("span", ...parts), (e) => e.name === "s"));
@@ -32,9 +32,7 @@ test("0.8.0's checks", () => {
   // ── currency + affordability ──
   assert.equal(m.parseCurrency({ robux: 1500 }), 1500);
   assert.equal(m.parseCurrency({ robux: 12.9 }), 12);
-  assert.equal(m.parseCurrency({ robux: -3 }), null);
-  assert.equal(m.parseCurrency({}), null);
-  assert.equal(m.parseCurrency(null), null);
+  for (const v of [{ robux: -3 }, {}, null]) assert.throws(() => m.parseCurrency(v), "no balance is not kept as an answer");
   assert.deepEqual(m.afford(1000, 250), { after: 750, short: 0, ok: true });
   assert.deepEqual(m.afford(250, 250), { after: 0, short: 0, ok: true });     // exactly enough is fine
   assert.deepEqual(m.afford(100, 250), { after: -150, short: 150, ok: false });
@@ -168,4 +166,19 @@ test("0.8.0's checks", () => {
   assert.equal(m.gamePathPlaceId("/games/"), null); assert.equal(m.gamePathPlaceId("/games/abc"), null); assert.equal(m.gamePathPlaceId("/game-pass/12"), null);
 
   assert.equal(m.R(1234.6), "R$ 1,235");
+});
+
+test("a restricted game: its facts stand there before its picture, which may come much later or never", async () => { // breaks when the picture is looked up once, by hand, before the words
+  const page = fakePage("https://www.roblox.com/games/134/x"), T = globalThis.T = {}, box = page.el("div", { id: "game-details-unavailable-container" }), card = () => box.querySelector("#rx-restricted");
+  globalThis.HTMLElement.prototype.replaceWith = function (el) { const p = this.parentElement, i = p.kids.indexOf(this); this.remove(); p.put(i, el); };
+  globalThis.HTMLElement.prototype.prepend = function (el) { this.put(0, el); };
+  page.body.append(box);
+  fakeChrome();
+  const { start, settingsReady } = await load("", { code: `export * from "./features/catalog-buying/missing/game.feature"; export { settingsReady } from "./core";`, stub: { "ui": "export const enter = null, pageCss = () => {};", "core/lookups": "export const thumb = (_, kind, id) => new Promise((done) => { T.asked = `${kind} ${id}`; T.done = done; });",
+    "core/net": `export const read = async (_, url, o) => o.parse(/universe$/.test(url) ? { universeId: 77 } : /playability/.test(url) ? [] : { data: [{ id: 77, name: "Old town", rootPlaceId: 134 }] });` } });
+  globalThis.requestAnimationFrame = () => 0; await settingsReady();
+  const show = () => start({ again: (go) => go(), place: (el) => { box.append(el); return () => el.remove(); }, signal: new AbortController().signal });
+  await show(); assert.match(card().textContent, /Old town.*Root place 134/); assert.equal(T.asked, "places/gameicons 134"); assert.equal(card().querySelector("img"), null);
+  T.done("https://tr.rbxcdn.com/134"); await page.calm(); assert.equal(card().querySelector("img").getAttribute("src"), "https://tr.rbxcdn.com/134");
+  card().remove(); await show(); T.done(null); await page.calm(); assert.equal(card().querySelector(".rx-thumb"), null, "none: no empty box stays");
 });

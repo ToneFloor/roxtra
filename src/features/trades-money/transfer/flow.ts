@@ -1,8 +1,8 @@
 // Sending Robux: ask, look again, send once, and let Roblox's own history settle what stayed unclear. Every connection is passed in, so all of it runs in
 // a test. The payment gate (catalog-buying) keeps the record: one unclear transfer stops every other one of this account, in any tab and after a reload.
+import { robux } from "../../../core/format";
 import type { Gate, Payment } from "../../catalog-buying/public";
 import type { Outcome } from "../net";
-import { robux } from "../money/format";
 import { amountOf, type Limits, type Sent } from "./limits";
 
 export type Receiver = { id: number; name: string; displayName: string };
@@ -26,7 +26,7 @@ export type IO = {
 export type Result = { state: "cancelled" | "done" | "refused" | "unknown" | "blocked"; text: string; lost?: Payment; about?: string; amount?: true };
 
 const NOTHING = "Nothing was sent.", CHALLENGE = `Roblox wants a security check for this. ${NOTHING} Send it in the Roblox app instead.`, SWITCHED = `Your Roblox account changed. ${NOTHING}`;
-const WHY: Record<Extract<Outcome<unknown>, { state: "refused" }>["why"], string> = { cancelled: NOTHING, account: SWITCHED, unchecked: `Couldn't check who is logged in. ${NOTHING}`, rate: `Roblox is limiting requests. Try again in a minute. ${NOTHING}`, challenge: CHALLENGE, answer: `Roblox did not allow it. ${NOTHING}` };
+const WHY: Record<Extract<Outcome<unknown>, { state: "refused" }>["why"], string> = { cancelled: NOTHING, account: SWITCHED, unchecked: `Roblox couldn't say who is logged in. ${NOTHING}`, rate: `Roblox is limiting requests. Try again in a minute. ${NOTHING}`, challenge: CHALLENGE, answer: `Roblox did not allow it. ${NOTHING}` };
 const obj = (v: unknown): Record<string, unknown> | null => (v !== null && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null);
 
 /** Roblox's answer to the second step. Only a clear yes is "sent" and only a clear no is "not sent". */
@@ -75,8 +75,8 @@ export async function transfer(io: IO, me: number, to: Receiver, typed: () => st
   const since = Date.now(); // before the first look: what another tab sends after this stops this one
   /** null: fine. */
   const wrong = async (): Promise<Result | null> => {
-    const [now, cash, max] = await Promise.all([io.viewer().catch(() => null), io.balance(me).catch(() => null), io.limits().catch(() => null)]);
-    if (now !== me) return end("refused", now ? SWITCHED : WHY.unchecked);
+    const [now, cash, max] = await Promise.all([io.viewer().catch(() => undefined), io.balance(me).catch(() => null), io.limits().catch(() => null)]);
+    if (now !== me) return end("refused", now === undefined ? WHY.unchecked : SWITCHED);
     if (cash === null) return end("refused", `Couldn't read your Robux. ${NOTHING}`);
     if (cash < amount) return bad(`You don't have ${robux(amount)}. ${NOTHING}`);
     for (const [most, per] of max ? [[max.once, "at a time"], [max.daily, "in 24 hours"], [max.monthly, "in 30 days"]] as const : []) if (most !== null && amount > most) return bad(`Roblox allows ${robux(most)} ${per}. ${NOTHING}`);
@@ -96,7 +96,7 @@ export async function transfer(io: IO, me: number, to: Receiver, typed: () => st
     tried = first.value;
     const r = await gate.pay({ viewer: me, kind: "transfer", target: "robux", name: who, price: amount, since, ids: { name: who, transfer: first.value }, answer: readAnswer, request: () => ({ url: io.url(first.value), body: { robuxAmount: amount }, collectible: false }) });
     if (r.kind === "bought") return sent();
-    if (r.kind === "refused") return end("refused", r.code === "Account" ? SWITCHED : r.code === "Paid" ? `Another tab sent Robux a moment ago. ${NOTHING} Look at your balance first.` : ["Stopped", "NotSent", "Unreadable", "Ids"].includes(r.code) ? NOTHING : r.message);
+    if (r.kind === "refused") return end("refused", r.code === "Account" ? SWITCHED : r.code === "Unchecked" ? WHY.unchecked : r.code === "Paid" ? `Another tab sent Robux a moment ago. ${NOTHING} Look at your balance first.` : r.code === "NotSent" ? `It couldn't be started. ${NOTHING}` : ["Stopped", "Unreadable", "Ids"].includes(r.code) ? NOTHING : r.message);
     if (r.kind === "open") return await settle(io, me) ?? end("refused", `An earlier transfer was unclear until now. ${NOTHING} Try again.`);
   } catch { if (!tried) return end("refused", `Couldn't check your earlier transfers. ${NOTHING}`); }
   const unclear = end("unknown", "No clear answer from Roblox. Look at your transactions before you send again."), left = await settle(io, me).catch(() => unclear);

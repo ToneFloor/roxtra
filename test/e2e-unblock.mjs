@@ -1,5 +1,5 @@
 // Mocked-API test for bulk unblock on /my/account#!/privacy. Every Roblox call is stubbed: nothing real is touched.
-// The page has one button, "Choose people". The list, the run and the result are in a window; the confirm is a window of its own on top of it.
+// The page has one button, "Unblock people". The list, the run and the result are in a window; the confirm is a window of its own on top of it.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
 import { parts, press, welcomed } from "./fixtures/profile.mjs";
@@ -50,7 +50,7 @@ try {
   });
 
   // ── the new window ── (it has to stop moving first: the kit ignores a press on something that is still fading in, hence the 400 ms after it opens)
-  const start = page.getByRole("button", { name: "Choose people" }), win = page.getByRole("dialog", { name: "Unblock people" }), rows = win.locator(".ub-row"), row = (id) => win.locator(`.ub-row[data-id="${id}"]`);
+  const start = page.getByRole("button", { name: "Unblock people" }), win = page.getByRole("dialog", { name: "Unblock people" }), rows = win.locator(".ub-row"), row = (id) => win.locator(`.ub-row[data-id="${id}"]`);
   const tick = (id) => row(id).getByRole("checkbox"), every = win.getByRole("checkbox", { name: "Select shown" }), ticked = win.locator('.ub-row [role=checkbox][aria-checked="true"]');
   const go = win.locator("footer").getByRole("button", { name: /^Unblock/ }), search = win.getByRole("searchbox"), said = win.locator(".ub-said"), back = win.getByRole("button", { name: "Back to the list" });
   const ask = page.getByRole("alertdialog"), yes = ask.getByRole("button", { name: /^Unblock \d+$/ }), no = ask.getByRole("button", { name: "Cancel" });

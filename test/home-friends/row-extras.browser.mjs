@@ -53,15 +53,16 @@ try {
   });
   await step("back from a game: Continue is asked anew and moves", async () => {
     await p.locator("#Continue").scrollIntoViewIfNeeded();
+    const focus = async () => { await p.waitForTimeout(1600); await p.evaluate(() => window.dispatchEvent(new Event("focus"))); };
     const first = () => p.$$eval("#Continue>*", (cs) => cs.filter((c) => c.offsetWidth).sort((x, y) => x.getBoundingClientRect().x - y.getBoundingClientRect().x)[0].querySelector(".text-title-medium").textContent);
     await until(first, "Gamma", "the last answer"); let before = log.filter((l) => l === "recent").length;
     recent = [game(1, "Alpha"), game(3, "Gamma")];
     await p.waitForTimeout(1600); await p.evaluate(() => { window.dispatchEvent(new Event("focus")); window.dispatchEvent(new Event("focus")); });
     await until(first, "Alpha", "the new one"); assert.equal(log.filter((l) => l === "recent").length, before + 1, "one request for two events");
-    recent = []; await p.waitForTimeout(1600); await p.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await until(() => log.filter((l) => l === "recent").length > before + 1, true, "an answer without the list is asked for again"); assert.equal(await first(), "Alpha", "and the order stays meanwhile");
-    recent = [game(3, "Gamma"), game(1, "Alpha")]; await until(first, "Gamma", "the retry brings it"); before = log.filter((l) => l === "recent").length - 1;
-    await b.set({ "home.continueRefresh": false }); await p.waitForTimeout(1600); await p.evaluate(() => window.dispatchEvent(new Event("focus"))); await p.waitForTimeout(300);
+    recent = []; await focus();
+    await until(() => log.filter((l) => l === "recent").length > before + 1, true, "asked, and the answer has no list"); await p.waitForTimeout(300); assert.equal(await first(), "Alpha", "the order stays meanwhile");
+    recent = [game(3, "Gamma"), game(1, "Alpha")]; await focus(); await until(first, "Gamma", "the next answer brings it"); before = log.filter((l) => l === "recent").length - 1;
+    await b.set({ "home.continueRefresh": false }); await focus(); await p.waitForTimeout(300);
     assert.equal(log.filter((l) => l === "recent").length, before + 1, "off: nothing");
   });
   await step("light, and off leaves nothing", async () => {

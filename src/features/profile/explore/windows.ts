@@ -1,6 +1,7 @@
 // The four windows behind "Explore" on a profile. They only read. Closing one ends its requests.
 import { h, type Ctx } from "../../../core";
-import { robux } from "../../../core/format";
+import { isDrawing } from "../../../core/again";
+import { byName, many, robux } from "../../../core/format";
 import { person, thumb } from "../../../core/lookups";
 import { download, pages, read, sleep, type Life } from "../../../core/net";
 import { button, enter, type Dialog } from "../../../ui";
@@ -14,7 +15,6 @@ import { hiddenPlaces, parseGames, parsePasses, parsePlaces, type Pass } from ".
 import { obj, rows } from "../parse.shared";
 import { picture } from "../row.shared";
 
-const many = (n: number, one: string, more = `${one}s`): string => `${n.toLocaleString("en-US")} ${n === 1 ? one : more}`;
 const CSS = `
 .x-3d{position:relative;height:min(60vh,460px)}.x-3d>p{margin:0}
 .x-pic{display:grid;place-items:center;height:min(50vh,360px);margin-bottom:12px}.x-pic img{max-width:100%;max-height:min(50vh,360px)}
@@ -37,16 +37,16 @@ function open(ctx: Ctx, title: string, load: (life: Life, box: HTMLElement, win:
   return life;
 }
 
-const LOOKS = 6; // Roblox draws a picture in a few seconds; after about six it counts as "none"
-/** The address of a picture or model Roblox draws on demand. null: there is none. */
+const LOOKS = 6; // Roblox draws a picture in a few seconds
+/** The address of a picture or model Roblox draws on demand. null: there is none. Still being drawn after all looks: it throws, so the window asks again later. */
 async function drawn(life: Life, url: string, row: (v: unknown) => unknown): Promise<string | null> {
   for (let i = 0; i < LOOKS; i++) {
     if (i) await sleep(life, 1000);
     const said = obj(await read(life, url, { maxAge: 0, parse: row })), at = said?.["imageUrl"];
     if (said?.["state"] === "Completed") return typeof at === "string" && /^https:\/\/([a-z0-9-]+\.)*rbxcdn\.com\//i.test(at) ? at : null;
-    if (said?.["state"] !== "Pending") return null;
+    if (!isDrawing(said?.["state"])) return null;
   }
-  return null;
+  throw new Error("Roblox is still drawing it");
 }
 
 export function avatar3d(ctx: Ctx, uid: number): void {
@@ -132,7 +132,7 @@ export function passes(ctx: Ctx, uid: number): void {
     const found = new Map<number, Pass>(), left = [...games.items], said = h("p", { role: "status" }, `Looking in ${many(left.length, "game")}…`);
     let dearest = false, more = !games.complete, lost = 0, why: unknown;
     const table = rowsOf<Pass>({ label: "Passes for sale", items: [], key: (p) => String(p.id), rowHeight: 56, scroller: win.body, signal: life.signal, row: (p) => row(`https://www.roblox.com/game-pass/${p.id}/-`, p.name, p.icon ? thumb(life, "assets", p.icon) : Promise.resolve(null), p.game, p.price) });
-    const draw = () => table.items([...found.values()].sort((a, b) => (dearest ? b.price - a.price : a.price - b.price) || a.name.localeCompare(b.name)));
+    const draw = () => table.items([...found.values()].sort((a, b) => (dearest ? b.price - a.price : a.price - b.price) || byName(a.name, b.name)));
     const order = select({ label: "Sort", hideLabel: true, size: "s", value: "cheap", choices: [{ value: "cheap", label: "Price: low to high" }, { value: "dear", label: "Price: high to low" }], onChange: (v) => { dearest = v === "dear"; draw(); } });
     await swap(box, [h("div", { class: "x-top" }, said, order.el), table.el]);
     const look = async () => {

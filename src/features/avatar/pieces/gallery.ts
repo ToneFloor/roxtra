@@ -1,5 +1,6 @@
 // The outfit gallery of a player: a grid, and one opened outfit. Nothing is asked for before it is on screen or pressed.
 import { h, type Ctx } from "../../../core";
+import { many } from "../../../core/format";
 import { send } from "../../../core/messages";
 import { button, mount } from "../../../ui";
 import { emptyState, skeleton, swap } from "../../../ui/flow.shared";
@@ -13,7 +14,6 @@ import { lookToV2 } from "../look/groups";
 import { assetIdList, diffAssets, filterOutfits, itemLinksText, openAllUrls, scaleLabel } from "../look/text";
 import type { Look, WAsset } from "../look/types";
 import { openItems } from "../messages";
-import { viewer } from "../net";
 import { loadViewer, type OutfitsOpts } from "../public";
 import { plainNote, asAvatar3dError, renderBody } from "../viewer/model.shared";
 import { colorDots, copyButton, CUBE, costBox, failed, itemGroups, itemTile, picture, VIEW_CSS } from "../view.shared";
@@ -27,10 +27,9 @@ const CSS = `${VIEW_CSS}
 .head{display:flex;flex-wrap:wrap;gap:var(--rx-s5);margin-top:var(--rx-s3)}.shot{position:relative;width:224px;height:224px;flex:none}.shot .pic{height:100%}.info{flex:1 1 260px}`;
 const COMPACT = 6;
 const real = (l: readonly WAsset[]) => l.filter((a) => !isBodyPart(a));
-const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /** The top of an opened look: picture, 3D on a press, cost, colours. */
-function header(ctx: Ctx, l: Look, o: { pic: HTMLElement; title: string | null; prices: boolean; own: boolean; groups: ReturnType<typeof itemGroups>; tools?: (HTMLElement | null)[] }): HTMLElement {
+function header(ctx: Ctx, l: Look, o: { pic: HTMLElement; title: string | null; prices: boolean; groups: ReturnType<typeof itemGroups>; tools?: (HTMLElement | null)[] }): HTMLElement {
   const shot = h("div", { class: "shot" }, o.pic);
   const turn = button({ label: "Show in 3D", icon: CUBE, size: "s", onPress: () => {
     turn.set({ busy: true });
@@ -44,15 +43,15 @@ function header(ctx: Ctx, l: Look, o: { pic: HTMLElement; title: string | null; 
   } }), note = h("span", { class: "small muted", role: "status" });
   return h("div", { class: "head" }, shot, h("div", { class: "info stack" },
     o.title ? h("h2", null, o.title) : null,
-    h("div", { class: "row" }, h("span", null, [l.type, count(real(l.assets).length, "item")].filter(Boolean).join(" · ")), l.colors ? colorDots(l.colors) : null),
+    h("div", { class: "row" }, h("span", null, [l.type, many(real(l.assets).length, "item")].filter(Boolean).join(" · ")), l.colors ? colorDots(l.colors) : null),
     l.scales ? h("div", { class: "small muted" }, scaleLabel(l.scales)) : null,
-    costBox(ctx, l.assets, { prices: o.prices, own: o.own, onPrices: o.groups.price }),
+    costBox(ctx, l.assets, { prices: o.prices, onPrices: o.groups.price }),
     h("div", { class: "row" }, turn.el, ...(o.tools ?? [])), note));
 }
 export function look(ctx: Ctx, host: HTMLElement, l: Look, o: { prices(): boolean }): void {
   const root = mount(host, { signal: ctx.signal, css: CSS }), groups = itemGroups(ctx, l.assets), first = real(l.assets)[0];
   const pic = first ? picture(ctx, "assets", first.id, "420x420") : h("span", { class: "pic" });
-  root.box.append(header(ctx, l, { pic, title: null, prices: o.prices(), own: false, groups }), groups.el);
+  root.box.append(header(ctx, l, { pic, title: null, prices: o.prices(), groups }), groups.el);
 }
 
 export function panel(ctx: Ctx, host: HTMLElement, o: OutfitsOpts): { open(outfitId: number): void } {
@@ -65,7 +64,7 @@ export function panel(ctx: Ctx, host: HTMLElement, o: OutfitsOpts): { open(outfi
   // ── the grid ──
   const grid = h("div", { class: o.compact ? "grid few" : "grid wide" }), more = h("div", { class: "more" }), hint = h("span", { class: "small muted", role: "status" });
   const lookInside = button({ label: "Search inside outfits", size: "s", onPress: () => { void searchInside(); } });
-  const find = searchField({ label: "Search outfits", placeholder: "Name or item", onSearch: (q) => { query = q; draw(); } });
+  const find = searchField({ label: "Search outfits", size: "s", placeholder: "Name or item", onSearch: (q) => { query = q; draw(); } });
   const all = h("div", null, o.compact ? null : h("div", { class: "bar" }, find.el, lookInside.el, hint), grid, more);
   const cards = new Map<number, HTMLElement>();
   function cardOf(x: OutfitRef): HTMLElement {
@@ -81,10 +80,10 @@ export function panel(ctx: Ctx, host: HTMLElement, o: OutfitsOpts): { open(outfi
   function draw(): void {
     const shown = o.compact ? list.slice(0, COMPACT) : filterOutfits(list, query, items());
     grid.replaceChildren(...shown.map(cardOf));
-    for (const [id, x] of known) { const m = cards.get(id)?.querySelector(".meta"); if (m) m.textContent = count(real(x.look.assets).length, "item"); } // once it was opened
+    for (const [id, x] of known) { const m = cards.get(id)?.querySelector(".meta"); if (m) m.textContent = many(real(x.look.assets).length, "item"); } // once it was opened
     if (o.compact) { more.replaceChildren(...(list.length > COMPACT || next ? [h("a", { href: `/users/${o.userId}/profile#rx-outfits` }, "All outfits")] : [])); return; }
     if (query.trim() && !shown.length) grid.replaceChildren(h("p", { class: "muted", style: { gridColumn: "1 / -1" } }, "No outfit matches. \"Search inside outfits\" also looks at the items."));
-    if (!inside) hint.textContent = query.trim() ? `${shown.length} of ${list.length}` : next ? `${list.length} loaded` : count(list.length, "outfit");
+    if (!inside) hint.textContent = query.trim() ? `${shown.length} of ${list.length}` : next ? `${list.length} loaded` : many(list.length, "outfit");
     more.replaceChildren(...(next ? [moreButton.el] : []));
   }
   const moreButton = button({ label: "Load more", onPress: () => { moreButton.set({ busy: true }); void page().finally(() => moreButton.set({ busy: false })); } });
@@ -141,7 +140,7 @@ export function panel(ctx: Ctx, host: HTMLElement, o: OutfitsOpts): { open(outfi
   }
   function opened(life: Ctx, x: Outfit): HTMLElement {
     const l = x.look, groups = itemGroups(life, l.assets), urls = openAllUrls(l.assets), compared = h("div");
-    const openAll = button({ label: `Open ${count(urls.length, "item")}`, kind: "quiet", size: "s", disabled: !urls.length, onPress: () => { void (async () => {
+    const openAll = button({ label: `Open ${many(urls.length, "item")}`, kind: "quiet", size: "s", disabled: !urls.length, onPress: () => { void (async () => {
       if (urls.length > 8 && !await confirm({ title: `Open ${urls.length} item pages?`, body: "Each one opens in a new tab.", confirm: "Open them" })) return;
       try { await send(openItems, urls); } catch (e) { compared.replaceChildren(h("p", { class: "err", role: "alert" }, (e as Error).message)); }
     })(); } });
@@ -149,11 +148,11 @@ export function panel(ctx: Ctx, host: HTMLElement, o: OutfitsOpts): { open(outfi
       compare.set({ busy: true });
       worn(life, o.userId).then((now) => {
         const d = diffAssets(real(l.assets), real(now.assets)), part = (title: string, a: WAsset[]) => a.length ? h("section", { class: "group" }, h("h3", null, `${title} (${a.length})`), h("div", { class: "grid" }, a.map((y) => itemTile(life, y)))) : null;
-        void swap(compared, h("div", null, h("p", null, d.onlyOutfit.length + d.onlyWorn.length ? `${count(d.shared, "item")} in common` : "The same as what they wear now."), part("Only in this outfit", d.onlyOutfit), part("Only worn now", d.onlyWorn)));
+        void swap(compared, h("div", null, h("p", null, d.onlyOutfit.length + d.onlyWorn.length ? `${many(d.shared, "item")} in common` : "The same as what they wear now."), part("Only in this outfit", d.onlyOutfit), part("Only worn now", d.onlyWorn)));
       }, (e: unknown) => { if (!life.signal.aborted) compared.replaceChildren(h("p", { class: "err", role: "alert" }, "Couldn't load what they wear now.")); void e; }).finally(() => compare.set({ busy: false }));
     } });
     const copy = o.onCopy ? button({ label: "Copy outfit", kind: "primary", size: "s", onPress: () => o.onCopy?.(x.id) }).el : null;
-    return h("div", null, header(life, l, { pic: picture(life, "users/outfits", x.id, "420x420", x.name), title: x.name, prices: o.prices(), own: viewer() === o.userId, groups,
+    return h("div", null, header(life, l, { pic: picture(life, "users/outfits", x.id, "420x420", x.name), title: x.name, prices: o.prices(), groups,
       tools: [copy, compare.el, openAll.el, copyButton("Copy list", () => itemLinksText(l.assets)), copyButton("Copy IDs", () => assetIdList(l.assets))] }), compared, groups.el);
   }
   start();

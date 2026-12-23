@@ -1,5 +1,6 @@
 // The one way ROXTRA changes a private server: confirm, check again, send once, read what is true now.
 // Every connection is passed in, so all of it runs in a test.
+import { robux } from "../../../core/format";
 import type { Outcome } from "../../../core/net";
 import type { Gate, Payment, PayResult } from "../../catalog-buying/public";
 import { applyChange, blocked, describe, normalizePs, requestFor, spends, whichServer, type Change, type Ps } from "./model";
@@ -19,7 +20,7 @@ export type IO = {
 /** cancelled: the user said no. `server`: what is true now, as far as we know. */
 export type Result = { state: "cancelled" | "done" | "refused" | "unknown"; text: string; server: Ps | null };
 
-const WHY: Record<Extract<Outcome<unknown>, { state: "refused" }>["why"], string> = {
+export const WHY: Record<Extract<Outcome<unknown>, { state: "refused" }>["why"], string> = {
   cancelled: "Nothing was changed.", account: "Your Roblox account changed. Nothing was changed.", unchecked: "Couldn't check who is logged in. Nothing was changed.",
   rate: "Roblox is limiting requests. Try again in a few minutes.", challenge: "Roblox wants to check that it is you. Make this change on Roblox's own page.", answer: "Roblox did not accept the change. Nothing was changed.",
 };
@@ -63,7 +64,7 @@ export async function changeServer(io: IO, seen: Ps, c: Change, as: number): Pro
   if (r.state === "refused") return end("refused", WHY[r.why], p);
   if (r.state === "unknown") {
     const now = await io.read(p.id).catch(() => null);
-    return end("unknown", now ? `${UNCLEAR} This is what Roblox shows now.` : `${UNCLEAR} Reload the page to see.`, now ?? p);
+    return end("unknown", `${UNCLEAR} ${now ? "This is what Roblox shows now." : io.allowed() ? "Reload the page to see." : "Open the server's settings to see."}`, now ?? p);
   }
   // Roblox answers with the whole server or with the changed part
   const server = normalizePs(r.value) ?? applyChange(p, c);
@@ -80,7 +81,7 @@ async function renew(io: IO, p: Ps, c: Change, as: number, since: number, end: (
   let r = await attempt();
   if ("state" in r) return r;
   if (r.kind === "open") { // an earlier try never got a clear answer. Roblox shows the server is not renewed, and only the user may pay again
-    const again = await io.confirm({ title: "Pay again?", confirm: "Pay again", danger: true, lines: [whichServer(p), `An earlier renewal got no clear answer. Roblox still shows this server as not renewed. Check your transactions first: paying again could charge R$ ${p.sub.price.toLocaleString("en-US")} twice.`] });
+    const again = await io.confirm({ title: "Pay again?", confirm: "Pay again", danger: true, lines: [whichServer(p), `An earlier renewal got no clear answer. Roblox still shows this server as not renewed. Check your transactions first: paying again could charge ${robux(p.sub.price)} twice.`] });
     if (!again || !io.allowed()) return end("cancelled", "", p);
     r = await attempt(r.payment);
     if ("state" in r) return r;

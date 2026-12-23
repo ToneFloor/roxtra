@@ -40,7 +40,7 @@ export const textField: TextField = (o) => {
   const id = uid(), msg = h("span"), err = h("div", { class: "k-er small", id: `${id}-e`, role: "alert", hidden: true }, msg);
   const same = { id, placeholder: o.placeholder, maxlength: o.maxLength, autocomplete: "off", spellcheck: "false", "aria-label": o.hideLabel ? o.label : null };
   const input = o.rows ? h("textarea", { ...same, rows: o.rows }) : h("input", { ...same, type: o.type === "number" ? "text" : o.type ?? "text", inputmode: o.type === "number" ? "decimal" : null });
-  const box = h("label", { class: "k-in" }, input);
+  const box = h("label", { class: `k-in k-${o.size ?? "m"}` }, input);
   const el = h("div", { class: "k-fd" }, o.hideLabel ? null : h("label", { class: "k-lb", for: id }, o.label), box, err);
   input.addEventListener("input", (e) => typed(e, box, () => o.onInput?.(input.value)));
   (input as HTMLElement).addEventListener("keydown", (e) => { if (e.key === "Enter" && !o.rows && !e.isComposing && !e.repeat && own(e, box)) { e.preventDefault(); o.onSubmit?.(input.value); } });

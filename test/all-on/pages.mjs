@@ -9,7 +9,7 @@ import { barPage } from "../look/bar.mjs";
 import { ME as PME, profilePage, profileRoutes, THEM } from "../profile/mocks.mjs";
 import { roblox } from "../servers/mock.mjs";
 import { ACCOUNT } from "../settings-ui/account.mock.mjs";
-import { html as tradesHtml, ME, usual } from "../trades-money/world.mjs";
+import { html as tradesHtml, ME, usual, v2 } from "../trades-money/world.mjs";
 
 const DAY = 86_400_000, at = (days) => new Date(Date.now() + days * DAY).toISOString(), options = (l) => l.map((optionValue) => ({ option: { optionValue } }));
 const svg = () => ({ headers: { "content-type": "image/svg+xml" }, body: `<svg xmlns="http://www.w3.org/2000/svg" width="150" height="150"><rect width="150" height="150" fill="#4a6fa5"/></svg>` });
@@ -89,7 +89,7 @@ const trow = (t) => { const u = t.offers[1].user; return `<div class="x-row" dat
 const trades = tradesHtml(`<h1>Trades</h1><div class="x-wrap"><div class="x-left"><div role="tablist">${["Inbound", "Outbound", "Completed", "Inactive"].map((t, i) => `<button role="tab" aria-selected="${!i}">${t}</button>`).join("")}</div><div>${Object.values(T).map(trow).join("")}</div></div><div>${side("Items you will give", T[1].offers[0])}${side("Items you will receive", T[1].offers[1])}</div></div>`,
   { css: ".x-wrap{display:flex;gap:24px}.x-left{width:340px;flex:none}.x-row{display:flex;gap:8px;padding:8px}.x-cards{display:flex;gap:12px;list-style:none;padding:0}.x-cards li{width:112px;min-height:150px}" });
 const tradeRoutes = { "https://trades.roblox.com/v1/trades/Inbound?*": { data: Object.values(T).map((t) => ({ id: t.id, user: t.offers[1].user, created: t.created, status: "Open" })), nextPageCursor: null },
-  "https://trades.roblox.com/v1/trades/*?*": { data: [], nextPageCursor: null }, "https://trades.roblox.com/v1/trades/*": (q) => ({ json: T[Number(q.url().split("/").at(-1))] ?? {} }) };
+  "https://trades.roblox.com/v1/trades/*?*": { data: [], nextPageCursor: null }, "https://trades.roblox.com/v2/trades/*": (q) => { const t = T[Number(q.url().split("/").at(-1))]; return { json: t ? v2(t) : {} }; } };
 
 // ── inventory, messages, profiles ──
 const things = [[101, "Zeta Hat", 100], [102, "alpha Cap", 50], [104, "Beta Red", null]];

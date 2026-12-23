@@ -50,7 +50,10 @@ await run("card", {}, async (b, check, part) => {
   // settings, live
   await b.set({ "items.ownedPrice": false }); await until(page, "the price goes", async () => !(await text()).includes("Price (you own this)")); check("one fact off, live", true);
   await b.set({ "items.recent": false }); await until(page, "the history goes", async () => !(await rows(page)).includes("History")); check("the history off, live", true);
-  await b.set({ "items.extras": false, "item.assetTools": false, "item.updatedSales": false });
+  await b.set({ "items.extras": false }); await until(page, "the details go", async () => (await rows(page)).join() === "File");
+  await page.evaluate(() => document.querySelector("#item-details-container").insertAdjacentHTML("afterend", '<div id="asset-resale-data-container"><div id="price-chart">chart</div><div><h2>Resellers</h2></div></div>'));
+  await until(page, "it moves", () => page.evaluate(() => document.querySelector("#rx-item").previousElementSibling?.id === "price-chart")); check("the first row's feature off: the card stays for the other one, and still moves to a chart that comes late", true);
+  await b.set({ "item.assetTools": false, "item.updatedSales": false });
   await until(page, "the card goes", async () => await page.locator("#rx-item,#rx-item-tools,[data-rx-row]").count() === 0); check("all off, live: nothing is left", true);
   await b.set({ "items.extras": true, "items.ownedPrice": true }); await card.getByText("Price (you own this)").waitFor(); check("on again, without a reload", true);
   await page.close();

@@ -1,7 +1,7 @@
 // Private servers: Roblox's rows, the check of invite links, and what this device remembers (pins, hidden ones, links). No page, no network.
 import { isServerId, rows } from "../game/model.shared";
 
-export const PRIVATE_KEY = "roxtra.servers.private", PRIVATE_CAP = 200, LINK_CAP = 100;
+export const PRIVATE_CAP = 200, LINK_CAP = 100;
 /** `ownerId` null: Roblox did not say, so never yours. `accessCode` null: you can't join it. */
 export type PrivRow = { id: string; name: string; owner: string; ownerId: number | null; playing: number; max: number; accessCode: string | null };
 export type SavedLink = { placeId: number; /** Always as parsePrivateLink makes it. */ url: string; name: string; at: number };

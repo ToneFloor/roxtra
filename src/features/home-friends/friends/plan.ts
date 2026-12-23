@@ -1,5 +1,5 @@
 // Filter and order of the Friends grid. Rules only: the grid applies the result with CSS, Roblox's cards never move in the page.
-import { ago } from "../../../core/format";
+import { ago, byName } from "../../../core/format";
 import { isBest, type CategoryState } from "../data/cats";
 import type { Kind } from "../data/presence";
 import { id, isObj, list } from "../data/read";
@@ -59,7 +59,7 @@ export function plan(cards: readonly Card[], d: Data, key: FilterKey, sort: Sort
     const i = d.pins.indexOf(c.id);
     return i < 0 ? d.pins.length : i;
   };
-  const sorted = [...cards].sort((a, b) => (sort === "name" ? a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true }) : rank(a) - rank(b)) || a.idx - b.idx);
+  const sorted = [...cards].sort((a, b) => (sort === "name" ? byName(a.name, b.name) : rank(a) - rank(b)) || a.idx - b.idx);
   return { order: new Map(sorted.map((c, i) => [c.id, i])), hidden: new Set(cards.filter((c) => !matches(c, key, d)).map((c) => c.id)) };
 }
 

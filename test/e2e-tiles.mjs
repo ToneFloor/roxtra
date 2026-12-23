@@ -77,6 +77,7 @@ try {
     json(r, { data: [{ id: u, rootPlaceId: g[1], name: g[2], description: "A test game.\nSecond line.", creator: { name: "Maker Co", type: "Group" }, playing: 1234, visits: 2500000, favoritedCount: 9100, maxPlayers: 12, created: "2020-01-02T00:00:00Z", updated: "2026-12-01T00:00:00Z" }] }); });
   await api(/games\.roblox\.com\/v1\/games\/votes/, (r) => json(r, { data: [] }));
   await api(/games\.roblox\.com\/v1\/games\/multiget-place-details/, (r) => json(r, [])); // Home's subplace names (friend 103 is in place 11)
+  await api(/apis\.roblox\.com\/search-landing-page-api\/v1\?/, (r) => json(r, { sorts: [] })); // the games played last, asked at the start of every Home (home/ask.feature.ts): no list, so the Continue row stays as it is
 
   // on the tile, its buttons there and faded in: a press on something half visible does not count
   const on = async (tile, act) => { await tile.hover(); return settled(tile.locator(`.rx-tb [data-act="${act}"]`)); };
@@ -118,15 +119,15 @@ try {
   check("top row: playlist, hide, random server, Play; bottom: info + Servers + private servers", lay.top.join() === "playlist,hide,random,play" && lay.bottom.join() === "info,servers,private" && lay.pillText === "Servers", `${lay.top} / ${lay.bottom} / ${lay.pillText}`);
   const bottom = () => t0.evaluate((li) => `${[...li.querySelectorAll(".rx-tb-bot [data-act]")].map((b) => b.dataset.act)} / ${li.querySelector(".rx-tb-pill")?.innerText.trim()}`);
   await setSettings({ "discover.quickPlayPrivate": false });
-  let without = ""; for (let i = 0; i < 40 && without !== "info,servers / View Servers"; i++) { await page.waitForTimeout(100); without = await bottom(); }
-  check("without the private servers' lock the pill has room for View Servers", without === "info,servers / View Servers", without);
+  let without = ""; for (let i = 0; i < 40 && without !== "info,servers / View servers"; i++) { await page.waitForTimeout(100); without = await bottom(); }
+  check("without the private servers' lock the pill has room for View servers", without === "info,servers / View servers", without);
   await setSettings({ "discover.quickPlayPrivate": true });
   await page.mouse.move(2, 2); await page.waitForTimeout(400); await on(t0, "private"); // the lock comes with the next tile that is pointed at
   check("buttons round, 28 px on a 150 px picture, icons centred, all inside the picture", lay.round && lay.size === 28 && lay.centred && lay.inside, JSON.stringify({ r: lay.round, s: lay.size, c: lay.centred, i: lay.inside }));
   check("fade 120-180 ms, fully shown on hover", lay.opacity === "1" && lay.fade.length > 0 && lay.fade.every((ms) => ms >= 120 && ms <= 180), JSON.stringify(lay.fade));
   // owner: Play is not red or blue; it matches the other round buttons
   check("Play matches the other buttons (no Roblox blue / brand red)", !/bg-action-emphasis/.test(lay.playCls) && lay.playBg !== "rgba(0, 0, 0, 0)" && lay.playBg === lay.btnBg, `${lay.playBg} vs ${lay.btnBg}`);
-  check("View Servers goes to the game's server list", lay.pill === "https://www.roblox.com/games/10/#!/game-instances", lay.pill);
+  check("View servers goes to the game's server list", lay.pill === "https://www.roblox.com/games/10/#!/game-instances", lay.pill);
   check("one Play per tile: no quick play button, Charts' own + / X hidden", lay.qp === 0 && lay.legacy === 0, JSON.stringify({ qp: lay.qp, legacy: lay.legacy }));
   await page.screenshot({ path: path.join(OUT, "tiles-charts.png"), clip: { x: 0, y: 0, width: 900, height: 320 } });
 
@@ -236,7 +237,7 @@ try {
 
   // sizes: wide and small tiles
   await page.evaluate(() => { window.__launch = []; });
-  for (const [sel, want, label] of [["#wide li.game-card", 32, "View Servers"], ["#small li.game-card", 24, "Servers"]]) {
+  for (const [sel, want, label] of [["#wide li.game-card", 32, "View servers"], ["#small li.game-card", 24, "Servers"]]) {
     const t = page.locator(sel);
     await t.scrollIntoViewIfNeeded(); await t.hover();
     await page.waitForSelector(`${sel} .rx-tb`, { state: "visible", timeout: 5000 });

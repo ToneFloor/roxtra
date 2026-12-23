@@ -1,6 +1,6 @@
 // What is in the Subplaces tab: every place of the game, with search and one sort menu. Read when the tab is first shown.
 import { h, type Feature, type Start } from "../../core";
-import { date } from "../../core/format";
+import { date, many } from "../../core/format";
 import { thumb } from "../../core/lookups";
 import { batch, read } from "../../core/net";
 import { mount } from "../../ui";
@@ -10,9 +10,9 @@ import { searchField } from "../../ui/forms.shared";
 import { list } from "../../ui/list.shared";
 import { pages } from "./cursor";
 import { gameOf } from "./game.shared";
+import { late } from "./late";
 import { filterPlaces, normalizePlaces, parseVersions, sortPlaces, type Order, type Place, type PlaceSort } from "./logic/places";
 import { PIC, pic } from "./pic";
-import { plural, whole } from "./words";
 
 const PANEL = "#rx-subplaces";
 export const feature: Feature = { on: "games.subplaces", pages: ["game"], when: { near: PANEL } };
@@ -38,8 +38,8 @@ export const start: Start = async (ctx) => {
   const version = batch<number, number>({ max: 100, maxAge: 600_000, load: (life, ids) => read(life, "https://develop.roblox.com/v1/assets/latest-versions", { body: { assetIds: ids, versionStatus: "Published" }, retry: false, parse: parseVersions }) });
   const tile = (p: Place): HTMLElement => {
     const kind = p.isRootPlace ? "Main place" : "Subplace", what = h("small", { class: "muted" }, kind);
-    version(ctx, p.id).then((v) => { if (v) what.textContent = `${kind} · v${v}`; }, () => {}); // it has its line already: nothing moves
-    return card({ label: p.name, href: `https://www.roblox.com/games/${p.id}`, body: h("div", { class: "in", title: p.name }, pic(thumb(ctx, "places/gameicons", p.id), 64), h("div", null, h("b", null, p.name), what, Number.isFinite(Date.parse(p.updated)) && h("small", { class: "muted" }, `Updated ${date(p.updated)}`))) });
+    void late(ctx, what, () => version(ctx, p.id)).then((v) => { if (v) what.textContent = `${kind} · v${v}`; }); // it has its line already: nothing moves
+    return card({ label: p.name, href: `https://www.roblox.com/games/${p.id}`, body: h("div", { class: "in", title: p.name }, pic(late(ctx, what, () => thumb(ctx, "places/gameicons", p.id)), 64), h("div", null, h("b", null, p.name), what, Number.isFinite(Date.parse(p.updated)) && h("small", { class: "muted" }, `Updated ${date(p.updated)}`))) });
   };
 
   async function load(): Promise<void> {
@@ -55,7 +55,7 @@ export const start: Start = async (ctx) => {
     const pick = () => { const [by, order] = sort.split(" ") as [PlaceSort, Order]; return sortPlaces(filterPlaces(all, q), by, order); };
     const count = h("span", { class: "count muted", role: "status" }), none = h("div", null, emptyState({ title: "No subplaces match", text: "Try another word." }));
     const cards = list({ label: "Subplaces", items: pick(), key: (p) => String(p.id), row: tile, rowHeight: ROW, gap: 12, minWidth: WIDE, signal: ctx.signal });
-    const say = (n: number) => { count.textContent = `${plural(n, "place")}${q.trim() ? " match" : ""}${complete ? "" : ` (the first ${whole(2000)})`}`; none.hidden = n > 0; };
+    const say = (n: number) => { count.textContent = `${q.trim() ? many(n, "place matches", "places match") : many(n, "place")}${complete ? "" : " (the first 2,000)"}`; none.hidden = n > 0; };
     const update = () => { const now = pick(); cards.items(now); say(now.length); };
     say(all.length);
     const find = searchField({ label: "Search subplaces", placeholder: "Search subplaces", size: "s", onSearch: (text) => { q = text; update(); } });

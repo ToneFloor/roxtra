@@ -1,6 +1,6 @@
 // The "Send Robux" window. It shows what flow.ts decides and asks its two questions; the payment gate sends. Nothing here sends by itself.
 import { h, type Ctx } from "../../../core";
-import { dateTime } from "../../../core/format";
+import { dateTime, robux } from "../../../core/format";
 import { person, thumb } from "../../../core/lookups";
 import { button, mask, type Child } from "../../../ui";
 import { avatar } from "../../../ui/flow.shared";
@@ -8,7 +8,6 @@ import { textField } from "../../../ui/forms.shared";
 import { toast } from "../../../ui/toast.shared";
 import { confirm, openDialog } from "../../../ui/window.shared";
 import { payments } from "../../catalog-buying/public";
-import { robux } from "../money/format";
 import { freshViewer, type Life } from "../net";
 import { balance } from "../transactions/api";
 import { begin, limits, sentSince, TRANSFER } from "./api";
@@ -32,9 +31,9 @@ export async function openTransfer(ctx: Ctx, uid: number, from: HTMLElement): Pr
   if (busy) return;
   busy = true; from.ariaBusy = "true";
   try {
-    const [me, to] = await Promise.all([freshViewer(ctx), person(ctx, uid)]).catch(() => [null, null] as const);
+    const [me, to] = await Promise.all([freshViewer(ctx).catch(() => undefined), person(ctx, uid).catch(() => null)]);
     if (ctx.signal.aborted) return;
-    if (!me || !to) { toast({ text: "Couldn't read who this is. Nothing was sent.", kind: "bad" }); return; }
+    if (!me || !to) { toast({ text: `${me ? "Couldn't read who this is." : me === null ? "You are logged out of Roblox." : "Roblox couldn't say who is logged in."} Nothing was sent.`, kind: "bad" }); return; }
     from.ariaBusy = null;
     await show(ctx, me, to);
   } finally { busy = false; from.ariaBusy = null; }

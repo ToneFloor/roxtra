@@ -12,6 +12,7 @@ import type { Editor, Screen } from "../app";
 import { cardEl, drawnPicture } from "../cards";
 import { openSaved, savedForm, type LocalJson } from "../../engine/pack";
 import { showLook } from "./contents";
+import { wearLater } from "../add";
 import { saveFile } from "../file";
 import { askName } from "./outfits";
 
@@ -87,7 +88,7 @@ export const screen: Screen = (e, ctx) => {
       box.replaceChildren(h("div", { class: "items" }, all.map((j) => {
         const doc = () => openSaved(j), image = j.image && /^data:image\//.test(j.image) ? j.image : null;
         const img = image ? h("span", { class: "pic" }, h("img", { alt: "", class: "on", src: image })) : drawnPicture(ctx, async () => (await e.stage.started).picture(`kept ${j.id} ${j.date} ${j.name}`, doc));
-        return cardEl(e, { name: j.name, line: date(j.date, ctx.get("ui.dateFormat")), pic: img, press: () => doc().then((d) => { const now = e.store.doc; e.store.set({ bg: d.bg, look: { ...d.look, type: d.look.type ?? now.look.type, colors: d.look.colors ?? now.look.colors, scales: d.look.scales ?? now.look.scales } }); }, (x: unknown) => e.say(words(x), "bad")), menu: () => [
+        return cardEl(e, { name: j.name, line: date(j.date, ctx.get("ui.dateFormat")), pic: img, press: () => wearLater(e, true, async () => ({ ...await doc(), kind: "own" })).catch((x: unknown) => e.say(words(x), "bad")), menu: () => [
           { label: "What is in it", onPress: () => showLook(e, j.name, async () => ({ ...await doc(), kind: "own" })) },
           { label: "Rename", onPress: () => askName("Rename this avatar", "Rename", j.name, NAME, null, (name) => attempt(() => change((l) => { const i = at(l, j); if (i < 0) return null; l[i] = { ...(l[i] as LocalJson), name }; return l; }), `It is called "${name}" now.`)) },
           { label: "Replace with this avatar", onPress: () => void (async () => { if (e.loaded() && await confirm({ title: `Replace "${j.name}"?`, confirm: "Replace", danger: true, body: h("p", null, "The avatar in the editor takes its place on this device.") })) await attempt(async () => { const n = await shoot(e, j.name); n.date = j.date; n.id = j.id; await change((l) => { const i = at(l, j); if (i < 0) return null; l[i] = n; return l; }); }, `"${j.name}" is replaced.`); })() },
@@ -98,6 +99,8 @@ export const screen: Screen = (e, ctx) => {
   }
   const heard = (c: Record<string, unknown>, area: string) => { if (area === "local" && KEY in c) void draw(); };
   chrome.storage.onChanged.addListener(heard); ctx.undo(() => chrome.storage.onChanged.removeListener(heard));
+  let gone = false;
+  e.stage.on3D((engine) => { if (!engine) gone = true; else if (gone) { gone = false; void draw(); } }, ctx.signal); // 3D is back: the pictures it owes
   void draw();
   return h("div", { class: "form", style: { maxWidth: "none" } }, h("div", { class: "actions" }, add.el, out.el, into.el, pick), box);
 };

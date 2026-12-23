@@ -3,7 +3,7 @@ import type { Snapshot } from "./settings/store";
 import { setting } from "./settings/store";
 
 export type Part = "robux" | "ownName" | "friends" | "chat" | "groups" | "amounts" | "trades" | "servers" | "personal" | "roxtra";
-const RECORDING: readonly Part[] = ["robux", "ownName", "friends", "chat"];
+const RECORDING: readonly Part[] = ["robux", "amounts", "ownName", "friends", "chat"];
 
 export function hides(part: Part, get: Snapshot["get"] = setting): boolean {
   const mode = get("streamer.preset");

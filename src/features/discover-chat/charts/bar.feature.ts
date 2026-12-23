@@ -30,7 +30,7 @@ export const start: Start = async (ctx) => {
   host.setAttribute(LISTS, ""); host.setAttribute(TOOLS, ""); // reaching for the row loads both parts
   const root = mount(host, { signal: ctx.signal, css: `.bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--rx-s2);min-height:32px}.bar>[role=status]{margin-left:var(--rx-s1)}.bar>i{flex:1}` });
   const note = h("span", { class: "muted small", role: "status" });
-  const say = (e: unknown) => { note.textContent = e instanceof Error ? e.message : "That did not work."; };
+  const say = (e: Error) => { note.textContent = e.message; };
   /** Shows that the press counted while the part it needs still loads. */
   const wait = <T>(b: ReturnType<typeof button>, part: Promise<T>, use: (t: T) => void) => { b.set({ busy: true }); void part.finally(() => b.set({ busy: false })).then(use, say); };
   const sort = select<By>({ label: "Sort", hideLabel: true, size: "s", value: "default-desc", choices: SORTS.map(([value, label]) => ({ value, label })), onChange: (v) => { const [by, dir] = v.split("-") as [Sort, Dir]; setView({ sort: by, dir }); } });

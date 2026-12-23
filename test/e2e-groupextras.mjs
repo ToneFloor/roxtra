@@ -122,7 +122,7 @@ try {
     await page.route(/economy\.roblox\.com\/v1\/groups\/1200769\/currency/, r => { fundsCalls++; json(r, { robux: 12345 }); });
     await page.route(/groups\.roblox\.com\/v1\/groups\/1200769\/settings/, r => json(r, { areGroupFundsVisible: false }));
     await page.goto(`${ORIGIN}/communities/1200769/x`, { waitUntil: "domcontentloaded" });
-    await page.waitForSelector(".rx-gx-funds", { timeout: 25000 });
+    await page.locator(".rx-gx-funds", { hasText: "(private)" }).waitFor({ timeout: 25000 }); // the balance is there first
     check("no role pill (Roblox shows the rank itself)", !(await page.$(".rx-gx-role")));
     const funds = await page.textContent(".rx-gx-funds");
     check("funds pill shows balance, marked private", funds === "R$ 12,345 (private)", funds);
@@ -332,7 +332,7 @@ try {
     await page.waitForTimeout(400);
     check("nothing requested before click", deletes.length === 0);
     await press(page.locator("#rx-gx-leave button"));
-    const leave = page.locator("dialog[open]").first(), boxes = leave.getByRole("checkbox"), go = leave.getByRole("button", { name: "Leave selected…" });
+    const leave = page.locator("dialog[open]").first(), boxes = leave.getByRole("checkbox"), go = leave.getByRole("button", { name: "Leave selected" });
     await boxes.first().waitFor();
     const listed = await boxes.allTextContents();
     check("owned community is not listed; others A-Z", JSON.stringify(listed) === JSON.stringify(["Alpha Crew", "Beta Fans", "Gamma Guild", "Zeta Club"]), listed.join("|"));
@@ -359,8 +359,9 @@ try {
     const gaps = deletes.slice(1).map((d, i) => d.t - deletes[i].t);
     check("calls spaced: >=1.3s between different groups, >= retry-after (1s) between a 429 and its retry", gaps.every((g, i) => deletes[i + 1].id === deletes[i].id ? g >= 950 : g >= 1300), gaps.join(","));
     // plan decision 24: an error 500 may still have worked, so it is not called a failure, and it is never sent again (the list of calls above)
-    check("summary: 2 of 3 left, 1 unclear and named", res === "Left 2 of 3. 1 may or may not have worked, check them on Roblox: Gamma Guild.", res);
-    const lis = await leave.locator("li").evaluateAll(e => e.map(x => `${x.querySelector("span").textContent}: ${x.firstChild.textContent}`));
+    // the sentence names nobody: the list below it does, where streamer mode can hide a name (communities/outcome.ts `afterRun`)
+    check("summary: 2 of 3 left, 1 unclear, and it sends you to Roblox", res === "Left 2 of 3. 1 may or may not have worked, check them on Roblox.", res);
+    const lis = await leave.locator("li").evaluateAll(e => e.map(x => `${x.lastElementChild.textContent}: ${x.firstElementChild.textContent}`));
     check("result names who left and who did not for sure", lis.length === 3 && lis.includes("Left: Alpha Crew") && lis.includes("Left: Beta Fans") && lis.includes("May have worked: Gamma Guild"), lis.join("|"));
     await page.screenshot({ path: path.join(OUT, "groups-leave-result.png") });
   });

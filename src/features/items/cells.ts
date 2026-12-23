@@ -1,6 +1,6 @@
 // The Details row of the card: a grid of small facts, and below it a few lists. Each has its own switch and its own fixed place, so a late answer moves nothing.
 import { h, type Child, type Ctx, type SettingId } from "../../core";
-import { dateTime } from "../../core/format";
+import { dateTime, many, robux } from "../../core/format";
 import { person } from "../../core/lookups";
 import { button, mask } from "../../ui";
 import { collapse, reorder, rollingNumber, swap } from "../../ui/flow.shared";
@@ -14,12 +14,12 @@ import { cachedFriends, friendsHeadline, friendsNote, friendsOwn, ownerNames, ty
 import { datedAs, since } from "./friendsSince";
 import { HALF, ownedSince } from "./owned";
 import { marketShows } from "./page.shared";
-import { afterFee, currentPrice, floorStatus, gameHref, isLimitedItem, itemHref, ownedPrice, parseFloor, parseGames, parsePrice, priceFloorQuery, rapAfter, resalePrice, resaleShare, robux, saleTimer, soldInUniverses, type ItemDetails, type ItemRef } from "./parse.shared";
+import { afterFee, currentPrice, floorStatus, gameHref, isLimitedItem, itemHref, ownedPrice, parseFloor, parseGames, parsePrice, priceFloorQuery, rapAfter, resalePrice, resaleShare, saleTimer, soldInUniverses, type ItemDetails, type ItemRef } from "./parse.shared";
 
 export const CELLS = ["items.fee", "items.priceFloor", "items.saleTimer", "items.ownedPrice", "items.rapAfter", "items.friendsOwn", "items.friendsOwnSince", "items.soldIn", "items.owned", "items.bundles", "items.bundleIds"] as const satisfies readonly SettingId[];
 export const SELL_CSS = `
 .facts>*{min-width:0}.more{display:grid;gap:16px}
-.sell{display:flex;flex-wrap:wrap;align-items:end;gap:8px 24px}.sell>.k-fd{width:160px}.sell>p{min-height:40px;display:flex;flex-wrap:wrap;align-items:center;gap:0 8px}.sell b{color:var(--rx-text-strong)}`;
+.sell{display:flex;flex-wrap:wrap;align-items:end;gap:8px 24px}.sell>.k-fd{width:160px}.sell>p{min-height:32px;display:flex;flex-wrap:wrap;align-items:center;gap:0 8px}.sell b{color:var(--rx-text-strong)}`;
 export type Need = { ctx: Ctx; ask: Ask; item: ItemRef; d: ItemDetails; me: number | null; signal: AbortSignal };
 const KEPT = 600_000;
 
@@ -133,15 +133,15 @@ export function cells({ ctx, ask, item, d, me, signal }: Need, onEmpty: () => vo
       if (r) { roll.set({ value: r.receive }); if (!sum.contains(roll.el)) sum.replaceChildren(roll.el); } else sum.textContent = "-";
       fee.textContent = r ? `${after} of ${robux(r.fee)}` : after;
     };
-    const field = textField({ label: "Sell at", type: "number", placeholder: resale ? "Lowest resale" : "Your price", onInput: draw }), el = h("div", { class: "sell" }, field.el, h("p", null, low, h("span", null, "You receive ", sum), fee));
+    const field = textField({ label: "Sell at", size: "s", type: "number", placeholder: resale ? "Lowest resale" : "Your price", onInput: draw }), el = h("div", { class: "sell" }, field.el, h("p", null, low, h("span", null, "You receive ", sum), fee));
     follow(() => { low.textContent = resale && !lowSaid() ? `Lowest resale: ${robux(resale)}` : ""; low.hidden = !low.textContent; });
     draw("");
     all.append(el); parts.add(el);
   }
   if (ctx.get("items.soldIn")) lateList(() => gamesOf(ask, d), (games) => links("Also sold in these games", games.map((g) => link(g.name, gameHref(g.placeId, g.name)))));
-  if (!bundle && ctx.get("items.bundles")) lateList(() => bundlesOf(ask, item.id), (bundles) => links(`Comes in ${bundles.length} ${bundles.length === 1 ? "bundle" : "bundles"}`, bundles.map((b) => {
+  if (!bundle && ctx.get("items.bundles")) lateList(() => bundlesOf(ask, item.id), (bundles) => links(`Comes in ${many(bundles.length, "bundle")}`, bundles.map((b) => {
     const cost = b.price === null ? "" : ` · ${b.price ? robux(b.price) : "Free"}`;
-    return link(b.name + cost, itemHref({ type: "Bundle", id: b.id }, b.name), `${b.name}: ${b.count} ${b.count === 1 ? "item" : "items"}${cost}`);
+    return link(b.name + cost, itemHref({ type: "Bundle", id: b.id }, b.name), `${b.name}: ${many(b.count, "item")}${cost}`);
   })));
   const ids = bundle && ctx.get("items.bundleIds") ? bundleIds(d.bundledItems) : null;
   if (ids) { all.append(ids); parts.add(ids); }

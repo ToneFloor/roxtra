@@ -7,7 +7,7 @@ import { readSay, type Hello, type Seen } from "./link";
 import { BACK, closed, newToken, opened, PAGE, ROBLOX, type Mark } from "./open";
 
 const WAIT = 30_000, MAX_LOADS = 6;
-const INNER = `div{position:relative}i{position:absolute;pointer-events:none}iframe{position:relative;display:block;width:100%;height:calc(100vh - 72px);min-height:560px;border:0;background:none;color-scheme:normal}
+const INNER = `div{position:relative}i{position:absolute;pointer-events:none}iframe{position:relative;display:block;width:100%;height:calc(100vh - var(--top,72px));min-height:500px;border:0;background:none;color-scheme:normal}
 p{position:absolute;inset:0;height:120px;margin:0;padding-top:80px;text-align:center;font:14px/20px var(--rx-font,sans-serif);color:var(--rx-text-muted,#888)}:host([data-state=ready]) p{display:none}`;
 const anchor = () => document.getElementById(ROBLOX);
 const note = (ctx: Ctx, text: string, mark: Mark, first = () => {}) => import("./note").finally(first).then((m) => m.note(ctx, () => anchor() ?? document.getElementById("content"), text, () => void open(ctx, mark)));
@@ -51,6 +51,8 @@ export async function open(ctx: Ctx, mark: Mark): Promise<void> {
     if (moved) { x = r.x; y = r.y; }
     for (const p of places.values()) p.tell(moved);
   };
+  // Roblox's header is one line high in a wide window and two in a small one: all of our frame, with Save at its end, fits below it
+  const fit = () => { const y = el.getBoundingClientRect().top + scrollY; if (y > 0) inner.style.setProperty("--top", `${Math.round(y) + 12}px`); };
   const take = ctx.place(el, { at: () => anchor() ?? document.getElementById("content")?.firstElementChild ?? null, where: "before" });
   if (box.id !== ROBLOX) mark("all");
   const end = (why: "switch" | "fail", text: string) => {
@@ -62,9 +64,10 @@ export async function open(ctx: Ctx, mark: Mark): Promise<void> {
     void take().then(() => note(ctx, text, mark, () => mark(null)));
   };
   const failed = "Couldn't load the ROXTRA editor, so this is Roblox's editor.", late = ctx.after(WAIT, () => { if (el.dataset["state"] !== "ready") end("fail", "The ROXTRA editor took too long to load, so this is Roblox's editor."); });
+  ctx.on(window, "resize", fit);
   frame.addEventListener("load", () => { // also when Roblox redraws the page and the frame starts again
     if (!frame.getAttribute("src")) return;
-    clearAll();
+    clearAll(); fit();
     if (++loads > MAX_LOADS) return end("fail", failed);
     frame.contentWindow?.postMessage({ rxEditor: "open", token, me, theme, tester: ctx.get("avatar.ugcTester") } satisfies Hello, origin); // to our own page only: Roblox's scripts never see the code
   }, o);

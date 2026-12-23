@@ -21,7 +21,7 @@ async function boot(features, local = {}, { path = "/home", body } = {}) {
   body?.();
   m = await load(null, { code: CODE });
   const rows = features.map((n) => ["look/" + n, m[n].feature.on, "*", m[n].feature.when, []]);
-  const rt = m.createRuntime({ rowsFor: async () => [], page: () => m.readPage(location), load: async (f) => m[f.slice(5)] });
+  const rt = m.createRuntime({ rowsFor: async () => [], page: () => m.readPage(location), bring: async (f) => () => m[f.slice(5)] });
   chrome.runtime.sendMessage = async ({ type, data }) => { try { return { ok: true, value: type === "swap" ? await m.swapIn(data) : undefined }; } catch (e) { return { ok: false, error: e.message }; } }; // the worker's side
   await m.settingsReady(); rt.start(rows); await page.calm(40);
   css = (id) => document.querySelector("#" + id)?.textContent ?? "";

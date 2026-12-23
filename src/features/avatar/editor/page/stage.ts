@@ -3,7 +3,7 @@ import { h, report, type Ctx } from "../../../../core";
 import { thumb } from "../../../../core/lookups";
 import { enter, exit, iconButton } from "../../../../ui";
 import { failed } from "../../../../ui/flow.shared";
-import { iRefresh } from "../../../../ui/icons";
+import { iFull } from "../../../../ui/icons";
 import type { Ahead, Engine, Handles, Play } from "./engine";
 import type { Doc } from "./state";
 
@@ -20,16 +20,19 @@ export function makeStage(ctx: Ctx, me: number, prefs: Promise<Prefs>, dark: boo
   const still = h("img", { class: "still", alt: "" }), box = h("div", { class: "canvas", tabindex: 0, role: "img", "aria-label": "Your avatar in 3D. Drag to turn, Shift and drag to move, scroll to zoom, space to jump." }), status = h("div", { class: "status", role: "status" });
   const over = document.createElementNS("http://www.w3.org/2000/svg", "svg"), top = h("div", { class: "over" });
   over.setAttribute("class", "handles"); over.setAttribute("aria-hidden", "true");
-  const centre = iconButton({ icon: iRefresh, label: "Back to the middle", kind: "normal", onPress: () => engine?.recentre() });
+  const centre = iconButton({ icon: iFull, label: "Reset view", kind: "normal", onPress: () => engine?.recentre() });
   centre.el.classList.add("centre"); centre.el.hidden = true;
   const el = h("div", { class: "stage" }, still, box, over as unknown as HTMLElement, top, centre.el, status);
-  thumb(ctx, "users/avatar", me, "420x420").then((src) => { if (src && !engine) { still.src = src; still.classList.add("on"); } }, () => {});
+  thumb(ctx, "users/avatar", me, "420x420").then((src) => { if (src) { still.src = src; if (!seen) still.classList.add("on"); } }, () => {});
 
-  let engine: Engine | null = null, ahead: Ahead & { exact: boolean } | null = null, wanted: Doc | null = null, seen = false, said = 0, started: Promise<Engine>;
+  /** null: there is none. undefined: it is on its way. */
+  let engine: Engine | null | undefined, ahead: Ahead & { exact: boolean } | null = null, wanted: Doc | null = null, seen = false, said = 0, started: Promise<Engine>;
   const tell = (text: string, wait = 0) => { clearTimeout(said); said = window.setTimeout(() => { status.textContent = text; }, wait); };
   tell("Loading 3D…", 600);
+  const users = new Set<(e: Engine | null) => void>(), redo = () => { if (wanted) engine?.show(wanted); };
+  const free = (on: boolean) => { if (on && centre.el.hidden) { centre.el.hidden = false; void enter(centre.el, { from: "scale" }); } else if (!on && !centre.el.hidden) void exit(centre.el, { remove: false }); };
   /** Stays until something else is said. */
-  const fail = (what: string, e: unknown, again: () => void) => { clearTimeout(said); const el = failed(what, e, () => { tell("Loading 3D…"); again(); }); el.style.pointerEvents = "auto"; status.replaceChildren(el); };
+  const fail = (what: string, e: unknown, again: () => void) => { clearTimeout(said); const el = failed(what, e, () => { tell("Loading 3D…"); again(); }), press = el.querySelector("button"); if (press) press.style.pointerEvents = "auto"; status.replaceChildren(el); }; // the text lets the mouse through to the avatar
   /** The files of the first avatar are on their way as soon as it is known, whether the 3D code is here or not. */
   const ask = () => { if (ahead && wanted && !ahead.d) { ahead.d = wanted; ahead.made = ahead.link.make(wanted.look, wanted.bg?.id ?? null, ahead.exact, [], me); } };
   async function boot(): Promise<Engine> {
@@ -39,25 +42,29 @@ export function makeStage(ctx: Ctx, me: number, prefs: Promise<Prefs>, dark: boo
       const [{ startEngine }, p] = await Promise.all([import("./engine"), prefs, linked]);
       const e = await startEngine(box, { effects: p.effects, exact: p.exact, muted: p.muted, dark, me }, (s) => {
         if (s.state === "loading") return tell("Loading 3D…", 500);
-        if (s.state === "error") return fail(s.text ?? "", null, () => { if (wanted) engine?.show(wanted); });
-        tell(s.text ?? "");
+        if (s.state === "error") return fail(s.text ?? "", null, redo);
+        if (s.state === "lost") { end.abort(); box.replaceChildren(); box.classList.remove("on"); seen = false; free(false); return none("The 3D view stopped.", new Error("WebGL context lost")); }
+        if (s.again) fail(s.text ?? "", new Error("No answer"), redo); else tell(s.text ?? "");
         if (!seen) { seen = true; still.classList.remove("on"); box.classList.add("on"); performance.mark("rx-avatar-shown"); }
       }, signal, ahead);
-      engine = e;
-      e.onFree((free) => { if (free && centre.el.hidden) { centre.el.hidden = false; void enter(centre.el, { from: "scale" }); } else if (!free && !centre.el.hidden) void exit(centre.el, { remove: false }); });
+      engine = e; e.onFree(free);
       if (wanted) e.show(wanted);
       return e;
     } catch (x) { end.abort(); box.replaceChildren(); throw x; }
   }
   const painted = new Promise((ok) => requestAnimationFrame(() => setTimeout(ok))); // the page is drawn first
+  /** Without 3D the editor goes on, with Roblox's small picture. */
+  const none = (what: string, e: unknown) => { report("avatar 3d", e); engine = null; still.classList.add("on"); fail(`${what} You can still change your avatar and save it.`, e, () => { if (engine !== null) return; prefs = readPrefs(); started = start(); }); for (const run of users) run(null); };
   function start(): Promise<Engine> {
-    const mine = painted.then(boot); mine.catch((e: unknown) => { if (ctx.signal.aborted) return; report("avatar 3d", e); still.classList.add("on"); fail("3D couldn't start in this browser. You can still change your avatar and save it.", e, () => { started = start(); }); }); return mine;
+    engine = undefined; const mine = painted.then(boot); mine.then((e) => { for (const run of users) run(e); }, (e: unknown) => { if (!ctx.signal.aborted) none("3D couldn't start in this browser.", e); }); return mine;
   }
   started = start();
   ctx.on(box, "keydown", (e) => { if (e.code === "Space" && e.isTrusted) { e.preventDefault(); engine?.jump(); } });
   return {
     el, top, over, box, /** the newest try */ get started() { return started; },
     get engine() { return engine; },
+    /** `run` hears the engine as soon as there is one, and every later one. null: there is none, or it was lost. */
+    on3D(run: (e: Engine | null) => void, signal: AbortSignal) { users.add(run); signal.addEventListener("abort", () => { users.delete(run); }, { once: true }); if (engine !== undefined) run(engine); },
     show(d: Doc) { wanted = d; if (engine) engine.show(d); else ask(); },
     play(what: Play) { engine?.play(what); },
     /** R6 has no swim, run or emotes of its own: Roblox plays the next best thing. */

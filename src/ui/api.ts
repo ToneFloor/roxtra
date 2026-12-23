@@ -80,7 +80,7 @@ export interface SliderState { value: number; disabled: boolean }
 export interface SliderOptions extends Partial<SliderState> { label: string; hideLabel?: boolean; min: number; max: number; step?: number; value: number; format?(v: number): string; /** While dragging. */ onInput?(v: number): void; /** When let go. */ onChange?(v: number): void }
 export type Slider = (o: SliderOptions) => Handle<SliderState>;
 export interface TextState { value: string; disabled: boolean; /** Shown under the field and read out. */ error: string | null }
-export interface TextOptions extends Partial<TextState> { label: string; hideLabel?: boolean; placeholder?: string; /** "date": the value is yyyy-mm-dd, the computer's own calendar opens. */ type?: "text" | "password" | "number" | "date"; maxLength?: number; /** More than one line. */ rows?: number; onInput?(v: string): void; /** Enter. */ onSubmit?(v: string): void }
+export interface TextOptions extends Partial<TextState> { label: string; hideLabel?: boolean; /** "s": 32 px, beside small buttons. */ size?: "s" | "m"; placeholder?: string; /** "date": the value is yyyy-mm-dd, the computer's own calendar opens. */ type?: "text" | "password" | "number" | "date"; maxLength?: number; /** More than one line. */ rows?: number; onInput?(v: string): void; /** Enter. */ onSubmit?(v: string): void }
 export type TextField = (o: TextOptions) => Handle<TextState> & { readonly input: HTMLInputElement | HTMLTextAreaElement };
 /** The computer's own colour picker plus the code as text. `value` is always #rrggbb. */
 export type ColorField = (o: { label: string; value: string; onChange(hex: string): void }) => Handle<{ value: string }>;

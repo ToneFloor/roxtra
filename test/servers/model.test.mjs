@@ -187,18 +187,20 @@ assert.equal(d.kind, "region"); assert.equal(d.text, "Seattle, United States"); 
 d = m.describeAnswer(m.answerFromJoin(m.parseJoinInfo({ status: 2, joinScript: { DataCenterId: 99, MachineAddress: "10.1.2.3" } })));
 assert.equal(d.text, "Unknown (data center 99)", "an unmapped server is Unknown, never guessed"); assert.equal(d.flag, "");
 d = m.describeAnswer(m.answerFromJoin(m.parseJoinInfo({ status: 22, queuePosition: 4 })));
-assert.deepEqual([d.kind, d.queue], ["queue", 4]); assert.match(d.text, /position 4/);
+assert.deepEqual([d.kind, d.queue], ["queue", 4]); assert.match(d.text, /place 4/);
 assert.equal(m.describeAnswer(m.answerFromJoin(m.parseJoinInfo({ status: 12, message: "Private" }))).kind, "private");
 assert.equal(m.describeAnswer(m.answerFromJoin(m.parseJoinInfo({ status: 6, message: "Game is full" }))).text, "Roblox says: Game is full", "other answers show what Roblox says");
-assert.match(m.describeAnswer(m.answerFromJoin(m.parseJoinInfo({}))).text, /no location/);
+assert.match(m.describeAnswer(m.answerFromJoin(m.parseJoinInfo({}))).text, /^No region: /);
 assert.equal(m.joinErrorText(400, { errors: [{ message: "Bad thing" }] }), "Roblox says: Bad thing");
 assert.match(m.joinErrorText(401, undefined), /logged in/);
 
 // batch picking: skips full + answered + duplicates, honours the cap of 10
 const batchRows = [S("f", 35), S("a", 3), S("a", 3), S("b", 4), ...Array.from({ length: 20 }, (_, i) => S("r" + i, 5))];
-assert.deepEqual(m.pickRegionBatch(batchRows, (id) => id === "b"), ["a", "r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8"], "10 max, no full, no answered, no duplicate");
-assert.equal(m.pickRegionBatch(batchRows, () => false, 3).length, 3);
-assert.deepEqual(m.pickRegionBatch([S("f", 35)], () => false), []);
+const book = (has, asked = []) => ({ has: (id) => has.includes(id), asked: (id) => asked.includes(id) });
+assert.deepEqual(m.pickRegionBatch(batchRows, book(["b"])), ["a", "r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8"], "10 max, no full, no answered, no duplicate");
+assert.equal(m.pickRegionBatch(batchRows, book([]), 3).length, 3);
+assert.deepEqual(m.pickRegionBatch(batchRows, book([], ["a", "r0"]), 3), ["b", "r1", "r2"], "never asked first, or the same ten go round and round");
+assert.deepEqual(m.pickRegionBatch([S("f", 35)], book([])), []);
 
 // answer book: ONE request per server, concurrent clicks share it, 429 and network failures are not remembered, Roblox's own answers are
 const mem = () => { let o = {}; return { load: () => o, save: (x) => { o = JSON.parse(JSON.stringify(x)); } }; };
@@ -222,6 +224,20 @@ const mem = () => { let o = {}; return { load: () => o, save: (x) => { o = JSON.
   const bad = await book.ask("s6", () => Promise.reject({ status: 400, body: { errors: [{ message: "Nope" }] } }));
   assert.equal(bad.ok, true); assert.equal(m.describeAnswer(bad.answer).text, "Roblox says: Nope"); assert.equal(book.has("s6"), true, "Roblox's own error answer is kept (once per server)");
   const un = await book.ask("bad id!", ok); assert.equal(un.ok, false, "ids that are not server ids are never sent");
+  { // a full server, a queue place or an empty answer says nothing about where it is: a minute, and never into the tab's storage
+    const real = Date.now, st = mem(), b = new m.RegionBook(st); let t = real(), sent = 0; Date.now = () => t;
+    try {
+      const say = (v) => () => { sent++; return Promise.resolve(v); }, brief = { s7: { status: 22, queuePosition: 5 }, s8: { status: 6, message: "Game is full" }, s9: {} };
+      for (const [id, v] of Object.entries(brief)) await b.ask(id, say(v));
+      await b.ask("s10", say({ status: 12, message: "Private" })); await b.ask("s1", say(ready)); t += 59_000;
+      for (const id of [...Object.keys(brief), "s10", "s1"]) await b.ask(id, say({}));
+      assert.equal(sent, 5, "within the minute nothing is asked twice"); t += 2000;
+      assert.deepEqual([...Object.keys(brief), "s10", "s1"].map((id) => b.has(id)), [false, false, false, true, true]);
+      await b.ask("s8", say(ready)); assert.equal(b.get("s8").place.city, "Seattle", "a place has opened: the location comes");
+      assert.deepEqual(Object.keys(st.load()).sort(), ["s1", "s10", "s8"]);
+      assert.equal(new m.RegionBook({ load: () => ({ s7: m.answerFromJoin(m.parseJoinInfo(brief.s7)) }), save() {} }).size, 0, "nor taken from an older version's storage");
+    } finally { Date.now = real; }
+  }
   const cap = new m.RegionBook(null); for (let i = 0; i < m.REGION_STORE_CAP + 5; i++) await cap.ask("c" + i, () => Promise.resolve({})); assert.equal(cap.size, m.REGION_STORE_CAP, "book is capped");
   assert.equal(new m.RegionBook({ load: () => { throw new Error("boom"); }, save() {} }).size, 0, "a broken store starts empty");
 }
@@ -286,6 +302,8 @@ assert.equal(m.normalizeVipDetails(null), null);
 assert.equal(m.normalizeVipDetails({ subscription: { expired: true } }).expired, true);
 assert.equal(m.normalizeVipDetails({ active: false }).active, false);
 assert.equal(m.normalizeVipDetails({}).active, null, "unknown stays unknown, not false");
+for (const price of [undefined, null, "", "0", false, -5]) assert.ok(Number.isNaN(m.seenServer({ id: 9, subscription: { price } }, "9").ps.sub.price), `price ${JSON.stringify(price)} is unknown, not free`);
+assert.deepEqual([{ subscription: { price: 0 } }, { priceInRobux: 25 }].map((r) => m.normalizeVipDetails(r).price), [0, 25]);
 
 assert.equal(m.canRegenerate(vd), true);
 assert.equal(m.canRegenerate({ ...vd, active: false }), false, "inactive server: regenerate disabled");

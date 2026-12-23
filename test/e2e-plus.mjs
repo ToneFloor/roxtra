@@ -120,7 +120,7 @@ try {
   await mp.route("https://catalog.roblox.com/v1/catalog/items/192/details**", (r) => {
     if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
     calls.details++;
-    return json(r, { id: 192, itemType: "Bundle", price: detailsPrice, ...(discount ? { discountInformation: discount } : {}) });
+    return json(r, { id: 192, itemType: "Bundle", price: detailsPrice, itemRestrictions: [], ...(discount ? { discountInformation: discount } : {}) });
   });
   const di = (campaign, pct, original) => ({ originalPrice: original, totalDiscountPercentage: pct, totalDiscountAmount: original - Math.floor(original * (100 - pct) / 100), discounts: [{ robuxDiscountAmount: 0, robuxDiscountPercentage: pct, discountCampaign: campaign, localizedDiscountAttribution: /plus/i.test(campaign) ? "Roblox Plus" : "Summer Sale" }] });
   const lineAt = async () => { await mp.waitForSelector("#rx-plus", { timeout: 30000 }); return mp.$eval("#rx-plus", said); };
@@ -149,8 +149,9 @@ try {
 
   check("MOCK profile flag looked up once for the whole session (5 page loads)", calls.profiles === 1, `calls=${calls.profiles}`);
 
-  // not a member: nothing, and no item-details call
-  flag = false; await mp.evaluate(() => sessionStorage.clear()); calls.profiles = 0; calls.details = 0;
+  // not a member: nothing (the details are asked for once by the item's own card, items/data.ts)
+  flag = false; await mp.evaluate(() => sessionStorage.clear());
+  await mp.goto("about:blank"); calls.profiles = 0; calls.details = 0; // left first: a page that is still open asks too when its setting changes
   await setSettings({ "plus.tier": "auto" });
   await gotoItem(); await mp.waitForSelector(".price-row-container .text-robux-lg", { timeout: 30000 }); await mp.waitForTimeout(2500);
   check("MOCK flag false: no Plus line, one profile lookup", (await mp.locator("#rx-plus").count()) === 0 && calls.profiles === 1, JSON.stringify(calls));

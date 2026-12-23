@@ -2,7 +2,7 @@
 // communities). Only read-only requests are made. Section "mock" stubs 429s and local storage.
 // Run: node build.mjs --test, then RX_OUT=dist-test node test/e2e-powersearch.mjs
 import { openLive, launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, deepQuery, searchBox, until, partsOf } from "./catalog-buying/world.mjs";
+import { closeWelcome, confirmOf, deepQuery, searchBox, settled, until, partsOf } from "./catalog-buying/world.mjs";
 import path from "node:path"; import fs from "node:fs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -255,10 +255,13 @@ try {
   check("account 77's bookmark, recently viewed item and search, and the old anonymous entry, never match here", !(await rows()).some((x) => /zzsecret (item|game|anon|history)/i.test(x.t)) && !(await headers()).includes("Recently viewed"), JSON.stringify((await rows()).map((x) => x.t)));
   await shut();
 
-  // history: clearable through the command, and off switch stops saving
+  // history: clearable through the command, which asks first (it can't be had again), and off switch stops saving
+  const kept = async () => ((await getKey("roxtra.searchHistory")) ?? []).length, sure = confirmOf(page), had = await kept();
   await box.open(); await page.keyboard.type(">clear", { delay: 20 }); await page.waitForTimeout(400);
-  await page.keyboard.press("Enter"); await page.waitForTimeout(500);
-  check("> clear empties the history (account 10's only)", ((await getKey("roxtra.searchHistory")) ?? []).length === 0 && (await getKey("roxtra.searchHistory", OTHER))?.[0]?.q === "zzsecret history 77");
+  await page.keyboard.press("Enter"); await settled(sure.box);
+  check("> clear asks first, and until the answer all is kept", /Clear your recent searches\?/.test(await sure.words()) && had > 0 && await kept() === had, `${had} -> ${await kept()}: ${await sure.words()}`);
+  await sure.yes.click(); await sure.gone(); await until("the history is empty", async () => await kept() === 0, 3000).catch(() => {});
+  check("> clear empties the history (account 10's only)", await kept() === 0 && (await getKey("roxtra.searchHistory", OTHER))?.[0]?.q === "zzsecret history 77");
   await shut();
   await setSettings({ "search.history": false }); await page.waitForTimeout(400);
   await box.open(); await page.keyboard.type("&nosave", { delay: 20 }); await page.waitForTimeout(300);
@@ -268,7 +271,7 @@ try {
   await page.bringToFront(); await page.waitForTimeout(400); // let the switch settle; the earlier Ctrl+Enter left its tab in front; browsers block new tabs from a background tab
   await Promise.all([page.waitForURL(/\/upgrades\/robux/, { waitUntil: "commit", timeout: 30000 }), page.keyboard.press("Enter")]); // same-tab open (a new tab is not needed to reach remember())
   await page.waitForTimeout(1500); // time enough for a save that should not come
-  check("history off: nothing saved", ((await getKey("roxtra.searchHistory")) ?? []).length === 0);
+  check("history off: nothing saved", await kept() === 0);
   await openLive(page, "https://www.roblox.com/charts"); await page.waitForSelector("#rx-ps-btn", { timeout: 15000 });
 
   // shortcut setting: disabled / changed

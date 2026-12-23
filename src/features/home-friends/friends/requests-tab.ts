@@ -64,7 +64,8 @@ export function showRequests(ctx: Ctx, me: number, others: ReadonlySet<number>):
       return import("./requests-panel").then((m) => { if (!onRequests() || ctx.signal.aborted) return; const d = m.openRequests(ctx, me); close = d.close; b.set({ pressed: true }); void d.closed.then(() => { close = null; b.set({ pressed: false }); }); }).finally(() => b.set({ busy: false }));
     } });
     root.box.append(b.el);
-    away = ctx.place(host, { at: "#content h1", where: "last" });
+    const out = ctx.place(host, { at: "#content h1", where: "last" });
+    away = () => out().then(root.destroy);
     void enter(host, { from: "fade" });
   };
   again(); // the list may be from an earlier visit

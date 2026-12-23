@@ -1,4 +1,5 @@
 // Sums, filters and the CSV of transactions. Only Robux are added up: another currency is kept apart, never mixed in.
+import { byName } from "../../../core/format";
 import { csv, dayKey } from "../money/csv";
 import type { Tx } from "./parse";
 
@@ -45,7 +46,7 @@ export const totalsByMonth = (list: readonly Tx[], utc = false): Bucket[] => gro
 export function totalsByItem(list: readonly Tx[]): (Bucket & { name: string })[] {
   const names = new Map<string, string>(), key = (t: Tx) => (t.itemId !== null ? `#${t.itemId}` : `n:${t.name}`);
   for (const t of list) if (!names.get(key(t))) names.set(key(t), t.name || (t.itemId !== null ? `Item ${t.itemId}` : "(unknown)"));
-  return group(list, key).map((b) => ({ ...b, name: names.get(b.key) ?? "" })).sort((a, b) => b.spent - a.spent || b.earned - a.earned || a.name.localeCompare(b.name));
+  return group(list, key).map((b) => ({ ...b, name: names.get(b.key) ?? "" })).sort((a, b) => b.spent - a.spent || b.earned - a.earned || byName(a.name, b.name));
 }
 
 export const CSV_HEADER = ["Date (UTC)", "Type", "Subtype", "Name", "Item ID", "Item type", "Counterparty", "Place", "Robux", "Currency", "Pending", "ID"];

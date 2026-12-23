@@ -1,7 +1,8 @@
 // The server list, quick join, dice and play mode in the built extension:  node build.mjs && node test/servers/list.browser.mjs
-// Breaks if: something is asked before the tab opens, sorting asks again, one press asks twice, a script-made click launches, Play does nothing, or a friend's row blinks or stands beside Roblox's own.
+// Breaks if: something is asked before the tab opens, sorting asks again, one press asks twice, a script-made click launches, Play does nothing, a friend's row blinks or stands beside
+// Roblox's own, or the page jumps while you scroll, because the height kept for a card is not a card's.
 import { openBrowser } from "../browser.mjs";
-import { catchLaunches, checker, foreign, gamePage, ME, ours, PLACE, press, roblox, soon, target } from "./mock.mjs";
+import { cardHeights, catchLaunches, checker, foreign, gamePage, ME, ours, PLACE, press, roblox, soon, target } from "./mock.mjs";
 
 const { check, end } = checker(), shots = process.env.RX_SHOTS;
 const b = await openBrowser({ settings: {} });
@@ -28,6 +29,7 @@ try {
   check("a laggy server says so", /Laggy/.test(await text('#rx-list [data-id="a01"] .rx-chips')));
   await page.waitForFunction(() => document.querySelector("#rx-servers").shadowRoot.querySelector('[data-id="a02"] [data-tok] img')?.naturalWidth > 0, null, { timeout: 4000 }).catch(() => {});
   check("faces arrive", await page.locator('#rx-list [data-id="a02"] img').count() === 2);
+  const tall = await cardHeights(page); check("the height kept for a card is a card's", tall[0] === tall[1], tall);
   if (shots) { await page.waitForTimeout(400); await page.screenshot({ path: `${shots}/servers-list.png`, fullPage: true }); }
 
   await page.click("#rx-sort"); await press(page.getByRole("option", { name: "Best ping" }));

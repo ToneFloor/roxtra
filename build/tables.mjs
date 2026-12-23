@@ -37,7 +37,7 @@ export async function settingsTables() {
   return {
     all: SETTINGS, codeOf,
     // VALUES by area, joined when it loads: every page carries this table, and its full ids were a third of it
-    "rx:settings": `export const ON = ${JSON.stringify(on.join(" "))};
+    "rx:settings": `export const ON = /* @__PURE__ */ new Set("${on.join("")}".match(/.../g));
       export const VALUES = /* @__PURE__ */ Object.fromEntries(Object.entries(${JSON.stringify(byArea(SETTINGS.filter((s) => typeof s.default !== "boolean")))}).flatMap(([a, o]) => Object.entries(o).map(([b, v]) => [a + "." + b, v])));`,
     "rx:limits": {
       CHOICES: pick((s) => s.choices, (s) => s.choices.map((c) => c.value)), RANGES: pick((s) => s.type === "range", (s) => [s.min, s.max]),

@@ -7,6 +7,8 @@ export type Env = {
   token: { get(): Promise<string> | string; set(t: string): void };
   /** Resolves when the tab is visible. */
   awake(signal: AbortSignal): Promise<void>;
+  /** What it sends goes through another one of these (the worker's), which asks again after a silence by itself. */
+  relayed?: true;
   /** Answers that survive to the next page of this tab. */
   kept?: { get(key: string): { at: number; value: unknown } | null; set(key: string, at: number, value: unknown): void };
 };
@@ -60,7 +62,7 @@ export type Outcome<T> =
   | { readonly state: "refused"; readonly why: "cancelled" | "account" | "unchecked" | "rate" | "challenge" | "answer"; readonly status: number; readonly retryAfter: number | null; readonly body?: unknown }
   | { readonly state: "unknown"; readonly status: number; readonly body?: unknown };
 
-const MAX_AT_ONCE = 4, TIMEOUT = 15_000, CACHE = 500, LONGEST_WAIT = 120_000, AGAIN = [600, 2500]; // ms before a read without a usable answer is sent again
+const MAX_AT_ONCE = 4, TIMEOUT = 15_000, SILENT = 6000, CACHE = 500, LONGEST_WAIT = 120_000, AGAIN = [600, 2500]; // ms before a read without a usable answer is sent again
 const aborted = () => new DOMException("Stopped", "AbortError");
 export const isRoblox = (url: string): boolean => { try { const u = new URL(url); return u.protocol === "https:" && !u.username && !u.password && (u.hostname === "roblox.com" || u.hostname.endsWith(".roblox.com")); } catch { return false; } };
 /** Same limits, same wait: the path with its ids taken out. */
@@ -89,6 +91,7 @@ const isRaw = (b: unknown): b is BodyInit => b instanceof FormData || b instance
 /** The JSON in an answer; {} when it is empty. A good answer that is not JSON throws. */
 function json(a: Answer): unknown { try { return a.text.trim() ? JSON.parse(a.text) : {}; } catch { if (a.ok) throw new ApiError(0, "Roblox's answer is not readable"); return undefined; } }
 
+type Refused = Extract<Outcome<never>, { state: "refused" }>;
 export function createNet(env: Env) {
   const cache = new Map<string, { at: number; value: unknown }>();
   const running = new Map<string, { answer: Promise<unknown>; stop: AbortController; users: number }>();
@@ -124,9 +127,17 @@ export function createNet(env: Env) {
     return { status: res.status, ok: res.ok, text, headers: res.headers, retryAfter: wait > 0 ? wait : null, newToken: res.status === 403 && !!given && given !== token && !challenge, challenge };
   }
 
+  /** The same for a read. Roblox sometimes leaves a request without any answer, on several servers at once, and answers the same one at once when it is
+   *  asked again (seen on a PC, December 2026). So after 6 s of silence it goes out a second time, and whichever answer comes first counts. */
+  async function patient(url: string, s: Sent, signal: AbortSignal): Promise<Answer> {
+    if (env.relayed) return once(url, s, signal);
+    const end = new AbortController(), both = AbortSignal.any([signal, end.signal]);
+    try { return await Promise.race([once(url, s, both), sleep(SILENT, both).then(() => once(url, s, both))]); } finally { end.abort(); }
+  }
+
   /** Send when the endpoint may be asked and a slot is free. Both are looked at again right before the send: a limit may have come while this
    *  one stood in line. `signal` ends the waiting, `wire` the request itself. `check` runs last, in the slot: it throws to stop the send. */
-  async function turn(url: string, s: Sent, signal: AbortSignal, retry: boolean, wire = signal, check?: () => Promise<void>, sending?: () => void): Promise<Answer> {
+  async function turn(send: typeof once, url: string, s: Sent, signal: AbortSignal, retry: boolean, wire = signal, check?: () => Promise<void>, sending?: () => void): Promise<Answer> {
     const place = endpoint(url), early = () => (next.get(place)?.at ?? 0) - Date.now();
     // the first request without a token fetches one for everybody
     const needs = isRoblox(url) && s.method !== "GET" && !await env.token.get();
@@ -147,7 +158,7 @@ export function createNet(env: Env) {
           if (signal.aborted) throw aborted();
           if (s.gap) next.set(place, { at: Date.now() + s.gap, limited: false, said: false });
           sending?.();
-          const a = await once(url, s, wire), at = Date.now() + (a.retryAfter !== null ? a.retryAfter * 1000 : 2000);
+          const a = await send(url, s, wire), at = Date.now() + (a.retryAfter !== null ? a.retryAfter * 1000 : 2000);
           if (a.status === 429 && at > (next.get(place)?.at ?? 0)) next.set(place, { at, limited: true, said: a.retryAfter !== null });
           return a;
         } finally { free(); }
@@ -158,7 +169,7 @@ export function createNet(env: Env) {
   async function ask(url: string, s: Sent, o: ReadOptions<unknown>, signal: AbortSignal): Promise<unknown> {
     for (let i = 0, lost = 0, renewed = false; ; i++) {
       if (!o.hidden) await env.awake(signal);
-      const a = await turn(url, s, signal, o.retry !== false).catch((e) => { if (e instanceof ApiError && !e.status && e.body !== "TimeoutError") return e; throw e; }); // 15 s of silence: long enough for the person who waits
+      const a = await turn(patient, url, s, signal, o.retry !== false).catch((e) => { if (e instanceof ApiError && !e.status && e.body !== "TimeoutError") return e; throw e; }); // 15 s of silence: long enough for the person who waits
       // No answer, or a fault on Roblox's side: mostly gone a moment later. Features ask once, so without this their part is missing until a reload.
       if (!a.status || a.status >= 500) { const ms = AGAIN[lost++]; if (ms && (o.retry !== false || lost === 1)) { await sleep(ms, signal); continue; } }
       if (a instanceof ApiError) throw a;
@@ -217,7 +228,6 @@ export function createNet(env: Env) {
     if (a.status === 429) return refused("rate", 429, a.retryAfter, body);
     return a.status === 408 || a.status >= 500 ? { state: "unknown", status: a.status, body } : refused("answer", a.status, null, body);
   }
-  type Refused = Extract<Outcome<never>, { state: "refused" }>;
   const refused = (why: Refused["why"], status = 0, retryAfter: number | null = null, body?: unknown): Refused => ({ state: "refused", why, status, retryAfter, body });
   /** Everything a write has in common: the right account, sent once, one more time only when Roblox refused the token. */
   async function guarded(life: Life, url: string, s: Sent, as: number): Promise<Answer | Refused | { state: "unknown"; status: number }> {
@@ -231,12 +241,12 @@ export function createNet(env: Env) {
         const stop = (why: Refused["why"]) => { no = refused(why); throw aborted(); }, shown = env.shown();
         if (shown !== null && shown !== as) stop("account");
         let live: number | null = null;
-        try { const a = await once(WHO, { method: "GET", headers: {}, fresh: true }, signal); if (a.status === 401) stop("account"); if (a.ok) live = id(json(a)); } catch (e) { if (no || signal.aborted) throw e; }
+        try { const a = await patient(WHO, { method: "GET", headers: {}, fresh: true }, signal); if (a.status === 401) stop("account"); if (a.ok) live = id(json(a)); } catch (e) { if (no || signal.aborted) throw e; }
         if (live !== as) stop(live === null ? "unchecked" : "account");
       };
       try {
         // Leaving the page stops the waiting. Once sent, nothing stops it: that would not undo it.
-        const a = await turn(url, s, signal, false, new AbortController().signal, check, () => { sent = true; });
+        const a = await turn(once, url, s, signal, false, new AbortController().signal, check, () => { sent = true; });
         if (!renewed && a.newToken) continue;
         return a;
       } catch (e) {
@@ -246,15 +256,6 @@ export function createNet(env: Env) {
         return refused("cancelled");
       }
     }
-  }
-
-  /** One request with its answer untouched, for a tool that needs status, headers and text. Never repeated. `as`: it changes the account, with
-   *  the same checks as write(). Without it: only for what changes nothing. A missing answer rejects, or with `as` is an Outcome. */
-  async function raw(life: Life, url: string, o: { method?: string; body?: BodyInit; headers?: Readonly<Record<string, string>>; as?: number; timeout?: number } = {}): Promise<Answer | Refused | { state: "unknown"; status: number }> {
-    const { as, method = "GET", headers = {}, ...rest } = o, s: Sent = { method, headers, ...rest };
-    if (as !== undefined) return guarded(life, url, s, as);
-    const a = await turn(url, s, life.signal, false);
-    return a.newToken ? turn(url, s, life.signal, false) : a;
   }
 
   /** Many single lookups, few requests. `load` gets up to `max` ids and returns what it found; an id it leaves out gives null and is asked again
@@ -337,5 +338,15 @@ export function createNet(env: Env) {
     return all;
   }
 
-  return { read, write, raw, batch, pages, download, freshViewer, sleep: (life: Life, ms: number) => sleep(ms, life.signal) };
+  return { read, write, batch, pages, download, freshViewer, sleep: (life: Life, ms: number) => sleep(ms, life.signal), inside: [guarded, (url: string, s: Sent, signal: AbortSignal) => turn(patient, url, s, signal, false)] as const };
 }
+
+/** One request with its answer untouched, for a tool that needs status, headers and text. `as`: it changes the account, with
+ *  the same checks as write(), and is never repeated. Without it: only for what changes nothing. A missing answer rejects, or with `as` is an Outcome.
+ *  Out here: only the worker has it, so no page loads it. */
+export const rawOf = ({ inside: [guarded, ask] }: ReturnType<typeof createNet>) => async (life: Life, url: string, o: { method?: string; body?: BodyInit; headers?: Readonly<Record<string, string>>; as?: number; timeout?: number } = {}): Promise<Answer | Refused | { state: "unknown"; status: number }> => {
+  const { as, method = "GET", headers = {}, ...rest } = o, s: Sent = { method, headers, ...rest };
+  if (as !== undefined) return guarded(life, url, s, as);
+  const a = await ask(url, s, life.signal);
+  return a.newToken ? ask(url, s, life.signal) : a;
+};

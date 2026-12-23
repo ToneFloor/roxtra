@@ -1,6 +1,7 @@
 // After you create a private server on a game page: may your friends join it? Always asked, and only about a server that was not there before.
 import type { Feature, Start } from "../../../core";
 import { read, sleep, viewer } from "../../../core/net";
+import { elsewhere } from "../../../core/pages";
 import { seenServer } from "./details";
 import { serversOf } from "./lists";
 import { psUrl } from "./parse";
@@ -25,7 +26,11 @@ export const start: Start = async (ctx) => {
     if (ctx.signal.aborted) return;
     if (!now || !io) return tell("Your new private server can't be read yet. Let friends in from its own settings.");
     if (now.d.friendsAllowed) return;
-    const r = await io.change(ctx, "servers.psAutoFriends", now.ps, { kind: "friends", on: true }, me!, async () => (await seen())?.ps ?? null);
+    let left = false;
+    ctx.on(navigation, "currententrychange", (e) => { left ||= elsewhere(e as NavigationCurrentEntryChangeEvent); }); // before the dialog's own listener, which closes the question on this
+    const ask = () => io.change(ctx, "servers.psAutoFriends", now.ps, { kind: "friends", on: true }, me!, async () => (await seen())?.ps ?? null);
+    let r = await ask();
+    if (r.state === "cancelled" && left && !ctx.signal.aborted) r = await ask(); // the page's new address closed the question, not the user: once more
     if (r.state !== "cancelled") await tell(r.state === "done" ? "Friends can join your new private server." : r.text, r.state === "done");
   }
   /** `early`: the hint came before the first list was there, so the new server may already be in it. */

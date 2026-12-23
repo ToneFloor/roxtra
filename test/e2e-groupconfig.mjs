@@ -154,7 +154,7 @@ try {
     check("target roles are below your rank, never Owner or Guest", JSON.stringify(roleOpts) === JSON.stringify(["Admin (rank 200)", "Mod (rank 100)", "Member (rank 1)"]), roleOpts.join("|"));
     for (const name of ["ben", "cy", "di"]) await sel(name);
     await pick(page, bulk, "New role", "Mod (rank 100)");
-    const ask = page.locator("dialog[open][role=alertdialog]"), change = bulk.getByRole("button", { name: "Change role…" });
+    const ask = page.locator("dialog[open][role=alertdialog]"), change = bulk.getByRole("button", { name: "Change role" });
     await press(change);
     await ask.waitFor();
     const conf = await ask.textContent();
@@ -175,7 +175,7 @@ try {
     await press(part("members").getByRole("button", { name: "Load more" }));
     await holds(8); await people.rows();
     for (const name of ["ed", "flo", "gus"]) await sel(name);
-    await press(bulk.getByRole("button", { name: "Exile…" }));
+    await press(bulk.getByRole("button", { name: "Exile" }));
     const exile = ask.getByRole("button", { name: "Exile 3 members" });
     await exile.waitFor();
     check("exile confirm is the danger style with the exact count", /Exile 3 members\?/.test(await ask.textContent()) && await exile.evaluate(b => b.classList.contains("k-danger")));
@@ -261,7 +261,7 @@ try {
     await ready();
     await page.evaluate(() => { location.hash = "#!/revenue/summary"; });
     // The view is trades-money's (`revenueView`): the names used here are the ones their own e2e-revenueload.mjs and e2e-transactions.mjs use.
-    const rev = gc.locator("[data-rx-revenue]"), revText = () => says(rev), drawn = rev.locator(".t-ch"), chart = rev.getByRole("slider");
+    const rev = gc.locator("[data-rx-revenue]"), revText = () => says(rev.locator(":scope > div")) /* the view draws in a box inside */, drawn = rev.locator(".t-ch"), chart = rev.getByRole("slider");
     await drawn.locator("svg").first().waitFor({ state: "attached", timeout: 10000 });
     await until("all records are read", async () => { const t = await revText(); return /back to/.test(t) && !/Reading more|Going on in/i.test(t); }, 10000);
     check("the Revenue hash selects the Revenue analytics tab", (await tab("Revenue analytics").getAttribute("aria-selected")) === "true");

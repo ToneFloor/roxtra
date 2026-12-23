@@ -1,11 +1,10 @@
 // The card of a friend on a game tile: who it is and four numbers. Opens by itself after a moment, never takes the focus.
 import { h, type Ctx } from "../../../core";
-import { date } from "../../../core/format";
+import { date, short } from "../../../core/format";
 import { count, text, thumb } from "../../../core/lookups";
 import { read } from "../../../core/net";
 import { button, enter, exit, mask, mount } from "../../../ui";
 import { failed, skeleton, swap } from "../../../ui/flow.shared";
-import { shortCount } from "./logic";
 import { hold } from "./overlay.shared";
 
 const CSS = `.c{box-sizing:border-box;width:280px;padding:16px;border-radius:var(--rx-r3);background:var(--rx-surface-2);color:var(--rx-text);box-shadow:var(--rx-shadow-2);font:400 13px/1.4 var(--rx-font)}
@@ -53,7 +52,7 @@ export function playerCard(ctx: Ctx): PlayerCard {
       const joined = date(text(who?.["created"]));
       void swap(box, name ? [
         h("div", { class: "w" }, img, h("div", {}, h("div", { class: "n" }, text(who?.["displayName"], 40) ?? name), h("div", { class: "u" }, `@${name}`))),
-        h("dl", {}, ["Friends", "Followers", "Following"].map((label, i) => h("div", {}, h("dt", {}, label), h("dd", {}, shortCount(counts[i]))))),
+        h("dl", {}, ["Friends", "Followers", "Following"].map((label, i) => h("div", {}, h("dt", {}, label), h("dd", {}, short(counts[i]))))),
         h("div", { class: "f" }, h("span", {}, joined && `Joined ${joined}`), button({ label: "View profile", kind: "quiet", size: "s", href: `https://www.roblox.com/users/${uid}/profile` }).el),
       ] : failed("Couldn't load this player.", bad, () => { box.replaceChildren(skeleton("text", { count: 4 })); void load(); }), { from: "fade" });
       place();

@@ -1,5 +1,6 @@
 // The row of friends for profiles where Roblox shows none.
 import { h, type Ctx } from "../../core";
+import { passes } from "../../core/again";
 import { thumb } from "../../core/lookups";
 import { read } from "../../core/net";
 import { tip } from "../../ui";
@@ -25,7 +26,7 @@ export async function friends(ctx: Ctx, uid: number): Promise<void> {
     parse: (r) => rows(r).flatMap((f) => { const n = id(f["id"]); return n ? [{ id: n, name: text(f["displayName"], 60) || text(f["name"], 40) }] : []; }) }), list = all.slice(0, 100);
   if (!list.length || document.querySelector(FRIENDS)) return;
   // Roblox often leaves the names out
-  const unnamed = list.filter((f) => !f.name).map((f) => f.id), names = unnamed.length ? await people(ctx, unnamed).catch(() => null) : null;
+  const unnamed = list.filter((f) => !f.name).map((f) => f.id), names = unnamed.length ? await people(ctx, unnamed).catch((e: unknown) => { if (passes(e)) throw e; return null; }) : null; // no answer: the core starts this again
   ctx.style(CSS);
 
   const row = h("div"), left = list.map((f) => ({ id: f.id, name: f.name || names?.get(f.id)?.displayName || `User ${f.id}` }));
@@ -38,5 +39,5 @@ export async function friends(ctx: Ctx, uid: number): Promise<void> {
   const side = sideways(row, () => { if (left.length) enterAll(more(20)); });
   const section = h("section", { id: "rx-friends" }, h("div", { class: "rx-wr-head" }, h("a", { href: `https://www.roblox.com/users/${uid}/friends` }, h("h2", { class: HEADING }, "Friends", h("span", { class: "friends-count" }, `(${all.length})`)))), side.el);
   ctx.place(section, { at: CONTENT, where: "last" });
-  side.check(); void enter(section, { from: "fade" });
+  void enter(section, { from: "fade" });
 }

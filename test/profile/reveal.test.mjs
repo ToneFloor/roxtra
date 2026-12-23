@@ -132,6 +132,7 @@ test("a blank card counts as banned only when Roblox says so for that id", () =>
 
 test("a card whose name comes later than the card: alone, and beside one that was known at once", async () => {
   // breaks when only new cards or a new link are looked at: on Friends, Requests the card is there first, and stays "Account Deleted" until a reload.
+  // Also when our file did not come at the first try and nobody tries again, or when a picture that did not come is never asked for again
   // Also when a friend with a grey picture and no name yet stays "Banned" after Roblox wrote the real name
   const page = fakePage("https://www.roblox.com/users/friends#!/friend-requests"), P = Object.getPrototypeOf(page.body), life = new AbortController();
   P.after = function (e) { this.insertAdjacentElement("afterend", e); };
@@ -139,13 +140,15 @@ test("a card whose name comes later than the card: alone, and beside one that wa
   const soon = async (want, why) => { for (let i = 0; i < 400 && chips() !== want; i++) await later(10); await later(30); assert.equal(chips(), want, why); }; // not a fixed time: this computer can be busy
   page.body.append(...cards);
   const { start } = await load("features/profile/reveal/findBanned.feature.ts", { stub: {
-    "features/profile/reveal/find": `export const CARDS = ".card", WATCHED = [], inspect = (c) => c.querySelector(".gone,.grey") ? { id: Number(c.id), name: c.querySelector(".name"), pictures: [], why: c.querySelector(".gone") ? "sure" : "maybe", bare: false } : null;`,
-    "features/profile/people.shared": "export const people = async (c, ids) => new Map(ids.map((id) => [id, { id, name: 'n' + id, displayName: 'N' + id }]));", "features/profile/reveal/pictures": "export const picture = async () => null;",
-    "core/lookups": "export const thumb = async () => null;", "core/net": "export class ApiError extends Error {} export const read = 0;", "ui": "export const enter = async () => {}, mask = (e) => e, tip = (e) => e, pageCss = () => {};",
+    "features/profile/reveal/find": `export const CARDS = ".card", WATCHED = [], inspect = (c) => c.querySelector(".gone,.grey") ? { id: Number(c.id), name: c.querySelector(".name"), pictures: [], why: c.querySelector(".gone") ? "sure" : "maybe", bare: false } : c.querySelector("i") ? null : undefined;`,
+    "features/profile/people.shared": "export const people = async (c, ids) => new Map(ids.map((id) => [id, { id, name: 'n' + id, displayName: 'N' + id }]));", "features/profile/reveal/pictures": "export const picture = async (id) => { globalThis.__asked.push(id); return null; };",
+    "core/lookups": "export const thumb = async () => null;", "core/net": "export class ApiError extends Error {} export const read = 0;", "ui": "export const enter = async () => {}, mask = (e) => e, tip = (e) => e, pageCss = () => { if (!globalThis.__tries++) throw new Error('the file did not come'); };",
   } });
-  await start({ signal: life.signal, after() {}, near: (el, run) => { run(); return () => {}; }, each: (sel, run) => { for (const c of cards) run(c); } });
+  const asked = globalThis.__asked = [], waits = []; globalThis.__tries = 0;
+  await start({ signal: life.signal, after: (ms, run) => waits.push([ms, run]), again: async (go) => { try { await go(); } catch { await later(5); await go(); } }, near: (el, run) => { run(); return () => {}; }, each: (sel, run) => { for (const c of cards) run(c); } });
   await soon("000");
   gone(cards[0]); await soon("100", "nobody was known yet");
+  for (const n of [2, 3, 3]) { for (const [ms, run] of waits.splice(0)) { assert.ok(ms > 90_000, "pictures.ts gives the same answer for 90 s"); run(); } await later(20); assert.deepEqual(asked, Array(n).fill(6), "asked again twice, then left"); }
   gone(cards[1]); await soon("110", "beside a known one");
   cards[2].append(page.el("i", { class: "grey" })); await soon("111", "a grey picture, no name");
   write(cards[2], "real", "N5"); await soon("110", "the real name came: only the picture is moderated");

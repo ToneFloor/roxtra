@@ -10,9 +10,9 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props?: Props, 
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(props ?? {})) {
     if (v == null || v === false) continue;
-    if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2).toLowerCase(), v as EventListener);
+    if (typeof v === "function") el.addEventListener(k.slice(2).toLowerCase(), v as EventListener); // onClick
     else if (k === "style" && typeof v === "object") Object.assign(el.style, v);
-    else el.setAttribute(k, v === true ? "" : String(v));
+    else el.setAttribute(k, v === true ? "" : v as string);
   }
   for (const kid of (kids as unknown[]).flat(9)) if (kid != null && kid !== false) el.append(kid as Node | string);
   return el;
@@ -28,7 +28,7 @@ export const loading = () => document.readyState === "loading";
 const flushed = new Set<() => void>(); // one-shot: the next time Roblox changed something
 
 let observer: MutationObserver | undefined;
-let added: Element[] = [], all = false, removed = false, frame = 0;
+let added: Element[] = [], all = false, removed = false, frame = 0, searched = 0, owed: ReturnType<typeof setTimeout> | undefined;
 
 function wake(): void {
   if (observer) return;
@@ -67,6 +67,8 @@ function look(): void {
   frame = 0;
   const whole = all, roots: (Element | Document)[] = all ? [document] : added, gone = removed, grew = roots.length, theirs = flushed.size > 0 && roots.some((el) => el === document || inPage(el as Element) && !/^(STYLE|SCRIPT|LINK)$/.test((el as Element).tagName) && ![...placed].some((p) => p.el.contains(el)));
   added = []; all = removed = false;
+  /** Of what is new: the parts that match one of these, or hold a match. */
+  const holding = (sels: readonly string[]) => { const any = sels.join(); return whole ? roots : (roots as Element[]).filter((r) => r.isConnected && (r.matches(any) || r.querySelector(any))); };
   if (gone) {
     for (const l of lives) for (const el of [...l.seen.keys()]) if (!el.isConnected) lose(l, el);
   }
@@ -78,17 +80,23 @@ function look(): void {
   }
   if (grew && lives.size) {
     // most of what Roblox adds is of no interest to anybody: ask that once per element, not once per listener
-    const any = [...lives].map((l) => l.sel).join(), some = whole ? roots : (roots as Element[]).filter((r) => r.isConnected && (r.matches(any) || r.querySelector(any)));
+    const some = holding([...lives].map((l) => l.sel));
     for (const l of [...lives]) for (const r of some) {
       if (!r.isConnected) continue;
       if (r !== document && (r as Element).matches(l.sel)) meet(l, r as Element);
       for (const el of r.querySelectorAll(l.sel)) meet(l, el);
     }
   }
-  for (const [sel, set] of [...waits]) {
-    const el = document.querySelector(sel);
-    if (el) { waits.delete(sel); for (const done of set) guard(() => done(el)); }
-  }
+  // Some wait for what never comes on this page. Asking the whole page for all of it in every frame would cost as long as the page grows: once it stands,
+  // that is done when something new matches, and otherwise four times a second at most (Roblox can set a class or an id later)
+  const now = performance.now();
+  if (document.readyState !== "complete" || now - searched > 250 || waits.size && holding([...waits.keys()]).length) {
+    searched = now;
+    for (const [sel, set] of [...waits]) {
+      const el = document.querySelector(sel);
+      if (el) { waits.delete(sel); for (const done of set) guard(() => done(el)); }
+    }
+  } else if (waits.size) owed ??= setTimeout(() => { owed = undefined; frame ||= requestAnimationFrame(look); }, 250);
   if (theirs) { const once = [...flushed]; flushed.clear(); for (const run of once) guard(run); } // what Roblox took out, or we put in, is not a new page
   rest();
 }
@@ -113,7 +121,7 @@ export function find(sel: string, ms: number, signal: AbortSignal): Promise<Elem
 export function each(sel: string, add: Live["add"], filter?: readonly string[]): () => void {
   const l: Live = { sel, add, seen: new Map() };
   if (filter) {
-    l.filter = [...filter];
+    l.filter = filter as string[];
     l.attrs = new MutationObserver((records) => {
       for (const el of [...l.seen.keys()]) if (records.some((r) => el.contains(r.target))) { lose(l, el); if (el.isConnected && el.matches(sel)) meet(l, el); }
     });
@@ -157,7 +165,7 @@ let io: IntersectionObserver | undefined;
 export function near(el: Element, run: () => void): () => void {
   io ??= new IntersectionObserver((entries) => {
     for (const { target, isIntersecting } of entries) if (isIntersecting) { const set = nears.get(target); off(target); set?.forEach(guard); }
-  }, { rootMargin: "300px" });
+  }, { rootMargin: "300px", scrollMargin: "300px" }); // the second: also inside a box that scrolls by itself, like the sidebar of a community page
   const off = (x: Element) => { nears.delete(x); io!.unobserve(x); };
   const set = nears.get(el) ?? new Set();
   nears.set(el, set); set.add(run); io.observe(el);

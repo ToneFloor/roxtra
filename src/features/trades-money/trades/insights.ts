@@ -17,8 +17,8 @@ import type { Decision, Direction } from "./automation.shared";
 import { emptyFilter, isFiltering, rowMatches } from "./filter";
 import type { RiskLevel, TradeRisk, UNKNOWN_RISK } from "./risk";
 import {
-  changed, countedBy, detail, isAbort, isKnown, isProjected, judging, known, listing, more, myId, onTrades, plural, price, prices, robux, sidesOf, signed, sorry, values, verdict, VERDICT, visit, waitAfter, who,
-  type Side, type Trade, type TradeAsset, type View,
+  changed, countedBy, detail, gapsOf, gapWords, isAbort, isKnown, isProjected, judging, known, listing, many, more, myId, number, onTrades, price, prices, robux, sidesOf, signed, sorry, values, verdict, VERDICT, visit, waitAfter, who,
+  type Side, type Trade, type TradeAsset, type TradeBundle, type TradeOffer, type View,
 } from "./store.shared";
 
 const CSS = `
@@ -97,27 +97,28 @@ export function openInsights(ctx: View): Dialog {
   }
 
   // ── one trade ──
-  const total = (s: Side, rap: number, value: number | null) => [value === null ? null : `Value ${known(value, s.unknownValue || s.unknownRobux)}`, `RAP ${known(rap, s.unknownRap || s.unknownRobux)}`, s.unknownRobux ? "Robux not readable" : s.robux ? s.robuxNet === s.robux ? `with ${robux(s.robux)}` : `with ${robux(s.robuxNet)} after the 30% fee` : null].filter(Boolean).join(", ");
+  const total = (s: Side, rap: number, value: number | null) => [value === null ? null : `Value ${known(value, gapsOf(s, "value"))}`, `RAP ${known(rap, gapsOf(s, "rap"))}`, s.unknownRobux ? "Robux not readable" : s.robux ? s.robuxNet === s.robux ? `with ${robux(s.robux)}` : `with ${robux(s.robuxNet)} after the 30% fee` : null].filter(Boolean).join(", ");
   function item(a: TradeAsset): HTMLElement {
     const it = values.items.get(a.assetId), rap = a.recentAveragePrice ? `RAP ${robux(a.recentAveragePrice)}` : "No RAP", d = demandLabel(it?.demand ?? null), t = trendLabel(it?.trend ?? null);
     const more = [it?.value ? rap : it ? `No Value${it.defaultValue ? ` (Rolimons RAP ${robux(it.defaultValue)})` : ""}` : null, on.rolimons && values.state === "ok" && !it ? isKnown(a.assetId) ? "not on Rolimons" : "Rolimons value not loaded" : null, d && `Demand: ${d}`, t && `Trend: ${t}`, it?.rare && "Rare", it?.hyped && "Hyped"].filter(Boolean).join(" · ");
-    return h("div", { class: "it", "data-asset": a.assetId }, h("a", { href: `/catalog/${a.assetId}`, target: "_blank", rel: "noopener" }, `${a.name || `Item ${a.assetId}`}${a.serialNumber ? ` #${a.serialNumber.toLocaleString("en-US")}` : ""}`),
+    return h("div", { class: "it", "data-asset": a.assetId }, h("a", { href: `/catalog/${a.assetId}`, target: "_blank", rel: "noopener" }, `${a.name || `Item ${a.assetId}`}${a.serialNumber ? ` #${number(a.serialNumber)}` : ""}`),
       h("b", { class: "num" }, it?.value ? robux(it.value) : rap), on.rolimons ? h("a", { class: "ext", href: itemLink(a.assetId), target: "_blank", rel: "noopener noreferrer", "aria-label": `${a.name || a.assetId} on Rolimons`, title: "Open on Rolimons" }, icon(iExternal, 16)) : null,
       more || it?.projected ? h("div", { class: "small muted" }, it?.projected ? [badge("Projected", { tone: "bad" }), " "] : null, more) : null);
   }
+  const bundle = (b: TradeBundle) => h("div", { class: "it", "data-bundle": b.id }, h("a", { href: `/bundles/${b.id}/`, target: "_blank", rel: "noopener" }, `${b.name || `Bundle ${b.id}`}${b.serialNumber ? ` #${number(b.serialNumber)}` : ""}`),
+    h("b", { class: "num" }, b.recentAveragePrice ? `RAP ${robux(b.recentAveragePrice)}` : "No RAP"), h("div", { class: "small muted" }, on.rolimons ? "Bundle · not on Rolimons" : "Bundle"));
   function inside(t: Trade, d: Decision | null): Child {
     const s = verdict(view, t.shown), sides = t.detail && sidesOf(t.detail, myId()), r = risks.get(t.id);
     if (!sides || !s) return t.failed || broken.has(t.id) ? failed("Couldn't load this trade.", t.why, () => { t.failed = false; asked.add(t.id); void readOne(t); changed(); }) : skeleton("text", { count: 4 });
-    const gaps = (x: Side) => (s.basis === "value" ? x.unknownValue : x.unknownRap), missing = gaps(s.give) + gaps(s.get);
-    const side = (name: string, x: Side, rap: number, value: number | null, items: TradeAsset[]) => h("section", { class: "side", "data-side": name === "You give" ? "give" : "get" }, h("header", null, h("b", null, name), h("span", { class: "small muted" }, plural(x.items, "item"))), h("div", { class: "small num" }, total(x, rap, value)), items.map(item));
+    const side = (name: string, x: Side, rap: number, value: number | null, o: TradeOffer) => h("section", { class: "side", "data-side": name === "You give" ? "give" : "get" }, h("header", null, h("b", null, name), h("span", { class: "small muted" }, many(x.items, "item"))), h("div", { class: "small num" }, total(x, rap, value)), o.userAssets.map(item), o.bundles.map(bundle));
     const basis = s.giveValueTotal === null ? null : h("p", { class: "small muted", "data-basis": s.basis }, `Judged on ${countedBy(s.basis)}${s.basis === "value" ? "" : " (your setting). Value is only shown"}.`);
     return [
-      side("You give", s.give, s.giveRapTotal, s.giveValueTotal, sides.mine.userAssets), side("You get", s.get, s.getRapTotal, s.getValueTotal, sides.theirs.userAssets),
-      basis, missing ? h("p", { class: "small muted" }, `${plural(missing, "item")} without a price: this trade can't be judged.`) : null,
+      side("You give", s.give, s.giveRapTotal, s.giveValueTotal, sides.mine), side("You get", s.get, s.getRapTotal, s.getValueTotal, sides.theirs),
+      basis, s.verdict === "unknown" ? h("p", { class: "small muted" }, `This trade can't be judged: ${gapWords([s.give, s.get], s.basis)}.`) : null,
       on.risk ? h("div", { class: "risk small", "data-risk": typeof r === "object" ? r.level : r ?? "none" }, r === "busy" ? "Checking the sales of the items you receive…" : r ? [h("b", null, r.level === NOT_JUDGED ? r.level : `${r.level} (score ${r.score.toFixed(2)})`), " for the items you receive", h("ul", null, r.reasons.map((x) => h("li", null, x)))]
         : button({ label: "Score the risk", size: "s", kind: "quiet", onPress: () => void score([t]) }).el) : null,
       d?.notes.length ? h("p", { class: "small muted" }, d.notes.join(" ")) : null,
-      ctx.get("trades.blockUser") && t.list === "Inbound" ? h("div", null, button({ label: `Block ${t.user.displayName || t.user.name}…`, size: "s", onPress: () => void block(t, d) }).el) : null,
+      ctx.get("trades.blockUser") && t.list === "Inbound" ? h("div", null, button({ label: `Block ${t.user.displayName || t.user.name}`, size: "s", onPress: () => void block(t, d) }).el) : null,
     ];
   }
   /** For a trade somebody opened: everything in it, and its risk. */
@@ -140,7 +141,7 @@ export function openInsights(ctx: View): Dialog {
     const paint = () => {
       const s = verdict(view, t.shown), d = decide(t), r = riskFor(t), date = done?.dates.get(t.id), known = s && s.verdict !== "unknown";
       // JSON writes undefined as null: a date that was looked for and not found (null) must differ from one nobody looked for
-      const now = JSON.stringify([s?.verdict, s?.diff, values.state, !!t.shown && judging(view, t.shown), r, risks.get(t.id) === "busy", d, date === undefined ? 0 : date, t.failed, broken.has(t.id), !!t.detail, open.has(t.id)]);
+      const now = JSON.stringify([t.user.displayName, s?.verdict, s?.diff, values.state, !!t.shown && judging(view, t.shown), r, risks.get(t.id) === "busy", d, date === undefined ? 0 : date, t.failed, broken.has(t.id), !!t.detail, open.has(t.id)]);
       if (now === last) return;
       last = now;
       const projected = values.state === "ok" && t.shown && sidesOf(t.shown, myId())?.theirs.userAssets.some((a) => isProjected(a.assetId));
@@ -180,7 +181,7 @@ export function openInsights(ctx: View): Dialog {
         void reorder(box, () => box.replaceChildren(...show.map((t) => { let r = rows.get(t.id); if (!r) rows.set(t.id, r = row(t)); return r.el; })));
       }
       const decisions = all.map(decide), waiting = all.filter((t) => !t.shown && !t.failed).length, unscored = spec.minRisk ? all.filter((t) => !riskFor(t)).length : 0;
-      const words = [isFiltering(spec) ? `Showing ${show.length} of ${plural(all.length, "loaded trade")}.` : "", isFiltering(spec) && waiting ? `${waiting} still loading.` : "", unscored ? `${unscored} without a risk score: score them under Filter.` : "", isFiltering(spec) && l.cursor ? "Only loaded trades are searched." : "", note].filter(Boolean).join(" ");
+      const words = [isFiltering(spec) ? `Showing ${number(show.length)} of ${many(all.length, "loaded trade")}.` : "", isFiltering(spec) && waiting ? `${number(waiting)} still loading.` : "", unscored ? `${number(unscored)} without a risk score: score them under Filter.` : "", isFiltering(spec) && l.cursor ? "Only loaded trades are searched." : "", note].filter(Boolean).join(" ");
       if (words !== hintWas) hint.textContent = hintWas = words;
       if (clear.el.hidden === isFiltering(spec)) { clear.el.hidden = !isFiltering(spec); if (!clear.el.hidden) void enter(clear.el, { from: "fade" }); }
       if (type === "Completed") done?.paint(extra, all, view, (q) => { search?.set({ value: q }); spec = { ...spec, query: q }; draw(); });
@@ -218,9 +219,9 @@ export function openInsights(ctx: View): Dialog {
     const flagged = all.flatMap((t, i) => { const d = decisions[i]; return d?.decline && t.detail ? [{ decision: d, seen: t.detail }] : []; }), left = decisions.filter((d) => d?.skippedProjected && !d.decline).length, paused = on.rolimons && values.state === "failed";
     const verb = out ? "Cancel" : "Decline";
     return [JSON.stringify([on.live, flagged.map((f) => f.decision), left, paused]), () => [
-      line([on.live ? "Rules are live: nothing happens without your confirmation." : "Rules: dry run. Nothing is declined or canceled.", flagged.length ? `${plural(flagged.length, "trade")} would be ${out ? "canceled" : "declined"}.` : "",
-        left ? `${plural(left, "trade")} left alone because you would receive a projected item.` : "", paused ? "Rules about value wait: Rolimons values are not available right now." : ""].filter(Boolean).join(" ")),
-      ...(on.live && flagged.length && !paused ? [h("div", null, button({ label: `${verb} ${plural(flagged.length, "flagged trade")}…`, kind: "danger", size: "s",
+      line([on.live ? "Rules are live: nothing happens without your confirmation." : "Rules: dry run. Nothing is declined or canceled.", flagged.length ? `${many(flagged.length, "trade")} would be ${out ? "canceled" : "declined"}.` : "",
+        left ? `${many(left, "trade")} left alone because you would receive a projected item.` : "", paused ? "Rules about value wait: Rolimons values are not available right now." : ""].filter(Boolean).join(" ")),
+      ...(on.live && flagged.length && !paused ? [h("div", null, button({ label: `${verb} ${many(flagged.length, "flagged trade")}`, kind: "danger", size: "s",
         onPress: () => void import("./decline").then((m) => m.declineFlagged(view, flagged, (out ? "outbound" : "inbound") satisfies Direction, auto!, gone)).catch(() => { note = "Couldn't open this. Try again."; changed(); }) }).el)] : []),
     ]];
   }
@@ -228,7 +229,7 @@ export function openInsights(ctx: View): Dialog {
   // ── search and filters ──
   const search = ctx.get("trades.filter") ? searchField({ label: "Search your trades", placeholder: "Player, item or ID", onSearch: (q) => { spec = { ...spec, query: q }; draw(); } }) : null;
   const scoreAll = (rows: Trade[]) => {
-    const now = () => { const n = rows.filter((t) => !risks.has(t.id)).length; return { label: n ? `Score the risk of ${plural(n, "trade")}` : "Every loaded trade has a risk score", disabled: !n }; };
+    const now = () => { const n = rows.filter((t) => !risks.has(t.id)).length; return { label: n ? `Score the risk of ${many(n, "trade")}` : "Every loaded trade has a risk score", disabled: !n }; };
     const b = button({ ...now(), size: "s", onPress: async () => { b.set({ busy: true }); await score(rows); b.set({ busy: false, ...now() }); } });
     return b.el;
   };
@@ -262,6 +263,6 @@ export function openInsights(ctx: View): Dialog {
     if (on.rules) { const m = await import("./automation.shared"); auto = m; await m.loadAutomation(view, myId(), changed); }
     changed();
   })().catch((e: unknown) => { if (!isAbort(e)) { note = sorry(e, "your account"); changed(); } });
-  const d = openDialog({ title: "Trade insights", at: "side", body: [mask(bar.el, "trades"), credit], css: CSS, onClose: () => life.abort() });
+  const d = openDialog({ title: "Trade insights", at: "side", body: [mask(bar.el, "trades"), credit], css: CSS, signal: ctx.signal, onClose: () => life.abort() });
   return d;
 }

@@ -1,6 +1,6 @@
 // Badge lists: reading, sorting, who has what, and the hidden ones. Pure.
 // hiddenBadges derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant.
-import { number } from "../../../core/format";
+import { byName, many, number } from "../../../core/format";
 import { count, dataRows, positiveId, rec, str, time } from "./read";
 
 export type BadgeInfo = { id: number; name: string; description: string; created: string; updated: string; awarded: number | null; pastDay: number | null; winRate: number | null };
@@ -48,7 +48,7 @@ const rate = (dir: 1 | -1): By => (a, b) => amount("winRate", dir)(a, b) || amou
 const ORDER: Record<BadgeSort, By> = {
   default: () => 0, updated: latest("updated"), newest: latest("created"), oldest: (a, b) => latest("created")(b, a),
   mostWon: amount("awarded", -1), leastWon: amount("awarded", 1), wonYesterday: amount("pastDay", -1),
-  rarest: rate(1), easiest: rate(-1), name: (a, b) => a.name.localeCompare(b.name),
+  rarest: rate(1), easiest: rate(-1), name: (a, b) => byName(a.name, b.name),
 };
 export const sortBadges = (list: readonly BadgeInfo[], sort: BadgeSort): BadgeInfo[] => [...list].sort(ORDER[readSort(sort)]);
 
@@ -67,7 +67,8 @@ export function parseAwardedDates(resp: unknown): Map<number, string> | null {
 export function badgeProgress(known: Known, ids: readonly number[], complete: boolean): string | null {
   const seen = [...new Set(ids)].filter((id) => known.has(id)), have = seen.filter((id) => known.get(id) !== null).length;
   if (!seen.length) return null;
-  return complete ? `You have ${have} of ${seen.length} badges` : `You have ${have} of the ${seen.length} badges shown`;
+  const all = many(seen.length, "badge");
+  return complete ? `You have ${have} of ${all}` : `You have ${have} of the ${all} shown`;
 }
 /** Only then may we claim a total. */
 export const isComplete = (known: Known, ids: readonly number[], whole: boolean): boolean => whole && ids.every((id) => known.has(id));

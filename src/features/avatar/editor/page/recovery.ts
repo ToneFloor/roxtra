@@ -1,5 +1,6 @@
 // Unsaved work survives a closed tab. One copy per account, in the shape 0.8.0 wrote, and next to it what Roblox had then: so only the changes come back,
 // on top of what is worn now.
+import { many } from "../../../../core/format";
 import { readFor, scoped, update, updateFor } from "../../../../core/store";
 import { openSaved, savedForm, type LocalJson } from "../engine/pack";
 import type { Editor } from "./app";
@@ -41,11 +42,11 @@ export async function offerRecovery(e: Editor): Promise<void> {
     try {
       const now = store.saved;
       const whole = async (j: LocalJson): Promise<Doc> => { const { look, bg } = await openSaved(j); return { bg, look: { ...look, colors: look.colors ?? now.look.colors, scales: look.scales ?? now.look.scales, type: look.type ?? now.look.type } }; };
-      const d = await whole(have), from = then && then.date === have.date ? await whole(then) : now, back = () => onto(from, d, store.saved), n = changeCount(store.saved, back());
-      if (!n || store.dirty.length || ctx.signal.aborted) return;
-      e.say(`Last time you left ${n} unsaved ${n === 1 ? "change" : "changes"}.`, "info", { label: "Bring back", onPress: () => store.set(back()) });
+      const d = await whole(have), from = then && then.date === have.date ? await whole(then) : now, back = () => onto(from, d, store.doc), n = changeCount(store.doc, back()); // the user may have gone on already: the new copy has this one's place by now, so it is offered all the same
+      if (!n || ctx.signal.aborted) return;
+      e.say(`Last time you left ${many(n, "unsaved change")}.`, "info", { label: "Bring back", onPress: () => store.set(back()) });
     } catch (x) { // an old record nobody can read any more: the next change writes over it
-      if (x instanceof ApiError && !store.dirty.length && !ctx.signal.aborted) e.say("Last time you left unsaved changes, but Roblox didn't say what the items are.", "bad", { label: "Try again", onPress: () => void offer() });
+      if (x instanceof ApiError && !ctx.signal.aborted) e.say("Last time you left unsaved changes, but Roblox didn't say what the items are.", "bad", { label: "Try again", onPress: () => void offer() });
     }
   };
   await offer();

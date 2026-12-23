@@ -4,7 +4,7 @@ import type { Feature, Start } from "../../core";
 export const feature: Feature = { on: { any: ["profile.wearing", "profile.friendsRow"] }, pages: ["profile"], when: "now" };
 
 // The last rule: while Roblox starts, it empties the profile and fills it again. Our parts would stand alone at the top for seconds and then jump
-// away, so they wait unseen, their room kept. A profile that never fills shows them after 15 s.
+// away, so they wait unseen, their room kept. A private or empty profile never fills: it shows them after 4 s.
 // It reads no setting: the whole order stands while either is on, as in 0.8.0, so there is nothing to watch.
 export const start: Start = (ctx) => {
   ctx.style(`.profile-content{display:flex;flex-direction:column}
@@ -15,5 +15,5 @@ export const start: Start = (ctx) => {
 .profile-content>.profile-favorite-experiences{order:4}
 .profile-content>#rx-limiteds{order:7}.profile-content>#rx-pinv{order:9}
 .profile-communities .scroll-arrow{top:56px!important;bottom:auto!important}
-.profile-content:not(:has(>:not([id^=rx-],[data-rx-slot],[class^=rx-])))>*{visibility:hidden;animation:rx-late 0s 15s forwards}@keyframes rx-late{to{visibility:visible}}`);
+.profile-content:not(:has(>:not([id^=rx-],[data-rx-slot],[class^=rx-])))>*{visibility:hidden;animation:rx-late 0s 4s forwards}@keyframes rx-late{to{visibility:visible}}`);
 };

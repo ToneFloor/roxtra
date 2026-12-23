@@ -32,7 +32,7 @@ test("a blocked setting says what to turn on, and where to find it when it is no
   assert.deepEqual(P.blockText(kid, off, map, map), { text: `Turn on ${map.get(kid.parent).title}`, to: kid.parent });
   assert.equal(P.blockText(kid, { ...off, [kid.parent]: true }, map, map), null);
   const without = new Map(map); without.delete(kid.parent);
-  assert.deepEqual(P.blockText(kid, off, map, without), { text: `Requires ${map.get(kid.parent).title} in full ROXTRA settings`, to: null });
+  assert.deepEqual(P.blockText(kid, off, map, without), { text: `Requires ${map.get(kid.parent).title} in All settings`, to: null });
   assert.match(P.blockText(map.get("streamer.p.robux"), DEFAULTS, map, map).text, /^Choose Custom in /);
   assert.match(P.blockText(map.get("look.accent"), DEFAULTS, map, map).text, /^Choose another option in /, "many choices do not fit one line");
 });

@@ -20,12 +20,14 @@ const HAT = (name, color) => `<roblox version="4"><Item class="Accessory" refere
 /** Files that are read as a model: the default movements (nothing plays) and the default shirts and trousers (one of each, by skin colour). Every other file is a body part. */
 const EMPTY = new Set([507765000, 507765644, 507766388, 507766666, 507767968, 507768375, 913376220, 913384386, 913402848, 11600209531, 14366558676, 855776103, 855760101, 855766176, 855777286, 855768342, 855779323, 855773575, 855778084, 855783877, 855780360, 855781078, 855782781, 855781508, 855785499, 855782253, 855784936]);
 const PAGE = (w) => `<!doctype html><html${w.mark ? ` data-user="${w.mark}"` : ""}><head><title>Avatar</title>${w.shown ? `<meta name="user-data" data-userid="${w.shown}" data-name="tester">` : ""}<style>body{margin:0;font:16px sans-serif;background:#121215;color:#d5d7dd}#content{max-width:1260px;margin:0 auto;padding:0 0 60px}
-#chat-container{position:fixed;right:24px;bottom:0;width:260px;height:40px;background:#444;z-index:1060}</style></head><body class="rbx-body ${w.light ? "light-theme" : "dark-theme"}"><div id="header" style="height:56px"></div><div class="content"><div id="content"><div id="avatar-react-container"><h1>Avatar Editor</h1><p data-mock="roblox">Roblox's own editor</p></div></div></div><div id="chat-container"></div><script>${w.script}</script></body></html>`;
+#chat-container{position:fixed;right:24px;bottom:0;width:260px;height:40px;background:#444;z-index:1060}</style></head><body class="rbx-body ${w.light ? "light-theme" : "dark-theme"}"><div id="header" style="${w.header}"></div><div class="content"><div id="content"><div id="avatar-react-container"><h1>Avatar Editor</h1><p data-mock="roblox">Roblox's own editor</p></div></div></div><div id="chat-container"></div><script>${w.script}</script></body></html>`;
 
+/** What the page of the owner's window of 882 x 593 has above the editor: Roblox's header in two lines, and a gap. */
+export const TWO_LINES = "height:82px;margin-bottom:12px", ABOVE = 94;
 /** `w.shown`: the account in the page's user-data tag, `w.mark`: on <html>, like the real page since December 2026. `w.me`: who is signed in. `w.sent`: every change that arrived. `w.next`: the next change is answered with this. */
 export async function openEditorPage(over = {}, settings = {}) {
   // a browser without a window often gives a frame one update a second: every fade in it would take seconds
-  const b = await openBrowser({ settings, ext: EXT, args: ["--disable-gpu-vsync", "--disable-frame-rate-limit"] }), w = { shown: ME, me: ME, light: false, script: "", worn: { playerAvatarType: "R15", bodyColor3s: colors, scales: SCALES, assets: [one(101)] }, bg: 0, outfits: [], emotes: [], broken: false, gone: 0, sent: [], next: null, ...over };
+  const b = await openBrowser({ settings, ext: EXT, args: ["--disable-gpu-vsync", "--disable-frame-rate-limit"] }), w = { shown: ME, me: ME, light: false, script: "", header: "height:56px", worn: { playerAvatarType: "R15", bodyColor3s: colors, scales: SCALES, assets: [one(101)] }, bg: 0, outfits: [], emotes: [], broken: false, gone: 0, sent: [], next: null, ...over };
   const head = fs.readFileSync(path.join(EXT, "avatar/assets/rbxasset/avatar/heads/head.mesh"));
   await b.ctx.route(/^https?:/, async (r) => {
     const q = r.request(), u = new URL(q.url()), p = u.host.split(".")[0] + u.pathname, method = q.method(), json = (body, status = 200) => r.fulfill({ status, headers: { "content-type": "application/json", "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "*" }, body: JSON.stringify(body) });
@@ -51,6 +53,7 @@ export async function openEditorPage(over = {}, settings = {}) {
       if (p === "avatar/v4/outfits/create") { w.outfits.push({ id: 3001 + w.outfits.length, name: body.outfitDefinition.updateOutfitModel.name }); return json({ success: true, id: 3001 }); }
       b.leaks.push(`${method} ${p}`); return json({ errors: [{ code: 0 }] }, 404);
     }
+    if (p === "avatar/v2/avatar/avatar") w.reads = (w.reads ?? 0) + 1;
     if (p === "avatar/v2/avatar/avatar") return w.broken ? json({ errors: [{ code: 0 }] }, 500) : json({ ...w.worn, emotes: w.emotes });
     if (p === "avatar/v4/avatar") return json({ avatarConfigurations: { background: { backgroundAsset: { id: w.bg } }, thumbnailCustomizations: [], emotes: w.emotes } });
     if (p === "avatar/v1/avatar-rules") return json(RULES);

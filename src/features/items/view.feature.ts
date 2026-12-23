@@ -27,7 +27,7 @@ export const feature: Feature = { on: "item3d.enabled", pages: ["item", "bundle"
 export const start: Start = async (ctx) => {
   const item = itemOf(ctx), picture = ctx.hit;
   if (!item || !(picture instanceof HTMLElement)) return;
-  let mode: Mode = modeOf(ctx.get("item3d.on")), open = false, seen = false, kind: Kind | null = null;
+  let mode: Mode = modeOf(ctx.get("item3d.on")), open = false, pressed = false, twice = false, kind: Kind | null = null;
 
   const host = h("div", { id: "rx-item-3d" }), root = mount(host, { signal: ctx.signal, css: CSS });
   const pill = button({ label: "3D", size: "s", onPress: () => show(false) }); pill.el.classList.add("open3d"); pill.el.title = "See this item in 3D, on your avatar";
@@ -49,7 +49,9 @@ export const start: Start = async (ctx) => {
   ctx.each(`${PICTURE} ${NATIVE}`, () => { paintPill(); return paintPill; });
   ctx.on(document, "click", (e) => {
     const b = (e.target as Element | null)?.closest?.<HTMLElement>(NATIVE);
-    if (!b?.closest(PICTURE) || open || !e.isTrusted) return;
+    if (!b?.closest(PICTURE) || !e.isTrusted) return;
+    pressed = true;
+    if (open) return;
     e.preventDefault(); e.stopImmediatePropagation();
     show(false);
   }, { capture: true });
@@ -59,7 +61,9 @@ export const start: Start = async (ctx) => {
   const kindNow = async (signal: AbortSignal): Promise<Kind> => (kind ??= await kindOf({ signal }, item, Number(document.querySelector<HTMLElement>("#asset-resale-data-container[data-is-bundle=false]")?.dataset.assetType) || 0));
 
   const s = stages();
-  /** Builds what is asked for behind what is shown. `auto`: it opened by itself, so on a failure the picture just stays. */
+  /** Only while the user pressed nothing: from then on it is theirs. */
+  const byItself = () => { if (!pressed && ctx.get("item3d.on") !== "click") show(true); };
+  /** Builds what is asked for behind what is shown. `auto`: it opened by itself, so on a failure the picture just stays, and it tries once more later. */
   async function draw(auto: boolean): Promise<void> {
     const box = h("div", { class: "stage behind" }), stop = new AbortController(), signal = AbortSignal.any([ctx.signal, stop.signal]);
     let v: ViewerHandle | null = null;
@@ -75,7 +79,11 @@ export const start: Start = async (ctx) => {
     };
     const fail = (text: string, again: unknown = null) => { // again: the error, when trying again can help
       if (signal.aborted) return;
-      if (auto) return close(false);
+      if (auto) {
+        close(false);
+        if (again && !twice) { twice = true; ctx.after(((again as { retryAfter?: number }).retryAfter || 15) * 1000, byItself); }
+        return;
+      }
       line.textContent = "";
       box.replaceChildren(h("div", { class: "stop" }, again ? failed(text, again, () => void draw(false)) : h("p", { role: "alert" }, text)));
       live(); v?.destroy();
@@ -110,7 +118,7 @@ export const start: Start = async (ctx) => {
   }
   function show(auto: boolean): void {
     if (open) return;
-    open = seen = true; paintPill();
+    open = true; pressed ||= !auto; paintPill();
     view.hidden = false; view.classList.toggle("behind", auto); wait.hidden = !auto;
     if (!auto) { void enter(view, { from: "fade" }); back.el.focus({ preventScroll: true }); }
     void draw(auto);
@@ -126,5 +134,5 @@ export const start: Start = async (ctx) => {
   ctx.undo(() => s.close(false));
 
   // by itself: only signed in (Roblox builds models for nobody else), and only what can be shown
-  if (ctx.get("item3d.on") !== "click" && viewer()) void ctx.again(async () => { if ((await kindNow(ctx.signal)).is !== "none" && !seen && !ctx.signal.aborted) show(true); });
+  if (ctx.get("item3d.on") !== "click" && viewer()) void ctx.again(async () => { if ((await kindNow(ctx.signal)).is !== "none" && !ctx.signal.aborted) byItself(); });
 };

@@ -1,12 +1,12 @@
 // Up to nine sections in Roblox's own About dialog, the one behind "more". Each asks for itself, comes when it has something to say, and goes when its setting goes.
 import { h, type Child, type Ctx, type Feature, type SettingId, type Start } from "../../core";
 import { passes } from "../../core/again";
-import { date } from "../../core/format";
+import { date, players, short } from "../../core/format";
 import { thumb } from "../../core/lookups";
 import { pages, read, viewer } from "../../core/net";
 import { mask, tip } from "../../ui";
 import { toast } from "../../ui/toast.shared";
-import { compact, parseGameIds, parseGameStats, parseOnline, parseOwned, parseVerified } from "./aboutParse";
+import { parseGameIds, parseGameStats, parseOnline, parseOwned, parseVerified } from "./aboutParse";
 import { insights } from "./insights.shared";
 import { keep, Newer, noteBox, readNote, saveNote } from "./note";
 import { ABOUT_HEAD, account, enter, exit, memberships, MORE, pageCss } from "./page.shared";
@@ -44,7 +44,8 @@ const PAGE = 50, MOST_GAMES = 200; // Roblox's page, and four of them: nearly ev
 const AGE_ITEMS = [119934643965525, 121199209890990]; // Roblox gives one of these to somebody whose age it checked
 const SETTINGS: readonly SettingId[] = ["profileExtras.enabled", "profileExtras.friends", "profileExtras.extras", "profileExtras.creator", "profileExtras.notes", "profile.idVerified", "profile.ageChecked", "profile.friendedFrom"];
 
-const many = (n: number, one: string, more: string, plus = "") => `${compact(n)}${plus} ${n === 1 && !plus ? one : more}`;
+/** Short numbers and a "+" for "at least", so not the core's `many`. */
+const many = (n: number, one: string, more: string, plus = "") => `${short(n)}${plus} ${n === 1 && !plus ? one : more}`;
 
 /** Roblox's own join date: marked as such, or a label that begins with it. The About text itself is not a label. */
 function saysJoined(dialog: Element): boolean {
@@ -70,8 +71,8 @@ async function gamesLine(ctx: Ctx, uid: number): Promise<string[]> {
   const ids = [...new Set(made.items)], groups = Array.from({ length: Math.ceil(ids.length / PAGE) }, (_, i) => ids.slice(i * PAGE, (i + 1) * PAGE));
   if (!ids.length) return [];
   const sums = await Promise.all(groups.map((g) => read(ctx, `https://games.roblox.com/v1/games?universeIds=${g.join(",")}`, { retry: false, maxAge: 300_000, parse: parseGameStats })));
-  const all = (key: "playing" | "visits") => compact(sums.reduce((n, s) => n + s[key], 0));
-  return [`${all("playing")} playing now`, `${all("visits")} visits`, many(ids.length, "game", "games", made.complete ? "" : "+")];
+  const all = (key: "playing" | "visits") => sums.reduce((n, s) => n + s[key], 0);
+  return [`${players(all("playing"))} playing now`, many(all("visits"), "visit", "visits"), many(ids.length, "game", "games", made.complete ? "" : "+")];
 }
 
 let saving: Promise<unknown> = Promise.resolve();

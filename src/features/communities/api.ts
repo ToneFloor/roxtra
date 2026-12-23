@@ -1,5 +1,6 @@
 // Every request of this area, once. Each says what it needs and how long the answer is good. A refusal is an ApiError with its status; an
 // answer that can't be read is an error too, never an empty list.
+import { passes } from "../../core/again";
 import { ApiError, pages, read, type Life } from "../../core/net";
 import { hiddenOnly, merge, noFavorites, parseList, type Game, type Listed } from "./games";
 import { parsePending, type Pending } from "./folders";
@@ -60,8 +61,8 @@ export const lastOnline = async (life: Life, ids: readonly number[]): Promise<Ma
   read(life, "https://presence.roblox.com/v1/presence/users", { body: { userIds: c }, retry: false, parse: parseOnline })))).flatMap((m) => [...m]));
 /** null: this role may not see the funds. */
 export const funds = (life: Life, gid: number): Promise<number | null> => orHidden(read(life, `${ECONOMY}/groups/${gid}/currency`, { private: true, maxAge: MINUTE, parse: (r) => { const n = count(obj(r)["robux"]); if (n == null) throw new Error("No funds in the answer"); return n; } }));
-/** Are the funds shown to every member? null: unknown. */
-export const fundsPublic = (life: Life, gid: number): Promise<boolean | null> => read(life, `${GROUPS}/groups/${gid}/settings`, { private: true, parse: (r) => { const v = obj(r)["areGroupFundsVisible"]; return typeof v === "boolean" ? v : null; } }).catch(() => null);
+/** Are the funds shown to every member? null: Roblox does not say. */
+export const fundsPublic = (life: Life, gid: number): Promise<boolean | null> => read(life, `${GROUPS}/groups/${gid}/settings`, { private: true, parse: (r) => { const v = obj(r)["areGroupFundsVisible"]; return typeof v === "boolean" ? v : null; } }).catch((e: unknown) => { if (passes(e)) throw e; return null; });
 
 // ── communities of a user ──
 export const myCommunities = (life: Life, me: number, fresh = false): Promise<Map<number, Mine>> => read(life, `${GROUPS}/users/${me}/groups/roles?includeLocked=true`, { private: true, fresh, parse: (r) => parseMine(listed(r), me) });

@@ -14,13 +14,6 @@ export function matchScore(query: string, candidate: string, fuzzy = false): num
   if (fuzzy && q.length >= 3 && c.length <= 40) { let i = 0; for (const ch of c) if (ch === q[i] && ++i === q.length) return 15; }
   return 0;
 }
-/** 1500 is "1.5K". */
-export function fmtCount(n: number): string {
-  if (!(n >= 0 && n < Infinity)) return "0";
-  const [size, unit] = n >= 1e9 ? [1e9, "B"] as const : n >= 1e6 ? [1e6, "M"] as const : [1e3, "K"] as const;
-  return n < 1e3 ? String(Math.floor(n)) : `${+(n / size).toFixed(unit === "K" && n >= 1e4 ? 0 : 1)}${unit}`;
-}
-export const robux = (n: number): string => `R$ ${Math.round(n).toLocaleString("en-US")}`;
 export const slug = (s: string): string => s.replace(/[^\w]+/g, "-").replace(/^-|-$/g, "") || "item";
 /** Docs and forum texts are markdown with `Class.Name` references: plain words, one line. */
 export function cleanSummary(s: string, max = 140): string {

@@ -110,7 +110,7 @@ export async function mountApp(o: AppOptions): Promise<App> {
     return ok;
   }
   async function resetIds(ids: readonly string[], ask: string, what: (n: number) => string): Promise<void> {
-    if (!resetPlan(ids, values(), defaults) || !await confirm({ title: `Reset ${ask}?`, body: ids.length > 1 ? "Every changed setting in this group goes back to its default." : "It goes back to its default.", confirm: "Reset", danger: true })) return;
+    if (!resetPlan(ids, values(), defaults) || !await confirm({ signal, title: `Reset ${ask}?`, body: ids.length > 1 ? "Every changed setting in this group goes back to its default." : "It goes back to its default.", confirm: "Reset", danger: true })) return;
     const plan = resetPlan(ids, values(), defaults); // as it is now, not as it was before the question
     if (plan) void apply(plan.expected, what(Object.keys(plan.undo).length));
   }
@@ -240,8 +240,8 @@ export async function mountApp(o: AppOptions): Promise<App> {
     if (none) {
       // the panel leaves some settings out: say that they exist, and where
       const away = now === "search" && inRoblox ? pick({ where: "search", what: q, opts: all, map: every, cur: values(), more, unfolded, busy: () => false }).show.size : 0;
-      empty.replaceChildren(emptyState(now === "search" ? { icon: iSearch, title: away ? `${away} match${away === 1 ? "" : "es"} in full ROXTRA settings` : `No settings match “${q}”`, text: away ? "Account actions and custom CSS are only there." : "Try a shorter or different word, like “trade”, “server” or “dark”.",
-        action: away ? button({ label: "Open full settings", kind: "primary", onPress: () => store.openFull(q) }).el : button({ label: "Clear search", kind: "primary", onPress: () => { o.search.set(""); api.search(); o.search.focus(); } }).el }
+      empty.replaceChildren(emptyState(now === "search" ? { icon: iSearch, title: away ? `${away} match${away === 1 ? "" : "es"} in All settings` : `No settings match “${q}”`, text: away ? "Account actions and custom CSS are only there." : "Try a shorter or different word, like “trade”, “server” or “dark”.",
+        action: away ? button({ label: "All settings", kind: "primary", onPress: () => store.openFull(q) }).el : button({ label: "Clear search", kind: "primary", onPress: () => { o.search.set(""); api.search(); o.search.focus(); } }).el }
         : { icon: iHistory, title: "Nothing has been changed yet", text: "Every setting is still at its default.", action: button({ label: "Quick settings", kind: "primary", onPress: () => api.go("quick") }).el }));
       if (empty.hidden) void enter(empty);
     }
@@ -293,9 +293,9 @@ export async function mountApp(o: AppOptions): Promise<App> {
   TOPICS.forEach((t, i) => { const f = tabs.find((x) => x.topic === i); if (f) link(t.title, f.key, TOPIC_ICON[t.icon], t.title, inRoblox ? undefined : t.hint); });
   link("manage-settings", "manage-settings", iGear, "Manage settings");
   if (inRoblox) {
-    const full = button({ label: "Full ROXTRA settings", icon: iExternal, kind: "quiet", onPress: () => store.openFull("") }).el;
+    const full = button({ label: "All settings", icon: iExternal, kind: "quiet", onPress: () => store.openFull("") }).el;
     full.id = "full-options";
-    nav.append(full, h("p", { class: "muted small" }, "Account actions and custom CSS are only in full ROXTRA settings."));
+    nav.append(full, h("p", { class: "muted small" }, "Account actions and custom CSS are only in All settings."));
   }
   function mark(id: string | null): void {
     for (const [k, b] of links) if (k === id) { b.setAttribute("aria-current", "page"); if (b.offsetWidth) glide(spot, b); } else b.removeAttribute("aria-current");

@@ -1,4 +1,4 @@
-// The friend requests you got, page by page. The dates under the cards and the panel share one list, so nothing is loaded twice.
+// The friend requests you got, page by page. The dates under the cards and the panel share one list. Opening the panel loads it anew: some may have been answered since.
 import { read, type Life } from "../../../core/net";
 import { isObj, text } from "../data/read";
 import { normalizeRequests, type FriendRequest } from "./requests-model";

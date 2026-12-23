@@ -1,12 +1,13 @@
 // The moving preview on one item card: 3D, an emote, or clothes on a mannequin. Roblox's still picture stays until our first frame is drawn
 // and comes back the moment anything about the card changes.
+import { isDrawing } from "../../../core/again";
 import { cardItem, type ItemRef } from "../../items/public";
 import { ASSET_NAME, buildItemAvatar, previewable, renderBody, type V2Avatar, type ViewerOpts, type ViewerSource } from "../../avatar/public";
 
 export type PreviewIO = {
-  /** A public read of Roblox's API. An answer that is not `ok` rejects, and is not kept. */
-  api(url: string, ok: (r: Rec) => boolean): Promise<Rec>;
-  outfit(id: number): Promise<V2Avatar>;
+  /** A public read of Roblox's API. An answer that is not `ok` rejects, and is not kept. `signal`: the pointer left the card, nobody waits any more. */
+  api(url: string, ok: (r: Rec) => boolean, signal: AbortSignal): Promise<Rec>;
+  outfit(id: number, signal: AbortSignal): Promise<V2Avatar>;
   emote(box: HTMLElement, id: number, signal: AbortSignal): Promise<boolean>;
   viewer(): Promise<(box: HTMLElement, source: ViewerSource, o: ViewerOpts) => { readonly ready: Promise<void>; destroy(): void }>;
   /** Our picture fades in over the still. */
@@ -24,26 +25,26 @@ const FLAT = [2, 11, 12, 18]; // a flat texture needs a body; everything else ge
 export function createPreview(io: PreviewIO) {
   let rest = 0; // no previews before this time: Roblox said "too many", or nobody is signed in
 
-  async function bundle(id: number): Promise<ViewerSource | undefined> {
-    const { items } = await io.api(`${CATALOG}/bundles/${id}/details`, (r) => Array.isArray(r["items"])), outfit = (items as unknown[]).map(rec).find((i) => i["type"] === "UserOutfit")?.["id"];
+  async function bundle(id: number, signal: AbortSignal): Promise<ViewerSource | undefined> {
+    const { items } = await io.api(`${CATALOG}/bundles/${id}/details`, (r) => Array.isArray(r["items"]), signal), outfit = (items as unknown[]).map(rec).find((i) => i["type"] === "UserOutfit")?.["id"];
     if (typeof outfit !== "number" || !Number.isSafeInteger(outfit) || outfit <= 0) return;
-    const av = await io.outfit(outfit);
+    const av = await io.outfit(outfit, signal);
     return (av.assets ?? []).some((a) => previewable(a.assetType?.id)) ? renderBody(av) : undefined;
   }
-  async function model(id: number, type: number): Promise<ViewerSource | undefined> {
+  async function model(id: number, type: number, signal: AbortSignal): Promise<ViewerSource | undefined> {
     if (!previewable(type)) return;
     if (FLAT.includes(type)) { const av = buildItemAvatar(null, { id, assetTypeId: type }); return av ? renderBody(av) : undefined; }
-    const t = await io.api(`https://thumbnails.roblox.com/v1/assets-thumbnail-3d?assetId=${id}`, (r) => typeof r["state"] === "string" && r["state"] !== "Pending"); // still being drawn: the next look asks again
+    const t = await io.api(`https://thumbnails.roblox.com/v1/assets-thumbnail-3d?assetId=${id}`, (r) => typeof r["state"] === "string" && !isDrawing(r["state"]), signal); // still being drawn: the next look asks again
     return t["state"] === "Completed" && typeof t["imageUrl"] === "string" ? t["imageUrl"] : undefined;
   }
   async function play(host: HTMLElement, { id, type }: ItemRef, hint: string, signal: AbortSignal): Promise<boolean> {
     let source: ViewerSource | undefined;
-    if (type === "Bundle") source = await bundle(id);
+    if (type === "Bundle") source = await bundle(id, signal);
     else {
-      const kind = hint === "EmoteAnimation" ? 61 : Number(hint) || Number(Object.keys(ASSET_NAME).find((k) => ASSET_NAME[+k] === hint)) || Number((await io.api(`${CATALOG}/catalog/items/${id}/details?itemType=Asset`, (r) => typeof r["assetType"] === "number"))["assetType"]);
+      const kind = hint === "EmoteAnimation" ? 61 : Number(hint) || Number(Object.keys(ASSET_NAME).find((k) => ASSET_NAME[+k] === hint)) || Number((await io.api(`${CATALOG}/catalog/items/${id}/details?itemType=Asset`, (r) => typeof r["assetType"] === "number", signal))["assetType"]);
       if (signal.aborted) return false;
       if (kind === 61) return io.emote(host, id, signal);
-      source = await model(id, kind);
+      source = await model(id, kind, signal);
     }
     if (!source || signal.aborted) return false;
     const mount = await io.viewer();

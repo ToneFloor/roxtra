@@ -1,8 +1,8 @@
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. rogold-deob/src/main-1.js (My Games
 // ~212416, Docs ~218311-218521, DevForum ~217631). Roblox's search answers as rows. Pure.
 import { posInt } from "./query";
-import { ago } from "../../../core/format";
-import { cleanSummary, fmtCount, fold, matchScore, robux, slug } from "./text";
+import { ago, players, robux, short } from "../../../core/format";
+import { cleanSummary, fold, matchScore, slug } from "./text";
 
 export type GroupId = "id" | "users" | "games" | "items" | "groups" | "pages" | "bookmarks" | "viewed" | "history" | "mygames" | "docs" | "devforum";
 export type Kind = "user" | "game" | "item" | "bundle" | "group" | "page" | "viewed" | "bookmark" | "history" | "command" | "doc" | "post";
@@ -47,7 +47,7 @@ export const normalizeGames = (raw: unknown, q: string): Result[] => collect(omn
   if (!place || !name || c["isSponsored"] === true) return null;
   const up = num(c["totalUpVotes"]) ?? 0, all = up + (num(c["totalDownVotes"]) ?? 0), playing = num(c["playerCount"]);
   return { key: `game:${place}`, kind: "game", group: "games", id: place, title: name, score: matchScore(q, name), thumb: universe ? { type: "game", id: universe } : undefined,
-    sub: line(playing === null ? "" : `${fmtCount(playing)} playing`, all > 0 ? `${Math.round(up / all * 100)}% liked` : "", str(c["creatorName"], 40)),
+    sub: line(playing === null ? "" : `${players(playing)} playing`, all > 0 ? `${Math.round(up / all * 100)}% liked` : "", str(c["creatorName"], 40)),
     href: /^\/games\/\d+(\/[\w-]*)?$/.test(path) ? path : `/games/${place}/${slug(name)}` };
 });
 export function itemPriceText(d: Row): string {
@@ -64,7 +64,7 @@ export const normalizeItems = (raw: unknown, q: string): Result[] => collect(und
 });
 export const normalizeGroups = (raw: unknown, q: string): Result[] => collect(under(raw, "data"), (g) => {
   const id = posInt(g["id"]), name = str(g["name"]), members = num(g["memberCount"]);
-  return id && name ? { key: `group:${id}`, kind: "group", group: "groups", id, title: name, score: matchScore(q, name), sub: members === null ? "" : `${fmtCount(members)} member${members === 1 ? "" : "s"}`, href: `/communities/${id}/${slug(name)}`,
+  return id && name ? { key: `group:${id}`, kind: "group", group: "groups", id, title: name, score: matchScore(q, name), sub: members === null ? "" : `${short(members)} member${members === 1 ? "" : "s"}`, href: `/communities/${id}/${slug(name)}`,
     thumb: { type: "group", id }, badge: verified(g["hasVerifiedBadge"]) } : null;
 });
 
@@ -104,7 +104,7 @@ export function normalizeDevforum(raw: unknown, q: string, now = Date.now()): Re
     if (!id || !title) return null;
     let text = cleanSummary(texts.get(id) ?? "", 400);
     if (text.toLowerCase().startsWith(title.toLowerCase())) text = text.slice(title.length).trim(); // the first post often starts with the title again
-    const about = line(names.get(posInt(t["category_id"])) ?? "", t["has_accepted_answer"] === true ? "Solved" : "", replies > 0 ? `${fmtCount(replies)} ${replies === 1 ? "reply" : "replies"}` : "", ago(str(t["last_posted_at"], 40), now));
+    const about = line(names.get(posInt(t["category_id"])) ?? "", t["has_accepted_answer"] === true ? "Solved" : "", replies > 0 ? `${short(replies)} ${replies === 1 ? "reply" : "replies"}` : "", ago(str(t["last_posted_at"], 40), now));
     return { key: `post:${id}`, kind: "post", group: "devforum", title, score: matchScore(q, title), sub: [about, cleanSummary(text, 110)].filter(Boolean).join(" — "),
       href: `https://devforum.roblox.com/t/${/^[\w%-]{1,300}$/.test(path) ? path : "topic"}/${id}` };
   });
@@ -133,7 +133,7 @@ export const PAGES: readonly PageDef[] = [
   { id: "rx-options", title: "ROXTRA settings", run: "options", words: "extension options preferences power search shortcut", sub: "ROXTRA" },
   { id: "rx-playtime", title: "ROXTRA playtime", run: "playtime", words: "extension hours heatmap time played", sub: "ROXTRA" },
   { id: "rx-creator", title: "Creator dashboard", href: "/my/account?roxtra=creator", words: "developer my games experiences visits revenue community funds devex analytics", user: true, creator: true, sub: "ROXTRA" },
-  { id: "rx-clear", title: "Clear recent searches", run: "clearHistory", words: "history forget delete remove", sub: "Command" },
+  { id: "rx-clear", title: "Clear recent searches", run: "clearHistory", words: "history forget delete remove", user: true, sub: "Command" },
 ];
 /** `all`: every page, for ">" alone. `creator`: the Creator dashboard is on. */
 export const matchPages = (q: string, me: number | null, all = false, creator = true): Result[] => PAGES.flatMap((p, i): Result[] => {
@@ -146,7 +146,7 @@ export const matchPages = (q: string, me: number | null, all = false, creator = 
 const local = (q: string, name: string, i: number) => (q.trim() ? matchScore(q, name, true) : 40 - i / 100);
 export const matchViewed = (list: readonly { id: number; type: "Asset" | "Bundle"; name: string; price?: number | null }[], q: string): Result[] => list.flatMap((e, i): Result[] => {
   const score = local(q, e.name, i);
-  return score > 0 ? [{ ...itemLink(e.type === "Bundle", e.id, e.name), group: "viewed", score, sub: e.price === undefined ? "Viewed" : e.price === null ? "Off sale" : e.price === 0 ? "Free" : robux(e.price) }] : [];
+  return score > 0 ? [{ ...itemLink(e.type === "Bundle", e.id, e.name), group: "viewed", score, sub: e.price == null ? "Viewed" : `was ${e.price === 0 ? "free" : robux(e.price)}` }] : []; // the price of that day, as "Recently viewed" says it
 });
 export const matchBookmarks = (list: readonly { universeId: number; placeId: number; name: string }[], q: string): Result[] => list.flatMap((b, i): Result[] => {
   const title = b.name || `Game ${b.placeId}`, score = local(q, title, i);

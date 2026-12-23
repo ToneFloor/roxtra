@@ -93,9 +93,11 @@ test("dates, numbers and CSV", async () => {
   const f = await load("core/format.ts"), day = new Date(2026, 11, 3, 15, 4);
   const old = await import("../fixtures/old-0.8.0.mjs");
   for (const s of ["default", "mm/dd/yyyy", "dd/mm/yyyy", "dd.mm.yyyy", "yyyy-mm-dd", "mmm d, yyyy", "d mmm yyyy", "mmmm d, yyyy", "d. mmmm yyyy"]) assert.equal(f.date(day, s), old.formatDate(day, s), s);
-  assert.deepEqual([f.date("junk", "yyyy-mm-dd"), f.date(null, "yyyy-mm-dd"), f.date(0, "yyyy-mm-dd").slice(0, 3)], ["", "", f.date(0, "yyyy-mm-dd").slice(0, 3)]);
+  assert.deepEqual([f.date("junk", "yyyy-mm-dd"), f.date(null, "yyyy-mm-dd")], ["", ""]);
+  assert.match(f.date(0, "yyyy-mm-dd"), /^19(70-01-01|69-12-31)$/, "0 is a day, not a missing one");
   assert.deepEqual([999, 1000, 999_999, 1_250_000, 2e9, -1500, null, NaN].map(f.short), ["999", "1K", "999.9K", "1.2M", "2B", "-1.5K", "?", "?"]);
-  assert.deepEqual([f.robux(1234567), f.robux(null), f.robux(0)], ["R$ 1,234,567", "R$ ?", "R$ 0"]);
+  assert.deepEqual([7, 999, 1374, 4484, 4992, 47961, 57274, 72386, 769869, 1e6, 2.5e9].map(f.players), ["7", "999", "1.4K", "4.5K", "5K", "48K", "57.3K", "72.4K", "769.9K", "1M", "2.5B"], "pairs of number and text from roblox.com/charts and /discover, December 2026");
+  assert.deepEqual([f.robux(1234567), f.robux(null), f.robux(0), f.robux(-1234.4), f.robux(-0.4)], ["R$ 1,234,567", "R$ ?", "R$ 0", "-R$ 1,234", "R$ 0"]);
   assert.equal(f.csv([["=1+1", " =cmd", "-5", -5, 'a"b', "x,y", null, true, NaN]]), `'=1+1,' =cmd,'-5,-5,"a""b","x,y",,true,\r\n`);
 });
 

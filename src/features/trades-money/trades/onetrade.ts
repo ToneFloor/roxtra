@@ -10,5 +10,5 @@ export async function oneTrade(trades: readonly Trade[], read: (t: Trade) => Pro
   if (fit.length > 1) throw new Said("Two of your trades have these items. Point at the right row in the list and save it there.");
   // one of the same partner that can't be read, maybe never, must not block this one. Somebody else's may be the right one
   if (fit[0] && trades.every((t) => t.shown || t.user.id === fit[0]!.user.id)) return fit[0];
-  throw unread ? unread.why ?? new Error("A trade couldn't be read") : new Said("This trade is not among your latest completed trades.");
+  throw unread ? unread.why ?? new Error("A trade couldn't be read") : new Said("This trade is not among your latest completed trades, or something in it can't be read.");
 }

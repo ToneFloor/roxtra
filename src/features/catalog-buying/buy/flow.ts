@@ -1,6 +1,6 @@
 // What happens after a press on Buy: check, ask, pay, say what happened. The gate decides everything about money; this only talks.
 import type { Ctx } from "../../../core";
-import { dateTime } from "../../../core/format";
+import { dateTime, robux } from "../../../core/format";
 import { thumb } from "../../../core/lookups";
 import { button, h, mask, type Child } from "../../../ui";
 import { rollingNumber, skeleton, swap } from "../../../ui/flow.shared";
@@ -10,7 +10,7 @@ import { plusQuote, plusTier } from "../../trades-money/public";
 import { payments } from "../public";
 import { itemPath } from "./offer";
 import type { Checked, Offer, PayResult, Payment, Ref } from "./types";
-import { robux, summary, type Summary } from "./words";
+import { summary, type Summary } from "./words";
 
 export type Said = "Owned" | "Off sale" | "Not confirmed" | null;
 

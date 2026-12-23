@@ -4,7 +4,7 @@
 // than what changed, or Roblox's chat bar covers Save.
 import fs from "node:fs";
 import path from "node:path";
-import { chat, checks, frameOf, openEditorPage, ready, robloxShown, until } from "./mocks.mjs";
+import { ABOVE, chat, checks, frameOf, openEditorPage, ready, robloxShown, TWO_LINES, until } from "./mocks.mjs";
 
 const SHOTS = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(SHOTS, { recursive: true });
 const b = await openEditorPage({ outfits: [{ id: 2001, name: "Beach look" }] });
@@ -19,6 +19,11 @@ try { await checks("full editor", b, async (check) => {
   check("the engine is among the scripts before the avatar, and they stay small", before.some((x) => x.name.startsWith("engine-")) && kb > 500 && kb < 1430, String(kb));
   await page.screenshot({ path: path.join(SHOTS, "editor-dark.png") });
 
+  // ── back in this tab again and again: asked once, and the avatar that is there is not built anew ──
+  await f.evaluate(() => { const real = Worker.prototype.postMessage; globalThis.makes = 0; Worker.prototype.postMessage = function (m, ...a) { if (m?.do === "make") globalThis.makes++; return real.call(this, m, ...a); }; });
+  const reads = w.reads; for (let i = 0; i < 3; i++) { await f.evaluate(() => { document.dispatchEvent(new Event("visibilitychange")); }); await page.waitForTimeout(800); }
+  check("back in this tab three times: one question to Roblox, and no new figure for the same avatar", w.reads === reads + 1 && await f.evaluate(() => globalThis.makes) === 0, { reads: w.reads - reads, makes: await f.evaluate(() => globalThis.makes) });
+
   const card = (name) => f.getByRole("button", { name: new RegExp(`^${name}`) }).and(f.locator(".main")), pressed = (name) => card(name).getAttribute("aria-pressed");
 
   // ── a big inventory scrolls, and only then asks for more ──
@@ -31,14 +36,14 @@ try { await checks("full editor", b, async (check) => {
   w.many = 0; await again(); await card("Red Fedora").waitFor();
 
   // ── move the camera ──
-  const mid = await f.locator(".canvas").boundingBox(), centre = f.getByRole("button", { name: "Back to the middle" });
+  const mid = await f.locator(".canvas").boundingBox(), centre = f.getByRole("button", { name: "Reset view" });
   const pull = async (button, key) => { await page.mouse.move(mid.x + mid.width / 2, mid.y + mid.height / 2); if (key) await page.keyboard.down(key); await page.mouse.down({ button }); await page.mouse.move(mid.x + mid.width / 2 + 60, mid.y + mid.height / 2 + 40, { steps: 4 }); await page.mouse.up({ button }); if (key) await page.keyboard.up(key); };
   await pull("left"); await pull("middle"); check("dragging alone keeps the avatar in the middle", !await centre.isVisible());
   for (const button of ["left", "middle"]) { await pull(button, "Shift"); await centre.waitFor(); await centre.click(); await centre.waitFor({ state: "hidden" }); }
   check("Shift and drag moves the camera, with the left and the middle button", true);
 
   // ── try on, take off, undo ──
-  await card("Red Fedora").click(); await until("worn", async () => await pressed("Red Fedora") === "true");
+  await card("Red Fedora").click(); await until("worn", async () => await pressed("Red Fedora") === "true"); await until("a new hat is a new figure", () => f.evaluate(() => globalThis.makes > 0));
   await f.getByText("1 change not saved").waitFor();
   await card("Red Fedora").click(); await f.getByText("Everything is saved").waitFor();
   await card("Red Fedora").click(); await f.getByText("1 change not saved").waitFor();
@@ -101,7 +106,7 @@ try { await checks("full editor", b, async (check) => {
 
   // ── an outfit: asks for a name, one request ──
   await f.getByRole("button", { name: "Avatars", exact: true }).first().click(); await f.getByRole("button", { name: "Creations", exact: true }).click(); await f.getByText("Beach look").first().waitFor(); await slidIn();
-  await f.getByRole("button", { name: "Save this avatar as an outfit" }).click(); const name = f.getByRole("dialog").getByRole("textbox"); await name.fill("My test"); await slidIn(); await name.press("Enter");
+  await f.getByRole("button", { name: "Save as outfit" }).click(); const name = f.getByRole("dialog").getByRole("textbox"); await name.fill("My test"); await slidIn(); await name.press("Enter");
   await until("the outfit is made", () => w.outfits.some((o) => o.name === "My test")); check("the outfit is one request", w.sent.filter((x) => x.path === "avatar/v4/outfits/create").length === 1);
 
   // ── back to Roblox's editor ──
@@ -124,14 +129,19 @@ try { await checks("full editor", b, async (check) => {
 
   // ── 26 things worn: two whole rows, how many more there are, and the plus, also in a small window ──
   const many = [[10, 8, "Hat"], [1, 11, "Shirt"], [1, 12, "Pants"], [1, 2, "TShirt"], [1, 18, "Face"], ...[27, 28, 29, 30, 31].map((t) => [1, t, "Part"]), ...[48, 50, 51, 52, 53, 54, 55].map((t) => [1, t, "Animation"])].flatMap(([n, id, name]) => Array.from({ length: n }, (_, i) => ({ id: 9000 + id * 10 + i, name: `${name} ${i + 1}`, assetType: { id, name }, currentVersionId: 1 })));
-  b.w.light = false; b.w.worn = { ...b.w.worn, assets: many }; const p3 = await b.open(), h = await ready(p3);
+  b.w.light = false; b.w.many = 2; b.w.header = TWO_LINES; b.w.worn = { ...b.w.worn, assets: many }; const p3 = await b.open(), h = await ready(p3);
   const rows = () => h.locator(".wear").evaluate((el) => {
     const box = el.querySelector(".tray").getBoundingClientRect(), all = [...el.querySelector(".tray").children].map((x) => x.getBoundingClientRect()), inside = all.filter((r) => r.top > box.top - 1 && r.bottom < box.bottom + 1).length, [plus, more] = [...el.querySelector(".side").children].map((x) => x.getBoundingClientRect());
     return { worn: all.length, inside, cut: all.filter((r) => r.bottom > box.top + 1 && r.top < box.bottom - 1).length - inside, more: el.querySelector(".side").lastElementChild.textContent, seen: [plus, more].every((r) => r.height > 0 && r.bottom <= innerHeight) };
   });
   for (const [width, height] of [[1600, 900], [882, 593]]) {
-    await p3.setViewportSize({ width, height }); await p3.evaluate(() => scrollTo(0, 9999)); await p3.waitForTimeout(600); const a = await rows(); await p3.screenshot({ path: path.join(SHOTS, `editor-worn-${width}.png`) });
+    await p3.setViewportSize({ width, height }); await p3.waitForTimeout(600); const a = await rows(); await p3.screenshot({ path: path.join(SHOTS, `editor-worn-${width}.png`) });
     check(`26 things worn at ${width}x${height}: whole rows only, and the button counts the rest`, a.worn === 26 && a.cut === 0 && a.inside > 0 && a.more === `${26 - a.inside} more` && a.seen, a);
+    const l = await h.locator(".app").evaluate((el, room) => {
+      const at = (x) => x.getBoundingClientRect(), [stage, wear, bar] = [...el.querySelector(".left").children].map(at), all = [...el.querySelectorAll(".bar button")].map(at), tools = at(el.querySelector(".tools")), top = at(el.querySelector(".scroll")).top, cards = [...el.querySelectorAll(".scroll .it")].map(at), end = Math.min(room, at(el.querySelector(".scroll")).bottom);
+      return { apart: stage.bottom <= wear.top && wear.bottom <= bar.top, tools: tools.bottom <= stage.bottom, buttons: all.length, lines: new Set(all.map((r) => Math.round((r.top + r.bottom) / 2))).size, seen: all.every((r) => r.left >= bar.left && r.right <= bar.right && r.bottom <= room), whole: cards.filter((r) => r.top >= top && r.bottom <= end).length, next: cards.some((r) => r.top < end - 20 && r.bottom > end), room: Math.round(end - top), widths: all.map((r) => Math.round(r.width)), bar: Math.round(bar.width) };
+    }, height - ABOVE);
+    check(`at ${width}x${height} nothing on the left overlaps, and Save, Discard, undo, redo and the cost are on one line on the screen`, l.apart && l.tools && l.buttons === 5 && l.lines === 1 && l.seen, l); check("and a whole row of items and a part of the next are seen", l.whole > 1 && l.next, l); console.log("    ", JSON.stringify(l));
     await h.locator(".wear .rest").click(); await p3.waitForTimeout(900); const z = await rows(); check("a press on it shows the next whole rows", z.cut === 0 && z.inside > 0 && z.more === `${26 - z.inside} more`, z);
   }
   await p3.close();

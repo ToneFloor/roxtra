@@ -1,6 +1,7 @@
 // Friends who are in this game now, on its tile. One friends list and one presence lookup on the first hover, asked again on a later hover after
 // two minutes, never on a timer. On Home the people in Roblox's friends row are taken, so what Home already asked is used as it is.
 import { h, hides, type Feature, type Start } from "../../../core";
+import { many } from "../../../core/format";
 import { person, presence, rows, thumb, id, type Presence } from "../../../core/lookups";
 import { read, viewer } from "../../../core/net";
 import { enterAll } from "../../../ui/flow.shared";
@@ -46,7 +47,7 @@ export const start: Start = (ctx) => {
     if (key === drawn) return;
     drawn = key;
     const { shown, more } = stackOf(list), els = shown.map((p) => face(p.userId));
-    if (more) { const m = mask(h("span", { class: "rx-tb-more" }, `+${more}`), "friends"); tooltip(m, () => (hides("friends") ? "" : `${more} more friend${more === 1 ? "" : "s"} playing`)); els.push(m as unknown as HTMLButtonElement); }
+    if (more) { const m = mask(h("span", { class: "rx-tb-more" }, `+${more}`), "friends"); tooltip(m, () => (hides("friends") ? "" : `${many(more, "more friend")} playing`)); els.push(m as unknown as HTMLButtonElement); }
     box.replaceChildren(...els);
     void enterAll(els);
   };

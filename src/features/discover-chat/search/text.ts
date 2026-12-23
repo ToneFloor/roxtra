@@ -21,9 +21,4 @@ export function readQuery(input: string): { text: string; username: string | nul
   const pasted = /^\d{7,16}$/.test(text) || /^(?:https?:\/\/)?(?:www\.)?roblox\.com\/\S*\d/i.test(text);
   return { text, username: !pasted && (!prefix || raw[0] === "@") && isUsername(bare) ? bare : null, ask: !pasted && text.length >= 2 };
 }
-/** 1500 is "1.5K". */
-export function count(n: number): string {
-  const [size, unit] = n >= 1e9 ? [1e9, "B"] as const : n >= 1e6 ? [1e6, "M"] as const : [1e3, "K"] as const;
-  return !(n >= 0 && n < Infinity) ? "0" : n < 1e3 ? String(Math.floor(n)) : `${+(n / size).toFixed(unit === "K" && n >= 1e4 ? 0 : 1)}${unit}`;
-}
 export const slug = (s: string): string => s.replace(/[^\w]+/g, "-").replace(/^-|-$/g, "") || "item";

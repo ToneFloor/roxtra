@@ -2,6 +2,7 @@
 // Asked at Roblox: who is signed in, names of accounts with data, names and icons of the games on screen.
 // While it is open only numbers and rows change. Menus, tabs and the focus stay.
 import { h, hides, setting, settingsReady, watchSettings } from "../../../core";
+import { again } from "../../../core/again";
 import { date, dateTime, download } from "../../../core/format";
 import { experience, person, thumb } from "../../../core/lookups";
 import { freshViewer } from "../../../core/net";
@@ -50,7 +51,7 @@ document.body.append(host);
 const root = mount(host, { css: CSS }), life = { signal: root.signal }, noon = (day: string) => new Date(`${day}T12:00:00`);
 
 const broken = h("div");
-let kept: Kept = { days: {}, recent: [], games: {} }, keptOf: number | null = null, me: number | null = null, viewing: number | null = null, picked = false, users: number[] = [], people: Record<string, Person> = {};
+let kept: Kept = { days: {}, recent: [], games: {} }, keptOf: number | null = null, me: number | null | undefined, viewing: number | null = null, picked = false, users: number[] = [], people: Record<string, Person> = {};
 let names: Record<string, Name> = {}, range: "7" | "30" | "365" = "30", readable = true;
 const icons = new Map<string, string | null>(), asked = new Set<string>(); // each game is looked up once per page
 
@@ -65,7 +66,7 @@ const months = h("div", { class: "months", "aria-hidden": "true" }), grid = h("d
 const year = h("div", { class: "year", tabindex: "0", role: "group", "aria-label": "Playtime per day, last year. Use the arrow keys." }, months, grid);
 const top = h("ul", { class: "rows", id: "pt-top" }), topNone = h("div"), topWait = skeleton("box", { count: 5, height: 60 }), recent = h("ul", { class: "rows", id: "pt-recent" }), recentNone = h("div");
 const more = iconButton({ icon: iMore, label: "Export or delete", onPress() { openMenu(more.el, { label: "Playtime data", items: [
-  { label: "Export as a file", icon: iDownload, disabled: viewing === null || !readable, onPress: exportAll }, "line", { label: "Delete this account's playtime…", icon: iTrash, danger: true, disabled: viewing === null, onPress: () => void remove() }] }); } });
+  { label: "Export as a file", icon: iDownload, disabled: viewing === null || !readable, onPress: exportAll }, "line", { label: "Delete this account's playtime", icon: iTrash, danger: true, disabled: viewing === null, onPress: () => void remove() }] }); } });
 more.el.id = "pt-more";
 const rangePick = segments({ label: "Time", value: range, choices: [{ value: "7", label: "7 days" }, { value: "30", label: "30 days" }, { value: "365", label: "1 year" }], onChange(v) { range = v; drawTop(); } });
 const topPanel = h("div", { class: "part" }, h("div", null, rangePick.el), mask(h("div", null, topWait, top, topNone), "roxtra")), recentPanel = mask(h("div", null, recent, recentNone), "roxtra");
@@ -180,23 +181,28 @@ async function load(): Promise<void> {
 }
 let waiting: ReturnType<typeof setTimeout> | undefined;
 async function lookup(ids: readonly string[]): Promise<void> {
-  const fresh = ids.filter((u) => /^\d{1,15}$/.test(u) && u !== UNKNOWN && !asked.has(u)), found: Record<string, Name> = {};
+  const fresh = ids.filter((u) => /^\d{1,15}$/.test(u) && u !== UNKNOWN && !asked.has(u));
   if (!fresh.length) return;
   fresh.forEach((u) => asked.add(u));
-  for (const u of fresh) void thumb(life, "games/icons", Number(u), "128x128").then((src) => { icons.set(u, src); topRows.get(u)?.draw(); }, () => {}); // no name waits for a picture
-  await Promise.all(fresh.map((u) => names[u] ? null : experience(life, Number(u)).then((g) => { const n = g?.["name"], rp = Number(g?.["rootPlaceId"]); if (typeof n === "string" && n) found[u] = { n: n.slice(0, 100), rp: Number.isSafeInteger(rp) ? rp : 0 }; }, () => { asked.delete(u); })));
-  names = { ...names, ...found };
-  for (const r of [...topRows.values(), ...recentRows.values()]) r.draw();
-  if (Object.keys(found).length) await update([K_NAMES], (have) => ({ [K_NAMES]: Object.fromEntries(Object.entries({ ...(have[K_NAMES] as object | undefined), ...found }).slice(-NAMES_CAP)) })).catch(() => {});
+  for (const u of fresh) void again(life, "playtime", async () => { icons.set(u, await thumb(life, "games/icons", Number(u), "128x128")); topRows.get(u)?.draw(); }); // no name waits for a picture
+  await again(life, "playtime", async () => {
+    const found: Record<string, Name> = {};
+    const got = await Promise.allSettled(fresh.map((u) => names[u] ? null : experience(life, Number(u)).then((g) => { const n = g?.["name"], rp = Number(g?.["rootPlaceId"]); if (typeof n === "string" && n) found[u] = { n: n.slice(0, 100), rp: Number.isSafeInteger(rp) ? rp : 0 }; })));
+    names = { ...names, ...found };
+    for (const r of [...topRows.values(), ...recentRows.values()]) r.draw();
+    if (Object.keys(found).length) await update([K_NAMES], (have) => ({ [K_NAMES]: Object.fromEntries(Object.entries({ ...(have[K_NAMES] as object | undefined), ...found }).slice(-NAMES_CAP)) })).catch(() => {});
+    for (const g of got) if (g.status === "rejected") throw g.reason;
+  });
 }
 let looked = 0, tries = 0; // 0: Roblox has not said who is signed in
 async function loadPeople(): Promise<void> {
   looked = Date.now();
-  const now = await freshViewer(life, true).catch(() => null);
-  if (now) { me = now; await adoptPlaytime(me, Date.now()).catch(() => {}); } else { looked = 0; if (!tries++) setTimeout(() => { if (!document.hidden) void loadPeople().then(load); }, 15_000); } // maybe only a lost answer
+  const now = await freshViewer(life, true).catch(() => undefined);
+  if (now !== undefined) me = now; else { looked = 0; if (!tries++) setTimeout(() => { if (!document.hidden) void loadPeople().then(load); }, 15_000); } // no answer: once more, then whenever the user comes back
+  if (now) await adoptPlaytime(now, Date.now()).catch(() => {});
   const all = (await allKeys().catch(() => [])).flatMap((k) => { const s = unscoped(k); return s && s.key.startsWith(K_PREFIX) ? [s.uid] : []; });
   // no answer: the account on screen stays
-  users = [...new Set([me, now ? null : viewing, ...all].filter((id) => id !== null))].sort((a, b) => Number(b === me) - Number(a === me) || a - b);
+  users = [...new Set([me, now === undefined ? viewing : null, ...all].filter((id) => !!id) as number[])].sort((a, b) => Number(b === me) - Number(a === me) || a - b);
   if ((now && !picked) || viewing === null || !users.includes(viewing)) { viewing = me ?? users[0] ?? null; picked = false; }
   drawWho();
   void Promise.all(users.map((id) => person(life, id).then((p) => { if (p) people = { ...people, [id]: { n: p.displayName, u: p.name } }; }, () => {}))).then(() => { if (!who.querySelector("[aria-expanded=true]")) drawWho(); });

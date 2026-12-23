@@ -1,4 +1,5 @@
 // The payment gate: check, save "started", send once, save the end. Every connection is passed in, so all of it runs in a test.
+import { robux } from "../../../core/format";
 import { balanceUrl, cheapestListing, detailsUrl, offerFromAsset, offerFromBundle, ownedUrl, posInt, purchaseRequest, resaleRequest, resellersUrl, row, uuid } from "./offer";
 import { NotSent, plainAnswer, readOutcome } from "./outcome";
 import type { Checked, Gate, Job, Ledger, NoOffer, Order, Outcome, PayResult, Payment, PurchaseRequest, Ref, RunResult, Spend } from "./types";
@@ -11,7 +12,7 @@ export interface GateIO {
   send(r: PurchaseRequest, as: number, signal?: AbortSignal): Promise<{ status: number; body: unknown }>;
   /** Ends every payment that was not sent yet. */
   signal?: AbortSignal;
-  /** Who is signed in, asked from Roblox now. */
+  /** Who is signed in, asked from Roblox now. null: nobody. undefined: Roblox didn't say. */
   viewer(): Promise<number | null | undefined>;
   ledger: Ledger;
   payment(j: Job): Payment;
@@ -19,11 +20,11 @@ export interface GateIO {
 
 const NOTHING = "Nothing was bought.";
 const WHY: Record<NoOffer["reason"], string> = { limited: `It is a Limited. ${NOTHING}`, offsale: `It is off sale. ${NOTHING}`, experiences: `It is only sold inside games. ${NOTHING}`, unknown: `Roblox did not return its price. ${NOTHING}` };
-const SWITCHED = `Your Roblox account changed. ${NOTHING}`;
+const SWITCHED = `Your Roblox account changed. ${NOTHING}`, UNSAID = `Roblox couldn't say who is logged in. ${NOTHING}`;
 const STOPPED = `Stopped. ${NOTHING}`;
 const PAID = "You paid for this a moment ago. Nothing was bought now.", BUSY = `Another tab is buying right now. ${NOTHING}`;
 const OPEN = "An earlier payment for this has no clear answer yet. Check it first.", LATE = "The first payment can still go through. Nothing was sent now; try again in about 10 minutes.";
-const R$ = (n: number): string => n === 0 ? "Free" : `R$ ${n.toLocaleString("en-US")}`;
+const cost = (n: number): string => n === 0 ? "Free" : robux(n);
 const whole = (v: unknown): number | null => typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : null;
 
 /** Save, send once, save the end. Also MCP's way in: its `send` does its own request and reading. A second try that is refused says
@@ -49,11 +50,12 @@ export function createGate(io: GateIO): Gate {
 
   const check: Gate["check"] = async (ref: Ref, o = {}): Promise<Checked> => {
     const since = Date.now();
-    const viewer = await io.viewer().catch(() => null);
+    const viewer = await io.viewer().catch(() => undefined);
     const no = (reason: Exclude<Checked, { ok: true }>["reason"], message: string, name: string | null = null, payment?: Payment): Checked => ({ ok: false, reason, name, message, ...(payment && viewer ? { payment, viewer } : {}) });
     const unread = (what: string, name: string | null = null) => no("unreadable", `Couldn't read ${what}. ${NOTHING}`, name);
-    if (!viewer) return no("loggedOut", `Couldn't read who is logged in. ${NOTHING}`);
+    if (viewer === undefined) return no("unreadable", UNSAID);
     if (o.viewer !== undefined && o.viewer !== viewer) return no("account", SWITCHED);
+    if (!viewer) return no("loggedOut", `You are logged out of Roblox. ${NOTHING}`);
     const [details, has, cash] = await Promise.all([ask(detailsUrl(ref.kind, ref.id)), ask(ownedUrl(viewer, ref.kind, ref.id)), ask(balanceUrl(viewer))]);
     if (!details) return unread("this item");
     const found = ref.kind === "Bundle" ? offerFromBundle(details.v) : offerFromAsset(details.v), name = found.ok ? found.offer.name : found.name;
@@ -95,9 +97,9 @@ export function createGate(io: GateIO): Gate {
     const refuse = (code: string, message: string): Outcome => ({ kind: "refused", code, message }), gone = () => !!(o.signal?.aborted || io.signal?.aborted);
     if (!posInt(order.viewer) || !order.target || whole(order.price) === null || !posInt(order.since) || order.since > Date.now()) return refuse("Unreadable", `Something about this payment can't be read. ${NOTHING}`);
     try { order.request(crypto.randomUUID()); } catch { return refuse("Ids", `Roblox's answer had IDs we can't use. ${NOTHING}`); }
-    const now = await io.viewer().catch(() => null);
+    const now = await io.viewer().catch(() => undefined);
     if (gone()) return refuse("Stopped", STOPPED); // a read that was cut off says nothing
-    if (!now) return refuse("Unchecked", `Couldn't read who is logged in. ${NOTHING}`);
+    if (now === undefined) return refuse("Unchecked", UNSAID);
     if (now !== order.viewer) return refuse("Account", SWITCHED);
     const m = order.kind === "buy" ? /^(Asset|Bundle):(\d+)$/.exec(order.target) : null;
     if (m && Date.now() - order.since > 5000) { // the confirm may have been open for an hour
@@ -117,7 +119,8 @@ export function createGate(io: GateIO): Gate {
       return "open" in r ? { kind: "open", payment: io.payment(r.open), message: o.again ? LATE : OPEN } : r.sent;
     } catch (e) {
       if (e instanceof NotSent && gone()) return refuse("Stopped", STOPPED);
-      return e instanceof NotSent ? refuse("NotSent", e.message.startsWith("Your Roblox account") ? SWITCHED : `The payment couldn't be started. ${NOTHING}`) : read(0, null);
+      if (!(e instanceof NotSent)) return read(0, null);
+      return e.message.startsWith("Your Roblox account") ? refuse("Account", SWITCHED) : refuse("NotSent", `The payment couldn't be started. ${NOTHING}`);
     }
   };
 
@@ -138,14 +141,14 @@ export function createGate(io: GateIO): Gate {
         if (!c.ok && c.reason === "owned") { skip(c.message); continue; }
         if (!c.ok) { stop(c.reason === "open" ? "unknown" : "failed", c.message); break; }
         if ((c.listing !== null) !== l.resale) { stop("failed", `How it is sold changed. ${NOTHING}`); break; }
-        if (c.order.price !== l.expected) { stop("failed", `The price changed from ${R$(l.expected)} to ${R$(c.order.price)}. ${NOTHING}`); break; }
-        if (c.balance < c.order.price) { stop("failed", `Not enough Robux (balance R$ ${c.balance.toLocaleString("en-US")}). ${NOTHING}`); break; }
+        if (c.order.price !== l.expected) { stop("failed", `The price changed from ${cost(l.expected)} to ${cost(c.order.price)}. ${NOTHING}`); break; }
+        if (c.balance < c.order.price) { stop("failed", `Not enough Robux (balance ${robux(c.balance)}). ${NOTHING}`); break; }
         if (!await io.ledger.lease(viewer, me, true).catch(() => false)) { stop("failed", BUSY); break; } // this tab may have slept past its turn
         if (stopped(i)) break; // closed while the turn was asked for
         progress(l.key, "buying", "Buying…");
         const out = await pay(c.order, { signal });
         if (out.kind === "refused" && out.code === "Stopped") { res.stoppedByUser = true; res.reason = "Stopped."; rest(i); break; }
-        if (out.kind === "bought") { res.bought.push(l.key); progress(l.key, "bought", out.pending ? "Bought (Roblox is finishing it)" : `Bought for ${R$(c.order.price)}`); continue; }
+        if (out.kind === "bought") { res.bought.push(l.key); progress(l.key, "bought", out.pending ? "Bought (Roblox is finishing it)" : `Bought for ${cost(c.order.price)}`); continue; }
         if (out.kind === "refused" && out.owned) { skip(out.message); continue; }
         stop(out.kind === "refused" ? "failed" : "unknown", out.message);
         break;

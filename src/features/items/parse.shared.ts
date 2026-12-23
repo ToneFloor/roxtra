@@ -1,6 +1,5 @@
 // What the item pages work out from Roblox's answers: which item a link is, what it costs, what a seller keeps, dates, bundles, versions.
 // No page, no request. An answer that can't be read is never a price, and never "nothing".
-import { grouped } from "../../core/whole";
 
 type Row = Record<string, unknown>;
 const row = (v: unknown): Row | null => (v !== null && typeof v === "object" && !Array.isArray(v) ? v as Row : null);
@@ -28,7 +27,6 @@ export const cardItem = (href: string | null | undefined): ItemRef | null => par
 const slug = (name: string): string => name.replace(/\W+/g, "-").replace(/^-|-$/g, "") || "item";
 export const itemHref = (r: ItemRef, name: string): string => `/${r.type === "Bundle" ? "bundles" : "catalog"}/${r.id}/${slug(name)}`;
 export const gameHref = (placeId: number, name: string): string => `/games/${placeId}/${slug(name)}`;
-export const robux = (n: number): string => `R$ ${grouped(Math.round(n))}`;
 
 // ── details ──
 export type ItemDetails = {

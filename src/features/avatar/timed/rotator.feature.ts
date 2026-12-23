@@ -2,10 +2,11 @@
 // The outfit rotator, on every Roblox page. It wears outfits on a timer, so nothing exists before you pressed Start and said yes; while it runs
 // a badge with Stop is on every page; no tab open means nothing runs; and it only ever wears for the account that started it.
 import { h, report, type Feature, type Start } from "../../../core";
+import { clock } from "../../../core/format";
 import { freshViewer, sleep } from "../../../core/net";
 import { button, mount } from "../../../ui";
 import { dock } from "../../../ui/toast.shared";
-import { intervalLabel, isRotationActive, nextRotationAt, rotatorDelayMs, type RotatorState } from "../look/rotate";
+import { intervalLabel, isRotating, isRotationActive, lastTurn, nextRotationAt, rotatorDelayMs, type RotatorState } from "../look/rotate";
 import { viewer } from "../net";
 import { changeRotator, readRotator, watchRotator } from "./store.shared";
 
@@ -13,7 +14,6 @@ export const feature: Feature = { on: { all: ["avatar.tools", "avatar.rotator"] 
 
 const CSS = `.rot{display:flex;align-items:center;gap:var(--rx-s3);max-width:min(400px,calc(100vw - 32px));padding:var(--rx-s1) var(--rx-s1) var(--rx-s1) var(--rx-s4);border-radius:var(--rx-pill);background:var(--rx-surface-1);border:1px solid var(--rx-line-strong);box-shadow:var(--rx-shadow-2)}
 .rot span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}`;
-const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
 export const start: Start = async (ctx) => {
   const uid = viewer();
@@ -25,7 +25,8 @@ export const start: Start = async (ctx) => {
 
   function badge(s: RotatorState): void {
     if (!isRotationActive(s)) { leave?.(); leave = null; return; }
-    const next = nextRotationAt(s), text = ["Outfit rotator is on", `next ${next && next > Date.now() ? clock(next) : "soon"}`, s.lastResult === "failed" ? s.lastOutfitName ? `only part of ${s.lastOutfitName} is on` : "last outfit skipped" : s.lastOutfitName ? `now ${s.lastOutfitName}` : ""].filter(Boolean).join(" · ");
+    if (leave && isRotating(s, Date.now())) return; // half way through a turn: how it went comes in a moment
+    const next = nextRotationAt(s), text = ["Outfit rotator is on", `next ${next && next > Date.now() ? clock(next) : "soon"}`, lastTurn(s)].filter(Boolean).join(" · ");
     if (words.textContent !== text) words.textContent = text;
     words.title = `Changes your avatar ${intervalLabel(s.intervalMinutes)}`;
     leave ??= dock(host, "left");

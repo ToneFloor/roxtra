@@ -1,12 +1,12 @@
 // One quiet line under Roblox's "not for sale": what the item cost, and until when.
 import { h, type Feature, type Start } from "../../core";
-import { date, dateTime } from "../../core/format";
+import { date, dateTime, robux } from "../../core/format";
 import { pageCss } from "../../ui";
 import { collapse } from "../../ui/flow.shared";
 import { asker } from "./ask";
 import { bundlesOf, detailsOf } from "./data";
 import { itemOf } from "./page.shared";
-import { lastOnSale, offSale, robux, wasPrice } from "./parse.shared";
+import { lastOnSale, offSale, wasPrice } from "./parse.shared";
 
 const AT = ".price-container-text";
 export const feature: Feature = { on: "items.previousPrice", pages: ["item", "bundle"], when: { near: AT } };

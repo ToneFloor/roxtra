@@ -35,6 +35,8 @@ export function roblox(over = {}) {
   };
   return { calls, routes, state, count: (part) => calls.filter((c) => c.includes(part)).length };
 }
+/** A card's height and the one kept while it is not drawn. The first row: no friends' line in it. */
+export const cardHeights = async (page) => { const c = page.locator('#rx-list [data-id="a00"]'); await c.scrollIntoViewIfNeeded(); return c.evaluate((e) => [e.offsetHeight, parseInt(getComputedStyle(e).containIntrinsicHeight.replace("auto ", ""))]); };
 /** Links to the Roblox app, caught instead of opened. Call it before the page opens. */
 export async function catchLaunches(ctx) {
   const list = [];

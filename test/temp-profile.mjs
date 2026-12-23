@@ -41,8 +41,11 @@ const defaultLauncher = async (dir, options) => {
 export async function launchTempContext(prefix, options, launcher = defaultLauncher) {
   const dir = makeTempProfile(prefix);
   let ctx;
+  // about one start in ten comes without the extension's worker on a busy computer: another browser then, once
+  const works = async (c) => !options?.args?.some((a) => a.startsWith("--load-extension")) || c.serviceWorkers().length > 0 || c.waitForEvent("serviceworker", { timeout: 25_000 }).then(() => true, () => false);
   try {
     ctx = await launcher(dir, options);
+    if (!await works(ctx)) { console.log("No worker after 25 s: another browser."); await ctx.close(); ctx = await launcher(dir, options); }
   } catch (err) {
     removeTempProfile(dir);
     throw err;
@@ -62,5 +65,5 @@ export async function launchTempContext(prefix, options, launcher = defaultLaunc
 export const addCss = (css) => { document.head.append(Object.assign(document.createElement("style"), { textContent: css })); };
 /** Opens a live page, or without `url` loads it again. Now and then Roblox or one of its scripts never answers: it is asked again, at most twice. */
 export async function openLive(page, url) {
-  for (let left = 2; ; left--) try { return await (url ? page.goto(url, { waitUntil: "domcontentloaded" }) : page.reload({ waitUntil: "domcontentloaded" })); } catch (e) { if (!left || e.name !== "TimeoutError") throw e; console.log(`  (no answer from Roblox for ${url ?? page.url()}, asked again)`); }
+  for (let left = 2; ; left--) try { return await (url ? page.goto(url, { waitUntil: "domcontentloaded" }) : page.reload({ waitUntil: "domcontentloaded" })); } catch (e) { const cut = /net::ERR_(CONNECTION|NETWORK|HTTP2|QUIC|EMPTY)/.test(e.message); if (!left || !(cut || e.name === "TimeoutError")) throw e; if (cut) await new Promise((r) => setTimeout(r, 8000)); console.log(`  (no answer from Roblox for ${url ?? page.url()}, asked again)`); }
 }

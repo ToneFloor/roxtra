@@ -2,6 +2,8 @@
 // The Copy outfit window: every item of a look with what it costs and whether you own it. Buying goes through the one payment gate and wearing
 // through the avatar area; both ask first. Everything is in a closed root, and only real presses count (the kit checks).
 import { h, type Ctx } from "../../../core";
+import { again } from "../../../core/again";
+import { many, robux } from "../../../core/format";
 import { freshViewer, whoIs } from "../../../core/net";
 import { thumb } from "../../../core/lookups";
 import { button, enter, icon, mask } from "../../../ui";
@@ -19,8 +21,7 @@ import { balance as readBalance, lines as loadLines, wanted, wearing, type Wante
 import { buyRun, type Ended } from "./run";
 import { CSS } from "./style";
 
-const R = (n: number) => n === 0 ? "Free" : `R$ ${n.toLocaleString("en-US")}`;
-const many = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const R = (n: number) => n === 0 ? "Free" : robux(n);
 const names = (list: readonly { name: string }[]) => list.map((x) => x.name).join(", ");
 
 let now: Panel | null = null;
@@ -38,6 +39,7 @@ function panel(page: Ctx, t: CopyTarget): Panel {
   let checking = true, open = true, doing: "buy" | "wear" | null = null, stop: AbortController | null = null;
   const left = new Set<string>(), resale = new Set<string>(), rows = new Map<string, Row>();
   const ends = new Map<string, [state: string, text: string]>(); // how the last run ended for each line, until the next run
+  const had = new Map<string, unknown>(); // the answers so far
 
   // ── the window ──
   const list = h("div", { class: "cp-list" }, skeleton("text", { count: 8, height: 40 })), pic = h("img", { class: "cp-pic", alt: "" }), look = h("p", { class: "cp-look" }), sizes = h("p", { class: "cp-hint", "data-rx": "co-sizes" });
@@ -113,7 +115,7 @@ function panel(page: Ctx, t: CopyTarget): Panel {
 
   // ── what it adds up to ──
   const part = (label: string, value: HTMLElement) => { const at = h("div", null, h("dt", null, label), h("dd", null, value)); sums.append(at); return at; };
-  const n = { own: h("span"), cost: rollingNumber(0, (v) => `R$ ${v.toLocaleString("en-US")}`), resale: h("span"), plus: h("span"), cash: h("span"), after: h("span") };
+  const n = { own: h("span"), cost: rollingNumber(0, robux), resale: h("span"), plus: h("span"), cash: h("span"), after: h("span") };
   part("You own", n.own); part("Chosen to buy", n.cost.el);
   const atResale = part("Limiteds, only by resale", n.resale), atPlus = part("With Plus", n.plus), atCash = part("Your balance", mask(n.cash, "robux")), atAfter = part("Balance after", mask(n.after, "robux"));
   const plan = () => buyPlan(all, left, resale);
@@ -128,15 +130,15 @@ function panel(page: Ctx, t: CopyTarget): Panel {
     n.plus.textContent = shop.plusRobux === null ? "" : `${shop.plusAssumed ? "~" : ""}${R(shop.plusRobux + sum - shop.missingRobux)}`; atPlus.hidden = shop.plusRobux === null; atPlus.querySelector("dt")!.textContent = shop.plusAssumed ? "With Plus (estimate)" : "With Plus";
     n.resale.textContent = String(shop.limiteds.length); atResale.hidden = !sure || !shop.limiteds.length;
     cant.textContent = sure ? never() : "";
-    n.cash.textContent = cash === null ? "Can't be read" : `R$ ${cash.toLocaleString("en-US")}`; atCash.hidden = !sure;
-    n.after.textContent = rest === null ? "" : rest >= 0 ? `R$ ${rest.toLocaleString("en-US")}` : `R$ ${(-rest).toLocaleString("en-US")} short`; n.after.classList.toggle("cp-bad", rest !== null && rest < 0); atAfter.hidden = !sure || rest === null || !buying.length;
+    n.cash.textContent = cash === null ? "Can't be read" : robux(cash); atCash.hidden = !sure;
+    n.after.textContent = rest === null ? "" : rest >= 0 ? robux(rest) : `${robux(-rest)} short`; n.after.classList.toggle("cp-bad", rest !== null && rest < 0); atAfter.hidden = !sure || rest === null || !buying.length;
     const buyable = sure && !doing && buying.length > 0 && rest !== null && rest >= 0, own = new Set(parts.filter((l) => l.status === "owned").map((l) => l.id));
     pay.set({ label: buying.length ? `Buy ${buying.length} for ${R(sum)}` : "Buy missing", disabled: !buyable });
     both.set({ disabled: !buyable });
     wear.set({ disabled: !sure || !!doing || !!blind.length || !own.size });
     const out = want && sure ? ownedLook(want.look, own, { ...want.look, assets: [] }).left : [], slots = out.filter((a) => BUNDLE_TYPES.has(a.assetType.id));
     hint.textContent = !me && !checking ? "Log in to Roblox to see what you own, and to wear or buy it." : !sure ? ""
-      : blind.length ? `ROXTRA can't tell if you own ${names(blind.slice(0, 3))}${blind.length > 3 ? " and more" : ""}, so it won't buy or wear them. Close this and try again in a minute.`
+      : blind.length ? `ROXTRA can't tell yet if you own ${names(blind.slice(0, 3))}${blind.length > 3 ? " and more" : ""}, so it won't buy or wear them.`
       : out.length ? `Wearing it leaves out ${names(out)}.${slots.length ? " Your own body parts, head and animations stay where theirs are missing." : ""}` : "";
   }
 
@@ -147,7 +149,8 @@ function panel(page: Ctx, t: CopyTarget): Panel {
     try { await run(); } catch (e) { if (open) tell(e instanceof Error && e.message.length < 200 && e.message.includes(" ") ? e.message : "Roblox did not answer. Try again in a minute.", true); }
     doing = null; if (open) count();
   }
-  function tell(text: string, bad = false): void { said.textContent = text; said.classList.toggle("cp-bad", bad); void enter(said, { from: "up" }); }
+  /** What happened. The window is closed by now: a message in the corner says it. */
+  function tell(text: string, bad = false): void { if (!open) { toast({ text, kind: bad ? "bad" : "info", ms: 10_000 }); return; } said.textContent = text; said.classList.toggle("cp-bad", bad); void enter(said, { from: "up" }); }
 
   async function tryOn(): Promise<void> {
     if (!want) return;
@@ -156,9 +159,9 @@ function panel(page: Ctx, t: CopyTarget): Panel {
     const own = new Set(all.filter((l) => l.kind === "Asset" && l.status === "owned").map((l) => l.id)), { look: next, left: out, kept } = ownedLook(want.look, own, await wearing(ctx));
     const note = [out.length && `Left out, you don't own them (${out.length}): ${names(out)}.`, kept.length && `Kept from your avatar for those slots: ${names(kept)}.`].filter(Boolean).join(" ");
     let saved: { ok: boolean; text: string } | null = null as { ok: boolean; text: string } | null;
-    const end = await offerLook(page, next, { title: "Wear what you own of this look?", ...(note ? { note } : {}), ...(name.el.hidden ? {} : { saveAs: name.input.value, onSaved: (ok: boolean, text: string) => { saved = { ok, text }; } }) });
-    if (!open || end.state === "cancelled") return;
-    if (end.state !== "done") return tell(end.text, true);
+    const end = await offerLook(ctx, next, { title: "Wear what you own of this look?", ...(note ? { note } : {}), ...(name.el.hidden ? {} : { saveAs: name.input.value, onSaved: (ok: boolean, text: string) => { saved = { ok, text }; } }) });
+    if (end.state === "cancelled" && !end.text) return;
+    if (end.state !== "done") return tell(end.text, end.state !== "cancelled");
     tell(["Done. Your avatar now wears what you own of this look.", saved?.text].filter(Boolean).join(" "), saved?.ok === false);
   }
 
@@ -170,14 +173,14 @@ function panel(page: Ctx, t: CopyTarget): Panel {
     const line = (a: string, b: HTMLElement | string) => h("div", null, h("dt", null, a), h("dd", null, b));
     const list = (some: typeof buying, name: string) => h("ul", { "data-rx": name, style: { listStyle: "none", margin: "12px 0", padding: "0" } }, some.map((l) => h("li", { style: { display: "flex", justifyContent: "space-between", gap: "12px", padding: "4px 0" } }, h("span", null, l.name), h("b", { style: { whiteSpace: "nowrap" } }, R(l.expected)))));
     const shop = buying.filter((l) => !l.resale), limited = buying.filter((l) => l.resale);
-    if (!await confirm({ title: `Buy ${many(buying.length, "item")}?`, confirm: `Buy ${buying.length} for ${R(sum)}`, body: [
+    if (!await confirm({ title: `Buy ${many(buying.length, "item")}?`, confirm: `Buy ${buying.length} for ${R(sum)}`, signal: view.signal, body: [
       shop.length ? list(shop, "co-pick") : null, limited.length ? [h("p", null, "Limiteds, from the cheapest reseller:"), list(limited, "co-pick-limited")] : null,
       never() ? h("p", null, `${never()}.`) : null,
-      h("dl", { style: { margin: "12px 0" } }, line("Balance after: ", mask(h("b", null, `R$ ${(cash - sum).toLocaleString("en-US")}`), "robux"))),
+      h("dl", { style: { margin: "12px 0" } }, line("Balance after: ", mask(h("b", null, robux(cash - sum)), "robux"))),
       h("p", null, "They are bought one by one. ROXTRA checks each price again first, and stops at the first problem."),
     ] }) || !open) return;
     const why = overCap(buying, page.get("profile.copyOutfitCap"));
-    if (why.length && (!await confirm({ title: "That is a big purchase", danger: true, confirm: `Yes, buy ${buying.length} for ${R(sum)}`, body: `${why.join(", and ")}.` }) || !open)) return;
+    if (why.length && (!await confirm({ title: "That is a big purchase", danger: true, signal: view.signal, confirm: `Yes, buy ${buying.length} for ${R(sum)}`, body: `${why.join(", and ")}.` }) || !open)) return;
 
     stop = new AbortController();
     running(true); ends.clear();
@@ -186,10 +189,12 @@ function panel(page: Ctx, t: CopyTarget): Panel {
     finally { stop = null; running(false); }
     const got = new Set([...end.bought, ...end.skipped]);
     all = owned(all, got).map((l) => l.key === end.unknown ? { ...l, locked: true } : l);
+    for (const l of all) if (l.status === "owned") had.set(l.key, true); // Roblox may still say no for a moment
     if (end.bought.length || end.unknown) window.dispatchEvent(new Event("navigation-update-user-currency")); // Roblox's top bar reads the balance again
-    if (!open) { last?.close(); toast({ text: end.text, kind: end.bad ? "bad" : "info", ms: 10_000 }); return; }
+    if (!open) { last?.close(); return tell(end.text, end.bad); }
     cash = await readBalance(ctx, who);
     if (!open) return;
+    if (cash === null) void again(ctx, "profile.copyOutfit", async () => { if ((cash ??= await readBalance(ctx, who)) === null) throw new Error("The balance got no answer"); if (open) count(); });
     paint(); tell(end.text, end.bad);
     if (thenWear && !end.failed && !end.unknown && !end.stoppedByUser && !end.notSent.length) await tryOn();
   }
@@ -210,12 +215,23 @@ function panel(page: Ctx, t: CopyTarget): Panel {
     const s = want.look.scales, pct = (v: number) => `${Math.round(v * 100)}%`;
     sizes.textContent = s ? `Height ${pct(s.height)} · Width ${pct(s.width)} · Head ${pct(s.head)} · Proportions ${pct(s.proportion)} · Body type ${pct(s.bodyType)}` : "";
     if (!want.items.length) { list.replaceChildren(h("p", null, "This look has no items.")); checking = false; return count(); }
-    const money = Promise.all([me ? readBalance(ctx, me) : null, page.get("buy.plusPrice") ? plusTier(ctx).catch(() => null) : null]);
+    const { items } = want;
     sums.hidden = false;
-    await loadLines(ctx, want.items, me, (l, more) => { all = l; checking = more; draw(); });
-    [cash, tier] = await money;
-    paint();
-    if (me) await locks(me);
+    await again(ctx, "profile.copyOutfit", async () => { // what got no answer is asked for again
+      const money = Promise.all([cash ?? (me ? readBalance(ctx, me) : null), tier ?? (page.get("buy.plusPrice") ? plusTier(ctx).catch(() => null) : null)]);
+      const lost = await loadLines(ctx, items, me, (l, more) => {
+        if (doing) throw new Error("Later: the list is fixed while it is being bought");
+        if (more && all.length) return; // no way back to "Checking…"
+        const held = new Set(all.filter((x) => x.locked).map((x) => x.key));
+        all = l.map((x) => held.has(x.key) ? { ...x, locked: true } : x); checking = more; draw();
+      }, had);
+      const [robux, plus] = await money;
+      cash ??= robux; tier ??= plus;
+      paint();
+      if (me) await locks(me);
+      if (me && cash === null) throw new Error("The balance got no answer"); // first: an item with a clear no must not end the asking
+      if (lost) throw lost;
+    });
   }
   /** Items with a payment that never got a clear answer are not offered again, and those bought a moment ago count as owned. The gate checks this too, right before it pays. */
   async function locks(who: number): Promise<void> {

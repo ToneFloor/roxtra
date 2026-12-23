@@ -2,7 +2,7 @@
 import { AcctError, cleanAvatar, type Who } from "../vault/format";
 
 const WHO = "https://users.roblox.com/v1/users/authenticated";
-const head = (id: number) => `https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=${id}&size=150x150&format=Png&isCircular=false`;
+const heads = (ids: readonly number[]) => `https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=${ids.join(",")}&size=150x150&format=Png&isCircular=false`;
 
 /** null: signed out, or (with "current") unknown. "protect" and "switch" throw when Roblox does not say for sure: an uncertain answer
  *  must stop us from replacing a login, never count as signed out. */
@@ -26,10 +26,12 @@ export async function whoAmI(mode: "current" | "protect" | "switch" = "current")
   if (typeof j?.id !== "number" || !Number.isSafeInteger(j.id) || j.id <= 0 || typeof j.name !== "string") return unknown();
   return { userId: j.id, name: j.name, displayName: typeof j.displayName === "string" ? j.displayName : j.name };
 }
-/** "" when there is none in time. A picture never holds anything up for long. */
-export async function headshot(id: number, ms = 1000): Promise<string> {
+/** By user id. Without those that have none in time: a picture never holds anything up for long. */
+export async function headshots(ids: readonly number[], ms: number): Promise<Map<number, string>> {
   try {
-    const res = await fetch(head(id), { credentials: "omit", cache: "no-store", signal: AbortSignal.timeout(ms) });
-    return res.ok ? cleanAvatar((await res.json() as { data?: { imageUrl?: unknown }[] }).data?.[0]?.imageUrl) : "";
-  } catch { return ""; }
+    const res = await fetch(heads(ids), { credentials: "omit", cache: "no-store", signal: AbortSignal.timeout(ms) });
+    const rows = res.ok ? (await res.json() as { data?: { targetId?: unknown; imageUrl?: unknown }[] }).data ?? [] : [];
+    return new Map(rows.map((r) => [Number(r.targetId), cleanAvatar(r.imageUrl)] as const).filter(([, src]) => src));
+  } catch { return new Map(); }
 }
+export const headshot = async (id: number): Promise<string> => (await headshots([id], 1000)).get(id) ?? "";

@@ -1,16 +1,19 @@
 // Roblox's featured collections above the results of the Marketplace's front page, one at a time.
 import { h, type Feature, type Start } from "../../../core";
+import { passes } from "../../../core/again";
+import { robux } from "../../../core/format";
 import { item, thumb } from "../../../core/lookups";
 import { read, viewer } from "../../../core/net";
 import { iconButton, mount } from "../../../ui";
 import { badge, card, collapse, shelf, skeleton, swap } from "../../../ui/flow.shared";
 import { blockedBy, hiddenList } from "../../discover-chat/public";
 import { currentPrice, itemHref, itemKey, parseDetails, remainingText, type ItemRef } from "../../items/public";
-import { robux } from "../buy/words";
 import { readFacts } from "./facts";
 import { HEROES, parseHeroes, type Hero } from "./heroes";
 
 const RESULTS = ".organic-items-wrapper,.catalog-results", RECENT = '[data-rx-slot="items/landing"]', FILTER = ".catalog-search-options-top-bar .filter-select";
+/** Roblox's id of "All". It adds it, and the usual sales type, to the plain address by itself, about a second after the page loads. */
+const ALL = "tZsUsd2BqGViQrJ9Vs3Wah";
 // One known height per width, so nothing below ever moves: a card is 176 px, and above it on a phone stand the words
 const CSS = `:host{display:block;padding:0 0 16px}:host([hidden]){display:none}
 .stage{position:relative;height:228px;border-radius:var(--rx-r3);background:var(--rx-surface-1);overflow:hidden}.view,.view>.k-pane,.hero{position:relative;height:100%}
@@ -26,11 +29,19 @@ type Shown = Omit<Hero, "items"> & { items: { ref: ItemRef; name: string; line: 
 
 export const feature: Feature = { on: "catalog.heroUnits", pages: ["catalog"], when: "now" };
 export const start: Start = async (ctx) => {
+  let own = location.search ? ALL : ""; // empty: the plain address. The id Roblox adds to that is "All", also if it is another one by then
+  for (const press of ["pointerdown", "keydown"] as const) ctx.on(document, press, () => { own ||= ALL; }, { capture: true, passive: true }); // after a press the address can hold the category the user picked
   if (!await ctx.find(RESULTS, 60_000) || !viewer()) return;
   const host = h("div", { id: "rx-hero" }), view = h("div", { class: "view" }, skeleton("box", { height: 392 })), stage = h("div", { class: "stage" }, view);
   mount(host, { css: CSS, signal: ctx.signal }).box.append(stage);
   /** Any search or filter: then the user wants results. */
-  const searching = () => location.search.length > 1 || !!document.querySelector(`${FILTER}.selected`);
+  const searching = () => {
+    const q = new URLSearchParams(location.search);
+    own ||= q.get("taxonomy") ?? "";
+    for (const id of [ALL, own]) q.delete("taxonomy", id);
+    q.delete("salesTypeFilter", "1");
+    return q.size > 0 || !!document.querySelector(`${FILTER}.selected`);
+  };
   let wanted = true /* false: nothing to show, or no answer yet */, open = !searching(), asked = false, moved: Promise<unknown> = Promise.resolve(), out: (() => Promise<unknown>) | null = null /* null: not in the page */;
   const put = () => { host.hidden = !open; out = ctx.place(host, { at: () => document.querySelector(RECENT) ?? document.querySelector(RESULTS), where: "before" }); };
   const fold = () => {
@@ -43,7 +54,8 @@ export const start: Start = async (ctx) => {
     const theme = document.body.classList.contains("light-theme") ? "light" : "dark";
     const all = await read(ctx, HEROES + crypto.randomUUID(), { parse: (x) => parseHeroes(x, theme), private: true, retry: false });
     const refs = [...new Map(all.flatMap((u) => u.items).map((r) => [itemKey(r), r])).values()];
-    const [rows, rules] = await Promise.all([Promise.all(refs.map((r) => item(ctx, `${r.type}:${r.id}`).catch(() => null))), ctx.get("discover.hide") ? hiddenList().catch(() => null) : null]);
+    // lost details are no "View item": without names and makers the block list can't work either. load() asks for all of it again
+    const [rows, rules] = await Promise.all([Promise.all(refs.map((r) => item(ctx, `${r.type}:${r.id}`).catch((e: unknown) => { if (passes(e)) throw e; return null; }))), ctx.get("discover.hide") ? hiddenList().catch(() => null) : null]);
     const makers = readFacts({ data: rows.filter((r) => r) }), ticks = ctx.get("catalog.ownedMarker");
     const known = new Map(refs.flatMap((ref, i) => {
       const d = parseDetails(rows[i]), name = d?.name?.trim() || (typeof rows[i]?.["name"] === "string" ? rows[i]["name"].trim() : ""), price = d && currentPrice(d);

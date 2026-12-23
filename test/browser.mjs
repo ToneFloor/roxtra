@@ -39,7 +39,7 @@ export async function openBrowser({ settings = {}, ext = EXT, viewport = { width
       page.on("pageerror", (e) => errors.push(String(e)));
       await page.route(/^https?:/, async (r) => {
         const q = r.request(), url = q.url();
-        if (q.resourceType() === "document") return r.fulfill({ contentType: "text/html", body: /<html|<!doctype/i.test(html) ? html : `<!doctype html><html><head><title>mock</title></head><body class="rbx-body dark-theme">${html}</body></html>` });
+        if (q.resourceType() === "document") return r.fulfill({ contentType: "text/html; charset=utf-8", body: /<html|<!doctype/i.test(html) ? html : `<!doctype html><html><head><title>mock</title></head><body class="rbx-body dark-theme">${html}</body></html>` });
         const hit = list.find(([re]) => re.test(url));
         if (!hit && url.includes("/search-landing-page-api/")) return r.abort(); // Home asks this at its start, whatever is on the page
         if (!hit) { leaks.push(`${q.method()} ${url}`); return r.abort(); }

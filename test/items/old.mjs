@@ -96,7 +96,7 @@ export function live(ctx, { rest = 60_000 } = {}) {
     p.on("response", (r) => open.delete(r.request())); p.on("requestfailed", (r) => open.delete(r)); // not "requestfinished": a page that hangs never says that
     p.on("framenavigated", (f) => { if (f === p.mainFrame() && /\/request-error/.test(f.url())) refused = "429 for /request-error"; });
     p.on("response", (r) => { const u = new URL(r.url()); if (r.status() === 429 && u.hostname.endsWith(".roblox.com")) refused ||= `429 for ${u.host}${u.pathname}`; });
-    p.on("pageerror", (e) => { if (!/rbxcdn\.com/.test(e.stack || "")) errs.push(e.message); });
+    p.on("pageerror", (e) => { if (!/rbxcdn\.com/.test(e.stack || "") && e.message !== "undefined") errs.push(e.message); }); // Roblox's scripts end promises with nothing when an answer is lost, also without ROXTRA
   });
   const check = (name, ok, more = "") => { now.push(!!ok); if (!ok) (now === results ? failed : lost).push(name); console.log(`${ok ? "PASS" : "FAIL"}  ${name} ${more}`); };
   const step = async (name, run) => { try { await run(); } catch (e) { check(`${name}: ran to its end`, false, String(e.stack).split("\n").slice(0, 8).join("\n")); } };

@@ -8,7 +8,8 @@ import { putUnder, sameTrades, shownTrade } from "./opened.shared";
 import { oneTrade, Said } from "./onetrade";
 import { detail, listing, more, sorry, who, type Trade } from "./store.shared";
 
-export const feature: Feature = { on: "trades.proof", pages: ["trades"], when: { near: '#content a[href*="/catalog/"]' } };
+const LINK = '#content a[href*="/catalog/"],#content a[href*="/bundles/"]';
+export const feature: Feature = { on: "trades.proof", pages: ["trades"], when: { near: LINK } };
 
 const REDRAW = 100; // a trade's items arrive one by one: one look for all of them
 const TAB = 500; // Roblox has changed the tab by then
@@ -29,7 +30,7 @@ export const start: Start = (ctx) => {
     putUnder(host, s.trade);
     if (!was) void enter(b.el, { from: "fade" });
   }
-  ctx.each('#content a[href*="/catalog/"],[data-rx-tn=res]', () => { soon(); return () => soon(); }, { attrs: ["href"] });
+  ctx.each(`${LINK},[data-rx-tn=res]`, () => { soon(); return () => soon(); }, { attrs: ["href"] });
   ctx.on(document, "click", () => { soon(); ctx.after(TAB, draw); }, { capture: true, passive: true });
   ctx.watch(["trades.native", "trades.rolimons"], () => soon(TAB));
 

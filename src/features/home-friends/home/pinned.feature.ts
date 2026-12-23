@@ -49,12 +49,13 @@ export const start: Start = async (ctx) => {
   const doing = new Map<number, Presence>(), say = () => {
     for (const [id, p] of doing) { const line = made.get(id)?.querySelector<HTMLElement>("a>.small"), { text } = statusLine(p, Date.now()); if (line && line.textContent !== text) { line.textContent = text; tip(line, "friends", text); } }
   };
-  const status = (ids: number[]) => ctx.again(() => presences(ctx, ids).then((got) => { for (const [id, p] of got) doing.set(id, p); say(); }));
+  let turn = 0;
+  const status = (my = ++turn) => ctx.again(async () => { if (my !== turn) return; for (const [id, p] of await presences(ctx, [...made.keys()])) doing.set(id, p); say(); if ([...made.keys()].some((id) => !doing.has(id))) throw new Error("Not everybody got an answer"); }); // of everybody: only the last one goes on asking
   onPresence(ctx, (now) => { for (const [id, p] of now) if (made.has(id)) doing.set(id, p); say(); }); // the row below asks again when a badge of Roblox changes
   ctx.on(document, "visibilitychange", () => {
     if (document.hidden) return;
     say(); // "Last online 5m ago" has moved on
-    if (!ctx.get("home.status") && made.size) void status([...made.keys()]); // then the row below asks nothing
+    if (!ctx.get("home.status") && made.size) void status(); // then the row below asks nothing
   });
   const draw = () => {
     waiting = false;
@@ -69,7 +70,7 @@ export const start: Start = async (ctx) => {
       show.forEach((id, i) => { const el = made.get(id)!; if (row.children[i] !== el) row.insertBefore(el, row.children[i] ?? null); });
     });
     if (!show.length) host.hidden = true;
-    if (fresh.length) { void names(fresh); void status(fresh); }
+    if (fresh.length) { void names(fresh); void status(); }
   };
   function soon(): void { if (!waiting) { waiting = true; queueMicrotask(draw); } }
   waiting = false;

@@ -16,7 +16,7 @@ export type { Outfit } from "./look/read";
 export type { AvatarType, Colors, Look, Scales, WAsset } from "./look/types";
 
 // ── what a look costs ── public item prices, not the viewer's own numbers. "" or null: unknown, show nothing.
-export { classify, costBreakdown, costLabel, formatRobux, summarizeCost } from "./look/cost";
+export { classify, costBreakdown, costLabel, summarizeCost } from "./look/cost";
 export type { CostSummary, PriceInfo, Priced } from "./look/cost";
 
 /** Someone's worn avatar, or an outfit. Kept for a few minutes; same request at the same time is sent once. */
@@ -66,8 +66,8 @@ export type OfferLook = {
 };
 /** What happened, and one sentence for the user: show it, it also says when only a part went through. */
 export type WearEnd = { state: WearOutcome; text: string };
-/** Offers to wear a whole look: shows what would change, asks, then wears it. Call it from a real press. */
-export const offerLook = async (ctx: Ctx, look: Look, o: OfferLook): Promise<WearEnd> => (await import("./pieces/wear")).look(ctx, look, o);
+/** Offers to wear a whole look: shows what would change, asks, then wears it. Call it from a real press. `life`: of the window it is asked in; once that is closed there is no question any more. */
+export const offerLook = async (life: Life, look: Look, o: OfferLook): Promise<WearEnd> => (await import("./pieces/wear")).look(life, look, o);
 /** Someone put on an outfit by hand on this game's page: Play does not ask for the outfit saved for that game before the next visit. */
 export const keepOutfitFor = (placeId: number): void => { picked.place = placeId; };
 /** unknown: Roblox did not answer, so it may have worked. Say that; never send it again by yourself. */

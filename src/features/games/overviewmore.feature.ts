@@ -1,5 +1,6 @@
 // What is behind Details: exact dates, how the players changed while you are here, ids to copy, Creator Hub for managers.
 import { h, type Ctx, type Feature, type Start } from "../../core";
+import { clock, many } from "../../core/format";
 import { button, mount } from "../../ui";
 import { collapse } from "../../ui/flow.shared";
 import { iCheck } from "../../ui/icons";
@@ -8,7 +9,6 @@ import { exactText } from "./logic/ago";
 import { creatorHub } from "./logic/manage";
 import { sessionDelta, sparkPath } from "./logic/stats";
 import { sessions } from "./strip.shared";
-import { whole } from "./words";
 
 export const feature: Feature = { on: "games.overview", pages: ["game"], when: { hover: "#rx-ov-more" } };
 
@@ -32,7 +32,7 @@ function more(ctx: Ctx, game: Game): HTMLElement {
   const draw = () => {
     const g = numbers.value?.stats, series = sessions.get(game.universeId) ?? [], change = sessionDelta(series);
     list.replaceChildren(...fact("Created", g?.created ? exactText(g.created) : "Unknown"), ...fact("Updated", g?.updated ? exactText(g.updated) : "Unknown"),
-      ...change === null ? [] : fact(`Since ${new Date(series[0]![0]).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`, `${change > 0 ? "+" : ""}${whole(change)} players`, spark(sparkPath(series, 40, 16))),
+      ...change === null ? [] : fact(`Since ${clock(series[0]![0])}`, `${change > 0 ? "+" : change < 0 ? "-" : ""}${many(Math.abs(change), "player")}`, spark(sparkPath(series, 40, 16))),
       ...fact("Place ID", String(game.placeId)), ...fact("Universe ID", String(game.universeId)));
   };
   const { numbers } = feedsOf(game.universeId);

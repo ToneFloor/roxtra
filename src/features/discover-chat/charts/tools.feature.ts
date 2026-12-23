@@ -28,7 +28,7 @@ export const start: Start = (ctx) => {
       const { filter: f } = getView(), set = (p: Partial<typeof f>) => setView({ filter: { ...getView().filter, ...p } });
       const name = searchField({ label: "Name", placeholder: "Name", value: f.q, onSearch: (q) => set({ q }) });
       typed(name.input, (q) => { if (q !== getView().filter.q) set({ q }); });
-      const players = number("Players, at least", f.minPlayers, 1e9, (minPlayers) => set({ minPlayers })), rating = number("Rating, at least (%)", f.minRating, 100, (minRating) => set({ minRating }));
+      const players = number("Min players", f.minPlayers, 1e9, (minPlayers) => set({ minPlayers })), rating = number("Min rating (%)", f.minRating, 100, (minRating) => set({ minRating }));
       const clear = button({ label: "Clear filters", kind: "quiet", size: "s", onPress: () => { setView({ filter: NO_FILTER }); name.set({ value: "" }); players.set({ value: "" }); rating.set({ value: "" }); } });
       openPopover(at, { label: "Filter these games", body: h("div", { style: { display: "grid", gap: "12px", width: "220px" } }, name.el, players.el, rating.el, clear.el) });
     },

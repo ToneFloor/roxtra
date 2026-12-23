@@ -144,7 +144,7 @@ await run("copy outfit", {}, async (b, check, part) => {
   // can't tell what is owned
   await scene("ownership can't be read", async () => {
   const blind = shop({ blind: 1003 }), dark = await open(blind);
-  await dark.locator(".cp-hint", { hasText: "can't tell if you own Cargo Pants" }).waitFor();
+  await dark.locator(".cp-hint", { hasText: "can't tell yet if you own Cargo Pants" }).waitFor();
   check("unknown ownership: not in the plan, and wearing waits", (await dark.locator('[data-rx="co-buy"]').innerText()) === "Buy 2 for R$ 175" && await dark.locator('[data-rx="co-wear"]').isDisabled() && blind.bought.length === 0, await dark.locator('[data-rx="co-buy"]').innerText());
   });
 

@@ -1,4 +1,4 @@
-// Discovery Roulette, the pure half. The old file's date format checks belong to whoever owns dateFormat (the core).
+// Roulette, the pure half. The old file's date format checks belong to whoever owns dateFormat (the core).
 import assert from "node:assert/strict";
 import { load } from "../kit.mjs";
 const R = await load("features/servers/charts/model.ts");

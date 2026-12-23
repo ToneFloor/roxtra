@@ -183,8 +183,8 @@ try {
     await find.fill("CYRUS3"); await logSays(/20 of 60/);
     const cyrus = await allRows();
     check("search matches username, case-insensitive", cyrus.length === 20 && cyrus.every((r) => r[1].startsWith("Cyrus ")), String(cyrus.length));
-    await find.click(); await find.fill("zzzz"); await logSays(/No matches\./);
-    check("no match shows the empty text", /No matches\./.test(await text("#ac-log .ac-empty")) && (await pg.locator("#ac-log .ac-row:visible").count()) === 0);
+    await find.click(); await find.fill("zzzz"); await logSays(/No matches/);
+    check("no match shows the empty text", /^No matches\s*Try a shorter word\.$/.test((await text("#ac-log .ac-empty")).trim()) && (await pg.locator("#ac-log .ac-row:visible").count()) === 0);
     check("typing keeps focus in the search box", await find.evaluate((e) => e.getRootNode().activeElement === e));
     await find.fill(""); await logSays(/\b60 entries/);
   });

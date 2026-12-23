@@ -10,7 +10,7 @@ import { isObj } from "../data/read";
 import type { Kind } from "../data/presence";
 import { onSaved, readCats, readPins } from "../data/saved.shared";
 import { readFor, watchFor, type Items } from "../../../core/store";
-import { avatarBox, CARD, cardId, cardName, GRID, isBanned, onFriends, owner, putLast, putUnderName } from "./cards";
+import { avatarBox, CARD, cardId, cardName, isBanned, onFriends, owner, putLast, putUnderName } from "./cards";
 import { setGrid, type Grid } from "./tab.shared";
 import { countAll, isOnline, needsPresence, plan, readView, seenText, SORTS, validKey, type Card, type Data, type FilterKey, type SortKey, type View } from "./plan";
 
@@ -18,6 +18,7 @@ export const feature: Feature = { on: "friends.categorize", pages: ["friends"], 
 
 const VIEW = "rx.fc.view"; // sessionStorage: the filter and sort of this tab
 const OLD = 20_000; // ms: core shares an answer about who is online for that long
+const UNSURE = "Couldn't check who is online.";
 const SEEN = "rx.nt.lastSeen"; // written by the Notifications check (discover-chat), only read here
 const CSS = `
 ul[data-rx-flex]{display:flex!important;flex-wrap:wrap}
@@ -39,7 +40,7 @@ li:is(:hover,:focus-within) .rx-fc-btn,.rx-fc-btn[aria-expanded=true]{opacity:1}
 .rx-fc-tags>span[style]::before{content:"";display:inline-block;width:6px;height:6px;margin-right:5px;border-radius:50%;vertical-align:1px;background:var(--c)}`; // the kit's badge, which can't stand outside our roots
 const BAR = `.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:4px 12px;min-height:32px}.bar>p{margin:0}.tools{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}`;
 
-type Entry = { readonly li: HTMLElement; readonly id: number; button: HTMLButtonElement | null; parts: Map<string, { sig: string; el: HTMLElement }> };
+type Entry = { readonly li: HTMLElement; readonly id: number; name: string; button: HTMLButtonElement | null; parts: Map<string, { sig: string; el: HTMLElement }> };
 
 export const start: Start = async (ctx) => {
   const me = await owner(ctx);
@@ -66,7 +67,7 @@ export const start: Start = async (ctx) => {
   const dress = (e: Entry) => {
     const { li, id } = e, box = avatarBox(li), pinned = data.pins.includes(id), best = isBest(data.cats, id), title = titles() ? titleOf(data.cats, id) : "", mine = categoriesOf(data.cats, id);
     box.setAttribute("data-rx-av", "");
-    const label = `Organize ${cardName(li)}: pin, best friend, title, categories`;
+    const label = `Organize ${e.name = cardName(li)}: pin, best friend, title, categories`;
     // in Roblox's own card, so no root of its own: the look is a few rules above
     e.button ??= h("button", { type: "button", class: "rx-fc-btn", title: "Organize", onclick: (ev: MouseEvent) => {
       ev.preventDefault(); ev.stopPropagation(); // the card around it is a link
@@ -112,13 +113,13 @@ export const start: Start = async (ctx) => {
     const menu = openMenu(filter.el, { label: "Filter the friends on this page", items: [...rest.map(row), ...(own.length && rest.length ? ["line" as const] : []), ...own.map(row)] });
     for (const el of [...menu.el.querySelectorAll<HTMLElement>("button")].slice(rest.length)) mask(el, "friends"); // the names you gave your categories
   } });
-  const clear = iconButton({ icon: iClose, label: "Clear the filter", size: "s", onPress: () => { filter.el.focus(); void choose("all", view.sort); } });
+  const clear = iconButton({ icon: iClose, label: "Clear filters", size: "s", onPress: () => { filter.el.focus(); void choose("all", view.sort); } });
   const tools = h("div", { class: "tools" }, filter.el, clear.el, sort.el);
   root.box.append(h("div", { class: "bar", role: "group", "aria-label": "Your friends on this page" }, said, tools));
   type Offer = { key: FilterKey; label: string; count: number | undefined };
   let offers: Offer[] = [];
   const drawBar = (cards: Card[], left: number) => {
-    const count = countAll(cards, cards.some((c) => old(c.id)) ? { ...data, presence: null } : data), all: [FilterKey, string][] = [["pinned", "Pinned"], ["best", "Best friends"], ...(native ? [] : [["trusted", "Trusted"] as [FilterKey, string]]), ["online", "Online"], ["ingame", "In game"], ["banned", "Banned"]];
+    const count = countAll(cards, cards.some((c) => !c.banned && old(c.id)) ? { ...data, presence: null } : data), all: [FilterKey, string][] = [["pinned", "Pinned"], ["best", "Best friends"], ...(native ? [] : [["trusted", "Trusted"] as [FilterKey, string]]), ["online", "Online"], ["ingame", "In game"], ["banned", "Banned"]];
     // nobody in it: not offered. The user's own categories always are, and so is a count nobody asked for yet
     offers = [...all.filter(([key]) => count[key] !== 0 || key === view.key), ...data.cats.defs.map((d): [FilterKey, string] => [`cat:${d.id}`, d.name])].map(([key, label]) => ({ key, label, count: count[key] }));
     const now = offers.find((i) => i.key === view.key);
@@ -126,7 +127,8 @@ export const start: Start = async (ctx) => {
     tip(filter.el, "friends", now ? `${now.label}${now.count === undefined ? "" : ` (${now.count})`}` : "");
     clear.el.hidden = !now;
     sort.set({ value: view.sort });
-    const line = note || (!cards.length || left ? "" : asking && needsPresence(view.key, "pinned") ? "Checking who is online…" : "No friends on this page match this filter.");
+    const unsure = needsPresence(view.key, "pinned") && (asking ? "Checking who is online…" : cards.some((c) => !c.banned && !doing.has(c.id)) && UNSURE);
+    const line = note || (!cards.length || left ? "" : unsure || "No friends on this page match this filter.");
     if (said.textContent !== line) said.textContent = line;
     said.hidden = !line;
   };
@@ -135,6 +137,8 @@ export const start: Start = async (ctx) => {
   let grid: Grid | null = null, left = false;
   const extra = new Map<HTMLElement, number>(); // what stands above the cards, and its rank
   const list = (): Entry[] => [...entries.values()].filter((e) => e.li.isConnected);
+  // Roblox writes a name after its card is there, and a banned friend's real one comes later still: labels and the order by name change
+  const names = new MutationObserver(() => { if (list().some((e) => e.name !== cardName(e.li))) soon(); });
   const attach = (ul: HTMLElement) => {
     const d = getComputedStyle(ul).display;
     ul.toggleAttribute("data-rx-flex", !/flex|grid/.test(d)); // CSS order needs one of those
@@ -142,6 +146,7 @@ export const start: Start = async (ctx) => {
       const next = [...extra].filter(([e, r]) => r > rank && e.isConnected).sort((a, b) => a[1] - b[1])[0]?.[0] ?? ul;
       extra.set(el, rank); next.before(el);
     };
+    names.observe(ul, { childList: true, characterData: true, subtree: true });
     grid = { ul, put, tools, card: (user) => list().find((e) => e.id === user)?.li, remove(users) { for (const u of users) gone.add(u); sync(true); } };
     seat();
     setGrid(grid);
@@ -155,7 +160,7 @@ export const start: Start = async (ctx) => {
   };
   const detach = () => {
     if (!grid) return;
-    grid.ul.removeAttribute("data-rx-flex");
+    names.disconnect(); grid.ul.removeAttribute("data-rx-flex");
     grid = null; setGrid(null); left = true;
     for (const e of entries.values()) undress(e);
     for (const el of extra.keys()) el.remove();
@@ -172,12 +177,13 @@ export const start: Start = async (ctx) => {
     const cards: Card[] = now.filter((e) => !first.has(e.id) && first.add(e.id)).map((e) => { byId.set(e.id, e); return { id: e.id, name: cardName(e.li), idx: at.get(e.li) ?? 0, banned: isBanned(e.li) }; });
     view = { key: validKey(view.key, data.cats), sort: view.sort };
     for (const e of now) dress(e);
-    const p = plan(cards, data, view.key, view.sort), out = (id: number) => p.hidden.has(id) || gone.has(id);
+    // no answer about anybody yet: everybody is shown, and the line says why
+    const p = plan(cards, data, note === UNSURE && needsPresence(view.key, "pinned") && !cards.some((c) => doing.has(c.id)) ? "all" : view.key, view.sort), out = (id: number) => p.hidden.has(id) || gone.has(id);
     const move = () => { for (const [id, e] of byId) { const o = String(p.order.get(id) ?? 0); if (e.li.style.order !== o) e.li.style.order = o; e.li.toggleAttribute("data-rx-out", out(id)); } };
     if (glide && drawn && slide) void slide(ul, move); else move();
     const here = cards.filter((c) => !gone.has(c.id));
     // before the bar, which says that we are asking
-    if (needsPresence(view.key, view.sort) && cards.some((c) => !asked.has(c.id))) void loadPresence().then((ok) => { if (!ok && !note) { note = "Couldn't check who is online."; if (needsPresence(view.key, "pinned")) view = { key: "all", sort: view.sort }; } if (!ctx.signal.aborted) sync(true); });
+    if (needsPresence(view.key, view.sort) && cards.some((c) => !asked.has(c.id))) void loadPresence().then((ok) => { if (!ok && !note) { note = UNSURE; ctx.after(15_000, refresh); } if (!ctx.signal.aborted) sync(true); });
     drawBar(here, here.filter((c) => !out(c.id)).length);
     drawn = true;
     if (left) { left = false; refresh(); }
@@ -201,7 +207,7 @@ export const start: Start = async (ctx) => {
       asking++;
       const got = await import("./lookups").then((m) => m.kinds(ctx, need)).catch(() => new Map<number, Kind>());
       asking--;
-      if (got.size) for (const i of need) { const k = got.get(i); heard.set(i, Date.now()); if (k) doing.set(i, k); else doing.delete(i); } // left out this time: not known any more
+      if (got.size) for (const i of need) { const k = got.get(i); if (k) { doing.set(i, k); heard.set(i, Date.now()); } else { doing.delete(i); heard.delete(i); } } // left out this time: not known any more
     }
     if (doing.size) data.presence = doing; // no answer at all stays unknown: no filter says 0
     return !ids.length || ids.some((i) => doing.has(i) && !(again && old(i, now)));
@@ -214,6 +220,7 @@ export const start: Start = async (ctx) => {
     void ctx.again(async () => {
       if (!grid || !needsPresence(view.key, view.sort)) return;
       if (!await loadPresence(true)) throw new Error("no answer");
+      if (note === UNSURE) note = "";
       sync(true);
     }).finally(() => { checking = false; });
   };
@@ -231,7 +238,7 @@ export const start: Start = async (ctx) => {
     if (needsPresence(key, by) || key === "trusted") {
       const b = key === view.key ? sort : filter;
       b.set({ busy: true });
-      if (needsPresence(key, by) && !await loadPresence(true)) { note = "Couldn't check who is online."; key = needsPresence(key, "pinned") ? "all" : key; by = by === "recent" ? "pinned" : by; }
+      if (needsPresence(key, by) && !await loadPresence(true)) { note = UNSURE; key = needsPresence(key, "pinned") ? "all" : key; by = by === "recent" ? "pinned" : by; }
       if (key === "trusted" && !await loadTrusted()) { note = "Couldn't load your Trusted friends from Roblox."; key = view.key === "trusted" ? "all" : view.key; }
       if (ctx.signal.aborted) return;
       b.set({ busy: false });
@@ -256,11 +263,10 @@ export const start: Start = async (ctx) => {
   ctx.each(CARD, (li) => {
     const id = cardId(li);
     if (!id) return;
-    const e: Entry = { li, id, button: null, parts: new Map() };
+    const e: Entry = { li, id, name: "", button: null, parts: new Map() };
     entries.set(li, e); soon();
     return () => { undress(e); if (entries.get(li) === e) entries.delete(li); soon(); };
   }, { attrs: ["id"] });
-  ctx.each(`${GRID} a.rx-rv-link`, soon); // a banned friend's real name came in: labels and the order by name change
   // Roblox is rolling out its own Trusted filter: then ours goes
   ctx.each<HTMLButtonElement>(".friends-content .container-header>.chip-filters-container>button[aria-pressed]", (b) => {
     if (b.textContent?.trim() !== "Trusted" || b.disabled || !b.checkVisibility({ visibilityProperty: true })) return;

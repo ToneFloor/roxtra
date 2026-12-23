@@ -19,15 +19,15 @@ const resp = { userInsights: [
     "garbage", { insightCase: 99 },
   ] },
 ] };
-const ins = m.parseInsights(resp, 42);
+const ins = m.parseInsights(resp, [42, 12345]).get(42);
 assert.deepEqual(ins.mutual, [{ id: 7, name: "Amy" }, { id: 8, name: "bo" }], "display name preferred, bad ids dropped");
 assert.equal(ins.friendsSince, 1600000000_000, "uses the right user's entry, seconds -> ms");
 assert.equal(ins.ageBand, "18+");
 // accountCreated is gone: the joined date comes from the users answer, which is there for everybody
 assert.equal(ins.playedTogether, 555); // was: { have, universeId }
-assert.equal(m.parseInsights(resp, 12345).friendsSince, null, "unknown user -> empty");
-for (const bad of [null, { userInsights: "x" }]) assert.throws(() => m.parseInsights(bad, 42)); // was: empty. Unreadable is not "no mutual friends"
-assert.equal(m.parseInsights({ userInsights: [{ targetUser: 42, profileInsights: [{ insightCase: 4, friendshipAgeInsight: { friendsSinceDateTime: { seconds: 0 } } }] }] }, 42).friendsSince, null, "0 seconds is not a date; numeric targetUser matches");
+assert.deepEqual([...m.parseInsights(resp, [42, 12345]).keys()], [42], "somebody without an entry is left out, not \"knows nothing\"");
+for (const bad of [null, { userInsights: "x" }, { userInsights: [] }]) assert.throws(() => m.parseInsights(bad, [42])); // was: empty. No answer is not "no mutual friends"
+assert.equal(m.parseInsights({ userInsights: [{ targetUser: 42, profileInsights: [{ insightCase: 4, friendshipAgeInsight: { friendsSinceDateTime: { seconds: 0 } } }] }] }, [42]).get(42).friendsSince, null, "0 seconds is not a date; numeric targetUser matches");
 
 // ── notes ──
 assert.equal(m.normalizeNote("  hi\r\nthere  "), "hi\nthere");
@@ -55,13 +55,6 @@ assert.deepEqual(m.ownedCommunities(mem, 42), { count: 3, members: 155 });
 assert.deepEqual(m.ownedCommunities([], 42), { count: 0, members: 0 });
 
 // ── formatting ──
-assert.equal(m.compact(0), "0"); assert.equal(m.compact(999), "999");
-assert.equal(m.compact(1000), "1K"); assert.equal(m.compact(1234), "1.2K");
-assert.equal(m.compact(999_999), "1M", "no '1000K'");
-assert.equal(m.compact(5_600_000), "5.6M"); assert.equal(m.compact(2_000_000_000), "2B");
-assert.equal(m.compact(999_999_999), "1B");
-assert.equal(m.compact(1_249_999), "1.2M", "rounded once"); assert.equal(m.compact(12_349_999), "12.3M");
-assert.equal(m.compact(-5), "0"); assert.equal(m.compact(NaN), "0");
 const D = 86_400_000, now = 10_000 * D;
 assert.equal(m.spanLabel(now - 12 * D, now), "12d");
 assert.equal(m.spanLabel(now - 95 * D, now), "3m 5d");

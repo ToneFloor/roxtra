@@ -8,6 +8,7 @@ import { iGrip, iMore } from "../../../ui/icons";
 import { list, sortable } from "../../../ui/list.shared";
 import { toast } from "../../../ui/toast.shared";
 import { confirm, openDialog } from "../../../ui/window.shared";
+import { many } from "../../../core/format";
 import { thumb } from "../../../core/lookups";
 import { BOOKMARKS_ID, exportPlaylists, FILE_NAME, leftOut, MAX_FILE, MAX_NAME, MAX_NOTE, readFile, type Item, type Playlist, type PlaylistOp, type PlaylistState } from "./playlists";
 import { changeLists, importLists, onPlaylists, playlists, previewImport } from "./playlistStore";
@@ -24,7 +25,6 @@ const CSS = `
 .row>.tx{flex:1;min-width:0}.row>.tx>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row a{display:block;color:var(--rx-text-strong);font-weight:600;text-decoration:none}.row a:hover{text-decoration:underline}
 @media (max-width:640px){.pl{grid-template-columns:minmax(0,1fr);height:auto}.pl .lists{display:flex;overflow:auto}.pl .lists>button{width:auto}}`;
-const many = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 const say = (e: unknown): string => e instanceof Error ? e.message : "Couldn't save.";
 const bad = (e: unknown) => void toast({ text: say(e), kind: "bad" });
 /** Up to here every row is drawn, so it can be dragged. Longer lists draw what is in view and move by menu. */
@@ -81,13 +81,13 @@ export async function openPlaylists(ctx: Ctx): Promise<void> {
   function pane(l: Playlist): HTMLElement[] {
     const box = h("div", { class: "items" }), title = h("h3", null, l.name), head = h("div", { class: "head" }, title);
     if (l.id !== BOOKMARKS_ID) {
-      const menu = iconButton({ icon: iMore, label: `More for ${l.name}`, size: "s", onPress: () => void openMenu(menu.el, { label: l.name, items: [
+      const menu = iconButton({ icon: iMore, label: `More for ${l.name}`, onPress: () => void openMenu(menu.el, { label: l.name, items: [
         { label: "Rename", onPress: () => {
           const f = textField({ label: "Name", hideLabel: true, value: now().name, maxLength: MAX_NAME, onInput: () => f.set({ error: null }), onSubmit: (v) => changeLists({ type: "rename", id: l.id, name: v }).then((s) => draw(s, true), (e) => f.set({ error: say(e) })) });
           f.el.style.flex = "1"; title.replaceWith(f.el); f.input.focus(); (f.input as HTMLInputElement).select();
         } },
         { label: "Delete", danger: true, onPress: async () => {
-          if (!await confirm({ title: `Delete ${now().name}?`, body: `The playlist goes, with ${many(now().items.length, "game")} in it. You can undo this right after.`, confirm: "Delete", danger: true })) return;
+          if (!await confirm({ title: `Delete ${now().name}?`, body: `The playlist goes, with ${many(now().items.length, "game")} in it. You can undo this right after.`, confirm: "Delete", danger: true, signal })) return;
           const was = state.lists.find((x) => x.id === l.id);
           if (!was) return; // another tab was faster
           const to = state.lists.indexOf(was);
@@ -130,7 +130,7 @@ export async function openPlaylists(ctx: Ctx): Promise<void> {
     void (async () => {
       if (f.size > MAX_FILE) throw new Error("That file is too big (at most 10 MB)");
       const incoming = readFile(await f.text()), left = leftOut((await previewImport(incoming)).left);
-      if (left && !await confirm({ title: "Not everything fits", body: `${left} The rest can be imported. Nothing you have is removed.`, confirm: "Import the rest" })) return;
+      if (left && !await confirm({ title: "Not everything fits", body: `${left} The rest can be imported. Nothing you have is removed.`, confirm: "Import the rest", signal })) return;
       const done = await importLists(incoming);
       const missed = leftOut(done.left); // worked out again at the save: another tab may have filled a list since the question
       toast({ text: `Imported ${many(done.addedLists, "playlist")} and ${many(done.addedItems, "game")}`, kind: missed && missed !== left ? "bad" : "good", ...(missed ? { body: missed, ms: 12_000 } : {}) });
@@ -140,9 +140,9 @@ export async function openPlaylists(ctx: Ctx): Promise<void> {
     const a = h("a", { href: URL.createObjectURL(new Blob([exportPlaylists(state)], { type: "application/json" })), download: FILE_NAME });
     a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
   };
-  const files = button({ label: "Import or export", kind: "quiet", size: "s", onPress: () => void openMenu(files.el, { label: "File", items: [{ label: "Import a file", onPress: () => file.click() }, { label: "Export all playlists", onPress: save2 }] }) });
+  const files = button({ label: "Import or export", kind: "quiet", onPress: () => void openMenu(files.el, { label: "File", items: [{ label: "Import a file", onPress: () => file.click() }, { label: "Export all playlists", onPress: save2 }] }) });
 
-  const body = mask(h("div", { class: "pl" }, h("div", null, nav, make.el, button({ label: "New playlist", kind: "primary", size: "s", onPress: () => create(make.input.value) }).el, files.el, file), right), "roxtra");
+  const body = mask(h("div", { class: "pl" }, h("div", null, nav, make.el, button({ label: "New playlist", kind: "primary", onPress: () => create(make.input.value) }).el, files.el, file), right), "roxtra");
   const win = openDialog({ title: "Playlists", size: "l", css: CSS, body }), close = () => win.close();
   open = { show };
   void win.closed.then(() => { open = null; end.abort(); ctx.signal.removeEventListener("abort", close); });

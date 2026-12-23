@@ -72,8 +72,8 @@ export { CREATOR_EVENT } from "./event";
 export const communityApi = (): Promise<typeof import("./api")> => import("./api");
 const REVENUE: Readonly<Record<string, string>> = {
   itemSaleRobux: "Sales of goods", pendingRobux: "Pending Robux", recurringRobuxStipend: "Recurring stipend", purchasedRobux: "Purchased Robux",
-  tradeSystemRobux: "Trades", groupPayoutRobux: "Community payouts", individualToGroupRobux: "Individual to community", premiumPayouts: "Engagement payouts",
-  groupPremiumPayouts: "Community engagement payouts", adjustmentRobux: "Roblox adjustments", immersiveAdPayouts: "Immersive ads", subscriptionPayouts: "Subscriptions",
+  tradeSystemRobux: "Trades", groupPayoutRobux: "Community payouts", individualToGroupRobux: "Individual to community", premiumPayouts: "Daily engagement rewards",
+  groupPremiumPayouts: "Community engagement rewards", adjustmentRobux: "Roblox adjustments", immersiveAdPayouts: "Immersive ads", subscriptionPayouts: "Subscriptions",
   subscriptionClawbacks: "Subscription clawbacks", commissionRobux: "Commissions", affiliatePayouts: "Affiliate payouts", publishingAdvanceRebates: "Publishing advance rebates",
   licensingPayments: "Licensing payments", privateServerEngagementPayouts: "Private server engagement",
 };

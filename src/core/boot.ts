@@ -1,5 +1,5 @@
 // content/core.js: the one script on every Roblox page. Reads the settings once, then runs the features this page needs.
-import { LISTED } from "rx:features";
+import { BARE } from "rx:features";
 import { again } from "./again";
 import * as core from "./index";
 import { createLoader, wait } from "./loader";
@@ -15,22 +15,23 @@ Object.defineProperty(globalThis, "__rx", { value: loader.use });
 
 const page = () => readPage(location);
 type List = { ROWS: readonly Row[]; /** Codes of settings: with one of them changed, the page needs its second list, later-<name>. */ LATER?: string };
+const lost = new Set<string>();
 /** A list that will not load costs its features, never the other ones, and is asked for again. */
-const list = (file: string): Promise<List> => loader.load(file, []).then((m) => m as List, (e) => {
+const list = (file: string): Promise<List> => (loader.load(file, []) as Promise<unknown> as Promise<List>).catch((e) => {
   core.report("page", e);
-  void wait(3000).then(() => again(new AbortController(), "page", () => loader.load(file, []).then(runtime.more)));
+  if (!lost.has(file)) { lost.add(file); void wait(3000).then(() => again(new AbortController(), "page", () => loader.load(file, []).then(() => { lost.delete(file); return runtime.more(); }))); }
   return { ROWS: [] };
 });
 /** The features of one page and of every page, with their packs. `later`: also those that are off until the user changes a setting, when that happened. */
 const rowsFor = async (page: PageName, later = false): Promise<readonly Row[]> =>
-  (await Promise.all((page === "create" ? [page] : ["all" as const, page]).filter((name) => LISTED.includes(name)).map(async (name) => {
+  (await Promise.all((page === "create" ? [page] : ["all" as const, page]).filter((name) => !BARE.includes(name)).map(async (name) => {
     await loader.unpack(name);
     const { ROWS, LATER } = await list(`page-${name}`);
     if (!later || !LATER || !isChanged(LATER)) return ROWS;
     await loader.unpack(`later-${name}`);
     return [...ROWS, ...(await list(`later-${name}`)).ROWS];
   }))).flat();
-const runtime = createRuntime({ rowsFor, load: loader.load, page });
+const runtime = createRuntime({ rowsFor, bring: loader.bring, page });
 // The packs of this page run right after this script, long before the settings are read.
 // Settings that can't be read are asked for again until they can: without them nothing of ours would be on the page until a reload.
 const begin = (ms = 3000): Promise<void> => settingsReady().then(async () => runtime.start(await rowsFor(page().name)), async (e) => {

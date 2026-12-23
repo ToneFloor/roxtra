@@ -1,5 +1,6 @@
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-1.js:79560-79830 (groups v1 schemas: role, membership permissions), 82600-82760 (users list, PATCH roleId body). Only field names and request shapes; the logic is Roxtra's.
 // Members, roles and what the viewer may do, for the Configure tools and the member check. No page, no network.
+import { byName } from "../../core/format";
 import { csv } from "./format";
 import { count, hasWords, id, isObj, obj, rows, str, time } from "./parse";
 
@@ -8,7 +9,7 @@ const role = (r: Record<string, unknown>): Role => ({ id: id(r["id"]), name: str
 /** Highest rank first. */
 export function parseRoles(raw: unknown): Role[] {
   const list = obj(raw)["roles"];
-  return (Array.isArray(list) ? list.filter(isObj) : rows(raw)).filter((r) => id(r["id"])).map(role).sort((a, b) => b.rank - a.rank || a.name.localeCompare(b.name));
+  return (Array.isArray(list) ? list.filter(isObj) : rows(raw)).filter((r) => id(r["id"])).map(role).sort((a, b) => b.rank - a.rank || byName(a.name, b.name));
 }
 /** Roles someone of this rank may hand out: not Guest (0), below their own, never the owner's. */
 export const assignable = (roles: readonly Role[], rank: number): Role[] => roles.filter((r) => r.rank > 0 && r.rank < rank && r.rank < 255);

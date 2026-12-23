@@ -1,12 +1,11 @@
 // The price to get in, on the picture of a game card you still have to pay for. Only shown: nothing is bought or decided with it.
 import { h, type Feature, type Start } from "../../../core";
 import { passes } from "../../../core/again";
+import { number, robux } from "../../../core/format";
 import { experience } from "../../../core/lookups";
 import { read, viewer } from "../../../core/net";
-import { grouped } from "../../../core/whole";
 import { enter, pageCss } from "../../../ui";
 import { texts } from "../buy/texts";
-import { robux } from "../buy/words";
 import { chunk, freshPrices, GAMES_BATCH, paidPrices, playableIds, saysRobux, universeIdOfCard, type Known } from "./prices";
 
 const LINK = "a.game-card-link,a.sdui-game-tile-primary", PICTURE = '.game-card-thumb-container,[data-testid="sdui-tile-image-container"]', NAME = ".game-card-name,[data-sdui-text].text-title-medium,.rx-paid", CARD = ".game-card-container,.sdui-game-tile,li";
@@ -35,7 +34,7 @@ export const start: Start = (ctx) => {
 
   const tag = (link: HTMLElement, price: number) => {
     if (link.querySelector(".rx-paid") || saysPrice(link)) return;
-    const box = link.querySelector<HTMLElement>(PICTURE) ?? link, el = h("span", { class: "rx-paid", title: `This game costs ${grouped(price)} Robux, paid once` }, robux(price));
+    const box = link.querySelector<HTMLElement>(PICTURE) ?? link, el = h("span", { class: "rx-paid", title: `This game costs ${number(price)} Robux, paid once` }, robux(price));
     box.setAttribute("data-rx-paid", ""); box.append(el);
     void enter(el, { from: "fade" });
   };
@@ -62,7 +61,8 @@ export const start: Start = (ctx) => {
     for (const id of ids) asking.add(id);
     const lost = (e: unknown, which: Iterable<number>) => { for (const id of which) { unsure.add(id); tries.set(id, passes(e) ? (tries.get(id) ?? 0) + 1 : TRIES); } }; // a clear no is not asked again
     try {
-      const prices = paidPrices(await Promise.all(ids.map((id) => experience(ctx, id)))), paid = ids.filter((id) => prices.has(id));
+      const rows = await Promise.all(ids.map((id) => experience(ctx, id))), prices = paidPrices(rows), paid = ids.filter((id) => prices.has(id));
+      lost({}, ids.filter((_, i) => !rows[i])); // Roblox left it out: that is not "free"
       let playable = new Set<number>();
       if (paid.length) try { playable = await read(ctx, `https://games.roblox.com/v1/games/multiget-playability-status?universeIds=${paid.join(",")}`, { parse: PLAYABLE, private: true, retry: false }); }
       catch (e) { if (uid) { lost(e, paid); for (const id of paid) maybe.set(id, prices.get(id)!); } } // signed out nothing is yours

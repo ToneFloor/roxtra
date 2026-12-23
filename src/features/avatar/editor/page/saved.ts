@@ -21,7 +21,7 @@ export async function save(life: Life, me: number, base: Doc, mine: Doc, tried: 
   let clash: { what: string[]; now: Doc; want: Doc } | null = null, sent: Doc | null = null, parts: Part[] = [], had: Doc | null = null, nothing = false;
   const names = new Map([...mine.look.assets, ...base.look.assets].map((a) => [a.id, a.name])), believe = (d: Doc) => mine.look.assets.length ? d : undefined; // the user took everything off: then an empty answer is fine
   const r = await send(life, me, async () => {
-    const now = had = await docNow(life, me, believe(base)), from = tried ? landed(base, tried, now) : base, { doc, clash: what } = rebase(from, mine, now);
+    const now = had = await docNow(life, me, believe(base), true), from = tried ? landed(base, tried, now) : base, { doc, clash: what } = rebase(from, mine, now);
     if (what.length) { clash = { what, now, want: mineFirst(mine, doc) }; return { error: "clash" }; }
     if (now.bg === undefined && changedParts(from, mine).includes("UpdateBackground")) return { error: NO_BACKGROUND };
     parts = changedParts(now, doc);
@@ -30,10 +30,10 @@ export async function save(life: Life, me: number, base: Doc, mine: Doc, tried: 
     if (wrong) return { error: `Together with a change made somewhere else: ${wrong.text}` };
     sent = doc;
     return saveStep(doc.look, doc.bg?.id ?? 0, parts);
-  }, (id) => names.get(id) ?? `#${id}`).catch((e: unknown) => ({ state: "refused" as const, why: e instanceof Error ? e.message : "Nothing was sent. Try again." }));
+  }, (id) => names.get(id) ?? `#${id}`);
   if (clash) return { state: "clash", ...(clash as { what: string[]; now: Doc; want: Doc }) };
   if (nothing && had) return { state: "nothing", doc: had };
-  const want = sent as Doc | null, again = () => docNow(life, me, believe(want!)).catch(() => null);
+  const want = sent as Doc | null, again = () => docNow(life, me, believe(want!), true).catch(() => null);
   let now = want ? await again() : null;
   if (want && r.state === "done") {
     /** Roblox took it, so a background it does not name now is the one we sent. */

@@ -1,5 +1,6 @@
 // Asking Roblox to build a picture or 3D model of an avatar: POST v1/avatar/render. It changes nothing. It answers "Pending" while it builds, and
 // is limited hard, so: one at a time, no repeat after "too many" until its time is over, and no more asking once nobody waits.
+import { isDrawing } from "../../../core/again";
 import { pollDelay, type RenderBody } from "../viewer/model.shared";
 import { cleanRenderBody } from "../viewer/rendermeta";
 import { isObj } from "../look/types";
@@ -29,7 +30,7 @@ export function makeRenderer(read: Ask, now = Date.now, delay = pollDelay) {
         return { fail: status === 401 || status === 403 ? "login" : status === 400 ? "bad" : "error" };
       }
       if (r.state === "Completed" && r.url) return { url: r.url };
-      if (r.state !== "Pending") return { fail: "state", state: r.state };
+      if (!isDrawing(r.state)) return { fail: "state", state: r.state };
       const wait = delay(attempt++);
       if (wait === null) return { fail: "timeout" };
       await new Promise((go) => setTimeout(go, wait));

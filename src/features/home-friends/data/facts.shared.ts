@@ -1,5 +1,6 @@
 // Looks up what the tags need and remembers it for a day in `roxtra.tags.cache`. Public Roblox data, reads only. One copy per page.
-import { read, type Life } from "../../../core/net";
+import { passes } from "../../../core/again";
+import { read, sleep, type Life } from "../../../core/net";
 import { readKeys, update } from "../../../core/store";
 import { chunk, isObj, list, num } from "./read";
 import { factsFromEntry, fresh, parseGroupRoles, parseRosterPage, parseUserRow, pruneCache, ROSTER_BREAKEVEN, rosterFresh, stale, STAFF_GROUP_ID, VIDEO_STAR_GROUP_ID, type Cache, type Entry, type Facts, type Roster } from "./tagrules.shared";
@@ -12,13 +13,15 @@ export const loadCache = (): Promise<Cache> => (cache ??= readKeys([CACHE]).then
 export const factsOf = (c: Cache, user: number): Facts => factsFromEntry(user, c[user], Date.now());
 
 export type Want = {
-  /** Staff and Video Star. Many people cost two whole member lists (up to 120 requests): only with `everyone`. */
-  groups?: boolean; everyone?: boolean;
+  /** Staff and Video Star: a request per person, or for many people two whole member lists (up to 120 requests, kept for a day). */
+  groups?: boolean;
   /** "one": created and banned, a request per person. "many": created only, signed in, 100 at a time. */
   account?: "one" | "many" | null;
 };
 /** `failed`: some answers did not come, so those people show fewer tags. */
 export type Found = { failed: boolean };
+
+const parsed = <T>(parse: (v: unknown) => T | null) => (v: unknown): T => { const got = parse(v); if (got === null) throw new Error("not an answer"); return got; };
 
 /** Fills the cache for `users`, except what is still fresh. `step` after each part that landed. */
 export async function lookUp(life: Life, users: readonly number[], want: Want, step: () => void): Promise<Found> {
@@ -26,13 +29,11 @@ export async function lookUp(life: Life, users: readonly number[], want: Want, s
   const slot = (user: number): Entry => { touched.add(user); return (c[user] ??= {}); };
   const roles = (user: number, staff: string | null | undefined, star: string | null | undefined) => { const e = slot(user); e.g = now; if (staff) e.s = staff; else delete e.s; if (star) e.t = star; else delete e.t; };
   const lost = () => { found.failed = true; };
-  const parsed = <T>(parse: (v: unknown) => T | null) => (v: unknown): T => { const got = parse(v); if (got === null) throw new Error("not an answer"); return got; };
 
   const groups = async () => {
     const need = stale(c, users, "g", now);
     if (!need.length) return;
     if (need.length <= ROSTER_BREAKEVEN) await Promise.all(need.map((user) => read(life, `https://groups.roblox.com/v1/users/${user}/groups/roles?includeLocked=true`, { parse: parsed(parseGroupRoles) }).then((r) => roles(user, r.staff, r.star), lost)));
-    else if (!want.everyone) return;
     else {
       const all = await roster(life, now);
       if (!all) return lost();
@@ -70,7 +71,7 @@ const roster = (life: Life, now: number) => (running ??= loadRoster(life, now).c
 async function loadRoster(life: Life, now: number): Promise<Roster | null> {
   const saved = (await readKeys([ROSTER]))[ROSTER] as Roster | null;
   if (rosterFresh(saved, now)) return saved;
-  // a read that failed is not started again for an hour in this tab. One that the user walked away from is
+  // Roblox said no: an hour's pause in this tab. A lost answer throws, so the next look asks again
   if (now - (Number(sessionStorage.getItem(FAILED)) || 0) < HOUR) return null;
   const staff = await members(life, STAFF_GROUP_ID), star = staff && await members(life, VIDEO_STAR_GROUP_ID);
   if (!staff || !star) { sessionStorage.setItem(FAILED, String(now)); return null; } // half a list would hide people for a day
@@ -80,7 +81,9 @@ async function loadRoster(life: Life, now: number): Promise<Roster | null> {
 async function members(life: Life, group: number): Promise<Record<string, string> | null> {
   const out: Record<string, string> = {};
   for (let page = 0, next = ""; page < 60; page++) {
-    const r = await read(life, `https://groups.roblox.com/v1/groups/${group}/users?limit=100&sortOrder=Asc${next ? `&cursor=${encodeURIComponent(next)}` : ""}`, { parse: parseRosterPage, maxAge: 0 }).catch((e: unknown) => { if (life.signal.aborted) throw e; return null; });
+    const ask = () => read(life, `https://groups.roblox.com/v1/groups/${group}/users?limit=100&sortOrder=Asc${next ? `&cursor=${encodeURIComponent(next)}` : ""}`, { parse: parsed(parseRosterPage), maxAge: 0 });
+    // once more after a while: one lost page would cost all those before it
+    const r = await ask().catch(async (e: unknown) => { if (!passes(e)) throw e; await sleep(life, 15_000); return ask(); }).catch((e: unknown) => { if (passes(e) || life.signal.aborted) throw e; return null; });
     if (!r) return null;
     for (const [user, role] of r.rows) out[user] = role;
     if (!r.next) return out;

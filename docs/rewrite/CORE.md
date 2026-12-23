@@ -128,7 +128,7 @@ For the design lead: `src/ui/index.ts` is the kit's one entry. Set `motion.leave
 - A page script can change `rx.*` and `roxtra.*` keys, but not the settings or `rx.accounts*`. Each change wakes the worker. For a cache that only one place writes, `chrome.storage.local.set` is fine.
 - Settings: `saveSettings(patch, expected?)` and `resetSettings(ids?)` from `"../../core/settings/save"`. From roblox.com they can't touch custom CSS or what acts on the account. File import: `planImport` from `"../../core/settings/import"`.
 
-**Other helpers:** `hides("robux")` from `"../../core"` (streamer mode; call it again in `ctx.watch`), `linkTarget(link)` from `"../../core/links"`, `date`, `dateTime`, `number`, `short`, `robux`, `csv`, `download` from `"../../core/format"`.
+**Other helpers:** `hides("robux")` from `"../../core"` (streamer mode; call it again in `ctx.watch`), `linkTarget(link)` from `"../../core/links"`, `date`, `dateTime`, `clock`, `ago`, `number`, `short`, `players` (how many play right now, rounded as on Roblox's tiles), `many`, `robux`, `byName` (for `sort`), `csv`, `download` from `"../../core/format"`. No `toLocaleString` or `localeCompare` of your own: the first one on a page costs 10 ms, and an unknown number would read "NaN" or 0 instead of "?".
 
 ## Worker and messages
 ```ts

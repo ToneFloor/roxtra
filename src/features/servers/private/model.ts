@@ -1,6 +1,6 @@
 // What can be changed on a private server: why not, the one request, and the words of the confirm. No page, no requests.
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-215.js:192-286 (PATCH bodies), 380-403 (what costs Robux), 406-470 (quick options, new link); src/main-deferred/chunk-269.js:930-1060 (status and renewal lines); src/main-1.js:56590-56760 (addresses).
-import { date } from "../../../core/format";
+import { date, robux } from "../../../core/format";
 import { NAME_MAX, normalizePs, psUrl, type Ps, type PsUser } from "./parse";
 export { NAME_MAX, normalizePs, psUrl, type Ps, type PsUser };
 
@@ -14,7 +14,7 @@ export function renewalLine(p: Ps, format?: string): string {
   const { sub } = p, day = date(sub.expirationDate, format), on = (words: string, without = words) => day ? `${words} on ${day}` : without;
   if (sub.expired) return on("Expired");
   if (sub.priceChanged) return "The price has changed. Renew to keep the server.";
-  if (sub.price <= 0) return "Free private server";
+  if (sub.price === 0) return "Free private server";
   return sub.active ? on("Renews", "Renews automatically") : on("Ends", "Renewal is off");
 }
 /** A price Roblox did not say counts as one. */
@@ -40,14 +40,14 @@ export function requestFor(p: Ps, c: Change): Request {
     case "link": return patch({ newJoinCode: true });
     case "friends": return patch({ friendsAllowed: c.on }, "/permissions");
     case "remove": return patch({ usersToRemove: [c.user.id] }, "/permissions");
-    case "renew": return patch({ active: c.on, price: p.sub.price }, "/subscription");
+    case "renew": return patch({ active: c.on, ...(Number.isNaN(p.sub.price) ? {} : { price: p.sub.price }) }, "/subscription"); // stopping with an unknown price: none is made up
   }
 }
 /** Which server a question is about, in Roblox's words. A name Roblox did not send is its id. */
 export const whichServer = (p: Ps): string => `${p.name.trim() ? `"${p.name}"` : `Private server ${p.id}`} (${p.game.name || (p.game.rootPlaceId > 0 ? `place ${p.game.rootPlaceId}` : `server ${p.id}`)})`;
 /** The confirm. `lines` ends with the exact request. */
 export function describe(p: Ps, c: Change, format?: string): { title: string; lines: string[]; confirm: string; danger: boolean } {
-  const r = requestFor(p, c), day = date(p.sub.expirationDate, format), price = `R$ ${p.sub.price.toLocaleString("en-US")}`;
+  const r = requestFor(p, c), day = date(p.sub.expirationDate, format), price = robux(p.sub.price);
   const cost = p.sub.price === 0 ? [] : [`Turning a paid server on again can cost Robux. ${p.sub.price > 0 ? `This one is ${price} a month.` : "Roblox did not say the price of this one."}`];
   const ask = (title: string, confirm: string, danger: boolean, ...words: string[]) => ({ title, confirm, danger, lines: [whichServer(p), ...words, `${r.method} ${r.url.replace("https://", "")} ${JSON.stringify(r.body)}`] });
   switch (c.kind) {

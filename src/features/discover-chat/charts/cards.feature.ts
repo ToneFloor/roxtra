@@ -23,23 +23,23 @@ export const start: Start = async (ctx) => {
   };
   await hiding(false);
   if (ctx.signal.aborted) return;
-  let part: Promise<ReturnType<typeof import("./rate").rates> | null> | null = null;
-  const rates = () => {
-    let r: ReturnType<typeof import("./rate").rates> | null = null;
-    return part ??= ctx.again(async () => { const m = await import("./rate"); if (!ctx.signal.aborted) r = m.rates(ctx); }).then(() => r);
-  };
+  let part: Promise<void> | null = null, rates: ReturnType<typeof import("./rate").rates> | null = null;
+  const load = () => part ??= ctx.again(async () => { const m = await import("./rate"); if (!ctx.signal.aborted) rates = m.rates(ctx); });
   const here = new Map<Element, () => void>(); // every card, and how to start asking about it
   ctx.each(UNIT, (card) => {
     let asked = false, far = () => {};
     const ask = () => {
       if (asked || !asks()) return;
       asked = true;
-      far = ctx.near(card, () => void rates().then((r) => { if (here.get(card) === ask) r?.see(card); }));
+      far = ctx.near(card, () => void load().then(() => { if (here.get(card) === ask) rates?.see(card); }));
     };
     here.set(card, ask);
     meet(card); ask();
-    return () => { far(); here.delete(card); void part?.then((r) => r?.gone(card)); };
+    return () => { far(); here.delete(card); rates?.gone(card); };
   }, { attrs: ["href", "id"] });
-  ctx.watch(["discover.hide", "discover.likeRatio"], () => { setRated(ctx.get("discover.likeRatio")); setView({}); void hiding(true); for (const ask of here.values()) ask(); void part?.then((r) => r?.again()); });
+  ctx.watch(["discover.hide", "discover.likeRatio"], () => {
+    setRated(ctx.get("discover.likeRatio")); rates?.again(); setView({}); // in this order: sort and filter by the numbers that show now
+    void hiding(true); for (const ask of here.values()) ask();
+  });
   ctx.watch(["discover.chartTools"], () => { if (!ctx.get("discover.chartTools")) setView(START); }); // nothing left to undo a sort or filter with
 };

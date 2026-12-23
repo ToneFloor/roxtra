@@ -40,13 +40,6 @@ export const isStale = (at: number | undefined, now: number): boolean => !at || 
 
 /** The game page with Roblox's server list open. */
 export const serversUrl = (placeId: number): string => `https://www.roblox.com/games/${placeId}/#!/game-instances`;
-/** 1234 is "1.2K". "-" when unknown. */
-export function shortCount(n: number | null | undefined): string {
-  if (n == null || !Number.isFinite(n) || n < 0) return "-";
-  if (n < 1000) return String(Math.floor(n));
-  const [d, s] = n < 1e6 ? [1e3, "K"] : n < 1e9 ? [1e6, "M"] : [1e9, "B"], v = n / (d as number);
-  return `${v < 100 ? Math.floor(v * 10) / 10 : Math.floor(v)}${s}`;
-}
 
 /** Hide and Undo for one game, one save at a time. Whatever was pressed last is what ends up stored. Rejects when the last wish could not be saved. */
 export function lastWins(save: (hidden: boolean) => Promise<unknown>, stored = false): (hidden: boolean) => Promise<void> {

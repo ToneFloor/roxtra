@@ -1,5 +1,6 @@
 // A Favorite button in the Creator Store. It changes the account: it always asks first, sends once, and says only what Roblox said.
 import { h, type Feature, type Start } from "../../../core";
+import { number } from "../../../core/format";
 import { count, text } from "../../../core/lookups";
 import { send } from "../../../core/messages";
 import { read, whoIs } from "../../../core/net";
@@ -37,11 +38,13 @@ export const start: Start = async (ctx) => {
   if (!name || ctx.signal.aborted) return;
   let on = start;
   // the number Roblox said at the start, moved by the user's own change
-  const look = () => ({ label: `${on ? "Favorited" : "Favorite"}${total === null ? "" : ` · ${Math.max(0, total + Number(on) - Number(start)).toLocaleString("en-US")}`}`, pressed: on });
+  const look = () => ({ label: `${on ? "Favorited" : "Favorite"}${total === null ? "" : ` · ${number(Math.max(0, total + Number(on) - Number(start)))}`}`, pressed: on });
 
   const press = async () => {
     const want = !on;
-    if (!await confirm({ title: want ? "Add to your favorites?" : "Remove from your favorites?", body: `${name} (asset ${id})`, confirm: want ? "Add" : "Remove", signal: ctx.signal }) || ctx.signal.aborted) return;
+    const ask = want ? { title: "Add to your favorites?", body: `${name} (asset ${id})`, confirm: "Add" }
+      : { title: "Remove this favorite?", body: [h("p", null, h("b", null, name)), h("p", null, "It is removed from your favorites on Roblox. You can add it again on its page.")], confirm: "Remove", danger: true }; // as in the inventory window
+    if (!await confirm({ ...ask, signal: ctx.signal }) || ctx.signal.aborted) return;
     b.set({ busy: true });
     // no word from the worker is "unknown" too: it may have sent it and stopped. It is never sent again from here
     const said = await send(setFavorite, { id, on: want, as: me }).catch((): FavoriteSaid => ({ state: "unknown" }));

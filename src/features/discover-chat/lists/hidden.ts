@@ -1,4 +1,5 @@
 // Hidden experiences and the block rules (key roxtra.hiddenGames@<id>): shape, limits and every change to it. No DOM, no chrome.*.
+import { number } from "../../../core/format";
 import { isObj, num, posId, text, Unreadable } from "./clean";
 
 export const HIDDEN_KEY = "roxtra.hiddenGames";
@@ -49,7 +50,7 @@ export function readHidden(v: unknown): HiddenState {
   return out;
 }
 
-const full = (what: string, max: number) => new Error(`${what} is full (${max.toLocaleString("en-US")}). Remove some first.`);
+const full = (what: string, max: number) => new Error(`${what} is full (${number(max)}). Remove some first.`);
 
 /** A new state with one change. Throws with a sentence for the user when the change can't be made; then nothing may be written. */
 export function changeHidden(stored: unknown, op: HiddenOp, now = Date.now()): HiddenState {

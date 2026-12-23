@@ -82,11 +82,11 @@ function desk(page: Ctx, gone: AbortController, me: number): HTMLElement {
     say.textContent = checked(now.length, found, failed.length, others.length - failed.length);
   }
 
-  myCommunities(gone, me).then((all) => {
-    const list = ownedFirst(all.values());
-    for (const g of list) if (g.owned) add(g); else others.push(g);
+  const lost = h("div"), load = () => { lost.replaceChildren(); myCommunities(gone, me).then((all) => {
+    for (const g of ownedFirst(all.values())) if (g.owned) add(g); else others.push(g);
     more.el.hidden = !others.length;
-  }, (e: unknown) => { if (!isAbort(e)) say.textContent = `Your communities are missing here. ${sorry(e, "them")}`; });
+  }, (e: unknown) => { if (!isAbort(e)) lost.replaceChildren(h("div", { class: "say" }, failed(`Your communities are missing here. ${sorry(e, "them")}`, e, load))); }); };
+  load();
   draw("0");
-  return h("div", null, h("div", { class: "bar" }, h("div", { class: "grow" }, mask(pick.el, "groups")), more.el), say, box);
+  return h("div", null, h("div", { class: "bar" }, h("div", { class: "grow" }, mask(pick.el, "groups")), more.el), lost, say, box);
 }

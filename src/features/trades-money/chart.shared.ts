@@ -1,6 +1,7 @@
 // The one chart of ROXTRA: bars, lines and an optional strip of small bars below, on the kit's tokens. Point at it or use the arrow keys to
 // read a day. The page draws only what is given; an unknown value (null) is a gap, never a zero.
 import { h } from "../../core";
+import { number } from "../../core/format";
 import { EASE, enter, MS, run, uid, use } from "../../ui";
 
 export type Series = { label: string; /** A token: "var(--rx-pos)". */ color: string; values: readonly (number | null)[]; dash?: boolean };
@@ -14,7 +15,7 @@ export type ChartData = {
   /** The scale. Default: from 0 to a round number above the highest bar. */
   lo?: number; hi?: number;
   /** The exact number, in the readout. */
-  format(n: number): string; /** The short one, on the scale. */ axis(n: number): string;
+  format(n: number): string;
   /** One more line in the readout. */
   note?(i: number): string;
 };
@@ -33,6 +34,9 @@ const CSS = `
 .t-ch .t-tip div{display:flex;justify-content:space-between;gap:16px;white-space:nowrap}.t-ch .t-tip b{color:var(--rx-text-strong);font-variant-numeric:tabular-nums}`;
 const NS = "http://www.w3.org/2000/svg", W = 1000;
 const svg = (tag: string, a: Record<string, string | number>): SVGElement => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(a)) e.setAttribute(k, String(v)); return e; };
+/** Three digits, not two as elsewhere: the lines of a scale lie close together (1.23K, 1.26K), and half of 2.5K is 1.25K. */
+let scale: Intl.NumberFormat | undefined;
+const onScale = (n: number): string => (scale ??= new Intl.NumberFormat("en-US", { notation: "compact", maximumSignificantDigits: 3, roundingMode: "trunc" } as Intl.NumberFormatOptions)).format(n);
 /** The first of 1, 2, 2.5, 5 or 10 times a power of ten that is not below `v`. */
 export function niceMax(v: number): number {
   if (!(v > 0)) return 1;
@@ -54,7 +58,7 @@ export function chart(o: { label: string; height: number }): Chart {
     const all = [...(d.lines ?? []).map((s) => [s, true] as const), ...[...d.bars ?? [], ...(d.strip ? [d.strip] : [])].map((s) => [s, false] as const)], left = (x(at) / W) * 100;
     const dots = (d.lines ?? []).filter((s) => !s.dash).flatMap((s) => { const v = s.values[at]; return v === null || v === undefined ? [] : [h("div", { class: "t-dt", style: `--c:${s.color};left:${left}%;top:${y(v)}px` })]; });
     cross.replaceChildren(h("div", { class: "t-cr", style: `left:${left}%` }), ...dots); cross.hidden = false;
-    const text = (s: Series) => { const v = s.values[at]; return v === null || v === undefined ? "none" : s === d!.strip ? v.toLocaleString("en-US") : d!.format(v); };
+    const text = (s: Series) => { const v = s.values[at]; return v === null || v === undefined ? "none" : s === d!.strip ? number(v) : d!.format(v); };
     tip.replaceChildren(h("b", null, d.title(at)), ...all.map(([s, line]) => h("div", null, h("span", null, key(s, line), s.label), h("b", null, text(s)))), ...(d.note?.(at) ? [h("span", { style: "color:var(--rx-text-muted)" }, d.note(at))] : []));
     tip.hidden = false;
     tip.style.left = left > 50 ? "" : `calc(${left}% + 12px)`; tip.style.right = left > 50 ? `calc(${100 - left}% + 12px)` : "";
@@ -79,7 +83,7 @@ export function chart(o: { label: string; height: number }): Chart {
     y = (v) => low - ((Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo)) * (low - 6);
     const many = [...L.map((s) => [s, true] as const), ...[...B, ...(d.strip ? [d.strip] : [])].map((s) => [s, false] as const)];
     legend.replaceChildren(...(many.length > 1 ? many.map(([s, line]) => h("span", null, key(s, line), s.label)) : []));
-    grid.replaceChildren(...[0, 0.5, 1].map((f) => { const v = lo + (hi - lo) * f; return h("div", { class: "t-gr", style: `top:${y(v)}px` }, h("span", null, d!.axis(v))); }));
+    grid.replaceChildren(...[0, 0.5, 1].map((f) => { const v = lo + (hi - lo) * f; return h("div", { class: "t-gr", style: `top:${y(v)}px` }, h("span", null, onScale(v))); }));
     const box = () => svg("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", "aria-hidden": "true" }), b = box(), l = box();
     const drawn = new Map<Series, string>(); // one shape per series: a rect per day is hundreds of elements
     const rect = (s: Series, left: number, width: number, top: number, height: number) => { if (height > 0) drawn.set(s, `${drawn.get(s) ?? ""}M${left.toFixed(2)} ${top.toFixed(2)}h${width.toFixed(2)}v${height.toFixed(2)}h-${width.toFixed(2)}z`); };

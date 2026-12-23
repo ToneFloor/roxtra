@@ -1,6 +1,6 @@
 // Things many features ask Roblox for, one by one, sent in groups and shared: pictures, names, presence, items, experiences, Plus.
 // null always means "Roblox did not say", never "there is none".
-import { passes } from "./again";
+import { isDrawing, passes } from "./again";
 import { batch, read, sleep, whoIs, type Life } from "./net";
 
 type Row = Readonly<Record<string, unknown>>;
@@ -27,7 +27,7 @@ export async function thumb(life: Life, kind: ThumbKind, target: number | string
       for (const r of list) {
         const t = looks ? text(r["requestId"]) : id(r["targetId"]), url = r["imageUrl"];
         if (t && r["state"] === "Completed" && typeof url === "string" && /^https:\/\/[a-z0-9.-]+\.rbxcdn\.com\//.test(url)) found.set(t, url);
-        else if (t && r["state"] === "Pending") drawing.add(`${key} ${t}`);
+        else if (t && isDrawing(r["state"])) drawing.add(`${key} ${t}`); // "Error" stays: Roblox says it for what does not exist
       }
       return found;
     } }));
@@ -60,7 +60,7 @@ export async function hasPlus(life: Life): Promise<boolean | null> {
   if (!uid) return null;
   if (plus?.uid !== uid) {
     const answer = read({ signal: new AbortController().signal }, "https://apis.roblox.com/user-profile-api/v1/user/profiles/get-profiles", { body: { userIds: [uid], fields: ["hasRobloxSubscription"] }, private: true, maxAge: 600_000, retry: false,
-      parse: (v) => { const has = rows(v, "profileDetails").find((r) => r["userId"] === uid)?.["hasRobloxSubscription"]; return typeof has === "boolean" ? has : null; } }).catch(() => null);
+      parse: (v) => { const has = rows(v, "profileDetails").find((r) => r["userId"] === uid)?.["hasRobloxSubscription"]; if (typeof has !== "boolean") throw new Error("Roblox did not say"); return has; } }).catch(() => null); // thrown, so it is not kept
     plus = { uid, answer };
     void answer.then((v) => { if (v === null) setTimeout(() => { plus = undefined; }, 10_000); });
   }

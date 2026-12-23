@@ -1,7 +1,7 @@
 // Sorts all badges of a game. Roblox's own list is only hidden meanwhile; ours repeats its markup, so its styles and our other badge features work on it.
 // The pages (games.badgePaging) derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant.
 import { h, type Ctx, type Feature, type Start } from "../../core";
-import { date } from "../../core/format";
+import { date, number } from "../../core/format";
 import { thumb } from "../../core/lookups";
 import { button, mount } from "../../ui";
 import { failed, reorder, swap } from "../../ui/flow.shared";
@@ -10,7 +10,7 @@ import { badgeList, BOX, inHeader, setSorted, type BadgeList } from "./badgedata
 import { gameOf } from "./game.shared";
 import { BADGE_SORTS, PAGE_SIZE, pageCount, rarityText, readSort, sortBadges, type BadgeInfo, type BadgeSort } from "./logic/badges";
 import { pic } from "./pic";
-import { MUTED, whole } from "./words";
+import { MUTED } from "./words";
 
 export const feature: Feature = { on: { all: ["games.badges", "games.badgeSort"] }, pages: ["game"], when: { near: `${BOX} .badge-row` } };
 
@@ -37,8 +37,8 @@ export const start: Start = async (ctx) => {
   // ── the buttons below ──
   const pages = h("span", { class: "muted", role: "status" });
   const turnTo = (to: number) => { go(to); if (rows.getBoundingClientRect().top < 0) rows.scrollIntoView(); };
-  const prev = button({ label: "Previous", onPress: () => turnTo(page - 1) }), next = button({ label: "Next", onPress: () => turnTo(page + 1) });
-  const load = button({ label: "Load more", onPress: () => {
+  const prev = button({ label: "Previous", size: "s", onPress: () => turnTo(page - 1) }), next = button({ label: "Next", size: "s", onPress: () => turnTo(page + 1) });
+  const load = button({ label: "Load more", size: "s", onPress: () => {
     const ul = [...rows.querySelectorAll<HTMLElement>("ul.stack-list")].at(-1);
     page++; if (ul) void reorder(ul, () => ul.append(...part())); buttons();
   } });
@@ -51,7 +51,7 @@ export const start: Start = async (ctx) => {
   function buttons(): void {
     const paged = ctx.get("games.badgePaging"), count = pageCount(sorted.length), last = page + 1 >= count;
     prev.el.hidden = next.el.hidden = pages.hidden = !paged; load.el.hidden = paged || last;
-    prev.set({ disabled: page === 0 }); next.set({ disabled: last }); pages.textContent = `Page ${whole(page + 1)} of ${whole(count)}`;
+    prev.set({ disabled: page === 0 }); next.set({ disabled: last }); pages.textContent = `Page ${number(page + 1)} of ${number(count)}`;
     more.hidden = paged ? count === 1 : last;
   }
   function go(to: number): void {
@@ -88,7 +88,7 @@ function row(ctx: Ctx, b: BadgeInfo, sort: BadgeSort): HTMLElement {
   const href = `https://www.roblox.com/badges/${b.id}`, image = pic(thumb(ctx, "badges/icons", b.id));
   image.className = "thumbnail-2d-container badge-image-container rx-pic";
   const when = sort === "updated" ? ["Updated", b.updated] as const : sort === "newest" || sort === "oldest" ? ["Created", b.created] as const : null;
-  const stat = (label: string, value: string) => h("li", null, h("div", { class: "text-label" }, label), h("div", { class: "font-header-2 badge-stats-info" }, value)), n = (v: number | null) => (v === null ? "–" : whole(v));
+  const stat = (label: string, value: string) => h("li", null, h("div", { class: "text-label" }, label), h("div", { class: "font-header-2 badge-stats-info" }, value)), n = (v: number | null) => (v === null ? "–" : number(v));
   return h("li", { class: "stack-row badge-row" },
     h("div", { class: "badge-image" }, h("a", { href, "aria-label": b.name }, image)),
     h("div", { class: "badge-content" },

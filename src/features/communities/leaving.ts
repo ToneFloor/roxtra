@@ -1,4 +1,5 @@
 // Leaving communities, the rules: what may be offered, what is really left, and on which page.
+import { byName } from "../../core/format";
 import type { Mine } from "./list";
 
 export type Leaving = { readonly id: number; readonly name: string; readonly role: string };
@@ -8,7 +9,7 @@ export const LEAVE_GAP = 1500;
 
 /** Only communities Roblox says someone else owns. `null` is unknown, so it is not offered. */
 export const leaveCandidates = (all: Iterable<Mine>): Leaving[] => [...all].filter((c) => c.owned === false)
-  .map(({ id, name, role }) => ({ id, name, role })).sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id);
+  .map(({ id, name, role }) => ({ id, name, role })).sort((a, b) => byName(a.name, b.name) || a.id - b.id);
 
 /** A fixed list, out of the offered ones only: later ticks change nothing in it. */
 export function resolveLeave(picked: Iterable<number>, from: readonly Leaving[]): Leaving[] {

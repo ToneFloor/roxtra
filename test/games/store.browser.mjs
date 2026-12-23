@@ -67,8 +67,13 @@ await checks(b, {
     await p.getByRole("button", { name: "Total I spent in this game" }).click(); const box = p.getByRole("region", { name: "Total I spent in this game" });
     await until(() => box.innerText(), /2 purchases in this game\. Roblox stopped answering\. So far: your last 3 purchases/, "a failed page keeps the total");
     await press(box.getByRole("button", { name: "Try again" })); await until(() => box.innerText(), /3 purchases in this game\. Read 4 purchases, back to .*\. That is your whole history/, "goes on, counts a repeat once");
-    assert.match(await box.innerText(), /Sword[\s\S]*R\$ 100[\s\S]*Shield ×2[\s\S]*R\$ 57/); assert.equal(await box.locator("[data-rx-private=amounts]").count(), 1, "masked in streamer mode");
+    assert.match(await box.innerText(), /Sword[\s\S]*R\$ 100[\s\S]*Shield ×2[\s\S]*R\$ 57/); assert.equal(await box.locator("[data-rx-private=amounts]").count(), 2, "masked in streamer mode: the sums, and the line that says how many");
     assert.ok(spent.sent.every((s) => s.method === "GET" && /transactionType=Purchase&limit=100&sortOrder=Desc/.test(s.url)));
+  },
+  async "a lost purchase history is not an empty one"() {
+    const p = await b.page("/games/500/x", gamePage(), { ...ROUTES, [PASSES]: passes(), [SPENT]: () => ({ status: 400 }) }); await p.click("#tab-store a"); await until(() => tiles(p), /Zebra/, "passes");
+    await press(p.getByRole("button", { name: "Total I spent in this game" })); const box = p.getByRole("region", { name: "Total I spent in this game" });
+    await until(() => box.innerText(), /Couldn't read your purchases/, "it says so"); assert.doesNotMatch(await box.innerText(), /No purchases|R\$ 0/);
   },
   async "one switch at a time"() {
     const spent = record({ data: [buy(1, 100)], nextPageCursor: null }), p = await b.page("/games/500/x", gamePage(), { ...ROUTES, [PASSES]: passes(), [SPENT]: spent }); await p.click("#tab-store a"); await until(() => tiles(p), "Zebra,Apple,Mine", "passes");

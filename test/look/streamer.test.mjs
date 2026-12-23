@@ -50,9 +50,9 @@ const rec = m.streamerCss({ "streamer.preset": "recording" });
 assert.ok(rec.includes("#rx-peek[data-kind='player']") && !rec.includes("#rx-peek[data-kind='community']"));
 assert.ok(streaming.includes("#rx-peek[data-kind='community']"));
 assert.ok(rec.includes(".react-chat-root"), "the chat has no #chat-container on Messages and Avatar");
-for (const id of ["robux", "ownName", "friends", "chat"]) assert.ok(has(rec, id), `recording must hide ${id}`);
-for (const id of ["groups", "amounts", "trades", "servers", "personal", "roxtra"]) assert.ok(!has(rec, id), `recording must not hide ${id}`);
-assert.deepEqual(m.enabledParts({ "streamer.preset": "recording" }), ["robux", "ownName", "friends", "chat"]);
+for (const id of ["robux", "ownName", "friends", "chat", "amounts"]) assert.ok(has(rec, id), `recording must hide ${id}`);
+for (const id of ["groups", "trades", "servers", "personal", "roxtra"]) assert.ok(!has(rec, id), `recording must not hide ${id}`);
+assert.deepEqual(m.enabledParts({ "streamer.preset": "recording" }), ["robux", "ownName", "friends", "chat", "amounts"]);
 
 // Technique: blur parts get blur + no-select + no-pointer; hide parts get visibility; hover never reveals
 const css = m.streamerCss({ "streamer.preset": "streaming" });

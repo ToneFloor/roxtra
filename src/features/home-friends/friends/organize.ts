@@ -1,10 +1,12 @@
 // The Organize box: pin, Best friend, title and categories of one person. Used on the Friends page, on profiles and for requests. Loaded at the first press.
 import { h, hides, type Ctx } from "../../../core";
-import { attr, button, enter, iconButton, mask, real, tip, uid } from "../../../ui";
+import { attr, button, iconButton, mask, real, tip, uid } from "../../../ui";
 import { openPopover } from "../../../ui/float.shared";
 import { collapse, reorder, swap } from "../../../ui/flow.shared";
 import { checkbox, textField } from "../../../ui/forms.shared";
 import { iTrash } from "../../../ui/icons";
+import { toast } from "../../../ui/toast.shared";
+import { confirm } from "../../../ui/window.shared";
 import { CAT_PALETTE, cleanTitle, EMPTY_CATS, isBest, MAX_CATS, TITLE_MAX, titleOf, type Category, type CategoryState } from "../data/cats";
 import { changeCategory, newCategory, onSaved, readCats, readPins, removeCategory, saveTitle, setBest, setInCategory, setPin, whyNot } from "../data/store.shared";
 
@@ -38,9 +40,9 @@ function palette(label: string, now: string, pick: (hex: string) => void): HTMLE
   return h("div", { class: "pal", role: "radiogroup", "aria-label": label }, all);
 }
 
-export function openOrganize(ctx: Pick<Ctx, "undo" | "get">, anchor: HTMLElement, who: { me: number; id: number; name: string; /** Default true. false: only the categories, unless a pin or title is there to take away. */ friend?: boolean }): void {
+export function openOrganize(ctx: Pick<Ctx, "undo" | "get" | "signal">, anchor: HTMLElement, who: { me: number; id: number; name: string; /** Default true. false: only the categories, unless a pin or title is there to take away. */ friend?: boolean }): void {
   const { me, id, name } = who, box = h("div"), undo: (() => void)[] = [];
-  let cats: CategoryState = EMPTY_CATS, pins: number[] = [], open = true, commit = () => {}, follow = () => {}, more: HTMLElement | null = null;
+  let cats: CategoryState = EMPTY_CATS, pins: number[] = [], open = true, commit = () => {}, follow = () => {}, shut = () => {}, more: HTMLElement | null = null;
 
   // ── the person ──
   const main = (): HTMLElement => {
@@ -87,6 +89,13 @@ export function openOrganize(ctx: Pick<Ctx, "undo" | "get">, anchor: HTMLElement
       h("p", { class: "muted small" }, "Categories"), list, err, (more = button({ label: "Manage categories", kind: "quiet", size: "s", wide: true, onPress: () => { commit(); show(manage(), "right"); } }).el));
   };
 
+  const remove = async (cat: string) => {
+    const name = cats.defs.find((d) => d.id === cat)?.name, used = Object.values(cats.assign).filter((l) => l.includes(cat)).length, bad = (e: unknown) => { toast({ text: whyNot(e), kind: "bad" }); };
+    shut(); // a press in the question is a press beside this box, which closes it anyway
+    if (!name || !await confirm({ title: `Delete ${name}?`, body: `${used ? `The category goes, also from the ${used === 1 ? "person" : `${used} people`} in it.` : "Nobody is in it."} You can undo this right after.`, confirm: "Delete", danger: true, signal: ctx.signal })) return;
+    removeCategory(me, cat).then((undo) => { toast({ text: `${hides("friends") ? "Category" : name} deleted`, ms: 8000, action: { label: "Undo", onPress: () => { undo().catch(bad); } } }); }, bad);
+  };
+
   // ── all categories: rename, colour, delete, add ──
   const manage = (): HTMLElement => {
     commit = () => {};
@@ -107,16 +116,7 @@ export function openOrganize(ctx: Pick<Ctx, "undo" | "get">, anchor: HTMLElement
       };
       const f = textField({ label: `Name of ${called}`, hideLabel: true, value: d.name, maxLength: 24, onSubmit: rename });
       f.input.addEventListener("blur", rename);
-      // deleting takes the category off everybody: the second press, on a button that says so, does it
-      const used = Object.values(cats.assign).filter((l) => l.includes(d.id)).length, end = h("span");
-      const bin = iconButton({ icon: iTrash, label: `Delete ${called}`, size: "s", onPress: () => {
-        const sure = button({ label: used ? `Delete (${used})` : "Delete", kind: "danger", size: "s", onPress: () => { removeCategory(me, d.id).catch(say); } });
-        sure.el.setAttribute("aria-label", `Confirm: delete ${called}${used ? `, used by ${used} ${used === 1 ? "person" : "people"}` : ""}`);
-        sure.el.addEventListener("blur", () => { end.replaceChildren(bin.el); });
-        end.replaceChildren(sure.el); void enter(sure.el, { from: "right" }); sure.el.focus();
-      } });
-      end.append(bin.el);
-      return h("div", null, h("div", { class: "row" }, sw, mask(f.el, "friends"), end), colour);
+      return h("div", null, h("div", { class: "row" }, sw, mask(f.el, "friends"), iconButton({ icon: iTrash, label: `Delete ${called}`, onPress: () => void remove(d.id) }).el), colour);
     };
     const add = button({ label: "Add", onPress: () => make() });
     let colour: string = CAT_PALETTE[0];
@@ -150,6 +150,7 @@ export function openOrganize(ctx: Pick<Ctx, "undo" | "get">, anchor: HTMLElement
     box.append(h("div", null, first));
     const f = openPopover(anchor, { label: `Organize ${name}`, body: h("div", { class: "fc" }, h("style", null, CSS), box) });
     onSaved({ undo: (run) => { undo.push(run); } }, me, { pins(p) { pins = p; follow(); }, cats(c) { cats = c; follow(); } });
+    shut = f.close;
     ctx.undo(() => f.close());
     void f.closed.then(() => { open = false; commit(); for (const run of undo) run(); });
   });

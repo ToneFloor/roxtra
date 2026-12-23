@@ -1,7 +1,7 @@
 // The roulette: pick a chart and how far down, spin, open the game's page. Nothing is joined. Spin works after the first page of charts;
 // the menu fills while the others come, and what was read stays for this visit.
 import { h, type Ctx } from "../../../core";
-import { short } from "../../../core/format";
+import { players } from "../../../core/format";
 import { thumb } from "../../../core/lookups";
 import { read, sleep } from "../../../core/net";
 import { button, icon, isStill } from "../../../ui";
@@ -30,7 +30,7 @@ export function openRoulette(ctx: Ctx, from: HTMLElement): void {
   const spin = button({ label: "Spin", disabled: true, onPress() { if (skip) skip.abort(); else void roll(); } });
   const go = button({ label: "Open game", kind: "primary", disabled: true, onPress() { if (result) location.assign(`/games/${result.rootPlaceId}`); } });
   spin.el.id = "rx-roul-spin"; go.el.id = "rx-roul-go";
-  const d = openDialog({ title: "Discovery Roulette", size: "s", from, css: CSS, body: h("div", { id: "rx-roul" }, h("div", { class: "pick" }, charts.el, depths.el), stage), actions: [spin.el, go.el] }), life = { signal: d.root.signal };
+  const d = openDialog({ title: "Roulette", size: "s", from, css: CSS, body: h("div", { id: "rx-roul" }, h("div", { class: "pick" }, charts.el, depths.el), stage), actions: [spin.el, go.el] }), life = { signal: d.root.signal };
   ctx.undo(() => d.close());
 
   const dice = () => { const i = icon(iDice, 72), name = h("span", { class: "muted" }); return { el: h("div", { class: "roll" }, i, name), i, name }; };
@@ -45,7 +45,7 @@ export function openRoulette(ctx: Ctx, from: HTMLElement): void {
   function show(g: RouletteGame): void {
     const pic = h("div", { class: "pic" }), like = likePct(g);
     void swap(stage, h("div", { class: "res" }, pic, h("a", { href: `/games/${g.rootPlaceId}`, class: "rx-roul-name" }, g.name),
-      h("span", { class: "muted small num" }, [g.playerCount !== undefined ? `${short(g.playerCount)} playing` : "", like !== null ? `${like}% liked` : ""].filter(Boolean).join(" · "))), { from: "fade" });
+      h("span", { class: "muted small num" }, [g.playerCount !== undefined ? `${players(g.playerCount)} playing` : "", like !== null ? `${like}% liked` : ""].filter(Boolean).join(" · "))), { from: "fade" });
     void thumb(life, "games/icons", g.universeId).then((src) => { if (src) pic.append(h("img", { src, alt: "" })); }, () => {});
   }
   /** The game is chosen at once. The rest is the show; another press ends it. */

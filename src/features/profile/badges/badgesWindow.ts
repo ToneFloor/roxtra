@@ -1,12 +1,14 @@
 // Remove several of your own badges in one go. There is no way back: only what the user picked, saw named in the question and said yes to is ever sent, each badge once.
 import { h, type Ctx } from "../../../core";
 import { bulk, type BulkResult } from "../../../core/bulk";
+import { many, number } from "../../../core/format";
 import { thumb } from "../../../core/lookups";
 import { pages, write, type Life } from "../../../core/net";
 import { button, type Dialog } from "../../../ui";
 import { emptyState, failed, skeleton } from "../../../ui/flow.shared";
 import { checkbox, searchField } from "../../../ui/forms.shared";
 import { list as rowsOf } from "../../../ui/list.shared";
+import { toast } from "../../../ui/toast.shared";
 import { confirm, openDialog } from "../../../ui/window.shared";
 import { parseBadges, type Badge } from "../extraParse";
 import { picture } from "../row.shared";
@@ -14,7 +16,7 @@ import { picture } from "../row.shared";
 const API = "https://badges.roblox.com/v1";
 const GAP = 1000; // one a second: a person's pace, and Roblox refuses faster ones
 const MAX_PAGES = 30; // 3000 badges
-const many = (n: number): string => `${n.toLocaleString("en-US")} ${n === 1 ? "badge" : "badges"}`;
+const badges = (n: number): string => many(n, "badge");
 
 export function removeBadges(life: Life, me: number, chosen: readonly Badge[], onResult: (r: BulkResult<Badge>, done: number) => void, onWait?: (seconds: number) => void): Promise<BulkResult<Badge>[] | null> {
   // write() sends nothing once `life` has ended, and waits for the one that is on its way
@@ -25,14 +27,17 @@ export function removeBadges(life: Life, me: number, chosen: readonly Badge[], o
   });
 }
 
+/** Stopped before it left: another account is logged in, or Roblox couldn't say which. */
+const kept = ({ outcome: o }: BulkResult<Badge>): "account" | "unchecked" | null => o.state === "refused" && (o.why === "account" || o.why === "unchecked") ? o.why : null;
 export function summary(all: readonly BulkResult<Badge>[], total: number): string {
-  const done = all.filter((r) => r.outcome.state === "done").length, other = all.some((r) => r.outcome.state === "refused" && r.outcome.why === "account");
-  const refused = all.filter((r) => r.outcome.state === "refused").length, lost = all.find((r) => r.outcome.state === "unknown"), left = total - all.length + (other ? 1 : 0); // refused before it was sent
+  const sent = all.filter((r) => !kept(r)), done = sent.filter((r) => r.outcome.state === "done").length, lost = sent.find((r) => r.outcome.state === "unknown");
+  const refused = sent.filter((r) => r.outcome.state === "refused").length, left = total - sent.length, why = all.map(kept);
   return [
-    `Removed ${done.toLocaleString("en-US")} of ${total.toLocaleString("en-US")}.`,
-    other ? "Another account is logged in now." : refused && `Roblox refused ${many(refused)}.`,
-    lost && `Roblox did not answer for “${lost.item.name}”, so it may be gone. The list below is read again.`,
-    left && `${many(left)} not touched.`,
+    `Removed ${number(done)} of ${badges(total)}.`,
+    why.includes("account") ? "Another account is logged in now." : why.includes("unchecked") && "Roblox couldn't say who is logged in.",
+    refused && `Roblox refused ${badges(refused)}.`,
+    lost && `Roblox did not answer for “${lost.item.name}”, so it may be gone.`,
+    left && `${badges(left)} not touched.`,
   ].filter(Boolean).join(" ");
 }
 
@@ -64,9 +69,9 @@ export function badgesWindow(ctx: Ctx, me: number): Dialog {
 
   const choose = (b: Badge, on: boolean) => { if (on) chosen.add(b.id); else chosen.delete(b.id); };
   const count = () => {
-    go.set({ label: chosen.size ? `Remove ${many(chosen.size)}` : "Remove", disabled: running || !chosen.size });
+    go.set({ label: chosen.size ? `Remove ${badges(chosen.size)}` : "Remove", disabled: running || !chosen.size });
     every.set({ checked: shown.length > 0 && shown.every((b) => chosen.has(b.id)), disabled: running || !shown.length });
-    total.textContent = `${many(all.length)}${whole ? "" : ", maybe more"}`;
+    total.textContent = `${badges(all.length)}${whole ? "" : ", maybe more"}`;
   };
   const draw = () => {
     shown = words ? all.filter((b) => `${b.name}\n${b.game}`.toLowerCase().includes(words)) : all;
@@ -79,7 +84,7 @@ export function badgesWindow(ctx: Ctx, me: number): Dialog {
     said.textContent = keep; top.hidden = true;
     holder.replaceChildren(skeleton("text", { count: 8, height: 40 }));
     const got = await pages(life, (cursor) => `${API}/users/${me}/badges?limit=100&sortOrder=Desc${cursor && `&cursor=${encodeURIComponent(cursor)}`}`, { max: MAX_PAGES, private: true, fresh: true, parse: parseBadges,
-      onPage: (b) => { found += b.length; said.textContent = [keep, `Found ${found.toLocaleString("en-US")} so far…`].filter(Boolean).join(" "); } });
+      onPage: (b) => { found += b.length; said.textContent = [keep, `Found ${number(found)} so far…`].filter(Boolean).join(" "); } });
     said.textContent = keep;
     const now = [...new Map(got.items.map((b) => [b.id, b])).values()].filter((b) => !gone.has(b.id)), here = new Set(now.map((b) => b.id));
     all = now; whole = got.complete;
@@ -94,7 +99,7 @@ export function badgesWindow(ctx: Ctx, me: number): Dialog {
   async function remove(): Promise<void> {
     const list = all.filter((b) => chosen.has(b.id)); // fixed here: what the question names is what is sent
     if (running || !list.length) return;
-    const yes = await confirm({ title: `Remove ${many(list.length)} for good?`, danger: true, confirm: `Remove ${list.length.toLocaleString("en-US")}`, signal: view.signal, body: [
+    const yes = await confirm({ title: `Remove ${badges(list.length)} for good?`, danger: true, confirm: `Remove ${number(list.length)}`, signal: view.signal, body: [
       h("p", null, "This can't be undone. You would have to earn them again, and some can't be earned any more."),
       h("ul", { style: { maxHeight: "30vh", overflow: "auto", overflowWrap: "anywhere" } }, list.map((b) => h("li", null, b.game ? `${b.name} (${b.game})` : b.name))),
     ] });
@@ -109,14 +114,14 @@ export function badgesWindow(ctx: Ctx, me: number): Dialog {
         if (r.outcome.state === "unknown") chosen.delete(r.item.id); // sent again only when the user picks it again
         if (r.outcome.state !== "done") return;
         gone.add(r.item.id); chosen.delete(r.item.id); all = all.filter((b) => b.id !== r.item.id); draw();
-      }, (s) => { said.textContent = `Roblox asks to wait ${s} seconds`; });
+      }, (s) => { said.textContent = `Roblox is limiting requests. Going on in ${Math.ceil(s)} s…`; });
     } catch { broke = "Something went wrong. Your badges are read again."; }
     running = false;
-    if (life.signal.aborted) return;
+    if (life.signal.aborted) { if (end && !end.every(kept)) toast({ text: summary(end, list.length), ms: 0 }); return; } // the window is gone, what was done must still be said
     find.input.disabled = false; stop.el.hidden = true; go.el.hidden = false;
     if (broke) return start(broke);
     said.textContent = end ? summary(end, list.length) : "Another list of changes is still running. Nothing was removed.";
-    if (end?.some((r) => r.outcome.state === "unknown")) start(said.textContent);
+    if (end?.some((r) => r.outcome.state === "unknown")) start(`${said.textContent} The list below is read again.`);
     else if (!all.length && whole) { top.hidden = true; count(); holder.replaceChildren(emptyState({ title: "You have no badges" })); } else { draw(); table.refresh(); }
   }
   start();

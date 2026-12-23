@@ -5,7 +5,7 @@ import { chip, emptyState, segments, skeleton, swap } from "../../../../ui/flow.
 import { openPopover, select } from "../../../../ui/float.shared";
 import { searchField, textField, toggle } from "../../../../ui/forms.shared";
 import { iFilter } from "../../../../ui/icons";
-import { list } from "../../../../ui/list.shared";
+import { list } from "../../../../ui/list"; // not list.shared: with it the first screen loads what only the layers need
 import { failed } from "../../view.shared";
 import type { Editor, Screen } from "./app";
 import type { Move } from "./engine";
@@ -139,5 +139,5 @@ function items(e: Editor, ctx: Ctx, scroller: HTMLElement, next: ReturnType<type
   ctx.undo(() => io.disconnect());
   check();
   e.store.on(() => { for (const el of grid.el.querySelectorAll<HTMLElement>("[data-key]")) { const c = all.find((x) => x.key === el.dataset["key"]); if (c) mark(el, worn(e, c)); } }, ctx.signal);
-  return h("div", { class: "form", style: { maxWidth: "none" } }, own ? h("div", { class: "actions" }, button({ label: "Save this avatar as an outfit", onPress: () => import("./tools/outfits").then((m) => m.create(e, again)) }).el) : null, grid.el, foot, end);
+  return h("div", { class: "form", style: { maxWidth: "none" } }, own ? h("div", { class: "actions" }, button({ label: "Save as outfit", onPress: () => import("./tools/outfits").then((m) => m.create(e, again)) }).el) : null, grid.el, foot, end);
 }

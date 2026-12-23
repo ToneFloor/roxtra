@@ -129,12 +129,12 @@ try {
   });
 
   await part("recording", async () => {
-    // ── A4. Recording preset: balance + names + chat only ──
+    // ── A4. Recording preset: Robux amounts + names + chat only ──
     await setSettings({ "streamer.preset": "recording" });
     await page.waitForFunction(() => getComputedStyle(document.getElementById("grp")).filter === "none", null, { timeout: 5000 });
     const rec = {}; for (const [part, [id]] of Object.entries(PROBE)) rec[part] = await isHidden(page, id);
     check("recording masks public server friend names but keeps the count", await isHidden(page, "rx-test-friend") && !await isHidden(page, "rx-test-count"));
-    check("recording hides robux, ownName, friends, chat only", JSON.stringify(rec) === JSON.stringify({ robux: true, ownName: true, friends: true, chat: true, groups: false, amounts: false, trades: false, servers: false, personal: false, roxtra: false }), JSON.stringify(rec));
+    check("recording hides robux, amounts, ownName, friends, chat only", JSON.stringify(rec) === JSON.stringify({ robux: true, ownName: true, friends: true, chat: true, groups: false, amounts: true, trades: false, servers: false, personal: false, roxtra: false }), JSON.stringify(rec));
   });
 
   await part("custom", async () => {

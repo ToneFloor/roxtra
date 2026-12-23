@@ -40,7 +40,7 @@ await run("charts", { "discover.roulette": false }, async (b, check, step) => {
     check("Roblox's own order in the page is untouched", (await page.$$eval("li.game-card .game-card-name", (l) => l.map((e) => e.textContent))).join() === GAMES.map((g) => g[0]).join());
   });
   await step("filter", async () => {
-    await bar.getByRole("button", { name: /^Filter/ }).click(); await page.getByLabel("Players, at least").fill("400");
+    await bar.getByRole("button", { name: /^Filter/ }).click(); await page.getByLabel("Min players").fill("400");
     await same("at least 400 players", ["Bravo", "Delta", "Alpha"]);
     await press(page.getByRole("button", { name: "Clear" })); await page.keyboard.press("Escape"); await same("Clear shows them again", ["Bravo", "Delta", "Alpha", "Casino Night"]);
   });
@@ -66,6 +66,16 @@ await run("charts", { "discover.roulette": false }, async (b, check, step) => {
     await page.keyboard.press("Escape"); await blocks.waitFor({ state: "detached" });
   });
   await step("playlists", async () => {
+    // the keyboard. Breaks if the plus goes away under its own popover: Escape then has nothing to give the focus back to
+    const pop = page.getByRole("dialog", { name: "Add to playlist" }), add = (game) => page.getByRole("button", { name: `Add ${game} to a playlist` }), got = [];
+    await point("Add Alpha to a playlist"); await add("Alpha").focus(); await page.mouse.move(5, 5);
+    const tab = async () => { for (let i = 0; i < 6 && !await add("Bravo").count(); i++) await page.keyboard.press("Tab"); }; // the card's other buttons, like Play, come in between
+    for (const [game, next, go] of [["Alpha", "Bravo", tab], ["Bravo", "Delta", () => page.locator('li:has([title="Delta"])').hover()]]) {
+      await whole(add(game)); await add(game).press("Enter"); await whole(pop); got.push(await add(game).count());
+      await page.keyboard.press("Escape"); await pop.waitFor({ state: "detached" }); got.push(await page.evaluate(() => document.activeElement.getAttribute("aria-label")));
+      await go(); await add(next).waitFor({ timeout: 4000 }).catch(() => {}); got.push(`${await add(game).count()}${await add(next).count()}`);
+    }
+    check("the plus stays under its popover and gets the focus back; Tab and the pointer still take it to another card", got.join() === "1,Add Alpha to a playlist,01,1,Add Bravo to a playlist,01", got);
     // playlists
     await (await point("Add Alpha to a playlist")).click();
     await press(page.getByRole("button", { name: "New playlist" })); const title = page.getByPlaceholder("Name, then Enter"); await whole(title); await title.fill("Evening"); await page.keyboard.press("Enter");

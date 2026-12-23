@@ -18,7 +18,7 @@ test("a lost name is asked for again, but only for a link that still needs it", 
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
   const pass = async (ms) => { for (; ms > 0; ms -= 100) { await new Promise(setImmediate); t.mock.timers.tick(100); } };
   await m.settingsReady();
-  void m.createRuntime({ rowsFor: async () => [], page: () => m.readPage(location), load: async () => m }).start([["look/richlinks", m.feature.on, "*", "now", []]]);
+  void m.createRuntime({ rowsFor: async () => [], page: () => m.readPage(location), bring: async () => () => m }).start([["look/richlinks", m.feature.on, "*", "now", []]]);
   await pass(500); for (const a of links) page.scrollTo(a);
   await pass(10_000); assert.equal(asked()[0], "21,22,23,24,25");
   const [, , gone, moved, edited] = links, more = page.el("i", {}, "!");

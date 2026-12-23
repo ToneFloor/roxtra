@@ -113,6 +113,7 @@ export function spendOf(method: string, url: string, body: unknown): { kind: str
   if ((m = /^POST \/v1\/purchases\/products\/(\d+)$/.exec(at))) return { kind: "buy", target: `product:${m[1]}`, ids: { product: Number(m[1]) } };
   if ((m = /^POST \/game-passes\/v1\/game-passes\/(\d+)\/purchase$/.exec(at))) return { kind: "buy", target: `GamePass:${m[1]}`, ids: {} };
   if ((m = /^PATCH \/v1\/vip-servers\/(\d+)\/subscription$/.exec(at))) return off.length && !off.includes(false) ? null : { kind: "ps_renew", target: m[1]!, ids: {} };
+  if ((m = /^PATCH \/v1\/vip-servers\/(\d+)$/.exec(at))) return off.includes(false) ? { kind: "ps_on", target: m[1]!, ids: {} } : null; // a new name or link costs nothing
   if ((m = /^POST \/v1\/games\/vip-servers\/(\d+)$/.exec(at))) return { kind: "ps_create", target: `${m[1]}:${str(b["name"]).trim()}`, ids: {} };
   return null;
 }

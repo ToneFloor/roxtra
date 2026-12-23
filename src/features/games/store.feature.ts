@@ -1,5 +1,6 @@
 // On top of Roblox's Store tab: all passes, also the ones it does not list, and on request the developer products. Nothing is bought here.
 import { h, type Ctx, type Feature, type Start } from "../../core";
+import { number } from "../../core/format";
 import { viewer } from "../../core/net";
 import { button, enter } from "../../ui";
 import { emptyState, failed, skeleton } from "../../ui/flow.shared";
@@ -14,7 +15,6 @@ import { robloxCards } from "./robloxcards";
 import { shopCategories } from "./shopcategories";
 import { storeBox } from "./storebox.shared";
 import { facts, itemTile, ROW, storeItems, storePage } from "./storetile.shared";
-import { whole } from "./words";
 
 export const feature: Feature = { on: "store.passes", pages: ["game"], when: { near: "#store, #rx-store-tools" } };
 
@@ -72,7 +72,7 @@ function productShelf(ctx: Ctx, look: Look, universeId: number, passes: Shelf): 
     kind: "product", universeId, what: "developer products", title: "Developer products", heading: true, tools: [dates.el], more: () => category !== null,
     items: (all) => { const c = category; return c ? [...all, ...inside?.items ?? []].filter((i) => c.keys.has(itemKey(i))).map((i, index) => ({ ...i, index })) : all; },
     chips: shopCategories(ctx, universeId, (c) => { if (c === category) return; category = c; wrong = null; needPasses(); part.fresh(); part.load(); }),
-    tail: (n, complete) => { const left = (category?.keys.size ?? 0) - n; return left > 0 && complete && (inside?.whole || !passesNeeded()) ? ` ${whole(left)} more only in the game.` : ""; },
+    tail: (n, complete) => { const left = (category?.keys.size ?? 0) - n; return left > 0 && complete && (inside?.whole || !passesNeeded()) ? ` ${number(left)} more only in the game.` : ""; },
     wrong: () => category && wrong ? failed("Couldn't load the passes in here.", wrong, () => { needPasses(); part.draw(); }) : null,
   });
   return part;
@@ -114,7 +114,7 @@ function shelf(ctx: Ctx, look: Look, o: ShelfOptions): Shelf {
   find.el.classList.add("find");
   const filter = select<SaleMode>({ label: "Sale filter", hideLabel: true, size: "s", value: mode, choices: isPass && signedIn ? [...FILTERS, { value: "owned", label: "Owned" }] : FILTERS, onChange: (v) => { mode = v; draw(); } });
   const order = select<StoreSort>({ label: "Sort", hideLabel: true, size: "s", value: sort, choices: SORTS, onChange: (v) => { sort = v; draw(); } });
-  const count = h("p", { class: "count muted", role: "status" }), foot = h("div"), more = button({ label: "Load more", onPress: () => void read() }), moreRow = h("div", { class: "more", style: { justifyContent: "center" } }, more.el);
+  const count = h("p", { class: "count muted", role: "status" }), foot = h("div"), more = button({ label: "Load more", size: "s", onPress: () => void read() }), moreRow = h("div", { class: "more", style: { justifyContent: "center" } }, more.el);
   const tiles = list<StoreItem>({ label: o.title, items: [], key: itemKey, row: (i) => itemTile(ctx, i, look.tier, look.dates), rowHeight: ROW, gap: 12, minWidth: 240, signal: ctx.signal });
   const el = h("section", { "aria-label": o.title, class: o.heading ? "part" : "" }, o.heading ? h("h3", null, o.title) : null, h("div", { class: "bar" }, find.el, filter.el, order.el, o.tools), o.chips, count, tiles.el, foot);
 
@@ -125,12 +125,12 @@ function shelf(ctx: Ctx, look: Look, o: ShelfOptions): Shelf {
     tiles.items(own);
     const n = countItems(items), theirs = shown.length - own.length, matched = o.own && theirs > 0;
     count.hidden = !pages && !busy;
-    count.textContent = !pages ? "Loading…" : `${isPass ? "Game passes: " : ""}${[`${whole(n.total)} loaded: ${whole(n.onSale)} on sale`, `${whole(n.offSale)} off sale`, n.discounted ? `${whole(n.discounted)} discounted` : "", isPass && signedIn ? `${whole(n.owned)} owned` : ""].filter(Boolean).join(", ")}. Showing ${whole(shown.length)}${matched ? ` (${whole(theirs)} in Roblox's list)` : ""}.${o.tail?.(items.length, complete()) ?? ""}`;
+    count.textContent = !pages ? "Loading…" : `${isPass ? "Game passes: " : ""}${[`${number(n.total)} loaded: ${number(n.onSale)} on sale`, `${number(n.offSale)} off sale`, n.discounted ? `${number(n.discounted)} discounted` : "", isPass && signedIn ? `${number(n.owned)} owned` : ""].filter(Boolean).join(", ")}. Showing ${number(shown.length)}${matched ? ` (${number(theirs)} in Roblox's list)` : ""}.${o.tail?.(items.length, complete()) ?? ""}`;
     const none = !shown.length && pages > 0 && !busy && !error
       ? items.length ? emptyState({ title: `No ${o.what} match`, text: "Change the search or the filter." }) : complete() ? emptyState({ title: `No ${o.what}`, text: "None found for this game." }) : null
       : null;
     // no grey card on top of Roblox's own: they would go down, and up again
-    const below = [none, o.wrong?.(), error ? failed(pages ? "Couldn't load the rest." : `Couldn't load ${o.what}.`, error, () => void read()) : busy && !pages && !o.own ? skeleton("box", { height: ROW }) : capped() ? h("p", { class: "muted" }, `Stopped at ${whole(all.length)}. There are more.`) : next !== null ? moreRow : null].filter((x) => !!x);
+    const below = [none, o.wrong?.(), error ? failed(pages ? "Couldn't load the rest." : `Couldn't load ${o.what}.`, error, () => void read()) : busy && !pages && !o.own ? skeleton("box", { height: ROW }) : capped() ? h("p", { class: "muted" }, `Stopped at ${number(all.length)}. There are more.`) : next !== null ? moreRow : null].filter((x) => !!x);
     if (below.length !== foot.childElementCount || below.some((x, i) => x !== foot.children[i])) foot.replaceChildren(...below); // the pressed button keeps the focus
     more.set({ busy });
   }

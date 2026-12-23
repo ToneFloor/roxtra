@@ -95,10 +95,14 @@ test("owned, balance or price that can't be read: stop, nothing sent", async () 
   assert.equal((await gate.check(HAT)).reason, "owned");
 });
 
-test("the account changed, or can't be read, after the confirm: nothing is sent or saved", async () => {
+test("the account changed, or Roblox doesn't say, after the confirm: nothing is sent or saved, and the reason is the right one", async () => { // breaks when a lost answer is called another account, or the other way round
   const c = await gate.check(HAT);
-  for (const [v, code] of [[11, "Account"], [null, "Unchecked"]]) { R.viewer = v; assert.equal((await gate.pay(c.order)).code, code); }
-  assert.equal((await gate.check(HAT, { viewer: 10 })).ok, false);
+  const lost = Promise.reject(new Error("no answer")); lost.catch(() => {});
+  for (const [v, code, reason, alone] of [[11, "Account", "account"], [null, "Account", "account", "loggedOut"], [undefined, "Unchecked", "unreadable", "unreadable"], [lost, "Unchecked", "unreadable", "unreadable"]]) {
+    R.viewer = v; const said = await gate.pay(c.order), now = await gate.check(HAT, { viewer: 10 });
+    assert.deepEqual([said.code, now.reason, alone && (await gate.check(HAT)).reason], [code, reason, alone]);
+    for (const { message } of [said, now]) assert.match(message, code === "Account" ? /^Your Roblox account changed. Nothing/ : /^Roblox couldn't say who is logged in. Nothing/);
+  }
   assert.deepEqual([R.sent.length, (await jobs()).length], [0, 0]);
   // the other account may buy it: the open payment of the first one is not its business
   R.viewer = 10; R.answer = () => ({ status: 0, body: null }); await gate.pay(c.order);
@@ -157,6 +161,7 @@ test("a second try while the first one still waits for its answer is refused", a
 test("a request that never left closes the record; any other throw leaves it open", async () => {
   R.answer = () => new M.NotSent("offline"); assert.equal((await buy()).code, "NotSent");
   assert.equal((await jobs())[0].state, "failed");
+  R.answer = () => new M.NotSent("Your Roblox account changed"); const late = await buy(); assert.deepEqual([late.code, late.message], ["Account", "Your Roblox account changed. Nothing was bought."]); // the last look, right before it would leave
   await assert.rejects(M.through(M.ledger, { uid: 10, kind: "payout", target: "g" }, undefined, async () => { throw new Error("net"); }, () => "done"));
   assert.equal((await jobs()).find((j) => j.kind === "payout").state, "unknown");
 });
@@ -270,6 +275,7 @@ test("private servers: the status is the answer, and a proven renewal frees the 
   assert.equal(M.spendOf("PATCH", R.sent[0].url, { active: false }), null, "turning it off costs nothing");
   assert.equal(M.spendOf("PATCH", R.sent[0].url, { active: true, Active: false }).kind, "ps_renew", "written twice: any yes counts");
   assert.equal(M.spendOf("POST", "https://games.roblox.com/v1/games/vip-servers/7", { Name: "Mine" }).target, "7:Mine", "a capital key is the same payment as the tool's");
+  const server = "https://games.roblox.com/v1/vip-servers/321"; assert.deepEqual([M.spendOf("PATCH", server, { active: true })?.kind, M.spendOf("PATCH", server, { active: false }), M.spendOf("PATCH", server, { name: "New" })], ["ps_on", null, null], "turning a server on can cost Robux too");
 });
 test("spendOf: only Roblox's purchase addresses", () => {
   assert.equal(M.spendOf("GET", "https://economy.roblox.com/v1/purchases/products/5", null), null);

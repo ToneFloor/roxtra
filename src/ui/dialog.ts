@@ -1,6 +1,7 @@
 import { framed } from "./framed";
 import { hides, type Part } from "../core";
 import { DIGITS } from "../core/digits";
+import { elsewhere } from "../core/pages";
 import type { Confirm, Dialog, DialogOptions, OpenDialog } from "./api";
 import { iClose } from "./icons";
 import { attr, button, EASE, h, iconButton, mount, MS, real, run, seen, uid, use, windows } from "./index";
@@ -42,7 +43,7 @@ function open(o: DialogOptions & { sealed?: boolean }): Dialog {
     if (!up) return;
     up = false;
     away.disconnect(); o.signal?.removeEventListener("abort", close);
-    if (!side) windows.splice(windows.indexOf(me), 1);
+    if (!side) { windows.splice(windows.indexOf(me), 1); navigation.removeEventListener("currententrychange", moved); }
     // no longer modal, so the page works again at once; as a popover it stays on top while it fades
     if (!side) { el.close(); el.popover = "manual"; }
     el.inert = true; el.style.pointerEvents = "none";
@@ -53,6 +54,7 @@ function open(o: DialogOptions & { sealed?: boolean }): Dialog {
     if (here) { void run([{ el: scrim, to: { o: 0 }, ms: MS.base }]); void unmorph(win, o.from, root.destroy); } else root.destroy();
     o.onClose?.(); done();
   };
+  const moved = (e: NavigationCurrentEntryChangeEvent) => { if (elsewhere(e)) close(); };
   el.addEventListener("cancel", (e) => { e.preventDefault(); if (e.target === el) close(); });
   el.addEventListener("close", () => { if (!el.open) close(); }); // closed by the browser itself
   scrim.addEventListener("pointerdown", (e) => { if (e.isTrusted && e.button === 0) close(); });
@@ -65,7 +67,7 @@ function open(o: DialogOptions & { sealed?: boolean }): Dialog {
   const away = new MutationObserver(() => { if (host.parentNode !== document.body) close(); });
   for (const n of [document.body, document.documentElement, document]) away.observe(n, { childList: true });
   if (o.signal?.aborted) queueMicrotask(close); else o.signal?.addEventListener("abort", close); // over before it began: not inside this call, confirm() is not ready for it yet
-  if (!side) windows.push(me);
+  if (!side) { windows.push(me); navigation.addEventListener("currententrychange", moved); } // a panel at the side may stay while the user walks through pages
   attr(el.querySelector("[autofocus],[data-rx-first]") ?? win, "autofocus", ""); // the window itself, not its Close button: no tip pops up
   if (side) { el.popover = "manual"; el.showPopover(); } else el.showModal();
   void run([{ el: scrim, from: { o: 0 }, ms: MS.slow }]);

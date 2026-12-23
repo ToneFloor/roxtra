@@ -9,6 +9,7 @@ import { parseRefs } from "../../../look/refs";
 import type { Editor, Screen } from "../app";
 import type { Engine, Play, Studio } from "../engine";
 import { saveFile, shotName } from "../file";
+import { part } from "../life";
 import { label, R15, R6 } from "./play";
 
 type Source = "avatar" | "emote" | "file";
@@ -18,9 +19,12 @@ type Values = Pick<typeof import("../engine"), "SUN" | "MOON" | "BACK">;
 const EXAMPLE = { emote: 3576968026, file: 507770677 } as const;
 
 export const screen: Screen = (e, ctx) => {
-  const root = h("div", { class: "form" }, skeleton("box", { height: 320 }));
-  Promise.all([e.stage.started, import("../engine")]).then(([engine, values]) => { if (!ctx.signal.aborted) root.replaceChildren(...studio(e, ctx, engine, values)); },
-    () => { if (!ctx.signal.aborted) root.replaceChildren(emptyState({ title: "Screenshots need the 3D view", text: "3D couldn't start in this browser." })); });
+  const root = h("div", { class: "form" }, skeleton("box", { height: 320 })); let own = part(ctx);
+  e.stage.on3D((engine) => {
+    own.end(); const life = (own = part(ctx)).ctx; // a new engine knows nothing of what was set in the last one
+    if (!engine) root.replaceChildren(emptyState({ title: "Screenshots need the 3D view", text: "3D isn't running right now. This opens when it is back." }));
+    else void import("../engine").then((values) => { if (!life.signal.aborted) root.replaceChildren(...studio(e, life, engine, values)); });
+  }, ctx.signal);
   return root;
 };
 

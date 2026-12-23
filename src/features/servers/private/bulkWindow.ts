@@ -1,18 +1,18 @@
 // Pick several of your private servers and turn them on or off. Nothing is sent before a confirm that lists them.
 import { h, type Ctx } from "../../../core";
-import { robux } from "../../../core/format";
+import { many, robux } from "../../../core/format";
 import { button, enter, mask } from "../../../ui";
 import type { Dialog } from "../../../ui/api";
 import { emptyState, failed, skeleton, swap } from "../../../ui/flow.shared";
 import { checkbox } from "../../../ui/forms.shared";
 import { list as rowsOf } from "../../../ui/list.shared";
+import { toast } from "../../../ui/toast.shared";
 import { confirm, openDialog } from "../../../ui/window.shared";
 import { summary, switchAll, type Switched } from "./bulk";
 import { myServers, type MyServer } from "./lists";
 
 const CSS = `.top{position:sticky;top:-4px;z-index:1;display:grid;gap:4px;padding:4px 0 8px;background:var(--rx-surface-1)}.top p{margin:0}
 .one{display:flex;align-items:center;gap:12px;height:100%}.one>div{flex:1;min-width:0}.one>div>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.one>span:last-child{flex:none;max-width:45%;text-align:end}`;
-const many = (n: number) => `${n} private server${n === 1 ? "" : "s"}`;
 const cost = (s: MyServer) => s.price === null ? "price unknown" : s.price ? `${robux(s.price)} a month` : "free";
 
 export function bulkWindow(page: Ctx, me: number): Dialog {
@@ -38,7 +38,7 @@ export function bulkWindow(page: Ctx, me: number): Dialog {
   const table = rowsOf<MyServer>({ label: "Your private servers", items: [], key: (s) => String(s.id), rowHeight: 52, scroller: win.body, signal: ctx.signal, row: (s) => h("div", { class: "one", "data-id": s.id },
     checkbox({ label: `Select ${s.name}`, hideLabel: true, checked: picked.has(s.id), disabled: !!halt, onChange: (yes) => { if (yes) picked.add(s.id); else picked.delete(s.id); draw(); } }).el,
     h("div", null, mask(h("b", null, s.name), "servers"), h("span", { class: "muted small" }, s.game || "Unknown game")),
-    h("span", { class: "muted small", "data-s": says.has(s.id) ? "news" : null }, says.get(s.id) ?? `${s.active === null ? "State unknown" : s.active ? "On" : "Off"} · ${cost(s)}`)) });
+    h("span", { class: "muted small", "data-s": says.has(s.id) ? "news" : null }, says.get(s.id) ?? [`${s.active === null ? "State unknown" : s.active ? "On" : "Off"} · `, mask(h("span", null, cost(s)), "robux")])) });
   const every = checkbox({ label: "Select all", onChange: (yes) => { picked.clear(); if (yes) for (const s of all) picked.add(s.id); draw(); } });
 
   async function load(): Promise<void> {
@@ -48,7 +48,7 @@ export function bulkWindow(page: Ctx, me: number): Dialog {
     if (!got || !got.rows.length && !got.complete) return void swap(box, failed("Couldn't load your private servers.", lost ?? got?.error ?? null, () => void swap(box, skeleton("text", { count: 5, height: 44 })).then(load)));
     all = got.rows;
     if (!all.length) return void swap(box, emptyState({ title: "You have no private servers" }));
-    said.textContent = `${many(all.length)}${got.complete ? "" : ", maybe more: Roblox did not send the whole list"}`;
+    said.textContent = `${many(all.length, "private server")}${got.complete ? "" : ", maybe more: Roblox did not send the whole list"}`;
     draw(); table.items(all);
     void swap(box, [h("div", { class: "top" }, said, every.el), table.el]);
   }
@@ -56,7 +56,7 @@ export function bulkWindow(page: Ctx, me: number): Dialog {
   async function run(to: boolean): Promise<void> {
     const list = due(to), word = to ? "on" : "off";
     if (!list.length || halt) return;
-    const yes = await confirm({ signal: ctx.signal, title: `Turn ${word} ${many(list.length)}?`, confirm: `Turn ${word} ${list.length}`, danger: !to, body: h("div", { style: { display: "grid", gap: "12px" } },
+    const yes = await confirm({ signal: ctx.signal, title: `Turn ${word} ${many(list.length, "private server")}?`, confirm: `Turn ${word} ${list.length}`, danger: !to, body: h("div", { style: { display: "grid", gap: "12px" } },
       h("div", null, to ? "Turning a paid server on again can cost Robux. ROXTRA never renews one for you: expired servers are skipped." : "Nobody can join them until you turn them on again. ROXTRA does not change price or renewal."),
       h("ul", { style: { margin: "0", paddingLeft: "20px", maxHeight: "30vh", overflow: "auto", overflowWrap: "anywhere" } }, list.map((s) => h("li", null, mask(h("span", null, s.name), "servers"), `${s.game ? ` (${s.game})` : ""}${to ? `: ${cost(s)}` : ""}`)))) });
     if (!yes || ctx.signal.aborted || halt) return;
@@ -66,7 +66,7 @@ export function bulkWindow(page: Ctx, me: number): Dialog {
     for (const s of list) says.set(s.id, "Waiting");
     draw(); tell(`0 of ${list.length} done`);
     const went = await switchAll({ signal: AbortSignal.any([ctx.signal, halt.signal]) }, me, list, to, {
-      wait: (s) => tell(`Roblox asks to wait ${s} seconds. ${ends.length} of ${list.length} done`),
+      wait: (s) => tell(`${ends.length} of ${list.length} done. Roblox is limiting requests. Going on in ${Math.ceil(s)} s…`),
       each(s, r) {
         ends.push(r); said.textContent = `${ends.length} of ${list.length} done`;
         if (r.state === "done") { says.delete(s.id); picked.delete(s.id); all = all.map((x) => x.id === s.id ? { ...x, active: to } : x); }
@@ -75,9 +75,10 @@ export function bulkWindow(page: Ctx, me: number): Dialog {
         table.items(all); draw();
       } }).catch(() => []);
     halt = null;
-    if (ctx.signal.aborted) return;
+    const end = went ? summary(ends, list.length, to) : "Another list of changes is still running. Nothing was sent.";
+    if (ctx.signal.aborted) return void (ends.length && toast({ text: end, ms: 0 })); // the window is closed, what was done must still be said
     for (const [id, text] of says) if (text === "Waiting") says.delete(id);
-    draw(); tell(went ? summary(ends, list.length, to) : "Another list of changes is still running. Nothing was sent.");
+    draw(); tell(end);
   }
   void load();
   return win;

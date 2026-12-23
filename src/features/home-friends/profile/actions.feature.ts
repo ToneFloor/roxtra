@@ -4,7 +4,7 @@
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-deferred/chunk-276.js:12968 + 13420-13475 + 13640-13690 + 15190-15260
 import { h, hides, type Feature, type Start } from "../../../core";
 import { whoIs } from "../../../core/net";
-import { button, enter, exit, mask, mount, type ButtonOptions } from "../../../ui";
+import { button, enter, exit, mount, type ButtonOptions } from "../../../ui";
 import { badge, swap } from "../../../ui/flow.shared";
 import { toast } from "../../../ui/toast.shared";
 import { confirm } from "../../../ui/window.shared";
@@ -23,7 +23,9 @@ export const start: Start = async (ctx) => {
   const user = target(), me = user && await whoIs(ctx);
   if (!user || !me || me === user || ctx.signal.aborted) return;
   const natives = (head: Element) => [...head.querySelectorAll<HTMLElement>(NATIVE)];
-  const failed = (e: unknown) => { if (!ctx.signal.aborted) toast({ text: e instanceof NotDone ? (e.unclear ? "This may have worked, Roblox did not answer. Reload the page to see." : e.message) : "Couldn't reach Roblox. Nothing was changed.", kind: "bad", ms: 0 }); };
+  /** A message that comes when another page is open already says whose profile it was. */
+  const about = (name: string, text: string) => ctx.signal.aborted && !hides("friends") ? `${name}: ${text}` : text;
+  const failed = (e: unknown, name: string) => toast({ text: about(name, e instanceof NotDone ? (e.unclear ? `This may have worked, Roblox did not answer. ${ctx.signal.aborted ? "Open their profile" : "Reload the page"} to see.` : e.message) : "Couldn't reach Roblox. Nothing was changed."), kind: "bad", ms: 0 });
   const small = (o: ButtonOptions) => button({ size: "m", ...o });
   const make = (name: string, css: string) => { const host = h("span", { "data-rx": name, style: STYLE }); return { host, root: mount(host, { signal: ctx.signal, closed: true, css }) }; };
 
@@ -37,14 +39,16 @@ export const start: Start = async (ctx) => {
     const ask = async () => {
       if (done) return;
       const name = await nameOf(ctx, user);
-      const yes = !ctx.signal.aborted && await confirm({ title: "Cancel your friend request?", confirm: "Cancel request", cancel: "Keep it", danger: true, body: h("p", null, "Your request to ", mask(h("b", null, name), "friends"), " is taken back. You can send a new one later.") });
+      const yes = !ctx.signal.aborted && await confirm({ title: "Cancel your friend request?", confirm: "Cancel request", cancel: "Keep it", danger: true, signal: ctx.signal, body: h("p", null, "Your request to ", h("b", null, name), " is taken back. You can send a new one later.") });
       if (!yes || ctx.signal.aborted || !on() || target() !== user) return;
       b.set({ busy: true });
       try {
         const r = await cancelRequest(ctx, me, user);
         done = true;
-        void swap(box, h("p", { class: "muted", role: "status" }, r === "sent" ? "Request canceled. Reload to see Add friend." : "They already answered. Reload the page."));
-      } catch (e) { failed(e); b.set({ busy: false, disabled: e instanceof NotDone && e.unclear }); } // unclear: a second press could hit a friend who just accepted
+        const sent = r === "sent";
+        if (ctx.signal.aborted) toast({ text: about(name, sent ? "Friend request canceled." : "Your friend request was already answered."), ms: 0 });
+        else void swap(box, h("p", { class: "muted", role: "status" }, sent ? "Request canceled. Reload to see Add friend." : "They already answered. Reload the page."));
+      } catch (e) { failed(e, name); b.set({ busy: false, disabled: e instanceof NotDone && e.unclear }); } // unclear: a second press could hit a friend who just accepted
     };
     const look = () => {
       if (!on()) return;
@@ -81,15 +85,15 @@ export const start: Start = async (ctx) => {
     };
     const act = async (a: TrustAction) => {
       if (busy || unsure) return;
-      const name = hides("friends") ? "this person" : await nameOf(ctx, user), c = confirmText(a, name); // plain text: a title can't be blurred
-      const yes = !ctx.signal.aborted && await confirm({ title: c.title, body: h("p", null, c.body), confirm: c.confirm, danger: c.danger });
+      const name = await nameOf(ctx, user), c = confirmText(a, name); // a question always says who, also in streamer mode
+      const yes = !ctx.signal.aborted && await confirm({ title: c.title, body: h("p", null, c.body), confirm: c.confirm, danger: c.danger, signal: ctx.signal });
       if (!yes || ctx.signal.aborted || !on() || target() !== user || busy) return;
       busy = a; draw();
       try {
         const r = await sendTrust(ctx, me, user, a);
         if (r === "sent") { st = afterAction(a); toast({ text: hides("friends") ? "Done" : doneText(a, name), kind: "good" }); }
-        else { st = await trustStatus(ctx, user).catch(() => st); toast({ text: "That changed meanwhile. Nothing was sent.", kind: "bad" }); }
-      } catch (e) { unsure = e instanceof NotDone && e.unclear; failed(e); }
+        else { st = await trustStatus(ctx, user).catch(() => null) ?? st; toast({ text: about(name, "That changed meanwhile. Nothing was sent."), kind: "bad" }); }
+      } catch (e) { unsure = e instanceof NotDone && e.unclear; failed(e, name); }
       busy = null;
       if (!ctx.signal.aborted) draw();
     };

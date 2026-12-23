@@ -1,7 +1,7 @@
 // Bulk unblock. The checks of 0.8.0's test/unit/unblock.test.mjs, then what 0.8.0 got wrong.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { load } from "../kit.mjs";
+import { fakePage, load } from "../kit.mjs";
 const m = await load("features/profile/unblock/run.ts");
 
 test("0.8.0's checks", async () => {
@@ -98,4 +98,22 @@ test("two runs at once: the second one sends nothing and says so", async () => {
   const sent = [], life = { signal: new AbortController().signal }, slow = m.runBulkUnblock(life, 10, [1, 2], async (id) => { sent.push(id); return done; }, undefined, 5);
   assert.equal(await m.runBulkUnblock(life, 10, [9], async (id) => { sent.push(id); return done; }), null);
   await slow; assert.deepEqual(sent, [1, 2]);
+});
+test("names: a lost part of a long list costs only those people's names, and they come by themselves", async (t) => {
+  // breaks when one lost request leaves everybody "User 123" in the list you choose from, or until the window is opened again
+  const page = fakePage("https://www.roblox.com/my/account#!/privacy"), life = new AbortController(), asked = []; let lost = true, press, rows;
+  Object.getPrototypeOf(page.body).replaceChildren = function (...list) { for (const k of this.children) k.remove(); this.kids = []; this.append(...list); };
+  globalThis.__t = { person: async (id) => { asked.push(id); if (id === 2 && lost) throw Object.assign(new Error("lost"), { status: 503 }); return id === 3 ? null : { id, name: `n${id}`, displayName: `N${id}` }; }, press: (f) => { press ??= f; }, rows: (f) => { rows = f; } };
+  const el = 'el: document.createElement("div"), set() {}', { start } = await load("features/profile/unblock/unblock.feature.ts", { stub: {
+    "core/net": 'export const freshViewer = async () => 9, read = async (c, u, o) => o.parse({ blockedUserIds: [1, 2, 3], cursor: "" }), write = 0, sleep = 0;', "core/lookups": "export const person = (c, id) => globalThis.__t.person(id);",
+    "ui": `export const button = (o) => { globalThis.__t.press(o.onPress); return { ${el} }; }, enter = async () => {}, mask = (e) => e, mount = (box) => ({ box });`, "ui/flow.shared": 'const el = () => document.createElement("div"); export const emptyState = el, failed = el, skeleton = el;',
+    "ui/forms.shared": `export const checkbox = () => ({ ${el} }), searchField = checkbox;`, "ui/list.shared": `export const list = () => { let now = []; globalThis.__t.rows(() => now.map((p) => p.label)); return { ${el}, items(l) { now = l; }, refresh() {} }; };`,
+    "ui/toast.shared": "export const toast = 0;", "ui/window.shared": 'export const confirm = 0, openDialog = () => ({ body: document.createElement("div"), close() {} });',
+  } });
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const pass = async (ms) => { t.mock.timers.tick(ms); for (let i = 0; i < 9; i++) await new Promise(setImmediate); };
+  start({ signal: life.signal, url() {}, place() {}, undo() {} }); press(); await pass(0);
+  assert.deepEqual(rows(), ["N1 (@n1)", "User 2", "User 3"]);
+  lost = false; await pass(15_000);
+  assert.deepEqual([rows(), asked], [["N1 (@n1)", "N2 (@n2)", "User 3"], [1, 2, 3, 2]], "only the lost one is asked for again"); life.abort();
 });

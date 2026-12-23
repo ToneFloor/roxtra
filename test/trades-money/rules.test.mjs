@@ -5,7 +5,7 @@ const m = await old("tradeRules");
 
 const me = { id: 10, name: "me" }, them = { id: 20, name: "them", displayName: "Them" };
 const a = (rap, assetId = 1, name = "x") => ({ id: assetId, assetId, name, recentAveragePrice: rap });
-const trade = (mine, theirs, id = 7) => ({ id, offers: [{ user: me, robux: 0, ...mine }, { user: them, robux: 0, ...theirs }] });
+const trade = (mine, theirs, id = 7) => ({ id, offers: [{ user: me, bundles: [], robux: 0, ...mine }, { user: them, bundles: [], robux: 0, ...theirs }] });
 const R = (o) => ({ ...m.emptyRules(), ...o });
 const ev = (t, rules, my = 10) => m.evaluateTrade(t, my, rules);
 
@@ -25,17 +25,19 @@ assert.equal(ev(gain5, R({ minGainPct: 10 })).decline, true);
 assert.equal(ev(lose10, R({ maxLossPct: 10 })).decline, false);
 assert.equal(ev(lose10, R({ maxLossPct: 9 })).decline, true);
 
-// gift (I give nothing): percentage rules cannot fire
+// a side without items couldn't be read (Roblox takes no such trade): no rule about value fires, and the Robux are not blamed
 const gift = trade({ userAssets: [] }, { userAssets: [a(500)] });
 assert.equal(ev(gift, R({ minGainPct: 50, maxLossPct: 0 })).decline, false);
+d = ev(trade({ userAssets: [a(1000)] }, { userAssets: [], robux: 10 }), R({ minGainPct: 0, maxLossPct: 5, maxLossRobux: 1, minRap: 5000 }));
+assert.deepEqual([d.decline, d.delta, d.notes], [false, null, ["Value rules skipped: a side without items."]]);
 
 // min RAP received
 assert.equal(ev(gain5, R({ minRap: 2000 })).decline, true);
 assert.equal(ev(gain5, R({ minRap: 1050 })).decline, false);
 // Robux received is counted after the 30% tax: 1000 R$ is worth 700
-const robuxIn = trade({ userAssets: [a(100)] }, { userAssets: [], robux: 1000 });
-assert.equal(ev(robuxIn, R({ minRap: 700 })).decline, false);
-assert.equal(ev(robuxIn, R({ minRap: 701 })).decline, true);
+const robuxIn = trade({ userAssets: [a(100)] }, { userAssets: [a(1)], robux: 1000 });
+assert.equal(ev(robuxIn, R({ minRap: 701 })).decline, false);
+assert.equal(ev(robuxIn, R({ minRap: 702 })).decline, true);
 
 // blocked user ids
 d = ev(gain5, R({ blockedUserIds: [20] })); assert.equal(d.decline, true); assert.match(d.reasons[0], /blocked/);
@@ -60,7 +62,7 @@ assert.equal(d.reasons.length, 3);
 
 // missing RAP: value rules are skipped and noted, never decline; non-value rules still work
 const unk = trade({ userAssets: [a(1000)] }, { userAssets: [a(null)] });
-d = ev(unk, R({ minGainPct: 0, maxLossPct: 0, minRap: 5000 })); assert.equal(d.decline, false); assert.match(d.notes[0], /no RAP/);
+d = ev(unk, R({ minGainPct: 0, maxLossPct: 0, minRap: 5000 })); assert.equal(d.decline, false); assert.match(d.notes[0], /1 item without a price/);
 assert.equal(ev(unk, R({ minGainPct: 0, blockedUserIds: [20] })).decline, true);
 
 // safety: if we cannot find the viewer's side, nothing is evaluated
@@ -68,7 +70,7 @@ d = ev(lose10, R({ minGainPct: 0, blockedUserIds: [20] }), null); assert.equal(d
 assert.equal(ev(lose10, R({ minGainPct: 0 }), 999).decline, false);
 assert.equal(m.evaluateTrade({ id: 1, offers: [] }, 10, R({ minGainPct: 0 })).decline, false);
 // viewer listed second still resolves correctly
-const flipped = { id: 8, offers: [{ user: them, userAssets: [a(900)], robux: 0 }, { user: me, userAssets: [a(1000)], robux: 0 }] };
+const flipped = { id: 8, offers: [{ user: them, bundles: [], userAssets: [a(900)], robux: 0 }, { user: me, bundles: [], userAssets: [a(1000)], robux: 0 }] };
 d = ev(flipped, R({ minGainPct: 0 })); assert.equal(d.decline, true); assert.equal(d.userId, 20);
 
 // normalize / parse
@@ -146,7 +148,7 @@ d = m.evaluateTrade(lossProj, 10, R({ maxLossRobux: 50 }), { price }); assert.eq
 d = m.evaluateTrade(trade({ userAssets: [a(1000, 1)] }, { userAssets: [a(900, 901)] }), 10, R({ maxLossRobux: 50 }), { price }); assert.equal(d.decline, true); // 901 has no Rolimons row -> RAP 900
 assert.equal(d.giveValue, 1000); assert.equal(d.receiveValue, 900); assert.equal(d.delta, -100); assert.equal(Math.round(d.percent), -10);
 const noVal = { valueOf: () => 0, basis: "value" };
-d = m.evaluateTrade(lose100, 10, R({ maxLossRobux: 50 }), { price: noVal }); assert.equal(d.decline, false); assert.match(d.notes[0], /no Value or RAP/);
+d = m.evaluateTrade(lose100, 10, R({ maxLossRobux: 50 }), { price: noVal }); assert.equal(d.decline, false); assert.match(d.notes[0], /2 items without a price/); assert.deepEqual([d.giveValue, d.delta, d.percent], [null, null, null]); // breaks if the question or the log shows a number nobody knows
 
 // directions: outgoing trades only when switched on, incoming can be switched off
 assert.equal(m.evaluateTrade(lose100, 10, R({ minGainPct: 0 }), { direction: "outbound" }).decline, false);           // autoCancelOutbound default OFF

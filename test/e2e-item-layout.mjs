@@ -159,7 +159,7 @@ await section("stock and Owned on recycled cards", async () => {
     return { data: items.map(({ id }) => ({ id, itemType: "Asset", name: "Studio Headphones", owned: id !== 2, itemRestrictions: ["Collectible"], unitsAvailableForConsumption: id === 2 ? 0 : 1693, totalQuantity: 2000 })) };
   }));
   await page.setViewportSize({ width: 480, height: 420 });
-  const card = page.locator(".catalog-item-container").first(), hide = page.locator("#rx-hide-owned"), left = () => card.locator(".rx-left").allTextContents().then((t) => t.map((x) => x.trim()).join()), bar = async () => `${(await hide.innerText()).replace(/\s+/g, " ").trim()} | ${await hide.getAttribute("title")}`; // the count is a number in the button, its title says of what
+  const card = page.locator(".catalog-item-container").first(), hide = page.locator("#rx-hide-owned"), left = () => card.locator(".rx-left").allTextContents().then((t) => t.map((x) => x.trim()).join()), bar = async () => `${(await hide.innerText()).replace(/\s+/g, " ").trim()} | ${await hide.getAttribute("title")}`; // the count stands in brackets in the button, like in Filter (2) and Hidden (3); its title says of what
   await card.locator(".rx-own").waitFor(); await page.locator(".rx-left").nth(1).waitFor();
   await card.locator(".item-card-thumb-container").hover(); await pause(300);
   await capture(page, "catalog");
@@ -169,7 +169,7 @@ await section("stock and Owned on recycled cards", async () => {
   const reuse = (id) => card.locator("a").first().evaluate((a, n) => { a.href = `https://www.roblox.com/catalog/${n}/Demo`; }, id);
   for (const first of [".rx-left", ".rx-own"]) {
     await card.locator(first).evaluate((e) => e.parentElement.prepend(e)); // Roblox may shuffle what is on the picture
-    check(await soon(async () => await bar() === "Hide owned 1 | 1 you own on this page", 3000), "1 owned on this page", await bar());
+    check(await soon(async () => await bar() === "Hide owned (1) | 1 you own on this page", 3000), "1 owned on this page", await bar());
     await hide.click(); check(await soon(() => card.isHidden(), 3000), "Hide owned hides it");
     await reuse(2); check(await soon(() => card.isVisible(), 3000), "used again for something you don't own: it is back");
     check(await soon(async () => await left() === "Sold out" && await card.locator(".rx-own").count() === 0, 3000), "with the new item's stock and no Owned", await left());

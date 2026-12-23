@@ -1,7 +1,7 @@
 // The hover card itself: who a player is and what they wear, or what a community is. Public Roblox data, read once per card and kept a few minutes.
 // Community card derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-1.js:177938-178160
 import { h, type Ctx } from "../../../core";
-import { date, short } from "../../../core/format";
+import { date, many, short } from "../../../core/format";
 import { person, thumb } from "../../../core/lookups";
 import { whoIs, type Life } from "../../../core/net";
 import { button, enter, exit, mask, mount, tip } from "../../../ui";
@@ -101,7 +101,7 @@ export function makeCard(ctx: Ctx, NATIVE: string, ours: (el: Element) => boolea
         thumb(life, "assets", a.id).then((src) => { if (src && !life.signal.aborted) { const img = h("img", { alt: "", src }); img.onload = () => { tile.append(img); void enter(img, { from: "fade" }); }; } }, () => {});
         return tile;
       })),
-      look && h("div", { class: "foot muted" }, [look.type, `${all} item${all === 1 ? "" : "s"}`].filter(Boolean).join(" · "), look.colors && h("span", { class: "dots", "aria-hidden": "true" }, colorList(look.colors).map((c) => h("i", { title: c.label, style: { background: c.hex } })))));
+      look && h("div", { class: "foot muted" }, [look.type, many(all, "item")].filter(Boolean).join(" · "), look.colors && h("span", { class: "dots", "aria-hidden": "true" }, colorList(look.colors).map((c) => h("i", { title: c.label, style: { background: c.hex } })))));
     const acts = h("div", { class: "acts" }, more("View profile", url)), row = h("div", null, acts);
     el.append(row);
     if (ctx.get("peek.outfits")) {
@@ -119,13 +119,13 @@ export function makeCard(ctx: Ctx, NATIVE: string, ours: (el: Element) => boolea
   async function community(life: Life, group: number): Promise<HTMLElement> {
     const g = await loadGroup(life, group);
     if (!g) throw new Error("no such community");
-    const stat = (n: number | null, what: string, title: string) => n !== null && h("span", { title: `${n.toLocaleString("en-US")} ${title}` }, h("b", null, short(n)), ` ${what}`), made = date(g.created);
+    const stat = (n: number | null, one: string, more = "") => n !== null && h("span", { title: many(n, one) + more }, h("b", null, short(n)), n === 1 ? ` ${one}` : ` ${one}s`), made = date(g.created);
     const facts = [g.verified && "Verified", g.locked ? "Locked" : g.publicEntry === false && "Join by request"].filter(Boolean).join(" · ");
     return mask(h("div", { class: "in" },
       h("div", { class: "top" }, picture(life, groupIcon(life, group), "groups", true), h("div", { class: "who" }, tip(h("div", { class: "name" }, g.name), "groups", g.name),
         h("div", { class: "at muted" }, g.owner ? ["By ", h("a", { href: `https://www.roblox.com/users/${g.owner.id}/profile` }, `@${g.owner.name}`)] : "No owner"),
         facts && h("div", { class: "at muted" }, facts))),
-      h("div", { class: "stats muted" }, stat(g.members, "members", "members"), stat(g.visits, "visits", "visits on its public games (first 100)"), made && h("span", null, `Created ${made}`)),
+      h("div", { class: "stats muted" }, stat(g.members, "member"), stat(g.visits, "visit", " on its public games (first 100)"), made && h("span", null, `Created ${made}`)),
       g.description && h("p", { class: "say" }, g.description),
       g.shout && h("div", { class: "shout" }, h("div", { class: "muted" }, ["Shout", g.shout.poster && ` by ${g.shout.poster}`, g.shout.updated && ` · ${date(g.shout.updated)}`]), h("p", { class: "say" }, g.shout.body)),
       h("div", { class: "acts" }, more("View community", `https://www.roblox.com/communities/${group}`))), "groups");

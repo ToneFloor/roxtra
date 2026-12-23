@@ -1,7 +1,6 @@
 // "Attributes" in Roblox's own list of facts: particles, sounds, scripts and so on, and "Marketplace only". Reads the item's file once.
 import { h, type Feature, type Start } from "../../core";
 import { enter, pageCss } from "../../ui";
-import { collapse } from "../../ui/flow.shared";
 import { asker } from "./ask";
 import { attributesIn, SHOP_ONLY, shopOnly } from "./attributes";
 import { detailsOf } from "./data";
@@ -9,7 +8,7 @@ import { AssetFileError, fileBytes, fileKind } from "./files/fetch.shared";
 import { created, factsAfter, infoRow, ROW, rows } from "./info";
 import { itemOf } from "./page.shared";
 
-const CSS = `[data-rx-row=attributes][hidden]{display:none}[data-rx-row=attributes]>.text{white-space:normal}`;
+const CSS = "[data-rx-row=attributes]>.text{white-space:normal}";
 /** Its texts with spaces between them, so that words in elements of their own don't run together. */
 function textOf(el: Element | null, without: Element): string {
   const all: string[] = [], walk = el && document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -46,9 +45,7 @@ export const start: Start = async (ctx) => {
       if (now) eye.observe(now, { childList: true, subtree: true, characterData: true });
       else {
         const own = infoRow("Attributes", words.join(", ")), before = created();
-        own.hidden = true;
         out = ctx.place(own, before ? { at: created, where: "before" } : { at: factsAfter });
-        void collapse(own, true);
       }
     }
     if (!now) return;

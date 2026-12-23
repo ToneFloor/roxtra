@@ -49,7 +49,7 @@ export type NameInfo = { n: string; u: string };
 export type Names = Record<string, NameInfo>;
 export const nameOf = (names: Names, id: number): NameInfo => names[id] ?? { n: `User ${id}`, u: "" };
 export const logRowsFor = (events: readonly FriendEvent[], names: Names, now: number): LogRow[] =>
-  events.map((e) => ({ t: now, id: e.id, ...nameOf(names, e.id), k: e.kind, g: e.game, rp: e.rp }));
+  events.map((e) => ({ t: now, id: e.id, n: "", u: "", ...names[e.id], k: e.kind, g: e.game, rp: e.rp })); // no name yet: none, so whoever shows the row can look it up
 /** Oldest first. Rows past 30 days and broken ones go, the newest 500 stay. */
 export function appendLog(rows: unknown, add: readonly LogRow[], now: number): LogRow[] {
   const from = now - LOG_DAYS * DAY;
@@ -64,8 +64,8 @@ export function searchLog(rows: readonly LogRow[], query: string): LogRow[] {
 export function mergeNames(names: Names, answer: unknown): Names {
   const out: Names = { ...names };
   for (const r of rowsOf(answer) ?? []) {
-    const id = posInt(r["id"]), u = plain(r["name"], 40);
-    if (id) out[id] = { n: plain(r["displayName"], 40) || u || `User ${id}`, u };
+    const id = posInt(r["id"]), u = plain(r["name"], 40), n = plain(r["displayName"], 40) || u;
+    if (id && n) out[id] = { n, u };
   }
   return Object.fromEntries(Object.entries(out).slice(-MAX_NAMES));
 }

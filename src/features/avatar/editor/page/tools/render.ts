@@ -1,5 +1,6 @@
 // The picture Roblox's own servers make of this avatar, 720 by 720, also of what you have not saved.
 import { h } from "../../../../../core";
+import { many } from "../../../../../core/format";
 import { button } from "../../../../../ui";
 import { skeleton } from "../../../../../ui/flow.shared";
 import { iDownload } from "../../../../../ui/icons";
@@ -23,7 +24,7 @@ export const screen: Screen = (e, ctx) => {
     const body = renderBody(lookToV2(d.look)), r = await renderAvatar(ctx, { ...body, thumbnailConfig: { thumbnailId: 2, thumbnailType: "2d", size: "720x720" } }, () => ctx.signal.aborted || of !== d);
     if (ctx.signal.aborted || of !== d) return;
     again.set({ busy: false });
-    if ("fail" in r) { box.replaceChildren(h("p", { role: "alert" }, WHY[r.fail] + (r.retryAfter ? ` Try again in ${r.retryAfter} seconds.` : ""))); return; }
+    if ("fail" in r) { box.replaceChildren(h("p", { role: "alert" }, WHY[r.fail] + (r.retryAfter ? ` Try again in ${many(Math.ceil(r.retryAfter), "second")}.` : ""))); return; }
     src = r.url.replace(/webp/i, (w) => w === "Webp" ? "Png" : "png");
     box.replaceChildren(h("img", { class: "view", alt: "This avatar, drawn by Roblox", src })); get.set({ disabled: false });
   }

@@ -69,7 +69,7 @@ export async function rolimonsRows(ids: unknown, d: Deps = {}): Promise<RolAnswe
 }
 
 type Seen = Record<string, { at: number; p: RolimonsPlayer | null }>;
-/** Asked once per player per 10 minutes, whatever came of it. One at a time, so that two profiles don't overwrite each other's record. */
+/** An answer about a player is kept for 10 minutes, also "nothing to show"; a failure never is. One at a time, so that two profiles don't overwrite each other's record. */
 export function rolimonsPlayer(id: unknown, d: Deps = {}): Promise<RolimonsPlayer | null> {
   const p = players.then(() => player(id, d));
   players = p.catch(() => undefined);
@@ -81,13 +81,14 @@ async function player(id: unknown, d: Deps): Promise<RolimonsPlayer | null> {
   if (hit && now >= hit.at && now - hit.at < ROLIMONS_TTL_MS) return hit.p;
   const paused = Number(await get(PLAYER_PAUSE) ?? 0) - now; // longer than we ever set it: the clock was set back
   if (now < meta.backoffUntil || (paused > 0 && paused <= PLAYER_PAUSE_MS)) return null;
-  let p: RolimonsPlayer | null = null;
+  let p: RolimonsPlayer | null;
   try {
     const res = await (d.fetch ?? fetch)(`${PLAYER_URL}${id as number}`, { credentials: "omit", signal: AbortSignal.timeout(TIMEOUT_MS) }), o = classifyRolStatus(res.status, null, Number(res.headers.get("retry-after")) || 0);
     if (res.status === 403) { await chrome.storage.local.set({ [PLAYER_PAUSE]: now + PLAYER_PAUSE_MS }); return null; }
     if (o.kind === "blocked") { await chrome.storage.local.set({ [META]: { ...await readMeta(), backoffUntil: now + Math.max(ROLIMONS_BACKOFF_MS, (o.retryAfterSec ?? 0) * 1000) } }); return null; }
-    if (o.kind === "ok") p = parseRolimonsPlayer(JSON.parse(await textUpTo(res, 100_000) ?? "null"));
-  } catch { /* nothing to show */ }
+    if (o.kind !== "ok" && res.status !== 404) return null;
+    p = res.status === 404 ? null : parseRolimonsPlayer(JSON.parse(await textUpTo(res, 100_000) ?? "")); // 404: a player they don't know
+  } catch { return null; }
   const kept = Object.entries(seen).filter(([k]) => k !== String(id)).sort((a, b) => b[1].at - a[1].at).slice(0, PLAYERS_KEPT - 1);
   await chrome.storage.local.set({ [PLAYERS]: { ...Object.fromEntries(kept), [id as number]: { at: now, p } } });
   return p;

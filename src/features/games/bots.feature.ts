@@ -1,5 +1,6 @@
 // "Some possible bots (12%)": many players in the fullest servers with almost the same headshot. A guess, and always worded as one.
 import { h, type Ctx, type Feature, type Start } from "../../core";
+import { isDrawing } from "../../core/again";
 import { read } from "../../core/net";
 import { aHash, grayGrid, scoreBots, type BotScore } from "../profile/public";
 import { addLine, creatorLine, gameOf, lineBox, noLines } from "./game.shared";
@@ -42,14 +43,14 @@ async function check(ctx: Ctx, placeId: number): Promise<BotScore> {
   let lost: unknown = null;
   await Promise.all(Array.from({ length: Math.ceil(tokens.length / BATCH) }, async (_, n) => {
     const from = n * BATCH, body = tokens.slice(from, from + BATCH).map((token, i) => ({ requestId: String(from + i), token, type: "AvatarHeadshot", size: "48x48", format: "Png", isCircular: false }));
-    const list = await read(ctx, "https://thumbnails.roblox.com/v1/batch", { body, retry: false, parse: (r) => rows(r) }).catch((e: unknown) => { lost = e; return []; });
-    for (const raw of list) { const p = rec(raw), at = Number(p?.requestId), url = str(p?.imageUrl); if (p?.state === "Completed" && url && Number.isInteger(at)) urls.set(at, url); }
+    const list = await read(ctx, "https://thumbnails.roblox.com/v1/batch", { body, maxAge: 0, retry: false, parse: (r) => rows(r) }).catch((e: unknown) => { lost = e; return []; });
+    for (const raw of list) { const p = rec(raw), at = Number(p?.requestId), url = str(p?.imageUrl); if (p?.state === "Completed" && url && Number.isInteger(at)) urls.set(at, url); else if (isDrawing(p?.state)) lost ??= new Error("Roblox is still drawing a headshot"); }
   }));
   const hashes: (string | null)[] = tokens.map(() => null), todo = [...urls];
   await Promise.all(Array.from({ length: AT_ONCE }, async () => {
     for (let next = todo.shift(); next && !ctx.signal.aborted; next = todo.shift()) { const gray = await grayGrid(next[1], 8, 8); if (gray) hashes[next[0]] = aHash(gray); else lost ??= new Error("Couldn't read a headshot"); }
   }));
   const score = scoreBots(hashes);
-  if (lost && score.level === "unknown") throw lost; // too few because answers got lost: not a result, and never stored
+  if (lost && score.level === "unknown") throw lost; // too few because answers got lost or pictures are still being drawn: not a result, never stored. The core starts this again later
   return score;
 }

@@ -1,5 +1,5 @@
 // The balance line in Roblox's dialog, paid tags, a hidden item, a restricted game and the private server confirm. See world.mjs.
-// Breaks if: a number is wrong or stale, Roblox's Confirm is pressed by us, or a private server link starts without a yes.
+// Breaks if: a number is wrong or stale, a balance that can't be read is asked for without an end or kept, Roblox's Confirm is pressed by us, or a private server link starts without a yes.
 import { captureLaunches, mockLaunch } from "../launch-mock.mjs";
 import { answers, charts, page as doc, run, settled, still, until, world } from "./world.mjs";
 
@@ -7,7 +7,8 @@ await run("pages", {}, async (b, check, step) => {
   const w = world({ robux: 1250 }), all = answers(w);
   await step("the balance line", async () => {
     const dialog = (heading, price) => `<div class="unified-purchase-dialog-content" role="dialog"><div id="rbx-unified-purchase-heading"><span>Buy</span> <span class="text-robux">${heading}</span></div><div class="unified-modal-thumbnail-container"></div><div class="min-w-0"><span class="text-robux" id="price">${price}</span></div><button data-testid="purchase-confirm-button" onclick="window.yes=(window.yes||0)+1">Buy</button></div>`;
-    const p = await b.page("/game-pass/555/Pass", doc("Pass", `<div style="padding:60px"><button class="PurchaseButton" data-product-id="7">Buy</button> <button id="cart">Add to Cart</button></div>`), { ...all, "https://apis.roblox.com/user-profile-api/*": { profileDetails: [{ userId: 10, hasRobloxSubscription: false }] } });
+    let money = 0;
+    const p = await b.page("/game-pass/555/Pass", doc("Pass", `<div style="padding:60px"><button class="PurchaseButton" data-product-id="7">Buy</button> <button id="cart">Add to Cart</button></div>`), { ...all, "https://economy.roblox.com/v1/users/10/currency": async () => { money++; return { json: { robux: w.robux } }; }, "https://apis.roblox.com/user-profile-api/*": { profileDetails: [{ userId: 10, hasRobloxSubscription: false }] } });
     const open = async (heading, price, button = ".PurchaseButton") => {
       await p.evaluate(() => document.querySelector(".unified-purchase-dialog-content")?.remove());
       await p.locator(button).click(); await p.evaluate((h) => document.body.insertAdjacentHTML("beforeend", h), dialog(heading, price));
@@ -15,6 +16,8 @@ await run("pages", {}, async (b, check, step) => {
     const line = p.locator(".rx-after-main");
     await open("1,000", "250"); await line.waitFor(); check("balance after, from the heading", (await line.innerText()) === "Balance after: R$ 750", await line.innerText());
     await p.evaluate(() => { document.querySelector("#price").textContent = "900"; }); await until("the new price", async () => (await line.innerText()) === "Balance after: R$ 100"); check("the price changes: the line follows, once", await line.count() === 1);
+    w.robux = undefined; await open("1.2K", "250"); await until("four tries", () => money === 4, 25_000); await still(6500);
+    check("a balance that can't be read: a few tries, then an end", money === 4 && await line.count() === 0, money); w.robux = 1250;
     await open("1.2K", "250"); await line.waitFor(); check("a shortened balance is looked up", (await line.innerText()) === "Balance after: R$ 1,000", await line.innerText());
     await open("100", "250"); await line.waitFor(); check("short", /150 short/.test(await line.innerText()) && await p.locator(".rx-after.rx-warn").count() === 1);
     await open("1,000", '1.2K</span> <span class="text-robux">300'); await still(900); check("a shortened amount is passed over, never guessed from", (await line.innerText()) === "Balance after: R$ 700", await line.innerText());

@@ -1,9 +1,10 @@
 // What this area adds to one of Roblox's rows in the Communities list: star, folder button, your role, members, funds, quick links.
 // The row is Roblox's link, so every press on ours is kept away from it.
 import { h, type Ctx } from "../../core";
+import { many, robux } from "../../core/format";
 import { icon, mask, real } from "../../ui";
 import { iFolder, iStar } from "../../ui/icons";
-import { compact, full } from "./format";
+import { counted } from "./format";
 import { quickLinks, type Mine } from "./list";
 
 /** The lines under the name. What a row shows on hover fades in over them, so no row ever changes its height and the name stays readable. */
@@ -16,6 +17,8 @@ export const ROW_CSS = `[data-rx-flex]{display:flex!important;flex-direction:col
 .rx-gl-meta{display:flex;gap:6px;height:16px;margin-top:2px;overflow:hidden;white-space:nowrap;font:12px/16px var(--rx-font);color:var(--rx-text-muted)}
 /* Roblox drew no line of its own: ours is as high as two, or the links would reach the name */
 .rx-gl-meta:nth-child(2){height:34px}
+/* the same height, on a row that was not near the screen yet and has no line of ours */
+[data-rx-wait] .group-list-item-info::after{content:"";display:block;height:16px;margin-top:2px}[data-rx-wait] .group-list-item-info>:only-child{margin-bottom:18px}
 .rx-gl-meta>*{flex:none}.rx-gl-meta>.rx-gl-role{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .rx-gl-own{padding:0 6px;border-radius:var(--rx-r1);background:var(--rx-surface-3);color:var(--rx-text-strong);font-weight:600}
 .rx-gl-links{position:absolute;left:0;bottom:0;display:grid;grid-template-columns:auto auto;gap:2px 12px;font:600 12px/16px var(--rx-font);color:var(--rx-text-strong)}
@@ -72,8 +75,8 @@ export function dress(ctx: Ctx, row: HTMLElement, id: number, press: Presses): {
       drawn = want;
       meta.replaceChildren(...[
         g.owned ? !/\bOwned\b/i.test(says) && h("span", { class: "rx-gl-own", title: "You own this community" }, "Owner") : g.role && h("span", { class: "rx-gl-role", title: `Your role: ${g.role} (rank ${g.rank})` }, g.role),
-        g.members !== null && !/member/i.test(says) && h("span", { title: `${full(g.members)} members` }, `${compact(g.members)} members`),
-        funds !== undefined && mask(h("span", { class: "rx-gl-funds", title: "Community funds (only you see this)" }, `R$ ${full(funds)}`), "robux"),
+        g.members !== null && !/member/i.test(says) && h("span", { title: many(g.members, "member") }, counted(g.members, "member")),
+        funds !== undefined && mask(h("span", { class: "rx-gl-funds", title: "Community funds (only you see this)" }, robux(funds)), "robux"),
       ].filter((x): x is HTMLSpanElement => x instanceof HTMLElement));
       if (!meta.isConnected) info.append(meta);
       row.toggleAttribute("data-rx-links", !!g.owned);

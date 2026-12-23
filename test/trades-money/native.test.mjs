@@ -15,7 +15,7 @@ const ROL = Rl.parseRolimonsRows({
 });
 
 t("card line helpers: short amounts, tooltip, names, nameless users, status text", () => {
-  assert.deepEqual([0, 6000, 99_999, 100_000, 1_250_000, 23_400_000].map(T.shortAmount), ["0", "6,000", "99,999", "100K", "1.25M", "23.4M"]);
+  assert.deepEqual([0, 6000, 99_999, 100_000, 1_250_000, 23_400_000].map(T.brief), ["R$ 0", "R$ 6,000", "R$ 99,999", "R$ 100K", "R$ 1.2M" /* changed: 1.25M, now the one short form of the whole extension */, "R$ 23.4M"]);
   assert.match(T.itemTitle(T.itemInfo(ROL.get(1))), /^Rolimons Value: R\$ 1,500\nRAP: R\$ 1,100\nDemand: High\nTrend: Stable\nFlags: Rare\n/);
   assert.equal(T.normName("  @Fair  Pal "), "fair pal");
   assert.deepEqual([...T.partnerNames([{ user: { name: "fairpal", displayName: "Fair Pal" } }, { user: { name: "", displayName: "Al" } }])], ["fairpal", "fair pal"]);
@@ -55,7 +55,7 @@ t("sideSum + outcome: W/L in Robux and %, received Robux after the 30% fee", () 
   assert.equal(T.chipLabel(l), "L -43%");
   assert.equal(T.chipLabel(fair), "Fair");
   const gift = T.outcome(T.sideSum([], 0, false), T.sideSum([T.itemInfo(undefined, 50)], 0, true), "rap", 5);
-  assert.deepEqual([gift.pct, gift.verdict, T.chipLabel(gift)], [null, "win", "W +R$ 50"]);
+  assert.deepEqual([gift.pct, gift.verdict, T.chipLabel(gift)], [null, "unknown", "Can't tell"]); // changed: Roblox takes no trade with an empty side, so one we see is one we can't read
 });
 
 t("page text: side headings, partner, tabs", () => {

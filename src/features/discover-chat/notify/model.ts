@@ -1,5 +1,6 @@
 // Derived in part from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. (new-release watch, inbox notifications)
 // What the background checks share: keys, repeats, quiet hours, pop-up texts and where a click goes. No chrome.*, no network.
+import { grouped } from "../../../core/whole";
 import { isObj } from "../lists/clean";
 
 /** Per account (`@<user id>`), except names and meta. Shapes are 0.8.0's. */
@@ -51,7 +52,8 @@ export function dedupe<T extends Keyed>(events: readonly T[], seen: unknown, now
 export type Note = { id: string; title: string; message: string };
 export const ID = "rxn:";
 export const noteId = (kind: "g" | "u" | "t" | "i" | "b" | "pm", a: number, now: number, b?: number): string => `${ID}${kind}:${a}:${b === undefined ? "" : `${b}:`}${now}`;
-export const robux = (n: number): string => `R$ ${Math.round(n).toLocaleString("en-US")}`;
+/** Not the core's: that file brings the page's own code into the check that runs every minute. */
+export const robux = (n: number): string => `R$ ${grouped(Math.round(n))}`;
 /** While streaming: that something happened, and nothing else. The click still goes to the right page. */
 export const hidden = (n: Note, title: "Friend activity" | "New message" | "Trade update"): Note => ({ id: n.id, title, message: "Hidden while streamer mode is on" });
 

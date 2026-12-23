@@ -1,5 +1,5 @@
 // Tags on people: what Roblox says about someone, turned into small chips. Rules only. "Not known" is never shown as "no".
-import { ago } from "../../../core/format";
+import { ago, many } from "../../../core/format";
 import { categoriesOf, type CategoryState } from "./cats";
 import { id, isObj, list, text } from "./read";
 
@@ -25,7 +25,6 @@ const DAY = 86_400_000;
 export function accountAgeDays(created: number | undefined, now: number): number | null {
   return created !== undefined && created > 0 && created <= now ? (now - created) / DAY : null;
 }
-const s = (n: number) => (n === 1 ? "" : "s");
 
 export function computeTags(f: Facts, o: { now: number; on?: Partial<Record<TagKind, boolean>>; cats?: CategoryState }): Tag[] {
   const age = accountAgeDays(f.created, o.now);
@@ -37,7 +36,7 @@ export function computeTags(f: Facts, o: { now: number; on?: Partial<Record<TagK
     banned: f.banned === true && "Roblox has banned this account.",
     new: age !== null && age < 30 && `Account created ${ago(f.created, o.now)}.`,
     veteran: age !== null && age >= 3652.5 && `Account is ${Math.floor(age / 365.25)} years old.`,
-    mutual: !!f.mutual && f.mutual > 0 && `You share ${f.mutual} friend${s(f.mutual)}.`,
+    mutual: !!f.mutual && f.mutual > 0 && `You share ${many(f.mutual, "friend")}.`,
   };
   const out: Tag[] = TAG_KINDS.filter((t) => why[t.kind] && o.on?.[t.kind] !== false)
     .map((t) => ({ key: t.kind, kind: t.kind, label: t.kind === "mutual" ? `${f.mutual} mutual` : t.label, color: t.color, tooltip: why[t.kind] as string }));

@@ -143,6 +143,7 @@ assert.equal(m.parseColor("really RED", P).hex, "#FF0000", "palette name, any ca
 assert.equal(m.parseColor("123456", P).hex, "#123456", "six digits are hex");
 assert.equal(m.parseColor("#123", P).hex, "#112233", "a leading # always means hex");
 assert.equal(m.parseColor("999", P).ok, false, "BrickColor outside the palette is refused"); assert.match(m.parseColor("999", P).error, /not in Roblox's allowed palette/);
+for (const known of ["194", "Really red"]) assert.match(m.parseColor(known, []).error, /not loaded yet/, "without Roblox's list nobody can say that it is not in it");
 for (const bad of ["", "  ", "#GG0000", "#12345", "zzz", "12345678", "#1234567"]) assert.equal(m.parseColor(bad, P).ok, false, bad);
 assert.equal(m.nameOfHex("#a3a2a5", P), "Medium stone grey"); assert.equal(m.nameOfHex("#000000", P), null);
 assert.deepEqual(Object.keys(m.colorsStep(HEX).body), ["headColor3", "torsoColor3", "leftArmColor3", "rightArmColor3", "leftLegColor3", "rightLegColor3"]);
@@ -321,15 +322,16 @@ assert.deepEqual(m.applyRoll(rollCur, rollSlotsA, [A(11, 8), A(31, 11)]).map((a)
   assert.equal(m.isRotationDue(S(), at - 1), false, "not before the interval is up"); assert.equal(m.isRotationDue(S(), at), true); assert.equal(m.isRotationDue(S(), at + 5e6), true);
   assert.equal(m.isRotationDue(S({ enabled: false }), at + 5e6), false, "STOPPED never rotates, however overdue");
   assert.equal(m.isRotationDue(S({ outfitIds: [1] }), at + 5e6), false);
-  assert.equal(m.isRotationDue(S({ claim: "abc", lastRotatedAt: at - 10_000 }), at), false, "another tab holds a fresh claim");
-  assert.equal(m.isRotationDue(S({ claim: "abc", lastRotatedAt: at - 10_000, intervalMinutes: 5 }), at), false, "a claim younger than 60 s blocks a second rotation");
-  assert.equal(m.isRotationDue(S({ claim: "abc", lastRotatedAt: 1_000_000 }), at), true, "a stale claim (crashed tab) can be taken over");
+  assert.equal(m.isRotationDue(S({ claim: `${at - 59_999} abc` }), at), false, "a claim younger than 60 s: another tab is at it");
+  assert.equal(m.isRotationDue(S({ claim: `${at - 60_000} abc` }), at), true, "a stale claim (crashed tab) can be taken over"); assert.equal(m.isRotationDue(S({ claim: `${at + 9e6} abc` }), at), true, "also one from before the clock was put back");
+  assert.equal(m.isRotationDue(S({ claim: "4" }), at), true, "four lost answers in a row stop nobody");
   assert.equal(m.rotatorDelayMs(S({ enabled: false }), 5), null, "stopped = NO timer at all");
   assert.equal(m.rotatorDelayMs(S({ outfitIds: [1] }), 5), null);
   assert.equal(m.rotatorDelayMs(S(), at - 600_000, 0), 600_000, "waits until due");
   assert.equal(m.rotatorDelayMs(S(), at + 99, 0), 20_000, "overdue still waits the 20 s floor (never fires the second a page opens)");
   assert.equal(m.rotatorDelayMs(S(), at + 99, 1), 25_000, "plus up to 5 s of jitter");
-  assert.equal(m.rotatorDelayMs(S({ intervalMinutes: 1440, lastRotatedAt: 9e15 }), 0, 0), 2_147_483_647, "capped to the largest setTimeout delay");
+  assert.equal(m.rotatorDelayMs(S({ intervalMinutes: 1440, lastRotatedAt: 9e15 }), 0, 0), 20_000, "the clock was ahead then: due now, not in years");
+  assert.equal(m.rotatorDelayMs(S({ claim: `${at} x` }), at, 0), 60_000, "another tab has the turn: a look when its claim is over");
   // picking outfits
   assert.deepEqual(m.toggleRotationOutfit(S({ outfitIds: [1, 2] }), 3), { outfitIds: [1, 2, 3], enabled: true });
   assert.deepEqual(m.toggleRotationOutfit(S({ outfitIds: [1, 2] }), 2), { outfitIds: [1], enabled: false }, "dropping below two outfits switches it off");

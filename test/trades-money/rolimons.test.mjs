@@ -74,7 +74,7 @@ assert.equal(r.planRolFetch({ ...r.emptyRolMeta(), lastAttempt: T + 5 * M }, T),
 // ── trade totals: Value vs RAP ──
 const me = { id: 10, name: "me" }, them = { id: 20, name: "them" };
 const a = (assetId, rap, extra = {}) => ({ id: assetId, assetId, name: "Item " + assetId, recentAveragePrice: rap, ...extra });
-const trade = (mine, theirs, robux = 0) => ({ id: 1, offers: [{ user: me, userAssets: mine, robux: 0 }, { user: them, userAssets: theirs, robux }] });
+const trade = (mine, theirs, robux = 0) => ({ id: 1, offers: [{ user: me, bundles: [], userAssets: mine, robux: 0 }, { user: them, bundles: [], userAssets: theirs, robux }] });
 const table = r.parseRolimonsRows({ 1: ["Mine", "", 1000, 1500, 1500, 2, 2, -1, -1, -1, 1], 2: ["Theirs", "", 900, -1, 900, 2, 2, -1, -1, -1, 1], 6: ["Proj", "", 900, 1000, 1000, 1, 0, 1, -1, -1, 1] });
 const valueOf = (x) => r.itemWorth(table.get(x.assetId), x.recentAveragePrice).amount;
 // give asset 1 (RAP 1000 / Value 1500); get asset 2 (RAP 800 / default 900) + 300 Robux (210 after tax)
@@ -94,7 +94,7 @@ assert.deepEqual([s.giveTotal, s.getTotal], [400, 900], "unlisted item counts at
 s = t.summarize(trade([a(77, null)], [a(78, null)]), 10, 5, { valueOf, basis: "value" });
 assert.equal(s.verdict, "unknown");
 // my side is found by id even when listed second (Value basis)
-s = t.summarize({ id: 2, offers: [{ user: them, userAssets: [a(2, 800)], robux: 0 }, { user: me, userAssets: [a(1, 1000)], robux: 0 }] }, 10, 5, { valueOf });
+s = t.summarize({ id: 2, offers: [{ user: them, bundles: [], userAssets: [a(2, 800)], robux: 0 }, { user: me, bundles: [], userAssets: [a(1, 1000)], robux: 0 }] }, 10, 5, { valueOf });
 assert.deepEqual([s.giveValueTotal, s.getValueTotal], [1500, 900]);
 
 // ── risk: projected received item ──

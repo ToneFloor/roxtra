@@ -1,6 +1,7 @@
 // The Continue row in the order you really played, with your private games in it. Roblox's own tiles are reused and never removed.
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-1.js:195217-195384 (accurate Continue, private games)
 import { h, type Feature, type Start } from "../../../core";
+import { passes } from "../../../core/again";
 import { read, whoIs } from "../../../core/net";
 import { icon, mask, pageCss } from "../../../ui";
 import { reorder } from "../../../ui/flow.shared";
@@ -17,10 +18,10 @@ const SECTION = '[data-rx-hs="sort:continue"],[data-rx-hs="text:continue"]';
 export const feature: Feature = { on: { any: ["home.continueAccurate", "home.continuePrivate"] }, pages: ["home"], when: { near: SECTION } }; // home/ask.feature.ts has asked already
 
 const TILE = ".sdui-game-tile", ITEM = '[id="collection-carousel-item"]', LINK = "a.sdui-game-tile-primary", NAME = '[data-sdui-text="true"].text-title-medium';
-const CSS = `[data-rx-cont-off]{display:none!important}.rx-cont-foot{display:flex;align-items:center;gap:4px;min-height:18px;font-size:12px;line-height:18px;color:var(--rx-text-muted)}.rx-cont-foot>.k-ic{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}`;
+const OFF = "data-rx-cont-off", CSS = `[${OFF}]{display:none!important}.rx-cont-foot{display:flex;align-items:center;gap:4px;min-height:18px;font-size:12px;line-height:18px;color:var(--rx-text-muted)}.rx-cont-foot>.k-ic{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}`;
 declare const __RX_TEST__: boolean | undefined;
 /** The setting's text promises "at most once a minute". */
-const TEST = typeof __RX_TEST__ !== "undefined" && __RX_TEST__, REFRESH = TEST ? 1500 : 60_000, RETRY = TEST ? 1500 : 20_000;
+const REFRESH = typeof __RX_TEST__ !== "undefined" && __RX_TEST__ ? 1500 : 60_000;
 type Mine = Game & { wrap: HTMLElement };
 
 export const start: Start = async (ctx) => {
@@ -63,54 +64,60 @@ export const start: Start = async (ctx) => {
     const now = row();
     if (!ready || !now) return;
     const next = mergeContinue(now, recent, priv, days), same = sameContinue(now, next), list = now[0]!.wrap.parentElement!;
-    const keep = new Set(next.filter((g) => !("wrap" in g)).map((g) => g.universeId));
+    const tile = (g: Game) => "wrap" in g ? (g as Mine).wrap : added.get(g.universeId), place = (i: number) => same ? "" : String(i), was = next.map(tile);
+    const gone = [...added].filter(([, el]) => !was.includes(el) || el.parentElement !== list);
+    // all of it is so already: `reorder` would measure every tile for nothing
+    if (!gone.length && was.every((el, i) => el?.style.order === place(i)) && now.every((g) => g.wrap.hasAttribute(OFF) !== was.includes(g.wrap))) return;
     void reorder(list, () => {
-      for (const [u, el] of added) if (same || !keep.has(u) || el.parentElement !== list) { el.remove(); added.delete(u); }
-      const shown = new Set<HTMLElement>();
+      for (const [u, el] of gone) { el.remove(); added.delete(u); }
       next.forEach((g, i) => {
-        let el = "wrap" in g ? (g as Mine).wrap : added.get(g.universeId);
+        let el = tile(g);
         if (!el) { el = build(now[0]!.wrap, g); list.append(el); added.set(g.universeId, el); }
-        el.style.order = same ? "" : String(i);
-        shown.add(el);
+        el.style.order = place(i);
       });
-      for (const g of now) g.wrap.toggleAttribute("data-rx-cont-off", !shown.has(g.wrap)); // the row keeps its length
+      for (const g of now) g.wrap.toggleAttribute(OFF, !was.includes(g.wrap)); // the row keeps its length
     });
   };
   const soon = () => { if (waiting) return; waiting = true; queueMicrotask(() => { waiting = false; if (ctx.signal.aborted) return; if (asked) apply(); else void load(); }); }; // Roblox may draw the heading long before the games
 
-  let turn = 0, asked = 0, lost = 0;
-  /** `again`: ask Roblox anew. Without an answer the order stays as it is. */
+  let turn = 0, asked = 0, missing: unknown; // missing: the error, as long as an answer is out
+  /** `again`: ask Roblox anew. Without an answer the order stays as it is, and `lost` is the error. */
   const ask = async (again: boolean) => {
     const accurate = ctx.get("home.continueAccurate"), mine = ctx.get("home.continuePrivate");
-    let missed = false;
+    let lost: unknown;
+    const miss = <T>(old: T) => (e: unknown) => { if (!lost || passes(e)) lost = e; return again ? old : null; };
     const [visited, played] = await Promise.all([
-      accurate ? read(ctx, recentUrl(ctx.page), { private: true, maxAge: again ? 0 : 300_000, retry: false, parse: parseRecentlyVisited }).catch(() => null).then((v) => { missed ||= !v; return v ?? (again ? recent : null); }) : null,
+      accurate ? read(ctx, recentUrl(ctx.page), { private: true, maxAge: again ? 0 : 300_000, retry: false, parse: (v) => { const l = parseRecentlyVisited(v); if (!l) throw new Error("No list of games"); return l; } }).catch(miss(recent)) : null,
       mine ? myDays(me).then((d) => lastPlayedDays(d, dayKey(Date.now()))).catch(() => again ? days : null) : null,
     ]);
     const maybe = played ? privateCandidates(played, new Set((visited ?? []).map((g) => g.universeId))) : [];
-    const hidden = maybe.length ? await read(ctx, `https://develop.roblox.com/v1/universes/multiget?${maybe.map((u) => `ids=${u}`).join("&")}`, { private: true, maxAge: again ? 0 : 300_000, retry: false, parse: (raw) => parsePrivateUniverses(raw, maybe) }).catch(() => { missed = true; return again ? priv : null; }) : null;
-    return { visited, played, hidden, whole: !missed };
+    const hidden = maybe.length ? await read(ctx, `https://develop.roblox.com/v1/universes/multiget?${maybe.map((u) => `ids=${u}`).join("&")}`, { private: true, maxAge: again ? 0 : 300_000, retry: false, parse: (raw) => parsePrivateUniverses(raw, maybe) }).catch(miss(priv)) : null;
+    return { visited, played, hidden, lost };
   };
   let early: ReturnType<typeof ask> | null = ask(false); // before Roblox draws the row, so its order does not change under the pointer
-  const load = async (again = false) => {
-    const my = ++turn, now = row();
-    if (!now) return;
-    asked = Date.now();
-    const first = early;
-    early = null; // only for the first look: a second one that starts meanwhile asks anew
-    const got = await (first ?? ask(again)), here = new Set(now.map((g) => g.universeId));
-    if (my !== turn || ctx.signal.aborted) return;
-    recent = got.visited; days = got.played ?? new Map(); priv = got.hidden?.filter((g) => !here.has(g.universeId)) ?? null; ready = true;
-    apply();
-    if (!got.whole && lost++ < 3) ctx.after(RETRY, () => { if (my === turn) void load(true); }); // a lost answer would leave the private games out until a reload
+  const load = (again = false): Promise<void> => {
+    const my = ++turn;
+    return ctx.again(async () => {
+      if (my !== turn) return;
+      const now = row();
+      if (!now) { if (missing) throw missing; return; } // Roblox is drawing the row anew: later
+      asked = Date.now();
+      const first = early;
+      early = null; // only for the first look: a second one that starts meanwhile asks anew
+      const got = await (first ?? ask(again)), here = new Set(now.map((g) => g.universeId));
+      again = true;
+      if (my !== turn || ctx.signal.aborted) return;
+      recent = got.visited; days = got.played ?? new Map(); priv = got.hidden?.filter((g) => !here.has(g.universeId)) ?? null; ready = true; missing = got.lost;
+      apply();
+      if (missing) throw missing; // asked again later: without it the private games stay out until a reload
+    });
   };
-  ctx.undo(() => {
-    for (const el of added.values()) el.remove();
-    for (const g of row() ?? []) { g.wrap.style.order = ""; g.wrap.removeAttribute("data-rx-cont-off"); }
-  });
   box = await ctx.find(SECTION);
   if (!box) return;
-  await load();
+  ctx.undo(() => {
+    for (const el of added.values()) el.remove();
+    for (const g of row() ?? []) { g.wrap.style.order = ""; g.wrap.removeAttribute(OFF); }
+  });
   // Roblox redraws the row or gives a tile another game: order it again, in the same frame
   ctx.each(`${SECTION.split(",").map((s) => `${s} ${LINK}`).join(",")}`, (a) => { if (a.closest("[data-rx-cont]")) return undefined; box = a.closest(SECTION); soon(); return soon; }, { attrs: ["href"] });
   ctx.watch(["home.continueAccurate", "home.continuePrivate"], () => void load());

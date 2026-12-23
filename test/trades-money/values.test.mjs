@@ -26,7 +26,7 @@ const page = V.parseCollectibles({ nextPageCursor: "c2", data: [
 
 test("abbr: K/M/B, never rounds up into the next unit", () => {
   assert.deepEqual([0, 999, 1000, 1234, 12_345, 123_456, 999_999, 1_000_000, 1_234_567, 12_345_678, 2_500_000_000, -4_560].map(V.abbr),
-    ["0", "999", "1K", "1.23K", "12.3K", "123K", "999K", "1M", "1.23M", "12.3M", "2.5B", "-4.56K"]);
+    ["0", "999", "1K", "1.2K", "12.3K", "123.4K", "999.9K", "1M", "1.2M", "12.3M", "2.5B", "-4.5K"] /* changed: one digit behind the point, as everywhere */);
   assert.equal(V.exact(1234567.4), "R$ 1,234,567");
 });
 
@@ -51,15 +51,6 @@ test("valueRows + valueTotals: Value, else Rolimons RAP, else Roblox RAP; per co
   const raw = V.valueTotals(V.valueRows(page.rows, new Map()));
   assert.equal(raw.value, raw.rap);
   assert.equal(raw.valued, 0);
-});
-
-test("sortValued: value / RAP / name, unpriced last, stable", () => {
-  const rows = V.valueRows(page.rows, ROL);
-  assert.deepEqual(V.sortValued(rows, "value").map((r) => r.userAssetId), [11, 14, 12, 13, 15]);
-  assert.deepEqual(V.sortValued(rows, "value", "asc").map((r) => r.userAssetId), [12, 13, 14, 11, 15]);
-  assert.deepEqual(V.sortValued(rows, "rap").map((r) => r.userAssetId), [11, 14, 12, 13, 15]);
-  assert.deepEqual(V.sortValued(rows, "name").map((r) => r.name), ["Dominus", "Fedora", "Fedora", "Pumped", "Unknown"]);
-  assert.notEqual(V.sortValued(rows, "value"), rows);
 });
 
 test("bestItems: distinct items by Value, copies counted, lowest serial kept, unpriced dropped", () => {

@@ -1,5 +1,6 @@
 // The Tools menu: what the ROXTRA tab beside Roblox's editor has, inside this editor. Each one shows only while its own setting is on.
 import { h, type Ctx, type SettingId } from "../../../../../core";
+import { many } from "../../../../../core/format";
 import { item as itemRow, text } from "../../../../../core/lookups";
 import { button, mount } from "../../../../../ui";
 import { chip, emptyState, skeleton } from "../../../../../ui/flow.shared";
@@ -40,7 +41,7 @@ function code(e: Editor, ctx: Ctx): HTMLElement {
       const rows = await Promise.all(l.assets.map((a) => itemRow(ctx, `Asset:${a.id}`))); // a code has no names, and says itself what kind an item is: Roblox knows better
       const assets = l.assets.flatMap((a, i): WAsset[] => { const r = rows[i], t = r?.["assetType"]; return r && typeof t === "number" ? [toItem(a.id, text(r["name"]) ?? a.name, t)] : []; });
       e.store.set(wearAll(e.store.doc, { ...l, assets }));
-      e.say(assets.length === l.assets.length ? "The look is on. Save it if you like it." : `The look is on, without ${l.assets.length - assets.length} items Roblox does not have any more.`, "good");
+      e.say(assets.length === l.assets.length ? "The look is on. Save it if you like it." : `The look is on, without ${many(l.assets.length - assets.length, "item")} Roblox does not have any more.`, "good");
     } catch (x) { e.oops("The items couldn't be looked up.", x); } finally { ok.set({ busy: false }); }
   }
   return h("div", { class: "form" }, h("section", null, h("h3", null, "Share this avatar"), h("p", { class: "muted small" }, "A short text with the items, colors and size. Whoever has ROXTRA can try it on."), h("div", { class: "actions" }, copyButton("Copy the look code", () => encodeLook(e.store.look)))), h("section", null, field.el, h("div", { class: "actions" }, ok.el)));

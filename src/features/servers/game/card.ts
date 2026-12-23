@@ -41,11 +41,11 @@ export function serverCard(ctx: Ctx, placeId: number, first: CardData, join: (pr
   const { id } = first.server;
   const count = rollingNumber(first.server.playing), max = h("span", { class: "muted" }), bar = progress({ label: "Players", value: 0 });
   const faces = h("div", { class: "faces", "aria-hidden": "true" }), info = h("div", { class: "inf rx-chips" }), names = mask(h("div", { class: "rx-fr", hidden: true }), "friends");
-  const go = button({ label: "Join", href: joinUrl(placeId, id), onPress: (e) => { if (plain(e)) join(e, id); } });
+  const go = button({ label: "Join", size: "s", href: joinUrl(placeId, id), onPress: (e) => { if (plain(e)) join(e, id); } });
   go.el.classList.add("rx-join");
   const sid = mask(tip(h("button", { type: "button", class: "sid rx-sid" }, `ID: ${id.slice(0, 8)}`), "servers", `Copy the server ID ${id}`), "servers");
   ctx.on(sid, "click", () => copy(id, "Server ID copied"));
-  const link = iconButton({ icon: iLink, label: "Copy a link to this server", onPress: () => copy(joinUrl(placeId, id), "Copied. The link opens this exact server.") });
+  const link = iconButton({ icon: iLink, label: "Copy a link to this server", size: "s", onPress: () => copy(joinUrl(placeId, id), "Copied. The link opens this exact server.") });
   const more = extra(first.server);
   const el = h("li", { class: "sv rx-row", "data-id": id }, faces, names, h("div", null, h("div", { class: "cnt num rx-count" }, h("b", null, count.el), max), bar.el), info, more, sid, h("div", { class: "end" }, go.el, link.el));
 

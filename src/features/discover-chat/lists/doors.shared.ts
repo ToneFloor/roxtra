@@ -16,8 +16,8 @@ function door<T>(late: string): Door<T> {
 }
 /** windows.feature.ts, on [data-rx-lists] */
 export type Lists = { add(anchor: HTMLElement, game: Game): void; block(): void; playlists(): void; hidden(anchor: HTMLElement): void };
-export const lists = door<Lists>("Your lists did not load. Try again.");
+export const lists = door<Lists>("Couldn't load your lists. Try again.");
 /** charts/tools.feature.ts, on [data-rx-tools] */
 export type Tools = { filter(anchor: HTMLElement): void };
-export const tools = door<Tools>("The tools did not load. Try again.");
+export const tools = door<Tools>("Couldn't load the filter. Try again.");
 export const LISTS = "data-rx-lists", TOOLS = "data-rx-tools";

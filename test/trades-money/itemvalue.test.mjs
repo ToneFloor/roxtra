@@ -74,7 +74,7 @@ const d = (n) => new Date(Date.UTC(2026, 0, 1 + n)).toISOString();
 
 // ── figures: K/M with exact values elsewhere, signs ──
 {
-  const cases = [[0, "0"], [950, "950"], [999, "999"], [1000, "1K"], [1234, "1.23K"], [12500, "12.5K"], [125000, "125K"], [999949, "999K"], [999999, "999K"] /* changed: cut, never rounded up */, [1250000, "1.25M"], [24000000, "24M"], [1.5e9, "1.5B"], [-24000, "-24K"]];
+  const cases = [[0, "0"], [950, "950"], [999, "999"], [1000, "1K"], [1234, "1.2K"], [12500, "12.5K"], [125000, "125K"], [999949, "999.9K"], [999999, "999.9K"] /* changed: cut, never rounded up, one digit behind the point */, [1250000, "1.2M"], [24000000, "24M"], [1.5e9, "1.5B"], [-24000, "-24K"]];
   for (const [n, s] of cases) assert.equal(m.short(n), s, `short(${n})`);
   assert.equal(m.robux(1234567.4), "R$ 1,234,567");
   assert.equal(m.pct(8.695), "+8.7%"); assert.equal(m.pct(-5), "-5.0%"); assert.equal(m.pct(0), "0.0%");

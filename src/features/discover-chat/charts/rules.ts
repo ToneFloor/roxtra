@@ -1,4 +1,5 @@
 // Charts: reading a card's numbers and links, sorting, filtering, like ratio. No DOM.
+import { byName } from "../../../core/format";
 import { isObj, posId, text } from "../lists/clean";
 import type { Maker } from "../lists/hidden";
 
@@ -52,7 +53,7 @@ export function orderCards(cards: readonly Card[], sort: Sort, dir: Dir): number
   const m = dir === "asc" ? 1 : -1, value = (c: Card) => sort === "players" ? c.players : c.ratio;
   const by = (a: Card, b: Card): number => {
     if (sort === "default") return 0;
-    if (sort === "name") return a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) * m;
+    if (sort === "name") return byName(a.name, b.name) * m;
     const x = value(a), y = value(b);
     return x === y ? 0 : x === null ? 1 : y === null ? -1 : (x - y) * m;
   };

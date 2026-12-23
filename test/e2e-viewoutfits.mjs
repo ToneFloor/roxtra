@@ -64,7 +64,7 @@ try {
   await press(page.locator("[data-rx=view-outfits]"));
   await cards.first().waitFor({ timeout: 10000 }).catch(() => {});
   const d = { cards: await cards.count(), title: await win.getByRole("heading", { level: 2 }).first().textContent().catch(() => null), focus: await focusIn() };
-  check("click opens the Outfits dialog with the outfits (lazy module)", d.cards === 2 && d.title === "Outfits" && scripts.has("avatar-gallery.js") && outfitCalls >= 1, JSON.stringify(d));
+  check("click opens the Outfits dialog with the outfits (lazy module)", d.cards === 2 && d.title === "View outfits" && scripts.has("avatar-gallery.js") && outfitCalls >= 1, JSON.stringify(d));
   check("focus moves into the dialog, and Close is there", d.focus === true && await win.getByRole("button", { name: "Close", exact: true }).isVisible(), String(d.focus));
   await page.waitForTimeout(400); await page.screenshot({ path: path.join(OUT, "viewoutfits-dialog.png") });
   await page.keyboard.press("Escape");

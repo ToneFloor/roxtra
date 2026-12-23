@@ -49,7 +49,7 @@ export function themePacks(o: ThemePacksOptions): HTMLElement {
       return false;
     }
     show(next);
-    toast({ text: said, action: { label: "Undo", onPress: () => void save(next, seen, seen ? `${seen.pack.name} is back.` : "Back to Roblox's own look.") } });
+    toast({ text: said, action: { label: "Undo", onPress: () => void save(next, seen, seen ? `${seen.pack.name} is back` : "Back to Roblox's own look") } });
     return true;
   }
   const put = (seen: Worn | null, pack: ThemePack, source: string, allowCss: boolean) =>
@@ -67,7 +67,7 @@ export function themePacks(o: ThemePacksOptions): HTMLElement {
     for (const c of cards) c.show();
     status.replaceChildren(now ? h("p", null, h("b", null, now.pack.name), ` by ${now.pack.author} is on${now.allowCss && now.pack.css && !now.source.startsWith("builtin:") ? ", with its own CSS" : ""}.`) : h("p", { class: "muted" }, "No theme pack: Roblox's own look."),
       ...(now ? [button({ label: "Edit", size: "s", onPress: () => void create(now) }).el,
-        button({ label: "Take off", size: "s", kind: "quiet", onPress: () => void save(now, null, now.pack.mode === "both" ? "Theme pack taken off." : "Theme pack taken off. Reload Roblox tabs if they keep the wrong light or dark mode.") }).el] : []));
+        button({ label: "Take off", size: "s", kind: "quiet", onPress: () => void save(now, null, now.pack.mode === "both" ? "Theme pack taken off" : "Theme pack taken off. Reload Roblox tabs if they keep the wrong light or dark mode.") }).el] : []));
   }
 
   // ── a pack before it is on ──
@@ -85,7 +85,7 @@ export function themePacks(o: ThemePacksOptions): HTMLElement {
         h("div", { class: "pp-pics" }, ...(p.mode === "both" ? ["light", "dark"] as const : [p.mode]).map((m) => h("div", { "aria-hidden": "true" }, picture(p, m).el))),
         r.warnings.length ? disclosure({ label: `${count(r.warnings.length, "note")}${low.length ? `, ${low.length} about text that is hard to read` : ""}`, body: () => h("ul", { class: "small" }, ...r.warnings.map((w) => h("li", { class: isLow(w) ? "pp-warn" : "" }, w))) }).el : null,
         ask ? h("div", null, ask.el, h("p", { class: "small muted" }, "Only if you trust who made it. CSS can hide or move things on Roblox pages. It never reaches ROXTRA's own windows, and it can't load anything from other sites.")) : null,
-        p.css && !ours && o.embedded ? h("p", { class: "small pp-warn" }, "This pack's own CSS stays off here. Import it in the full ROXTRA settings to use it.") : null,
+        p.css && !ours && o.embedded ? h("p", { class: "small pp-warn" }, "This pack's own CSS stays off here. Import it in All settings to use it.") : null,
         h("div", { class: "pp-row" }, go.el, button({ label: "Cancel", kind: "quiet", onPress: close }).el),
       ], { from: "up" });
     }
@@ -105,15 +105,15 @@ export function themePacks(o: ThemePacksOptions): HTMLElement {
   // ── making one ──
   async function create(from: Worn | null): Promise<void> {
     const seen = worn, trusted = from?.allowCss === true ? from.pack.css : undefined;
-    if (o.embedded && trusted && !from?.source.startsWith("builtin:")) { bad("Edit this theme in the full ROXTRA settings to keep its own CSS."); return; }
+    if (o.embedded && trusted && !from?.source.startsWith("builtin:")) { bad("Edit this theme in All settings to keep its own CSS."); return; }
     let mine = seen, make: typeof import("./creator");
     try { make = await import("./creator"); } catch { bad("Couldn't open the theme creator. Try again."); return; }
-    void swap(el, make.openCreator({ start: from?.pack ?? null, mode: o.get("theme.creatorMode") === "classic" ? "classic" : "visual", save: (f) => { download(f); toast({ text: "Theme pack saved." }); }, close: () => void swap(el, home, { from: "left" }),
+    void swap(el, make.openCreator({ start: from?.pack ?? null, mode: o.get("theme.creatorMode") === "classic" ? "classic" : "visual", save: (f) => { download(f); toast({ text: "Theme pack saved" }); }, close: () => void swap(el, home, { from: "left" }),
       apply: async (p) => { const ok = await put(mine, p, "creator", !!p.css && p.css === trusted); mine = worn; return ok; } }), { from: "right" });
     el.scrollIntoView({ block: "nearest" });
   }
 
-  const exporter = button({ label: "Export current look", kind: "quiet", disabled: true, onPress: () => { const { file: f, note } = exportLook(o.get, worn?.pack ?? null); download(f); toast({ text: note || "Theme pack saved." }); } });
+  const exporter = button({ label: "Export current look", kind: "quiet", disabled: true, onPress: () => { const { file: f, note } = exportLook(o.get, worn?.pack ?? null); download(f); toast({ text: note || "Theme pack saved" }); } });
   const home = h("div", { class: "pp" }, status, h("div", { class: "pp-grid" }, ...cards.map((c) => c.el)), h("div", null, look, h("div", { class: "pp-row pp-tools" }, button({ label: "Create a theme", kind: "quiet", onPress: () => void create(null) }).el, button({ label: "Import a file", kind: "quiet", onPress: () => file.click() }).el,
       button({ label: "Paste a pack", kind: "quiet", onPress: () => { const open = !!paste.hidden; void collapse(paste, open); if (open) json.input.focus({ preventScroll: true }); } }).el, exporter.el, file)), paste,
     h("p", { class: "small muted" }, "To make one with an AI chat, give it THEMING.md from ROXTRA's docs folder and say what it should look like. Then import the file you get. Every pack is checked, and nothing is downloaded."));

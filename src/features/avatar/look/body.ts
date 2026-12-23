@@ -28,7 +28,7 @@ export type ParsedColor = { ok: true; hex: string; brickColorId?: number; name?:
 export function parseColor(text: string, palette: readonly PaletteEntry[] = []): ParsedColor {
   const t = text.trim();
   if (!t) return { ok: false, error: "Enter a hex color like #FF8800 or a BrickColor number." };
-  const from = (e: PaletteEntry | undefined, error: string): ParsedColor => { const hex = e && normHex(e.hexColor); return e && hex ? { ok: true, hex, brickColorId: e.brickColorId, name: e.name } : { ok: false, error }; };
+  const from = (e: PaletteEntry | undefined, error: string): ParsedColor => { const hex = e && normHex(e.hexColor); return e && hex ? { ok: true, hex, brickColorId: e.brickColorId, name: e.name } : { ok: false, error: palette.length ? error : "Roblox's list of colors is not loaded yet. Use a hex color like #FF8800." }; };
   const byId = (id: number) => from(palette.find((p) => p.brickColorId === id), `BrickColor ${id} is not in Roblox's allowed palette.`);
   const brick = /^brick\s*color\s*[:#]?\s*(\d{1,5})$/i.exec(t)?.[1];
   if (brick) return byId(Number(brick));

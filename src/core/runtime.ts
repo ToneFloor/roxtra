@@ -24,7 +24,7 @@ type Run = {
   busy: Promise<void>; // the last stop, while things animate away
   lost: number; // failed starts on this page
 };
-type Host = { rowsFor(page: PageName, later?: boolean): Promise<readonly Row[]>; load(file: string, needs: readonly string[]): Promise<Record<string, unknown>>; page(): Page };
+type Host = { rowsFor(page: PageName, later?: boolean): Promise<readonly Row[]>; bring(file: string, needs: readonly string[]): Promise<() => Record<string, unknown>>; page(): Page };
 
 /** A listener on the document that comes before Roblox's. */
 export const doc = <K extends keyof DocumentEventMap>(type: K, run: (e: DocumentEventMap[K]) => void) => {
@@ -109,14 +109,14 @@ export function createRuntime(host: Host) {
     let started: Promise<boolean> | null = null, hit: Element | null = null;
     const hover = typeof when === "object" && "hover" in when;
     const launch = async (): Promise<boolean> => {
-      const m = await host.load(name, needs);
+      const open = await host.bring(name, needs);
       if (!alive()) return false;
-      // the start itself is the slice's work. After an awaited promise all of them would run in one go, behind the slice
+      // running its files for the first time and the start itself are the slice's work. After an awaited promise all of them would run in one go, behind the slice
       return new Promise((done) => soon(async () => {
         if (!alive()) return done(false);
         for (const off of r.undo.splice(0)) off();
         const ctx = r.ctx = makeCtx(name, page, hit, r.slot?.box ?? null, urls);
-        try { await (m["start"] as Start)(ctx); } catch (e) { failed(e); }
+        try { await (open()["start"] as Start)(ctx); } catch (e) { failed(e); }
         if (r.ctx === ctx && r.slot && !r.slot.box.childNodes.length && !r.slot.box.shadowRoot) { r.slot.out(); r.slot = null; } // nothing to show after all
         done(true);
       }));
@@ -201,6 +201,8 @@ function makeCtx(name: string, page: Page, hit: Element | null, slot: HTMLElemen
   const alive = () => !signal.aborted;
   /** Remember how to undo something. After the stop it is undone at once. */
   const undo = (run: () => void) => { if (alive()) undos.push(run); else run(); };
+  /** Done or called off: let go of it. */
+  const drop = (run: () => void) => { const i = undos.indexOf(run); if (i >= 0) undos.splice(i, 1); };
   const safe = <A extends unknown[]>(run: (...a: A) => void) => (...a: A) => { if (alive()) try { run(...a); } catch (e) { report(name, e); } };
   const leave = async (p: { el: HTMLElement; out: () => void }) => {
     if (!mine.delete(p)) return;
@@ -219,7 +221,11 @@ function makeCtx(name: string, page: Page, hit: Element | null, slot: HTMLElemen
       undo(() => { set.delete(go); });
     },
     on(target: EventTarget, type: string, run: (e: never) => void, o?: AddEventListenerOptions) { if (alive()) target.addEventListener(type, safe(run) as (e: Event) => void, { ...o, signal: o?.signal ? AbortSignal.any([signal, o.signal]) : signal }); },
-    after(ms, run) { const id = setTimeout(safe(run), ms), off = () => clearTimeout(id); undo(off); return off; },
+    after(ms, run) {
+      const off = () => { clearTimeout(id); drop(off); }, id = setTimeout(() => { drop(off); safe(run)(); }, ms);
+      undo(off);
+      return off;
+    },
     again: (go) => again(stop, name, go),
     every(ms, run) {
       let id = 0, late = false, over = false;
@@ -234,8 +240,7 @@ function makeCtx(name: string, page: Page, hit: Element | null, slot: HTMLElemen
     find: (sel: string, ms = 2 ** 31 - 1) => find(sel, ms, signal) as Promise<never>,
     each(sel: string, run: (el: never) => void | (() => void), o?: { attrs?: readonly string[] }) { if (alive()) undo(each(sel, run as never, o?.attrs)); },
     near(el, run) {
-      const out = () => { const i = undos.indexOf(stop); if (i >= 0) undos.splice(i, 1); }; // done or called off: let go of the element
-      const off = near(el, () => { out(); safe(run)(); }), stop = () => { off(); out(); };
+      const off = near(el, () => { drop(stop); safe(run)(); }), stop = () => { off(); drop(stop); };
       if (alive()) undos.push(stop); else off();
       return stop;
     },

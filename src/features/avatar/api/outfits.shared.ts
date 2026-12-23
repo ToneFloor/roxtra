@@ -23,6 +23,7 @@ export async function replaceOutfit(life: Life, o: OutfitRef): Promise<Saved> {
   const me = viewer();
   if (!me) return { ok: false, text: LOGIN };
   const [now, old] = await Promise.all([preview(life, (c) => c), getOutfit(life, o.id, true).catch(() => null)]);
+  if (life.signal.aborted) return { ok: false, text: "" }; // left before there was a question
   if ("error" in now) return { ok: false, text: now.error };
   if (!old) return { ok: false, text: `Couldn't load what is in "${o.name}" now, so nothing was replaced. Try again.` };
   const d = diffLooks(old.look, whole(now.cur));

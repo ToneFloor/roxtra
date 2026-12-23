@@ -58,15 +58,6 @@ assert.equal(m.isStale(1000, 1001 + m.PRESENCE_STALE_MS), true);
 // ── links and counts ──
 assert.equal(m.serversUrl(920587237), "https://www.roblox.com/games/920587237/#!/game-instances");
 assert.equal(m.startUrl, undefined, "Play launches through shared/launch.ts joinGame (robloxlaunch.test.mjs)");
-assert.equal(m.shortCount(0), "0");
-assert.equal(m.shortCount(999), "999");
-assert.equal(m.shortCount(1234), "1.2K");
-assert.equal(m.shortCount(99999), "99.9K");
-assert.equal(m.shortCount(123456), "123K");
-assert.equal(m.shortCount(2_500_000), "2.5M");
-assert.equal(m.shortCount(7_100_000_000), "7.1B");
-assert.equal(m.shortCount(null), "-");
-assert.equal(m.shortCount(-1), "-");
 });
 
 test("Hide and Undo: the last press is what is stored, one save at a time", async () => {

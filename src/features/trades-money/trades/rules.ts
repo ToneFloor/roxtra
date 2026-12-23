@@ -1,7 +1,7 @@
 // Trade rules: they only judge. Nothing here talks to Roblox. The whitelist, the loss limits, "judged once" and the log follow RoGold 2.1.2
 // (Alrovi ApS), used with the owner's permission; not covered by ROXTRA's GPL grant.
-import { robux } from "../money/format";
-import { sidesOf, summarize, type PriceOpts, type TradeDetail } from "../money/sum";
+import { robux } from "../../../core/format";
+import { gapWords, sidesOf, summarize, type PriceOpts, type TradeDetail } from "../money/sum";
 
 /** null: that rule is off. Stored: keep the shape. */
 export type Rules = {
@@ -99,15 +99,10 @@ export function evaluateTrade(t: TradeDetail, myId: number | null, rules: Rules,
   function values(): void {
     const s = summarize(t, myId, 0, ctx.price);
     if (!s) return;
+    if (s.verdict === "unknown") { d.notes.push(`Value rules skipped: ${gapWords([s.give, s.get], s.basis)}.`); return; } // and no numbers: the question and the log would show them as known
     Object.assign(d, { giveValue: s.giveTotal, receiveValue: s.getTotal, delta: s.diff, percent: s.diffPct });
-    if (s.verdict === "unknown") {
-      const gaps = s.basis === "value" ? s.give.unknownValue + s.get.unknownValue : s.give.unknownRap + s.get.unknownRap;
-      d.notes.push(gaps ? `Value rules skipped: ${gaps} item(s) have no ${s.basis === "value" ? "Value or RAP" : "RAP"}.` : "Value rules skipped: the Robux in this trade couldn't be read.");
-      return;
-    }
     if (rules.minRap !== null && s.get.unknownRap) d.notes.push("Minimum RAP skipped because an item has no RAP.");
     else if (rules.minRap !== null && s.getRapTotal < rules.minRap) d.reasons.push(`You would receive ${robux(s.getRapTotal)}, below your minimum of ${robux(rules.minRap)}`);
-    // I give nothing: there is no percentage, and a gift is no loss
     if (s.diffPct !== null && rules.minGainPct !== null && s.diffPct < rules.minGainPct) d.reasons.push(`Gain ${pct(s.diffPct)} is below your minimum of ${pct(rules.minGainPct)}`);
     const { maxLossPct, maxLossRobux } = rules, loss: string[] = [];
     if (maxLossPct !== null && s.diffPct !== null && s.diffPct < -maxLossPct) loss.push(`Loss ${pct(s.diffPct)} exceeds your limit of ${maxLossPct}%`); // exactly the limit is still fine

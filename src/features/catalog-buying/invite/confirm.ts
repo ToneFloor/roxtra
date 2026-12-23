@@ -20,6 +20,5 @@ export function ask(ctx: Ctx, full: string): void {
       fallback: () => { sessionStorage.setItem("rx.psAllow", it.code); location.replace(it.href); } });
   } });
   no.el.setAttribute("data-rx-first", "");
-  const d = openDialog({ title: "Join this private server?", size: "s", closed: true, body: `You opened a private server invite link${title ? ` for ${title}` : ""}. Roblox starts only if you choose Join.`, actions: [no.el, yes.el] });
-  ctx.undo(() => d.close());
+  const d = openDialog({ title: "Join this private server?", size: "s", closed: true, signal: ctx.signal, body: `You opened a private server invite link${title ? ` for ${title}` : ""}. Roblox starts only if you choose Join.`, actions: [no.el, yes.el] });
 }

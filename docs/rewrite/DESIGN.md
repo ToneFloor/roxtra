@@ -124,7 +124,7 @@ void swap(box, people.length ? many.el : emptyState({ title: "No servers match",
 root.box.append(badge("Slow", { tone: "warn", dot: true }), badge("Builders", { color: "#7a5cff" }), avatar({ name: "Mika", src: null, size: 32 }));
 root.box.append(chip({ label: "Online", count: 12, pressed: true, onPress: () => filter(true) }).el, chip({ label: "Obby", onRemove: () => filter(false) }).el);
 // progress and rollingNumber: null is "no idea how long"; only digits that change roll
-const bar = progress({ label: "Copying", value: null }), total = rollingNumber(12840, (v) => v.toLocaleString("en"));
+const bar = progress({ label: "Copying", value: null }), total = rollingNumber(12840, number); // from core/format
 bar.set({ value: 0.5 }); total.set({ value: 13090 });
 // reorder, collapse, enter, exit: also for Roblox's own lists (add, remove, hide or CSS `order` inside the function)
 void reorder(tile, () => { play.el.style.order = "-1"; });

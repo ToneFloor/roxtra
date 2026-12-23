@@ -63,10 +63,10 @@ test("the shop's menu is Roblox's as it is sent, after our own entry", () => {
   const sub = (name) => ({ name, taxonomy: name }), menu = m.lists.readMenu({ categories: [{ name: "Clothing", taxonomy: "c", subcategories: [sub("Shirts"), sub("Classic Shirts")] }, { name: "Accessories", taxonomy: "a", subcategories: [sub("Neck Accessory")] }] });
   assert.deepEqual(menu.map((c) => [c.name, ...c.subs.map((s) => s.name)]), [["Looks", "All"], ["Clothing", "All", "Shirts", "Classic Shirts"], ["Accessories", "All", "Neck Accessory"]]); assert.throws(() => m.lists.readMenu({}), /No shop menu/);
 });
-test("an outfit whose background Roblox does not name leaves yours on", async () => {
-  const e = editor({ look: look([A(1)]), bg: A(9, 92) });
+test("an outfit whose background Roblox does not name leaves yours on, and says so", async () => {
+  const said = [], e = { ...editor({ look: look([A(1)]), bg: A(9, 92) }), say: (text) => said.push(text) };
   globalThis.fetch = async (u) => String(u).includes("/v4/") ? new Response("{}", { status: 500 }) : new Response(JSON.stringify({ id: 5, name: "O", playerAvatarType: "R15", outfitType: "Avatar", assets: [A(3)], bodyColor3s: look([]).colors, scale: look([]).scales }));
-  await m.add.wearCard(e, { key: "Outfit 5", kind: "Outfit", id: 5, name: "O", type: 3 }); assert.deepEqual(e.store.look.assets.map((a) => a.id), [3]); assert.equal(e.store.doc.bg?.id, 9);
+  await m.add.wearCard(e, { key: "Outfit 5", kind: "Outfit", id: 5, name: "O", type: 3 }); assert.deepEqual(e.store.look.assets.map((a) => a.id), [3]); assert.equal(e.store.doc.bg?.id, 9); assert.match(said.join(), /background couldn't be loaded/);
 });
 test("does the user own it: yes, no, or not known", async () => {
   const life = { signal: new AbortController().signal }, say = (text, status = 200) => { globalThis.fetch = async () => new Response(text, { status }); };

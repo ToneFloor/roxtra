@@ -63,7 +63,7 @@ try {
     check("Escape also cancels", (await page.evaluate(() => window.unfClicks)) === 0);
     await page.click("#unf"); await ask.waitFor();
     await answer("Unfriend");
-    await page.getByText(/^Unfriended\./).waitFor();
+    await page.getByText(/^Unfriended .+\. Roblox/).waitFor();
     check("Yes: exactly one unfriend, for the person in the question; Roblox's own button is not pressed", posts.join() === "102" && (await page.evaluate(() => window.unfClicks)) === 0, posts.join());
     await page.waitForTimeout(300);
   });

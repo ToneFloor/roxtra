@@ -1,7 +1,7 @@
 // The "Game completion" window of a profile (page/completion.feature.ts): a progress bar with Stop, then every game with how many of its badges this
 // player has. A game opens in a window with the badges themselves. Follows RoGold (CREDITS.md), rewritten for ROXTRA.
 import { h, type Ctx } from "../../../core";
-import { ago, date } from "../../../core/format";
+import { ago, date, many, number } from "../../../core/format";
 import { thumb, type ThumbKind } from "../../../core/lookups";
 import { button, real, seen, type Child } from "../../../ui";
 import { collapse, emptyState, failed, progress, rollingNumber, skeleton, swap } from "../../../ui/flow.shared";
@@ -9,8 +9,7 @@ import { select } from "../../../ui/float.shared";
 import { checkbox, searchField } from "../../../ui/forms.shared";
 import { list } from "../../../ui/list.shared";
 import { openDialog } from "../../../ui/window.shared";
-import { plural, whole } from "../money/format";
-import { isAbort, statusOf, type Life } from "../net";
+import { isAbort, type Life } from "../net";
 import { earned, gameBadges, loadScan, saveScan, scan, type Scan } from "./run";
 import { figure, isObtainable, MAX_OWNED, overall, rarity, sortBadges, sortGames, type Game, type Mode, type SortBy } from "./scan";
 
@@ -34,9 +33,9 @@ function pic(life: Life, kind: ThumbKind, id: number | null, size: number, ask: 
   return img;
 }
 
-function openGame(uid: number, g: Game, mode: Mode, from: Element): void {
+function openGame(signal: AbortSignal, uid: number, g: Game, mode: Mode, from: Element): void {
   const life = new AbortController(), view = { signal: life.signal }, body = h("div", null, skeleton("text", { count: 6 })), f = figure(g, mode);
-  const d = openDialog({ title: g.name, size: "m", from, css: BADGES, body: [h("div", { class: "top" }, h("span", { class: "muted" }, f.total === null ? `${plural(f.owned, "badge")}, total unknown` : `${whole(f.owned)} of ${plural(f.total, mode === "obtainable" && g.obtainable ? "obtainable badge" : "badge")}`), button({ label: "Open game", size: "s", href: `https://www.roblox.com/games/${g.placeId}` }).el), body], onClose: () => life.abort() });
+  const d = openDialog({ title: g.name, size: "m", from, signal, css: BADGES, body: [h("div", { class: "top" }, h("span", { class: "muted" }, f.total === null ? `${many(f.owned, "badge")}, total unknown` : `${number(f.owned)} of ${many(f.total, mode === "obtainable" && g.obtainable ? "obtainable badge" : "badge")}`), button({ label: "Open game", size: "s", href: `https://www.roblox.com/games/${g.placeId}` }).el), body], onClose: () => life.abort() });
   const go = async (): Promise<void> => {
     const [all, dates] = await Promise.all([g.universeId ? gameBadges(view, g.universeId) : null, earned(view, uid, g.owned)]);
     if (!all) return void swap(body, emptyState({ title: "No list for this game", text: g.universeId ? "It has more than 1,000 badges." : "Roblox did not say which game this is." }));
@@ -54,9 +53,8 @@ function openGame(uid: number, g: Game, mode: Mode, from: Element): void {
 /** Opens the window and reads at once, unless a result of the last seven days is saved. Closing it stops the reading. */
 export function openCompletion(ctx: Ctx, uid: number): void {
   const life = new AbortController(), view = { signal: life.signal }, body = h("div");
-  let mode: Mode = "obtainable", by: SortBy = "completion", query = "", many = FEW, run: AbortController | null = null, now: Scan | null = null;
-  const d = openDialog({ title: "Game completion", size: "l", css: CSS, body, onClose: () => { life.abort(); ctx.signal.removeEventListener("abort", close); } }), close = () => d.close();
-  ctx.signal.addEventListener("abort", close, { once: true }); // switched off, or another page
+  let mode: Mode = "obtainable", by: SortBy = "completion", query = "", shown = FEW, run: AbortController | null = null, now: Scan | null = null;
+  const d = openDialog({ title: "Game completion", size: "l", css: CSS, body, signal: ctx.signal, onClose: () => life.abort() });
 
   const idle = (note: Child) => h("div", { class: "start" }, h("p", { class: "muted", role: "status" }, note), button({ label: "Read again", onPress: () => void start() }).el);
   async function start(): Promise<void> {
@@ -69,7 +67,7 @@ export function openCompletion(ctx: Ctx, uid: number): void {
       const got = await scan({ signal: mine.signal }, uid, (n, text) => { bar.set({ value: n }); says.textContent = text; });
       if (life.signal.aborted) return;
       if (!got) return void swap(body, idle("This player has no badges yet."));
-      now = got; many = FEW;
+      now = got; shown = FEW;
       if (!got.missed) void saveScan(got.data).catch(() => undefined);
       void swap(body, result(got));
     } catch (e) {
@@ -79,28 +77,28 @@ export function openCompletion(ctx: Ctx, uid: number): void {
   }
 
   function result({ data, missed }: Scan, lost = ""): HTMLElement {
-    const n = [0, 1, 2].map(() => rollingNumber(0, whole)), had = overall(data.games, mode), part = h("b", { class: "num", style: "text-align:start" });
-    const line = [lost, missed ? "Some of it couldn't be read, so this is incomplete and was not saved. " : "", data.badges >= MAX_OWNED ? `Only the newest ${whole(MAX_OWNED)} badges are counted. ` : "", `Read ${ago(data.t)}.`].join("");
+    const n = [0, 1, 2].map(() => rollingNumber(0)), had = overall(data.games, mode), part = h("b", { class: "num", style: "text-align:start" });
+    const line = [lost, missed ? "Some of it couldn't be read, so this is incomplete and was not saved. " : "", data.badges >= MAX_OWNED ? `Only the newest ${number(MAX_OWNED)} badges are counted. ` : "", `Read ${ago(data.t)}.`].join("");
     const row = (g: Game) => {
       const f = figure(g, mode), full = f.total !== null && f.owned >= f.total;
       const el = h("button", { type: "button", class: "g", "data-place": g.placeId }, pic(view, "games/icons", g.universeId, 40, "50x50"),
-        h("span", { style: "min-width:0" }, h("b", { class: "cut" }, g.name), h("span", { class: "small muted cut" }, f.total === null ? `${plural(f.owned, "badge")}, total unknown` : `${whole(f.owned)} of ${plural(f.total, "badge")}${full ? ", complete" : ""}`)),
+        h("span", { style: "min-width:0" }, h("b", { class: "cut" }, g.name), h("span", { class: "small muted cut" }, f.total === null ? `${many(f.owned, "badge")}, total unknown` : `${number(f.owned)} of ${many(f.total, "badge")}${full ? ", complete" : ""}`)),
         h("span", { class: `th${full ? " all" : ""}`, "aria-hidden": "true" }, h("i", { style: `width:${f.percent ?? 0}%` })), h("span", { class: "num" }, pct(f.percent)));
-      el.addEventListener("click", (e) => { if (real(e) && seen(el)) openGame(uid, g, mode, el); });
+      el.addEventListener("click", (e) => { if (real(e) && seen(el)) openGame(life.signal, uid, g, mode, el); });
       return el;
     };
-    const games = list<Game>({ label: "Games", items: [], key: (g) => String(g.placeId), row, rowHeight: 56, scroller: d.body, signal: life.signal }), none = h("p", { class: "muted", hidden: true }, "No game matches."), rest = button({ label: "Load more", size: "s", onPress: () => { many += 50; draw(); } });
+    const games = list<Game>({ label: "Games", items: [], key: (g) => String(g.placeId), row, rowHeight: 56, scroller: d.body, signal: life.signal }), none = h("p", { class: "muted", hidden: true }, "No game matches."), rest = button({ label: "Load more", size: "s", onPress: () => { shown += 50; draw(); } });
     function draw(redraw = false): void {
       const q = query.trim().toLowerCase(), all = sortGames(data.games, by, mode).filter((g) => !q || g.name.toLowerCase().includes(q)), o = overall(data.games, mode);
       [o.games, o.badges, o.complete].forEach((v, i) => n[i]!.set({ value: v })); part.textContent = pct(o.percent);
-      games.items(all.slice(0, many));
+      games.items(all.slice(0, shown));
       if (redraw) games.refresh();
       if (none.hidden === !all.length) void collapse(none, !all.length);
-      rest.el.hidden = all.length <= many;
+      rest.el.hidden = all.length <= shown;
     }
     const sum = (el: HTMLElement, label: string) => h("div", null, h("b", { class: "num", style: "text-align:start" }, el), h("span", { class: "muted" }, label));
-    const out = h("div", null, h("div", { class: "sums" }, sum(n[0]!.el, counted(had.games, "game")), sum(n[1]!.el, counted(had.badges, "badge")), sum(n[2]!.el, "completed"), h("div", null, part, h("span", { class: "muted" }, "overall")), h("div", { class: "again" }, button({ label: "Read again", size: "s", kind: "quiet", onPress: () => void start() }).el)), h("p", { class: "small muted note", role: "status" }, line),
-      h("div", { class: "bar" }, searchField({ label: "Search games", value: query, onSearch: (q) => { query = q; many = FEW; draw(); } }).el,
+    const out = h("div", null, h("div", { class: "sums" }, sum(n[0]!.el, counted(had.games, "game")), sum(n[1]!.el, counted(had.badges, "badge")), sum(n[2]!.el, "completed"), h("div", null, part, h("span", { class: "muted" }, "overall")), h("div", { class: "again" }, button({ label: lost || missed ? "Try again" : "Read again", size: "s", kind: "quiet", onPress: () => void start() }).el)), h("p", { class: "small muted note", role: "status" }, line),
+      h("div", { class: "bar" }, searchField({ label: "Search games", value: query, onSearch: (q) => { query = q; shown = FEW; draw(); } }).el,
         select<SortBy>({ label: "Sort", hideLabel: true, value: by, choices: [{ value: "completion", label: "Most complete" }, { value: "badges", label: "Most badges" }, { value: "name", label: "Name: A to Z" }, { value: "recent", label: "Earned last" }], onChange: (v) => { by = v; draw(); } }).el,
         checkbox({ label: "Only badges you can still get", checked: mode === "obtainable", onChange: (on) => { mode = on ? "obtainable" : "all"; draw(true); } }).el), none, games.el, h("div", { class: "foot" }, rest.el));
     draw();

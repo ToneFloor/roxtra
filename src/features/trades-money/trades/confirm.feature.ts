@@ -2,23 +2,26 @@
 import { h, type Feature, type Start } from "../../../core";
 import { enter, mask, mount } from "../../../ui";
 import { tradeSoon } from "./api";
-import { judge, nameCopies, onPage, readOffer, sameTrades, type Both, type Judged, type Offer } from "./opened.shared";
+import { judge, nameCopies, onPage, readOffer, recorded, sameTrades, type Both, type Judged, type Offer } from "./opened.shared";
 import { openedTrade, tabsIn, type Opened } from "./page.shared";
-import { countedBy, isAbort, isKnown, known, price, signed, values, VERDICT, who, type Trade } from "./store.shared";
+import { countedBy, creditParts, gapsOf, gapWords, isAbort, isKnown, known, price, prices, signed, values, VERDICT, who, type Trade } from "./store.shared";
 
-export const feature: Feature = { on: "trades.confirm", pages: ["trades", "tradeWith"], when: { near: '.trade-request-window-offer,[data-collectibleiteminstanceid],#content a[href*="/catalog/"]' } };
+export const feature: Feature = { on: "trades.confirm", pages: ["trades", "tradeWith"], when: { near: '.trade-request-window-offer,[data-collectibleiteminstanceid],#content a[href*="/catalog/"],#content a[href*="/bundles/"]' } };
 
 const BOXES = ".modal-window,.foundation-web-dialog-content,[role=dialog],[role=alertdialog]", BUTTONS = 'button,[role=button],a[class*="btn"]';
 const WORDS = /^(make offer|send( (offer|trade|request|trade request))?|accept( trade)?)$/i;
 const LATEST = 30_000; // a slow computer or connection opens the box within this
 const SETTLE = 50; // three frames: the box's buttons don't all come in the same one
 
+// 176 px: room for the result, so Roblox's buttons below don't move when it comes. A box under 370 px with the longest text still needs more
 const CSS = `
-.box{box-sizing:border-box;min-height:132px;margin:12px 0;padding:12px 16px;border-radius:var(--rx-r2);background:var(--rx-surface-1);text-align:start}
+.box{box-sizing:border-box;min-height:176px;margin:12px 0;padding:12px 16px;border-radius:var(--rx-r2);background:var(--rx-surface-1);text-align:start}
 .box[data-verdict=loss]{background:var(--rx-neg-soft)}[data-verdict=loss] h3{color:var(--rx-neg)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:8px 0}.two b{display:block}`;
 const CHECK = "Check both sides yourself.";
 
+/** `credit`: some of its numbers are from Rolimons. */
+type Checked = Judged & { credit: boolean };
 /** What was on the page at the press. `trade`: the only one of our lists that it can be. */
 type Press = { at: number; o: Opened; page: Both<Offer>; trade: Trade | null; open: Set<Element> };
 
@@ -61,40 +64,35 @@ export const start: Start = (ctx) => {
     });
   }
 
-  async function verdict({ o, page, trade }: Press): Promise<Judged> {
+  async function verdict({ o, page, trade }: Press): Promise<Checked> {
     const me = await who(ctx);
     let both = page;
     const record = trade && (trade.detail ?? await tradeSoon(ctx, trade.id)); // never the short copy: Roblox's scripts can edit that
     const s = onPage(o, record); // null: what the page showed has to do
-    if (s) {
-      const side = (o: typeof s.mine): Offer => ({ items: o.userAssets.map((a) => ({ id: a.assetId || null, copy: null, rap: a.recentAveragePrice || null })), robux: o.robux, unread: 0 });
-      both = { give: side(s.mine), get: side(s.theirs) };
-    } else await Promise.all([nameCopies(ctx, both.give, me), nameCopies(ctx, both.get, making ? ctx.page.id : null)]);
+    if (s) both = recorded(s);
+    else await Promise.all([nameCopies(ctx, both.give, me), nameCopies(ctx, both.get, making ? ctx.page.id : null)]);
     const items = [...both.give.items, ...both.get.items], ids = items.flatMap((i) => i.id ?? []);
     await price(ctx, ids);
     const bare = items.filter((i) => i.id && !i.rap && !values.items.get(i.id)?.rap), soon = { signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(5000)]) };
     if (bare.length) { const { rapOf } = await import("./sales"); await Promise.all(bare.map(async (i) => { i.rap = await rapOf(soon, i.id!).catch(() => null); })); } // neither the page nor Rolimons said it
-    // half of the values missing: all by RAP, never a mix
-    const byValue = ctx.get("trades.rolimons") && values.state === "ok" && ctx.get("trades.valueBasis") !== "rap" && ids.every(isKnown);
-    const j = judge(both, values.items, byValue ? "value" : "rap", ctx.get("trades.fairBand"), ctx.get("trades.robuxAfterTax"));
+    // half of the values missing: all by RAP, never a mix. Else by what the list goes by: bundles alone wait for no values
+    const j = judge(both, values.items, (ids.every(isKnown) && prices(ctx).basis) || "rap", ctx.get("trades.fairBand"), ctx.get("trades.robuxAfterTax"));
     if (trade && !record && j.out.verdict === "unknown") throw new Error("The trade couldn't be read");
-    return j;
+    return { ...j, credit: ids.length > 0 && values.state === "ok" };
   }
 
-  function draw(say: HTMLElement, { out, give, get, missing }: Judged): void {
+  function draw(say: HTMLElement, { out, give, get, credit }: Checked): void {
     if (ctx.signal.aborted) return;
-    const unsure = out.verdict === "unknown", value = out.basis === "value", nothing = !give.items && !get.items;
-    const side = (name: string, s: typeof give, total: number) => {
-      const gap = (n: number) => n || s.unknownRobux || nothing;
-      return h("div", { class: "num" }, h("span", { class: "small muted" }, name), h("b", null, known(total, gap(value ? s.unknownValue : s.unknownRap))),
-        value && h("span", { class: "small muted" }, `RAP ${known(s.rap + s.robuxNet, gap(s.unknownRap)).replace("Unknown", "unknown")}`));
-    };
+    const unsure = out.verdict === "unknown", value = out.basis === "value";
+    const side = (name: string, s: typeof give, total: number) =>
+      h("div", { class: "num" }, h("span", { class: "small muted" }, name), h("b", null, known(total, gapsOf(s, out.basis))),
+        value && h("span", { class: "small muted" }, `RAP ${known(s.rap + s.robuxNet, gapsOf(s, "rap")).replace("Unknown", "unknown")}`));
     const what = { win: "is a win for you", fair: "is fair", loss: "is a loss for you", unknown: "" }[out.verdict];
     say.dataset.verdict = out.verdict;
     say.replaceChildren(
       h("h3", { class: "num" }, unsure ? VERDICT.unknown : `This trade ${what}: ${signed(out.diff, out.pct)}`),
       h("div", { class: "two" }, side("You give", give, out.gave), side("You get", get, out.got)),
-      h("p", { class: "small muted" }, unsure ? `${missing === 1 ? "One item or amount" : missing ? `${missing} items or amounts` : "Some items or amounts"} couldn't be read. ${CHECK}`
-        : `Judged on ${countedBy(out.basis)}${get.robux !== get.robuxNet ? ", Robux after Roblox's 30% fee" : ""}.`));
+      h("p", { class: "small muted" }, unsure ? `Not judged: ${gapWords([give, get], out.basis)}. ${CHECK}`
+        : `Judged on ${countedBy(out.basis)}${get.robux !== get.robuxNet ? ", Robux after Roblox's 30% fee" : ""}.`, credit && ` ${creditParts(Date.now(), values.at, values.stale).join("")}.`));
   }
 };

@@ -2,6 +2,7 @@
 // An outfit for this game. RoGold changes you silently on Play; we hold the press, show what would change and ask. Only "Wear it and play" sends
 // anything. A game without an outfit is never touched.
 import { h, type Feature, type Start } from "../../../core";
+import { passes } from "../../../core/again";
 import { button } from "../../../ui";
 import { skeleton } from "../../../ui/flow.shared";
 import { openDialog } from "../../../ui/window.shared";
@@ -35,7 +36,7 @@ export const start: Start = async (ctx) => {
   async function bodyType(life: Life): Promise<GameAvatarType | null> {
     const u = posInt(Number(document.querySelector<HTMLElement>(gameMeta(place))?.dataset["universeId"]));
     if (!u || !(entry?.R6 || entry?.R15)) return null;
-    return read(life, gameStartInfoUrl(u), { parse: parseGameStartType, maxAge: 600_000, retry: false }).catch(() => null);
+    return read(life, gameStartInfoUrl(u), { parse: parseGameStartType, maxAge: 600_000, retry: false }).catch((e: unknown) => { if (passes(e)) throw e; return null; });
   }
   async function ask(target: HTMLElement): Promise<void> {
     const over = new AbortController(), life: Life = { signal: AbortSignal.any([ctx.signal, over.signal]) }, body = h("div", null, skeleton("text", { count: 3 })), status = h("p", { role: "status" });
@@ -44,7 +45,7 @@ export const start: Start = async (ctx) => {
     let go = () => {};
     const wearNow = button({ label: "Wear it and play", kind: "primary", disabled: true, onPress: () => go() });
     /** Closed while the outfit was on its way: nothing starts any more, but it says what happened to the avatar. */
-    const after = (text: string) => { if (!ctx.signal.aborted) void import("../../../ui/toast.shared").then((m) => m.toast({ text })); };
+    const after = (text: string) => { void import("../../../ui/toast.shared").then((m) => m.toast({ text })); };
     const d = openDialog({ title: "Outfit for this game", size: "s", closed: true, body: h("div", null, body, status), actions: [skip.el, wearNow.el], onClose: () => { over.abort(); open = null; } });
     open = d;
     try {

@@ -6,7 +6,7 @@ const m = await old("trade");
 
 const a = (rap, name = "x") => ({ id: 1, assetId: 1, name, recentAveragePrice: rap });
 const me = { id: 10, name: "me" }, them = { id: 20, name: "them" };
-const trade = (mine, theirs) => ({ id: 1, offers: [{ user: me, ...mine }, { user: them, ...theirs }] });
+const trade = (mine, theirs) => ({ id: 1, offers: [{ user: me, bundles: [], ...mine }, { user: them, bundles: [], ...theirs }] });
 
 test("tax: floor(70%)", () => {
   assert.equal(m.robuxAfterTax(100), 70);
@@ -31,7 +31,7 @@ test("win and loss thresholds", () => {
   assert.equal(m.summarize(trade({ userAssets: [a(1000)], robux: 0 }, { userAssets: [a(1049)], robux: 0 }), 10).verdict, "fair");
 });
 test("my side is found by id even when listed second", () => {
-  const flipped = { id: 2, offers: [{ user: them, userAssets: [a(1200)], robux: 0 }, { user: me, userAssets: [a(1000)], robux: 0 }] };
+  const flipped = { id: 2, offers: [{ user: them, bundles: [], userAssets: [a(1200)], robux: 0 }, { user: me, bundles: [], userAssets: [a(1000)], robux: 0 }] };
   const s = m.summarize(flipped, 10);
   assert.equal(s.giveTotal, 1000); assert.equal(s.getTotal, 1200); assert.equal(s.partner.id, 20);
 });
@@ -39,9 +39,11 @@ test("no RAP data is counted, not guessed", () => {
   const s = m.summarize(trade({ userAssets: [a(null)], robux: 0 }, { userAssets: [a(null)], robux: 0 }), 10);
   assert.equal(s.verdict, "unknown"); assert.equal(s.give.unknownRap, 1);
 });
-test("a gift to me is a win, nothing on both sides is fair", () => {
-  assert.equal(m.summarize(trade({ userAssets: [], robux: 0 }, { userAssets: [a(300)], robux: 0 }), 10).verdict, "win");
-  assert.equal(m.summarize(trade({ userAssets: [], robux: 0 }, { userAssets: [], robux: 0 }), 10).verdict, "fair");
+// changed (was: a gift is a win, nothing is fair): Roblox takes no trade with an empty side. Breaks if one shows "+R$ 300" or "-100%"
+test("a side without items is one that couldn't be read", () => {
+  assert.equal(m.summarize(trade({ userAssets: [], robux: 0 }, { userAssets: [a(300)], robux: 0 }), 10).verdict, "unknown");
+  assert.equal(m.summarize(trade({ userAssets: [a(300)], robux: 0 }, { userAssets: [], robux: 1000 }), 10).verdict, "unknown");
+  assert.equal(m.summarize(trade({ userAssets: [], robux: 0 }, { userAssets: [], robux: 0 }), 10).verdict, "unknown");
   assert.equal(m.summarize({ id: 3, offers: [] }, 10), null);
 });
 
@@ -69,7 +71,7 @@ const dates = await old("tradeDates");
 const near = (x, y, msg) => assert.ok(Math.abs(x - y) < 1e-9, `${msg ?? ""} expected ${y}, got ${x}`);
 
 test("whose side is mine", () => {
-  const t = { id: 1, offers: [{ user: them, userAssets: [], robux: 0 }, { user: me, userAssets: [], robux: 0 }] };
+  const t = { id: 1, offers: [{ user: them, bundles: [], userAssets: [], robux: 0 }, { user: me, bundles: [], userAssets: [], robux: 0 }] };
   assert.equal(m.sidesOf(t, 10).mine.user.id, 10);
   assert.equal(m.sidesOf(t, 10).theirs.user.id, 20);
   assert.equal(m.sidesOf(t, null), null);
@@ -79,7 +81,7 @@ test("whose side is mine", () => {
 
 test("search and filter", () => {
   const item = (id, name, rap = 100) => ({ id, assetId: id, name, recentAveragePrice: rap });
-  const det = (id, mine, theirs) => ({ id, offers: [{ user: me, userAssets: mine, robux: 0 }, { user: { id: 20, name: "bobby", displayName: "Bob Builder" }, userAssets: theirs, robux: 0 }] });
+  const det = (id, mine, theirs) => ({ id, offers: [{ user: me, bundles: [], userAssets: mine, robux: 0 }, { user: { id: 20, name: "bobby", displayName: "Bob Builder" }, bundles: [], userAssets: theirs, robux: 0 }] });
   const d1 = det(555, [item(1, "Dominus Empyreus")], [item(2, "Valkyrie Helm")]);
   const row = (over = {}) => ({ tradeId: 555, userName: "bobby", displayName: "Bob Builder", detail: d1, verdict: "fair", riskRank: null, ...over });
   const f = (over = {}) => ({ ...m.emptyFilter(), ...over });
@@ -112,7 +114,7 @@ test("search and filter", () => {
 
 test("recent trade items", () => {
   const it = (id, name, rap) => ({ id, assetId: id, name, recentAveragePrice: rap });
-  const tr = (id, created, mine, theirs) => ({ created, detail: { id, offers: [{ user: me, userAssets: mine, robux: 0 }, { user: them, userAssets: theirs, robux: 0 }] } });
+  const tr = (id, created, mine, theirs) => ({ created, detail: { id, offers: [{ user: me, bundles: [], userAssets: mine, robux: 0 }, { user: them, bundles: [], userAssets: theirs, robux: 0 }] } });
   const trades = [
     tr(1, "2026-12-01T00:00:00Z", [it(1, "Old Gave", 10)], [it(9, "Shared", 50)]),
     tr(3, "2026-12-03T00:00:00Z", [it(2, "New Gave", 20), it(1, "Old Gave", 10)], [it(8, "Newest Got", 70)]),
@@ -126,7 +128,7 @@ test("recent trade items", () => {
   assert.equal(m.recentItems(trades, 10, 1).gave.length, 1);                           // cap
   assert.deepEqual(m.recentItems([], 10), { gave: [], got: [] });
   // viewer on the second offer: the lists swap
-  const flip = m.recentItems([{ created: "2026-12-01T00:00:00Z", detail: { id: 9, offers: [{ user: them, userAssets: [it(5, "Theirs", 1)], robux: 0 }, { user: me, userAssets: [it(6, "Mine", 1)], robux: 0 }] } }], 10);
+  const flip = m.recentItems([{ created: "2026-12-01T00:00:00Z", detail: { id: 9, offers: [{ user: them, bundles: [], userAssets: [it(5, "Theirs", 1)], robux: 0 }, { user: me, bundles: [], userAssets: [it(6, "Mine", 1)], robux: 0 }] } }], 10);
   assert.equal(flip.gave[0].name, "Mine"); assert.equal(flip.got[0].name, "Theirs");
 });
 
@@ -161,7 +163,7 @@ test("item risk: what must hold for any score table", () => {
 
 test("the risk of a whole trade", () => {
   const asset = (id, name, rap, serial) => ({ id, assetId: id, name, recentAveragePrice: rap, ...(serial ? { serialNumber: serial } : {}) });
-  const trade2 = (mine, theirs, robux = 0) => ({ id: 77, offers: [{ user: me, userAssets: mine, robux: 0 }, { user: them, userAssets: theirs, robux }] });
+  const trade2 = (mine, theirs, robux = 0) => ({ id: 77, offers: [{ user: me, bundles: [], userAssets: mine, robux: 0 }, { user: them, bundles: [], userAssets: theirs, robux }] });
   const L = risk.RISK_LEVELS, item = (score, text, type) => ({ level: risk.levelOf(score), score, reasons: [{ text, type }], insufficient: false, metrics: {} });
   const spike = item(0.6, "The price jumped.", "bad");
   const calm = item(0, "Steady.", "good");
@@ -179,7 +181,7 @@ test("the risk of a whole trade", () => {
   a = risk.assessTrade(trade2([asset(1, "Hot", 900)], [asset(2, "Calm", 900)]), 10, items);
   assert.equal(a.score, 0); assert.equal(a.level, L[0]); assert.match(a.reasons[0], /stable prices/);
   // viewer listed second: sides still right
-  const flipped = { id: 78, offers: [{ user: them, userAssets: [asset(2, "Calm", 900)], robux: 0 }, { user: me, userAssets: [asset(1, "Hot", 900)], robux: 0 }] };
+  const flipped = { id: 78, offers: [{ user: them, bundles: [], userAssets: [asset(2, "Calm", 900)], robux: 0 }, { user: me, bundles: [], userAssets: [asset(1, "Hot", 900)], robux: 0 }] };
   assert.equal(risk.assessTrade(flipped, 10, items).score, 0);
   assert.equal(risk.assessTrade({ id: 1, offers: [] }, 10, items), null);
 
@@ -203,11 +205,11 @@ test("the risk of a whole trade", () => {
   // one thin item of 10% of the value: noted, no penalty
   a = risk.assessTrade(trade2([asset(9, "Mine", 1000)], [asset(2, "Calm", 900), asset(3, "Thin", 100)]), 10, items);
   assert.equal(a.score, 0); assert.equal(a.unscored, 1);
-  // no RAP at all counts as unscored, Robux only is no item risk
+  // no RAP at all counts as unscored; a side without items is no calm one (changed: Roblox takes no such trade)
   a = risk.assessTrade(trade2([asset(9, "Mine", 1000)], [asset(2, "NoRap", null)]), 10, items);
   assert.equal(a.unscored, 1);
   a = risk.assessTrade(trade2([asset(9, "Mine", 1000)], [], 500), 10, items);
-  assert.equal(a.score, 0); assert.match(a.reasons[0], /only Robux/);
+  assert.equal(a.level, "Not enough sales data"); assert.match(a.reasons[0], /shows no items/);
 });
 
 test("completed dates", () => {

@@ -13,7 +13,7 @@ export default [
     keywords: "switch account sign in login alt sibling cookie session" },
   { id: "settings.inRoblox", group: "Advanced", type: "toggle", default: true, page: "/my/account",
     label: "ROXTRA settings inside Roblox",
-    desc: "Adds a Roblox and ROXTRA switch to Settings. Search both from one field. Account actions and custom CSS stay on the full ROXTRA settings page.",
+    desc: "Adds a Roblox and ROXTRA switch to Settings. Search both from one field. Account actions and custom CSS stay in All settings.",
     keywords: "roblox settings page tab account native inside" },
   { id: "settings.gearItem", group: "Advanced", type: "toggle", default: true, parent: "settings.inRoblox",
     label: "\"ROXTRA settings\" in the gear menu",

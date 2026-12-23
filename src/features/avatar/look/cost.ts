@@ -1,5 +1,7 @@
 // What a look costs. Catalog rows can't just be added up: an off-sale item often says price 0, and a Limited says the old shop price (7)
 // while it really costs the resale price (1584). So every row gets a kind first, and only kinds that cost Robux are counted.
+import { robux } from "../../../core/format";
+
 export type PriceInfo = {
   id?: number; name?: string; price?: number; lowestPrice?: number; lowestResalePrice?: number;
   priceStatus?: string; itemRestrictions?: string[]; isOffSale?: boolean;
@@ -55,16 +57,15 @@ export function summarizeCost(assets: readonly CostAsset[], details: ReadonlyMap
   return { total: onSaleTotal + limitedTotal, onSaleTotal, limitedTotal, counts, n: seen.size, exact: counts.offSale + counts.unknown + counts.limitedNoPrice === 0 };
 }
 
-export const formatRobux = (n: number): string => `R$ ${n.toLocaleString("en-US")}`;
 /** "R$ 1,234", "R$ 1,234+" when something has no known price, "" when nothing has one (then show no price at all). */
-export const costLabel = (s: CostSummary): string => s.total === 0 && !s.exact ? "" : formatRobux(s.total) + (s.exact ? "" : "+");
+export const costLabel = (s: CostSummary): string => s.total === 0 && !s.exact ? "" : robux(s.total) + (s.exact ? "" : "+");
 export function costBreakdown(s: CostSummary): string {
   const c = s.counts, parts: string[] = [];
-  if (c.onSale) parts.push(`${c.onSale} on sale (${formatRobux(s.onSaleTotal)})`);
-  if (c.limited) parts.push(`${c.limited - c.limitedNoPrice} Limited at lowest resale (${formatRobux(s.limitedTotal)})` + (c.limitedNoPrice ? ` + ${c.limitedNoPrice} Limited with no listing` : ""));
+  if (c.onSale) parts.push(`${c.onSale} on sale (${robux(s.onSaleTotal)})`);
+  if (c.limited) parts.push(`${c.limited - c.limitedNoPrice} Limited at lowest resale (${robux(s.limitedTotal)})` + (c.limitedNoPrice ? ` + ${c.limitedNoPrice} Limited with no listing` : ""));
   if (c.free) parts.push(`${c.free} free`);
   if (c.offSale) parts.push(`${c.offSale} off sale (not counted)`);
-  if (c.unknown) parts.push(`${c.unknown} not found in the catalog (not counted)`);
+  if (c.unknown) parts.push(`${c.unknown} not found on the Marketplace (not counted)`);
   return parts.join(" · ") || "No priced items";
 }
 

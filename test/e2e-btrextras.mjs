@@ -11,7 +11,9 @@ const EXT = path.resolve(process.env.RX_OUT ?? "dist-test", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
 const ctx = await launchTempContext("rx-btr-", { channel: "chromium", headless: true, viewport: { width: 1280, height: 1000 }, acceptDownloads: true, locale: "en-US",
   args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
-const { check, step, part, go, results, errs } = live(ctx);
+const { check, step, part, go, results } = live(ctx), errs = [];
+// not Roblox's own errors. When its answers are lost, its scripts end promises with nothing: "undefined", no stack, and only sometimes a place. The same ones come without ROXTRA
+ctx.on("weberror", (w) => { const e = w.error(), at = w.location().url; if (!/rbxcdn\.com/.test(`${at} ${e.stack}`) && (at || e.message !== "undefined")) errs.push(`${e.message} (${at || "no place"})`); });
 const cors = { "access-control-allow-origin": "https://www.roblox.com", "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type,x-csrf-token", "access-control-allow-methods": "GET,POST,OPTIONS", "content-type": "application/json" };
 const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
 const setSettings = (p) => sw.evaluate(async (p) => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), ...p } }); self.__rxPing?.(["roxtra.settings"]); }, p); // a real save messages the worker

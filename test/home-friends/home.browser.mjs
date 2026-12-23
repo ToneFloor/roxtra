@@ -34,14 +34,14 @@ try {
   });
 
   await step("the friends row", async () => {
-    page = await b.page("/home", homePage(), routes);
+    // the last friend stands far outside the row's own scroll box (near() looks 300 px ahead): untouched until someone scrolls there
+    page = await b.page("/home", homePage().replace("</head>", "<style id=far>.friends-carousel-list-container-not-full>div:last-child{margin-left:400px}</style></head>"), routes);
     await until(page, () => document.querySelectorAll(".rx-home-meta").length > 5);
-    // the last friend is outside the row's own scroll box: untouched until someone scrolls there
     const kit = page.locator('.friends-carousel-tile:has(a[href*="/112/"])');
     assert.equal(await kit.locator(".rx-home-meta").count(), 0, "a tile nobody can see is not dressed");
     await kit.evaluate((t) => { t.closest(".friends-carousel-list-container-not-full").scrollLeft = 9999; });
     await kit.locator(".rx-hm-user").waitFor();
-    await kit.evaluate((t) => { t.closest(".friends-carousel-list-container-not-full").scrollLeft = 0; });
+    await kit.evaluate((t) => { t.closest(".friends-carousel-list-container-not-full").scrollLeft = 0; document.getElementById("far").remove(); });
     const lines = await page.$$eval(".friends-carousel-tile", (ts) => Object.fromEntries(ts.map((t) => [t.querySelector(".text-truncate-end").textContent, [...t.querySelectorAll(".rx-hm-title,.rx-home-meta>div")].map((n) => n.textContent)])));
     assert.deepEqual(lines["Zed Z"], ["brother", "@zed", "Playing Adopt Me! · Nursery"]);
     assert.deepEqual(lines["Bo"], ["@bo", "Playing Blox <b>Fruits</b> · Sea <i>One</i>"], "text, never HTML");
@@ -213,7 +213,7 @@ try {
     };
     await page.evaluate(() => localStorage.removeItem("rx.home.row")); // the pages before this one have kept a height already
     const first = await visit(); assert.ok(first.moved > 100, `the stand-in does what Roblox does: ${first.moved}`);
-    await first.p.waitForFunction(() => Number(localStorage.getItem("rx.home.row")) > 100, null, { timeout: 12000 }); await first.p.close();
+    await first.p.waitForFunction(() => Number(localStorage.getItem("rx.home.row")) > 100, null, { timeout: 5000 }); await first.p.close(); // not only after ten seconds on Home
     const second = await visit(); assert.ok(second.moved < 3, `moved ${second.moved} px`);
     await second.p.close(); await page.bringToFront();
   });

@@ -1,23 +1,10 @@
 // Numbers, dates and files, the same everywhere in this area.
-import { date } from "../../core/format";
-const UNITS: readonly (readonly [number, string])[] = [[1e9, "B"], [1e6, "M"], [1e3, "K"]];
-/** 999, 1.2K, 1M (never 1000K), 1.3B. */
-export function compact(n: number): string {
-  if (!Number.isFinite(n)) return "0";
-  if (n < 0) return "-" + compact(-n);
-  for (const [i, [size, suffix]] of UNITS.entries()) {
-    if (n < size) continue;
-    const v = Math.round((n / size) * 10) / 10, bigger = UNITS[i - 1];
-    return v >= 1000 && bigger ? `1${bigger[1]}` : `${Number.isInteger(v) ? v : v.toFixed(1)}${suffix}`;
-  }
-  const v = Math.round(n);
-  return v >= 1000 ? "1K" : String(v);
-}
-export const full = (n: number): string => (Number.isFinite(n) ? Math.round(n).toLocaleString("en-US") : "0");
-export const robux = (n: number): string => `${n < 0 ? "-" : ""}R$ ${full(Math.abs(n))}`;
-export const plural = (n: number, one: string, many = one + "s"): string => `${full(n)} ${n === 1 ? one : many}`;
+import { date, short } from "../../core/format";
+
 /** A value Roblox did not give is a dash, never a 0. */
-export const known = (n: number | null | undefined, format: (n: number) => string = compact): string => (n == null ? "–" : format(n));
+export const known = (n: number | null | undefined, format: (n: number) => string = short): string => (n == null ? "–" : format(n));
+/** "1 visit", "1.2K visits": the core's many(), but short, and a dash where Roblox did not say. */
+export const counted = (n: number | null | undefined, one: string, format?: (n: number) => string): string => `${known(n, format)} ${n === 1 ? one : `${one}s`}`;
 
 const two = (n: number) => String(n).padStart(2, "0");
 /** YYYY-MM-DD, local time. For file names; pages show core date(). */

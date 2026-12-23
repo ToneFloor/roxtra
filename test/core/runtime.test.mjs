@@ -15,7 +15,7 @@ async function boot(rows, { path = "/games/1818/Crossroads", stored = {} } = {})
   const all = Object.entries(rows).map(([name, [on, pages, when, , slot]]) => [name, on, pages, when, [], ...(slot ? [slot] : [])]);
   const rt = core.createRuntime({
     rowsFor: async (p) => all.filter((r) => r[2] !== "*" && r[2].includes(p)), page: () => core.readPage(location),
-    load: async (file) => { loads.push(file); return { start: (ctx) => { started.push(`${file} ${ctx.page.name}:${ctx.page.id}`); ctx.undo(() => stopped.push(file)); return rows[file][3]?.(ctx); } }; },
+    bring: async (file) => { loads.push(file); return () => ({ start: (ctx) => { started.push(`${file} ${ctx.page.name}:${ctx.page.id}`); ctx.undo(() => stopped.push(file)); return rows[file][3]?.(ctx); } }); },
   });
   await core.settingsReady();
   rt.start(all.filter((r) => r[2] === "*" || r[2].includes(core.readPage(location).name)));
@@ -63,6 +63,22 @@ test("switching live starts and stops it, with everything undone, and a quick do
   assert.equal(started.length, 2);
 });
 
+test("waiting for an element: what comes is found at once, a class set later soon after, and a growing page is not searched in every frame", async () => {
+  await boot({});
+  const { signal } = new AbortController(), ask = document.querySelector.bind(document), hits = [], old = page.el("div");
+  for (const sel of [".later", ".new"]) void core.dom.find(sel, 1e6, signal).then(() => hits.push(sel));
+  let whole = 0; const from = Date.now();
+  document.querySelector = (sel) => { if (sel === ".later") whole++; return ask(sel); };
+  page.body.append(old);
+  for (let i = 0; i < 8; i++) { page.body.append(page.el("p")); await page.calm(5); }
+  assert.ok(whole <= 2 + (Date.now() - from) / 250, `${whole} whole searches`);
+  old.attrs.set("class", "later"); page.body.append(page.el("p")); // nothing else changes after this
+  for (const end = Date.now() + 5000; !hits.length && Date.now() < end;) await page.calm();
+  assert.deepEqual(hits, [".later"]);
+  page.body.append(page.el("div", { class: "new" })); await page.calm();
+  assert.deepEqual(hits, [".later", ".new"]);
+});
+
 test("a start that got no answer runs again later, one that got a clear no does not", async (t) => {
   const real = globalThis.setTimeout; t.after(() => { globalThis.setTimeout = real; });
   globalThis.setTimeout = (f, ms, ...a) => real(f, ms === 15_000 ? 5 : ms, ...a);
@@ -100,7 +116,7 @@ test("what was given up comes back when the user returns to the tab", async (t) 
 test("a list of features that did not come is asked again, and its features then start", async () => { // breaks if: one lost file costs a page all its features until a reload
   page = fakePage("https://www.roblox.com/games/1818/Crossroads"); chrome = fakeChrome({ local: {} }); core = await load(null, { code: CODE }); started = [];
   let list = [];
-  const rt = core.createRuntime({ rowsFor: async () => list, page: () => core.readPage(location), load: async (file) => ({ start: () => { started.push(file); } }) });
+  const rt = core.createRuntime({ rowsFor: async () => list, page: () => core.readPage(location), bring: async (file) => () => ({ start: () => { started.push(file); } }) });
   await core.settingsReady(); await rt.start(list); await page.calm(); assert.deepEqual(started, []);
   list = [["a", "games.badges", ["game"], "now", []]]; await rt.more(); await page.calm(); assert.deepEqual(started, ["a"]);
 });
@@ -128,7 +144,7 @@ test("in-page navigation: page features restart after Roblox drew, features for 
   assert.deepEqual(urls.filter((u) => u === null), [null, null], "a wait ends with null when its feature stops");
 });
 
-test("moments: near, hover and appears load nothing before; a hidden tab loads nothing at all", async () => {
+test("moments: near, hover and appears load nothing before; appears waits until the tab is shown", async () => {
   let hovered = null;
   await boot({ n: ["games.badges", ["game"], { near: "#n" }, (ctx) => assert.equal(ctx.hit.id, "n")], h: ["games.badges", ["game"], { hover: ".link" }, (ctx) => { hovered = ctx.hit; }], p: ["games.badges", ["game"], { appears: "#p" }] });
   assert.deepEqual(loads, []);

@@ -42,6 +42,6 @@ export const start: Start = (ctx) => {
     const root = mount(host, { signal: ctx.signal, css: ".rx{min-width:128px}" }), b = button({ label, kind: "quiet", size: "s", onPress: () => void press() });
     root.box.append(b.el); buttons.add(b);
     const out = ctx.place(host, { at: () => title.isConnected ? title.parentElement : null, where: "after" });
-    return () => { buttons.delete(b); void out(); };
+    return () => { buttons.delete(b); void out().then(root.destroy); };
   });
 };

@@ -23,7 +23,7 @@ await run("unblock", {}, async (b, check) => {
   await off.close();
 
   await b.set({ "account.bulkUnblock": true });
-  const page = await b.page(PRIVACY, html, routes), start = page.getByRole("button", { name: "Choose people" });
+  const page = await b.page(PRIVACY, html, routes), start = page.getByRole("button", { name: "Unblock people" });
   await start.waitFor();
   check("on: only a button, nothing asked yet", reads === 0);
   await page.evaluate(() => { location.hash = "#!/info"; });
@@ -66,5 +66,13 @@ await run("unblock", {}, async (b, check) => {
   letGo(); hold = null;
   await page.locator(".ub-said", { hasText: "Unblocked 0 of 2. You stopped it." }).waitFor();
   check("Stop during the account check: nobody is unblocked", sent.length === 0 && await page.locator(".ub-row", { hasText: "Not sent" }).count() === 2, sent);
+
+  // closed during the run. Breaks if somebody is still unblocked after it, or if nobody is told what was sent
+  await page.getByRole("button", { name: "Back to the list" }).click();
+  await go.click(); await page.getByRole("button", { name: "Unblock 2", exact: true }).click();
+  await until(page, "the first one is sent", () => sent.length === 1);
+  await page.keyboard.press("Escape");
+  const says = page.getByText("Sent 1 of 2 unblocks before the window closed. Your blocked list shows who is unblocked."); await says.waitFor(); await page.waitForTimeout(1200);
+  check("closed: nobody after the one in flight, and what was sent is still said", sent.length === 1 && await says.isVisible(), sent);
   await page.close();
 });

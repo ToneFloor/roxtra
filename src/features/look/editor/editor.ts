@@ -98,10 +98,10 @@ async function editor(tab: LayoutTab): Promise<Editor> {
     const switches = RETRO.map(([id, label]) => ({ id, t: toggle({ label, checked: setting(id), onChange: (v) => saveSettings({ [id]: v }).catch(failed) }) }));
     redraw = () => { for (const { id, t } of switches) t.set({ checked: setting(id) }); };
     const text = textField({ label: "Layout as text", rows: 6 });
-    const copy = button({ label: "Copy my layout", size: "s", onPress: () => { const t = exportLayout(cfg); text.set({ value: t, error: null }); navigator.clipboard.writeText(t).then(() => toast({ kind: "good", text: "Layout copied." }), () => { text.input.focus(); text.input.select(); toast({ text: "Press Ctrl+C to copy the text." }); }); } });
-    const load = button({ label: "Import", kind: "primary", size: "s", onPress: () => { const { cfg: next, error } = importLayout(text.input.value); text.set({ error: error ?? null }); if (next) quiet(edit(() => next, "Layout imported.")); } });
-    const all = button({ label: "Reset all", kind: "danger", size: "s", onPress: () => void confirm({ title: "Reset your whole layout?", body: "The sidebar, the top bar and Home go back to Roblox's own layout. Your own links go too.", confirm: "Reset", danger: true })
-      .then((yes) => { if (yes) quiet(edit(() => normalizeLayout(null), "Layout reset.")); }) });
+    const copy = button({ label: "Copy my layout", size: "s", onPress: () => { const t = exportLayout(cfg); text.set({ value: t, error: null }); navigator.clipboard.writeText(t).then(() => toast({ kind: "good", text: "Layout copied" }), () => { text.input.focus(); text.input.select(); toast({ text: "Press Ctrl+C to copy the text." }); }); } });
+    const load = button({ label: "Import", kind: "primary", size: "s", onPress: () => { const { cfg: next, error } = importLayout(text.input.value); text.set({ error: error ?? null }); if (next) quiet(edit(() => next, "Layout imported")); } });
+    const all = button({ label: "Reset all", kind: "danger", size: "s", onPress: () => void confirm({ signal: life.signal, title: "Reset your whole layout?", body: "The sidebar, the top bar and Home go back to Roblox's own layout. Your own links go too.", confirm: "Reset", danger: true })
+      .then((yes) => { if (yes) quiet(edit(() => normalizeLayout(null), "Layout reset")); }) });
     return [h("h3", null, "Retro touches"), ...switches.map(({ t }) => h("div", { class: "line" }, t.el)),
       disclosure({ label: "Copy or import a layout", body: h("div", { class: "stack" }, text.el, h("div", { class: "bar" }, copy.el, load.el)) }).el, h("div", { class: "bar" }, all.el)];
   }

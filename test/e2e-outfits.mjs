@@ -131,7 +131,7 @@ try {
   check("detail: larger render loaded", d.render);
   const total = Number(/R\$ ([\d,]+)/.exec(d.big)[1].replace(/,/g, ""));
   check("detail: total cost counts the Limited at resale (>= 900) and is a lower bound (+)", total >= 900 && d.big.endsWith("+"), d.big);
-  check("detail: breakdown names Limited, off sale and not-found items", /Limited at lowest resale/.test(d.sub) && /off sale/.test(d.sub) && /not found in the catalog/.test(d.sub), d.sub);
+  check("detail: breakdown names Limited, off sale and not-found items", /Limited at lowest resale/.test(d.sub) && /off sale/.test(d.sub) && /not found on the Marketplace/.test(d.sub), d.sub);
   check("detail: off-sale items are never labelled Free", d.prices.length > 0 && !d.prices.includes("Free") && d.prices.includes("Off sale"), JSON.stringify(d.prices));
   await page.locator("#rx-pinv").scrollIntoViewIfNeeded();
   await page.screenshot({ path: path.join(OUT, "outfits-detail.png") });

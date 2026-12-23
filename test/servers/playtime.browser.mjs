@@ -101,7 +101,7 @@ try {
   const r = roblox({ "https://apis.roblox.com/parental-controls-api/*": () => ({ json: weekly }) });
   const game = await b.page(`/games/${PLACE}/Tower`, gamePage(), r.routes);
   await game.waitForSelector("#rx-playtime-chip button"); await game.waitForTimeout(500);
-  check("Roblox's own week", /Played 1.6 h this week/.test(await game.locator("#rx-playtime-chip button").innerText()), await game.locator("#rx-playtime-chip button").innerText());
+  check("Roblox's own week", /Played 1h 35m this week/.test(await game.locator("#rx-playtime-chip button").innerText()), await game.locator("#rx-playtime-chip button").innerText());
   if (shots) await game.screenshot({ path: `${shots}/playtime-chip.png` });
   await game.evaluate(() => document.querySelector("#rx-playtime-chip").shadowRoot.querySelector("button").click()); await game.waitForTimeout(500);
   const open = () => b.ctx.pages().filter((x) => x.url().endsWith("options/playtime.html")).length;

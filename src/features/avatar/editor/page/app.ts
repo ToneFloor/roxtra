@@ -1,8 +1,9 @@
 // The editor's frame: 3D on the left, lists or a tool on the right, Save at the bottom. Every tool is a file of its own that loads when it is opened.
 import { h, report, type Ctx } from "../../../../core";
+import { many } from "../../../../core/format";
 import { button, iconButton, mount } from "../../../../ui";
 import { skeleton, swap } from "../../../../ui/flow.shared";
-import { openMenu } from "../../../../ui/float.shared";
+import { openMenu, tooltip } from "../../../../ui/float.shared";
 import { iBolt, iCamera, iCart, iGear, iLayers, iLeft, iMove, iPerson, iPlay, iRedo, iUndo } from "../../../../ui/icons";
 import { toast } from "../../../../ui/toast.shared";
 import type { Rules } from "../../look/types";
@@ -13,7 +14,7 @@ import { part } from "./life";
 import { rulesNow } from "./now";
 import { reader } from "./reads";
 import { makeStage, readPrefs, type Prefs, type Stage } from "./stage";
-import { changeCount, issues, makeStore, onto, type Issue, type Store } from "./state";
+import { changeCount, issues, makeStore, onto, type Doc, type Issue, type Store } from "./state";
 import { CSS } from "./style";
 import { watchBar } from "./visible";
 import { wornList } from "./worn";
@@ -80,6 +81,7 @@ export function openEditor(ctx: Ctx, hello: Hello, host: (s: Say) => void): void
   // ── the bar ──
   const undo = iconButton({ icon: iUndo, label: "Undo (Ctrl+Z)", kind: "quiet", disabled: true, onPress: () => store.undo() }), redo = iconButton({ icon: iRedo, label: "Redo (Ctrl+Y)", kind: "quiet", disabled: true, onPress: () => store.redo() });
   const line = h("div", { class: "say", role: "status" }, "Loading your avatar…"), cart = button({ label: "What it costs", icon: iCart, kind: "quiet", disabled: true, onPress: () => e.view("cart") }), drop = button({ label: "Discard", kind: "quiet", disabled: true, onPress: () => { const was = store.doc, from = store.saved; store.set(from); e.say("Your changes are gone.", "info", { label: "Undo", onPress: () => store.set(onto(from, was, store.saved)) }); } });
+  cart.el.classList.add("cost"); cart.el.setAttribute("aria-label", "What it costs"); tooltip(cart.el, () => cart.el.offsetWidth < 60 ? "What it costs" : ""); // in a narrow window only its icon is left
   const saveBox = watchBar(h("div", { class: "savebox" }), ctx.signal);
   const reads = reader(ctx, hello.me, store, host);
   let saving = false;
@@ -92,7 +94,7 @@ export function openEditor(ctx: Ctx, hello: Hello, host: (s: Say) => void): void
     undo.set({ disabled: !store.canUndo }); redo.set({ disabled: !store.canRedo }); drop.set({ disabled: !n }); cart.set({ disabled: false });
     save.set({ disabled: !n && !store.unsure || !!wrong.length });
     line.classList.toggle("warn", !!wrong.length);
-    line.textContent = wrong.length ? wrong[0]!.text : n ? `${n} ${n === 1 ? "change" : "changes"} not saved` : store.unsure ? "The last Save got no answer. Save again to be sure." : "Everything is saved";
+    line.textContent = wrong.length ? wrong[0]!.text : n ? `${many(n, "change")} not saved` : store.unsure ? "The last Save got no answer. Save again to be sure." : "Everything is saved";
   };
   // Save is far left: Roblox's chat bar lies over the bottom right corner, our own messages over the middle, and a covered Save does nothing
   box.append(h("div", { class: "app" }, h("div", { class: "left" }, stage.el, wornList(e), h("div", { class: "bar" }, line, saveBox, drop.el, h("span", { class: "gap" }), undo.el, redo.el, cart.el)), right));
@@ -111,14 +113,19 @@ export function openEditor(ctx: Ctx, hello: Hello, host: (s: Say) => void): void
   });
 
   // ── the avatar ──
+  let turn = 0;
+  /** What Roblox has, read again until it says all of it: the background can be missing alone. A newer turn or a Save takes over. */
+  const follow = (had?: Doc): void => { const mine = ++turn; void ctx.again(async () => { if (mine !== turn || saving || !store.ready) return; await reads.again(had); if (store.saved.bg === undefined) throw new Error("no word on the background"); }); };
   const begin = async (): Promise<void> => {
     const rules = () => rulesNow(ctx).then((r) => { e.rules = r; bar(); });
     if (!await reads.first(rules().catch(() => { void ctx.again(rules); }))) return;
+    if (store.saved.bg === undefined) follow(store.saved);
     void import("./recovery").then((m) => m.offerRecovery(e)).catch((x: unknown) => report("avatar editor", x));
     // a tool of the Tools menu changed what is worn. The code that changes anything comes after the avatar, so it is there before Save is pressed
     const { onWorn } = await import("../../api/avatar.shared");
-    onWorn(ctx, (look) => { host({ rxEditor: "saved" }); if (!saving) void reads.again(look.assets.length ? store.saved : undefined); });
+    onWorn(ctx, (look) => { host({ rxEditor: "saved" }); if (!saving) follow(look.assets.length ? store.saved : undefined); });
   };
   void begin().catch((x: unknown) => { if (!ctx.signal.aborted) report("avatar editor", x); });
-  ctx.on(document, "visibilitychange", () => { if (!document.hidden && !saving) void reads.again(store.saved); });
+  let asked = 0;
+  ctx.on(document, "visibilitychange", () => { if (document.hidden || saving || Date.now() - asked < 10_000) return; asked = Date.now(); follow(store.saved); });
 }

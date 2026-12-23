@@ -1,8 +1,8 @@
 // "With Plus" right under the price of an item or bundle: what a Plus member pays. Nothing when the price is a reseller's, free, too high for
 // Plus, or when we could not find out which of these it is.
 import { h, type Feature, type Start } from "../../../core";
+import { robux } from "../../../core/format";
 import { enter } from "../../../ui";
-import { robux } from "../money/format";
 import { parseRobuxAmount } from "../money/fiat";
 import { detectPlusDiscount, isResale, looksResale, plusQuote } from "../money/plus";
 import { read } from "../net";

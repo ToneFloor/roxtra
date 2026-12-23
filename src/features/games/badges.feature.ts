@@ -1,5 +1,6 @@
 // On a game's badge list: when you earned each badge, the ones you don't have dimmed, and "You have 12 of 40 badges". Unknown is never shown as "no".
 import { h, type Feature, type Start } from "../../core";
+import { back } from "../../core/again";
 import { date, dateTime } from "../../core/format";
 import { viewer } from "../../core/net";
 import { enter, mount } from "../../ui";
@@ -51,6 +52,7 @@ export const start: Start = async (ctx) => {
     if (!out) { out = ctx.place(line, ctx.slot?.isConnected ? { at: ctx.slot, where: "last" } : { at: `${BOX} > .container-header`, where: "after" }); void enter(line, { from: "fade" }); }
   }
 
+  const load = (again = false) => ctx.again(() => mine.want([...[...rows.values()].map((r) => r.id), ...(sortedList()?.ids ?? [])], (ids) => awarded(ctx, uid, ids, again), again));
   let due: Promise<void> | undefined, asks = false;
   /** Once for everything that changed in this moment: one request for all new rows. Only a new row or list asks, so a refused badge is not asked for again
    *  by an answer or a setting. A lost answer is asked for again by the core; until then its badges stay unmarked. */
@@ -60,7 +62,7 @@ export const start: Start = async (ctx) => {
     if (ctx.signal.aborted) return;
     for (const [el, row] of rows) paint(el, row);
     tell();
-    if (want) return ctx.again(() => mine.want([...[...rows.values()].map((r) => r.id), ...(sortedList()?.ids ?? [])], (ids) => awarded(ctx, uid, ids)));
+    if (want) return load();
   }); };
   const later = () => void update(true), redraw = () => void update(false);
 
@@ -75,5 +77,7 @@ export const start: Start = async (ctx) => {
   ctx.undo(mine.onChange(redraw));
   onSorted(ctx, later);
   ctx.watch(["games.badgeDate", "games.badgeOwnership"], redraw);
+  const played = () => back(() => { played(); void load(true); }, ctx.signal); // back from the game, maybe with a new badge
+  played();
   await update(true); // the space for the line stays until the first answer
 };

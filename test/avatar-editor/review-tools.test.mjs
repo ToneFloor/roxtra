@@ -17,16 +17,16 @@ const stubs = {
   [UI]: code(`const button = (o) => { ui.buttons[o.label] = o.onPress; return { el: el(), set() {} }; }, iconButton = button, icon = el;`),
   [`${UI}/forms.shared`]: code(`const textField = (o) => { ui.fields[o.label] = o; return { el: el(), input: el(), set() {} }; }, colorField = textField;`),
   [`${UI}/flow.shared`]: code(`const emptyState = el, skeleton = el, chip = () => ({ el: el(), set() {} }), segments = chip;`), [`${UI}/window.shared`]: code(`const confirm = async (o) => ui.confirm(o), openDialog = () => ({ close() {} });`), [`${UI}/icons`]: `export const iClose = "";`,
-  "../../../view.shared": code(`const failed = (t, x) => { ui.failed = x; return el(); }, picture = el, VIEW_CSS = "";`), "../cards": code(`const cardEl = (e, o) => { ui.cards.push(o); return el(); }, drawnPicture = el, mark = () => {};`),
+  "../../../view.shared": code(`const failed = (t, x, again) => { ui.failed = x; ui.again = again; return el(); }, picture = el, pricesOf = async () => ui.prices(), VIEW_CSS = "";`), "../cards": code(`const cardEl = (e, o) => { ui.cards.push(o); return el(); }, drawnPicture = el, mark = () => {};`),
   "../visible": `export const COVERED = "", sawIt = async () => true, watchBar = (x) => x;`, "../file": `export const saveFile = () => {};`, "./contents": `export const showLook = () => {};`, "./stage": `export const readPrefs = async () => ({});`,
 };
-const DIR = "./features/avatar/editor/page", m = await loadPage(["outfits", "emotes", "contents", "colors"].map((f) => `export * as ${f} from "${DIR}/tools/${f}";`).join("\n") + `export * as add from "${DIR}/add"; export { makeStore } from "${DIR}/state"; export { setMe } from "${DIR}/net"; export { setCode } from "${DIR}/wire";`, stubs);
-const dev = await loadPage(`export * from "${DIR}/tools/device";`, { ...stubs, "./outfits": `export const askName = (title, label, first, max, note, run) => { ui.renamed = run(ui.name()); };` });
-m.setCode(CODE); m.setMe(ME);
+const DIR = "./features/avatar/editor/page", m = await loadPage(["outfits", "emotes", "contents", "colors", "cart"].map((f) => `export * as ${f} from "${DIR}/tools/${f}";`).join("\n") + `export * as add from "${DIR}/add"; export { makeStore } from "${DIR}/state"; export { setMe } from "${DIR}/net"; export { setCode } from "${DIR}/wire";`, stubs);
+const dev = await loadPage(`export * from "${DIR}/tools/device"; export { savedForm, gone } from "./features/avatar/editor/engine/pack"; export { setCode } from "${DIR}/wire";`, { ...stubs, "./outfits": `export const askName = (title, label, first, max, note, run) => { ui.renamed = run(ui.name()); };` });
+m.setCode(CODE); dev.setCode(CODE); m.setMe(ME);
 const D = (...n) => ({ look: look(n.map((x) => A(x))), bg: null }), ctx = () => ({ signal: new AbortController().signal, undo() {}, get: () => "language" });
 function editor(d = D(1, 2), here = true) {
   step.ahead += 60_000; const store = m.makeStore(d), said = [], say = (text, kind) => said.push({ text, kind }); if (here) store.reset(d);
-  return { store, said, me: ME, ctx: ctx(), loaded: () => store.ready || void say("still loading"), issues: () => [], say, oops: (text, x) => said.push({ text, kind: "bad", x }), host() {}, stage: { act() {}, started: Promise.resolve({}) } };
+  return { store, said, me: ME, ctx: ctx(), loaded: () => store.ready || void say("still loading"), issues: () => [], say, oops: (text, x) => said.push({ text, kind: "bad", x }), host() {}, stage: { act() {}, on3D(run) { ui.on3D = run; }, started: Promise.resolve({}) } };
 }
 
 /** Roblox with one outfit, 5. */
@@ -76,6 +76,10 @@ test("3D can't start: an avatar is kept all the same, only without a picture", a
   local[KEY] = [J("Day", 1)]; ui.renamed = null; ui.name = () => "New"; const e = editor(D(7, 8)); e.stage.started = Promise.reject(new Error("no 3D")); e.stage.started.catch(() => {});
   dev.screen(e, ctx()); await later(20); ui.buttons["Keep this avatar"](); await later(20); await ui.renamed;
   const kept = local[KEY].find((j) => j.name === "New"); assert.deepEqual([local[KEY].length, kept?.creator, kept?.bg, "image" in (kept ?? {})], [2, ME, 0, false]); assert.ok(kept.buffer.length > 8);
+});
+test("3D is back after it was lost: the kept avatars are drawn again, for the pictures they miss", async () => { // breaks if tiles stay on "no picture", or the list is drawn twice at the start
+  local[KEY] = [J("Day", 1)]; ui.cards = []; dev.screen(editor(), ctx()); ui.on3D({}); await later(20); assert.equal(ui.cards.length, 1);
+  ui.on3D(null); await later(20); assert.equal(ui.cards.length, 1); ui.on3D({}); await later(20); assert.equal(ui.cards.length, 2);
 });
 test("ids: the first keeps its own, the others get new ones, and when two still fit nobody is touched", () => {
   const l = dev.numbered([J("A", 1), J("A", 2), J("B", 1, { id: 0 }), null]); assert.equal(l[0].id, 1); assert.equal(new Set(l.slice(0, 3).map((j) => j.id)).size, 3); assert.ok(l.slice(0, 3).every((j) => Number.isSafeInteger(j.id) && j.id > 0));
@@ -129,11 +133,34 @@ test("an outfit that was just replaced goes on with its background of now", asyn
   const o = outfits(), e = editor(); await m.add.wearCard(e, outfit(5)); assert.equal(e.store.doc.bg.id, 8);
   answers(() => true); const other = editor(); await m.outfits.replace(other, 5, () => {}); assert.equal(o.sent.length, 1, JSON.stringify(other.said)); o.bg = 9; await m.add.wearCard(e, outfit(5)); assert.equal(e.store.doc.bg.id, 9);
 });
-test("a hat put on while an outfit still loads stays on, and two outfits pressed at once don't mix", async () => {
+test("a hat put on while an outfit still loads stays on, and of two outfits pressed at once the newer one stays", async () => {
   const late = {}, slow = (id) => new Promise((ok) => { late[id] = ok; }), wait = { 61: slow(61), 62: slow(62) }, e = editor({ look: look([A(1)]), bg: null });
   fakeRoblox(async (q) => { const [, v, , id] = new URL(q.url).pathname.split("/"); await wait[id]; return v === "v4" ? { json: { outfitConfigurations: { background: { backgroundAsset: { id: 0 } } } } } : { json: { id: Number(id), name: "O", outfitType: "Avatar", playerAvatarType: "R15", assets: [A(id * 10)], bodyColor3s: look([]).colors, scale: look([]).scales } }; });
   const first = m.add.wearCard(e, outfit(61)); await m.add.wearCard(e, { key: "Asset 7", kind: "Asset", id: 7, name: "Hat", type: 8 }); late[61](); await first; assert.deepEqual(ids(e), [7, 610]);
-  const second = m.add.wearCard(e, outfit(62)); await m.add.wearCard(e, outfit(63)); assert.deepEqual(ids(e), [630]); late[62](); await second; assert.deepEqual(ids(e), [620]);
+  const second = m.add.wearCard(e, outfit(62)); await m.add.wearCard(e, outfit(63)); assert.deepEqual(ids(e), [630]); await m.add.wearCard(e, { key: "Asset 8", kind: "Asset", id: 8, name: "Hat", type: 8 }); late[62](); await second; assert.deepEqual(ids(e), [8, 630]);
+});
+test("whichever answer comes first, the avatar ends as if all of them had been there at once", async () => {
+  const own = (...a) => ({ kind: "own", bg: null, look: look(a) }), part = (kind, ...a) => ({ kind, look: { type: null, colors: null, scales: null, assets: a } }), hat = { key: "Asset 7", kind: "Asset", id: 7, name: "Hat", type: 8 }, lace = { ...hat, key: "Asset 9", id: 9, type: 70 };
+  const sets = [own(A(610), A(611, 70), A(612, 71)), own(A(620)), part("shoes", A(310, 70), A(311, 71)), part("shoes", A(320, 70), A(321, 71)), part("moves", A(330, 55)), hat, lace];
+  const run = async (press, land) => { // presses in this order, answers in that one. land null: every answer is there at once
+    const e = editor({ look: look([A(1), A(2, 70), A(3, 55)]), bg: null }), here = [], all = [];
+    for (const [i, s] of press.entries()) { const p = s.kind === "Asset" ? m.add.wearCard(e, s) : m.add.wearLater(e, s.kind === "own", land ? () => new Promise((ok) => { here[i] = () => ok(s); }) : async () => s); all.push(p); if (!land) await p; }
+    for (const i of land ?? []) { here[i]?.(); await all[i]; }
+    return ids(e);
+  };
+  const turns = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]; let n = 0;
+  for (const a of sets) for (const b of sets) for (const c of sets) if (a !== b && b !== c && a !== c) { const want = await run([a, b, c], null); for (const t of turns) { n++; assert.deepEqual(await run([a, b, c], t), want, JSON.stringify([[a, b, c].map((s) => sets.indexOf(s)), t])); } }
+  assert.equal(n, 1260);
+});
+test("a set that can't be read any more after a newer whole avatar says nothing; without a newer one it says so", async () => {
+  const e = editor(), lost = () => new Promise((_, no) => { setTimeout(() => no(new Error("lost")), 5); }), old = m.add.wearLater(e, true, lost); await m.add.wearLater(e, true, async () => ({ kind: "own", bg: null, look: look([A(5)]) })); await old; assert.deepEqual(ids(e), [5]);
+  await assert.rejects(m.add.wearLater(e, true, lost), /lost/); assert.deepEqual(ids(e), [5]);
+});
+test("two avatars of this device pressed at once: the newer one stays, with what was put on since, and an item that is gone is still named", async () => {
+  let come; const wait = new Promise((ok) => { come = ok; }), e = editor(); local[KEY] = [dev.savedForm(D(51), "Slow", ME), dev.savedForm(D(52, 53), "Quick", ME)];
+  fakeRoblox(async (q) => { const all = (q.body?.items ?? []).map((i) => i.id); if (all.includes(51)) await wait; return q.method === "GET" ? { status: 404, json: {} } : { json: { data: all.filter((id) => id !== 53).map((id) => ({ id, itemType: "Asset", assetType: 8, name: `N${id}` })) } }; });
+  ui.cards = []; dev.screen(e, ctx()); await until(() => ui.cards.length > 1); const card = (name) => ui.cards.findLast((c) => c.name === name), slow = card("Slow").press(); await card("Quick").press();
+  assert.deepEqual([ids(e), dev.gone.get(e.store.look.assets)], [[52], [53]]); e.store.edit({ assets: [...e.store.look.assets, A(7)] }); come(); await slow; assert.deepEqual(ids(e), [7, 52]);
 });
 
 /** An outfit is pressed, `during` happens before Roblox answers, then the outfit is there. */
@@ -155,6 +182,12 @@ test("two jackets put on while an outfit loads keep their order, also one made b
   }
 });
 
+test("the prices don't come: what you don't own is listed all the same, and only the prices are asked for again", async () => { // breaks if lost prices hide the list, or read as "not on the Marketplace"
+  fakeRoblox((q) => ({ json: /\/1\/is-owned/.test(q.url) })); let down = true; ui.failed = undefined; ui.prices = () => { if (down) throw new Error("No answer"); return new Map([[2, { price: 75 }]]); };
+  const box = m.cart.screen(editor(D(1, 2)), ctx()), text = () => box.textContent.replaceAll("\u00a0", " "); await until(() => ui.failed); await later(20);
+  assert.match(text(), /1 item you don't own/); assert.match(text(), /Price unknown/); assert.doesNotMatch(text(), /Marketplace|not found/); assert.match(ui.failed.message, /No answer/);
+  down = false; ui.again(); await until(() => /R\$ 75/.test(text())); assert.match(text(), /1 item you don't ownR\$ 75/); ui.failed = undefined;
+});
 test("your own color: shown while it moves, one undo step when it rests, and kept when the panel closes", () => {
   fakeRoblox(() => ({ status: 404, json: {} }));
   let rest = null; const e = editor(D(1)), ends = [], head = () => e.store.look.colors.headColor3;

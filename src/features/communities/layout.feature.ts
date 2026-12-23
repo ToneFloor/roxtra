@@ -1,7 +1,8 @@
-// "Edit layout", a small icon button beside Roblox's "..." menu, and the layout itself while the page is open: other tabs, edits, the switch.
+// "Edit layout", a small icon button beside Roblox's "..." menu, in a small window a pill, and the layout itself while the page is open: other tabs, edits, the switch.
 import { h, type Feature, type Start } from "../../core";
 import { iconButton, mount, moving, MS, pose, run, type Job } from "../../ui";
 import { clean, keep, KEY, listFor, paint } from "./layout";
+import { pill } from "./pill";
 import { load, onChange } from "./saved";
 
 const ROW = ".group-profile-header-info .actions-container";
@@ -31,12 +32,22 @@ export const start: Start = async (ctx) => {
   const draw = () => paint(listFor(all, String(id)));
   draw();
   ctx.url(draw);
-  onChange(ctx, null, KEY, (raw) => { all = clean(raw); keep(true, all); glideParts(draw); });
+  onChange(ctx, null, KEY, (raw) => { all = clean(raw); keep(true, all); glideParts(draw); put(); });
   ctx.undo(() => { glideParts(() => paint(null)); if (!ctx.get("groups.layout")) keep(false, all); });
 
   // Roblox's button gives way for ours: in a small window its "..." was pushed out of the page
   ctx.style(".group-profile-header-info .actions-btn-container{min-width:min-content!important;flex:0 1 255px}.group-profile-header-info .actions-btn-container>button{white-space:nowrap}");
-  const host = h("div", { id: "rx-cl-btn" }), edit = iconButton({ label: "Edit layout", icon: SLIDERS, kind: "normal", onPress: () => import("./layout-editor").then((m) => m.editLayout(ctx, String(id), edit.el)) });
+  const press = (from: HTMLElement) => import("./layout-editor").then((m) => m.editLayout(ctx, String(id), from));
+  // not the small size: it stands in one row with Roblox's own buttons, 40 px high
+  const host = h("div", { id: "rx-cl-btn" }), edit = iconButton({ label: "Edit layout", icon: SLIDERS, kind: "normal", onPress: () => press(edit.el) });
   mount(host, { signal: ctx.signal }).box.append(edit.el);
-  ctx.place(host, { at: ROW, where: "first" });
+  const small = matchMedia("(max-width:1000px)"); // there it left the community's name 95 px
+  let low: boolean | undefined, out: (() => Promise<void>) | undefined;
+  function put(): void {
+    const now = small.matches && !listFor(all, String(id)).hidden.includes("stats"); // hidden with the pills, nobody could bring them back
+    if (now === low) return;
+    low = now; void out?.();
+    out = now ? pill(ctx, "layout", "Edit layout", "Arrange or hide the parts of this page", { press }).out : ctx.place(host, { at: ROW, where: "first" });
+  }
+  put(); ctx.on(small, "change", put);
 };

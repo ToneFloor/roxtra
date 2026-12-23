@@ -27,9 +27,14 @@ assert.equal(p.renewalLine({ ...ps, sub: { ...ps.sub, active: false } }, "yyyy-m
 assert.equal(p.renewalLine({ ...ps, sub: { ...ps.sub, expired: true } }, "dd/mm/yyyy"), "Expired on 15/01/2027");
 assert.equal(p.renewalLine({ ...ps, sub: { ...ps.sub, price: 0 } }, "x"), "Free private server");
 assert.equal(p.costsRobux({ ...ps, sub: { ...ps.sub, price: 0 } }), false);
-// a price that is missing is not "free"
-const silent = p.normalizePs({ ...raw, subscription: { ...raw.subscription, price: undefined } });
-assert.ok(Number.isNaN(silent.sub.price)); assert.ok(p.costsRobux(silent)); assert.match(p.blocked(silent, { kind: "renew", on: true }), /did not say the price/); assert.equal(p.blocked(ps, { kind: "renew", on: true }), "");
+// only a real number of 0 or more is a price. Breaks if anything else reads as free, is not asked about, or is sent as a number
+for (const price of [undefined, null, "", "0", "100", false, true, -5, [], Infinity]) {
+  const silent = p.normalizePs({ ...raw, subscription: { ...raw.subscription, price } }), on = { kind: "active", on: true }, says = `price ${JSON.stringify(price)}`;
+  assert.ok(Number.isNaN(silent.sub.price), says); assert.ok(p.costsRobux(silent), says); assert.equal(p.renewalLine(silent, "yyyy-mm-dd"), "Renews on 2027-01-15", says);
+  assert.match(p.describe(silent, on, "x").lines.join(" "), /can cost Robux. Roblox did not say the price/, says); assert.match(p.blocked(silent, { kind: "renew", on: true }), /did not say the price/, says);
+  assert.deepEqual(p.requestFor(silent, { kind: "renew", on: false }).body, { active: false }, says);
+}
+assert.equal(p.normalizePs({ ...raw, subscription: { ...raw.subscription, price: 0 } }).sub.price, 0, "a real 0 is free"); assert.equal(p.blocked(ps, { kind: "renew", on: true }), "");
 
 assert.equal(p.blocked(ps, { kind: "name", name: "  " }), "Type a name first.");
 assert.match(p.blocked(ps, { kind: "name", name: "x".repeat(51) }), /at most 50/);

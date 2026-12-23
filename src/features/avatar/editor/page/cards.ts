@@ -1,11 +1,11 @@
 // One card of any list: picture, name, a line under it, a tick when it is worn, and a small menu.
 import { h, type Ctx } from "../../../../core";
+import { robux } from "../../../../core/format";
 import { iconButton } from "../../../../ui";
 import { icon } from "../../../../ui";
 import { openMenu } from "../../../../ui/float.shared";
 import { iCheck, iMore } from "../../../../ui/icons";
 import type { MenuItem } from "../../../../ui";
-import { formatRobux } from "../../look/cost";
 import { noPicture, picture, whenNear } from "../../view.shared";
 import type { Editor } from "./app";
 import type { Card } from "./lists";
@@ -22,7 +22,7 @@ export function drawnPicture(ctx: Ctx, draw: () => Promise<string | null>): HTML
 }
 
 export const worn = (e: Editor, c: Card): boolean => !e.store.ready ? false : c.kind === "Asset" ? isOn(e.store.doc, Number(c.id)) : allOn(e.store.doc, c.holds ?? []);
-export const priceLine = (c: Card): string => c.expires ? leftOf(c.expires) : c.price === undefined ? "" : c.price === null ? c.offSale ? "Off sale" : "" : c.price === 0 ? "Free" : formatRobux(c.price);
+export const priceLine = (c: Card): string => c.expires ? leftOf(c.expires) : c.price === undefined ? "" : c.price === null ? c.offSale ? "Off sale" : "" : c.price === 0 ? "Free" : robux(c.price);
 function leftOf(when: string): string {
   const ms = Date.parse(when) - Date.now();
   if (!Number.isFinite(ms)) return "";

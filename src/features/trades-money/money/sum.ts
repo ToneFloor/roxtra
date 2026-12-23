@@ -1,21 +1,25 @@
 // What a trade is worth to me. One engine for the panel, Roblox's own trade view, the rules and the history, so they can't disagree.
 // An amount we can't read makes the result "unknown". It is never counted as 0.
-import { robux, signed } from "./format";
+import { many, robux } from "../../../core/format";
+import { signed } from "./format";
 import { demandLabel, flagsOf, itemWorth, trendLabel, type Basis, type RolimonsItem } from "../rolimons/table";
 
-export type TradeAsset = { id: number; assetId: number; name: string; serialNumber?: number | null; recentAveragePrice?: number | null; originalPrice?: number | null };
+/** `id`: this one copy, as text. */
+export type TradeAsset = { id: string; assetId: number; name: string; serialNumber?: number | null; recentAveragePrice?: number | null };
+/** Rolimons lists no bundles: one has a RAP and never a Value. `id`: the bundle, `copy`: this one copy. */
+export type TradeBundle = { id: number; copy: string; name: string; serialNumber?: number | null; recentAveragePrice?: number | null };
 export type TradeUser = { id: number; name: string; displayName?: string };
 /** `robux` null: Roblox didn't give an amount we can read. */
-export type TradeOffer = { user: TradeUser; userAssets: TradeAsset[]; robux: number | null };
-export type TradeDetail = { id: number; offers: TradeOffer[]; created?: string; expiration?: string; status?: string };
+export type TradeOffer = { user: TradeUser; userAssets: TradeAsset[]; bundles: TradeBundle[]; robux: number | null };
+export type TradeDetail = { id: number; offers: TradeOffer[]; status?: string };
 
 export const TAX_PERCENT = 30;
 /** What arrives of Robux somebody offers. Rounded down, as Roblox does. */
 export const robuxAfterTax = (n: number): number => Math.floor((Math.max(0, n) * (100 - TAX_PERCENT)) / 100);
 
 export type Verdict = "win" | "fair" | "loss" | "unknown";
-export type Side = { items: number; rap: number; unknownRap: number; value: number; unknownValue: number; robux: number; robuxNet: number; unknownRobux?: true };
-export type Price = { rap: number | null; worth: number };
+export type Side = { items: number; rap: number; unknownRap: number; value: number; unknownValue: number; robux: number; robuxNet: number; unknownRobux?: true; /** How many of the items are bundles. */ bundles?: number };
+export type Price = { rap: number | null; worth: number; bundle?: true | undefined };
 /** `receiving`: these Robux come to me, so the fee is taken off (unless the user counts without it). */
 export function sideSum(items: readonly Price[], amount: number | null, receiving: boolean, afterTax = true): Side {
   const ok = typeof amount === "number" && Number.isFinite(amount) && amount >= 0, n = ok ? amount : 0;
@@ -24,6 +28,7 @@ export function sideSum(items: readonly Price[], amount: number | null, receivin
   for (const i of items) {
     if (i.rap) s.rap += i.rap; else s.unknownRap++;
     if (i.worth > 0) s.value += i.worth; else s.unknownValue++;
+    if (i.bundle) s.bundles = (s.bundles ?? 0) + 1;
   }
   return s;
 }
@@ -32,12 +37,20 @@ export const sideTotal = (s: Side, basis: Basis = "rap"): number => s[basis] + s
 export const known = (n: number, gaps: unknown, write: (n: number) => string = robux): string => (!gaps ? write(n) : n ? `at least ${write(n)}` : "Unknown");
 /** The one name of each result, wherever a trade is shown. */
 export const VERDICT: Readonly<Record<Verdict, string>> = { win: "Win", fair: "Fair", loss: "Loss", unknown: "Can't tell" };
-const gaps = (s: Side, basis: Basis) => (basis === "value" ? s.unknownValue : s.unknownRap) + (s.unknownRobux ? 1 : 0);
+/** How much of a side has no price. Roblox takes no trade with an empty side, so one without items is one that couldn't be read. */
+export const gapsOf = (s: Side, basis: Basis): number => (basis === "value" ? s.unknownValue : s.unknownRap) + (s.unknownRobux ? 1 : 0) + (s.items ? 0 : 1);
+/** The same in words, for one side or both: "1 bundle not on Rolimons, 2 items without a price". "" when nothing is missing. */
+export function gapWords(sides: readonly Side[], basis: Basis): string {
+  const sum = (of: (s: Side) => number) => sides.reduce((n, s) => n + of(s), 0), bundles = basis === "value" ? sum((s) => s.bundles ?? 0) : 0;
+  const bare = sum((s) => (basis === "value" ? s.unknownValue : s.unknownRap)) - bundles;
+  return [sides.some((s) => !s.items) && "a side without items", bundles && `${many(bundles, "bundle")} not on Rolimons`, bare && `${many(bare, "item")} without a price`,
+    sides.some((s) => s.unknownRobux) && "Robux that couldn't be read"].filter(Boolean).join(", ");
+}
 
 export type Outcome = { basis: Basis; gave: number; got: number; diff: number; /** null when I give nothing. */ pct: number | null; verdict: Verdict };
 export function outcome(give: Side, get: Side, basis: Basis, band = 5): Outcome {
   const gave = sideTotal(give, basis), got = sideTotal(get, basis), diff = got - gave, pct = gave > 0 ? (diff / gave) * 100 : null;
-  const verdict = gaps(give, basis) + gaps(get, basis) ? "unknown" : pct === null ? (got > 0 ? "win" : "fair") : pct > band ? "win" : pct < -band ? "loss" : "fair";
+  const verdict = pct === null || gapsOf(give, basis) + gapsOf(get, basis) ? "unknown" : pct > band ? "win" : pct < -band ? "loss" : "fair";
   return { basis, gave, got, diff, pct, verdict };
 }
 
@@ -64,7 +77,8 @@ export type Summary = {
 export function summarize(t: TradeDetail, myId: number | null, band = 5, o: PriceOpts = {}): Summary | null {
   const s = sidesOf(t, myId), of = o.worthOf;
   if (!s) return null;
-  const side = (x: TradeOffer, receiving: boolean) => sideSum((x.userAssets ?? []).map((a) => ({ rap: a.recentAveragePrice && a.recentAveragePrice > 0 ? a.recentAveragePrice : null, worth: of?.(a) ?? 0 })), x.robux ?? null, receiving, o.afterTax);
+  const rapOf = (i: TradeAsset | TradeBundle) => (i.recentAveragePrice && i.recentAveragePrice > 0 ? i.recentAveragePrice : null);
+  const side = (x: TradeOffer, receiving: boolean) => sideSum([...(x.userAssets ?? []).map((a) => ({ rap: rapOf(a), worth: of?.(a) ?? 0 })), ...x.bundles.map((b): Price => ({ rap: rapOf(b), worth: 0, bundle: true }))], x.robux ?? null, receiving, o.afterTax);
   const give = side(s.mine, false), get = side(s.theirs, true), basis = of && o.basis !== "rap" ? "value" : "rap", r = outcome(give, get, basis, band);
   return {
     give, get, giveTotal: r.gave, getTotal: r.got, diff: r.diff, diffPct: r.pct, verdict: r.verdict, partner: s.theirs.user, basis,

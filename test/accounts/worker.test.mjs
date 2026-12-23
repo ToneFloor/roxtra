@@ -56,7 +56,19 @@ assert.equal(r.code, "needpass");
 
 // 2. an entry saved in plain text by an older version survives, then is encrypted when the passphrase is set
 local.d["rx.accounts"] = { v: 1, accounts: [{ id: "abcdef12", userId: 7, name: "old", displayName: "Old", avatar: "", label: "", color: "#888888", added: 1, cookie: COOKIE }] };
-r = await send("state", { check: false });
+// Its picture was not ready when it was saved: the first look at the list asks for it, once. Fails if such an account keeps its letter until the next switch to it.
+{
+  const usual = fetch, picture = "https://tr.rbxcdn.com/b/150/150/AvatarHeadshot/Png";
+  let asked = 0;
+  globalThis.fetch = async () => { asked++; return Response.json({ data: [{ targetId: 7, imageUrl: picture }] }); };
+  r = await send("state", { check: false });
+  await new Promise((ok) => setTimeout(ok, 20));
+  assert.equal(local.d["rx.accounts"].accounts[0].avatar, picture);
+  local.d["rx.accounts"].accounts[0].avatar = "";
+  await send("state", { check: false });
+  assert.equal(asked, 1);
+  globalThis.fetch = usual;
+}
 assert.equal(r.accounts.length, 1, "existing plain-text entries are kept and listed");
 assert.deepEqual(await mcpAccounts.savedUserIds(), [7]);
 r = await send("setLock", { pass: "correct horse battery" });

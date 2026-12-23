@@ -7,7 +7,7 @@ import { placeOf, tilePart } from "./overlay.shared";
 
 export const feature: Feature = { on: { all: ["discover.tileButtons", "discover.tileServers"] }, pages: ["home", "charts", "communities", "profile", "inventory", "game"], when: { hover: TILE } };
 export const start: Start = (ctx) => {
-  const el = h("a", { class: "rx-tb-pill", "data-act": "servers", "aria-label": "View servers" }, h("span", { class: "rx-tb-l" }, "View Servers"), h("span", { class: "rx-tb-s" }, "Servers"));
+  const el = h("a", { class: "rx-tb-pill", "data-act": "servers", "aria-label": "View servers" }, h("span", { class: "rx-tb-l" }, "View servers"), h("span", { class: "rx-tb-s" }, "Servers"));
   let turn = 0;
   const to = (id: number) => { if (id) el.href = serversUrl(id); else el.removeAttribute("href"); };
   const point = (card: Element | null) => {

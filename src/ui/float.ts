@@ -1,28 +1,36 @@
+import { elsewhere } from "../core/pages";
 import type { Floating, Side } from "./api";
-import { attr, EASE, focused, h, mount, MS, pose, run, uid, use, type Pose } from "./index";
+import { attr, EASE, focused, h, mount, MS, pose, run, uid, use, windows, type Pose } from "./index";
 
 // Everything that floats next to a control: menu, select, popover, tooltip. The browser's top layer keeps it above Roblox's own z-indexes and out of reach of clipping parents.
 const CSS = `
 .k-fl{position:fixed;inset:auto;margin:0;padding:6px;border:0;border-radius:var(--rx-r3);background:var(--rx-surface-2);color:var(--rx-text);box-shadow:var(--rx-shadow-2);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;max-width:min(360px,calc(100vw - 16px))}`;
 
-interface Open { el: HTMLElement; anchor: HTMLElement; close(): void }
+/** `under`: how many windows were open before it. Any more lie over it, mostly its own question: presses and keys are for that one. */
+interface Open { el: HTMLElement; anchor: HTMLElement; under: number; close(): void }
 const stack: Open[] = [];
 const leaving = new WeakMap<HTMLElement, HTMLElement>(); // anchor -> its float that is still fading out
 let ears: AbortController | null = null;
 
+let due = 0;
+/** Next to its button again after a scroll or a new window size. The button may be hidden, many stand on a card only while the pointer does: then it stays where it is. A button that is gone takes it along. */
+const follow = (): void => { due ||= requestAnimationFrame(() => { due = 0; for (const f of [...stack]) { const r = f.anchor.getBoundingClientRect(); if (!f.anchor.isConnected || r.bottom < 0 || r.top > innerHeight) f.close(); else if (r.width) place(f.el, f.anchor); } }); };
 const inside = (e: PointerEvent, el: Element) => { const r = el.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; };
 /** Listeners on the page exist only while something floats. */
 function listen(): void {
   if (ears) return;
   ears = new AbortController();
   const opt = { signal: ears.signal, capture: true };
-  addEventListener("pointerdown", (e) => { for (const f of [...stack].reverse()) { if (inside(e, f.el) || inside(e, f.anchor)) return; f.close(); } }, opt);
-  addEventListener("keydown", (e) => { const top = stack.at(-1); if (e.key === "Escape" && top) { e.preventDefault(); e.stopImmediatePropagation(); top.close(); } }, opt);
-  let due = 0;
-  const follow = () => { due ||= requestAnimationFrame(() => { due = 0; for (const f of [...stack]) { const r = f.anchor.getBoundingClientRect(); if (!f.el.isConnected || !f.anchor.isConnected || r.bottom < 0 || r.top > innerHeight) f.close(); else place(f.el, f.anchor); } }); };
+  addEventListener("pointerdown", (e) => { for (const f of [...stack].reverse()) { if (windows.length > f.under || inside(e, f.el) || inside(e, f.anchor)) return; f.close(); } }, opt);
+  addEventListener("keydown", (e) => {
+    const top = stack.at(-1), at = top ? focused(top.el) : null;
+    if (e.key !== "Escape" || !top || windows.length > top.under || at instanceof HTMLInputElement && at.type === "search" && at.value && top.el.contains(at)) return; // a filled search field is emptied first
+    e.preventDefault(); e.stopImmediatePropagation(); top.close();
+  }, opt);
+  navigation.addEventListener("currententrychange", (e) => { if (elsewhere(e)) stack[0]?.close(); }, opt); // the others opened from it and go with it
   addEventListener("scroll", follow, { ...opt, passive: true });
   addEventListener("resize", follow, opt);
-  ears.signal.addEventListener("abort", () => cancelAnimationFrame(due));
+  ears.signal.addEventListener("abort", () => { cancelAnimationFrame(due); due = 0; });
 }
 
 export interface Spot { left: number; top: number; origin: string }
@@ -86,11 +94,13 @@ export function float(anchor: HTMLElement, el: HTMLElement, o: { side?: Side; wi
   if (same) { same.close(); return { el, closed: Promise.resolve(), close() {} }; }
   let done = () => {};
   const closed = new Promise<void>((r) => { done = r; });
-  const me: Open = { el, anchor, close() {
+  // a redraw took it away or moved it: the browser hides it then, and tells nobody. Or what it shows came late and made it larger
+  const sized = new ResizeObserver(() => { if (!el.matches(":popover-open")) me.close(); else if (anchor.getBoundingClientRect().width) place(el, anchor); });
+  const me: Open = { el, anchor, under: windows.length, close() {
     const i = stack.indexOf(me);
     if (i < 0) return;
     for (const child of stack.slice(i + 1).reverse()) child.close();
-    stack.splice(i, 1);
+    stack.splice(i, 1); sized.disconnect();
     if (!stack.length) { ears?.abort(); ears = null; }
     const back = el.contains(focused(el));
     attr(anchor, "aria-expanded", "false"); attr(anchor, "aria-controls", null);
@@ -100,8 +110,9 @@ export function float(anchor: HTMLElement, el: HTMLElement, o: { side?: Side; wi
   } };
   el.id ||= uid();
   show(el, anchor, o);
-  stack.push(me);
+  stack.push(me); sized.observe(el);
   listen();
+  anchor.getRootNode().addEventListener("scroll", follow, { signal: ears!.signal, capture: true, passive: true }); // the page doesn't hear what scrolls inside a window of ours
   attr(anchor, "aria-haspopup", o.popup); attr(anchor, "aria-expanded", "true"); attr(anchor, "aria-controls", el.id);
   o.focus();
   return { el, closed, close: me.close };

@@ -1,5 +1,6 @@
 // Places of an experience, the creator's other games, tab order, songs, friends and the avatar note. Pure.
 // orderTabs and songTime derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant.
+import { byName } from "../../../core/format";
 import { clip, count, dataRows, positiveId, rec, rows, str, time } from "./read";
 
 export const placeIdFromPath = (path: string): number | null => positiveId(/\/games\/(\d+)/.exec(path)?.[1]);
@@ -18,7 +19,7 @@ export function normalizePlaces(list: unknown): Place[] {
 }
 export function sortPlaces(list: readonly Place[], sort: PlaceSort, order: Order): Place[] {
   if (sort === "default") return [...list].sort((a, b) => Number(b.isRootPlace) - Number(a.isRootPlace)); // the main place, then Roblox's order; it has no other way round
-  const up = (a: Place, b: Place) => (sort === "name" ? a.name.localeCompare(b.name) : (time(a[sort]) ?? 0) - (time(b[sort]) ?? 0));
+  const up = (a: Place, b: Place) => (sort === "name" ? byName(a.name, b.name) : (time(a[sort]) ?? 0) - (time(b[sort]) ?? 0));
   return [...list].sort(order === "asc" ? up : (a, b) => up(b, a));
 }
 export function filterPlaces(list: readonly Place[], q: string): Place[] {

@@ -5,7 +5,7 @@ import { button, iconButton, mask, tip, type Dialog } from "../../../ui";
 import { badge, chip, emptyState, failed, skeleton } from "../../../ui/flow.shared";
 import { select } from "../../../ui/float.shared";
 import { checkbox, searchField } from "../../../ui/forms.shared";
-import { iFolder, iPeople } from "../../../ui/icons";
+import { iMore, iPeople } from "../../../ui/icons";
 import { list } from "../../../ui/list.shared";
 import { openDialog } from "../../../ui/window.shared";
 import { people, type Person } from "../data/api.shared";
@@ -34,13 +34,14 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
   const tagsOf = (r: FriendRequest): Tag[] => computeTags({ ...factsOf(cache, r.id), ...(r.verified ? { verified: true } : {}), ...(r.banned ? { banned: true } : {}), mutual: r.mutual.length }, { now: Date.now(), on, cats });
   // who still misses an answer we want
   const unsure = (r: FriendRequest) => !r.banned && factsOf(cache, r.id).banned === undefined, noRole = (r: FriendRequest) => (on.staff || on.star) && factsOf(cache, r.id).staffRole === undefined, noAge = (r: FriendRequest) => (on.new || on.veteran) && !checked.has(r.id);
+  const open = (key: string) => key === "banned" ? unsure : key === "staff" || key === "star" ? noRole : key === "new" || key === "veteran" ? noAge : () => false;
   let looking = 0, checking = false; // checking: the list is empty and says so
-  /** Everybody's age, 100 people per request. `roles`: staff and stars too, one request per person, or with `everyone` both member lists when that is cheaper. */
-  const lookAll = async (roles = false, everyone = false) => {
+  /** Everybody's age, 100 people per request. `roles`: staff and stars too, which the filter or the order may go by. */
+  const lookAll = async (roles = tag === "staff" || tag === "star" || sort === "priority") => {
     const ids = inbox().all.filter((r) => noAge(r) || roles && noRole(r)).map((r) => r.id);
     if (!ids.length) return;
     looking++;
-    const got = await lookUp({ signal: life.signal }, ids, { groups: roles && (on.staff || on.star), everyone, account: on.new || on.veteran ? "many" : null }, draw).catch(() => ({ failed: true }));
+    const got = await lookUp({ signal: life.signal }, ids, { groups: roles && (on.staff || on.star), account: on.new || on.veteran ? "many" : null }, draw).catch(() => ({ failed: true }));
     looking--;
     if (life.signal.aborted) return;
     if (!got.failed) for (const i of ids) checked.add(i);
@@ -66,11 +67,11 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
 
   // ── the panel ──
   const chips = h("div", { class: "chips", role: "group", "aria-label": "Tags" }), info = h("p", { class: "muted small", role: "status" }), all = h("div");
-  const every = button({ label: "Check everyone", kind: "quiet", size: "s", onPress: () => { every.set({ busy: true }); noTags = noBans = false; tried.clear(); whole = true; void Promise.all([lookAll(true, true), lookSeen()]).finally(() => every.set({ busy: false })); } });
+  const every = button({ label: "Check everyone", kind: "quiet", size: "s", onPress: () => { every.set({ busy: true }); noTags = noBans = false; tried.clear(); whole = true; void Promise.all([lookAll(true), lookSeen()]).finally(() => every.set({ busy: false })); } });
   const retry = button({ label: "Try again", kind: "quiet", size: "s", onPress: () => void load() });
   const top = h("div", { class: "top" }, searchField({ label: "Search requests", onSearch: (q) => { query = q; draw(); } }).el,
     h("div", { class: "line" }, checkbox({ label: "Has mutual friends", onChange: (v) => { mutual = v; draw(); } }).el, checkbox({ label: "Hide banned", onChange: (v) => { hideBanned = v; tried.clear(); draw(); void lookSeen(); } }).el,
-      select<RequestSort>({ label: "Sort", hideLabel: true, size: "s", value: sort, choices: SORTS.map(([value, label]) => ({ value, label })), onChange: (v) => { sort = v; if (v === "priority") void lookAll(true); draw(); } }).el),
+      select<RequestSort>({ label: "Sort", hideLabel: true, value: sort, choices: SORTS.map(([value, label]) => ({ value, label })), onChange: (v) => { sort = v; void lookAll(); draw(); } }).el),
     chips, h("div", { class: "line" }, info, retry.el, every.el));
   const d = openDialog({ title: "All requests", at: "side", body: [top, all], css: CSS, onClose: stop });
 
@@ -79,7 +80,7 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
   const row = (first: FriendRequest): HTMLElement => {
     let name = "", sig = "";
     const link = h("a", { href: `https://www.roblox.com/users/${first.id}/profile`, target: "_blank", rel: "noopener" }), under = mask(h("p", { class: "muted small un" }), "friends"), marks = h("div", { class: "tags" });
-    const more = iconButton({ icon: iFolder, label: "Organize", size: "s", onPress: () => import("./organize").then((m) => m.openOrganize(ctx, more.el, { me, id: first.id, name, friend: false })) });
+    const more = iconButton({ icon: iMore, label: "Organize", size: "s", onPress: () => import("./organize").then((m) => m.openOrganize(ctx, more.el, { me, id: first.id, name, friend: false })) });
     const el = h("div", { class: "who" }, h("div", null, mask(link, "friends"), under, marks), more.el);
     const draw = (r: FriendRequest) => {
       const tags = tagsOf(r).filter((t) => t.kind !== "mutual"), now = JSON.stringify([r, tags, on.custom]);
@@ -99,13 +100,13 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
   function draw(): void {
     if (life.signal.aborted) return;
     const people = rows(), unknown = people.filter(unsure).length, base = filterRequests(people, { query, minMutual: mutual ? 1 : 0, hideBanned }), index = new Map(people.map((r) => [r.id, tagsOf(r).map((t) => t.key)])), count = countTags(base, index);
-    const kinds: { key: string; label: string; n: number | undefined }[] = [{ key: "all", label: "All", n: base.length }, ...TAG_KINDS.filter((t) => t.kind !== "mutual" && on[t.kind] && (count[t.kind] || tag === t.kind || t.kind === "staff" || t.kind === "star")).map((t) => ({ key: t.kind, label: t.label, n: t.kind === "banned" ? unknown ? undefined : count.banned ?? 0 : (t.kind === "staff" || t.kind === "star") && people.some(noRole) && !count[t.kind] ? undefined : count[t.kind] ?? 0 })), // nobody found yet is not 0
+    const kinds: { key: string; label: string; n: number | undefined }[] = [{ key: "all", label: "All", n: base.length }, ...TAG_KINDS.filter((t) => t.kind !== "mutual" && on[t.kind] && (count[t.kind] || tag === t.kind || t.kind === "staff" || t.kind === "star")).map((t) => ({ key: t.kind, label: t.label, n: count[t.kind] ?? (people.some(open(t.kind)) ? undefined : 0) })), // nobody found yet is not 0
       ...(on.custom ? cats.defs.map((c) => ({ key: `cat:${c.id}`, label: c.name, n: count[`cat:${c.id}`] ?? 0 })) : [])];
     if (!kinds.some((k) => k.key === tag)) tag = "all";
     const sig = JSON.stringify(kinds.map((k) => [k.key, k.label, k.n === undefined]));
     if (sig !== drawn) {
       drawn = sig;
-      pills = new Map(kinds.map((k) => [k.key, chip({ label: k.label, ...(k.n === undefined ? {} : { count: k.n }), pressed: k.key === tag, onPress: () => { tag = k.key; if (tag === "staff" || tag === "star") void lookAll(true, true); draw(); } })]));
+      pills = new Map(kinds.map((k) => [k.key, chip({ label: k.label, ...(k.n === undefined ? {} : { count: k.n }), pressed: k.key === tag, onPress: () => { tag = k.key; void lookAll(); draw(); } })]));
       for (const [key, p] of pills) if (key.startsWith("cat:")) mask(p.el, "friends");
       chips.replaceChildren(...[...pills.values()].map((p) => p.el));
     } else for (const k of kinds) pills.get(k.key)?.set({ ...(k.n === undefined ? {} : { count: k.n }), pressed: k.key === tag });
@@ -115,7 +116,7 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
     info.textContent = [loading ? `Loading ${people.length}…` : `${shown.length} of ${people.length}`, inbox().full && `Only the newest ${MOST} are listed`, left && `Checked ${known} of ${people.length} for tags`, bans && `Checked ${people.length - unknown} of ${people.length} for bans`, left && noTags && "Couldn't load some tags", bans && noBans && "Couldn't check some people for bans", broken && people.length && "Roblox stopped answering, so the list is not complete"].filter(Boolean).join(". ");
     every.el.hidden = !left && !bans; retry.el.hidden = !broken || !people.length;
     // a filter that hides everybody, or nobody there at all
-    const empty = !shown.length && !loading, open = tag === "banned" ? unsure : tag === "staff" || tag === "star" ? noRole : tag === "new" || tag === "veteran" ? noAge : null, some = !!open && base.some(open);
+    const empty = !shown.length && !loading, some = base.some(open(tag));
     checking = empty && some && (tag === "banned" ? !!asking : looking > 0);
     if (broken && !people.length) all.replaceChildren(failed("Couldn't load your friend requests.", broken, () => void load()));
     else if (empty) all.replaceChildren(emptyState({ icon: iPeople, title: !people.length ? "No friend requests" : checking ? "Checking…" : some ? "Nobody found yet" : "Nobody matches" }));
@@ -140,11 +141,12 @@ export function openRequests(ctx: Ctx, me: number): Dialog {
     loading = true; broken = null;
     if (!rows().length) all.replaceChildren(skeleton("box", { height: 60, count: 5 }));
     draw();
+    let looks = Promise.resolve(); // one after the other: nobody is asked about again while the answer is on its way
+    const came = async () => { await nameAll(); looks = looks.then(() => lookAll()); draw(); };
     // with the page's life: the dates under the cards use the same answer, also when this window closes first
-    try { await nameAll(); draw(); for (let i = inbox(); !i.complete && !i.full && !life.signal.aborted; ) { i = await moreRequests(ctx); await nameAll(); draw(); } } catch (e) { broken = e; }
+    try { await came(); for (let i = inbox(); !i.complete && !i.full && !life.signal.aborted; ) { i = await moreRequests(ctx); await came(); } } catch (e) { broken = e; }
     if (life.signal.aborted) return;
     loading = false; draw();
-    await lookAll();
   };
 
   // ── start ──

@@ -6,6 +6,7 @@ import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
 import path from "node:path"; import fs from "node:fs";
 import { inParts, soon } from "./trades-money/steps.mjs";
+import { v2 } from "./trades-money/v2.mjs";
 import { closeWelcome } from "./discover-chat/world.mjs";
 const EXT = path.resolve(process.env.RX_OUT ?? "dist", "chrome");
 const OUT = process.env.SHOTS ?? path.resolve("test/shots"); fs.mkdirSync(OUT, { recursive: true });
@@ -65,12 +66,12 @@ await ctx.route(/^https:\/\/(?!www\.)[a-z0-9-]+\.(roblox|rbxcdn)\.com\//, (r) =>
     const ids = r.request().postDataJSON()?.userIds ?? []; calls.users.push(ids);
     return json(r, { data: ids.map((id) => Object.values(TRADES).flatMap((t) => t.offers.map((o) => o.user)).find((x) => x.id === id)).filter(Boolean).map((x) => ({ id: x.id, name: x.name, displayName: x.displayName || x.name })) });
   }
-  const dm = /^\/v1\/trades\/(\d+)$/.exec(u.pathname);
+  const dm = /^\/v2\/trades\/(\d+)$/.exec(u.pathname);
   if (dm) {
     calls.detail.push(Number(dm[1]));
     // trade 3 is throttled once: the row must still get its chip after the wait
     if (dm[1] === "3" && !throttled) { throttled = true; return r.fulfill({ status: 429, headers: { ...cors, "retry-after": "1" }, body: "{}" }); }
-    return json(r, TRADES[dm[1]]);
+    return json(r, v2(TRADES[dm[1]]));
   }
   if (u.pathname === "/v1/users/authenticated") return json(r, { id: 10, name: "me" });
   // the price risk on the open trade (trades.risk): the item's sale id, then its sales
@@ -91,7 +92,7 @@ try {
   bigText = (want, ms = 10000) => soon(() => page.$eval("[data-rx-tn=res]", (e) => e.shadowRoot?.querySelector(".big")?.textContent ?? ""), (t) => want.test(t), ms);
   await bigText(/R\$/, 15000);
   // RAP is Roblox's own, from the trade (1,000 and 800). 0.8.0 showed Rolimons' older copy here (1,100 and 900) while the row chips used Roblox's
-  const items = await page.$$eval("[data-rx-tn=item]", (els) => els.map((e) => ({ t: e.textContent, title: e.title, href: e.getAttribute("href") })));
+  const items = await page.$$eval("[data-rx-tn=item]", (els) => els.map((e) => { e.dispatchEvent(new Event("pointerenter")); return { t: e.textContent, title: e.title, href: e.getAttribute("href") }; }));
   check("each item card gets one line: Value + first flag/demand chip, a Rolimons link", items.length === 2 && /^Val R\$ 1,500Rare/.test(items[0].t) && /rolimons\.com\/item\/1/.test(items[0].href ?? "") && /^No value/.test(items[1].t), JSON.stringify(items));
   check("the line's tooltip holds Value, RAP, demand, trend and flags", /Rolimons Value: R\$ 1,500\nRAP: R\$ 1,000\nDemand: High\nTrend: Stable\nFlags: Rare/.test(items[0].title) && /RAP: R\$ 800\nDemand: Low\nTrend: Lowering/.test(items[1].title), JSON.stringify(items.map((i) => i.title)));
   const clip = await page.$$eval(".x-card", (cs) => cs.map((c) => { const l = c.querySelector("[data-rx-tn=item]"), cr = c.getBoundingClientRect(), lr = l?.getBoundingClientRect();

@@ -47,11 +47,11 @@ try {
     await page.getByPlaceholder("New category").fill("School"); await page.getByRole("button", { name: "Add" }).click();
     await page.getByRole("button", { name: "Delete Duo" }).click();
     assert.equal((await stored(b, CATS)).defs.some((d) => d.name === "Duo"), true, "one press only asks");
-    await page.getByRole("button", { name: /Confirm: delete Duo/ }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
     await until(page, () => ![...document.querySelectorAll(".rx-fc-tags>span")].some((e) => e.textContent === "Duo"));
     const cats = await stored(b, CATS);
     assert.deepEqual([cats.defs.map((d) => d.name), cats.assign[102], cats.titles], [["Family", "Trade", "School"], ["best", "c1", "c3"], { 101: "brother", 105: "mate" }], "only Duo is gone");
-    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Undo" }).waitFor();
   });
 
   await step("filters", async () => {
@@ -61,7 +61,7 @@ try {
     assert.equal(log.filter((l) => l.startsWith("status")).length, 1, "one request for everybody");
     await choose(/^Trusted/);
     await bar.getByText("Couldn't load your Trusted friends from Roblox.").waitFor();
-    const clear = bar.getByRole("button", { name: "Clear the filter" });
+    const clear = bar.getByRole("button", { name: "Clear filters" });
     await clear.click(); await shows("110,103,105,101,102,104,106,107,108,109,111,112,666");
     assert.deepEqual([await filter.innerText(), await clear.isVisible(), await page.evaluate(() => document.querySelector("#rx-fc-bar").shadowRoot.activeElement?.textContent)], ["Filter", false, "Filter"], "cleared, and the focus stays in the bar");
     await choose(/^Best friends/); await shows("102"); await choose(/^Best friends/); await shows("110,103,105,101,102,104,106,107,108,109,111,112,666");

@@ -160,7 +160,7 @@ export const screen: Screen = (e, ctx, arg) => {
   };
   void load();
   store.on(refresh, ctx.signal);
-  void stage.started.then((engine) => { if (!ctx.signal.aborted) { ctx.undo(engine.onFrame(() => place())); place(); } }, () => {}); // without 3D the rest still works
+  stage.on3D((engine) => { if (engine) ctx.undo(engine.onFrame(() => place())); place(); }, ctx.signal); // without 3D the rest still works
   ctx.undo(() => { letGo(); store.drop(); handles.remove(); });
   return root;
 };

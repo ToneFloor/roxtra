@@ -532,7 +532,7 @@ try {
     await page.waitForSelector("#imp[open]");
     const restored = await getS();
     check("embedded import restores ordinary settings and leaves restricted ones alone", restored["peek.delay"] === 700
-      && restored["catalog.quickBuy"] === true && !restored["adv.customCss"] && (await page.locator("#imp-body").textContent()).includes("Full ROXTRA settings"));
+      && restored["catalog.quickBuy"] === true && !restored["adv.customCss"] && (await page.locator("#imp-body").textContent()).includes("All settings"));
     await closeImport(page);
   }, tidy);
 

@@ -86,16 +86,16 @@ assert.equal(shown, 1, "flapping does not spam");
 assert.equal(m.dedupe(m.diffPresence({ 1: { t: 0, k: "" } }, ans(P(1, 2, 321)), [1], { online: true }).events, seen, at(12, 6)).fresh.length, 1, "announced again after 5 minutes");
 
 // ── names + log ──
-const names = m.mergeNames({}, { data: [{ id: 1, name: "bob", displayName: "Bobby" }, { id: 2, name: "al" }, { id: "x" }, null] });
+const names = m.mergeNames({}, { data: [{ id: 1, name: "bob", displayName: "Bobby" }, { id: 2, name: "al" }, { id: 3, name: "" }, { id: "x" }, null] });
 assert.deepEqual(names, { 1: { n: "Bobby", u: "bob" }, 2: { n: "al", u: "al" } });
 assert.equal(m.nameOf(names, 9).n, "User 9");
 const ev = (id, kind, rp = 0, game = "") => ({ kind, id, game, rp, p: rp, key: "k", ttl: 1 });
 const rows = m.logRowsFor([ev(1, "game", 55, "Adopt Me"), ev(9, "online")], names, NOW);
-assert.deepEqual(rows[0], { t: NOW, id: 1, n: "Bobby", u: "bob", k: "game", g: "Adopt Me", rp: 55 }); assert.equal(rows[1].n, "User 9");
+assert.deepEqual(rows[0], { t: NOW, id: 1, n: "Bobby", u: "bob", k: "game", g: "Adopt Me", rp: 55 }); assert.equal(rows[1].n, "", "no name yet: the page that shows the row looks it up");
 const DAY = 24 * 3600_000;
 const oldRows = [{ t: NOW - 31 * DAY, id: 1, n: "old", u: "", k: "game", g: "", rp: 0 }, { t: NOW - 29 * DAY, id: 1, n: "keep", u: "", k: "game", g: "", rp: 0 }, "junk", null, { t: "x", id: 1 }, { t: NOW, id: 0 }];
 const kept = m.appendLog(oldRows, rows, NOW);
-assert.deepEqual(kept.map((x) => x.n), ["keep", "Bobby", "User 9"], "older than 30 days, malformed and id-less rows are dropped");
+assert.deepEqual(kept.map((x) => x.n), ["keep", "Bobby", ""], "older than 30 days, malformed and id-less rows are dropped");
 const lots = Array.from({ length: 700 }, (_, i) => ({ t: NOW - 1000 + i, id: 1, n: "n" + i, u: "", k: "game", g: "", rp: 0 }));
 const capped = m.appendLog(lots, [], NOW);
 assert.equal(capped.length, 500); assert.equal(capped[0].n, "n200", "keeps the newest 500"); assert.equal(capped.at(-1).n, "n699");

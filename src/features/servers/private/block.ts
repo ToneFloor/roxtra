@@ -129,7 +129,7 @@ export function block(ctx: Ctx, store: ServerStore): { el: HTMLElement; refresh(
       openMenu(more.el, { label: "More for this server", items: saved.hidden.includes(id) ? [{ label: "Unhide", onPress: () => put(id, "hidden", false) }] : [
         { label: pinned ? "Unpin" : "Pin to top", icon: iPin, onPress: () => put(id, "pinned", !pinned) },
         ...(own ? [{ label: "Copy invite link", icon: iLink, onPress: () => void copyInvite(id) }] : []),
-        ...(own && ctx.get("servers.psRegen") && canRegenerate(details.get(id)?.d ?? null) ? [{ label: "New invite link…", danger: true, disabled: changing.has(id), onPress: () => { alter(id, "servers.psRegen", { kind: "link" }).catch(() => { /* told there */ }); } }] : []), hide] });
+        ...(own && ctx.get("servers.psRegen") && canRegenerate(details.get(id)?.d ?? null) ? [{ label: "New invite link", danger: true, disabled: changing.has(id), onPress: () => { alter(id, "servers.psRegen", { kind: "link" }).catch(() => { /* told there */ }); } }] : []), hide] });
     } });
     const el = h("li", { class: "ln rx-line", "data-pid": id }, h("div", null, h("div", { class: "ps-nm" }, mask(h("b", null, first.name), "servers"), marks),
       h("span", { class: "muted small" }, own ? "by you · " : first.owner ? [mask(h("span", null, `by ${first.owner}`), "servers"), " · "] : null, count), renew, ticks, faces), go, more.el);
@@ -141,7 +141,7 @@ export function block(ctx: Ctx, store: ServerStore): { el: HTMLElement; refresh(
       if (words !== now.join()) { words = now.join(); marks.replaceChildren(...now.map((x) => badge(x, { tone: x === "Expired" ? "warn" : "neutral" }))); }
       if (go) go.hidden = hidden;
       if (!own) return;
-      renew.textContent = seen === undefined ? "Loading details…" : full ? `${full.sub.price > 0 ? `${robux(full.sub.price)} a month · ` : ""}${renewalLine(full)}` : "Details unavailable";
+      renew.textContent = seen === undefined ? "Loading details…" : full ? `${full.sub.price > 0 ? `${robux(full.sub.price)} a month · ` : full.sub.price === 0 ? "" : "Price unknown · "}${renewalLine(full)}` : "Details unavailable";
       const quick = ctx.get("servers.psQuick") && !!d && !over && !hidden;
       ticks.hidden = !quick || (d.active === null && d.friendsAllowed === null);
       const held = changing.get(id); // the pressed tick waits by itself and keeps the focus

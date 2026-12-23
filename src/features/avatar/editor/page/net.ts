@@ -15,6 +15,7 @@ export const whoIs = (_: Life): Promise<number | null> => Promise.resolve(me);
 const net = createNet({
   shown: viewer,
   token: { get: () => "worker", set: () => {} }, // the worker has the real one and adds it
+  relayed: true, // the worker sends a silent read a second time, so we don't
   awake: (signal) => new Promise((ok, no) => {
     if (signal.aborted) return no(new DOMException("Stopped", "AbortError"));
     if (!document.hidden) return ok();

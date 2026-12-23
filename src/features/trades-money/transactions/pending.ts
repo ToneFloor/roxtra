@@ -1,8 +1,7 @@
 // When pending Robux clear. The hold is learnt from the user's own history: the youngest released sale caps it, the oldest pending
 // sale floors it. Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant.
 // No DOM and no requests here: pages, clock and waits are passed in.
-import { date, dateTime } from "../../../core/format";
-import { robux } from "../money/format";
+import { clock, date, dateTime, robux } from "../../../core/format";
 import { firstTransaction, type RawTx } from "./parse";
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
@@ -133,14 +132,10 @@ export function estimate(histories: readonly History[], now: number, pendingTota
 
 // The words. The clock format is passed in so that tests don't depend on the machine.
 export type TimeFmt = (ms: number, dateOnly: boolean) => string;
-const clock: TimeFmt = (ms, dateOnly) => {
-  const d = new Date(ms);
-  return dateOnly ? date(ms)
-    : d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : dateTime(ms);
-};
+const when: TimeFmt = (ms, dateOnly) => (dateOnly ? date(ms) : new Date(ms).toDateString() === new Date().toDateString() ? clock(ms) : dateTime(ms));
 const days = (ms: number) => String(Math.round((ms / DAY) * 10) / 10);
 
-export function describeEstimate(e: Ready, now: number, fmt: TimeFmt = clock) {
+export function describeEstimate(e: Ready, now: number, fmt: TimeFmt = when) {
   const notes: string[] = [];
   if (e.hold) notes.push(`Estimated from your sales history: sales stay pending for ${e.hold.maxMs - e.hold.minMs <= HOLD_BAND_MS
     ? `about ${days(e.hold.maxMs)}` : `between ${days(e.hold.minMs)} and ${days(e.hold.maxMs)}`} days.`);
@@ -193,7 +188,7 @@ export async function fetchWithBackoff<T>(call: () => Promise<T>, signal: AbortS
       const { status, retryAfter } = (e ?? {}) as { status?: number; retryAfter?: number };
       if (status === 401 || status === 403 || signal?.aborted || n === BACKOFF_RETRIES) return null;
       const wait = backoffMs(n, retryAfter);
-      onProgress?.(`Roblox is busy, waiting ${Math.round(wait / 1000)} s…`);
+      onProgress?.(`${status === 429 ? "Roblox is limiting requests." : "Roblox didn't answer."} Going on in ${Math.round(wait / 1000)} s…`);
       await sleep(wait, signal);
       if (signal?.aborted) return null;
     }

@@ -59,7 +59,7 @@ export async function openBlock(ctx: Ctx): Promise<void> {
     field.el.style.flex = "1";
     return h("div", { style: { display: "grid", gap: "16px", paddingTop: "16px" } }, h("div", { style: { display: "flex", alignItems: "end", gap: "8px" } }, field.el, button({ label: "Add", kind: "primary", onPress: () => add(field.input.value) }).el), box);
   };
-  const win = openDialog({ title: "Block list", body: [h("p", { class: "muted" }, "Hides matching games on Charts and Search, and items in the Catalog. Only on this device; Roblox is not told."),
+  const win = openDialog({ title: "Block list", body: [h("p", { class: "muted" }, "Hides matching games on Charts and Search, and items on the Marketplace. Only on this device; Roblox is not told."),
     mask(tabs<Tab>({ label: "Block list", value: "keywords", tabs: [{ value: "keywords", label: "Keywords" }, { value: "creators", label: "Creators" }], panel }).el, "roxtra")] });
   const stop = onHiddenList(draw), close = () => win.close();
   ctx.signal.addEventListener("abort", close, { once: true });

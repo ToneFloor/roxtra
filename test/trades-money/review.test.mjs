@@ -39,7 +39,7 @@ test("no rules until they are read, and none from a closed panel", async () => {
   assert.equal(m.automation.now, null);
 });
 test("items without any price: a calm rest never makes the trade the calmest level", () => {
-  const a = (assetId, rap) => ({ id: assetId, assetId, name: `i${assetId}`, recentAveragePrice: rap }), side = (id, userAssets) => ({ user: { id, name: "u" }, robux: 0, userAssets });
+  const a = (assetId, rap) => ({ id: assetId, assetId, name: `i${assetId}`, recentAveragePrice: rap }), side = (id, userAssets) => ({ user: { id, name: "u" }, robux: 0, userAssets, bundles: [] });
   const calm = { level: RISK_LEVELS[0], score: 0, reasons: [], insufficient: false, metrics: {} }, go = (...got) => assessTrade({ id: 1, offers: [side(10, [a(9, 100)]), side(20, got)] }, 10, new Map([[1, calm]])).level;
   assert.equal(go(a(1, 100), a(2, null), a(3, null), a(4, null)), "Not enough sales data"); assert.equal(go(a(1, 100)), RISK_LEVELS[0]);
 });
@@ -123,6 +123,22 @@ test("a list read again shows what Roblox has now, and keeps what is known of a 
   assert.equal(S.listing("Inbound").rows[1], two, "the same trade, not a second copy"); assert.equal(asked.filter((q) => /Inbound/.test(q.url)).length, 2);
 });
 
+// Breaks if a lost answer about names is taken for one: the partner stays "User 21", no row of the page fits that name, and the row never gets its result. Also if
+// the later tries end with the window that asked first, or go on when the page is left.
+test("a partner's name that didn't come is asked for again, for the rows that are listed already", async (t) => {
+  fakeChrome(); fakePage();
+  const S = await load("features/trades-money/trades/store.shared.ts"), life = () => { const c = new AbortController(); return { c, view: { signal: c.signal, get: () => false } }; }, page = life(), panel = life(), row = () => S.listing("Inbound").rows[0];
+  t.mock.timers.enable({ apis: ["setTimeout"] }); const pass = async (ms) => { for (let i = 0; i < ms; i += 500) { t.mock.timers.tick(500); await new Promise(setImmediate); } };
+  let up = false;
+  const asked = fakeRoblox((q) => q.url.endsWith("/authenticated") ? { json: { id: 10, name: "me", displayName: "me" } } : q.url.endsWith("/v1/users") ? up ? { json: { data: [{ id: 21, name: "bob", displayName: "Bob" }] } } : { status: 503 }
+    : { json: { data: [{ id: /Inbound/.test(q.url) ? 1 : 2, user: { id: /Inbound/.test(q.url) ? 21 : 22, name: "", displayName: "" }, created: "2026-12-20T00:00:00Z", expiration: "2026-12-25T00:00:00Z", isActive: true, status: "Open" }], nextPageCursor: null } }), names = () => asked.filter((q) => q.url.endsWith("/v1/users")).length;
+  S.visit(page.view); const more = S.more(panel.view, "Inbound"); await pass(5000); await more; assert.equal(row().user.name, "User 21", "the list doesn't wait for it"); const first = names();
+  panel.c.abort(); await pass(10_000); assert.equal(names(), first, "not in a circle");
+  up = true; await pass(10_000); assert.deepEqual([row().user.name, row().user.displayName], ["bob", "Bob"]);
+  const then = names(); await pass(200_000); assert.equal(names(), then, "it is known now");
+  up = false; const other = S.more(page.view, "Outbound"); await pass(5000); await other; const last = names(); assert.ok(last > then); page.c.abort(); await pass(200_000); assert.equal(names(), last, "nobody is on the page any more");
+});
+
 // Breaks if a row's words are glued together: "LoserPending" matches no partner, and no row of Roblox's trade list gets its result.
 test("rows whose spans touch still find their partner", async () => {
   const { rowText } = await load("features/trades-money/trades/page.shared.ts"), { matchRows } = await load("features/trades-money/trades/reading.ts");
@@ -140,4 +156,11 @@ test("a newer Rolimons table replaces every price at once", async () => {
   at = 2000; value = 300; await S.price(view, [2]);
   assert.deepEqual([S.values.at, S.values.items.get(2).value, S.values.items.get(1).value], [2000, 300, 300]);
   await S.price(view, [3]); assert.deepEqual(asked, [[1], [2], [1, 2], [3]], "the same table: only what is new");
+});
+// Breaks if the state stays "waiting" when nothing has to be asked: no trade gets a result until an unknown item comes along.
+test("Rolimons switched off and on again: the values we have count at once", async () => {
+  const c = fakeChrome(); fakePage(); let on = true;
+  const S = await load("features/trades-money/trades/store.shared.ts"), view = { signal: new AbortController().signal, get: () => on };
+  c.runtime.sendMessage = async ({ data }) => ({ ok: true, value: { ok: true, fetchedAt: 1000, stale: false, rows: Object.fromEntries(data.ids.map((id) => [id, ["n", "", 100, 100, 100, 1, 1, -1, -1, -1, 1]])) } });
+  const states = []; for (on of [true, false, true]) { await S.price(view, [1]); states.push(S.values.state); } assert.deepEqual(states, ["ok", "off", "ok"]);
 });

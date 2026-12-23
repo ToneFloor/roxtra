@@ -6,7 +6,7 @@ import { isFull, isServerId, type Srv } from "./model.shared";
 import { findPlace, viewPlace, type Place, type RegionView } from "./regionTable";
 
 export const joinProbeBody = (placeId: number, serverId: string) => ({ placeId, gameId: serverId });
-export const STATUS_QUEUE = 22, STATUS_PRIVATE = 12;
+export const STATUS_PRIVATE = 12;
 export const REGION_BATCH_CAP = 10, REGION_BATCH_PAUSE_MS = 1500, REGION_AUTO_CAP = 12, REGION_AUTO_MISS_LIMIT = 3, REGION_KEY = "rx.servers.region", REGION_STORE_CAP = 300;
 
 type Obj = Record<string, unknown>;
@@ -37,21 +37,22 @@ export function readAnswer(v: unknown): RegionAnswer | null {
 }
 
 export type RegionLine = { kind: "region" | "queue" | "private" | "message"; text: string; flag: string; queue: number; view: RegionView | null };
+/** The card shows one line of about 30 letters: what matters comes first, the rest is in its tooltip. */
 export function describeAnswer(a: RegionAnswer): RegionLine {
   const line = (kind: RegionLine["kind"], words: string): RegionLine => ({ kind, text: words, flag: "", queue: 0, view: null });
   if (a.hasScript) { const view = viewPlace(a.place, a.dc); return { kind: "region", text: view.label, flag: view.flag, queue: a.queue, view }; }
-  if (a.queue > 0) return { ...line("queue", `In Roblox's join queue: position ${a.queue}`), queue: a.queue };
-  if (a.status === STATUS_PRIVATE) return line("private", `Roblox would not share this server's location${a.message ? ` ("${a.message}")` : ""}.`);
-  return line("message", a.message ? `Roblox says: ${a.message}` : a.status === null ? "Roblox sent no location for this server." : `Roblox answered with status ${a.status} and no location.`);
+  if (a.queue > 0) return { ...line("queue", `In the join queue: place ${a.queue}`), queue: a.queue };
+  if (a.status === STATUS_PRIVATE) return line("private", `No region: Roblox would not share it${a.message ? ` ("${a.message}")` : ""}.`);
+  return line("message", a.message ? `Roblox says: ${a.message}` : a.status === null ? "No region: Roblox sent none." : `No region: Roblox answered with status ${a.status}.`);
 }
 export function joinErrorText(status: number, body: unknown): string {
   const errors = obj(body)["errors"], said = text(obj(Array.isArray(errors) ? errors[0] : null)["message"]) || text(obj(body)["message"]);
   return said ? `Roblox says: ${said}` : status === 401 || status === 403 ? "Roblox did not accept the lookup (are you logged in? it may also ask for a check)." : `Roblox answered with an error (${status}).`;
 }
 
-/** The servers one "Show regions" press asks about, in list order. Not full ones: Roblox may put the account in their queue. */
-export const pickRegionBatch = (list: readonly Pick<Srv, "id" | "playing" | "max">[], answered: (id: string) => boolean, cap = REGION_BATCH_CAP): string[] =>
-  [...new Set(list.filter((r) => !isFull(r) && !answered(r.id)).map((r) => r.id))].slice(0, cap);
+/** The servers one "Show regions" press asks about, in list order, those never asked before first. Not full ones: Roblox may put the account in their queue. */
+export const pickRegionBatch = (list: readonly Pick<Srv, "id" | "playing" | "max">[], book: Pick<RegionBook, "has" | "asked">, cap = REGION_BATCH_CAP): string[] =>
+  [...new Set(list.filter((r) => !isFull(r) && !book.has(r.id)).map((r) => r.id))].sort((a, b) => Number(book.asked(a)) - Number(book.asked(b))).slice(0, cap);
 
 /** How many automatic lookups one page may still make. Presses do not count. */
 export class AutoRegion {
@@ -66,17 +67,22 @@ export class AutoRegion {
 
 export type RegionStore = { load(): Record<string, unknown>; save(all: Record<string, RegionAnswer>): void };
 export type AskResult = { ok: true; answer: RegionAnswer; cached: boolean } | { ok: false; reason: "rate-limit" | "failed"; retryAfter: number; text: string };
-/** One request per server and tab. Roblox's own "no" is kept too; a rate limit, a lost connection and a broken Roblox (5xx) are not. */
+/** A place, or a server that never tells it. All else (full, a queue, a passing "no") is true for a moment only. */
+export const lasts = (a: RegionAnswer): boolean => a.hasScript || a.status === STATUS_PRIVATE;
+export const REGION_MOMENT = 60_000;
+/** One request per server and tab for what lasts, one a minute for the rest. A rate limit, a lost connection and a broken Roblox (5xx) are not kept. */
 export class RegionBook {
-  readonly #known = new Map<string, RegionAnswer>(); readonly #busy = new Map<string, Promise<AskResult>>();
+  readonly #known = new Map<string, { a: RegionAnswer; till: number }>(); readonly #busy = new Map<string, Promise<AskResult>>();
   constructor(private readonly store: RegionStore | null = null) {
-    try { for (const [k, v] of Object.entries(store?.load() ?? {}).slice(-REGION_STORE_CAP)) { const a = isServerId(k) ? readAnswer(v) : null; if (a) this.#known.set(k, a); } } catch { /* unreadable: start empty */ }
+    try { for (const [k, v] of Object.entries(store?.load() ?? {}).slice(-REGION_STORE_CAP)) { const a = isServerId(k) ? readAnswer(v) : null; if (a && lasts(a)) this.#known.set(k, { a, till: Infinity }); } } catch { /* unreadable: start empty */ }
   }
   get size(): number { return this.#known.size; }
-  get(id: string): RegionAnswer | undefined { return this.#known.get(id); }
-  has(id: string): boolean { return this.#known.has(id); }
+  get(id: string): RegionAnswer | undefined { const k = this.#known.get(id); return k && k.till > Date.now() ? k.a : undefined; }
+  has(id: string): boolean { return !!this.get(id); }
+  /** Also when the answer was only true for a moment. */
+  asked(id: string): boolean { return this.#known.has(id); }
   ask(id: string, request: () => Promise<unknown>): Promise<AskResult> {
-    const known = this.#known.get(id), running = this.#busy.get(id);
+    const known = this.get(id), running = this.#busy.get(id);
     if (!isServerId(id)) return Promise.resolve({ ok: false, reason: "failed", retryAfter: 0, text: "Not a server ID." });
     if (known) return Promise.resolve({ ok: true, answer: known, cached: true });
     if (running) return running;
@@ -95,9 +101,9 @@ export class RegionBook {
       if (status === 401 || status === 403 || status >= 500) return no(joinErrorText(status, body));
       answer = { status: null, message: joinErrorText(status, body).replace(/^Roblox says: /, ""), dc: null, queue: 0, place: null, hasScript: false };
     }
-    this.#known.set(id, answer);
+    this.#known.delete(id); this.#known.set(id, { a: answer, till: lasts(answer) ? Infinity : Date.now() + REGION_MOMENT });
     for (const k of this.#known.keys()) { if (this.#known.size <= REGION_STORE_CAP) break; this.#known.delete(k); }
-    try { this.store?.save(Object.fromEntries(this.#known)); } catch { /* full or blocked: remembered until the page closes */ }
+    try { this.store?.save(Object.fromEntries([...this.#known].flatMap(([k, { a, till }]) => (till === Infinity ? [[k, a]] : [])))); } catch { /* full or blocked: remembered until the page closes */ }
     return { ok: true, answer, cached: false };
   }
 }

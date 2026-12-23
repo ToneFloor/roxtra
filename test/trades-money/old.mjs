@@ -14,9 +14,9 @@ const CODE = {
   tradeRisk: all("trades/risk"), tradeDates: all("trades/dates"),
   tradeRules: all("trades/rules") + `import { evaluateTrade as e } from "${F}trades/rules.ts";
     export const evaluateTrade = (t, me, rules, c = {}) => e(t, me, rules, { ...c, price: c.price && { basis: c.price.basis, worthOf: c.price.valueOf } });`,
-  tradeNative: all("money/sum", "money/format", "trades/reading", "trades/history") + `import { short } from "${F}money/format.ts"; export const shortAmount = (n) => short(n, 100_000);`,
-  values: all("inventory/values") + `import { short } from "${F}money/format.ts"; export const abbr = (n) => short(n); export { robux as exact } from "${F}money/format.ts"; export { barSplit } from "${F}money/sum.ts";`,
-  itemValue: all("item/series", "money/format") + `export { percent as pct } from "${F}money/format.ts";`,
+  tradeNative: all("money/sum", "money/format", "trades/reading", "trades/history"),
+  values: all("inventory/values") + `export { short as abbr, robux as exact } from "./core/format.ts"; export { barSplit } from "${F}money/sum.ts";`,
+  itemValue: all("item/series", "money/format") + `export { percent as pct } from "${F}money/format.ts"; export { robux, short } from "./core/format.ts";`,
   navbal: all("page/digits"), inventory: all("inventory/rows", "inventory/categories"), unpending: all("transactions/pending") + `export { settingsReady } from "./core/settings/store";`, revenue: all("transactions/revenue", "chart.shared"), completion: all("completion/scan"),
 };
 export const old = (name) => load("", { code: CODE[name] });

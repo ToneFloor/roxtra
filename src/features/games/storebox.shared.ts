@@ -1,8 +1,6 @@
 // The box on top of the Store tab, shared by its parts: passes (store.feature.ts) and what you spent (storespent.feature.ts).
 import type { Ctx } from "../../core";
-import { whole } from "./words";
 
-export const robux = (n: number): string => `R$ ${whole(Math.round(n))}`;
 export type StoreBox = {
   /** Roblox's pane, or our own where Roblox has none. */
   readonly store: HTMLElement; readonly host: HTMLElement;

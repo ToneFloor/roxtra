@@ -1,13 +1,13 @@
-// How many play, "12K", on Home's game tiles that show no count. As soon as Roblox shows its own, ours goes.
+// How many play, "12.3K", on Home's game tiles that show no count. As soon as Roblox shows its own, ours goes.
 // The idea comes from BTRoblox; code, look and icons are ROXTRA's own.
 import { h, type Feature, type Start } from "../../../core";
-import { number } from "../../../core/format";
+import { number, players } from "../../../core/format";
 import { ApiError, whoIs } from "../../../core/net";
 import { enter, icon, pageCss } from "../../../ui";
 import { iPerson } from "../../../ui/icons";
 import { games } from "../data/api.shared";
 import { chunk, num } from "../data/read";
-import { playingText, universeFromHref } from "./row-model";
+import { universeFromHref } from "./row-model";
 
 // two kinds of tile: the new ones carry the game in their link, the classic ones in their id
 const TILES = [".sdui-game-tile", "li.hover-game-tile"].map((t) => `.game-home-page-container ${t}`).join(",");
@@ -35,16 +35,17 @@ export const start: Start = async (ctx) => {
     if (n === undefined || native(el)) { t.chip?.remove(); t.chip = null; return; }
     if (t.chip?.isConnected) return;
     // right after the rating. On the classic tiles with Roblox's own classes, whose icon needs `.game-card-info` around it
-    const text = playingText(n), info = el.querySelector(".wide-game-tile-metadata .game-card-info");
+    const text = players(n), info = el.querySelector(".wide-game-tile-metadata .game-card-info");
     t.chip = h("span", { class: "rx-pc", title: `${number(n)} playing now` }, info ? h("span", { class: "info-label icon-playing-counts-gray" }) : icon(iPerson, 16), h("span", { class: info && "info-label playing-counts-label" }, text));
     (info ?? el.querySelector(".sdui-game-tile-footer,.wide-game-tile-metadata") ?? el).append(t.chip);
+    late.observe(el, { childList: true, subtree: true, characterData: true });
     void enter(t.chip, { from: "fade" });
   };
   const flush = () => {
     const left = hold - Date.now();
     if (left > 0) { flushing = ctx.after(left, flush); return; } // Roblox asked for a pause: the tiles seen since then wait for it together
     flushing = null;
-    const now = [...want].filter((el) => tiles.has(el) && !native(el)), ids = [...new Set(now.map((el) => tiles.get(el)!.universe))].filter((u) => !asked.has(u));
+    const now = [...want].filter((el) => tiles.has(el) && !native(el)), mine = new Set(now.map((el) => tiles.get(el)!.universe)), ids = [...mine].filter((u) => !asked.has(u));
     want.clear();
     for (const u of ids) asked.add(u);
     // A count is only decoration: a game that Roblox left out is not asked for again. After a lost answer it is, three times on a page at most
@@ -58,7 +59,7 @@ export const start: Start = async (ctx) => {
         });
       }))).then(() => {
       if (ctx.signal.aborted) return;
-      for (const [el, t] of tiles) { paint(el); if (t.chip) late.observe(el, { childList: true, subtree: true, characterData: true }); }
+      for (const [el, t] of tiles) if (mine.has(t.universe)) paint(el); // also a second tile of the same game that came meanwhile
     }).catch(() => {}); // no count is better than a wrong one
   };
   // Roblox may fill in its own number later. Only tiles with our chip are watched.

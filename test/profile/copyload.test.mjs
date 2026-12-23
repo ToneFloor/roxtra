@@ -38,6 +38,10 @@ test("ownership that can't be read is unknown, never 'no'", async () => {
   const w = await world((u) => u.includes("/Bundle/9/is-owned") ? DOWN : null);
   assert.deepEqual(w.plan((await w.stages()).at(-1).l), ["Asset:2 5"], "the same for a bundle");
 });
+test("an item that Roblox no longer has is not owned (break: unknown for ever, so the rest of the look can't be worn)", async () => {
+  const w = await world((u) => u.includes("/Asset/2/is-owned") ? { status: 400, json: { errors: [{ code: 7, message: "The specified Asset does not exist!" }] } } : u.includes("/items/details") ? { json: { data: [] } } : null), l = (await w.stages()).at(-1).l;
+  assert.equal(l.find((x) => x.id === 2).owned, false); assert.deepEqual(w.plan(l), []);
+});
 test("prices that can't be read: nothing to buy, and not called off sale", async () => {
   const w = await world((u) => u.includes("/items/details") ? DOWN : null), l = (await w.stages()).at(-1).l;
   assert.deepEqual(l.map((x) => x.status), ["owned", "unknown", "unknown"]);

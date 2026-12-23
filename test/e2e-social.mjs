@@ -2,7 +2,7 @@
 // Reused cards and late responses across social pages. All requests are intercepted, including writes.
 import { chromium } from "playwright";
 import { launchTempContext } from "./temp-profile.mjs";
-import { closeWelcome, shown as whole, until } from "./discover-chat/world.mjs";
+import { answer, closeWelcome, shown as whole, until } from "./discover-chat/world.mjs";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
@@ -17,8 +17,8 @@ const ctx = await launchTempContext("rx-social-", {
 // The suite never printed a result line, so a full sweep could not tell pass from crash or hang. Every run now ends with
 // ALL PASS / SOME FAILED and the exit code; a thrown error or the watchdog below counts as a failure.
 const failures = [];
-function check(name, ok) {
-  console.log(ok ? "PASS" : "FAIL", name);
+function check(name, ok, x = "") {
+  console.log(ok ? "PASS" : "FAIL", name, ok ? "" : x);
   if (!ok) failures.push(name);
 }
 const watchdog = setTimeout(() => {
@@ -129,8 +129,7 @@ try {
   async function changedAccount(button, name) {
     writes = 0;
     viewer = 77;
-    await ask.getByRole("button", { name: button, exact: true }).click(); // asleep for its first half second: the press waits for it
-    await ask.waitFor({ state: "detached" });
+    await answer(ask, button); // asleep for its first half second, and on a busy computer it may forget a press that came late
     await page.waitForTimeout(550);
     if (name) check("account switch prevents " + name, writes === 0);
     viewer = 10;
@@ -170,6 +169,8 @@ try {
     });
     const gridGames = $(".game-home-page-container");
     await $(".rx-pc").waitFor();
+    // twice at the start: once by what waits for the first tile near the screen, once by the feature that this started. Both on the one shared observer
+    const observed = () => $('li[id="74"]').getAttribute("data-observed"), first = await observed();
     const limited = page.waitForResponse(r => r.status() === 429);
     await gridGames.evaluate((box, html) => box.insertAdjacentHTML("afterbegin", html), tile(73));
     await limited;
@@ -183,11 +184,11 @@ try {
     }
     await until("the pause Roblox asked for is over", () => batches.some(ids => ids.includes(76)));
     await page.waitForTimeout(300);
-    console.log("Home batches", JSON.stringify(batches), "offscreen observations", await $('li[id="74"]').getAttribute("data-observed"));
+    console.log("Home batches", JSON.stringify(batches), "offscreen observations", first, "->", await observed());
     check("no retries for omitted IDs", batches.filter(ids => ids.includes(71)).length === 1);
     const no = batches.find(ids => ids.includes(73)).at; // the core sends it again itself, after the 2 s it waits when a 429 names no time
     check("nothing is sent in the pause after a 429", batches.every(ids => ids.at <= no || ids.at > no + 1900));
-    check("offscreen card observed once", await $('li[id="74"]').getAttribute("data-observed") === "1");
+    check("offscreen card: watched from the start, and no redraw watches it again", (first === "1" || first === "2") && await observed() === first, `${first} -> ${await observed()}`);
     check("removed successful count restored", await $('li[id="72"] .rx-pc').count() === 1);
     const inFlight = page.waitForRequest(r => r.url().endsWith("universeIds=77"));
     await $('li[id="73"]').evaluate(el => el.id = "77");
@@ -201,12 +202,10 @@ try {
     await page.unroute(games);
   });
 
-  await step("communities without the Navigation API", async () => {
+  // Once this ran without the Navigation API. The core needs it now, and every browser it is for has it (core/runtime.ts; Firefox from 147, build/manifest.mjs).
+  await step("communities: pushState, back and forward", async () => {
     const community = '<div class="profile-header-details-owner-name">Owner</div><div class="profile-insights-container">Members</div>';
-    await instrument("communities/77/First", community, () => {
-      Object.defineProperty(window, "navigation", { value: undefined });
-      return !window.navigation;
-    });
+    await visit("communities/77/First", community);
     await $(".rx-gx-created").waitFor();
     alone = selector => until("only one " + selector, async () => await $(selector).count() === 1, 5000).catch(() => {}); // the old one fades out first
     await page.evaluate(() => {
@@ -216,7 +215,7 @@ try {
     await page.waitForTimeout(450);
     await alone(".rx-gx-hidden"); await alone(".rx-gx-check");
     const actions = async () => await $(".rx-gx-hidden").count() === 1 && await $(".rx-gx-check").count() === 1;
-    check("without Navigation API, pushState and redraw replace community controls", await actions() && !await $(".rx-gx-created").count());
+    check("pushState and redraw replace community controls", await actions() && !await $(".rx-gx-created").count());
     if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, "community-push.png") });
     await page.goBack();
     await page.waitForTimeout(450); await alone(".rx-gx-hidden"); await alone(".rx-gx-check"); await alone(".rx-gx-created");
@@ -226,7 +225,8 @@ try {
     if (await actions()) { await whole($(".rx-gx-hidden")); await $(".rx-gx-hidden").click(); }
     await until("the games of a community are asked for", () => calls.some(p => p.endsWith("/gamesV2")), 5000).catch(() => {});
     check("forward binds only the new community", await actions() && !await $(".rx-gx-created").count() &&
-      calls.includes("/v2/groups/88/gamesV2") && !calls.includes("/v2/groups/77/gamesV2"));
+      calls.includes("/v2/groups/88/gamesV2") && !calls.includes("/v2/groups/77/gamesV2"),
+      JSON.stringify({ actions: await actions(), created: await $(".rx-gx-created").count(), calls: calls.filter(p => /gamesV2/.test(p)) }));
     await cdp.detach();
   });
 
@@ -297,8 +297,7 @@ try {
     }));
     await page.setViewportSize({ width: 1100, height: 650 });
     viewer = 77;
-    await ask.getByRole("button", { name: "Change", exact: true }).click();
-    await ask.waitFor({ state: "detached" });
+    await answer(ask, "Change");
     await page.waitForTimeout(400);
     check("changed account prevents write", writes === 0);
     viewer = 10;
@@ -312,8 +311,7 @@ try {
     await option1("Friends").click();
     await ask.waitFor();
     check("two settings need changes", await ask.locator("li").count() === 2);
-    await ask.getByRole("button", { name: "Change", exact: true }).click();
-    await ask.waitFor({ state: "detached" });
+    await answer(ask, "Change");
     await page.waitForTimeout(450);
     check("changed account stops second write", writes === 1);
     viewer = 10;
@@ -387,7 +385,7 @@ try {
   await step("bulk leave", async () => {
     await visit("communities", '<div class="groups-list-sidebar" style="width:300px;min-height:200px"></div><h1>Communities</h1>', { "groups.bulkLeave": true });
     const leave = $("#rx-gx-leave").getByRole("button"); await whole(leave); await leave.click();
-    const list = $("dialog[open]").first(), tick = list.getByRole("checkbox", { name: "Test", exact: true }), leaveGo = list.getByRole("button", { name: "Leave selected…" });
+    const list = $("dialog[open]").first(), tick = list.getByRole("checkbox", { name: "Test", exact: true }), leaveGo = list.getByRole("button", { name: "Leave selected" });
     await tick.waitFor(); await whole(tick); await tick.click();
     await until("one community is ticked", async () => await tick.getAttribute("aria-checked") === "true" && await leaveGo.isEnabled());
     await whole(leaveGo); await leaveGo.click();

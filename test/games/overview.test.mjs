@@ -25,15 +25,13 @@ test("likeRatio rounds down and needs votes", () => {
   assert.equal(O.likeRatio({ data: [{ upVotes: 1, downVotes: 2 }] }).pct, 33.3);
 });
 
-test("compact and statText", () => {
-  assert.equal(O.compact(950), "950");
-  assert.equal(O.compact(12345), "12.3K");
-  assert.equal(O.compact(999_999), "999K");
-  assert.equal(O.compact(1_250_000_000), "1.2B");
-  assert.equal(O.compact(45_880_536_708), "45.8B");
+test("statText: Roblox's own text while it still says the number, then its style", () => {
+  assert.equal(O.statText(123_456_789, "123M+"), "123M+");
+  assert.equal(O.statText(9_250_000, "9.1M+"), "9.2M+");
+  assert.equal(O.statText(1200, "1.200"), "1.200");
   assert.equal(O.statText(9_150_000, "9.1M+"), "9.1M+");
   assert.equal(O.statText(1234, "1,200"), "1,234");
-  assert.equal(O.statText(12_400, "12K"), "12.4K");
+  assert.equal(O.statText(12_400, "12K"), "12K"); assert.equal(O.statText(13_400, "12K"), "13.4K");
 });
 
 test("sparkline samples: one per half-minute, capped, never mutates", () => {

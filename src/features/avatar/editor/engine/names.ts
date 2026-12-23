@@ -7,8 +7,10 @@ import type { Known } from "./pack";
 const LANES = 6, num = (v: unknown) => typeof v === "number" && v > 0 ? v : 0, text = (v: unknown) => typeof v === "string" ? v : "";
 /** What an address says. null: clearly nothing. undefined: no answer, or none that can be read. */
 async function asked(url: string, init?: RequestInit): Promise<Record<string, unknown> | null | undefined> {
-  const r = await patient(url, init); if (r.status === 400 || r.status === 404) return null;
-  const a: unknown = r.ok ? await r.json().catch(() => null) : null; return isObj(a) ? a : undefined;
+  const r = await patient(url, init), a: unknown = await r.json().catch(() => null), s = r.status;
+  if (s === 400 || s === 404) return null;
+  if (!init && (s === 403 || s === 409) && isObj(a) && Array.isArray(a["errors"]) && a["errors"].length) return null; // about this one item, with a reason: moderated. Without one it may be a wall or a limit
+  return r.ok && isObj(a) ? a : undefined;
 }
 /** What is missing in the map nobody at Roblox knows: every address said so clearly. Rejects when one didn't, or the item would leave the avatar, and the next Save would take it off at Roblox. */
 export async function askNames(ids: number[]): Promise<Map<number, Known>> {
@@ -21,7 +23,7 @@ export async function askNames(ids: number[]): Promise<Map<number, Known>> {
   await Promise.all(Array.from({ length: LANES }, async () => { for (let id; (id = rest.shift());) {
     const a = await asked(`https://economy.roblox.com/v2/assets/${id}/details`); if (a && num(a["AssetTypeId"])) { out.set(id, { name: text(a["Name"]), type: num(a["AssetTypeId"]) }); continue; }
     const b = await asked(`https://assetdelivery.roblox.com/v2/asset?id=${id}`); if (b && num(b["assetTypeId"])) { out.set(id, { name: "", type: num(b["assetTypeId"]) }); continue; }
-    if (a === undefined || b === undefined || unsure.has(id)) { rest.length = 0; throw new ApiError(0, "Roblox didn't answer for some of the items, so this avatar wasn't opened."); }
+    if (a !== null || b !== null || unsure.has(id)) { rest.length = 0; throw new ApiError(0, "Roblox didn't answer for some of the items, so this avatar wasn't opened."); }
   } }));
   return out;
 }

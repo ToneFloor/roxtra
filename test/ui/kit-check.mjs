@@ -25,7 +25,7 @@ async function deep(p, css) {
 /** Where the confirm button is once it is awake, or null after two seconds. */
 async function awake(p) { for (let i = 0; i < 50; i++) { const at = await deep(p, "footer button:last-child:not(:disabled)"); if (at) { await p.waitForTimeout(130); const still = await deep(p, "footer button:last-child:not(:disabled)"); if (still) return still; } await p.waitForTimeout(40); } return null; }
 const stage = (p) => p.evaluate(() => { const host = document.createElement("div"); host.id = "h"; document.body.append(host); window.root = kit.mount(host); window.log = []; });
-const listeners = async (p) => { const c = await p.context().newCDPSession(p); let sum = 0; for (const o of ["window", "document"]) { const { result } = await c.send("Runtime.evaluate", { expression: o }); sum += (await c.send("DOMDebugger.getEventListeners", { objectId: result.objectId })).listeners.length; } return sum; };
+const listeners = async (p) => { const c = await p.context().newCDPSession(p); let sum = 0; for (const o of ["window", "document", "navigation"]) { const { result } = await c.send("Runtime.evaluate", { expression: o }); sum += (await c.send("DOMDebugger.getEventListeners", { objectId: result.objectId })).listeners.length; } return sum; };
 
 const deepFocus = (p) => p.evaluate(() => { let a = document.activeElement; while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement; return a?.textContent ?? ""; });
 
@@ -351,7 +351,7 @@ const parts = {
   const ask = async () => { await f.evaluate(() => { window.answer = "open"; kit.confirm({ title: "Remove Mika?", body: "Erases the login.", confirm: "Remove", danger: true }).then((v) => { answer = v; }); }); await p.waitForTimeout(550); };
   const press = async () => { const q = await f.evaluate(() => { const r = [...document.querySelectorAll("body>div")].at(-1).shadowRoot?.querySelector("footer button:last-child")?.getBoundingClientRect() ?? new DOMRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }); await p.mouse.click(100 + q[0], 50 + q[1]); await p.waitForTimeout(260); return f.evaluate(() => answer); };
   const page = () => f.evaluate(() => getComputedStyle(document.body).getPropertyValue("--rx-surface-1").trim() + document.body.className);
-  await f.evaluate(() => { document.getElementById("page-css")?.remove(); window.mode = kit.ownPage("light"); kit.mount(document.body.appendChild(document.createElement("div"))); }); const lit = await page(); await f.evaluate(() => mode("dark")); const dim = await page(); await f.evaluate(() => mode());
+  await f.evaluate(() => { document.getElementById("page-css")?.remove(); window.chrome = { storage: { local: { get: async () => ({}) }, onChanged: { addListener() {} } } }; window.mode = kit.ownPage("light"); kit.mount(document.body.appendChild(document.createElement("div"))); }); const lit = await page(); await f.evaluate(() => mode("dark")); const dim = await page(); await f.evaluate(() => mode());
   // the computer's own preference is set here, and the frame (another process) hears of it a little later
   const auto = {}; for (const want of ["dark", "light", "dark"]) { await p.emulateMedia({ colorScheme: want }); await f.waitForFunction((w) => matchMedia(`(prefers-color-scheme: ${w})`).matches && document.body.classList.contains(`${w}-theme`), want, { timeout: 4000 }).then(() => { auto[want] = true; }, async () => { auto[want] = await f.evaluate(() => `${matchMedia("(prefers-color-scheme: dark)").matches} ${document.body.className}`); }); }
   check("our own page: light or dark as told, else like the computer", /#f7f7f8.*light-theme/.test(lit) && /#191a1f.*dark-theme/.test(dim) && auto.dark === true && auto.light === true, { lit, dim, auto });
@@ -394,6 +394,55 @@ const parts = {
   await p.evaluate(() => { root.box.replaceChildren(); log = []; const b2 = kit.button({ label: "Page", onPress: () => log.push("page") }).el; b2.style.cssText = "position:fixed;right:20px;top:20px"; root.box.append(b2); window.panel = kit.openDialog({ title: "Edit", at: "side", body: kit.textField({ label: "Name" }).el }); });
   await p.waitForTimeout(400); await p.mouse.click(960, 36); const used = await p.evaluate(() => log.join()); await p.evaluate(() => panel.body.querySelector("input").focus()); await p.keyboard.press("Escape"); await p.waitForTimeout(400);
   check("side panel: the page stays usable, Escape closes it", used === "page" && (await p.evaluate(() => !panel.el.isConnected)), used);
+ },
+ /** A menu, a popover, a window: each belongs to a page and its tab. Roblox moves on without a reload, and tidies its own address with "replace", seconds after it loaded (live, 2026-12-23). */
+ async leave(p) {
+  const n = await p.evaluate(() => { document.body.append(window.more = document.createElement("button")); window.side = kit.openDialog({ title: "Side", at: "side", body: "x" }); return document.querySelectorAll("body>div").length; }), before = await listeners(p); // counted after it: the motion system keeps one for good
+  const now = () => p.evaluate(() => [kit.floating(), shut, answer, document.querySelectorAll("body>div").length].join()), gone = `0,1,false,${n}`, here = `1,0,open,${n + 3}`;
+  const until = async (want) => { for (let i = 0; i < 60 && (await now()) !== want; i++) await p.waitForTimeout(50); return now(); }; // the answer comes at once, the fading takes as long as the computer needs
+  for (const [name, from, how, to, want] of [
+   ["a link to another page", "/games/1/Tower", "push", "/games/2/Hats", gone], ["another chart", "/charts", "push", "/charts/top-trending", gone], ["another page of the same person", "/users/1/inventory", "push", "/users/1/favorites", gone], ["another tab", "/games/1/Tower", "hash", "#!/store", gone],
+   ["Back to another page", "/games/1/Tower", "back", "/charts", gone], ["Back to another tab", "/games/1/Tower#!/store", "back", "/games/1/Tower", gone], ["sent on to another page", "/games/1/Tower", "replace", "/home", gone],
+   ["Roblox puts the item's name right", "/games/1/old", "replace", "/games/1/Tower", here], ["Roblox adds it as a step of its own", "/games/1", "push", "/games/1/Tower", here], ["Roblox adds the first tab", "/communities/7/Roblox", "replace", "/communities/7/Roblox#!/about", here], ["Roblox rewrites a hash it doesn't know", "/communities/7/Roblox#!/rx-none", "replace", "/communities/7/Roblox#!/about", here], ["Roblox writes a hash its own way, as a step", "/my/avatar#rx-ugc=5", "push", "/my/avatar#!#rx-ugc=5", here],
+   ["a filter, and one slash less", "/catalog/?Category=1", "push", "/catalog?Category=3", here], ["Back to the last filter", "/catalog?Category=3", "back", "/catalog?Category=1", here],
+  ]) {
+   await p.evaluate(([from, back]) => { if (back) history.pushState(null, "", back); history.pushState(null, "", from); window.shut = 0; window.answer = "open"; kit.openMenu(more, { label: "More", items: [{ label: "Buy", onPress() {} }] }); kit.openDialog({ title: "W", body: "x", onClose: () => { shut++; } }); kit.confirm({ title: "Buy Hat?", body: "For 50 Robux.", confirm: "Buy" }).then((v) => { answer = v; }); }, [from, how === "back" && to]);
+   await (how === "back" ? p.goBack() : p.evaluate(([how, to]) => { if (how === "hash") location.hash = to; else history[`${how}State`](null, "", to); }, [how, to]));
+   await p.waitForTimeout(150); const got = await until(want); check(`${name}: the menu, the window over it and its question ${want === gone ? "go, as a no" : "stay"}`, got === want, got);
+   if (got !== gone) { for (let i = 0; i < 3; i++) await p.keyboard.press("Escape"); await until(gone); }
+  }
+  check("a panel at the side stays through all of it", await p.evaluate(() => { const up = side.el.isConnected && !side.el.inert; side.close(); return up; }));
+  const after = await listeners(p); check("all closed: no listener left, also none for the address", after === before, { before, after });
+ },
+ /** What floats waits for the user. Many buttons stand on a card only while the pointer does, and Roblox draws its rows anew when it likes. */
+ async stays(p) {
+  await p.evaluate(() => { document.body.style.minHeight = "3000px"; window.wait = (ms) => new Promise((ok) => setTimeout(ok, ms)); window.make = () => { const b2 = document.createElement("button"); b2.textContent = "Page"; b2.style.cssText = "position:absolute;left:20px;top:120px"; document.body.append(b2); return b2; }; });
+  let r = await p.evaluate(async () => {
+    const out = {}, at = (f) => (f.el.inert || !f.el.matches(":popover-open") ? "closed" : `${f.el.style.left} ${f.el.style.top}`);
+    for (const [how, lose] of Object.entries({ removed: (b2) => b2.remove(), hidden: (b2) => { b2.style.display = "none"; } })) { const b2 = make(), m = kit.openMenu(b2, { label: "More", items: [{ label: "One", onPress() {} }] }), was = at(m); lose(b2); await wait(400); const still = at(m); scrollBy(0, 40); await wait(100); out[how] = [was, still, at(m)]; m.close(); await wait(200); }
+    scrollTo(0, 0); return out;
+  });
+  check("a menu whose button the page hides stays in its place, also when the page scrolls; one whose button is gone goes at the next scroll", r.hidden[0] !== "closed" && new Set(r.hidden).size === 1 && r.removed[0] !== "closed" && r.removed[1] === r.removed[0] && r.removed[2] === "closed", r);
+  const esc = [], see = () => p.evaluate(() => `${sf.input.value}|${kit.floating()}`); await p.evaluate(() => { window.sf = kit.searchField({ label: "Find", onSearch() {} }); kit.openPopover(make(), { label: "Pick", body: sf.el }); }); await p.waitForTimeout(200);
+  await p.keyboard.type("hat"); esc.push(await see()); for (let i = 0; i < 2; i++) { await p.keyboard.press("Escape"); esc.push(await see()); }
+  check("Escape in a filled search field of a popover empties it, the next one closes the popover", esc.join() === "hat|1,|1,|0", esc);
+  const said = [], hear = async () => { await p.waitForTimeout(50); said.push(await p.evaluate(() => `${answers.join("/")}|${kit.floating()}`)); }, ask = async () => { await p.evaluate(() => { void kit.confirm({ title: "Leave it?", body: "x", confirm: "Leave" }).then((v) => answers.push(v)); }); await p.waitForTimeout(350); };
+  await p.evaluate(() => { window.answers = []; kit.openPopover(make(), { label: "Programs", body: kit.button({ label: "Leave" }).el }); });
+  await ask(); await p.keyboard.press("Escape"); await hear(); await ask(); const no = await deep(p, "footer button:first-child"); await p.mouse.click(no.x, no.y); await hear(); await p.keyboard.press("Escape"); await hear();
+  check("a question over a popover: Escape and Cancel answer the question only, the next Escape closes the popover", said.join() === "false|1,false/false|1,false/false|0", said);
+  r = await p.evaluate(async () => {
+    const host = document.body.appendChild(document.createElement("div")), own = kit.mount(host).box, out = [];
+    for (const lose of [() => document.body.prepend(host), () => host.remove()]) { const b2 = kit.button({ label: "B" }).el; let told = 0; own.append(b2); void kit.openPopover(b2, { label: "P", body: "x" }).closed.then(() => { told++; }); lose(); for (let i = 0; i < 60 && !told; i++) await wait(50); out.push([told, kit.floating(), b2.getAttribute("aria-expanded")].join()); }
+    return out;
+  });
+  check("a redraw moved or removed a popover: it counts as closed, says so, and takes no key", r.join(" ") === "1,0,false 1,0,false", r);
+  r = await p.evaluate(async () => {
+    const low = make(); low.style.top = "560px"; const body = kit.h("div", null, "Loading"), f = kit.openPopover(low, { label: "Late", body }); await wait(300);
+    body.append(kit.h("div", { style: "height:420px" })); await wait(200); const q = f.el.getBoundingClientRect(), fits = q.top >= 0 && q.bottom <= innerHeight; f.close();
+    const b2 = kit.button({ label: "Kind" }).el, d = kit.openDialog({ title: "W", body: kit.h("div", { style: "height:3000px;padding-top:200px" }, b2) }); await wait(400);
+    const m = kit.openMenu(b2, { label: "Kind", items: [{ label: "One", onPress() {} }] }), was = parseInt(m.el.style.top); await wait(200); d.body.scrollTop = 60; await wait(200); const now = parseInt(m.el.style.top); m.close(); d.close(); return { fits, moved: was - now };
+  });
+  check("what comes late in a popover does not push it out of the window; a menu follows its button when a window of ours scrolls", r.fits && r.moved === 60, r);
  },
  /** The parts as the extension loads them: separate files that look their imports up, the tooltip part last. */
  async split(p) {

@@ -84,7 +84,7 @@ try {
   let apiCalls = 0, friendCalls = 0, startUrl = "", joinCallsA = 0; page.on("request", r => { if (/gamejoin\.roblox\.com/.test(r.url())) joinCallsA++; }); page.on("request", r => { const u = r.url(); if (/games\.roblox\.com\/v1\/games\/\d+\/servers\/Public/.test(u)) apiCalls++; if (/servers\/Friend|private-servers/.test(u)) friendCalls++; });
   await page.route(/roblox\.com\/games\/start/, (r) => { startUrl = r.request().url(); r.fulfill({ status: 204 }); });
   await hookLaunch(page, (u) => { startUrl = u; });
-  const resp0 = await page.goto(GAME, { waitUntil: "domcontentloaded" });
+  const resp0 = await openLive(page, GAME);
   if (!gameHtml) { gameHtml = await resp0.text(); if (HTML_FILE) fs.writeFileSync(HTML_FILE, gameHtml); }
   await step("A: the buttons beside Play", async () => {
     await page.waitForSelector("#rx-quick-chev", { timeout: 20000 });
@@ -184,6 +184,7 @@ try {
   asc1[1] = mk("a01", 2, 25, 120);       // laggy: fps 25
   asc1[3] = mk("a03", 4, 60, 300);       // poor ping, not laggy
   asc1[4] = mk("a04", 5, 38, 280);       // fps<40 and ping>250: laggy
+  asc1[5] = { ...asc1[5], playerTokens: ["t1", "t2", "t3", "t4", "t5"] }; // someone signed in gets the players' tokens in this list too, not only in the friends' one
   const asc2 = Array.from({ length: 14 }, (_, i) => mk("b" + String(i).padStart(2, "0"), 21 + i, 60, 80)); // 21..34 (page 2 of the ascending list)
   const desc = Array.from({ length: 30 }, (_, i) => mk("d" + String(i).padStart(2, "0"), 35, 60, 70));       // all full
   const open = [mk("o00", 34, 15, 380), mk("o01", 34, 60, 50), mk("o02", 33, 60, 60)];                      // tie at 34: the healthy one must win
@@ -263,7 +264,7 @@ try {
   // account 888 shares this browser: it joined a07 recently and pinned/hid private servers 101 and 103. None of that may show for 777.
   await setStore("roxtra.servers.recent@888", { [PLACE]: [{ id: "a07", t: now - 60_000 }] });
   await setStore("roxtra.servers.private@888", { pinned: ["101"], hidden: ["103"] });
-  await b.goto(GAME, { waitUntil: "domcontentloaded" });
+  await openLive(b, GAME);
   await b.evaluate(addCss, "#navigation-container{display:none!important}");
   await b.waitForSelector("#rx-quick-chev", { timeout: 30000 });
   check("lazy: no servers request before the tab is opened", pub.length === 0 && friendN === 0 && privN === 0, JSON.stringify({ pub: pub.length, friendN, privN }));
@@ -311,6 +312,8 @@ try {
   await step("B: faces and badges", async () => {
     const chipText = async (id) => b.$$eval(`#rx-list .rx-row:not([data-rx-leaving])[data-id="${id}"] .rx-chips .k-bg`, (cs) => cs.map((c) => c.textContent));
     // Headshots: break = tokens not looked up, or the answer never reaches the card's <img> (only "+N" / grey circles left).
+    // A picture loads once its card is on screen (loading="lazy" in ui/content.ts, content-visibility in the list): go there first.
+    await b.locator('#rx-list .rx-row:not([data-rx-leaving])[data-id="a05"]').scrollIntoViewIfNeeded();
     await soon(() => b.locator('#rx-list .rx-row:not([data-rx-leaving])[data-id="a05"] [data-tok] img').evaluateAll((l) => l.filter((i) => i.complete && i.naturalWidth > 0).length), (n) => n === 5, 8000);
     const a05f = await b.$eval('#rx-list .rx-row:not([data-rx-leaving])[data-id="a05"] .faces', (c) => ({ imgs: [...c.querySelectorAll("img")].filter((i) => i.naturalWidth > 0).length, plus: c.textContent.trim() }));
     check("a card with players shows 5 headshot images, then +N for the rest", a05f.imgs === 5 && a05f.plus === "+1", JSON.stringify(a05f));
@@ -400,8 +403,8 @@ try {
   await tap(b, "#rx-q-full"); await b.waitForTimeout(500);
   check("second Join fullest: answered from memory", pub.length === mid + 1 && joinedId(lastStart()) === "o01");
   check("quick bar status says what it did", /Joining a 34 \/ 35 server/.test(await msg()), await msg());
-  const rec = await store("roxtra.servers.recent@777");
-  const recIds = (rec?.[PLACE] ?? []).map((e) => e.id);
+  // 30 joins in a few seconds: on a busy computer the last ones are still being written
+  const recIds = await soon(async () => ((await store("roxtra.servers.recent@777"))?.[PLACE] ?? []).map((e) => e.id), (l) => l[0] === "o01");
   check("every quick join was recorded (newest first, deduped, capped)", recIds[0] === "o01" && recIds.includes("b04") && recIds.length === new Set(recIds).size && recIds.length <= 15, recIds.join());
   });
   // a plain click on a row's Join link goes through the same path
@@ -474,7 +477,7 @@ try {
   for (const id of ["a06", "a09", "a10", "a11"]) await tap(b, `#rx-list .rx-row:not([data-rx-leaving])[data-id='${id}'] .rx-rg-btn`);
   await soon(() => b.locator(`${ROWS} .rx-rg-val`).count(), (n) => n === 5, 8000);
   check("unmapped data center -> Unknown (data center 99), nothing guessed", (await rgText("a06")) === "Unknown (data center 99)", await rgText("a06"));
-  check("queue position is shown (status 22)", /position 5/.test(await rgText("a09")), await rgText("a09"));
+  check("queue position is shown (status 22)", /place 5/.test(await rgText("a09")), await rgText("a09"));
   check("private/reserved answer shows Roblox's message", /reserved server/.test(await rgText("a10")), await rgText("a10"));
   check("non-joinable answer shows what Roblox says", (await rgText("a11")) === "Roblox says: Game is full", await rgText("a11"));
   check("5 clicks = exactly 5 processed requests, each for the clicked server, never an unclicked one", gj.length === 5 && gj.map((g) => g.body.gameId).sort().join() === "a05,a06,a09,a10,a11" && gjHandshakes === 1, gj.map((g) => g.body.gameId).join());
@@ -605,8 +608,8 @@ try {
   await tap(b, "#rx-priv-btn");
   await soon(() => b.textContent(`${own(101)} .rx-renew`), (t) => /Renews/.test(t), 8000);
   const now101 = await offers(101), now103 = await offers(103);
-  check("Regenerate shows once enabled, on my server only", now101 === "Pin to top|Copy invite link|New invite link…|Hide" && now103 === "Unpin|Hide", `${now101} / ${now103}`);
-  await more(101, "New invite link…");
+  check("Regenerate shows once enabled, on my server only", now101 === "Pin to top|Copy invite link|New invite link|Hide" && now103 === "Unpin|Hide", `${now101} / ${now103}`);
+  await more(101, "New invite link");
   await ask.waitFor();
   const words = await ask.textContent();
   check("clicking Regenerate only opens a confirm (no PATCH yet) that names the server and the consequence", regenCalls === 0 && /Alpha/.test(words) && /no longer join/.test(words), words);
@@ -615,7 +618,7 @@ try {
   });
   for (owner of [888, 777]) await step(`B: new invite link that fails, account ${owner}`, async () => {
     failRegen = owner === 777;
-    await more(101, "New invite link…"); await answer("Create new link");
+    await more(101, "New invite link"); await answer("Create new link");
     // a refusal says that nothing changed; after a broken connection nobody knows, and it says that
     const said = await toast(failRegen ? "No clear answer from Roblox" : "Your Roblox account changed. Nothing was changed.").first().waitFor({ timeout: 10000 }).then(() => true, () => false);
     check("changed account or network error never reports success", said && regenCalls === 0 && (await toast("New link created").count()) === 0, `owner=${owner}`);
@@ -623,7 +626,7 @@ try {
   owner = 777;
   failRegen = false;
   await step("B: new invite link", async () => {
-  await more(101, "New invite link…"); await answer("Create new link");
+  await more(101, "New invite link"); await answer("Create new link");
   await toast("New link created").first().waitFor({ timeout: 10000 });
   check("after confirm: exactly one PATCH with {newJoinCode:true}", regenCalls === 1 && JSON.parse(regenBody).newJoinCode === true, regenBody);
   await more(101, "Copy invite link");
@@ -647,24 +650,42 @@ try {
   await b.waitForSelector("#rx-list .rx-row:not([data-rx-leaving])[data-id='a05']", { timeout: 15000 }).catch(() => {});
   check("reload of the page: answers come back from the tab's session storage, ZERO new gamejoin requests", gj.length === gjFinal && /Seattle/.test((await b.textContent("#rx-list .rx-row:not([data-rx-leaving])[data-id='a05'] .rx-rg-val").catch(() => "")) ?? "") && (await b.locator("#rx-list .rx-row:not([data-rx-leaving])[data-id='a05'] .rx-rg-btn").count()) === 0, `gj=${gj.length} final=${gjFinal}`);
   // ── lazy lookups (servers.regionAuto) and Join closest ──
-  const seenBefore = gj.length, startsBeforeAuto = starts.length;
+  const startsBeforeAuto = starts.length;
   await sw.evaluate(async () => { const g = await chrome.storage.local.get("roxtra.settings"); await chrome.storage.local.set({ "roxtra.settings": { ...(g["roxtra.settings"] ?? {}), "servers.regionAuto": true } }); });
   // the clicks above already answered almost every server, and the tab remembers answers: forget them so the cards are unanswered again
   await b.evaluate(() => sessionStorage.removeItem("rx.servers.region"));
+  // a low window: with twelve cards on screen, "only those on screen" and "at most twelve for the page" would look the same
+  await b.setViewportSize({ width: 1280, height: 700 });
   await openLive(b);
   await b.evaluate(addCss, "#navigation-container{display:none!important}");
+  const seenBefore = gj.length; // the page before had the setting on for a moment: it may ask again about an answer that holds only a minute (a09)
+  // every region line that was on screen, if only for a moment: rows above the list come late and push it down
+  await b.evaluate(() => {
+    const seen = window.regionsSeen = new Set(), eyes = new IntersectionObserver((l) => { for (const e of l) if (e.isIntersecting) seen.add(e.target.dataset.rid); });
+    const wait = new MutationObserver(() => {
+      const root = document.getElementById("rx-servers")?.shadowRoot;
+      if (!root) return;
+      wait.disconnect();
+      const take = () => root.querySelectorAll(".rx-region").forEach((c) => eyes.observe(c));
+      take(); new MutationObserver(take).observe(root, { childList: true, subtree: true });
+    });
+    wait.observe(document.documentElement, { childList: true, subtree: true });
+  });
   await b.click('a[href="#game-instances"]');
   await b.waitForSelector("#rx-list .rx-row", { timeout: 20000 });
+  // rows above the list come late and push it down, and a card that has left the window is not asked about any more: the list is brought back into it
+  for (let i = 0; i < 3; i++) { await b.evaluate(() => document.getElementById("rx-servers").shadowRoot.querySelector("#rx-list").scrollIntoView()); await b.waitForTimeout(700); }
   // one request per 1.5 s, only for cards on screen (about 6 fit in this window: off-page friends and the first public servers), at most 12 per page.
   // Wait until the lookups go quiet (no new request for 3.5 s), then judge.
   const quiet = async () => { for (let i = 0; i < 12; i++) { const n = gj.length; await b.waitForTimeout(3500); if (gj.length === n) return; } };
   await quiet();
   const autoNew = gj.slice(seenBefore);
   const onScreen = await b.evaluate(() => [...document.getElementById("rx-servers").shadowRoot.querySelectorAll(".rx-region")].filter((c) => { const r = c.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }).map((c) => c.dataset.rid));
-  // the page may scroll or re-flow while answers fill in, so "on screen at the end" is not the same set as "on screen when asked": judge by the far end of the list instead
-  const far = (await ids()).slice(-6);
+  // the page may scroll or re-flow while answers fill in, so "on screen at the end" is not the same set as "on screen when asked": judge by what was ever on screen, and by the far end of the list
+  const far = (await ids()).slice(-6), everSeen = await b.evaluate(() => [...window.regionsSeen]);
   check("auto: on-screen servers were asked by themselves, at most 12 for the page, then no more", autoNew.length >= 3 && autoNew.length <= 12, `new=${autoNew.length} ids=${autoNew.map((g) => g.body.gameId).join()} onScreen=${onScreen.join()}`);
-  check("auto: lazy - far fewer lookups than cards, and none for the last six cards of the list (far below the window)", autoNew.length < 12 && far.length === 6 && !autoNew.some((g) => far.includes(g.body.gameId)), `far=${far.join()} asked=${autoNew.map((g) => g.body.gameId).join()}`);
+  check("auto: lazy - only cards that were on screen are asked about, fewer than the page may ask, and none of the last six (far below the window)", autoNew.length < 12 && autoNew.every((g) => everSeen.includes(g.body.gameId)) &&
+    far.length === 6 && !far.some((id) => everSeen.includes(id)), `far=${far.join()} asked=${autoNew.map((g) => g.body.gameId).join()} seen=${everSeen.join()}`);
   // a09, a10 and a11 answer without a location; if the run got that far it must have stopped and said so
   check("auto: three answers in a row without a location stop the automatic lookups and say so", !autoNew.some((g) => g.body.gameId === "a11") || /automatic lookups stopped/.test((await b.textContent("#rx-region-bar .rx-rgmsg").catch(() => "")) ?? ""));
   const beforeScroll = gj.length;

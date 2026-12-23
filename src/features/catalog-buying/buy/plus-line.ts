@@ -1,15 +1,17 @@
 // The sums and sentences of the line in Roblox's purchase dialog. No page, no request. balance.feature.ts draws them.
+import { robux } from "../../../core/format";
 import { plusEligibility, plusPrice, type Tier } from "../../trades-money/public";
-import { robux } from "./words";
 
 /** Only an exact amount: "1.2K" is never used to calculate. A space counts only as a thousands sign ("1 234"), a line break or tab never. */
 export function parseRobuxText(s: string | null | undefined): number | null {
   const digits = /^(?:\s|R\$|robux)*(\d{1,12}|\d{1,3}(?:(?:,\d{3}){1,3}|(?:[ \u00a0\u202f]\d{3}){1,3}))(?:\s|R\$|robux)*$/i.exec(s ?? "")?.[1];
   return digits ? Number(digits.replace(/\D/g, "")) : null;
 }
-export function parseCurrency(v: unknown): number | null {
+/** Throws on anything but a balance: such an answer is not kept. */
+export function parseCurrency(v: unknown): number {
   const n = (v as { robux?: unknown } | null)?.robux;
-  return typeof n === "number" && Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
+  if (typeof n !== "number" || !Number.isFinite(n) || n < 0) throw new Error("No balance in the answer");
+  return Math.floor(n);
 }
 export const afford = (balance: number, price: number): { after: number; short: number; ok: boolean } => ({ after: balance - price, short: Math.max(0, price - balance), ok: balance >= price });
 

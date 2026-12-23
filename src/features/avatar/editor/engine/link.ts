@@ -17,7 +17,7 @@ export type Made = { f: Figure | null; late: boolean; bare: boolean };
 /** What is being made, the items it goes without because the thread broke on them, whether it was sent once more as it is, and whether it goes without all items. */
 type Job = { m: Extract<ToWorker, { do: "make" }>; ok(m: Made): void; lost: number[]; twice: boolean; bare: boolean };
 export function makeLink(signal: AbortSignal) {
-  let busy = 0, asked = 0, sent = 0; const jobs = new Map<number, Job>(), asks = new Map<number, { ref: number; twice: boolean; ok(m: Moving): void }>(), clips = new Map<number, Promise<Moving>>(), queue: (() => void)[] = [];
+  let busy = 0, asked = 0, sent = 0; const jobs = new Map<number, Job>(), asks = new Map<number, { ref: number; twice: boolean; ok(m: Moving): void }>(), clips = new Map<number, Promise<Moving>>(), queue: (() => void)[] = [], /** the thread's files that got no answer, not those that are gone */ lost = new Set<string>();
   /** A few files at a time, first come, first served. */
   const turn = async <T>(run: () => Promise<T>): Promise<T> => { if (busy >= AT_ONCE) await new Promise<void>((ok) => queue.push(ok)); busy++; try { return await run(); } finally { busy--; queue.shift()?.(); } };
   /** A file that takes too long counts as not loaded, and the next one gets its turn. */
@@ -50,7 +50,7 @@ export function makeLink(signal: AbortSignal) {
     if (signal.aborted || !jobs.size && !asks.size) { clearInterval(watch); watch = 0; } else if (!quiet) { quiet = true; post({ do: "ping" }); } else if (++stuck >= STUCK) again();
   }
   function start(): Worker {
-    const mine = w = new Worker(chrome.runtime.getURL("avatar/page/engine-build.js"), { type: "module" }); at = stuck = 0; quiet = false;
+    const mine = w = new Worker(chrome.runtime.getURL("avatar/page/engine-build.js"), { type: "module" }); at = stuck = 0; quiet = false; lost.clear();
     mine.onerror = () => { if (mine === w && !signal.aborted) again(); };
     mine.onmessage = ({ data: m }: MessageEvent<FromWorker>) => {
       if (signal.aborted || mine !== w) return;
@@ -59,7 +59,7 @@ export function makeLink(signal: AbortSignal) {
       else if (m.is === "dropped") done(jobs.get(m.seq)!, { late: true }); else if (m.is === "failed") without([jobs.get(m.seq)!], at);
       else if (m.is === "clip") { const c = asks.get(m.n); asks.delete(m.n); stuck = 0; c?.ok(m); }
       // in Firefox the bytes belong to another world: a copy of our own can be handed on
-      else void turn(() => load(m.ref, m.format)).then(({ bytes, gone }) => { if (mine !== w) return; const own = bytes && new Uint8Array(new Uint8Array(bytes)).buffer; post({ do: "file", n: m.n, bytes: own, gone }, own ? [own] : []); });
+      else void turn(() => load(m.ref, m.format)).then(({ bytes, gone }) => { if (mine !== w) return; const key = `${m.ref} ${m.format}`; if (bytes || gone) lost.delete(key); else lost.add(key); const own = bytes && new Uint8Array(new Uint8Array(bytes)).buffer; post({ do: "file", n: m.n, bytes: own, gone }, own ? [own] : []); });
     };
     return mine;
   }
@@ -86,7 +86,7 @@ export function makeLink(signal: AbortSignal) {
     make: (look: Look, bg: number | null, exact: boolean, have: string[], who = 0, aside = false, move: string | null = "idle") => new Promise<Made>((ok) => {
       const seq = ++sent, m: Job["m"] = { do: "make", seq, aside, look, bg, exact, have: [...have, ...[...clips.keys()].map((id) => `clip ${id}`)], who, move }; jobs.set(seq, { m, ok, lost: [], twice: false, bare: false }); post(m);
     }),
-    clip, load,
+    clip, load, lost, /** The next look asks for the lost files again, however short ago that was. */ retry() { lost.clear(); post({ do: "retry" }); },
   };
 }
 export type Link = ReturnType<typeof makeLink>;

@@ -1,6 +1,7 @@
 // The wear plan: put several changes together, look at the result, then send the whole worn list at once. That way more than one item of a kind
 // can be worn. Nothing is sent before the yes, and the plan is made again on what you wear at that moment.
 import { h } from "../../../core";
+import { many } from "../../../core/format";
 import { button } from "../../../ui";
 import { emptyState } from "../../../ui/flow.shared";
 import { checkbox } from "../../../ui/forms.shared";
@@ -8,7 +9,7 @@ import { iClose, iGrip } from "../../../ui/icons";
 import { icon, iconButton } from "../../../ui";
 import { sortable } from "../../../ui/list.shared";
 import { applyLayerMeta, EDITOR_ACCESSORY_CAP, layerOrders, layerSequence, placeLayer, type Edit, type Plan, type WAsset } from "../api/avatar.shared";
-import { askAndWear } from "../ask.shared";
+import { askAndWear, toneOf } from "../ask.shared";
 import { redraw } from "../classic/page.shared";
 import type { Pane } from "./panel";
 import { preview } from "./preview";
@@ -53,10 +54,10 @@ export const pane: Pane = (ctx, d) => {
     const p = d.plan(l), order = d.draft.orders.size ? layerSequence(p.assets) : [], notes = [...warnings(p), ...(order.length > 1 ? [`Layers, from the inside out: ${order.map((a) => a.name).join(", ")}`] : [])];
     const edit: Edit = (cur) => { const a = d.plan(cur).assets; return { ...cur, assets: d.draft.orders.size ? applyLayerMeta(a) : a }; };
     go.set({ busy: true });
-    const r = await askAndWear(ctx, { title: "Wear this plan?", confirm: `Wear these ${p.assets.length} items`, edit, note: h("div", null, h("p", null, `You then wear ${p.assets.length} items.`), notes.length ? h("ul", null, notes.map((x) => h("li", null, x))) : null) }).finally(() => go.set({ busy: false }));
-    if (r.state === "cancelled") return;
+    const r = await askAndWear(ctx, { title: "Wear this plan?", confirm: p.assets.length === 1 ? "Wear this item" : `Wear these ${p.assets.length} items`, edit, note: h("div", null, h("p", null, `You then wear ${many(p.assets.length, "item")}.`), notes.length ? h("ul", null, notes.map((x) => h("li", null, x))) : null) }).finally(() => go.set({ busy: false }));
+    if (!r.text) return;
     if (r.state === "done") { d.clear(); redraw(); }
-    d.say(r.text, r.state === "done" ? "good" : "bad");
+    d.say(r.text, toneOf(r));
   }
   d.watch(ctx, draw);
   return h("div", null, h("div", { class: "cols" }, view?.el ?? null, h("div", { class: "stack" }, facts, h("div", { class: "row" }, clear.el, go.el))),

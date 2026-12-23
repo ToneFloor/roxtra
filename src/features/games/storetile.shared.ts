@@ -8,8 +8,7 @@ import { mergeItems, normalizePasses, normalizeProductDates, normalizeProducts, 
 import { plusFor } from "./logic/plus";
 import { page } from "./logic/read";
 import { pic } from "./pic";
-import { robux } from "./storebox.shared";
-import { date } from "../../core/format";
+import { date, robux } from "../../core/format";
 
 /** The height of a card. Its CSS: PIC and TILE. */
 export const ROW = 92;
@@ -49,9 +48,9 @@ export function itemTile(ctx: Ctx, i: StoreItem, tier: Tier | null = null, dates
   const extra = h("small", { class: i.owned ? "good" : "muted" }, facts(i, tier));
   if (dates && i.kind === "product") {
     extra.textContent = "Loading dates…";
-    void read(ctx, `https://apis.roblox.com/developer-products/v1/developer-products/${i.id}/details`, { maxAge: 600_000, retry: false, parse: normalizeProductDates }).catch(() => null).then((d) => {
-      extra.textContent = [d?.created ? `Created ${date(d.created)}` : "", d?.updated ? `Updated ${date(d.updated)}` : ""].filter(Boolean).join(" · ") || "Dates unavailable";
-    });
+    let d: ReturnType<typeof normalizeProductDates> = null, asked = false;
+    const say = () => { extra.textContent = [d?.created ? `Created ${date(d.created)}` : "", d?.updated ? `Updated ${date(d.updated)}` : ""].filter(Boolean).join(" · ") || "Dates unavailable"; };
+    void ctx.again(async () => { if (asked && !extra.isConnected) return; asked = true; d = await read(ctx, `https://apis.roblox.com/developer-products/v1/developer-products/${i.id}/details`, { maxAge: 600_000, retry: false, parse: normalizeProductDates }); say(); }).then(say); // not "unavailable" while it is still asked again
   }
   const body = h("div", { class: "in", title: i.description || i.name }, pic(i.iconId ? thumb(ctx, "assets", i.iconId) : null, 60), h("div", null, h("b", null, i.name), h("div", { class: "price" }, price), extra));
   return i.kind === "pass" ? card({ label: i.name, href: `https://www.roblox.com/game-pass/${i.id}/-`, body }) : card({ body });

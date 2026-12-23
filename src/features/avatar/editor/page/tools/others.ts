@@ -9,7 +9,7 @@ import { readAvatar } from "../../../look/read";
 import { userAvatarUrl } from "../../../look/steps";
 import { read, type Life } from "../../../net";
 import { failed, picture } from "../../../view.shared";
-import { wearCard, wearSet } from "../add";
+import { wearCard, wearLater } from "../add";
 import type { Screen } from "../app";
 import { cardEl } from "../cards";
 import type { Card } from "../lists";
@@ -40,7 +40,7 @@ export const screen: Screen = (e, ctx) => {
     const grid = h("div", { class: "items" }), foot = h("div");
     out.replaceChildren(h("section", null, h("div", { class: "head", style: { padding: "0" } }, avatar({ name: u.shown, size: 32 }), h("h2", null, u.shown)), grid, foot));
     const worn = async () => { const [l, bg] = await Promise.all([read(ctx, userAvatarUrl(u.id), { parse: readAvatar, maxAge: 60_000 }), read(ctx, `https://avatar.roblox.com/v4/avatar/users/${u.id}?selectionTypes=0&selectionTypes=1&selectionTypes=2&selectionTypes=3&selectionTypes=4&selectionTypes=5&selectionTypes=6`, { parse: readBackground, maxAge: 60_000, retry: false }).catch(() => undefined)]); return { look: l, bg, kind: "own" as const }; };
-    grid.append(cardEl(e, { name: "Current avatar", line: "What they wear now", pic: picture(ctx, "users/avatar", u.id), press: async () => wearSet(e, await worn()), menu: () => [{ label: "What is in it", onPress: () => showLook(e, u.shown, worn) }] }));
+    grid.append(cardEl(e, { name: "Current avatar", line: "What they wear now", pic: picture(ctx, "users/avatar", u.id), press: () => wearLater(e, true, worn), menu: () => [{ label: "What is in it", onPress: () => showLook(e, u.shown, worn) }] }));
     let next: string | null = "";
     const more = async (): Promise<void> => {
       if (next === null) return;

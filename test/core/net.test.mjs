@@ -69,6 +69,23 @@ test("no answer, or a fault at Roblox: asked again by itself, and only then give
   assert.equal(asked.length, 5, "retry: false asks one more time");
 });
 
+test("a request left without an answer goes out once more after 6 s, and the first answer counts; a write never does", async () => { // breaks if one silent request costs a part of the page until a reload
+  const real = globalThis.setTimeout, slow = AbortSignal.timeout;
+  globalThis.setTimeout = (f, ms, ...a) => real(f, ms === 6000 ? 5 : ms, ...a);
+  try {
+    let n = 0, asked = roblox(() => n++ ? { json: 2 } : new Promise(() => {}));
+    assert.equal(await net.read(life, GAMES, { parse: id, retry: false }), 2);
+    assert.equal(asked.length, 2); assert.equal(asked[0].signal.aborted, true, "the silent one is ended");
+    n = 0; asked = roblox(() => n++ ? new Promise(() => {}) : later(30).then(() => ({ json: 1 })));
+    assert.equal(await net.read(life, GAMES + "2", { parse: id }), 1, "only slow: its answer still counts");
+    asked = roblox(() => later(30).then(() => ({ json: 1 })));
+    assert.equal((await net.write(life, PAY, { as: ME })).state, "done"); assert.equal(writes(asked).length, 1);
+    AbortSignal.timeout = () => slow.call(AbortSignal, 60); // the 15 s
+    asked = roblox(() => new Promise(() => {}));
+    await assert.rejects(net.read(life, GAMES + "3", { parse: id }), { status: 0 }); assert.equal(asked.length, 2, "silent both times: it ends");
+  } finally { globalThis.setTimeout = real; AbortSignal.timeout = slow; }
+});
+
 test("a rate limit holds the whole endpoint, for as long as Roblox says, and other endpoints go on", async () => {
   let limited = true;
   const asked = roblox((q) => q.url.includes("games") && limited ? { status: 429, headers: { "retry-after": "0.05" } } : { json: 1 });

@@ -10,7 +10,7 @@ export function importReport(p: ImportPlan, saved: boolean, friends: readonly (s
   const lines: (string | string[])[] = [saved
     ? `${count(p.imported, "setting")} imported.${p.ignored ? ` ${count(p.ignored, "entry was", "entries were")} skipped because ${p.ignored === 1 ? "it was" : "they were"} unknown or not valid.` : ""}`
     : "Couldn't save the imported settings. Try importing the file again."];
-  if (p.skippedActions) lines.push("Settings that act on your account stayed the same. You can change them in Full ROXTRA settings.");
+  if (p.skippedActions) lines.push("Settings that act on your account stayed the same. You can change them in All settings.");
   lines.push(...friends);
   if (p.blocked.length) lines.push("An import cannot enable settings that act on your account, run in the background or start Roblox.", p.blocked.map(name), "You can enable these settings yourself.");
   if (p.kept.length) lines.push("Your safety settings stayed the same. An import cannot weaken them.", p.kept.map(name));

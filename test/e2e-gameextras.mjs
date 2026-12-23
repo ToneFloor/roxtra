@@ -38,6 +38,7 @@ const json = (route, body, status = 200) => route.request().method() === "OPTION
 /** Wait for a state, then let the check itself say what is wrong: a state that never comes is a FAIL of that check, not an exception. */
 const settle = (get, want, ms = 8000) => until(get, want, "", ms).catch(() => {});
 ctx.setDefaultTimeout(12000); ctx.setDefaultNavigationTimeout(60000); // the live page can take long to answer
+const go = async (p, url) => { for (let i = 0; ; i++) try { return await p.goto(url, { waitUntil: "domcontentloaded" }); } catch (e) { if (i >= 4) throw e; await new Promise((r) => setTimeout(r, 8000)); } }; // the network here drops the odd connection
 /** One part of the page. When it can't go on, that is one FAIL and the next part starts from the page itself. */
 const step = async (name, page, run) => {
   try { await run(); } catch (e) {
@@ -61,7 +62,7 @@ try {
     if (/awarded-dates/.test(u)) calls.awarded++;
     if (/friendsWhoPlayed/.test(u)) calls.friends++; });
   const iconStatus = [], placeStatus = []; a.on("response", (r) => { if (/develop\.roblox\.com\/v2\/universes\/\d+\/places/.test(r.url())) placeStatus.push(r.status()); if (/thumbnails\.roblox\.com\/v1\/places\/gameicons/.test(r.url())) iconStatus.push(r.status()); });
-  await a.goto(GAME, { waitUntil: "domcontentloaded" });
+  await go(a, GAME);
   await a.waitForSelector("#tab-rx-subplaces", { timeout: 30000 });
   // Store tools no longer add a tab when Roblox has its own Store tab (they sit inside #store since 2026-12-19, e2e-gamestore.mjs):
   // 3 native tabs (About, Store, Servers) + Subplaces = 4, and no #tab-rx-store
@@ -150,7 +151,7 @@ try {
   // subplace page: notice from page metadata only
   await setSettings({ "games.botDetector": false });
   await step("subplace page", a, async () => {
-    await a.goto(SUB, { waitUntil: "domcontentloaded" });
+    await go(a, SUB);
     const note = await a.waitForSelector("#rx-gx-subplace", { timeout: 25000 }).catch(() => null);
     check("subplace page shows the 'open main place' line", !!note && (await note.getAttribute("href")) === "https://www.roblox.com/games/920587237", note ? await note.getAttribute("href") : "no chip (page may be unavailable logged out)");
     check("logged out: no bookmark or playlist button (they belong to an account) and nothing stored for anyone", (await a.locator("#rx-gx-pl").count()) === 0 && (await sw.evaluate(async () => Object.keys(await chrome.storage.local.get(null)).filter((k) => k.startsWith("roxtra.gameBookmarks")))).length === 0);
@@ -190,7 +191,7 @@ try {
   await sw.evaluate(async () => { await chrome.storage.local.set({ "roxtra.gameBookmarks@888": { version: 1, categories: [], bookmarks: { 383310974: { universeId: 383310974, rootPlaceId: 920587237, name: "Adopt Me! (888)", categoryIds: [], addedAt: 1 } } } }); });
   // account 777 still has the OLD bookmark key (two games, one in a category): the first page load moves it into the Bookmarks playlist
   await sw.evaluate(async () => { await chrome.storage.local.set({ "roxtra.gameBookmarks@777": { version: 1, categories: [{ id: "uncategorized", name: "Uncategorized" }, { id: "c1", name: "Obby" }], bookmarks: { 111: { universeId: 111, rootPlaceId: 1110, name: "Old One", categoryIds: ["c1"], addedAt: 1 }, 222: { universeId: 222, rootPlaceId: 2220, name: "Old Two", categoryIds: ["uncategorized"], addedAt: 2 } } } }); });
-  await b.goto(GAME, { waitUntil: "domcontentloaded" });
+  await go(b, GAME);
   await b.evaluate(addCss, "#navigation-container{display:none!important}"); // the faked user-data meta makes Roblox open its signed-in sidebar over the content
   await b.waitForSelector("#rx-gx-pl", { timeout: 30000 }).catch(() => { results.push(false); console.log("FAIL  no Playlist button for the faked account"); });
   await step("badge dates", b, async () => {
@@ -275,7 +276,7 @@ try {
     check("ticking Bookmarks saves name and root place locally", saved && saved.rootPlaceId === 920587237 && /Adopt Me/.test(saved.name), JSON.stringify(saved));
   });
   await step("after a reload", b, async () => {
-    await b.reload({ waitUntil: "domcontentloaded" });
+    await go(b, GAME); // the same address again: a whole new page
     await b.evaluate(addCss, "#navigation-container{display:none!important}");
     await b.waitForSelector("#rx-gx-pl", { timeout: 30000 });
     await openPop();

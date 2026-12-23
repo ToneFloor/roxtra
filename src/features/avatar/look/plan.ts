@@ -1,4 +1,5 @@
 // Roblox's wearing rules: what fits, what replaces what, and which layer lies over which. Lists go in, new lists come out; no list that came in is changed.
+import { many } from "../../../core/format";
 import { describeDiff, diffLooks, LAYER_ORDER, orderOf } from "./diff";
 import type { Look, Rules, WAsset, WearableType } from "./types";
 
@@ -142,7 +143,7 @@ export function addMany(worn: readonly WAsset[], items: readonly WAsset[], rules
 const plural = (w: string): string => (/(pants|shorts|makeup)$/.test(w) ? w : /[^aeiou]y$/.test(w) ? `${w.slice(0, -1)}ies` : /(s|sh|ch|x)$/.test(w) ? `${w}es` : `${w}s`);
 export function wornText(assets: readonly WAsset[], typeId: number, rules?: Rules | null, fallback = "item"): string {
   const n = how(assets, (t) => t === typeId), name = (ruleFor(rules, typeId)?.name || assets.find((a) => a.assetType.id === typeId)?.assetType.name || fallback).toLowerCase();
-  return `${n} ${n === 1 ? name : plural(name)} worn`;
+  return `${many(n, name, plural(name))} worn`;
 }
 export const toastText = (t: Exclude<Toggle, { error: string }>, item: WAsset, rules?: Rules | null): string =>
   `${t.action === "add" ? "Added" : "Taken off"} — ${wornText(t.assets, item.assetType.id, rules, item.assetType.name || undefined)}${t.replaced.length ? ` (replaced ${t.replaced.map((a) => a.name).join(", ")})` : ""}`;

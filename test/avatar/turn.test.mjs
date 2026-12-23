@@ -57,6 +57,10 @@ test("the outfit list and an outfit are asked again after a change of ours, not 
   next = "page"; await later(2); assert.equal((await tool.send(life(), ME, async () => tool.createOutfitStep("New", look([A(1)])))).state, "done");
   assert.equal(await list(), "Old,New"); assert.equal(asked, 2);
 });
+test("the worker does not answer: send says why and sends nothing", async () => { // breaks if it rejects again: the buttons that save have no catch, so they would go quiet
+  const w = roblox(), real = chrome.runtime.sendMessage; chrome.runtime.sendMessage = async () => undefined;
+  try { const r = await tool.send(life(), ME, () => assert.fail("nothing is read")); assert.equal(r.state, "refused"); assert.match(r.why, /Reload the page/); assert.deepEqual(w.log, []); } finally { chrome.runtime.sendMessage = real; }
+});
 const ID = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const ask = (n, from = TOP, uid = ME) => shell.post({ type: "rx-avatar-turn", data: { uid, id: ID(n) } }, from), leave = (n, from = TOP) => shell.post({ type: "rx-avatar-turn-hold", data: { id: ID(n), on: false } }, from);
 test("the first one does not finish: the second says why and sends nothing, and later ones go on", async (t) => {

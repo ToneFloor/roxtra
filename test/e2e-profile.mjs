@@ -70,7 +70,8 @@ try {
   await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight)); await page.waitForTimeout(1500);
   const order = await page.$$eval(".profile-content>*", (es) => es.flatMap((e) => e.id === "rx-limiteds" ? [...e.children].filter((x) => x.getAttribute("aria-label") !== "Limiteds") : [e])
     .map((e) => [e.id || e.className, e.getBoundingClientRect().top]).sort((a, b) => a[1] - b[1]).map((e) => e[0].replace("profile-", "")));
-  check("section order", order.join() === "currently-wearing,react-friends-carousel-container,communities,favorite-experiences,carousel,rx-pinv", order.join()); // Game completion is a button beside Badges, no section of its own
+  // Favorites and Badges share one row of tabs (profile/sections.feature.ts). Game completion is a button beside Badges, no section of its own
+  check("section order", order.join() === "currently-wearing,react-friends-carousel-container,communities,rx-ptabs,favorite-experiences,carousel,rx-pinv", order.join());
   await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(200);
   check("Roblox's own carousel is hidden, not removed", await page.$eval(".profile-currently-wearing>.profile-carousel", (e) => getComputedStyle(e).display === "none"));
   const tabs = await page.$$eval("#rx-wear .rx-cats button", (bs) => bs.map((b) => b.textContent));
@@ -140,10 +141,10 @@ try {
   await part("Inventory opens and pages", async () => {
   await open();
   await page.waitForTimeout(600);
-  check("Inventory starts collapsed and requests no list (only, once, whether it may be seen: the Rolimon's line asks)", quiet() && await page.$eval("#rx-pinv", (e) => e.offsetHeight < 60 && e.querySelector(".rx-pi-tg").getAttribute("aria-expanded") === "false"), JSON.stringify(inv));
+  check("Inventory starts collapsed and requests no list (only, once, whether it may be seen: the Rolimons line asks)", quiet() && await page.$eval("#rx-pinv", (e) => e.offsetHeight < 60 && e.querySelector(".rx-pi-tg").getAttribute("aria-expanded") === "false"), JSON.stringify(inv));
   await page.click("#rx-pinv h2"); await page.waitForSelector("#rx-pinv .rx-pi-card", { timeout: 10000 });
   check("a click on the header opens it: 25 cards, page 1", await page.$eval("#rx-pinv", (e) => e.querySelectorAll(".rx-pi-card").length === 25 && e.querySelector(".rx-pi-pager").textContent === "Page 1"));
-  check("Limiteds, Rolimon's and the Inventory share one can-view question", asked() === 1, JSON.stringify(inv));
+  check("Limiteds, Rolimons and the Inventory share one can-view question", asked() === 1, JSON.stringify(inv));
   await page.waitForTimeout(400); await page.locator("#rx-pinv").screenshot({ path: path.join(OUT, "profile-inventory.png") });
   await page.locator("#rx-pinv .rx-pi-foot button", { hasText: "Next" }).click();
   await page.waitForFunction(() => document.querySelector("#rx-pinv .rx-pi-pager")?.textContent === "Page 2" && document.querySelectorAll("#rx-pinv .rx-pi-card").length === 3, null, { timeout: 10000 });

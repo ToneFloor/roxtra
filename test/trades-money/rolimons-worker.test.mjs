@@ -112,7 +112,7 @@ wipe(); behave = () => res(304, null); assert.deepEqual(await run([1], T), { ok:
   assert.deepEqual(await run([1], T), { ok: false }); assert.equal(parsed, false); assert.equal(d["rx.rol.items"], undefined);
 }
 
-// 11. one player (profile pill): cached 10 min incl. misses, no cookies, a 429 pauses everything, bad ids never reach the network
+// 11. one player (profile pill): cached 10 min incl. misses but no failures, no cookies, a 429 pauses everything, bad ids never reach the network
 {
   const player = { success: true, name: "x", value: 500, rap: 300, privacy_enabled: false, terminated: false };
   const runP = (id, now) => rolimonsPlayer(id, { fetch: fake, now });
@@ -124,8 +124,11 @@ wipe(); behave = () => res(304, null); assert.deepEqual(await run([1], T), { ok:
   assert.equal(await runP("x", T), null); assert.equal(await runP(-1, T), null); assert.equal(calls.length, 2, "bad ids: no request");
   wipe(); behave = () => res(200, { ...player, privacy_enabled: true });
   assert.equal(await runP(7, T), null); assert.equal(await runP(7, T + M), null); assert.equal(calls.length, 1, "a miss is cached too");
-  wipe(); behave = () => res(500, {});
-  assert.equal(await runP(8, T), null); assert.equal(calls.length, 1);
+  // a failure is no "nothing": the next visit asks again, and gets the value (it was gone for 10 minutes, also after a reload)
+  for (const [what, fail] of [["a 500", () => res(500, {})], ["no connection", () => { throw new TypeError("Failed to fetch"); }], ["half an answer", () => new Response('{"success":tr')], ["far too much", () => new Response(" ".repeat(200_000))]]) {
+    wipe(); behave = fail; assert.equal(await runP(8, T), null, what); assert.equal(calls.length, 1, what);
+    behave = () => res(200, player); assert.deepEqual(await runP(8, T + 1000), { value: 500, rap: 300 }, `after ${what}`);
+  }
   wipe(); behave = () => res(429, {}, { "retry-after": "60" });
   assert.equal(await runP(9, T), null); assert.equal(await runP(10, T + 20 * M), null); assert.equal(calls.length, 1, "429: nothing for 30 minutes, for every player and the item table");
   behave = () => res(200, player); assert.deepEqual(await runP(10, T + 31 * M), { value: 500, rap: 300 });

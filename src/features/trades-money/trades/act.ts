@@ -40,7 +40,7 @@ export type Run = { done: number; skipped: number; failed: number; /** Not touch
 
 /** The same people, items and Robux? A trade can't be edited, but an id that now shows something else must not be declined. */
 export function sameTrade(a: TradeDetail, b: TradeDetail, me: number): boolean {
-  const key = (t: TradeDetail) => { const s = sidesOf(t, me); return s && JSON.stringify([s.mine, s.theirs].map((o) => [o.user.id, o.robux, o.userAssets.map((i) => `${i.assetId}:${i.id}`).sort()])); };
+  const key = (t: TradeDetail) => { const s = sidesOf(t, me); return s && JSON.stringify([s.mine, s.theirs].map((o) => [o.user.id, o.robux, [...o.userAssets.map((i) => `a${i.assetId}:${i.id}`), ...o.bundles.map((b) => `b${b.id}:${b.copy}`)].sort()])); };
   const x = key(a);
   return x !== null && x === key(b);
 }
@@ -80,7 +80,7 @@ export async function declineAll(list: readonly Agreed[], direction: Direction, 
   return run;
 }
 
-export type Blocked = { blocked: Answer["kind"]; declined: "" | "done" | "skipped" | "failed" | "unknown" | "account" };
+export type Blocked = { blocked: Answer["kind"]; declined: "" | "done" | "skipped" | "failed" | "unknown" | "account" | "stopped" };
 /** Block one person and, when asked, decline the trade it was about. */
 export async function blockTrader(o: { seen: TradeDetail; decision: Decision; alsoDecline: boolean }, me: number, io: ActIO): Promise<Blocked> {
   const them = sidesOf(o.seen, me)?.theirs.user;
@@ -93,5 +93,5 @@ export async function blockTrader(o: { seen: TradeDetail; decision: Decision; al
   if (!o.alsoDecline) return { blocked: "done", declined: "" };
   let what: Step["what"] = "failed";
   const run = await declineAll([{ seen: o.seen, decision: { ...o.decision, reasons: ["Declined together with the block"] } }], "inbound", me, io, (s) => { what = s.what; });
-  return { blocked: "done", declined: !run.left ? what : run.why === "account" ? "account" : "failed" };
+  return { blocked: "done", declined: !run.left ? what : run.why === "account" || run.why === "stopped" ? run.why : "failed" };
 }

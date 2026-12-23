@@ -5,7 +5,7 @@ import { emptyState, skeleton } from "../../../../../ui/flow.shared";
 import { toggle } from "../../../../../ui/forms.shared";
 import { read, sleep, type Life } from "../../../net";
 import type { Meta } from "../../../look/types";
-import { failed } from "../../../view.shared";
+import { failed, noPicture } from "../../../view.shared";
 import type { Screen } from "../app";
 import { cardEl } from "../cards";
 import { DYNAMIC_HEAD } from "../wear";
@@ -38,20 +38,22 @@ export const screen: Screen = (e, ctx) => {
     }, (x: unknown) => { if (!ctx.signal.aborted) box.replaceChildren(failed("Couldn't load the head shapes.", x, () => { box.replaceChildren(skeleton("box", { height: 160 })); void load(); })); });
     void load();
   }
-  /** The pictures of all shapes, asked for together. */
+  /** The pictures of all shapes, asked for together. Roblox draws them on demand, so what is still "Pending" is asked for again, as long as the core's thumb does. */
   const shapePictures = (n: number, all: readonly (string | undefined)[]): HTMLElement[] => {
-    const imgs = all.map(() => h("img", { alt: "" }));
+    const imgs = all.map(() => h("img", { alt: "" })), boxes = imgs.map((img) => h("span", { class: "pic" }, img));
     for (const img of imgs) img.addEventListener("load", () => img.classList.add("on"), { once: true });
+    let left = [...all.keys()];
     const load = async () => {
-      let left = [...all.keys()];
-      for (let i = 0; i < 4 && left.length; i++) { // "Pending": Roblox draws it on demand
-        if (i) await sleep(ctx, 900);
-        const got = new Map((await read(ctx, "https://thumbnails.roblox.com/v1/batch", { body: left.map((x) => ({ requestId: `s${x}`, type: "Asset", targetId: n, size: "150x150", format: "webp", ...(all[x] ? { headShape: all[x] } : {}) })), maxAge: i ? 0 : 600_000, parse: rows })).map((r) => [r["requestId"], r]));
-        left = left.filter((x) => { const r = got.get(`s${x}`), u = r?.["imageUrl"]; if (typeof u === "string" && u) { imgs[x]!.src = u; return false; } return r?.["state"] === "Pending"; });
+      for (const ms of [0, 900, 900, 900, 5000, 15_000]) {
+        if (!left.length) return;
+        if (ms) await sleep(ctx, ms);
+        const got = new Map((await read(ctx, "https://thumbnails.roblox.com/v1/batch", { body: left.map((x) => ({ requestId: `s${x}`, type: "Asset", targetId: n, size: "150x150", format: "webp", ...(all[x] ? { headShape: all[x] } : {}) })), maxAge: ms ? 0 : 600_000, parse: rows })).map((r) => [r["requestId"], r]));
+        left = left.filter((x) => { const r = got.get(`s${x}`), u = r?.["imageUrl"], s = r?.["state"]; if (typeof u === "string" && u) { imgs[x]!.src = u; return false; } if (!r || s === "Pending" || s === "TemporarilyUnavailable") return true; noPicture(boxes[x]!); return false; });
       }
+      for (const x of left) noPicture(boxes[x]!);
     };
-    void load().catch(() => {});
-    return imgs.map((img) => h("span", { class: "pic" }, img));
+    void ctx.again(load);
+    return boxes;
   };
   store.on(draw, ctx.signal);
   draw();

@@ -3,7 +3,7 @@
 export type Precision = "default" | "1" | "2" | "3" | "full";
 export const isPrecision = (v: unknown): v is Precision => ["default", "1", "2", "3", "full"].includes(v as string);
 
-/** Cut, never rounded up to Robux you don't have. */
+/** Cut, never rounded up to Robux you don't have. Not core's `short`: the user picks the digits, and Roblox writes this number in the page's language. */
 export function formatBalance(n: number, p: Precision, locale?: string): string {
   const v = Math.max(0, Math.trunc(n));
   const short = { notation: "compact", compactDisplay: "short", maximumFractionDigits: Number(p), roundingMode: "trunc" } as Intl.NumberFormatOptions;

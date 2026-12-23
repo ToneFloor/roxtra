@@ -1,7 +1,7 @@
 // The one way ROXTRA changes a private server: nothing without a yes, a renewal only at the price that was shown, and never twice by itself.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fakeChrome, fakePage, load } from "../kit.mjs";
+import { fakeChrome, fakePage, fakeRoblox, later, load } from "../kit.mjs";
 fakeChrome(); fakePage("https://www.roblox.com/games/2/x");
 const { changeServer, settingsReady } = await load(null, { code: `export { changeServer } from "./features/servers/private/change"; export { settingsReady } from "./core/settings/store";` });
 await settingsReady();
@@ -185,6 +185,51 @@ test("the lock taken away by the page: the answer of the payment still arrives",
   while (!go) await new Promise((r) => setTimeout(r));
   await navigator.locks.request("roxtra-renew@5", { steal: true }, () => {});
   go("paid"); assert.equal(await run, "paid", "breaks if a lost lock is reported as nothing sent");
+});
+
+// Breaks if: the end of a change goes to a page that is gone, or a change that never went out is told as one.
+test("the page was left before Roblox answered: what became of the change is said until it is closed, with the server's name", async () => {
+  const { change, settingsReady } = await load(null, { code: `export { change } from "./features/servers/private/io"; export { settingsReady } from "./core/settings/store";`, stub: { "ui/toast.shared": "export const toast = (t) => { globalThis.__said.push(t); };", "ui/window.shared": "export const confirm = async () => globalThis.__at('question');",
+    "features/catalog-buying/public": "export const payments = async () => ({ open: async () => null, pay: async () => { globalThis.__at('sent'); return globalThis.__paid; } });" } });
+  await settingsReady();
+  const raw = { id: 9, name: "Hangout", active: true, game: { id: 1, name: "Obby", rootPlace: { id: 2 } }, subscription: { active: false, expired: true, price: 100, canRenew: true }, permissions: { friendsAllowed: false } };
+  /** What is said when the page is left at this moment. `end`: Roblox's answer to the change, or how the payment ended. */
+  const said = async (leave, c, end) => {
+    const life = new AbortController(), at = (now) => { if (now === leave) life.abort(); return !life.signal.aborted; };
+    Object.assign(globalThis, { __said: [], __at: at, __paid: end });
+    fakeRoblox((q) => q.method === "PATCH" ? (at("sent"), end) : q.url.endsWith("/users/authenticated") ? (at("account"), { json: { id: 7 } }) : { json: raw });
+    await change({ signal: life.signal, get: () => true }, "servers.privateManage", c === renew ? ps() : live, c, 7);
+    return globalThis.__said.map((t) => { assert.equal(t.ms, 0); assert.equal(t.body[1].getAttribute("data-rx-private"), "servers", "streamer mode covers the name"); return `${t.kind}: ${t.text} ${t.body[0]}${t.body[1].textContent}`; }).join();
+  };
+  const friends = { kind: "friends", on: true }, no = (code) => ({ kind: "refused", code, message: "Nothing was paid." });
+  assert.equal(await said("sent", friends, { json: {} }), "good: Saved. Private server Hangout");
+  assert.equal(await said("sent", friends, { status: 400 }), "bad: Roblox did not accept the change. Nothing was changed. Private server Hangout");
+  assert.equal(await said("sent", friends, "lost"), "bad: No clear answer from Roblox, so this may have worked. Open the server's settings to see. Private server Hangout");
+  assert.equal(await said("sent", renew, { kind: "bought" }), "good: Renewed. Private server Hangout");
+  assert.equal(await said("sent", renew, { kind: "unknown", message: "" }), "bad: No clear answer from Roblox, so this may have worked. Check your transactions before you try again. Private server Hangout");
+  assert.equal(await said("sent", renew, no("HTTP 400")), "bad: Nothing was paid. Private server Hangout");
+  assert.deepEqual([await said("account", friends, { json: {} }), await said("sent", renew, no("Stopped"))], ["bad: Nothing was changed. Private server Hangout", "bad: Nothing was paid. Private server Hangout"], "left after the yes, before it went out: nobody thinks it was done");
+  assert.deepEqual([await said("question", friends, { json: {} }), await said("question", renew, { kind: "bought" })], ["", ""], "left at the question: there was no yes");
+  assert.equal(await said("never", friends, { json: {} }), "", "the page is still there and says it in its own place");
+});
+
+// Breaks if: a Cancel is asked about again because the address changed around it, or a question the page closed counts as a Cancel.
+test("friends on a new server: a Cancel is an answer. Only when another tab of the page closed the question, it comes once more", async () => {
+  const { start } = await load("features/servers/private/created.feature.ts", { stub: { "core/net": "export const viewer = () => 7, sleep = async () => {}, read = async (_, url, o) => o.parse({ id: Number(url.split('/').pop()), name: 'New', active: true });",
+    "features/servers/private/lists": "export const serversOf = async () => ({ complete: true, rows: globalThis.__rows.map((id) => ({ id, ownerId: 7 })) });",
+    "features/servers/private/io": `import { elsewhere } from "./core/pages"; // closes by itself when the real question does
+      export const change = () => new Promise((ok) => { const no = () => ok({ state: "cancelled", text: "" }); globalThis.__asked.push(no); navigation.addEventListener("currententrychange", (e) => { if (elsewhere(e)) no(); }); });` } });
+  let created; const asked = globalThis.__asked = [], life = new AbortController();
+  globalThis.PerformanceObserver = class { constructor(seen) { created = (id) => { globalThis.__rows.push(id); seen({ getEntriesByType: () => [{ name: "https://games.roblox.com/v1/games/vip-servers/50", responseStatus: 200 }] }); return later(20); }; } observe() {} disconnect() {} };
+  Object.defineProperty(navigator, "userActivation", { configurable: true, value: { hasBeenActive: true } });
+  const go = (to) => { const from = { url: location.href }; location.href = new URL(to, from.url).href; navigation.dispatchEvent(Object.assign(new Event("currententrychange"), { from, navigationType: "push" })); return later(20); };
+  globalThis.__rows = ["91"];
+  await start({ signal: life.signal, page: { id: 2 }, after() {}, undo() {}, on: (target, type, run) => target.addEventListener(type, run) }); await later(20);
+  await go("#!/store"); await created("95"); assert.equal(asked.length, 1);
+  await go("?x=1#!/store"); asked[0](); await later(20); assert.equal(asked.length, 1, "Cancel, after the address changed twice: not asked again");
+  await created("96"); await go("#!/about"); assert.equal(asked.length, 3, "closed by the page: once more");
+  asked[2](); await later(20); assert.equal(asked.length, 3);
+  life.abort();
 });
 
 test("saved pins and links: unreadable data stops a change instead of being saved over", () => {

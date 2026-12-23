@@ -36,7 +36,7 @@ async function open(rows = [row(1, 10), row(2, 20)]) {
     return { json: { avatarInventoryItems: [] } };
   });
   const store = m.makeStore({ look: look([A(1)]), bg: null }), ends = [], life = () => ({ signal: new AbortController().signal, undo: (run) => { ends.push(run); }, on() {} }), said = []; store.reset(store.doc);
-  const e = { store, me: ME, ctx: life(), host: (x) => said.push(x), say: (text) => said.push(text), stage: { box: document.createElement("div"), engine: null, started: Promise.resolve(), act() {} } }, root = m.screen(e, life());
+  const e = { store, me: ME, ctx: life(), host: (x) => said.push(x), say: (text) => said.push(text), stage: { box: document.createElement("div"), engine: null, on3D() {}, act() {} } }, root = m.screen(e, life());
   await later(20);
   return Object.assign(r, { said, again: async () => { for (const run of ends.splice(0)) run(); m.screen(e, life()); await later(20); }, turn: (v) => ui["Turn"].o.onInput(v), can: () => ui["Use this picture"].last.disabled === false, press: async () => { step.ahead += 60_000; ui["Use this picture"].o.onPress(); await later(80); }, text: () => root.textContent });
 }
@@ -57,7 +57,7 @@ test("no answer: looked at once, never sent again. When it is there it worked, e
 });
 test("a covered button, or settings nobody can read: nothing is sent", async () => {
   let r = await open(); r.turn(33); ui.seen = false; await r.press(); assert.equal(r.sent.length, 0); assert.match(r.text(), /covered/);
-  r = await open([row(1, 10), row(1, 20)]); assert.match(ui.failed, /couldn't be read/); assert.equal(r.can(), false); await r.press(); assert.equal(r.sent.length, 0);
+  r = await open([row(1, 10), row(1, 20)]); assert.match(ui.failed, /Couldn't load your profile picture/); assert.equal(r.can(), false); await r.press(); assert.equal(r.sent.length, 0);
 });
 test("a choice that was not sent waits for the user to come back; the picture they left alone follows Roblox", async () => {
   const r = await open(); r.turn(33); r.rows = [row(1, 10), row(2, 77)]; await r.again();

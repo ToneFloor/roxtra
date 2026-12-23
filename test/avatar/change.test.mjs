@@ -7,15 +7,16 @@ const m = await load(null, { code: `export * from "./features/avatar/api/change"
 const HEX = Object.fromEntries(["head", "torso", "leftArm", "rightArm", "leftLeg", "rightLeg"].map((k) => [k + "Color3", "#111111"]));
 const SC = { height: 1, width: 0.9, head: 1, depth: 0.9, proportion: 0.2, bodyType: 0.1 };
 const A = (id, type = 8) => ({ id, name: "n" + id, assetType: { id: type, name: "T" + type } });
-const ctx = {}, ME = 7;
+const ctx = { signal: new AbortController().signal }, ME = 7;
 const status = (s, body) => Object.assign(new Error("x"), { status: s, body });
 
 function setup(over = {}) {
   const net = { me: ME, sent: [], slept: [], raw: { playerAvatarType: "R15", assets: [A(1), A(2, 11)], bodyColor3s: HEX, scales: SC }, answer: null, reads: 0 };
   const own = {
-    viewer: async () => net.me,
-    read: async (_c, url, o) => { net.reads++; assert.equal(o.fresh, true, "never from a cache"); assert.equal(url, m.AVATAR_URL); return o.parse(structuredClone(net.raw)); },
-    write: async (_c, url, o) => {
+    viewer: async (c) => { c.signal.throwIfAborted(); return net.me; }, // a life that ended gets no answers and sends nothing, as in core/net
+    read: async (c, url, o) => { c.signal.throwIfAborted(); net.reads++; assert.equal(o.fresh, true, "never from a cache"); assert.equal(o.hidden, true, "a tab out of sight must not keep the turn"); assert.equal(url, m.AVATAR_URL); return o.parse(structuredClone(net.raw)); },
+    write: async (c, url, o) => {
+      if (c.signal.aborted) return { state: "refused", why: "cancelled", status: 0, retryAfter: null };
       net.sent.push({ url: url.replace("https://avatar.roblox.com", ""), as: o.as, body: o.body });
       if (net.me !== o.as) { net.sent.pop(); return { state: "refused", why: "account", status: 0, retryAfter: null }; } // as core/net does
       const r = await net.answer?.(net.sent.length, url, o);
@@ -60,6 +61,14 @@ test("switched between two requests: the second is not sent", async () => {
   const r = await c.change(ctx, ME, (cur) => ({ ...cur, colors: { ...HEX, headColor3: "#222222" }, scales: { ...SC, height: 0.95 } }));
   assert.equal(r.state, "partly"); assert.equal(r.why, m.SWITCHED); assert.equal(net.sent.length, 1);
 });
+test("the pane is left after the yes: until the first request it stops everything, from then on nothing does", async () => { // breaks if the other requests end with the pane: half an outfit stays on
+  const both = (cur) => ({ ...cur, colors: { ...HEX, headColor3: "#222222" }, scales: { ...SC, height: 0.95 } }), pane = () => { const end = new AbortController(); return { signal: end.signal, leave: () => end.abort() }; };
+  let { net, c } = setup(), p = pane(); net.answer = p.leave;
+  const r = await c.change(p, ME, both); assert.equal(r.state, "done"); assert.equal(net.sent.length, 2); assert.equal(r.look.scales.height, 0.95); assert.ok(net.told, "the other tools hear of it");
+  ({ net, c } = setup()); p = pane();
+  for (const r of [await c.change(p, ME, both, { still: async () => { p.leave(); return true; } }), await c.change(p, ME, both), await c.send(p, ME, async () => m.colorsStep(HEX))]) assert.deepEqual(r, { state: "refused", why: "Stopped before anything was sent." });
+  assert.equal(net.sent.length, 0);
+});
 test("changed elsewhere since the preview: ask again, and never undo the other change", async () => {
   const { net, c } = setup(), shown = await c.preview(ctx, add(3));
   net.raw.assets.push(A(9, 42)); // put on in another tab: our edit still means the same
@@ -81,6 +90,19 @@ test("a 200 that says no: refused, and the next step does not run", async () => 
   net.answer = null;
   const back = await c.change(ctx, ME, () => r.before);
   assert.equal(back.state, "done"); assert.equal(net.raw.bodyColor3s.headColor3, "#111111", "gone back");
+});
+test("half of it went through, or it can't be seen: said as it is", async () => { // breaks if a lost answer after a yes counts as "nothing changed", or a plain no as "only part of it worked"
+  const both = (cur) => ({ ...add(3)(cur), scales: { ...SC, height: 0.95 } });
+  const run = async (answer, edit, blind) => { const { net, c } = setup(); net.answer = (n, url, o) => { const r = answer(n, url, o); if (blind) net.raw = null; return r; }; const r = await c.change(ctx, ME, edit); return [r.state, net.sent.length]; };
+  const lost = { state: "unknown", status: 504 }, no = { state: "refused", why: "answer", status: 403, retryAfter: null }, said = { success: false, invalidAssetIds: [3] };
+  assert.deepEqual(await run((n) => (n === 2 ? lost : undefined), both), ["partly", 2], "the items are on, the scales got no answer");
+  assert.deepEqual(await run(() => no, both, true), ["refused", 1], "a plain no, and the look can't be read");
+  assert.deepEqual(await run(() => lost, both, true), ["unknown", 1], "nothing is known");
+  assert.deepEqual(await run(() => said, both, true), ["partly", 1], "a yes with a no in it can have done some of it");
+  // Roblox can round what it keeps: no answer, and 0.123 comes back as 0.12300000339746475
+  const { net, c } = setup(), moved = (cur) => ({ ...cur, assets: cur.assets.map((a) => (a.id === 1 ? { ...a, meta: { version: 1, position: { X: 0.123, Y: 0, Z: 0 } } } : a)) });
+  net.answer = (_n, _u, o) => { net.raw.assets = o.body.assets.map((a) => (a.meta ? { ...a, meta: { ...a.meta, position: { X: 0.12300000339746475, Y: 0, Z: 0 } } } : a)); return lost; };
+  assert.equal((await c.change(ctx, ME, moved)).state, "done");
 });
 test("another item with the same name: asked again, by id, and nothing is sent", async () => {
   const { net, c } = setup(), twin = (id) => ({ ...A(id), name: "Red Cap" }), noHats = (cur) => ({ ...cur, assets: cur.assets.filter((a) => a.assetType.id !== 8) });

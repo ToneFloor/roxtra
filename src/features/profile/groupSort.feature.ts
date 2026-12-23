@@ -1,5 +1,6 @@
 // "Sort" at a profile's Communities: by name, or all of them in a grid. Roblox's tiles stay where they are in the document, only CSS moves them.
 import { h, type Feature, type Start } from "../../core";
+import { byName } from "../../core/format";
 import { readKeys } from "../../core/store";
 import { button, enter, mount, oops } from "../../ui";
 import { iDown } from "../../ui/icons";
@@ -12,8 +13,8 @@ const SORTS: readonly (readonly [Sort, string])[] = [["", "Roblox order"], ["az"
 
 /** For each name its place, from 1. Equal names keep Roblox's order. All 0: Roblox's order. */
 export function placesOf(names: readonly string[], sort: Sort): number[] {
-  const out = names.map(() => 0), by = new Intl.Collator().compare;
-  if (sort) names.map((name, i) => ({ name, i })).sort((a, b) => sort === "az" ? by(a.name, b.name) : by(b.name, a.name)).forEach(({ i }, place) => { out[i] = place + 1; });
+  const out = names.map(() => 0);
+  if (sort) names.map((name, i) => ({ name, i })).sort((a, b) => sort === "az" ? byName(a.name, b.name) : byName(b.name, a.name)).forEach(({ i }, place) => { out[i] = place + 1; });
   return out;
 }
 
@@ -72,12 +73,15 @@ export const start: Start = async (ctx) => {
       lay();
       if (tiles.size < 2) { void take?.(); take = null; return; }
       if (take) return;
-      const head = document.querySelector(`${SECTION} h2`), section = head?.closest(SECTION);
-      if (!head || !section) return;
-      const line = head.getBoundingClientRect();
-      Object.assign(host.style, { top: `${line.top - section.getBoundingClientRect().top}px`, height: `${line.height}px` });
-      take = ctx.place(host, { at: heading, where: "after" });
-      void enter(host, { from: "fade" });
+      ctx.frame(() => {
+        const head = document.querySelector(`${SECTION} h2`), line = head?.getBoundingClientRect(), section = head?.closest(SECTION)?.getBoundingClientRect();
+        return line && section && { top: `${line.top - section.top}px`, height: `${line.height}px` };
+      }, (at) => {
+        if (!at || take || tiles.size < 2) return;
+        Object.assign(host.style, at);
+        take = ctx.place(host, { at: heading, where: "after" });
+        void enter(host, { from: "fade" });
+      });
     });
   };
   ctx.each<HTMLElement>(TILE, (t) => { tiles.add(t); soon(); return () => { tiles.delete(t); t.style.order = ""; soon(); }; }, { attrs: ["href"] }); // Roblox reuses tiles while its row scrolls

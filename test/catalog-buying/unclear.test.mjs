@@ -10,7 +10,7 @@ const stub = {
   "ui/flow.shared": `export const rollingNumber = () => ({}), skeleton = () => ({}), swap = async () => {};`,
   "ui/toast.shared": `export const toast = (o) => { globalThis.T.toasts.push(o.text); };`,
   "ui/window.shared": `export const confirm = async () => false; export const openDialog = (o) => { let open = true; return globalThis.T.dialog = { close() { if (open) { open = false; o.onClose(); } } }; };`,
-  "core/format": `export const dateTime = String;`,
+  "core/format": "export const dateTime = String, robux = (n) => `R$ ${n}`;",
   "core/lookups": `export const thumb = async () => null;`,
   "features/trades-money/public": `export const plusQuote = () => null, plusTier = async () => null;`,
   "features/catalog-buying/public": `export const payments = async () => globalThis.T.gate;`,

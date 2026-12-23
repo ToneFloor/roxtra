@@ -84,17 +84,18 @@ try {
     // one line with Roblox's own filters, behind them (DESIGN: our tools stand in Roblox's row)
     const [row, own] = await a.evaluate(() => { const b = document.querySelector("[data-rx-tools]"), p = b.parentElement, pill = [...p.children].find((e) => e !== b && !e.matches("[data-rx-slot]") && e.getBoundingClientRect().width); return [p.matches(".games-page-container .filter-items-container") && p.lastElementChild === b, !!pill && pill.getBoundingClientRect().left < b.getBoundingClientRect().left]; });
     check("bar is the last thing in Roblox's own row of filters", row && own, `${row} ${own}`);
-    const filter = a.getByRole("dialog", { name: "Filter these games" }), least = filter.getByRole("textbox", { name: "Players, at least" }), find = filter.getByRole("searchbox", { name: "Name" });
+    const filter = a.getByRole("dialog", { name: "Filter these games" }), least = filter.getByRole("textbox", { name: "Min players" }), find = filter.getByRole("searchbox", { name: "Name" });
     await step("the bar", async () => {
+      await bar.getByRole("button", { name: "Roulette", exact: true }).waitFor().catch(() => {}); // another feature puts it in our bar
       const btns = await bar.getByRole("button").allTextContents();
       await sort.click(); await whole(a.getByRole("option").first()); const sorts = await a.getByRole("option").allTextContents(); await K.close(a.getByRole("option").first());
       await bar.getByRole("button", { name: /^Filter/ }).click(); await least.waitFor();
-      const fields = [await find.count(), await least.count(), await filter.getByRole("textbox", { name: "Rating, at least (%)" }).count()]; await K.close(filter);
-      check("bar has playlists, sort, direction, filters, hidden, and no Surprise me button (roulette was cut)", !btns.some((t) => /surprise/i.test(t)) && ["Playlists", "Roblox order", "Filter", "Hidden"].every((n) => btns.some((t) => t.includes(n))) && ["Roblox order", "Most players", "Fewest players", "Highest rating", "Lowest rating", "Name: A to Z", "Name: Z to A"].every((n) => sorts.includes(n)) && fields.join() === "1,1,1", [btns, sorts, fields].join(" / "));
+      const fields = [await find.count(), await least.count(), await filter.getByRole("textbox", { name: "Min rating (%)" }).count()]; await K.close(filter);
+      check("bar has playlists, sort, direction, filters, hidden and Roulette, and not the old Surprise me button", !btns.some((t) => /surprise/i.test(t)) && ["Playlists", "Roblox order", "Filter", "Hidden", "Roulette"].every((n) => btns.some((t) => t.includes(n))) && ["Roblox order", "Most players", "Fewest players", "Highest rating", "Lowest rating", "Name: A to Z", "Name: Z to A"].every((n) => sorts.includes(n)) && fields.join() === "1,1,1", [btns, sorts, fields].join(" / "));
     });
     await step("votes", async () => {
       await a.waitForTimeout(2500);
-      check("no get-sorts call from ROXTRA any more (roulette cut)", calls.ownSorts === 0, JSON.stringify(calls));
+      check("no get-sorts call from ROXTRA before Roulette is opened", calls.ownSorts === 0, JSON.stringify(calls));
       check("votes were fetched in batches (<=100 ids each), far fewer calls than cards", calls.votes >= 1 && calls.votes < 20 && calls.voteIds >= 5, `calls=${calls.votes} ids=${calls.voteIds}`);
       const LIKED = `${CARD} .vote-percentage-label[title*='liked']`;
       await a.waitForSelector(LIKED, { timeout: 15000 });
@@ -130,7 +131,8 @@ try {
       check("sort by rating, high to low", rt.every((v, i) => i === 0 || rt[i - 1] >= v), rt.slice(0, 10).join(","));
       await pick("Name: A to Z");
       L = await firstList();
-      check("sort by name, A to Z", L.every((x, i) => i === 0 || L[i - 1].name.localeCompare(x.name, undefined, { sensitivity: "base" }) <= 0), L.slice(0, 4).map((x) => x.name).join(" | "));
+      const wrongAt = L.findIndex((x, i) => i > 0 && L[i - 1].name.localeCompare(x.name, undefined, { sensitivity: "base", numeric: true }) > 0); // numbers count as numbers: "Game 2" before "Game 10" (core/format.ts byName)
+      check("sort by name, A to Z", L.length > 5 && wrongAt < 0, (wrongAt < 0 ? L.slice(0, 4) : L.slice(wrongAt - 1, wrongAt + 1)).map((x) => x.name).join(" | "));
       await pick("Roblox order");
       L = await firstList();
       check("default restores Roblox's order and clears CSS order", L.map((x) => x.u).join() === orig.map((x) => x.u).join() && (await a.$$eval("li.game-card", (e) => e.every((x) => x.style.order === ""))));

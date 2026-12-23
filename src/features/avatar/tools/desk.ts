@@ -40,13 +40,14 @@ export const asItem = (i: OwnedItem): WAsset => ({ id: i.id, name: i.name, asset
 export function makeDesk(ctx: Ctx, uid: number, say: Report): Desk {
   const runs = new Set<() => void>(), draft: Draft = { add: new Map(), remove: new Set(), orders: new Map() };
   const changed = () => { for (const r of [...runs]) r(); };
-  const kept = new Map<string, unknown>();
+  const kept = new Map<string, unknown>(), rules = () => getRules(ctx).then((r) => { desk.rules = r; });
+  let turn = 0, reads = 0, late: Promise<void> | null = null;
   const desk: Desk = {
     keep<T>(key: string, make: () => T): T { if (!kept.has(key)) kept.set(key, make()); return kept.get(key) as T; },
     ctx, uid, say, look: null, rules: null, draft, items: [], recent: [], changed, getOutfit,
     caps: () => capsFrom(ctx.get("avatar.accessoryCap")),
     plan(l) { const p = buildPlan(l.assets, [...draft.add.values()], draft.remove, desk.rules, desk.caps()); return { ...p, assets: applyOrders(p.assets, draft.orders) }; },
-    async load() { const [r, l] = await Promise.all([getRules(ctx).catch(() => null), wornNow(ctx)]); desk.rules = r ?? desk.rules; desk.look = l; changed(); },
+    async load() { const mine = ++reads, [l] = await Promise.all([wornNow(ctx), rules().catch(() => { late ??= ctx.again(() => rules().then(changed)); })]); if (mine === reads) { desk.look = l; changed(); } }, // two at once: the newer one counts
     watch(life, run) { if (life.signal.aborted) return; runs.add(run); life.signal.addEventListener("abort", () => runs.delete(run), { once: true }); run(); },
     addToDraft(i) {
       draft.remove.delete(i.id);
@@ -71,6 +72,6 @@ export function makeDesk(ctx: Ctx, uid: number, say: Report): Desk {
     },
   };
   onWorn(ctx, (l) => { desk.look = l; changed(); });
-  onTouched(ctx, () => { if (desk.look) void desk.load().catch(() => {}); });
+  onTouched(ctx, () => { if (!desk.look) return; const mine = ++turn; void ctx.again(async () => { if (mine === turn) await desk.load(); }); }); // only the newest one goes on asking
   return desk;
 }

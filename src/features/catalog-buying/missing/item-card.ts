@@ -1,17 +1,17 @@
 // An item page Roblox answers with "not found": what its public records still say. A normal item page never loads this.
 import type { Ctx } from "../../../core";
+import { isDrawing } from "../../../core/again";
 import { read } from "../../../core/net";
 import { date, factsCard, maker } from "./facts-card";
 import { normalizeAsset, normalizeBundle, parseRap, priceInfo, thumbState, type HiddenItem, type Thumb } from "./records";
 
 export const ERROR = ".request-error-page-content,.default-error-page,.error-page-container";
 const TTL = 600_000;
-/** Roblox draws a picture on demand: "Pending" means ask again. */
 async function picture(ctx: Ctx, bundle: boolean, id: number): Promise<Thumb> {
   const url = `https://thumbnails.roblox.com/v1/${bundle ? "bundles/thumbnails?bundleIds" : "assets?assetIds"}=${id}&size=420x420&format=Webp`;
   for (let i = 0; i < 4 && !ctx.signal.aborted; i++) {
     const row = await read(ctx, url, { fresh: true, retry: false, parse: (v) => (v as { data?: unknown[] } | null)?.data?.[0] }).catch(() => null);
-    if ((row as { state?: unknown } | null | undefined)?.state !== "Pending") return thumbState(row);
+    if (!isDrawing((row as { state?: unknown } | null | undefined)?.state)) return thumbState(row);
     await new Promise<void>((done) => { ctx.after(900, done); });
   }
   return thumbState(null);

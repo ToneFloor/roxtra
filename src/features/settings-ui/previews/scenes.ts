@@ -1,9 +1,8 @@
 // One small picture per kind of setting. Each reads the settings it is about, so it changes as you change them.
 import type { Part } from "../../look/public";
 import type { Values } from "../model";
-import { date as day } from "../../../core/format";
+import { date as day, number, players, short } from "../../../core/format";
 import { agoText } from "../../games/public";
-import { short } from "./data";
 import { blank, foot, h, icon, line, note, OTHERS, pair, plate, robux, svg, type Cast, type Thing } from "./draw";
 
 export type Scene = (s: Values, id: string, c: Cast, hidden: readonly Part[]) => HTMLElement;
@@ -51,9 +50,9 @@ const privateServer: Scene = (s, _id, c) => {
 };
 const gameStats: Scene = (s, id, c) => {
   const stat = (name: string, n: string) => h("div", null, note(name), h("b", null, n)), over = !!s["games.overview"], g = c.game();
-  return plate(h("b", null, g.name), line(stat("Active", g.playing.toLocaleString("en-US")), stat("Visits", `${short(g.visits)}+`), stat("Favorites", `${short(g.favorites)}+`)),
-    id === "games.statTips" && pair("Visits on hover", g.visits.toLocaleString("en-US")),
-    !!s["games.updatedAgo"] && note(Number.isFinite(g.updated) ? `Updated ${agoText(g.updated, Date.now(), "en-US")}` : "Update time unknown"), (over || !!s["playtime.chip"]) && line(over && h("b", null, "Details"), !!s["playtime.chip"] && h("span", { class: "s-chip" }, "Played 2.5 h this week")));
+  return plate(h("b", null, g.name), line(stat("Active", number(g.playing)), stat("Visits", `${short(g.visits)}+`), stat("Favorites", `${short(g.favorites)}+`)),
+    id === "games.statTips" && pair("Visits on hover", number(g.visits)),
+    !!s["games.updatedAgo"] && note(Number.isFinite(g.updated) ? `Updated ${agoText(g.updated, Date.now(), "en-US")}` : "Update time unknown"), (over || !!s["playtime.chip"]) && line(over && h("b", null, "Details"), !!s["playtime.chip"] && h("span", { class: "s-chip" }, "Played 2h 30m this week")));
 };
 const badges: Scene = (s, _id, c) => {
   const list = [...c.badges() ?? [{ name: "Summit", icon: null, rarity: 2.1, owned: null }, { name: "First steps", icon: null, rarity: 78.2, owned: "2026-12-05T12:00:00Z" }]].sort((a, b) => a.rarity - b.rarity);
@@ -64,10 +63,10 @@ const badges: Scene = (s, _id, c) => {
 };
 const gameTile: Scene = (s, id, c) => {
   const act = (key: string, name: Parameters<typeof icon>[0]) => !!s[key] && h("span", { class: key === id ? "on" : "" }, icon(name, 17)), friends = !!s["discover.tileFriends"], g = c.game();
-  const top = line(act("discover.tilePlaylist", "plus"), act("discover.tileHide", "close"), act("discover.tileRandom", "dice"), act("discover.tilePlay", "play")), bottom = line(act("discover.tileInfo", "info"), !!s["discover.tileServers"] && note("View Servers"));
+  const top = line(act("discover.tilePlaylist", "plus"), act("discover.tileHide", "close"), act("discover.tileRandom", "dice"), act("discover.tilePlay", "play")), bottom = line(act("discover.tileInfo", "info"), !!s["discover.tileServers"] && note("View servers"));
   const tile = h("div", { class: "s-tile" }, c.pic(g.icon, g.name), top, friends && line(blank(OTHERS[0].display), note(`${OTHERS[0].display} is playing`)), bottom);
   tile.classList.toggle("solo", !!s["discover.tilePlay"] && top.childElementCount === 1 && !bottom.childElementCount && !friends);
-  return plate(tile, pair(g.name, g.liked === null ? `${short(g.playing)} playing` : `${g.liked}%`));
+  return plate(tile, pair(g.name, g.liked === null ? `${players(g.playing)} playing` : `${g.liked}%`));
 };
 const PART_ORDER: readonly Part[] = ["robux", "ownName", "friends", "chat", "groups", "amounts", "trades", "servers", "personal", "roxtra"];
 const privacy: Scene = (_, id, c, hidden) => {
@@ -99,7 +98,7 @@ const trade: Scene = (s, _id, c) => {
   const items = c.you().items.filter((i): i is Thing & { price: number } => !!i.price).sort((a, b) => a.price - b.price);
   const at = items.reduce((last, it, i) => (i > 0 && it.price <= items[i - 1]!.price * 1.5 ? i : last), -1);
   const give = items[at - 1] ?? { img: c.sample(1), name: "Red beanie", price: 500 }, get = (at > 0 && items[at]) || { img: c.sample(2), name: "Studio headphones", price: 550 }, diff = get.price - give.price;
-  return plate(pair(s["trades.rolimons"] && s["trades.valueBasis"] === "value" ? "Rolimon’s value" : "Recent average price", Number(s["trades.fairBand"]) >= 10 ? "Fair" : `+${Math.round((diff / Math.max(give.price, 1)) * 100)}%`),
+  return plate(pair(s["trades.rolimons"] && s["trades.valueBasis"] === "value" ? "Rolimons value" : "Recent average price", Number(s["trades.fairBand"]) >= 10 ? "Fair" : `+${Math.round((diff / Math.max(give.price, 1)) * 100)}%`),
     line(c.pic(give.img, give.name), "You give", note(robux(give.price))), line(c.pic(get.img, get.name), "You receive", note(robux(get.price))), pair("Difference", `+${robux(diff)}`));
 };
 const appearance: Scene = (s, _id, c) => {

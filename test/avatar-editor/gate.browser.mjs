@@ -1,7 +1,7 @@
 // What the editor must not do. Breaks if: Roblox's editor stays away after a failure, a frame made by a page script gets answers, a covered Save goes
 // through, another account is written to, a change from another tab is lost, the switch in the settings does nothing, or one deleted item takes the whole 3D view away.
 //   node build.mjs --test && RX_OUT=dist-test node test/avatar-editor/gate.browser.mjs
-import { chat, checks, frameOf, ITEMS, ME, openEditorPage, ready, robloxShown, until } from "./mocks.mjs";
+import { chat, checks, frameOf, ITEMS, ME, openEditorPage, ready, robloxShown, TWO_LINES, until } from "./mocks.mjs";
 
 // the page's own script gets hold of our frame the only way there is: from a message the frame sends
 const b = await openEditorPage({ script: 'addEventListener("message", (e) => { if (e.data?.rxEditor) window.frameSeen = e.source; })' });
@@ -24,10 +24,10 @@ try { await checks("editor gate", b, async (check) => {
   // ── something lies over the frame ──
   page = await b.open(); let f = await ready(page); await wear(f); await page.waitForTimeout(700);
   await page.evaluate(() => { const d = document.createElement("div"); d.id = "cover"; d.style.cssText = "position:fixed;inset:0;z-index:99999;background:#fff;opacity:.95;pointer-events:none"; document.body.append(d); }); await page.waitForTimeout(700);
-  await save(f).click(); await f.getByText(/covered or moved this button/).waitFor(); await page.waitForTimeout(700); check("Save under something else sends nothing, and says why", w.sent.length === 0, w.sent);
+  await save(f).click(); await f.getByText(/covered or moved it/).waitFor(); await page.waitForTimeout(700); check("Save under something else sends nothing, and says why", w.sent.length === 0, w.sent);
   // only over Save now, and the page's own script says "look at that free place instead", as if it were the frame, and "it can be seen", as if it were us
   await page.evaluate((origin) => { document.getElementById("cover").style.cssText += ";inset:auto auto 0 0;width:300px;height:200px"; for (let id = 0; id < 40; id++) { dispatchEvent(new MessageEvent("message", { data: { rxEditor: "bar", id, at: [700, 300, 60, 40] }, source: frameSeen, origin })); frameSeen.postMessage({ rxEditor: "seen", token: "0".repeat(32), id, ok: true }, "*"); } }, new URL(address).origin);
-  await page.waitForTimeout(6000); await save(f).click(); await f.getByText(/covered or moved this button/).waitFor(); await page.waitForTimeout(700); check("a page script can't say that Save is visible", w.sent.length === 0, w.sent);
+  await page.waitForTimeout(6000); await save(f).click(); await f.getByText(/covered or moved it/).waitFor(); await page.waitForTimeout(700); check("a page script can't say that Save is visible", w.sent.length === 0, w.sent);
   await page.evaluate(() => document.getElementById("cover").remove()); await page.waitForTimeout(900);
   // Break: a page that pushes the frame so that Save lands under the pointer.
   await page.evaluate(() => { document.getElementById("rx-avapp").style.transform = "translateY(-30px)"; }); await save(f).click(); await page.waitForTimeout(900); check("Save on a frame that just moved sends nothing", w.sent.length === 0, w.sent);
@@ -54,20 +54,25 @@ try { await checks("editor gate", b, async (check) => {
   check("a later read fails: the editor and the draft stay, nothing is sent", !!frameOf(page) && await f.getByText("1 change not saved").isVisible() && w.sent.length === n, w.sent.length); await page.close();
 
   // ── it can't be read at the start: Roblox's editor, and why ──
-  page = await b.open(); await until("the avatar can't be read: Roblox's editor comes back", () => robloxShown(page)); const line = page.locator("[data-rx=avapp-note] .n"); await line.waitFor();
+  page = await b.open(); await until("the avatar can't be read, also not at the third try: Roblox's editor comes back", () => robloxShown(page), 40_000); const line = page.locator("[data-rx=avapp-note] .n"); await line.waitFor();
   const left = await page.locator("#rx-avapp").count(); await until("the frame is gone too", () => !frameOf(page), 2000); // Playwright hears of that a moment after the page
   check("unreadable avatar: no editor of ours, and one line saying why", left === 0 && /couldn't load your avatar.*error \(500\)/.test(await line.textContent()), await line.textContent());
   w.broken = false; await line.getByRole("button", { name: "Open the ROXTRA editor" }).click(); f = await ready(page); check("and it opens again when Roblox answers", !!f); await page.close();
 
   // ── an item that Roblox deleted; the shirt from above has a file that is no shirt ──
-  w.gone = 101; page = await b.open(); f = await ready(page); await f.getByText(/Not shown.*Cool Cap, Old Shirt/).waitFor(); check("one deleted item and one with a broken file: the rest is still drawn in 3D", await f.evaluate(() => performance.getEntriesByName("rx-avatar-shown").length === 1)); w.gone = 0; await page.close();
+  w.gone = 101; page = await b.open(); f = await ready(page); await f.getByText(/Not shown.*Cool Cap, Old Shirt/).waitFor(); check("one deleted item and one with a broken file: the rest is still drawn in 3D, and nothing to try again", await f.evaluate(() => performance.getEntriesByName("rx-avatar-shown").length === 1) && await f.locator(".status").getByRole("button").count() === 0); w.gone = 0; await page.close();
 
   // ── the window that asks for an outfit's name sends too ──
-  page = await b.open(); f = await ready(page); const were = w.sent.length, naming = async () => { await f.getByRole("button", { name: "Save this avatar as an outfit" }).click(); const box = f.getByRole("dialog").getByRole("textbox"); await box.waitFor(); return box; };
+  page = await b.open(); f = await ready(page); const were = w.sent.length, naming = async () => { await f.getByRole("button", { name: "Save as outfit" }).click(); const box = f.getByRole("dialog").getByRole("textbox"); await box.waitFor(); return box; };
   await f.getByRole("button", { name: "Avatars", exact: true }).first().click(); await f.getByRole("button", { name: "Creations", exact: true }).click(); await page.waitForTimeout(700);
   let name = await naming(); await name.press("Enter"); await name.press("Escape"); await page.waitForTimeout(2000); check("closed right after Enter: no outfit is made", w.sent.length === were, w.sent.slice(were));
   name = await naming(); await page.evaluate(() => { const d = document.createElement("div"); d.style.cssText = "position:fixed;inset:0;z-index:99999;background:#fff;opacity:.95;pointer-events:none"; document.body.append(d); }); await page.waitForTimeout(1500);
-  await name.press("Enter"); await f.getByRole("dialog").getByText(/covered or moved this button/).waitFor(); await page.waitForTimeout(700); check("under something else it makes no outfit, and says why", w.sent.length === were, w.sent.slice(were)); await page.close();
+  await name.press("Enter"); await f.getByRole("dialog").getByText(/covered or moved it/).waitFor(); await page.waitForTimeout(700); check("under something else it makes no outfit, and says why", w.sent.length === were, w.sent.slice(were)); await page.close();
+
+  // ── a small window with Roblox's header in two lines: Save can be pressed as it stands ──
+  w.header = TWO_LINES; page = await b.open(); await page.setViewportSize({ width: 882, height: 593 }); f = await ready(page); await wear(f); await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(900);
+  const spot = await save(f).boundingBox(), before = w.sent.length; await page.mouse.click(spot.x + spot.width / 2, spot.y + spot.height / 2); await page.waitForTimeout(1500);
+  check("882 x 593: a press on Save counts without scrolling", w.sent.length === before + 1 && await page.evaluate(() => scrollY) === 0, { spot, sent: w.sent.length - before }); await page.close();
 
   check("no change went anywhere unknown", !b.leaks.some((l) => !l.startsWith("GET")), b.leaks);
 }); } finally { await b.close(); }

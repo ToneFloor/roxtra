@@ -1,19 +1,19 @@
 // What the private servers block shows about your own server. Every field may be missing in Roblox's answer, and missing is never "no".
-import { gameOf, isExpired, type Ps } from "./parse";
+import { asPrice, gameOf, isExpired, type Ps } from "./parse";
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | null => v && typeof v === "object" && !Array.isArray(v) ? v as Obj : null;
 const flag = (v: unknown): boolean | null => typeof v === "boolean" ? v : null;
 
-export type VipDetails = { link: string; active: boolean | null; expired: boolean; expiresAt: number | null; price: number | null; /** false: it will end. */ renews: boolean | null; friendsAllowed: boolean | null };
+export type VipDetails = { link: string; active: boolean | null; expired: boolean; expiresAt: number | null; /** NaN: Roblox did not say. */ price: number; /** false: it will end. */ renews: boolean | null; friendsAllowed: boolean | null };
 /** GET games/v1/vip-servers/{id}. The subscription fields are not checked signed in. */
 export function normalizeVipDetails(raw: unknown): VipDetails | null {
   const r = obj(raw), s = obj(r?.["subscription"]);
   if (!r) return null;
-  const date = s?.["expirationDate"] ?? r["expirationDate"], end = Date.parse(typeof date === "string" ? date : ""), price = s?.["price"] ?? r["priceInRobux"], known = Number.isFinite(end);
+  const date = s?.["expirationDate"] ?? r["expirationDate"], end = Date.parse(typeof date === "string" ? date : ""), known = Number.isFinite(end);
   return {
     link: typeof r["link"] === "string" ? r["link"] : "", active: flag(r["active"]), expired: isExpired({ ...s, expirationDate: date }),
-    expiresAt: known ? end : null, price: typeof price === "number" && Number.isFinite(price) ? price : null,
+    expiresAt: known ? end : null, price: asPrice(s?.["price"] ?? r["priceInRobux"]),
     renews: flag(s?.["hasRecurringProfile"] ?? s?.["willRenew"] ?? r["willRenew"]), friendsAllowed: flag(obj(r["permissions"])?.["friendsAllowed"]),
   };
 }
@@ -22,7 +22,7 @@ export function seenServer(raw: unknown, id: string): { d: VipDetails; ps: Ps } 
   const d = normalizeVipDetails(raw), o = obj(raw);
   if (!d || String(o?.["id"]) !== id) return null;
   return { d, ps: { id: Number(id), name: typeof o?.["name"] === "string" ? o["name"].trim() : "", active: d.active === true, link: d.link, joinCode: "", game: gameOf(raw),
-    sub: { active: d.renews === true, expired: d.expired, expirationDate: d.expiresAt ? new Date(d.expiresAt).toISOString() : "", price: d.price ?? NaN, canRenew: false, insufficient: false, priceChanged: false }, friendsAllowed: d.friendsAllowed === true, users: [] } };
+    sub: { active: d.renews === true, expired: d.expired, expirationDate: d.expiresAt ? new Date(d.expiresAt).toISOString() : "", price: d.price, canRenew: false, insufficient: false, priceChanged: false }, friendsAllowed: d.friendsAllowed === true, users: [] } };
 }
 /** Only Roblox's own two kinds of invite link reach the clipboard. */
 export function safeInviteLink(link: string): string | null {

@@ -1,4 +1,4 @@
-// "Played 1.6 h this week" under the game's title. Roblox's own 7-day figure first; when it has none, what this computer recorded.
+// "Played 1h 36m this week" under the game's title. Roblox's own 7-day figure first; when it has none, what this computer recorded.
 // Neither: nothing is shown. Only for the account that is signed in.
 import { h, type Feature, type Start } from "../../../core";
 import { read, viewer } from "../../../core/net";
@@ -6,7 +6,7 @@ import { send } from "../../../core/messages";
 import { mask, mount, oops, real, tip } from "../../../ui";
 import { gameMeta, PLAYTIME_SPOT } from "../../games/public";
 import { openPlaytime } from "./messages";
-import { formatHours, WEEKLY_SCREENTIME_URL, weeklyMinutesFor } from "./model";
+import { formatDuration, WEEKLY_SCREENTIME_URL, weeklyMinutesFor } from "./model";
 
 export const feature: Feature = { on: "playtime.chip", pages: ["game"], when: "idle" };
 const CSS = `button{display:inline-flex;align-items:center;gap:6px;height:32px;margin:0 -8px;padding:0 8px;border:0;border-radius:var(--rx-r2);background:none;color:var(--rx-text-muted);font-size:12px;cursor:pointer;transition:color var(--rx-dur-1) var(--rx-ease)}
@@ -25,7 +25,7 @@ export const start: Start = async (ctx) => {
   if (weekly === null && !mine) { if (lost) throw lost; return; } // nothing drawn: the core starts this again later
 
   const host = h("span", { id: "rx-playtime-chip", "data-source": weekly !== null ? "roblox" : "tracker" }), root = mount(host, { signal: ctx.signal, css: CSS });
-  const chip = h("button", { type: "button" }, h("i"), weekly !== null ? `Played ${formatHours(weekly)} this week` : mine!.played);
+  const chip = h("button", { type: "button" }, h("i"), weekly !== null ? `Played ${formatDuration(weekly)} this week` : mine!.played);
   ctx.on(chip, "click", (e) => { if (real(e)) void send(openPlaytime).catch(oops); });
   // plain hover text: the kit's tooltip would cost every game page 10 KB
   const say = (more = "") => {

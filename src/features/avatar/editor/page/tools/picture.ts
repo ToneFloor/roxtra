@@ -44,7 +44,7 @@ export function readShots(raw: unknown): Shots | null {
   const never = (): Shot => ({ emote: 0, camera: { fieldOfViewDeg: LENS.default, yRotDeg: TURN.default, distanceScale: OFF_DISTANCE } });
   return { head: got.head ?? never(), body: got.body ?? never() };
 }
-const shotsNow = (life: Life): Promise<Shots> => read(life, THUMB_READ_URL, { fresh: true, private: true, retry: false, parse: (raw) => { const s = readShots(raw); if (!s) throw new UnreadableError("profile picture"); return s; } });
+const shotsNow = (life: Life): Promise<Shots> => read(life, THUMB_READ_URL, { fresh: true, private: true, retry: false, hidden: true, parse: (raw) => { const s = readShots(raw); if (!s) throw new UnreadableError("profile picture"); return s; } });
 
 const robloxs = (s: Shot): boolean => s.camera.distanceScale < 0, size = (s: Shot): number => Math.abs(s.camera.distanceScale) || 1;
 const near = (a: number, b: number): boolean => Math.abs(a - b) < 0.001; // Roblox gives 1.35 back as 1.3500000238
@@ -141,14 +141,15 @@ export const screen: Screen = (e, ctx) => {
       if (r.state === "unknown") { const now = await shotsNow(life).catch(() => null); if (now) { there = same(k, now[k], want); follow(now); } } // looked at once, never sent again
       if (r.state !== "done" && !(r.state === "unknown" && there)) return tell(r.why, there);
       base = { ...base, [k]: want };
-      const drawn = await send(life, e.me, () => Promise.resolve(redrawStep())).then((x) => x.state === "done", () => false);
+      const drawn = (await send(life, e.me, () => Promise.resolve(redrawStep()))).state === "done";
       tell(drawn ? "Roblox draws your new picture now. That can take a minute." : "Your picture is set. Roblox shows it the next time it draws your avatar.", true);
     } catch (x) { tell(x instanceof Error && x.message || "Nothing was sent. Try again."); } finally { busy = false; draw(); }
   }
 
   // ── loading ──
   async function byLink(v: string): Promise<void> {
-    const k = kind, ref = parseRefs(v)[0], row = ref?.kind === "asset" ? await itemRow(ctx, `Asset:${ref.id}`).catch(() => undefined) : undefined; // the other picture may be in view when Roblox answers
+    const k = kind, ref = parseRefs(v)[0]; let row: Awaited<ReturnType<typeof itemRow>> = null; // the other picture may be in view when Roblox answers
+    try { if (ref?.kind === "asset") row = await itemRow(ctx, `Asset:${ref.id}`); } catch { return link.set({ error: "That couldn't be looked up. Try again." }); }
     if (!ref || row?.["assetType"] !== EMOTE_ASSET_TYPE) return link.set({ error: "That is not an emote." });
     link.set({ error: null, value: "" });
     edit(k, { emote: ref.id });
@@ -164,7 +165,7 @@ export const screen: Screen = (e, ctx) => {
   }
   async function load(): Promise<void> {
     let now: Shots;
-    try { now = await shotsNow(ctx); } catch (x) { if (!ctx.signal.aborted) root.replaceChildren(failed("Your profile picture couldn't be read, so it can't be changed.", x, () => { root.replaceChildren(skeleton("box", { height: 320 })); void load(); })); return; }
+    try { now = await shotsNow(ctx); } catch (x) { if (!ctx.signal.aborted) root.replaceChildren(failed("Couldn't load your profile picture, so it can't be changed.", x, () => { root.replaceChildren(skeleton("box", { height: 320 })); void load(); })); return; }
     if (ctx.signal.aborted) return;
     ({ base, mine } = unsent.get(e) ?? { base: now, mine: now }); follow(now);
     root.replaceChildren(h("div", { class: "form" }, which.el, camera.el, far.el, lens.el, turn.el, advice, bar, note), h("h3", null, "Pose"), h("div", { class: "actions" }, none.el), grid, foot, link.el);
@@ -172,7 +173,7 @@ export const screen: Screen = (e, ctx) => {
   }
   void load();
   store.on(draw, ctx.signal);
-  void stage.started.then(() => { if (!ctx.signal.aborted) draw(); }, () => {}); // without 3D the panel works, only the preview is missing
+  stage.on3D(() => { posed = ""; draw(); }, ctx.signal); // without 3D the panel works, only the preview is missing
   ctx.undo(() => { if (base) unsent.set(e, { base, mine }); if (e.ctx.signal.aborted) return; stage.engine?.pose(null); stage.act({ move: "idle" }, store.look.type); });
   return root;
 };

@@ -63,6 +63,14 @@ test("account switched at the last moment: the gate stops it", async () => {
   R.begin = () => { R.viewer = 11; return { state: "done", value: "req-1" }; };
   assert.match((await send(tab())).text, /account changed/); assert.deepEqual(R.sent, []);
 });
+test("a lost answer is not another account: it says that Roblox couldn't say, and sends nothing", async () => { // breaks if it counts as a switch, or if the gate's "Nothing was bought" gets through
+  const unsaid = "Roblox couldn't say who is logged in. Nothing was sent.";
+  for (const viewer of [async () => undefined, async () => { throw new Error("500"); }]) assert.equal((await send(tab({ viewer }))).text, unsaid);
+  R.viewer = null; assert.match((await send(tab())).text, /account changed/, "nobody is logged in any more");
+  assert.deepEqual(R.asked, []);
+  R.viewer = 10; R.begin = () => { R.viewer = undefined; return { state: "done", value: "req-1" }; };
+  assert.equal((await send(tab())).text, unsaid); assert.deepEqual(R.sent, []);
+});
 test("amount edited after the question opened: nothing is sent", async () => {
   let t = "25"; R.confirm = () => { t = "250"; return true; };
   assert.match((await send(tab(), () => t)).text, /amount changed/); assert.deepEqual([R.begun, R.sent], [[], []]);

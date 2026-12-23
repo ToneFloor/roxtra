@@ -3,6 +3,7 @@ import type { Feature, Start } from "../../core";
 import { presence as statusOf } from "../../core/lookups";
 import { send } from "../../core/messages";
 import { viewer, write } from "../../core/net";
+import { elsewhere } from "../../core/pages";
 import { presence, type PresenceSaid } from "./messages";
 
 export const feature: Feature = { on: { any: ["presence.offline", "presence.studio"] }, pages: "*", when: "dom" };
@@ -18,7 +19,7 @@ const WORDS: Record<Mode, { title: string; body: string; confirm: string; done: 
 
 export const start: Start = (ctx) => {
   const sessionId = crypto.randomUUID();
-  let turn = 0, open = false, quiet = () => {};
+  let turn = 0, open = false, left = false, quiet = () => {};
   const mode = (): Mode | null => ctx.get("presence.offline") ? "offline" : ctx.get("presence.studio") ? "studio" : null;
 
   /** What now? With `said`: what the user just answered. A newer call makes everything of an older one void. */
@@ -50,9 +51,10 @@ export const start: Start = (ctx) => {
     try {
       const { confirm } = await import("../../ui/window.shared"), { title, body, confirm: label } = WORDS[about];
       if (document.hidden || ctx.signal.aborted) return;
+      left = false;
       yes = await confirm({ title, body, confirm: label, cancel: "Not now", signal: ctx.signal });
     } catch { return; } finally { open = false; }
-    if (!ctx.signal.aborted) await ask({ mode: about, as, yes });
+    if (!ctx.signal.aborted && !left) await ask({ mode: about, as, yes });
   }
 
   const look = () => { void ask(null); };
@@ -60,5 +62,7 @@ export const start: Start = (ctx) => {
   // both off ends this feature: the worker looks once more and takes its rule away, should it have missed the save
   ctx.undo(() => { if (!mode()) void send(presence, { said: null }).catch(() => {}); });
   ctx.on(document, "visibilitychange", () => { if (!document.hidden) look(); });
+  // a question closes on this, which is no answer. Listened to from the start: the dialog's own listener must come after it
+  ctx.on(navigation, "currententrychange", (e) => { left ||= elsewhere(e as NavigationCurrentEntryChangeEvent); });
   look();
 };

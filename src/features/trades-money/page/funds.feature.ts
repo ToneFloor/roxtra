@@ -1,7 +1,7 @@
 // The Robux of my communities added up, in Roblox's top bar. The panel with each of them is fundsPanel.ts.
 import type { Feature, Start } from "../../../core";
+import { robux, short } from "../../../core/format";
 import { topBar } from "../../look/public";
-import { robux, short } from "../money/format";
 import { whoIs } from "../net";
 import { fundsOf, kept, sumOf, type Fund } from "./fundsRead";
 

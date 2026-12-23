@@ -68,9 +68,10 @@ export function reveal(ctx: Ctx): void {
       if (box && !box.closest("a")) add(h("a", { class: "rx-rv-pic", href, "aria-label": p.displayName }), box);
       lose("icon-blocked"); lose("disabled");
     }
-    async function picture(p: Who): Promise<void> {
+    async function picture(p: Who, again = 2): Promise<void> {
       const src = await (p.banned ? import("./pictures").then((m) => m.picture(p.id)) : thumb(ctx, "users/avatar", p.id)).catch(() => null), box = card.querySelector(".avatar-card-image");
-      if (!src || !here) return;
+      if (!here) return;
+      if (!src) { if (again) ctx.after(95_000, () => { if (here) void picture(p, again - 1); }); return; } // pictures.ts starts a lost one anew after 90 s
       const look = hit!.bare ? "rx-rv-full" : "rx-rv-img", olds = hit!.pictures.filter((i) => i.isConnected), mine: HTMLImageElement[] = [];
       for (const old of olds.length ? olds : [null]) {
         const img = h("img", { src, alt: "", class: `${old?.className ?? ""} ${look}`.trim() });
@@ -99,8 +100,11 @@ export function reveal(ctx: Ctx): void {
 
   ctx.each(CARDS, (card) => {
     let now = dress(card), again = 0;
+    const fine = () => !now && inspect(card) === null;
+    if (fine()) return; // a friend like any other: nothing to wait for
     // Roblox can redraw a part of a card (its picture, its name) without touching the card itself, and writes the name after the card is there
     const parts = new MutationObserver(() => {
+      if (fine()) return parts.disconnect();
       if ((now ? now.whole() : !inspect(card)) || again++ >= 20) return; // 20: somebody throws ours out again and again, stop fighting
       now?.undo(); now = dress(card);
     });

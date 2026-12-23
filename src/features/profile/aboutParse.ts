@@ -43,14 +43,6 @@ export function parseGameStats(v: unknown): { playing: number; visits: number } 
 }
 
 // ── words ──
-/** 1234 is "1.2K". Rounds, unlike the core's `short`, and goes to the next unit before it would say "1000K". */
-export function compact(n: number): string {
-  if (!(n > 0)) return "0";
-  const at = (u: number) => u ? Math.round(n / 1000 ** u * 10) / 10 : Math.round(n);
-  let unit = 0;
-  while (at(unit) >= 1000 && unit < 3) unit++;
-  return `${at(unit)}${["", "K", "M", "B"][unit]}`;
-}
 /** "Last online" as Roblox tells it, "" when it does not. */
 export function parseOnline(v: unknown, uid: number, now: number): string {
   const p = rows(v, "userPresences").find((r) => Number(r["userId"]) === uid), kind = p?.["userPresenceType"], where = text(p?.["lastLocation"], 80);

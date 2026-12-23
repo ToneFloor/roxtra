@@ -59,12 +59,23 @@ function putCard(): HTMLElement | null {
   return card;
 }
 
-export function itemRow(ctx: Ctx, row: ItemRow): HTMLElement {
-  const host = h("div", { slot: row });
+/** The features with a row in the card. The first one looks after the card for all of them; when it stops, the next one does. */
+const users = new Set<Ctx>();
+function tend(ctx: Ctx): void {
   ctx.style(WAIT);
-  ctx.undo(() => { if (card && !card.childElementCount) { card.remove(); card = null; } });
-  ctx.place(host, { at: putCard, where: "last" });
   // Roblox draws the resale part later than the rest: then the card moves up to it
   ctx.each("#asset-resale-data-container, #price-chart, #asset-resale-data-container :is(h1,h2,h3,h4)", () => { putCard(); });
+}
+export function itemRow(ctx: Ctx, row: ItemRow): HTMLElement {
+  const host = h("div", { slot: row });
+  if (!users.size) tend(ctx);
+  users.add(ctx);
+  ctx.undo(() => {
+    const [first] = users;
+    users.delete(ctx);
+    const [next] = users;
+    if (!next) { card?.remove(); card = null; } else if (first === ctx) tend(next);
+  });
+  ctx.place(host, { at: putCard, where: "last" });
   return host;
 }

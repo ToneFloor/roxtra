@@ -1,6 +1,7 @@
 // "Balance after" in Roblox's own purchase dialog. It only reads: it never touches the Confirm button. Loaded when the pointer first
 // reaches a button.
 import { h, type Ctx, type Feature, type Start } from "../../../core";
+import { back } from "../../../core/again";
 import { read, viewer } from "../../../core/net";
 import { enter, mask, pageCss } from "../../../ui";
 import { plusTier } from "../../trades-money/public";
@@ -43,7 +44,7 @@ const balanceNow = async (ctx: Ctx): Promise<number | null> => {
 
 /** Keeps the line right for as long as the dialog is there. */
 function follow(ctx: Ctx, dlg: HTMLElement, resale: () => boolean): () => void {
-  let turn = 0, frame = 0, late = () => {};
+  let turn = 0, frame = 0, lost = 0, late = () => {};
   const line = () => dlg.querySelector<HTMLElement>(".rx-after");
   const draw = async () => {
     const now = ++turn, r = readDialog(dlg);
@@ -53,7 +54,14 @@ function follow(ctx: Ctx, dlg: HTMLElement, resale: () => boolean): () => void {
     const balance = r.balance ?? await balanceNow(ctx); // the heading is exact and free, unless it says "1.2K"
     const tier = balance !== null && ctx.get("buy.plusPrice") && !done ? await plusTier(ctx).catch(() => null) : null;
     if (now !== turn || ctx.signal.aborted || !dlg.isConnected) return;
-    if (balance === null) { line()?.remove(); if (viewer()) late = ctx.after(5000, () => void draw()); return; } // never an old number next to a new price
+    if (balance === null) {
+      line()?.remove(); // never an old number next to a new price
+      if (!viewer()) return;
+      if (++lost < 4) { late = ctx.after(5000, () => void draw()); return; }
+      const off = new AbortController(); late = () => off.abort();
+      return back(() => { lost = 0; void draw(); }, off.signal);
+    }
+    lost = 0;
     const d = describePurchase({ balance, price: r.price, plus: dialogPlusQuote({ price: r.price, tier, resale: resale() || resold(text), alreadyDiscounted: done }) });
     const key = `${d.text}|${d.plusText ?? ""}`, old = line();
     if (old?.dataset["key"] === key) return;

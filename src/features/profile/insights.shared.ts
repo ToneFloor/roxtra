@@ -31,15 +31,21 @@ const READ: Record<number, (i: Obj) => Partial<Insights>> = {
   8: (i) => { const t = obj(i["playedTogetherInsight"]); return { playedTogether: t?.["havePlayedTogether"] === true ? id(t["mostFrequentUniverseId"]) : null }; },
 };
 
-function insightsOf(entries: Obj[], uid: number): Insights {
-  const list = entries.find((e) => id(e["targetUser"]) === uid)?.["profileInsights"], out = none();
-  for (const i of Array.isArray(list) ? list.map(obj) : []) if (i) Object.assign(out, READ[Number(i["insightCase"])]?.(i));
+/** What the answer says about these people, never about another. Roblox has an entry for everybody but yourself, also when it knows nothing: somebody without
+ *  one is left out, and none at all is no answer. */
+export function parseInsights(v: unknown, uids: readonly number[]): Map<number, Insights> {
+  const out = new Map<number, Insights>();
+  for (const e of rows(v, "userInsights")) {
+    const uid = id(e["targetUser"]), list = e["profileInsights"], said = none();
+    if (!uid || !uids.includes(uid) || out.has(uid)) continue;
+    for (const i of Array.isArray(list) ? list.map(obj) : []) if (i) Object.assign(said, READ[Number(i["insightCase"])]?.(i));
+    out.set(uid, said);
+  }
+  if (!out.size) throw new Error("No insights");
   return out;
 }
-/** What the answer says about this person, never about another. An answer without its list throws. */
-export const parseInsights = (v: unknown, uid: number): Insights => insightsOf(rows(v, "userInsights"), uid);
 
 /** One request for up to 100 people. ask.feature.ts sends the same one early, so these options and those stay alike. */
 export const manyInsights = (life: Life, uids: readonly number[], kind: Kind): Promise<Map<number, Insights>> =>
-  read(life, insightsUrl, { body: insightsBody(uids, kind), private: true, retry: false, maxAge: 300_000, parse: (v) => { const all = rows(v, "userInsights"); return new Map(uids.map((uid) => [uid, insightsOf(all, uid)])); } });
-export const insights = async (life: Life, uid: number, kind: Kind): Promise<Insights> => (await manyInsights(life, [uid], kind)).get(uid) ?? none();
+  read(life, insightsUrl, { body: insightsBody(uids, kind), private: true, retry: false, maxAge: 300_000, parse: (v) => parseInsights(v, uids) });
+export const insights = async (life: Life, uid: number, kind: Kind): Promise<Insights> => (await manyInsights(life, [uid], kind)).get(uid)!;

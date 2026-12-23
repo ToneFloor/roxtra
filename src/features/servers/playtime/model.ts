@@ -154,11 +154,6 @@ export function formatDuration(minutes: number): string {
   const m = Math.max(0, Math.round(minutes)), h = Math.floor(m / 60);
   return [h ? `${h}h` : "", m % 60 || !h ? `${m % 60}m` : ""].filter(Boolean).join(" ");
 }
-/** "45 min", "1.5 h", "130 h" */
-export function formatHours(minutes: number): string {
-  const m = Math.max(0, Math.round(minutes));
-  return m < 60 ? `${m} min` : `${m < 6000 ? Number((m / 60).toFixed(1)) : Math.round(m / 60)} h`;
-}
 
 // ── Roblox's own 7 days ──
 export const WEEKLY_SCREENTIME_URL = "https://apis.roblox.com/parental-controls-api/v1/parental-controls/get-top-weekly-screentime-by-universe";

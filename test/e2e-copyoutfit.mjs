@@ -95,6 +95,7 @@ await ctx.route(/^https:\/\/[a-z0-9-]+\.(roblox|rbxcdn)\.com\/(?!users\/\d+\/pro
     return json(r, { purchased: true, purchaseResult: "Purchase transaction success.", pending: false });
   }
   if (host === "economy.roblox.com" && p.startsWith("/v1/purchases/")) { calls.leaks.push("legacy purchase " + p); return r.abort(); }
+  if (host === "groups.roblox.com" && m === "GET" && p === "/v1/users/42/groups/roles") return json(r, { data: [] }); // the profile asks this at its start (profile/ask.feature.ts), for the role under each community
   if (host === "thumbnails.roblox.com") return json(r, { data: (u.searchParams.get("assetIds") ?? u.searchParams.get("userOutfitIds") ?? u.searchParams.get("userIds") ?? "").split(",").filter(Boolean).map((id) => ({ targetId: Number(id), state: "Completed", imageUrl: PX })) });
   calls.leaks.push(`${m} ${host}${p}`);
   return json(r, {}, 404);

@@ -1,4 +1,5 @@
 // "Total I spent in this game": which purchases count, and the reading that never repeats or forgets. Pure, the reader is passed in.
+import { byName, many } from "../../../core/format";
 import { num, positiveId, rec, str, time } from "./read";
 
 export type SpentCtx = { universeId: number; placeIds: readonly number[] };
@@ -47,7 +48,7 @@ function add(rows: Iterable<Row>, ctx: SpentCtx): SpentTotals {
     if (r.isPending === true) t.pending++;
     e.count++; e.total += spent; items.set(name, e);
   }
-  t.byItem = [...items.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+  t.byItem = [...items.values()].sort((a, b) => b.total - a.total || byName(a.name, b.name));
   return t;
 }
 export const spentInGame = (rows: readonly unknown[], ctx: SpentCtx): SpentTotals => add(rows.map((row, i) => ({ key: rowKey(row, String(i)), row })), ctx);
@@ -63,7 +64,7 @@ export const PAGES_A_CLICK = 5, MAX_PAGES = 20;
  */
 export function spentScan(o: { ctx: SpentCtx; account: number; viewer: () => number | null; page: (cursor: string | null) => Promise<TxPage>; changed?: () => void }) {
   const seen = new Set<string>();
-  let rows: Row[] = [], cursor: string | null = null, pages = 0, state: SpentState = "idle", run = 0;
+  let rows: Row[] = [], cursor: string | null = null, pages = 0, state: SpentState = "idle", run = 0, error: unknown = null;
   const set = (s: SpentState) => { state = s; o.changed?.(); };
   const reset = () => { run++; rows = []; seen.clear(); cursor = null; pages = 0; set("idle"); };
   const mine = () => o.viewer() === o.account || (reset(), false);
@@ -74,7 +75,7 @@ export function spentScan(o: { ctx: SpentCtx; account: number; viewer: () => num
     if (!mine()) return;
     for (let i = 0; i < PAGES_A_CLICK; i++) {
       let got: TxPage;
-      try { got = await o.page(cursor); } catch { if (me === run && mine()) set("failed"); return; }
+      try { got = await o.page(cursor); } catch (e) { if (me === run && mine()) { error = e; set("failed"); } return; }
       if (me !== run || !mine()) return;
       rows.push(...pageKeys(got.rows, pages++));
       if (!got.next) return set("done");
@@ -88,6 +89,8 @@ export function spentScan(o: { ctx: SpentCtx; account: number; viewer: () => num
     more, reset,
     again: (): Promise<void> => { reset(); return more(); },
     get state() { return state; },
+    /** What the last failure was. */
+    get error() { return error; },
     get pages() { return pages; },
     totals: (): SpentTotals => add(rows, o.ctx),
   };
@@ -96,9 +99,9 @@ export type SpentScan = ReturnType<typeof spentScan>;
 
 /** What the total covers, in one sentence. */
 export function coverage(state: SpentState, t: SpentTotals, date: (ms: number) => string): string {
-  const n = `${t.scanned.toLocaleString("en-US")} purchase${t.scanned === 1 ? "" : "s"}`, since = t.oldest === null ? "" : `, back to ${date(t.oldest)}`;
+  const n = many(t.scanned, "purchase"), since = t.oldest === null ? "" : `, back to ${date(t.oldest)}`;
   if (state === "done") return `Read ${n}${since}. That is your whole history.`;
   if (state === "capped") return `From your last ${n}${since}. Older purchases are not in this total.`;
-  if (state === "failed") return t.scanned ? `Roblox stopped answering. So far: your last ${n}${since}.` : "Roblox didn't answer.";
+  if (state === "failed") return `Roblox stopped answering. So far: your last ${n}${since}.`;
   return `So far: your last ${n}${since}. Older purchases are not included yet.`;
 }

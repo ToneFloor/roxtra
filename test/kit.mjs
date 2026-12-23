@@ -13,7 +13,7 @@ let tables;
 /** Import a file of src (or `code`, resolved from there). Every call gives a fresh copy with its own state, like another tab. `stub`: files that
  *  get other code, by their path in src: { "ui/window.shared": "export const confirm = ..." }. */
 export async function load(file, { code, extra = {}, worker = false, stub } = {}) {
-  tables ??= settingsTables().then((s) => ({ "rx:settings": s["rx:settings"], "rx:limits": s["rx:limits"], "rx:features": { LISTED: [] }, "rx:worker": { MODULES: [], PARTS: [] } }));
+  tables ??= settingsTables().then((s) => ({ "rx:settings": s["rx:settings"], "rx:limits": s["rx:limits"], "rx:features": { BARE: [] }, "rx:worker": { MODULES: [], PARTS: [] } }));
   const r = await esbuild.build({ stdin: { contents: code ?? `export * from ${JSON.stringify("./" + file)};`, resolveDir: SRC, loader: "ts" }, bundle: true, format: "esm", target: "es2022", write: false, logLevel: "error", define: { __RX_TEST__: "true" }, plugins: [tablesPlugin({ ...await tables, ...extra }), ...(worker ? [aliasNet] : []), ...(stub ? [stubs(stub)] : [])] });
   return import(`data:text/javascript;base64,${Buffer.from(r.outputFiles[0].text).toString("base64")}#${n++}`);
 }
@@ -164,7 +164,7 @@ export function fakePage(address = "https://www.roblox.com/home") {
     scrollTo(e) { for (const io of ios) if (io.els.has(e)) io.cb([{ target: e, isIntersecting: true }], io); },
     /** The browser's first look at something that is not on the screen: hidden (no size), or further down. */
     notSeen(e, size = 0) { for (const io of ios) if (io.els.has(e)) io.cb([{ target: e, isIntersecting: false, boundingClientRect: { width: size, height: size } }], io); },
-    /** Let observers, frames and idle work run. */
-    calm: (ms = 25) => later(ms),
+    /** Let observers, frames and idle work run: until nobody asked for another frame (a busy computer can swallow the 25 ms whole). */
+    async calm(ms = 25) { await later(ms); for (let n, i = 0; n !== stats.frames && i < 20; i++) { n = stats.frames; await later(5); } },
   };
 }

@@ -43,17 +43,6 @@ export function valueTotals(rows: readonly Valued[]): ValueTotals {
   return t;
 }
 
-export type ValueSort = "value" | "rap" | "name";
-/** Rows without the number go last, both ways. */
-export function sortValued<T extends { name: string; value?: number | null; rap?: number | null }>(rows: readonly T[], key: ValueSort, dir: "desc" | "asc" = key === "name" ? "asc" : "desc"): T[] {
-  const m = dir === "asc" ? 1 : -1;
-  return [...rows].sort((a, b) => {
-    if (key === "name") return m * a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
-    const x = a[key] || 0, y = b[key] || 0;
-    return !x !== !y ? (x ? -1 : 1) : m * (x - y);
-  });
-}
-
 /** Copies of one item are one entry, shown with the lowest serial. */
 export function bestItems(rows: readonly Valued[], n = 5): { row: Valued; copies: number }[] {
   const by = new Map<number, { row: Valued; copies: number }>();

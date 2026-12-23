@@ -61,15 +61,15 @@ const drawn = new WeakMap<HTMLElement, string>();
 /** Draws into `box` when something changed. `filter`: show the trades with this item. */
 export function paint(box: HTMLElement, rows: Trade[], view: View, filter: (q: string) => void): void {
   const t = tally(rows.map((r) => verdict(view, r.shown))), missing = rows.filter((r) => !dates.get(r.id)).length, loaded = rows.filter((r) => r.shown);
-  const now = JSON.stringify([t, missing, busy, says, rows.length]);
+  const now = JSON.stringify([t, missing, busy, says, rows.map((r) => r.user.displayName)]);
   if (drawn.get(box) === now) return;
   const first = !drawn.has(box);
   drawn.set(box, now);
   if (!t.count) { box.replaceChildren(); return; }
   const items = (title: string, list: SeenItem[]) => h("div", null, h("p", { class: "small muted" }, title), list.length ? h("div", { style: "display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 12px" }, list.map((i) => {
     const pic = h("img", { alt: "", width: 24, height: 24, style: "border-radius:var(--rx-r1);background:var(--rx-surface-3)" });
-    void thumb(view, "assets", i.assetId).then((u) => { if (u) pic.src = u; }).catch(() => undefined);
-    const b = h("button", { type: "button", "data-asset": i.assetId, style: "display:flex;align-items:center;gap:6px;max-width:100%;padding:3px 8px 3px 3px;border:1px solid var(--rx-line);border-radius:var(--rx-r2);background:none;color:var(--rx-text);cursor:pointer;font-size:12px" }, pic,
+    void thumb(view, i.bundle ? "bundles/thumbnails" : "assets", i.assetId).then((u) => { if (u) pic.src = u; }).catch(() => undefined);
+    const b = h("button", { type: "button", [i.bundle ? "data-bundle" : "data-asset"]: i.assetId, style: "display:flex;align-items:center;gap:6px;max-width:100%;padding:3px 8px 3px 3px;border:1px solid var(--rx-line);border-radius:var(--rx-r2);background:none;color:var(--rx-text);cursor:pointer;font-size:12px" }, pic,
       h("span", { style: "overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:150px" }, `${i.name}${i.count > 1 ? ` ×${i.count}` : ""}`));
     b.addEventListener("click", (e) => { if (real(e)) filter(i.name); });
     return tip(b, "trades", `${i.name}${i.rap ? `, RAP ${robux(i.rap)}` : ""}. Show its trades`);

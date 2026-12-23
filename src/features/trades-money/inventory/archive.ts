@@ -1,5 +1,6 @@
 // Items hidden from our own list on this device: { [whose inventory]: asset ids }, one key for every account, as 0.8.0 saved it. Every change
 // is made on what is saved now. A read that fails, or saved data of another shape, refuses the change: nothing is ever replaced by less.
+import { number } from "../../../core/format";
 import { readKeys, update, type Items } from "../../../core/store";
 import { Unreadable } from "../saved";
 import { ARCHIVE_CAP, parseArchive } from "./rows";
@@ -18,7 +19,7 @@ const mine = (a: All, uid: number): number[] => {
 };
 export const readArchive = async (uid: number): Promise<number[]> => mine(all(await readKeys([ARCHIVE])), uid);
 
-export class Full extends Error { override name = "Full"; constructor() { super(`You can hide ${ARCHIVE_CAP.toLocaleString("en-US")} items at most`); } }
+export class Full extends Error { override name = "Full"; constructor() { super(`You can hide ${number(ARCHIVE_CAP)} items at most`); } }
 /** Hide or show these items. Resolves to the list as it is saved now; rejects when nothing was saved. A full list refuses: nothing is dropped to make room. */
 export async function setArchived(uid: number, ids: readonly number[], hide: boolean): Promise<number[]> {
   let out: number[] = [];

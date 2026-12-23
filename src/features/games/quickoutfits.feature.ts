@@ -4,12 +4,12 @@ import { viewer } from "../../core/net";
 import { button, mount } from "../../ui";
 import { iHanger } from "../../ui/icons";
 
-export const feature: Feature = { on: "games.quickOutfits", pages: ["game"], when: "idle", slot: { at: "#game-details-play-button-container", where: "after", height: 52 } }; // the button and 12 px above it
+export const feature: Feature = { on: "games.quickOutfits", pages: ["game"], when: "idle", slot: { at: "#game-details-play-button-container", where: "after", height: 44 } }; // the button and 12 px above it
 
 export const start: Start = (ctx) => {
   const uid = viewer();
   if (uid === null || !ctx.slot) return;
-  const open = button({ label: "Quick outfits", icon: iHanger, wide: true, onPress: async () => {
+  const open = button({ label: "Quick outfits", icon: iHanger, size: "s", wide: true, onPress: async () => {
     open.set({ busy: true });
     try { (await import("./outfits")).pickOutfit(ctx, uid); } finally { open.set({ busy: false }); }
   } });

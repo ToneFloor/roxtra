@@ -3,7 +3,7 @@ import { h, setting } from "../../../core";
 import { button, enter, isStill, mount } from "../../../ui";
 import { IDENT, lookAt, makePainter, openGl, persp, times, type M4, type View } from "./gl";
 import { clampPitch, control, type Spin } from "./input";
-import { asAvatar3dError, Avatar3dError } from "./model.shared";
+import { asAvatar3dError, Avatar3dError, plainNote } from "./model.shared";
 import { fitDistance, initialOrbit } from "./obj";
 import type { Scene } from "./scene";
 import type { Orbit, PartInfo, PreviewCam, ViewerApi, ViewerHandle, ViewerSource } from "./types";
@@ -57,6 +57,8 @@ export const makeViewer = (scenes: (source: ViewerSource, byGroup: boolean) => {
       draw(); say(line, again.el);
     });
 
+    /** A reload that fails ends here again: the view must not vanish without a word. */
+    const paused = (why: string): void => say(why, button({ label: "Reload 3D view", size: "s", onPress: () => { view.replaceChildren(); open().catch((e: unknown) => { const x = asAvatar3dError(e); if (!signal.aborted) paused(plainNote(x.kind, x.retryAfter)); }); } }).el);
     async function open(): Promise<void> {
       const canvas = h("canvas", { tabindex: opts.preview ? "-1" : "0", role: "img", "aria-label": LABEL }), gl = openGl(canvas);
       if (!gl) throw new Avatar3dError("nowebgl");
@@ -162,7 +164,7 @@ export const makeViewer = (scenes: (source: ViewerSource, byGroup: boolean) => {
       canvas.addEventListener("webglcontextlost", (e) => {
         if (signal.aborted) return;
         e.preventDefault(); lost = true; cancelAnimationFrame(raf); raf = 0;
-        lostTimer = window.setTimeout(() => say("3D view paused (graphics context lost).", button({ label: "Reload 3D view", size: "s", onPress: () => { view.replaceChildren(); open().catch(() => handle.destroy()); } }).el), LOST_MS);
+        lostTimer = window.setTimeout(() => paused("3D view paused (graphics context lost)."), LOST_MS);
       }, { signal });
       canvas.addEventListener("webglcontextrestored", () => { clearTimeout(lostTimer); lost = false; paint = makePainter(gl, scene); redraw(); }, { signal });
 

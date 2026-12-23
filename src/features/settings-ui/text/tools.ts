@@ -26,7 +26,7 @@ export default {
   "perf.skipOffscreen": { title: "Render visible sections first", short: "Wait to draw Home's long list of games until you scroll near it." },
   "perf.lighter": { title: "Use fewer visual effects", short: "Remove blur, stop decorative loops and pause idle 3D previews to reduce the work your browser does." },
   // Advanced
-  "settings.inRoblox": { title: "ROXTRA in Roblox settings", short: "Switch between Roblox and ROXTRA settings and search both. Account actions and custom CSS stay on the full settings page." },
+  "settings.inRoblox": { title: "ROXTRA in Roblox settings", short: "Switch between Roblox and ROXTRA settings and search both. Account actions and custom CSS stay in All settings." },
   "settings.gearItem": { title: "Settings shortcut", short: "Add a direct link to ROXTRA settings below Settings in Roblox’s gear menu." },
   "adv.customCss": { title: "Custom CSS", short: "Use your own CSS to change how Roblox pages look in this browser." },
 } satisfies Record<string, Text>;

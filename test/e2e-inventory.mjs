@@ -61,8 +61,11 @@ try {
   await step("live: Limiteds", async () => {
   await live.goto("https://www.roblox.com/users/3/inventory/", { waitUntil: "domcontentloaded" });
   await whole(live.locator(`${OPEN} button`), 20000);
-  const mount = await live.evaluate((id) => { const b = document.querySelector(id), h = document.querySelector("#content h1"), a = b.getBoundingClientRect(), t = h.getBoundingClientRect(); return { inContent: !!b.closest("#content"), beside: b.parentElement === h.parentElement, line: a.top < t.bottom + 8 && a.bottom > t.top - 8 }; }, OPEN);
-  check("live: button mounted in #content, on the line of the page title (h1)", mount.inContent && mount.beside && mount.line, JSON.stringify(mount)); // it stood below the title and pushed the page down
+  // inside the title, right after its words (trades-money/page/titleButton.ts), so it is measured against the words and not against the whole heading
+  const mount = await live.evaluate((id) => { const b = document.querySelector(id), h = document.querySelector("#content h1"), inTitle = b.parentElement === h; if (!inTitle) return { inTitle };
+    const words = document.createRange(); words.setStart(h, 0); words.setEndBefore(b); const a = b.getBoundingClientRect(), t = words.getBoundingClientRect();
+    return { inTitle, words: words.toString().trim(), gap: Math.round(a.left - t.right), line: a.top < t.bottom && a.bottom > t.top }; }, OPEN);
+  check("live: button in the page title (h1 of #content), on its line, right after its words", mount.inTitle && !!mount.words && mount.line && mount.gap >= 0 && mount.gap <= 40, JSON.stringify(mount)); // it stood below the title and pushed the page down
   await live.waitForTimeout(500);
   check("live: nothing requested by Roxtra before the click", ours.length === 0, ours.join(" "));
   await live.screenshot({ path: path.join(OUT, "inventory-live-button.png") });
@@ -107,7 +110,8 @@ try {
   await choose(live, panel(live), /^Category/, /^Head accessories/);
   await soon(() => panel(live).locator(".card .small", { hasText: /Got \w/ }).count(), (n) => n >= 5, 25000);
   // Roblox limits how often one computer may ask for prices. Then the panel has to say so and offer another try; that is pressed after a minute, at most twice
-  const priced = () => soon(async () => (await everyCard(live)).some((c) => c.limited), (v) => v, 25000), retry = btn(live, "Try prices again");
+  // they come in several answers and one of them can be refused: the card that is judged below must have its price too
+  const OFF = "Next Level Blue Headphones", priced = () => soon(async () => { const all = await everyCard(live); return all.some((c) => c.limited) && all.some((c) => c.name.includes(OFF) && /Off sale|Free|R\$/.test(c.text)); }, (v) => v, 25000), retry = btn(live, "Try prices again");
   for (let left = 2; !await priced() && left; left--) {
     const says = await retry.isVisible() && /Couldn't load some prices\./.test(await panel(live).innerText());
     check("live: prices that did not come are named, with a way to try again", says); if (!says) break;
@@ -120,7 +124,7 @@ try {
   check("live: acquired dates shown", got.length >= 5, got.slice(0, 2).join(" | "));
   const gotSorted = headCards.map((c) => Date.parse(/Got (.+)$/.exec(c.sub)?.[1]));
   check("live: default order is newest acquired first", gotSorted.length > 4 && gotSorted.every((t, i) => t > 0 && (!i || t <= gotSorted[i - 1])), gotSorted.slice(0, 3).join(","));
-  const offCard = headCards.find((c) => c.name.includes("Next Level Blue Headphones"))?.text ?? null;
+  const offCard = headCards.find((c) => c.name.includes(OFF))?.text ?? null;
   check("live: an off-sale item reads 'Off sale', not 'Free' (Roblox sends price 0 for it)", offCard != null && /Off sale/.test(offCard) && !/Free/.test(offCard), (offCard ?? "card not found").slice(0, 70));
   nLim = headCards.filter((c) => c.limited).length, nAll = headCards.length;
   check("live: catalog marks some items LIMITED", nLim > 0 && nLim < nAll && nAll === (await loaded(live)).all, `${nLim}/${nAll} of ${(await loaded(live)).all}`);

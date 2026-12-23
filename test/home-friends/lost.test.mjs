@@ -98,3 +98,80 @@ test("Continue: one address per visit, a new one for the next visit", async () =
   assert.equal(recentUrl(first), recentUrl(first));
   assert.notEqual(recentUrl(first), recentUrl(second));
 });
+test("greeting: the kept picture at once, the new one as soon as Roblox has it; an old file never covers it", async (t) => {
+  // breaks when Home shows yesterday's avatar, when a slow or broken old file wins, or when a lost answer is not asked for again
+  const page = fakePage(), life = new AbortController(), box = new Map(), files = [], P = Object.getPrototypeOf(page.body), make = document.createElement, at = (x) => `https://tr.rbxcdn.com/${x}`;
+  P.replaceChildren = function (...list) { for (const k of this.children) k.remove(); this.kids = []; this.append(...list); };
+  document.createElement = (tag) => { const e = make(tag); if (tag === "img") files.push(e); return e; };
+  globalThis.localStorage = { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => void box.set(k, v), removeItem: (k) => void box.delete(k) };
+  const kept = () => JSON.parse(box.get("rx.motd.head") ?? "null")?.url ?? null, src = (e) => e.src ?? e.getAttribute("src"), shown = () => slot.querySelectorAll("img").map(src), slot = page.el("div");
+  const m = await load("", { code: 'export * from "./features/home-friends/home/greeting.feature"; export { keepHead } from "./features/home-friends/home/head"; export { again } from "./core/again";', stub: {
+    "core/net": "export const whoIs = async () => 9;", "core/lookups": "export const thumb = () => globalThis.__face(), forgetPictures = () => globalThis.__forgot++;",
+    "ui": "export const enter = async () => {}, mask = (e) => e, tip = mask, mount = (box) => ({ box });", "ui/flow.shared": "export const swap = async (box, el) => box.replaceChildren(el);",
+    "features/look/public": "export const greetings = async () => ({ nextMessage: () => 'Hi', fillMessage: () => 'Hi', usesName: () => false });",
+    "features/home-friends/home/dom": 'export const FRIENDS = ".friends";', "features/home-friends/data/api.shared": "export const people = async () => new Map();",
+  } });
+  let face = "a", asked = 0, off = false; globalThis.__forgot = 0;
+  globalThis.__face = async () => { asked++; if (!face) throw Object.assign(new Error("lost"), { status: 503 }); return at(face); };
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+  const pass = async (ms = 0) => { t.mock.timers.tick(ms); for (let i = 0; i < 5; i++) await new Promise(setImmediate); }, back = async () => { page.show(false); page.show(true); await pass(); };
+  const came = async (x) => { files.findLast((e) => src(e) === at(x)).onload(); await pass(); };
+
+  m.keepHead(9, at("a"));
+  await m.start({ signal: life.signal, slot, watch() {}, on: (at, name, go) => at.addEventListener(name, go, life), get: (id) => id !== (off ? "home.greetingAvatar" : "home.greetingUsername"), again: (go) => m.again(life, "greeting", go) }); await pass();
+  await came("a"); assert.deepEqual([shown(), asked], [[at("a")], 1], "the kept one, and Roblox is asked all the same");
+  await pass(6000); face = null; await back(); assert.equal(asked, 2, "asked again on the way back, also a few seconds later: you changed your avatar in another tab");
+  face = "b"; await pass(15_000); assert.deepEqual([asked, shown(), kept()], [3, [at("a")], at("b")], "lost once, asked again; the old one stays until the new file is there");
+  await came("b"); assert.deepEqual(shown(), [at("b")]);
+  await came("a"); files.find((e) => src(e) === at("a")).onerror(); assert.deepEqual([shown(), kept()], [[at("b")], at("b")], "the old file, late or gone, changes nothing");
+  files.findLast((e) => src(e) === at("b")).onerror(); assert.equal(kept(), null, "its own file gone: forgotten");
+  await pass(); await came("b"); assert.deepEqual([shown(), kept(), globalThis.__forgot], [[at("b")], at("b"), asked], "and asked for once more; never from an answer the page kept");
+  const n = asked; off = true; await pass(61_000); await back(); assert.equal(asked, n, "without the picture nothing is asked");
+  life.abort();
+});
+test("Continue: a lost list is asked for again by itself, and a row that is right already is not touched", async (t) => {
+  // breaks when one lost answer leaves Roblox's order until a reload, also when the row was just being drawn anew, or when a visit measures and moves every tile twice
+  const page = fakePage(), life = new AbortController(), P = Object.getPrototypeOf(page.body), met = [], asked = [];
+  P.hasAttribute = function (k) { return this.getAttribute(k) !== null; };
+  P.toggleAttribute = function (k, on) { if (on) this.setAttribute(k, ""); else this.removeAttribute(k); };
+  let display = "flex", change; globalThis.getComputedStyle = () => ({ display }); globalThis.__moves = 0;
+  const tile = (id) => page.el("div", { id: "collection-carousel-item" }, page.el("div", { class: "sdui-game-tile" }, page.el("a", { class: "sdui-game-tile-primary", href: `/games/${id}00/x?universeId=${id}` }))), row = page.el("div", { "data-rx-hs": "sort:continue" }, tile(1), tile(2), tile(3));
+  for (const e of row.children) e.style.order = ""; // as a browser has it
+  page.body.append(row);
+  const m = await load("", { code: 'export * from "./features/home-friends/home/continue.feature"; export { again } from "./core/again";', stub: {
+    "core/net": "export const whoIs = async () => 9, read = async (c, url, o) => o.parse(await globalThis.__list(o));", "ui": "export const icon = 0, mask = 0, pageCss = () => {};",
+    "ui/flow.shared": "export const reorder = async (el, change) => { globalThis.__moves++; change(); };", "features/servers/public": "export const dayKey = 0;",
+    "features/home-friends/data/api.shared": "export const gameIcon = 0;", "features/home-friends/home/playtime-store": "export const myDays = 0;",
+  } });
+  let list = "lost"; globalThis.__list = async (o) => { asked.push(o.maxAge); if (list === "lost") throw Object.assign(new Error("lost"), { status: 503 }); return { sorts: [{ sortId: "RecentlyVisited", games: list.map((id) => ({ universeId: id, rootPlaceId: id * 100 })) }] }; };
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+  const pass = async (ms) => { t.mock.timers.tick(ms); for (let i = 0; i < 5; i++) await new Promise(setImmediate); }, places = () => row.children.map((e) => e.style.order).join();
+  await m.start({ signal: life.signal, page: {}, get: (id) => id === "home.continueAccurate", find: async () => row, watch: (ids, run) => { change = run; }, on() {}, undo() {}, again: (go) => m.again(life, "continue", go), each: (sel, run) => { for (const a of row.querySelectorAll("a")) { const redraw = run(a); if (redraw) met.push(redraw); } } });
+  await pass(0); assert.deepEqual([asked.length, globalThis.__moves, places()], [1, 0, ",,"], "lost: Roblox's order, nothing is moved");
+  list = []; await pass(15_000); assert.deepEqual([asked, places()], [[300_000, 0], ",,"], "an answer without the list is no answer");
+  list = [3, 1]; await pass(60_000); assert.deepEqual([asked.length, globalThis.__moves, places()], [3, 1, "1,2,0"], "there by itself");
+  for (const redraw of met) redraw(); await pass(0); assert.equal(globalThis.__moves, 1, "Roblox draws a tile again: all in place, nothing is measured");
+  row.children[0].style.order = ""; met[0](); await pass(0); assert.deepEqual([globalThis.__moves, places()], [2, "1,2,0"], "a new tile gets its place");
+  await pass(600_000); assert.equal(asked.length, 3, "and then it is quiet");
+  list = "lost"; change(); await pass(0); display = ""; await pass(15_000); assert.equal(asked.length, 4, "Roblox is drawing the row anew: nothing to ask for");
+  display = "flex"; list = [2]; await pass(60_000); assert.deepEqual([asked.length, places()], [5, "1,0,2"], "the row is back: asked again");
+  list = "lost"; change(); await pass(0); display = ""; change(); await pass(0);
+  display = "flex"; list = [3]; await pass(15_000); assert.deepEqual([asked.length, places()], [7, "1,2,0"], "a newer look that found no row asks too, and it alone: the older one is over");
+  await pass(600_000); assert.equal(asked.length, 7); life.abort();
+});
+test("player counts: a second tile of a game that is still being asked for gets its count too, and a new tile looks at no older one", async () => {
+  // breaks when the same game further down stays without a number, or when every new group of tiles goes through all older ones again
+  const page = fakePage(), near = new Map(), asked = []; let answer, looks = 0;
+  const tile = (id) => page.el("div", { class: "sdui-game-tile" }, page.el("a", { href: `/games/${id}00/x?universeId=${id}` }), page.el("div", { class: "sdui-game-tile-footer" })), [one, same, other] = [7, 7, 8].map(tile);
+  page.body.append(page.el("div", { class: "game-home-page-container" }, one, same, other));
+  globalThis.__games = (ids) => { asked.push(ids); return new Promise((ok) => { answer = () => ok(new Map(ids.map((id) => [id, { playing: id * 100 }]))); }); };
+  const m = await load("features/home-friends/home/counts.feature.ts", { stub: {
+    "core/net": "export const whoIs = async () => 9; export class ApiError extends Error {}", "features/home-friends/data/api.shared": "export const games = (c, ids) => globalThis.__games(ids);",
+    "ui": 'export const enter = async () => {}, icon = () => document.createElement("i"), pageCss = () => {};',
+  } });
+  const life = new AbortController(), come = async (el) => { near.get(el)(); for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r)); }, chips = () => [one, same, other].map((e) => e.querySelector(".rx-pc")?.textContent ?? null);
+  await m.start({ signal: life.signal, undo() {}, after: (ms, run) => setTimeout(run), near: (el, run) => { near.set(el, run); return () => {}; }, each: (sel, run) => { for (const e of page.document.querySelectorAll(sel)) run(e); } });
+  await come(one); const first = answer; await come(same); first(); await come(one); assert.deepEqual([asked, chips()], [[[7]], ["700", "700", null]]);
+  const look = one.querySelectorAll; one.querySelectorAll = function (s) { looks++; return look.call(this, s); };
+  await come(other); answer(); await new Promise((r) => setTimeout(r)); assert.deepEqual([looks, chips()], [0, ["700", "700", "800"]]);
+});

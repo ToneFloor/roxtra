@@ -2,10 +2,10 @@
 // out at each hover, and shown only if the pointer is still there. Nothing on the page is changed. What streamer mode masks can't be
 // pointed at; the balance is checked here too.
 import { h, hides, type Ctx } from "../../../core";
+import { robux } from "../../../core/format";
 import { tooltip } from "../../../ui/float.shared";
 import { convert, currencyOk, describe, isMode, parseRobuxAmount } from "../money/fiat";
 import { devexRate } from "../money/devex";
-import { robux } from "../money/format";
 import { viewer, whoIs } from "../net";
 import { balance } from "../transactions/api";
 

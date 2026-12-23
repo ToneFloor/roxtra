@@ -159,6 +159,13 @@ test("a thread that breaks again and again ends with an error the user can answe
   // one that fails by itself while the thread was busy with an item of another look, which is still being made
   await threads(async ({ made: [w], got, order }) => { order("other", hatted(9)); order("it", hatted(7, 8)); let n = 0; for (; n < 40 && !got.length; n++) { w.hear({ is: "at", id: 9 }); w.hear({ is: "failed", seq: 2 }); await soon(); } assert.deepEqual([got, n < 10], [[["it", "error"]], true], `${n} times`); });
 });
+test("a file that got no answer is asked for again at once when somebody wants it, one that is gone never", () => threads(async ({ made: [w], link }) => {
+  let there = false; globalThis.fetch = async (url) => { if (/gone/.test(url)) return { ok: false }; if (!there) throw new TypeError("no answer"); return { ok: true, arrayBuffer: async () => new ArrayBuffer(1) }; };
+  const need = async (ref) => { w.hear({ is: "need", n: 1, ref, format: "" }); await soon(); return [...link.lost]; };
+  assert.deepEqual([await need("gone.mesh"), await need("hat.mesh")], [[], ["hat.mesh "]]); there = true; assert.deepEqual(await need("hat.mesh"), [], "it came"); there = false; await need("hat.mesh"); link.retry(); assert.deepEqual([link.lost.size, w.sent.at(-1).do], [0, "retry"]);
+  const F = await load("features/avatar/editor/engine/files.ts"), asked = [], files = F.makeFiles(async (ref) => { asked.push(ref); throw ref === "gone" ? new F.Gone() : new Error("no answer"); }), both = () => Promise.allSettled(["gone", "lost"].map((r) => files.bytes(r)));
+  await both(); await both(); assert.deepEqual(asked, ["gone", "lost"], "a dragged slider doesn't wait for it every time"); files.retry(); await both(); assert.deepEqual(asked, ["gone", "lost", "lost"]);
+}));
 test("a figure keeps its pieces while others come and go", async () => {
   const store = (await load("features/avatar/editor/engine/figure.ts")).makeStore({}, 1), box = (key) => ({ key, pos: new Float32Array(9), nor: new Float32Array(9), uv: new Float32Array(6), idx: Uint32Array.of(0, 1, 2) }), made = (key, more) => figure({ type: "R15", bones: [], geos: [box(key)], pieces: [], hangs: [], tones: [], frames: [], ...more });
   let shut = 0; const late = Promise.withResolvers(), picture = { images: [{ key: "p", bitmap: { close() { shut++; } }, w: 1, h: 1 }] }, wear = (key) => store.during(async (have) => { store.take(made(key), have); store.build(made(key, { pieces: [{ id: 1, geo: key, bone: -1, place: O, skin: { map: null, mode: "over", tone: "body", by: [1, 1, 1], normal: null, rough: null, metal: null, glow: null, alpha: 1, shine: 0, neon: false, double: false } }] })); });

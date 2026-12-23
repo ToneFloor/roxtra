@@ -14,7 +14,7 @@ import { failed, picture } from "../view.shared";
 import { moreEmotes, type Emotes } from "./ownedPage";
 import type { Pane } from "./panel";
 
-const slotsNow = (life: Life): Promise<EmoteSlots> => read(life, AVATAR_URL, { parse: readEmotes, fresh: true, private: true, retry: false });
+const slotsNow = (life: Life): Promise<EmoteSlots> => read(life, AVATAR_URL, { parse: readEmotes, fresh: true, private: true, retry: false, hidden: true });
 
 export const pane: Pane = (ctx, d) => {
   const kept = d.keep("emotes", () => ({ saved: null as EmoteSlots | null, draft: null as EmoteSlots | null })), owned = d.keep<Emotes>("owned-emotes", () => ({ rows: [], next: "" }));

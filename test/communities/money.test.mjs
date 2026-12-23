@@ -63,6 +63,24 @@ test("funds: refused is null, everything else that goes wrong is an error, and 0
   }
 });
 
+test("the pill: the balance as soon as it is known, who else can see it when that is known too, also after a lost answer", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  for (const [open, word, tip] of [[false, " (private)", ". Only members who may spend or pay out can see it"], [true, "", ". Everybody can see it"], [null, "", ""]]) {
+    const page = fakePage(), life = new AbortController(), pass = async () => { for (let i = 0; i < 5; i++) await new Promise(setImmediate); }; let say;
+    globalThis.__open = () => new Promise((ok, no) => { say = { ok, no }; }); globalThis.__pill = null;
+    const f = await load("", { code: 'export * from "./features/communities/funds.feature"; export { again } from "./core/again";', stub: {
+      "core/net": "export const viewer = () => 10;", "ui": "export const mask = (el) => el;",
+      "features/communities/api": "export const membership = async () => ({ money: true }), funds = async () => 12345, fundsPublic = () => globalThis.__open();",
+      "features/communities/pill": "export const ROW = '', pill = (ctx, kind, text, title) => { const el = globalThis.__pill = document.createElement('a'); el.append(text); el.title = title; el.classList = { add() {} }; return { el }; };",
+    } });
+    void f.start({ signal: life.signal, page: { id: 5 }, again: (go) => f.again(life, "funds", go) }); await pass();
+    const pill = globalThis.__pill, says = () => [pill?.textContent, pill?.title];
+    assert.deepEqual(says(), ["R$ 12,345", "Community balance"], "the second answer is still on its way");
+    say.no(Object.assign(new Error("lost"), { status: 503 })); await pass(); t.mock.timers.tick(15_000); await pass(); say.ok(open); await pass();
+    assert.deepEqual(says(), [`R$ 12,345${word}`, `Community balance${tip}`]); assert.equal(globalThis.__pill, pill, "the same pill"); life.abort();
+  }
+});
+
 test("experiences: only a refusal falls back to the public list", async () => {
   const pub = { json: { data: [{ id: 3, name: "P", rootPlace: { id: 33 }, placeVisits: 9 }], nextPageCursor: null } };
   for (const status of [401, 403, 404]) {

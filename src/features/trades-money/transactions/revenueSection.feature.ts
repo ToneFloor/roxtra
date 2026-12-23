@@ -7,7 +7,7 @@ import { balance, records, totals } from "./api";
 
 const TABLE = "#transactions-web-app .summary table.summary";
 export const feature: Feature = { on: "transactions.analytics", pages: ["transactions"], when: { near: TABLE } };
-const TYPES = [["Sale", "Sales"], ["AffiliateSale", "Affiliate sales"], ["GroupPayout", "Community payouts"], ["EngagementPayout", "Engagement payouts"], ["AdsRevsharePayout", "Immersive ads"], ["SubscriptionsRevsharePayout", "Subscriptions"], ["PrivateServerEngagementPayout", "Private server engagement"]] as const;
+const TYPES = [["Sale", "Sales"], ["AffiliateSale", "Affiliate sales"], ["GroupPayout", "Community payouts"], ["EngagementPayout", "Daily engagement rewards"], ["AdsRevsharePayout", "Immersive ads"], ["SubscriptionsRevsharePayout", "Subscriptions"], ["PrivateServerEngagementPayout", "Private server engagement"]] as const;
 
 export const start: Start = (ctx) => {
   const host = h("div", { id: "rx-revenue", style: "margin:24px 0" }), root = mount(host, { signal: ctx.signal, css: "header{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:40px}" }), body = h("div", { hidden: true }, h("slot"));

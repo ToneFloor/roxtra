@@ -1,9 +1,10 @@
 // What a banned player is wearing: the avatar in 3D, built by Roblox from the item list, and the items themselves.
 import { h, type Ctx } from "../../core";
+import { robux } from "../../core/format";
 import { item } from "../../core/lookups";
 import { button } from "../../ui";
 import { badge, chip, collapse, failed, skeleton, swap } from "../../ui/flow.shared";
-import { asAvatar3dError, classify, colorList, failNote, formatRobux, groupAssets, loadViewer, lookToV2, renderBody, wornLook, type Look, type PriceInfo, type WAsset } from "../avatar/public";
+import { asAvatar3dError, classify, colorList, failNote, groupAssets, loadViewer, lookToV2, renderBody, wornLook, type Look, type PriceInfo, type WAsset } from "../avatar/public";
 import { isAbort, sorry } from "./api";
 import type { Account } from "./banned";
 import { grid, tile } from "./banned-cards";
@@ -18,7 +19,7 @@ export function categories(items: readonly WAsset[]): Map<string, WAsset[]> {
 }
 const priceText = (d: PriceInfo | null): string => {
   const { kind, price } = classify(d);
-  return kind === "limited" ? `Limited${price === null ? "" : ` ${formatRobux(price)}`}` : kind === "free" ? "Free" : kind === "offsale" ? "Off sale" : price === null ? "" : formatRobux(price);
+  return kind === "limited" ? `Limited${price === null ? "" : ` ${robux(price)}`}` : kind === "free" ? "Free" : kind === "offsale" ? "Off sale" : price === null ? "" : robux(price);
 };
 
 export async function wearing(ctx: Ctx, at: HTMLElement, who: Account): Promise<void> {
@@ -42,7 +43,8 @@ export async function wearing(ctx: Ctx, at: HTMLElement, who: Account): Promise<
 
   const by = categories(assets), row = (a: WAsset) => {
     const t = tile({ href: `/catalog/${a.id}/-`, pic: picture(ctx, "assets", a.id, a.name, 120), name: a.name, sub: "", square: true });
-    if (ctx.get("profile.prices")) void item(ctx, `Asset:${a.id}`).then((d) => { t.set(a.name, priceText(d as PriceInfo | null)); }, () => {}); // no price is no claim
+    let asked = false;
+    if (ctx.get("profile.prices")) void ctx.again(async () => { if (asked && !t.el.isConnected) return; asked = true; t.set(a.name, priceText(await item(ctx, `Asset:${a.id}`) as PriceInfo | null)); }); // no price is no claim
     return t.el;
   };
   const items = grid<WAsset>(ctx, { title: "Items", first: 12, minWidth: 132, height: 172, key: (a) => String(a.id), row }, assets);

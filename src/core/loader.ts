@@ -29,16 +29,17 @@ export function createLoader(core: Exports, fetchFile: (file: string, again?: nu
     return x;
   };
   const use: Lookup = (file, name) => link(file)[name];
-  /** `needs`: every shared file `file` uses, also through others (the build knows them). */
-  const load = async (file: string, needs: readonly string[]): Promise<Exports> => {
+  /** Fetch a file. The result runs it (the first time) and gives what it exports. `needs`: every shared file it uses, also through others (the build knows them). */
+  const bring = async (file: string, needs: readonly string[]): Promise<() => Exports> => {
     if (!ready.has(file)) {
       const p = made.has(file) ? null : soon.get(file);
       if (p) await unpack(p);
       const gone = [file, ...needs].filter((f) => !made.has(f));
       if (gone.length) await Promise.all(gone.map(get));
     }
-    return link(file);
+    return () => link(file);
   };
+  const load = async (file: string, needs: readonly string[]): Promise<Exports> => (await bring(file, needs))();
   /** A pack calls this when it runs. The first copy of a file stays. `near`: features that are in the pack <name>-near. */
   const pack = (name: string, factories: Record<string, Factory>, near: readonly string[] = []): void => {
     packs.set(name, Promise.resolve());
@@ -50,5 +51,5 @@ export function createLoader(core: Exports, fetchFile: (file: string, again?: nu
     if (!packs.has(name)) packs.set(name, fetchFile(`pack-${name}`).catch(() => packs.delete(name)));
     return packs.get(name)!;
   };
-  return { load, unpack, use: Object.assign(use, { load, pack }) }; // the build turns a feature's import("./editor") into __rx.load("avatar/editor", [...])
+  return { bring, load, unpack, use: Object.assign(use, { load, pack }) }; // the build turns a feature's import("./editor") into __rx.load("avatar/editor", [...])
 }

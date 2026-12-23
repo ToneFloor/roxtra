@@ -7,6 +7,8 @@ export const passes = (e: unknown): boolean => {
   const { name, status = 0 } = e as { name?: string; status?: number };
   return name !== "AbortError" && !(status > 399 && status < 500 && status !== 429);
 };
+/** What Roblox says of a picture or model it is still drawing: ask again. */
+export const isDrawing = (state: unknown): boolean => state === "Pending" || state === "TemporarilyUnavailable";
 /** The user comes back to this tab, a minute from now at the earliest: a good moment to ask again for what we gave up. */
 export const back = (run: () => void, signal?: AbortSignal): void => {
   const from = Date.now() + 60_000, done = new AbortController();
@@ -17,8 +19,8 @@ export async function again({ signal }: { signal: AbortSignal }, name: string, g
   for (const ms of [...AGAIN, 0]) {
     try { await go(); return; } catch (e) {
       if (signal.aborted) return;
-      if (!passes(e)) { report(name, e); return; }
-      if (!ms) { report(name, e); back(() => void again({ signal }, name, go), signal); return; }
+      const over = !passes(e);
+      if (over || !ms) { report(name, e); if (!over) back(() => void again({ signal }, name, go), signal); return; }
     }
     await new Promise((next) => setTimeout(next, ms));
     while (document.hidden && !signal.aborted) await new Promise((next) => document.addEventListener("visibilitychange", next, { once: true, signal }));

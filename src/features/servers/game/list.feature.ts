@@ -22,11 +22,13 @@ export const feature: Feature = { on: "servers.enabled", pages: ["game"], when: 
 const PAGE = 24;
 /** Friends' servers shown before "Show all". */
 const FRIENDS = 8;
+/** The height of a card, kept for one that is not drawn yet. The region is a line more. */
+const tall = (region: unknown) => region ? 264 : 220;
 const CSS = `${CARD_CSS}${LINE_CSS}
-.all{display:grid;gap:16px;margin:0 16px 16px}
+.all{display:grid;gap:16px;margin:0 0 16px}
 .tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.tools>h2{flex:1}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px;position:relative}
-.grid>.sv{content-visibility:auto;contain-intrinsic-size:auto 230px}
+.grid>.sv{content-visibility:auto}
 .part{display:grid;gap:8px}.head{display:flex;align-items:center;gap:8px}.head>h3{flex:1}`;
 
 export const start: Start = async (ctx) => {
@@ -43,7 +45,7 @@ export const start: Start = async (ctx) => {
     "#running-game-instances-container:is(:empty,:has(>.items-center))~#rx-servers{visibility:hidden;animation:rx-late 0s 5s forwards}@keyframes rx-late{to{visibility:visible}}");
   const root = h("div", { id: "rx-servers" }), ui = mount(root, { signal: ctx.signal, css: CSS });
   const status = h("div", { class: "muted small rx-msg", role: "status", style: { minHeight: "16px" } });
-  const list = h("ul", { id: "rx-list", class: "grid", "aria-label": "Servers" }), none = h("div", { role: "status", hidden: true }), wait = skeleton("box", { count: 8, height: 230 });
+  const list = h("ul", { id: "rx-list", class: "grid", "aria-label": "Servers" }), none = h("div", { role: "status", hidden: true }), wait = skeleton("box", { count: 8, height: tall(signedIn && ctx.get("servers.region")) });
   wait.classList.add("grid");
   const part = (id: string) => h("div", { id, class: "part", hidden: true });
   const friendBox = part("rx-friends-box"), recentBox = part("rx-recent-box"), privateBox = part("rx-priv-box"), regionBox = part("rx-region-box");
@@ -73,7 +75,7 @@ export const start: Start = async (ctx) => {
   refresh.el.id = "rx-refresh";
   const privates = button({ label: "Private servers", size: "s", pressed: false, onPress: () => void togglePrivate() });
   privates.el.id = "rx-priv-btn";
-  const more = button({ label: "Load more", onPress: () => { if (view().length > shown) { shown += PAGE; draw(); } else void load(false); } });
+  const more = button({ label: "Load more", size: "s", onPress: () => { if (view().length > shown) { shown += PAGE; draw(); } else void load(false); } });
   more.el.id = "rx-more"; more.el.hidden = true; more.el.style.justifySelf = "center";
   ui.box.append(h("section", { class: "all", "aria-label": "Server browser" }, h("div", { class: "tools" }, h("h2", null, "Servers"), only.el, filters.el, sort.el, privates.el, refresh.el), status, regionBox, privateBox, friendBox, recentBox, wait, list, none, more.el));
   ctx.undo(() => filterBox?.close());
@@ -87,7 +89,7 @@ export const start: Start = async (ctx) => {
 
   const cards = new Map<string, Card>();
   const picture = heads(ctx), seen = new WeakSet<Card>(); // cards that were almost on screen: only they ask for pictures
-  const faces = (id: string, c: Card) => picture(store.tokens.get(id) ?? [], c.face);
+  const faces = (id: string, c: Card) => picture(store.tokens.get(id) ?? [], c);
   const offs = new Map<string, () => void>(); // a card that goes is not waited for any more
   function drawCards(rows: readonly Srv[]): void {
     const names = new Map(friends().map((f) => [f.id, f.friends.map((x) => x.name)])), healthy = ctx.get("servers.health"), fresh = new Set<Card>();
@@ -98,7 +100,7 @@ export const start: Start = async (ctx) => {
       for (const server of rows) {
         const d = { server, friends: names.get(server.id) ?? [], health: healthy, tokens: store.tokens.get(server.id) ?? [] };
         let c = cards.get(server.id);
-        if (c) c.set(d); else { cards.set(server.id, c = serverCard(ctx, placeId, d, join, (s) => region?.cell(s) ?? null)); fresh.add(c); }
+        if (c) c.set(d); else { cards.set(server.id, c = serverCard(ctx, placeId, d, join, (s) => region?.cell(s) ?? null)); c.el.style.containIntrinsicSize = `auto ${tall(region)}px`; fresh.add(c); }
         while (at?.hasAttribute("data-rx-leaving")) at = at.nextElementSibling;
         if (at === c.el) at = at.nextElementSibling; else list.insertBefore(c.el, at);
       }

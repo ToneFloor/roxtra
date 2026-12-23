@@ -34,7 +34,7 @@ export async function friends(job: Job, answer: unknown, ids: readonly number[])
   let names = obj((await chrome.storage.local.get(K.names))[K.names]) as Names;
   const unknown = [...new Set(fresh.map((e) => e.id))].filter((id) => !names[id]);
   if (unknown.length) {
-    const more = await job.ask(USERS, { userIds: unknown, excludeBannedUsers: false }).catch(() => null); // without it: "User 123"
+    const more = await job.ask(USERS, { userIds: unknown, excludeBannedUsers: false }).catch(() => null); // without it the pop-up says "User 123"
     names = mergeNames(names, more);
     if (more) await chrome.storage.local.set({ [K.names]: names });
   }

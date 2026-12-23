@@ -1,5 +1,6 @@
 // The Watch row in the ROXTRA card on item and bundle pages. It only edits the local watch list; the background does the checking.
 import { h, type Feature, type Start } from "../../../core";
+import { robux } from "../../../core/format";
 import { viewer } from "../../../core/net";
 import { mount } from "../../../ui";
 import { collapse } from "../../../ui/flow.shared";
@@ -28,7 +29,7 @@ export const start: Start = async (ctx) => {
     const text = price.input.value.replace(/[,\s]/g, ""), n = text === "" ? null : /^\d{1,10}$/.test(text) ? Number(text) : NaN;
     if (Number.isNaN(n)) { price.set({ error: "Enter a whole number of Robux, or nothing for any drop." }); return; }
     if (!was || n === was.target) return;
-    changeActivity(me, { type: "target", id, item, target: n }).then(() => toast({ text: n === null ? "You hear about any drop" : `You hear about R$ ${n.toLocaleString("en-US")} or less`, kind: "good" }), (e: unknown) => price.set({ error: e instanceof Error ? e.message : "Couldn't save." }));
+    changeActivity(me, { type: "target", id, item, target: n }).then(() => toast({ text: n === null ? "Alerts at any drop" : `Alerts at ${robux(n)} or less`, kind: "good" }), (e: unknown) => price.set({ error: e instanceof Error ? e.message : "Couldn't save." }));
   };
   price.input.addEventListener("blur", target);
   const more = h("div", { hidden: !was, style: { maxWidth: "240px" } }, price.el);

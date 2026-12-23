@@ -25,7 +25,8 @@ export function wornList(e: Editor): HTMLElement {
   /** Two rows show. What does not is counted, and a press goes there: further down, and from the end back to the start. */
   const count = () => { const n = [...tiles.values()].filter((t) => { const y = t.offsetTop + t.offsetHeight / 2 - tray.scrollTop; return y < 0 || y > tray.clientHeight; }).length; rest.hidden = !n; rest.textContent = `${n} more`; };
   rest.addEventListener("click", (ev) => { if (ev.isTrusted) tray.scrollTop = tray.scrollTop + tray.clientHeight < tray.scrollHeight - 1 ? tray.scrollTop + tray.clientHeight : 0; });
-  tray.addEventListener("scrollend", count); new ResizeObserver(count).observe(tray);
+  const sizes = new ResizeObserver(count);
+  tray.addEventListener("scrollend", count); sizes.observe(tray); ctx.undo(() => sizes.disconnect());
   const act = (a: WAsset, back: boolean) => {
     const b = tiles.get(a.id)!, more = canRefine(e.rules, a.assetType.id);
     openMenu(b, { label: a.name, items: [
@@ -55,7 +56,7 @@ export function wornList(e: Editor): HTMLElement {
     line.hidden = !e.prefs?.counter && !(["accessories", "layered", "makeup"] as const).some((k) => n[k] > LIMITS[k]);
     line.replaceChildren(...([["accessories", "Accessories"], ["layered", "Layered"], ["makeup", "Makeup"]] as const).map(([k, t]) => h("span", { class: n[k] > LIMITS[k] ? "over-it num" : "num" }, `${t} ${n[k]}/${LIMITS[k]}`)));
   };
-  store.on(draw, ctx.signal); e.onPrefs(draw);
+  store.on((_, why) => { if (why !== "live") draw(); }, ctx.signal); e.onPrefs(draw); // live: a slider moves, and the same things are worn
   plus.addEventListener("click", (ev) => { if (!ev.isTrusted || !e.loaded()) return;
     const out = h("div", { role: "status", class: "small" });
     const go = async (text: string) => {

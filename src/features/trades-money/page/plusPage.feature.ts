@@ -1,9 +1,8 @@
 // Two sections at the end of Roblox's Plus page: what Plus saved, and how many Robux may still be sent. Only reads.
 import { h, type Feature, type Start } from "../../../core";
-import { dateTime } from "../../../core/format";
+import { dateTime, number, robux } from "../../../core/format";
 import { enter, mask, mount } from "../../../ui";
 import { progress } from "../../../ui/flow.shared";
-import { robux, whole } from "../money/format";
 import { read, whoIs } from "../net";
 import { limits, sentSince } from "../transfer/api";
 import { DAY, MONTH, room } from "../transfer/limits";
@@ -46,7 +45,7 @@ export const start: Start = async (ctx) => {
     const o = await read(ctx, "https://apis.roblox.com/roblox-subscriptions/v1/roblox-plus/benefits", { private: true, retry: false,
       parse: (v) => { const all = v as Record<string, unknown> | null, total = amount(all?.["robuxSavedWithPlus"]); if (total === null) throw new Error("No saved amount in the answer"); return { ...all, total }; } });
     if (shown()) return;
-    const row = (name: string, key: string) => { const n = amount((o as Record<string, unknown>)[key]); return h("div", null, h("dt", null, name), h("dd", { class: "num" }, n === null ? "Unknown" : whole(n))); };
+    const row = (name: string, key: string) => { const n = amount((o as Record<string, unknown>)[key]); return h("div", null, h("dt", null, name), h("dd", { class: "num" }, n === null ? "Unknown" : number(n))); };
     draw(section("Your savings with Plus", h("div", null, h("p", { class: "big num" }, `${robux(o.total)} saved`),
       h("dl", null, row("Items bought for less", "itemsBoughtWithPlusDiscount"), row("Robux sent to friends", "robuxSentToFriends"), row("Free private servers", "privateServersCreatedForFree"))), "Counted by Roblox."));
   });

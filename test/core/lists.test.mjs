@@ -7,7 +7,7 @@ import { fakeChrome, fakePage, load } from "../kit.mjs";
 const feature = (name) => `export default()=>({start(ctx){log.push("+${name}");ctx.undo(()=>log.push("-${name}"))}})`;
 let code;
 const FILES = {
-  "page-all": `export default()=>({LATER:"<ui.devId> <streamer.preset>",ROWS:[["a/always","always","*","now",[]]]})`,
+  "page-all": `export default()=>({LATER:"<ui.devId><streamer.preset>",ROWS:[["a/always","always","*","now",[]]]})`,
   "later-all": `export default()=>({ROWS:[["a/late",{any:["ui.devId",{id:"streamer.preset",not:"off"}]},"*","now",[]]]})`,
   "page-game": `export default()=>({LATER:"<games.tabOrder>",ROWS:[["a/game","games.badges",["game"],"now",[]],["a/both","always",["game"],"now",[]]]})`,
   "page-home": `export default()=>({ROWS:[["a/both","always",["home"],"now",[]]]})`,
@@ -15,14 +15,14 @@ const FILES = {
   "a-always": feature("always"), "a-late": feature("late"), "a-game": feature("game"), "a-both": feature("both"), "a-order": feature("order"),
 };
 let page, asked, gone, n = 0;
-async function boot(stored = {}, path = "/games/1818/x") {
+async function boot(stored = {}, path = "/games/1818/x", lost = []) {
   page = fakePage("https://www.roblox.com" + path);
   const chrome = fakeChrome({ local: { "roxtra.settings": stored } });
-  asked = []; gone = new Set(); globalThis.log = [];
+  asked = []; gone = new Set(lost); globalThis.log = [];
   Object.defineProperty(globalThis, "__rx", { value: undefined, configurable: true, writable: true });
   chrome.runtime.getURL = (p) => { const f = p.slice(2).replace(/\.js(\?\d+)?$/, ""); if (!f.startsWith("pack-")) asked.push(f); return `data:text/javascript,${encodeURIComponent(gone.has(f) || !FILES[f] ? "throw new Error('gone')" : FILES[f].replace(/<(.+?)>/g, (_, id) => code(id)))}//${n++}`; };
   code ??= (await load("core/settings/code.ts")).codeOf;
-  await load("core/boot.ts", { extra: { "rx:features": { LISTED: ["all", "game", "home"] } } });
+  await load("core/boot.ts", { extra: { "rx:features": { BARE: [] } } });
   await page.calm(60);
   return async (patch) => { log.length = asked.length = 0; await chrome.storage.local.set({ "roxtra.settings": { ...chrome.storage.local.data["roxtra.settings"], ...patch } }); await page.calm(60); };
 }
@@ -59,6 +59,15 @@ test("a list that will not load is said, costs only its own features, and comes 
   gone.clear();
   await page.calm(3100);
   assert.deepEqual([log, seconds().length], [["+order"], 3]);
+});
+
+test("the page's own list lost at the start: the features of every page run, its own come a moment later", async (t) => { // breaks if: a list lost while the page opens is given up
+  t.mock.method(console, "warn", () => {});
+  await boot({}, "/games/1818/x", ["page-game"]); await page.calm(700);
+  assert.deepEqual(log, ["+always"]);
+  gone.clear();
+  await page.calm(3100);
+  assert.deepEqual(log.sort(), ["+always", "+both", "+game"]);
 });
 
 test("a feature of several pages is in each page's list with that page only: it runs on all of them after a move inside the tab", async () => {

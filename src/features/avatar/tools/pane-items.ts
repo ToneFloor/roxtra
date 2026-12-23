@@ -1,5 +1,7 @@
 // What you own, one kind at a time: Roblox limits how fast these lists can be read. With the wear plan on, each item can go into it.
 import { h } from "../../../core";
+import { passes } from "../../../core/again";
+import { robux } from "../../../core/format";
 import { item as itemRow } from "../../../core/lookups";
 import { button } from "../../../ui";
 import { chip } from "../../../ui/flow.shared";
@@ -7,7 +9,7 @@ import { searchField } from "../../../ui/forms.shared";
 import { select } from "../../../ui/float.shared";
 import { list } from "../../../ui/list.shared";
 import { typeChoices } from "../api/avatar.shared";
-import { classify, formatRobux, type PriceInfo } from "../look/cost";
+import { classify, type PriceInfo } from "../look/cost";
 import { autoLoadAllowed, filterItems, type OwnedItem } from "../look/owned";
 import { catalogUrl } from "../look/text";
 import { failed, picture, toPrice } from "../view.shared";
@@ -26,7 +28,7 @@ export const pane: Pane = (ctx, d) => {
   const filter = { q: "", typeId: 0, creator: "" }, all = typeChoices(d.rules).flatMap((g) => g.types.map((t) => ({ value: String(t.id), label: t.name, hint: g.group })));
   const note = h("p", { class: "small muted", role: "status" }), tray = h("div", { class: "row" }), foot = h("div");
   const inPlan = (id: number) => d.draft.add.has(id) || !!d.look?.assets.some((a) => a.id === id && !d.draft.remove.has(id));
-  const priceOf = (id: number) => { const c = prices.has(id) ? classify(prices.get(id)) : null; return !c || c.kind === "unknown" ? "" : c.kind === "free" ? "Free" : c.price !== null ? formatRobux(c.price) : c.kind === "limited" ? "Limited, none for sale" : "Off sale"; };
+  const priceOf = (id: number) => { const c = prices.has(id) ? classify(prices.get(id)) : null; return !c || c.kind === "unknown" ? "" : c.kind === "free" ? "Free" : c.price !== null ? robux(c.price) : c.kind === "limited" ? "Limited, none for sale" : "Off sale"; };
   const rows = list<OwnedItem>({ label: "Your items", items: [], key: (i) => `${i.typeId}:${i.id}`, rowHeight: 64, signal: ctx.signal, row: (i) => h("div", { class: "entry", "data-item": i.id }, picture(ctx, "assets", i.id),
     h("span", { class: "what", title: i.name }, h("a", { href: catalogUrl(i.id), target: "_blank", rel: "noopener" }, i.name), h("span", { class: "small muted" }, [i.typeName, i.creator && `by ${i.creator}`, priceOf(i.id)].filter(Boolean).join(" · "))),
     plan ? button({ label: inPlan(i.id) ? "In the plan" : "Add to plan", size: "s", disabled: inPlan(i.id), onPress: () => add(i) }).el : null) });
@@ -55,7 +57,7 @@ export const pane: Pane = (ctx, d) => {
     k.busy = true; k.wrong = null; draw();
     try {
       const p = await ownedPage(ctx, typeId, k.token);
-      const info = await Promise.all(p.rows.map((x) => itemRow(ctx, `Asset:${x.id}`).catch(() => null)));
+      const info = await Promise.all(p.rows.map((x) => itemRow(ctx, `Asset:${x.id}`).catch((e: unknown) => { if (passes(e) || ctx.signal.aborted) throw e; return null; }))); // the desk keeps these rows: none without its maker and price
       p.rows.forEach((x, n) => {
         const r = info[n], text = (v: unknown) => (typeof v === "string" && v ? v : "");
         if (r) prices.set(x.id, toPrice(r));

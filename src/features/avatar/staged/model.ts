@@ -1,6 +1,7 @@
 // The staged editor's picture: Roblox's model of the draft, with handles on the chosen accessory. Moving an accessory turns its part here, so no
 // new model is asked for; adding or taking off builds a new one, and the old one stays until it is there.
 import { h, type Ctx } from "../../../core";
+import { AGAIN } from "../../../core/again";
 import { viewer as me } from "../net";
 import { mapParts, renderAssets } from "../look/draft";
 import { apply, applyGizmo, axisDelta, axisDir, basisFrom, deltaMatrix, IDENT, ringPlane, ringSign, scaleRatio, sweep, type Axis, type Basis, type M4, type Mode, type V3 } from "../look/gizmo";
@@ -26,7 +27,7 @@ const svgEl = (tag: string, attrs: Record<string, string | number>): SVGElement 
 export type Tool = { mode: Mode; snap: boolean };
 export function makeModel(ctx: Ctx, s: Stage, tool: Tool, gizmo: boolean) {
   const svg = svgEl("svg", { "aria-hidden": "true" }), note = h("p", { class: "note", role: "status" }), el = h("div", { class: "stage", "data-rx": "aved-stage" }, svg, note);
-  let v: ViewerHandle | null = null, box: HTMLElement | null = null, key = "", want = "", timer: (() => void) | null = null, flat: HTMLElement | null = null, framed = false;
+  let v: ViewerHandle | null = null, box: HTMLElement | null = null, key = "", want = "", timer: (() => void) | null = null, flat: HTMLElement | null = null, framed = false, lost = 0;
   let partOf = new Map<number, string>(), parts = new Map<string, PartInfo>(), shown = new Map<number, Refine>(), basis: Basis = basisFrom([0, 0, 0]), built = () => {};
   const find = (id: number) => s.draft.find((a) => a.id === id), partFor = (id: number) => parts.get(partOf.get(id) ?? "");
 
@@ -42,7 +43,7 @@ export function makeModel(ctx: Ctx, s: Stage, tool: Tool, gizmo: boolean) {
   function draw(): void {
     want = definitionKey(body().body);
     if (want === key) { place(); return; }
-    timer?.(); timer = ctx.after(key ? WAIT : 0, () => { void build(); });
+    lost = 0; timer?.(); timer = ctx.after(key ? WAIT : 0, () => { void build(); });
   }
   async function build(): Promise<void> {
     const b = body(), mine = definitionKey(b.body);
@@ -62,9 +63,9 @@ export function makeModel(ctx: Ctx, s: Stage, tool: Tool, gizmo: boolean) {
       made?.destroy(); next.remove();
       if (mine !== key || ctx.signal.aborted) return;
       key = "";
-      const err = asAvatar3dError(e), again = err.kind === "rate" ? err.retryAfter || 30 : 0;
+      const err = asAvatar3dError(e), again = err.kind === "rate" ? (err.retryAfter || 30) * 1000 : err.kind === "error" ? AGAIN[lost++] : 0;
       note.textContent = plainNote(err.kind, err.retryAfter);
-      if (again) { timer?.(); timer = ctx.after(again * 1000, () => { void build(); }); }
+      if (again) { timer?.(); timer = ctx.after(again, () => { void build(); }); }
       if (first) flatten(true, note.textContent);
       return;
     }

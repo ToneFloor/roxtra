@@ -1,5 +1,6 @@
 // Your outfits at Roblox: save, rename, replace, delete. Replace and delete ask first, with the name and contents read fresh.
 import { h } from "../../../../../core";
+import { many } from "../../../../../core/format";
 import { forgetPictures } from "../../../../../core/lookups";
 import { button } from "../../../../../ui";
 import { textField } from "../../../../../ui/forms.shared";
@@ -14,13 +15,12 @@ import { COVERED, sawIt, watchBar } from "../visible";
 
 const UNSURE = "Roblox did not answer, so it may have worked. Look at your outfits before you try again.";
 type Sent = Awaited<ReturnType<typeof send>>;
-const run = (e: Editor, build: () => Promise<Step | { error: string }>): Promise<Sent> => send(e.ctx, e.me, build).catch((x: unknown) => ({ state: "refused" as const, why: x instanceof Error ? x.message : "Nothing was sent. Try again." }));
 function tell(e: Editor, r: Sent, good: string, after: () => void): boolean {
   e.say(r.state === "done" ? good : r.state === "unknown" ? UNSURE : r.why, r.state === "done" ? "good" : "bad");
   if (r.state !== "refused") { forgetPictures("users/outfits"); e.host({ rxEditor: "saved" }); after(); } // Roblox's own list and our pictures are old now
   return r.state !== "refused";
 }
-const go = async (e: Editor, build: () => Promise<Step | { error: string }>, good: string, after: () => void): Promise<boolean> => tell(e, await run(e, build), good, after);
+const go = async (e: Editor, build: () => Promise<Step | { error: string }>, good: string, after: () => void): Promise<boolean> => tell(e, await send(e.ctx, e.me, build), good, after);
 /** Asks for a name. The window stays open until it worked. */
 export function askName(title: string, label: string, first: string, max: number, note: string | null, run: (name: string) => Promise<boolean>, check: (name: string) => string | null = (n) => n.trim() ? null : "Type a name."): void {
   let busy = false;
@@ -46,7 +46,7 @@ export function create(e: Editor, after: () => void): void {
   const wrong = e.issues()[0], d = e.store.doc;
   if (!e.loaded()) return;
   if (wrong) return e.say(wrong.text, "bad");
-  askName("Save as a new outfit", "Save", "Untitled Avatar", NAME_MAX, d.bg === undefined ? "Roblox did not say which background you use, so the outfit has none." : null, (name) => go(e, () => Promise.resolve(newOutfitStep(name, d.look, d.bg?.id ?? 0)), `"${name}" is saved.`, after), checkOutfitName);
+  askName("Save as outfit", "Save", "Untitled Avatar", NAME_MAX, d.bg === undefined ? "Roblox did not say which background you use, so the outfit has none." : null, (name) => go(e, () => Promise.resolve(newOutfitStep(name, d.look, d.bg?.id ?? 0)), `"${name}" is saved.`, after), checkOutfitName);
 }
 export function rename(e: Editor, id: number, now: string, after: () => void): void {
   askName("Rename this outfit", "Rename", now, NAME_MAX, null, (name) => go(e, async () => { const o = await outfitDoc(e.ctx, id, true); return renameOutfitStep(id, name, o.look, bgId(o.bg)); }, `It is called "${name}" now.`, after), checkOutfitName);
@@ -61,7 +61,7 @@ async function agreed(e: Editor, id: number, ask: (o: Outfit, again: boolean) =>
   let o = await outfitDoc(e.ctx, id, true);
   for (let again = false; await ask(o, again); again = true) {
     let other: Outfit | null = null;
-    const r = await run(e, async () => { const now = await outfitDoc(e.ctx, id, true); if (now.name === o.name && alike(now, o)) return step(now); other = now; return { error: CHANGED }; });
+    const r = await send(e.ctx, e.me, async () => { const now = await outfitDoc(e.ctx, id, true); if (now.name === o.name && alike(now, o)) return step(now); other = now; return { error: CHANGED }; });
     if (!other) return void tell(e, r, good(o), after);
     o = other;
   }
@@ -82,6 +82,6 @@ export async function replace(e: Editor, id: number, after: () => void): Promise
 export async function remove(e: Editor, id: number, after: () => void): Promise<void> {
   try {
     await agreed(e, id, (o, again) => confirm({ title: `Delete "${o.name}"?`, confirm: "Delete", danger: true, body: h("div", null, again ? h("p", null, CHANGED) : null, again ? lines(o.look.assets.map((a) => a.name)) : null,
-      h("p", null, `This outfit with ${o.look.assets.length} ${o.look.assets.length === 1 ? "item" : "items"} is gone for good. You keep the items.${o.bg === undefined ? " Roblox did not say which background it has." : ""}`)) }), () => deleteOutfitStep(id), (o) => `"${o.name}" is deleted.`, after);
+      h("p", null, `This outfit with ${many(o.look.assets.length, "item")} is gone for good. You keep the items.${o.bg === undefined ? " Roblox did not say which background it has." : ""}`)) }), () => deleteOutfitStep(id), (o) => `"${o.name}" is deleted.`, after);
   } catch (x) { e.oops("The outfit couldn't be read, so nothing was deleted.", x); }
 }

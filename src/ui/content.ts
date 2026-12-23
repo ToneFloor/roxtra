@@ -65,10 +65,11 @@ export const waitText: WaitText = (e) => {
 const tries = new Map<string, { n: number; at: number }>(); // how often each message pressed its own button lately
 export const failed: Failed = (what, e, retry) => {
   use(".k-fa{display:grid;gap:var(--rx-s3);justify-items:start}");
-  const el = h("div", { class: "k-fa", role: "alert" }, h("p", null, /limiting requests/.test(what) ? what : what + waitText(e)), button({ label: "Try again", onPress: () => { tries.delete(what); retry(); } }).el);
+  let pressed = false;
+  const el = h("div", { class: "k-fa", role: "alert" }, h("p", null, /limiting requests/.test(what) ? what : what + waitText(e)), button({ label: "Try again", onPress: () => { pressed = true; tries.delete(what); retry(); } }).el);
   const old = tries.get(what), n = old && Date.now() - old.at < 150_000 ? old.n : 0, ms = e && passes(e) ? AGAIN[n] : 0; // later than that it is another failure
   const go = (): void => {
-    if (!el.isConnected || !el.checkVisibility()) return; // the user was faster, or left
+    if (pressed || !el.isConnected || !el.checkVisibility()) return; // the user was faster, or left
     if (document.hidden) { document.addEventListener("visibilitychange", go, { once: true }); return; }
     tries.set(what, { n: n + 1, at: Date.now() }); retry();
   };

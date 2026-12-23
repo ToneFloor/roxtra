@@ -1,8 +1,8 @@
 // Communities list tools. Ported unchanged from test/unit/grouplist.test.mjs.
 import assert from "node:assert/strict";
 import { load } from "../kit.mjs";
-const l = await load("features/communities/list.ts"), g = await load("features/communities/folders.ts"), n = await load("features/communities/format.ts");
-const m = { ...l, parseMyGroups: l.parseMine, normalizePrefs: l.cleanPrefs, defaultPrefs: () => l.cleanPrefs(null), shortCount: n.compact };
+const l = await load("features/communities/list.ts"), g = await load("features/communities/folders.ts");
+const m = { ...l, parseMyGroups: l.parseMine, normalizePrefs: l.cleanPrefs, defaultPrefs: () => l.cleanPrefs(null) };
 const f = { ...g, layoutOf: g.rowsOf, emptyOrg: () => g.NONE };
 
 const info = m.parseMyGroups({ data: [
@@ -42,7 +42,6 @@ const once = pinned.flatMap((r) => (r.kind === "item" ? [r.id] : []));
 assert.equal(new Set(once).size, once.length);
 
 assert.equal(m.matches("Roblox Dev Club", "dev rob"), true); assert.equal(m.matches("Roblox", "qz"), false); assert.equal(m.matches("Any", ""), true);
-assert.equal(m.shortCount(999), "999"); assert.equal(m.shortCount(1250), "1.3K"); assert.equal(m.shortCount(2_500_000), "2.5M"); assert.equal(m.shortCount(999_999), "1M");
 assert.deepEqual(m.quickLinks(7).map((l) => l[0]), ["Configure", "Revenue", "Members", "Audit log"]);
 
 // new: a count Roblox did not send is unknown, not 0

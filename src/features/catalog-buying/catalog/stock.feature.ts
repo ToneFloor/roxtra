@@ -1,5 +1,6 @@
 // "12 left" or "Sold out" on limited Marketplace items. Works logged out too.
 import type { Feature, Start } from "../../../core";
+import { number } from "../../../core/format";
 import { leftText } from "./facts";
 import { onCards, signedIn } from "./cards.shared";
 import { pill, styles } from "./marks.shared";
@@ -11,6 +12,6 @@ export const start: Start = async (ctx) => {
   if (ctx.signal.aborted) return;
   styles();
   onCards(ctx, () => "left", (list) => {
-    for (const { card, facts: { left } } of list) pill(card, "rx-left", left ? leftText(left) : null, left ? { out: left.left === 0, title: `${left.left.toLocaleString("en-US")} of ${left.total.toLocaleString("en-US")} copies left` } : {});
+    for (const { card, facts: { left } } of list) pill(card, "rx-left", left ? leftText(left) : null, left ? { out: left.left === 0, title: `${number(left.left)} of ${number(left.total)} copies left` } : {});
   }, (card) => pill(card, "rx-left", null));
 };

@@ -7,11 +7,14 @@ import { manyInsights } from "./insights.shared";
 
 export const feature: Feature = { on: "profile.friendedFrom", pages: ["friends"], when: { near: CARD } };
 
-/** "" when Roblox names no source, so nobody is asked about twice. */
+/** "" when Roblox names no source, so nobody is asked about twice. Somebody it said nothing about is left out. */
 const source = batch<number, string>({ max: 100, maxAge: 600_000, load: async (life, ids) => {
   const first = await manyInsights(life, ids, "tc_info_boost"), rest = ids.filter((n) => !first.get(n)?.origin);
   const second = rest.length ? await manyInsights(life, rest, "profile_info_boost") : first;
-  return new Map(ids.map((n) => [n, first.get(n)?.origin ?? second.get(n)?.origin ?? ""]));
+  return new Map(ids.flatMap((n): [number, string][] => {
+    const a = first.get(n), b = second.get(n), said = a?.origin ?? b?.origin ?? (a && b ? "" : null);
+    return said === null ? [] : [[n, said]];
+  }));
 } });
 
 const CSS = `

@@ -1,5 +1,5 @@
 // What opens Roblox: the roblox-player: address Roblox's own Play button builds, and the plain roblox:// link when there is no ticket.
-// Pure: also used by the MCP worker.
+// Pure.
 // Derived from RoGold v2.1.2 (Alrovi ApS), used with the owner's permission; not covered by Roxtra's GPL grant. src/main-1.js 57582-57658 (address parts), 57738-57790 (locale, channel, browser id), 58648-58666 (launch info).
 
 /** public: Roblox picks the server. server: that one server. private: by access or link code. follow: the server a user is in. */

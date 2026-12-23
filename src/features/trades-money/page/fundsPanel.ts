@@ -1,10 +1,10 @@
 // The panel behind the funds button: the total, then each community with what is still pending.
 import { h, type Ctx } from "../../../core";
+import { robux } from "../../../core/format";
 import { mask, use } from "../../../ui";
 import { openPopover } from "../../../ui/float.shared";
 import { failed, skeleton } from "../../../ui/flow.shared";
 import { communityApi } from "../../communities/public";
-import { robux } from "../money/format";
 import { balance } from "../transactions/api";
 import { sumOf, type Fund } from "./fundsRead";
 
@@ -23,7 +23,7 @@ export function openFunds(ctx: Ctx, by: HTMLElement, me: number, first: Promise<
 }
 async function fill(body: HTMLElement, life: AbortController, me: number, list: readonly Fund[] | null, why: () => unknown, retry: () => void): Promise<void> {
   const { total, unread } = sumOf(list ?? []), all = !!list?.length, own = mask(h("p", { class: "small muted num" }, "Reading your own Robux…"), "robux");
-  const lines = (list ?? []).map((g) => ({ g, more: mask(h("div", { class: "small muted num" }, g.robux === null ? "Your role can't see its funds" : g.robux === undefined ? "Couldn't be read now" : ""), "robux") }));
+  const lines = (list ?? []).map((g) => ({ g, more: mask(h("div", { class: "small muted num" }, g.robux === null ? "Your role can't see its funds" : g.robux === undefined ? "Couldn't be read now" : ""), "amounts") }));
   const broken = !list || (all && unread === list.length && list.some((g) => g.robux === undefined));
   body.replaceChildren(h("div", null, h("h3", null, "Community funds"),
     all && unread < list!.length ? [mask(h("p", { class: "fp-big num" }, `${unread ? "At least " : ""}${robux(total)}`), "robux"), own] : broken ? failed("Couldn't read your communities' funds.", why(), retry) : h("p", { class: "muted" }, all ? "None of them could be read." : "You own no community. Add community IDs in ROXTRA's settings.")),

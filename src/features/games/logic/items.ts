@@ -1,4 +1,5 @@
 // Passes and developer products: Roblox's answers in one shape, filters, order, counts, and which of Roblox's cards is which pass. Pure.
+import { byName } from "../../../core/format";
 import { clip, count, num, positiveId, rec, str, time, type Rec } from "./read";
 
 export type StoreItem = {
@@ -58,9 +59,9 @@ export const matchesTerm = (i: StoreItem, term: string): boolean => { const name
 export const filterItems = (list: readonly StoreItem[], mode: SaleMode, term: string): StoreItem[] => list.filter((i) => matchesSale(i, mode) && matchesTerm(i, term));
 
 export function sortItems(list: readonly StoreItem[], key: StoreSort): StoreItem[] {
-  const names = new Intl.Collator(undefined, { sensitivity: "base", numeric: true }), dir = key.endsWith("Desc") ? -1 : 1;
+  const dir = key.endsWith("Desc") ? -1 : 1;
   return [...list].sort((a, b) => {
-    if (key === "nameAsc" || key === "nameDesc") return dir * names.compare(a.name, b.name) || a.index - b.index;
+    if (key === "nameAsc" || key === "nameDesc") return dir * byName(a.name, b.name) || a.index - b.index;
     if (key === "default" || a.price === b.price) return a.index - b.index;
     return a.price === null ? 1 : b.price === null ? -1 : dir * (a.price - b.price); // no price: last, both ways
   });
