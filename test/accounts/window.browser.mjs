@@ -18,6 +18,12 @@ try {
   const win = site.frameLocator(`${WIN} iframe`), native = () => site.evaluate(() => window.native), gear = async () => { await site.hover("#navbar-settings button"); await site.waitForTimeout(1500); await site.click("#navbar-settings button"); await site.locator("#sw").waitFor(); };
   const shot = async (n) => { if (SHOTS) { await site.waitForTimeout(500); await site.screenshot({ path: `${SHOTS}/w-${n}.png` }); } };
   const open = async () => { await gear(); await site.click("#sw"); await win.locator("#manage").waitFor(); await solid(win.locator("#manage")); await site.waitForTimeout(1500); /* still sliding in: a press then asks first */ }, gone = () => site.locator(WIN).waitFor({ state: "detached" });
+  /** One press switches. On a busy computer the window can't be sure what was on the screen and asks first: then no, a moment of rest, and once more. */
+  const goes = async (where) => {
+    const loaded = site.waitForEvent("load", { timeout: 60_000 }).then(() => true);
+    for (let i = 0; i < 5; i++) { await press(where); if (await Promise.race([loaded, win.getByRole("alertdialog").waitFor().then(() => false)])) return; await agree(win, "Cancel"); await site.waitForTimeout(1500); }
+    assert.fail("a press on it never switched");
+  };
   const frames = () => site.frames().filter((f) => f.url().includes("switcher.html")), names = () => win.locator("[data-user]").evaluateAll((l) => l.map((x) => [Number(x.dataset.user), x.getAttribute("aria-current")]));
 
   await open(); await win.locator('[data-user="102"]').waitFor(); await shot("list");
@@ -54,13 +60,13 @@ try {
   assert.equal(await win.locator("[data-user]").count(), 0);
   await pass.fill("not this one"); await enter(pass); await until("the field says it is wrong", async () => (await pass.getAttribute("aria-invalid")) === "true"); await shot("wrong");
   await pass.fill(PASS); await enter(pass); await win.locator('[data-user="102"]').waitFor();
-  await Promise.all([site.waitForEvent("load"), press(win.locator('[data-user="102"]'))]);
+  await goes(win.locator('[data-user="102"]'));
   assert.equal(await b.jar(), "bob"); await site.getByText("signed in as bobby_b").waitFor();
 
   // an unsaved account is asked about; signed in elsewhere since the list was drawn: asked too
   await b.signIn("carol"); await site.reload(); await open(); await win.locator("#save").waitFor(); await shot("unsaved"); await press(win.locator('[data-user="101"]'));
   await win.getByRole("button", { name: /Save/ }).first().waitFor(); await shot("ask"); assert.equal(await b.jar(), "carol", "nothing before the answer");
-  await Promise.all([site.waitForEvent("load"), press(win.getByRole("button", { name: /Save.*switch/ }))]); assert.equal(await b.jar(), "alice"); assert.equal((await b.vault()).accounts.length, 3);
+  await goes(win.getByRole("button", { name: /Save.*switch/ })); assert.equal(await b.jar(), "alice"); assert.equal((await b.vault()).accounts.length, 3);
   await open(); await b.signIn("else"); await press(win.locator('[data-user="102"]')); await win.getByText("Someone Else").first().waitFor(); assert.equal(await b.jar(), "else");
   await press(win.locator("#root").getByRole("button", { name: "Switch without saving" })); await Promise.all([site.waitForEvent("load"), agree(win, "Switch without saving")]); assert.equal(await b.jar(), "bob");
   // Streamer mode: names and pictures are masked inside, nothing is laid on the frame, and it still works. Carol and Alice are saved, Bob is signed in

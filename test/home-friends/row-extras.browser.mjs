@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { openBrowser } from "../browser.mjs";
 import { closeWelcome } from "../discover-chat/world.mjs";
-import { until } from "../look/page.mjs";
+import { press, until } from "../look/page.mjs";
 import { homePage, homeRoutes } from "./mocks.mjs";
 
 const SHOTS = process.env.SHOTS ?? "test/shots/topbar", PRIVACY = "https://apis.roblox.com/user-settings-api/v1/user-settings", options = (l) => l.map((optionValue) => ({ option: { optionValue } }));
@@ -44,8 +44,8 @@ try {
     await home.scrollIntoViewIfNeeded(); await bar.locator("button").first().click();
     await bar.getByRole("button", { name: "Who sees me online: Everyone" }).waitFor();
     await home.getByRole("button", { name: "Who sees me online: Everyone" }).waitFor();
-    await bar.getByRole("button", { name: "Who can join me: Friends" }).click();
-    await bar.getByText("No one", { exact: true }).click();
+    await press(bar.getByRole("button", { name: "Who can join me: Friends" }));
+    await press(bar.getByText("No one", { exact: true }));
     const yes = p.getByRole("button", { name: "Change", exact: true }); await until(() => yes.isEnabled(), true, "awake"); await yes.click();
     await home.getByRole("button", { name: "Who can join me: No one" }).waitFor();
     assert.deepEqual(posts, [{ whoCanJoinMeInExperiences: "NoOne" }]);
