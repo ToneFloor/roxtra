@@ -92,9 +92,9 @@ try {
 
   // the arrow beside your name in the sidebar, which can come after the page has loaded
   await site.evaluate(() => {
-    document.body.insertAdjacentHTML("beforeend", `<div id="left-navigation-container"><nav><ul><li><a href="/users/101/profile">Alice</a>
+    document.body.insertAdjacentHTML("beforeend", `<div id="left-navigation-container"><div class="left-nav"><nav><ul><li><a href="/users/101/profile">Alice</a>
       <button id="side-switch" aria-label="Switch Accounts"><div aria-hidden="true"></div><span class="icon-regular-chevron-small-down" style="display:block;width:16px;height:16px"></span></button>
-      <button id="side-more" aria-label="More"><span class="icon-regular-chevron-small-down" style="display:block;width:16px;height:16px"></span></button></li></ul></nav></div>`);
+      <button id="side-more" aria-label="More"><span class="icon-regular-chevron-small-down" style="display:block;width:16px;height:16px"></span></button></li></ul></nav></div></div>`);
     document.querySelector("#side-switch").onclick = () => window.native++; document.querySelector("#side-more").onclick = () => { window.more = true; };
   });
   await site.hover("#side-switch"); await site.waitForTimeout(1200); await site.click("#side-more"); await site.waitForTimeout(200);
