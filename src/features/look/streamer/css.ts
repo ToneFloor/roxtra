@@ -13,7 +13,7 @@ const COVERS: Record<Part, { gone?: readonly string[]; blur?: readonly string[] 
     "#buy-robux-popover-menu .dropdown-wallet-section", ".modal .text-footer:has(.icon-robux-gray-16x16)", ".message-message-block:has(.icon-robux-gray-16x16)",
     ".group-detail-stats:has(.icon-robux-28x28)", "#rx-navbal", ".rx-gx-funds",
     "#transactions-web-app .balance-label > span", "#rbx-unified-purchase-heading :is([class*=robux],[class*=robux] + span)", // the purchase window's heading holds the balance
-    ".balance-disclaimer-text [class*=robux]", ".foundation-web-dialog-content .text-caption-medium :is([class*=robux],[class*=robux] + span)", // the cart and its last window: "Your balance after this ..."
+    ":is(.balance-disclaimer-text,.foundation-web-dialog-content .text-caption-medium) :is([class*=robux],[class*=robux] + span)", // the cart and its last window: "Your balance after this ..."
     "#robux-redesign-page [data-section-type$='_TRANSFERS'] .icon-filled-robux + *",
   ] },
   ownName: { blur: [
